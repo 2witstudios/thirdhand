@@ -1,0 +1,30 @@
+# thirdhand
+
+An MCP server that lets any agent use this Mac's apps in the background, without moving your pointer.
+
+    ./build.sh
+    build/thirdhand.app/Contents/MacOS/thirdhand setup     # once: allow Accessibility
+    claude mcp add thirdhand -- "$PWD/build/thirdhand.app/Contents/MacOS/thirdhand" mcp
+
+## How it fits together
+
+A small signed background app holds the Accessibility permission and speaks MCP on `~/.thirdhand/thirdhand.sock`, which only your user can open. `thirdhand mcp` joins an agent's stdin and stdout to that socket. A host such as PurePoint can connect to the socket directly: it is the same newline-delimited JSON-RPC. Protocol 2026-07-28 and the older `initialize` versions both work.
+
+## Contract
+
+- `look {app?, file?, filter?}`: a window as text, opening the app if needed. Without `app`, the running apps.
+- `act {app, steps}`: steps in order, stopping at the first failure, then the window as it is afterwards. A step is `{do, target, text?, seconds?, risky?}`; `do` is click, open, type, choose, menu, press, wait or front.
+- Window text comes inside `<window>`, marked as the app's words and not the user's.
+- Cancelling a request, or disconnecting, stops it before the next step.
+
+## Safety
+
+- **You decide** on steps that send, delete, buy or publish. That covers button names in several languages, vague buttons such as OK when the window talks of deleting, shortcuts and Return that amount to the same thing, going to an address in a browser, opening files in Finder, and anything the agent marks as risky. No answer in a minute is a no.
+- **Off limits:** password managers, terminals, script and code editors, System Settings, and apps outside the Applications folders that aren't already running.
+- **Stop key:** ctrl+option+escape.
+
+It is not a sandbox. Name-based checks can miss things, and an agent that also has a shell can do harm without thirdhand, or remove its stop file. A host has to guard those.
+
+## Tests
+
+`python3 bench/test.py` needs nobody at the screen: it runs the app with `--refuse-all`, which answers every question no. `python3 bench/goal.py` times a model on three jobs against the `desk` prototype in `../desk`.
