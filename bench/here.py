@@ -41,6 +41,14 @@ if WINDOWS:
             return True
         top = [None]
         if mine: u.EnumWindows(each, None); u.EnumWindows(frames, None); time.sleep(.6)
+    def watch_front(names):
+        """Names of these apps that came to the front, noted as it happens."""
+        import threading; came = set()
+        def go():
+            while True:
+                p = ctypes.c_ulong(); ctypes.windll.user32.GetWindowThreadProcessId(ctypes.c_void_p(ctypes.windll.user32.GetForegroundWindow()), ctypes.byref(p))
+                came.update(n for n in names if n in ours and ours[n].pid == p.value); time.sleep(.005)
+        threading.Thread(target=go, daemon=True).start(); return came
     def opened(name, before):
         """Remember which of an app's processes began since `before`: only those are closed again."""
         ours[name + "?"] = pids(name) - before

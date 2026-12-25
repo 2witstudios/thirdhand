@@ -328,6 +328,21 @@ pub fn to_front(h: isize, patience: Duration) -> bool {
         true
     }
 }
+/// While this lives, these windows don't come forward by themselves: a classic button takes the focus when it is pressed,
+/// however it is pressed, and with it the foreground.
+pub struct Quiet(Vec<isize>);
+impl Quiet {
+    pub fn new(all: &[Win]) -> Quiet {
+        Quiet(all.iter().filter(|w| unsafe {
+            let was = GetWindowLongPtrW(hwnd(w.hwnd), GWL_EXSTYLE);
+            was & WS_EX_NOACTIVATE.0 as isize == 0 && SetWindowLongPtrW(hwnd(w.hwnd), GWL_EXSTYLE, was | WS_EX_NOACTIVATE.0 as isize) != 0
+        }).map(|w| w.hwnd).collect())
+    }
+}
+impl Drop for Quiet {
+    fn drop(&mut self) { for h in &self.0 { unsafe { SetWindowLongPtrW(hwnd(*h), GWL_EXSTYLE, GetWindowLongPtrW(hwnd(*h), GWL_EXSTYLE) & !(WS_EX_NOACTIVATE.0 as isize)) }; } }
+}
+
 pub fn front_window() -> isize { unsafe { GetForegroundWindow() }.0 as isize }
 
 pub struct Chord { pub ctrl: bool, pub shift: bool, pub alt: bool, pub key: u16, pub name: String }

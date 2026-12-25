@@ -166,7 +166,13 @@ fn main() {
         if hard { hard::build(&job()) } else if traps_mode { traps() } else { form() }
         // Behind everything, and never in front by itself.
         SetWindowPos(h, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW).unwrap();
-        if traps_mode { SetFocus(item(LIST)).ok(); }
+        if traps_mode {
+            // Focusing a control brings its window forward, unless it says it can't be.
+            let was = GetWindowLongPtrW(h, GWL_EXSTYLE);
+            SetWindowLongPtrW(h, GWL_EXSTYLE, was | WS_EX_NOACTIVATE.0 as isize);
+            SetFocus(item(LIST)).ok();
+            SetWindowLongPtrW(h, GWL_EXSTYLE, was);
+        }
         if !hard { write("open") }
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {

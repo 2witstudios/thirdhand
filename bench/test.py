@@ -12,7 +12,7 @@ def fixture(mode="form"):
         if STATE.exists() and "button" in c.look(APP)[1]: return
         time.sleep(.05)
     sys.exit("the fixture didn't open")
-start(refuse_all=True); c = Client()
+start(refuse_all=True); c = Client(); came = here.watch_front([APP, "HandOrders", "HandEntry", "HandSettings"]) if WINDOWS else set()
 
 print("- protocol")
 d = c.ask("server/discover")["result"]; check("describes itself statelessly", d["resultType"] == "complete" and "2026-07-28" in d["supportedVersions"] and d["ttlMs"] and "look" in d["instructions"], d)
@@ -87,6 +87,7 @@ if WINDOWS:
     ok, out, _ = c.look("File Explorer", file=str(BIN)); check("Explorer opening a file is asked about", not ok and "didn't allow" in out, out)
 
 print("- off limits")
+if WINDOWS: check("so far, no app came in front of the person", not came, came)
 was = here.running(here.SCRIPTS); script = OUT / here.SCRIPT[0]; mark = OUT / "ran.txt"; mark.unlink(missing_ok=True)
 script.write_text(here.SCRIPT[1].format(mark=mark)); script.chmod(0o755)
 ok, out, _ = c.look(here.SHELL, file=str(script)); time.sleep(1); check(f"a script isn't run through {here.SHELL}", not ok and "off limits" in out and not mark.exists(), out)

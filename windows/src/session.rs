@@ -22,6 +22,8 @@ pub struct Session {
     fresh: Option<Instant>,
     /// The field last clicked or typed in. Really focusing it would bring the app to the front, so that waits until a key needs it.
     aimed: Option<Key>,
+    /// Keeps the app from coming forward while it is worked on.
+    pub quiet: Option<sys::Quiet>,
     /// Files this app was asked to open.
     pub files: Vec<PathBuf>,
     /// When each open document was last written, as of just before the last step.
@@ -117,7 +119,7 @@ fn modern(class: &str) -> bool {
 impl Session {
     pub fn new(app: App) -> Session {
         let files = sys::argument_files(app.pid);
-        Session { app, refs: HashMap::new(), next: 1, lines: vec![], nodes: vec![], truncated: false, rows: Rows::new(), fresh: None, aimed: None, files, written: BTreeMap::new() }
+        Session { app, refs: HashMap::new(), next: 1, lines: vec![], nodes: vec![], truncated: false, rows: Rows::new(), fresh: None, aimed: None, quiet: None, files, written: BTreeMap::new() }
     }
 
     /// Something is about to change the window.
@@ -310,6 +312,11 @@ impl Session {
         }
         close();
         fail(format!("{} opened no menu", describe(n)))
+    }
+
+    /// Until `quiet` is dropped, the app stays where it is. Windows that draw everything themselves don't need it.
+    pub fn hush(&mut self) {
+        if self.quiet.is_none() && !self.app.in_front() { self.quiet = Some(sys::Quiet::new(&self.app.windows.iter().filter(|w| !modern(&w.class)).cloned().collect::<Vec<_>>())) }
     }
 
     // MARK: menus

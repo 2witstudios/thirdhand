@@ -55,6 +55,7 @@ impl Front {
     fn bring(&mut self, s: &mut Session, call: &Call) -> Res<()> {
         if self.one.is_some() && s.app.in_front() { return Ok(()) }
         self.claim(call, 0.0)?;
+        s.quiet = None;
         s.app.windows = s.app.windows_now();
         let Some(w) = s.app.windows.first() else { return fail("the app has no window") };
         if !sys::to_front(w.hwnd, Duration::from_millis(1000)) && !s.app.in_front() { return fail("Windows didn't bring the app forward") }
@@ -236,6 +237,7 @@ impl Host {
         s.written = files.clone();
         let last = plan.iter().rposition(|p| p.verb != "wait" && p.verb != "front");
         let mut front = Front::new(s.app.pid);
+        let (theirs, was_front) = (sys::front_window(), s.app.in_front());
         // What the app said after each step, since a message can be gone again by the end.
         let mut heard: Vec<(usize, String)> = vec![];
         // What the window said before the last step that did something: tells a `wait` whether the app has answered.
@@ -250,6 +252,7 @@ impl Host {
                 let (said, was) = (texts(s), s.lines.clone());
                 unanswered = said.clone();
                 self.run(step, s, call, front, &unanswered)?;
+                back(s, front, theirs, was_front);
                 // Before typing into what may be a new page or a cleared form, let the app finish with the last one.
                 if ["type", "choose"].contains(&plan[i + 1].verb.as_str()) { s.settle(0.4, Some(&was)) } else { s.read(true) }
                 heard.extend(s.nodes.iter().filter(|n| n.role == "text" && !said.contains(&n.value) && !n.value.ends_with('…')).map(|n| (i + 1, n.value.clone())));
@@ -258,11 +261,15 @@ impl Host {
             if let Err(f) = go(s, &mut old, &mut front) {
                 s.settle(0.4, None);
                 s.read(false);
+                s.quiet = None;
+                back(s, &front, theirs, was_front);
                 return fail(format!("{}step {} ({}) failed: {}\n{i} of {} steps done. Window now:\n{}", recap(&heard, &HashSet::new()), i + 1, step.described(), f.0, plan.len(), fence(s, &s.lines, "look with a `filter`")));
             }
         }
         let after = (last == Some(plan.len() - 1)).then_some(old);
         s.settle(0.4, after.as_deref());
+        s.quiet = None;
+        back(s, &front, theirs, was_front);
         s.read(false);
         let changed: Vec<String> = s.lines.iter().filter(|l| !before.contains(*l)).cloned().collect();
         let mut head = format!("ok, {} step{}. ", plan.len(), if plan.len() == 1 { "" } else { "s" });
@@ -283,6 +290,8 @@ impl Host {
         let mut allowed = guard::reason(step, s, node.as_ref());
         if let Some(why) = &allowed { self.ask_in(s, why, call)? }
         s.touch();
+        if ["click", "open", "type", "choose", "menu"].contains(&step.verb.as_str()) { s.hush() }
+        if step.verb == "wait" && s.quiet.is_some() { nap(30); s.quiet = None }
         match step.verb.as_str() {
             "click" | "open" => s.click(node.as_ref().unwrap(), step.verb == "open"),
             "type" => s.type_text(node.as_ref().unwrap(), &step.text),
@@ -355,6 +364,10 @@ impl Host {
     }
 }
 
+/// An app that came forward by itself, such as one opening a dialog, goes back behind the person's window.
+fn back(s: &Session, front: &Front, theirs: isize, was_front: bool) {
+    if !was_front && front.one.is_none() && theirs != 0 && s.app.in_front() { sys::to_front(theirs, Duration::from_millis(200)); }
+}
 fn texts(s: &Session) -> HashSet<String> { s.nodes.iter().filter(|n| n.role == "text" && !n.secure).map(|n| if n.value.is_empty() { n.label.clone() } else { n.value.clone() }).collect() }
 fn recap(heard: &[(usize, String)], shown: &HashSet<String>) -> String {
     let gone: Vec<_> = heard.iter().filter(|h| !shown.contains(&h.1)).collect();
