@@ -212,6 +212,17 @@ final class Host: NSObject, NSApplicationDelegate {
         }
         /// What the app said after each step, since a message can be gone again by the end.
         var heard: [(Int, String)] = []
+        /// The controls steps changed, as each left them: by the end they may be out of view, on another tab.
+        var set: [(step: Int, el: El, now: String)] = [], touched: (Int, El)?
+        func note() {
+            if let (i, el) = touched, let now = s.setting(el) { set.append((i, el, now)) }
+            touched = nil
+        }
+        /// Both, in the order they happened. What the window shows at the end needs no telling.
+        func recap() -> String {
+            let shown = Set(texts()), said = heard.filter { !shown.contains($0.1) }, unseen = set.filter { !s.shows($0.el) }.map { ($0.step, $0.now) }
+            return Host.recap((said + unseen).enumerated().sorted { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }.map(\.element))
+        }
         func texts() -> [String] { s.nodes.filter { $0.role == "AXStaticText" && !$0.secure }.map { $0.value.isEmpty ? $0.label : $0.value } }
         /// What the window said before the last step that did something: tells a `wait` whether the app has answered.
         var unanswered = Set(texts())
@@ -219,11 +230,12 @@ final class Host: NSObject, NSApplicationDelegate {
             do {
                 try halt(call)
                 if i == last, i > 0 { try s.read(light: true); old = s.lines; s.written = AX.documents(s.ax) }
+                note()
                 let acts = ["click", "open", "press", "menu"].contains(step.verb), more = i < plan.count - 1
                 if acts, more { try s.read(light: true) }
                 let said = acts && more ? Set(texts()) : [], was = s.lines
                 if acts, more { unanswered = said }
-                try run(step, s, call, before: unanswered)
+                if let el = try run(step, s, call, before: unanswered) { touched = (i + 1, el) }
                 if acts, more {
                     // Before typing into what may be a new page or a cleared form, let the app finish with the last one.
                     if ["type", "choose"].contains(plan[i + 1].verb) { try s.settle(after: was) } else { try s.read(light: true) }
@@ -231,7 +243,7 @@ final class Host: NSObject, NSApplicationDelegate {
                 }
             } catch let f as Fail {
                 try? s.settle(); try? s.read()
-                throw Fail(Host.recap(heard, unless: []) + "step \(i + 1) (\(step.described)) failed: \(f.text)\n\(i) of \(plan.count) steps done. Window now:\n" + Host.fence(s, s.lines, "look with a `filter`"))
+                throw Fail(recap() + "step \(i + 1) (\(step.described)) failed: \(f.text)\n\(i) of \(plan.count) steps done. Window now:\n" + Host.fence(s, s.lines, "look with a `filter`"))
             }
         }
         try s.settle(after: last == plan.count - 1 ? old : nil)
@@ -243,16 +255,16 @@ final class Host: NSObject, NSApplicationDelegate {
             if files[path] != at { head += "Saved to \(path). " }
             else if path == s.document { head += "\(path) was not written in this call. " }
         }
-        head += Host.recap(heard, unless: Set(texts()))
+        head += recap()
         // A small window is cheaper to show whole than to have the agent ask for it.
         if s.lines.count <= 40 { return head + "Window now:\n" + Host.fence(s, s.lines, "") }
         return changed.isEmpty ? head : head + "New or changed:\n" + Host.fence(s, changed, "look with a `filter` for the rest")
     }
 
-    private static func recap(_ heard: [(Int, String)], unless shown: Set<String>) -> String {
-        let gone = heard.filter { !shown.contains($0.1) }.suffix(20)
+    private static func recap(_ all: [(Int, String)]) -> String {
+        let gone = all.suffix(20)
         if gone.isEmpty { return "" }
-        return "\nAlong the way the window said:\n<window>\n" + gone.map { "after step \($0.0): \(clean(String($0.1.prefix(200)).replacingOccurrences(of: "\n", with: "⏎")))" }.joined(separator: "\n") + "\n</window>\n"
+        return "\nAlong the way:\n<window>\n" + gone.map { "after step \($0.0): \(clean(String($0.1.prefix(200)).replacingOccurrences(of: "\n", with: "⏎")))" }.joined(separator: "\n") + "\n</window>\n"
     }
     private static func clean(_ s: String) -> String { s.replacingOccurrences(of: "<(?=/?window)", with: "‹", options: [.regularExpression, .caseInsensitive]) }
 
@@ -266,7 +278,7 @@ final class Host: NSObject, NSApplicationDelegate {
         return "<window app=\"\(name)\">\n\(body)\n</window>" + (shown.count < lines.count ? "\n(\(lines.count - shown.count) more lines; \(advice))" : "")
     }
 
-    private func run(_ step: Step, _ s: Session, _ call: Call, before: Set<String>) throws {
+    private func run(_ step: Step, _ s: Session, _ call: Call, before: Set<String>) throws -> El? {
         let node = ["click", "open", "type", "choose"].contains(step.verb) ? try find(step.target, s, call) : nil
         if step.verb == "press" { try s.read(light: true) }
         if let why = Guard.reason(step, s, node: node) { try ask(s, why, call) }
@@ -284,7 +296,7 @@ final class Host: NSObject, NSApplicationDelegate {
             var was: [String] = [], since = Date()
             while true {
                 try s.read(light: true)
-                if s.contains(step.target) { return }
+                if s.contains(step.target) { return nil }
                 try halt(call)
                 if s.lines != was { was = s.lines; since = Date() }
                 // The app has answered with something else and gone quiet: waiting on won't help.
@@ -295,6 +307,7 @@ final class Host: NSObject, NSApplicationDelegate {
             }
         default: break
         }
+        return node?.el
     }
 
     /// A step may name a control that the one before it is still bringing up.

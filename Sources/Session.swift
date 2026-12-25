@@ -89,6 +89,16 @@ final class Session {
             + hits.prefix(6).map { "e\(refs[$0.el] ?? 0) \(Session.describe($0))" }.joined(separator: "; ") + ". Use a ref")
     }
 
+    /// How a control that holds a setting looks now, or nil for others, passwords, and controls that are gone.
+    func setting(_ el: El) -> String? {
+        var found: [Node] = [], visited = 0
+        AX.walk(el.ax, limit: 1, into: &found, visited: &visited, menus: false, rows: Rows())
+        guard let n = found.first, !n.secure, textRoles.contains(n.role) || numberRoles.contains(n.role)
+            || ["AXCheckBox", "AXRadioButton", "AXSwitch", "AXPopUpButton"].contains(n.role) else { return nil }
+        return Session.describe(n)
+    }
+    func shows(_ el: El) -> Bool { nodes.contains { $0.el == el } }
+
     func contains(_ text: String) -> Bool {
         let t = text.lowercased()
         return nodes.contains { !$0.secure && ($0.label.lowercased().contains(t) || $0.value.lowercased().contains(t)) }

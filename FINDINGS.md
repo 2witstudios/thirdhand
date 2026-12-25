@@ -19,6 +19,7 @@ Before: 2 runs each. After: 3 runs each.
 - **A question on screen stops every other app coming forward,** so one agent's approval blocks the others' saves. Another reason to ask somewhere else.
 - **Asked to mark risky steps, the model over-marks** (2 of 3 runs, an ordinary button) until told when not to.
 - **Let steps name controls that aren't on screen yet.** The settings job went from 6–8 turns and about 12 s (6 runs) to 6 turns and 9 s (4 runs).
+- **Show settings left behind on other tabs.** On Windows this cut the reopening of tabs to check (8 turns to 6 in 6 of 8 runs). On the Mac the time didn't change (6 turns and 9 s, 5 runs).
 - **Never in front, checked:** sampled through the whole suite, only TextEdit came forward, for its saves.
 
 Open: apps that show nothing to accessibility, web pages, real third-party apps, other models on the hard jobs, hostile text, and the same jobs with other tools.

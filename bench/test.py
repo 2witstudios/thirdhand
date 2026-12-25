@@ -45,6 +45,8 @@ check(f"eight clicks around a long table are right, and quick ({ms} ms)", ok and
 check("the answer shows the changed rows, and what was said on the way", "#1043 · Ana Silva · $134 · Shipped" in out2 and "Order 1015 is now shipped" in out2, out2)
 now = hard("HandSettings"); ok, out, _ = c.act("HandSettings", ("click", "Sounds"), ("type", "Alert volume", "80"), ("click", "Backup"), ("type", "Backups to keep", "7"), ("click", "Apply"))
 check("a slider and a stepper take a number", ok and (now()["volume"], now()["backups"]) == (80, 7), out)
+now = hard("HandSettings"); ok, out, _ = c.act("HandSettings", ("click", "Dark"), ("click", "Sounds"), ("type", "Alert volume", "80"), ("click", "Backup"))
+check("the answer shows settings left behind on other tabs", ok and 'after step 1: radiobutton "Dark" on' in out and 'after step 3: slider "Alert volume" = "80"' in out, out)
 now = hard("HandEntry"); add = lambda n, e, t: [("type", "Name", n), ("type", "Email", e), ("choose", "Team", t), ("click", "Add contact"), ("wait", f"Added {n}")]
 ok, out, ms = c.act("HandEntry", *add("Sam Reed", "sam@example.com", "Support"), *add("Ivo", "ivo@example.com", "Sales"))
 check(f"a batch stops at an error, soon ({ms} ms)", not ok and "is taken" in out and now()["contacts"] == [] and ms < 3500, out)
