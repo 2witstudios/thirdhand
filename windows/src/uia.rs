@@ -1,6 +1,6 @@
 //! Reading windows through UI Automation: one cached request per window, turned into the same lines the Mac shows.
 //! The one-request read, the timeouts and the order of patterns follow Freefall (see FINDINGS.md); the code is our own.
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Ole::*;
@@ -15,7 +15,7 @@ pub struct El(pub IUIAutomationElement);
 unsafe impl Send for El {}
 unsafe impl Sync for El {}
 
-pub struct Uia { pub api: IUIAutomation, cache: IUIAutomationCacheRequest, one: IUIAutomationCacheRequest }
+pub struct Uia { pub api: IUIAutomation, cache: IUIAutomationCacheRequest, near: IUIAutomationCacheRequest, one: IUIAutomationCacheRequest }
 unsafe impl Send for Uia {}
 unsafe impl Sync for Uia {}
 
@@ -26,9 +26,11 @@ pub type Key = (Vec<i32>, i32);
 pub struct Node {
     pub el: El, pub id: Key, pub role: &'static str, pub label: String, pub value: String,
     pub enabled: bool, pub selected: bool, pub secure: bool, pub focused: bool, pub depth: usize, pub hwnd: isize,
+    /// The window it is drawn in: its own or the nearest above.
+    pub host: isize,
     /// Alt+letter, and the shortcut it shows.
     pub key: String, pub shortcut: String,
-    pub actionable: bool, pub default: bool, pub dialog: bool, pub open: bool,
+    pub actionable: bool, pub dialog: bool, pub open: bool,
 }
 
 pub fn is_text(role: &str) -> bool { ["textfield", "textarea", "combobox"].contains(&role) }
@@ -37,7 +39,7 @@ const PROPS: &[UIA_PROPERTY_ID] = &[
     UIA_RuntimeIdPropertyId, UIA_ControlTypePropertyId, UIA_NamePropertyId, UIA_HasKeyboardFocusPropertyId, UIA_IsEnabledPropertyId, UIA_HelpTextPropertyId,
     UIA_IsPasswordPropertyId, UIA_NativeWindowHandlePropertyId, UIA_IsOffscreenPropertyId, UIA_ClassNamePropertyId, UIA_AccessKeyPropertyId, UIA_AcceleratorKeyPropertyId,
     UIA_ValueValuePropertyId, UIA_ValueIsReadOnlyPropertyId, UIA_ToggleToggleStatePropertyId, UIA_SelectionItemIsSelectedPropertyId, UIA_ExpandCollapseExpandCollapseStatePropertyId,
-    UIA_RangeValueValuePropertyId, UIA_WindowIsModalPropertyId, UIA_LegacyIAccessibleStatePropertyId,
+    UIA_RangeValueValuePropertyId, UIA_WindowIsModalPropertyId,
     UIA_IsInvokePatternAvailablePropertyId, UIA_IsTogglePatternAvailablePropertyId, UIA_IsSelectionItemPatternAvailablePropertyId, UIA_IsExpandCollapsePatternAvailablePropertyId,
     UIA_IsValuePatternAvailablePropertyId, UIA_IsTextPatternAvailablePropertyId, UIA_IsRangeValuePatternAvailablePropertyId,
 ];
@@ -55,15 +57,17 @@ pub fn uia() -> &'static Uia {
             // Its own idea of helping: setting focus before acting, which would take the foreground.
             let _ = a.SetAutoSetFocus(false);
         }
-        let make = |scope| {
+        let all = api.ControlViewCondition().expect("control view");
+        let shown = api.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &false.into()).and_then(|c| api.CreateAndCondition(&all, &c)).expect("condition");
+        let make = |scope, filter: &IUIAutomationCondition| {
             let c = api.CreateCacheRequest().expect("cache request");
             for p in PROPS { let _ = c.AddProperty(*p); }
-            let _ = c.SetTreeFilter(&api.ControlViewCondition().expect("control view"));
+            let _ = c.SetTreeFilter(filter);
             let _ = c.SetTreeScope(scope);
             c
         };
-        let (cache, one) = (make(TreeScope_Subtree), make(TreeScope_Element));
-        Uia { api, cache, one }
+        let (cache, near, one) = (make(TreeScope_Subtree, &all), make(TreeScope_Subtree, &shown), make(TreeScope_Element, &all));
+        Uia { api, cache, near, one }
     })
 }
 
@@ -83,15 +87,18 @@ pub fn runtime_id(e: &IUIAutomationElement) -> Vec<i32> {
     }
 }
 
-pub struct Walk { pub out: Vec<Node>, pub visited: usize, pub limit: usize, seen: HashSet<Vec<i32>> }
+pub struct Walk { pub out: Vec<Node>, pub visited: usize, pub limit: usize, seen: HashSet<Vec<i32>>, host: isize, pub rows: Rows, light: bool }
+/// What each table's rows held when last read in full, in order.
+pub type Rows = HashMap<Vec<i32>, Vec<(Vec<i32>, Vec<Node>)>>;
 impl Walk {
-    pub fn new(limit: usize) -> Walk { Walk { out: vec![], visited: 0, limit, seen: HashSet::new() } }
+    /// `light`: only what is on screen is asked for again; table rows out of view are taken as they were.
+    pub fn new(limit: usize, light: bool, rows: Rows) -> Walk { Walk { out: vec![], visited: 0, limit, seen: HashSet::new(), host: 0, rows: if light { rows } else { HashMap::new() }, light } }
 
     pub fn window(&mut self, h: isize) {
         let u = uia();
         let at = windows::Win32::Foundation::HWND(h as _);
         unsafe {
-            if let Ok(e) = u.api.ElementFromHandleBuildCache(at, &u.cache) { self.walk(&e, true, "", false, 0) }
+            if let Ok(e) = u.api.ElementFromHandleBuildCache(at, if self.light { &u.near } else { &u.cache }) { self.walk(&e, true, "", false, 0) }
             // Too much for one request: level by level, until the limit.
             else if let Ok(e) = u.api.ElementFromHandleBuildCache(at, &u.one) { self.walk(&e, false, "", false, 0) }
         }
@@ -105,7 +112,6 @@ impl Walk {
     }
 
     /// `under`: the label of the control this is inside, so its own text isn't repeated.
-    #[allow(non_upper_case_globals)]
     fn walk(&mut self, e: &IUIAutomationElement, whole: bool, under: &str, row: bool, depth: usize) {
         if self.visited >= self.limit || depth > 60 { return }
         self.visited += 1;
@@ -116,13 +122,22 @@ impl Walk {
         let id = runtime_id(e);
         // A dialog is listed both by itself and inside the window it belongs to.
         if !self.seen.insert(id.clone()) { return }
+        let hwnd = unsafe { e.CachedNativeWindowHandle() }.map(|h| h.0 as isize).unwrap_or(0);
+        let above = self.host;
+        if hwnd != 0 { self.host = hwnd }
+        let host = self.host;
+        self.inside(e, whole, under, row, depth, kind, id, hwnd, host);
+        self.host = above;
+    }
+
+    #[allow(non_upper_case_globals, clippy::too_many_arguments)]
+    fn inside(&mut self, e: &IUIAutomationElement, whole: bool, under: &str, row: bool, depth: usize, kind: UIA_CONTROLTYPE_ID, id: Vec<i32>, hwnd: isize, host: isize) {
         // What can't be asked is treated as secret.
         let secure = unsafe { e.CachedIsPassword() }.map(|b| b.as_bool()).unwrap_or(true);
         let has = |p| yes(e, p);
         let (invoke, toggle, select, expand) = (has(UIA_IsInvokePatternAvailablePropertyId), has(UIA_IsTogglePatternAvailablePropertyId),
             has(UIA_IsSelectionItemPatternAvailablePropertyId), has(UIA_IsExpandCollapsePatternAvailablePropertyId));
         let writable = has(UIA_IsValuePatternAvailablePropertyId) && !has(UIA_ValueIsReadOnlyPropertyId);
-        let hwnd = unsafe { e.CachedNativeWindowHandle() }.map(|h| h.0 as isize).unwrap_or(0);
         let class = str(unsafe { e.CachedClassName() });
         let mut label = str(unsafe { e.CachedName() });
         let mut value = String::new();
@@ -161,15 +176,12 @@ impl Walk {
             _ => { actionable = invoke || toggle; "group" }
         };
         if label.is_empty() && role != "text" { label = str(unsafe { e.CachedHelpText() }) }
-        if kind == UIA_TextControlTypeId && !under.is_empty() && under.contains(value.as_str()) { return }
-        // Rows scrolled out of sight.
-        if role == "row" && has(UIA_IsOffscreenPropertyId) { return }
-        let state = int(e, UIA_LegacyIAccessibleStatePropertyId);
+        if kind == UIA_TextControlTypeId && !under.is_empty() && !row && under.contains(value.as_str()) { return }
         let node = Node {
-            el: El(e.clone()), id: (id, kind.0), role, label: label.clone(), value: value.clone(), enabled: unsafe { e.CachedIsEnabled() }.is_ok_and(|b| b.as_bool()),
+            el: El(e.clone()), id: (id.clone(), kind.0), role, label: label.clone(), value: value.clone(), enabled: unsafe { e.CachedIsEnabled() }.is_ok_and(|b| b.as_bool()),
             selected: role != "radiobutton" && (select && has(UIA_SelectionItemIsSelectedPropertyId) || role == "button" && toggle && int(e, UIA_ToggleToggleStatePropertyId) == 1),
-            secure, focused: unsafe { e.CachedHasKeyboardFocus() }.is_ok_and(|b| b.as_bool()), depth, hwnd, key: str(unsafe { e.CachedAccessKey() }), shortcut: str(unsafe { e.CachedAcceleratorKey() }),
-            actionable, default: role == "button" && state & 0x100 != 0, dialog: role == "window" && (class == "#32770" || has(UIA_WindowIsModalPropertyId)),
+            secure, focused: unsafe { e.CachedHasKeyboardFocus() }.is_ok_and(|b| b.as_bool()), depth, hwnd, host, key: str(unsafe { e.CachedAccessKey() }), shortcut: str(unsafe { e.CachedAcceleratorKey() }),
+            actionable, dialog: role == "window" && (class == "#32770" || has(UIA_WindowIsModalPropertyId)),
             open: expand && int(e, UIA_ExpandCollapseExpandCollapseStatePropertyId) == 1,
         };
         let open = node.open;
@@ -178,15 +190,52 @@ impl Walk {
         if shown { self.out.push(node) }
         // Nothing inside a password field, a field, or a closed pop-up is read.
         if secure || is_text(role) || role == "popupbutton" && !open { return }
-        for k in Self::kids(e, whole) {
-            self.walk(&k, whole, if actionable && !label.is_empty() { &label } else { under }, row || role == "row", if shown { depth + 1 } else { depth });
+        let mut kids = Self::kids(e, whole);
+        // All rows of a table, not just those scrolled into view: paging costs an agent a turn a page. Of a very long one, 300.
+        let is_row = |k: &IUIAutomationElement| [UIA_ListItemControlTypeId, UIA_DataItemControlTypeId, UIA_TreeItemControlTypeId].contains(&unsafe { k.CachedControlType() }.unwrap_or_default());
+        if kids.len() > 300 {
+            let (rows, mut rest): (Vec<_>, Vec<_>) = kids.into_iter().partition(is_row);
+            if rows.len() > 300 {
+                let from = rows.iter().position(|r| !yes(r, UIA_IsOffscreenPropertyId)).unwrap_or(0);
+                let to = (from + 300).min(rows.len());
+                let mut n = self.blank(e, depth + 1);
+                n.value = format!("table of {} rows; these are {} to {to}", rows.len(), from + 1);
+                self.out.push(n);
+                rest.extend(rows.into_iter().skip(from).take(300));
+            } else { rest.extend(rows) }
+            kids = rest;
         }
+        let table = !kids.is_empty() && !row && role != "row" && kids.iter().any(is_row);
+        let held = if table && self.light { self.rows.get(&id).cloned() } else { None };
+        let mut now = vec![];
+        let mut go = |w: &mut Walk, k: &IUIAutomationElement, now: &mut Vec<(Vec<i32>, Vec<Node>)>| {
+            let from = w.out.len();
+            w.walk(k, whole, if actionable && !label.is_empty() { &label } else { under }, row || role == "row", if shown { depth + 1 } else { depth });
+            if table && is_row(k) { now.push((runtime_id(k), w.out[from..].to_vec())) }
+        };
+        if let Some(held) = held {
+            let mut here: HashMap<Vec<i32>, IUIAutomationElement> = HashMap::new();
+            for k in kids { if is_row(&k) { here.insert(runtime_id(&k), k); } else { go(self, &k, &mut now) } }
+            for (r, was) in held { match here.remove(&r) { Some(k) => go(self, &k, &mut now), None => { self.out.extend(was.iter().cloned()); now.push((r, was)) } } }
+            for k in here.values() { go(self, k, &mut now) }
+        } else { for k in &kids { go(self, k, &mut now) } }
+        if table { self.rows.insert(id, now); }
         // A row has no name of its own: use the text inside it.
-        if shown && actionable && label.is_empty() && value.is_empty() {
-            let inner: Vec<&str> = self.out[at + 1..].iter().map(|n| if n.label.is_empty() { n.value.as_str() } else { n.label.as_str() }).filter(|t| !t.is_empty()).take(4).collect();
-            let l = inner.join(" · ");
+        if shown && actionable && value.is_empty() && (label.is_empty() || role == "row") {
+            let words: Vec<&str> = self.out[at + 1..].iter().map(|n| if n.label.is_empty() { n.value.as_str() } else { n.label.as_str() }).filter(|t| !t.is_empty()).collect();
+            // Some tables name a row after its first cell only.
+            if words.is_empty() || !label.is_empty() && (words.len() < 2 || words[0] != label) { return }
+            let (all, l) = (words.len() <= 8, words.iter().take(8).copied().collect::<Vec<_>>().join(" · "));
             self.out[at].label = l;
+            // Said once is enough.
+            if all { let mut i = 0; self.out.retain(|n| { i += 1; i - 1 <= at || n.role != "text" }) }
         }
+    }
+
+    /// A line of our own among the window's.
+    fn blank(&self, e: &IUIAutomationElement, depth: usize) -> Node {
+        Node { el: El(e.clone()), id: (vec![], -1), role: "text", label: String::new(), value: String::new(), enabled: true, selected: false, secure: false, focused: false, depth, hwnd: 0, host: 0,
+            key: String::new(), shortcut: String::new(), actionable: false, dialog: false, open: false }
     }
 }
 
@@ -199,4 +248,31 @@ fn document(e: &IUIAutomationElement) -> String {
 }
 pub fn value_of(e: &IUIAutomationElement) -> Option<String> {
     unsafe { e.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).and_then(|p| p.CurrentValue()).ok().map(|b| b.to_string()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// What each property adds to a read of a long table: open HandOrders, then `cargo test --release -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn cost() {
+        let u = uia();
+        let w = crate::sys::windows().into_iter().find(|w| crate::sys::title(w.hwnd) == "HandOrders").expect("HandOrders is open");
+        let time = |props: &[UIA_PROPERTY_ID], filter: Option<IUIAutomationCondition>| unsafe {
+            let c = u.api.CreateCacheRequest().unwrap();
+            for p in props { c.AddProperty(*p).unwrap() }
+            c.SetTreeFilter(&filter.unwrap_or(u.api.ControlViewCondition().unwrap())).unwrap();
+            c.SetTreeScope(TreeScope_Subtree).unwrap();
+            let t = std::time::Instant::now();
+            for _ in 0..3 { u.api.ElementFromHandleBuildCache(crate::sys::hwnd(w.hwnd), &c).unwrap(); }
+            t.elapsed().as_millis() / 3
+        };
+        println!("all {} ms, none {} ms", time(PROPS, None), time(&[], None));
+        for p in PROPS { println!("{:?} alone {} ms", p, time(&[*p], None)) }
+        unsafe {
+            let near = u.api.CreateAndCondition(&u.api.ControlViewCondition().unwrap(), &u.api.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &false.into()).unwrap()).unwrap();
+            println!("on screen only: all {} ms", time(PROPS, Some(near)));
+        }
+    }
 }

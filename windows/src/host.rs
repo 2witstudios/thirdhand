@@ -3,7 +3,7 @@ use crate::mcp::{Call, Fail, Res, Step, fail};
 use crate::session::{Item, Session};
 use crate::{ask, guard, sys};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
@@ -218,7 +218,7 @@ impl Host {
             let p = PathBuf::from(f.replace('/', "\\"));
             if !s.files.contains(&p) { s.files.push(p) }
         }
-        if opened { s.settle(1.0, None) } else { s.read() }
+        if opened { s.settle(1.0, None); s.read(false) } else { s.read(false) }
         if s.lines.is_empty() { return Ok("(no window, or the app shows nothing to accessibility)".into()) }
         let mut shown = s.lines.clone();
         if let Some(q) = filter.map(str::to_lowercase).filter(|q| !q.is_empty()) {
@@ -229,26 +229,41 @@ impl Host {
     }
 
     fn act(&self, s: &mut Session, plan: &[Step], call: &Call) -> Res<String> {
-        s.read();
-        let (before, count) = (s.lines.iter().cloned().collect::<std::collections::HashSet<_>>(), s.lines.len());
+        s.read(false);
+        let (before, count) = (s.lines.iter().cloned().collect::<HashSet<_>>(), s.lines.len());
         let mut old = s.lines.clone();
         let files = s.documents();
         s.written = files.clone();
         let last = plan.iter().rposition(|p| p.verb != "wait" && p.verb != "front");
         let mut front = Front::new(s.app.pid);
+        // What the app said after each step, since a message can be gone again by the end.
+        let mut heard: Vec<(usize, String)> = vec![];
+        // What the window said before the last step that did something: tells a `wait` whether the app has answered.
+        let mut unanswered = texts(s);
         for (i, step) in plan.iter().enumerate() {
-            let go = |s: &mut Session, old: &mut Vec<String>, front: &mut Front| -> Res<()> {
+            let (acts, more) = (["click", "open", "press", "menu"].contains(&step.verb.as_str()), i < plan.len() - 1);
+            let mut go = |s: &mut Session, old: &mut Vec<String>, front: &mut Front| -> Res<()> {
                 halt(call)?;
-                if Some(i) == last && i > 0 { s.read(); *old = s.lines.clone(); s.written = s.documents() }
-                self.run(step, s, call, front)
+                if Some(i) == last && i > 0 { s.read_if_stale(); *old = s.lines.clone(); s.written = s.documents() }
+                if !(acts && more) { return self.run(step, s, call, front, &unanswered) }
+                s.read_if_stale();
+                let (said, was) = (texts(s), s.lines.clone());
+                unanswered = said.clone();
+                self.run(step, s, call, front, &unanswered)?;
+                // Before typing into what may be a new page or a cleared form, let the app finish with the last one.
+                if ["type", "choose"].contains(&plan[i + 1].verb.as_str()) { s.settle(0.4, Some(&was)) } else { s.read(true) }
+                heard.extend(s.nodes.iter().filter(|n| n.role == "text" && !said.contains(&n.value) && !n.value.ends_with('…')).map(|n| (i + 1, n.value.clone())));
+                Ok(())
             };
             if let Err(f) = go(s, &mut old, &mut front) {
                 s.settle(0.4, None);
-                return fail(format!("step {} ({}) failed: {}\n{i} of {} steps done. Window now:\n{}", i + 1, step.described(), f.0, plan.len(), fence(s, &s.lines, "look with a `filter`")));
+                s.read(false);
+                return fail(format!("{}step {} ({}) failed: {}\n{i} of {} steps done. Window now:\n{}", recap(&heard, &HashSet::new()), i + 1, step.described(), f.0, plan.len(), fence(s, &s.lines, "look with a `filter`")));
             }
         }
         let after = (last == Some(plan.len() - 1)).then_some(old);
         s.settle(0.4, after.as_deref());
+        s.read(false);
         let changed: Vec<String> = s.lines.iter().filter(|l| !before.contains(*l)).cloned().collect();
         let mut head = format!("ok, {} step{}. ", plan.len(), if plan.len() == 1 { "" } else { "s" });
         if changed.is_empty() { head += if s.lines.len() == count { "Nothing visible changed. " } else { "Some things went away; nothing new. " } }
@@ -256,16 +271,18 @@ impl Host {
         for (path, at) in s.documents() {
             if files.get(&path) != Some(&at) { head += &format!("Saved to {path}. ") } else if Some(&path) == front_file.as_ref() { head += &format!("{path} was not written in this call. ") }
         }
+        head += &recap(&heard, &texts(s));
         // A small window is cheaper to show whole than to have the agent ask for it.
         if s.lines.len() <= 40 { return Ok(head + "Window now:\n" + &fence(s, &s.lines, "")) }
         Ok(if changed.is_empty() { head } else { head + "New or changed:\n" + &fence(s, &changed, "look with a `filter` for the rest") })
     }
 
-    fn run(&self, step: &Step, s: &mut Session, call: &Call, front: &mut Front) -> Res<()> {
+    fn run(&self, step: &Step, s: &mut Session, call: &Call, front: &mut Front, before: &HashSet<String>) -> Res<()> {
         let node = if ["click", "open", "type", "choose"].contains(&step.verb.as_str()) { Some(s.find(&step.target)?) } else { None };
-        let chord = if step.verb == "press" { s.read(); Some(sys::Chord::new(&step.target)?) } else { None };
+        let chord = if step.verb == "press" { s.read_if_stale(); Some(sys::Chord::new(&step.target)?) } else { None };
         let mut allowed = guard::reason(step, s, node.as_ref());
         if let Some(why) = &allowed { self.ask_in(s, why, call)? }
+        s.touch();
         match step.verb.as_str() {
             "click" | "open" => s.click(node.as_ref().unwrap(), step.verb == "open"),
             "type" => s.type_text(node.as_ref().unwrap(), &step.text),
@@ -293,10 +310,15 @@ impl Host {
             }
             "wait" => {
                 let end = Instant::now() + Duration::from_secs_f64(step.seconds);
+                let (mut was, mut since) = (vec![], Instant::now());
                 loop {
-                    s.read();
+                    s.read(true);
                     if s.contains(&step.target) { return Ok(()) }
                     halt(call)?;
+                    if s.lines != was { was = s.lines.clone(); since = Instant::now() }
+                    // The app has answered with something else and gone quiet: waiting on won't help.
+                    let new: Vec<String> = texts(s).difference(before).cloned().collect();
+                    if !new.is_empty() && !new.iter().any(|t| t.ends_with('…')) && since.elapsed().as_secs_f64() > (step.seconds / 4.0).max(1.0) { return fail("the window settled without it") }
                     if Instant::now() > end { return fail("it never appeared") }
                     nap(25);
                 }
@@ -333,17 +355,28 @@ impl Host {
     }
 }
 
-/// Window text, marked as the app's and not the user's. The text can't close the mark early.
-fn fence(s: &Session, lines: &[String], advice: &str) -> String {
-    // Long windows would cost an agent more to read than the task is worth.
-    let mut size = 0;
-    let shown: Vec<&str> = lines.iter().take_while(|l| { size += l.chars().count() + 1; size <= 16_000 }).map(String::as_str).collect();
-    let mut body = shown.join("\n");
+fn texts(s: &Session) -> HashSet<String> { s.nodes.iter().filter(|n| n.role == "text" && !n.secure).map(|n| if n.value.is_empty() { n.label.clone() } else { n.value.clone() }).collect() }
+fn recap(heard: &[(usize, String)], shown: &HashSet<String>) -> String {
+    let gone: Vec<_> = heard.iter().filter(|h| !shown.contains(&h.1)).collect();
+    if gone.is_empty() { return String::new() }
+    let rows: Vec<String> = gone[gone.len().saturating_sub(20)..].iter().map(|(i, t)| format!("after step {i}: {}", clean(t.chars().take(200).collect::<String>().replace(['\r', '\n'], "⏎")))).collect();
+    format!("\nAlong the way the window said:\n<window>\n{}\n</window>\n", rows.join("\n"))
+}
+fn clean(mut body: String) -> String {
     let low = body.to_ascii_lowercase();
     for (at, _) in low.rmatch_indices('<') {
         let rest = &low[at + 1..];
         if rest.strip_prefix('/').unwrap_or(rest).starts_with("window") { body.replace_range(at..at + 1, "‹") }
     }
+    body
+}
+
+/// Window text, marked as the app's and not the user's. The text can't close the mark early.
+fn fence(s: &Session, lines: &[String], advice: &str) -> String {
+    // Long windows would cost an agent more to read than the task is worth.
+    let mut size = 0;
+    let shown: Vec<&str> = lines.iter().take_while(|l| { size += l.chars().count() + 1; size <= 16_000 }).map(String::as_str).collect();
+    let body = clean(shown.join("\n"));
     let name: String = s.app.name.chars().filter(|c| !"<>\"\n".contains(*c)).collect();
     let more = if shown.len() < lines.len() { format!("\n({} more lines; {advice})", lines.len() - shown.len()) } else { String::new() };
     format!("<window app=\"{name}\">\n{body}\n</window>{more}")

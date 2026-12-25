@@ -31,9 +31,16 @@ if WINDOWS:
         @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
         def each(h, _):
             p = ctypes.c_ulong(); u.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(p))
-            if p.value in mine and u.IsWindowVisible(ctypes.c_void_p(h)): u.PostMessageW(ctypes.c_void_p(h), 0x10, None, None)
+            if p.value in mine and u.IsWindowVisible(ctypes.c_void_p(h)): u.PostMessageW(ctypes.c_void_p(top[0] or h), 0x10, None, None)
             return True
-        if mine: u.EnumWindows(each, None); time.sleep(.6)
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def frames(h, _):
+            """A Store app's window is inside one drawn by another process."""
+            b = ctypes.create_unicode_buffer(64); u.GetClassNameW(ctypes.c_void_p(h), b, 64)
+            if b.value == "ApplicationFrameWindow": top[0] = h; u.EnumChildWindows(ctypes.c_void_p(h), each, None); top[0] = None
+            return True
+        top = [None]
+        if mine: u.EnumWindows(each, None); u.EnumWindows(frames, None); time.sleep(.6)
     def opened(name, before):
         """Remember which of an app's processes began since `before`: only those are closed again."""
         ours[name + "?"] = pids(name) - before

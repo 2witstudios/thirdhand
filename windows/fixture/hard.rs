@@ -9,6 +9,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PWSTR, w};
 
+const TBM_GETPOS: u32 = WM_USER;
 const STATUS: i32 = 14;
 const LIST: i32 = 20;
 const SHIP: i32 = 21;

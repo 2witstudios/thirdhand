@@ -17,6 +17,9 @@ pub struct Session {
     pub lines: Vec<String>,
     pub nodes: Vec<Node>,
     pub truncated: bool,
+    rows: Rows,
+    /// When the window was last read, until something is done to it.
+    fresh: Option<Instant>,
     /// The field last clicked or typed in. Really focusing it would bring the app to the front, so that waits until a key needs it.
     aimed: Option<Key>,
     /// Files this app was asked to open.
@@ -87,12 +90,22 @@ pub fn describe(n: &Node) -> String {
     };
     let mut s = n.role.to_string();
     if !n.label.is_empty() { s += &format!(" \"{}\"", clip(&n.label)) }
-    if n.secure { s += " (password)" } else if !n.value.is_empty() && n.value != n.label { s += &format!(" = \"{}\"", clip(&n.value)) }
+    if n.secure { s += " (password)" } else if ["checkbox", "radiobutton"].contains(&n.role) { s += match n.value.as_str() { "1" => " on", "0" => " off", _ => " mixed" } }
+    else if !n.value.is_empty() && n.value != n.label { s += &format!(" = \"{}\"", clip(&n.value)) }
     if !n.enabled { s += " disabled" }
     if n.selected { s += " selected" }
     s
 }
 
+/// A classic slider moved this way never tells its app.
+fn tell_scroll(h: isize, at: i32) {
+    unsafe {
+        let Ok(up) = GetParent(hwnd(h)) else { return };
+        // TBS_VERT is 2; 4 and 8: moved to a place, and done.
+        let msg = if GetWindowLongW(hwnd(h), GWL_STYLE) & 2 != 0 { WM_VSCROLL } else { WM_HSCROLL };
+        for (code, pos) in [(4, at), (8, 0)] { SendMessageTimeoutW(up, msg, WPARAM((pos as usize & 0xffff) << 16 | code), LPARAM(h), SMTO_ABORTIFHUNG, 1000, None); }
+    }
+}
 fn newlines(s: &str) -> String { s.replace("\r\n", "\n").replace('\r', "\n") }
 fn nap(ms: u64) { std::thread::sleep(Duration::from_millis(ms)) }
 
@@ -104,11 +117,18 @@ fn modern(class: &str) -> bool {
 impl Session {
     pub fn new(app: App) -> Session {
         let files = sys::argument_files(app.pid);
-        Session { app, refs: HashMap::new(), next: 1, lines: vec![], nodes: vec![], truncated: false, aimed: None, files, written: BTreeMap::new() }
+        Session { app, refs: HashMap::new(), next: 1, lines: vec![], nodes: vec![], truncated: false, rows: Rows::new(), fresh: None, aimed: None, files, written: BTreeMap::new() }
     }
 
-    pub fn read(&mut self) {
-        let mut w = Walk::new(3000);
+    /// Something is about to change the window.
+    pub fn touch(&mut self) { self.fresh = None }
+    /// Read again unless that was done a moment ago and nothing has happened since.
+    pub fn read_if_stale(&mut self) { if self.fresh.is_none_or(|t| t.elapsed() > Duration::from_millis(100)) { self.read(true) } }
+
+    /// `light`: in a window with a long table, rows out of view are taken as they were.
+    pub fn read(&mut self, light: bool) {
+        let light = light && self.rows.values().any(|r| r.len() > 25);
+        let mut w = Walk::new(4000, light, std::mem::take(&mut self.rows));
         self.app.windows = self.app.windows_now();
         for x in &self.app.windows { w.window(x.hwnd) }
         self.truncated = w.visited >= w.limit;
@@ -121,15 +141,22 @@ impl Session {
             }
             line + &describe(n)
         }).collect();
+        // What a light read left out keeps its ref.
+        if light { for (k, r) in &self.refs { keep.entry(k.clone()).or_insert(*r); } }
         self.refs = keep;
         self.nodes = w.out;
+        self.rows = w.rows;
+        self.fresh = Some(Instant::now());
     }
 
     fn show(&self, n: &Node) -> String { format!("e{} {}", self.refs.get(&n.id).unwrap_or(&0), describe(n)) }
 
-    /// A target is a ref (`e12`) or a control's exact label (`"Save"`). Always read afresh, so what is judged is what is clicked.
+    /// A target is a ref (`e12`) or a control's exact label (`"Save"`). Never from an old read, so what is judged is what is clicked.
     pub fn find(&mut self, target: &str) -> Res<Node> {
-        self.read();
+        self.read_if_stale();
+        self.find_now(target).or_else(|_| { self.read(false); self.find_now(target) })
+    }
+    fn find_now(&self, target: &str) -> Res<Node> {
         if let Some(r) = target.strip_prefix('e').and_then(|t| t.parse::<u32>().ok()) {
             return self.nodes.iter().find(|n| n.actionable && self.refs.get(&n.id) == Some(&r)).cloned().ok_or(Fail(format!("{target} isn't on screen; read again")));
         }
@@ -154,20 +181,20 @@ impl Session {
     /// Re-read until two reads agree, so the answer isn't a half-drawn window. Given what the window showed before the last
     /// step, first wait for that step to show: another look costs an agent a second or more.
     pub fn settle(&mut self, seconds: f64, after: Option<&[String]>) {
-        self.read();
+        self.read(true);
         let patience = Instant::now() + Duration::from_millis(800);
         if let Some(old) = after {
-            while self.lines == old && self.documents() == self.written && Instant::now() < patience { nap(25); self.read() }
+            while self.lines == old && self.documents() == self.written && Instant::now() < patience { nap(25); self.read(true) }
         }
         // "Loading…", "Checking…": the app says it isn't done.
         let seen: HashSet<String> = after.unwrap_or(&self.lines).iter().cloned().collect();
         let busy = Instant::now() + Duration::from_secs(3);
-        while Instant::now() < busy && self.lines.iter().zip(&self.nodes).any(|(l, n)| n.role == "text" && (n.value.ends_with('…') || n.value.ends_with("...")) && !seen.contains(l)) { nap(40); self.read() }
+        while Instant::now() < busy && self.lines.iter().zip(&self.nodes).any(|(l, n)| n.role == "text" && (n.value.ends_with('…') || n.value.ends_with("...")) && !seen.contains(l)) { nap(40); self.read(true) }
         let end = Instant::now() + Duration::from_secs_f64(seconds);
         while Instant::now() < end {
             let before = std::mem::take(&mut self.lines);
             nap(25);
-            self.read();
+            self.read(true);
             if self.lines == before { return }
         }
     }
@@ -179,6 +206,8 @@ impl Session {
             if self.app.in_front() { let _ = unsafe { n.el.0.SetFocus() }; }
             return Ok(());
         }
+        // Selecting these through UI Automation changes what they show without telling their app; a click in the background does both.
+        if ["tab", "row"].contains(&n.role) && ["systabcontrol32", "listbox"].iter().any(|c| sys::class(hwnd(n.host)).to_lowercase().contains(c)) && self.poke(n) { return Ok(()) }
         let ways: &[Way] = match n.role {
             _ if open => &[Way::Invoke, Way::Default],
             "row" | "tab" | "radiobutton" => &[Way::Select, Way::Invoke, Way::Toggle, Way::Default],
@@ -191,9 +220,21 @@ impl Session {
         }))
     }
 
+    /// A click sent to the control's own window, where the control is drawn. The pointer stays where it is. False if it is out of view.
+    fn poke(&self, n: &Node) -> bool {
+        unsafe {
+            let Ok(r) = n.el.0.CurrentBoundingRectangle() else { return false };
+            let (h, mut p, mut c) = (hwnd(n.host), POINT { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }, RECT::default());
+            if !windows::Win32::Graphics::Gdi::ScreenToClient(h, &mut p).as_bool() || GetClientRect(h, &mut c).is_err() || p.x < 0 || p.y < 0 || p.x >= c.right || p.y >= c.bottom { return false }
+            let at = LPARAM((p.y << 16 | p.x & 0xffff) as isize);
+            PostMessageW(Some(h), WM_LBUTTONDOWN, WPARAM(1), at).and_then(|_| PostMessageW(Some(h), WM_LBUTTONUP, WPARAM(0), at)).is_ok()
+        }
+    }
+
     pub fn type_text(&mut self, n: &Node, text: &str) -> Res<()> {
         if n.secure { return fail("thirdhand doesn't type passwords; ask the person") }
-        if !is_text(n.role) && n.role != "slider" && n.role != "incrementor" { return fail(format!("{} isn't a text field", describe(n))) }
+        if ["slider", "incrementor"].contains(&n.role) { return self.set_number(n, text) }
+        if !is_text(n.role) { return fail(format!("{} isn't a text field", describe(n))) }
         if !n.enabled { return fail(format!("{} is disabled", describe(n))) }
         self.aimed = Some(n.id.clone());
         unsafe {
@@ -207,11 +248,27 @@ impl Session {
                     nap(15);
                 }
             }
-            if let (Ok(p), Ok(v)) = (n.el.0.GetCurrentPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId), text.trim().parse::<f64>()) {
-                return p.SetValue(v).map_err(|e| Fail(format!("couldn't set {} ({})", describe(n), e.message())));
-            }
         }
         fail(format!("{} takes no text in the background", describe(n)))
+    }
+
+    /// Sliders and steppers: set outright.
+    fn set_number(&mut self, n: &Node, text: &str) -> Res<()> {
+        let Ok(want) = text.trim().parse::<f64>() else { return fail(format!("{} takes a number", describe(n))) };
+        if !n.enabled { return fail(format!("{} is disabled", describe(n))) }
+        unsafe {
+            let p = n.el.0.GetCurrentPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId).map_err(|_| Fail(format!("{} can't be set in the background", describe(n))))?;
+            if let (Ok(lo), Ok(hi)) = (p.CurrentMinimum(), p.CurrentMaximum()) && lo < hi && !(lo..=hi).contains(&want) { return fail(format!("it goes from {lo} to {hi}")) }
+            p.SetValue(want).map_err(|e| Fail(format!("couldn't set {} ({})", describe(n), e.message())))?;
+            if n.hwnd != 0 && sys::class(hwnd(n.hwnd)).to_lowercase().contains("trackbar") { tell_scroll(n.hwnd, want as i32) }
+            let end = Instant::now() + Duration::from_millis(300);
+            loop {
+                let now = p.CurrentValue().unwrap_or(f64::NAN);
+                if (now - want).abs() < 1e-6 { return Ok(()) }
+                if Instant::now() > end { return fail(format!("{} stopped at {now}", describe(n))) }
+                nap(10);
+            }
+        }
     }
 
     pub fn choose(&mut self, n: &Node, option: &str) -> Res<()> {
@@ -286,7 +343,7 @@ impl Session {
                 m = sub;
             }
         }
-        self.read();
+        self.read(true);
         if !self.nodes.iter().any(|n| n.role == "menuitem") { return fail("the app has no menu bar") }
         let mut opened: Option<Node> = None;
         for (i, part) in parts.iter().enumerate() {
@@ -300,12 +357,12 @@ impl Session {
                     return none(part, names);
                 }
                 nap(25);
-                self.read();
+                self.read(true);
             };
             if i == parts.len() - 1 { return Ok(Item::Element(hit.el)) }
             if !hit.open && press(&hit.el, &[Way::Expand, Way::Invoke]).is_err() { return fail(format!("\"{part}\" didn't open")) }
             opened = Some(hit);
-            self.read();
+            self.read(true);
         }
         fail("no menu path")
     }
@@ -370,14 +427,16 @@ impl Session {
 
     /// The button Return would press.
     pub fn default_button(&self) -> Option<String> {
-        self.nodes.iter().find(|n| n.default && n.enabled).map(|n| n.label.clone())
+        // STATE_SYSTEM_DEFAULT. Asked only here: it would add a quarter to every read.
+        let default = |n: &&Node| n.role == "button" && n.enabled && unsafe { n.el.0.GetCurrentPatternAs::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId).and_then(|p| p.CurrentState()) }.is_ok_and(|s| s & 0x100 != 0);
+        self.nodes.iter().find(default).map(|n| n.label.clone())
             // A dialog that doesn't say: assume its vaguest button.
             .or_else(|| self.nodes.iter().any(|n| n.dialog).then(String::new))
     }
 
     /// The app is in front: put its focus where the agent aimed.
     pub fn take_focus(&mut self) -> Res<()> {
-        self.read();
+        self.read(true);
         let Some(n) = self.aim().cloned() else { return Ok(()) };
         let what = describe(&n);
         unsafe { n.el.0.SetFocus() }.map_err(|e| Fail(format!("couldn't focus {what} ({}), so the key wasn't sent", e.message())))?;
