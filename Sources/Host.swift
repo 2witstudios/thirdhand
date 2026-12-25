@@ -20,6 +20,7 @@ final class Host: NSObject, NSApplicationDelegate {
         set { if newValue { close(open(stopFile, O_WRONLY | O_CREAT, 0o600)) } else { unlink(stopFile) } }
     }
 
+    func applicationWillTerminate(_: Notification) { table.lock(); sessions.values.forEach { $0.rest() }; table.unlock() }
     func applicationDidFinishLaunching(_: Notification) {
         Host.shared = self
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1.5)
@@ -116,14 +117,19 @@ final class Host: NSObject, NSApplicationDelegate {
     }
     private func find(_ name: String) -> NSRunningApplication? {
         let want = name.lowercased()
+        // Two copies of an app share a name; the list gives their process numbers.
+        if let pid = pid_t(want) { return running().first { $0.processIdentifier == pid } }
         return running().first { $0.localizedName?.lowercased() == want || $0.bundleIdentifier?.lowercased() == want
             || $0.bundleURL?.deletingPathExtension().lastPathComponent.lowercased() == want }
     }
 
     private func apps() -> String {
-        running().filter { $0.activationPolicy == .regular }
-            .map { "\($0.localizedName ?? "?")\t\($0.bundleIdentifier ?? "")\(Guard.blocks(id: $0.bundleIdentifier, name: $0.localizedName) ? "\toff limits" : "")\($0.isActive ? "\tin front" : "")" }
-            .sorted().joined(separator: "\n")
+        let all = running().filter { $0.activationPolicy == .regular }
+        return all.map { a in
+            let twin = all.contains { $0 != a && $0.localizedName == a.localizedName }
+            return "\(a.localizedName ?? "?")\t\(a.bundleIdentifier ?? "")\(twin ? "\tone of several: use \(a.processIdentifier) as the app" : "")"
+                + (Guard.blocks(id: a.bundleIdentifier, name: a.localizedName) ? "\toff limits" : "") + (a.isActive ? "\tin front" : "")
+        }.sorted().joined(separator: "\n")
     }
 
     private func session(_ name: String) throws -> Session {
@@ -145,6 +151,7 @@ final class Host: NSObject, NSApplicationDelegate {
             guard Date() < end else { throw Fail("another agent is using \(s.app.localizedName ?? "this app")") }
         }
         defer { s.lock.unlock() }
+        try s.wake()
         return try body(s)
     }
 

@@ -2,7 +2,7 @@
 
 An MCP server that lets any agent use this Mac's apps in the background, without moving your pointer. It reads windows as text through Accessibility and runs a list of steps per call, so a job takes few model turns.
 
-Early: macOS 14 or later, built from source with Xcode's command line tools. A Windows version is being written. It can't yet send pictures of a window, scroll or drag, and the approval dialog's Allow button hasn't been tested by a person.
+Early: macOS 14 or later, built from source with Xcode's command line tools. A Windows version is being written. Chrome's pages work on our test page and are untried on real sites. It can't yet send pictures of a window, upload files, scroll or drag, and the approval dialog's Allow button hasn't been tested by a person.
 
     git clone https://github.com/2witstudios/thirdhand && cd thirdhand
     ./build.sh
@@ -32,7 +32,7 @@ It is not a sandbox. Name-based checks can miss things, and an agent that also h
 
 ## Tests
 
-`python3 bench/test.py` needs nobody at the screen: it runs the app with `--refuse-all`, which answers every question no. `python3 bench/goal.py` times Claude on three jobs. Both open and close TextEdit and Calculator, so save your work in them first.
+`python3 bench/test.py` needs nobody at the screen: it runs the app with `--refuse-all`, which answers every question no. `python3 bench/goal.py` times Claude on six jobs. `bench/web/test.py` and `bench/web/goal.py` do the same in a separate Chrome with an empty profile. Both open and close TextEdit and Calculator, so save your work in them first.
 
 ## License
 
