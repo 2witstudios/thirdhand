@@ -18,7 +18,7 @@ One Windows 11 PC, Claude Sonnet 5.6, 2026-12-25. **[M]** measured, **[G]** gues
 - [M] Most of a job is the model writing. thirdhand itself took 0.1–0.6 s a call, 1–3 s for the long batches.
 - [M] A read costs about 1 ms per element here too, even as one request: 244 ms for 60 rows of 4 cells. The tree alone is 84 ms; each property adds 3–8 ms, except the legacy state, which adds 60. Asking for that only when Return is pressed, reading only visible rows between steps and not reading twice in a row took eight clicks around the table to about 1.1 s.
 - [M] Letting steps name controls that aren't on screen yet didn't help here by itself: settings took 8 turns in 4 of 4 runs, 12.3 s on average. The model reopened tabs at the end to check what it had set, because the answer shows only the last tab.
-- [M] **Reporting changed controls that are out of view again** (`after step 1: radiobutton "Dark" on`) brought that to 6 turns in 6 of 8 runs, 10.7 s on average; 8 turns in the other two. All 12 runs were right. It changes the shared answer, so it is proposed, not merged.
+- [M] **Reporting changed controls that are out of view again** (`after step 1: radiobutton "Dark" on`) brought that to 6 turns in 6 of 8 runs, 10.7 s on average; 8 turns in the other two. All 12 runs were right. Now in both versions; the Mac saw no time change.
 - [M] Calculator: 28 ms a read, eight buttons in 379 ms.
 - [M] Full link-time optimisation made the build take 8 min 20 s; without it, 43 s, and about 4 s for a rebuild. The exe is 1.1 MB.
 
@@ -59,6 +59,7 @@ Read at commit a85dec9 (MIT): `uia.rs`, `background.rs`, `win/ax.rs`, `win/input
 
 ## Open
 
+- [M] A control that goes out of view and comes back gets a new ref: "Dark" was e5, then e20 after a trip to another tab. Keeping the old one would let an agent reuse what it knows.
 - Notepad: opening, editing, saving, menus in modern apps, and the Ctrl+S route that needs the front. Written, never run.
 - The approval dialog, the stop key and `resume` with a real person.
 - Would a shorter step format save seconds? [G] Output is most of the time in the contacts job.

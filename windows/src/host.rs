@@ -1,6 +1,7 @@
 //! The background process: serves MCP on the pipe and carries out plans. The Windows side of Sources/Host.swift.
 use crate::mcp::{Call, Fail, Res, Step, fail};
-use crate::session::{Item, Session};
+use crate::session::{Item, Session, describe};
+use crate::uia::Key;
 use crate::{ask, guard, sys};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -240,25 +241,27 @@ impl Host {
         let (theirs, was_front) = (sys::front_window(), s.app.in_front());
         // What the app said after each step, since a message can be gone again by the end.
         let mut heard: Vec<(usize, String)> = vec![];
+        // The controls steps changed, as each left them: by the end they may be out of view, on another tab.
+        let mut set: Vec<(usize, Key, String)> = vec![];
         // A control just changed, whose new state is noted at the next read: it may be out of view by the end.
-        let mut changing: Option<(usize, crate::uia::Key)> = None;
+        let mut changing: Option<(usize, Key)> = None;
         // What the window said before the last step that did something: tells a `wait` whether the app has answered.
         let mut unanswered = texts(s);
         for (i, step) in plan.iter().enumerate() {
             let (acts, more) = (["click", "open", "press", "menu"].contains(&step.verb.as_str()), i < plan.len() - 1);
             let mut go = |s: &mut Session, old: &mut Vec<String>, front: &mut Front| -> Res<()> {
                 halt(call)?;
-                if Some(i) == last && i > 0 { s.read_if_stale(); note(s, &mut changing, &mut heard); *old = s.lines.clone(); s.written = s.documents() }
+                if Some(i) == last && i > 0 { s.read_if_stale(); note(s, &mut changing, &mut set); *old = s.lines.clone(); s.written = s.documents() }
                 if !(acts && more) { return self.run(step, s, call, front, &unanswered).map(|n| changing = n.map(|k| (i + 1, k))) }
                 s.read_if_stale();
-                note(s, &mut changing, &mut heard);
+                note(s, &mut changing, &mut set);
                 let (said, was) = (texts(s), s.lines.clone());
                 unanswered = said.clone();
                 changing = self.run(step, s, call, front, &unanswered)?.map(|k| (i + 1, k));
                 back(s, front, theirs, was_front);
                 // Before typing into what may be a new page or a cleared form, let the app finish with the last one.
                 if ["type", "choose"].contains(&plan[i + 1].verb.as_str()) { s.settle(0.4, Some(&was)) } else { s.read(true) }
-                note(s, &mut changing, &mut heard);
+                note(s, &mut changing, &mut set);
                 heard.extend(s.nodes.iter().filter(|n| n.role == "text" && !said.contains(&n.value) && !n.value.ends_with('…')).map(|n| (i + 1, n.value.clone())));
                 Ok(())
             };
@@ -267,7 +270,7 @@ impl Host {
                 s.read(false);
                 s.quiet = None;
                 back(s, &front, theirs, was_front);
-                return fail(format!("{}step {} ({}) failed: {}\n{i} of {} steps done. Window now:\n{}", recap(&heard, &HashSet::new()), i + 1, step.described(), f.0, plan.len(), fence(s, &s.lines, "look with a `filter`")));
+                return fail(format!("{}step {} ({}) failed: {}\n{i} of {} steps done. Window now:\n{}", recap(s, &heard, &set), i + 1, step.described(), f.0, plan.len(), fence(s, &s.lines, "look with a `filter`")));
             }
         }
         let after = (last == Some(plan.len() - 1)).then_some(old);
@@ -282,15 +285,13 @@ impl Host {
         for (path, at) in s.documents() {
             if files.get(&path) != Some(&at) { head += &format!("Saved to {path}. ") } else if Some(&path) == front_file.as_ref() { head += &format!("{path} was not written in this call. ") }
         }
-        let mut shown = texts(s);
-        shown.extend(s.nodes.iter().map(crate::session::describe));
-        head += &recap(&heard, &shown);
+        head += &recap(s, &heard, &set);
         // A small window is cheaper to show whole than to have the agent ask for it.
         if s.lines.len() <= 40 { return Ok(head + "Window now:\n" + &fence(s, &s.lines, "")) }
         Ok(if changed.is_empty() { head } else { head + "New or changed:\n" + &fence(s, &changed, "look with a `filter` for the rest") })
     }
 
-    fn run(&self, step: &Step, s: &mut Session, call: &Call, front: &mut Front, before: &HashSet<String>) -> Res<Option<crate::uia::Key>> {
+    fn run(&self, step: &Step, s: &mut Session, call: &Call, front: &mut Front, before: &HashSet<String>) -> Res<Option<Key>> {
         let node = if ["click", "open", "type", "choose"].contains(&step.verb.as_str()) { Some(Self::find(&step.target, s, call)?) } else { None };
         let chord = if step.verb == "press" { s.read_if_stale(); Some(sys::Chord::new(&step.target)?) } else { None };
         let mut allowed = guard::reason(step, s, node.as_ref());
@@ -298,7 +299,7 @@ impl Host {
         s.touch();
         if ["click", "open", "type", "choose", "menu"].contains(&step.verb.as_str()) { s.hush() }
         if step.verb == "wait" && s.quiet.is_some() { nap(30); s.quiet = None }
-        let did = node.as_ref().filter(|n| ["checkbox", "radiobutton", "slider", "incrementor", "popupbutton"].contains(&n.role) || crate::uia::is_text(n.role)).map(|n| n.id.clone());
+        let did = node.as_ref().filter(|n| !n.secure).filter(|n| ["checkbox", "radiobutton", "slider", "incrementor", "popupbutton"].contains(&n.role) || crate::uia::is_text(n.role)).map(|n| n.id.clone());
         let go = |s: &mut Session, front: &mut Front| match step.verb.as_str() {
             "click" | "open" => s.click(node.as_ref().unwrap(), step.verb == "open"),
             "type" => s.type_text(node.as_ref().unwrap(), &step.text),
@@ -384,19 +385,23 @@ impl Host {
     }
 }
 
-fn note(s: &Session, changing: &mut Option<(usize, crate::uia::Key)>, heard: &mut Vec<(usize, String)>) {
-    if let Some((i, k)) = changing.take() && let Some(n) = s.nodes.iter().find(|n| n.id == k) { heard.push((i, crate::session::describe(n))) }
+fn note(s: &Session, changing: &mut Option<(usize, Key)>, set: &mut Vec<(usize, Key, String)>) {
+    if let Some((i, k)) = changing.take() && let Some(n) = s.nodes.iter().find(|n| n.id == k) { set.push((i, k, describe(n))) }
 }
 /// An app that came forward by itself, such as one opening a dialog, goes back behind the person's window.
 fn back(s: &Session, front: &Front, theirs: isize, was_front: bool) {
     if !was_front && front.one.is_none() && theirs != 0 && s.app.in_front() { sys::to_front(theirs, Duration::from_millis(200)); }
 }
 fn texts(s: &Session) -> HashSet<String> { s.nodes.iter().filter(|n| n.role == "text" && !n.secure).map(|n| if n.value.is_empty() { n.label.clone() } else { n.value.clone() }).collect() }
-fn recap(heard: &[(usize, String)], shown: &HashSet<String>) -> String {
-    let gone: Vec<_> = heard.iter().filter(|h| !shown.contains(&h.1)).collect();
+/// Messages and changed controls, in the order they happened. What the window shows at the end needs no telling.
+fn recap(s: &Session, heard: &[(usize, String)], set: &[(usize, Key, String)]) -> String {
+    let shown = texts(s);
+    let mut gone: Vec<(usize, &String)> = heard.iter().filter(|h| !shown.contains(&h.1)).map(|h| (h.0, &h.1)).collect();
+    gone.extend(set.iter().filter(|c| !s.nodes.iter().any(|n| n.id == c.1)).map(|c| (c.0, &c.2)));
+    gone.sort_by_key(|g| g.0);
     if gone.is_empty() { return String::new() }
     let rows: Vec<String> = gone[gone.len().saturating_sub(20)..].iter().map(|(i, t)| format!("after step {i}: {}", clean(t.chars().take(200).collect::<String>().replace(['\r', '\n'], "⏎")))).collect();
-    format!("\nAlong the way the window said:\n<window>\n{}\n</window>\n", rows.join("\n"))
+    format!("\nAlong the way:\n<window>\n{}\n</window>\n", rows.join("\n"))
 }
 fn clean(mut body: String) -> String {
     let low = body.to_ascii_lowercase();
