@@ -1,10 +1,8 @@
-"""The same goals, done by the same agent with thirdhand over MCP and with the desk prototype's CLI.
+"""The same goals, done by the same agent with thirdhand over MCP and, if DESK points to it, an earlier command-line prototype.
 Outcomes are checked outside the tool where possible. The jobs use different apps, so they run side by side."""
 import json, os, pathlib, re, subprocess, threading, time
 from mcp import BIN, Client, FIXTURE, OUT
 MODEL = os.environ.get("MODEL", "claude-sonnet-5-6"); RUNS = int(os.environ.get("RUNS", 3)); LOG = OUT / os.environ.get("LOG", "goal.jsonl")
-DESK = pathlib.Path(os.environ.get("DESK", "../desk")).resolve(); DESKBIN = DESK / "build/desk.app/Contents/MacOS/desk"
-(OUT / "bin").mkdir(exist_ok=True); w = OUT / "bin/desk"; w.write_text(f'#!/bin/sh\nexec "{DESKBIN}" "$@"\n'); w.chmod(0o755)
 STATE = OUT / "state.json"; NOTE = OUT / "goal-note.txt"; look = Client()
 sh = lambda *a: subprocess.run([str(x) for x in a], capture_output=True, text=True)
 def quit(n): sh("pkill", "-x", n); time.sleep(.6)
@@ -20,9 +18,12 @@ TASKS = {
  "note": (note_up, note_ok, 'In TextEdit, goal-note.txt is open. Add the line "bread" at the end of the document and save it with the app.'),
 }
 TOOLS = {
- "cli": ["--tools", "Bash", "--allowedTools", "Bash(desk:*)", "--append-system-prompt", "Use the `desk` command.\n" + (DESK / "skill/desk/SKILL.md").read_text()],
  "mcp": ["--tools", "", "--allowedTools", "mcp__thirdhand", "--mcp-config", json.dumps({"mcpServers": {"thirdhand": {"command": str(BIN), "args": ["mcp"]}}})],
 }
+if "DESK" in os.environ:
+    DESK = pathlib.Path(os.environ["DESK"]).resolve(); (OUT / "bin").mkdir(exist_ok=True); w = OUT / "bin/desk"
+    w.write_text(f'#!/bin/sh\nexec "{DESK}/build/desk.app/Contents/MacOS/desk" "$@"\n'); w.chmod(0o755)
+    TOOLS["cli"] = ["--tools", "Bash", "--allowedTools", "Bash(desk:*)", "--append-system-prompt", "Use the `desk` command.\n" + (DESK / "skill/desk/SKILL.md").read_text()]
 env = dict(os.environ, PATH=f"{OUT}/bin:{os.environ['PATH']}"); lock = threading.Lock()
 def one(task, tool):
     up, ok, goal = TASKS[task]; up(); t = time.time(); calls, r, ready = [], {}, 0
