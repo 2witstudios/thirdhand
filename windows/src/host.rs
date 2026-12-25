@@ -285,7 +285,7 @@ impl Host {
     }
 
     fn run(&self, step: &Step, s: &mut Session, call: &Call, front: &mut Front, before: &HashSet<String>) -> Res<()> {
-        let node = if ["click", "open", "type", "choose"].contains(&step.verb.as_str()) { Some(s.find(&step.target)?) } else { None };
+        let node = if ["click", "open", "type", "choose"].contains(&step.verb.as_str()) { Some(Self::find(&step.target, s, call)?) } else { None };
         let chord = if step.verb == "press" { s.read_if_stale(); Some(sys::Chord::new(&step.target)?) } else { None };
         let mut allowed = guard::reason(step, s, node.as_ref());
         if let Some(why) = &allowed { self.ask_in(s, why, call)? }
@@ -333,6 +333,17 @@ impl Host {
                 }
             }
             _ => Ok(()),
+        }
+    }
+
+    /// A step may name a control that the one before it is still bringing up.
+    fn find(target: &str, s: &mut Session, call: &Call) -> Res<crate::uia::Node> {
+        let end = Instant::now() + Duration::from_millis(600);
+        loop {
+            match s.find(target) {
+                Err(f) if f.0.starts_with("no control") && Instant::now() < end => { halt(call)?; nap(30); s.touch() }
+                r => return r,
+            }
         }
     }
 
