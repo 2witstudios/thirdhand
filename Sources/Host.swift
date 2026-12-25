@@ -267,7 +267,7 @@ final class Host: NSObject, NSApplicationDelegate {
     }
 
     private func run(_ step: Step, _ s: Session, _ call: Call, before: Set<String>) throws {
-        let node = ["click", "open", "type", "choose"].contains(step.verb) ? try s.find(step.target) : nil
+        let node = ["click", "open", "type", "choose"].contains(step.verb) ? try find(step.target, s, call) : nil
         if step.verb == "press" { try s.read(light: true) }
         if let why = Guard.reason(step, s, node: node) { try ask(s, why, call) }
         switch step.verb {
@@ -294,6 +294,18 @@ final class Host: NSObject, NSApplicationDelegate {
                 usleep(25_000)
             }
         default: break
+        }
+    }
+
+    /// A step may name a control that the one before it is still bringing up.
+    private func find(_ target: String, _ s: Session, _ call: Call) throws -> Node {
+        let end = Date().addingTimeInterval(0.6)
+        while true {
+            do { return try s.find(target) }
+            catch let f as Fail {
+                guard f.text.hasPrefix("no control"), Date() < end else { throw f }
+                try halt(call); usleep(30_000)
+            }
         }
     }
 
