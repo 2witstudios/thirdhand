@@ -10,7 +10,7 @@ Measured on one Mac with Claude Sonnet 5.6 on 2026-12-25 unless marked as a gues
 
 Before: 2 runs each. After: 3 runs each.
 
-- **Show whole lists, not the visible part.** The agent paged through 60 rows with over 200 key presses.
+- **Show whole lists, not the visible part.** The agent paged through 60 rows with about 170 key presses a run.
 - **Reading costs about 1 ms per element.** Re-reading a 60-row table between steps made 8 clicks take 32 s; re-reading only visible rows, 1.5 s.
 - **Say what happened between steps.** An error that came and went inside a batch was typed over, and caused the only wrong result.
 - **A wait should end when the app has answered with something else,** not at its time limit.
