@@ -111,6 +111,8 @@ impl Walk {
         self.visited += 1;
         let kind = unsafe { e.CachedControlType() }.unwrap_or_default();
         if [UIA_ScrollBarControlTypeId, UIA_TitleBarControlTypeId, UIA_ThumbControlTypeId, UIA_SeparatorControlTypeId, UIA_ToolTipControlTypeId].contains(&kind) { return }
+        // A Store app's minimise, maximise and close buttons.
+        if str(unsafe { e.CachedClassName() }) == "ApplicationFrameTitleBarWindow" { return }
         let id = runtime_id(e);
         // A dialog is listed both by itself and inside the window it belongs to.
         if !self.seen.insert(id.clone()) { return }
