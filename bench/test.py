@@ -1,6 +1,6 @@
 """What an agent and its person rely on. No model involved, and nobody needed at the screen."""
 import json, subprocess, sys, time
-from mcp import BIN, Client, FIXTURE, OUT, start
+from mcp import BIN, Client, FIXTURE, OUT, ROOT, start
 STATE = OUT / "test-state.json"; APP = "HandFixture"; bad = []
 def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {saw}"), flush=True); ok or bad.append(name)
 def state(): return json.loads(STATE.read_text())
@@ -32,6 +32,23 @@ ok, out, _ = c.act(APP, ("click", "Contin")); check("a partial label is refused,
 ok, out, _ = c.act(APP, ("type", "Full name", "x"), ("clik", "Continue")); check("a typo stops the plan before it starts", not ok and '= "x"' not in c.look(APP)[1], out)
 ok, out, _ = c.act(APP, ("click", "Import")); check("a label matches without its …", ok and state()["status"] == "wrong:Import…", out)
 ok, out, _ = c.act(APP, ("click", "Plan")); check("an opened menu's items are listed", "Enterprise" in out, out); c.act(APP, ("choose", "Plan", "Free"))
+
+def hard(app):
+    f = OUT / f"test-{app}.json"; f.unlink(missing_ok=True); subprocess.run(["pkill", "-x", app]); subprocess.run(["open", "-g", "-n", str(ROOT / f"build/{app}.app"), "--args", str(f)])
+    while not f.exists() or "button" not in c.look(app)[1]: time.sleep(.05)
+    return lambda: json.loads(f.read_text())
+print("- long tables, sliders, messages that pass")
+now = hard("HandOrders"); out = c.look("HandOrders")[1]; row = lambda n: next(l for l in out.splitlines() if f"#{n}" in l).split("[")[1].split("]")[0]
+check("rows out of view are listed", out.count(" row ") == 60, out[-400:])
+ok, out2, ms = c.act("HandOrders", *[s for n in (1015, 1019, 1039, 1043) for s in (("click", row(n)), ("click", "Mark as shipped"))])
+check(f"eight clicks around a long table are right, and quick ({ms} ms)", ok and now()["changed"] == [f"{n}:Shipped" for n in (1015, 1019, 1039, 1043)] and ms < 5000, out2)
+check("the answer shows the changed rows, and what was said on the way", "#1043 · Ana Silva · $134 · Shipped" in out2 and "Order 1015 is now shipped" in out2, out2)
+now = hard("HandSettings"); ok, out, _ = c.act("HandSettings", ("click", "Sounds"), ("type", "Alert volume", "80"), ("click", "Backup"), ("type", "Backups to keep", "7"), ("click", "Apply"))
+check("a slider and a stepper take a number", ok and (now()["volume"], now()["backups"]) == (80, 7), out)
+now = hard("HandEntry"); add = lambda n, e, t: [("type", "Name", n), ("type", "Email", e), ("choose", "Team", t), ("click", "Add contact"), ("wait", f"Added {n}")]
+ok, out, ms = c.act("HandEntry", *add("Sam Reed", "sam@example.com", "Support"), *add("Ivo", "ivo@example.com", "Sales"))
+check(f"a batch stops at an error, soon ({ms} ms)", not ok and "is taken" in out and now()["contacts"] == [] and ms < 3500, out)
+for a in ("HandOrders", "HandEntry", "HandSettings"): subprocess.run(["pkill", "-x", a])
 
 print("- cancelling")
 i = c.post("tools/call", {"name": "act", "arguments": {"app": APP, "steps": [{"do": "wait", "target": "never there", "seconds": 30}, {"do": "click", "target": "Help"}]}}); time.sleep(.4)

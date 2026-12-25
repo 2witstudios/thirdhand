@@ -24,7 +24,12 @@ plist "$app" "${BUNDLE_ID:-dev.purepoint.thirdhand}" thirdhand
 plist build/HandFixture.app dev.purepoint.handfixture HandFixture
 swiftc -O -swift-version 5 Sources/*.swift -o "$app/Contents/MacOS/thirdhand" &
 swiftc -O -swift-version 5 bench/fixture/main.swift -o build/HandFixture.app/Contents/MacOS/HandFixture &
-wait %1; wait %2
+swiftc -O -swift-version 5 bench/hard/main.swift -o build/hard &
+wait %1; wait %2; wait %3
+for n in HandOrders HandEntry HandSettings; do
+  mkdir -p build/$n.app/Contents/MacOS; plist build/$n.app dev.purepoint.$n $n
+  cp build/hard build/$n.app/Contents/MacOS/$n; codesign --force --sign - build/$n.app
+done
 codesign --force --options runtime --sign "$sign" "$app"
 codesign --force --sign - build/HandFixture.app
 codesign --verify --strict "$app"

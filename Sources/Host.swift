@@ -196,7 +196,7 @@ final class Host: NSObject, NSApplicationDelegate {
     }
 
     private func act(_ s: Session, _ plan: [Step], _ call: Call) throws -> String {
-        try s.read()
+        try s.read(light: true)
         let before = Set(s.lines), count = s.lines.count
         var old = s.lines
         let files = AX.documents(s.ax)
@@ -210,17 +210,32 @@ final class Host: NSObject, NSApplicationDelegate {
                 s.handedBack = Date()
             }
         }
+        /// What the app said after each step, since a message can be gone again by the end.
+        var heard: [(Int, String)] = []
+        func texts() -> [String] { s.nodes.filter { $0.role == "AXStaticText" && !$0.secure }.map { $0.value.isEmpty ? $0.label : $0.value } }
+        /// What the window said before the last step that did something: tells a `wait` whether the app has answered.
+        var unanswered = Set(texts())
         for (i, step) in plan.enumerated() {
             do {
                 try halt(call)
-                if i == last, i > 0 { try s.read(); old = s.lines; s.written = AX.documents(s.ax) }
-                try run(step, s, call)
+                if i == last, i > 0 { try s.read(light: true); old = s.lines; s.written = AX.documents(s.ax) }
+                let acts = ["click", "open", "press", "menu"].contains(step.verb), more = i < plan.count - 1
+                if acts, more { try s.read(light: true) }
+                let said = acts && more ? Set(texts()) : [], was = s.lines
+                if acts, more { unanswered = said }
+                try run(step, s, call, before: unanswered)
+                if acts, more {
+                    // Before typing into what may be a new page or a cleared form, let the app finish with the last one.
+                    if ["type", "choose"].contains(plan[i + 1].verb) { try s.settle(after: was) } else { try s.read(light: true) }
+                    for t in texts() where !said.contains(t) && !t.hasSuffix("…") { heard.append((i + 1, t)) }
+                }
             } catch let f as Fail {
-                try? s.settle()
-                throw Fail("step \(i + 1) (\(step.described)) failed: \(f.text)\n\(i) of \(plan.count) steps done. Window now:\n" + Host.fence(s, s.lines, "look with a `filter`"))
+                try? s.settle(); try? s.read()
+                throw Fail(Host.recap(heard, unless: []) + "step \(i + 1) (\(step.described)) failed: \(f.text)\n\(i) of \(plan.count) steps done. Window now:\n" + Host.fence(s, s.lines, "look with a `filter`"))
             }
         }
         try s.settle(after: last == plan.count - 1 ? old : nil)
+        try s.read()
         let changed = s.lines.filter { !before.contains($0) }
         var head = "ok, \(plan.count) step\(plan.count == 1 ? "" : "s"). "
         if changed.isEmpty { head += s.lines.count == count ? "Nothing visible changed. " : "Some things went away; nothing new. " }
@@ -228,45 +243,63 @@ final class Host: NSObject, NSApplicationDelegate {
             if files[path] != at { head += "Saved to \(path). " }
             else if path == s.document { head += "\(path) was not written in this call. " }
         }
+        head += Host.recap(heard, unless: Set(texts()))
         // A small window is cheaper to show whole than to have the agent ask for it.
         if s.lines.count <= 40 { return head + "Window now:\n" + Host.fence(s, s.lines, "") }
         return changed.isEmpty ? head : head + "New or changed:\n" + Host.fence(s, changed, "look with a `filter` for the rest")
     }
+
+    private static func recap(_ heard: [(Int, String)], unless shown: Set<String>) -> String {
+        let gone = heard.filter { !shown.contains($0.1) }.suffix(20)
+        if gone.isEmpty { return "" }
+        return "\nAlong the way the window said:\n<window>\n" + gone.map { "after step \($0.0): \(clean(String($0.1.prefix(200)).replacingOccurrences(of: "\n", with: "⏎")))" }.joined(separator: "\n") + "\n</window>\n"
+    }
+    private static func clean(_ s: String) -> String { s.replacingOccurrences(of: "<(?=/?window)", with: "‹", options: [.regularExpression, .caseInsensitive]) }
 
     /// Window text, marked as the app's and not the user's. The text can't close the mark early.
     private static func fence(_ s: Session, _ lines: [String], _ advice: String) -> String {
         // Long windows would cost an agent more to read than the task is worth.
         var size = 0
         let shown = lines.prefix { size += $0.count + 1; return size <= 16_000 }
-        let body = shown.joined(separator: "\n").replacingOccurrences(of: "<(?=/?window)", with: "‹", options: [.regularExpression, .caseInsensitive])
+        let body = clean(shown.joined(separator: "\n"))
         let name = (s.app.localizedName ?? "?").filter { !"<>\"\n".contains($0) }
         return "<window app=\"\(name)\">\n\(body)\n</window>" + (shown.count < lines.count ? "\n(\(lines.count - shown.count) more lines; \(advice))" : "")
     }
 
-    private func run(_ step: Step, _ s: Session, _ call: Call) throws {
+    private func run(_ step: Step, _ s: Session, _ call: Call, before: Set<String>) throws {
         let node = ["click", "open", "type", "choose"].contains(step.verb) ? try s.find(step.target) : nil
-        if step.verb == "press" { try s.read() }
+        if step.verb == "press" { try s.read(light: true) }
         if let why = Guard.reason(step, s, node: node) { try ask(s, why, call) }
         switch step.verb {
         case "click", "open": try s.click(node!, action: step.verb == "open" ? "AXOpen" : nil)
         case "type": try s.type(node!, step.text)
         case "choose": try s.choose(node!, step.text)
-        case "front": try s.bringForward()
+        case "front": try bringForward(s, call)
         case "press":
             if s.shortcut(step.target) != nil { try choose(step, s, call) { try s.shortcut(step.target) ?? { throw Fail("its menu item went away") }() } }
             else { try s.press(step.target) }
         case "menu": try choose(step, s, call) { try s.menuItem(step.target) }
         case "wait":
             let end = Date().addingTimeInterval(step.seconds)
+            var was: [String] = [], since = Date()
             while true {
-                try s.read()
+                try s.read(light: true)
                 if s.contains(step.target) { return }
                 try halt(call)
+                if s.lines != was { was = s.lines; since = Date() }
+                // The app has answered with something else and gone quiet: waiting on won't help.
+                let new = s.nodes.filter { $0.role == "AXStaticText" }.map { $0.value.isEmpty ? $0.label : $0.value }.filter { !before.contains($0) }
+                if !new.isEmpty, !new.contains(where: { $0.hasSuffix("…") }), Date().timeIntervalSince(since) > max(1, step.seconds / 4) { throw Fail("the window settled without it") }
                 guard Date() < end else { throw Fail("it never appeared") }
                 usleep(25_000)
             }
         default: break
         }
+    }
+
+    private func bringForward(_ s: Session, _ call: Call) throws {
+        while questioning { try halt(call); usleep(50_000) }
+        try s.bringForward()
     }
 
     private func choose(_ step: Step, _ s: Session, _ call: Call, _ item: () throws -> AXUIElement) throws {
@@ -277,7 +310,7 @@ final class Host: NSObject, NSApplicationDelegate {
             // Many apps enable Save and the like only in front. Not while the person is typing: keys could land here.
             guard CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) > 1.5
             else { throw Fail("it works only with the app in front, and the person is typing. Try again in a few seconds") }
-            try s.bringForward()
+            try bringForward(s, call)
             it = try item()
             // Asked in the background, an app keeps its "disabled" answer for about a second.
             let end = Date().addingTimeInterval(1.5)
@@ -289,13 +322,25 @@ final class Host: NSObject, NSApplicationDelegate {
 
     // MARK: asking the person
 
-    /// Not on the main thread, which has to stay free for the stop key.
-    private func confirm(_ title: String, _ text: String) -> Bool {
+    /// Questions on screen. While there is one, macOS lets no other app come forward.
+    private var questions = 0
+    private var questioning: Bool { table.lock(); defer { table.unlock() }; return questions > 0 }
+
+    /// Not on the main thread, which has to stay free for the stop key. The question goes away with the request it is about.
+    private func confirm(_ title: String, _ text: String, over: () -> Bool = { false }) -> Bool {
         if refuseAll { return false }
+        table.lock(); questions += 1; table.unlock()
+        defer { table.lock(); questions -= 1; table.unlock() }
+        let what = [kCFUserNotificationAlertHeaderKey: title, kCFUserNotificationAlertMessageKey: text,
+                    kCFUserNotificationDefaultButtonTitleKey: "Don’t Allow", kCFUserNotificationAlternateButtonTitleKey: "Allow"] as CFDictionary
+        var failed: Int32 = 0
+        guard let q = CFUserNotificationCreate(nil, 60, CFOptionFlags(kCFUserNotificationCautionAlertLevel), &failed, what), failed == 0 else { return false }
         var flags: CFOptionFlags = 0
-        let r = CFUserNotificationDisplayAlert(60, CFOptionFlags(kCFUserNotificationCautionAlertLevel), nil, nil, nil,
-            title as CFString, text as CFString, "Don’t Allow" as CFString, "Allow" as CFString, nil, &flags)
-        return r == 0 && (flags & 3) == CFOptionFlags(kCFUserNotificationAlternateResponse)
+        let end = Date().addingTimeInterval(61)
+        while CFUserNotificationReceiveResponse(q, 0.2, &flags) != 0 {
+            if over() || Date() > end { CFUserNotificationCancel(q); return false }
+        }
+        return (flags & 3) == CFOptionFlags(kCFUserNotificationAlternateResponse)
     }
 
     /// No answer in a minute is a no.
@@ -303,7 +348,7 @@ final class Host: NSObject, NSApplicationDelegate {
         let app = s.app.localizedName ?? "the app"
         let window = AX.windows(s.ax).first.map { AX.string($0, "AXTitle") } ?? ""
         let text = what + (window.isEmpty ? "" : "\nWindow: \(window.prefix(100))") + (call.client.isEmpty ? "" : "\nAsked by: \(call.client)")
-        let yes = confirm("Let an agent do this in \(app)?", text)
+        let yes = confirm("Let an agent do this in \(app)?", text) { call.cancelled || self.stopped }
         try halt(call)
         guard yes else { throw Fail("the person didn't allow \(what); don't try another way") }
     }

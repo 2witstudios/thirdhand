@@ -1,0 +1,22 @@
+# Findings (macOS prototype)
+
+Measured on one Mac with Claude Sonnet 5.6 on 2026-12-25 unless marked as a guess. These are our own test apps, so the numbers show progress, not standing against other tools.
+
+| Job | Before | After |
+|---|---|---|
+| Mark 4 of 60 look-alike orders | 64.5 s, 31 turns | 10.0 s, 4 turns |
+| Six settings over three tabs | 35.6 s, 13–19 turns | 12.1 s, 6–8 turns |
+| Add six contacts, one refused | 21.9 s, 9–10 turns, 1 of 2 right | 18.1 s, 5 turns, 3 of 3 right |
+
+Before: 2 runs each. After: 3 runs each.
+
+- **Show whole lists, not the visible part.** The agent paged through 60 rows with over 200 key presses.
+- **Reading costs about 1 ms per element.** Re-reading a 60-row table between steps made 8 clicks take 32 s; re-reading only visible rows, 1.5 s.
+- **Say what happened between steps.** An error that came and went inside a batch was typed over, and caused the only wrong result.
+- **A wait should end when the app has answered with something else,** not at its time limit.
+- **Set values outright.** Without a way to set a slider, the agent spent about ten turns on arrow keys.
+- **An app just sent to the background still calls its menu items enabled for up to a second or so, and ignores them.** Saves were lost silently.
+- **A question on screen stops every other app coming forward,** so one agent's approval blocks the others' saves. Another reason to ask somewhere else.
+- **Asked to mark risky steps, the model over-marks** (2 of 3 runs, an ordinary button) until told when not to.
+
+Open: apps that show nothing to accessibility, web pages, real third-party apps, other models on the hard jobs, hostile text, and the same jobs with other tools.

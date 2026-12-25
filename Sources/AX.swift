@@ -25,12 +25,23 @@ let actionableRoles: Set<String> = [
     "AXTextArea", "AXComboBox", "AXSlider", "AXLink", "AXRow", "AXMenuItem", "AXDisclosureTriangle",
     "AXIncrementor", "AXImage", "AXColorWell", "AXSwitch",
 ]
+/// Take a number, as a text field takes text.
+let numberRoles: Set<String> = ["AXSlider", "AXIncrementor"]
+/// Controls whose name is only in their subrole.
+private let bySubrole = ["AXCloseButton": "close window", "AXIncrementArrow": "increase", "AXDecrementArrow": "decrease"]
 let textRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox"]
 
 private let readAttrs = [
     "AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue", "AXEnabled", "AXSelected",
     "AXPlaceholderValue", "AXHelp", "AXChildren",
 ] as CFArray
+
+/// What table rows held when last read. Between steps only the visible ones are read again:
+/// an app answers about 1 ms per element, so a long table costs most of a second.
+final class Rows {
+    var held: [El: [Node]] = [:]
+    var light = false
+}
 
 enum AX {
     static func get(_ el: AXUIElement, _ name: String) -> CFTypeRef? {
@@ -91,23 +102,32 @@ enum AX {
     /// Every meaningful element of a window, in reading order. One IPC round trip per element.
     /// `menus`: whether a control's menu is open; apps keep listing its items after it closes.
     /// `under`: the label of the control this is inside, so its own text isn't repeated.
-    static func walk(_ root: AXUIElement, limit: Int, into out: inout [Node], visited: inout Int, menus: Bool, under: String = "", depth: Int = 0) {
+    static func walk(_ root: AXUIElement, limit: Int, into out: inout [Node], visited: inout Int, menus: Bool, rows cache: Rows, under: String = "", depth: Int = 0) {
         guard visited < limit, depth < 60 else { return }
         visited += 1
         var raw: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(root, readAttrs, AXCopyMultipleAttributeOptions(), &raw) == .success,
               let v = raw as? [Any], v.count == 10 else { return }
         let role = v[0] as? String ?? ""
-        let secure = (v[1] as? String) == "AXSecureTextField"
+        let subrole = v[1] as? String ?? "", secure = subrole == "AXSecureTextField"
+        if ["AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"].contains(subrole) { return }
         let title = text(v[2]), desc = text(v[3])
         let value = secure ? "" : text(v[4])
         var label = title.isEmpty ? desc : title
         if label.isEmpty { label = text(v[7]) }
         if label.isEmpty { label = text(v[8]) }
-        var kids = v[9] as? [AXUIElement] ?? []
+        if label.isEmpty { label = bySubrole[subrole] ?? "" }
+        var kids = v[9] as? [AXUIElement] ?? [], table = false, shownRows: Set<El> = []
         if role == "AXTable" || role == "AXOutline" {
-            let rows = elements(root, "AXVisibleRows")
-            if !rows.isEmpty { kids = rows }
+            // All rows, not just those scrolled into view: paging through a list costs an agent a turn a page.
+            let rows = elements(root, "AXRows"), seen = elements(root, "AXVisibleRows")
+            table = !rows.isEmpty; shownRows = Set(seen.map(El.init))
+            if rows.count <= 300 { if !rows.isEmpty { kids = rows } }
+            else {
+                let from = seen.first.flatMap { f in rows.firstIndex { CFEqual($0, f) } } ?? 0, to = min(from + 300, rows.count)
+                kids = Array(rows[from..<to])
+                out.append(Node(el: El(ax: root), role: "AXStaticText", label: "", value: "table of \(rows.count) rows; these are \(from + 1) to \(to)", enabled: true, selected: false, secure: false, depth: depth))
+            }
         }
         if role == "AXMenu", !menus { return }
         if role == "AXStaticText", !under.isEmpty, under.contains(value.isEmpty ? label : value) { return }
@@ -118,14 +138,29 @@ enum AX {
         let shown = node.actionable || !label.isEmpty || (role == "AXStaticText" && !value.isEmpty)
         if shown { out.append(node) }
         if role == "AXMenuBar" || role == "AXScrollBar" { return }
-        for k in kids { walk(k, limit: limit, into: &out, visited: &visited, menus: menus, under: node.actionable && !label.isEmpty ? label : under, depth: shown ? depth + 1 : depth) }
+        for k in kids {
+            let key = El(ax: k)
+            if table, cache.light, !shownRows.contains(key), let was = cache.held[key] { out.append(contentsOf: was); continue }
+            let from = out.count
+            walk(k, limit: limit, into: &out, visited: &visited, menus: menus, rows: cache, under: node.actionable && !label.isEmpty ? label : under, depth: shown ? depth + 1 : depth)
+            if table { cache.held[key] = Array(out[from...]) }
+        }
         // A row has no name of its own: use the text inside it.
         if shown, node.actionable, label.isEmpty, value.isEmpty, at < out.count {
-            let inner = out[(at + 1)...].map { $0.label.isEmpty ? $0.value : $0.label }.filter { !$0.isEmpty }
+            let words = out[(at + 1)...].map { $0.label.isEmpty ? $0.value : $0.label }.filter { !$0.isEmpty }, inner = words.prefix(8)
             if !inner.isEmpty {
-                out[at] = Node(el: node.el, role: role, label: inner.prefix(4).joined(separator: " · "), value: "",
+                out[at] = Node(el: node.el, role: role, label: inner.joined(separator: " · "), value: "",
                                enabled: node.enabled, selected: node.selected, secure: secure, depth: depth)
+                // Said once is enough.
+                if words.count <= 8 { out.removeAll(after: at) { $0.role == "AXStaticText" } }
             }
         }
+    }
+}
+
+private extension Array {
+    mutating func removeAll(after i: Int, where drop: (Element) -> Bool) {
+        let kept = self[(i + 1)...].filter { !drop($0) }
+        replaceSubrange((i + 1)..., with: kept)
     }
 }

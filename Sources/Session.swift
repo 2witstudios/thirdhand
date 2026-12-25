@@ -28,10 +28,15 @@ final class Session {
         AXUIElementSetAttributeValue(ax, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     }
 
-    func read(limit: Int = 3000) throws {
+    private let rows = Rows()
+
+    /// `light`: table rows out of view are taken as they were.
+    func read(light: Bool = false, limit: Int = 4000) throws {
+        rows.light = light
+        if !light { rows.held = [:] }
         var found: [Node] = [], visited = 0
         let windows = AX.windows(ax)
-        for w in windows { AX.walk(w, limit: limit, into: &found, visited: &visited, menus: menuOpen) }
+        for w in windows { AX.walk(w, limit: limit, into: &found, visited: &visited, menus: menuOpen, rows: rows) }
         truncated = visited >= limit
         var keep: [El: Int] = [:], refNodes: [Int: Node] = [:], text: [String] = []
         for n in found {
@@ -57,6 +62,7 @@ final class Session {
         var s = role == "statictext" ? "text" : role
         if !n.label.isEmpty { s += " \"\(clip(n.label))\"" }
         if n.secure { s += " (password)" }
+        else if ["AXCheckBox", "AXRadioButton", "AXSwitch"].contains(n.role) { s += n.value == "1" ? " on" : n.value == "0" ? " off" : " mixed" }
         else if !n.value.isEmpty, n.value != n.label { s += " = \"\(clip(n.value))\"" }
         if !n.enabled { s += " disabled" }
         if n.selected { s += " selected" }
@@ -69,7 +75,7 @@ final class Session {
             guard let n = byRef[r] else { throw Fail("\(target) isn't on screen; read again") }
             return n
         }
-        try read()
+        try read(light: true)
         func plain(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "…", with: "").replacingOccurrences(of: "...", with: "").trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: ":"))) }
         let want = plain(target)
         let hits = nodes.filter { $0.actionable && plain($0.label) == want }
@@ -91,20 +97,20 @@ final class Session {
     /// Re-read until two reads agree, so the answer isn't a half-drawn window. Given what the window
     /// showed before the last step, first wait for that step to show: another look costs an agent a second or more.
     func settle(_ seconds: Double = 0.4, after old: [String]? = nil) throws {
-        try read()
+        try read(light: true)
         let patience = Date().addingTimeInterval(0.8)
         let files = old == nil ? [:] : written
-        while let old, lines == old, files == AX.documents(ax), Date() < patience { usleep(25_000); try read() }
+        while let old, lines == old, files == AX.documents(ax), Date() < patience { usleep(25_000); try read(light: true) }
         // "Loading…", "Checking…": the app says it isn't done.
         let seen = Set(old ?? lines), busy = Date().addingTimeInterval(3)
         while Date() < busy, zip(lines, nodes).contains(where: { $1.role == "AXStaticText" && ($1.value.isEmpty ? $1.label : $1.value).hasSuffix("…") && !seen.contains($0) }) {
-            usleep(40_000); try read()
+            usleep(40_000); try read(light: true)
         }
         let end = Date().addingTimeInterval(seconds)
         while Date() < end {
             let before = lines
             usleep(25_000)
-            try read()
+            try read(light: true)
             if lines == before { return }
         }
     }
@@ -128,7 +134,29 @@ final class Session {
         throw Fail("\(Session.describe(n)) can't be clicked in the background (it offers: \(have.joined(separator: ", ")))")
     }
 
+    /// Sliders and steppers: set outright if the app allows it, else step there.
+    private func set(_ n: Node, to text: String) throws {
+        guard let want = Double(text) else { throw Fail("\(Session.describe(n)) takes a number") }
+        guard n.enabled else { throw Fail("\(Session.describe(n)) is disabled") }
+        func now() -> Double { (AX.get(n.el.ax, "AXValue") as? NSNumber)?.doubleValue ?? .nan }
+        func bound(_ a: String) -> Double? { (AX.get(n.el.ax, a) as? NSNumber)?.doubleValue }
+        if let lo = bound("AXMinValue"), let hi = bound("AXMaxValue"), lo < hi, want < lo || want > hi { throw Fail("it goes from \(lo.formatted()) to \(hi.formatted())") }
+        AXUIElementSetAttributeValue(n.el.ax, "AXValue" as CFString, NSNumber(value: want))
+        for _ in 0..<200 {
+            let was = now()
+            if was == want { return }
+            let up = want > was
+            guard AXUIElementPerformAction(n.el.ax, (up ? "AXIncrement" : "AXDecrement") as CFString) == .success else { break }
+            let end = Date().addingTimeInterval(0.3)
+            while now() == was, Date() < end { usleep(5_000) }
+            // No movement, or a step too coarse to land on it.
+            if now() == was || (up ? now() > want : now() < want) { break }
+        }
+        guard now() == want else { throw Fail("\(Session.describe(n)) stopped at \(now().formatted())") }
+    }
+
     func type(_ n: Node, _ text: String) throws {
+        if numberRoles.contains(n.role) { return try set(n, to: text) }
         guard textRoles.contains(n.role) else { throw Fail("\(Session.describe(n)) isn't a text field") }
         guard !n.secure else { throw Fail("thirdhand doesn't type passwords; ask the person") }
         guard n.enabled else { throw Fail("\(Session.describe(n)) is disabled") }
@@ -142,9 +170,11 @@ final class Session {
     func choose(_ n: Node, _ option: String) throws {
         AXUIElementPerformAction(n.el.ax, "AXPress" as CFString)
         menuOpen = false
-        let end = Date().addingTimeInterval(2)
-        var seen: [String] = []
+        let began = Date(), end = began.addingTimeInterval(2)
+        var seen: [String] = [], again = false
         repeat {
+            // A background app sometimes misses the first press.
+            if !again, Date().timeIntervalSince(began) > 0.7 { again = true; AXUIElementPerformAction(n.el.ax, "AXPress" as CFString) }
             for menu in AX.elements(n.el.ax, "AXChildren") where AX.string(menu, "AXRole") == "AXMenu" {
                 let items = AX.elements(menu, "AXChildren")
                 seen = items.map { AX.string($0, "AXTitle") }
