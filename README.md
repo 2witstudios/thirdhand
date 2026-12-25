@@ -25,7 +25,7 @@ A small signed background app holds the Accessibility permission and speaks MCP 
 ## Safety
 
 - **You decide** on steps that send, delete, buy or publish. That covers button names in several languages, vague buttons such as OK when the window talks of deleting, shortcuts and Return that amount to the same thing, going to an address in a browser, opening files in Finder, and anything the agent marks as risky. No answer in a minute is a no.
-- **Off limits:** password managers, terminals, script and code editors, System Settings, and apps outside the Applications folders that aren't already running.
+- **Off limits:** password managers, terminals, script and code editors, System Settings, apps where you approve what agents do (Claude, ChatGPT, Codex, PurePoint), and apps outside the Applications folders that aren't already running.
 - **Stop key:** ctrl+option+escape.
 
 It is not a sandbox. Name-based checks can miss things, and an agent that also has a shell can do harm without thirdhand, or remove its stop file. A host has to guard those.

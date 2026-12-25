@@ -6,7 +6,9 @@ enum Guard {
     static let blocked = [
         // The windows that ask the person for permission, thirdhand's own included.
         "com.apple.usernotificationcenter", "com.apple.loginwindow", "com.apple.coreservices.uiagent", "com.apple.localauthentication", "com.apple.securityagent",
-        "com.apple.systempreferences", "dev.purepoint.thirdhand", "com.2witstudios.purepoint",
+        "com.apple.systempreferences", "dev.purepoint.thirdhand", 
+        // Apps that ask the person to approve what agents do.
+        "com.2witstudios.purepoint", "com.anthropic.claude", "com.openai.chat", "com.openai.codex",
         "com.apple.keychainaccess", "com.apple.passwords", "com.1password", "com.agilebits", "com.bitwarden", "com.lastpass", "com.dashlane", "org.keepassxc", "me.proton.pass", "com.nordsec.nordpass",
         // Anything with a shell in it.
         "com.apple.terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp", "net.kovidgoyal.kitty", "org.alacritty", "io.alacritty", "com.github.wez.wezterm", "co.zeit.hyper", "org.tabby",
@@ -75,7 +77,11 @@ enum Guard {
             let keys = step.target.lowercased().components(separatedBy: "+")
             let command = keys.contains("cmd") || keys.contains("command")
             if id == "com.apple.finder", command, keys.contains("o") || keys.contains("down") { return "open the selected files" }
-            if command, keys.contains("delete") || keys.contains("backspace") { return "delete (⌘⌫)" }
+            if keys.contains("delete") || keys.contains("backspace") {
+                // In a text field it removes a character; in a list, whatever is selected.
+                let role = AX.get(s.ax, "AXFocusedUIElement").map { AX.string($0 as! AXUIElement, "AXRole") } ?? ""
+                return !command && textRoles.contains(role) ? nil : "delete (\(command ? "⌘⌫" : "⌫"))"
+            }
             let enter = keys.contains("return") || keys.contains("enter")
             if enter || keys.contains("space") {
                 let at = AX.get(s.ax, "AXFocusedUIElement").map { $0 as! AXUIElement }
