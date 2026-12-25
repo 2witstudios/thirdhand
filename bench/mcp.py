@@ -1,12 +1,11 @@
 """A small MCP client for thirdhand, for tests and benchmarks."""
-import itertools, json, pathlib, subprocess, threading, time
-ROOT = pathlib.Path(__file__).resolve().parent.parent; APP = ROOT / "build/thirdhand.app"; BIN = APP / "Contents/MacOS/thirdhand"
-FIXTURE = ROOT / "build/HandFixture.app"; OUT = ROOT / "bench/out"; OUT.mkdir(exist_ok=True)
+import itertools, json, subprocess, threading, time
+from here import BIN, OUT, serve
 
 def start(refuse_all=False):
     """Restart the background app. With refuse_all, every question to the person is answered no."""
     subprocess.run([BIN, "quit"], capture_output=True); time.sleep(.5)
-    subprocess.run(["open", "-g", "-n", str(APP), "--args", "serve", *(["--refuse-all"] if refuse_all else [])]); time.sleep(.7)
+    serve(*(["--refuse-all"] if refuse_all else [])); time.sleep(.7)
 
 class Client:
     def __init__(self, modern=True):

@@ -1,0 +1,358 @@
+//! The background process: serves MCP on the pipe and carries out plans. The Windows side of Sources/Host.swift.
+use crate::mcp::{Call, Fail, Res, Step, fail};
+use crate::session::{Item, Session};
+use crate::{ask, guard, sys};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::io::Write;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
+use std::time::{Duration, Instant, SystemTime};
+
+pub struct Host {
+    sessions: Mutex<HashMap<u32, Arc<Mutex<Session>>>>,
+    /// For tests with nobody at the screen: every question is answered no. There is no way to answer yes.
+    pub refuse_all: bool,
+    pub stop_key: OnceLock<&'static str>,
+}
+
+pub fn home() -> PathBuf { PathBuf::from(std::env::var("USERPROFILE").unwrap_or_default()).join(".thirdhand") }
+/// A file, so restarting doesn't undo a stop.
+fn stop_file() -> PathBuf { home().join("stopped") }
+pub fn stop() { let _ = std::fs::write(stop_file(), ""); }
+fn stopped() -> bool { stop_file().exists() }
+fn halt(call: &Call) -> Res<()> {
+    if stopped() { return fail("stopped by the person; don't retry until they resume") }
+    if call.cancelled() { return fail("cancelled") }
+    Ok(())
+}
+fn nap(ms: u64) { std::thread::sleep(Duration::from_millis(ms)) }
+
+/// Being in front lasts for one call: the person gets their own window back however it ends. One call at a time.
+struct Front { one: Option<MutexGuard<'static, ()>>, theirs: isize, pid: u32 }
+static ONE_FRONT: Mutex<()> = Mutex::new(());
+impl Front {
+    fn new(pid: u32) -> Front { Front { one: None, theirs: 0, pid } }
+    /// Wait for a turn, and for a pause in the person's typing: keys could land in the wrong window.
+    fn claim(&mut self, call: &Call, patience: f64) -> Res<()> {
+        let end = Instant::now() + Duration::from_secs(15);
+        while self.one.is_none() {
+            match ONE_FRONT.try_lock() {
+                Ok(g) => { self.one = Some(g); self.theirs = sys::front_window() }
+                Err(TryLockError::Poisoned(p)) => { self.one = Some(p.into_inner()); self.theirs = sys::front_window() }
+                Err(_) if Instant::now() > end => return fail("another app is being worked in front. Try again in a few seconds"),
+                Err(_) => { halt(call)?; nap(20) }
+            }
+        }
+        let end = Instant::now() + Duration::from_secs_f64(patience);
+        while sys::typing() {
+            if Instant::now() > end { return fail("it works only with the app in front, and the person is typing. Try again in a few seconds") }
+            halt(call)?;
+            nap(20);
+        }
+        Ok(())
+    }
+    fn bring(&mut self, s: &mut Session, call: &Call) -> Res<()> {
+        if self.one.is_some() && s.app.in_front() { return Ok(()) }
+        self.claim(call, 0.0)?;
+        s.app.windows = s.app.windows_now();
+        let Some(w) = s.app.windows.first() else { return fail("the app has no window") };
+        if !sys::to_front(w.hwnd, Duration::from_millis(1000)) && !s.app.in_front() { return fail("Windows didn't bring the app forward") }
+        nap(60);
+        Ok(())
+    }
+    fn give_back(&self) {
+        if self.theirs != 0 && self.one.is_some() && self.theirs != sys::front_window() && sys::windows().iter().find(|w| w.hwnd == sys::front_window()).is_none_or(|w| w.pid == self.pid) {
+            sys::to_front(self.theirs, Duration::from_millis(300));
+        }
+    }
+}
+impl Drop for Front { fn drop(&mut self) { self.give_back() } }
+
+impl Host {
+    pub fn new(refuse_all: bool) -> Arc<Host> { Arc::new(Host { sessions: Default::default(), refuse_all, stop_key: OnceLock::new() }) }
+
+    // MARK: for the person
+
+    pub fn control(&self, what: &str) -> Res<String> {
+        match what {
+            "status" => Ok(format!("accessibility: granted (Windows needs no permission)\nstopped: {}\nstop key: {}",
+                if stopped() { "yes (`thirdhand resume` asks you)" } else { "no" }, self.stop_key.get().unwrap_or(&"none; use `thirdhand stop`"))),
+            "setup" => Ok("nothing to set up: Windows needs no permission for this".into()),
+            "stop" => { stop(); Ok("stopped".into()) }
+            "resume" => {
+                if !stopped() { return Ok("not stopped".into()) }
+                if self.refuse_all || !ask::confirm("Let agents use your apps again?", "You stopped thirdhand.", &|| false) { return fail("the person kept it stopped") }
+                std::fs::remove_file(stop_file()).map_err(|e| Fail(e.to_string()))?;
+                Ok("resumed".into())
+            }
+            "quit" => { std::thread::spawn(|| { nap(100); std::process::exit(0) }); Ok("bye".into()) }
+            _ => fail("unknown command"),
+        }
+    }
+
+    // MARK: tools
+
+    pub fn tool(&self, name: &str, args: &Value, call: &Call) -> (String, bool) {
+        let began = Instant::now();
+        let app = args["app"].as_str().unwrap_or("");
+        let go = || -> Res<String> {
+            halt(call)?;
+            if name == "act" {
+                let steps = args["steps"].as_array().filter(|s| !s.is_empty() && !app.is_empty()).ok_or(Fail("`act` needs `app` and `steps`".into()))?;
+                let plan = steps.iter().map(Step::new).collect::<Res<Vec<_>>>()?; // a typo fails before anything is clicked
+                let s = self.session(app)?;
+                let mut s = Self::with(&s, call)?;
+                self.act(&mut s, &plan, call)
+            } else if app.is_empty() { Ok(Self::apps()) } else { self.look(app, args["file"].as_str(), args["filter"].as_str(), call) }
+        };
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(go)).unwrap_or_else(|_| fail("thirdhand itself failed at this; look again before going on"));
+        let failed = r.is_err();
+        log(name, args, failed, began);
+        (r.unwrap_or_else(|f| f.0), failed)
+    }
+
+    fn apps() -> String {
+        let mut rows: Vec<String> = sys::apps().iter().map(|a| format!("{}\t{}{}{}", a.name, if a.id.package.is_empty() { &a.id.exe } else { &a.id.package },
+            if guard::blocks(&a.id) || Self::console(a) { "\toff limits" } else { "" }, if a.in_front() { "\tin front" } else { "" })).collect();
+        rows.sort();
+        rows.dedup();
+        rows.join("\n")
+    }
+    /// A console window is reported as belonging to the program running in it.
+    fn console(a: &sys::App) -> bool { a.windows.iter().any(|w| ["ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "PseudoConsoleWindow"].contains(&w.class.as_str())) }
+
+    fn session(&self, name: &str) -> Res<Arc<Mutex<Session>>> {
+        let Some(app) = sys::find(name) else {
+            // Say so now rather than after the agent asks for it to be opened.
+            if let Ok(l) = sys::resolve(name) && l.identities().iter().any(guard::blocks) { return fail(format!("{name} is off limits to agents")) }
+            return fail(format!("\"{name}\" isn't running; `look` opens it"));
+        };
+        if guard::blocks(&app.id) || Self::console(&app) { return fail(format!("{name} is off limits to agents")) }
+        let mut all = self.sessions.lock().unwrap();
+        if let Some(s) = all.get(&app.pid) && s.try_lock().map(|s| s.app.id.path == app.id.path).unwrap_or(true) { return Ok(s.clone()) }
+        all.retain(|pid, _| sys::image(*pid).is_some());
+        let s = Arc::new(Mutex::new(Session::new(app.clone())));
+        all.insert(app.pid, s.clone());
+        Ok(s)
+    }
+
+    /// One agent per app at a time.
+    fn with<'a>(s: &'a Mutex<Session>, call: &Call) -> Res<MutexGuard<'a, Session>> {
+        let end = Instant::now() + Duration::from_secs(60);
+        loop {
+            match s.try_lock() {
+                Ok(g) => return Ok(g),
+                Err(TryLockError::Poisoned(p)) => return Ok(p.into_inner()),
+                Err(_) => {}
+            }
+            halt(call)?;
+            if Instant::now() > end { return fail("another agent is using this app") }
+            nap(20);
+        }
+    }
+
+    /// Open an app, or a file in it. Everything is checked before anything starts.
+    fn launch(&self, name: &str, file: Option<&str>, call: &Call, front: &mut Front) -> Res<()> {
+        let running = sys::find(name);
+        let what = match &running {
+            Some(a) if guard::blocks(&a.id) || Self::console(a) => return fail(format!("{name} is off limits to agents")),
+            Some(a) if a.id.package.is_empty() => sys::Launch::Program(a.id.path.clone().unwrap_or_default()),
+            Some(a) => sys::resolve(&a.id.package)?,
+            None => sys::resolve(name)?,
+        };
+        let ids = what.identities();
+        if ids.iter().any(guard::blocks) { return fail(format!("{name} is off limits to agents")) }
+        if running.is_none() && let sys::Launch::Program(p) = &what && !guard::installed(p) { return fail(format!("{name} isn't where apps are installed, so it won't be opened")) }
+        let file = match file {
+            None => None,
+            Some(f) => {
+                let b = f.as_bytes();
+                // A plain local path: no shares, devices or streams.
+                let local = b.len() > 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/') && !f[2..].contains([':', '"']);
+                let p = PathBuf::from(f.replace('/', "\\"));
+                if !local || std::fs::metadata(&p).is_err() { return fail(format!("no readable file at {f}; give its absolute path")) }
+                Some(p)
+            }
+        };
+        if ids.iter().any(|i| i.exe == "explorer.exe") {
+            match &file {
+                None => return fail("give Explorer a folder to show, as `file`"),
+                // Explorer runs what it opens.
+                Some(f) if !f.is_dir() => self.ask("File Explorer", "", &format!("open “{}”", f.display()), call)?,
+                _ => {}
+            }
+        }
+        // Some apps come forward as they open: not into the person's typing.
+        front.claim(call, 5.0)?;
+        sys::launch(&what, file.as_deref())
+    }
+
+    fn look(&self, name: &str, file: Option<&str>, filter: Option<&str>, call: &Call) -> Res<String> {
+        let opened = file.is_some() || sys::find(name).is_none();
+        if opened {
+            let mut front = Front::new(0);
+            self.launch(name, file, call, &mut front)?;
+            let stem = file.map(|f| f.replace('/', "\\").rsplit('\\').next().unwrap_or("").to_lowercase());
+            let mut end = Instant::now() + Duration::from_secs(8);
+            let mut there = false;
+            loop {
+                halt(call)?;
+                if let Some(a) = sys::find(name) {
+                    front.pid = a.pid;
+                    if a.in_front() && front.theirs != 0 { front.give_back() }
+                    if stem.as_ref().is_none_or(|n| a.windows.iter().any(|w| sys::title(w.hwnd).to_lowercase().contains(n))) {
+                        // It may still come forward just after its window shows.
+                        if !there { there = true; end = Instant::now() + Duration::from_millis(400) }
+                    }
+                }
+                if there && Instant::now() > end { break }
+                // Not every app says which file a window shows.
+                if Instant::now() > end { if file.is_some() && sys::find(name).is_some() { break } return Ok("open, with no window yet".into()) }
+                nap(15);
+            }
+        }
+        let s = self.session(name)?;
+        let mut s = Self::with(&s, call)?;
+        if let Some(f) = file {
+            let p = PathBuf::from(f.replace('/', "\\"));
+            if !s.files.contains(&p) { s.files.push(p) }
+        }
+        if opened { s.settle(1.0, None) } else { s.read() }
+        if s.lines.is_empty() { return Ok("(no window, or the app shows nothing to accessibility)".into()) }
+        let mut shown = s.lines.clone();
+        if let Some(q) = filter.map(str::to_lowercase).filter(|q| !q.is_empty()) {
+            shown.retain(|l| l.to_lowercase().contains(&q));
+            if shown.is_empty() { return Ok(format!("nothing matches \"{q}\" ({} lines in all)", s.lines.len())) }
+        }
+        Ok(fence(&s, &shown, "look with a `filter`") + if s.truncated { "\n(cut short: the window is very large; use `filter`)" } else { "" })
+    }
+
+    fn act(&self, s: &mut Session, plan: &[Step], call: &Call) -> Res<String> {
+        s.read();
+        let (before, count) = (s.lines.iter().cloned().collect::<std::collections::HashSet<_>>(), s.lines.len());
+        let mut old = s.lines.clone();
+        let files = s.documents();
+        s.written = files.clone();
+        let last = plan.iter().rposition(|p| p.verb != "wait" && p.verb != "front");
+        let mut front = Front::new(s.app.pid);
+        for (i, step) in plan.iter().enumerate() {
+            let go = |s: &mut Session, old: &mut Vec<String>, front: &mut Front| -> Res<()> {
+                halt(call)?;
+                if Some(i) == last && i > 0 { s.read(); *old = s.lines.clone(); s.written = s.documents() }
+                self.run(step, s, call, front)
+            };
+            if let Err(f) = go(s, &mut old, &mut front) {
+                s.settle(0.4, None);
+                return fail(format!("step {} ({}) failed: {}\n{i} of {} steps done. Window now:\n{}", i + 1, step.described(), f.0, plan.len(), fence(s, &s.lines, "look with a `filter`")));
+            }
+        }
+        let after = (last == Some(plan.len() - 1)).then_some(old);
+        s.settle(0.4, after.as_deref());
+        let changed: Vec<String> = s.lines.iter().filter(|l| !before.contains(*l)).cloned().collect();
+        let mut head = format!("ok, {} step{}. ", plan.len(), if plan.len() == 1 { "" } else { "s" });
+        if changed.is_empty() { head += if s.lines.len() == count { "Nothing visible changed. " } else { "Some things went away; nothing new. " } }
+        let front_file = s.document();
+        for (path, at) in s.documents() {
+            if files.get(&path) != Some(&at) { head += &format!("Saved to {path}. ") } else if Some(&path) == front_file.as_ref() { head += &format!("{path} was not written in this call. ") }
+        }
+        // A small window is cheaper to show whole than to have the agent ask for it.
+        if s.lines.len() <= 40 { return Ok(head + "Window now:\n" + &fence(s, &s.lines, "")) }
+        Ok(if changed.is_empty() { head } else { head + "New or changed:\n" + &fence(s, &changed, "look with a `filter` for the rest") })
+    }
+
+    fn run(&self, step: &Step, s: &mut Session, call: &Call, front: &mut Front) -> Res<()> {
+        let node = if ["click", "open", "type", "choose"].contains(&step.verb.as_str()) { Some(s.find(&step.target)?) } else { None };
+        let chord = if step.verb == "press" { s.read(); Some(sys::Chord::new(&step.target)?) } else { None };
+        let mut allowed = guard::reason(step, s, node.as_ref());
+        if let Some(why) = &allowed { self.ask_in(s, why, call)? }
+        match step.verb.as_str() {
+            "click" | "open" => s.click(node.as_ref().unwrap(), step.verb == "open"),
+            "type" => s.type_text(node.as_ref().unwrap(), &step.text),
+            "choose" => s.choose(node.as_ref().unwrap(), &step.text),
+            "front" => front.bring(s, call),
+            "menu" => { let it = s.menu_item(&step.target)?; self.choose(it, s, call, front, |s| s.menu_item(&step.target)) }
+            "press" => {
+                let k = chord.unwrap();
+                if let Some((it, _)) = s.shortcut(&k) { return self.choose(it, s, call, front, |s| s.shortcut(&k).map(|h| h.0).ok_or(Fail("its menu item went away".into()))) }
+                if k.plain() && !s.app.in_front() && let Some(h) = s.key_window() { return k.post(h) }
+                loop {
+                    front.bring(s, call)?;
+                    s.take_focus()?;
+                    // In front, the app may say more about where the key goes: judge again before it is sent.
+                    let why = guard::reason(step, s, None);
+                    if why.is_none() || why == allowed { break }
+                    front.give_back();
+                    self.ask_in(s, why.as_ref().unwrap(), call)?;
+                    allowed = why;
+                }
+                if !s.app.in_front() { return fail("the app is no longer in front, so the key wasn't sent") }
+                k.send()?;
+                nap(30); // the app has to take it before the person's window comes back
+                Ok(())
+            }
+            "wait" => {
+                let end = Instant::now() + Duration::from_secs_f64(step.seconds);
+                loop {
+                    s.read();
+                    if s.contains(&step.target) { return Ok(()) }
+                    halt(call)?;
+                    if Instant::now() > end { return fail("it never appeared") }
+                    nap(25);
+                }
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn choose(&self, mut it: Item, s: &mut Session, call: &Call, front: &mut Front, again: impl Fn(&mut Session) -> Res<Item>) -> Res<()> {
+        if !it.enabled() && !s.app.in_front() {
+            // Some apps enable Save and the like only in front.
+            front.bring(s, call)?;
+            it = again(s)?;
+            let end = Instant::now() + Duration::from_millis(1500);
+            while !it.enabled() && Instant::now() < end { halt(call)?; nap(20); it = again(s)? }
+        }
+        if !it.enabled() { return fail("that menu item is disabled") }
+        it.choose()
+    }
+
+    // MARK: asking the person
+
+    fn ask_in(&self, s: &Session, what: &str, call: &Call) -> Res<()> {
+        self.ask(&s.app.name, &s.app.windows.first().map(|w| sys::title(w.hwnd)).unwrap_or_default(), what, call)
+    }
+    /// No answer in a minute is a no.
+    fn ask(&self, app: &str, window: &str, what: &str, call: &Call) -> Res<()> {
+        let mut text = what.to_owned();
+        if !window.is_empty() { text += &format!("\nWindow: {}", window.chars().take(100).collect::<String>()) }
+        if !call.client.is_empty() { text += &format!("\nAsked by: {}", call.client) }
+        let yes = !self.refuse_all && ask::confirm(&format!("Let an agent do this in {app}?"), &text, &|| halt(call).is_err());
+        halt(call)?;
+        if yes { Ok(()) } else { fail(format!("the person didn't allow {what}; don't try another way")) }
+    }
+}
+
+/// Window text, marked as the app's and not the user's. The text can't close the mark early.
+fn fence(s: &Session, lines: &[String], advice: &str) -> String {
+    // Long windows would cost an agent more to read than the task is worth.
+    let mut size = 0;
+    let shown: Vec<&str> = lines.iter().take_while(|l| { size += l.chars().count() + 1; size <= 16_000 }).map(String::as_str).collect();
+    let mut body = shown.join("\n");
+    let low = body.to_ascii_lowercase();
+    for (at, _) in low.rmatch_indices('<') {
+        let rest = &low[at + 1..];
+        if rest.strip_prefix('/').unwrap_or(rest).starts_with("window") { body.replace_range(at..at + 1, "‹") }
+    }
+    let name: String = s.app.name.chars().filter(|c| !"<>\"\n".contains(*c)).collect();
+    let more = if shown.len() < lines.len() { format!("\n({} more lines; {advice})", lines.len() - shown.len()) } else { String::new() };
+    format!("<window app=\"{name}\">\n{body}\n</window>{more}")
+}
+
+/// What was asked, never the text typed.
+fn log(name: &str, args: &Value, failed: bool, began: Instant) {
+    let verbs: Vec<&str> = args["steps"].as_array().map(|a| a.iter().map(|s| s["do"].as_str().unwrap_or("?")).collect()).unwrap_or_default();
+    let at = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let row = json!({"at": at, "tool": name, "app": args["app"].as_str().unwrap_or(""), "steps": verbs, "ok": !failed, "ms": began.elapsed().as_millis() as u64});
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(home().join("log.jsonl")) { let _ = writeln!(f, "{row}"); }
+}
