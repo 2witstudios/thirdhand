@@ -21,6 +21,7 @@ Before: 2 runs each. After: 3 runs each.
 - **Let steps name controls that aren't on screen yet.** The settings job went from 6–8 turns and about 12 s (6 runs) to 6 turns and 9 s (4 runs).
 - **Show settings left behind on other tabs.** On Windows this cut the reopening of tabs to check (8 turns to 6 in 6 of 8 runs). On the Mac the time didn't change (6 turns and 9 s, 5 runs).
 - **Offered a way to the front, the model takes it when a step fails.** On a real site it brought Chrome forward and then waited 25 s there. The front is now given back before any wait.
+- **A pop-up shows its new value about 180 ms before its menu has closed, and a choice made in between is lost.** 6 of 30 quick choices went missing while the answer said ok. Waiting for the menu to go: 0 of 30, at about 0.5 s a choice instead of 0.3.
 - **Never in front, checked:** sampled through the whole suite, only TextEdit came forward, for its saves.
 
 ## Web pages in Chrome

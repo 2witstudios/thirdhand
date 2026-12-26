@@ -239,11 +239,31 @@ final class Session {
         guard shown.replacingOccurrences(of: "\u{a0}", with: " ") == text else { throw Fail("typed, but the field now holds \"\(shown.prefix(80))\"") }
     }
 
+    /// The one option with these whole words in it: "42" for "Build 42". Only the words asked for were judged, so never one that needs asking about.
+    static func partly(_ asked: String, _ options: [String]) -> Int? {
+        func words(_ s: String) -> String { " " + s.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: " ") + " " }
+        let want = words(asked), hits = options.indices.filter { words(options[$0]).contains(want) }
+        guard want != "  ", hits.count == 1, !Guard.risky(options[hits[0]]), !Guard.vague(options[hits[0]]) else { return nil }
+        return hits[0]
+    }
+
     func choose(_ n: Node, _ option: String) throws {
-        AXUIElementPerformAction(n.el.ax, "AXPress" as CFString)
+        func menu() -> AXUIElement? { AX.elements(n.el.ax, "AXChildren").first { AX.string($0, "AXRole") == "AXMenu" } }
+        // Pressing an open menu would close it. A page's list has a menu even when closed.
+        let held = AX.string(n.el.ax, "AXValue"), open = !n.page && menu() != nil
+        if !open { AXUIElementPerformAction(n.el.ax, "AXPress" as CFString) }
         menuOpen = false
         let began = Date(), end = began.addingTimeInterval(2)
         var seen: [String] = [], again = false
+        /// A menu that is still closing swallows the next choice, though the control already shows this one.
+        func closed() { let end = Date().addingTimeInterval(1); while !n.page, menu() != nil, Date() < end { usleep(15_000) } }
+        func pick(_ i: Int, _ items: [AXUIElement]) throws {
+            AXUIElementPerformAction(items[i], "AXPress" as CFString)
+            closed()
+            // A control that opens a menu of commands shows none of its items.
+            let now = AX.string(n.el.ax, "AXValue")
+            if !n.page, seen.contains(held), now != seen[i] { throw Fail("chose \"\(seen[i])\", but it still shows \"\(now)\"") }
+        }
         repeat {
             // A background app sometimes misses the first press.
             if !again, Date().timeIntervalSince(began) > 0.7 { again = true; AXUIElementPerformAction(n.el.ax, "AXPress" as CFString) }
@@ -251,13 +271,16 @@ final class Session {
                 let items = AX.elements(menu, "AXChildren")
                 seen = items.map { n.page ? AX.name($0) : AX.string($0, "AXTitle") }
                 if let i = seen.firstIndex(where: { $0.lowercased() == option.lowercased() }) {
-                    AXUIElementPerformAction(items[i], "AXPress" as CFString)
-                    return
+                    return try pick(i, items)
                 }
                 // A page's closed list has only the chosen option.
                 if n.page, items.count < 2, Date() < end { continue }
+                if let i = Session.partly(option, seen) {
+                    return try pick(i, items)
+                }
                 if !items.isEmpty {
                     AXUIElementPerformAction(menu, "AXCancel" as CFString)
+                    closed()
                     throw Fail("no option \"\(option)\"; there are: \(seen.filter { !$0.isEmpty }.joined(separator: ", "))")
                 }
             }
