@@ -22,6 +22,7 @@ try:
     step("a rich text box without emoji, on two lines", {"description": "Für alle.\nZwei"}, ("type", "Description", "Für alle.\nZwei"))
     step("a rich text box again, replacing what it held", {"description": "Second"}, ("type", "Description", "Second"))
     step("a drop-down", {"category": "Developer Tools"}, ("choose", "Category", "Developer Tools"))
+    step("a drop-down, by one word", {"category": "Developer Tools"}, ("choose", "Category", "Games"), ("choose", "Category", "developer"))
     step("a checkbox and a radio button", {"phased": True, "when": "auto"}, ("click", "Phased release"), ("click", "Release automatically"))
     step("a list the page draws and loads itself", {"build": "42"}, ("click", "Build"), ("wait", "Build 42"), ("click", "Build 42"))
     step("a control out of view", {"below": 1}, ("click", "Below the fold"))

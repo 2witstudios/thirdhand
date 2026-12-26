@@ -18,7 +18,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource {
     let mode = CommandLine.arguments[1], out = CommandLine.arguments[2]
 
     func applicationDidFinishLaunching(_: Notification) {
-        plan.addItems(withTitles: ["Free", "Team", "Enterprise"])
+        plan.addItems(withTitles: ["Free", "Team", "Enterprise", "Team yearly", "Delete account"])
         for (f, l) in [(name, "Full name"), (email, "Email")] { f.setAccessibilityLabel(l); f.widthAnchor.constraint(equalToConstant: 260).isActive = true }
         plan.setAccessibilityLabel("Plan")
         let next = NSButton(title: "Continue", target: self, action: #selector(review))
