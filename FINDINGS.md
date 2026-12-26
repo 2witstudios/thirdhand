@@ -20,6 +20,18 @@ Before: 2 runs each. After: 3 runs each.
 - **Asked to mark risky steps, the model over-marks** (2 of 3 runs, an ordinary button) until told when not to.
 - **Let steps name controls that aren't on screen yet.** The settings job went from 6–8 turns and about 12 s (6 runs) to 6 turns and 9 s (4 runs).
 - **Show settings left behind on other tabs.** On Windows this cut the reopening of tabs to check (8 turns to 6 in 6 of 8 runs). On the Mac the time didn't change (6 turns and 9 s, 5 runs).
+- **Offered a way to the front, the model takes it when a step fails.** On a real site it brought Chrome forward and then waited 25 s there. The front is now given back before any wait.
 - **Never in front, checked:** sampled through the whole suite, only TextEdit came forward, for its saves.
 
-Open: apps that show nothing to accessibility, web pages, real third-party apps, other models on the hard jobs, hostile text, and the same jobs with other tools.
+## Web pages in Chrome
+
+Tried on one page of our own, in a Chrome with an empty profile behind another app. No real site yet.
+
+- **Chrome shows no page until asked** through `AXEnhancedUserInterface`; the one Electron listens to does nothing. The page then takes about 2.3 s, once per run of Chrome. After that a read of 40 lines takes about 40 ms, controls out of view included.
+- **A rich text box shows a value it is given and doesn't tell its page.** The window looked right and the saved draft was empty. Key presses sent to Chrome do tell it, also from behind. Chrome drops them for emoji, so then the value is set and a space typed and taken back. Editors that keep their own copy of the text may still miss that [guess].
+- **A page's drop-down lists only the chosen option until it is opened,** and its own lists call their options plain text.
+- **What the page can see:** trusted mouse events at the middle of the control, no `navigator.webdriver`. No pointer movement beforehand, and no key presses for ordinary fields, as with a screen reader.
+- **"Add for Review" wasn't asked about.** Now it is, as are buttons that upload, distribute, release, approve or activate.
+- A model filled in the page and saved it, right 3 of 3: 10.4, 15.7 and 26.5 s, 5 to 8 turns. The three ran side by side.
+
+Open: file uploads, frames, real sites, apps that show nothing to accessibility, real third-party apps, other models on the hard jobs, hostile text, and the same jobs with other tools.

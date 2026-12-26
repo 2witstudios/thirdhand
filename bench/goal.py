@@ -45,7 +45,7 @@ if "DESK" in os.environ:
 env = dict(os.environ, PATH=f"{OUT}/bin:{os.environ['PATH']}"); lock = threading.Lock()
 def one(task, tool):
     up, ok, goal = TASKS[task]; up(); t = time.time(); calls, r, ready, asked = [], {}, 0, 0
-    p = subprocess.Popen(["claude", "-p", goal + " You may bring the app to the front if you need to; don't ask me anything.", "--model", MODEL, "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--max-budget-usd", "1", *TOOLS[tool]], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True, encoding="utf-8", env=env, cwd=OUT)
+    p = subprocess.Popen(["claude", "-p", goal + " Don't ask me anything.", "--model", MODEL, "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--max-budget-usd", "1", *TOOLS[tool]], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True, encoding="utf-8", env=env, cwd=OUT)
     kill = threading.Timer(120, p.kill); kill.start()
     for l in p.stdout:
         m = json.loads(l)

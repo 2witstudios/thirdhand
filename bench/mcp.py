@@ -1,6 +1,6 @@
 """A small MCP client for thirdhand, for tests and benchmarks."""
 import itertools, json, subprocess, threading, time
-from here import BIN, OUT, serve
+from here import BIN, OUT, Watch, quiet, serve
 
 def start(refuse_all=False):
     """Restart the background app. With refuse_all, every question to the person is answered no."""

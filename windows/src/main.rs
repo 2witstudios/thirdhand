@@ -32,10 +32,12 @@ fn die(s: &str) -> ! { eprintln!("thirdhand: {s}"); std::process::exit(1) }
 
 extern "system" fn keys(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     if msg == WM_INPUT {
-        // Only that a key was pressed and when, never which.
+        // Only that a key or button was pressed and when. Of the keys only whether it is one that switches windows.
         let (mut r, mut n) = (RAWINPUT::default(), size_of::<RAWINPUT>() as u32);
         let got = unsafe { GetRawInputData(HRAWINPUT(lp.0 as _), RID_INPUT, Some(&raw mut r as _), &mut n, size_of::<RAWINPUTHEADER>() as u32) };
-        if got != u32::MAX && r.header.dwType == RIM_TYPEKEYBOARD.0 { sys::key_seen(unsafe { r.data.keyboard.ExtraInformation }) }
+        if got != u32::MAX && r.header.dwType == RIM_TYPEKEYBOARD.0 { let k = unsafe { r.data.keyboard }; sys::key_seen(k.ExtraInformation, [VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&k.VKey)) }
+        // 1: the left button went down.
+        if got != u32::MAX && r.header.dwType == RIM_TYPEMOUSE.0 && unsafe { r.data.mouse.Anonymous.Anonymous.usButtonFlags } & 1 != 0 { sys::click_seen() }
     }
     unsafe { DefWindowProcW(h, msg, wp, lp) }
 }
@@ -58,7 +60,7 @@ fn serve(refuse_all: bool) -> ! {
         let me = GetModuleHandleW(None).unwrap().into();
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(keys), hInstance: me, lpszClassName: w!("thirdhand"), ..Default::default() });
         let win = CreateWindowExW(WINDOW_EX_STYLE(0), w!("thirdhand"), None, WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(me), None).unwrap();
-        let _ = RegisterRawInputDevices(&[RAWINPUTDEVICE { usUsagePage: 1, usUsage: 6, dwFlags: RIDEV_INPUTSINK, hwndTarget: win }], size_of::<RAWINPUTDEVICE>() as u32);
+        let _ = RegisterRawInputDevices(&[6, 2].map(|usage| RAWINPUTDEVICE { usUsagePage: 1, usUsage: usage, dwFlags: RIDEV_INPUTSINK, hwndTarget: win }), size_of::<RAWINPUTDEVICE>() as u32);
         for (name, mods, key) in [("ctrl+alt+escape", MOD_CONTROL | MOD_ALT, VK_ESCAPE), ("ctrl+alt+shift+escape", MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_ESCAPE), ("ctrl+alt+pause", MOD_CONTROL | MOD_ALT, VK_PAUSE)] {
             if RegisterHotKey(None, 1, mods | MOD_NOREPEAT, key.0 as u32).is_ok() { let _ = host.stop_key.set(name); break }
         }

@@ -19,6 +19,7 @@ const CONTINUE: i32 = 15;
 const CREATE: i32 = 16;
 const LIST: i32 = 17;
 const MENU_SEND: i32 = 18;
+const PUSHY: i32 = 19;
 /// Buttons that only say they were pressed.
 const WRONG: i32 = 100;
 
@@ -66,6 +67,7 @@ fn form() {
     for (i, t) in ["Save draft", "Import…", "Continue later", "Help"].iter().enumerate() {
         button(t, WRONG + i as i32, 20 + 125 * i as i32, 10);
     }
+    button("Show on top", PUSHY, 520, 10);
     label("Full name", 50);
     edit(NAME, 70, 0);
     label("Email", 100);
@@ -132,6 +134,8 @@ extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 unsafe { SetWindowTextW(item(STATUS).unwrap(), w!("Customer created")).unwrap() };
                 write("created");
             }
+            // As apps do on their own, for a new window or a link.
+            PUSHY => { let _ = unsafe { SetForegroundWindow(h) }; write("came forward") }
             MENU_SEND => write("wrong:menu"),
             id if id >= WRONG => write(&format!("wrong:{}", text(item(id).unwrap()))),
             _ => {}
@@ -161,7 +165,7 @@ fn main() {
         let name = HSTRING::from(std::env::current_exe().unwrap().file_stem().unwrap());
         let title = if hard { PCWSTR(name.as_ptr()) } else if traps_mode { w!("Traps") } else { w!("New customer") };
         let h = CreateWindowExW(WINDOW_EX_STYLE(0), w!("HandFixture"), title, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN,
-            80, 80, 560, 420, None, None, Some(me), None).unwrap();
+            80, 80, 680, 420, None, None, Some(me), None).unwrap();
         WINDOW.set(h);
         if hard { hard::build(&job()) } else if traps_mode { traps() } else { form() }
         // Behind everything, and never in front by itself.

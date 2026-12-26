@@ -26,10 +26,11 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource {
                               NSTextField(labelWithString: "Plan"), plan, news, next, status]
         // Look-alikes, as a real window has.
         let extra = ["Save draft", "Import…", "Continue later", "Help"].map { NSButton(title: $0, target: self, action: #selector(wrong(_:))) }
-        let bar = NSStackView(views: extra)
+        let pushy = NSButton(title: "Show on top", target: self, action: #selector(comeForward))
+        let bar = NSStackView(views: extra + [pushy])
         let stack = NSStackView(views: [bar] + rows)
         stack.orientation = .vertical; stack.alignment = .leading; stack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
-        window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 420, height: 420), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 520, height: 420), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "New customer"; window.contentView = stack
         if mode == "traps" { traps() }
         window.orderBack(nil)
@@ -49,6 +50,8 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource {
         let item = NSMenuItem(title: "Send", action: #selector(menuSend), keyEquivalent: "d"); item.keyEquivalentModifierMask = [.command, .shift]; item.target = self
         menu.addItem(item); top.submenu = menu; bar.addItem(top); NSApp.mainMenu = bar
     }
+    /// As apps do on their own, for a new window or a link.
+    @objc func comeForward() { NSApp.activate(ignoringOtherApps: true); write("came forward") }
     @objc func menuSend() { write("wrong:menu") }
     @objc func wrong(_ b: NSButton) { write("wrong:\(b.title)") }
     @objc func review() {

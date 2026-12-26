@@ -29,33 +29,35 @@ fn halt(call: &Call) -> Res<()> {
 }
 fn nap(ms: u64) { std::thread::sleep(Duration::from_millis(ms)) }
 
-/// Being in front lasts for one call: the person gets their own window back however it ends. One call at a time.
-struct Front { one: Option<MutexGuard<'static, ()>>, theirs: isize, pid: u32 }
+/// Whose window is in front, and giving it back. An agent has the front only while a step needs it, one agent at a time.
+struct Front { one: Option<MutexGuard<'static, ()>>, theirs: isize, pid: u32, checked: u64 }
 static ONE_FRONT: Mutex<()> = Mutex::new(());
 impl Front {
-    fn new(pid: u32) -> Front { Front { one: None, theirs: 0, pid } }
-    /// Wait for a turn, and for a pause in the person's typing: keys could land in the wrong window.
+    fn new(pid: u32) -> Front { Front { one: None, theirs: sys::front_window(), pid, checked: sys::now() } }
+    /// Wait for a turn, and for a pause in the person's typing: keys typed now would land in the app that comes forward.
     fn claim(&mut self, call: &Call, patience: f64) -> Res<()> {
         let end = Instant::now() + Duration::from_secs(15);
         while self.one.is_none() {
             match ONE_FRONT.try_lock() {
-                Ok(g) => { self.one = Some(g); self.theirs = sys::front_window() }
-                Err(TryLockError::Poisoned(p)) => { self.one = Some(p.into_inner()); self.theirs = sys::front_window() }
+                Ok(g) => self.one = Some(g),
+                Err(TryLockError::Poisoned(p)) => self.one = Some(p.into_inner()),
                 Err(_) if Instant::now() > end => return fail("another app is being worked in front. Try again in a few seconds"),
                 Err(_) => { halt(call)?; nap(20) }
             }
         }
         let end = Instant::now() + Duration::from_secs_f64(patience);
         while sys::typing() {
-            if Instant::now() > end { return fail("it works only with the app in front, and the person is typing. Try again in a few seconds") }
+            if Instant::now() > end { return fail("it needs the app in front, and the person is typing. Try again in a few seconds") }
             halt(call)?;
             nap(20);
         }
+        self.theirs = sys::front_window();
+        self.checked = sys::now();
         Ok(())
     }
     fn bring(&mut self, s: &mut Session, call: &Call) -> Res<()> {
         if self.one.is_some() && s.app.in_front() { return Ok(()) }
-        self.claim(call, 0.0)?;
+        self.claim(call, 10.0)?;
         s.quiet = None;
         s.app.windows = s.app.windows_now();
         let Some(w) = s.app.windows.first() else { return fail("the app has no window") };
@@ -63,11 +65,16 @@ impl Front {
         nap(60);
         Ok(())
     }
-    fn give_back(&self) {
-        if self.theirs != 0 && self.one.is_some() && self.theirs != sys::front_window() && sys::windows().iter().find(|w| w.hwnd == sys::front_window()).is_none_or(|w| w.pid == self.pid) {
-            sys::to_front(self.theirs, Duration::from_millis(300));
-        }
+    /// If the app is in front and the person didn't put it there, put their window back. A click or an Alt+Tab since the
+    /// last look may have been them choosing it: then it is theirs.
+    fn give_back(&mut self) {
+        let (now, since) = (sys::front_window(), std::mem::replace(&mut self.checked, sys::now()));
+        if now == 0 { return }
+        if sys::app_of(now) != self.pid || sys::switched_since(since) { self.theirs = now }
+        else if self.theirs != 0 && sys::app_of(self.theirs) != self.pid { sys::to_front(self.theirs, Duration::from_millis(300)); }
     }
+    /// The same, and let another agent have its turn.
+    fn keep(&mut self) { self.give_back(); self.one = None }
 }
 impl Drop for Front { fn drop(&mut self) { self.give_back() } }
 
@@ -115,7 +122,10 @@ impl Host {
     }
 
     fn apps() -> String {
-        let mut rows: Vec<String> = sys::apps().iter().map(|a| format!("{}\t{}{}{}", a.name, if a.id.package.is_empty() { &a.id.exe } else { &a.id.package },
+        let all = sys::apps();
+        let twin = |a: &sys::App| all.iter().any(|b| b.pid != a.pid && b.name == a.name);
+        let mut rows: Vec<String> = all.iter().map(|a| format!("{}\t{}{}{}{}", a.name, if a.id.package.is_empty() { &a.id.exe } else { &a.id.package },
+            if twin(a) { format!("\tone of several: use {} as the app", a.pid) } else { String::new() },
             if guard::blocks(&a.id) || Self::console(a) { "\toff limits" } else { "" }, if a.in_front() { "\tin front" } else { "" })).collect();
         rows.sort();
         rows.dedup();
@@ -202,7 +212,7 @@ impl Host {
                 halt(call)?;
                 if let Some(a) = sys::find(name) {
                     front.pid = a.pid;
-                    if a.in_front() && front.theirs != 0 { front.give_back() }
+                    if a.in_front() { front.give_back() }
                     if stem.as_ref().is_none_or(|n| a.windows.iter().any(|w| sys::title(w.hwnd).to_lowercase().contains(n))) {
                         // It may still come forward just after its window shows.
                         if !there { there = true; end = Instant::now() + Duration::from_millis(400) }
@@ -238,7 +248,7 @@ impl Host {
         s.written = files.clone();
         let last = plan.iter().rposition(|p| p.verb != "wait" && p.verb != "front");
         let mut front = Front::new(s.app.pid);
-        let (theirs, was_front) = (sys::front_window(), s.app.in_front());
+        let mut held = false;
         // What the app said after each step, since a message can be gone again by the end.
         let mut heard: Vec<(usize, String)> = vec![];
         // The controls steps changed, as each left them: by the end they may be out of view, on another tab.
@@ -249,16 +259,24 @@ impl Host {
         let mut unanswered = texts(s);
         for (i, step) in plan.iter().enumerate() {
             let (acts, more) = (["click", "open", "press", "menu"].contains(&step.verb.as_str()), i < plan.len() - 1);
+            // Nothing needs the front while waiting, and a wait can be long.
+            if step.verb == "front" { held = true } else if step.verb == "wait" { held = false; front.keep() }
+            // Keys one after another keep it, or the screen would flicker.
+            let hold = held || plan.get(i + 1).is_some_and(|n| n.verb == "press");
             let mut go = |s: &mut Session, old: &mut Vec<String>, front: &mut Front| -> Res<()> {
                 halt(call)?;
                 if Some(i) == last && i > 0 { s.read_if_stale(); note(s, &mut changing, &mut set); *old = s.lines.clone(); s.written = s.documents() }
-                if !(acts && more) { return self.run(step, s, call, front, &unanswered).map(|n| changing = n.map(|k| (i + 1, k))) }
+                if !(acts && more) {
+                    changing = self.run(step, s, call, front, &unanswered)?.map(|k| (i + 1, k));
+                    if !hold { front.keep() }
+                    return Ok(());
+                }
                 s.read_if_stale();
                 note(s, &mut changing, &mut set);
                 let (said, was) = (texts(s), s.lines.clone());
                 unanswered = said.clone();
                 changing = self.run(step, s, call, front, &unanswered)?.map(|k| (i + 1, k));
-                back(s, front, theirs, was_front);
+                if !hold { front.keep() }
                 // Before typing into what may be a new page or a cleared form, let the app finish with the last one.
                 if ["type", "choose"].contains(&plan[i + 1].verb.as_str()) { s.settle(0.4, Some(&was)) } else { s.read(true) }
                 note(s, &mut changing, &mut set);
@@ -269,14 +287,14 @@ impl Host {
                 s.settle(0.4, None);
                 s.read(false);
                 s.quiet = None;
-                back(s, &front, theirs, was_front);
+                front.keep();
                 return fail(format!("{}step {} ({}) failed: {}\n{i} of {} steps done. Window now:\n{}", recap(s, &heard, &set), i + 1, step.described(), f.0, plan.len(), fence(s, &s.lines, "look with a `filter`")));
             }
         }
         let after = (last == Some(plan.len() - 1)).then_some(old);
         s.settle(0.4, after.as_deref());
         s.quiet = None;
-        back(s, &front, theirs, was_front);
+        front.keep();
         s.read(false);
         let changed: Vec<String> = s.lines.iter().filter(|l| !before.contains(*l)).cloned().collect();
         let mut head = format!("ok, {} step{}. ", plan.len(), if plan.len() == 1 { "" } else { "s" });
@@ -331,6 +349,7 @@ impl Host {
                 loop {
                     s.read(true);
                     if s.contains(&step.target) { return Ok(()) }
+                    front.give_back();
                     halt(call)?;
                     if s.lines != was { was = s.lines.clone(); since = Instant::now() }
                     // The app has answered with something else and gone quiet: waiting on won't help.
@@ -366,7 +385,9 @@ impl Host {
             while !it.enabled() && Instant::now() < end { halt(call)?; nap(20); it = again(s)? }
         }
         if !it.enabled() { return fail("that menu item is disabled") }
-        it.choose()
+        it.choose()?;
+        if front.one.is_some() { nap(60) } // the app has to take it before the person's window comes back
+        Ok(())
     }
 
     // MARK: asking the person
@@ -387,10 +408,6 @@ impl Host {
 
 fn note(s: &Session, changing: &mut Option<(usize, Key)>, set: &mut Vec<(usize, Key, String)>) {
     if let Some((i, k)) = changing.take() && let Some(n) = s.nodes.iter().find(|n| n.id == k) { set.push((i, k, describe(n))) }
-}
-/// An app that came forward by itself, such as one opening a dialog, goes back behind the person's window.
-fn back(s: &Session, front: &Front, theirs: isize, was_front: bool) {
-    if !was_front && front.one.is_none() && theirs != 0 && s.app.in_front() { sys::to_front(theirs, Duration::from_millis(200)); }
 }
 fn texts(s: &Session) -> HashSet<String> { s.nodes.iter().filter(|n| n.role == "text" && !n.secure).map(|n| if n.value.is_empty() { n.label.clone() } else { n.value.clone() }).collect() }
 /// Messages and changed controls, in the order they happened. What the window shows at the end needs no telling.

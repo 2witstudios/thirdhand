@@ -20,6 +20,7 @@ final class Host: NSObject, NSApplicationDelegate {
         set { if newValue { close(open(stopFile, O_WRONLY | O_CREAT, 0o600)) } else { unlink(stopFile) } }
     }
 
+    func applicationWillTerminate(_: Notification) { table.lock(); sessions.values.forEach { $0.rest() }; table.unlock() }
     func applicationDidFinishLaunching(_: Notification) {
         Host.shared = self
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1.5)
@@ -116,14 +117,19 @@ final class Host: NSObject, NSApplicationDelegate {
     }
     private func find(_ name: String) -> NSRunningApplication? {
         let want = name.lowercased()
+        // Two copies of an app share a name; the list gives their process numbers.
+        if let pid = pid_t(want) { return running().first { $0.processIdentifier == pid } }
         return running().first { $0.localizedName?.lowercased() == want || $0.bundleIdentifier?.lowercased() == want
             || $0.bundleURL?.deletingPathExtension().lastPathComponent.lowercased() == want }
     }
 
     private func apps() -> String {
-        running().filter { $0.activationPolicy == .regular }
-            .map { "\($0.localizedName ?? "?")\t\($0.bundleIdentifier ?? "")\(Guard.blocks(id: $0.bundleIdentifier, name: $0.localizedName) ? "\toff limits" : "")\($0.isActive ? "\tin front" : "")" }
-            .sorted().joined(separator: "\n")
+        let all = running().filter { $0.activationPolicy == .regular }
+        return all.map { a in
+            let twin = all.contains { $0 != a && $0.localizedName == a.localizedName }
+            return "\(a.localizedName ?? "?")\t\(a.bundleIdentifier ?? "")\(twin ? "\tone of several: use \(a.processIdentifier) as the app" : "")"
+                + (Guard.blocks(id: a.bundleIdentifier, name: a.localizedName) ? "\toff limits" : "") + (a.isActive ? "\tin front" : "")
+        }.sorted().joined(separator: "\n")
     }
 
     private func session(_ name: String) throws -> Session {
@@ -145,6 +151,7 @@ final class Host: NSObject, NSApplicationDelegate {
             guard Date() < end else { throw Fail("another agent is using \(s.app.localizedName ?? "this app")") }
         }
         defer { s.lock.unlock() }
+        try s.wake()
         return try body(s)
     }
 
@@ -170,7 +177,7 @@ final class Host: NSObject, NSApplicationDelegate {
     }
 
     private func look(_ name: String, file: String?, filter: String?, _ call: Call) throws -> String {
-        let opened = file != nil || find(name) == nil
+        let opened = file != nil || find(name) == nil, front = Front()
         if opened {
             try launch(name, file)
             let end = Date().addingTimeInterval(8)
@@ -184,7 +191,8 @@ final class Host: NSObject, NSApplicationDelegate {
             }
         }
         return try with(try session(name), call) { s in
-            if opened { try s.settle(1) } else { try s.read() }
+            // Some apps come forward as they start, asked not to or not.
+            if opened { front.keep(from: s); try s.settle(1); front.keep(from: s) } else { try s.read() }
             if s.lines.isEmpty { return "(no window, or the app shows nothing to accessibility)" }
             var shown = s.lines
             if let q = filter?.lowercased(), !q.isEmpty {
@@ -202,14 +210,9 @@ final class Host: NSObject, NSApplicationDelegate {
         let files = AX.documents(s.ax)
         s.written = files
         let last = plan.lastIndex { $0.verb != "wait" && $0.verb != "front" }
-        // Being in front lasts for this call only: the person gets their own app back however it ends.
-        let theirs = plan.contains { ["front", "menu", "press"].contains($0.verb) } ? DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication } : nil
-        defer {
-            if let t = theirs, t.processIdentifier != s.app.processIdentifier, AX.get(s.ax, "AXFrontmost") as? Bool == true {
-                AXUIElementSetAttributeValue(AXUIElementCreateApplication(t.processIdentifier), "AXFrontmost" as CFString, kCFBooleanTrue)
-                s.handedBack = Date()
-            }
-        }
+        let front = Front()
+        var held = false
+        defer { front.keep(from: s) }
         /// What the app said after each step, since a message can be gone again by the end.
         var heard: [(Int, String)] = []
         /// The controls steps changed, as each left them: by the end they may be out of view, on another tab.
@@ -235,7 +238,10 @@ final class Host: NSObject, NSApplicationDelegate {
                 if acts, more { try s.read(light: true) }
                 let said = acts && more ? Set(texts()) : [], was = s.lines
                 if acts, more { unanswered = said }
+                // Nothing needs the front while waiting, and a wait can be long.
+                if step.verb == "front" { held = true } else if step.verb == "wait" { held = false; front.keep(from: s) }
                 if let el = try run(step, s, call, before: unanswered) { touched = (i + 1, el) }
+                if !held { front.keep(from: s) }
                 if acts, more {
                     // Before typing into what may be a new page or a cleared form, let the app finish with the last one.
                     if ["type", "choose"].contains(plan[i + 1].verb) { try s.settle(after: was) } else { try s.read(light: true) }
@@ -322,24 +328,33 @@ final class Host: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func bringForward(_ s: Session, _ call: Call) throws {
-        while questioning { try halt(call); usleep(50_000) }
+    /// Once the person pauses typing. Answers with what was in front before.
+    @discardableResult private func bringForward(_ s: Session, _ call: Call) throws -> Front {
+        let end = Date().addingTimeInterval(10)
+        while Front.typing || questioning {
+            guard questioning || Date() < end else { throw Fail("it needs the app in front, and the person is typing. Try again in a few seconds") }
+            try halt(call); usleep(20_000)
+        }
+        let front = Front()
         try s.bringForward()
+        return front
     }
 
     private func choose(_ step: Step, _ s: Session, _ call: Call, _ item: () throws -> AXUIElement) throws {
         var it = try item()
         func on() -> Bool { (AX.get(it, "AXEnabled") as? Bool) ?? true }
         // Just sent to the background, an app still calls its items enabled for about a second, and ignores them.
-        if !on() || Date().timeIntervalSince(s.handedBack) < 2, DispatchQueue.main.sync(execute: { NSWorkspace.shared.frontmostApplication?.processIdentifier }) != s.app.processIdentifier {
-            // Many apps enable Save and the like only in front. Not while the person is typing: keys could land here.
-            guard CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) > 1.5
-            else { throw Fail("it works only with the app in front, and the person is typing. Try again in a few seconds") }
-            try bringForward(s, call)
+        if !on() || Date().timeIntervalSince(s.handedBack) < 2, Front.now?.processIdentifier != s.app.processIdentifier {
+            // Many apps enable Save and the like only in front.
+            let front = try bringForward(s, call)
+            defer { front.giveBack(from: s) }
             it = try item()
             // Asked in the background, an app keeps its "disabled" answer for about a second.
             let end = Date().addingTimeInterval(1.5)
             while !on(), Date() < end { try halt(call); usleep(20_000); it = try item() }
+            guard on() else { throw Fail("that menu item is disabled") }
+            AXUIElementPerformAction(it, "AXPress" as CFString)
+            return
         }
         guard on() else { throw Fail("that menu item is disabled") }
         AXUIElementPerformAction(it, "AXPress" as CFString)

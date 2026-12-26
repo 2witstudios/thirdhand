@@ -17,13 +17,15 @@ struct Node {
     let selected: Bool
     let secure: Bool
     let depth: Int
+    /// Inside a web page.
+    var page = false
     var actionable: Bool { actionableRoles.contains(role) }
 }
 
 let actionableRoles: Set<String> = [
     "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXTextField",
     "AXTextArea", "AXComboBox", "AXSlider", "AXLink", "AXRow", "AXMenuItem", "AXDisclosureTriangle",
-    "AXIncrementor", "AXImage", "AXColorWell", "AXSwitch",
+    "AXIncrementor", "AXImage", "AXColorWell", "AXSwitch", "AXOption",
 ]
 /// Take a number, as a text field takes text.
 let numberRoles: Set<String> = ["AXSlider", "AXIncrementor"]
@@ -102,21 +104,27 @@ enum AX {
     /// Every meaningful element of a window, in reading order. One IPC round trip per element.
     /// `menus`: whether a control's menu is open; apps keep listing its items after it closes.
     /// `under`: the label of the control this is inside, so its own text isn't repeated.
-    static func walk(_ root: AXUIElement, limit: Int, into out: inout [Node], visited: inout Int, menus: Bool, rows cache: Rows, under: String = "", depth: Int = 0) {
+    static func walk(_ root: AXUIElement, limit: Int, into out: inout [Node], visited: inout Int, menus: Bool, rows cache: Rows, under: String = "", depth: Int = 0, page: Bool = false, parent: String = "") {
         guard visited < limit, depth < 60 else { return }
         visited += 1
         var raw: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(root, readAttrs, AXCopyMultipleAttributeOptions(), &raw) == .success,
               let v = raw as? [Any], v.count == 10 else { return }
-        let role = v[0] as? String ?? ""
+        var role = v[0] as? String ?? ""
+        let page = page || role == "AXWebArea"
+        // Chrome calls the options of a page's own list plain text. An ordinary list has its text in items.
+        if page, role == "AXStaticText", parent == "AXList" { role = "AXOption" }
         let subrole = v[1] as? String ?? "", secure = subrole == "AXSecureTextField"
         if ["AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"].contains(subrole) { return }
         let title = text(v[2]), desc = text(v[3])
-        let value = secure ? "" : text(v[4])
+        // A heading's value is its level.
+        var value = secure || role == "AXHeading" ? "" : text(v[4])
         var label = title.isEmpty ? desc : title
         if label.isEmpty { label = text(v[7]) }
         if label.isEmpty { label = text(v[8]) }
         if label.isEmpty { label = bySubrole[subrole] ?? "" }
+        // A page gives an option's words as its value.
+        if page, label.isEmpty, role == "AXOption" || role == "AXMenuItem" { label = value; value = "" }
         var kids = v[9] as? [AXUIElement] ?? [], table = false, shownRows: Set<El> = []
         if role == "AXTable" || role == "AXOutline" {
             // All rows, not just those scrolled into view: paging through a list costs an agent a turn a page.
@@ -129,12 +137,13 @@ enum AX {
                 out.append(Node(el: El(ax: root), role: "AXStaticText", label: "", value: "table of \(rows.count) rows; these are \(from + 1) to \(to)", enabled: true, selected: false, secure: false, depth: depth))
             }
         }
-        if role == "AXMenu", !menus { return }
+        // A page's own menus are there only while they show.
+        if role == "AXMenu", !menus, !page || parent == "AXPopUpButton" { return }
         if role == "AXStaticText", !under.isEmpty, under.contains(value.isEmpty ? label : value) { return }
         let at = out.count
         let node = Node(el: El(ax: root), role: role, label: label, value: value,
                         enabled: (v[5] as? Bool) ?? true, selected: (v[6] as? Bool) ?? false,
-                        secure: secure, depth: depth)
+                        secure: secure, depth: depth, page: page)
         let shown = node.actionable || !label.isEmpty || (role == "AXStaticText" && !value.isEmpty)
         if shown { out.append(node) }
         if role == "AXMenuBar" || role == "AXScrollBar" { return }
@@ -142,7 +151,7 @@ enum AX {
             let key = El(ax: k)
             if table, cache.light, !shownRows.contains(key), let was = cache.held[key] { out.append(contentsOf: was); continue }
             let from = out.count
-            walk(k, limit: limit, into: &out, visited: &visited, menus: menus, rows: cache, under: node.actionable && !label.isEmpty ? label : under, depth: shown ? depth + 1 : depth)
+            walk(k, limit: limit, into: &out, visited: &visited, menus: menus, rows: cache, under: (node.actionable || role == "AXHeading") && !label.isEmpty ? label : under, depth: shown ? depth + 1 : depth, page: page, parent: role)
             if table { cache.held[key] = Array(out[from...]) }
         }
         // A row has no name of its own: use the text inside it.
@@ -150,7 +159,7 @@ enum AX {
             let words = out[(at + 1)...].map { $0.label.isEmpty ? $0.value : $0.label }.filter { !$0.isEmpty }, inner = words.prefix(8)
             if !inner.isEmpty {
                 out[at] = Node(el: node.el, role: role, label: inner.joined(separator: " · "), value: "",
-                               enabled: node.enabled, selected: node.selected, secure: secure, depth: depth)
+                               enabled: node.enabled, selected: node.selected, secure: secure, depth: depth, page: page)
                 // Said once is enough.
                 if words.count <= 8 { out.removeAll(after: at) { $0.role == "AXStaticText" } }
             }

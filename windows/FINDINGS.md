@@ -22,6 +22,8 @@ One Windows 11 PC, Claude Sonnet 5.6, 2026-12-25. **[M]** measured, **[G]** gues
 - [M] Calculator: 28 ms a read, eight buttons in 379 ms.
 - [M] Full link-time optimisation made the build take 8 min 20 s; without it, 43 s, and about 4 s for a rebuild. The exe is 1.1 MB.
 
+- [M] Brought to the front by a `front` step, the app is there for 0.12 s before a following wait gives the front back. An app that asks for the front itself was never seen there (about 500 samples), so whether Windows refused it or it was put back at once isn't known.
+
 ## What UI Automation couldn't do
 
 - [M] **It changes what classic controls show without telling their app.** Choosing in a pop-up and switching a tab looked right in the window and did nothing. The first form run answered "Team" on screen and "Free" in the saved record. An agent can't see this. We send the app the missing notification (pop-up, slider) or a background click (tab, list box). The slider's and list box's fixes went in without first seeing them fail [G]. Fixtures must record what the app was *told*, not what it shows.
@@ -59,6 +61,7 @@ Read at commit a85dec9 (MIT): `uia.rs`, `background.rs`, `win/ax.rs`, `win/input
 
 ## Open
 
+- Not mirrored from the Mac: web pages in Chrome. `bench/web` runs only on a Mac.
 - [M] A control that goes out of view and comes back gets a new ref: "Dark" was e5, then e20 after a trip to another tab. Keeping the old one would let an agent reuse what it knows.
 - Notepad: opening, editing, saving, menus in modern apps, and the Ctrl+S route that needs the front. Written, never run.
 - The approval dialog, the stop key and `resume` with a real person.

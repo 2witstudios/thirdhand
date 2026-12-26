@@ -164,6 +164,8 @@ pub struct App { pub pid: u32, pub name: String, pub id: Identity, pub windows: 
 
 impl App {
     fn answers(&self, want: &str) -> bool {
+        // Two copies of an app share a name; the list gives their process numbers.
+        if let Ok(pid) = want.parse::<u32>() { return self.pid == pid }
         let stem = self.id.exe.trim_end_matches(".exe");
         self.name.to_lowercase() == want || self.id.exe == want || stem == want || (!self.id.package.is_empty() && self.id.package == want)
             || self.id.path.as_ref().is_some_and(|p| p.to_string_lossy().to_lowercase() == want) || (want == "file explorer" && stem == "explorer")
@@ -300,7 +302,16 @@ pub fn launch(what: &Launch, file: Option<&Path>) -> Res<()> {
 /// Marks keys sent from here, so they don't count as the person's.
 const OURS: usize = 0x3368_6E64;
 static TYPED: AtomicU64 = AtomicU64::new(0);
-pub fn key_seen(extra: u32) { if extra as usize != OURS { TYPED.store(unsafe { GetTickCount64() }, SeqCst) } }
+/// When the person last clicked or pressed Alt or the Windows key: that may have been them choosing a window.
+static SWITCHED: AtomicU64 = AtomicU64::new(0);
+pub fn now() -> u64 { unsafe { GetTickCount64() } }
+pub fn key_seen(extra: u32, switches: bool) {
+    if extra as usize == OURS { return }
+    TYPED.store(now(), SeqCst);
+    if switches { SWITCHED.store(now(), SeqCst) }
+}
+pub fn click_seen() { SWITCHED.store(now(), SeqCst) }
+pub fn switched_since(t: u64) -> bool { SWITCHED.load(SeqCst) >= t }
 /// Has the person pressed a key in the last 1.5 s, or do they hold one that would change ours?
 pub fn typing() -> bool {
     unsafe {
@@ -343,6 +354,8 @@ impl Drop for Quiet {
     fn drop(&mut self) { for h in &self.0 { unsafe { SetWindowLongPtrW(hwnd(*h), GWL_EXSTYLE, GetWindowLongPtrW(hwnd(*h), GWL_EXSTYLE) & !(WS_EX_NOACTIVATE.0 as isize)) }; } }
 }
 
+/// The app a window belongs to.
+pub fn app_of(h: isize) -> u32 { owner(hwnd(h)) }
 pub fn front_window() -> isize { unsafe { GetForegroundWindow() }.0 as isize }
 
 pub struct Chord { pub ctrl: bool, pub shift: bool, pub alt: bool, pub key: u16, pub name: String }

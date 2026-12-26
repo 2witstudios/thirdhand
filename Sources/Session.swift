@@ -24,9 +24,32 @@ final class Session {
     init(_ app: NSRunningApplication) {
         self.app = app
         ax = AXUIElementCreateApplication(app.processIdentifier)
-        // Electron and Chromium build their tree only when asked.
+        // Electron builds its tree only when asked.
         AXUIElementSetAttributeValue(ax, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     }
+
+    /// Chrome and its relatives leave their pages out until asked by another name. Asked once a run: it slows
+    /// them a little, and window managers move their windows less smoothly, so it is undone when thirdhand quits.
+    private var asked = false
+    func wake() throws {
+        guard !asked, Guard.chromium.contains(where: { (app.bundleIdentifier ?? "").lowercased().hasPrefix($0) }) else { return }
+        asked = true
+        // Someone else, such as VoiceOver, has asked already: not ours to undo.
+        if AX.get(ax, "AXEnhancedUserInterface") as? Bool == true { return }
+        AXUIElementSetAttributeValue(ax, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) // reports an error and works
+        woke = true
+        // The page comes a second or two later, in pieces.
+        let end = Date().addingTimeInterval(4)
+        var size = 0
+        while Date() < end {
+            usleep(100_000); try read()
+            let now = nodes.contains { $0.page } ? nodes.count : 0
+            if now > 0, now == size { return }
+            size = now
+        }
+    }
+    private var woke = false
+    func rest() { if woke { AXUIElementSetAttributeValue(ax, "AXEnhancedUserInterface" as CFString, kCFBooleanFalse) } }
 
     private let rows = Rows()
 
@@ -128,7 +151,7 @@ final class Session {
     func click(_ n: Node, action wanted: String? = nil) throws {
         guard n.enabled else { throw Fail("\(Session.describe(n)) is disabled") }
         let have = AX.actions(n.el.ax)
-        if wanted == nil, textRoles.contains(n.role) {
+        if wanted == nil, textRoles.contains(n.role), Session.takesText(n) {
             guard AXUIElementSetAttributeValue(n.el.ax, "AXFocused" as CFString, kCFBooleanTrue) == .success
             else { throw Fail("couldn't focus \(Session.describe(n))") }
             return
@@ -165,6 +188,33 @@ final class Session {
         guard now() == want else { throw Fail("\(Session.describe(n)) stopped at \(now().formatted())") }
     }
 
+    /// Pages call a list that only opens a combo box too.
+    private static func takesText(_ n: Node) -> Bool { !n.page || AX.get(n.el.ax, "AXEditableAncestor") != nil }
+
+    /// A rich text box shows a value it is given without telling its page, which would then save nothing.
+    /// Key presses do tell it. Only such a box has its text as children.
+    private func typeByKeys(_ n: Node, _ text: String) throws {
+        AXUIElementPerformAction(n.el.ax, "AXPress" as CFString)
+        let end = Date().addingTimeInterval(1)
+        while AX.get(n.el.ax, "AXFocused") as? Bool != true, Date() < end { usleep(5_000) }
+        guard AX.get(n.el.ax, "AXFocused") as? Bool == true else { throw Fail("couldn't focus \(Session.describe(n))") }
+        // Chrome drops key presses for characters such as emoji. Then the box is given its value,
+        // and a space typed and taken back has it tell the page.
+        let whole = text.allSatisfy { $0.utf16.count == 1 }
+        if !whole { AXUIElementSetAttributeValue(n.el.ax, "AXValue" as CFString, text as CFString); usleep(100_000) }
+        for c in whole ? text : " \u{8}" {
+            // Plain Return sends in many boxes.
+            let newline = c == "\n", back = c == "\u{8}", source = CGEventSource(stateID: .privateState), units = Array(String(c).utf16)
+            for down in [true, false] {
+                guard let e = CGEvent(keyboardEventSource: source, virtualKey: newline ? 36 : back ? 51 : 0, keyDown: down) else { throw Fail("no key event") }
+                e.flags = newline ? .maskShift : []
+                if !newline, !back { e.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units) }
+                e.postToPid(app.processIdentifier)
+            }
+            usleep(1_500)
+        }
+    }
+
     func type(_ n: Node, _ text: String) throws {
         if numberRoles.contains(n.role) { return try set(n, to: text) }
         guard textRoles.contains(n.role) else { throw Fail("\(Session.describe(n)) isn't a text field") }
@@ -173,8 +223,20 @@ final class Session {
         AXUIElementSetAttributeValue(n.el.ax, "AXFocused" as CFString, kCFBooleanTrue)
         let r = AXUIElementSetAttributeValue(n.el.ax, "AXValue" as CFString, text as CFString)
         guard r == .success else { throw Fail("couldn't type into \(Session.describe(n)) (\(r.rawValue))") }
-        let now = AX.string(n.el.ax, "AXValue")
-        guard now == text else { throw Fail("typed, but the field now holds \"\(now.prefix(80))\"") }
+        func now(_ want: String, _ seconds: Double) -> String {
+            // A page answers a moment later.
+            let end = Date().addingTimeInterval(n.page ? seconds : 0)
+            var held = AX.string(n.el.ax, "AXValue")
+            while held != want, Date() < end { usleep(10_000); held = AX.string(n.el.ax, "AXValue") }
+            return held
+        }
+        var shown = now(text, 1)
+        if n.page, !text.isEmpty, !AX.elements(n.el.ax, "AXChildren").isEmpty {
+            AXUIElementSetAttributeValue(n.el.ax, "AXValue" as CFString, "" as CFString); _ = now("", 1)
+            try typeByKeys(n, text); shown = now(text, 2)
+        }
+        // Pages keep a space at the end as one that doesn't break.
+        guard shown.replacingOccurrences(of: "\u{a0}", with: " ") == text else { throw Fail("typed, but the field now holds \"\(shown.prefix(80))\"") }
     }
 
     func choose(_ n: Node, _ option: String) throws {
@@ -187,11 +249,13 @@ final class Session {
             if !again, Date().timeIntervalSince(began) > 0.7 { again = true; AXUIElementPerformAction(n.el.ax, "AXPress" as CFString) }
             for menu in AX.elements(n.el.ax, "AXChildren") where AX.string(menu, "AXRole") == "AXMenu" {
                 let items = AX.elements(menu, "AXChildren")
-                seen = items.map { AX.string($0, "AXTitle") }
+                seen = items.map { n.page ? AX.name($0) : AX.string($0, "AXTitle") }
                 if let i = seen.firstIndex(where: { $0.lowercased() == option.lowercased() }) {
                     AXUIElementPerformAction(items[i], "AXPress" as CFString)
                     return
                 }
+                // A page's closed list has only the chosen option.
+                if n.page, items.count < 2, Date() < end { continue }
                 if !items.isEmpty {
                     AXUIElementPerformAction(menu, "AXCancel" as CFString)
                     throw Fail("no option \"\(option)\"; there are: \(seen.filter { !$0.isEmpty }.joined(separator: ", "))")

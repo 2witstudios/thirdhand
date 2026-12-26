@@ -132,7 +132,7 @@ enum Tools {
         ["name": "act", "title": "Use an app",
          "description": """
          Do steps in one app, in order; stops at the first failure and shows the window afterwards.
-         click: `target`. open: double-click `target`. type: replaces all of field `target` with `text` (keep text that should stay); on a slider or stepper, `text` is the number. choose: option `text` in pop-up `target`. menu: `target` is a path like "File > Save". press: `target` is keys like "cmd+s". wait: until `target` text appears, for up to `seconds`. front: bring the app forward for this call only, if a step does nothing without it.
+         click: `target`. open: double-click `target`. type: replaces all of field `target` with `text` (keep text that should stay); on a slider or stepper, `text` is the number. choose: option `text` in pop-up `target`. menu: `target` is a path like "File > Save". press: `target` is keys like "cmd+s". wait: until `target` text appears, for up to `seconds`. front: bring the app forward for the steps up to the next wait. It interrupts the person, so only if a step did nothing without it.
          """,
          "annotations": ["readOnlyHint": false, "destructiveHint": true, "openWorldHint": true], "_meta": ["anthropic/alwaysLoad": true],
          "inputSchema": ["type": "object", "additionalProperties": false, "required": ["app", "steps"], "properties": [

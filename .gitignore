@@ -2,3 +2,4 @@ build/
 bench/out/
 __pycache__/
 .pu/
+.DS_Store

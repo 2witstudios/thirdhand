@@ -40,8 +40,13 @@ enum Guard {
     /// They say nothing by themselves; the window says what they agree to.
     private static let vague: Set<String> = ["", "ok", "okay", "yes", "confirm", "accept", "agree", "allow", "proceed", "done", "ja", "oui", "sí", "si", "sim", "bestätigen", "confirmer", "confirmar", "conferma", "确定", "確定", "はい", "확인", "да"]
 
+    /// Only on a button: as an option to pick, they do nothing yet.
+    private static let onButtons: Set<String> = ["upload", "distribute", "release", "approve", "activate", "charge", "deploy"]
+    static func commits(_ label: String) -> Bool { !onButtons.isDisjoint(with: label.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted)) }
+
     static func risky(_ label: String) -> Bool {
         let l = label.lowercased()
+        if l.contains("for review") { return true }
         return !words.isDisjoint(with: l.components(separatedBy: CharacterSet.alphanumerics.inverted)) || unspaced.contains { l.contains($0) }
     }
     static func vague(_ label: String) -> Bool { vague.contains(label.lowercased().trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "….!")))) }
@@ -49,6 +54,7 @@ enum Guard {
     /// Return sends a message in these.
     static let messengers = ["com.apple.mobilesms", "com.apple.mail", "com.tinyspeck.slackmacgap", "com.hnc.discord", "net.whatsapp.whatsapp", "com.microsoft.teams", "com.microsoft.outlook",
                              "ru.keepcoder.telegram", "org.telegram", "org.whispersystems.signal", "com.facebook.archon", "jp.naver.line", "com.tencent.xinwechat", "us.zoom.xos"]
+    static let chromium = ["com.google.chrome", "org.chromium", "com.microsoft.edgemac", "com.brave.browser", "company.thebrowser", "com.vivaldi", "com.operasoftware.opera"]
     static let browsers = ["com.apple.safari", "com.google.chrome", "org.mozilla.firefox", "com.microsoft.edgemac", "com.brave.browser", "company.thebrowser", "com.operasoftware.opera", "com.vivaldi", "org.chromium", "app.zen-browser"]
 
     /// Why the person should decide on a step, or nil. `node` is the control a click lands on.
@@ -68,11 +74,12 @@ enum Guard {
             if step.verb == "open", id == "com.apple.finder" { return "open “\(node?.label ?? step.target)”" }
             guard let node, !textRoles.contains(node.role) else { return nil }
             // Unnamed rows and images are common and harmless; an unnamed button may be anything.
+            if ["AXButton", "AXLink", "AXMenuItem"].contains(node.role), commits(node.label) { return "“\(node.label)”" }
             return node.label.isEmpty && node.role != "AXButton" ? nil : judge(node.label)
         case "choose": return judge(step.text)
         case "menu":
             if id == "com.apple.finder", step.target.lowercased().contains("open") { return "“\(step.target)”" }
-            return judge(step.target)
+            return commits(step.target) ? "“\(step.target)”" : judge(step.target)
         case "press":
             let keys = step.target.lowercased().components(separatedBy: "+")
             let command = keys.contains("cmd") || keys.contains("command")

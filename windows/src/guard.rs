@@ -58,8 +58,13 @@ const UNSPACED: &[&str] = &["删除", "刪除", "发送", "傳送", "购买", "�
 /// They say nothing by themselves; the window says what they agree to.
 const VAGUE: &[&str] = &["", "ok", "okay", "yes", "confirm", "accept", "agree", "allow", "proceed", "done", "ja", "oui", "sí", "si", "sim", "bestätigen", "confirmer", "confirmar", "conferma", "确定", "確定", "はい", "확인", "да"];
 
+/// Only on a button: as an option to pick, they do nothing yet.
+const ON_BUTTONS: &[&str] = &["upload", "distribute", "release", "approve", "activate", "charge", "deploy"];
+fn commits(label: &str) -> bool { label.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| ON_BUTTONS.contains(&w)) }
+
 pub fn risky(label: &str) -> bool {
     let l = label.to_lowercase();
+    if l.contains("for review") { return true }
     l.split(|c: char| !c.is_alphanumeric()).any(|w| WORDS.contains(&w)) || UNSPACED.iter().any(|w| l.contains(w))
 }
 fn vague(label: &str) -> bool { VAGUE.contains(&label.to_lowercase().trim_matches(|c: char| c.is_whitespace() || "….!".contains(c))) }
@@ -87,11 +92,12 @@ pub fn reason(step: &Step, s: &Session, node: Option<&Node>) -> Option<String> {
             if step.verb == "open" && explorer { return Some(format!("open “{}”", node.map(|n| n.label.as_str()).unwrap_or(&step.target))) }
             let n = node.filter(|n| !is_text(n.role))?;
             if opens(&n.label) { return Some(format!("“{}”", n.label)) }
+            if ["button", "link", "menuitem"].contains(&n.role) && commits(&n.label) { return Some(format!("“{}”", n.label)) }
             // Unnamed rows and images are common and harmless; an unnamed button may be anything.
             if n.label.is_empty() && n.role != "button" { None } else { judge(&n.label, s) }
         }
         "choose" => judge(&step.text, s),
-        "menu" => if opens(&step.target) { Some(format!("“{}”", step.target)) } else { judge(&step.target, s) },
+        "menu" => if opens(&step.target) || commits(&step.target) { Some(format!("“{}”", step.target)) } else { judge(&step.target, s) },
         "press" => key_reason(&Chord::new(&step.target).ok()?, s, exe, explorer),
         _ => None,
     }
@@ -128,8 +134,9 @@ mod tests {
     use super::*;
     #[test]
     fn labels() {
-        for l in ["Delete", "Send now", "Löschen", "确定删除", "Move to Recycle Bin"] { assert!(risky(l), "{l}") }
+        for l in ["Delete", "Send now", "Löschen", "确定删除", "Move to Recycle Bin", "Add for Review"] { assert!(risky(l), "{l}") }
         for l in ["Save", "Sender", "Continue", "Replacement"] { assert!(!risky(l), "{l}") }
+        assert!(commits("Approve all") && !commits("Released"));
         for l in ["OK", "Yes…", " done! ", ""] { assert!(vague(l), "{l}") }
     }
     #[test]
