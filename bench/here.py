@@ -65,6 +65,24 @@ if WINDOWS:
         tabs = pathlib.Path(os.environ["LOCALAPPDATA"], "Packages/Microsoft.WindowsNotepad_8wekyb3d8bbwe/LocalState/TabState")
         return not running(EDITOR) and ("NOTEPAD_OK" in os.environ or not (tabs.exists() and any(tabs.iterdir())))
     def copy_app(to): import shutil; to = to.with_suffix(".exe"); shutil.copy(FIXTURE, to); return to
+    CHROME_ID = "chrome.exe"
+    def chrome_up(profile, url):
+        """A Chrome of our own, behind the app in front. 4 is "show, don't activate"."""
+        exe = next((p for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if (p := pathlib.Path(os.environ.get(v, ""), "Google/Chrome/Application/chrome.exe")).exists()), None)
+        if not exe: raise SystemExit("Chrome isn't installed")
+        u = ctypes.windll.user32; u.GetForegroundWindow.restype = ctypes.c_void_p; was = u.GetForegroundWindow()
+        ours[profile] = subprocess.Popen([exe, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-sync", url], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4))
+        # With a profile of its own, the process started is the browser itself.
+        return lambda: ours[profile].pid, lambda: u.SetForegroundWindow(ctypes.c_void_p(was))
+    def minimise(pid):
+        u = ctypes.windll.user32
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def each(h, _):
+            p = ctypes.c_ulong(); u.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(p)); b = ctypes.create_unicode_buffer(64); u.GetClassNameW(ctypes.c_void_p(h), b, 64)
+            if p.value == pid and b.value == "Chrome_WidgetWin_1" and u.IsWindowVisible(ctypes.c_void_p(h)): u.ShowWindow(ctypes.c_void_p(h), 7)
+            return True
+        u.EnumWindows(each, None); time.sleep(.5)
+    def chrome_down(profile): p = ours.pop(profile); p.terminate(); p.wait()
     def remove_app(at): at.unlink()
 else:
     BUNDLE = ROOT / "build/thirdhand.app"; BIN = BUNDLE / "Contents/MacOS/thirdhand"; FIXTURE = ROOT / "build/HandFixture.app"
@@ -80,6 +98,13 @@ else:
     def editor_free(): return not running(EDITOR)
     def copy_app(to): import shutil; shutil.rmtree(to, ignore_errors=True); shutil.copytree(FIXTURE, to); return to
     def remove_app(at): import shutil; shutil.rmtree(at)
+    CHROME_ID = "com.google.Chrome"
+    def chrome_up(profile, url):
+        name = front_app().rsplit(" ", 1)[0]
+        sh("open", "-g", "-n", "-a", "/Applications/Google Chrome.app", "--args", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--disable-sync", url)
+        return (lambda: next(int(l.split()[0]) for l in sh("ps", "-axo", "pid=,command=").stdout.splitlines() if profile in l and "/MacOS/Google Chrome " in l),
+                lambda: sh("open", name if name.endswith(".app") and "Chrome" not in name else "/System/Library/CoreServices/Finder.app"))
+    def chrome_down(profile): sh("pkill", "-f", profile)
     _cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics").CGEventSourceSecondsSinceLastEventType
     _cg.restype, _cg.argtypes = ctypes.c_double, [ctypes.c_int32, ctypes.c_uint32]
     def idle(): return _cg(0, 0xFFFFFFFF)

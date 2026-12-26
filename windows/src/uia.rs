@@ -31,6 +31,8 @@ pub struct Node {
     /// Alt+letter, and the shortcut it shows.
     pub key: String, pub shortcut: String,
     pub actionable: bool, pub dialog: bool, pub open: bool,
+    /// Inside a web page.
+    pub page: bool,
 }
 
 pub fn is_text(role: &str) -> bool { ["textfield", "textarea", "combobox"].contains(&role) }
@@ -87,12 +89,12 @@ pub fn runtime_id(e: &IUIAutomationElement) -> Vec<i32> {
     }
 }
 
-pub struct Walk { pub out: Vec<Node>, pub visited: usize, pub limit: usize, seen: HashSet<Vec<i32>>, host: isize, pub rows: Rows, light: bool }
+pub struct Walk { pub out: Vec<Node>, pub visited: usize, pub limit: usize, seen: HashSet<Vec<i32>>, host: isize, page: bool, pub rows: Rows, light: bool }
 /// What each table's rows held when last read in full, in order.
 pub type Rows = HashMap<Vec<i32>, Vec<(Vec<i32>, Vec<Node>)>>;
 impl Walk {
     /// `light`: only what is on screen is asked for again; table rows out of view are taken as they were.
-    pub fn new(limit: usize, light: bool, rows: Rows) -> Walk { Walk { out: vec![], visited: 0, limit, seen: HashSet::new(), host: 0, rows: if light { rows } else { HashMap::new() }, light } }
+    pub fn new(limit: usize, light: bool, rows: Rows) -> Walk { Walk { out: vec![], visited: 0, limit, seen: HashSet::new(), host: 0, page: false, rows: if light { rows } else { HashMap::new() }, light } }
 
     pub fn window(&mut self, h: isize) {
         let u = uia();
@@ -123,11 +125,12 @@ impl Walk {
         // A dialog is listed both by itself and inside the window it belongs to.
         if !self.seen.insert(id.clone()) { return }
         let hwnd = unsafe { e.CachedNativeWindowHandle() }.map(|h| h.0 as isize).unwrap_or(0);
-        let above = self.host;
+        let (above, page) = (self.host, self.page);
         if hwnd != 0 { self.host = hwnd }
         let host = self.host;
         self.inside(e, whole, under, row, depth, kind, id, hwnd, host);
         self.host = above;
+        self.page = page;
     }
 
     #[allow(non_upper_case_globals, clippy::too_many_arguments)]
@@ -175,6 +178,8 @@ impl Walk {
             UIA_HeaderItemControlTypeId => { actionable = invoke; "header" }
             _ => { actionable = invoke || toggle; "group" }
         };
+        // Chrome adds how much memory a tab uses, which changes all the time.
+        if role == "tab" && let Some(at) = label.find(" - Memory usage - ") { label.truncate(at) }
         if label.is_empty() && role != "text" { label = str(unsafe { e.CachedHelpText() }) }
         if kind == UIA_TextControlTypeId && !under.is_empty() && !row && under.contains(value.as_str()) { return }
         let node = Node {
@@ -182,8 +187,9 @@ impl Walk {
             selected: role != "radiobutton" && (select && has(UIA_SelectionItemIsSelectedPropertyId) || role == "button" && toggle && int(e, UIA_ToggleToggleStatePropertyId) == 1),
             secure, focused: unsafe { e.CachedHasKeyboardFocus() }.is_ok_and(|b| b.as_bool()), depth, hwnd, host, key: str(unsafe { e.CachedAccessKey() }), shortcut: str(unsafe { e.CachedAcceleratorKey() }),
             actionable, dialog: role == "window" && (class == "#32770" || has(UIA_WindowIsModalPropertyId)),
-            open: expand && int(e, UIA_ExpandCollapseExpandCollapseStatePropertyId) == 1,
+            open: expand && int(e, UIA_ExpandCollapseExpandCollapseStatePropertyId) == 1, page: self.page,
         };
+        if role == "webarea" { self.page = true }
         let open = node.open;
         let shown = actionable || !label.is_empty() || role == "text" && !value.is_empty();
         let at = self.out.len();
@@ -235,7 +241,7 @@ impl Walk {
     /// A line of our own among the window's.
     fn blank(&self, e: &IUIAutomationElement, depth: usize) -> Node {
         Node { el: El(e.clone()), id: (vec![], -1), role: "text", label: String::new(), value: String::new(), enabled: true, selected: false, secure: false, focused: false, depth, hwnd: 0, host: 0,
-            key: String::new(), shortcut: String::new(), actionable: false, dialog: false, open: false }
+            key: String::new(), shortcut: String::new(), actionable: false, dialog: false, open: false, page: self.page }
     }
 }
 
@@ -245,6 +251,17 @@ fn number(e: &IUIAutomationElement) -> String {
 }
 fn document(e: &IUIAutomationElement) -> String {
     unsafe { str(e.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId).and_then(|p| p.DocumentRange()).and_then(|r| r.GetText(100_000))) }
+}
+/// All the text of a field, for selecting it.
+pub fn whole(e: &IUIAutomationElement) -> Option<IUIAutomationTextRange> {
+    unsafe { e.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId).and_then(|p| p.DocumentRange()).ok() }
+}
+/// What is selected in a field.
+pub fn picked(e: &IUIAutomationElement) -> String {
+    unsafe { str(e.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId).and_then(|p| p.GetSelection()).and_then(|a| a.GetElement(0)).and_then(|r| r.GetText(100_000))) }
+}
+pub fn has_kids(e: &IUIAutomationElement) -> bool {
+    unsafe { uia().api.CreateTrueCondition().and_then(|c| e.FindAll(TreeScope_Children, &c)).and_then(|a| a.Length()).is_ok_and(|n| n > 0) }
 }
 pub fn value_of(e: &IUIAutomationElement) -> Option<String> {
     unsafe { e.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).and_then(|p| p.CurrentValue()).ok().map(|b| b.to_string()) }

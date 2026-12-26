@@ -3,9 +3,10 @@ use crate::mcp::{Fail, Res, fail};
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
+use std::sync::{Mutex, Once};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_TRANSITIONS_FORCEDISABLED, DwmGetWindowAttribute, DwmSetWindowAttribute};
 use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
@@ -353,6 +354,100 @@ impl Quiet {
 impl Drop for Quiet {
     fn drop(&mut self) { for h in &self.0 { unsafe { SetWindowLongPtrW(hwnd(*h), GWL_EXSTYLE, GetWindowLongPtrW(hwnd(*h), GWL_EXSTYLE) & !(WS_EX_NOACTIVATE.0 as isize)) }; } }
 }
+
+/// Chrome stops drawing a page whose window is completely covered, and then the page can't be read. It draws covered windows
+/// while Windows shows its previews, so a preview of ours, one pixel off the screen, keeps pages readable and moves nothing
+/// of the person's. It goes away when no page has been used for a while. True if `pid` has only now been told.
+pub fn uncover(pid: u32) -> bool { preview(pid, false) }
+pub fn uncover_again(pid: u32) { preview(pid, true); }
+fn preview(pid: u32, again: bool) -> bool {
+    struct Preview { window: isize, told: Vec<u32>, used: Instant }
+    static ONE: Mutex<Option<Preview>> = Mutex::new(None);
+    unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+        if m == WM_TIMER {
+            let mut p = ONE.lock().unwrap();
+            if let Some(p) = p.as_mut() && !p.told.is_empty() && p.used.elapsed() > Duration::from_secs(45) { p.told.clear(); unsafe { let _ = ShowWindow(h, SW_HIDE); } }
+            return LRESULT(0);
+        }
+        unsafe { DefWindowProcW(h, m, w, l) }
+    }
+    static START: Once = Once::new();
+    START.call_once(|| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || unsafe {
+            // Chrome goes by this name.
+            let name = w!("TaskListThumbnailWnd");
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), lpszClassName: name, ..Default::default() });
+            let h = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, name, None, WS_POPUP, -32000, -32000, 1, 1, None, None, None, None).map(|h| h.0 as isize).unwrap_or(0);
+            let _ = tx.send(h);
+            if h == 0 { return }
+            SetTimer(Some(hwnd(h)), 1, 5000, None);
+            let mut m = MSG::default();
+            while GetMessageW(&mut m, None, 0, 0).0 > 0 { DispatchMessageW(&m); }
+        });
+        let window = rx.recv().unwrap_or(0);
+        *ONE.lock().unwrap() = Some(Preview { window, told: vec![], used: Instant::now() });
+    });
+    let mut p = ONE.lock().unwrap();
+    let Some(p) = p.as_mut().filter(|p| p.window != 0) else { return false };
+    p.used = Instant::now();
+    if !again && p.told.contains(&pid) { return false }
+    if !again { p.told.push(pid) }
+    // A Chrome started since hasn't seen it come: show it anew. Not waited for, since the lock is held.
+    unsafe { let _ = ShowWindowAsync(hwnd(p.window), SW_HIDE); let _ = ShowWindowAsync(hwnd(p.window), SW_SHOWNOACTIVATE); }
+    true
+}
+
+/// A minimised window, put back behind all others, without taking the front. False if it wasn't minimised.
+pub fn unfold(h: isize) -> bool {
+    unsafe {
+        if !IsIconic(hwnd(h)).as_bool() { return false }
+        let still = |on: BOOL| { let _ = DwmSetWindowAttribute(hwnd(h), DWMWA_TRANSITIONS_FORCEDISABLED, &on as *const _ as _, 4); };
+        still(true.into());
+        let theirs = front_window();
+        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+        let _ = GetWindowPlacement(hwnd(h), &mut p);
+        p.showCmd = SW_SHOWNOACTIVATE.0 as u32;
+        let _ = SetWindowPlacement(hwnd(h), &p);
+        // Chrome may still come forward as it is restored.
+        let end = Instant::now() + Duration::from_millis(150);
+        while Instant::now() < end { if front_window() == h { to_front(theirs, Duration::from_millis(300)); break } std::thread::sleep(Duration::from_millis(3)); }
+        let _ = SetWindowPos(hwnd(h), Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        still(false.into());
+        true
+    }
+}
+
+/// Typing into Chrome's window while another app is in front. The person's own typing goes to theirs.
+pub struct Typist(pub isize);
+impl Typist {
+    pub fn erase(&self) {
+        tell(self.0, WM_KEYDOWN, VK_BACK.0 as usize, 0x000E_0001);
+        tell(self.0, WM_KEYUP, VK_BACK.0 as usize, 0xC00E_0001u32 as i32 as isize);
+    }
+    /// Text as typed. Shift goes with a new line: plain Return sends in many boxes.
+    pub fn write(&self, text: &str) {
+        for u in text.replace("\r\n", "\n").encode_utf16() {
+            if u != 10 && u != 13 { tell(self.0, WM_CHAR, u as usize, 1); continue }
+            unsafe {
+                let (me, it) = (GetCurrentThreadId(), GetWindowThreadProcessId(hwnd(self.0), None));
+                let joined = AttachThreadInput(me, it, true).as_bool();
+                let mut was = [0u8; 256];
+                let _ = GetKeyboardState(&mut was);
+                let mut with = was;
+                with[VK_SHIFT.0 as usize] = 0x80;
+                with[VK_LSHIFT.0 as usize] = 0x80;
+                let _ = SetKeyboardState(&with);
+                tell(self.0, WM_KEYDOWN, VK_RETURN.0 as usize, 0x001C_0001);
+                tell(self.0, WM_CHAR, 13, 0x001C_0001);
+                tell(self.0, WM_KEYUP, VK_RETURN.0 as usize, 0xC01C_0001u32 as i32 as isize);
+                let _ = SetKeyboardState(&was);
+                if joined { let _ = AttachThreadInput(me, it, false); }
+            }
+        }
+    }
+}
+fn tell(h: isize, m: u32, w: usize, l: isize) { unsafe { SendMessageTimeoutW(hwnd(h), m, WPARAM(w), LPARAM(l), SMTO_ABORTIFHUNG, 1000, None) }; }
 
 /// The app a window belongs to.
 pub fn app_of(h: isize) -> u32 { owner(hwnd(h)) }

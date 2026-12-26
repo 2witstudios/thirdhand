@@ -1,6 +1,6 @@
 # Findings (Windows prototype)
 
-One Windows 11 PC, Claude Sonnet 5.6, 2026-12-25. **[M]** measured, **[G]** guessed. Tried only on our own test apps and Calculator, so the numbers show progress, not standing against other tools.
+One Windows 11 PC, Claude Sonnet 5.6, 2026-12-25 and 26. **[M]** measured, **[G]** guessed. Tried only on our own test apps, Calculator and one web page of ours, so the numbers show progress, not standing against other tools.
 
 ## Timings
 
@@ -12,6 +12,7 @@ One Windows 11 PC, Claude Sonnet 5.6, 2026-12-25. **[M]** measured, **[G]** gues
 | Six settings over three tabs | 8.9, 13.5, 13.9 | 6–8 | 3 of 3 | 12.1 s, 6–8 turns |
 | Six contacts, one refused | 16.2, 16.8, 18.0 | 5 | 3 of 3 | 18.1 s, 5 turns |
 | Edit and save in Notepad | not run | | | |
+| Store page in Chrome, last 6 runs | 8.5, 8.6, 8.7, 9.1, 9.8, 11.2 | 4–5 | 6 of 6 | 10.4–26.5 s, 5–8 turns |
 
 [M] The five jobs ran side by side. They ran before the "stay behind" fix below, which adds about 0.15 s to eight clicks, and before the later settings runs. Mac figures are from `FINDINGS.md`; different machine, so compare the turns, not the seconds.
 
@@ -33,6 +34,21 @@ One Windows 11 PC, Claude Sonnet 5.6, 2026-12-25. **[M]** measured, **[G]** gues
 - [M] Focusing a field takes the foreground, so a click on a field is only remembered until a key needs it.
 - [G] Closed menus of modern apps don't show their shortcuts, so an unusual Ctrl+key in them can't be judged by what it does.
 - [G] No way to ask which file a window shows. "Saved to" covers files opened through `look` or named on the app's command line.
+
+## Web pages in Chrome
+
+Chrome 159, a separate copy with an empty profile, behind another app. `bench/web/test.py` passes with the Mac's checks unchanged, and four more for Windows.
+
+- [M] **A Chrome window that is completely covered shows no page.** Chrome stops drawing it, so its page never reaches UI Automation: 0 pages in 2.5 s, whatever we read (7 tries). Behind a maximised window that is the normal case. Chrome does draw covered windows while Windows shows its own previews, and it knows those by a window's class name. An invisible one-pixel window of ours with that name has the page there in about 0.1 s. Nothing of the person's moves. It goes away after 45 s without use. This leans on Chrome's insides and may stop working in a later version. While it shows, every covered Chrome window on the PC draws, which costs some power [G].
+- [M] **Waking the page needs nothing else.** Reading the window is enough. First look 220–250 ms, 0.4–0.7 s with three Chromes at once (Mac: 2.3 s). Later looks 25–35 ms for 39 lines, controls out of view included. It stayed on throughout a run; we never turn it off.
+- [M] **A minimised window takes what is done to it and shows none of it.** The text reached the page and the read said it hadn't. We put the window back, behind all others, and leave it there. It came forward for 0.01 s. A maximised window comes back at its normal size [G].
+- [M] **A rich text box shows a value it is given and doesn't tell its page,** as on the Mac. Typing does tell it. Characters posted to Chrome's window arrive as trusted input from behind, emoji too, so the Mac's detour for those isn't needed. About 1 ms a character: 993 characters took 0.9 s. Shift goes with a new line, since plain Return sends in many boxes.
+- [M] **How the focus is set decides whether Chrome jumps forward.** UI Automation's own `SetFocus` brought it to the front. The older `IAccessible` "take focus", with the window marked `WS_EX_NOACTIVATE`, never did.
+- [M] So plain keys (Return, Tab, Backspace) work in a page's field without the front too. Keys with Ctrl, Shift or Alt still need it.
+- [M] **Several Chromes opening a drop-down at once close each other's lists.** `choose` failed 3 of 3 with three side by side. It now opens the list again or types the option's name, and has worked in 12 of 12 since. Before that, two model runs brought Chrome forward as a way round.
+- [M] Text fields, checkboxes, radio buttons, buttons out of view and page-drawn lists all worked and told their page with no special handling. Such lists have real options here, not plain text. Each act took 0.1–0.4 s, or 0.8–0.9 s when it had to wait for the page or nothing visible changed.
+- [M] In 6 of the last 6 model runs `choose` "Build" failed once: asked for build 42, the model says "42", and the option is "Build 42". The refusal lists the options and the next call is right, at the cost of a turn, about 2 s.
+- [M] The first six model runs were right too: 7.9–18.6 s, 4–8 turns.
 
 ## Where the contract didn't fit
 
@@ -61,7 +77,7 @@ Read at commit a85dec9 (MIT): `uia.rs`, `background.rs`, `win/ax.rs`, `win/input
 
 ## Open
 
-- Not mirrored from the Mac: web pages in Chrome. `bench/web` runs only on a Mac.
+- Chrome: real sites, frames, file uploads, editors that keep their own copy of the text, Edge and Electron apps (built on the same thing, untried).
 - [M] A control that goes out of view and comes back gets a new ref: "Dark" was e5, then e20 after a trip to another tab. Keeping the old one would let an agent reuse what it knows.
 - Notepad: opening, editing, saving, menus in modern apps, and the Ctrl+S route that needs the front. Written, never run.
 - The approval dialog, the stop key and `resume` with a real person.

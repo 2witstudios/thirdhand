@@ -230,6 +230,8 @@ impl Host {
             let p = PathBuf::from(f.replace('/', "\\"));
             if !s.files.contains(&p) { s.files.push(p) }
         }
+        s.app.windows = s.app.windows_now();
+        s.wake();
         if opened { s.settle(1.0, None); s.read(false) } else { s.read(false) }
         if s.lines.is_empty() { return Ok("(no window, or the app shows nothing to accessibility)".into()) }
         let mut shown = s.lines.clone();
@@ -241,6 +243,8 @@ impl Host {
     }
 
     fn act(&self, s: &mut Session, plan: &[Step], call: &Call) -> Res<String> {
+        s.app.windows = s.app.windows_now();
+        s.wake();
         s.read(false);
         let (before, count) = (s.lines.iter().cloned().collect::<HashSet<_>>(), s.lines.len());
         let mut old = s.lines.clone();
@@ -328,6 +332,7 @@ impl Host {
                 let k = chord.unwrap();
                 if let Some((it, _)) = s.shortcut(&k) { return self.choose(it, s, call, front, |s| s.shortcut(&k).map(|h| h.0).ok_or(Fail("its menu item went away".into()))) }
                 if k.plain() && !s.app.in_front() && let Some(h) = s.key_window() { return k.post(h) }
+                if k.plain() && !s.app.in_front() && let Some(r) = s.press_behind(&k) { return r }
                 loop {
                     front.bring(s, call)?;
                     s.take_focus()?;

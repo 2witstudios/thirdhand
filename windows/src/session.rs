@@ -22,6 +22,8 @@ pub struct Session {
     fresh: Option<Instant>,
     /// The field last clicked or typed in. Really focusing it would bring the app to the front, so that waits until a key needs it.
     aimed: Option<Key>,
+    /// No key has been pressed in it since.
+    placed: bool,
     /// Keeps the app from coming forward while it is worked on.
     pub quiet: Option<sys::Quiet>,
     /// Files this app was asked to open.
@@ -108,7 +110,8 @@ fn tell_scroll(h: isize, at: i32) {
         for (code, pos) in [(4, at), (8, 0)] { SendMessageTimeoutW(up, msg, WPARAM((pos as usize & 0xffff) << 16 | code), LPARAM(h), SMTO_ABORTIFHUNG, 1000, None); }
     }
 }
-fn newlines(s: &str) -> String { s.replace("\r\n", "\n").replace('\r', "\n") }
+/// Pages keep a space at the end as one that doesn't break.
+fn newlines(s: &str) -> String { s.replace("\r\n", "\n").replace('\r', "\n").replace('\u{a0}', " ") }
 fn nap(ms: u64) { std::thread::sleep(Duration::from_millis(ms)) }
 
 /// Windows whose app draws everything itself: a key posted to them from outside is mostly ignored.
@@ -119,7 +122,31 @@ fn modern(class: &str) -> bool {
 impl Session {
     pub fn new(app: App) -> Session {
         let files = sys::argument_files(app.pid);
-        Session { app, refs: HashMap::new(), next: 1, lines: vec![], nodes: vec![], truncated: false, rows: Rows::new(), fresh: None, aimed: None, quiet: None, files, written: BTreeMap::new() }
+        Session { app, refs: HashMap::new(), next: 1, lines: vec![], nodes: vec![], truncated: false, rows: Rows::new(), fresh: None, aimed: None, placed: false, quiet: None, files, written: BTreeMap::new() }
+    }
+
+    /// Chrome and the apps built on it.
+    fn web(&self) -> Option<&sys::Win> { self.app.windows.iter().find(|w| w.class.starts_with("Chrome_WidgetWin")) }
+
+    /// Chrome leaves a page out until something reads its window, and draws none in a window that is covered.
+    pub fn wake(&mut self) {
+        let Some(w) = self.web().map(|w| w.hwnd) else { return };
+        // A minimised window takes what is done to it and shows none of it.
+        let _quiet = (!self.app.in_front()).then(|| sys::Quiet::new(&self.app.windows));
+        let folded = sys::unfold(w);
+        let new = sys::uncover(self.app.pid);
+        if folded { sys::uncover_again(self.app.pid); nap(200) } else if !new { return }
+        let (end, mut size) = (Instant::now() + Duration::from_secs(3), 0);
+        let mut again = Instant::now() + Duration::from_millis(700);
+        while Instant::now() < end {
+            self.read(false);
+            let now = if self.nodes.iter().any(|n| n.page && n.role != "webarea") { self.nodes.len() } else { 0 };
+            if now > 0 && now == size { return }
+            // Nothing in it at all: an empty page, or one that wasn't told.
+            if now == 0 && Instant::now() > again { sys::uncover_again(self.app.pid); again += Duration::from_secs(1) }
+            size = now;
+            nap(50);
+        }
     }
 
     /// Something is about to change the window.
@@ -205,6 +232,7 @@ impl Session {
         if !n.enabled { return fail(format!("{} is disabled", describe(n))) }
         if !open && is_text(n.role) {
             self.aimed = Some(n.id.clone());
+        self.placed = true;
             if self.app.in_front() { let _ = unsafe { n.el.0.SetFocus() }; }
             return Ok(());
         }
@@ -239,19 +267,77 @@ impl Session {
         if !is_text(n.role) { return fail(format!("{} isn't a text field", describe(n))) }
         if !n.enabled { return fail(format!("{} is disabled", describe(n))) }
         self.aimed = Some(n.id.clone());
+        self.placed = true;
+        if n.page && has_kids(&n.el.0) { return self.type_by_keys(n, text) }
         unsafe {
             if let Ok(p) = n.el.0.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId) {
                 p.SetValue(&BSTR::from(text)).map_err(|e| Fail(format!("couldn't type into {} ({})", describe(n), e.message())))?;
-                let end = Instant::now() + Duration::from_millis(500);
+                let end = Instant::now() + Duration::from_millis(if n.page { 1000 } else { 500 });
                 loop {
                     let now = value_of(&n.el.0).unwrap_or_default();
-                    if newlines(&now) == newlines(text) { return Ok(()) }
+                    if newlines(&now) == newlines(text) {
+                        // Only a rich text box has its text as parts, and it hasn't told its page of it.
+                        if n.page && !text.is_empty() && has_kids(&n.el.0) { return self.type_by_keys(n, text) }
+                        return Ok(());
+                    }
                     if Instant::now() > end { return fail(format!("typed, but the field now holds \"{}\"", now.chars().take(80).collect::<String>())) }
                     nap(15);
                 }
             }
         }
         fail(format!("{} takes no text in the background", describe(n)))
+    }
+
+    /// Puts the focus inside the page. Chrome then takes keys sent to its window while it stays behind.
+    fn active(&self, n: &Node) -> Res<sys::Typist> {
+        let w = self.web().ok_or(Fail("the app has no window".into()))?;
+        let end = Instant::now() + Duration::from_secs(10);
+        // It is the window the person is typing in.
+        while self.app.in_front() && sys::typing() { if Instant::now() > end { return fail("the person is typing in this app. Try again in a few seconds") } nap(20) }
+        let end = Instant::now() + Duration::from_millis(1000);
+        // 1 is "take focus". UI Automation's own SetFocus brings Chrome to the front; this older way moves the focus in the page only.
+        unsafe { n.el.0.GetCurrentPatternAs::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId).and_then(|p| p.Select(1)) }
+            .map_err(|e| Fail(format!("couldn't focus {} ({})", describe(n), e.message())))?;
+        while !unsafe { n.el.0.CurrentHasKeyboardFocus() }.is_ok_and(|b| b.as_bool()) { if Instant::now() > end { return fail(format!("couldn't focus {}", describe(n))) } nap(5) }
+        Ok(sys::Typist(w.hwnd))
+    }
+
+    /// A rich text box shows a value it is given without telling its page, which would then save nothing. Typing does tell it.
+    fn type_by_keys(&mut self, n: &Node, text: &str) -> Res<()> {
+        let held = || newlines(&value_of(&n.el.0).unwrap_or_default());
+        let a = self.active(n)?;
+        if !held().is_empty() && let Some(all) = whole(&n.el.0) {
+            // What is typed replaces what is selected.
+            unsafe { all.Select() }.map_err(|e| Fail(format!("couldn't select what {} holds ({})", describe(n), e.message())))?;
+            let end = Instant::now() + Duration::from_millis(500);
+            while picked(&n.el.0).is_empty() { if Instant::now() > end { return fail(format!("couldn't select what {} holds", describe(n))) } nap(5) }
+            if text.is_empty() { a.erase() }
+        }
+        a.write(text);
+        let end = Instant::now() + Duration::from_millis(2000 + text.len() as u64 * 2);
+        loop {
+            let now = held();
+            if now == newlines(text) || now.trim_end() == newlines(text).trim_end() { return Ok(()) }
+            if Instant::now() > end { return fail(format!("typed, but the field now holds \"{}\"", now.chars().take(80).collect::<String>())) }
+            nap(10);
+        }
+    }
+
+    /// A plain key to the page's field last clicked or typed in, in the background. None if there is no such field.
+    pub fn press_behind(&mut self, k: &Chord) -> Option<Res<()>> {
+        self.read_if_stale();
+        let n = self.aim().filter(|n| n.page)?.clone();
+        self.hush();
+        let w = self.web()?.hwnd;
+        let placed = std::mem::take(&mut self.placed);
+        Some(self.active(&n).and_then(|_a| {
+            // Typing or focusing this way leaves all the text selected, and the key would replace it: it goes at the end.
+            if placed && let Some(all) = whole(&n.el.0) && !picked(&n.el.0).is_empty() {
+                let _ = unsafe { all.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &all, TextPatternRangeEndpoint_End).and_then(|_| all.Select()) };
+                let end = Instant::now() + Duration::from_millis(300);
+                while !picked(&n.el.0).is_empty() && Instant::now() < end { nap(5) }
+            }
+            k.post(w)?; nap(60); Ok(()) }))
     }
 
     /// Sliders and steppers: set outright.
@@ -286,7 +372,19 @@ impl Session {
         let _ = unsafe { expand.Expand() };
         let close = || { let _ = unsafe { expand.Collapse() }; };
         let end = Instant::now() + Duration::from_secs(2);
+        let (mut again, mut keyed) = (Instant::now() + Duration::from_millis(150), false);
         while Instant::now() < end {
+            // Another Chrome opening a list at the same moment closes this one.
+            if n.page && Instant::now() > again && unsafe { expand.CurrentExpandCollapseState() } == Ok(ExpandCollapseState_Collapsed) {
+                again = Instant::now() + Duration::from_millis(150);
+                // A page's own drop-down takes the option's name typed, closed as it is.
+                if !std::mem::replace(&mut keyed, true) && value_of(&n.el.0).is_some_and(|v| !v.is_empty()) && let Ok(t) = self.active(n) {
+                    t.write(option);
+                    let end = Instant::now() + Duration::from_millis(300);
+                    while Instant::now() < end { if value_of(&n.el.0).is_some_and(|v| v.to_lowercase() == option.to_lowercase()) { return Ok(()) } nap(10) }
+                }
+                let _ = unsafe { expand.Expand() };
+            }
             let mut items = list(&n.el.0);
             // Some apps show the options in a window of their own.
             if items.is_empty() { for w in self.app.windows_now() { if let Ok(e) = unsafe { u.ElementFromHandle(hwnd(w.hwnd)) } { items.extend(list(&e)) } } }
@@ -314,9 +412,9 @@ impl Session {
         fail(format!("{} opened no menu", describe(n)))
     }
 
-    /// Until `quiet` is dropped, the app stays where it is. Windows that draw everything themselves don't need it.
+    /// Until `quiet` is dropped, the app stays where it is. Most windows that draw everything themselves don't need it; Chrome does.
     pub fn hush(&mut self) {
-        if self.quiet.is_none() && !self.app.in_front() { self.quiet = Some(sys::Quiet::new(&self.app.windows.iter().filter(|w| !modern(&w.class)).cloned().collect::<Vec<_>>())) }
+        if self.quiet.is_none() && !self.app.in_front() { self.quiet = Some(sys::Quiet::new(&self.app.windows.iter().filter(|w| !modern(&w.class) || w.class.starts_with("Chrome_WidgetWin")).cloned().collect::<Vec<_>>())) }
     }
 
     // MARK: menus

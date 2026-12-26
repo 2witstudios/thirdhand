@@ -5,7 +5,7 @@ from here import APP, BIN, EDITOR, OUT
 from mcp import Client, Watch, quiet, start
 STATE = OUT / "test-state.json"; WINDOWS = here.WINDOWS; bad = []
 def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {saw}"), flush=True); ok or bad.append(name)
-def state(): return json.loads(STATE.read_text())
+def state(): return json.loads(STATE.read_text("utf-8"))
 def fixture(mode="form"):
     here.close(APP); STATE.unlink(missing_ok=True); here.app_up(APP, mode, STATE)
     for _ in range(100):
@@ -37,7 +37,7 @@ ok, out, _ = c.act(APP, ("click", "Plan")); check("an opened menu's items are li
 def hard(app):
     f = OUT / f"test-{app}.json"; here.close(app); f.unlink(missing_ok=True); here.app_up(app, f)
     while not f.exists() or "button" not in c.look(app)[1]: time.sleep(.05)
-    return lambda: json.loads(f.read_text())
+    return lambda: json.loads(f.read_text("utf-8"))
 print("- long tables, sliders, messages that pass")
 now = hard("HandOrders"); out = c.look("HandOrders")[1]; row = lambda n: next(l for l in out.splitlines() if f"#{n}" in l).split("[")[1].split("]")[0]
 check("rows out of view are listed", out.count(" row ") == 60, out[-400:])
