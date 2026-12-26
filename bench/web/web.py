@@ -1,5 +1,6 @@
 """The test page in a Chrome of its own, with an empty profile, so nobody's own browser is touched."""
-import http.server, json, pathlib, subprocess, tempfile, threading, time, shutil
+import http.server, json, pathlib, subprocess, sys, tempfile, threading, time, shutil
+sys.path.insert(0, str(pathlib.Path(__file__).parent.parent)); from mcp import quiet
 HERE = pathlib.Path(__file__).parent; CHROME = "/Applications/Google Chrome.app"
 def info(app): return subprocess.run(["lsappinfo", "info", "-only", "bundlepath", app], capture_output=True, text=True).stdout.split("=")[-1].strip().strip('"')
 class Web:
@@ -14,6 +15,7 @@ class Web:
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_port}/"; self.profile = tempfile.mkdtemp(prefix="thirdhand-chrome-")
         front = lambda: subprocess.run(["lsappinfo", "front"], capture_output=True, text=True).stdout.strip(); was = front(); name = info(was)
+        if not quiet(): raise SystemExit("someone is using the Mac, and a new Chrome would come forward")
         subprocess.run(["open", "-g", "-n", "-a", CHROME, "--args", f"--user-data-dir={self.profile}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--disable-sync", self.url])
         end = time.time() + 20
         while not self.state and time.time() < end: time.sleep(.05)

@@ -20,6 +20,7 @@ Before: 2 runs each. After: 3 runs each.
 - **Asked to mark risky steps, the model over-marks** (2 of 3 runs, an ordinary button) until told when not to.
 - **Let steps name controls that aren't on screen yet.** The settings job went from 6–8 turns and about 12 s (6 runs) to 6 turns and 9 s (4 runs).
 - **Show settings left behind on other tabs.** On Windows this cut the reopening of tabs to check (8 turns to 6 in 6 of 8 runs). On the Mac the time didn't change (6 turns and 9 s, 5 runs).
+- **Offered a way to the front, the model takes it when a step fails.** On a real site it brought Chrome forward and then waited 25 s there. The front is now given back before any wait.
 - **Never in front, checked:** sampled through the whole suite, only TextEdit came forward, for its saves.
 
 ## Web pages in Chrome

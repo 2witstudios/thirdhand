@@ -1,6 +1,6 @@
 """What an agent and its person rely on. No model involved, and nobody needed at the screen."""
 import json, subprocess, sys, time
-from mcp import BIN, Client, FIXTURE, OUT, ROOT, start
+from mcp import BIN, Client, FIXTURE, OUT, ROOT, Watch, quiet, start
 STATE = OUT / "test-state.json"; APP = "HandFixture"; bad = []
 def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {saw}"), flush=True); ok or bad.append(name)
 def state(): return json.loads(STATE.read_text())
@@ -87,14 +87,25 @@ print("- stopping"); fixture(); subprocess.run([BIN, "stop"], capture_output=Tru
 r = subprocess.run([BIN, "resume"], capture_output=True, text=True); check("an agent can't resume by itself", r.returncode == 1 and not c.look(APP)[0], r.stderr)
 import pathlib; (pathlib.Path.home() / ".thirdhand/stopped").unlink()
 
+print("- staying behind"); fixture()
+if not quiet(2, 20): print("skip  someone is using the Mac")
+else:
+    with Watch() as w: c.act(APP, {"do": "front"}, ("click", "Newsletter"), {"do": "wait", "target": "never there", "seconds": 2}); time.sleep(.3)
+    s = w.stay(APP); check(f"the front is given back before a wait ({w.samples} samples, there for {s or 0:.2f} s)", s is not None and s < 1, w.longest)
+    with Watch() as w: ok, out, _ = c.act(APP, ("click", "Show on top"), {"do": "wait", "target": "never there", "seconds": 2}); time.sleep(.5)
+    s = w.stay(APP); check(f"an app that asks for the front does not stay there ({w.samples} samples, there for {s or 0:.2f} s)", state()["status"] == "came forward" and (s or 0) < .5, (out, w.longest))
+
 print("- saving")
 if subprocess.run(["pgrep", "-x", "TextEdit"], capture_output=True).returncode == 0: print("skip  TextEdit is in use")
+elif not quiet(2, 20): print("skip  someone is using the Mac")
 else:
+    w = Watch().__enter__()
     note = OUT / "test-note.txt"; note.write_text("one"); out = c.look("TextEdit", file=str(note))[1]; check("a file opens and shows", '"one"' in out, out)
     ref = next(l for l in out.splitlines() if "textarea" in l).split("[")[1].split("]")[0]
     ok, out, _ = c.act("TextEdit", ("type", ref, "two")); check("an unsaved edit isn't called saved", f"{note} was not written" in out and note.read_text() == "one", out)
     ok, out, ms = c.act("TextEdit", ("type", ref, "three"), ("menu", "File > Save")); check(f"a save that needs the app in front works, and is confirmed ({ms} ms)", f"Saved to {note}" in out and note.read_text() == "three", out)
     ok, out, ms = c.act("TextEdit", ("type", ref, "four"), ("press", "cmd+s")); check(f"so does its shortcut, right after ({ms} ms)", f"Saved to {note}" in out and note.read_text() == "four", out)
     ok, out, ms = c.act("TextEdit", ("type", ref, "five"), ("menu", "File > Save")); check(f"and the menu, right after that ({ms} ms)", f"Saved to {note}" in out and note.read_text() == "five", out)
+    w.__exit__(); s = w.stay("TextEdit"); check(f"it is in front only for a moment each time ({w.samples} samples, at most {s or 0:.2f} s)", (s or 0) < 2, w.longest)
     subprocess.run(["pkill", "-x", "TextEdit"])
 subprocess.run(["pkill", "-x", APP]); start(); print(f"{len(bad)} failed"); sys.exit(bool(bad))
