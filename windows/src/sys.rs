@@ -355,6 +355,9 @@ impl Drop for Quiet {
     fn drop(&mut self) { for h in &self.0 { unsafe { SetWindowLongPtrW(hwnd(*h), GWL_EXSTYLE, GetWindowLongPtrW(hwnd(*h), GWL_EXSTYLE) & !(WS_EX_NOACTIVATE.0 as isize)) }; } }
 }
 
+/// Ends this process at once. The ordinary way first cuts off the other threads, and hangs for good if one held a lock.
+pub fn end() -> ! { unsafe { let _ = TerminateProcess(GetCurrentProcess(), 0); } std::process::exit(0) }
+
 /// Chrome stops drawing a page whose window is completely covered, and then the page can't be read. It draws covered windows
 /// while Windows shows its previews, so a preview of ours, one pixel off the screen, keeps pages readable and moves nothing
 /// of the person's. It goes away when no page has been used for a while. True if `pid` has only now been told.

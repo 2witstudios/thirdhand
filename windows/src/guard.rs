@@ -67,7 +67,7 @@ pub fn risky(label: &str) -> bool {
     if l.contains("for review") { return true }
     l.split(|c: char| !c.is_alphanumeric()).any(|w| WORDS.contains(&w)) || UNSPACED.iter().any(|w| l.contains(w))
 }
-fn vague(label: &str) -> bool { VAGUE.contains(&label.to_lowercase().trim_matches(|c: char| c.is_whitespace() || "….!".contains(c))) }
+pub fn vague(label: &str) -> bool { VAGUE.contains(&label.to_lowercase().trim_matches(|c: char| c.is_whitespace() || "….!".contains(c))) }
 
 /// Return sends a message in these.
 const MESSENGERS: &[&str] = &["outlook", "olk", "hxoutlook", "slack", "discord", "whatsapp", "whatsapp.root", "ms-teams", "teams", "telegram", "signal", "messenger", "line", "wechat", "weixin", "zoom", "thunderbird", "phoneexperiencehost"];

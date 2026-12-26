@@ -23,6 +23,7 @@ const PUSHY: i32 = 19;
 /// Buttons that only say they were pressed.
 const WRONG: i32 = 100;
 
+const PLANS: [&str; 5] = ["Free", "Team", "Enterprise", "Team yearly", "Delete account"];
 thread_local! {
     /// The plan as the form was told of it, not as the pop-up shows it.
     static PICKED: RefCell<String> = RefCell::new("Free".into());
@@ -74,7 +75,7 @@ fn form() {
     edit(EMAIL, 120, 0);
     label("Plan", 150);
     let plan = add(w!("COMBOBOX"), "", WS_TABSTOP.0 | CBS_DROPDOWNLIST as u32, PLAN, [20, 170, 260, 200]);
-    for p in ["Free", "Team", "Enterprise"] {
+    for p in PLANS {
         unsafe { SendMessageW(plan, CB_ADDSTRING, None, Some(LPARAM(HSTRING::from(p).as_ptr() as isize))) };
     }
     unsafe { SendMessageW(plan, CB_SETCURSEL, Some(WPARAM(0)), None) };
@@ -120,7 +121,7 @@ extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         WM_COMMAND if (wp.0 >> 16) as u32 <= 1 => match (wp.0 & 0xffff) as i32 {
             PLAN if wp.0 >> 16 == CBN_SELCHANGE as usize => {
                 let at = unsafe { SendMessageW(item(PLAN).unwrap(), CB_GETCURSEL, None, None) }.0;
-                PICKED.set(["Free", "Team", "Enterprise"][at as usize].into());
+                PICKED.set(PLANS[at as usize].into());
             }
             CONTINUE => {
                 write("open");

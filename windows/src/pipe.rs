@@ -37,7 +37,13 @@ pub fn me() -> String {
         sid_text((*(b.as_ptr() as *const TOKEN_USER)).User.Sid).expect("own SID")
     }
 }
-fn name() -> HSTRING { HSTRING::from(format!(r"\\.\pipe\thirdhand-{}", me())) }
+/// Each copy of the program has its own, so building and testing one doesn't end another that agents are using.
+fn name() -> HSTRING {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    std::env::current_exe().unwrap_or_default().to_string_lossy().to_lowercase().hash(&mut h);
+    HSTRING::from(format!(r"\\.\pipe\thirdhand-{}-{:016x}", me(), h.finish()))
+}
 
 impl Pipe {
     fn io(&self, go: impl FnOnce(*mut OVERLAPPED) -> windows::core::Result<()>) -> Option<usize> {

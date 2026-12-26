@@ -359,6 +359,14 @@ impl Session {
         }
     }
 
+    /// The one option with these whole words in it: "42" for "Build 42". Only the words asked for were judged, so never one that needs asking about.
+    fn partly(asked: &str, options: &[&str]) -> Option<usize> {
+        let words = |s: &str| format!(" {} ", s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "));
+        let want = words(asked);
+        let hits: Vec<usize> = (0..options.len()).filter(|i| words(options[*i]).contains(&want)).collect();
+        (want != "  " && hits.len() == 1 && !crate::guard::risky(options[hits[0]]) && !crate::guard::vague(options[hits[0]])).then(|| hits[0])
+    }
+
     pub fn choose(&mut self, n: &Node, option: &str) -> Res<()> {
         if !n.enabled { return fail(format!("{} is disabled", describe(n))) }
         let u = &uia().api;
@@ -368,29 +376,59 @@ impl Session {
                     .map(|a| (0..a.Length().unwrap_or(0)).filter_map(|i| a.GetElement(i).ok()).map(|e| (e.CurrentName().map(|b| b.to_string()).unwrap_or_default(), El(e))).collect()).unwrap_or_default()
             }
         };
+        let id = |e: &El| runtime_id(&e.0);
+        // Some apps show the options outside the control.
+        let elsewhere = || -> Vec<(String, El)> { self.app.windows_now().iter().filter_map(|w| unsafe { u.ElementFromHandle(hwnd(w.hwnd)) }.ok()).flat_map(|e| list(&e)).collect() };
         let expand = unsafe { n.el.0.GetCurrentPatternAs::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId) }.map_err(|_| Fail(format!("{} opened no menu", describe(n))))?;
-        let _ = unsafe { expand.Expand() };
-        let close = || { let _ = unsafe { expand.Collapse() }; };
-        let end = Instant::now() + Duration::from_secs(2);
-        let (mut again, mut keyed) = (Instant::now() + Duration::from_millis(150), false);
+        let state = || unsafe { expand.CurrentExpandCollapseState() }.unwrap_or(ExpandCollapseState_Collapsed);
+        let shows = || value_of(&n.el.0).unwrap_or_default();
+        let held = shows();
+        let was_open = state() == ExpandCollapseState_Expanded;
+        // Rows that were there before are another list's.
+        let others: HashSet<Vec<i32>> = if was_open { HashSet::new() } else { elsewhere().iter().map(|i| id(&i.1)).collect() };
+        // A page's list closes again at once if the page hasn't got the focus.
+        if n.page && !was_open { let _ = self.active(n); }
+        if !was_open { let _ = unsafe { expand.Expand() }; }
+        // A list that is still closing could swallow the next choice.
+        let close = |chosen: bool| {
+            // A list the page draws is closed by the page, a moment later; closing it then would open it again.
+            let end = Instant::now() + Duration::from_millis(if chosen { 400 } else { 0 });
+            while state() == ExpandCollapseState_Expanded && Instant::now() < end { nap(10) }
+            if state() != ExpandCollapseState_Collapsed { let _ = unsafe { expand.Collapse() }; }
+            let end = Instant::now() + Duration::from_secs(1);
+            while state() == ExpandCollapseState_Expanded && Instant::now() < end { nap(10) }
+        };
+        let end = Instant::now() + Duration::from_secs(if n.page { 3 } else { 2 });
+        let mut again = Instant::now() + Duration::from_millis(700);
         while Instant::now() < end {
-            // Another Chrome opening a list at the same moment closes this one.
-            if n.page && Instant::now() > again && unsafe { expand.CurrentExpandCollapseState() } == Ok(ExpandCollapseState_Collapsed) {
-                again = Instant::now() + Duration::from_millis(150);
-                // A page's own drop-down takes the option's name typed, closed as it is.
-                if !std::mem::replace(&mut keyed, true) && value_of(&n.el.0).is_some_and(|v| !v.is_empty()) && let Ok(t) = self.active(n) {
-                    t.write(option);
-                    let end = Instant::now() + Duration::from_millis(300);
-                    while Instant::now() < end { if value_of(&n.el.0).is_some_and(|v| v.to_lowercase() == option.to_lowercase()) { return Ok(()) } nap(10) }
-                }
+            // A press can get lost. Not sooner: a second one while a busy Chrome is still opening its list closes it.
+            if n.page && Instant::now() > again && state() == ExpandCollapseState_Collapsed {
+                again = Instant::now() + Duration::from_millis(700);
                 let _ = unsafe { expand.Expand() };
             }
             let mut items = list(&n.el.0);
-            // Some apps show the options in a window of their own.
-            if items.is_empty() { for w in self.app.windows_now() { if let Ok(e) = unsafe { u.ElementFromHandle(hwnd(w.hwnd)) } { items.extend(list(&e)) } } }
-            if let Some((_, e)) = items.iter().find(|i| i.0.to_lowercase() == option.to_lowercase()) {
+            let mut own = !items.is_empty();
+            if !own {
+                items = elsewhere();
+                items.retain(|i| !others.contains(&id(&i.1)));
+                // A page's ordinary lists have items too, but those can't be selected.
+                if n.page {
+                    let up = |e: &El| unsafe { u.ControlViewWalker().and_then(|w| w.GetParentElement(&e.0)) }.ok();
+                    items.retain(|i| unsafe { i.1.0.GetCurrentPattern(UIA_SelectionItemPatternId) }.is_ok());
+                    let mut lists: Vec<_> = items.iter().filter_map(|i| up(&i.1)).map(|e| runtime_id(&e)).collect();
+                    lists.dedup();
+                    own = lists.len() == 1;
+                }
+            }
+            let names: Vec<&str> = items.iter().map(|i| i.0.as_str()).collect();
+            let exact = names.iter().position(|t| t.to_lowercase() == option.to_lowercase());
+            // Part of a name isn't enough where the rows may be another list's.
+            if let Some(at) = exact.or_else(|| if own || !was_open { Self::partly(option, &names) } else { None }) {
+                let (name, e) = &items[at];
+                let drawn = n.page && unsafe { e.0.CurrentAriaRole() }.is_ok_and(|r| r == "option");
                 let r = press(e, &[Way::Select, Way::Invoke, Way::Default]);
-                close();
+                // Chrome calls the options of a real drop-down list items.
+                close(drawn);
                 // A classic pop-up changed this way shows the option but never tells its app.
                 if n.hwnd != 0 && sys::class(hwnd(n.hwnd)).to_lowercase().contains("combobox") {
                     unsafe {
@@ -400,15 +438,21 @@ impl Session {
                         }
                     }
                 }
-                return r.map(|_| ()).map_err(|_| Fail(format!("couldn't choose \"{option}\"")));
+                r.map_err(|_| Fail(format!("couldn't choose \"{name}\"")))?;
+                // A control that opens a list of commands shows none of them.
+                if names.contains(&held.as_str()) {
+                    let end = Instant::now() + Duration::from_secs(1);
+                    while shows() != *name { if Instant::now() > end { return fail(format!("chose \"{name}\", but it still shows \"{}\"", shows())) } nap(10) }
+                }
+                return Ok(());
             }
             if !items.is_empty() {
-                close();
-                return fail(format!("no option \"{option}\"; there are: {}", items.iter().map(|i| i.0.as_str()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ")));
+                close(false);
+                return fail(format!("no option \"{option}\"; there are: {}", names.into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ")));
             }
             nap(20);
         }
-        close();
+        close(false);
         fail(format!("{} opened no menu", describe(n)))
     }
 

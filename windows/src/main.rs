@@ -70,7 +70,7 @@ fn serve(refuse_all: bool) -> ! {
             DispatchMessageW(&m);
         }
     }
-    std::process::exit(0)
+    sys::end()
 }
 
 /// Start the background process so that it outlives whoever called.

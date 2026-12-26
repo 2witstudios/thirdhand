@@ -12,7 +12,7 @@ One Windows 11 PC, Claude Sonnet 5.6, 2026-12-25 and 26. **[M]** measured, **[G]
 | Six settings over three tabs | 8.9, 13.5, 13.9 | 6–8 | 3 of 3 | 12.1 s, 6–8 turns |
 | Six contacts, one refused | 16.2, 16.8, 18.0 | 5 | 3 of 3 | 18.1 s, 5 turns |
 | Edit and save in Notepad | not run | | | |
-| Store page in Chrome, last 6 runs | 8.5, 8.6, 8.7, 9.1, 9.8, 11.2 | 4–5 | 6 of 6 | 10.4–26.5 s, 5–8 turns |
+| Store page in Chrome, 9 runs | 8.3–9.5 | 4 | 9 of 9 | 10.4–26.5 s, 5–8 turns |
 
 [M] The five jobs ran side by side. They ran before the "stay behind" fix below, which adds about 0.15 s to eight clicks, and before the later settings runs. Mac figures are from `FINDINGS.md`; different machine, so compare the turns, not the seconds.
 
@@ -45,9 +45,10 @@ Chrome 159, a separate copy with an empty profile, behind another app. `bench/we
 - [M] **A rich text box shows a value it is given and doesn't tell its page,** as on the Mac. Typing does tell it. Characters posted to Chrome's window arrive as trusted input from behind, emoji too, so the Mac's detour for those isn't needed. About 1 ms a character: 993 characters took 0.9 s. Shift goes with a new line, since plain Return sends in many boxes.
 - [M] **How the focus is set decides whether Chrome jumps forward.** UI Automation's own `SetFocus` brought it to the front. The older `IAccessible` "take focus", with the window marked `WS_EX_NOACTIVATE`, never did.
 - [M] So plain keys (Return, Tab, Backspace) work in a page's field without the front too. Keys with Ctrl, Shift or Alt still need it.
-- [M] **Several Chromes opening a drop-down at once close each other's lists.** `choose` failed 3 of 3 with three side by side. It now opens the list again or types the option's name, and has worked in 12 of 12 since. Before that, two model runs brought Chrome forward as a way round.
+- [M] **A page's drop-down closes again within moments if the page hasn't got the focus.** With three Chromes busy, `choose` failed in 6 of 18 tries. Giving the control the focus first, still from behind: 0 of 60, and faster. Two earlier guesses were wrong: that the Chromes close each other's lists, and that our second press did it. Letting them take turns only cost time.
 - [M] Text fields, checkboxes, radio buttons, buttons out of view and page-drawn lists all worked and told their page with no special handling. Such lists have real options here, not plain text. Each act took 0.1–0.4 s, or 0.8–0.9 s when it had to wait for the page or nothing visible changed.
-- [M] In 6 of the last 6 model runs `choose` "Build" failed once. The job says "build 42" and the option is "Build 42", so the model probably asked for "42" [G]; that does fail the same way. The refusal lists the options and the next call is right, at the cost of a turn, about 2 s.
+- [M] The job says "build 42" and the option is "Build 42". `choose` failed once in each of 6 model runs before a word was enough, and in none of 9 since: always 4 turns instead of 4–5.
+- [M] 30 quick choices, each checked by a separate look and the page's record: 30 right, 0.23 s each. In our own classic app: 30 right, 0.35 s each, and 10 plans of three choices in a row were right too.
 - [M] The first six model runs were right too: 7.9–18.6 s, 4–8 turns.
 
 ## Where the contract didn't fit
@@ -67,6 +68,11 @@ Read at commit a85dec9 (MIT): `uia.rs`, `background.rs`, `win/ax.rs`, `win/input
 - **Took:** one cached request per window; time limits on UI Automation calls; what can't be asked counts as a password; one pattern chosen, never a chain of tries after a failure; the default action as the last resort; finding a Store app inside its frame; posting plain keys to the focused control; keeping one COM apartment for the life of the process.
 - **Didn't fit:** finding a control again by its name and place (we keep its runtime ID, so refs last); refusing to press things that would focus; clipping values to 200 characters; pictures and voice.
 - It has nothing about the two big ones above: controls that don't tell their app, and buttons that come forward.
+
+## Two copies side by side
+
+- [M] All copies used to share one pipe per user, so building or testing one would have ended another that agents were using, and sent those agents to a test copy that refuses everything. Each program file now has its own pipe. A copy elsewhere answered 152 of 152 looks while the whole suite ran. The stop file is still shared, so stopping one stops all; the suite's own stop check does that too, for a moment.
+- [M] Quitting could hang for good, one processor core busy (seen once, over 6 minutes). Windows' ordinary exit first cuts off the other threads. It now ends at once.
 
 ## What I'd do differently
 

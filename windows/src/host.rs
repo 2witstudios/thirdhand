@@ -95,7 +95,7 @@ impl Host {
                 std::fs::remove_file(stop_file()).map_err(|e| Fail(e.to_string()))?;
                 Ok("resumed".into())
             }
-            "quit" => { std::thread::spawn(|| { nap(100); std::process::exit(0) }); Ok("bye".into()) }
+            "quit" => { std::thread::spawn(|| { nap(100); sys::end() }); Ok("bye".into()) }
             _ => fail("unknown command"),
         }
     }
