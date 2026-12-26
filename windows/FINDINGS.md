@@ -47,7 +47,7 @@ Chrome 159, a separate copy with an empty profile, behind another app. `bench/we
 - [M] So plain keys (Return, Tab, Backspace) work in a page's field without the front too. Keys with Ctrl, Shift or Alt still need it.
 - [M] **Several Chromes opening a drop-down at once close each other's lists.** `choose` failed 3 of 3 with three side by side. It now opens the list again or types the option's name, and has worked in 12 of 12 since. Before that, two model runs brought Chrome forward as a way round.
 - [M] Text fields, checkboxes, radio buttons, buttons out of view and page-drawn lists all worked and told their page with no special handling. Such lists have real options here, not plain text. Each act took 0.1–0.4 s, or 0.8–0.9 s when it had to wait for the page or nothing visible changed.
-- [M] In 6 of the last 6 model runs `choose` "Build" failed once: asked for build 42, the model says "42", and the option is "Build 42". The refusal lists the options and the next call is right, at the cost of a turn, about 2 s.
+- [M] In 6 of the last 6 model runs `choose` "Build" failed once. The job says "build 42" and the option is "Build 42", so the model probably asked for "42" [G]; that does fail the same way. The refusal lists the options and the next call is right, at the cost of a turn, about 2 s.
 - [M] The first six model runs were right too: 7.9–18.6 s, 4–8 turns.
 
 ## Where the contract didn't fit
