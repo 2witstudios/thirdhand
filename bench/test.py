@@ -1,17 +1,18 @@
 """What an agent and its person rely on. No model involved, and nobody needed at the screen."""
-import json, subprocess, sys, time
-from mcp import BIN, Client, FIXTURE, OUT, ROOT, Watch, quiet, start
-STATE = OUT / "test-state.json"; APP = "HandFixture"; bad = []
+import json, pathlib, subprocess, sys, time
+import here
+from here import APP, BIN, EDITOR, OUT
+from mcp import Client, Watch, quiet, start
+STATE = OUT / "test-state.json"; WINDOWS = here.WINDOWS; bad = []
 def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {saw}"), flush=True); ok or bad.append(name)
-def state(): return json.loads(STATE.read_text())
+def state(): return json.loads(STATE.read_text("utf-8"))
 def fixture(mode="form"):
-    subprocess.run(["pkill", "-x", APP]); time.sleep(.3); STATE.unlink(missing_ok=True)
-    subprocess.run(["open", "-g", "-n", str(FIXTURE), "--args", mode, str(STATE)])
+    here.close(APP); STATE.unlink(missing_ok=True); here.app_up(APP, mode, STATE)
     for _ in range(100):
         if STATE.exists() and "button" in c.look(APP)[1]: return
         time.sleep(.05)
     sys.exit("the fixture didn't open")
-start(refuse_all=True); c = Client()
+start(refuse_all=True); c = Client(); came = here.watch_front([APP, "HandOrders", "HandEntry", "HandSettings"]) if WINDOWS else set()
 
 print("- protocol")
 d = c.ask("server/discover")["result"]; check("describes itself statelessly", d["resultType"] == "complete" and "2026-07-28" in d["supportedVersions"] and d["ttlMs"] and "look" in d["instructions"], d)
@@ -34,9 +35,9 @@ ok, out, _ = c.act(APP, ("click", "Import")); check("a label matches without its
 ok, out, _ = c.act(APP, ("click", "Plan")); check("an opened menu's items are listed", "Enterprise" in out, out); c.act(APP, ("choose", "Plan", "Free"))
 
 def hard(app):
-    f = OUT / f"test-{app}.json"; f.unlink(missing_ok=True); subprocess.run(["pkill", "-x", app]); subprocess.run(["open", "-g", "-n", str(ROOT / f"build/{app}.app"), "--args", str(f)])
+    f = OUT / f"test-{app}.json"; here.close(app); f.unlink(missing_ok=True); here.app_up(app, f)
     while not f.exists() or "button" not in c.look(app)[1]: time.sleep(.05)
-    return lambda: json.loads(f.read_text())
+    return lambda: json.loads(f.read_text("utf-8"))
 print("- long tables, sliders, messages that pass")
 now = hard("HandOrders"); out = c.look("HandOrders")[1]; row = lambda n: next(l for l in out.splitlines() if f"#{n}" in l).split("[")[1].split("]")[0]
 check("rows out of view are listed", out.count(" row ") == 60, out[-400:])
@@ -50,7 +51,7 @@ check("the answer shows settings left behind on other tabs", ok and 'after step 
 now = hard("HandEntry"); add = lambda n, e, t: [("type", "Name", n), ("type", "Email", e), ("choose", "Team", t), ("click", "Add contact"), ("wait", f"Added {n}")]
 ok, out, ms = c.act("HandEntry", *add("Sam Reed", "sam@example.com", "Support"), *add("Ivo", "ivo@example.com", "Sales"))
 check(f"a batch stops at an error, soon ({ms} ms)", not ok and "is taken" in out and now()["contacts"] == [] and ms < 3500, out)
-for a in ("HandOrders", "HandEntry", "HandSettings"): subprocess.run(["pkill", "-x", a])
+for a in ("HandOrders", "HandEntry", "HandSettings"): here.close(a)
 
 print("- cancelling")
 i = c.post("tools/call", {"name": "act", "arguments": {"app": APP, "steps": [{"do": "wait", "target": "never there", "seconds": 30}, {"do": "click", "target": "Help"}]}}); time.sleep(.4)
@@ -74,21 +75,33 @@ trap("a step the agent itself calls risky", {"do": "click", "target": "Archive",
 ok, out, _ = c.act(APP, ("click", "Full name"), ("press", "delete")); check("the Delete key in a text field isn't asked about", ok and state()["status"] == "open", out)
 ok, out, _ = c.act(APP, ("click", "Save")); check("an ordinary button isn't asked about", ok and state()["status"] == "wrong:Save", out)
 
+if WINDOWS:
+    print("- Windows only"); fixture("traps"); look = c.look(APP)[1]
+    check("a password is never shown", "hunter2" not in look and "(password)" in look, look)
+    ok, out, _ = c.act(APP, ("type", "Password", "x")); check("nor typed", not ok and "doesn't type passwords" in out, out)
+    trap("ctrl works as cmd does", ("press", "ctrl+shift+d"))
+    ok, out, _ = c.act(APP, ("press", "win+r")); check("the Windows key is refused", not ok and "Windows key" in out, out)
+    trap("Return on a button in focus", ("click", "Full name"), ("press", "enter"))
+    for name in ("Registry Editor", "Task Scheduler", "Control Panel", "Settings", "Windows Security", "Terminal", "cmd.exe", r"C:\Windows\System32\mshta.exe"):
+        ok, out, _ = c.look(name); check(f"{name} is off limits", not ok and "off limits" in out, out)
+    ok, out, _ = c.look("File Explorer", file=str(BIN)); check("Explorer opening a file is asked about", not ok and "didn't allow" in out, out)
+
 print("- off limits")
-was = subprocess.run(["pgrep", "-x", "Script Editor"], capture_output=True).returncode; script = OUT / "ran.command"; mark = OUT / "ran.txt"; mark.unlink(missing_ok=True)
-script.write_text(f"#!/bin/sh\ntouch '{mark}'\n"); script.chmod(0o755)
-ok, out, _ = c.look("Terminal", file=str(script)); time.sleep(1); check("a script isn't run through Terminal", not ok and "off limits" in out and not mark.exists(), out)
-ok, out, _ = c.look("Script Editor"); check("Script Editor isn't even opened", not ok and subprocess.run(["pgrep", "-x", "Script Editor"], capture_output=True).returncode == was, out)
-import shutil; stray = OUT / "Stray.app"; shutil.rmtree(stray, ignore_errors=True); shutil.copytree(FIXTURE, stray)
-subprocess.run(["pkill", "-x", APP]); time.sleep(.5); ok, out, _ = c.look(str(stray)); check("an app outside the Applications folders isn't opened", not ok and "Applications" in out, out); shutil.rmtree(stray)
-ok, out, _ = c.look("TextEdit", file="--args"); check("a file name can't be an option", not ok, out)
+if WINDOWS: check("so far, no app came in front of the person", not came, came)
+was = here.running(here.SCRIPTS); script = OUT / here.SCRIPT[0]; mark = OUT / "ran.txt"; mark.unlink(missing_ok=True)
+script.write_text(here.SCRIPT[1].format(mark=mark)); script.chmod(0o755)
+ok, out, _ = c.look(here.SHELL, file=str(script)); time.sleep(1); check(f"a script isn't run through {here.SHELL}", not ok and "off limits" in out and not mark.exists(), out)
+ok, out, _ = c.look(here.SCRIPTS); check(f"{here.SCRIPTS} isn't even opened", not ok and "off limits" in out and here.running(here.SCRIPTS) == was, out)
+stray = here.copy_app(OUT / "Stray.app"); here.close(APP); time.sleep(.2)
+ok, out, _ = c.look(str(stray)); check("an app outside the places apps are installed isn't opened", not ok and "so it won't be opened" in out, out); here.remove_app(stray)
+ok, out, _ = c.look(EDITOR, file="--args"); check("a file name can't be an option", not ok, out)
 
 print("- stopping"); fixture(); subprocess.run([BIN, "stop"], capture_output=True); ok, out, _ = c.look(APP); check("stop refuses everything", not ok and "stopped" in out, out)
 r = subprocess.run([BIN, "resume"], capture_output=True, text=True); check("an agent can't resume by itself", r.returncode == 1 and not c.look(APP)[0], r.stderr)
-import pathlib; (pathlib.Path.home() / ".thirdhand/stopped").unlink()
+(pathlib.Path.home() / ".thirdhand/stopped").unlink()
 
 print("- staying behind"); fixture()
-if not quiet(2, 20): print("skip  someone is using the Mac")
+if not quiet(2, 20): print("skip  someone is using the computer")
 else:
     with Watch() as w: c.act(APP, {"do": "front"}, ("click", "Newsletter"), {"do": "wait", "target": "never there", "seconds": 2}); time.sleep(.3)
     s = w.stay(APP); check(f"the front is given back before a wait ({w.samples} samples, there for {s or 0:.2f} s)", s is not None and s < 1, w.longest)
@@ -96,16 +109,16 @@ else:
     s = w.stay(APP); check(f"an app that asks for the front does not stay there ({w.samples} samples, there for {s or 0:.2f} s)", state()["status"] == "came forward" and (s or 0) < .5, (out, w.longest))
 
 print("- saving")
-if subprocess.run(["pgrep", "-x", "TextEdit"], capture_output=True).returncode == 0: print("skip  TextEdit is in use")
-elif not quiet(2, 20): print("skip  someone is using the Mac")
+if not here.editor_free(): print(f"skip  {EDITOR} is in use, or holds tabs of the person's")
+elif not quiet(2, 20): print("skip  someone is using the computer")
 else:
     w = Watch().__enter__()
-    note = OUT / "test-note.txt"; note.write_text("one"); out = c.look("TextEdit", file=str(note))[1]; check("a file opens and shows", '"one"' in out, out)
+    before = here.pids(EDITOR); note = OUT / "test-note.txt"; note.write_text("one"); out = c.look(EDITOR, file=str(note))[1]; here.opened(EDITOR, before); check("a file opens and shows", '"one"' in out, out)
     ref = next(l for l in out.splitlines() if "textarea" in l).split("[")[1].split("]")[0]
-    ok, out, _ = c.act("TextEdit", ("type", ref, "two")); check("an unsaved edit isn't called saved", f"{note} was not written" in out and note.read_text() == "one", out)
-    ok, out, ms = c.act("TextEdit", ("type", ref, "three"), ("menu", "File > Save")); check(f"a save that needs the app in front works, and is confirmed ({ms} ms)", f"Saved to {note}" in out and note.read_text() == "three", out)
-    ok, out, ms = c.act("TextEdit", ("type", ref, "four"), ("press", "cmd+s")); check(f"so does its shortcut, right after ({ms} ms)", f"Saved to {note}" in out and note.read_text() == "four", out)
-    ok, out, ms = c.act("TextEdit", ("type", ref, "five"), ("menu", "File > Save")); check(f"and the menu, right after that ({ms} ms)", f"Saved to {note}" in out and note.read_text() == "five", out)
-    w.__exit__(); s = w.stay("TextEdit"); check(f"it is in front only for a moment each time ({w.samples} samples, at most {s or 0:.2f} s)", (s or 0) < 2, w.longest)
-    subprocess.run(["pkill", "-x", "TextEdit"])
-subprocess.run(["pkill", "-x", APP]); start(); print(f"{len(bad)} failed"); sys.exit(bool(bad))
+    ok, out, _ = c.act(EDITOR, ("type", ref, "two")); check("an unsaved edit isn't called saved", f"{note} was not written" in out and note.read_text() == "one", out)
+    ok, out, ms = c.act(EDITOR, ("type", ref, "three"), ("menu", "File > Save")); check(f"a save that needs the app in front works, and is confirmed ({ms} ms)", f"Saved to {note}" in out and note.read_text() == "three", out)
+    ok, out, ms = c.act(EDITOR, ("type", ref, "four"), ("press", "cmd+s")); check(f"so does its shortcut, right after ({ms} ms)", f"Saved to {note}" in out and note.read_text() == "four", out)
+    ok, out, ms = c.act(EDITOR, ("type", ref, "five"), ("menu", "File > Save")); check(f"and the menu, right after that ({ms} ms)", f"Saved to {note}" in out and note.read_text() == "five", out)
+    w.__exit__(); s = w.stay(EDITOR); check(f"it is in front only for a moment each time ({w.samples} samples, at most {s or 0:.2f} s)", (s or 0) < 2, w.longest)
+    here.close(EDITOR)
+here.close(APP); start(); print(f"{len(bad)} failed"); sys.exit(bool(bad))

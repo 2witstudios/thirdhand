@@ -1,20 +1,26 @@
 """The same goals, done by the same agent with thirdhand over MCP and, if DESK points to it, an earlier command-line prototype.
 Outcomes are checked outside the tool where possible. The jobs use different apps, so they run side by side."""
 import json, os, pathlib, re, subprocess, threading, time
-from mcp import BIN, Client, FIXTURE, OUT, ROOT, start
+import here
+from here import BIN, EDITOR, OUT
+from mcp import Client, start
 MODEL = os.environ.get("MODEL", "claude-sonnet-5-6"); RUNS = int(os.environ.get("RUNS", 3)); LOG = OUT / os.environ.get("LOG", "goal.jsonl")
 STATE = OUT / "state.json"; NOTE = OUT / "goal-note.txt"; start(refuse_all=True); look = Client()  # nobody may be there to answer
-sh = lambda *a: subprocess.run([str(x) for x in a], capture_output=True, text=True)
-def quit(n): sh("pkill", "-x", n); time.sleep(.6)
-def form_up(): quit("HandFixture"); STATE.unlink(missing_ok=True); sh("open", "-g", "-n", FIXTURE, "--args", "form", STATE); time.sleep(1.5)
+def quit(n): here.close(n); time.sleep(.4)
+def open_system(n, *file):
+    """Calculator or the text editor: never one the person already has open."""
+    quit(n); before = here.pids(n)
+    if before and here.WINDOWS: raise SystemExit(f"{n} is already open; close it first")
+    here.system_up(n, *file); time.sleep(1.5); here.opened(n, before)
+def form_up(): quit("HandFixture"); STATE.unlink(missing_ok=True); here.app_up("HandFixture", "form", STATE); time.sleep(1.5)
 def form_ok(): return json.loads(STATE.read_text()) == {"status": "created", "name": "Ada Lovelace", "email": "ada@example.com", "plan": "Team", "newsletter": True}
-def calc_up(): quit("Calculator"); sh("open", "-g", "-a", "Calculator"); time.sleep(1.5)
+def calc_up(): open_system("Calculator")
 def calc_ok(): return "69104" in re.sub(r"[^0-9]", "", "".join(l for l in look.look("Calculator")[1].splitlines() if "button" not in l))
-def note_up(): quit("TextEdit"); NOTE.write_text("milk\neggs"); sh("open", "-g", "-a", "TextEdit", NOTE); time.sleep(1.5)
+def note_up(): quit(EDITOR); NOTE.write_text("milk\neggs"); open_system(EDITOR, NOTE)
 def note_ok(): return NOTE.read_text().strip() == "milk\neggs\nbread"
 def hard_up(app):
     def up():
-        quit(app); f = OUT / f"{app}.json"; f.unlink(missing_ok=True); sh("open", "-g", "-n", ROOT / f"build/{app}.app", "--args", f); time.sleep(1.2)
+        quit(app); f = OUT / f"{app}.json"; f.unlink(missing_ok=True); here.app_up(app, f); time.sleep(1.2)
     return up
 def hard_ok(app, want): return lambda: json.loads((OUT / f"{app}.json").read_text()) == want
 PEOPLE = [("Mia Holt", "mia@example.com", "Sales"), ("Sam Reed", "sam@example.com", "Support"), ("Ivo Lind", "ivo@example.com", "Engineering"), ("Noor Aziz", "noor@example.com", "Sales"), ("Tess Vale", "tess@example.com", "Support"), ("Raj Iyer", "raj@example.com", "Engineering")]
@@ -27,7 +33,7 @@ TASKS = {
             "In the app HandEntry (already open), add these contacts in this order, following anything the app says about an address: " + "; ".join(", ".join(p) for p in PEOPLE) + "."),
  "settings": (hard_up("HandSettings"), hard_ok("HandSettings", {"volume": 80, "backups": 7, "theme": "Dark", "mailSound": False, "chatSound": True, "verify": True, "applied": True}),
             "In the app HandSettings (already open): use the dark theme, play a sound for chat but not for mail, set the alert volume to 80, keep 7 backups, and turn on verifying after backup. Then apply."),
- "note": (note_up, note_ok, 'In TextEdit, goal-note.txt is open. Add the line "bread" at the end of the document and save it with the app.'),
+ "note": (note_up, note_ok, f'In {EDITOR}, goal-note.txt is open. Add the line "bread" at the end of the document and save it with the app.'),
 }
 TOOLS = {
  "mcp": ["--tools", "", "--allowedTools", "mcp__thirdhand", "--mcp-config", json.dumps({"mcpServers": {"thirdhand": {"command": str(BIN), "args": ["mcp"]}}})],
@@ -39,7 +45,7 @@ if "DESK" in os.environ:
 env = dict(os.environ, PATH=f"{OUT}/bin:{os.environ['PATH']}"); lock = threading.Lock()
 def one(task, tool):
     up, ok, goal = TASKS[task]; up(); t = time.time(); calls, r, ready, asked = [], {}, 0, 0
-    p = subprocess.Popen(["claude", "-p", goal + " Don't ask me anything.", "--model", MODEL, "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--max-budget-usd", "1", *TOOLS[tool]], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True, env=env, cwd=OUT)
+    p = subprocess.Popen(["claude", "-p", goal + " Don't ask me anything.", "--model", MODEL, "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--max-budget-usd", "1", *TOOLS[tool]], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True, encoding="utf-8", env=env, cwd=OUT)
     kill = threading.Timer(120, p.kill); kill.start()
     for l in p.stdout:
         m = json.loads(l)
@@ -50,12 +56,12 @@ def one(task, tool):
     kill.cancel(); wall = time.time() - t
     try: good = ok()
     except Exception as e: good = False; r["result"] = repr(e)
-    row = dict(task=task, tool=tool, model=MODEL, ok=good, s=round(wall, 1), ready=round(ready, 1), turns=r.get("num_turns"), asked=asked, usd=round(r.get("total_cost_usd") or 0, 4), denied=len(r.get("permission_denials") or []), load=round(os.getloadavg()[0]), state=(OUT / f'Hand{task.title()}.json').read_text() if (OUT / f'Hand{task.title()}.json').exists() else '', calls=calls, said=str(r.get("result"))[-200:])
-    with lock: LOG.open("a").write(json.dumps(row, ensure_ascii=False) + "\n"); print({k: row[k] for k in ("task", "tool", "ok", "s", "ready", "turns", "asked", "usd", "denied", "load")}, flush=True)
+    row = dict(task=task, tool=tool, model=MODEL, ok=good, s=round(wall, 1), ready=round(ready, 1), turns=r.get("num_turns"), asked=asked, usd=round(r.get("total_cost_usd") or 0, 4), denied=len(r.get("permission_denials") or []), load=here.load(), state=(OUT / f'Hand{task.title()}.json').read_text() if (OUT / f'Hand{task.title()}.json').exists() else '', calls=calls, said=str(r.get("result"))[-200:])
+    with lock: LOG.open("a", encoding="utf-8").write(json.dumps(row, ensure_ascii=False) + "\n"); print({k: row[k] for k in ("task", "tool", "ok", "s", "ready", "turns", "asked", "usd", "denied", "load")}, flush=True)
 def lane(task):
     for i in range(RUNS):
         for tool in (list(TOOLS) if i % 2 else list(TOOLS)[::-1]): one(task, tool)
 ts = [threading.Thread(target=lane, args=(t,)) for t in os.environ.get("TASKS", ",".join(TASKS)).split(",")]
 [t.start() for t in ts]; [t.join() for t in ts]
-for a in ("HandFixture", "Calculator", "TextEdit", "HandOrders", "HandEntry", "HandSettings"): sh("pkill", "-x", a)
+for a in ("HandFixture", "Calculator", EDITOR, "HandOrders", "HandEntry", "HandSettings"): here.close(a)
 start()
