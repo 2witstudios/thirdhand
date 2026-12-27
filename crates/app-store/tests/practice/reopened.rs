@@ -48,7 +48,7 @@ fn a_version_that_someone_opens_again_isnt_sent() {
     let begun = begun(&desk, &before, &code);
     let (mut opened, mut tried) = (0, 0);
     for (i, start) in [&before, &begun].into_iter().enumerate() {
-        for at in (0..requests).filter(|at| turn(*at as usize + i, 2)) {
+        for at in (0..requests).filter(|at| turn(*at as usize + i, 3)) {
             tried += 1;
             let site = Site::new(copy(start), None);
             let done = Cell::new(false);
@@ -101,7 +101,7 @@ fn what_was_changed_and_put_back_is_compared_again() {
     let begun = begun(&desk, &before, &code);
     let (mut changed, mut tried) = (0, 0);
     for (i, start) in [&before, &begun].into_iter().enumerate() {
-        for at in (0..calm(&desk, &before, &code)).filter(|at| turn(*at as usize + i, 2)) {
+        for at in (0..calm(&desk, &before, &code)).filter(|at| turn(*at as usize + i, 3)) {
             tried += 1;
             let site = Site::new(copy(start), None);
             let (looks, seen) = (Cell::new(None), Cell::new(false));
