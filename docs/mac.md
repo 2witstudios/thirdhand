@@ -260,7 +260,8 @@ and that stops as soon as they click or the front is lent again.
   after it.
 - **The order counts once it has held for 100 ms.** An app may get to a raise late.
 - The order is let go of if the front wasn't lent after all, if the app didn't come in time, once the person chooses an app, and at
-  the next lending if they have clicked since. So an app that comes too late leaves its windows over those of other apps.
+  the next lending if they have clicked since. So an app that comes too late leaves its windows over those of other apps, and
+  after a change of Space they may stay as the lending left them.
 - **Not solved:** a window between two lower ones of the app in front ends up over both. One of its windows that lay
   under the borrowed app comes up with the others. If the app in front has no window, such as Finder on a bare
   desktop, the windows of other apps stay under the borrowed app's. None of this is in the receipt yet.
