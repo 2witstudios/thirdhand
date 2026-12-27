@@ -1,0 +1,19 @@
+# The App Store tool's own check; everything else about it is in engine.yml.
+name: App Store
+on:
+  pull_request: { paths: ["crates/app-store/**", "skills/app-store/**", ".github/workflows/app-store.yml"] }
+  # Apple changes its API without asking.
+  schedule: [{ cron: "17 5 * * 1" }]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "app-store-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  apple-file:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - name: The practice copy, held against Apple's own API description
+        run: crates/app-store/apple-file.sh

@@ -1,0 +1,100 @@
+leave = []
+
+[app]
+bundle_id = "com.example.notes"
+apple_id = "1001"
+platform = "IOS"
+
+[access]
+key_id = "KEY1"
+issuer_id = "issuer-1"
+key_secret = "ASC_KEY"
+
+[release]
+version = "1.1"
+first = false
+build = "57"
+release = "SCHEDULED"
+date = 2027-01-10T09:00:00Z
+phased = true
+copyright = "2026 Example Ltd"
+
+[language.en-US]
+name = "Notes"
+subtitle = "Write it down"
+privacy_policy_url = "https://example.com/privacy"
+description = """
+Notes keeps what you write.
+
+It "just works" \\ offline, too: 1 < 2 & done.
+"""
+keywords = "notes,write,paper"
+promotional_text = ""
+whats_new = "Faster search."
+support_url = "https://example.com/help"
+marketing_url = ""
+[language.en-US.screenshots]
+IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE = ["one.png", "two.png"]
+[language.en-US.previews]
+IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE = ["tour.mp4"]
+
+[language.de-DE]
+name = "Notizen"
+subtitle = "Schreib es auf"
+privacy_policy_url = "https://example.com/privacy"
+description = "Notizen bewahrt, was du schreibst. Schöne Grüße!"
+keywords = "notizen,schreiben,papier"
+promotional_text = "Jetzt schneller"
+whats_new = "Schnellere Suche."
+support_url = "https://example.com/help"
+marketing_url = ""
+[language.de-DE.screenshots]
+IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE = ["eins.png", "two.png"]
+[language.de-DE.previews]
+
+[categories]
+primary = "PRODUCTIVITY"
+secondary = "UTILITIES"
+
+[age_rating]
+advertising = false
+ageAssurance = false
+alcoholTobaccoOrDrugUseOrReferences = "NONE"
+contests = "NONE"
+datingAndRelationships = false
+gambling = false
+gamblingSimulated = "NONE"
+gunsOrOtherWeapons = "NONE"
+healthOrWellnessTopics = false
+horrorOrFearThemes = "NONE"
+lootBox = false
+matureOrSuggestiveThemes = "INFREQUENT"
+medicalOrTreatmentInformation = "NONE"
+messagingAndChat = false
+parentalControls = false
+profanityOrCrudeHumor = "NONE"
+sexualContentGraphicAndNudity = "NONE"
+sexualContentOrNudity = "NONE"
+sharedLocation = false
+socialMedia = false
+socialMediaAgeRestricted = false
+unrestrictedWebAccess = false
+userGeneratedContent = false
+violenceCartoonOrFantasy = "NONE"
+violenceRealistic = "NONE"
+violenceRealisticProlongedGraphicOrSadistic = "NONE"
+
+[encryption]
+uses_non_exempt = false
+
+[testflight]
+groups = ["Friends"]
+
+[review]
+first_name = "Ada"
+last_name = "Example"
+email = "review@example.com"
+phone = "+1 202 555 0100"
+notes = "Sign in with the demo account."
+demo_needed = true
+demo_secrets = { name = "DEMO_NAME", password = "DEMO_PASSWORD" }
