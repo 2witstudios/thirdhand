@@ -12,8 +12,8 @@ final class Session {
     private(set) var lines: [String] = []
     private(set) var nodes: [Node] = []
     private(set) var truncated = false
-    /// A click left a control's menu open, so its items are on screen.
-    private var menuOpen = false
+    /// What the pop-up just clicked offers.
+    var offered: String?
     /// When each open document was last written, as of just before the last step.
     var written: [String: Date] = [:]
     /// When the person last got their own app back from this one.
@@ -59,7 +59,7 @@ final class Session {
         if !light { rows.held = [:] }
         var found: [Node] = [], visited = 0
         let windows = AX.windows(ax)
-        for w in windows { AX.walk(w, limit: limit, into: &found, visited: &visited, menus: menuOpen, rows: rows) }
+        for w in windows { AX.walk(w, limit: limit, into: &found, visited: &visited, rows: rows) }
         truncated = visited >= limit
         var keep: [El: Int] = [:], refNodes: [Int: Node] = [:], text: [String] = []
         for n in found {
@@ -115,7 +115,7 @@ final class Session {
     /// How a control that holds a setting looks now, or nil for others, passwords, and controls that are gone.
     func setting(_ el: El) -> String? {
         var found: [Node] = [], visited = 0
-        AX.walk(el.ax, limit: 1, into: &found, visited: &visited, menus: false, rows: Rows())
+        AX.walk(el.ax, limit: 1, into: &found, visited: &visited, rows: Rows())
         guard let n = found.first, !n.secure, textRoles.contains(n.role) || numberRoles.contains(n.role)
             || ["AXCheckBox", "AXRadioButton", "AXSwitch", "AXPopUpButton"].contains(n.role) else { return nil }
         return Session.describe(n)
@@ -156,7 +156,11 @@ final class Session {
             else { throw Fail("couldn't focus \(Session.describe(n))") }
             return
         }
-        menuOpen = n.role == "AXPopUpButton" || n.role == "AXMenuButton"
+        if wanted == nil, !n.page, n.role == "AXPopUpButton" || n.role == "AXMenuButton" {
+            let names = try options(n)
+            if !names.isEmpty { offered = "\(Session.describe(n)) offers: \(names.joined(separator: ", ")). Pick one with `choose`" }
+            return
+        }
         for a in wanted.map({ [$0] }) ?? ["AXPress", "AXPick"] where have.contains(a) {
             let r = AXUIElementPerformAction(n.el.ax, a as CFString)
             // A button that opens a modal answers late: the caller sees the result in the next read.
@@ -243,23 +247,62 @@ final class Session {
     static func partly(_ asked: String, _ options: [String]) -> Int? {
         func words(_ s: String) -> String { " " + s.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: " ") + " " }
         let want = words(asked), hits = options.indices.filter { words(options[$0]).contains(want) }
-        guard want != "  ", hits.count == 1, !Guard.risky(options[hits[0]]), !Guard.vague(options[hits[0]]) else { return nil }
+        guard want != "  ", hits.count == 1, !Guard.risky(options[hits[0]]), !Guard.commits(options[hits[0]]), !Guard.vague(options[hits[0]]) else { return nil }
         return hits[0]
     }
 
+    /// While an app has a menu open, macOS gives it the keyboard, even from behind, and afterwards types what
+    /// the person typed into the field in focus. So wait for a pause, and put that field right if keys came anyway.
+    private func holdingKeys(_ body: () throws -> Void) rethrows {
+        let end = Date().addingTimeInterval(3)
+        while Front.typing, Date() < end { usleep(20_000) }
+        let field = AX.get(ax, "AXFocusedUIElement").map { $0 as! AXUIElement }.flatMap { textRoles.contains(AX.string($0, "AXRole")) && AX.string($0, "AXSubrole") != "AXSecureTextField" ? $0 : nil }
+        let held = field.map { AX.string($0, "AXValue") }, keys = Front.keys
+        defer {
+            usleep(50_000)
+            if let field, let held, AX.string(field, "AXValue") != held {
+                let end = Date().addingTimeInterval(0.7)
+                while Front.keys == keys, Date() < end { usleep(20_000) }
+                // No key was pressed: the app changed it, as when a template is chosen.
+                if Front.keys != keys { AXUIElementSetAttributeValue(field, "AXValue" as CFString, held as CFString) }
+            }
+        }
+        try body()
+    }
+
+    /// What a pop-up offers. Its menu is closed again: left open, it would keep the person's keyboard.
+    private func options(_ n: Node) throws -> [String] {
+        var seen: [String] = []
+        holdingKeys {
+            AXUIElementPerformAction(n.el.ax, "AXPress" as CFString)
+            let end = Date().addingTimeInterval(2)
+            while Date() < end {
+                if let menu = menu(of: n) {
+                    seen = AX.elements(menu, "AXChildren").map { AX.string($0, "AXTitle") }.filter { !$0.isEmpty }
+                    if !seen.isEmpty { AXUIElementPerformAction(menu, "AXCancel" as CFString); closed(n); return }
+                }
+                usleep(20_000)
+            }
+        }
+        return seen
+    }
+    private func menu(of n: Node) -> AXUIElement? { AX.elements(n.el.ax, "AXChildren").first { AX.string($0, "AXRole") == "AXMenu" } }
+    /// A menu that is still closing swallows the next choice, though the control already shows this one.
+    private func closed(_ n: Node) { let end = Date().addingTimeInterval(1); while menu(of: n) != nil, Date() < end { usleep(15_000) } }
+
     func choose(_ n: Node, _ option: String) throws {
-        func menu() -> AXUIElement? { AX.elements(n.el.ax, "AXChildren").first { AX.string($0, "AXRole") == "AXMenu" } }
+        if n.page { try pick(n, option) } else { try holdingKeys { try pick(n, option) } }
+    }
+
+    private func pick(_ n: Node, _ option: String) throws {
         // Pressing an open menu would close it. A page's list has a menu even when closed.
-        let held = AX.string(n.el.ax, "AXValue"), open = !n.page && menu() != nil
+        let held = AX.string(n.el.ax, "AXValue"), open = !n.page && menu(of: n) != nil
         if !open { AXUIElementPerformAction(n.el.ax, "AXPress" as CFString) }
-        menuOpen = false
         let began = Date(), end = began.addingTimeInterval(2)
         var seen: [String] = [], again = false
-        /// A menu that is still closing swallows the next choice, though the control already shows this one.
-        func closed() { let end = Date().addingTimeInterval(1); while !n.page, menu() != nil, Date() < end { usleep(15_000) } }
-        func pick(_ i: Int, _ items: [AXUIElement]) throws {
+        func take(_ i: Int, _ items: [AXUIElement]) throws {
             AXUIElementPerformAction(items[i], "AXPress" as CFString)
-            closed()
+            if !n.page { closed(n) }
             // A control that opens a menu of commands shows none of its items.
             let now = AX.string(n.el.ax, "AXValue")
             if !n.page, seen.contains(held), now != seen[i] { throw Fail("chose \"\(seen[i])\", but it still shows \"\(now)\"") }
@@ -271,16 +314,16 @@ final class Session {
                 let items = AX.elements(menu, "AXChildren")
                 seen = items.map { n.page ? AX.name($0) : AX.string($0, "AXTitle") }
                 if let i = seen.firstIndex(where: { $0.lowercased() == option.lowercased() }) {
-                    return try pick(i, items)
+                    return try take(i, items)
                 }
                 // A page's closed list has only the chosen option.
                 if n.page, items.count < 2, Date() < end { continue }
                 if let i = Session.partly(option, seen) {
-                    return try pick(i, items)
+                    return try take(i, items)
                 }
                 if !items.isEmpty {
                     AXUIElementPerformAction(menu, "AXCancel" as CFString)
-                    closed()
+                    if !n.page { closed(n) }
                     throw Fail("no option \"\(option)\"; there are: \(seen.filter { !$0.isEmpty }.joined(separator: ", "))")
                 }
             }

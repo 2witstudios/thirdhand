@@ -7,6 +7,9 @@ final class Front {
 
     static var now: NSRunningApplication? { DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication } }
     private static func since(_ types: CGEventType...) -> Double { types.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min()! }
+    // macOS brings both of these up to date only about every half second.
+    /// How many keys the person has pressed. Ours, sent to one app, don't count.
+    static var keys: UInt32 { CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown) }
     /// Keys typed now would land in the app that comes forward.
     static var typing: Bool { since(.keyDown) < 1 }
 
