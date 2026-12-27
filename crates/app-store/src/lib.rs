@@ -13,6 +13,7 @@ pub mod moment;
 mod parts;
 pub mod picture;
 pub mod plan;
+pub mod programs;
 pub mod project;
 pub mod secrets;
 mod shop;
@@ -33,6 +34,7 @@ use crate::brief::Brief;
 use crate::check::Files;
 use crate::look::Ready;
 use crate::plan::Plan;
+use crate::programs::Programs;
 use crate::project::Place;
 use crate::secrets::{Key, Secrets};
 use crate::trouble::Trouble;
@@ -66,6 +68,8 @@ pub struct Outside<'a> {
     pub pace: Pace,
     /// This moment, in seconds since 1970.
     pub now: &'a dyn Fn() -> u64,
+    /// The programs it starts.
+    pub programs: Programs,
 }
 
 impl std::fmt::Debug for Outside<'_> {
@@ -151,7 +155,7 @@ fn command_of(
             Err(found) => return Ok(questions(&found, say)),
         };
         let key = (project.signing == "cloud").then(key).transpose()?.map(|k| k.0);
-        build::build(&brief, &project, dir, key.as_deref(), say)?;
+        build::build(&brief, &project, dir, (key.as_deref(), &outside.programs), say)?;
         return Ok(0);
     }
     let open = if command == "upload" { project::numbers(&brief) } else { Vec::new() };
@@ -162,7 +166,7 @@ fn command_of(
     let review = brief.review.as_ref().filter(|_| !making);
     let demo = review.and_then(|r| r.demo_secrets.as_ref());
     let demo = demo.map(|d| Ok::<_, Trouble>((secret(&d.name)?, secret(&d.password)?))).transpose()?;
-    let curl = Curl { keep_from: brief.secret_names() };
+    let curl = Curl(outside.programs.clone());
     let apple = Apple::new(outside.wire.unwrap_or(&curl), APPLE, key, outside.pace, secrets);
     if command == "status" {
         return Ok(status::status(&apple, &brief.app.bundle_id, brief.app.apple_id.as_deref(), &brief, say));
