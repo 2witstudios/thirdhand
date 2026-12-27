@@ -5,9 +5,9 @@ use std::sync::mpsc::channel;
 use engine::guard::Permit;
 use engine::hands::{Action, Answer, Moment};
 use engine::view::{Control, Role};
-use windows::Win32::Foundation::E_FAIL;
+use windows::Win32::Foundation::{E_FAIL, E_NOTIMPL};
 use windows::Win32::UI::Accessibility::*;
-use windows::core::BSTR;
+use windows::core::{BSTR, Error};
 
 use crate::classic::{self, Sort};
 use crate::read::Node;
@@ -95,22 +95,34 @@ pub(crate) enum Way {
 pub(crate) fn by(node: &Node, ways: &[Way], until: Moment) -> Result<Answer, No> {
     let (tell, done) = channel();
     let (element, ways) = (node.element.clone(), ways.to_vec());
+    let chromium = desk::class(node.host).starts_with("Chrome_");
     std::thread::spawn(move || {
         let done = ways.into_iter().find_map(|w| {
-            // Chromium's own menu buttons say they expand, and only know how to be pressed.
-            go(&element, w)
-                .filter(|r| w != Way::Expand || r.as_ref().err().is_none_or(|e| e.code() != E_FAIL))
+            // Chromium's own menu buttons say they expand, and only know how to be pressed. Of anybody else
+            // this error can come after it was done, and then the next way would do it twice.
+            let skip = |e: &Error| w == Way::Expand && chromium && e.code() == E_FAIL;
+            go(&element, w).filter(|r| !r.as_ref().is_err_and(skip))
         });
-        let _ = tell.send(done.map(|r| r.map_err(|e| e.code().0 as u32)));
+        let _ = tell.send(done);
     });
     match done.recv_timeout(clock::left(until)) {
         Ok(None) => Err(No::Cannot("it offers no way to do that from behind")),
+        Err(_) => Ok(Answer::Silent),
+        Ok(Some(done)) => done.map_or_else(|e| after(&e), |()| Ok(Answer::Shown)),
+    }
+}
+
+/// What an error means that came once the app was told to do something. Only a few say that it did nothing:
+/// a button that closes its window is gone by the time it answers, and an app can fail after its work is
+/// done. After anything called an error here an agent does it another way.
+pub(crate) fn after(e: &Error) -> Result<Answer, No> {
+    match e.code().0 as u32 {
+        UIA_E_ELEMENTNOTENABLED => Err(No::Disabled),
+        UIA_E_NOTSUPPORTED => Err(No::Cannot("it refused")),
+        _ if e.code() == E_NOTIMPL => Err(No::Cannot("it refused")),
         // It gave up waiting inside: the same as no answer.
-        Ok(Some(Err(UIA_E_TIMEOUT))) | Err(_) => Ok(Answer::Silent),
-        Ok(Some(Err(UIA_E_ELEMENTNOTENABLED))) => Err(No::Disabled),
-        Ok(Some(Err(UIA_E_ELEMENTNOTAVAILABLE))) => Err(No::Gone),
-        Ok(Some(Err(_))) => Err(No::Cannot("it refused")),
-        Ok(Some(Ok(()))) => Ok(Answer::Shown),
+        UIA_E_TIMEOUT => Ok(Answer::Silent),
+        _ => Ok(Answer::Shown),
     }
 }
 
@@ -209,11 +221,7 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
         return Err(No::Cannot("it takes no text from behind"));
     };
     // SAFETY: an ordinary call.
-    unsafe { value.SetValue(&BSTR::from(text)) }.map(|()| Answer::Shown).or_else(silent)
-}
-
-fn silent(e: windows::core::Error) -> Result<Answer, No> {
-    if e.code().0 as u32 == UIA_E_TIMEOUT { Ok(Answer::Silent) } else { Err(No::Cannot("it refused")) }
+    unsafe { value.SetValue(&BSTR::from(text)) }.map_or_else(|e| after(&e), |()| Ok(Answer::Shown))
 }
 
 fn set(node: &Node, number: f64, until: Moment) -> Result<Answer, No> {
@@ -232,7 +240,7 @@ fn set(node: &Node, number: f64, until: Moment) -> Result<Answer, No> {
         {
             return Err(No::Cannot("that number is outside its range"));
         }
-        range.SetValue(number).map(|()| Answer::Shown).or_else(silent)
+        range.SetValue(number).map_or_else(|e| after(&e), |()| Ok(Answer::Shown))
     }
 }
 
@@ -281,4 +289,22 @@ fn pick(s: &mut Session, of: &Control, option: &Control, until: Moment) -> Resul
         let _ = by(&popup, &[Way::Collapse], until);
     }
     Ok(answer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_refusal_says_that_nothing_was_done() {
+        let said = |code: u32| after(&Error::from(windows::core::HRESULT(code as i32)));
+        assert_eq!(said(UIA_E_ELEMENTNOTENABLED), Err(No::Disabled));
+        assert!(matches!(said(UIA_E_NOTSUPPORTED), Err(No::Cannot(_))));
+        assert!(matches!(said(E_NOTIMPL.0 as u32), Err(No::Cannot(_))));
+        assert_eq!(said(UIA_E_TIMEOUT), Ok(Answer::Silent));
+        // The button is gone, its app has failed, or the app is gone: each can come after it was done.
+        for code in [UIA_E_ELEMENTNOTAVAILABLE, UIA_E_INVALIDOPERATION, E_FAIL.0 as u32, 0x8007_06BE] {
+            assert_eq!(said(code), Ok(Answer::Shown), "{code:x}");
+        }
+    }
 }

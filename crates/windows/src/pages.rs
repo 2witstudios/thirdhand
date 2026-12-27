@@ -20,6 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, BSTR};
 
+use crate::act::after;
 use crate::desk::{self, Win, at};
 use crate::read::{self, Node, Walk};
 use crate::uia::Element;
@@ -140,9 +141,12 @@ pub(crate) fn focus(pid: u32, node: &Node, until: Moment) -> Result<Answer, No> 
     let old = node.element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
     let refused = No::Cannot("it doesn't take the cursor");
     // SAFETY: an ordinary call. 1 is "take the focus".
-    unsafe { old.ok_or(refused)?.Select(1) }.map_err(|_| refused)?;
-    if !ears::until(pid, clock::left(until), || has_focus(node)) {
+    if unsafe { old.ok_or(refused)?.Select(1) }.is_err() && !has_focus(node) {
         return Err(refused);
+    }
+    if !ears::until(pid, clock::left(until), || has_focus(node)) {
+        // It took the call, so the cursor may still come.
+        return Ok(Answer::Silent);
     }
     if anew {
         to_the_end(pid, node, until);
@@ -178,14 +182,18 @@ fn in_parts(node: &Node) -> bool {
 
 /// Replaces what a field of a page holds. What is typed next goes to its end.
 pub(crate) fn write(pid: u32, browser: isize, node: &Node, text: &str, until: Moment) -> Result<Answer, No> {
-    focus(pid, node, until)?;
+    if focus(pid, node, until)? == Answer::Silent {
+        return Ok(Answer::Silent);
+    }
     let text = text.replace("\r\n", "\n");
     let holds = || held(node) == text.trim_end_matches('\n');
     let value = node.element.can::<IUIAutomationValuePattern>(UIA_ValuePatternId);
     if let Some(value) = value.filter(|_| !in_parts(node)) {
         // SAFETY: an ordinary call.
-        unsafe { value.SetValue(&BSTR::from(text.as_str())) }
-            .map_err(|_| No::Cannot("it takes no text from behind"))?;
+        if let Err(e) = unsafe { value.SetValue(&BSTR::from(text.as_str())) } {
+            // What it holds says more than the error does.
+            return after(&e).map(|answer| if holds() { Answer::Shown } else { answer });
+        }
         let there = ears::until(pid, clock::left(until), holds);
         if text.is_empty() || !in_parts(node) {
             to_the_end(pid, node, until);
@@ -197,7 +205,7 @@ pub(crate) fn write(pid: u32, browser: isize, node: &Node, text: &str, until: Mo
         // SAFETY: an ordinary call. What is typed replaces what is selected.
         unsafe { all.Select() }.map_err(|_| No::Cannot("its text can't be selected"))?;
         if !ears::until(pid, clock::left(until), || !selects_nothing(node)) {
-            return Err(No::Cannot("its text can't be selected"));
+            return Ok(Answer::Silent);
         }
         if text.is_empty() {
             tap(browser, VK_BACK.0, 0x0E, None, until);
