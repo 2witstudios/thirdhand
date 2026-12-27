@@ -5,14 +5,15 @@ use std::collections::HashSet;
 use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use std::sync::LazyLock;
 
-use crate::draft::{Draft, along, carries};
+use crate::draft::{Draft, along};
 use crate::hands::{Action, App, Kind, Moment};
 use crate::names::{leaves, on_page, pastes};
 use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
-use crate::risk::{Found, SHORTENED, quoted, title};
+use crate::risk::{Found, Risk, SHORTENED, quoted, title};
 use crate::rules::Where;
 use crate::says::scope;
+use crate::text::{clip, plainly};
 use crate::view::{Control, Role, View};
 
 /// Different each time the engine starts, so nobody can prepare two windows that get the same number.
@@ -20,6 +21,11 @@ static KEYS: LazyLock<RandomState> = LazyLock::new(RandomState::new);
 
 /// About how much of what goes along fits in a question, in characters. The name and the sums always do.
 const FITS: usize = 700;
+/// How much of a long text is told, and of one where there are many.
+const LONG: usize = 200;
+const SHORT: usize = 50;
+/// How many are named of those who are too many to name.
+const FIRST: usize = 5;
 
 /// The controls that a step is about: those of its window.
 fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
@@ -111,15 +117,16 @@ pub(crate) struct Words {
     pub(crate) whole: bool,
 }
 
-/// What the person reads. What the step is, for whom and for how much is always in there. A long text is shortened, and
-/// whatever doesn't fit is counted.
+/// What the person reads: what is done, where, to whom and for how much, and what goes along. Whoever gets it and the
+/// sums are always in there. A long text is shortened, and said to be. The other buttons of the window aren't told.
 pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> Words {
     let around = about(app, action, view);
-    let Draft { sums, listed, set, there, mut untold, picture } = Draft::of(app, action, view, around, found);
-    let mut all = found.title.clone();
-    let on: Vec<String> = places(app, action, view).iter().filter_map(Place::told).collect();
-    if !on.is_empty() {
-        all += &format!(" {}", on.join(" and "));
+    let Draft { sums, whom, names, set, mut untold, picture } = Draft::of(app, action, view, around, found);
+    let mut all = done(action, &found.title);
+    let here: Vec<String> = places(app, action, view).iter().filter_map(Place::told).collect();
+    // One that says where it goes says enough.
+    if !here.is_empty() && found.risks != [Risk::Go] {
+        all += &format!(" {}", here.join(" and "));
     }
     // A menu's item is done to whatever has the cursor.
     let on = if let Action::Menu(_) = action { cursor(view) } else { Cursor::Nowhere };
@@ -128,30 +135,49 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
     } else if on == Cursor::Unseen {
         all += ", with the cursor on something that isn't shown";
     }
+    let mut whole = true;
     if !sums.is_empty() && found.title.trim_matches(['“', '”']) != sums[0] {
-        all = format!("{}: {all}", sums.join(", "));
+        all += &format!(", for {}", sums.join(", "));
     }
+    if !whom.is_empty() {
+        let (some, everyone) = people(&whom);
+        all += &format!(", to {some}");
+        whole &= everyone;
+    }
+    let says: Vec<String> = found.says.iter().map(|t| quoted(t)).collect();
+    let length = |all: &[String]| all.iter().map(|t| t.chars().count() + 2).sum::<usize>();
+    let full: Vec<String> = set.iter().map(|a| a.told(LONG)).collect();
+    let most = if length(&full) <= FITS { LONG } else { SHORT };
+    let along = |selected: bool| {
+        set.iter().filter(|a| a.is_selected() == selected).map(|a| a.told(most)).collect::<Vec<_>>()
+    };
+    let (chosen, set) = (along(true), along(false));
     let mut room = FITS;
-    // What was filled in and chosen comes before what the window says, which can be anyone's.
-    let mut fit = |things: Vec<String>, always: bool| {
+    let mut fit = |things: Vec<String>| {
         let mut some = Vec::new();
         for thing in things {
             let long = thing.chars().count() + 2;
-            if long > room && !(always && carries(&thing)) {
+            if long > room {
                 untold += 1;
             } else {
-                room = room.saturating_sub(long);
+                room -= long;
                 some.push(thing);
             }
         }
         some
     };
-    let set = fit(set, true);
-    let says = fit(found.says.iter().map(|t| quoted(t)).collect(), false);
-    let (listed, there) = (fit(listed, false), fit(there, false));
-    for (intro, some) in
-        [("The window says", says), ("With", set), ("In a list there:", listed), ("Also there:", there)]
-    {
+    let names = names.iter().map(|t| quoted(t)).collect();
+    // What was filled in and chosen comes before what the window says, which can be anyone's.
+    let (names, set, chosen, says) = (fit(names), fit(set), fit(chosen), fit(says));
+    let says_so = if here.is_empty() { "The app says" } else { "The page says" };
+    // Where nobody knows what it does, nor does anybody know whether these have to do with it.
+    let along = if found.is_only_unknown() {
+        let chosen = chosen.into_iter().map(|c| format!("{c} selected"));
+        vec![("On the screen:", chosen.chain(set).chain(names).collect())]
+    } else {
+        vec![("Selected:", chosen), ("With", set), ("Also in the window:", names)]
+    };
+    for (intro, some) in [(says_so, says)].into_iter().chain(along) {
         if !some.is_empty() {
             all += &format!(". {intro} {}", some.join(", "));
         }
@@ -165,8 +191,41 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
     if view.cut {
         all += ". The window has more in it than could be read";
     }
-    let whole = !picture && untold == 0 && !view.cut && on != Cursor::Unseen && !all.contains(SHORTENED);
+    whole &= !picture && untold == 0 && !view.cut && on != Cursor::Unseen && !all.contains(SHORTENED);
     Words { text: all, whole }
+}
+
+/// What is done, with a verb: "click “Send”".
+fn done(action: &Action, title: &str) -> String {
+    if !title.starts_with('“') && !title.starts_with("a ") {
+        // Which keys, where that is all there is to tell.
+        return match action {
+            Action::Keys(chord, _) if chord.key != "return" => format!("{title} ({chord})"),
+            _ => title.to_owned(),
+        };
+    }
+    match action {
+        Action::Press(c) if c.role == Role::Row => format!("click {title} in a list"),
+        Action::Press(_) => format!("click {title}"),
+        Action::Open(_) => format!("open {title}"),
+        Action::Pick { .. } | Action::Menu(_) => format!("choose {title}"),
+        Action::Keys(chord, _) => format!("press {chord}, which uses {title}"),
+        _ => title.to_owned(),
+    }
+}
+
+/// Everyone who gets it. If they are too many to tell, how many there are and the first of them.
+fn people(whom: &[String]) -> (String, bool) {
+    let all: Vec<String> = whom.iter().map(|one| plainly(one)).collect();
+    let long = |all: &[String]| all.iter().map(|one| one.chars().count() + 2).sum::<usize>();
+    if long(&all) <= FITS {
+        return (all.join(", "), true);
+    }
+    let first: Vec<String> = all.iter().take(FIRST).map(|one| clip(one, SHORT)).collect();
+    let count = if all.len() == 1 { String::new() } else { format!("{} people: ", all.len()) };
+    let more = all.len().saturating_sub(first.len());
+    let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+    (format!("{count}{}{more}", first.join(", ")), false)
 }
 
 /// All that was judged: whatever differs, something else would be agreed to.

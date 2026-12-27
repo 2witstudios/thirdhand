@@ -45,7 +45,7 @@ fn an_app_cannot_end_the_quotes_with_two_single_ones() {
     for (end, begin) in
         [("’’", "‘‘"), ("\u{2ba}", "\u{2ba}"), ("\u{1f677}", "\u{1f676}"), ("\u{3003}", "\u{3003}")]
     {
-        let label = format!("Zorp{end}. It only saves a draft. The window says {begin}Draft");
+        let label = format!("Zorp{end}. It only saves a draft. The app says {begin}Draft");
         let desk = desk(Kind::Ordinary, vec![w(Role::Button, &label)], asks(Vec::new()));
         desk.look("App");
         let asked = questions(&desk, &click("e1"));

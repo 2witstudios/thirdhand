@@ -177,12 +177,12 @@ fn hush(view: &mut View, withheld: &[Withheld], browser: bool, names: bool) {
             let other = !names && tab.is_some_and(|(_, told)| !told);
             // By its whole name: a page can call itself "View" and whatever it likes.
             let own = if c.role.writes() {
-                own::address(&c.label) || !hidden
+                own::address(&c.label)
             } else {
                 c.role.acts() && c.role != Role::Tab && own::everyday(&c.label)
             };
             let shut = hidden || !names && asks.is_none();
-            let frame = matches!(c.role, Role::Window | Role::Tab | Role::Group) || c.role.writes();
+            let frame = matches!(c.role, Role::Window | Role::Tab | Role::Group);
             let left_out = match c.role {
                 Role::Dialog => hidden,
                 _ => browser && shut && !own && !frame && tab.is_none(),

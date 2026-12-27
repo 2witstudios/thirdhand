@@ -222,7 +222,7 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
     // Option, and AltGr, which is ctrl and alt, with a character type another one.
     let types = chord.alt && !chord.cmd && key.chars().count() == 1;
     if types && (writing || on.is_none_or(|c| c.secure || !c.role.acts())) {
-        let mut all = vec![Thing::Dark("keys that no menu explains")];
+        let mut all = vec![Thing::Dark("press keys, and nothing says what they do")];
         all.extend((at != Cursor::Nowhere).then_some(Thing::Written(at)));
         return all;
     }
@@ -231,7 +231,7 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
         return vec![if types {
             Thing::Written(at)
         } else {
-            Thing::Dark("keys for something that isn't shown")
+            Thing::Dark("press keys for something that isn't shown")
         }];
     }
     if chord.commands() {
@@ -249,10 +249,10 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
             "s" if list.contains(key) && !chord.alt => vec![Thing::Item(vec!["Save".to_owned()])],
             // In a terminal ctrl+c ends what is running there.
             "c" | "z" if !chord.cmd && on.is_some_and(|c| c.role == Role::Area && !paper(&c.label)) => {
-                vec![Thing::Dark("keys that end a program in a terminal")]
+                vec![Thing::Dark("press keys that can end what runs in a terminal")]
             }
             _ if list.contains(key) && !chord.alt => Vec::new(),
-            _ => vec![Thing::Dark("keys that no menu explains")],
+            _ => vec![Thing::Dark("press keys, and nothing says what they do")],
         };
     }
     if MOVES.contains(&key) {
@@ -267,7 +267,7 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
         Some(c) if !c.role.acts() || c.role == Role::Image => vec![Thing::Written(Cursor::In(c.clone()))],
         // Among files it only finds one. Elsewhere a letter can archive or delete.
         Some(c) if c.role == Role::Row && files && key.chars().count() == 1 => Vec::new(),
-        _ => vec![Thing::Dark("a key that nothing explains")],
+        _ => vec![Thing::Dark("press a key, and nothing says what it does")],
     }
 }
 
@@ -281,7 +281,7 @@ fn worked_out(c: &Control, key: &str) -> Option<Thing> {
 fn moves(app: &App, key: &str, at: &Cursor, view: &View) -> Vec<Thing> {
     let Cursor::In(c) = at else {
         return if *at == Cursor::Unseen {
-            vec![Thing::Dark("keys for something that isn't shown")]
+            vec![Thing::Dark("press keys for something that isn't shown")]
         } else {
             Vec::new()
         };
@@ -293,13 +293,13 @@ fn moves(app: &App, key: &str, at: &Cursor, view: &View) -> Vec<Thing> {
         Role::Popup | Role::Combo => {
             let options: Vec<&Control> = view.options(c.id).collect();
             if options.is_empty() {
-                return vec![Thing::OneOf(vec![c.clone()], "another option, whichever is next")];
+                return vec![Thing::OneOf(vec![c.clone()], "choose whichever option is next")];
             }
-            one_of(options, "whichever option is next", view)
+            one_of(options, "choose whichever option is next", view)
         }
         Role::Radio | Role::Tab => {
             let others = scope(app, view, Some(c)).iter().filter(|o| o.role == c.role && o.id != c.id);
-            one_of(others.collect(), "whichever is next", view)
+            one_of(others.collect(), "choose whichever is next", view)
         }
         _ => Vec::new(),
     }
@@ -315,7 +315,7 @@ fn escape(app: &App, on: Option<&Control>, view: &View) -> Vec<Thing> {
         c.role == Role::Dialog || !c.role.writes() && (question(&c.label) || question(&c.value))
     };
     if view.cut || found.len() > MANY || found.is_empty() && around.iter().any(asks) {
-        return vec![Thing::Dark("Escape, where nothing shows what it answers")];
+        return vec![Thing::Dark("press Escape, and nothing shows what that answers")];
     }
     found.into_iter().flat_map(|c| press(c, view)).collect()
 }
@@ -333,7 +333,7 @@ fn space(at: &Cursor, view: &View) -> Vec<Thing> {
 fn by_key(c: &Control, view: &View) -> Vec<Thing> {
     let options: Vec<&Control> = view.options(c.id).collect();
     if c.role.unfolds() && !options.is_empty() {
-        return one_of(options, "whichever option is marked", view);
+        return one_of(options, "choose whichever option is marked", view);
     }
     press(c, view)
 }
@@ -342,7 +342,7 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
     let mut all = Vec::new();
     let mut known = true;
     match at {
-        Cursor::Unseen => all.push(Thing::Dark("Return for something that isn't shown")),
+        Cursor::Unseen => all.push(Thing::Dark("press Return for something that isn't shown")),
         Cursor::Nowhere => known = false,
         Cursor::In(c) if c.role.writes() => {
             // In a large field it begins a new line, or sends it. Only some are known to be for writing in.
@@ -388,7 +388,7 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
     // Wherever the cursor is, Return may press the window's own button.
     match view.default.map(|d| view.get(d)) {
         Some(Some(d)) if !matches!(at, Cursor::In(c) if c.id == d.id) => all.extend(press(d, view)),
-        Some(None) => all.push(Thing::Dark("a button that isn't shown")),
+        Some(None) => all.push(Thing::Dark("press a button that isn't shown")),
         None if !known => all.push(Thing::Sent(None, Vec::new())),
         _ => {}
     }

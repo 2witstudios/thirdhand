@@ -144,36 +144,24 @@ fn an_ordinary_day() {
 /// something", "costs money" and so on, which isn't so.
 #[test]
 fn a_noun_in_a_link_is_no_deed() {
+    // Those that begin with a deed ask since the ninth review, and say so: "Call for papers", "Share prices today".
+    // Which words follow says nothing for sure, and a second list to undo the first is where the next hole would be.
     let names = [
         "Annual report 2025",
         "Book reviews",
         "Order book",
-        "Call for papers",
-        "Block diagrams",
-        "Transfer students",
         "The history of trade",
         "Blog post",
-        "Push technology",
-        "Release schedule",
-        "Tip of the week",
-        "Email archive",
-        "Wire gauge",
         "Bug report template",
         "Feature request #12",
         "Pull request #31",
-        "Fax machines",
-        "Rent index",
-        "Deposit rates",
-        "Trust and safety",
-        "Share prices today",
-        "Charge of the Light Brigade",
     ];
     let mut wrong = Vec::new();
     for name in names {
         let widgets = vec![w(Role::Page, "Shop").at(SHOP), w(Role::Link, name).at(SHOP)];
         let desk = desk(Kind::Browser, widgets, asks(Vec::new()));
         for q in questions(&desk, &click(name)) {
-            if q.risk.to_string() != "isn't known to be harmless" {
+            if q.risk.to_string() != "isn't known what this does" {
                 wrong.push(format!(
                     "{name}: it {}{}",
                     q.risk,
@@ -195,11 +183,12 @@ fn a_link_on_its_own_website_is_looking() {
         questions(&desk, &click(name)).into_iter().map(|q| q.what).collect::<Vec<_>>()
     };
     let here = "https://example.com/a?b";
-    for name in ["Annual report 2025", "Zorp", "How to delete a branch", "Send settings", "Soup for $5", ""] {
+    for name in ["Annual report 2025", "Zorp", "How to delete a branch", "Soup for $5", ""] {
         assert_eq!(asked(if name.is_empty() { "e3" } else { name }, here), [""; 0], "{name}");
     }
     for (name, to) in [
         ("Delete", here),
+        ("Send settings", here),
         ("Unsubscribe", here),
         ("Delete account", here),
         ("Buy", here),

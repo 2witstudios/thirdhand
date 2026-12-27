@@ -109,5 +109,5 @@ fn questions_in_forty_answers() {
         }
     }
     println!("forty sequences: {asked:?}, {places} of them for being in the app");
-    assert_eq!((asked, places), ([126, 0], 40));
+    assert_eq!((asked, places), ([150, 0], 40));
 }
