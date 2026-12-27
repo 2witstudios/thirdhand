@@ -279,3 +279,6 @@ fn covers(window: isize, spot: POINT) -> bool {
     // SAFETY: the rectangle lives here.
     unsafe { GetWindowRect(at(window), &mut place).is_ok() && PtInRect(&place, spot).as_bool() }
 }
+
+#[cfg(test)]
+mod cost;
