@@ -91,6 +91,7 @@ For the record of the desk (HAND-2.7). Measured on hosted macOS 15 and 26 (runs 
 
 - On macOS 26 the display's sleep also locked the screen: `loginwindow` came 0.8 s after the notice about the sleep.
 - So `loginwindow` in front doesn't mean that the screen is locked; only the session says that. On macOS 26 `loginwindow` came 0.8 s later than the session said so. Without a lock the name isn't there at all. Mostly the answer takes under 5 ms, and at worst it took 44 ms, or 184 ms during a lock (asked every 2 ms).
+- For a moment AppKit can know nothing of an app that runs, asked by its process number from another thread than the main one: once in 140 times that an app was opened, 0.4 s after it began and for at least 4 ms, while the system still had the process (macOS 15, run 52177389012). An agent then heard that the app is no longer running. So the system's own list of processes tells whether it is there. Why AppKit does that isn't known.
 - The menu bar's app stays the old one during a question and a lock. It is no sign of either.
 - Not measured: a lock by keys on macOS 26 (the keys sent didn't lock it), another user's session, and how much of this a person at the computer changes.
 

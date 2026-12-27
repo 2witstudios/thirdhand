@@ -66,8 +66,10 @@ impl Mac {
         // macOS uses a process number again. What was known of the one before is nothing to this one, and what is to be done
         // was meant for that.
         let started = apps::started(pid);
-        let same = all.get(&pid).is_none_or(|(when, _)| *when == started);
-        if !same || !front::runs(pid) || !apps::is(pid, &app.key) {
+        let known = all.get(&pid).map(|(when, _)| *when == started);
+        // One that is known by when it began stays so if AppKit can't name it now.
+        let named = || apps::is(pid, &app.key).unwrap_or(known.is_some() && started.is_some());
+        if known == Some(false) || !front::runs(pid) || !named() {
             all.remove(&pid);
             return Err(Trouble::Gone);
         }

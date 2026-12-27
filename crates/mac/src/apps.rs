@@ -48,10 +48,19 @@ pub(crate) fn started(pid: i32) -> Began {
     (given == size).then_some((info.1, info.2))
 }
 
-/// Whether the process with this number is the app with this name.
-pub(crate) fn is(pid: i32, key: &str) -> bool {
-    let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid);
-    app.is_some_and(|app| text(app.bundleIdentifier()) == key)
+/// Whether there is a process with this number, of which AppKit knows nothing.
+pub(crate) fn there(pid: i32) -> bool {
+    let there = started(pid).is_some();
+    if there {
+        clock::trace(&format!("AppKit knows nothing of process {pid}, which runs"));
+    }
+    there
+}
+
+/// Whether the process with this number is the app with this name. Nothing if AppKit doesn't know it.
+pub(crate) fn is(pid: i32, key: &str) -> Option<bool> {
+    let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)?;
+    Some(text(app.bundleIdentifier()) == key)
 }
 
 fn text(s: Option<Retained<NSString>>) -> String {
@@ -158,6 +167,22 @@ mod tests {
         assert!((now - 3600..=now).contains(&began), "{began} and it is {now}");
         assert_eq!(started(own), started(own));
         assert_eq!(started(i32::MAX), None);
-        assert!(!is(own, "com.apple.finder"));
+        assert_ne!(is(own, "com.apple.finder"), Some(true));
+    }
+
+    #[test]
+    fn a_process_that_ended_is_not_there() {
+        assert!(there(std::process::id().try_into().unwrap()));
+        let mut child = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+        let pid = child.id().try_into().unwrap();
+        assert!(there(pid));
+        child.kill().unwrap();
+        // Nobody has asked yet what became of it, so its number is still taken.
+        let end = clock::now() + std::time::Duration::from_secs(5);
+        while there(pid) && clock::now() < end {
+            std::thread::park_timeout(std::time::Duration::from_millis(1));
+        }
+        assert!(!there(pid));
+        child.wait().unwrap();
     }
 }

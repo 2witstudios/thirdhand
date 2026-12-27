@@ -20,7 +20,7 @@ use objc2_foundation::{NSNotification, NSNotificationName, NSOperationQueue};
 
 use crate::ax::El;
 use crate::opening::Openings;
-use crate::{called, clock, ears, lock, quirks, touch, windows};
+use crate::{apps, called, clock, ears, lock, quirks, touch, windows};
 
 pub mod back;
 
@@ -311,7 +311,9 @@ pub(crate) fn nobody_can_come(until: Moment) -> Option<&'static str> {
 
 /// Whether this process is still a running app.
 pub(crate) fn runs(pid: i32) -> bool {
-    NSRunningApplication::runningApplicationWithProcessIdentifier(pid).is_some_and(|a| !a.isTerminated())
+    let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid);
+    // For a moment AppKit can know nothing of an app that runs (`docs/mac.md`). Then the process itself tells.
+    app.map_or_else(|| apps::there(pid), |a| !a.isTerminated())
 }
 
 /// Has macOS put all windows of the app in front on top, in the order they have, and leave the keys where they are.
