@@ -178,7 +178,7 @@ fn whom(field: &str) -> bool {
 }
 
 /// The same for a text beside whoever it is, by all that it says.
-fn says_whom(text: &str) -> bool {
+pub(crate) fn says_whom(text: &str) -> bool {
     WHOM.is(&spaced(&readable(text)))
 }
 
