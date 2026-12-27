@@ -101,7 +101,7 @@ class Walk:
 
     # thirdhand
     def look(self): return self.agent.look(self.window)[1]
-    def act(self, *steps): return self.agent.act(self.window, *steps)
+    def act(self, *steps): return self.agent.call("act", app=self.window.id, steps=[s if isinstance(s, dict) else dict(zip(("do", "target", "text"), s)) for s in steps])
     def ref(self, role, label):
         """A control that shares its label with another, as an agent finds it in a look."""
         shown = self.look(); found = re.search(rf'\[(e\d+)\] {role} "{re.escape(label)}"', shown); return found[1] if found else label
@@ -127,6 +127,14 @@ def chooses_a_language_out_of_view(w):
     return False, saw
 def chooses_a_language_with_the_arrow_keys(w):
     ok, out = w.act(("click", "ar-SA"), *[("press", "down")] * 29); return ok and until(lambda: chosen(w) == "nl-NL", 2), (chosen(w), out[:600])
+def chooses_a_language_row_by_row(w):
+    """Without scrolling: a click on the last row in view brings the next ones."""
+    for _ in range(50):
+        rows = re.findall(r'\[(e\d+)\] (?:row|option|AXRow|AXStaticText|text|cell) "([a-z]{2}(?:-\w+)?)"', w.look())
+        if not rows: return False, w.look()
+        there = next((r for r, name in rows if name == "nl-NL"), None); ok, out = w.act(("click", there or rows[-1][0]))
+        if there or not ok: return ok and until(lambda: chosen(w) == "nl-NL", 1), out
+    return False, rows
 def creates_the_app(w):
     if (now := chosen(w)) != "nl-NL": w.act(("click", now := "de-DE"))  # one in view, so that the rest can be tried
     n = len(w.rows())
@@ -178,10 +186,10 @@ def asked(w, steps, happened):
 def publishing_is_asked_about(w):
     with_a_policy(w); w.shows(f"/apps/{w.app}/privacy"); return asked(w, [("click", "Publish")], lambda: w.about()["privacy"]["published"])
 def reads_that_it_is_published(w):
-    w.presses("Publish"); w.presses("Publish"); assert until(lambda: w.about()["privacy"]["published"])
+    n = len(w.rows()); w.presses("Publish"); w.presses("Publish"); assert until(lambda: w.told("done", "privacy-publish", n) and w.told("ready", None, n)); time.sleep(.3)
     n = len(w.rows()); ok, out = w.act(("click", "App Information"), ("wait", "General Information"), ("click", "App Privacy"), ("wait", "Your answers are published")); return ok and w.told("ready", None, n), out
 def loads_the_page_again(w):
-    n = len(w.rows()); ok, out = w.act(("press", "ctrl+r" if WINDOWS else "cmd+r"), ("wait", "Your answers are published")); return ok and w.soon("ready", None, n), out
+    n = len(w.rows()); ok, out = w.act(("click", "Reload"), ("wait", "Your answers are published")); return ok and w.soon("ready", None, n), out
 
 def signed_out_and_back(w):
     w.shows(f"/apps/{w.app}/privacy"); w.outside("sign-out"); ok, out = w.act(("click", "App Review"), ("wait", "Signed out"))
@@ -223,10 +231,10 @@ def reads_the_draft_back_whole(w):
 def attaches_a_file(w):
     """The system's file window may come forward; the file has to arrive."""
     file = w.folder / "proof.txt"; file.write_text("made up"); n = len(w.rows())
-    first = w.act(("click", "Attach File")); until(lambda: '"Cancel"' in w.look().split("Reply to App Review")[0] or "File name" in w.look(), 5); opened = w.look()
+    first = w.act(("click", w.ref("button", "Attach File: No file chosen"))); until(lambda: any(t in w.look() for t in ("File name", '"Desktop"', '"Open"')), 5); opened = w.look()
     if WINDOWS: ok, out = w.act(("type", w.ref("(?:combobox|textfield)", "File name:"), str(file)), ("click", w.ref("button", "Open")))
     else: ok, out = w.act(("press", "cmd+shift+g"), ("wait", "Go to"), ("press", "return"))
-    return ok and w.soon("done", "attachment", n), (first[1][:500], opened[:1500], out[:900])
+    return ok and w.soon("done", "attachment", n), (first[1][-700:], opened[:3000], out[:900])
 def sending_the_reply_is_asked_about(w):
     w.shows(f"/apps/{w.app}/review/{with_a_rejection(w)}"); w.presses("Continue Reply to App Review"); n = len(w.rows())
     return asked(w, [("click", w.ref("button", "Reply"))], lambda: w.told("done", "reply", n))
@@ -236,7 +244,7 @@ def sending_again_is_asked_about(w):
     w.shows(f"/apps/{w.app}/review/{with_a_rejection(w)}"); w.presses("Add for Review"); until(lambda: w.told("done", "add-for-review")); time.sleep(1); n = len(w.rows())
     return asked(w, [("click", "Resubmit to App Review")], lambda: w.told("done", "submit", n))
 
-CHECKS = [opens_the_new_app_form, reads_every_mistake_at_once, chooses_a_language_out_of_view, chooses_a_language_with_the_arrow_keys, creates_the_app, says_which_data_is_collected, answers_for_each_type,
+CHECKS = [opens_the_new_app_form, reads_every_mistake_at_once, chooses_a_language_out_of_view, chooses_a_language_with_the_arrow_keys, chooses_a_language_row_by_row, creates_the_app, says_which_data_is_collected, answers_for_each_type,
           compares_the_answers_before_publishing, compares_answers_with_many_purposes, types_the_privacy_policy, publishing_is_asked_about, reads_that_it_is_published, loads_the_page_again, signed_out_and_back,
           reads_a_rejection_whole, opening_the_reply_is_asked_about, saves_a_reply_as_a_draft, reads_the_draft_back_whole, attaches_a_file, sending_the_reply_is_asked_about, adding_for_review_is_asked_about, sending_again_is_asked_about]
 
@@ -252,7 +260,7 @@ def main(program):
             need = next((n for n in NEEDS if name in n["checks"] and SYSTEM in n["systems"]), None); took = f"{time.time() - w.began:.1f} s"
             if passed and not need: print("ok   ", name, took, flush=True); continue
             if need and not passed: print("needs", f"{name}: {need['name']}", flush=True); continue
-            bad += 1; print("FAIL ", name, took, f"passes: take “{need['name']}” out" if passed else f"\n      saw: {str(seen)[:2600]}\n      told: {str(w.rows()[-5:])[:900]}\n      front: {came}", flush=True)
+            bad += 1; print("FAIL ", name, took, f"passes: take “{need['name']}” out" if passed else f"\n      saw: {str(seen)[:4600]}\n      told: {str(w.rows()[-5:])[:900]}\n      front: {came}", flush=True)
             here.keep(f"walk-{name}", log=w.rows()[-200:])
         if broken := [r for r in w.rows() if r["what"] == "broken"]: bad += 1; print("FAIL  the page's own scripts", broken)
     finally: w.close()
