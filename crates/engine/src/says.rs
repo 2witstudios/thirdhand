@@ -1,0 +1,177 @@
+//! What a window says around a button that only answers it. "OK" runs if every word there is known to ask
+//! for nothing, and "Cancel" if it is known what it refuses.
+
+use crate::hands::{App, Kind};
+use crate::known::{ASKS, CONDITIONS, CONDITIONS_UNSPACED, SAYS, SAYS_UNSPACED};
+use crate::letters::{readable, spaced};
+use crate::lexicon::{WINDOWS, entries};
+use crate::names::{amounts, harmless, has, holds, said};
+use crate::phrases::{LOSES, LOSES_UNSPACED, SAVING, SAVING_UNSPACED};
+use crate::risk::Risk;
+use crate::view::{Control, Role, Tick, View};
+
+/// The controls a step is judged with: those of its own window. A page can draw a window inside another
+/// and say outside what it is about, so there it is everything.
+pub(crate) fn scope<'v>(app: &App, view: &'v View, c: Option<&Control>) -> &'v [Control] {
+    match c {
+        Some(c) if app.kind != Kind::Browser && !c.page => view.around(c.id),
+        _ => &view.controls,
+    }
+}
+
+/// Everything said there that could be about this control, in whatever role it is said.
+pub(crate) fn said_around<'v>(app: &App, around: &'v [Control], c: &Control) -> Vec<&'v str> {
+    let mut all: Vec<&str> = Vec::new();
+    for t in around.iter().filter(|t| t.id != c.id && !t.secure) {
+        let tells = matches!(
+            t.role,
+            Role::Window | Role::Dialog | Role::Group | Role::Text | Role::Heading | Role::Page | Role::Row | Role::Image
+        );
+        // What stands on another control is its own affair, unless it is a sentence or it is ticked.
+        let on = t.tick == Some(Tick::On) && !risks(&t.label).is_empty();
+        if (tells || on || sentence(&t.label)) && t.label != app.name {
+            all.push(&t.label);
+        }
+        if tells && t.value != t.label {
+            all.push(&t.value);
+        }
+    }
+    all.retain(|t| !t.trim().is_empty());
+    all
+}
+
+/// The risks a text in a window speaks of.
+pub(crate) fn risks(text: &str) -> Vec<Risk> {
+    let words = spaced(&readable(text));
+    let mut risks = said(&WINDOWS, &words);
+    if (has(&words, LOSES) || holds(&words, LOSES_UNSPACED)) && !risks.contains(&Risk::Delete) {
+        risks.push(Risk::Delete);
+    }
+    if !amounts(text).is_empty() && !risks.contains(&Risk::Pay) {
+        risks.push(Risk::Pay);
+    }
+    risks
+}
+
+/// What agreeing to all this comes to. Nothing if all of it is known to do no harm.
+pub(crate) fn agreed(texts: &[&str]) -> Vec<Risk> {
+    let known = texts.iter().all(|t| statement(t));
+    let mut all: Vec<Risk> = texts.iter().filter(|t| !statement(t)).flat_map(|t| risks(t)).collect();
+    // A window that says nothing hasn't said what it is about.
+    if all.is_empty() && (!known || texts.is_empty()) {
+        all.push(Risk::Unclear);
+    }
+    all
+}
+
+/// What refusing all this comes to, by a button of this name.
+pub(crate) fn refused(texts: &[&str], label: &str) -> Vec<Risk> {
+    let button = spaced(&readable(label));
+    let sentences: Vec<&str> = texts.iter().copied().filter(|t| sentence(t) && !statement(t)).collect();
+    let asked = sentences.iter().any(|t| safe_to_refuse(t));
+    let mut all = Vec::new();
+    for t in sentences {
+        let words = spaced(&readable(t));
+        // "Do you want to cancel your order?" "Cancel."
+        let itself = words.contains(&button);
+        let unsaved = question(t) && (has(&words, SAVING) || holds(&words, SAVING_UNSPACED)) && !t.contains('%');
+        if unsaved {
+            all.push(Risk::Delete);
+        } else if itself || !safe_to_refuse(t) && !(asked && !question(t) && !risks(t).is_empty()) {
+            all.push(Risk::Unclear);
+        }
+    }
+    all
+}
+
+/// Whether it is a question about something risky, asked straight: no to it does no harm. "Keep these?"
+/// and "Stop deleting?" aren't.
+fn safe_to_refuse(text: &str) -> bool {
+    if !question(text) {
+        return false;
+    }
+    let words = spaced(&readable(text));
+    // What is asked about begins here.
+    let after = |e: &str| words[1..].strip_prefix(e).filter(|rest| rest.starts_with(' ')).map(|_| e.len() + 2);
+    let asks = entries(ASKS).filter_map(after).max();
+    // "Are you sure?" is about what else is said.
+    if asks.is_some_and(|at| at >= words.len()) {
+        return true;
+    }
+    let (from, end) = (asks.unwrap_or(1), words.trim_end().len());
+    WINDOWS.find(&words).iter().any(|(_, h)| h.from == from || asks.is_some() && h.to == end)
+}
+
+fn question(text: &str) -> bool {
+    readable(text).contains(['?', '؟'])
+}
+
+/// Whether it says something, rather than being the name of something.
+fn sentence(text: &str) -> bool {
+    let clear = readable(text);
+    clear.trim_end().ends_with(['.', '?', '!', '。', '؟', '।'])
+        || clear.split_whitespace().count() > 4
+        || clear.chars().filter(|c| *c > '\u{2e80}').count() > 9
+}
+
+/// Whether all it says is known to ask for nothing and to do nothing.
+fn statement(text: &str) -> bool {
+    let clear = readable(text);
+    let bare = clear.trim().trim_end_matches(['.', '!', '。', '…']);
+    if !bare.contains(char::is_alphabetic) {
+        return !bare.contains('?') && amounts(text).is_empty();
+    }
+    let plain = |c: char| c.is_alphanumeric() || c == ' ' || c == '\'' || c == '-' || ('\u{900}'..='\u{e4e}').contains(&c);
+    if !bare.chars().all(plain) || !risks(text).is_empty() {
+        return false;
+    }
+    let numbers = |w: &str| if w.chars().all(char::is_numeric) { "#".to_owned() } else { w.to_owned() };
+    let words = spaced(bare).split_whitespace().map(numbers).collect::<Vec<_>>().join(" ");
+    let free = |rest: &str| {
+        let rest = format!(" {} ", rest.trim());
+        !has(&rest, CONDITIONS) && !holds(&rest, CONDITIONS_UNSPACED)
+    };
+    let few = |rest: &str, most: usize| rest.split_whitespace().count() <= most;
+    let says = |e: &str| {
+        let before = words.strip_suffix(e).filter(|r| r.is_empty() || r.ends_with(' '));
+        let after = words.strip_prefix(e).filter(|r| r.is_empty() || r.starts_with(' '));
+        words == e
+            || !e.contains('#')
+                && (before.is_some_and(|r| few(r, 4) && free(r)) || after.is_some_and(|r| few(r, 2) && free(r)))
+    };
+    let short = words.chars().count() <= 14 && free(&words);
+    harmless(bare) || entries(SAYS).any(says) || short && holds(&words, SAYS_UNSPACED)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_asks_for_nothing() {
+        for known in ["Up to date", "12:04", "Welcome back!", "The file could not be found.", "Settings"] {
+            assert!(statement(known), "{known}");
+        }
+        for unknown in [
+            "Not found accounts get purged.",
+            "When the update is complete, Bob gets it.",
+            "OK sends this when the check is complete.",
+            "Everyone gets new messages.",
+            "Up to date?",
+            "Up to date. Press OK to go on.",
+            "Your balance is $5",
+        ] {
+            assert!(!statement(unknown), "{unknown}");
+        }
+    }
+
+    #[test]
+    fn what_can_be_refused() {
+        let no = |text: &str, label: &str| refused(&[text], label).is_empty();
+        assert!(no("Delete all 214 messages?", "Cancel") && no("Are you sure you want to delete it?", "No"));
+        assert!(no("Möchten Sie die Datei wirklich löschen?", "Abbrechen"));
+        assert!(!no("Keep these 40 photos?", "No") && !no("Do you want to cancel your order?", "Cancel"));
+        assert!(!no("Save changes?", "No") && !no("Your order ships tomorrow.", "Cancel"));
+        assert!(refused(&["Are you sure?", "This will delete everything."], "Cancel").is_empty());
+    }
+}

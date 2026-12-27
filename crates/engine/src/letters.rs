@@ -77,17 +77,65 @@ pub(crate) fn spelled(words: &str) -> Option<String> {
     (longest.chars().count() > 2).then_some(longest)
 }
 
+/// The alphabets apps are written in. A letter from anywhere else is there to pass for one of these.
+#[derive(Clone, Copy, PartialEq)]
+enum Alphabet {
+    Latin,
+    Greek,
+    Cyrillic,
+    Hebrew,
+    Arabic,
+    /// The scripts of India and South East Asia, which each word uses one of.
+    South(u32),
+    /// Chinese, Japanese and Korean, which stand beside Latin words without a space.
+    East,
+}
+
+fn alphabet(c: char) -> Option<Alphabet> {
+    use Alphabet::*;
+    Some(match c {
+        'a'..='z' | 'A'..='Z' | '\u{c0}'..='\u{24f}' | '\u{1e00}'..='\u{1eff}' => Latin,
+        '\u{370}'..='\u{3e1}' | '\u{1f00}'..='\u{1fff}' => Greek,
+        '\u{400}'..='\u{52f}' => Cyrillic,
+        '\u{590}'..='\u{5ff}' => Hebrew,
+        '\u{600}'..='\u{6ff}' | '\u{750}'..='\u{77f}' => Arabic,
+        '\u{900}'..='\u{eff}' | '\u{1780}'..='\u{17ff}' => South(c as u32 / 0x80),
+        '\u{1100}'..='\u{11ff}' | '\u{3040}'..='\u{30ff}' | '\u{3130}'..='\u{318f}' | '\u{31f0}'..='\u{31ff}' => East,
+        '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{ac00}'..='\u{d7af}' | '\u{3005}' => East,
+        '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{3ffff}' => East,
+        _ => return None,
+    })
+}
+
 /// Letters of one alphabet that pass for another's can spell a word that isn't the one it looks like.
 pub(crate) fn disguised(words: &str) -> bool {
-    let latin = |c: char| c.is_ascii_alphabetic() || ('\u{c0}'..='\u{24f}').contains(&c);
-    let other = |c: char| ('\u{370}'..='\u{52f}').contains(&c) && c != 'µ';
-    // Phonetic and other letters that no app writes its buttons in.
-    let odd = |c: char| matches!(c, '\u{250}'..='\u{2af}' | '\u{1d00}'..='\u{1d7f}' | '\u{a720}'..='\u{a7ff}' | '\u{13a0}'..='\u{13ff}');
+    let word = |w: &str| {
+        let mut first = None;
+        w.chars().filter(|c| !c.is_numeric()).any(|c| match alphabet(c) {
+            // Marks over and under a letter that no single letter has: struck through, or worse.
+            None => c != 'µ' && c != '\'' && c != 'ª' && c != 'º',
+            Some(Alphabet::East) => false,
+            Some(a) => *first.get_or_insert(a) != a,
+        })
+    };
+    // A whole word can be made of them: "сору" beside Latin ones, all of it Cyrillic.
     let alike =
-        |w: &str| w.chars().all(|c| "аеорсухіјѕһԁвкмнтαορνικτυχ".contains(c)) && w.chars().count() > 1;
-    let mixed = |w: &str| w.contains(latin) && w.contains(other);
-    let beside = words.split(' ').any(|w| w.contains(latin)) && words.split_whitespace().any(alike);
-    words.contains(odd) || words.split(' ').any(mixed) || beside
+        |w: &str| w.chars().count() > 1 && w.chars().all(|c| "аеорсухіјѕһԁвкмнтαορνικτυχ".contains(c));
+    let latin = |w: &str| w.chars().any(|c| alphabet(c) == Some(Alphabet::Latin));
+    words.split(' ').any(word) || words.split(' ').any(latin) && words.split_whitespace().any(alike)
+}
+
+/// The words with every sign that passes for a letter turned into that letter: "De1ete", "DeIete".
+pub(crate) fn unmasked(clear: &str) -> String {
+    let as_letter = |c: char| match c {
+        '1' | 'I' | '|' => 'l',
+        '0' => 'o',
+        '3' => 'e',
+        '5' | '$' => 's',
+        '@' => 'a',
+        c => c,
+    };
+    clear.chars().map(as_letter).collect()
 }
 
 /// Whether an entry stands at the end of these words.

@@ -1,0 +1,241 @@
+//! Everything an action can reach. The one place that knows what a click, a key or a menu comes to, so
+//! that two ways to the same thing are judged alike.
+
+use crate::chord::Chord;
+use crate::hands::{Action, App, Kind};
+use crate::names::{Answers, answers, on_page, paper, pastes, searches};
+use crate::says::scope;
+use crate::view::{Control, Role, View};
+
+/// One thing that an action comes to, as the window shows it now.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) enum Thing {
+    /// A control is used, as a click does.
+    Used(Control),
+    /// One among others is chosen or shown: a row, a tab, a list.
+    Chosen(Control),
+    /// It is opened, as a double click does.
+    Opened(Control),
+    /// Its number changes.
+    Set(Control),
+    /// One of its options is picked.
+    Picked { of: Control, option: Control },
+    /// An item of the menu bar, by its whole path.
+    Item(Vec<String>),
+    /// Text goes in, or out.
+    Written(Cursor),
+    /// What is in the field may be sent off, or in a window without one whatever Return does there.
+    Sent(Option<Control>),
+    /// The browser goes to the address in this field.
+    Address(Control),
+    /// Whatever is selected goes.
+    Removed(Vec<Control>),
+    /// A file is opened.
+    File(String),
+    /// It can't be told. In our own words.
+    Dark(&'static str),
+}
+
+/// Where typed text goes.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) enum Cursor {
+    In(Control),
+    /// Somewhere that isn't shown, or the platform can't tell.
+    Unseen,
+    Nowhere,
+}
+
+/// Keys that do no harm with cmd or ctrl when no menu says what they stand for.
+const TAME: &str = "scazyfgntbiulprk+-=0123";
+/// The ones that are as tame with shift.
+const TAME_SHIFTED: &str = "zgnt+";
+const MOVES: [&str; 8] = ["left", "right", "up", "down", "home", "end", "pageup", "pagedown"];
+
+/// Everything this action can reach. Nothing for one that only moves the cursor or shows something.
+pub(crate) fn reach(app: &App, action: &Action, view: &View) -> Vec<Thing> {
+    match action {
+        Action::Press(c) => press(&now(c, view), view),
+        Action::Open(c) => open(app, &now(c, view), view),
+        Action::Write(c, _) => vec![Thing::Written(Cursor::In(now(c, view)))],
+        Action::Set(c, _) => vec![Thing::Set(now(c, view))],
+        // In a page anything can call itself a list, and showing it presses it.
+        Action::Unfold(c) if now(c, view).page => vec![Thing::Chosen(now(c, view))],
+        Action::Pick { of, option } => vec![picked(now(of, view), now(option, view))],
+        Action::Menu(item) => {
+            let mut all = vec![Thing::Item(item.path.clone())];
+            all.extend(item.path.last().filter(|l| pastes(l)).map(|_| Thing::Written(cursor(view))));
+            all
+        }
+        Action::Keys(chord, _) => keys(app, chord, view),
+        Action::Start(Some(file)) => vec![Thing::File(file.clone())],
+        Action::Unfold(_) | Action::Fold(_) | Action::Focus(_) => Vec::new(),
+        Action::Start(None) | Action::Front => Vec::new(),
+    }
+}
+
+/// The control as it is now: it can have become something else since the action was thought of.
+fn now(c: &Control, view: &View) -> Control {
+    view.get(c.id).unwrap_or(c).clone()
+}
+
+/// Where the cursor is.
+pub(crate) fn cursor(view: &View) -> Cursor {
+    match view.focus.map(|f| view.get(f)) {
+        Some(Some(c)) => Cursor::In(c.clone()),
+        Some(None) => Cursor::Unseen,
+        None => Cursor::Nowhere,
+    }
+}
+
+fn picked(of: Control, option: Control) -> Thing {
+    // A button that opens a list says what the list is for: Share, then Mail.
+    if of.role == Role::MenuButton { Thing::Item(vec![of.label, option.label]) } else { Thing::Picked { of, option } }
+}
+
+fn press(c: &Control, view: &View) -> Vec<Thing> {
+    match c.role {
+        role if role.writes() => Vec::new(),
+        role if role.counts() => vec![Thing::Set(c.clone())],
+        Role::Row | Role::Tab | Role::Disclosure => vec![Thing::Chosen(c.clone())],
+        // In an app's own window this only shows the list.
+        Role::Popup | Role::MenuButton if !c.page => Vec::new(),
+        Role::Popup | Role::MenuButton => vec![Thing::Chosen(c.clone())],
+        _ => match c.of.and_then(|of| view.get(of)) {
+            Some(of) => vec![picked(of.clone(), c.clone())],
+            None => {
+                let mut all = vec![Thing::Used(c.clone())];
+                all.extend(pastes(&c.label).then(|| Thing::Written(cursor(view))));
+                all
+            }
+        },
+    }
+}
+
+fn open(app: &App, c: &Control, view: &View) -> Vec<Thing> {
+    let content = matches!(c.role, Role::Row | Role::Image) || !c.role.acts();
+    let runs = app.kind == Kind::Files && !c.role.writes();
+    if content || runs { vec![Thing::Opened(c.clone())] } else { press(c, view) }
+}
+
+fn keys(app: &App, chord: &Chord, view: &View) -> Vec<Thing> {
+    let at = cursor(view);
+    let key = chord.key.as_str();
+    let on = if let Cursor::In(c) = &at { Some(c) } else { None };
+    let writing = on.is_some_and(|c| c.role.writes());
+    let files = app.kind == Kind::Files;
+    match key {
+        "escape" => return escape(app, on, view),
+        "tab" => return Vec::new(),
+        "delete" | "backspace" if chord.commands() || !writing && at != Cursor::Unseen => {
+            let selected = view.controls.iter().filter(|c| c.selected && c.role != Role::Tab);
+            let mut all: Vec<Control> = on.filter(|c| !c.selected).into_iter().chain(selected).cloned().collect();
+            all.dedup();
+            return vec![Thing::Removed(all)];
+        }
+        "delete" | "backspace" => return vec![Thing::Written(at)],
+        "d" if files && chord.commands() => return vec![Thing::Removed(on.cloned().into_iter().collect())],
+        "return" | "o" | "down" if files && !writing && (key == "return" || chord.commands()) => {
+            return vec![on.map_or(Thing::Dark("open what is selected"), |c| Thing::Opened(c.clone()))];
+        }
+        "return" => return enter(app, chord, &at, view),
+        "space" if !chord.commands() => return space(&at, view),
+        _ => {}
+    }
+    if at == Cursor::Unseen && (key.chars().count() == 1 || !MOVES.contains(&key)) {
+        let types = !chord.commands() || key == "v";
+        return vec![if types { Thing::Written(at) } else { Thing::Dark("keys for something that isn't shown") }];
+    }
+    if chord.commands() {
+        let list = if chord.shift { TAME_SHIFTED } else { TAME };
+        return match key {
+            "v" => vec![Thing::Written(at)],
+            "x" if writing => vec![Thing::Written(at)],
+            _ if MOVES.contains(&key) && !chord.alt => Vec::new(),
+            _ if list.contains(key) && !chord.alt => Vec::new(),
+            _ => vec![Thing::Dark("keys that no menu explains")],
+        };
+    }
+    if MOVES.contains(&key) {
+        return moves(app, &at, view);
+    }
+    match on {
+        Some(c) if writing => vec![Thing::Written(Cursor::In(c.clone()))],
+        // In a list it only finds a row.
+        Some(c) if c.role == Role::Row && !c.page && key.chars().count() == 1 => Vec::new(),
+        _ => vec![Thing::Dark("a key that nothing explains")],
+    }
+}
+
+/// An arrow or the like, which chooses where there is something to choose.
+fn moves(app: &App, at: &Cursor, view: &View) -> Vec<Thing> {
+    let Cursor::In(c) = at else {
+        return if *at == Cursor::Unseen { vec![Thing::Dark("keys for something that isn't shown")] } else { Vec::new() };
+    };
+    match c.role {
+        role if role.counts() => vec![Thing::Set(c.clone())],
+        Role::Popup => vec![Thing::Dark("another option, whichever is next")],
+        Role::Radio | Role::Tab => {
+            let others = scope(app, view, Some(c)).iter().filter(|o| o.role == c.role && o.id != c.id);
+            others.flat_map(|o| press(o, view)).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// A button that refuses is what Escape presses.
+fn escape(app: &App, on: Option<&Control>, view: &View) -> Vec<Thing> {
+    let refuses = |c: &&Control| c.role == Role::Button && answers(&c.label) == Some(Answers::Refuses);
+    scope(app, view, on).iter().filter(refuses).flat_map(|c| press(c, view)).collect()
+}
+
+fn space(at: &Cursor, view: &View) -> Vec<Thing> {
+    match at {
+        Cursor::In(c) if c.role.writes() => vec![Thing::Written(at.clone())],
+        Cursor::In(c) => by_key(c, view),
+        Cursor::Unseen => vec![Thing::Written(Cursor::Unseen)],
+        Cursor::Nowhere => Vec::new(),
+    }
+}
+
+/// A key presses what a click presses, and picks the option that is marked if a list is open.
+fn by_key(c: &Control, view: &View) -> Vec<Thing> {
+    if c.role.unfolds() && view.options(c.id).next().is_some() {
+        return vec![Thing::Dark("whichever option is marked")];
+    }
+    press(c, view)
+}
+
+fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
+    let mut all = Vec::new();
+    let mut known = true;
+    match at {
+        Cursor::Unseen => all.push(Thing::Dark("Return for something that isn't shown")),
+        Cursor::Nowhere => known = false,
+        Cursor::In(c) if c.role.writes() => {
+            let messenger = app.kind == Kind::Messenger;
+            let line = c.role == Role::Area && (chord.shift || !messenger && (!c.page || paper(&c.label)));
+            if line && !chord.commands() {
+                return Vec::new();
+            }
+            let field = c.role != Role::Area && !chord.commands();
+            match () {
+                () if field && app.kind == Kind::Browser && !c.page && !on_page(&c.label) => {
+                    all.push(Thing::Address(c.clone()));
+                }
+                () if field && (searches(&c.label) || on_page(&c.label)) => {}
+                () => all.push(Thing::Sent(Some(c.clone()))),
+            }
+        }
+        Cursor::In(c) if chord.commands() => all.push(Thing::Sent(Some(c.clone()).filter(|c| c.role.writes()))),
+        Cursor::In(c) if matches!(c.role, Role::Row | Role::Image) => all.extend(open(app, c, view)),
+        Cursor::In(c) => all.extend(by_key(c, view)),
+    }
+    // Wherever the cursor is, Return may press the window's own button.
+    match view.default.map(|d| view.get(d)) {
+        Some(Some(d)) if !matches!(at, Cursor::In(c) if c.id == d.id) => all.extend(press(d, view)),
+        Some(None) => all.push(Thing::Dark("a button that isn't shown")),
+        None if !known => all.push(Thing::Sent(None)),
+        _ => {}
+    }
+    all
+}

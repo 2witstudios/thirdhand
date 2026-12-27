@@ -5,8 +5,8 @@ use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::LazyLock;
 
-use crate::looks::{AROUND, HARMLESS, HARMLESS_UNSPACED};
 use crate::more::{MORE, MORE_UNSPACED};
+use crate::phrases::{AROUND, HARMLESS, HARMLESS_UNSPACED};
 use crate::risk::Risk;
 use crate::words::{SPACED, UNSPACED};
 
@@ -51,11 +51,9 @@ pub(crate) struct Lexicon {
 type List = &'static [(Risk, &'static str)];
 
 /// For a control's name.
-pub(crate) static NAMES: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[SPACED, MORE], true));
+pub(crate) static NAMES: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[SPACED, MORE]));
 /// For what a window says around it.
-pub(crate) static WINDOWS: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[SPACED, MORE, AROUND], true));
-/// For what it says around a button nobody has listed.
-pub(crate) static WARNINGS: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[AROUND], false));
+pub(crate) static WINDOWS: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[SPACED, MORE, AROUND]));
 
 /// Whether an entry's words are among these, which have one space around each.
 pub(crate) fn part(words: &str, entry: &str, at: At) -> bool {
@@ -78,7 +76,7 @@ fn places(words: &str, entry: &str, at: At) -> impl Iterator<Item = usize> {
 }
 
 impl Lexicon {
-    fn new(lists: &[List], unspaced: bool) -> Lexicon {
+    fn new(lists: &[List]) -> Lexicon {
         let mut l = Lexicon { whole: HashMap::new(), stems: Vec::new(), inside: Vec::new() };
         for (risk, list) in lists.iter().copied().flatten() {
             for entry in entries(list) {
@@ -89,13 +87,11 @@ impl Lexicon {
             }
         }
         entries(HARMLESS).for_each(|e| l.add(e, None));
-        if unspaced {
-            let risky = UNSPACED.iter().chain(MORE_UNSPACED);
-            let risky = risky.flat_map(|(risk, list)| entries(list).map(move |e| (Some(*risk), e)));
-            for (risk, entry) in risky.chain(entries(HARMLESS_UNSPACED).map(|e| (None, e))) {
-                let at = if entry.starts_with('=') { At::Alone } else { At::Anywhere };
-                l.inside.push(Entry { words: entry.trim_start_matches('='), at, risk });
-            }
+        let risky = UNSPACED.iter().chain(MORE_UNSPACED);
+        let risky = risky.flat_map(|(risk, list)| entries(list).map(move |e| (Some(*risk), e)));
+        for (risk, entry) in risky.chain(entries(HARMLESS_UNSPACED).map(|e| (None, e))) {
+            let at = if entry.starts_with('=') { At::Alone } else { At::Anywhere };
+            l.inside.push(Entry { words: entry.trim_start_matches('='), at, risk });
         }
         l
     }
