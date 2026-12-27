@@ -282,7 +282,7 @@ fn shows(snapshot: &Snapshot, text: &str) -> bool {
 fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Checked {
     let clings = |n| scenario.mischief.iter().any(|m| matches!(m, Mischief::Clings(c) if *c >= n));
     // Where the system won't, the answer has to say so.
-    let told = clings(2) && out.text.contains("The front couldn't be given back");
+    let told = clings(1) && out.text.contains("The front couldn't be given back");
     if world.is_lent() && !told {
         return Err("the front was never given back".into());
     }

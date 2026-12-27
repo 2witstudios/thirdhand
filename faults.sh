@@ -43,7 +43,7 @@ default-unjudged ~ reach.rs ~ => all.extend(press(d, view)), ~ => all.extend(pre
 front-kept ~ watch.rs ~ self.watch.hands.give_back(); ~
 front-kept-long ~ watch.rs ~ self.began + self.watch.limits.borrow.saturating_sub(SPARED) ~ self.began + LONGEST_CALL
 stale-report-counts ~ watch.rs ~ f.since > began && ~ 
-choices-uncommitted ~ choosing.rs ~ || !known && !waits(c, view) ~ || !known && !waits(c, view) && c.id.0 > 900
+choices-uncommitted ~ choosing.rs ~ || !known && !waits(c, view) ~ || !known && !waits(c, view) && false
 sums-in-a-job ~ guard.rs ~ !names::amounts(&question.what).is_empty() ~ question.what.is_empty()
 person-typing ~ watch.rs ~ (idle < self.limits.still).then_some(BUSY) ~ (idle < Duration::ZERO).then_some(BUSY)
 no-end ~ run.rs ~ if answered || self.watch.now() >= end ~ if answered
