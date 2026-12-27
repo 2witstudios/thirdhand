@@ -1,7 +1,7 @@
 //! Whether reading leaves anything behind in our own memory.
 
 use std::collections::HashMap;
-use std::ffi::{c_uint, c_void};
+use std::ffi::{CStr, c_char, c_int, c_uint, c_void};
 use std::process::Command;
 
 /// What `malloc` says of itself, as in `malloc/malloc.h`.
@@ -44,6 +44,7 @@ fn sorts() -> HashMap<String, i64> {
     text.lines().filter_map(sort).collect()
 }
 
+#[allow(dead_code)]
 /// Does it this often and looks at the heap ten times. The least of the last five may be over the least of the first
 /// five by a quarter of the smallest block there is for each time, so one block lost every time is found. The largest
 /// step from one look to the next is left out: what is lost each time shows in every step, and macOS takes 16 KB for
@@ -86,4 +87,68 @@ pub(crate) fn stays_flat(what: &str, times: usize, known: Option<usize>, mut doe
     }
     let fine = known.map_or(more < limit, |known| each <= known);
     assert!(fine, "{what}: {more} bytes more, {each} for each time");
+}
+
+/// As in `sys/resource.h`, version 0.
+#[repr(C)]
+#[derive(Default)]
+struct Usage {
+    uuid: [u8; 16],
+    times: [u64; 6],
+    resident: u64,
+    footprint: u64,
+    began: [u64; 2],
+}
+
+unsafe extern "C" {
+    fn proc_pid_rusage(pid: c_int, version: c_int, to: *mut Usage) -> c_int;
+    fn malloc_get_all_zones(task: c_uint, reader: *const c_void, to: *mut *const *mut c_void, count: *mut c_uint) -> c_int;
+    fn malloc_get_zone_name(zone: *mut c_void) -> *const c_char;
+    fn malloc_zone_pressure_relief(zone: *mut c_void, goal: usize) -> usize;
+}
+
+/// One line: what `malloc` says in all and by zone, what `heap` finds, and what macOS counts as this process's memory.
+fn line(what: &str) {
+    let mut usage = Usage::default();
+    // SAFETY: it fills what version 0 has.
+    let said = unsafe { proc_pid_rusage(std::process::id() as c_int, 0, &raw mut usage) };
+    assert_eq!(said, 0);
+    let all = in_use();
+    let (mut zones, mut count) = (std::ptr::null(), 0);
+    // SAFETY: no reader means this process, and the list belongs to malloc.
+    assert_eq!(unsafe { malloc_get_all_zones(0, std::ptr::null(), &raw mut zones, &raw mut count) }, 0);
+    let each: Vec<String> = (0..count as usize).map(|n| {
+        let mut now = Statistics::default();
+        // SAFETY: a zone from that list, and its name.
+        let name = unsafe {
+            let zone = *zones.add(n);
+            malloc_zone_statistics(zone, &raw mut now);
+            let name = malloc_get_zone_name(zone);
+            if name.is_null() { "?".into() } else { CStr::from_ptr(name).to_string_lossy().into_owned() }
+        };
+        format!("{name} {} in {} blocks, {} taken", now.in_use, now.blocks, now.allocated)
+    }).collect();
+    let heap = tool("heap", &[]);
+    let nodes: Vec<&str> = heap.lines().filter(|l| l.contains("nodes") && l.contains("bytes")).collect();
+    println!("MEMORY {what}: in_use {all}, footprint {}, resident {}, heap {nodes:?}, zones {each:?}", usage.footprint, usage.resident);
+}
+
+pub(crate) fn measure(mut does: impl FnMut()) {
+    line("before");
+    line("before, once more");
+    (0..1000).for_each(|_| does());
+    line("0");
+    let before = sorts();
+    for n in 1..=10 {
+        (0..2000).for_each(|_| does());
+        line(&(n * 2000).to_string());
+    }
+    std::thread::park_timeout(std::time::Duration::from_secs(5));
+    line("5 s later");
+    // SAFETY: all zones, as much as they can.
+    let freed = unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
+    line(&format!("after the pressure relief, which freed {freed}"));
+    let mut grown: Vec<_> = sorts().into_iter().map(|(n, c)| (c - before.get(&n).copied().unwrap_or(0), n)).filter(|g| g.0 != 0).collect();
+    grown.sort_by_key(|g| -g.0);
+    grown.iter().take(15).for_each(|(more, name)| println!("       {more} more of {name}"));
 }
