@@ -204,7 +204,8 @@ impl<'p, P: Program> Connection<'p, P> {
                 return self.refuse(
                     &waiting.id,
                     INVALID_PARAMS,
-                    "Nothing is waiting under that `requestState`",
+                    "Nothing is waiting under that `requestState`. It may be from before a restart, so it isn't \
+                     known whether anything was done. Look before you try again.",
                 );
             };
             lock(&self.calls).insert(key, Arc::clone(&talk));

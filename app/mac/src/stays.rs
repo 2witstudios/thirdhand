@@ -13,7 +13,7 @@ use mac_app::ends::{Ear, News};
 use mac_app::{introduce, permission, place, socket};
 use mac_hands::person::{STOP, StopKey, stop_key};
 use mac_hands::question::{Pressed, confirm};
-use mac_hands::{Mac, front, is_allowed};
+use mac_hands::{Allowed, Mac, allowed, front};
 use objc2::MainThreadMarker;
 use server::{Host, PATIENCE, Peer, Served, Window};
 
@@ -45,7 +45,7 @@ impl Window for Screen {
 
     fn missing(&self) -> Option<&'static str> {
         static ASKED: Once = Once::new();
-        if is_allowed() {
+        if allowed() != Allowed::Nothing {
             return None;
         }
         // Only once, since an agent may try again and again.
@@ -103,7 +103,7 @@ struct Stays {
 impl Stays {
     fn serve(&self, number: u64, socket: UnixStream) {
         let token = introduce::peer(&socket);
-        let peer = Peer { process: None, token };
+        let peer = Peer { process: token.as_ref().and_then(introduce::number), token };
         let (Ok(from), Ok(to)) = (socket.try_clone(), socket.try_clone()) else { return };
         let mut all = self.open.all();
         if all.ending {
@@ -156,7 +156,12 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
     let host = if news.is_empty() { host } else { host.tell_once(news.join("\n\n")) };
     let stays = Arc::new(Stays { host, hands, open: Open::default() });
     let stops = Arc::clone(&stays);
-    std::thread::spawn(move || pressed.iter().for_each(|()| stops.host.stop()));
+    std::thread::spawn(move || {
+        for () in pressed {
+            // This one stops. That another copy couldn't be told has nobody to hear it here.
+            let _ = stops.host.stop();
+        }
+    });
     let serves = Arc::clone(&stays);
     std::thread::spawn(move || {
         for (number, socket) in (0..).zip(taken.listener.incoming().flatten()) {
@@ -167,7 +172,11 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
     std::thread::spawn(move || {
         loop {
             match ear.next() {
-                News::End => stays.end(),
+                News::End => {
+                    // It ends all the same: the system won't wait.
+                    let _ = stays.host.keep_stop();
+                    stays.end();
+                }
                 News::Folder => stays.host.look_at_note(),
             }
         }

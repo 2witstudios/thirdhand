@@ -1,0 +1,27 @@
+# Exchanging thirdhand for another version
+
+What the shared code (`crates/server`) does for it, and what each platform still has to do. How the Mac exchanges its app comes with that app.
+
+## What holds
+
+- **Never in the middle of something.** `Want::Leave` waits up to 20 s for a moment without calls and questions. After that nothing new begins, for 2 minutes at most, even if whoever asked keeps the connection. `thirdhand status` then says "updating" and which process asked.
+- **A stop outlives it.** Any program can delete the note that says so. The process that runs knows of the stop all the same, and writes the note again before it leaves or quits. If it can't, it does neither. Once it has ended, the note is all there is (see below).
+- **An agent goes on with the next process.** A call that was under way is never repeated by itself. The agent hears that it isn't known whether it was done, also when a question was open in its chat.
+- **Nobody starts it by accident.** After it ended, only a request of an agent starts it again, and no `ping` or notification that a client sends by itself. A process that takes the connection and doesn't answer is given up on after 8 s.
+
+## What to know
+
+- One call that takes longer than 20 s makes an update fail with "an agent is using this computer just now". Nothing has changed then; try again.
+- The same goes for `back`: if agents keep it busy for 20 s after the person's yes, the person is asked again the next time.
+- Any program can ask for `back`, and the person sees a question each time. There is no pause after a no yet.
+- "Allow until it closes" and "for this job" end with the process, so the person is asked again after an update.
+- A program of the same person can delete the note while thirdhand isn't running at all. Then the stop is gone.
+
+## What is missing on Windows
+
+The claims about updating are for the Mac. `app/windows` joins agents to the next process, and has none of the rest:
+
+- **Stop doesn't reach the other running copies.** All copies share one note, `~/.thirdhand/stopped`, which each reads only when it starts. A yes to go on in one copy takes away what would stop another at its next start. `Host::stopping_also` and `Host::look_at_note` are there for it, with a note for each copy.
+- **`quit` ends the process at once**, in the middle of other agents' calls, and perhaps before their last answer is out. It has to serve each connection to its end first.
+- **The pipe checks the person, and not the program** at the other end. While thirdhand isn't running, another program of the same person can take the pipe's name. `GetNamedPipeServerProcessId` says which it is.
+- **The pipe's name follows from the program's path**, so an agent finds the next version only in the same place.

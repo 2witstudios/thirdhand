@@ -27,6 +27,7 @@ const NAP: usize = 12;
 const TABS: usize = 13;
 const ROWS: usize = 14;
 const LINES: usize = 15;
+const RISE: usize = 16;
 
 static BOOK: OnceLock<String> = OnceLock::new();
 
@@ -78,6 +79,11 @@ fn command(window: HWND, id: usize, code: u32, control: HWND) {
         (NAP, BN_CLICKED) => {
             told("Nap");
             std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+        (RISE, BN_CLICKED) => {
+            told("Rise");
+            // SAFETY: a window of ours, which hears of it as WM_TIMER.
+            unsafe { SetTimer(Some(window), RISE, 200, None) };
         }
         (LINES, LBN_SELCHANGE) => told(&format!("Line={}", ask(control, LB_GETCURSEL, 0, 0))),
         (SAVE, _) => told("Save"),
@@ -142,6 +148,11 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
                 let on = if GetForegroundWindow() == h { MF_ENABLED } else { MF_GRAYED };
                 let _ = EnableMenuItem(HMENU(w.0 as _), SAVE as u32, MF_BYCOMMAND | on);
             }
+        }
+        WM_TIMER => {
+            // SAFETY: the timer of that button, which is for once.
+            let _ = unsafe { KillTimer(Some(h), w.0) };
+            come_forward(h);
         }
         WM_NOTIFY => notified(l),
         WM_CHAR => told(&format!("key {}", w.0)),
@@ -222,6 +233,7 @@ fn fill(window: HWND) {
     add(window, w!("Button"), "Before", tab, BEFORE, 220);
     add(window, label, "Ready", 0, READY, 250);
     add(window, w!("Button"), "Nap", tab, NAP, 280);
+    add(window, w!("Button"), "Rise", tab, RISE, 310);
 }
 
 /// As the app a person is using.

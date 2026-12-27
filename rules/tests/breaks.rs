@@ -108,10 +108,10 @@ fn more_shipped_lines_than_allowed() {
     let tree = Tree::new("shipped");
     let full = "// a\n".repeat(rules::LONGEST_FILE);
     // The tree has one line already.
-    for i in 0..31 {
+    for i in 0..30 {
         tree.write(&format!("crates/server/src/m{i}.rs"), &full);
     }
-    says(&tree.breaks("app/last.swift", &"// a\n".repeat(100)), "12501 shipped lines in the shared code,");
+    says(&tree.breaks("app/last.swift", &"// a\n".repeat(150)), "12151 shipped lines in the shared code,");
 }
 
 /// The App Store tools and each platform have a limit of their own. All of them can be full at once.
@@ -123,14 +123,16 @@ fn more_lines_in_one_part_than_allowed() {
         let fill = |folder: &str, files: usize| {
             (0..files).for_each(|i| tree.write(&format!("{folder}/{i}.rs"), &full));
         };
-        fill("crates/server/src", 31);
+        fill("crates/server/src", 30);
         // The tree has one line already.
-        tree.write("app/rest.rs", &"// a\n".repeat(99));
+        tree.write("app/rest.rs", &"// a\n".repeat(149));
         fill("crates/app-store/src", 20);
         fill("crates/hands/src", 6);
         tree.write("crates/hands/src/rest.rs", &"// a\n".repeat(100));
         fill("crates/xcode-build/src", 3);
         tree.write("crates/xcode-build/src/rest.rs", &"// a\n".repeat(300));
+        fill("crates/asking/src", 3);
+        tree.write("crates/asking/src/rest.rs", &"// a\n".repeat(100));
         // A platform's crate and its app are counted together.
         fill("crates/windows/src", 12);
         tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(200));
@@ -146,6 +148,7 @@ fn more_lines_in_one_part_than_allowed() {
     one_more("store", "crates/app-store/src/last.rs", "8001 shipped lines in crates/app-store/,");
     one_more("hands", "crates/hands/src/last.rs", "2501 shipped lines in crates/hands/,");
     one_more("xcode", "crates/xcode-build/src/last.rs", "1501 shipped lines in crates/xcode-build/,");
+    one_more("asking", "crates/asking/src/last.rs", "1301 shipped lines in crates/asking/,");
     one_more(
         "windows",
         "crates/windows/src/last.rs",
@@ -153,7 +156,7 @@ fn more_lines_in_one_part_than_allowed() {
     );
     one_more("mac", "crates/mac/src/last.rs", "7001 shipped lines in crates/mac/,");
     one_more("mac-app", "app/mac/last.swift", "1601 shipped lines in crates/mac-app/ and app/mac/,");
-    one_more("rest", "app/last.swift", "12501 shipped lines in the shared code,");
+    one_more("rest", "app/last.swift", "12151 shipped lines in the shared code,");
 }
 
 #[test]

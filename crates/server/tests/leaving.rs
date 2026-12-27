@@ -114,3 +114,56 @@ fn going_back_to_the_version_before_takes_the_persons_yes() {
     assert!(said.is_ok() && !desk.client().look("Form").0);
     has(&desk.person.confirms.lock().unwrap()[1], "Go back to the version of thirdhand before");
 }
+
+/// Whoever wanted it may never come back, and holds the connection all the same.
+#[test]
+fn nobody_keeps_agents_out_for_long() {
+    let mut desk = Desk::new(vec![apps::form(1)]);
+    let host = Desk::host(&desk.fake, &desk.person, &desk.note);
+    desk.host = Arc::new(host.waiting_at_most(soon(), soon()));
+    let (said, first) = leave(&desk).recv_timeout(LONG).unwrap();
+    assert!(said.is_ok() && !desk.client().look("Form").0);
+    let (status, _) = wants(&desk, Want::Status).recv_timeout(LONG).unwrap();
+    has(&status.unwrap(), "updating: ");
+    std::thread::sleep(soon() * 3);
+    assert!(desk.client().look("Form").0, "its time is up");
+    // The first one's end doesn't open what the second one closed.
+    let (said, _second) = leave(&desk).recv_timeout(LONG).unwrap();
+    assert!(said.is_ok());
+    drop(first);
+    std::thread::sleep(soon() / 3);
+    assert!(!desk.client().look("Form").0);
+}
+
+/// Better not to end than to end and forget it.
+#[test]
+fn a_stop_that_cannot_be_noted_keeps_it_from_leaving() {
+    let desk = Desk::new(vec![apps::form(1)]);
+    desk.host.stop();
+    std::fs::remove_file(&desk.note).unwrap();
+    std::fs::create_dir(&desk.note).unwrap();
+    for want in [Want::Leave, Want::Quit] {
+        let said = wants(&desk, want).recv_timeout(LONG).unwrap().0;
+        has(&said.unwrap_err(), "can't be noted");
+    }
+    std::fs::remove_dir(&desk.note).unwrap();
+}
+
+/// The yes was to what was stopped before.
+#[test]
+fn a_stop_while_the_person_is_asked_holds() {
+    let desk = Desk::new(vec![apps::form(1)]);
+    desk.host.stop();
+    desk.person.yes.store(true, Ordering::SeqCst);
+    desk.person.away.store(true, Ordering::SeqCst);
+    let says = wants(&desk, Want::Resume);
+    let end = Instant::now() + LONG;
+    while desk.person.confirms.lock().unwrap().is_empty() {
+        assert!(Instant::now() < end, "nothing was asked");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    desk.host.stop();
+    desk.person.away.store(false, Ordering::SeqCst);
+    assert_eq!(says.recv_timeout(LONG).unwrap().0, Err("it was stopped again meanwhile".into()));
+    assert!(desk.host.is_stopped() && desk.note.exists());
+}
