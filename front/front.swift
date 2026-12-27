@@ -110,6 +110,19 @@ final class Host: NSObject {
             case "busy":
                 let ms = UInt32(w[1])!
                 DispatchQueue.main.async { say("host", "main thread busy"); usleep(ms * 1000); say("host", "main thread free") }
+            case "find": save = item(pid_t(w[1])!); say("host", "found", "\(save != nil)")
+            case "enabled": say("host", "enabled", "\(enabled())")
+            case "poll":
+                let end = Date().addingTimeInterval(2.5)
+                while !enabled(), Date() < end { usleep(5000) }
+                say("host", enabled() ? "now enabled" : "never enabled")
+            case "choose": say("host", "chosen", "\(AXUIElementPerformAction(save!, "AXPress" as CFString).rawValue)")
+            case "keys":
+                for down in [true, false] {
+                    let e = CGEvent(keyboardEventSource: CGEventSource(stateID: .privateState), virtualKey: 1, keyDown: down)
+                    e?.flags = .maskCommand
+                    e?.postToPid(pid_t(w[1])!)
+                }
             case "look": look(w[1])
             case "key": key(CGKeyCode(w[1])!, w.count > 2 ? .maskCommand : [])
             default: say("host", "doesn't know", w[0])
@@ -170,6 +183,19 @@ final class Host: NSObject {
         say("look", why, "windows=" + top.joined(separator: ","))
     }
 
+    var save: AXUIElement?
+    func get(_ e: AXUIElement, _ name: String) -> CFTypeRef? { var v: CFTypeRef?; AXUIElementCopyAttributeValue(e, name as CFString, &v); return v }
+    func enabled() -> Bool { get(save!, "AXEnabled") as? Bool ?? false }
+    /// File > Save, by names only.
+    func item(_ pid: pid_t) -> AXUIElement? {
+        var at = get(AXUIElementCreateApplication(pid), "AXMenuBar") as! AXUIElement?
+        for title in ["File", "", "Save"] {
+            let inside = at.flatMap { get($0, "AXChildren") as? [AXUIElement] } ?? []
+            at = title.isEmpty ? inside.first : inside.first { get($0, "AXTitle") as? String == title }
+        }
+        return at
+    }
+
     /// A key as the keyboard sends it: whoever has the keyboard gets it.
     func key(_ code: CGKeyCode, _ flags: CGEventFlags) {
         let from = CGEventSource(stateID: .hidSystemState)
@@ -184,7 +210,9 @@ final class Host: NSObject {
 
 final class Panel: NSPanel { override var canBecomeKey: Bool { true } }
 
-final class App: NSObject, NSApplicationDelegate {
+final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+    func validateMenuItem(_: NSMenuItem) -> Bool { NSApp.isActive }
+    @objc func save() { say(me, "saved") }
     let me = CommandLine.arguments[2]
     var window: NSWindow!, panel: Panel!
 
@@ -201,7 +229,11 @@ final class App: NSObject, NSApplicationDelegate {
         for (n, what) in [(NSWindow.didBecomeKeyNotification, "has the keyboard"), (NSWindow.didResignKeyNotification, "lost the keyboard")] {
             center.addObserver(forName: n, object: nil, queue: nil) { [self] w in say(me, what, w.object as? NSWindow === panel ? "panel" : "window") }
         }
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [me] e in say(me, "got a key", "\(e.keyCode)"); return nil }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [me] e in if e.modifierFlags.contains(.command) { return e }; say(me, "got a key", "\(e.keyCode)"); return nil }
+        let bar = NSMenu(), file = NSMenu(title: "File")
+        for menu in [NSMenu(title: me), file] { bar.addItem(withTitle: menu.title, action: nil, keyEquivalent: "").submenu = menu }
+        file.addItem(withTitle: "Save", action: #selector(save), keyEquivalent: "s").target = self
+        NSApp.mainMenu = bar
         window.orderBack(nil)
         commands { [self] w in RunLoop.main.perform(inModes: [.common]) { self.does(w) }; CFRunLoopWakeUp(CFRunLoopGetMain()) }
         say(me, "ready", "\(getpid())")
