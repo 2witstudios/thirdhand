@@ -181,7 +181,8 @@ fn ready(allowed: Allowed, stopped: bool) -> (&'static str, String) {
     }
     let apps = if allowed == Allowed::Chosen { "the apps you chose" } else { "every app" };
     let words = format!(
-        "macOS lets it use {apps}. Agents ask you before they do something, unless you set it differently in PurePoint."
+        "macOS lets it use {apps}. Agents ask you before they first use an app and before things like sending, deleting or \
+         paying, unless you've set it differently."
     );
     ("Third Hand is ready", words)
 }

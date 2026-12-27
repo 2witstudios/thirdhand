@@ -257,6 +257,16 @@ fn opening_it_says_so_if_nothing_is_missing() {
     assert!(ready(Allowed::Chosen, false).1.contains("the apps you chose."));
 }
 
+/// For an agent of which nothing is known, and whose person has set nothing.
+#[test]
+fn what_it_says_of_asking_is_so_at_ask_me_first() {
+    use engine::rules::Answer;
+    let answer = |id: &str| Level::Ask.rules().iter().find(|rule| rule.id == id).unwrap().answer;
+    for what in ["ask/new_app", "ask/send", "ask/delete", "ask/pay"] {
+        assert_eq!(answer(what), Answer::Ask, "{what}");
+    }
+}
+
 #[test]
 fn before_27_3_macos_has_a_window_of_its_own() {
     let old = |lets| Made { stays: true, old: true, lets: Some(lets), allows: Some(0), ..Made::default() };
