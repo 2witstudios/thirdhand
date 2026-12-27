@@ -9,3 +9,5 @@ mod harness;
 mod held;
 mod holes;
 mod keeping_holes;
+#[path = "../practice/made_up.rs"]
+mod made_up;

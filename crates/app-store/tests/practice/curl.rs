@@ -130,7 +130,10 @@ fn a_cut_connection_is_unknown_and_a_closed_door_is_not_sent() {
 fn planted(desk: &Desk) {
     use std::os::unix::fs::PermissionsExt;
     let curl = desk.dir.join("curl");
-    let script = "#!/bin/sh\nd=$(dirname \"$0\")\necho \"$@\" >> \"$d/args\"; env >> \"$d/env\"; cat >> \"$d/told\"\nprintf '\\n401 '\n";
+    let script = format!(
+        "#!/bin/sh\nd=$(dirname \"$0\")\necho \"$@\" >> \"$d/args\"\n{} >> \"$d/env\"\ncat >> \"$d/told\"\nprintf '\\n401 '\n",
+        crate::made_up::NAMES
+    );
     fs::write(&curl, script).unwrap();
     fs::set_permissions(&curl, fs::Permissions::from_mode(0o755)).unwrap();
 }
@@ -152,7 +155,7 @@ fn curl_never_gets_the_key_and_shows_no_token() {
     assert_eq!(read("told").matches("Authorization: Bearer eyJ").count(), 2);
     let line = asc::api::key().lines().nth(1).unwrap().to_owned();
     for place in [read("args"), read("env"), format!("{ran:?}")] {
-        for secret in ["eyJ", "correct-horse", "reviewer-1", &line] {
+        for secret in ["eyJ", "correct-horse", "reviewer-1", "SECRET", &line] {
             assert!(!place.contains(secret), "{secret} in {place}");
         }
     }
@@ -165,13 +168,13 @@ fn curl_never_gets_the_key_and_shows_no_token() {
 fn a_planted_curl_is_never_started() {
     let desk = Desk::new();
     planted(&desk);
-    let mut run = std::process::Command::new(env!("CARGO_BIN_EXE_app-store"));
+    let mut run = crate::made_up::command(env!("CARGO_BIN_EXE_app-store"), &desk.dir);
     run.args(["compare", desk.dir.join("brief.toml").to_str().unwrap()]).current_dir(&desk.dir);
     run.env("PATH", format!("{}:.:/usr/bin:/bin", desk.dir.display()));
     run.env("ASC_KEY", asc::api::key()).env("DEMO_NAME", "reviewer-1").env("DEMO_PASSWORD", "correct-horse");
     // The way out is this test, which sees the system's own ask for Apple, and gives it nothing.
     let way = TcpListener::bind("127.0.0.1:0").unwrap();
-    crate::program::through(&mut run, way.local_addr().unwrap().port());
+    crate::made_up::through(&mut run, way.local_addr().unwrap().port());
     way.set_nonblocking(true).unwrap();
     let mut tool = run.stdout(std::process::Stdio::null()).spawn().unwrap();
     let mut asked = None;

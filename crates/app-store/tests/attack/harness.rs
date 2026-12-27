@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Read, Seek, SeekFrom, 
 use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -294,14 +294,11 @@ pub fn program(desk: &Desk, command: &str) -> Option<(Value, String)> {
     fs::write(&file, secrets.to_string()).unwrap();
     let way = TcpListener::bind("127.0.0.1:0").unwrap();
     way.set_nonblocking(true).unwrap();
-    let mut run = Command::new("/bin/sh");
+    let mut run = crate::made_up::command("/bin/sh", &desk.dir);
     let bin = env!("CARGO_BIN_EXE_app-store");
     run.args(["-c", "exec 4<&0; cat \"$1\" | exec \"$2\" mcp 3<&0 0<&4 4<&-", "sh"]).arg(&file).arg(bin);
-    run.env("PATH", format!("{}:{}", desk.dir.display(), std::env::var("PATH").unwrap()));
-    for name in ["https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"] {
-        run.env(name, format!("http://{}", way.local_addr().unwrap()));
-    }
-    run.env("HOME", &desk.dir).env_remove("no_proxy").env_remove("NO_PROXY");
+    run.env("PATH", format!("{}:/usr/bin:/bin:/usr/sbin:/sbin", desk.dir.display()));
+    crate::made_up::through(&mut run, way.local_addr().unwrap().port());
     let mut run = run.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     let mut to = run.stdin.take().unwrap();
     writeln!(to, "{}", line(1, &call(desk, command))).unwrap();

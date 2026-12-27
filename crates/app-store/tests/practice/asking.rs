@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use asc::api::store::OURS;
 use asc::api::{Fake, key};
@@ -321,7 +321,7 @@ fn the_key_comes_over_a_pipe_and_never_as_a_variable() {
             fs::write(&file, text).unwrap();
             format!("3<'{}'", file.display())
         });
-        let mut run = Command::new("/bin/sh");
+        let mut run = crate::made_up::command("/bin/sh", &desk.dir);
         run.args(["-c", &format!("exec '{}' mcp {from}", env!("CARGO_BIN_EXE_app-store"))]);
         run.env("ASC_KEY", key()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut run = run.spawn().unwrap();

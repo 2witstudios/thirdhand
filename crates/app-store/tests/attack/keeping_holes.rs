@@ -3,7 +3,6 @@
 
 use std::fs;
 use std::os::unix::fs::symlink;
-use std::process::Command;
 
 use asc::api::store::OURS;
 use asc::api::{Fake, Fault};
@@ -71,7 +70,7 @@ fn a_link_in_place_of_the_kept_file_isnt_followed() {
     let first = client.run(&desk, "fill", &mut no);
     let desk = desk.with(&sly, "Something else.");
     let told = client.run(&desk, "fill", &mut no);
-    let _ = Command::new("/bin/sh").arg(&profile).output().unwrap();
+    let _ = crate::made_up::command("/bin/sh", &home.dir).arg(&profile).output().unwrap();
     let text = fs::read_to_string(&profile).unwrap();
     let ran = home.dir.join("ran").exists();
     assert_eq!(text.lines().count(), 1, "asked {:?} {:?}; the shell ran it: {ran}", first.asked, told.asked);

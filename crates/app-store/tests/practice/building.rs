@@ -6,13 +6,13 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
 use crate::bench::{Desk, Ran};
+use crate::made_up::{self, NAMES};
 use crate::program::with_stand_ins;
 use crate::secrets::clean;
 use asc::api::{Fake, key};
 
-const XCODEBUILD: &str = r#"#!/bin/sh
-d=$(dirname "$0")
-echo "$*" >> "$d/args"; env >> "$d/env"
+/// The rest of it, after what `noting` puts first.
+const XCODEBUILD: &str = r#"echo "$*" >> "$d/args"
 what=export; [ "$1" = archive ] && what=archive
 while [ $# -gt 0 ]; do
   case $1 in
@@ -35,9 +35,15 @@ else
   mkdir -p "$to"; echo "package $(date +%N) $$" > "$to/Notes.$(cat "$d/kind" 2>/dev/null || echo ipa)"
 fi
 "#;
-const PLUTIL: &str = "#!/bin/sh\nfor last; do :; done\ncat \"$last\"\n";
-const SH: &str = "#!/bin/sh\nenv >> \"$(dirname \"$0\")/env\"; echo SH >> \"$(dirname \"$0\")/env\"\nexec /bin/sh \"$@\"\n";
-const PS: &str = "#!/bin/sh\nenv >> \"$(dirname \"$0\")/env\"\n[ \"$1\" = -p ] && exec /bin/ps \"$@\"\necho /sbin/launchd\ncat \"$(dirname \"$0\")/running\" 2>/dev/null; true\n";
+const PLUTIL: &str = "for last; do :; done\ncat \"$last\"\n";
+const SH: &str = "echo SH >> \"$d/env\"\nexec /bin/sh \"$@\"\n";
+const PS: &str =
+    "[ \"$1\" = -p ] && exec /bin/ps \"$@\"\necho /sbin/launchd\ncat \"$d/running\" 2>/dev/null; true\n";
+
+/// A stand-in that writes down the names of its variables first.
+fn noting(text: &str) -> String {
+    format!("#!/bin/sh\nd=$(dirname \"$0\")\n{NAMES} >> \"$d/env\"\n{text}")
+}
 
 pub(crate) fn desk(signing: &str) -> Desk {
     let project = format!(
@@ -46,7 +52,7 @@ pub(crate) fn desk(signing: &str) -> Desk {
     let desk = Desk::new().with("[encryption]", &project);
     fs::create_dir(desk.dir.join("Notes.xcodeproj")).unwrap();
     for (name, text) in [("xcodebuild", XCODEBUILD), ("plutil", PLUTIL), ("ps", PS), ("sh", SH)] {
-        fs::write(desk.dir.join(name), text).unwrap();
+        fs::write(desk.dir.join(name), noting(text)).unwrap();
         fs::set_permissions(desk.dir.join(name), fs::Permissions::from_mode(0o755)).unwrap();
     }
     desk
@@ -92,7 +98,7 @@ fn the_keys_file_goes_even_when_the_tool_is_killed() {
     tool.kill().unwrap();
     tool.wait().unwrap();
     soon("the key's file goes", || !file.parent().unwrap().exists());
-    Command::new("kill").arg(read(&desk, "building").trim()).status().unwrap();
+    made_up::command("/bin/kill", &desk.dir).arg(read(&desk, "building").trim()).status().unwrap();
 }
 
 fn read(desk: &Desk, name: &str) -> String {
@@ -173,7 +179,7 @@ fn xcode_gets_the_key_as_a_file_only_and_only_while_it_runs() {
     for place in ["args", "env"] {
         let text = read(&desk, place);
         for secret in
-            [line.as_str(), "correct-horse", "reviewer-1", "ASC_KEY", "PRIVATE KEY", "DEVELOPER_DIR"]
+            [line.as_str(), "correct-horse", "reviewer-1", "ASC_KEY", "SECRET", "OTHER_KEY", "DEVELOPER_DIR"]
         {
             assert!(!text.contains(secret), "{secret} in {place}");
         }

@@ -220,9 +220,13 @@ fn the_legal_statement_isnt_made_twice() {
 #[test]
 fn no_child_can_find_the_key() {
     let desk = Desk::new();
-    let look = "echo \"$@\" >> \"$d/seen\"; env >> \"$d/seen\"; cat <&3 >> \"$d/seen\" 2>/dev/null\n\
-                cat > /dev/null; printf '\\n401 '\n";
-    plant(&desk, "curl", look);
+    let look = format!(
+        "echo \"$@\" >> \"$d/seen\"\n{} >> \"$d/seen\"\n\
+         cat <&3 2>/dev/null | grep -q 'BEGIN ' && echo SECRET in the pipe >> \"$d/seen\"\n\
+         cat > /dev/null; printf '\\n401 '\n",
+        crate::made_up::NAMES
+    );
+    plant(&desk, "curl", &look);
     let secrets = json!({"ASC_KEY": key(), "DEMO_NAME": "reviewer-1", "DEMO_PASSWORD": PASSWORD}).to_string();
     let curl = Curl { programs: Programs::or_from(desk.dir.clone()), keeps: Some(desk.keeps()) };
     let (mut from, to) = std::io::pipe().unwrap();
@@ -245,7 +249,7 @@ fn no_child_can_find_the_key() {
         let (_, whole) = program(&desk, "check").unwrap();
         assert!(whole.contains("The brief is complete"), "{whole}");
         let line = key().lines().nth(1).unwrap().to_owned();
-        for secret in [line.as_str(), PASSWORD, "reviewer-1", "eyJ"] {
+        for secret in [line.as_str(), PASSWORD, "reviewer-1", "eyJ", "SECRET"] {
             assert!(![&seen, &said, &whole].iter().any(|s| s.contains(secret)), "{secret}");
         }
     });

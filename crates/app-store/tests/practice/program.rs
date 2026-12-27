@@ -9,22 +9,14 @@ use app_store::apple::Pace;
 use app_store::programs::Programs;
 use app_store::{Outside, run};
 
+use crate::made_up;
+
 /// Like `app-store <command> <brief>`, with the programs that lie beside the brief.
 pub(crate) fn with_stand_ins(command: &str, brief: &Path) -> Command {
-    let mut run = Command::new(std::env::current_exe().unwrap());
+    let mut run = made_up::command(std::env::current_exe().unwrap(), brief.parent().unwrap());
     run.args(["--exact", "program::the_tool", "--nocapture"]);
     run.env("TOOL_COMMAND", command).env("TOOL_BRIEF", brief);
-    // Nobody listens there.
-    through(&mut run, 9);
     run
-}
-
-/// The way to the internet goes to this port of this machine, so that no mistake in a test reaches Apple.
-pub(crate) fn through(run: &mut Command, port: u16) {
-    for name in ["https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"] {
-        run.env(name, format!("http://127.0.0.1:{port}"));
-    }
-    run.env_remove("no_proxy").env_remove("NO_PROXY");
 }
 
 /// Does nothing in an ordinary run of the tests.
