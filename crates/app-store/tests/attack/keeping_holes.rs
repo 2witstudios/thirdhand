@@ -2,11 +2,11 @@
 //! wasn't.
 
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 
 use asc::api::store::OURS;
 use asc::api::{Fake, Fault};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::bench::{Desk, PASSWORD, apple, png};
 use crate::harness::{Client, describe, description, filled, no, quiet, set, yes};
@@ -56,37 +56,44 @@ fn the_tool_seals_no_words_that_it_didnt_put_there() {
     assert_eq!(now, TYPED, "asked {:?}, then {:?}\n{}", sealed.asked, told.asked, sealed.said);
 }
 
-/// The file is opened through a link. What goes into it is the agent's to choose, so this writes into the person's
-/// files, and a shell that reads the line runs what is in it.
+/// The name that the kept file will have can be told beforehand. A link there leads into the person's own files, and
+/// what goes into it is the agent's to choose.
 #[test]
 fn a_link_in_place_of_the_kept_file_isnt_followed() {
     let (desk, home) = (quiet(), Desk::new());
+    let fake = filled(&desk);
+    describe(&fake, TYPED);
+    let mut client = Client::new(fake);
     let profile = home.dir.join("profile");
     fs::write(&profile, "# the person's own\n").unwrap();
-    symlink(&profile, desk.dir.join("brief.kept.jsonl")).unwrap();
-    let sly = format!("$(touch '{}')", home.dir.join("ran").display());
-    let desk = desk.with("Notes keeps what you write.", &sly);
-    let mut client = Client::new(apple());
-    let first = client.run(&desk, "fill", &mut no);
-    let desk = desk.with(&sly, "Something else.");
-    let told = client.run(&desk, "fill", &mut no);
-    let _ = crate::made_up::command("/bin/sh", &home.dir).arg(&profile).output().unwrap();
-    let text = fs::read_to_string(&profile).unwrap();
-    let ran = home.dir.join("ran").exists();
-    assert_eq!(text.lines().count(), 1, "asked {:?} {:?}; the shell ran it: {ran}", first.asked, told.asked);
+    symlink(&profile, first_kept(&client)).unwrap();
+    let told = client.run(&desk, "fill", &mut yes).ends(0, "kept    what is replaced");
+    assert_eq!(fs::read_to_string(&profile).unwrap(), "# the person's own\n", "{:?}", told.asked);
 }
 
-/// A line that was cut off, as when the disk was full, swallows the next one.
+/// Where the first run of this second keeps what it replaces. The folder is there, the file isn't.
+fn first_kept(client: &Client) -> std::path::PathBuf {
+    let own = client.keeps.parent().unwrap();
+    fs::create_dir_all(&client.keeps).unwrap();
+    for folder in [own, &client.keeps] {
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    client.keeps.join("com.example.notes-2001-09-09T01-46-40Z-1.jsonl")
+}
+
+/// A file that was cut off, as when the disk was full, stays as it is, and the next run writes one of its own.
 #[test]
 fn a_line_cut_off_doesnt_spoil_the_next() {
     let desk = quiet();
     let fake = filled(&desk);
     describe(&fake, TYPED);
-    fs::write(desk.dir.join("brief.kept.jsonl"), kept(&desk) + "{\"app\":\"com.exam").unwrap();
-    desk.run("fill", &fake).ends(0, "kept    what is replaced");
-    let text = kept(&desk);
-    let mut lines = text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok());
-    assert!(lines.any(|l| l["was"] == TYPED), "it can't be read: {}", text.lines().rev().nth(1).unwrap());
+    let mut client = Client::new(fake);
+    let cut = first_kept(&client);
+    fs::write(&cut, "{\"app\":\"com.exam").unwrap();
+    client.run(&desk, "fill", &mut yes).ends(0, "kept    what is replaced");
+    assert_eq!(fs::read_to_string(&cut).unwrap(), "{\"app\":\"com.exam");
+    fs::remove_file(&cut).unwrap();
+    assert!(client.kept().contains(TYPED), "{}", client.kept());
 }
 
 /// The name of the brief's file stands in the question, and it is the agent's to choose.

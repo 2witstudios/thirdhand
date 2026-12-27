@@ -299,7 +299,7 @@ fn a_seal_for_the_same_words_elsewhere_counts_for_nothing() {
     let fake = filled(&desk);
     describe(&fake, words);
     let told = Client::new(fake).run(&desk, "fill", &mut no).ends(4, "Nothing was sent");
-    assert!(told.asked[0].contains("Replace 1 text or setting."), "{:?}", told.asked);
+    assert!(told.asked[0].contains("Replace 1 text or setting: description (en-US)."), "{:?}", told.asked);
 }
 
 /// A file in the folder's place, a link to nowhere or to elsewhere, and a folder that can't be written or that others

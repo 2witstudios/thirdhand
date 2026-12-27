@@ -5,11 +5,17 @@ use serde_json::{Value, json};
 use crate::apple::{Apple, encode};
 use crate::brief::Brief;
 use crate::look::{Ready, id};
-use crate::plan::{Act, Plan, Waiting, Want, Write, link};
+use crate::plan::{Act, Change, Plan, Waiting, Want, Write, link};
+use crate::stood::{Read, Stood, Was};
 use crate::trouble::Trouble;
 
 /// How a change is called that gives the build to a group, before the group's name.
 pub(crate) const TESTERS: &str = "TestFlight group ";
+
+/// How a group stands that doesn't have the build.
+const CLOSED: &str = "not this build";
+/// The same for one that anyone can join.
+pub(crate) const OPEN: &str = "not this build, and a public link by which anyone can join";
 
 /// The build: that Apple has it, its encryption, and that the version carries it. Returns it when it can be used.
 pub(crate) fn build(
@@ -21,13 +27,14 @@ pub(crate) fn build(
 ) -> Result<Option<Value>, Trouble> {
     let Some(number) = &brief.release.build else { return Ok(None) };
     let (version, platform) = (&brief.release.version, &brief.app.platform);
-    let found = apple.list(&format!(
+    let builds = format!(
         "/v1/builds?filter[app]={}&filter[version]={}&filter[preReleaseVersion.version]={}\
          &filter[preReleaseVersion.platform]={platform}",
         id(app),
         encode(number),
         encode(version)
-    ))?;
+    );
+    let found = apple.list(&builds)?;
     let name = format!("build {number} of {version}");
     let mut wait = |what: String, soon| plan.waiting.push(Waiting { what, soon });
     let Some(build) = found.first() else {
@@ -59,27 +66,34 @@ pub(crate) fn build(
             ));
         } else {
             let want = json!(encryption.uses_non_exempt);
-            plan.patch(build, vec![Want("encryption".to_owned(), "usesNonExemptEncryption", want)]);
+            let want = Want("encryption".to_owned(), "usesNonExemptEncryption", want);
+            plan.patch(build, vec![want], Read::List(builds));
         }
     }
     if about["buildAudienceType"] == "INTERNAL_ONLY" {
         plan.questions.push(format!("{name} was made for internal testing only and can't go to the store"));
         return Ok(None);
     }
-    let Some(ours) = ours else { return Ok(Some(build.clone())) };
-    let have = apple.read(&format!("/v1/appStoreVersions/{}/build", id(ours)))?;
+    let change = |of: Option<&Value>, have| {
+        let of = of.map(|v| id(v).to_owned());
+        Change { what: "build".to_owned(), of, have, want: json!(number) }
+    };
+    let Some(ours) = ours else {
+        plan.later.push(change(None, Value::Null));
+        return Ok(Some(build.clone()));
+    };
+    let path = format!("/v1/appStoreVersions/{}/build", id(ours));
+    let have = apple.read(&path)?;
     if have["id"] == build["id"] {
         plan.same.push("build".to_owned());
     } else {
         let mut data = link(ours);
         data["relationships"] = json!({ "build": { "data": link(build) } });
         let act = Act::send("PATCH", format!("/v1/appStoreVersions/{}", id(ours)), json!({ "data": data }));
-        plan.writes.push(Write::one(
-            "build".to_owned(),
-            have["attributes"]["version"].clone(),
-            json!(number),
-            act,
-        ));
+        let was = have["id"].as_str().map(str::to_owned).into_iter().collect();
+        let stood = Stood(Read::One(path), Was::Only(was));
+        let change = change(Some(ours), have["attributes"]["version"].clone());
+        plan.writes.push(Write::one(change, act, Some(stood)));
     }
     Ok(Some(build.clone()))
 }
@@ -93,7 +107,8 @@ pub(crate) fn testers(
     plan: &mut Plan,
 ) -> Result<(), Trouble> {
     let Some(wanted) = &brief.testflight else { return Ok(()) };
-    let groups = apple.list(&format!("/v1/apps/{}/betaGroups", id(app)))?;
+    let groups_at = format!("/v1/apps/{}/betaGroups", id(app));
+    let groups = apple.list(&groups_at)?;
     for name in &wanted.groups {
         let named: Vec<&Value> = groups.iter().filter(|g| g["attributes"]["name"] == name.as_str()).collect();
         let [group] = named[..] else {
@@ -108,7 +123,11 @@ pub(crate) fn testers(
             plan.same.push(what);
         } else {
             let act = Act::send("POST", path, json!({ "data": [link(build)] }));
-            plan.writes.push(Write::one(what, json!("not this build"), json!("this build"), act));
+            let have = if group["attributes"]["publicLinkEnabled"] == true { OPEN } else { CLOSED };
+            let change =
+                Change { what, of: Some(id(group).to_owned()), have: json!(have), want: json!("this build") };
+            let stood = Stood::thing(Read::List(groups_at.clone()), group, ["name", "publicLinkEnabled"]);
+            plan.writes.push(Write::one(change, act, Some(stood)));
         }
     }
     Ok(())
@@ -123,10 +142,9 @@ pub(crate) fn phased(
 ) -> Result<(), Trouble> {
     let Some(want) = brief.release.phased else { return Ok(()) };
     // A new version has none.
-    let (have, version) = match ours {
-        Some(v) => (apple.read(&format!("/v1/appStoreVersions/{}/appStoreVersionPhasedRelease", id(v)))?, v),
-        None => (Value::Null, &Value::Null),
-    };
+    let version = ours.unwrap_or(&Value::Null);
+    let at = format!("/v1/appStoreVersions/{}/appStoreVersionPhasedRelease", id(version));
+    let have = if ours.is_some() { apple.read(&at)? } else { Value::Null };
     let what = "phased".to_owned();
     match (have.is_null(), want) {
         (true, false) | (false, true) => plan.same.push(what),
@@ -136,16 +154,15 @@ pub(crate) fn phased(
             data["relationships"] = json!({ "appStoreVersion": { "data": link(version) } });
             let act =
                 Act::send("POST", "/v1/appStoreVersionPhasedReleases".to_owned(), json!({ "data": data }));
-            plan.writes.push(Write::one(what, Value::Null, json!(true), act));
+            let change = Change { what, of: None, have: Value::Null, want: json!(true) };
+            plan.writes.push(Write::one(change, act, Some(Stood::nothing(at))));
         }
         (false, false) => {
-            let path = format!("/v1/appStoreVersionPhasedReleases/{}", id(&have));
-            plan.writes.push(Write::one(
-                what,
-                json!(true),
-                json!(false),
-                Act::send("DELETE", path, Value::Null),
-            ));
+            let this = id(&have).to_owned();
+            let act = Act::send("DELETE", format!("/v1/appStoreVersionPhasedReleases/{this}"), Value::Null);
+            let change = Change { what, of: Some(this.clone()), have: json!(true), want: json!(false) };
+            let stood = Stood(Read::One(at), Was::Only(vec![this]));
+            plan.writes.push(Write::one(change, act, Some(stood)));
         }
     }
     Ok(())
@@ -159,10 +176,8 @@ pub(crate) fn review(
     plan: &mut Plan,
 ) -> Result<(), Trouble> {
     let Some(review) = &ready.brief.review else { return Ok(()) };
-    let have = match version["id"].as_str() {
-        Some(id) => apple.read(&format!("/v1/appStoreVersions/{id}/appStoreReviewDetail"))?,
-        None => Value::Null,
-    };
+    let at = format!("/v1/appStoreVersions/{}/appStoreReviewDetail", id(version));
+    let have = if version.is_null() { Value::Null } else { apple.read(&at)? };
     // Apple gives the old account back in plain text.
     apple.keep_secret(&have["attributes"]["demoAccountName"]);
     apple.keep_secret(&have["attributes"]["demoAccountPassword"]);
@@ -179,9 +194,15 @@ pub(crate) fn review(
     ];
     let wants = wants.into_iter().map(|(what, name, v)| Want(format!("review {what}"), name, v)).collect();
     if have.is_null() {
-        plan.create("appStoreReviewDetails", json!({}), ("appStoreVersion", version), wants);
+        plan.create(
+            "appStoreReviewDetails",
+            json!({}),
+            ("appStoreVersion", version),
+            wants,
+            Stood::nothing(at),
+        );
     } else {
-        plan.patch(&have, wants);
+        plan.patch(&have, wants, Read::One(at));
     }
     Ok(())
 }

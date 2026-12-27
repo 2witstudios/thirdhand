@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::brief::{Brief, Language, PARTS, Release, Review};
 use crate::moment::{full_hour, moment};
-use crate::own::{inside, open};
+use crate::own::inside;
 use crate::picture::Picture;
 use crate::shop;
 
@@ -170,12 +170,15 @@ pub(crate) fn basics(brief: &Brief, found: &mut Vec<String>) {
     }
     let digits = |p: &str| p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u32>().is_ok();
     if let Some(build) = &brief.release.build
-        && (build.split('.').count() > 3 || !build.split('.').all(digits))
+        && (build.len() > 18 || build.split('.').count() > 3 || !build.split('.').all(digits))
     {
         found.push(format!("release.build: \"{build}\" isn't one to three numbers with dots between"));
     }
     let version = &brief.release.version;
-    if version.is_empty() || !version.split('.').all(|p| !p.starts_with('+') && p.parse::<u32>().is_ok()) {
+    if version.is_empty()
+        || version.len() > 18
+        || !version.split('.').all(|p| !p.starts_with('+') && p.parse::<u32>().is_ok())
+    {
         found.push(format!("release.version: \"{version}\" isn't numbers with dots between them"));
     }
 }
@@ -272,14 +275,13 @@ fn media(
         }
         let mut seen: Vec<String> = Vec::new();
         for name in names {
-            let media =
-                match files.get(name).cloned().map_or_else(|| inside(dir, name).and_then(|p| open(&p)), Ok) {
-                    Ok(media) => media,
-                    Err(e) => {
-                        found.push(format!("{place}.{slot}: {name}: {e}"));
-                        continue;
-                    }
-                };
+            let media = match files.get(name).cloned().map_or_else(|| inside(dir, name), Ok) {
+                Ok(media) => media,
+                Err(e) => {
+                    found.push(format!("{place}.{slot}: {name}: {e}"));
+                    continue;
+                }
+            };
             if let Some(why) = unfit(part, &media) {
                 found.push(format!("{place}.{slot}: {name}: {why}"));
             }

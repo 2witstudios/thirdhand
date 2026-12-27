@@ -67,9 +67,7 @@ impl<'a> Apple<'a> {
 
     /// Finds the app with exactly this bundle ID, and from then on touches only that.
     pub fn open(&self, bundle_id: &str, apple_id: Option<&str>) -> Result<Value, Trouble> {
-        let found = self.list(&format!("/v1/apps?filter[bundleId]={}", encode(bundle_id)))?;
-        // Apple's filter also finds bundle IDs that only begin like this one.
-        let app = found.into_iter().find(|a| a["attributes"]["bundleId"] == bundle_id).ok_or_else(|| {
+        let app = self.find(bundle_id)?.ok_or_else(|| {
             Trouble::Person(format!(
                 "App Store Connect has no app with the bundle ID {bundle_id} that this key can see. \
                  Create it on the website (Apps, +, New App), or check the bundle ID"
@@ -85,6 +83,13 @@ impl<'a> Apple<'a> {
         Ok(app)
     }
 
+    /// The app with exactly this bundle ID, if the key can see one.
+    pub(crate) fn find(&self, bundle_id: &str) -> Result<Option<Value>, Trouble> {
+        let found = self.list(&format!("/v1/apps?filter[bundleId]={}", encode(bundle_id)))?;
+        // Apple's filter also finds bundle IDs that only begin like this one.
+        Ok(found.into_iter().find(|a| a["attributes"]["bundleId"] == bundle_id))
+    }
+
     /// From now on price, countries and content rights can be written too. Only `store` says this.
     pub(crate) fn may_change_store(&self) {
         self.bounds.borrow_mut().open(STORE);
@@ -93,15 +98,6 @@ impl<'a> Apple<'a> {
     /// From now on a version can be submitted for review. Only `submit` says this.
     pub(crate) fn may_submit(&self) {
         self.bounds.borrow_mut().open(SUBMIT);
-    }
-
-    /// The same value without any secret, however deep in it.
-    pub(crate) fn hidden(&self, value: &Value) -> Value {
-        match value {
-            Value::String(text) => Value::String(self.secrets.borrow().hide(text)),
-            Value::Array(all) => all.iter().map(|v| self.hidden(v)).collect(),
-            other => other.clone(),
-        }
     }
 
     /// Something Apple said that may not be shown.

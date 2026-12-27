@@ -225,26 +225,11 @@ fn pictures_are_taken_out_only_with_a_yes_for_as_many() {
     assert!(kept.len() == 1 && kept[0]["was"].to_string().contains("one.png (app"), "{kept:?}");
 }
 
-/// It doesn't shorten a question and doesn't ask ten. Nothing is asked then, and nothing done.
+/// However much there is, all of it is asked, in parts that fit into a chat, and nothing is cut short.
 #[test]
-fn too_much_to_ask_is_left_to_the_person() {
-    let group = |name: &str| {
-        let fake = apple();
-        for t in fake.store.borrow_mut().things.iter_mut().filter(|t| t.kind == "betaGroups") {
-            t.attributes.insert("name".to_owned(), json!(name));
-        }
-        fake
-    };
-    let long = "x".repeat(260);
-    let mut client = Client::new(group(&long));
-    let desk = Desk::new().with("Friends", &long);
-    let told = client.run(&desk, "fill", &mut nobody).ends(4, "doesn't fit into a question");
-    assert!(told.said.contains("app-store fill "), "{}", told.said);
-    assert_eq!(client.apple.fake().writes(), Vec::<String>::new());
-
-    // Each in a part of its own.
+fn nothing_is_too_much_to_ask() {
     let fake = apple();
-    let names: Vec<String> = (0..6).map(|n| format!("{n}{}", "x".repeat(140))).collect();
+    let names: Vec<String> = (0..12).map(|n| format!("{n}{}", "x".repeat(20 * n))).collect();
     for name in &names {
         let about = json!({ "name": name, "isInternalGroup": false, "hasAccessToAllBuilds": false });
         let app = json!({ "app": asc::api::store::to("apps", OURS) });
@@ -252,8 +237,14 @@ fn too_much_to_ask_is_left_to_the_person() {
     }
     let desk = Desk::new().with("[\"Friends\"]", &json!(names).to_string());
     let mut client = Client::new(fake);
-    client.run(&desk, "fill", &mut nobody).ends(4, "needs more than 5 answers");
-    assert_eq!(client.apple.fake().writes(), Vec::<String>::new());
+    let told = client.run(&desk, "fill", &mut yes).ends(0, "read back");
+    assert!(told.asked.len() > 12 && told.asked.iter().all(|q| q.chars().count() <= 300), "{:?}", told.asked);
+    // A long name comes in pieces, each in quotes.
+    let asked = told.asked.concat().replace("…\" \"…", "").replace("…\", \"…", "");
+    for name in &names {
+        assert!(asked.contains(&name[..name.len().min(80)]), "{name}\n{asked}");
+    }
+    assert_eq!(asked.matches("Give build 57 to TestFlight group ").count(), 12);
 }
 
 #[test]
@@ -302,7 +293,9 @@ fn a_build_signed_in_the_cloud_is_asked_about_first() {
     let mut client = Client::new(apple());
     let told = client.run(&desk, "build", &mut |_| answer("decline", &Value::Null, &Value::Null)).ends(4, "");
     assert!(
-        told.asked[0].starts_with("Build com.example.notes 1.1 build 57 with Xcode and your App Store key?"),
+        told.asked[0].starts_with(
+            "Build \"Notes\" (com.example.notes) 1.1 build 57 with Xcode and your App Store key?"
+        ),
         "{:?}",
         told.asked
     );

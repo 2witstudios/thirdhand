@@ -19,6 +19,7 @@ use crate::look::id;
 use crate::moment::day;
 use crate::person::{self, Yes};
 use crate::plan::{Act, Change, Plan, Waiting, Want, Write, link};
+use crate::stood::{Read, Stood, Was};
 use crate::trouble::Trouble;
 
 /// What is open in the brief. Every part is said or left alone.
@@ -80,8 +81,10 @@ pub(crate) fn look(apple: &Apple<'_>, app: &Value, brief: &Brief) -> Result<Plan
     if let Some(third) = store.third_party_content {
         let want = if third { "USES_THIRD_PARTY_CONTENT" } else { "DOES_NOT_USE_THIRD_PARTY_CONTENT" };
         // Read again: `app` is from the beginning of the run.
-        let now = apple.read(&format!("/v1/apps/{}", id(app)))?;
-        plan.patch(&now, vec![Want("content rights".to_owned(), "contentRightsDeclaration", json!(want))]);
+        let path = format!("/v1/apps/{}", id(app));
+        let now = apple.read(&path)?;
+        let want = Want("content rights".to_owned(), "contentRightsDeclaration", json!(want));
+        plan.patch(&now, vec![want], Read::One(path));
     }
     if let (Some(price), Some(base)) = (&store.price, &store.base) {
         prices(apple, app, price, base, &mut plan)?;
@@ -93,12 +96,14 @@ pub(crate) fn look(apple: &Apple<'_>, app: &Value, brief: &Brief) -> Result<Plan
 }
 
 fn prices(apple: &Apple<'_>, app: &Value, price: &str, base: &str, plan: &mut Plan) -> Result<(), Trouble> {
-    let schedule = apple.read(&format!("/v1/apps/{}/appPriceSchedule?include=baseTerritory", id(app)))?;
-    let mut now = Value::Null;
+    let at = format!("/v1/apps/{}/appPriceSchedule?include=baseTerritory", id(app));
+    let schedule = apple.read(&at)?;
+    let (mut now, mut stood) = (Value::Null, Stood::nothing(at));
     if !schedule.is_null() {
         let path =
             format!("/v1/appPriceSchedules/{}/manualPrices?include=appPricePoint,territory", id(&schedule));
         let (all, with) = apple.list_with(&path)?;
+        stood = Stood(Read::List(path), Was::Only(all.iter().map(|p| id(p).to_owned()).collect()));
         let today = day(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs());
         let old = |p: &Value| p["attributes"]["endDate"].as_str().is_some_and(|end| end <= today.as_str());
         let live: Vec<&Value> = all.iter().filter(|p| !old(p)).collect();
@@ -174,7 +179,9 @@ fn prices(apple: &Apple<'_>, app: &Value, price: &str, base: &str, plan: &mut Pl
     });
     let act = Act::send("POST", "/v1/appPriceSchedules".to_owned(), body);
     let want = format!("{price} in {base}, and what Apple makes of that elsewhere");
-    plan.writes.push(Write::one("price".to_owned(), now, json!(want), act));
+    let of = schedule["id"].as_str().map(str::to_owned);
+    let change = Change { what: "price".to_owned(), of, have: now, want: json!(want) };
+    plan.writes.push(Write::one(change, act, Some(stood)));
     Ok(())
 }
 
@@ -202,7 +209,8 @@ fn available(
         return Ok(());
     }
     let new = store.new_countries.unwrap_or(false);
-    let now = apple.read(&format!("/v1/apps/{}/appAvailabilityV2", id(app)))?;
+    let at = format!("/v1/apps/{}/appAvailabilityV2", id(app));
+    let now = apple.read(&at)?;
     if now.is_null() {
         let entry = |c: &String| json!({ "type": "territoryAvailabilities", "id": format!("${{{c}}}") });
         let included = all.iter().map(|c| {
@@ -218,13 +226,10 @@ fn available(
             "included": included.collect::<Vec<_>>()
         });
         let act = Act::send("POST", "/v2/appAvailabilities".to_owned(), body);
-        let mut write = Write::one("countries".to_owned(), Value::Null, json!(want), act);
-        write.changes.push(crate::plan::Change {
-            what: "countries Apple adds later".to_owned(),
-            have: Value::Null,
-            want: json!(new),
-        });
-        plan.writes.push(write);
+        let change = |what: &str, want| Change { what: what.to_owned(), of: None, have: Value::Null, want };
+        let changes =
+            vec![change("countries", json!(want)), change("countries Apple adds later", json!(new))];
+        plan.writes.push(Write { changes, act, stood: Some(Stood::nothing(at)) });
         return Ok(());
     }
     if now["attributes"]["availableInNewTerritories"] == new {
@@ -236,8 +241,8 @@ fn available(
             now["attributes"]["availableInNewTerritories"]
         ));
     }
-    let entries = apple
-        .list(&format!("/v2/appAvailabilities/{}/territoryAvailabilities?include=territory", id(&now)))?;
+    let at = format!("/v2/appAvailabilities/{}/territoryAvailabilities?include=territory", id(&now));
+    let entries = apple.list(&at)?;
     let by: BTreeMap<&str, &Value> = entries
         .iter()
         .filter_map(|e| Some((e["relationships"]["territory"]["data"]["id"].as_str()?, e)))
@@ -271,7 +276,8 @@ fn available(
                 plan.waiting.push(Waiting { what, soon: false });
             }
         } else {
-            plan.patch(entry, vec![Want(format!("country {country}"), "available", json!(wanted))]);
+            let want = Want(format!("country {country}"), "available", json!(wanted));
+            plan.patch(entry, vec![want], Read::List(at.clone()));
         }
     }
     if same > 0 {

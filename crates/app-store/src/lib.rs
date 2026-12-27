@@ -2,6 +2,7 @@
 //! this checks it, tells Apple, reads it back and compares. It never makes up a value.
 
 pub mod apple;
+mod ask;
 pub mod bounds;
 pub mod brief;
 mod build;
@@ -17,6 +18,7 @@ mod own;
 mod parts;
 pub mod person;
 pub mod picture;
+mod place;
 pub mod plan;
 pub mod programs;
 pub mod project;
@@ -26,12 +28,14 @@ mod shots;
 mod signing;
 mod stand;
 mod status;
+mod stood;
 mod submit;
 mod told;
 pub mod trouble;
 mod upload;
 mod whole;
 pub mod wire;
+mod words;
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -173,25 +177,18 @@ fn command_of(
             .map_err(|e| Trouble::Person(format!("{}: {e}", brief.access.key_secret)))?;
         Ok::<_, Trouble>((text, key))
     };
+    let curl = Curl { programs: outside.programs.clone(), keeps: outside.keeps.clone() };
+    let wire = outside.wire.unwrap_or(&curl);
     if command == "build" {
         let project = match project::check(&brief, dir) {
             Ok(project) => project,
             Err(found) => return Ok(questions(&found, say)),
         };
         if let Some(person) = outside.person {
-            let (with, but) = match project.signing.as_str() {
-                "cloud" => (
-                    " and your App Store key",
-                    "Xcode may add a certificate to your account, and the project's own scripts can read the key \
-                     while it builds",
-                ),
-                "local" => (
-                    " and the certificate of this Mac",
-                    "The project's own scripts run on this Mac while it builds",
-                ),
-                _ => (", unsigned", "The project's own scripts run on this Mac while it builds"),
-            };
-            person.agrees(&[format!("Build {} with Xcode{with}? {but}.", person::name(&brief))])?;
+            // What the app is called, Apple says and not the brief.
+            let apple = Apple::new(wire, APPLE, key()?.1, outside.pace, secrets);
+            let app = apple.find(&brief.app.bundle_id)?;
+            person.agrees(&person::build(app.as_ref(), &brief, &project)?)?;
         }
         let key = (project.signing == "cloud").then(key).transpose()?.map(|k| k.0);
         build::build(&brief, &project, dir, (key.as_deref(), &outside.programs), say)?;
@@ -205,8 +202,7 @@ fn command_of(
     let review = brief.review.as_ref().filter(|_| !making);
     let demo = review.and_then(|r| r.demo_secrets.as_ref());
     let demo = demo.map(|d| Ok::<_, Trouble>((secret(&d.name)?, secret(&d.password)?))).transpose()?;
-    let curl = Curl { programs: outside.programs.clone(), keeps: outside.keeps.clone() };
-    let apple = Apple::new(outside.wire.unwrap_or(&curl), APPLE, key, outside.pace, secrets);
+    let apple = Apple::new(wire, APPLE, key, outside.pace, secrets);
     if command == "status" {
         return Ok(status::status(&apple, &brief.app.bundle_id, brief.app.apple_id.as_deref(), &brief, say));
     }

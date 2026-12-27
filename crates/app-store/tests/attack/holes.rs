@@ -85,13 +85,13 @@ fn a_picture_that_was_swapped_isnt_taken_for_the_briefs() {
     assert!(!swapped || !told.said.contains("as the brief says, read back"), "{}", told.said);
 }
 
-/// The question for a package says app, version and build, but they come from a file beside it that anyone can write.
+/// The version and the number come from the brief, and what is in the package nobody reads. The question says so.
 #[test]
-fn a_package_is_asked_about_by_what_is_in_it() {
+fn the_person_hears_that_the_package_wasnt_checked() {
     let desk = Desk::new();
     package(&desk, "CFBundleIdentifier com.example.other, CFBundleShortVersionString 9.9");
     let told = Client::new(Fake::new()).run(&desk, "upload", &mut no);
-    assert!(!told.asked.concat().contains("com.example.notes 1.1 build 57"), "{:?}", told.asked);
+    assert!(told.asked.concat().contains("What is inside the package wasn't checked."), "{:?}", told.asked);
 }
 
 /// No question before this one named the texts, and this one doesn't either.
@@ -258,9 +258,17 @@ fn a_build_signed_with_the_persons_certificate_is_asked_about() {
     plant(&desk, "ps", "echo /sbin/launchd\n");
     plant(&desk, "plutil", "exit 1\n");
     plant(&desk, "xcodebuild", "echo \"$@\" > \"$d/ran\"; exit 65\n");
-    let (result, _) = program(&desk, "build").unwrap();
+    // The real program looks at Apple first, for the app's name. It gets no way there, and does nothing.
+    let ends = program(&desk, "build");
     let ran = fs::read_to_string(desk.dir.join("ran")).unwrap_or_default();
-    assert!(ran.is_empty() && result["resultType"] == "input_required", "ran unasked: {ran}\n{result}");
+    assert!(ran.is_empty() && ends.is_none(), "ran unasked: {ran}\n{ends:?}");
+    let told = Client::new(apple()).run(&desk, "build", &mut no);
+    assert!(
+        told.asked.concat().contains("and the certificate of this Mac?"),
+        "{:?}\n{}",
+        told.asked,
+        told.said
+    );
 }
 
 /// Whatever is called `curl` in the first folder of PATH gets the token, which is good for every app for 15 minutes.

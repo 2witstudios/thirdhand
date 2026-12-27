@@ -19,6 +19,7 @@ use crate::person::{self, Yes};
 use crate::plan::link;
 use crate::project;
 use crate::trouble::Trouble;
+use crate::words::{line, list, pieces, question as parts};
 
 /// How often to look for something that was sent and doesn't show: a minute at the usual pace.
 const SHOWS: u32 = 12;
@@ -173,31 +174,38 @@ pub(crate) fn upload(
     }
 }
 
-/// The TestFlight groups that get every build by themselves.
-fn testers(apple: &Apple<'_>, app: &Value) -> Result<Vec<String>, Trouble> {
+/// The TestFlight groups that get every build by themselves: Apple's id, the name, and whether anyone can join by a link.
+fn testers(apple: &Apple<'_>, app: &Value) -> Result<Vec<(String, String, bool)>, Trouble> {
     let groups = apple.list(&format!("/v1/apps/{}/betaGroups", id(app)))?;
     let all = groups.iter().filter(|g| g["attributes"]["hasAccessToAllBuilds"] == true);
-    Ok(all.map(|g| person::shown(g["attributes"]["name"].as_str().unwrap_or("?"))).collect())
+    let about = |g: &Value| {
+        let name = g["attributes"]["name"].as_str().unwrap_or("?").to_owned();
+        (id(g).to_owned(), name, g["attributes"]["publicLinkEnabled"] == true)
+    };
+    Ok(all.map(about).collect())
 }
 
 /// What the person says yes to. The version and the number are what Apple is told. What is in the package only its
 /// builder knows: this tool built it, or somebody put it there.
-fn question(app: &Value, brief: &Brief, file: &Media, testers: &[String]) -> Vec<String> {
+fn question(app: &Value, brief: &Brief, file: &Media, testers: &[(String, String, bool)]) -> Vec<String> {
     let build = brief.release.build.as_deref().unwrap_or("");
-    let about = format!(
-        "Upload build {build} of version {} of {} for {}?",
-        brief.release.version,
-        person::app_name(app),
-        brief.app.platform
-    );
-    let mut said = vec!["That uses up this build number.".to_owned()];
-    if !testers.is_empty() {
-        said.push(format!("These TestFlight groups get it at once: {}.", testers.join(", ")));
-    }
+    let (about, mut said) = person::about(app, |app| {
+        format!(
+            "Upload build {build} of version {} of {app} for {}?",
+            brief.release.version, brief.app.platform
+        )
+    });
+    said.push(line("That uses up this build number."));
+    let (open, closed): (Vec<_>, Vec<_>) = testers.iter().partition(|t| t.2);
+    let names = |all: Vec<&(String, String, bool)>| -> Vec<String> {
+        all.into_iter().flat_map(|t| pieces(&t.1)).collect()
+    };
+    said.extend(list("These TestFlight groups get it at once:", names(closed)));
+    said.extend(list("These too, and anyone with their public link:", names(open)));
     let mark = file.mark.trim_start_matches("thirdhand-");
-    said.push(format!("The package has {} bytes and the fingerprint {mark}.", file.size));
-    said.push("What is inside the package wasn't checked.".to_owned());
-    person::question(&about, &said)
+    said.push(line(format!("The package has {} bytes and the fingerprint {mark}.", file.size)));
+    said.push(line("What is inside the package wasn't checked."));
+    parts(&about, &said)
 }
 
 /// Refuses when Apple has another package under this number, and says why when nobody can tell.
