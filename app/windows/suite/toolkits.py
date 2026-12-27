@@ -1,0 +1,124 @@
+"""The Proof lane's checks on its own test apps in the other toolkits, with this program. `PROOF` is a checkout of theirs
+with the apps built. Their list of quirks isn't used: here each of them is a failure.
+usage: toolkits.py win32|winforms|wpf|winui|electron|web ..."""
+import ctypes, json, os, pathlib, subprocess, sys, threading, time
+from ctypes import wintypes
+import here, mcp
+PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps"))
+here.WINDOWS, here.close_thirdhand = True, mcp.stop
+full = True
+begin = mcp.start; mcp.start = lambda refuse_all=True: begin(full=full, asks=not full)
+import check
+check.QUIRKS = []; check.start = mcp.start
+close = check.App.close
+def closing(app):
+    """How long each app was in front, for those that shouldn't have been."""
+    moves = list(app.watch.moves) + [(time.time(), "")]
+    stays = [f"{pathlib.PureWindowsPath(a).name} {(moves[i + 1][0] - t) * 1000:.0f} ms" for i, (t, a) in enumerate(moves[:-1]) if t >= app.launched and a != moves[0][1]]
+    if stays: print("       in front:", ", ".join(stays))
+    close(app)
+check.App.close = closing
+launch = check.App.__init__
+def launching(app, name):
+    """An app that was just started may take the front until the person's next key. On a real computer that comes soon."""
+    launch(app, name)
+    for up in (0, 2): ctypes.windll.user32.keybd_event(0x10, 0, up, None)
+check.App.__init__ = launching
+menu = check.menu
+def menu_or_look(app, agent):
+    """Where the menu step fails, what there is instead."""
+    ok, out = menu(app, agent); return ok, out if ok else out + "\n" + agent.look(app)[1][:900]
+menu_or_look.__name__ = "menu"; check.CHECKS = [menu_or_look if c is menu else c for c in check.CHECKS]
+
+def choosing_at_once(app, agent):
+    """A list that is only just being built, or is still sliding open, must not be taken for a short one. On a busy machine and
+    with a fresh app each time: otherwise it is seldom wrong."""
+    if app.name not in ("wpf", "winui"): return True, ""
+    wrong, kept = [], check.OUT; check.OUT = kept / "again"; check.OUT.mkdir(exist_ok=True)  # the app that is open has its log open
+    busy = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(os.cpu_count() - 1)]
+    try:
+        for n in range(15):
+            one, plan = check.App(app.name), ("Team", "Enterprise")[n % 2]
+            try:
+                ok, out = agent.act(one, ("choose", "Plan", plan))
+                if not ok or not one.told("changed", plan): wrong.append(f"try {n}: {out}")
+            finally: one.close()
+    finally: check.OUT = kept; [b.kill() for b in busy]
+    return not wrong, f"{len(wrong)} of 15 wrong\n" + "\n".join(wrong[:2])
+check.CHECKS.append(choosing_at_once)
+u = ctypes.WinDLL("user32"); u.GetForegroundWindow.restype = wintypes.HWND; EACH = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)  # c_bool fills one byte of four: Windows then goes on where it should stop
+def over(window, app):
+    """The app's windows that are shown above this one, but for a menu's shadow; and whether any is shown below it."""
+    above, below, r, pid, cloaked, name = [], [], wintypes.RECT(), wintypes.DWORD(), wintypes.DWORD(), ctypes.create_unicode_buffer(80)
+    @EACH
+    def each(h, _):
+        nonlocal passed
+        if h == window: passed = True; return True
+        h = wintypes.HWND(h); u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if str(pid.value) != app.id or not u.IsWindowVisible(h): return True
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(h, 14, ctypes.byref(cloaked), 4); u.GetWindowRect(h, ctypes.byref(r)); u.GetClassNameW(h, name, 80); kind = name.value; u.GetWindowTextW(h, name, 80)
+        if not cloaked.value and r.right - r.left > 2 and r.bottom - r.top > 2 and kind != "SysShadow": (below if passed else above).append(f"{h.value:x} {kind[:20]} “{name.value}”")
+        return True
+    passed = False; u.EnumWindows(each, 0); return above, below
+def nothing_opens_over_the_person(app, agent, seconds=8):
+    """Lists, menus and dialogs open on top of everything, also in an app behind others. There the person's next click lands in them."""
+    person = subprocess.Popen([here.WITNESS, str(seconds), "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline()
+    mine = u.GetForegroundWindow(); under = over(mine, app)[0]
+    if under: print("       the person's window was under", under); u.SetWindowPos(wintypes.HWND(mine), None, 0, 0, 0, 0, 0x13); time.sleep(.1)
+    going, done, began, since, seen, orders = True, False, time.perf_counter(), time.time(), {}, []
+    def watch():
+        last = began
+        while going:
+            now = time.perf_counter(); order = over(mine, app)
+            for w in order[0]: seen[w] = seen.get(w, 0) + (now - last) * 1000
+            if not orders or orders[-1][1] != order: orders.append((round((now - began) * 1000), order))
+            last = now; time.sleep(.001)
+    eyes = threading.Thread(target=watch); eyes.start(); outs = []
+    try:
+        for do in (("choose", "Plan", "Team"),), [("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("menu", "Actions > Refresh")], (("click", "Rename…"),):
+            orders.append((round((time.perf_counter() - began) * 1000), do)); outs.append(agent.act(app, *do))
+        time.sleep(.3); done = person.poll() is None
+    finally:
+        # Before the person's window closes: then Windows picks who is next in front, which may be the app.
+        going = False; eyes.join(); came = [m for m in app.fronts(app.began) if "witness" not in m and "wsl" not in m.lower()]; typed = person.stdout.readline(); person.wait()
+        try: here.astray(app.name, [json.loads(typed) | {"came": here.came_up(app.watch.moves, since)}])
+        except ValueError: print("       KEYS the person's window said nothing:", typed)
+    long = {w: round(ms) for w, ms in seen.items() if ms > 50}
+    if long: print("       above and below the person's window:", *orders[:40], sep="\n       ")
+    # The person's window was in front, and now that it has closed Windows picks the next one. Neither is the app's doing.
+    time.sleep(.3); app.began = time.time()
+    return done and not long and not came and all(ok for ok, _ in outs), f"{'' if done else 'it took longer than the person typed; '}over the person's window, ms: {long}; came forward: {came}; {typed}{[o[:120] for _, o in outs]}"
+def nor_on_a_busy_computer(app, agent):
+    """There an app raises its dialog again long after it has shown it, and its first window with it."""
+    busy = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(os.cpu_count() - 1)]
+    try: return nothing_opens_over_the_person(app, agent, 16)
+    finally: [b.kill() for b in busy]
+check.CHECKS += [nothing_opens_over_the_person, nor_on_a_busy_computer]
+import clicks
+import gestures
+check.CHECKS += [clicks.a_click_just_then_chooses_nothing, clicks.a_menus_shadow_lets_clicks_through, gestures.whatever_the_mouse_does_stays_whole, gestures.a_made_up_click_is_left_alone, gestures.nothing_stays_taken]
+# Until the engine's openings PR: these two dialogs, and nothing else, may be in front for this many milliseconds.
+ALLOWED = {"electron": 100, "web": 100}
+PROGRAM = {"electron": "\\electron.exe ", "web": "\\chrome.exe "}  # the dialog belongs to another process of the same program
+behind = check.file_picker_stays_behind
+def file_picker_stays_behind(app, agent):
+    passed, seen = behind(app, agent); allowed = ALLOWED.get(app.name)
+    moves = list(app.watch.moves) + [(time.time(), "")]; came = app.fronts(app.began)
+    ms = sum(moves[i + 1][0] - t for i, (t, a) in enumerate(moves[:-1]) if t >= app.began and a in came) * 1000
+    if passed: return passed, seen
+    if not allowed or not app.told("pressed") or not came or ms > allowed or any(PROGRAM[app.name] not in a for a in came): return passed, f"{seen}; allowed {allowed} ms, was {ms:.0f} ms; its first process: {app.id}"
+    print(f"       allowed until the engine's openings PR: its file dialog was in front for {ms:.0f} ms, of {allowed} at most"); app.began = time.time(); return True, ""
+check.CHECKS = [file_picker_stays_behind if c is behind else c for c in check.CHECKS]
+def deleting_is_asked_about(app, _):
+    """The one check that needs a caller who is asked."""
+    global full
+    full = False
+    try: return check.deleting_is_asked_about(app, check.Agent())
+    finally: full = True
+def main(names):
+    check.CHECKS = [c for c in check.CHECKS if c is not check.deleting_is_asked_about]; bad = check.main(names)
+    check.CHECKS = [deleting_is_asked_about]; bad = check.main(names) or bad
+    mcp.stop(); mcp.not_confirmed(); return bad
+lock = ctypes.c_uint(); ctypes.windll.user32.SystemParametersInfoW(0x2000, 0, ctypes.byref(lock), 0)
+print(f"apps may not come forward for {lock.value / 1000:g} s after a key (200 s on an ordinary computer)")
+sys.exit(main(sys.argv[1:]))

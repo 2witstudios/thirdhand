@@ -1,0 +1,52 @@
+[package]
+name = "windows-hands"
+description = "The platform interface on Windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+autotests = false
+
+[dependencies]
+# our own: the interface this fills in, and what it speaks of
+engine.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# the system's own interfaces, UI Automation first among them
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_EnhancedStorage", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Diagnostics_Debug", "Win32_System_IO", "Win32_System_LibraryLoader", "Win32_System_Ole", "Win32_System_Pipes", "Win32_System_RemoteDesktop", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Accessibility", "Win32_UI_Controls", "Win32_UI_HiDpi", "Win32_UI_Input", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input_Pointer", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+# our own: what every platform is tested for
+hands.workspace = true
+# steps are JSON
+serde_json = "1"
+
+# The form the contract tests work on. A program of its own, as every app is.
+[[bin]]
+name = "contract-form"
+path = "tests/form/main.rs"
+test = false
+
+[[test]]
+name = "contract"
+
+[[test]]
+name = "question"
+
+# The workspace's lints, except that this crate may use `unsafe`, with a reason beside each block.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "deny"
+unreachable_pub = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+disallowed_methods = "deny"

@@ -13,6 +13,8 @@ pub struct Question {
     pub window: String,
     /// What sort of step it is.
     pub risk: Risk,
+    /// If that is [`Risk::Unclear`]: what its name says that it may come to.
+    pub hint: Option<&'static str>,
     /// All that is agreed to, in the app's words, sums of money first. It says so if something didn't fit.
     pub what: String,
     /// How that begins: what is done, where, for how much and to whom. The rest is what goes along.

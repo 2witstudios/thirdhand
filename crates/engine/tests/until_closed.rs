@@ -269,6 +269,10 @@ fn a_page_without_encryption_is_another_website() {
     {
         assert_eq!(always(other), None, "{other}");
     }
+    // A rule with a port holds without encryption too, so it is never for good, whichever port that is.
+    for ported in ["example.com:8080", "example.com:443", "192.168.0.2:3000"] {
+        assert_eq!(always(ported), None, "{ported}");
+    }
 }
 
 /// Where "always" can't be had, "never" still can: by the button's name, whatever stands around it.

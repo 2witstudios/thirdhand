@@ -1,0 +1,78 @@
+//! Every wait for a time instead of an event, with the reason, and when it can go.
+
+use std::time::Duration;
+
+/// Windows, all versions. Some changes are announced by nothing, such as which window has the focus of
+/// a thread in the background. While waiting for one, look again this often.
+/// Test: `the_contract`. Goes when each of them has an event.
+pub(crate) const UNANNOUNCED: Duration = Duration::from_millis(15);
+
+/// Windows, all versions. A classic button takes the focus as it is pressed, and its window comes
+/// forward with it, some time after the press was sent. Windows are kept from it for this long.
+/// Test: `the_contract`, which looks at the front after each. Goes if presses can be told apart as done.
+pub(crate) const HUSH: Duration = Duration::from_millis(600);
+
+/// Chrome 159. Its covered pages are drawn, and so can be read, only while Windows shows previews of
+/// windows; see `preview`. This long after the last use of a page ours goes away again.
+/// Test: the web suite. Goes when Chrome tells its pages without drawing them.
+pub(crate) const PREVIEW: Duration = Duration::from_secs(45);
+
+/// Chrome 159. Now and then it misses that the preview came. A page with nothing in it after this long
+/// has it shown once more. Not a wait by itself: it ends when the page is there.
+pub(crate) const MISSED: Duration = Duration::from_millis(700);
+
+/// Windows, all versions. The front changes hands within a few milliseconds, or not at all.
+/// Not a wait by itself: it ends with the event.
+pub(crate) const FRONT: Duration = Duration::from_millis(300);
+
+/// Chrome 159. A minimised window that is put back may come forward by itself a moment later.
+/// Test: the web suite's minimised window. Ends when it does. Goes when Chrome stays behind.
+pub(crate) const RESTORED: Duration = Duration::from_millis(150);
+
+/// Windows, all versions. While an app closes one of its windows, asking for it fails for a moment,
+/// just as if the app hung. This long it is asked again. Ends when the window answers or is gone.
+/// Test: the suites' drop-downs. Goes if the two can be told apart.
+pub(crate) const CLOSING: Duration = Duration::from_millis(500);
+
+/// Windows, all versions. A file dialog opens well after the click that asked for it, and brings its app
+/// forward. For this long after a step the front goes back, unless the person switched windows since.
+/// Not a wait: nothing stands still for it. Test: the toolkit suite's file pickers. Goes if a window can
+/// be known to come from a step of ours.
+pub(crate) const LATE: Duration = Duration::from_secs(5);
+
+/// Windows, all versions. How long the app in front has to answer before we take it for one that hangs.
+/// Joining such an app to take the front from it takes as long as it hangs.
+/// Test: `the_contract`, giving the front back from an app that hangs. Goes if the front can be taken
+/// without joining.
+pub(crate) const HANGS: Duration = Duration::from_millis(20);
+
+/// Chromium 159, for the menu bars it draws for Electron's apps. Pressed again within 100 ms of its menu
+/// closing, a menu's button does nothing (`kMinimumTimeBetweenButtonClicks`). If no menu has come after
+/// this long, it is pressed once more. Not a wait by itself: it ends when the menu is there.
+/// Test: the toolkit suite's menu in Electron. Goes when Chromium takes that press.
+pub(crate) const REOPENS: Duration = Duration::from_millis(150);
+
+/// Windows, all versions. A person's click waits this long for a menu that is just being taken from under
+/// it, and then goes nowhere. Not a wait by itself: it ends when the menu is gone, within milliseconds.
+/// Test: the toolkit suite's clicks. Goes if a menu can be opened behind another window at once.
+pub(crate) const CLICK: Duration = Duration::from_millis(100);
+
+/// WinForms, .NET 10. A menu that has been put behind is raised once more, up to 10 ms later. Windows drops
+/// a click if that happens before its window has fetched it, so a click is sent only after this long without
+/// a change. This is a wait, of the person's click alone. Test: `whatever_the_mouse_does_stays_whole` in the
+/// toolkit suite. Goes with [`CLICK`].
+pub(crate) const RAISES: Duration = Duration::from_millis(40);
+
+/// Windows, all versions. For this long at most the person's clicks are looked after while a step opens a
+/// list, a menu or a dialog. Not a wait: nothing stands still for it. Goes with [`CLICK`].
+pub(crate) const OPENS: Duration = Duration::from_millis(500);
+
+/// Windows, all versions. The release of a press that went nowhere is listened for this much longer, so that
+/// it goes nowhere either. Windows doesn't show it to us over a window with administrator's rights. Not a
+/// wait, as above. Goes with [`CLICK`].
+pub(crate) const RELEASE: Duration = Duration::from_secs(2);
+
+/// Windows, all versions. After a window was laid behind another, a click where it was still goes to it,
+/// until Windows makes up a move of the pointer. That came after some 11 ms on Windows 11 on ARM; this
+/// leaves room for a busy computer. Not a wait, as above. Goes with [`CLICK`].
+pub(crate) const STRAYS: Duration = Duration::from_millis(100);
