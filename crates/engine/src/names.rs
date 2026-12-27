@@ -119,7 +119,7 @@ pub(crate) fn known(label: &str) -> bool {
 
 /// Whether a link of this name only leads somewhere.
 pub(crate) fn place(label: &str) -> bool {
-    one(&readable(label)) && PLACES.is(&spaced(&readable(label)))
+    one(&readable(label)) && PLACES.names(label)
 }
 
 /// Whether a menu's item saves the open file.
@@ -127,33 +127,23 @@ pub(crate) fn saves_in(menu: &str, item: &str) -> bool {
     let clear = readable(item);
     let words = spaced(&clear);
     let dots = if opens_more(&clear) { "... " } else { "" };
-    FILES.is(&spaced(&readable(menu))) && SAVES_IN_MENUS.is(&format!("{}{dots}", words.trim_end()))
+    FILES.names(menu) && SAVES_IN_MENUS.is(&format!("{}{dots}", words.trim_end()))
 }
 
 /// Whether a menu's item takes back what was done last, whatever that was.
 pub(crate) fn undoes(menu: &str, item: &str) -> bool {
     let words = spaced(&readable(item));
     let first = |e: &str| words[1..].strip_prefix(e).is_some_and(|rest| rest.starts_with(' '));
-    EDITS.is(&spaced(&readable(menu)))
+    EDITS.names(menu)
         && one(&readable(item))
         && UNDOES.all().any(first)
         && !JOINS.has(&words)
         && !JOINS_UNSPACED.holds(&words)
 }
 
-/// Whether a menu of the menu bar is the one for how text looks, and no command that erases a disk.
-pub(crate) fn formats(menu: &str) -> bool {
-    FORMATS.is(&spaced(&readable(menu)))
-}
-
 /// Whether a list of this name only orders or shows, or sets how something looks.
 pub(crate) fn views(list: &str) -> bool {
-    sorts(list) || VIEWS.is(&spaced(&readable(list)))
-}
-
-/// Whether it saves what is open, and says nothing else.
-pub(crate) fn saves(label: &str) -> bool {
-    SAVES.is(&spaced(&readable(label)))
+    SORTS.names(list) || VIEWS.names(list)
 }
 
 /// Whether it only keeps a draft.
@@ -204,32 +194,17 @@ pub(crate) fn answers(label: &str) -> Option<Answers> {
 
 /// Whether it agrees to something, though it calls itself a list or a tab.
 pub(crate) fn agrees(label: &str) -> bool {
-    AGREES.is(&spaced(&readable(label)))
-}
-
-/// Whether nothing chosen in its window counts until this button is pressed.
-pub(crate) fn applies(label: &str) -> bool {
-    APPLIES.is(&spaced(&readable(label)))
+    AGREES.names(label)
 }
 
 /// The same for one in a dialog, or beside one that cancels.
 pub(crate) fn commits(label: &str) -> bool {
-    COMMITS.is(&spaced(&readable(label))) || applies(label) || agrees(label)
+    COMMITS.names(label) || APPLIES.names(label) || agrees(label)
 }
 
 /// Whether buttons are called that everywhere, so that it says nothing of what goes along.
 pub(crate) fn everywhere(label: &str) -> bool {
     crate::own::everyday(label) || harmless(label) || answers(label).is_some()
-}
-
-/// Whether it only sets how a text or a view looks.
-pub(crate) fn styles(label: &str) -> bool {
-    STYLES.is(&spaced(&readable(label)))
-}
-
-/// Whether it leaves the page that a browser shows, or lets it be.
-pub(crate) fn leaves(label: &str) -> bool {
-    LEAVES.is(&spaced(&readable(label)))
 }
 
 /// Whether it binds somebody, gives access or rings, which is no kind of sending or publishing.
@@ -291,36 +266,6 @@ pub(crate) fn password(label: &str) -> bool {
 pub(crate) fn pastes(label: &str) -> bool {
     let words = spaced(&readable(label));
     PASTES.has(&words) || PASTES_UNSPACED.holds(&words)
-}
-
-/// Whether a field of this name takes somebody's own address, and sends nothing to it: "Email".
-pub(crate) fn detail(field: &str) -> bool {
-    DETAILS.is(&spaced(&readable(field)))
-}
-
-/// Whether a field only looks for something.
-pub(crate) fn searches(field: &str) -> bool {
-    SEARCHES.is(&spaced(&readable(field)))
-}
-
-/// Whether a browser's field looks on the page only, and takes no address.
-pub(crate) fn on_page(field: &str) -> bool {
-    ON_PAGE.is(&spaced(&readable(field)))
-}
-
-/// Whether Return begins a new line in this large field of a page.
-pub(crate) fn paper(field: &str) -> bool {
-    PAPER.is(&spaced(&readable(field)))
-}
-
-/// Whether everything in a menu of this name only shows or orders something.
-pub(crate) fn sorts(menu: &str) -> bool {
-    SORTS.is(&spaced(&readable(menu)))
-}
-
-/// The same for a menu of the menu bar.
-pub(crate) fn looking(menu: &str) -> bool {
-    LOOKING.is(&spaced(&readable(menu)))
 }
 
 /// Whether a word in it looks like a file's name: "invoice.pdf.exe · 2 MB".

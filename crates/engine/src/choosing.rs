@@ -7,7 +7,7 @@ use crate::deeds::acts;
 use crate::found::Found;
 use crate::habit::{Habit, habit};
 use crate::hands::App;
-use crate::known::{AT_ONCE, AT_ONCE_UNSPACED};
+use crate::known::{APPLIES, AT_ONCE, AT_ONCE_UNSPACED, SORTS, STYLES};
 use crate::letters::{readable, spaced};
 use crate::money::amounts;
 use crate::names::{self, Answers, answers};
@@ -27,7 +27,7 @@ fn waits(c: &Control, view: &View) -> bool {
     let dialog = around.first().is_some_and(|w| w.role == Role::Dialog);
     let whole = dialog || !c.in_page() && c.role != Role::Switch;
     let cancels = || button(&|l| answers(l) == Some(Answers::Refuses));
-    whole && button(&names::commits) && cancels() || whole && !dialog && button(&names::applies)
+    whole && button(&names::commits) && cancels() || whole && !dialog && button(&|l| APPLIES.names(l))
 }
 
 /// One among others, or a number: this one, if it is known.
@@ -45,7 +45,7 @@ pub(crate) fn choice(app: &App, c: &Control, to: Option<f64>, view: &View) -> Op
         return Some(Found::new(Risk::Unread, name));
     }
     let mut found = names::risks(&c.label);
-    let known = matches!(c.role, Role::Checkbox | Role::Radio) && names::styles(&c.label);
+    let known = matches!(c.role, Role::Checkbox | Role::Radio) && STYLES.names(&c.label);
     if found.is_empty()
         && !c.role.unfolds()
         && (at_once(&texts) || view.partial() || !known && !waits(c, view))
@@ -161,7 +161,7 @@ pub(crate) fn command(app: &App, of: &Control, option: &Control, view: &View) ->
     };
     let mut found = names::risks(&of.label);
     if found.is_empty()
-        && names::sorts(&of.label)
+        && SORTS.names(&of.label)
         && names::risks(&option.label).is_empty()
         && !acts(&option.label)
         && told(&c.label)

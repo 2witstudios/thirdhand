@@ -1,11 +1,12 @@
 //! What is set in a window: ticked, chosen or filled in. Whoever presses the button that commits it does all of that.
 
-use crate::draft::says_whom;
+use crate::draft::WHOM;
 use crate::hands::{App, Kind};
+use crate::known::{DETAILS, PAPER, SEARCHES};
 use crate::letters::{readable, spaced};
 use crate::list::List;
-use crate::names::{self, agrees, risks, searches};
-use crate::own::file_name;
+use crate::names::{self, agrees, risks};
+use crate::phrases::FILE_NAMES;
 use crate::price::Prices;
 use crate::risk::{Risk, blank};
 use crate::says;
@@ -40,11 +41,7 @@ static TEXTS: List = List::new(
 );
 
 fn yes(text: &str) -> bool {
-    YES.is(&spaced(&readable(text))) || agrees(text)
-}
-
-fn nothing(text: &str) -> bool {
-    NOTHING.is(&spaced(&readable(text)))
+    YES.names(text) || agrees(text)
 }
 
 /// Whether something is filled in, chosen or selected in it, or could have been. A section that is unfolded only shows
@@ -59,10 +56,7 @@ pub(crate) fn sets(c: &Control) -> bool {
 /// Whether it is only text that is written there. One with a list holds a text where it is called by one, "File name", or
 /// where the list is open and has nothing like it. With the list closed it may have been chosen.
 pub(crate) fn writes_only(c: &Control, view: &View) -> bool {
-    let holds = |l: &str| {
-        let kinds = [says_whom, searches, file_name, names::paper];
-        kinds.iter().any(|is| is(l)) || TEXTS.is(&spaced(&readable(l)))
-    };
+    let holds = |l: &str| [&WHOM, &SEARCHES, &FILE_NAMES, &PAPER, &TEXTS].iter().any(|list| list.names(l));
     let other = || view.options(c.id).next().is_some() && option(c, &c.value, view).is_none();
     matches!(c.role, Role::Field | Role::Area) || c.role == Role::Combo && (holds(&c.label) || other())
 }
@@ -76,7 +70,7 @@ fn option<'v>(c: &Control, text: &str, view: &'v View) -> Option<&'v Control> {
 /// Whether it is set so that nothing is done: a box that isn't ticked, and “Delete original” with “Never”.
 pub(crate) fn idle(c: &Control, view: &View) -> bool {
     c.tick == Some(Tick::Off)
-        || !writes_only(c, view) && (nothing(&c.value) || c.tick.is_some() && nothing(&c.label))
+        || !writes_only(c, view) && (NOTHING.names(&c.value) || c.tick.is_some() && NOTHING.names(&c.label))
 }
 
 /// What the one that stands there is about, if its own name doesn't say it all: one without a name, one that only says
@@ -101,7 +95,7 @@ pub(crate) fn does(set: &Control, about: Option<&str>, prices: &Prices<'_>, view
     if idle(set, view) {
         return Vec::new();
     }
-    let label = if set.role.writes() && names::detail(&set.label) { "" } else { &set.label };
+    let label = if set.role.writes() && DETAILS.names(&set.label) { "" } else { &set.label };
     let lists = matches!(set.role, Role::Popup | Role::Combo);
     let label = if lists { listed(label, &set.value) } else { label };
     let about = about.map_or("", |t| listed(t, if set.tick.is_some() { &set.label } else { &set.value }));

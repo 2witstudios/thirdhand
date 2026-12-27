@@ -7,6 +7,7 @@ use crate::draft::{SMALL, nameless, other};
 use crate::found::Found;
 use crate::habit::{Habit, habit};
 use crate::hands::{self, App};
+use crate::known::SAVES;
 use crate::money::amounts;
 use crate::names::{self, Answers, answers};
 use crate::place::Site;
@@ -239,7 +240,7 @@ impl<'v> Step<'v> {
             _ if step.topic && (c.role != Role::Link || c.leads.is_some()) => Kind::Looks,
             _ if agrees => Kind::Agrees,
             Some(_) => Kind::Refuses,
-            None if names::saves(&c.label) && !step.more && !saves_more(app, around, Some(c)) => Kind::Saves,
+            None if SAVES.names(&c.label) && !step.more && !saves_more(app, around, Some(c)) => Kind::Saves,
             None if step.is_known() => Kind::Known,
             None if view.dialog(c.id).is_none() || !step.named.is_empty() => Kind::Does,
             None if names::commits(&c.label) => Kind::Keeps,
