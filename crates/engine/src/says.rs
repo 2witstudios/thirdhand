@@ -12,7 +12,7 @@ use crate::names::{harmless, said, under_way};
 use crate::phrases::{SAVING, SAVING_UNSPACED};
 use crate::price::Prices;
 use crate::risk::Risk;
-use crate::sentences::as_it_is;
+use crate::sentences::{as_it_is, goes_too};
 use crate::set::sets;
 use crate::view::{Control, Role, Tick, View};
 
@@ -114,8 +114,10 @@ pub(crate) fn asked_of(texts: &[&str], prices: &Prices<'_>) -> Vec<Risk> {
 /// a form, it drops the form. Elsewhere it has to be known what is refused: an order, a backup, a booking.
 pub(crate) fn refused(texts: &[&str], label: &str, form: bool) -> Vec<Risk> {
     let button = spaced(&readable(label));
-    let sentences: Vec<&str> =
-        texts.iter().copied().filter(|t| sentence(t) && !statement(t) && !as_it_is(t)).collect();
+    let mut asked_for = texts.iter().filter(|t| question(t)).map(|t| risks(t)).peekable();
+    let deletes = asked_for.peek().is_some() && asked_for.all(|all| all == [Risk::Delete]);
+    let known = |t: &str| statement(t) || as_it_is(t) || deletes && goes_too(t);
+    let sentences: Vec<&str> = texts.iter().copied().filter(|t| sentence(t) && !known(t)).collect();
     // This one says itself what is refused.
     let asked = button == " skip this file " || sentences.iter().any(|t| safe_to_refuse(t));
     let mut all = Vec::new();
