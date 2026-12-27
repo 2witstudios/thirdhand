@@ -126,8 +126,10 @@ fn spoken_of(clear: &str, sum: bool) -> bool {
         TITLES.is(word) || sum && GOODS.is(word)
     };
     let hits = RISKY.find(&words);
+    // "Republish" is found only without its "re".
+    let again = once(&words).is_some_and(|words| RISKY.find(&words).len() > hits.len());
     TITLED.all().any(asked) && one(clear.trim_end().trim_end_matches(['?', '？']))
-        || !hits.is_empty() && hits.iter().all(title)
+        || !hits.is_empty() && !again && hits.iter().all(title)
 }
 
 /// Whether the name says that something is done, whatever has it and wherever that leads: it speaks of a deed, is an

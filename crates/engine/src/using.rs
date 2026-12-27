@@ -320,9 +320,11 @@ impl<'v> Step<'v> {
                 continue;
             }
             let label = if set.role.writes() && names::detail(&set.label) { "" } else { &set.label };
-            // A choice does what making it would. What is written in a field is only text.
-            let does = if set.role.writes() { risks } else { names::risks };
-            found.extend(does(label).into_iter().chain(does(&set.value)));
+            for text in [label, &*set.value] {
+                found.extend(risks(text));
+                // A choice also does what making it would. What is written in a field is only text.
+                found.extend(names::risks(text).into_iter().filter(|_| !set.role.writes()));
+            }
             let costs = self.prices.cost(&set.label) || self.prices.cost(&set.value);
             found.extend(costs.then_some(Risk::Pay));
         }
