@@ -42,8 +42,17 @@ pub(crate) fn main() {
             assert_eq!(text, "no permission, then the key: made up; an argument");
         }
     }
+    let said = Command::new(&test).args(["--loose", "--twice"]).output().unwrap();
+    let text = String::from_utf8_lossy(&said.stdout);
+    println!("loose already: {text}");
+    assert_eq!(text, "started a second time: false", "{}", String::from_utf8_lossy(&said.stderr));
     // As the workspace's checks expect it of a test program.
-    println!("test result: ok. 2 passed");
+    println!("test result: ok. 3 passed");
+}
+
+/// Whether it was started a second time.
+fn again() -> bool {
+    std::env::var_os("THIRDHAND_CUT_LOOSE").is_some()
 }
 
 /// Whether this process has it.
@@ -63,6 +72,16 @@ fn loose() {
         return;
     }
     assert!(!trusted());
+    if std::env::args().any(|a| a == "--twice") {
+        // As one that whoever started it had cut loose already.
+        let test = std::env::current_exe().unwrap();
+        let mut command = Command::new(test);
+        panic!("{}", command.args(["--loose", "again"]).env_remove("THIRDHAND_CUT_LOOSE").exec());
+    }
+    if std::env::args().any(|a| a == "again") {
+        print!("started a second time: {}", again());
+        return;
+    }
     let mut key = String::new();
     std::fs::File::open("/dev/fd/3").unwrap().read_to_string(&mut key).unwrap();
     print!("no permission, then the key: {key}; {}", std::env::args().next_back().unwrap());
