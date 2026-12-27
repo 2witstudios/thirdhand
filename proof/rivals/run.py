@@ -1,6 +1,6 @@
 """The ten jobs, by each tool in turn, while the simulated person works in front.
 
-  run.py RUNS JOB|all TOOL...     every run's calls, answers and records go to build/rivals/raw.jsonl
+  run.py RUNS JOB|all TOOL...     RUNS is how many, or one part of them as 3-3; every run's calls, answers and records go to build/rivals/raw.jsonl
 """
 import itertools, json, pathlib, sys, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path[:0] = [str(HERE), str(ROOT / "proof/apps"), str(ROOT / "proof/witness")]
@@ -36,10 +36,14 @@ def main(runs, jobs, names):
         for job, name in itertools.product(jobs, names):
             if TOOLS[name].only and job not in TOOLS[name].only: continue
             tool = TOOLS[name]()
-            for seed in range(1, runs + 1):
+            for seed in runs:
                 r = once(tool, job, seed); raw.write(json.dumps(r, ensure_ascii=False) + "\n"); raw.flush(); lost = r["person"]["lost"]
                 print("right" if r["right"] else "won't" if r["unsuited"] else "WRONG", f"{tool.name}: {job}, {r['ms']} ms, {r['calls']} calls, {r['characters']} characters; lost {len(lost)}", *sorted({l['what'][:90] for l in lost})[:3], flush=True)
                 if not r["right"]: print("      answer:", r["answer"][-900:].replace("\n", " | "), "\n      record:", str(r["record"][-6:])[:500], flush=True)
             tool.close()
 
-if __name__ == "__main__": main(int(sys.argv[1]), JOBS if sys.argv[2] == "all" else [sys.argv[2]], sys.argv[3:])
+def numbers(runs):
+    """5 is runs 1 to 5, and 3-4 is the third and fourth. The number is also the person's seed, so parts made on several machines add up to the same runs."""
+    first, last = map(int, runs.split("-")) if "-" in runs else (1, int(runs)); return range(first, last + 1)
+
+if __name__ == "__main__": main(numbers(sys.argv[1]), JOBS if sys.argv[2] == "all" else [sys.argv[2]], sys.argv[3:])
