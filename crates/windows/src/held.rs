@@ -56,6 +56,10 @@ fn until_it_is_over() {
     }
 }
 
+pub(crate) fn holds() -> bool {
+    lock(&HELD).is_some()
+}
+
 /// Lets apps come forward again at once.
 pub(crate) fn let_go() {
     if lock(&HELD).take().is_some() {

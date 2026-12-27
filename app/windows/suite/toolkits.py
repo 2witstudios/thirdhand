@@ -76,12 +76,18 @@ def lists_rows_out_of_view(app, agent):
         print(f"       look {n + 1} was cut, and said so: {[l for l in out.splitlines() if 'Parcel' in l][-1:]}", flush=True)
     return False, "five looks didn't get to the end: " + out
 check.CHECKS = [lists_rows_out_of_view if c is rows else c for c in check.CHECKS]
+def held(since, until):
+    """Whether thirdhand kept apps from coming forward as this began, and what changed until it was over, in ms."""
+    if not mcp.HELD.exists(): return "wrote nothing down"
+    all = [(int(at) / 1000 - since, how) for at, how in (l.split() for l in mcp.HELD.read_text().splitlines())]
+    return f"{([how for at, how in all if at <= 0] or ['free'])[-1]}, then {[(round(at * 1000), how) for at, how in all if 0 < at <= until - since]} in {round((until - since) * 1000)} ms"
 def nothing_opens_over_the_person(app, agent, seconds=8):
     """Lists, menus and dialogs open on top of everything, also in an app behind others. There the person's next click lands in them.
     If the person could hardly type, as another program had the front, this shows nothing, and it fails."""
     # Whoever starts a program has just pressed something. Without that, the lock of the step before may keep it behind.
     u.keybd_event(16, 0, 0, 0); u.keybd_event(16, 0, 2, 0)
-    person = subprocess.Popen([here.WITNESS, str(seconds), "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline()
+    asked = time.time(); person = subprocess.Popen([here.WITNESS, str(seconds), "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline()
+    print("       as the person's window came, thirdhand:", held(asked, time.time()))
     mine = u.GetForegroundWindow(); under = over(mine, app)[0]
     if under: print("       the person's window was under", under); u.SetWindowPos(wintypes.HWND(mine), None, 0, 0, 0, 0, 0x13); time.sleep(.1)
     going, done, began, since, seen, orders = True, False, time.perf_counter(), time.time(), {}, []
