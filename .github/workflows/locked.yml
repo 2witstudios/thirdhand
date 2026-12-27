@@ -1,0 +1,13 @@
+name: Is the screen locked
+on: { push: { branches: [pu/mac-front-spike], paths: ["front/locked/**"] } }
+permissions: { contents: read }
+concurrency: { group: mac-locked, cancel-in-progress: true }
+jobs:
+  locked:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: swiftc -swift-version 5 front/locked/main.swift -o locked && ./locked
