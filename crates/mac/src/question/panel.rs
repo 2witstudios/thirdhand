@@ -145,7 +145,14 @@ impl View {
         if event.isARepeat() {
             return;
         }
-        let said = self.ivars().buttons.borrow_mut().key(key, hand && self.stands(), clock::now());
+        let good = hand && self.stands();
+        let (said, chosen) = {
+            let mut buttons = self.ivars().buttons.borrow_mut();
+            (buttons.key(key, good, clock::now()), buttons.all[buttons.chosen].1)
+        };
+        if good && matches!(key, Key::Tab { .. }) {
+            read_out(chosen);
+        }
         self.said(said);
     }
 
@@ -192,6 +199,23 @@ impl Panel {
     /// Whether all of it is there to be read: where it was put, and under nothing.
     fn stands(&self) -> bool {
         self.isVisible() && self.frame() == self.ivars().get() && !covered(self)
+    }
+}
+
+/// Has a screen reader say it, if one is on.
+fn read_out(text: &str) {
+    let Some(main) = MainThreadMarker::new() else { return };
+    // SAFETY: names that AppKit defines and never changes. The words are text, as the first of them asks for.
+    unsafe {
+        let what = NSDictionary::from_slices::<NSString>(
+            &[NSAccessibilityAnnouncementKey],
+            &[NSString::from_str(text).as_ref()],
+        );
+        NSAccessibilityPostNotificationWithUserInfo(
+            NSApplication::sharedApplication(main).as_ref(),
+            NSAccessibilityAnnouncementRequestedNotification,
+            Some(&what),
+        );
     }
 }
 
@@ -316,6 +340,9 @@ pub(super) fn show(heading: &str, words: &str, offered: &[(Pressed, &'static str
     window.orderFrontRegardless();
     window.makeKeyWindow();
     NSBeep();
+    if let Some(all) = window.contentView().and_then(|v| v.accessibilityLabel()) {
+        read_out(&all.to_string());
+    }
     clock::trace(&format!("question: up, with the keys: {}", window.isKeyWindow()));
     ASKING.set(Some(window));
     tell(shared, Stand::Up);

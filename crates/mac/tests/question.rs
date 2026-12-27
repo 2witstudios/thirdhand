@@ -12,9 +12,14 @@ use std::time::Duration;
 use mac_hands::question::{Pressed, confirm};
 use mac_hands::{clock, front};
 use objc2::MainThreadMarker;
+use objc2::MainThreadOnly;
+use objc2_app_kit::{
+    NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSScreenSaverWindowLevel, NSWindow,
+    NSWindowStyleMask,
+};
 use objc2_application_services::{AXError, AXUIElement, AXValue, AXValueType};
 use objc2_core_foundation::CFDictionary;
-use objc2_core_foundation::{CFArray, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect};
+use objc2_core_foundation::{CFArray, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::*;
 
 const NAMES: [&str; 3] = ["Don’t allow", "Allow once", "Allow until it closes"];
@@ -26,6 +31,7 @@ const ESCAPE: u16 = 53;
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
+        Some("cover") => covers(&args[2..]),
         Some("ask") => asks(Path::new(&args[2]), &args[3]),
         _ if args.iter().any(|a| a == "--ignored") => tries(),
         _ => println!("not run: it clicks and types. `-- --ignored` runs it on a hosted Mac"),
@@ -46,6 +52,25 @@ fn asks(book: &Path, how: &str) {
         std::process::exit(0);
     });
     front::turn(main);
+}
+
+/// A program that lays a window over the question, which clicks go through and nobody has to see.
+fn covers(place: &[String]) {
+    let main = MainThreadMarker::new().unwrap();
+    NSApplication::sharedApplication(main).setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    let n: Vec<f64> = place.iter().map(|n| n.parse().unwrap()).collect();
+    let high = CGDisplayBounds(CGMainDisplayID()).size.height;
+    let r = CGRect::new(CGPoint::new(n[0], high - n[1] - n[3]), CGSize::new(n[2], n[3]));
+    let (how, kept) = (NSWindowStyleMask::Borderless, NSBackingStoreType::Buffered);
+    // SAFETY: it lives as long as this process, and nothing closes it before.
+    let window = unsafe {
+        NSWindow::initWithContentRect_styleMask_backing_defer(NSWindow::alloc(main), r, how, kept, false)
+    };
+    window.setLevel(NSScreenSaverWindowLevel + 1);
+    window.setAlphaValue(0.05);
+    window.setIgnoresMouseEvents(true);
+    window.orderFrontRegardless();
+    NSApplication::sharedApplication(main).run();
 }
 
 struct Asker {
@@ -277,6 +302,18 @@ fn tries() {
         way(name, &asker);
         no_answer(name, &asker);
     }
+    // What a click under another window comes to, whoever made it, is in the unit tests.
+    let asker = Asker::start(&folder, "covered", "offer");
+    let r = asker.window().unwrap().1;
+    let place = [r.origin.x, r.origin.y, r.size.width, r.size.height].map(|n| n.to_string());
+    let mut cover = Command::new(std::env::current_exe().unwrap()).arg("cover").args(place).spawn().unwrap();
+    wait("the question to see the other window", || {
+        asker.log().contains("a window lies over it, at level Some(1001.0)").then_some(())
+    });
+    clicked(&asker, at_hardware);
+    no_answer("clicks through another window", &asker);
+    cover.kill().and_then(|()| cover.wait()).unwrap();
+    drop(asker);
     // Without the offer there is no such button, wherever one clicks.
     let asker = Asker::start(&folder, "plain", "plain");
     picture(&asker, "two");
