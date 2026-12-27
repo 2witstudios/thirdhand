@@ -53,7 +53,7 @@ class App:
                 row = {"app": app.name, **json.loads(self.rfile.read(int(self.headers["Content-Length"])))}
                 with one, app.log.open("a", encoding="utf-8") as f: f.write(json.dumps(row) + "\n")
                 self.answer(204)
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page); threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server = here.Pages(("127.0.0.1", 0), Page); threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.profile = tempfile.mkdtemp(prefix="proof-")
         self.pid, self.hand_back = here.chrome_up(self.profile, f"http://127.0.0.1:{self.server.server_port}/")
 
