@@ -3,7 +3,7 @@
   probe.py opening          Chrome opened as the checks do it, and with one thing left out or added each time
   probe.py hands PROGRAM    Chrome opened by the new hands, which are to give the front back
 """
-import collections, itertools, json, pathlib, random, shutil, subprocess, sys, tempfile, threading, time
+import collections, json, os, pathlib, random, re, shutil, subprocess, sys, tempfile, threading, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path[:0] = [str(ROOT / "bench"), str(ROOT / "proof/apps")]
 import check, here
 KEEP = ROOT / "build/front"; KEEP.mkdir(parents=True, exist_ok=True)
@@ -130,4 +130,35 @@ def nobody():
     print()
     for key in dict.fromkeys(k for k, _ in n): print(f"{key}: Chrome came forward " + ", ".join(f"opening {k}: {came[key, k]} of {n[key, k]}" for k in (1, 2, 3)))
 
-if __name__ == "__main__": {"opening": opening, "nobody": nobody}[sys.argv[1]]() if len(sys.argv) == 2 else hands(sys.argv[2])
+def typing(program):
+    """Someone types in a window while the hands open their Chrome: used before, and cold. How long are they without the front, and how many keys go astray?"""
+    said = Said(); table = []; page = KEEP / "page.html"; page.write_text("<title>Opened</title>Opened"); log = KEEP / "typed.jsonl"
+    def quit(): here.sh("pkill", "-x", "Google Chrome"); time.sleep(1.5)
+    here.sh("open", "-g", "-j", "-a", CHROME, "--args", *FLAGS, "about:blank"); time.sleep(6); quit()
+    ways = ["once", "activate again", "SkyLight after 100 ms", "SkyLight again", "window later"]
+    for turn in range(5):
+        for way in ways[turn:] + ways[:turn]:
+            quit(); log.unlink(missing_ok=True); here.sh("open", "-n", ROOT / "build/proof/ProofAppKit.app", "--args", "appkit", log); time.sleep(1.2)
+            form = here.sh("pgrep", "-x", "ProofAppKit").stdout.split()[-1]; here.sh("sudo", "purge"); here.bring(form); time.sleep(.5)
+            watch = here.Watch().__enter__(); time.sleep(.2)
+            out = subprocess.run([program, "--ignored"], capture_output=True, text=True, timeout=60, env={**os.environ, "WAY": way, "THEIRS": form, "PAGE": str(page)}); time.sleep(.3); watch.__exit__()
+            rows = [json.loads(l) for l in log.read_text().splitlines()]; here.sh("kill", form)
+            if out.returncode: print(out.stdout[-1500:], out.stderr[-1500:]); sys.exit("the hands' program failed")
+            ours = [(float(l.split(" ", 1)[0]), "hands: " + l.split(" ", 1)[1]) for l in out.stdout.splitlines() if l[:1].isdigit()]; began, end = ours[0][0], ours[-1][0]
+            sent = int(re.search(r"keys sent: (\d+)", ours[-1][1])[1]); got = max([len(r["value"]) for r in rows if r["what"] == "changed" and r["control"] == "Full name"], default=0)
+            moves = [(t, "in front: " + short(a)) for t, a in watch.moves if t >= began]
+            without = sum(max(0, min(end, next((u for u, _ in watch.moves if u > t), end)) - max(t, began)) for t, a in watch.moves if not a.endswith(f" {form}"))
+            says = [(r["at"], f"macOS: {r['app']} {r['pid']} {r['what']}, {r['age']:.2f} s old") for r in list(said.rows) if began <= r["at"] <= end]
+            done = next((t - began for t, w in says if "Google Chrome" in w and " launched" in w), None); came = next((t - began for t, w in moves if "Google Chrome" in w), None)
+            back = next((t - began for t, w in moves if came is not None and t - began > came and w.endswith(f" {form}")), None); kept = not watch.moves[-1][1].endswith(f" {form}")
+            row = (way, came, done, back, without, sent - got, kept); table.append(row)
+            print(f"{'KEPT' if kept else 'back'} {way} {turn + 1}: " + words(row), flush=True)
+            for t, w in sorted(ours + moves + says): print(f"         {t - began:6.3f}  {w}", flush=True)
+    quit(); print("\nway | came | finished starting | back in front | without the front | keys astray | kept to the end")
+    for row in sorted(table, key=lambda r: ways.index(r[0])): print(" | ".join([row[0], *(f"{x:.2f}" if x is not None else "-" for x in row[1:5]), str(row[5]), "YES" if row[6] else "no"]))
+
+def words(row):
+    _, came, done, back, without, astray, _ = row; at = lambda t: f"{t:.2f} s" if t is not None else "never"
+    return f"Chrome came at {at(came)}, had finished starting at {at(done)}, theirs was back at {at(back)}; {without:.2f} s without the front, {astray} keys astray"
+
+if __name__ == "__main__": {"opening": opening, "nobody": nobody}[sys.argv[1]]() if len(sys.argv) == 2 else {"hands": hands, "typing": typing}[sys.argv[1]](sys.argv[2])
