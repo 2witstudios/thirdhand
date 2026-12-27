@@ -3,6 +3,7 @@
 //! opens, and learns of our end when nothing more can come.
 
 use std::io::{BufRead, BufReader, Write, stdin, stdout};
+use std::os::unix::process::CommandExt;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, channel};
@@ -29,6 +30,8 @@ fn start() -> Option<Helper> {
         .arg(ASKED)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
+        // launchd ends what is left of a program's group along with it, and this has to outlive us.
+        .process_group(0)
         .spawn()
         .ok()?;
     let (to, from) = (child.stdin.take()?, child.stdout.take()?);
