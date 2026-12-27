@@ -28,12 +28,12 @@ jobs:
         with: { name: "Windows, ${{ matrix.job }}", path: build/rivals/raw.jsonl, retention-days: 30 }
   mac:
     if: github.ref_name != 'pu/rivals'
-    # A run of everything on each, about 20 minutes, one after another: another lane can have a Mac in between, and one
-    # that was stopped is run again alone. Every tool does every job on the same machine, so their times can be compared.
+    # One run of everything, about 20 minutes. Five make the table, and each is started by itself: another lane can have
+    # the Macs in between. Every tool does every job on the same machine, so their times can be compared.
     name: Mac, run ${{ matrix.run }}
     runs-on: macos-26
     timeout-minutes: 35
-    strategy: { fail-fast: false, max-parallel: 1, matrix: { run: [1, 2, 3, 4, 5] } }
+    strategy: { matrix: { run: [1] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
