@@ -51,7 +51,7 @@ fn open() {
     say(&format!("open it; the record: {last:?}"));
     let done = mac.act(permit, clock::now() + LONGEST_CALL);
     say(&format!("answered {done:?}"));
-    let end = clock::now() + Duration::from_secs(8);
+    let end = clock::now() + Duration::from_secs(13);
     while clock::now() < end {
         let now = front::now();
         if now != last {

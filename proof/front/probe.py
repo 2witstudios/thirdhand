@@ -77,24 +77,31 @@ def opening():
     system_log(runs)
 
 def hands(program):
-    said = Said(); own = pathlib.Path.home() / "Library/Application Support/Google/Chrome"; all = []
+    said = Said(); own = pathlib.Path.home() / "Library/Application Support/Google/Chrome"; all, table = [], []
     def quit(): here.sh("pkill", "-x", "Google Chrome"); time.sleep(1.5)
-    for n in range(1, 17):
-        # The hands take no arguments for it, so it is the machine's own Chrome: every fourth time as new, else as someone's who uses it.
-        new = n % 4 == 1; quit()
-        if new: shutil.rmtree(own, ignore_errors=True)
-        elif n % 4 == 2: here.sh("open", "-g", "-j", "-a", CHROME, "--args", *FLAGS, "about:blank"); time.sleep(5); quit()
+    kinds = ["the machine's first"] + ["new, cold", "new", "used before"] * 5
+    for n, kind in enumerate(kinds, 1):
+        # The hands take no arguments for it, so it is the machine's own Chrome: as new, or as someone's who uses it.
+        # Cold: nothing of it is in memory any more, as after a restart. That is as near to a first start as can be had twice.
+        quit()
+        if kind != "used before": shutil.rmtree(own, ignore_errors=True)
+        else: here.sh("open", "-g", "-j", "-a", CHROME, "--args", *FLAGS, "about:blank"); time.sleep(5); quit()
+        if "cold" in kind: here.sh("sudo", "purge")
         finder_first(); watch = here.Watch().__enter__(); time.sleep(.3)
-        out = subprocess.run([program, "--ignored"], capture_output=True, text=True, timeout=40); watch.__exit__()
+        out = subprocess.run([program, "--ignored"], capture_output=True, text=True, timeout=60); watch.__exit__()
         if out.returncode: print(out.stdout[-1500:], out.stderr[-1500:]); sys.exit("the hands' program failed")
         ours = [(float(l.split(" ", 1)[0]), "hands: " + l.split(" ", 1)[1]) for l in out.stdout.splitlines() if l[:1].isdigit()]; began = ours[0][0]
         moves = [(t, "in front: " + short(a)) for t, a in watch.moves if t >= began]; end = ours[-1][0]
         stays = [(t, min(end, next((u for u, _ in moves if u > t), end)) - t) for t, a in moves if "Google Chrome" in a]
         says = [(r["at"], f"macOS: {r['app']} {r['pid']} {r['what']}{', hidden' * r['hidden']}, {r['age']:.2f} s old") for r in list(said.rows) if began <= r["at"] <= end]
         last = short(watch.moves[-1][1]); given = "Google Chrome" not in last
-        print(f"{'given back' if stays and given else 'KEPT' if stays else 'stays'} {n}, {'new' if new else 'used before'}: " + ", ".join(f"came at {t - began:.2f} s for {s:.3f} s" for t, s in stays) + f"; at the end {last}", flush=True)
+        # macOS's own word that it has finished starting. The rule might hang on that, and not on a number of seconds.
+        done = next((r["at"] - began for r in list(said.rows) if r["what"] == "launched" and r["app"] == "Google Chrome" and r["at"] >= began), None)
+        print(f"{'given back' if stays and given else 'KEPT' if stays else 'stays'} {n}, {kind}: started by {f'{done:.2f} s' if done else 'no notice'}; " + ", ".join(f"came at {t - began:.2f} s for {s:.3f} s" for t, s in stays) + f"; at the end {last}", flush=True)
         for t, w in sorted(ours + moves + says): print(f"         {t - began:6.3f}  {w}", flush=True)
-        all.append((bool(stays), given, max([s for _, s in stays], default=0)))
+        all.append((bool(stays), given, max([s for _, s in stays], default=0))); table.append((kind, done, [t - began for t, _ in stays], given))
     quit(); came = [a for a in all if a[0]]; print(f"\nthe new hands: Chrome came {len(came)} of {len(all)}, was sent back {sum(a[1] for a in came)}, longest in front {max([a[2] for a in came], default=0):.3f} s")
+    print("kind | finished starting | came forward | after it had finished | given back at the end; all from the moment the hands were asked")
+    for kind, done, at, given in table: print(f"{kind} | {f'{done:.2f}' if done else '-'} | {', '.join(f'{t:.2f}' for t in at) or '-'} | {', '.join(f'{t - done:+.2f}' for t in at) if done and at else '-'} | {'yes' if given else 'NO'}{'  <- later than 3 s' * any(t > 3 for t in at)}")
 
 if __name__ == "__main__": opening() if sys.argv[1] == "opening" else hands(sys.argv[2])
