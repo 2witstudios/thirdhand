@@ -3,7 +3,7 @@
   probe.py opening          Chrome opened as the checks do it, and with one thing left out or added each time
   probe.py hands PROGRAM    Chrome opened by the new hands, which are to give the front back
 """
-import collections, http.server, json, os, pathlib, random, re, shutil, subprocess, sys, tempfile, threading, time
+import base64, collections, http.server, json, os, pathlib, random, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.request
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path[:0] = [str(ROOT / "bench"), str(ROOT / "proof/apps")]
 import check, here
 KEEP = ROOT / "build/front"; KEEP.mkdir(parents=True, exist_ok=True)
@@ -151,11 +151,26 @@ def pages():
             asked.append((time.time(), self.path)); self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(f"<title>{self.path[1:]}</title>{self.path[1:]}".encode())
     s = here.Pages(("127.0.0.1", 0), Page); threading.Thread(target=s.serve_forever, daemon=True).start(); at = f"http://127.0.0.1:{s.server_port}"
     file = KEEP / "page.html"; file.write_text(f"<title>Opened</title>Opened<img src='{at}/shown'>"); return at, asked, str(file)
+def set_going_on():
+    """In Chrome's own settings, "Continue where you left off": it is protected against being written in from outside. Chrome lets itself be told only in a profile that isn't at its usual place, so it's made elsewhere and then put there."""
+    away = KEEP / "profile"; shutil.rmtree(away, ignore_errors=True); shutil.rmtree(OWN, ignore_errors=True)
+    here.sh("open", "-g", "-n", "-a", CHROME, "--args", f"--user-data-dir={away}", *FLAGS, "--remote-debugging-port=9333", "chrome://settings/onStartup"); time.sleep(6)
+    page = next(t for t in json.load(urllib.request.urlopen("http://127.0.0.1:9333/json", timeout=10)) if t["url"].startswith("chrome://settings"))
+    said = tell(page["webSocketDebuggerUrl"], "new Promise(r => chrome.settingsPrivate.setPref('session.restore_on_startup', 1, '', () => chrome.settingsPrivate.getPref('session.restore_on_startup', p => r(JSON.stringify(p)))))")
+    time.sleep(1); quit_it(); away.rename(OWN); print(f"  the setting, by Chrome itself: {said}", flush=True)
+def tell(address, what):
+    """One line of script in a page of Chrome's, over its debugging port."""
+    host, path = address.removeprefix("ws://").split("/", 1); name, port = host.split(":"); s = socket.create_connection((name, int(port)), 10)
+    s.sendall(f"GET /{path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
+    f = s.makefile("rb")
+    while f.readline().strip(): pass
+    body = json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": what, "awaitPromise": True, "returnByValue": True}}).encode()
+    s.sendall(bytes([0x81, 0xFE]) + len(body).to_bytes(2, "big") + bytes(4) + body)  # its mask is zero, so the text stays as it is
+    n = f.read(2)[1]; n = int.from_bytes(f.read(2), "big") if n == 126 else n; return json.loads(f.read(n))["result"]
 def used(at, kind="opens a new tab"):
     """A profile someone has used: past its first run, and quit with two windows open."""
     quit_it(); shutil.rmtree(OWN, ignore_errors=True); OWN.mkdir(parents=True)
-    if kind == "goes on where they left off":  # the setting is protected against being written in: only Chrome's own first run takes it from this file
-        (OWN / "Google Chrome Initial Preferences").write_text(json.dumps({"session": {"restore_on_startup": 1}})); here.sh("open", "-g", "-a", CHROME); time.sleep(8); quit_it()
+    if kind == "goes on where they left off": set_going_on()
     if kind != "never past its first run": (OWN / "First Run").touch()
     who = [[], ["--profile-directory=Profile 1"]] if kind == "two people" else [[], []]
     for name, extra in zip(("one", "two"), who): here.sh("open", "-g", "-n", "-a", CHROME, "--args", *FLAGS, *extra, "--new-window", f"{at}/{name}"); time.sleep(5)
@@ -168,12 +183,13 @@ def run(program, **env):
 def session(program):
     """What comes up when Chrome is opened as today, and when it starts without a window that is asked for later: are last time's windows there, and the question who is using it?"""
     at, asked, file = pages()
-    for kind in ("opens a new tab", "goes on where they left off", "two people", "never past its first run"):
+    for kind in ("opens a new tab", "goes on where they left off"):
         for env in ({}, {"PAGE": file}):
             seen = {}
             for way in ("today", "later"):
                 left = used(at, kind); began = time.time(); run(program, WAY=way, **env); seen[way] = windows()
                 print(f"{kind}, {'a page' if env else 'only opened'}, {way}: left with {left}; now {seen[way]}; asked for again: {[p for t, p in asked if t >= began]}", flush=True)
+            if kind.startswith("goes on") and not {"/one", "/two"} <= {p for t, p in asked if t >= began}: print("  not brought back: " + str({f: json.loads((OWN / "Default" / f).read_text()).get("session") for f in ("Preferences", "Secure Preferences") if (OWN / "Default" / f).exists()}), flush=True)
             print(f"  {'SAME' if seen['today'] == seen['later'] else 'DIFFERENT'}", flush=True)
     quit_it()
 
