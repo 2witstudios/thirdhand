@@ -2,6 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 mod common;
+#[path = "attack_always/confirming.rs"]
+mod confirming;
 
 use std::sync::Mutex;
 use std::time::Duration;
