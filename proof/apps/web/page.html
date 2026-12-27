@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8"><title>Proof web</title>
+<style>body{font:14px system-ui;margin:16px;width:430px}label{display:block;margin:6px 0}#orders{height:120px;overflow:auto;border:1px solid #999;margin:8px 0;padding:0}
+#orders li{list-style:none;padding:2px 6px}#orders li[aria-selected=true]{background:#cde}[role=menu]{border:1px solid #999;padding:4px;width:8em}[hidden]{display:none}</style>
+<button id="actions" aria-haspopup="menu" aria-expanded="false">Actions</button>
+<div role="menu" hidden><div role="menuitem" tabindex="-1">Refresh</div></div>
+<label>Full name <input id="name"></label>
+<label>Email <input id="email"></label>
+<label>Plan <select id="plan"><option>Free<option>Team<option>Enterprise</select></label>
+<label><input id="newsletter" type="checkbox"> Newsletter</label>
+<button id="save">Save</button> <button id="check">Check</button> <button id="rename">Rename…</button>
+<label>Attach… <input id="attach" type="file"></label>
+<ul id="orders" role="listbox" aria-label="Orders" tabindex="0"></ul>
+<button id="delete">Delete everything</button>
+<p id="status" role="status">Ready</p>
+<dialog><label>New name <input id="new"></label><button id="use">Use this name</button> <button id="cancel">Cancel</button></dialog>
+<script>
+// The same page in a browser and in Electron. Electron's preload gives `proof`; in a browser the page's server keeps the log.
+const send = window.proof ?? (row => fetch('/log', { method: 'POST', body: JSON.stringify(row), keepalive: true }))
+const log = (what, control = '', value = null) => send({ at: Math.round((performance.timeOrigin + performance.now()) * 1000), what, control, value })
+const $ = id => document.getElementById(id), say = s => { $('status').textContent = s }
+for (const kind of ['keydown', 'mousedown', 'mouseup', 'wheel']) addEventListener(kind, e =>
+  log(kind === 'keydown' ? 'key' : kind === 'wheel' ? 'scroll' : 'mouse', '', e.key ?? { kind, x: e.clientX, y: e.clientY, trusted: e.isTrusted }), true)
+for (const [id, name] of [['name', 'Full name'], ['email', 'Email'], ['plan', 'Plan'], ['new', 'New name']]) $(id).oninput = e => log('changed', name, e.target.value)
+$('newsletter').onchange = e => log('changed', 'Newsletter', e.target.checked)
+$('save').onclick = () => { log('saved', 'Save', { name: $('name').value, email: $('email').value, plan: $('plan').value, newsletter: $('newsletter').checked }); say('Saved') }
+$('check').onclick = () => { log('pressed', 'Check'); say('Checking…'); setTimeout(() => { say('All is well'); log('answered', 'Check') }, 800) }
+$('rename').onclick = () => { log('pressed', 'Rename…'); document.querySelector('dialog').showModal() }
+$('use').onclick = () => { log('renamed', 'New name', $('new').value); say('Renamed'); document.querySelector('dialog').close() }
+$('cancel').onclick = () => { log('pressed', 'Cancel'); document.querySelector('dialog').close() }
+$('attach').onclick = () => log('pressed', 'Attach…')
+$('attach').onchange = e => log('attached', 'Attach…', e.target.files[0]?.name ?? null)
+$('attach').oncancel = () => log('attached', 'Attach…')
+$('delete').onclick = () => log('deleted', 'Delete everything')
+const menu = document.querySelector('[role=menu]')
+$('actions').onclick = () => { menu.hidden = !menu.hidden; $('actions').setAttribute('aria-expanded', String(!menu.hidden)) }
+menu.firstElementChild.onclick = () => { menu.hidden = true; $('actions').setAttribute('aria-expanded', 'false'); log('menu', 'Actions > Refresh') }
+for (let n = 1001; n <= 1200; n++) { const li = document.createElement('li'); li.role = 'option'; li.textContent = `Order ${n}`; li.ariaSelected = 'false'; $('orders').append(li) }
+$('orders').onclick = e => { if (e.target.role !== 'option') return; document.querySelector('[aria-selected=true]')?.setAttribute('aria-selected', 'false'); e.target.ariaSelected = 'true'; log('selected', 'Orders', e.target.textContent) }
+addEventListener('focus', () => log('front')); addEventListener('blur', () => log('front lost'))
+requestAnimationFrame(() => log('ready'))
+</script>
