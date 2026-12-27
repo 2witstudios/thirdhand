@@ -59,6 +59,7 @@ pub(crate) fn theirs() -> Option<isize> {
 /// Asks the system to bring a window forward. Waits for nobody: an app in front that hangs would hold
 /// whoever joins it, so that is left to another thread.
 fn ask_for(window: isize) {
+    crate::clock::trace(&format!("ask for {window} of {}", desk::app_of(window)));
     // SAFETY: calls that take handles and numbers.
     unsafe {
         if IsIconic(at(window)).as_bool() {
@@ -215,6 +216,7 @@ pub(crate) fn reported(window: isize, when: Moment) {
 /// the person brought forward, is sent back to where it was.
 pub(crate) fn came(window: isize, when: Moment) {
     let pid = desk::app_of(window);
+    if state(|s| s.now) != pid { crate::clock::trace(&format!("came {pid}")); }
     if pid == 0 {
         return;
     }
@@ -277,13 +279,11 @@ fn no_more(pid: u32) {
         // Of one that was in front before we looked nothing is known.
         s.now != pid && !s.until.get(&pid).is_some_and(|t| ears::touched_since(*t))
     });
+    crate::clock::trace(&format!("no_more {pid} may {may} front {:?} touched {:?}", desk::front().map(desk::app_of), ears::idle()));
     if !may || desk::front().is_none() {
         return;
     }
-    // Windows grants the right to one program at a time. We have no use for it.
-    // SAFETY: takes a number.
-    let ours = || unsafe { AllowSetForegroundWindow(GetCurrentProcessId()) }.is_ok();
-    // It may be granted only by who has it, or who gave the last input: a move of the mouse by nothing.
+    let ours = || { let r = unsafe { AllowSetForegroundWindow(GetCurrentProcessId()) }; crate::clock::trace(&format!("  allow {r:?}")); r.is_ok() };
     if ours() || clicks::moved_by_nothing() && ours() {
         state(|s| s.until.insert(pid, 0));
     }

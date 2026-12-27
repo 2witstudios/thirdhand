@@ -122,6 +122,7 @@ def file_picker_stays_behind(app, agent):
     if not allowed or not app.told("pressed") or not came or ms > allowed or any(PROGRAM[app.name] not in a for a in came): return passed, f"{seen}; allowed {allowed} ms, was {ms:.0f} ms; its first process: {app.id}"
     print(f"       allowed until the engine's openings PR: its file dialog was in front for {ms:.0f} ms, of {allowed} at most"); app.began = time.time(); return True, ""
 check.CHECKS = [file_picker_stays_behind if c is behind else c for c in check.CHECKS]
+if "ONLY_LAST" in os.environ: check.CHECKS = [lists_rows_out_of_view, nothing_opens_over_the_person, nothing_opens_over_the_person, nor_on_a_busy_computer]
 def deleting_is_asked_about(app, _):
     """The one check that needs a caller who is asked."""
     global full

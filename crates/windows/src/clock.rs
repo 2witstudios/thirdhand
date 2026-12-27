@@ -28,3 +28,11 @@ pub(crate) fn at(t: SystemTime) -> Moment {
 pub(crate) fn left(until: Moment) -> Duration {
     until.since(now())
 }
+
+pub(crate) fn trace(s: &str) {
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("C:/Users/Public/trace.txt") {
+        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64();
+        let _ = writeln!(f, "{at:.4} {s}");
+    }
+}

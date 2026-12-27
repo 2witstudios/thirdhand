@@ -201,6 +201,7 @@ impl Session {
         let default = default.map(|c| c.id).or(self.default).filter(|id| self.nodes.contains_key(id));
         let (focus, files) = (self.focus(&windows), self.open_files(&windows));
         let view = View { at, focus, default, files, cut, loading, controls };
+        clock::trace(&format!("read {scope:?} {:?} controls {}", clock::now().since(at), view.controls.len()));
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });
         Ok(view)
     }

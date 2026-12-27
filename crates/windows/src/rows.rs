@@ -39,15 +39,17 @@ fn named(list: &Element, mut all: Vec<Element>, until: Moment) -> Option<(Vec<El
     let mut end = patience();
     let mut last = all.last().cloned();
     let mut failed = 0;
+    let (mut find, mut read) = (Duration::ZERO, Duration::ZERO);
     while !clock::left(end).is_zero() && all.len() < 4 * ROWS {
         // SAFETY: an ordinary call. No property means every item.
+        let t0 = clock::now();
         let next = unsafe {
             p.FindItemByProperty(last.as_ref().map(|l| &l.0), UIA_PROPERTY_ID(0), &VARIANT::default())
         };
         let next = match next {
             Ok(next) => Element(next),
             // Nothing, and no error: that was the last one.
-            Err(e) if e.code().is_ok() => return Some((all, true)),
+            Err(e) if e.code().is_ok() => { crate::clock::trace(&format!("rows all {} find {find:?} read {read:?}", all.len())); return Some((all, true)) }
             // Chrome's lists fail at once, every time. They have made all they show.
             Err(_) if last.is_none() && failed == 0 => return Some((all, true)),
             Err(_) if failed == AGAIN => break,
@@ -63,11 +65,12 @@ fn named(list: &Element, mut all: Vec<Element>, until: Moment) -> Option<(Vec<El
             // An app asked for the first time may take that long to begin.
             end = patience();
         }
-        // Read right away: what stands for a row that isn't made may be gone after the next search. There is
-        // nothing in it yet, and looking for that takes four fifths of the time.
+        find += clock::now().since(t0); let t0 = clock::now();
         all.push(next.alone().unwrap_or_else(|_| next.clone()));
+        read += clock::now().since(t0);
         last = Some(next);
     }
+    crate::clock::trace(&format!("rows cut {} find {find:?} read {read:?}", all.len()));
     Some((all, false))
 }
 

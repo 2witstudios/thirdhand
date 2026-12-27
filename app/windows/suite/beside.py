@@ -39,6 +39,7 @@ def fair(how, work):
         if got[1]["typed"] or got[1]["front"] == "Witness" or not left: return got
         print("       again:", got[1]["front"], "was in front before it began, and nobody typed", flush=True)
 def check(name, runs, work, *how, keys):
+    if "ONLY_LAST" in os.environ: return
     got = [fair(how, work) for _ in range(runs)]; typed = [g[1] for g in got]; here.astray(name, typed)
     wrong, lost = [g for g in got if not g[0]], [t for t in typed if t["typed"] != t["arrived"]]; ok = not wrong and all(t["typed"] for t in typed) and (not keys or not lost)
     print("ok  " if ok else "FAIL", f"{name}: {runs - len(wrong)} of {runs} forms right, {runs - len(lost)} of {runs} times every key arrived ({sorted(g[2] for g in got)} ms)", flush=True)
@@ -56,6 +57,7 @@ check("typing without a pause", 5, form, .06, .06, 0, 4, keys=True)
 def opened(): fixture(); return left()
 check("typing on after a pop-up was clicked", 5, opened, .08, .4, 0, 5, keys=True)
 here.close(APP); STATE.unlink(missing_ok=True)
+T = pathlib.Path("C:/Users/Public/trace.txt"); T.exists() and T.unlink()
 from web import Web
 w = Web(); a = str(w.pid); n = 0
 def page():
@@ -73,9 +75,13 @@ try:
         while time.time() < end and "CASCADIA" not in (kind := front()) and "Console" not in kind: time.sleep(.005)
         if "CASCADIA" not in kind and "Console" not in kind: k.kill(); return None
         console = u.GetForegroundWindow()
+        open(T, 'a').write(f'{time.time():.4f} ===== try {n}, console in front\n')
         with here.Watch() as watch: ok, out, ms = page(); time.sleep(.3)
+        open(T, 'a').write(''.join(f'{at:.4f} IS {what[-40:]}\n' for at, what in watch.moves))
         u.PostMessageW(ctypes.c_void_p(console), 0x10, None, None); k.kill(); time.sleep(.5); return ok, [m for m in watch.moves if m[1].endswith(f" {w.pid}")], out[:300]
     tries = [t for t in map(just_in_front, range(10)) if t]; came = [t for t in tries if not t[0] or t[1]]; good = len(tries) > 5 and not came
     print("ok  " if good else "FAIL", f"nor does Chrome come forward again just after it was in front: {len(came)} of {len(tries)}", *([] if good else came[:3]), flush=True); good or bad.append("just in front")
-finally: w.close()
+finally:
+    w.close()
+    print(*sorted(T.read_text().splitlines())[:260], sep='\n', flush=True)
 mcp.stop(); mcp.not_confirmed(); print(f"{len(bad)} failed"); sys.exit(bool(bad))
