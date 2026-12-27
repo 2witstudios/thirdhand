@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")"
 
-all="format lint name unsafe long dependencies reason shipped shipped-apart licence vulnerability secret personal hidden hidden-secret test"
+all="format lint name unsafe long dependencies reason shipped shipped-apart shipped-windows shipped-mac licence vulnerability secret personal hidden hidden-secret test"
 
 # What each does to the code, the part of check.sh that has to notice, and what it has to say.
 break_it() {
@@ -18,9 +18,11 @@ break_it() {
     long) yes '// one more line' | head -401 > crates/engine/src/long.rs; part=rules says='401 lines, and 400 is the most' ;;
     dependencies) for i in itoa ryu fnv hex either semver strsim smallvec bitflags cfg-if memchr; do add "$i = \"*\" # a reason"; done; part='locked rules' says='direct dependencies, and 10 is the most' ;;
     reason) add 'itoa = "1"'; part='locked rules' says='"itoa" has no reason' ;;
-    shipped) more engine 40; part=rules says='shipped lines, and 15000 is the most' ;;
-    # The App Store tools' own limit, which their lines alone must reach.
-    shipped-apart) more app-store 21; part=rules says='shipped lines in crates/app-store/, and 8000 is the most' ;;
+    # Every limit is reached by these lines alone, whatever is there already.
+    shipped) more crates/engine 31; part=rules says='shipped lines in the shared code, and 12000 is the most' ;;
+    shipped-apart) more crates/app-store 21; part=rules says='shipped lines in crates/app-store/, and 8000 is the most' ;;
+    shipped-windows) more app/windows 16; part=rules says='shipped lines in crates/windows/ and app/windows/, and 6000 is the most' ;;
+    shipped-mac) more app/mac 16; part=rules says='shipped lines in crates/mac/ and app/mac/, and 6000 is the most' ;;
     licence) mkdir -p crates/copyleft/src; echo '//! Ours to use, not to pass on.' > crates/copyleft/src/lib.rs
       printf '[package]\nname = "copyleft"\nversion = "0.2.0"\nedition = "2024"\nlicense = "GPL-3.0-only"\n[lints]\nworkspace = true\n' > crates/copyleft/Cargo.toml; part='locked supply' says='GPL-3.0' ;;
     # RUSTSEC-2020-0071
@@ -34,9 +36,9 @@ break_it() {
     *) echo "no break called $1; there are: $all" >&2; exit 2 ;;
   esac
 }
-# Adds this many of the longest files to a crate.
+# Adds this many of the longest files to a folder's source.
 more() {
-  mkdir -p crates/$1/src/m; for i in $(seq $2); do yes '// one more line' | head -400 > crates/$1/src/m/$i.rs; done
+  mkdir -p $1/src/m; for i in $(seq $2); do yes '// one more line' | head -400 > $1/src/m/$i.rs; done
 }
 hide() {
   mkdir -p crates/engine/src/build; printf '%s\n' "$2" > crates/engine/src/build/$1

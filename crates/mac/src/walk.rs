@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
-use hands::{Control, Id, Role, Scope};
+use hands::{Control, Id, Place, Role, Scope};
 
 use crate::ax::Lost;
 
@@ -30,6 +30,8 @@ pub(crate) struct Facts<E> {
     /// Its name, from the best place that has one.
     pub(crate) label: String,
     pub(crate) value: String,
+    /// Where a page is from, as the browser itself keeps it.
+    pub(crate) address: String,
     pub(crate) disabled: bool,
     pub(crate) selected: bool,
     /// It couldn't say what sort it is, so it may hold a secret.
@@ -106,7 +108,7 @@ pub(crate) fn read<T: Tree>(
             tree.ahead(w);
         }
         let (seen, parts) = (walk.seen, walk.out.len());
-        walk.go(w, &Place::default())?;
+        walk.go(w, &Spot::default())?;
         let hidden = walk.out[parts..].iter().any(|p| matches!(p, Part::Later(..)));
         if walk.seen - seen <= SMALL && !hidden {
             walk.kept.small.insert(w.clone());
@@ -123,7 +125,7 @@ pub(crate) fn read<T: Tree>(
 enum Part<E> {
     Told(Control),
     /// Rows out of view, still to be read, and where they are.
-    Later(Vec<E>, Place),
+    Later(Vec<E>, Spot),
 }
 
 impl<E> Part<E> {
@@ -137,13 +139,14 @@ impl<E> Part<E> {
 
 /// Where in the window something is.
 #[derive(Clone, Default)]
-struct Place {
+struct Spot {
     depth: usize,
     /// How many of what it is in are told.
     told: u8,
     /// The name of the control this is in, so that its own words aren't said twice.
     under: String,
-    page: bool,
+    /// Whose it is: the app's own, or a website's.
+    place: Place,
     parent: String,
     of: Option<Id>,
     /// In a table's row. Tables in there are read with it.
@@ -161,7 +164,7 @@ struct Walk<'a, T: Tree> {
 }
 
 impl<T: Tree> Walk<'_, T> {
-    fn go(&mut self, el: &T::El, at: &Place) -> Result<(), Lost> {
+    fn go(&mut self, el: &T::El, at: &Spot) -> Result<(), Lost> {
         if self.seen >= MOST || at.depth >= DEEPEST {
             return Ok(());
         }
@@ -175,7 +178,12 @@ impl<T: Tree> Walk<'_, T> {
         if matches!(f.subrole.as_str(), "AXMinimizeButton" | "AXZoomButton" | "AXFullScreenButton") {
             return Ok(());
         }
-        let page = at.page || f.role == "AXWebArea";
+        // A frame is a page in a page.
+        let place = match f.role.as_str() {
+            "AXWebArea" => Place::page(&f.address, Some(&at.place)),
+            _ => at.place.clone(),
+        };
+        let page = place.is_page();
         // Chrome calls the options of a page's own list plain text. An ordinary list has its text in items.
         if page && f.role == "AXStaticText" && at.parent == "AXList" {
             f.role = "AXOption".into();
@@ -190,7 +198,7 @@ impl<T: Tree> Walk<'_, T> {
         if f.role == "AXMenu" && !unfolded && (!page || at.parent == "AXPopUpButton") {
             return Ok(());
         }
-        let mut c = control(&f, page, at);
+        let mut c = control(&f, &place, at);
         if c.role == Role::Text && !at.under.is_empty() && at.under.contains(c.words()) {
             return Ok(());
         }
@@ -198,11 +206,11 @@ impl<T: Tree> Walk<'_, T> {
         let first = self.out.len();
         c.id = self.kept.id(el, false);
         let named = !c.label.is_empty() && (c.role.acts() || c.role == Role::Heading);
-        let inside = Place {
+        let inside = Spot {
             depth: at.depth + 1,
             told: at.told.saturating_add(u8::from(told)),
             under: if named { c.label.clone() } else { at.under.clone() },
-            page,
+            place,
             parent: std::mem::take(&mut f.role),
             of: if c.role.unfolds() { Some(c.id) } else { at.of },
             row: at.row || table.is_some(),
@@ -231,7 +239,7 @@ impl<T: Tree> Walk<'_, T> {
     }
 
     /// Puts off a row that is out of view.
-    fn later(&mut self, row: &T::El, at: &Place) {
+    fn later(&mut self, row: &T::El, at: &Spot) {
         match self.out.last_mut() {
             Some(Part::Later(rows, _)) => rows.push(row.clone()),
             _ => self.out.push(Part::Later(vec![row.clone()], at.clone())),
@@ -239,7 +247,7 @@ impl<T: Tree> Walk<'_, T> {
     }
 
     /// What a row holds, which is kept too.
-    fn row(&mut self, row: &T::El, at: &Place) -> Result<Vec<Control>, Lost> {
+    fn row(&mut self, row: &T::El, at: &Spot) -> Result<Vec<Control>, Lost> {
         let before = std::mem::take(&mut self.out);
         let done = self.go(row, at);
         let held = std::mem::replace(&mut self.out, before);
@@ -291,7 +299,7 @@ impl<T: Tree> Walk<'_, T> {
                     id: self.kept.id(&rows[0], true),
                     role: Role::Text,
                     value: slow(old, missing),
-                    page: at.page,
+                    place: at.place.clone(),
                     depth: at.told,
                     ..Control::default()
                 });
@@ -302,7 +310,7 @@ impl<T: Tree> Walk<'_, T> {
 
     /// Takes a table's rows for its children, those out of view included: paging through a list costs an
     /// agent a turn a page. Gives those in view.
-    fn rows(&mut self, el: &T::El, f: &mut Facts<T::El>, at: &Place) -> Result<Option<HashSet<T::El>>, Lost> {
+    fn rows(&mut self, el: &T::El, f: &mut Facts<T::El>, at: &Spot) -> Result<Option<HashSet<T::El>>, Lost> {
         let Rows { all: rows, in_view: view } = match self.tree.rows(el) {
             Err(Lost::Late) => return Err(Lost::Late),
             // One that has no rows to tell is read like anything else.
@@ -320,7 +328,7 @@ impl<T: Tree> Walk<'_, T> {
                 id: self.kept.id(el, true),
                 role: Role::Text,
                 value: format!("table of {all} rows; these are {} to {to}", from + 1),
-                page: at.page,
+                place: at.place.clone(),
                 depth: at.told,
                 ..Control::default()
             }));

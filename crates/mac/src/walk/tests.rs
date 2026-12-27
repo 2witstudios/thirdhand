@@ -230,13 +230,13 @@ fn options_show_only_while_they_are_asked_for() {
 #[test]
 fn a_page_calls_its_options_text() {
     let mut w = Fake::default();
-    w.has(0, "AXWebArea", "Shop", "", &[1, 3]);
+    w.has(0, "AXWebArea", "Shop", "", &[1, 3]).address = "https://shop.example.com/".into();
     w.has(1, "AXList", "", "", &[2]);
     w.has(2, "AXStaticText", "", "Red", &[]);
     w.has(3, "AXHeading", "Colours", "2", &[4]);
     w.has(4, "AXStaticText", "", "Colours", &[]);
-    assert_eq!(w.lines(), ["page \"Shop\"", " option \"Red\"", " heading \"Colours\""]);
-    assert!(w.read(&mut Kept::new(), Scope::Whole).iter().all(|c| c.page));
+    assert_eq!(w.lines(), ["page \"Shop\" on shop.example.com", " option \"Red\"", " heading \"Colours\""]);
+    assert!(w.read(&mut Kept::new(), Scope::Whole).iter().all(|c| c.place.is_page()));
 }
 
 #[test]
@@ -263,4 +263,23 @@ fn numbers_of_what_is_gone_are_not_kept_for_ever() {
         w.read(&mut kept, Scope::Whole);
         assert!(kept.ids.len() <= 1400, "{} after {round}", kept.ids.len());
     }
+}
+
+#[test]
+fn a_control_is_on_the_website_of_the_page_it_is_in() {
+    let mut w = Fake::default();
+    w.has(0, "AXWindow", "Shop", "", &[1, 2]);
+    w.has(1, "AXTextField", "Address", "https://bank.example.com/", &[]);
+    w.has(2, "AXWebArea", "Shop", "", &[3, 4, 6]).address = "https://shop.example.com/cart?key=1".into();
+    w.has(3, "AXButton", "Buy", "", &[]);
+    w.has(4, "AXWebArea", "Pay", "", &[5]).address = "https://pay.example.net/".into();
+    w.has(5, "AXButton", "Pay now", "", &[]);
+    w.has(6, "AXWebArea", "Blank", "", &[7]);
+    w.has(7, "AXButton", "Go", "", &[]);
+    let all = w.read(&mut Kept::new(), Scope::Whole);
+    let on = |name| all.iter().find(|c| c.label == name).unwrap().place.told();
+    assert_eq!(on("Address"), None, "what was typed there says nothing");
+    assert_eq!(on("Buy").as_deref(), Some("on shop.example.com"));
+    assert_eq!(on("Pay now").as_deref(), Some("on pay.example.net, in shop.example.com"));
+    assert_eq!(on("Go").as_deref(), Some("on a website that can't be told, in shop.example.com"));
 }

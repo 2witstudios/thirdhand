@@ -100,6 +100,20 @@ The same for windows with nothing out of view, 12 reads each (run 52065890289). 
 - Chrome doesn't say of a text field that it is of no special sort; that is just left out, also when reasons are asked
   for. Such a field is asked by itself, since it could be one for a password.
 
+The finished reader against the prototype, taking turns on the same machine (run 52069607416). Medians, and from where the
+slowest 5% begin:
+
+| | macOS 15, prototype → now | macOS 26, prototype → now |
+|---|---|---|
+| The testing page in Chrome | 11.4 → 8.6 ms; 43 → 42 | 13.8 → 9.1 ms; 30 → 34 |
+| A long page | 144 → 104 ms; 319 → 127 | 177 → 115 ms; 548 → 179 |
+| A form in AppKit | 2.0 → 2.2 ms; 4.6 → 4.9 | 3.0 → 3.2 ms; 6.3 → 8.1 |
+| The list of 60 rows, first read | 499 → 211 ms; 833 → 382 | 908 → 301 ms; 1209 → 524 |
+| The same, second read | 577 → 170 ms; 789 → 215 | 1070 → 171 ms; 1358 → 282 |
+
+Not there yet: the testing page on macOS 15 is a quarter faster and not a third, and the small form is 0.2 ms slower.
+Both read the same number of lines.
+
 ## Nothing opens a menu behind the person
 
 Measured by the proof lane on macOS 26: when an app in the background opens a pop-up's menu, macOS raises that app's

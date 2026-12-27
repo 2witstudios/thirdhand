@@ -29,10 +29,15 @@ use engine::job::Job;
 use engine::receipt::Receipt;
 use engine::risk::Risk;
 use hands::fake::{Does, Fake, FakeApp, Mischief, World, w};
-use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Role, View};
+use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Place, Role, View};
 use serde_json::{Value, json};
 
 // ---- helpers ----
+
+/// In a web page, if this is so.
+fn web(so: bool) -> Place {
+    if so { Place::page("https://example.com/", None) } else { Place::App }
+}
 
 fn app(kind: Kind) -> App {
     App { run: 1, name: "App".into(), key: "test.app".into(), kind, running: true, installed: true }
@@ -44,7 +49,7 @@ fn text(id: u64, said: &str) -> Control {
     Control { value: said.into(), ..c(id, Role::Text, "") }
 }
 fn page(control: Control) -> Control {
-    Control { page: true, ..control }
+    Control { place: web(true), ..control }
 }
 fn window() -> Control {
     Control { depth: 0, ..c(1, Role::Window, "App") }

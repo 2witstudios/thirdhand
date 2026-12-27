@@ -55,7 +55,11 @@ impl Mac {
             Arc::clone(all.entry(pid).or_insert_with(|| Arc::new(Mutex::new(Session::new(pid)))))
         };
         let mut session = lock(&session);
-        session.read(scope, until)
+        let view = session.read(scope, until);
+        if !matches!(view, Err(Trouble::Hung | Trouble::Gone)) {
+            front::answered(app.run);
+        }
+        view
     }
 
     /// What the person is doing.

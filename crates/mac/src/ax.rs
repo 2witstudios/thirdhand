@@ -11,7 +11,7 @@ use objc2_application_services::{
 };
 use objc2_core_foundation::{
     CFArray, CFAttributedString, CFBoolean, CFDictionary, CFEqual, CFHash, CFNumber, CFRetained, CFString,
-    CFType,
+    CFType, CFURL,
 };
 
 use crate::{clock, quirks};
@@ -52,8 +52,23 @@ impl Hash for El {
 /// An answer to one of several questions asked at once.
 pub(crate) struct Value(Option<CFRetained<CFType>>);
 
+#[cfg(test)]
 impl Value {
-    /// Words, or a number or a yes or no written out.
+    /// These words, or no answer at all.
+    pub(crate) fn of(words: Option<&str>) -> Value {
+        Value(words.map(|w| CFString::from_str(w).into()))
+    }
+
+    /// The reason why there is none.
+    pub(crate) fn why(mut error: AXError) -> Value {
+        // SAFETY: an AXError is what a value of this type holds, and it is copied.
+        let v = unsafe { AXValue::new(AXValueType::AXError, NonNull::from(&mut error).cast()) };
+        Value(v.map(Into::into))
+    }
+}
+
+impl Value {
+    /// Words, or a number, an address or a yes or no written out.
     pub(crate) fn text(&self) -> String {
         let Some(v) = &self.0 else { return String::new() };
         if let Some(s) = v.downcast_ref::<CFString>() {
@@ -65,6 +80,8 @@ impl Value {
         } else if let Some(n) = v.downcast_ref::<CFNumber>() {
             let whole = n.as_i64().filter(|_| !n.is_float_type()).map(|i| i.to_string());
             whole.or_else(|| n.as_f64().map(|f| f.to_string())).unwrap_or_default()
+        } else if let Some(u) = v.downcast_ref::<CFURL>() {
+            u.string().to_string()
         } else {
             String::new()
         }

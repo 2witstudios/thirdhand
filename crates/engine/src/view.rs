@@ -3,6 +3,7 @@
 use std::fmt::Write;
 
 use crate::hands::Moment;
+use crate::place::Place;
 use crate::text::one_line;
 
 /// What was read of an app's windows at one time.
@@ -55,8 +56,9 @@ pub struct Control {
     pub disabled: bool,
     /// Whether it holds a secret. Also when the platform couldn't ask.
     pub secure: bool,
-    /// Whether it is part of a web page. Also when that can't be told.
-    pub page: bool,
+    /// Whether it is in the app's own window or on a website, and on which. The page's whole address goes
+    /// nowhere else, neither into its label nor its value: it can have a password in it.
+    pub place: Place,
     /// The control whose list this option belongs to.
     pub of: Option<Id>,
     /// How far inside other controls it is.
@@ -162,6 +164,11 @@ impl Control {
         if self.value.is_empty() { &self.label } else { &self.value }
     }
 
+    /// Whether it is part of a web page.
+    pub fn in_page(&self) -> bool {
+        self.place.is_page()
+    }
+
     /// Whether it says something, rather than being something to use.
     pub fn speaks(&self) -> bool {
         !self.secure && matches!(self.role, Role::Text | Role::Heading | Role::Dialog)
@@ -178,6 +185,11 @@ impl Control {
         } else if !self.value.is_empty() && self.value != self.label {
             let equals = if self.role == Role::Text && self.label.is_empty() { "" } else { "= " };
             let _ = write!(s, " {equals}\"{}\"", one_line(&self.value));
+        }
+        if self.role == Role::Page
+            && let Some(site) = self.place.sites().first()
+        {
+            let _ = write!(s, " on {site}");
         }
         match self.tick {
             Some(Tick::On) => s.push_str(" on"),

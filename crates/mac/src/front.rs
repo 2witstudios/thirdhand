@@ -167,6 +167,12 @@ pub fn lend(run: u64, ticket: Ticket, until: Moment) -> bool {
     true
 }
 
+/// This app has answered a question that it was asked only just now, so it isn't hanging. If it was asked to
+/// come forward before and didn't, it soon will or never.
+pub(crate) fn answered(run: u64) {
+    record().get_or_insert_default().answered(run, clock::now());
+}
+
 /// Asks for the app that had the front before, if any is owed it, and waits for nobody. Asked again, because
 /// no report came, it sees first what is so and then takes the other way.
 pub fn give_back() {

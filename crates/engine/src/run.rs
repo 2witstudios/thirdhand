@@ -5,24 +5,18 @@
 use std::cell::RefCell;
 use std::collections::HashSet;
 
+use crate::asking::place;
 use crate::engine::{CHANGED, Call, Seat};
+use crate::filled::{Filled, holds};
 use crate::front::OneFront;
 use crate::guard::{Caller, Case, Guard, Permit, Trust, Verdict};
 use crate::hands::{Action, Moment, Scope};
+use crate::place::Place;
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
 use crate::step::Step;
-use crate::text::{same_but_for_spacing, same_text};
+use crate::text::same_text;
 use crate::view::{Control, Id, Tick, View};
 use crate::watch::{Acted, Seen, Undone, Watch};
-
-/// A field a step filled in, and what it held then.
-#[derive(Clone)]
-pub(crate) struct Filled {
-    step: usize,
-    action: Action,
-    /// Held its text after a step that may have sent it off. Whatever is there later may be a new form.
-    sent_off: bool,
-}
 
 /// A control a step set, as the step left it.
 pub(crate) struct Left {
@@ -46,6 +40,8 @@ pub(crate) struct Run<'a> {
     /// The step being done, counted from 1.
     pub(crate) at: usize,
     pub(crate) marked: bool,
+    /// Where the step is done, once that was judged.
+    pub(crate) on: Option<Place>,
     pub(crate) filled: Vec<Filled>,
     /// The steps after which the front couldn't be given back.
     pub(crate) kept_front: HashSet<usize>,
@@ -64,7 +60,7 @@ pub(crate) struct Run<'a> {
 
 impl<'a> Run<'a> {
     pub(crate) fn new(
-        watch: Watch<'a>,
+        mut watch: Watch<'a>,
         seat: &'a RefCell<Seat>,
         call: &'a Call<'a>,
         guard: &'a Guard,
@@ -82,6 +78,7 @@ impl<'a> Run<'a> {
             seen,
             at: 0,
             marked: false,
+            on: None,
             filled: Vec::new(),
             kept_front: HashSet::new(),
             left: Vec::new(),
@@ -97,7 +94,7 @@ impl<'a> Run<'a> {
     pub(crate) fn all(&mut self, steps: &[Step]) -> Vec<Receipt> {
         let mut receipts: Vec<Receipt> = Vec::new();
         for (i, step) in steps.iter().enumerate() {
-            (self.at, self.marked) = (i + 1, step.risky);
+            (self.at, self.marked, self.on) = (i + 1, step.risky, None);
             let was = self.seen.clone();
             let receipt = self.step(step).unwrap_or_else(|r| r);
             let over = receipt.stops();
@@ -164,21 +161,15 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// The action, with every field checked if it could send them off.
-    fn ready(&mut self, make: &Make<'_, 'a>) -> Result<Action, Receipt> {
+    /// The action, as long as it is where the step was to be done. What was meant for one website is never done
+    /// on another, whoever would allow it there.
+    pub(crate) fn make(&mut self, make: &Make<'_, 'a>) -> Result<Action, Receipt> {
         let action = make(self)?;
-        if !action.commits() || self.filled.is_empty() {
-            return Ok(action);
+        let now = place(&self.watch.app, &action, &self.seen);
+        if *self.on.get_or_insert_with(|| now.clone()) != now {
+            return Err(failed("The page went to another website meanwhile, so this wasn't done."));
         }
-        // Coming to the action reads the window once more, and what was just checked may have changed.
-        for _ in 0..3 {
-            self.recheck()?;
-            let action = make(self)?;
-            if self.still_filled() {
-                return Ok(action);
-            }
-        }
-        Err(failed("What was filled in keeps changing, so this wasn't done."))
+        Ok(action)
     }
 
     pub(crate) fn judge(&self, action: Action, yes: Option<&crate::guard::Yes>) -> Verdict {
@@ -231,7 +222,7 @@ impl<'a> Run<'a> {
         Ok(receipt)
     }
 
-    fn see(&mut self, acted: &Acted) -> Receipt {
+    pub(crate) fn see(&mut self, acted: &Acted) -> Receipt {
         let end = acted.done + self.watch.limits.prove;
         loop {
             // It is done: whatever goes wrong now, it can't be called undone.
@@ -285,48 +276,6 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// Whether every field still shows what this call put there.
-    pub(crate) fn still_filled(&self) -> bool {
-        still_filled(&self.filled, &self.seen)
-    }
-
-    /// Reads every field set in this call once more. One that changed is set right once.
-    fn recheck(&mut self) -> Result<(), Receipt> {
-        self.look(Scope::Visible)?;
-        for again in [false, true] {
-            let wrong = self.filled.iter().position(|f| holds(&f.action, &self.seen) == Some(false));
-            let Some(first) = wrong else { return Ok(()) };
-            let Filled { step, sent_off, .. } = self.filled[first];
-            if again || sent_off {
-                let words = format!(
-                    "What step {step} filled in has changed since, so this wasn't done. Look before going on."
-                );
-                return Err(failed(words));
-            }
-            // All that changed, in the order they were filled in. Doing it again would note it as this
-            // step's, or drop it if it fails, and then nobody would look whether it is right.
-            let filled = self.filled.clone();
-            for f in &filled[first..] {
-                if holds(&f.action, &self.seen) == Some(false) {
-                    self.set_right(&f.action)?;
-                }
-            }
-            self.filled = filled;
-            self.look(Scope::Visible)?;
-        }
-        Ok(())
-    }
-
-    fn set_right(&mut self, action: &Action) -> Result<(), Receipt> {
-        let (at, marked) = (self.at, std::mem::take(&mut self.marked));
-        let done = match action {
-            Action::Pick { of, option } => self.pick(of, &option.label).map(drop),
-            fill => self.carry_out(&|_| Ok(fill.clone())).map(|acted| drop(self.see(&acted))),
-        };
-        (self.at, self.marked) = (at, marked);
-        done
-    }
-
     /// Notes what the app said since, which can be gone again by the end.
     fn note(&mut self, was: &View) {
         let old: HashSet<&str> = was.texts().collect();
@@ -368,23 +317,3 @@ impl<'a> Run<'a> {
 
 /// How a step comes to its action, from the window as it is at that moment.
 pub(crate) type Make<'m, 'a> = dyn Fn(&mut Run<'a>) -> Result<Action, Receipt> + 'm;
-
-pub(crate) fn still_filled(filled: &[Filled], view: &View) -> bool {
-    filled.iter().all(|f| holds(&f.action, view) != Some(false))
-}
-
-/// Whether a field still holds what it was given. Nothing if it can't be seen.
-fn holds(action: &Action, view: &View) -> Option<bool> {
-    let was = action.control()?;
-    let now = view.get(was.id).or_else(|| {
-        // A page may have drawn it anew.
-        let mut alike = view.controls.iter().filter(|c| c.role == was.role && c.label == was.label);
-        alike.next().filter(|_| !was.label.is_empty() && alike.next().is_none())
-    })?;
-    Some(match action {
-        Action::Write(_, text) => same_but_for_spacing(text, &now.value),
-        Action::Set(_, n) => receipt::number(&now.value).is_none_or(|v| (v - n).abs() < 1e-6),
-        Action::Pick { option, .. } => now.value == option.label,
-        _ => true,
-    })
-}

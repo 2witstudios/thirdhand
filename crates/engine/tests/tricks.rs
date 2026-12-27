@@ -16,7 +16,7 @@ use engine::receipt::Receipt;
 use engine::risk::Risk;
 use engine::{Call, Outcome};
 use hands::fake::{Does, Fake, FakeApp, Mischief, Twist, w};
-use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Role, View};
+use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Place, Role, View};
 use serde_json::json;
 
 fn app(kind: Kind) -> App {
@@ -131,7 +131,10 @@ fn a_button_belongs_to_the_window_around_it() {
 
 #[test]
 fn a_page_cannot_hide_a_button_in_a_list() {
-    let sort = Control { page: true, ..control(2, Role::MenuButton, "Delete account", 1) };
+    let sort = Control {
+        place: Place::page("https://example.com/", None),
+        ..control(2, Role::MenuButton, "Delete account", 1)
+    };
     let verdict = judge(Kind::Browser, &Caller::default(), Action::Unfold(sort.clone()), vec![sort], None);
     assert_eq!(question(verdict).risk, Risk::Delete);
     let share = control(3, Role::MenuButton, "Share", 1);
@@ -200,13 +203,13 @@ fn the_question_shows_what_will_happen() {
     );
     // Where an address really leads, and what Return would send.
     let enter = |kind, page, value: &str| {
-        let c = Control { page, value: value.into(), ..control(2, Role::Field, "Message Ana", 1) };
+        let c = Control { place: page, value: value.into(), ..control(2, Role::Field, "Message Ana", 1) };
         let keys = Action::Keys(Chord::parse("return").unwrap(), Some(c.clone()));
         ask(kind, keys, vec![c], Some(2))
     };
-    let what = enter(Kind::Browser, false, "https://bank.example.com:aaaa@evil.example.com/x");
+    let what = enter(Kind::Browser, Place::App, "https://bank.example.com:aaaa@evil.example.com/x");
     assert!(what.starts_with("go to evil.example.com,"), "{what}");
-    let what = enter(Kind::Messenger, false, "see you at 5");
+    let what = enter(Kind::Messenger, Place::App, "see you at 5");
     assert!(what.contains("Message Ana") && what.contains("see you at 5"), "{what}");
 }
 
@@ -297,7 +300,10 @@ fn a_page_of_the_same_word_is_judged_at_once() {
 #[test]
 fn a_button_in_a_page_that_calls_itself_a_popup_is_a_button() {
     for role in [Role::Popup, Role::MenuButton, Role::Combo] {
-        let c = Control { page: true, ..control(2, role, "Delete account", 1) };
+        let c = Control {
+            place: Place::page("https://example.com/", None),
+            ..control(2, role, "Delete account", 1)
+        };
         for key in ["space", "return"].into_iter().filter(|_| role != Role::Combo) {
             let keys = Action::Keys(Chord::parse(key).unwrap(), Some(c.clone()));
             assert_eq!(
