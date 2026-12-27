@@ -270,6 +270,13 @@ pub(crate) fn runs(pid: i32) -> bool {
     NSRunningApplication::runningApplicationWithProcessIdentifier(pid).is_some_and(|a| !a.isTerminated())
 }
 
+/// Has macOS put all windows of the app in front on top, in the order they have, and leave the keys where they are.
+pub(crate) fn raise_all(pid: i32) {
+    if let Some(app) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid) {
+        app.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows);
+    }
+}
+
 /// Asks macOS, and not the app, to bring it forward. The answer says nothing; the report does.
 fn ask(run: u64) {
     let app = i32::try_from(run).ok().and_then(NSRunningApplication::runningApplicationWithProcessIdentifier);

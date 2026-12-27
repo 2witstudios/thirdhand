@@ -222,18 +222,18 @@ fn lying() -> Vec<(u32, u32)> {
     all.iter().filter(|w| number(w, layer) == 0).map(|w| (number(&w, id), number(&w, owner))).collect()
 }
 
-/// Someone has two windows over Finder's, and Finder's is over the form.
+/// Someone has two windows, and Finder one over the second or under it. All three are over the form.
 fn in_order(form: &Form) {
     assert!(Command::new("open").arg(std::env::temp_dir()).status().unwrap().success());
     let finder = form::wait("Finder in front", || form::front().filter(|f| *f != form.theirs));
     assert!(quirks::bring_without_windows(form.theirs.into()));
     form::wait("the other app in front", || shows(form.theirs).then_some(()));
     signal("-USR1", form.theirs);
-    let before = form::wait("three apps' windows", || {
+    let before = form::wait("four windows", || {
         let all = lying();
-        let whose: Vec<u32> = all.iter().map(|w| w.1).collect();
-        let theirs = whose.iter().take_while(|w| **w == form.theirs).count();
-        (theirs == 2 && whose.last() == Some(&form.run) && whose.contains(&finder)).then_some(all)
+        let of = |pid| all.iter().filter(|w| w.1 == pid).count();
+        let ready = all[0].1 == form.theirs && of(form.theirs) == 2 && of(finder) > 0;
+        (ready && all.last().is_some_and(|w| w.1 == form.run)).then_some(all)
     });
     // Finder may open another one meanwhile.
     let order = || lying().into_iter().filter(|w| before.contains(w)).collect::<Vec<_>>();
@@ -255,7 +255,8 @@ fn in_order(form: &Form) {
         std::thread::park_timeout(Duration::from_millis(250));
         assert_eq!(order(), before, "and it lasts");
     }
-    println!("       {:?}", form.told_by(1));
+    let told = form.told_by(1);
+    assert!(!told.iter().any(|t| t == "keys to Second"), "{told:?}");
     stays(form.theirs);
 }
 

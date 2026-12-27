@@ -68,31 +68,37 @@ fn is_as_it_was(pid: i32, lay: &[Window]) -> Result<(), Vec<Window>> {
     if same { Ok(()) } else { Err(now) }
 }
 
-/// What to raise, one after another, and how those raised so far lie after each. A window of an app that isn't in front
-/// goes just under the top window of the app that is, and over that app's others. So that one is kept on top, and all
-/// go under it from the lowest up. Its own app's others land on top, so it is raised once more after them.
-fn steps(lay: &[Window], in_front: i32) -> Vec<(Window, Vec<Window>)> {
-    let top = lay.iter().find(|w| w.pid == in_front);
-    let mut placed: Vec<Window> = top.copied().into_iter().collect();
-    let mut steps: Vec<_> = top.map(|t| (*t, placed.clone())).into_iter().collect();
-    let mut put = |w: Window, placed: &mut Vec<Window>, at| {
-        placed.retain(|p| *p != w);
-        placed.insert(at, w);
-        steps.push((w, placed.clone()));
-    };
-    for w in lay.iter().rev().filter(|w| Some(*w) != top) {
-        match top {
-            Some(top) if w.pid != in_front => {
-                if placed[0] != *top {
-                    put(*top, &mut placed, 0);
-                }
-                put(*w, &mut placed, 1);
-            }
-            _ => put(*w, &mut placed, 0),
-        }
+/// One thing to do for the order.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Step {
+    /// A window's app raises it.
+    Raise(Window),
+    /// macOS raises all windows of the app in front.
+    All,
+}
+
+/// What to do, one after another, and how the windows done so far lie after each. A window of an app that isn't in
+/// front goes just under the top window of the app that is, and over that app's others. If its app raised one of
+/// those others, it would have the keys for a moment, so macOS raises them all at once. That can't be right for a
+/// window between two of those others: it ends up over both.
+fn steps(lay: &[Window], in_front: i32) -> Vec<(Step, Vec<Window>)> {
+    let own: Vec<Window> = lay.iter().filter(|w| w.pid == in_front).copied().collect();
+    let last = lay.iter().rposition(|w| w.pid == in_front).map_or(0, |l| l + 1);
+    let (above, below) = lay.split_at(last);
+    let mut placed: Vec<Window> = own.first().copied().into_iter().collect();
+    let mut steps: Vec<_> = placed.iter().map(|top| (Step::Raise(*top), vec![*top])).collect();
+    let under = placed.len();
+    for w in below.iter().rev() {
+        placed.insert(under, *w);
+        steps.push((Step::Raise(*w), placed.clone()));
     }
-    if let Some(top) = top.filter(|t| placed[0] != **t) {
-        put(*top, &mut placed, 0);
+    if own.len() > 1 {
+        placed.splice(..under, own);
+        steps.push((Step::All, placed.clone()));
+    }
+    for w in above.iter().rev().filter(|w| w.pid != in_front) {
+        placed.insert(under, *w);
+        steps.push((Step::Raise(*w), placed.clone()));
     }
     steps
 }
@@ -129,18 +135,21 @@ pub(crate) fn put_back(theirs: i32) {
             if stays(pid, &lay) {
                 break;
             }
-            for (w, placed) in steps(&lay, theirs) {
+            for (step, placed) in steps(&lay, theirs) {
                 if !ours() || clock::left(end).is_zero() || is_as_it_was(pid, &lay).is_ok() {
                     break;
                 }
-                raised += usize::from(raise(w, pid, &placed, end));
+                raised += usize::from(take(step, theirs, pid, &placed, end));
             }
         }
         let how = match is_as_it_was(pid, &lay) {
             Ok(()) => "in order".to_owned(),
             Err(now) => format!("{now:?} and not {lay:?}"),
         };
-        clock::trace(&format!("{raised} windows put back in {:?}, {how}", clock::now().since(from)));
+        clock::trace(&format!(
+            "windows put back in {raised} steps and {:?}, {how}",
+            clock::now().since(from)
+        ));
         lock(&ORDER).take_if(|o| o.turn == turn);
     });
 }
@@ -156,13 +165,30 @@ fn stays(pid: i32, lay: &[Window]) -> bool {
     }
 }
 
-/// Has its app raise a window, and waits until those raised so far lie like this over this app's. That the app says it
-/// is done means nothing: it says so too when the window stayed where it was.
-fn raise(w: Window, pid: i32, placed: &[Window], end: Moment) -> bool {
+/// Does it, and waits until those done so far lie like this over this app's. That the app says it is done means nothing:
+/// it says so too when the window stayed where it was.
+fn take(step: Step, in_front: i32, pid: i32, placed: &[Window], end: Moment) -> bool {
     if is_as_it_was(pid, placed).is_ok() {
         return false;
     }
     let until = end.min(clock::now() + quirks::RAISING);
+    match step {
+        Step::All => front::raise_all(in_front),
+        Step::Raise(w) if raise(w, until) => {}
+        Step::Raise(_) => return false,
+    }
+    while let Err(now) = is_as_it_was(pid, placed) {
+        if clock::left(until).is_zero() {
+            clock::trace(&format!("after {step:?} it is {now:?} and not {placed:?}"));
+            return false;
+        }
+        ears::next(until.min(clock::now() + quirks::WINDOW_SERVER));
+    }
+    true
+}
+
+/// Has its app raise a window. False if it couldn't be asked, or says no.
+fn raise(w: Window, until: Moment) -> bool {
     let all = El::app(w.pid).get("AXWindows", until).map(|v| v.elements());
     let known = all.as_ref().map(Vec::len);
     let Some(el) = all.iter().flatten().find(|el| el.window() == Some(w.id)) else {
@@ -172,16 +198,8 @@ fn raise(w: Window, pid: i32, placed: &[Window], end: Moment) -> bool {
     let done = el.perform("AXRaise", until);
     if done.is_err() {
         clock::trace(&format!("{w:?} wasn't raised: {done:?}"));
-        return false;
     }
-    while let Err(now) = is_as_it_was(pid, placed) {
-        if clock::left(until).is_zero() {
-            clock::trace(&format!("{w:?} was raised, but it is {now:?} and not {placed:?}"));
-            return false;
-        }
-        ears::next(until.min(clock::now() + quirks::WINDOW_SERVER));
-    }
-    true
+    done.is_ok()
 }
 
 #[cfg(test)]
@@ -192,11 +210,17 @@ mod tests {
     const LENT: i32 = 1;
     const FRONT: i32 = 7;
 
-    /// What macOS does with a window whose app raises it, as measured.
-    fn raised(w: Window, all: &mut Vec<Window>) {
-        all.retain(|a| *a != w);
-        let under = all.iter().position(|a| a.pid == FRONT).map_or(all.len(), |top| top + 1);
-        all.insert(if w.pid == FRONT { 0 } else { under }, w);
+    /// What macOS does then, as measured.
+    fn done(step: Step, all: &mut Vec<Window>) {
+        match step {
+            // They keep their order: this sort is a stable one.
+            Step::All => all.sort_by_key(|w| w.pid != FRONT),
+            Step::Raise(w) => {
+                all.retain(|a| *a != w);
+                let under = all.iter().position(|a| a.pid == FRONT).map_or(all.len(), |top| top + 1);
+                all.insert(if w.pid == FRONT { 0 } else { under }, w);
+            }
+        }
     }
 
     fn every_order(of: &[Window]) -> Vec<Vec<Window>> {
@@ -208,7 +232,7 @@ mod tests {
     }
 
     #[test]
-    fn whatever_order_the_windows_had_they_get_it_back() {
+    fn the_windows_get_the_order_back_that_they_had() {
         let windows =
             [(1, FRONT), (2, FRONT), (3, FRONT), (4, 8), (5, 9)].map(|(id, pid)| Window { id, pid });
         let lent = Window { id: 6, pid: LENT };
@@ -216,20 +240,28 @@ mod tests {
         for lay in every_order(&windows).into_iter().filter(|lay| lay[0].pid == FRONT) {
             // The front is back, which raised that one alone.
             let mut now = [&lay[..1], &[lent], &lay[1..]].concat();
-            for (w, placed) in steps(&lay, FRONT) {
-                raised(w, &mut now);
+            for (step, placed) in steps(&lay, FRONT) {
+                assert!(
+                    !matches!(step, Step::Raise(w) if w.pid == FRONT && w != lay[0]),
+                    "it would have the keys"
+                );
+                done(step, &mut now);
                 let over = now.iter().take_while(|w| **w != lent).filter(|w| placed.contains(w));
-                assert!(over.eq(&placed), "{w:?} for {lay:?}");
+                assert!(over.eq(&placed), "{step:?} for {lay:?}");
             }
-            assert_eq!(now, [&lay[..], &[lent]].concat());
+            assert_eq!(now.last(), Some(&lent), "nothing of the person's is under it");
+            // Those of the app in front, but for the top one, lie together, or something lay between them.
+            let whose: Vec<bool> = lay[1..].iter().map(|w| w.pid == FRONT).collect();
+            let together = whose.iter().skip_while(|own| !**own).skip_while(|own| **own).all(|own| !*own);
+            assert_eq!(now[..5] == lay[..], together, "{lay:?}");
         }
     }
 
     #[test]
     fn without_a_window_in_front_each_goes_over_the_next() {
         let lay = [(2, 8), (3, 8), (4, 9)].map(|(id, pid)| Window { id, pid });
-        let order: Vec<_> = steps(&lay, FRONT).iter().map(|(w, _)| w.id).collect();
-        assert_eq!(order, [4, 3, 2]);
+        let order: Vec<_> = steps(&lay, FRONT).into_iter().map(|(s, _)| s).collect();
+        assert_eq!(order, [lay[2], lay[1], lay[0]].map(Step::Raise));
         assert!(steps(&[], FRONT).is_empty());
     }
 }

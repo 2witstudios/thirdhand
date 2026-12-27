@@ -130,6 +130,9 @@ pub(crate) fn leaves_nothing(form: &Form) {
     let (mac, app, long) = (Mac::default(), found(form), listed(form));
     let read = |mac: &Mac, app: &App| drop(mac.read(app, Scope::Whole, soon()).unwrap());
     heap::stays_flat("reads of the form", 4000, || read(&mac, &app));
+    // SwiftUI makes most of a list anew for each read, and all of it gets numbers, 212 a read. Every 30 reads or so those
+    // that are over are forgotten. By 60 reads their table is as large as it gets (run 52106499755).
+    (0..50).for_each(|_| read(&mac, &long));
     heap::stays_flat("reads of the list of 60", 60, || read(&mac, &long));
     heap::stays_flat("new hands and their first read", 500, || read(&Mac::default(), &app));
 }
