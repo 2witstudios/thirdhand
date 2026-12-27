@@ -127,6 +127,8 @@ fn more_lines_in_one_part_than_allowed() {
         // The tree has one line already.
         tree.write("app/rest.rs", &"// a\n".repeat(rules::LONGEST_FILE - 1));
         fill("crates/app-store/src", 20);
+        fill("crates/hands/src", 6);
+        tree.write("crates/hands/src/rest.rs", &"// a\n".repeat(100));
         fill("crates/xcode-build/src", 3);
         tree.write("crates/xcode-build/src/rest.rs", &"// a\n".repeat(300));
         // A platform's crate and its app are counted together.
@@ -138,6 +140,7 @@ fn more_lines_in_one_part_than_allowed() {
     };
     let one_more = |name: &str, path: &str, what: &str| says(&all_full(name).breaks(path, "// a\n"), what);
     one_more("store", "crates/app-store/src/last.rs", "8001 shipped lines in crates/app-store/,");
+    one_more("hands", "crates/hands/src/last.rs", "2501 shipped lines in crates/hands/,");
     one_more("xcode", "crates/xcode-build/src/last.rs", "1501 shipped lines in crates/xcode-build/,");
     one_more(
         "windows",
@@ -189,6 +192,26 @@ fn a_crate_of_ours_under_the_one_that_stands_alone() {
     tree.write(path, &format!("{head}# reads\nserde = \"1\"\n"));
     tree.write("crates/app-store/Cargo.toml", &format!("{head}# builds\nxcode-build.workspace = true\n"));
     assert!(rules::check(&tree.0).is_empty());
+}
+
+#[test]
+fn a_fake_desktop_in_what_ships() {
+    let head = "[package]\n[lints]\nworkspace = true\n";
+    let paths = ["crates/server/Cargo.toml", "app/windows/Cargo.toml"];
+    for path in paths {
+        for (name, table, line) in [
+            ("plain", "dependencies", "hands.workspace = true"),
+            ("build", "build-dependencies", "hands = { path = \"../hands\" }"),
+            ("some", "target.'cfg(unix)'.dependencies", "hands.workspace = true"),
+            ("renamed", "dependencies", "desk = { path = \"../hands\", package = \"hands\" }"),
+        ] {
+            let text = format!("{head}[{table}]\n{line}\n");
+            says(&Tree::new(name).breaks(path, &text), "only `dev-dependencies` can have it");
+        }
+        let tree = Tree::new("tested");
+        tree.write(path, &format!("{head}[dependencies]\n# hands a file on\nserde = \"1\"\n[dev-dependencies]\nhands.workspace = true\n"));
+        assert!(rules::check(&tree.0).is_empty());
+    }
 }
 
 #[test]

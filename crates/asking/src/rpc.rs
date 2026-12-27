@@ -14,6 +14,10 @@ pub(crate) const PERSON_ONLY: &str = "dev.purepoint/person-only";
 /// What it can do as well when it shows a whole plan on one card.
 const PLAN: &str = "dev.purepoint/person-only-plan";
 
+/// What a client says of the agent that calls and of its rules, and what it hears of them.
+pub(crate) const CALLER: &str = "dev.purepoint/caller";
+pub(crate) const USED: &str = "dev.purepoint/used";
+
 pub(crate) const INVALID_REQUEST: i32 = -32600;
 pub(crate) const NO_SUCH_METHOD: i32 = -32601;
 pub(crate) const INVALID_PARAMS: i32 = -32602;
@@ -147,7 +151,7 @@ pub(crate) fn result(about: &About, id: &Value, modern: bool, kind: Kind, mut re
     if modern {
         let word = if kind == Kind::InputRequired { "input_required" } else { "complete" };
         result["resultType"] = json!(word);
-        result["_meta"] = json!({format!("{META}serverInfo"): server(about)});
+        result["_meta"][format!("{META}serverInfo")] = server(about);
         if kind == Kind::Lasting {
             result["ttlMs"] = json!(3_600_000);
             result["cacheScope"] = json!("public");

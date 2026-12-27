@@ -95,8 +95,8 @@ fn remembered(kind: Kind, then: (&Control, Vec<Control>), now: (&Control, Vec<Co
         view(all, None)
     };
     // Not being able to say it is as good.
-    let Some(habit) = asked(kind, Action::Press(then.0.clone()), &window(&then)).habit else { return false };
-    let caller = Caller { habits: vec![habit], ..Caller::default() };
+    let Some(habit) = asked(kind, Action::Press(then.0.clone()), &window(&then)).always else { return false };
+    let caller = common::keeps([habit]);
     runs(kind, &caller, Action::Press(now.0.clone()), &window(&now))
 }
 

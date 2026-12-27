@@ -6,7 +6,7 @@ mod common;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::Desk;
-use engine::guard::Trust;
+use engine::rules::{Caller, Level};
 use engine::{Call, Outcome};
 use hands::Role;
 use hands::fake::{Does, FakeApp, Mischief, Widget, apps, w};
@@ -90,6 +90,6 @@ fn an_apps_name_is_the_apps_words() {
 #[test]
 fn with_trust_off_the_apps_are_not_listed_either() {
     let mut desk = desk(vec![]);
-    desk.caller.trust = Trust::Off;
+    desk.caller = Caller::at(Level::Off);
     assert!(desk.engine.look(&desk.call(), None, None, None).failed);
 }

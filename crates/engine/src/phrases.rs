@@ -75,7 +75,7 @@ pub(crate) static THINGS_UNSPACED: List = List::new(
 /// What the words of [`crate::words`] say with others around them.
 pub(crate) static HARMLESS: List = List::new(
     "\
-    remove bullet, undo delete, send to back, send backward, send backwards, bring forward, \
+    bug report, feature request, pull request, remove bullet, undo delete, drop off, send to back, send backward, send backwards, bring forward, \
     fast forward, skip forward, go forward, forward 10 seconds, forward 15 seconds, forward 30 seconds, \
     step forward, sort order, tab order, reading order, stacking order, order by, in order, \
     order details, order history, order number, order status, order total, sign in, sign out, \
@@ -120,4 +120,45 @@ pub(crate) static HARMLESS_UNSPACED: List = List::new(
     已发送, 已删除, 已购买, 已付款, 已发布, 已安装, 已分享, 已订阅, 已提交, 已上传, 最近删除, 购买记录, 购买历史, 购买日期, 订阅内容, 付款记录, 付款方式, 支付方式, \
     支付记录, 转账记录, 申请记录, 退款记录, 充值记录, 预约记录, 报名记录, 运行记录, 删除记录, 购物车, 上传记录, 发送记录, 发布日期, 公开课, 分享记录, 提交记录, 送信済み, \
     公開日, 支払方法, 支払い方法, 注文番号, 注文状況, 配信状況, 보낸 메일, 주문 번호, 결제 수단",
+);
+/// What the button is called that takes a chosen file, besides Open and Upload.
+pub(crate) static PICKS: List = List::new(
+    "\
+    choose, select, choose file, choose files, select file, select files, insert, add, import, use, auswählen, wählen, \
+    datei auswählen, importieren, choisir, sélectionner, importer, elegir, seleccionar, importar, escolher, \
+    selecionar, scegli, seleziona, importa, kiezen, selecteren, importeren, välj, vælg, velg, wybierz, seç, выбрать, \
+    اختيار, 选择, 選取, 選擇, 選択, 선택, चुनें",
+);
+/// What a field for a file's name is called.
+pub(crate) static FILE_NAMES: List = List::new(
+    "\
+    file name, filename, file, path, go to the folder, dateiname, datei, pfad, nom du fichier, fichier, chemin, \
+    nombre de archivo, nombre del archivo, archivo, ruta, nome do arquivo, nome do ficheiro, arquivo, ficheiro, nome file, \
+    percorso, bestandsnaam, pad, filnamn, filnavn, sökväg, sti, nazwa pliku, ścieżka, dosya adı, yol, имя файла, путь, \
+    اسم الملف, 文件名, 檔案名稱, ファイル名, 파일 이름",
+);
+/// What the button is called that prints.
+pub(crate) static PRINTS: List = List::new(
+    "\
+    print, drucken, imprimer, imprimir, stampa, afdrukken, print out, skriv ut, udskriv, drukuj, yazdır, печать, \
+    напечатать, طباعة, 打印, 列印, 印刷, 인쇄",
+);
+/// Buttons that a browser has of its own.
+pub(crate) static BROWSERS: List = List::new(
+    "\
+    reload, reload this page, reload page, stop, stop loading, stop loading this page, home, downloads, show downloads, \
+    history, show history, bookmarks, bookmark this page, edit bookmark, add to favorites, favorites, extensions, menu, \
+    share, share this page, side panel, show side panel, hide side panel, sidebar, show sidebar, hide sidebar, profile, \
+    view site information, reader view, show reader view, tab overview, search tabs, print, translate this page, \
+    page menu, neu laden, seite neu laden, startseite, lesezeichen, verlauf, erweiterungen, menü, teilen, recharger, \
+    accueil, historique, favoris, partager, recargar, inicio, historial, marcadores, compartir, recarregar, início, \
+    favoritos, histórico, compartilhar, ricarica, cronologia, preferiti, condividi, vernieuwen, geschiedenis, \
+    bladwijzers, delen",
+);
+/// Words in the name of a browser's field for addresses.
+pub(crate) static ADDRESSES: List = List::new(
+    "\
+    address, url, location, website name, web address, enter address, adresse, adressleiste, adresszeile, dirección, \
+    direcciones, endereço, endereços, indirizzo, indirizzi, adres, adresbalk, adress, adresfält, adresi, adresowy, \
+    адрес, адресная, العنوان, כתובת, 地址, 地址栏, 網址, アドレス, 주소",
 );

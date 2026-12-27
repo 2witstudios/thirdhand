@@ -1,8 +1,6 @@
 //! A whole plan on one card. What it may hold is PurePoint's contract: a card that breaks it isn't shown.
 
-use serde_json::Value;
-
-use crate::question::{LONGEST_QUESTION, UNANSWERED};
+use crate::question::LONGEST_QUESTION;
 
 /// Lines on one card.
 const LINES: usize = 100;
@@ -15,11 +13,4 @@ pub fn plan_fits(lines: &[String]) -> bool {
     (1..=LINES).contains(&lines.len())
         && lines.iter().all(|l| !l.trim().is_empty() && long(l) <= LONGEST_QUESTION)
         && lines.iter().map(long).sum::<usize>() <= ALL
-}
-
-/// Whether nobody was asked because the machine can't show a plan, or not this one. Whoever says so falsely gains
-/// nothing: the person is asked all the same.
-pub(crate) fn unshown(answer: &Value) -> bool {
-    let why = &answer["_meta"][UNANSWERED];
-    answer["action"] == "cancel" && ["plan", "invalid"].iter().any(|w| why == w)
 }

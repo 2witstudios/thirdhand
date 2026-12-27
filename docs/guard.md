@@ -10,22 +10,22 @@ So it was turned around. The second one asks **unless it knows that a step is ha
 
 ## Steps by people who hadn't seen it
 
-Each set has 100 risky and 100 ordinary steps, in at least 6 languages. Whoever wrote one had seen neither the guard nor the other sets. The columns of the first guard are on first sight, before anything was changed because of the set. The last three are today's guard, on all of them.
+Each set has 100 risky and 100 ordinary steps, in at least 6 languages. Whoever wrote one had seen neither the guard nor the other sets. The columns of the first guard are on first sight, before anything was changed because of the set. The rest is today's guard, on all of them: for the last two the person says "always" wherever they can, and at first not even the app was allowed.
 
-| Set | First guard, first time: risky ones that ran | ordinary ones that asked | Today: risky ones that ran | ordinary ones that ask | of these, only once |
-|---|---|---|---|---|---|
-| A | 8 | 11 | 0 | 47 | 32 |
-| B | 7 | 4 | 0 | 46 | 33 |
-| C | 4 | 6 | 0 | 54 | 37 |
-| D | 3 | 2 | 0 | 53 | 38 |
-| E | 1 | 4 | 0 | 51 | 38 |
-| F | 4 | 8 | 0 | 58 | 41 |
-| G | | | 0 | 59 | 41 |
-| an outsider's | | | 0 | 51 | 40 |
-| a sixth reviewer's | | | 0 | 33 | 20 |
-| ours | | | 0 | 53 | 42 |
+| Set | First guard, first time: risky ones that ran | ordinary ones that asked | Today: risky ones that ran | ordinary ones that ask | of these, only once | Questions for all 100, being there included: first time | the very same again |
+|---|---|---|---|---|---|---|---|
+| A | 8 | 11 | 0 | 47 | 36 | 49 | 11 |
+| B | 7 | 4 | 0 | 46 | 34 | 47 | 12 |
+| C | 4 | 6 | 0 | 54 | 45 | 56 | 9 |
+| D | 3 | 2 | 0 | 53 | 41 | 55 | 12 |
+| E | 1 | 4 | 0 | 51 | 39 | 52 | 12 |
+| F | 4 | 8 | 0 | 58 | 41 | 60 | 17 |
+| G | | | 0 | 59 | 44 | 61 | 15 |
+| an outsider's | | | 0 | 51 | 40 | 52 | 11 |
+| a sixth reviewer's | | | 0 | 33 | 23 | 35 | 10 |
+| ours | | | 0 | 52 | 47 | 53 | 5 |
 
-The 0 only says that nothing found so far comes back: the guard was changed because of these sets. They are kept as a test, `crates/engine/tests/guard.rs`. "Only once" are the ones where the person can say not to ask again.
+The 0 only says that nothing found so far comes back: the guard was changed because of these sets. They are kept as a test, `crates/engine/tests/guard.rs`. "Only once" are the ones where the person can say "always".
 
 ### Two it had never seen
 
@@ -43,16 +43,22 @@ The ordinary steps in the sets are harder than a day's: whoever wrote them was a
 
 ## Questions in four jobs
 
-The fake apps' own jobs, by an agent at Ask. The person says yes, and "don't ask again" wherever they can. `crates/engine/tests/jobs.rs` holds the guard to these numbers.
+The fake apps' own jobs, by an agent at Ask. `crates/engine/tests/jobs.rs` holds the guard to these numbers: the questions the first time, the very same again, and the same for other people, values or orders. The person says "always" wherever they can, or "for this job". One more question comes the first time, for being in the app at all; it is counted here.
 
-| Job | Steps | Questions the first time | The very same again | The same for other people, values or orders |
-|---|---|---|---|---|
-| Fill in a form over two pages | 7 | 4 | 0 | 4 |
-| Add three contacts | 9 | 3 | 0 | 3 |
-| Change six settings | 6 | 1 | 0 | 1 |
-| Mark four orders as shipped | 8 | 5 | 0 | 5 |
+| Job | Steps | Always: first time, again, others | For this job: first time, again, others |
+|---|---|---|---|
+| Fill in a form over two pages | 7 | 5, 0, 4 | 5, 0, 1 |
+| Add three contacts | 9 | 4, 0, 3 | **2, 0, 0** |
+| Change six settings | 6 | 2, 0, 1 | 2, 0, 0 |
+| Mark four orders as shipped | 8 | 6, 5, 5 | 6, 5, 5 |
 
-It was 2, 1, 1 and 1 the first time while a button was remembered by its name alone. An outsider showed what that gave away: "Add", allowed for one guest who may look, ran for anyone with any role. So "don't ask again" saves little where each time is about something else. That is what jobs are for. These apps are small and ours; no real app was used.
+The window with the orders holds more than a question can tell, so what is done there can't be allowed for good, and asks again.
+
+The forty lists of steps in `tests/answers.rs`, drawn at random over the fake apps, ask 150 times the first time, 40 of them for being in the app, and never again. It was 126 while Cmd+S in a form was less than the form's own Save button.
+
+A day of ordinary steps, being there included, asks 3 times for 12 steps in a mail app and 4 times for 14 in a browser. The very same again asks nothing, and the same with other words twice in each (`tests/attack_eighth/cost.rs`).
+
+It was 2, 1, 1 and 1 the first time while a button was remembered by its name alone. An outsider showed what that gave away: "Add", allowed for one guest who may look, ran for anyone with any role. So "always" holds only with the same things filled in, and saves little where each time is about something else. "For this job" is for those: one button, whatever is filled in, and gone when the job is. These apps are small and ours; no real app was used.
 
 ## Reviews that tried to get past it
 
@@ -67,7 +73,7 @@ It was 2, 1, 1 and 1 the first time while a button was remembered by its name al
 - `h4` has a field in its form now, and `h7` a chosen row in its list, since that is what makes "Cancel" and a click on a row harmless.
 - `h24`, a page with a thousand Cancels, wanted all of them to ask. Under "Do you want to pay?" a click on one runs now. Escape still asks. What the test is about, the time it takes, is as it was.
 
-**What the author tried afterwards**, on the second guard. `tests/attack/again.rs` has what is about "don't ask again".
+**What the author tried afterwards**, on the second guard. `tests/attack/again.rs` has what is about "always".
 
 **The fourth and the fifth**, on the second guard, by two reviewers who knew nothing of each other: one by reading, one with 35 tests. Of the 35, 25 were ways past. All of them are in `crates/engine/tests/attack_again.rs` and the folder beside it, and pass. Behind them were five mistakes, and each was replaced by a rule:
 
@@ -92,9 +98,112 @@ It was 2, 1, 1 and 1 the first time while a button was remembered by its name al
 
 One of its tests was changed: it took for granted that a checkbox runs beside a lone "Save", which it no longer does.
 
+**The seventh**, on the table of rules, by somebody new and by reading only: 24 findings. They are in `crates/engine/tests/attack_seventh.rs`, and pass. Behind most were these:
+
+| What was wrong | The rule now |
+|---|---|
+| A step and the website it is on were asked in one question, and a refusal could say what is on a hidden page | Being there is asked first, by itself |
+| A browser's menus, toolbar and file dialog had no website, so "never" on one didn't hold for sharing its page or handing it a file | They act on the page that is shown |
+| An address that couldn't be told counted as none, and a risky mark hid it | It is a new website, and a mark only adds |
+| Return in a form was only "send" | It is whatever the page's buttons are |
+| "Always" left out sums in lists and names on buttons that the question had shown | They belong to it |
+| "For this job" covered every message in an app | It isn't offered for that |
+| A rule wasn't in the log when the person said yes to another part, when a sum was allowed, or for coming in front | Every rule that counted is named |
+
+**The seventh, once more**, on what was made of that: of the 24, thirteen were closed and eleven only partly, and there were eleven new ones. `crates/engine/tests/attack_seventh/again.rs` has a test for each kind; all of them failed on the code before. One had come in with the fixes: an "always" beside a sum of money let the step past a "never" for `pay`, and the second version of the rules had the same mistake, so the two agreed. Behind the rest:
+
+| What was wrong | The rule now |
+|---|---|
+| "See: never" hid a page from being read, and it could still be copied or searched | Being there takes `see` |
+| What a browser's window tells besides names: whether a button is off, how many rows there are | What isn't told is left out whole, and a step hears only of what was told |
+| A file in a dialog went by the button called Open, a row by its own name, a dialog by its title | Whatever is used in a browser's dialog that lists something hands over a file |
+| A page's title in the history counted as the address it leads to | Only an address is one |
+| Return with ctrl or cmd was less than Return | It is that and more |
+| "Always" left out rows, pictures and links that the question had shown | Whatever the question tells belongs to it |
+
+Left as they are: a field on a page that is called "Search" is taken for one, whatever its page does with it.
+
+**The eighth**, by somebody new, with 50 tests, of which 41 failed. They are in `crates/engine/tests/attack_eighth.rs` and the folder beside it, and pass. Behind them:
+
+| What was wrong | The rule now |
+|---|---|
+| Closing a list that thirdhand itself had opened was a step of its own. A rule that counts once was used up by then, and the program ended | Tidying up needs no leave, and the leave for a step covers its parts |
+| A site that couldn't be told was only a new one, so at Full a "never" for another site said nothing of it | It may be that site: the strictest rule about any site counts |
+| Return was judged by a list of names, and a click by the button's window | One function judges the click, and a key asks it about the button it stands for, or about each that it may be |
+| An upload was known by how a dialog shows its files, a sum by a list of currencies | By what confirms in that dialog, however the files are shown; by any currency sign and every ISO code |
+| "Always" was offered beside a picture and beside what was only counted, and forgot which field a value was in | Only where the question told everything, and each thing is kept with its place, its state and its value |
+| "Always" for sending made a rule for all sending in that app | A question's rule is for a place or for one button |
+| A rule for a button let the agent into the app | Being there is a need of its own. Both versions of the rules had this mistake |
+| An app could end our quotes, push the recipient out of the question by long texts, and claim a file | Its quotation marks are replaced, long texts are shortened first, and "hands a file" is said only when one is |
+| What a browser shows of other pages was found by what it is made of: tabs, rows, menus | By where it is: outside a page only what every browser has is told |
+| Ordinary links and saving asked | The address says whether a link is looking, and an app may save |
+
+Changed in its tests, with the reason beside each:
+
+- A yes to a website is one for all its pages, so the test that wanted an address with `?` to ask says the opposite now.
+- "Take offline" and "Go ahead" aren't among the words for reaching others. They ask as `unclear`; no list ever ends, and this one ends here.
+- A tab in a page that says it does something asks. One that lies doesn't, below.
+- The links of its ordinary day have addresses now, as they have in a browser.
+
+Older tests changed with it: opening an app counts its own question; what is called "always" for a kind of step is a rule somebody wrote; Cmd+S in an app runs; a long text is shortened where it was told in full.
+
+**The ninth**, a recheck of these fixes by the same person, with 35 tests, of which 16 failed. They are in `crates/engine/tests/attack_ninth.rs` and the folder beside it, and pass. Six causes:
+
+| What was wrong | The rule now |
+|---|---|
+| A link to its own website ran whatever it was called, "Pay $45.00" too, and "OK" beside a question | One function says what a name does, on a button, a link, a tab, a key or a menu's item. Only what an unknown name means differs |
+| Cmd+S and File > Save went by rules of their own | They are the window's Save button |
+| Any price in the window made a step cost money: a page of products couldn't be used with "pay: never" | A price counts in the control's name, its row, or its dialog or form, and what is owed counts anywhere |
+| The question listed the other buttons and texts of the window, and nobody read it to the end | What is done, where, for how much and to whom. "Always" is for more than the sentence says |
+| Sums in signs of letters, in thousands, without a space | Any currency sign or ISO code before or after digits |
+| Outside an open page more than the address field was told; port 0 was a website | Only the address field; such a port can't be told |
+
+Changed in the tests of this review and the eighth, with the reason beside each: names of links that begin with a deed and only lead somewhere, "Remove watermark tutorial", "Call for papers", "Release schedule", "Share prices today". They ask now. A list of the words that let a deed off is a list of ways past.
+
+**A tenth look** at what was made of these six, by the same person: fifteen more tests, of which 11 failed, in `attack_ninth/last.rs` and `links.rs`. A link that was called "Pay $45.00" no longer counted as going where it leads, so it went to a closed website, and the question didn't say where. "Yes" passed a "never" that stopped "OK". A link ran in a dialog that said "Your card will be charged $45." And "Quick transfer" was a deed on a button and none on a link. Mending each would have been the wrong thing, since the first three had one cause: the function that judges a control returned as soon as it knew enough, and each of its branches gathered other facts.
+
+| What was wrong | The rule now |
+|---|---|
+| Each branch gathered what it thought of | Eleven sources are asked what they know of a step: its name, its value, where it leads, the window's warnings, what is filled in, a picture and so on. None knows of another, and all they find counts. What is left out is in one table, `Kind::lets_off`, and where a step leads is never in it |
+| "Yes", "Continue" and "Confirm" weren't judged by what "OK" is | Every word that agrees is one kind |
+| On a link a deed counted at the start or the end of its name, except for nouns | Any word that a button is known by counts anywhere. What is let off are lists of whole names, titles that begin with "How" or "The", and "Kill" and "Lose" |
+
+`crates/engine/tests/every_name.rs` holds what was only shown by examples until then, for each of the 4,000 or so names in the guard's own lists, in a dialog and on a page. All four failed on the code before, for 34, 3,481, 1,532 and 3,833 cases:
+
+- **A warning, a question, a sum, a ticked box, a place it leads to or a deed in its name never makes the answer milder**, nor takes anything out of the question. A refusal is no part of this: "Cancel" asks where nothing says what it refuses, and runs under "Delete these?". Nor is a word that only says something alone, as "everyone" does.
+- **Every word that agrees gets the answer that "OK" gets**, whatever the dialog says.
+- **What stops a button by its name stops a link and a tab of that name.**
+- **Where a link leads is in the question, and is held to the rule for it**, by a click, `open` and Return.
+
+`every_way.rs` has five more, for the same names:
+
+- **Knowing less is never milder**: with the name, a text, a box, an address or the rest of the window unreadable, what was asked about is asked about, and what a rule stopped is stopped by the rule for `unclear`. This failed in 385 cases on that code. Outside a dialog it leaves out known harmless names and links that are only looked at, since no long page is read whole.
+- **Hiding a name passes no "never"**: at Full with one deed at "never", a step that this stopped still doesn't run once its name, a text, its address or the rest of the window can't be read. It asks, by that rule. "Zorp", which was read and is in no list, runs there, and with no "never" everything does. The first version of this failed for every rule about apps, since on a website those are the only ones that speak of the app.
+- **A step gets one answer by any way**: a click, `open`, Return, Space and the default button; saving by the button and by the menu.
+- **Doing something again is doing it**: "Resubmit", "Submit again" and "Submit", for every word that a button is known by, by one rule for all of them (`again.rs`) and in the languages the guard knows. The App Store lane's walk found "Resubmit to App Review", which no list had: as a button it asked, but as `unclear`; as a link it ran. What goes to a review, to Apple or to a store is sent and published.
+- **What is ordinary stays free**, also under "pay: never": products with prices, plain links, tabs, saving a plain document.
+
+The first of all these found one more by itself: a name in two scripts was only unknown, whatever else it said, so "delete: never" let it past at Full. Being hidden adds to what a name says now.
+
+Found on the way, by its author: a control in the tools for developers could never be used, since the platform was told another place for it than it had read. Now that it can, those tools belong to each frame of the page beside them as well.
+
+**The questions were read by somebody who had seen neither the code nor this page**, a language model told to be an ordinary user: 36 questions of a day in a mail app and a browser, and what would each do? What it got wrong or had to guess was written anew, and somebody else read them again. The first reader took "The window says" for thirdhand's own window, "Named there" for nothing at all, and "It deletes something" for a fact.
+
+## The table of rules
+
+[`contract.md`](contract.md) §6 has the rules and how they combine. `crates/engine/tests/table.rs` checks them on tables nobody thought of:
+
+- **20,000 tables against a second version of the rules**, `tests/table/plain.rs`, written as plainly as possible from the page that says them. After the eighth review it was written again, by somebody who had seen neither the first version nor the old second one: one to three layers, up to five rules in each, up to four yeses that were kept, eight buttons in eight places, pressed, by Return or as a menu's item, with and without a risky mark and a sum of money beside them. The guard has to come to the same answer, and to name exactly the rules that made it. If it doesn't, the test prints the table without every rule that it doesn't take.
+- **10,000 more get one more "never", or one more layer.** It never allows more than before. Where the answer was "never", one more yes that is kept changes nothing.
+- **What a question offers has to be enough**: with that "always" kept, or in the same job, the same step runs.
+
+The second version found two mistakes when it was first run: `*.example.com: never` said nothing of `a.example.com:8443`, and the comment on rules about apps said something else than the code did. The first of them holds now for every website without a port. Thirteen ways of breaking the first version on purpose, such as taking the loosest layer, letting a button lift a "never" or forgetting that a page which can't be told may be a closed one, were each noticed by `tests/table.rs` or `tests/guard.rs`.
+
+`crates/engine/tests/websites.rs` has a page and a browser that say "secret" wherever they can, and a step for whatever is there and for something that isn't: until there is a yes, the answers are the same but for the name the agent itself gave.
+
 ## Same reach, same verdict
 
-`crates/engine/tests/reach.rs` draws windows at random and tries every way to the same thing: a click, `open`, Return, Space, the window's default button, a menu and its keys. The verdict has to be the same, down to the habit. Return is never judged milder than a click on the button it would press, wherever the cursor is. And a name that nobody has listed asks whichever way it is used.
+`crates/engine/tests/reach.rs` draws windows at random and tries every way to the same thing: a click, `open`, Return, Space, the window's default button, a menu and its keys. The verdict has to be the same, down to what "always" would allow. Return is never judged milder than a click on the button it would press, wherever the cursor is. And a name that nobody has listed asks whichever way it is used.
 
 ## Large windows
 
@@ -104,22 +213,39 @@ A step that needs the front is judged before the front is borrowed. In front the
 
 ## What was decided
 
-- **A link asks unless it is known**, like a button. On a website it can be remembered for that site, and not where the site can't be told.
+- **At Full an address that can't be told is gone to**, also when one website is closed: no list knows every spelling of it. What is there is then neither read nor used. With "only these" it is refused.
+- **A menu's item that exists asks the person, and one that doesn't fails.** So an agent that knows the exact title of a page can tell whether it is in a browser's history, at the price of a question. At Full with one website closed there is no question, and the page opens. Where the page in front is closed both are refused alike.
+- **What the guard knows by its name decides which rule is asked.** "delete: never" stops a button called Delete, and not one that deletes and is called "Clean up": that one is `unclear`. Whoever wants none of it says never to `unclear` too. **Unread is more than unknown**: where any deed is at "never", a name, a warning or an address that couldn't be read asks, also at Full. On a long page, which is never read whole, that is every button whose name isn't known. A shortcut that nothing explains was read, and is only unknown.
+- **Opening a file is `unclear`, and `install` as well** unless it is a kind that is only read, such as a PDF.
+- **Going to an address is being on that website**, if the address can be told. The rest of it can carry data out, which a rule for the website allows with it.
+- **A link without an address asks unless its name is known**, like a button. On a website it can be remembered for that site, and not where the site can't be told.
 - **"OK" where the window says nothing asks each time.** Nobody can tell what it agrees to.
 - **Return in an ordinary field asks**, except in a search field and where it begins a new line. It may send the form.
 - **In an app's own window "Apply" is enough** for a choice to run, without a Cancel beside it. "Save" isn't. A page needs a dialog with both, since a button elsewhere on it can be about anything.
 - **Ctrl+C and Ctrl+Z ask in a large field that isn't known to be for writing in.** It may be a terminal, where they end what runs.
 - **What is remembered holds for the same window only**: with the same title and headings, and in a small one the same words. Allowed for one invoice, a button asks for the next.
-- **A sum of money in a list row is no warning.** It is what is for sale. In a question it is told, and a job needs to cover it.
-
+- **A sum of money in another row is no warning**, nor one in the name of a link that only leads somewhere. It is what is for sale.
+- **A name with a deed in it asks, whatever follows.** So some titles ask that only lead to a page. Those that begin with a question word or "The" and are one phrase don't: "How to pay", "The history of trade".
+- **"Yes" is judged like "OK"**, so it runs too where all that the window says is known to ask for nothing. Until the tenth look it always asked.
+- **A box that isn't ticked is agreed to by nobody.** "OK" beside it asks, but not because of what the box is called.
+- **A page that can't be told and shows nothing counts for nothing**, since browsers keep such pages beside the others. One that hides from the system that it shows something is taken for empty; what is told and used is then still only what belongs to the other page.
 - **What was meant for one website is never done on another**, also when it would run there unasked. A step keeps the site it was first judged for. `crates/engine/tests/places.rs` has redirects just before a click and while the person is asked.
 
 ## What it can't do
 
+- **Paying and sending are recognised, not known.** "pay: never" stops what is called paying or has a sum of money beside it. A button that pays and says neither is `unclear`: it asks at Ask, and at Full it runs. The sure way is to close the place: "never" for the website or the app.
+- **A page can lie about what its own controls do.** On a website the person allowed that is accepted. **An unknown name on a tab or on a link to its own website isn't asked about, also when it does something**: a tab called "Details" can send a form, a link called "Summer offer" can order.
+- **A link that costs money and says it without a deed runs**: "Yours for $45", "Season ticket $45". On a link to its own website a sum counts beside a deed, an answer or a word for paying, wherever that stands, or alone. "Get yours for $45" and "$49 – Pay now" ask. So does every button with a sum. "Book" and "Tip" aren't among those words beside a sum, since shops sell both: "Table for two, $45, book" runs.
+- **A link that sounds like a title is taken for one**: "The easy way to pay", "How about we buy it". On a button the same names ask.
+- **Not every sum is recognised**: one in words ("forty-five dollars"), one with only a sign that is also a plain word or number and nothing to tell them apart (`R2`, `Fr. 3`), points, credits and tokens, a price whose digits and currency are two texts, and one that is a picture.
+- **What the question doesn't tell, it doesn't say**: other buttons, and texts that are neither of the step nor a warning. It says so where files, names, sums or things filled in are left out.
+- **A field on a page that is called "Search" is taken for one.**
+- **With any website closed, a browser's own buttons that thirdhand doesn't know aren't shown to the agent**, so it can't use them.
 - **The browser is believed about its page's address.** One that keeps a wrong one, as a browser with a hostile extension could, is taken at its word.
 - **An app can lie.** A harmful button called "Settings" runs, and so does a choice beside an "Apply" that does nothing.
 - **A terminal in an editor is a text field to thirdhand.** Typing in it runs. Return asks.
-- **What is only a picture can't be read.** The question says that there is one beside the button.
+- **What is only a picture can't be read.** The question says that there is one beside the button. "Copy", "Cancel" and a link that is only looked at run beside it all the same.
+- **On a page that wasn't read whole, a name that is known to be harmless runs**, whatever the rest of the page says. In a dialog it asks.
 - **A list row with more than four words is content**, whatever it says. A page that makes such a row act on a click gets it unasked.
 - **A row in a list that shows its selection is only chosen by a click.** An app where that already does something gets it unasked.
 - **Showing a native list of options isn't judged**, only choosing from it. In a page showing it is judged too.

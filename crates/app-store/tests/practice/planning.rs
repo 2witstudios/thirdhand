@@ -321,11 +321,11 @@ fn a_card_without_their_yes_is_the_end_of_it() {
     let person = json!({"dev.purepoint/answered-by": "person"});
     for (said, why) in [
         (answer("decline", &Value::Null, &person), "didn't allow it"),
-        (unanswered("timeout"), "didn't answer"),
-        (unanswered("withdrawn"), "didn't answer"),
+        (unanswered("timeout"), "didn't answer in time"),
+        (unanswered("withdrawn"), "was withdrawn before"),
         (unanswered("nobody"), "couldn't be asked"),
         // The call has asked as often as it can. Asked once more, PurePoint would end it.
-        (unanswered("limit"), "couldn't be asked"),
+        (unanswered("limit"), "asked too many questions already"),
         (answer("accept", &json!({"allow": "once"}), &Value::Null), "couldn't be asked"),
         (answer("accept", &json!({"allow": "always"}), &person), "couldn't be asked"),
         (
