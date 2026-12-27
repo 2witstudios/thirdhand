@@ -12,10 +12,10 @@ Seen on hosted macOS 26.7.3 (run 52047027691): "Allow Python to find devices on 
 What the hands will do:
 
 1. On `Front`, look first whether such a question is open. If so, answer at once with `Cannot`, in our own words: "macOS is asking the person something, and nothing can come forward until they answer. Tell them." The engine puts those words in the receipt as they are.
-2. Take it as open only if the process in front is one that asks for macOS **and** it has a window on screen [to test].
+2. Take it as open if the process in front is one that asks for macOS, or `CoreServicesUIAgent` has the keyboard.
 3. Never read or answer it. Programs that ask for macOS are `OffLimits`, because an answer there can give an agent rights the person didn't.
 
-Which programs ask: `UserNotificationCenter` [seen]. `CoreServicesUIAgent` for an app that was downloaded, `SecurityAgent` for a password [guesses, to test].
+Which programs ask: `UserNotificationCenter`, `SecurityAgent` for a password, and `CoreServicesUIAgent` for an app that was downloaded [each seen, see below].
 
 ## Who is in front
 
@@ -23,8 +23,35 @@ Measured on hosted macOS 15 and 26 (runs 52052570293 and 52053460920, branch `pu
 
 - **The record** follows `didActivateApplicationNotification`. It came 3 to 5 ms (median) after the request, 15 ms at most, and none was missed. Hiding, quitting and killing the app in front are reported too. On a quit or kill, `didDeactivate…` names no process (-1) and comes after the new app's notice, so the record never uses it.
 - **It needs a main run loop that turns.** With the main thread busy for 1 s, the notice came 1 s late and `frontmostApplication` was wrong all that time. Nothing slow runs on the main thread.
-- **Ask macOS to bring an app forward, never the app.** `NSRunningApplication.activate` took 2 to 20 ms even for an app that hung (20 of 20), and the front could be given back at once and stayed there (10 of 10). `AXFrontmost` waits for the app, gives up, and the app still comes forward when it wakes, even if another app was asked again meanwhile (10 of 10).
+- **Ask macOS to bring an app forward, never the app, and ask as an app.** `NSRunningApplication.activate` from a program that is itself an app (`NSApplication`) brought every hanging app forward, 32 of 32: 30 within 42 ms, the others after 85 and 299 ms. The front could be given back and stayed there after the app woke (run 52054598212). Two ways end in theft, because the app takes the front when it wakes, even if another was asked for since:
+  - `activate` from a bare process: 4 of 4 with a stopped app (run 52054939310). The same stage as an app: none of 8 (run 52055321044).
+  - `AXFrontmost`: 10 of 10. It waits for the app and gives up.
+- **Going back is quick**, also from an app that hangs: 10 ms at most (20 tries), and 26 ms on the stage with the waiting (40 tries).
+- **When the app in front ends, macOS picks the next one**, and once that wasn't the one that was there before.
 - **Judge by the record, not by the answer.** `AXFrontmost` on a hidden app answered 0 and did nothing.
 - **The app in front isn't always the one that gets the keys.** Spotlight, or a panel that doesn't activate its app, isn't in the record. The system-wide `AXFocusedApplication` names it, in under 1 ms mostly (10 ms at most seen). It has no event, so it is asked just before keys are sent. An error means "not known", and then nothing is typed. For about 0.1 s after a hanging app gave up the front, it wasn't right yet.
 
-Open: whether `activate` is refused while a person works in another app, and whether it brings back a hidden app [to test].
+- **A hidden app comes forward with `activate`** and is shown again (12 of 12). Finder without a window too (once, macOS 15), where `AXFrontmost` did nothing.
+
+Open: whether `activate` is refused while a person works in another app [to test].
+
+## What macOS announces
+
+For the record of the desk (HAND-2.7). Measured on hosted macOS 15 and 26 (runs 52054598212, 52055247354 and 52055558745), mostly once or twice each. A list of the windows on screen, read every few milliseconds, says when something could be seen.
+
+| What happens | What announces it | When |
+|---|---|---|
+| A window, an alert, a sheet or a file dialog opens in an app | Accessibility, if we listen on that app: `AXWindowCreated` or `AXSheetCreated`, and `AXFocusedWindowChanged` | mostly 3 to 40 ms **before** it can be seen; up to 10 ms after for an alert, up to 117 ms for a file dialog |
+| It closes | `AXFocusedWindowChanged` on what is left | about the same time |
+| macOS asks something in a window of its own (`UserNotificationCenter`) | an ordinary activation notification for that program | 13 to 153 ms before it can be seen |
+| It asks for a password (`SecurityAgent`) | the same | 58 to 200 ms before |
+| It warns about a downloaded app (`CoreServicesUIAgent`) | **no notification**, though it takes the keyboard. Only the system-wide `AXFocusedApplication` shows it, and has to be asked | 7 ms before, twice |
+| A second question of the same kind while one is open | nothing seen | |
+| The question is answered | an activation notification for the app that was there before; macOS puts it back by itself | within 100 ms |
+| The screen is locked | an activation notification for `loginwindow` | macOS 15: 52 and 68 ms after the keys. `com.apple.screenIsLocked`, which Apple doesn't document, came only after 1.2 and 1.6 s |
+| It is unlocked | an activation notification for the app in front, and `com.apple.screenIsUnlocked` | together, seen once (macOS 26) |
+| The display sleeps, wakes | `screensDidSleepNotification`, `screensDidWakeNotification` | 122 and 190 ms after the command to sleep |
+
+- On macOS 26 the display's sleep also locked the screen: `loginwindow` came 0.8 s after the notice about the sleep.
+- The menu bar's app stays the old one during a question and a lock. It is no sign of either.
+- Not measured: a lock by keys on macOS 26 (the keys sent didn't lock it), another user's session, and how much of this a person at the computer changes.
