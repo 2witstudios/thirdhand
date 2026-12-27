@@ -44,6 +44,8 @@ static AROUND_IT: List = List::new(
 /// What a person has to know of a step beside its name.
 #[derive(Default)]
 pub(crate) struct Draft {
+    /// The heading it stands under: what is bought by "Add to cart".
+    pub(crate) under: Option<String>,
     /// Sums of money: those of the step first, then the nearest.
     pub(crate) sums: Vec<String>,
     /// Who gets it: every one, by the fields that say so.
@@ -112,7 +114,7 @@ impl Draft {
         if !found.sale {
             let sends = found.risks.iter().any(|r| matches!(r, Risk::Send | Risk::Share));
             for c in owing(around, at, sends) {
-                sums.of(c);
+                sums.named(around, c);
             }
         }
         if found.risks.contains(&Risk::Pay) {
@@ -122,7 +124,7 @@ impl Draft {
             // In a list a price can be of one of many things for sale. It counts where nothing else says how much.
             let (rows, others): (Vec<_>, Vec<_>) =
                 nearest.into_iter().partition(|(_, c)| c.role == Role::Row);
-            others.iter().for_each(|(_, c)| sums.of(c));
+            others.iter().for_each(|(_, c)| sums.named(around, c));
             if sums.0.is_empty() {
                 rows.iter().for_each(|(_, c)| sums.of(c));
             }
@@ -136,6 +138,13 @@ impl Draft {
         }
         let small = around.len() <= SMALL;
         let mut once = HashSet::new();
+        let heading = subject.and_then(|id| {
+            let all = view.dialog(id).unwrap_or(around);
+            let at = all.iter().position(|c| c.id == id)?;
+            all[..at].iter().rfind(|c| c.role == Role::Heading && !blank(c.words())).map(Control::words)
+        });
+        // It is told once.
+        draft.under = heading.filter(|t| !found.says.iter().any(|s| s == t) && once.insert(*t)).map(quoted);
         let texts = |c: &&Control| !c.role.writes() && Some(c.id) != subject && !c.secure;
         for (i, c) in around.iter().enumerate().filter(|(_, c)| texts(c) && c.of.is_none()) {
             // "To", and then whom, as two texts or as one.
@@ -214,13 +223,27 @@ impl Sums {
         [&c.label, &c.value].into_iter().for_each(|t| self.add(t));
     }
 
+    /// A sum that stands there, with what it is for: the words beside it, or before it.
+    fn named(&mut self, around: &[Control], c: &Control) {
+        let [sum] = &amounts(c.words())[..] else { return self.of(c) };
+        let says = |t: &str| t.contains(char::is_alphabetic) && amounts(t).is_empty();
+        let beside = c.words().replace(sum.as_str(), "");
+        let at = around.iter().position(|o| o.id == c.id);
+        let before = at.and_then(|at| around[..at].last()).filter(|o| !o.role.writes() && !o.secure);
+        let name = [beside.trim(), before.map_or("", Control::words)].into_iter().find(|t| says(t));
+        let told = name.map(|t| format!("{sum} ({})", quoted_to(t.trim_end_matches([':', ',', ' ']), 50)));
+        if self.0.len() <= MANY && !self.0.iter().any(|s| s.split(" (").next() == Some(sum)) {
+            self.0.push(told.unwrap_or_else(|| sum.clone()));
+        }
+    }
+
     fn add(&mut self, text: &str) {
         if self.0.len() > MANY {
             return;
         }
         for sum in amounts(text) {
             // One more than are told says that there are more.
-            if self.0.len() <= MANY && !self.0.contains(&sum) {
+            if self.0.len() <= MANY && !self.0.iter().any(|s| s.split(" (").next() == Some(&sum)) {
                 self.0.push(sum);
             }
         }

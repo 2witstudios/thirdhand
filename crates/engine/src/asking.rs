@@ -115,7 +115,7 @@ pub(crate) struct Words {
 /// `gone`: what this call filled in and the window no longer shows.
 pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found, gone: &[String]) -> Words {
     let around = about(app, action, view);
-    let Draft { sums, whom, names, set, mut untold, unread, secrets, gone } =
+    let Draft { under, sums, whom, names, set, mut untold, unread, secrets, gone } =
         Draft::of(app, action, view, around, found, gone);
     let mut all = done(action, &found.title);
     let here: Vec<String> = places(app, action, view).iter().filter_map(Place::told).collect();
@@ -136,6 +136,7 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found, gone
     // From here on it is what goes along, which the receipt repeats.
     let itself = all.len();
     let mut whole = secrets.is_empty() && !unread;
+    all.extend(under.map(|heading| format!(", under {heading}")));
     if !sums.is_empty() && found.title.trim_matches(['“', '”']) != sums[0] {
         all += &format!(", for {}", sums.join(", "));
     }
@@ -143,6 +144,8 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found, gone
         let (some, everyone) = people(&whom);
         all += &format!(", to {some}");
         whole &= everyone;
+    } else if found.risks[0] == Risk::Send {
+        all += ", and it isn't shown to whom";
     }
     let first = all.clone();
     let mut goes = all[itself..].to_owned();
