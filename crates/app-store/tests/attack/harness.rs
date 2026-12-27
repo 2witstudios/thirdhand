@@ -144,6 +144,18 @@ impl Client {
     pub fn with(fake: Fake, more: &[(&str, &str)]) -> Client {
         let (fake, before, files) = (Arc::new(Mutex::new(fake)), Arc::default(), Arc::default());
         let apple = Apple { fake, before, files };
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let n = COUNT.fetch_add(1, Ordering::Relaxed);
+        let own = std::env::temp_dir().join(format!("app-store-attack-{}-{n}", std::process::id()));
+        Client::at(apple, more, own.join("kept"))
+    }
+
+    /// Another copy of the tool, for the same account and with the same folder.
+    pub fn beside(&self) -> Client {
+        Client::at(self.apple.clone(), &[], self.keeps.clone())
+    }
+
+    fn at(apple: Apple, more: &[(&str, &str)], keeps: PathBuf) -> Client {
         let ((theirs, to), (from, out)) = (pipe().unwrap(), pipe().unwrap());
         let wire = apple.clone();
         let mut secrets = json!({});
@@ -151,10 +163,6 @@ impl Client {
             secrets[name] = json!(secret(name).unwrap());
         }
         more.iter().for_each(|(name, value)| secrets[*name] = json!(value));
-        static COUNT: AtomicU32 = AtomicU32::new(0);
-        let n = COUNT.fetch_add(1, Ordering::Relaxed);
-        let own = std::env::temp_dir().join(format!("app-store-attack-{}-{n}", std::process::id()));
-        let keeps = own.join("kept");
         let folder = keeps.clone();
         std::thread::spawn(move || {
             let tools =
