@@ -60,6 +60,7 @@ impl Session {
         let sorts = &self.sorts;
         let early = self.kept.next().map(|w| Early::ask(w, &self.questions, &sorts.borrow(), until));
         let top = self.app.ask(&self.top, until).map_err(trouble)?;
+        clock::trace("told which windows");
         let [in_use, windows, focus] = &top[..] else { return Err(Trouble::Hung) };
         let mut roots: Vec<El> = in_use.element().into_iter().collect();
         roots.extend(windows.elements().into_iter().filter(|w| Some(w) != in_use.element().as_ref()));

@@ -70,7 +70,11 @@ impl Early {
     pub(crate) fn ask(of: El, questions: &Arc<Questions>, sorts: &Sorts, until: Moment) -> Early {
         let (tell, told) = channel();
         let (its, questions, which) = (of.clone(), Arc::clone(questions), usize::from(sorts.left_out));
-        std::thread::spawn(move || drop(tell.send(its.ask_whole(&questions.window[which], until))));
+        std::thread::spawn(move || {
+            let whole = its.ask_whole(&questions.window[which], until);
+            clock::trace("told all at once");
+            drop(tell.send(whole));
+        });
         Early { of, told }
     }
 }
@@ -196,14 +200,21 @@ impl Tree for Asking<'_> {
         if told.iter().any(|(_, about)| Sorts::left_out(about)) {
             self.sorts.borrow_mut().left_out = true;
         }
-        let (all, mut sure) = (told.len(), HashMap::new());
+        let (all, mut sure, mut again) = (told.len(), HashMap::new(), Vec::new());
         for (el, about) in told {
             let sure_of = self.sorts.borrow().sure(&about);
             if let Some(about) = sure_of.and_then(|f| self.whole(&el, &about, f).ok()) {
                 sure.insert(el, about);
+            } else {
+                again.push(about.first().map(Value::text).unwrap_or_default());
             }
         }
-        clock::trace(&format!("{all} things told at once, {} to be asked again", all - sure.len()));
+        // Their roles only: a trace holds nothing that a window says.
+        again.dedup();
+        clock::trace(&format!(
+            "{all} things told at once, {} to be asked again: {again:?}",
+            all - sure.len()
+        ));
         self.ahead.borrow_mut().extend(sure);
     }
 
