@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use asking::{About, Chat, Done, Program};
 use engine::guard::{Ask, Question, Said};
-use engine::rules::{Caller, Level};
+use engine::rules::Caller;
 use engine::{Call, Engine, Outcome};
 use serde_json::{Value, json};
 
@@ -16,6 +16,7 @@ use crate::link::{self, Want};
 use crate::question::{IN_CHAT, PATIENCE, Through};
 use crate::stop::Stop;
 use crate::tools;
+use crate::who::{Known, Peer, Who};
 use crate::work::Work;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -23,7 +24,6 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// What agents and people hear while it is being exchanged for another version.
 const UPDATING: &str = "thirdhand is being updated, so nothing was done. Try again in a few seconds.";
 const GO_ON: &str = "Let agents use this computer's apps again?";
-const GO_BACK: &str = "Go back to the version of thirdhand before this one?";
 /// How long an update waits for a moment without calls or questions.
 const LULL: Duration = Duration::from_secs(20);
 
@@ -40,43 +40,10 @@ pub trait Window: Send + Sync {
     fn missing(&self) -> Option<&'static str> {
         None
     }
-}
 
-/// The other end of a connection, as the system knows it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Peer {
-    /// Its process, if the platform could tell.
-    pub process: Option<u32>,
-    /// A name for the process that no other can come to have, where the platform has one: on the Mac its audit token.
-    pub token: Option<[u8; 32]>,
-}
-
-/// Says who an agent is.
-pub trait Who: Send + Sync {
-    /// Who is at the other end. `says` is what it calls itself, which proves nothing.
-    fn is(&self, peer: &Peer, says: &str) -> Known;
-}
-
-/// What is known of whoever is calling.
-#[derive(Clone, Debug, Default)]
-pub struct Known {
-    /// What the engine goes by. For one that speaks for the person its layers are this computer's own, beside those
-    /// that come with each call.
-    pub caller: Caller,
-    /// Whether what comes through the client in the person's name is the person's: their answers, and the rules of its
-    /// agents. Any program can write either, so this is never taken from what the client says. What it takes to know
-    /// is in `docs/questions.md`.
-    pub speaks_for_person: bool,
-}
-
-/// Nobody is known: everyone is asked about, in the platform's own window.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Strangers;
-
-impl Who for Strangers {
-    fn is(&self, _: &Peer, says: &str) -> Known {
-        let caller = Caller { name: says.to_owned(), ..Caller::at(Level::Ask) };
-        Known { caller, speaks_for_person: false }
+    /// The version that `Want::Back` leads to, if one is kept. The person is asked about just that one.
+    fn before(&self) -> Option<String> {
+        None
     }
 }
 
@@ -161,17 +128,21 @@ impl Host {
         in_time(self.patience, &|| false, |over| self.window.confirm(heading, &words, over)) == Some(true)
     }
 
-    /// Lets nothing new begin once nothing is being done, if the person agrees where they have to.
-    fn leave(&self, want: Want, by: Option<u32>) -> Result<Instant, &'static str> {
+    /// Lets nothing new begin once nothing is being done, if the person agrees where they have to. Says to what.
+    fn leave(&self, want: Want, by: Option<u32>) -> Result<(Instant, String), &'static str> {
+        let mut said = "nothing is being done".to_owned();
         if want == Want::Back {
             let _asks = self.work.begin().ok_or(UPDATING)?;
-            if !self.confirmed(GO_BACK, "The newer one may protect you from more.") {
+            let before = self.window.before().ok_or("no version from before is kept")?;
+            let words = format!("This one is {VERSION}. The newer of the two may protect you from more.");
+            if !self.confirmed(&format!("Change thirdhand to version {before}?"), &words) {
                 return Err("the person didn't agree to go back");
             }
+            said = before;
         }
         let busy = "an agent is using this computer just now, or a question is open";
         let left = self.work.close(LULL, self.patience * 2, by).ok_or(busy)?;
-        self.keep_stop().inspect_err(|_| self.work.open(left)).map(|()| left)
+        self.keep_stop().inspect_err(|_| self.work.open(left)).map(|()| (left, said))
     }
 
     /// Goes on, if the person says so.
@@ -225,8 +196,9 @@ impl Host {
             Want::Resume => self.resume(),
             Want::Leave | Want::Back => {
                 let left = self.leave(want, peer.process);
-                let _ = link::answer(&mut to, left.map(|_| "nothing is being done"));
-                if let Ok(left) = left {
+                let said = left.as_ref().map(|(_, said)| &**said).map_err(|why| *why);
+                let _ = link::answer(&mut to, said);
+                if let Ok((left, _)) = left {
                     while asking::line(&mut from).is_some() {}
                     self.work.open(left);
                 }

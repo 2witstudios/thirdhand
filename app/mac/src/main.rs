@@ -39,7 +39,7 @@ fn main() {
         #[cfg(target_os = "macos")]
         ["serve", "--refuse-all"] => stays::serve(true),
         #[cfg(target_os = "macos")]
-        all => changes::change(all).or_else(|| asks::ask(all)).unwrap_or_else(|| Err(HELP.to_owned())),
+        all => changes::change(all).or_else(|| asks::command(all)).unwrap_or_else(|| Err(HELP.to_owned())),
         #[cfg(not(target_os = "macos"))]
         _ => Err(HELP.to_owned()),
     };

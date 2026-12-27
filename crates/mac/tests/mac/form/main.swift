@@ -98,7 +98,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         let all = NSStackView(views: [
             name, news, plan, volume, secret, button("Go", #selector(go)), off, button("Before", #selector(before)),
             button("Nap", #selector(nap)), ready, fixed, button("Shut", #selector(shut)),
-            button("Move", #selector(move)),
+            button("Move", #selector(move)), button("Rise", #selector(rise)),
         ])
         all.orientation = .vertical
         all.alignment = .leading
@@ -147,6 +147,11 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         popover.behavior = .applicationDefined
         popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxX)
         told("Move")
+    }
+    /// Comes forward though nobody asked it to, as some apps do when something is ready.
+    @objc func rise() {
+        told("Rise")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { NSApp.activate(ignoringOtherApps: true) }
     }
     /// Its window is gone before anyone can be told that this was done.
     @objc func shut() {

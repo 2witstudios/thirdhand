@@ -61,7 +61,7 @@ PurePoint shows the same question only once after a no or after no answer: asked
 
 ## 5. Knowing that the client is PurePoint
 
-Not built. It comes with `app/mac` (HAND-3.1), behind `Who`. Until then nobody is vouched for, nothing is let through in between, and every question goes to thirdhand's window. What follows is the plan. What is marked [tested] was tried on a hosted Mac with macOS 26.7.3 and PurePoint 0.21.0, as it is delivered ([run 52047872295](https://github.com/2witstudios/thirdhand/actions/runs/52047872295), branch `pu/mac-gate`).
+Built on the Mac, in `crates/mac-app` (`introduce.rs`, `signature.rs`) and `app/mac/src/callers.rs`, and switched off: `SINCE` there names no version of PurePoint yet, because none starts its daemon as the second point below asks. Until one does, nobody is vouched for, and every question goes to thirdhand's window. On Windows none of it is built. What follows is the plan it was built by. What is marked [tested] was tried on a hosted Mac with macOS 26.7.3 and PurePoint 0.21.0, as it is delivered ([run 52047872295](https://github.com/2witstudios/thirdhand/actions/runs/52047872295), branch `pu/mac-gate`).
 
 **PurePoint's daemon connects to thirdhand's socket itself** for questions that go to a chat. The first line of [`link`](../crates/server/src/link.rs) allows that already. The relay, `thirdhand mcp`, stays for everyone else. Its signature is thirdhand's own, whoever started it, so nothing that comes through it is vouched for.
 
@@ -104,7 +104,7 @@ So no single check is enough. An introduction counts only if all of these hold:
 2. It started it with an environment it made itself, and with the home from the user's account, not from `HOME`. This closes the first.
 3. thirdhand checks the introduced process by its token, against PurePoint's team and the identifier `pu-engine`, and checks the app on disk too (`SecStaticCodeCheckValidity`). This closes the third.
 
-The first two are PurePoint's to build, and thirdhand can't check the second from outside. So it takes introductions only from a version of the app that has both. None of this has been tried yet: when it is built, the three ways are tried again and each must be refused.
+The first two are PurePoint's to build, and thirdhand can't check the second from outside. So it takes introductions only from a version of the app that has both. It hasn't been tried with the real app yet: before `SINCE` names a version, the three ways are tried again and each must be refused.
 
 One thing no introduction closes. PurePoint counts a process it can't trace to an agent as the person, for example one started through `launchctl` or `ssh localhost`, and its contract says so. An agent with a full shell can answer the real daemon that way.
 

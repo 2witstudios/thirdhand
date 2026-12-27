@@ -80,6 +80,8 @@ pub struct Person {
     pub confirms: Mutex<Vec<String>>,
     /// Hasn't let it use the apps yet.
     pub forbids: AtomicBool,
+    /// A version from before is there.
+    pub kept: AtomicBool,
     pub pace: Arc<Pace>,
 }
 
@@ -104,6 +106,9 @@ impl Window for TheirWindow {
             std::thread::sleep(Duration::from_millis(5));
         }
         self.0.yes.load(Ordering::SeqCst)
+    }
+    fn before(&self) -> Option<String> {
+        self.0.kept.load(Ordering::SeqCst).then(|| "0.0.9".to_owned())
     }
     fn missing(&self) -> Option<&'static str> {
         self.0.forbids.load(Ordering::SeqCst).then_some("The person has to allow it.")

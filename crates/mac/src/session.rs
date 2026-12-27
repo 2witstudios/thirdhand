@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use engine::hands::{Moment, Scope, Trouble};
-use engine::view::{Control, File, Id, View};
+use engine::view::{Control, File, Id, Role, View};
 use objc2_foundation::{NSString, NSURL};
 
 use crate::act::No;
@@ -21,6 +21,8 @@ use crate::{clock, quirks};
 
 /// Asked of a window as well, in the same question.
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
+
+const SAFARI: &str = "com.apple.Safari";
 
 pub(crate) struct Session {
     pub(crate) pid: i32,
@@ -115,7 +117,8 @@ impl Session {
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
         let mut view = View { at, controls, focus, default, files, cut, loading };
-        view.loading |= self.wake.waits(&view);
+        view.loading |=
+            self.wake.waits(&view, || self.key == SAFARI && brings_a_page(&self.kept, &view, until));
         Ok(view)
     }
 
@@ -232,6 +235,13 @@ impl Drop for Session {
     fn drop(&mut self) {
         self.wake.rest(&self.app, clock::now() + quirks::LAST_WORD);
     }
+}
+
+/// Whether Safari's window has the button to stop or reload a page. It has none on the start page and in an empty tab, and
+/// one while a page is still to come (run 52125777032).
+fn brings_a_page(kept: &Kept<El>, view: &View, until: Moment) -> bool {
+    let buttons = view.controls.iter().filter(|c| c.role == Role::Button).filter_map(|c| kept.el(c.id));
+    buttons.into_iter().any(|b| b.get("AXIdentifier", until).is_ok_and(|id| id.text() == "ReloadButton"))
 }
 
 /// Why a window couldn't be read.

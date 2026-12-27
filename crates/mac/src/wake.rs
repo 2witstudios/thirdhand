@@ -68,12 +68,14 @@ impl Wake {
 
     /// Whether a page is still to come: the first one, or that of a new tab, which has none for a second or so.
     /// Never for long, since the page of a tab may have crashed.
-    pub(crate) fn waits(&mut self, view: &View) -> bool {
-        self.wakes(view) || self.bare(view)
+    /// `coming` is asked only of a window without one, and says whether the browser itself shows that a page comes.
+    pub(crate) fn waits(&mut self, view: &View, coming: impl FnOnce() -> bool) -> bool {
+        self.wakes(view) || self.bare(view, coming)
     }
 
-    fn bare(&mut self, view: &View) -> bool {
-        if !self.pages || view.controls.is_empty() || view.controls.iter().any(|c| c.place.is_page()) {
+    fn bare(&mut self, view: &View, coming: impl FnOnce() -> bool) -> bool {
+        let there = view.controls.is_empty() || view.controls.iter().any(|c| c.place.is_page());
+        if there || !(self.pages || coming()) {
             self.bare = None;
             return false;
         }
@@ -119,20 +121,31 @@ mod tests {
             controls: controls.iter().map(|c| (*c).clone()).collect(),
             ..View::default()
         };
-        assert!(!Wake::default().waits(&view(&[&own])), "an app without pages");
+        assert!(!Wake::default().waits(&view(&[&own]), || false), "an app without pages");
         let mut wake = Wake { asked: Some((clock::now(), clock::now())), ..Wake::default() };
-        assert!(wake.waits(&view(&[&own])) && wake.waits(&view(&[&own])));
-        assert!(wake.waits(&view(&[&own, &page])) && wake.waits(&view(&[&own, &page, &page])));
-        assert!(!wake.waits(&view(&[&own, &page, &page])));
+        assert!(wake.waits(&view(&[&own]), || false) && wake.waits(&view(&[&own]), || false));
+        assert!(
+            wake.waits(&view(&[&own, &page]), || false) && wake.waits(&view(&[&own, &page, &page]), || false)
+        );
+        assert!(!wake.waits(&view(&[&own, &page, &page]), || false));
+        let mut other = Wake::default();
+        assert!(other.waits(&view(&[&own]), || true), "Safari says itself that one comes");
+        assert!(!other.waits(&view(&[&own]), || false) && other.bare.is_none(), "or that none does");
+        assert!(!other.waits(&view(&[&own, &page]), || panic!("it has its page, so nothing is asked")));
         wake.pages = true;
-        assert!(wake.waits(&view(&[&own])), "a new tab has no page yet");
-        assert!(!wake.waits(&view(&[&own, &page])) && wake.bare.is_none());
-        assert!(!wake.waits(&view(&[])), "no window, no page");
+        assert!(wake.waits(&view(&[&own]), || false), "a new tab has no page yet");
+        assert!(!wake.waits(&view(&[&own, &page]), || false) && wake.bare.is_none());
+        assert!(!wake.waits(&view(&[]), || false), "no window, no page");
         let mut starts = Wake { asked: Some((clock::now(), clock::now())), ..Wake::default() };
-        assert!(!starts.waits(&view(&[])) && starts.asked.is_none() && !starts.done, "it has no window yet");
+        assert!(
+            !starts.waits(&view(&[]), || false) && starts.asked.is_none() && !starts.done,
+            "it has no window yet"
+        );
         let long_ago = Moment(clock::now().0 - quirks::PAGES * 2);
         wake.bare = Some(long_ago);
-        assert!(!wake.waits(&view(&[&own])), "a tab whose page crashed has none for good");
-        assert!(!Wake { asked: Some((long_ago, long_ago)), ..Wake::default() }.waits(&view(&[&own])));
+        assert!(!wake.waits(&view(&[&own]), || false), "a tab whose page crashed has none for good");
+        assert!(
+            !Wake { asked: Some((long_ago, long_ago)), ..Wake::default() }.waits(&view(&[&own]), || false)
+        );
     }
 }

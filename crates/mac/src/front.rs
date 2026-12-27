@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use block2::RcBlock;
 use engine::hands::{Moment, Ticket};
-use engine::record::{Front, FrontRecord, Who};
+use engine::record::{Front, FrontRecord, SETTLES, STARTS, Who};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationOptions, NSApplicationActivationPolicy, NSRunningApplication,
@@ -62,20 +62,24 @@ impl Last {
     }
 }
 
-/// An app that is being opened behind the others: the name the system has for it, the permit, and until when
-/// its coming forward is our doing.
+/// An app that is being opened behind the others: the name the system has for it, the permit, and when that was asked.
 static OPENING: Mutex<Option<(String, Ticket, Moment)>> = Mutex::new(None);
 
 fn record() -> MutexGuard<'static, Option<FrontRecord>> {
     RECORD.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// How long since the person last touched the keyboard or pressed a mouse button.
-pub fn idle() -> Duration {
+/// How long since the person last did any of these.
+fn since_any(kinds: &[CGEventType]) -> Duration {
     let since =
         |what| CGEventSource::seconds_since_last_event_type(CGEventSourceStateID::HIDSystemState, what);
-    let least = TOUCHES.into_iter().map(since).fold(f64::INFINITY, f64::min);
+    let least = kinds.iter().copied().map(since).fold(f64::INFINITY, f64::min);
     Duration::try_from_secs_f64(least).unwrap_or(Duration::MAX)
+}
+
+/// How long since the person last touched the keyboard or pressed a mouse button.
+pub fn idle() -> Duration {
+    since_any(&TOUCHES)
 }
 
 /// Where the pointer was when it was last looked at, and since when it is known to be there.
@@ -89,12 +93,9 @@ pub(crate) fn pointer() -> CGPoint {
 /// How long the person's hands have been still for certain, their pointer too: a hand on its way to a click would
 /// land in the app that comes forward. macOS counts movement late, so where the pointer is counts as well.
 pub(crate) fn still() -> Duration {
-    let since =
-        |what| CGEventSource::seconds_since_last_event_type(CGEventSourceStateID::HIDSystemState, what);
-    let moved = [CGEventType::MouseMoved, CGEventType::LeftMouseDragged, CGEventType::RightMouseDragged];
-    let moved = moved.into_iter().map(since).fold(f64::INFINITY, f64::min);
-    let said = Duration::try_from_secs_f64(moved).unwrap_or(Duration::MAX);
-    let scrolled = Duration::try_from_secs_f64(since(CGEventType::ScrollWheel)).unwrap_or(Duration::MAX);
+    let said =
+        since_any(&[CGEventType::MouseMoved, CGEventType::LeftMouseDragged, CGEventType::RightMouseDragged]);
+    let scrolled = since_any(&[CGEventType::ScrollWheel]);
     let seen = seen_still(&mut lock(&POINTER), pointer(), clock::now());
     seen.max(said.saturating_sub(quirks::COUNTS_LATE)).min(scrolled).min(idle())
 }
@@ -110,12 +111,10 @@ fn seen_still(was: &mut Option<(CGPoint, Moment)>, is: CGPoint, now: Moment) -> 
     }
 }
 
-/// How long since the person last pressed a mouse button.
+/// How long since the person last pressed a mouse button. No key counts as their calling
+/// an app: thirdhand listens to none, so it can't tell which one it was.
 pub(crate) fn since_click() -> Duration {
-    let since =
-        |what| CGEventSource::seconds_since_last_event_type(CGEventSourceStateID::HIDSystemState, what);
-    let least = TOUCHES[2..].iter().map(|what| since(*what)).fold(f64::INFINITY, f64::min);
-    Duration::try_from_secs_f64(least).unwrap_or(Duration::MAX)
+    since_any(&TOUCHES[2..])
 }
 
 /// macOS says that this app is in front now.
@@ -127,19 +126,27 @@ fn note(app: Option<&NSRunningApplication>) {
         // An app that has just ended has no number any more.
         u64::try_from(app.processIdentifier()).ok().filter(|run| *run > 0 && system.is_none())
     });
-    let (at, idle) = (clock::now(), idle());
-    let opened = app.zip(run).and_then(|(app, run)| opened(app, run, at));
+    let (at, called) = (clock::now(), since_click());
     let back = {
         let mut record = record();
         let record = record.get_or_insert_default();
-        LAST.with(record.front().app.filter(|was| Some(*was) != run), at);
+        let was = record.front().app.filter(|was| Some(*was) != run);
+        LAST.with(was, at);
+        // Its end may be told only after this, and the record has to know first.
+        if let Some(was) = was.filter(|was| i32::try_from(*was).is_ok_and(|pid| !runs(pid))) {
+            record.ended(was, at);
+        }
         match run {
-            Some(run) if opened.is_some() => {
-                // It was to stay behind, so it is ours, and goes back at once.
-                opened.into_iter().for_each(|ticket| record.borrowing(run, ticket));
-                record.came(run, at, idle).or_else(|| record.giving_back(at))
+            Some(run) => {
+                if let Some((ticket, asked)) = key.and_then(|key| opened(&key)) {
+                    record.behind(run, ticket, asked + STARTS);
+                }
+                record.came(run, at, called)
             }
-            Some(run) => record.came(run, at, idle),
+            None if system.is_some() => {
+                record.system(at);
+                None
+            }
             None => {
                 record.missed(at);
                 None
@@ -156,22 +163,47 @@ fn note(app: Option<&NSRunningApplication>) {
     }
 }
 
-/// Whether this app comes forward because we opened it, and by which permit. Said once.
-fn opened(app: &NSRunningApplication, run: u64, at: Moment) -> Option<Ticket> {
-    let mut opening = lock(&OPENING);
-    let key = app.bundleIdentifier()?.to_string();
-    let (_, ticket, until) = opening.take_if(|(name, ..)| *name == key)?;
-    // Someone who has just clicked chose it themselves.
-    let click =
-        |what| CGEventSource::seconds_since_last_event_type(CGEventSourceStateID::HIDSystemState, what);
-    let theirs =
-        click(CGEventType::LeftMouseDown) < 0.5 || lock(&RECORD).as_ref()?.front().theirs == Some(run);
-    (at <= until && !theirs).then_some(ticket)
+/// The permit this app was opened by, and when, if we did that. Said once.
+fn opened(key: &str) -> Option<(Ticket, Moment)> {
+    let (_, ticket, asked) = lock(&OPENING).take_if(|(name, ..)| name == key)?;
+    Some((ticket, asked))
 }
 
-/// This app is about to be opened behind the others. If it comes forward by itself, the front goes back.
-pub(crate) fn opening(key: &str, ticket: Ticket) {
-    *lock(&OPENING) = Some((key.to_owned(), ticket, clock::now() + quirks::OPENING));
+/// This app is about to be started, or to open a file, behind the others. If it comes forward by that, the front goes
+/// back. One that isn't running has no number yet, so it is known by its name.
+pub(crate) fn opening(key: &str, run: u64, ticket: Ticket) {
+    let now = clock::now();
+    if run > 0 {
+        record().get_or_insert_default().behind(run, ticket, now + STARTS);
+    } else {
+        *lock(&OPENING) = Some((key.to_owned(), ticket, now));
+    }
+}
+
+/// Something is about to be done to this app from behind, which can make it come forward.
+pub(crate) fn behind(run: u64, ticket: Ticket) {
+    record().get_or_insert_default().behind(run, ticket, clock::now() + SETTLES);
+}
+
+/// macOS says that this app has ended. macOS 15 says just before that the login window is in front, and puts no other app
+/// there; macOS 26 puts the one from before there (`docs/mac.md`). So if the front was only lent to this one, the person's
+/// app is asked for.
+fn gone(pid: i32) {
+    if let Ok(run) = u64::try_from(pid) {
+        let at = clock::now();
+        let had = lock(&LAST.0).is_some_and(|(app, lost)| app == run && at.since(lost) < SETTLES);
+        let back = {
+            let mut record = record();
+            let record = record.get_or_insert_default();
+            let was = record.front();
+            record.ended(run, at);
+            let nobody = record.front().app.is_none() && (had || was.app == Some(run));
+            record.front().theirs.filter(|_| nobody)
+        };
+        CAME.notify_all();
+        back.into_iter().for_each(ask);
+    }
+    ears::quit(pid);
 }
 
 /// Looks at what macOS has now. Only on the main thread.
@@ -220,7 +252,7 @@ pub fn watch(main: MainThreadMarker) {
     hear(ended, move |n| {
         let app = n.userInfo().and_then(|u| u.objectForKey(key));
         if let Some(app) = app.and_then(|a| a.downcast::<NSRunningApplication>().ok()) {
-            ears::quit(app.processIdentifier());
+            gone(app.processIdentifier());
         }
     });
     // Someone may be waiting for an app to be there.

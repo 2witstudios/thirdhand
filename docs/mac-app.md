@@ -62,8 +62,27 @@ Tried on macOS 15.8.3 and 26.7.3 (ARM), first with a small app in thirdhand's sh
 | Can a program that launchd started borrow the front? | Yes, 51 ms at most each way |
 | A test copy beside the stable one? | Each has its own agent and its own permission |
 
-**After a kill in between** the version before may not be kept. `thirdhand back` then says that there is none.
+**A new version that doesn't start** is given up on, also if it takes the connection and never answers: 5 s for an answer, 10 s to start, and 30 s for everything that one version has the other do. The one before comes back, and the next agent hears one fixed sentence about it. The reason is only on the screen of whoever updated.
+
+**A running version that hangs** can be updated, quit and stopped all the same: launchd ends it, after 7 s by force. An update takes one for hanging that says nothing for 40 s, since it waits up to 20 s for a moment without calls.
+
+**`thirdhand stop` needs neither the socket nor a turn.** It writes the notes of all copies first, and each as a new file, so that a running copy looks. Then it asks the process that stays. If that can't be reached but holds its lock, or doesn't answer, it is ended.
+
+**No links.** An app that is a link, has one in it, or shares a file with another place isn't taken, and nothing registers or is exchanged but in `/Applications` itself. Both are looked at again right after the exchange, before anything of the new version runs. Otherwise what is behind a signed app could be somebody else's to exchange.
+
+**After a kill in between** there is one whole version, but it can be a new one that doesn't start. The one before is kept right after the exchange, so `thirdhand back` leads to it. In the moment between the two it isn't kept yet; `thirdhand back` then says that there is none, or leads to the one before that.
 
 **The Mac switched off** in the middle of an update can't be shown on hosted machines. The new version is put on the disk for good before the exchange.
 
 **launchd lets 10 s pass between two starts** of an agent unless its file says otherwise. An update right after `thirdhand quit` failed because of that, so the file now says 1 s, and an update waits its turn for up to 10 s.
+
+## What it can't keep out
+
+- **An older release that somebody has.** The question for going back names both versions, and `back` exchanges only for the one that was agreed to. That guards against an accident, not against a program that brings an older release along: it is signed by us too. It can be put where the version before is kept, or be opened by itself. By its signature macOS's permission should hold for it as well; that wasn't tried. Remembering the lowest version somewhere safe would help only against releases that already look there.
+- **A program that takes the socket's name** while thirdhand isn't running, and plays thirdhand to an agent. It can tell the agent anything, and use no app by it: the permission isn't its own. The token of the other end would allow a check.
+- **A program that ends thirdhand.** Every program of the same person can. A stop is noted for the next start, and any program can take the note away while thirdhand isn't running.
+
+## Still to try, with the real signature
+
+- Updating from an ordinary Terminal and from an agent's app. macOS protects a team's apps from other programs, and the certificate on the hosted machines has no team, so `try.sh` can't show whether that stands in the way.
+- That an agent which stayed connected through an update starts the new version when launchd had forgotten it. By reading: the program that is in the app now is the one that registers, not the agent's own.
