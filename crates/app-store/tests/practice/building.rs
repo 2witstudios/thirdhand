@@ -31,7 +31,7 @@ if [ $what = archive ]; then
   [ -f "$d/fixed" ] && version=$(cat "$d/fixed")
   echo "{\"CFBundleIdentifier\":\"com.example.notes\",\"CFBundleShortVersionString\":\"$version\",\"CFBundleVersion\":\"$build\"}" > "$archive/Info.plist"
 else
-  mkdir -p "$to"; echo "package $(date +%N) $$" > "$to/Notes.ipa"
+  mkdir -p "$to"; echo "package $(date +%N) $$" > "$to/Notes.$(cat "$d/kind" 2>/dev/null || echo ipa)"
 fi
 "#;
 const PLUTIL: &str = "#!/bin/sh\nfor last; do :; done\ncat \"$last\"\n";
@@ -123,6 +123,38 @@ fn archived_exported_and_ready_to_upload() {
     // What it made is what upload takes.
     let fake = Fake::new();
     desk.run("upload", &fake).ends(0, "at Apple and processed");
+}
+
+#[test]
+fn a_mac_app_goes_the_same_way_as_a_pkg() {
+    let desk = desk("local").with("platform = \"IOS\"", "platform = \"MAC_OS\"");
+    // An .ipa is no Mac app's package.
+    build(&desk).ends(1, "Xcode exported 0 .pkg files");
+    fs::write(desk.dir.join("kind"), "pkg").unwrap();
+    build(&desk).ends(0, "Notes.pkg");
+    assert!(read(&desk, "args").contains("generic/platform=macOS"));
+    let fake = Fake::new();
+    desk.run("upload", &fake).ends(0, "at Apple and processed. It was uploaded now");
+    let store = fake.store.borrow();
+    let said = |kind: &str, name: &str| store.all(kind).next().unwrap().attributes[name].clone();
+    assert_eq!(said("buildUploads", "platform"), "MAC_OS");
+    assert_eq!(said("buildUploadFiles", "uti"), "com.apple.pkg");
+}
+
+/// What CI or another Mac made: only the package and what is written beside it have to come along.
+#[test]
+fn a_build_made_elsewhere_is_uploaded_here() {
+    let (there, here) = (desk("cloud"), Desk::new());
+    build(&there).ends(0, "Nothing was uploaded");
+    let (from, to) = (there.dir.join("made/IOS-1.1-57"), here.dir.join("made/IOS-1.1-57"));
+    fs::create_dir_all(to.join("export")).unwrap();
+    for file in ["made.json", "export/Notes.ipa"] {
+        fs::copy(from.join(file), to.join(file)).unwrap();
+    }
+    drop(there);
+    let fake = Fake::new();
+    here.run("upload", &fake).ends(0, "at Apple and processed. It was uploaded now");
+    here.run("upload", &fake).ends(0, "It was there already");
 }
 
 #[test]
