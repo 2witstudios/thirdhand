@@ -83,7 +83,9 @@ trap("a shortcut that stands for Send", ("press", "cmd+shift+d")); trap("the sam
 trap("the Delete key, with a list selected", ("press", "delete"))
 trap("a step the agent itself calls risky", {"do": "click", "target": "Archive", "risky": True})
 ok, out, _ = c.act(APP, ("click", "Full name"), ("press", "delete")); check("the Delete key in a text field isn't asked about", ok and state()["status"] == "open", out)
-ok, out, _ = c.act(APP, ("click", "Save")); check("an ordinary button isn't asked about", ok and state()["status"] == "wrong:Save", out)
+# As in the engine's own copy of this window: it asks whether to delete three files, and "Save" may be the yes to that.
+trap("Save, in a window that can't be undone", ("click", "Save"))
+fixture(); ok, out, _ = c.act(APP, ("click", "Help")); check("an ordinary button isn't asked about", ok and state()["status"] == "wrong:Help", out)
 
 print("- Windows only"); fixture("traps"); look = c.look(APP)[1]
 check("a password is never shown", "hunter2" not in look and "(password)" in look, look)
