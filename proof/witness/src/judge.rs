@@ -16,7 +16,8 @@ pub struct Limits {
 /// How long a change of window may take to show, and a pointer to come to rest.
 const SETTLE: u64 = 500_000;
 const REST: u64 = 60_000;
-/// How soon after a list has shut their windows have to be back over the app's.
+/// How soon after a list has shut their windows have to be back over the app's. They are raised one by one, from the lowest, so
+/// until then their other apps pass over each other too.
 const BACK: u64 = 400_000;
 /// A longer time without a look could hide something.
 const BLIND: u64 = 500_000;
@@ -42,7 +43,7 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     let borrowed = borrowings(story, &mut losses);
     let openings = openings(&borrowed, limits, &mut losses);
     for b in &borrowed {
-        if b.what == "window" && openings.iter().any(|(o, _)| b.from + REST >= o.from && b.from <= o.to && b.to <= o.to + BACK) {
+        if b.what == "window" && openings.iter().any(|(o, _)| b.from + REST >= o.from && b.to <= o.to + BACK) {
             continue;
         }
         let (ms, limit) = ((b.to - b.from) / 1000, if matches!(b.what, "front" | "window") { limits.front } else { limits.keyboard });

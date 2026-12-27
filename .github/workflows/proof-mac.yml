@@ -11,7 +11,7 @@ jobs:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    strategy: { max-parallel: 1, fail-fast: true, matrix: { os: [macos-26, macos-15] } }
+    strategy: { max-parallel: 1, fail-fast: false, matrix: { os: [macos-26, macos-15] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: |
@@ -20,6 +20,8 @@ jobs:
       - uses: ./.github/actions/mac
         with: { allow: proof/witness/target/release/witness }
       - run: python3 proof/witness/broken/build.py
+      - run: proof/run.sh chrome-behind 150 python3 proof/probe/chrome_behind.py  # temporary
+        continue-on-error: true
       - run: proof/run.sh proof-apps 420 python3 proof/apps/check.py appkit swiftui electron web
       - if: "!cancelled()"
         run: proof/run.sh broken 240 python3 proof/witness/drive.py broken
