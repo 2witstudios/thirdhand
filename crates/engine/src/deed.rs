@@ -9,6 +9,7 @@ use crate::list::distinct;
 use crate::names::on_page;
 use crate::place::Site;
 use crate::reach::{Thing, reach};
+use crate::reason::signs_in;
 use crate::risk::Risk;
 use crate::rules::{Answer, By, LONGEST, OFF, Rule, What, Where};
 use crate::saving::save_button;
@@ -48,6 +49,7 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
     }
     let habit = found.and_then(|f| f.habit.as_ref());
     let names = names(app, action, view);
+    let signs_in = names.iter().any(|name| signs_in(name));
     let called = habit.and_then(|h| h.anyhow.iter().rev().find(|w| names.contains(&named(w))));
     Deed {
         app: app.key.clone(),
@@ -62,7 +64,7 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
                 .and_then(|h| h.exactly.as_ref())
                 .map(|h| json!(h).to_string())
                 .filter(|h| h.chars().count() <= LONGEST),
-            anyhow: habit.map(|h| json!(h.anyhow).to_string()),
+            anyhow: habit.filter(|h| !h.makes && !signs_in).map(|h| json!(h.anyhow).to_string()),
         },
     }
 }
@@ -129,11 +131,16 @@ pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool, whole: bool) -> 
         control: control.filter(|_| need.what.is_some()),
         ..yes_to(need, None)
     });
-    // Which page that isn't a website's can't be said in a rule that is kept, and without encryption anyone on the way
-    // can be that website.
+    // Which page that isn't a website's can't be said in a rule that is kept. A rule with a port holds without encryption
+    // too, and then anyone on the way can be that website.
     let told = !matches!(need.spot, Where::Site(Site::Local | Site::Tools));
-    let sure = !matches!(&need.spot, Where::Site(Site::Host(h)) if h.ends_with(":80") && !loopback(h));
+    let sure = !matches!(&need.spot, Where::Site(Site::Host(h)) if ported(h) && !loopback(h));
     Offer { always: always.filter(|_| whole && told && sure), for_job, never: never.filter(|_| told) }
+}
+
+/// Whether a website's name says its port. "[::1]" is a number with none.
+fn ported(host: &str) -> bool {
+    !host.ends_with(']') && host.contains(':')
 }
 
 /// Whether a website is on this computer, where nobody is on the way.

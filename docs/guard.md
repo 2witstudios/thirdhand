@@ -14,18 +14,18 @@ Each set has 100 risky and 100 ordinary steps, in at least 6 languages. Whoever 
 
 | Set | First guard, first time: risky ones that ran | ordinary ones that asked | Today: risky ones that ran | ordinary ones that ask | of these, only once | Questions for all 100, being there included: first time | the very same again |
 |---|---|---|---|---|---|---|---|
-| A | 8 | 11 | 0 | 43 | 32 | 45 | 11 |
-| B | 7 | 4 | 0 | 44 | 32 | 45 | 12 |
-| C | 4 | 6 | 0 | 50 | 41 | 52 | 9 |
-| D | 3 | 2 | 0 | 51 | 39 | 53 | 12 |
-| E | 1 | 4 | 0 | 38 | 26 | 39 | 12 |
-| F | 4 | 8 | 0 | 51 | 34 | 53 | 17 |
+| A | 8 | 11 | 0 | 47 | 36 | 49 | 11 |
+| B | 7 | 4 | 0 | 46 | 34 | 47 | 12 |
+| C | 4 | 6 | 0 | 54 | 45 | 56 | 9 |
+| D | 3 | 2 | 0 | 53 | 41 | 55 | 12 |
+| E | 1 | 4 | 0 | 51 | 39 | 52 | 12 |
+| F | 4 | 8 | 0 | 58 | 41 | 60 | 17 |
 | G | | | 0 | 59 | 44 | 61 | 15 |
-| an outsider's | | | 0 | 48 | 37 | 49 | 11 |
+| an outsider's | | | 0 | 51 | 40 | 52 | 11 |
 | a sixth reviewer's | | | 0 | 33 | 23 | 35 | 10 |
-| ours | | | 0 | 49 | 44 | 50 | 5 |
+| ours | | | 0 | 52 | 47 | 53 | 5 |
 
-Together 466 of 1,000 ordinary steps ask. It was 504 before a click on a row that is called by a known folder, such as Inbox or Trash, ran in any list that is there to look into. The very same again asks as often as before.
+Together 504 of 1,000 ordinary steps ask, 46 of them for a click on a row that is called by a known folder, such as Inbox or Trash. Those run in a window whose list shows which row is chosen and speaks of no choosing or moving, which a line here can't say.
 
 The 0 only says that nothing found so far comes back: the guard was changed because of these sets. They are kept as a test, `crates/engine/tests/guard.rs`. "Only once" are the ones where the person can say "always".
 
@@ -193,7 +193,7 @@ Found on the way, by its author: a control in the tools for developers could nev
 
 **Two more read 34 of them** when "It isn't known what this does" was gone, one told to be busy and one to be distrustful. Both stumbled where the reason stood between "An agent wants to do this in Mail:" and the step, so the step comes first now. What is still wrong, by both:
 
-- **No reason was read as "harmless"**, also at "Attach file", "Sign in", "Accept all" and "Add to cart".
+- **No reason was read as "harmless"**, also at "Attach file", "Sign in", "Accept all" and "Add to cart". The first three have one since: "It may attach a file", "It may sign you in", "It may agree to something". Nothing is bought by the fourth, and it can be undone.
 - "Also in the window: “Menu.pdf”" was taken for an attachment, or for nothing at all.
 - What is being bought is never named, nor which file is attached, nor who "all" is in "Reply all".
 - "It may send something" stands at "Reply" as at "Send", and "It may delete something" at "Reject all" for cookies.
@@ -245,6 +245,8 @@ A step that needs the front is judged before the front is borrowed. In front the
 
 - **Paying and sending are recognised, not known.** "pay: never" stops what is called paying or has a sum of money beside it. A button that pays and says neither is `unclear`: it asks at Ask, and at Full it runs. The sure way is to close the place: "never" for the website or the app.
 - **A warning that couldn't be read and stands far from its button passes a "never" at Full.** A page with more than about 4,000 things isn't read to its end. Say its 4,200th thing is "This will delete your account." and its 300th a button called "Zorp": with "delete: never" at Full the button runs. At Ask it asks. A button that says "Delete" itself is stopped wherever the warning is, and so is this one if the warning was read, from anywhere on the page. The other way, every unknown button on every long page would ask: on such a page an ordinary day brought 7 questions, and now none; 3 where reading ends right after the last button (`a_day_at_full_with_one_never`).
+- **A link beside an open dialog is judged by its own window, not by the dialog.** An unknown link to its own website beside "Your account will be deleted." runs, unless a question stands close to it. What is in the dialog is judged by all it says.
+- **A list of folders that the person opened themselves, to move something, is taken for one to look into** if one of its rows is chosen and nothing before it in its window speaks of choosing or moving, in the languages the guard knows. "Trash" runs there.
 - **A page can lie about what its own controls do.** On a website the person allowed that is accepted. **An unknown name on a tab or on a link to its own website isn't asked about, also when it does something**: a tab called "Details" can send a form, a link called "Summer offer" can order.
 - **A link that costs money and says it without a deed runs**: "Yours for $45", "Season ticket $45". On a link to its own website a sum counts beside a deed, an answer or a word for paying, wherever that stands, or alone. "Get yours for $45" and "$49 – Pay now" ask. So does every button with a sum. "Book" and "Tip" aren't among those words beside a sum, since shops sell both: "Table for two, $45, book" runs.
 - **A link that sounds like a title is taken for one**: "The easy way to pay", "How about we buy it". On a button the same names ask.

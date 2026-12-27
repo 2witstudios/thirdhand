@@ -12,6 +12,10 @@ use crate::view::{Control, Id, Role, View};
 pub(crate) struct Refs {
     known: HashMap<Id, Known>,
     last: u32,
+    /// The rows that were there before anything was done in the app for an agent.
+    stood: HashSet<Id>,
+    /// Whether something was.
+    acted: bool,
 }
 
 #[derive(Debug)]
@@ -46,9 +50,12 @@ fn looks(view: &View) -> Vec<(Id, Looks)> {
 }
 
 impl Refs {
-    /// Numbers what is new in a window. A control that was drawn anew gets its number back, if only one
+    /// Numbers what is new in a window, of which `whole` is all there is. A control that was drawn anew gets its number back, if only one
     /// has gone and only one has come that look like it.
-    pub(crate) fn learn(&mut self, view: &View) {
+    pub(crate) fn learn(&mut self, view: &View, whole: &View) {
+        if !self.acted {
+            self.stood.extend(whole.controls.iter().filter(|c| c.role == Role::Row).map(|c| c.id));
+        }
         let now = looks(view);
         let here: HashSet<Id> = now.iter().map(|(id, _)| *id).collect();
         let mut gone: HashMap<&Looks, Vec<Id>> = HashMap::new();
@@ -82,6 +89,16 @@ impl Refs {
             // As it was last seen, which is how it would come back.
             k.looks = looks;
         }
+    }
+
+    /// Something is about to be done in the app. Whatever comes up from now on may be there because of that.
+    pub(crate) fn acts(&mut self) {
+        self.acted = true;
+    }
+
+    /// Whether this row was there before.
+    pub(crate) fn stood(&self, c: Option<&Control>) -> bool {
+        c.is_some_and(|c| self.stood.contains(&c.id))
     }
 
     /// Its line with its ref: `[e12] button "Save"`.
