@@ -43,7 +43,8 @@ jobs:
       - uses: ./.github/actions/mac
         with: { allow: proof/witness/target/release/witness }
       - run: proof/rivals/setup/mac.sh
-      - run: proof/run.sh rivals 1700 python3 proof/rivals/run.py ${{ matrix.run }}-${{ matrix.run }} all thirdhand cua cua-in-front agent-desktop playwright playwright-headless
+      - run: |
+          for job in "radio of its own" "form, native" "form, newer native"; do proof/run.sh rivals 400 python3 proof/rivals/run.py 1-1 "$job" cua cua-in-front; done
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: "rivals on the Mac, run ${{ matrix.run }}", path: build/rivals/raw.jsonl, retention-days: 30 }
