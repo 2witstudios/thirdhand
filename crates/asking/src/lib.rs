@@ -8,12 +8,14 @@
 
 mod answer;
 mod lines;
+mod plan;
 mod question;
 mod rpc;
 mod serve;
 
 pub use answer::{Answer, Why, Word};
 pub use lines::{line, say};
+pub use plan::plan_fits;
 pub use question::{Button, Chat, IN_CHAT, LONGEST_QUESTION, Place, Question, Rule, flat};
 pub use serve::serve;
 

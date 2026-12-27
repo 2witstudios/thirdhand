@@ -245,3 +245,15 @@ fn always_isnt_offered_for_a_name_that_cant_be_shown() {
         assert_eq!(ask(name), plain, "{name}");
     }
 }
+
+/// Nobody can show a card that was never sent, so to any other question this is no answer at all.
+#[test]
+fn a_plain_question_isnt_asked_in_another_way() {
+    for (why, answer) in [("plan", Why::Plan), ("invalid", Why::Invalid)] {
+        let mut c = Client::new(shop(), true);
+        let unshown = json!({"action": "cancel", "_meta": {"dev.purepoint/unanswered": why}});
+        let (question, said) = c.price(unshown);
+        assert_eq!(said, format!("tests: {:?}", Answer::Unanswered(answer)));
+        assert_eq!(question["_meta"]["dev.purepoint/person-only"], json!({"app": "Shop"}));
+    }
+}
