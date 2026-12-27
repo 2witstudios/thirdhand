@@ -121,7 +121,7 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
         Thing::Used(c) => used(app, c, view),
         Thing::Chosen(c) if names::agrees(&c.label) || answers(&c.label).is_some() => used(app, c, view),
         // In a file manager a click only selects.
-        Thing::Chosen(c) if c.role == Role::Row && app.kind == Kind::Files && !c.page => None,
+        Thing::Chosen(c) if c.role == Role::Row && app.kind == Kind::Files && !c.in_page() => None,
         Thing::Chosen(c) if c.role == Role::Row => row(app, c, view),
         Thing::Chosen(c) if c.role == Role::MenuButton => used(app, c, view),
         Thing::Chosen(c) => choice(app, c, None, view),
@@ -205,7 +205,7 @@ fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
 fn sent(app: &App, field: Option<&Control>) -> Found {
     match field {
         Some(c) => {
-            let sends = app.kind == Kind::Messenger || c.page || c.role == Role::Area;
+            let sends = app.kind == Kind::Messenger || c.in_page() || c.role == Role::Area;
             let risk = if sends { Risk::Send } else { Risk::Unclear };
             Found::new(risk, format!("Return in {}, which has {}", title(c), quoted(&c.value)))
         }

@@ -35,17 +35,22 @@ pub trait Hands: Sync {
     fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble>;
 
     /// Does the one thing the permit allows, if its control still is what the permit says: the same id,
-    /// role and label, not disabled, not a password field all of a sudden, and for keys the same focus. A menu
+    /// role, label and place, not disabled, not a password field all of a sudden, and for keys the same focus,
+    /// in the same place. A page that went to another site in the meantime is `Changed`. A menu
     /// item isn't chosen while the cursor is in a password field. Returns once the app has it, so that the front can
     /// be given back at once, and until then at the latest: an app that hasn't answered by then is
     /// `Silent`. That is how the person gets the front back from an app that hangs.
+    ///
+    /// The app in front may not have the keyboard: a panel can. Before keys are sent through the keyboard, ask
+    /// the system who has it. If that is another app, or the system can't say, it is `Changed`.
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble>;
 
     /// What happened in the app since the last call. Waits for something until then; returns at once
     /// when there is something.
     fn events(&self, app: &App, until: Moment) -> Vec<Event>;
 
-    /// What the person is doing. From the platform's record; no app is asked.
+    /// What the person is doing. From the platform's record; no app is asked. Whenever an app has answered a
+    /// call, tell the record ([`FrontRecord::answered`](crate::record::FrontRecord::answered)).
     fn person(&self) -> Person;
 
     /// Asks the system to bring back the app that [`FrontRecord::giving_back`] names, and does nothing if

@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use engine::hands::{Moment, Ticket};
-use engine::record::{Front, FrontRecord, SETTLES, TOUCHED, Who};
+use engine::record::{Front, FrontRecord, SETTLES, TOUCHED, WAKES, Who};
 
 const THEIRS: u64 = 99;
 const OURS: u64 = 1;
@@ -87,6 +87,62 @@ fn an_app_borrowed_for_is_never_taken_for_the_persons_though_it_comes_late() {
     says(&record, OURS, Who::Us(BY), THEIRS);
     let _ = record.came(THEIRS, at(1210), AWAY);
     says(&record, THEIRS, Who::Us(BY), THEIRS);
+}
+
+#[test]
+fn an_app_we_gave_up_on_is_ours_when_it_wakes_whatever_the_person_does() {
+    let mut record = borrowing();
+    assert_eq!(record.giving_back(at(300)), Some(THEIRS));
+    // Asked again, as when the front isn't seen to go back.
+    assert_eq!(record.giving_back(at(400)), None);
+    let woke = 300 + WAKES.as_millis() as u64;
+    assert_eq!(record.came(OURS, at(woke), JUST_NOW), Some(THEIRS));
+    says(&record, OURS, Who::Us(BY), THEIRS);
+    let _ = record.came(THEIRS, at(woke + 10), JUST_NOW);
+    says(&record, THEIRS, Who::Us(BY), THEIRS);
+    // It came, so that is over. If they go there now, they mean it.
+    assert_eq!(record.came(OURS, at(woke + 600), JUST_NOW), None);
+    says(&record, OURS, Who::Person, OURS);
+}
+
+#[test]
+fn an_app_we_gave_up_on_is_still_ours_after_another_was_borrowed_or_reports_were_missed() {
+    let mut record = borrowing();
+    let _ = record.giving_back(at(300));
+    record.borrowing(THIRD, Ticket(8));
+    let _ = record.came(THIRD, at(500), JUST_NOW);
+    assert_eq!(record.came(OURS, at(600), JUST_NOW), Some(THEIRS));
+    says(&record, OURS, Who::Us(BY), THEIRS);
+
+    let mut record = borrowing();
+    let _ = record.giving_back(at(300));
+    record.missed(at(400));
+    let _ = record.came(THIRD, at(410), AWAY);
+    assert_eq!(record.came(OURS, at(1700), JUST_NOW), Some(THIRD));
+    says(&record, OURS, Who::Us(BY), THIRD);
+}
+
+#[test]
+fn an_app_that_answers_and_did_not_come_is_the_persons_to_go_to() {
+    let mut record = borrowing();
+    // What it answers while it is borrowed says nothing: it may only be on its way.
+    record.answered(OURS, at(100));
+    let _ = record.giving_back(at(300));
+    record.answered(OURS, at(2000));
+    // Said again later, that gives it no more time.
+    record.answered(OURS, at(2400));
+    let mut soon = record.clone();
+    assert_eq!(soon.came(OURS, at(2000) + SETTLES, JUST_NOW), Some(THEIRS), "its report may be late");
+    assert_eq!(record.came(OURS, at(2001) + SETTLES, JUST_NOW), None);
+    says(&record, OURS, Who::Person, OURS);
+}
+
+#[test]
+fn an_app_we_gave_up_on_is_not_ours_for_ever() {
+    let mut record = borrowing();
+    let _ = record.giving_back(at(300));
+    assert_eq!(record.came(OURS, at(301) + WAKES, JUST_NOW), None);
+    says(&record, OURS, Who::Person, OURS);
 }
 
 #[test]

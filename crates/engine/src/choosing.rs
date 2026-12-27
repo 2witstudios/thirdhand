@@ -20,7 +20,7 @@ fn waits(c: &Control, view: &View) -> bool {
     let around = view.own(c.id);
     let button = |is: &dyn Fn(&str) -> bool| around.iter().any(|b| b.role == Role::Button && is(&b.label));
     let dialog = around.first().is_some_and(|w| w.role == Role::Dialog);
-    let whole = dialog || !c.page && c.role != Role::Switch;
+    let whole = dialog || !c.in_page() && c.role != Role::Switch;
     let cancels = || button(&|l| answers(l) == Some(Answers::Refuses));
     whole && button(&names::commits) && cancels() || whole && !dialog && button(&names::applies)
 }

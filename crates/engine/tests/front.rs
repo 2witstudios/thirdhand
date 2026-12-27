@@ -49,6 +49,29 @@ fn an_app_that_hangs_in_front_does_not_keep_it() {
 }
 
 #[test]
+fn an_app_that_hangs_and_comes_forward_as_it_wakes_goes_back_while_the_person_types() {
+    // Awake long after we gave up on it. The report is there at once, or late.
+    for late in [0, 40] {
+        let desk = form();
+        desk.fake.world().late_reports = late;
+        // It answers once more, and hangs as it is asked to come forward.
+        let same = form();
+        let _ = same.does(&[("front", "", "")]);
+        let when = same.fake.world().borrowed[0].0.0;
+        desk.fake.world().by_itself(1, when, Does::Nap(8000));
+        let out = desk.does(&[("front", "", "")]);
+        assert_eq!(confirmed(&out), 0, "{}", out.text);
+        assert!(is_theirs(&desk) && desk.fake.world().borrowed.is_empty(), "{}", out.text);
+        let now = desk.fake.now();
+        desk.fake.world().busy.push((now, now + ms(20_000)));
+        desk.fake.pass(ms(10_000));
+        assert!(is_theirs(&desk));
+        let borrowed = desk.fake.world().borrowed.clone();
+        assert!(matches!(borrowed[..], [(_, took)] if took <= ms(late + 5)), "it came, once: {borrowed:?}");
+    }
+}
+
+#[test]
 fn an_app_that_comes_forward_by_itself_afterwards_goes_back_once() {
     let desk = form();
     let out = desk.does(&[("press", "cmd+s", "")]);

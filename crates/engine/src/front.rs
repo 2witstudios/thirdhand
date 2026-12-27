@@ -1,9 +1,10 @@
 //! Borrowing the front from the person: whose turn it is, and what is judged again when it is ours.
 
+use crate::filled::still_filled;
 use crate::guard::{Case, Permit, Verdict};
 use crate::hands::{Action, Scope};
 use crate::receipt::{Reason, Receipt, failed};
-use crate::run::{Make, Run, still_filled};
+use crate::run::{Make, Run};
 use crate::turns::{NoTurn, Turn, Turns};
 use crate::watch::{Acted, Judged, Lease, Seen, Undone};
 
@@ -17,7 +18,7 @@ impl<'a> Run<'a> {
         let (_, yes) = permit.unspent();
         let _one = self.turn().map_err(Undone::Over)?;
         self.look(Scope::Visible).map_err(Undone::Over)?;
-        let action = make(self).map_err(Undone::Over)?;
+        let action = self.make(make).map_err(Undone::Over)?;
         if action.commits() && !self.still_filled() {
             return Err(Undone::Changed);
         }
