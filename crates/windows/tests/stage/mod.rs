@@ -1,0 +1,74 @@
+//! The form, the person's app in front of it, and nobody to answer a question.
+
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
+use std::time::Duration;
+
+use engine::guard::{Ask, Question, Said};
+use hands::contract::Stage;
+use hands::{Hands, Moment};
+use windows_hands::Windows;
+
+use crate::person::{self, in_front};
+
+pub(crate) struct Form {
+    pub(crate) hands: Windows,
+    pub(crate) book: PathBuf,
+    pub(crate) apps: Vec<Child>,
+}
+
+impl Stage for Form {
+    fn hands(&self) -> &dyn Hands {
+        &self.hands
+    }
+    fn told(&self) -> Vec<String> {
+        std::fs::read_to_string(&self.book).unwrap_or_default().lines().map(str::to_owned).collect()
+    }
+    fn front(&self) -> Option<u64> {
+        in_front()
+    }
+}
+
+impl Drop for Form {
+    fn drop(&mut self) {
+        for app in &mut self.apps {
+            let _ = app.kill().and_then(|()| app.wait());
+        }
+    }
+}
+
+pub(crate) fn wait(hands: &Windows, what: &str, done: impl Fn() -> bool) {
+    let end: Moment = hands.now() + Duration::from_secs(10);
+    while !done() {
+        let (kind, person) = (person::kind_in_front(), hands.person());
+        assert!(hands.now() < end, "{what}: a {kind} in front, {person:?}, apps {:?}", hands.apps());
+        std::thread::yield_now();
+    }
+}
+
+pub(crate) fn open(folder: &Path, n: usize, shows: &str) -> Form {
+    let book = folder.join(format!("{n}.txt"));
+    let copy = |name: &str| {
+        let to = folder.join(name);
+        if !to.exists() {
+            std::fs::copy(env!("CARGO_BIN_EXE_contract-form"), &to).unwrap();
+        }
+        to
+    };
+    let mut form = Form { hands: Windows::new(), book, apps: Vec::new() };
+    form.apps.push(Command::new(copy("Contract.exe")).arg(&form.book).arg(shows).spawn().unwrap());
+    wait(&form.hands, "the form", || form.hands.find("Contract").is_some_and(|a| a.running));
+    let theirs =
+        Command::new(copy("Someone.exe")).arg(folder.join("someone.txt")).arg("front").spawn().unwrap();
+    let pid = u64::from(theirs.id());
+    form.apps.push(theirs);
+    wait(&form.hands, "the app in front", || form.hands.person().front.app == Some(pid));
+    form
+}
+
+pub(crate) struct Nobody;
+impl Ask for Nobody {
+    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
+        Said::Nobody
+    }
+}

@@ -3,77 +3,23 @@
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::path::PathBuf;
+use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
-use engine::guard::{Ask, Question, Said};
 use engine::{Call, Engine, Limits};
 use hands::contract::{ALL, Stage};
-use hands::{Hands, LONGEST_CALL, Moment, Scope};
+use hands::{Hands, LONGEST_CALL, Scope};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows_hands::Windows;
 
 mod person;
-use person::{click_in, in_front, press, run_of, shown, switch_to};
-
-struct Form {
-    hands: Windows,
-    book: PathBuf,
-    apps: Vec<Child>,
-}
-
-impl Stage for Form {
-    fn hands(&self) -> &dyn Hands {
-        &self.hands
-    }
-    fn told(&self) -> Vec<String> {
-        std::fs::read_to_string(&self.book).unwrap_or_default().lines().map(str::to_owned).collect()
-    }
-    fn front(&self) -> Option<u64> {
-        in_front()
-    }
-}
-
-impl Drop for Form {
-    fn drop(&mut self) {
-        for app in &mut self.apps {
-            let _ = app.kill().and_then(|()| app.wait());
-        }
-    }
-}
-
-fn wait(hands: &Windows, what: &str, done: impl Fn() -> bool) {
-    let end: Moment = hands.now() + Duration::from_secs(10);
-    while !done() {
-        let (kind, person) = (person::kind_in_front(), hands.person());
-        assert!(hands.now() < end, "{what}: a {kind} in front, {person:?}, apps {:?}", hands.apps());
-        std::thread::yield_now();
-    }
-}
-
-fn open(folder: &Path, n: usize, shows: &str) -> Form {
-    let book = folder.join(format!("{n}.txt"));
-    let copy = |name: &str| {
-        let to = folder.join(name);
-        if !to.exists() {
-            std::fs::copy(env!("CARGO_BIN_EXE_contract-form"), &to).unwrap();
-        }
-        to
-    };
-    let mut form = Form { hands: Windows::new(), book, apps: Vec::new() };
-    form.apps.push(Command::new(copy("Contract.exe")).arg(&form.book).arg(shows).spawn().unwrap());
-    wait(&form.hands, "the form", || form.hands.find("Contract").is_some_and(|a| a.running));
-    let theirs =
-        Command::new(copy("Someone.exe")).arg(folder.join("someone.txt")).arg("front").spawn().unwrap();
-    let pid = u64::from(theirs.id());
-    form.apps.push(theirs);
-    wait(&form.hands, "the app in front", || form.hands.person().front.app == Some(pid));
-    form
-}
+mod stage;
+use person::{click_in, press, run_of, shown, switch_to};
+use stage::{Form, Nobody, open, wait};
 
 #[test]
 #[ignore = "opens windows and takes the front"]
@@ -96,13 +42,6 @@ fn the_contract() {
     }
     let _ = std::fs::remove_dir_all(&folder);
     assert!(failed.is_empty(), "{failed:#?}");
-}
-
-struct Nobody;
-impl Ask for Nobody {
-    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
-        Said::Nobody
-    }
 }
 
 /// `Told` is claimed for these, so each has to reach the app. Some of the rows aren't in view.
@@ -343,55 +282,4 @@ fn how_late_the_front_is_reported() {
     };
     let took = (0..10).map(tab).collect();
     told("Alt+Tab, from letting go until it is in front", took);
-}
-
-/// The front goes back just while the person holds Alt+Tab to choose another window: what they choose counts.
-#[test]
-#[ignore = "opens windows and takes the front"]
-fn a_choice_goes_before_giving_back() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-choice-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    let mut form = open(&folder, 0, "form");
-    let (theirs, lent) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
-    let third = Command::new(folder.join("Someone.exe")).arg(folder.join("third.txt")).arg("front").spawn();
-    form.apps.push(third.unwrap());
-    let third = Some(u64::from(form.apps.last().unwrap().id()));
-    wait(&form.hands, "the third app", || form.front() == third);
-    // SAFETY: takes a handle and words. Alt+Tab names the windows by these.
-    unsafe { SetWindowTextW(shown(form.front().unwrap()), windows::core::w!("Third")) }.unwrap();
-    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let full = engine::rules::Caller::at(engine::rules::Level::Full);
-    let call = Call { caller: full, person: &Nobody, cancelled: &|| false };
-    let pass = |ms| {
-        let end = form.hands.now() + Duration::from_millis(ms);
-        while form.hands.now() < end {
-            std::thread::yield_now();
-        }
-    };
-    let steps = serde_json::json!([{ "do": "front" }, { "do": "wait", "target": "Never", "seconds": 1 }]);
-    for n in 0..6 {
-        wait(&form.hands, "their app", || {
-            switch_to(shown(theirs));
-            form.front() == Some(theirs)
-        });
-        pass(1000);
-        std::thread::scope(|s| {
-            s.spawn(|| {
-                wait(&form.hands, "the app it is lent to", || form.front() == Some(lent));
-                press(VK_MENU, false);
-                for _ in 0..1 + n % 3 {
-                    press(VK_TAB, false);
-                    press(VK_TAB, true);
-                }
-            });
-            let said = engine.act(&call, "Contract", &steps).text;
-            pass(200);
-            let chosen = person::selected();
-            press(VK_MENU, true);
-            pass(700);
-            let front = person::title_in_front();
-            println!("chosen {chosen:?}, in front {front:?}");
-            assert!(!front.is_empty() && chosen.contains(&front), "{chosen:?}, not {front:?}: {said}");
-        });
-    }
 }

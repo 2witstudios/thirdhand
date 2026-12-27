@@ -272,13 +272,14 @@ pub(crate) fn opened(pid: u32, theirs: Option<isize>, since: u64) {
 /// that until the person next uses the keyboard, and Chrome comes forward by itself when its page is given the focus: if another
 /// window has taken the front meanwhile, what the person types next would go into the page. Only then, as
 /// this would also take the right from an app the person has just started.
-fn no_more(pid: u32) {
+pub(crate) fn no_more(pid: u32) {
     let may = state(|s| {
-        // Of one that was in front before we looked nothing is known.
-        let kept = !s.until.get(&pid).is_some_and(|t| ears::touched_since(*t));
-        s.now != pid && (ears::clicked_last(pid) || kept)
+        // Any app may have been in front before we began to listen.
+        let until = s.until.get(&pid).copied().unwrap_or_else(ears::began);
+        s.now != pid && (ears::clicked_last(pid) || !ears::touched_since(until))
     });
-    if !may || desk::front().is_none() {
+    // With nobody there no key can go astray, and it would keep the screen from locking.
+    if !may || ears::since_touched() > quirks::THERE || desk::front().is_none() {
         return;
     }
     // Windows grants the right to one program at a time. We have no use for it.
@@ -291,7 +292,6 @@ fn no_more(pid: u32) {
 
 /// Keeps an app's windows from coming forward by themselves while something is done in them.
 pub(crate) fn hush(pid: u32, windows: &[Win]) {
-    no_more(pid);
     let end = clock::now() + quirks::HUSH;
     let above: Vec<isize> = {
         let (front, all) = (theirs(), desk::windows());

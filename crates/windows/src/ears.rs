@@ -83,6 +83,8 @@ struct Ears {
     switched: AtomicU64,
     /// The app they last clicked in, unless they have pressed a key since.
     clicked: AtomicU32,
+    /// Since when we listen.
+    began: AtomicU64,
     started: AtomicBool,
 }
 
@@ -91,6 +93,7 @@ fn ears() -> &'static Ears {
     let ears = EARS.get_or_init(Ears::default);
     if !ears.started.swap(true, SeqCst) {
         ears.touched.store(last_input(), SeqCst);
+        ears.began.store(tick(), SeqCst);
         let (ready, is_ready) = channel();
         std::thread::spawn(move || run(&ready));
         let _ = is_ready.recv();
@@ -219,12 +222,22 @@ pub(crate) fn idle() -> Duration {
     if [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN].iter().any(|k| held(k.0)) {
         return Duration::ZERO;
     }
-    Duration::from_millis(tick().saturating_sub(ears().touched.load(SeqCst)))
+    since_touched()
 }
 
 /// Whether the person used the keyboard or a mouse button after that.
 pub(crate) fn touched_since(tick: u64) -> bool {
     ears().touched.load(SeqCst) > tick
+}
+
+/// How long ago the person last touched something, whatever they hold now.
+pub(crate) fn since_touched() -> Duration {
+    Duration::from_millis(tick().saturating_sub(ears().touched.load(SeqCst)))
+}
+
+/// Since when we know what the person touches.
+pub(crate) fn began() -> u64 {
+    ears().began.load(SeqCst)
 }
 
 /// Whether an app got the last of what the person did.

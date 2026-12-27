@@ -1,4 +1,6 @@
 //! What the person does, and what they have in front.
+// Each test program has its own copy, and none uses all of it.
+#![allow(dead_code)]
 
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncrementMTAUsage};
@@ -101,4 +103,12 @@ pub(crate) fn shown(run: u64) -> HWND {
         }
         last = Some(next);
     }
+}
+
+/// When the system last noted any input, in its milliseconds.
+pub(crate) fn last_input() -> u32 {
+    let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    // SAFETY: the structure says its own size.
+    unsafe { GetLastInputInfo(&mut last) }.ok().unwrap();
+    last.dwTime
 }

@@ -71,5 +71,9 @@ try:
         u.PostMessageW(ctypes.c_void_p(console), 0x10, None, None); k.kill(); time.sleep(.5); return ok, [m for m in watch.moves if m[1].endswith(f" {w.pid}")], out[:300]
     tries = [t for t in map(just_in_front, range(10)) if t]; came = [t for t in tries if not t[0] or t[1]]; good = len(tries) > 5 and not came
     print("ok  " if good else "FAIL", f"nor does Chrome come forward again just after it was in front: {len(came)} of {len(tries)}", *([] if good else came[:3]), flush=True); good or bad.append("just in front")
+    import zero
+    def again(): global c; c = start(full=True); c.look(a)
+    def ending(): pids = here.pids("at-full"); return lambda: [os.kill(p, 9) for p in pids]
+    bad += zero.checks(lambda: bring(w.pid, click), page, ending, again, click)
 finally: w.close()
 mcp.stop(); mcp.not_confirmed(); print(f"{len(bad)} failed"); sys.exit(bool(bad))
