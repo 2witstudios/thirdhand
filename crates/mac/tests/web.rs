@@ -8,7 +8,7 @@ use std::net::TcpListener;
 use std::process::Command;
 use std::time::Duration;
 
-use hands::{Control, Place, Scope, View};
+use hands::{Control, Hands, Place, Scope, View};
 use mac_hands::{Mac, clock, front};
 use objc2::MainThreadMarker;
 

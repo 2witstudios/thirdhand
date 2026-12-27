@@ -16,8 +16,8 @@ pub(super) fn slow(old: usize, missing: usize) -> String {
 }
 
 /// What something is to an agent. Its number comes later.
-pub(super) fn control<E>(f: &Facts<E>, place: &Place, at: &Spot) -> Control {
-    let role = role(&f.role, &f.subrole, at);
+pub(super) fn control<E>(f: &Facts<E>, as_role: &str, place: &Place, at: &Spot) -> Control {
+    let role = role(as_role, &f.subrole, at);
     // A field that can't say whether it holds a secret is taken to.
     let secure = f.subrole == "AXSecureTextField" || (f.unclear && role.writes());
     let ticked = || match f.value.as_str() {

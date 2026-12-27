@@ -3,11 +3,13 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use hands::{File, Id, Moment, Scope, Trouble, View};
+use hands::{Control, File, Id, Moment, Scope, Trouble, View};
 use objc2_foundation::{NSString, NSURL};
 
+use crate::act::No;
 use crate::ax::{El, Lost, Names, Value};
 use crate::clock;
+use crate::ears::Ears;
 use crate::walk::{self, Facts, Kept, Rows, Tree};
 
 /// Asked of everything in a window, in the order of [`facts`].
@@ -29,7 +31,9 @@ const FACTS: [&str; 12] = [
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
 
 pub(crate) struct Session {
-    app: El,
+    pub(crate) pid: i32,
+    pub(crate) app: El,
+    pub(crate) ears: Ears,
     kept: Kept<El>,
     facts: Names,
     rows: Names,
@@ -41,7 +45,9 @@ pub(crate) struct Session {
 impl Session {
     pub(crate) fn new(pid: i32) -> Session {
         Session {
+            pid,
             app: El::app(pid),
+            ears: Ears::new(pid),
             kept: Kept::new(),
             facts: Names::new(&FACTS),
             rows: Names::new(&["AXRows", "AXVisibleRows"]),
@@ -82,13 +88,67 @@ impl Session {
         }
 
         clock::trace(&format!("{} windows known", real.len()));
-        let (ahead, sorts) = (RefCell::new(ahead), &self.sorts);
-        let asking = Asking { facts: &self.facts, rows: &self.rows, sorts, until, ahead };
+        let asking = Asking {
+            facts: &self.facts,
+            rows: &self.rows,
+            sorts: &self.sorts,
+            until,
+            ahead: RefCell::new(ahead),
+        };
         let (controls, cut) = walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
         let focus = self.focus(focus);
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace("read");
+        self.listen(until);
         Ok(View { at, controls, focus, default, files, cut })
+    }
+
+    /// Has the app say what happens in it from now on.
+    pub(crate) fn listen(&mut self, until: Moment) {
+        self.ears.listen(&self.app, until);
+    }
+
+    /// What a read would tell of this, if anything.
+    pub(crate) fn told(&mut self, el: &El, until: Moment) -> Result<Option<Control>, No> {
+        let (facts, rows, sorts) = (&self.facts, &self.rows, &self.sorts);
+        let asking = Asking { facts, rows, sorts, until, ahead: RefCell::default() };
+        match walk::again(&asking, &mut self.kept, el) {
+            Ok(now) => Ok(Some(now)),
+            Err(Lost::Late) => Err(No::Hung),
+            Err(_) => Ok(None),
+        }
+    }
+
+    /// The control that was judged, if it still is what it was then.
+    pub(crate) fn same(&mut self, c: &Control, until: Moment) -> Result<El, No> {
+        let el = self.kept.el(c.id).ok_or(No::Gone)?;
+        let now = self.told(&el, until)?.ok_or(No::Gone)?;
+        if now.disabled {
+            return Err(No::Disabled);
+        }
+        let is = |c: &Control| (c.role, c.secure, c.of);
+        if is(&now) != is(c) || now.label != c.label || now.place != c.place {
+            return Err(No::Changed);
+        }
+        Ok(el)
+    }
+
+    /// Whether this has a menu of its own, as a list of the browser's has.
+    pub(crate) fn has_menu(&self, el: &El, until: Moment) -> bool {
+        let inside = el.get("AXChildren", until).map(|c| c.elements()).unwrap_or_default();
+        inside.iter().any(|c| c.get("AXRole", until).is_ok_and(|r| r.text() == "AXMenu"))
+    }
+
+    /// Whether the cursor is in a password field, or in something that can't say.
+    pub(crate) fn in_password(&self, until: Moment) -> Result<bool, No> {
+        let focus = match self.app.get("AXFocusedUIElement", until) {
+            Err(Lost::Nothing) => return Ok(false),
+            focus => focus?,
+        };
+        let Some(el) = focus.element() else { return Ok(false) };
+        let all = el.ask(&self.facts, until)?;
+        Ok(facts(&all)
+            .is_none_or(|f| f.subrole == SECRET || (f.unclear && FIELDS.contains(&f.role.as_str()))))
     }
 
     /// The number of what has the cursor. One that is nowhere if the app couldn't say.
@@ -101,7 +161,7 @@ impl Session {
 }
 
 /// Why a window couldn't be read.
-fn trouble(lost: Lost) -> Trouble {
+pub(crate) fn trouble(lost: Lost) -> Trouble {
     match lost {
         Lost::Late => Trouble::Hung,
         Lost::Gone => Trouble::Gone,
@@ -206,6 +266,10 @@ impl Tree for Asking<'_> {
             told.into_iter().filter_map(|(el, about)| Some((el, sorts.sure(&about)?))).collect();
         clock::trace(&format!("{all} things told at once, {} to be asked again", all - sure.len()));
         self.ahead.borrow_mut().extend(sure);
+    }
+
+    fn parent(&self, el: &El) -> Result<El, Lost> {
+        el.get("AXParent", self.until)?.element().ok_or(Lost::Nothing)
     }
 
     fn rows(&self, el: &El) -> Result<Rows<El>, Lost> {

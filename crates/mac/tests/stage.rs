@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use block2::RcBlock;
 use form::Form;
-use hands::{App, LONGEST_CALL, Moment, Role, Scope, Ticket, Trouble, View, Who};
+use hands::{App, Hands, LONGEST_CALL, Moment, Role, Scope, Ticket, Trouble, View, Who};
 use mac_hands::{Mac, clock, front, quirks};
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSRunningApplication;

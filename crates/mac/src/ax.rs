@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use hands::Moment;
 use objc2_application_services::{
-    AXCopyMultipleAttributeOptions, AXError, AXUIElement, AXValue, AXValueType,
+    AXCopyMultipleAttributeOptions, AXError, AXObserver, AXUIElement, AXValue, AXValueType,
 };
 use objc2_core_foundation::{
     CFArray, CFAttributedString, CFBoolean, CFDictionary, CFEqual, CFHash, CFNumber, CFRetained, CFString,
@@ -91,6 +91,10 @@ impl Value {
         self.0.as_ref()?.downcast_ref::<CFBoolean>().map(CFBoolean::as_bool)
     }
 
+    pub(crate) fn number(&self) -> Option<f64> {
+        self.0.as_ref()?.downcast_ref::<CFNumber>()?.as_f64()
+    }
+
     pub(crate) fn element(&self) -> Option<El> {
         self.0.clone()?.downcast::<AXUIElement>().ok().map(El)
     }
@@ -159,6 +163,64 @@ impl El {
         El(unsafe { AXUIElement::new_application(pid) })
     }
 
+    /// The app that gets what is typed. Not always the one in front. Nothing if the system can't say.
+    pub(crate) fn typed_into(until: Moment) -> Option<i32> {
+        // SAFETY: takes nothing and gives an element of ours.
+        let all = El(unsafe { AXUIElement::new_system_wide() });
+        let app = all.get("AXFocusedApplication", until).ok()?.element()?;
+        let mut pid = 0;
+        // SAFETY: `pid` is ours to write to.
+        let error = unsafe { app.0.pid(NonNull::from(&mut pid)) };
+        (error == AXError::Success).then_some(pid)
+    }
+
+    /// One thing about it.
+    pub(crate) fn get(&self, name: &'static str, until: Moment) -> Result<Value, Lost> {
+        self.hurry(until)?;
+        let mut out: *const CFType = null();
+        // SAFETY: `out` is ours to write to, and what it is given belongs to us.
+        let (error, value) = unsafe {
+            let e = self.0.copy_attribute_value(&CFString::from_static_str(name), NonNull::from(&mut out));
+            (e, NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p)))
+        };
+        Self::answer(error, until).map(|()| Value(value))
+    }
+
+    /// Gives one thing about it another value.
+    pub(crate) fn set(&self, name: &'static str, to: &CFType, until: Moment) -> Result<(), Lost> {
+        self.hurry(until)?;
+        // SAFETY: the value is of the sort this name takes, or the app says no.
+        let error = unsafe { self.0.set_attribute_value(&CFString::from_static_str(name), to) };
+        Self::done(error, until)
+    }
+
+    /// Has it do something that it offers to do.
+    pub(crate) fn perform(&self, action: &'static str, until: Moment) -> Result<(), Lost> {
+        self.hurry(until)?;
+        // SAFETY: any name may be given. One that it doesn't know is refused.
+        let error = unsafe { self.0.perform_action(&CFString::from_static_str(action)) };
+        Self::done(error, until)
+    }
+
+    /// Has the app say when this happens, under this number. False if it couldn't be asked.
+    pub(crate) fn tell(&self, to: &AXObserver, name: &'static str, key: usize, until: Moment) -> bool {
+        if self.hurry(until).is_err() {
+            return false;
+        }
+        let key = std::ptr::without_provenance_mut(key);
+        // SAFETY: the number is only handed back, and never followed.
+        let error = unsafe { to.add_notification(&self.0, &CFString::from_static_str(name), key) };
+        !matches!(error, AXError::CannotComplete | AXError::APIDisabled | AXError::InvalidUIElement)
+    }
+
+    /// What became of something the app was to do. Late too if it broke off: it may have done it.
+    fn done(error: AXError, until: Moment) -> Result<(), Lost> {
+        match error {
+            AXError::CannotComplete | AXError::Failure => Err(Lost::Late),
+            other => Self::answer(other, until),
+        }
+    }
+
     /// Gives the next question the time that is left, if any is.
     fn hurry(&self, until: Moment) -> Result<(), Lost> {
         let left = clock::left(until);
@@ -175,7 +237,10 @@ impl El {
             AXError::Success => Ok(()),
             AXError::CannotComplete if clock::left(until) < Duration::from_millis(5) => Err(Lost::Late),
             AXError::InvalidUIElement => Err(Lost::Gone),
-            AXError::NoValue | AXError::AttributeUnsupported => Err(Lost::Nothing),
+            AXError::NoValue
+            | AXError::AttributeUnsupported
+            | AXError::ActionUnsupported
+            | AXError::NotificationUnsupported => Err(Lost::Nothing),
             _ => Err(Lost::Unclear),
         }
     }
