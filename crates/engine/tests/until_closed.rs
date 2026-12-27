@@ -4,14 +4,15 @@
 
 mod common;
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::Desk;
+use common::odd::Odd;
 use engine::guard::{Ask, Question, Said};
 use engine::rules::{AT_MOST, Answer, Caller, Rule, What, Where};
-use engine::{Call, Outcome};
+use engine::{Call, Engine, Limits, Outcome};
 use hands::fake::{FakeApp, apps, w};
 use hands::{Kind, Place, Role, Site};
 use serde_json::json;
@@ -70,25 +71,51 @@ fn it_holds_12_hours_from_the_yes() {
 #[test]
 fn it_goes_on_while_the_computer_sleeps() {
     let desk = begun();
-    desk.fake.world().date += AT_MOST as i64 - 60;
+    desk.fake.world().slept += Duration::from_secs(AT_MOST - 60);
     assert_eq!(asked(&desk, program(1)), 0);
-    desk.fake.world().date += 60;
+    desk.fake.world().slept += Duration::from_secs(60);
     assert_eq!(asked(&desk, program(1)), 2);
 }
 
-/// Then nobody can say how long ago the yes was.
+/// Then nobody can say how long ago the yes was. Clocks are put right by a little all the time, which is nothing.
 #[test]
-fn a_clock_that_was_set_back_ends_it() {
+fn a_clock_that_was_set_ends_it() {
     let desk = begun();
-    desk.fake.world().date -= 2;
-    assert_eq!([asked(&desk, program(1)), asked(&desk, program(1))], [2, 0]);
+    for (by, asks) in [(-60, 0), (60, 0), (61, 2), (-61, 2)] {
+        desk.fake.world().date += by;
+        assert_eq!([asked(&desk, program(1)), asked(&desk, program(1))], [asks, 0], "{by}");
+    }
     // Also if nothing was done in between, so that the date is still a later one.
     desk.fake.pass(Duration::from_secs(8 * 60 * 60));
     desk.fake.world().date -= 6 * 60 * 60;
     assert_eq!(asked(&desk, program(1)), 2);
     // And it doesn't come back with the right time.
-    desk.fake.world().date += 6 * 60 * 60 + 2;
-    assert_eq!(asked(&desk, program(1)), 0);
+    desk.fake.world().date += 6 * 60 * 60;
+    assert_eq!(asked(&desk, program(1)), 2);
+}
+
+/// A platform without a clock that goes on during sleep, or one whose date can't be right: such a yes isn't offered.
+#[test]
+fn without_a_clock_nothing_is_offered_that_ends() {
+    // The second is what `date` says where the computer's clock is before 2026.
+    for date in [None, Some(u64::MAX)] {
+        let mut desk = Desk::new(vec![apps::form(1)]);
+        let hands = Odd { uptime: date.is_some(), date, ..Odd::new(&desk.fake) };
+        desk.engine = Engine::new(Arc::new(hands), Limits::default());
+        for until_closed in [true, false] {
+            let person = says(Said::Job);
+            let steps = json!([{"do": "click", "target": "Import"}]);
+            let caller = || Caller { until_closed, ..program(1) };
+            for _ in 0..2 {
+                let call = Call { caller: caller(), person: &person, cancelled: &|| false };
+                assert!(!desk.engine.act(&call, "Form", &steps).failed);
+            }
+            let asked = person.1.into_inner().unwrap();
+            assert!(asked.iter().all(|q| q.for_job.is_some() != until_closed));
+            // One whose job somebody else ends has no need of a clock.
+            assert_eq!(asked.len(), if until_closed { 4 } else { 2 });
+        }
+    }
 }
 
 #[test]
@@ -116,6 +143,30 @@ fn a_stop_ends_a_yes_of_a_call_that_still_runs() {
     desk.engine.act(&Call { caller: program(1), person: &person, cancelled: &cancelled }, "Form", &steps);
     assert!(looks.load(Ordering::SeqCst) > 1);
     assert_eq!(asked(&desk, program(1)), 2);
+}
+
+/// Also one that needs no yes for what is left, and though they let agents go on at once.
+#[test]
+fn a_stop_ends_the_call_itself() {
+    let desk = Desk::new(vec![apps::form(1)]);
+    let stopped = AtomicU64::new(0);
+    let cancelled = || {
+        let typed = desk.fake.world().apps[0].widgets.iter().any(|w| w.control.value == "Ana");
+        if typed && stopped.fetch_add(1, Ordering::SeqCst) == 0 {
+            desk.engine.stop(true);
+            desk.engine.stop(false);
+        }
+        false
+    };
+    let fill = |target: &str, text: &str| json!({"do": "type", "target": target, "text": text});
+    let steps = json!([fill("Full name", "Ana"), fill("Email", "ana@example.com")]);
+    let out = desk.engine.act(&Call { cancelled: &cancelled, ..desk.call() }, "Form", &steps);
+    assert!(out.failed && out.text.contains("Stopped by the person while this ran"), "{}", out.text);
+    let filled =
+        |desk: &Desk| desk.fake.world().apps[0].widgets.iter().any(|w| w.control.value.contains('@'));
+    assert!(!filled(&desk));
+    // The next call is another matter.
+    assert!(!desk.act("Form", &steps).failed && filled(&desk));
 }
 
 /// The question says whether it can be had. Whoever shows it decides nothing.
@@ -202,11 +253,22 @@ fn a_page_without_encryption_is_another_website() {
     assert!(!look(&desk, caller, &nobody).failed);
     assert_eq!(nobody.1.lock().unwrap().len(), 1);
     // On this computer nobody is on the way.
-    let desk = browser("http://localhost:3000/");
-    let person = says(Said::Once);
-    look(&desk, program(1), &person);
-    let always = person.1.lock().unwrap()[1].always.clone().unwrap();
-    assert_eq!(always.place, Some(Where::Site(Site::Host("localhost:3000".into()))));
+    let always = |host: &str| {
+        let desk = browser(&format!("http://{host}/"));
+        let person = says(Said::Once);
+        look(&desk, program(1), &person);
+        let asked = person.1.lock().unwrap();
+        asked[1].always.as_ref().map(|r| r.place == Some(Where::Site(Site::Host(host.into()))))
+    };
+    for own in ["localhost:3000", "app.localhost:3000", "127.0.0.1:8080", "127.8.9.1:3000", "[::1]:3000"] {
+        assert_eq!(always(own), Some(true), "{own}");
+    }
+    // Somebody's domain, whatever it is called.
+    for other in
+        ["127.example.com:80", "127.0.0.1.example.com:80", "localhost.example.com:80", "128.0.0.1:80"]
+    {
+        assert_eq!(always(other), None, "{other}");
+    }
 }
 
 /// Where "always" can't be had, "never" still can: by the button's name, whatever stands around it.

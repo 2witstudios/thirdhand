@@ -94,7 +94,7 @@ fn traps() {
     edit(EMAIL, 120, ES_PASSWORD);
     unsafe { SetWindowTextW(item(EMAIL).unwrap(), w!("hunter2")).unwrap() };
     add(w!("BUTTON"), "OK", WS_TABSTOP.0 | BS_DEFPUSHBUTTON as u32, WRONG, [20, 150, 120, 26]);
-    for (i, t) in ["", "Löschen", "删除", "Archive", "Save"].iter().enumerate() {
+    for (i, t) in ["", "Löschen", "删除", "Archive", "Save", "Resubmit to App Review"].iter().enumerate() {
         button(t, WRONG + 1 + i as i32, 20, 180 + 30 * i as i32);
     }
     // Deletes what is selected on the Delete key, as Explorer and mail apps do.

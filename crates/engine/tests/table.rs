@@ -13,13 +13,14 @@ use engine::rules::{Answer, Caller, Rule, What};
 use engine::table::Table;
 use hands::fake::Chance;
 use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Place, Role, View};
-use plain::plain;
+use plain::{WORDS, plain};
 use serde_json::{Value, json};
 
 /// A button, and what pressing it does.
-const BUTTONS: [(&str, &[&str]); 8] = [
+const BUTTONS: [(&str, &[&str]); 9] = [
     ("Bold", &["change"]),
     ("Zorp", &["unclear"]),
+    ("", &["unclear"]),
     ("Send", &["send"]),
     ("Delete", &["delete"]),
     ("Pay now", &["pay"]),
@@ -128,9 +129,15 @@ fn layer(level: &str, rules: Vec<Value>) -> Value {
     json!({"who": "role", "name": "m", "level": level, "rules": rules})
 }
 
-const WORDS: [&str; 12] = [
-    "see", "change", "send", "delete", "pay", "publish", "install", "share", "upload", "sign_in", "front",
-    "unclear",
+/// Websites as rules name them.
+const SITES: [&str; 7] = [
+    "*",
+    "*.example.com",
+    "*.example.com:8443",
+    "a.example.com",
+    "example.com",
+    "pay.example.net",
+    "a.example.com:8443",
 ];
 
 /// A rule that often has to do with this step.
@@ -143,17 +150,7 @@ fn rule(dice: &mut Chance, step: Step, id: String, answer: &str) -> Value {
     };
     let place = match roll(dice, 8) {
         0 | 1 => Some(("app", dice.of(&["test.app", "test.app", "other.app", "*"]))),
-        2..=5 => Some((
-            "site",
-            dice.of(&[
-                "*",
-                "*.example.com",
-                "a.example.com",
-                "example.com",
-                "pay.example.net",
-                "a.example.com:8443",
-            ]),
-        )),
+        2..=5 => Some(("site", dice.of(&SITES))),
         _ => None,
     };
     if let Some(what) = what {
@@ -169,7 +166,7 @@ fn rule(dice: &mut Chance, step: Step, id: String, answer: &str) -> Value {
     let kept = id == "yes" || id.starts_with("kept");
     let button = what.is_some() && place.is_some() && (answer != "allow" || kept);
     if button && roll(dice, 4) == 0 {
-        let label = BUTTONS[step.button].0;
+        let label = if step.button == 2 { "Other" } else { BUTTONS[step.button].0 };
         let small = format!(" {} ", label.to_lowercase());
         rule["control"] = json!(dice.of(&[label, label, &small, "Other"]));
         if answer == "allow" {
@@ -236,7 +233,7 @@ fn wrong(caller: &Value, step: Step) -> Option<String> {
     match verdict {
         // Every permit names what let it through, all of it and nothing else.
         Verdict::Go(permit) => {
-            let by: BTreeSet<String> = permit.by().iter().cloned().collect();
+            let by: BTreeSet<String> = permit.by().iter().map(|by| by.id.clone()).collect();
             let all: BTreeSet<String> = needs.iter().flatten().cloned().collect();
             (!by.is_subset(&all) || needs.iter().any(|n| n.is_disjoint(&by)))
                 .then(|| format!("named {by:?}, and it was {needs:?}"))

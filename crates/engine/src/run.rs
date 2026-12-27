@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 
 use crate::asking::places;
-use crate::engine::{CHANGED, Call, Seat};
+use crate::engine::{CHANGED, Going, Seat};
 use crate::filled::{Filled, holds};
 use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
@@ -32,7 +32,7 @@ pub(crate) struct Left {
 pub(crate) struct Run<'a> {
     pub(crate) watch: Watch<'a>,
     pub(crate) seat: &'a RefCell<Seat>,
-    pub(crate) call: &'a Call<'a>,
+    pub(crate) call: &'a Going<'a>,
     /// What may be done, with what the person has said during this call.
     pub(crate) table: &'a mut Table,
     pub(crate) guard: &'a Guard,
@@ -66,7 +66,7 @@ impl<'a> Run<'a> {
     pub(crate) fn new(
         mut watch: Watch<'a>,
         seat: &'a RefCell<Seat>,
-        call: &'a Call<'a>,
+        call: &'a Going<'a>,
         guard: &'a Guard,
         table: &'a mut Table,
         one_front: &'a OneFront,
@@ -195,10 +195,9 @@ impl<'a> Run<'a> {
         // The question says all there is to say, which can be more than the agent may hear.
         let what = if self.told.whole { question.what.as_str() } else { "do this" };
         let seen = vec![format!("asked to {what}")];
-        let yes = self.guard.ask(self.call.person, question, &|| self.watch.check().is_err());
+        let yes = self.guard.ask(self.call.person, self.table, question, &|| self.watch.check().is_err());
         self.watch.check()?;
         let yes = yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen)))?;
-        self.table.hear(&yes);
         Ok(yes)
     }
 
@@ -239,18 +238,17 @@ impl<'a> Run<'a> {
         loop {
             tries += 1;
             let permit = self.permit(make)?;
-            let by = permit.by().to_vec();
+            let noted = self.table.noted();
+            self.table.note(self.at, permit.by(), true);
             let undone = if self.stays_in_front {
                 Undone::NeedsFront(permit)
             } else {
                 match self.watch.act(permit, &self.seen) {
-                    Ok(acted) => {
-                        self.table.note(self.at, &by, true);
-                        return Ok(acted);
-                    }
+                    Ok(acted) => return Ok(acted),
                     Err(undone) => undone,
                 }
             };
+            self.table.take_back(noted);
             let undone = match undone {
                 Undone::NeedsFront(permit) => match self.in_front(permit, make) {
                     Ok(acted) => return Ok(acted),
@@ -351,8 +349,9 @@ impl<'a> Run<'a> {
             let something = self.watch.pause(quiet)?;
             self.look(Scope::Visible)?;
             let old: HashSet<&str> = was.texts().collect();
-            // "Loading…": the app says it isn't done.
-            let loading = self.told.texts().any(|t| t.ends_with('…') && !old.contains(t));
+            // "Loading…": the app says it isn't done, or its browser does.
+            let loading = self.told.loading && !was.loading
+                || self.told.texts().any(|t| t.ends_with('…') && !old.contains(t));
             let now = self.watch.now();
             if !loading && (now >= calm || !something && self.seen.same(&last)) || now >= busy {
                 return Ok(());

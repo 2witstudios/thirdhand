@@ -1,6 +1,6 @@
 //! What a crate depends on: few things, each with a reason beside it.
 
-use crate::MOST_DEPENDENCIES;
+use crate::{ALONE, MOST_DEPENDENCIES};
 
 /// Findings in one `Cargo.toml`.
 pub(crate) fn check(path: &str, text: &str) -> Vec<String> {
@@ -19,10 +19,18 @@ pub(crate) fn check(path: &str, text: &str) -> Vec<String> {
             }
         } else if ships && fake(line) {
             found.push(format!("{path}:{n}: `hands` is for tests, so only `dev-dependencies` can have it"));
-        } else if inside && !line.is_empty() && !line.starts_with('#') && !local(line) {
+        } else if inside && !line.is_empty() && !line.starts_with('#') {
+            let name = line.split(['=', '.', ' ']).next().unwrap_or(line);
+            if path.starts_with(ALONE) && ours(line) {
+                found.push(format!(
+                    "{path}:{n}: {ALONE} depends on \"{name}\", and on no crate of ours it may"
+                ));
+            }
+            if local(line) {
+                continue;
+            }
             count += 1;
             if !reason && !line.contains(" # ") {
-                let name = line.split(['=', '.', ' ']).next().unwrap_or(line);
                 found.push(format!("{path}:{n}: \"{name}\" has no reason; say in a comment why we need it"));
             }
         }
@@ -43,7 +51,12 @@ fn fake(line: &str) -> bool {
     !line.starts_with('#') && line.split(|c: char| !c.is_alphanumeric() && c != '-').any(|w| w == "hands")
 }
 
-/// One of our own crates.
+/// One of our own crates, however it is written: the workspace names no others.
+fn ours(line: &str) -> bool {
+    line.contains("path") || line.contains("workspace")
+}
+
+/// One of our own crates, which needs no reason.
 fn local(line: &str) -> bool {
     line.contains("path =") || line.starts_with("engine") || line.starts_with("hands")
 }

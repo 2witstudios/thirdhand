@@ -2,8 +2,6 @@
 //!
 //! A rule that can't be read refuses the whole call: it could have been a "never".
 
-use std::net::Ipv4Addr;
-
 use serde_json::{Map, Value};
 
 use crate::place::Site;
@@ -32,7 +30,7 @@ impl Caller {
         let of = |key| text(said, key)?.ok_or_else(|| format!("A `job` needs its `{key}`."));
         let job = text(said, "job")?.map(|job| Ok::<_, String>([of("machine")?, of("agent")?, job]));
         let job = job.transpose()?.map(|parts| Value::from(parts.to_vec()).to_string());
-        Ok(Caller { name: word("name")?, job, until_closed: false, layers, kept })
+        Ok(Caller { name: word("name")?, job, until_closed: false, layers, own: Vec::new(), kept })
     }
 }
 
@@ -134,28 +132,27 @@ fn rule(said: &Value) -> Result<Rule, String> {
 /// A website as a rule names it.
 fn website(name: &str) -> Result<Where, String> {
     let host = |name: &str| Site::of(&format!("https://{name}/")) == Site::Host(name.to_owned());
-    // Browsers write an address of numbers in one way, and one written otherwise would never hold.
+    // There is nothing under an address of numbers.
     let last = |name: &str| name.split(':').next().and_then(|n| n.rsplit('.').next()).map(str::to_owned);
     let number = |name: &str| {
         last(name)
             .is_some_and(|l| l.starts_with("0x") || !l.is_empty() && l.bytes().all(|b| b.is_ascii_digit()))
     };
-    let odd =
-        |name: &str| number(name) && name.split(':').next().is_none_or(|n| n.parse::<Ipv4Addr>().is_err());
     if name == "*" {
         return Ok(Where::AnySite);
     }
     if let Some(base) = name.strip_prefix("*.") {
-        if !host(base) || base.contains(':') || number(base) {
+        if !host(base) || number(base) {
             return Err(format!("`site` can't be {name:?}."));
         }
         // Whoever wants one can have one there: "ana.github.io" is Ana's.
-        if psl::suffix_str(base) == Some(base) {
+        let name = base.split(':').next().unwrap_or(base);
+        if psl::suffix_str(name) == Some(name) {
             return Err(format!("{base:?} is shared by strangers, so each has to be named."));
         }
         return Ok(Where::Under(base.to_owned()));
     }
-    if host(name) && !odd(name) {
+    if host(name) {
         Ok(Where::Site(Site::Host(name.to_owned())))
     } else {
         Err(format!("`site` can't be {name:?}."))

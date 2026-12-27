@@ -6,13 +6,15 @@
 //! so. What is sent and what counts as an answer is PurePoint's contract. `docs/questions.md` tells it for
 //! a yes that counts once; the rest is in contract C5, "Permissions — thirdhand".
 
+mod answer;
 mod lines;
 mod question;
 mod rpc;
 mod serve;
 
+pub use answer::{Answer, Why, Word};
 pub use lines::{line, say};
-pub use question::{Answer, Button, Chat, IN_CHAT, Place, Question, Rule, Word, flat};
+pub use question::{Button, Chat, IN_CHAT, LONGEST_QUESTION, Place, Question, Rule, flat};
 pub use serve::serve;
 
 use std::collections::BTreeMap;
@@ -50,12 +52,13 @@ pub trait Program: Sync {
     fn read(&self, tool: &str, given: &Value) -> Option<Result<Self::Use, String>>;
 
     /// Who calls. `says` is what the client calls itself, and `given` what it says of the agent and its rules
-    /// (`dev.purepoint/caller`). Neither proves anything.
-    fn caller(&self, says: &str, given: Option<&Value>) -> Self::Caller;
+    /// (`dev.purepoint/caller`). Neither proves anything. It is asked with every request to use a tool, also one that
+    /// brings an answer. An error is why nothing is done for it, and what the agent hears.
+    fn caller(&self, says: &str, given: Option<&Value>) -> Result<Self::Caller, String>;
 
     /// Carries out a tool, on a thread of its own. It has to end soon after [`Chat::ended`]. If it
     /// panics, the agent hears that it failed.
-    fn run(&self, what: &Self::Use, caller: Self::Caller, chat: &Chat<'_>) -> Done;
+    fn run(&self, what: &Self::Use, caller: Self::Caller, chat: &Chat<'_, Self::Caller>) -> Done;
 }
 
 /// The answer to a tool.

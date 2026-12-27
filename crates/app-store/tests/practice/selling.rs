@@ -9,7 +9,7 @@ use asc::api::store::{NEIGHBOUR, OURS};
 use asc::api::{Fake, Fault};
 
 /// A brief that wants another price, one country less and one more, and the content of others.
-fn other() -> Desk {
+pub(crate) fn other() -> Desk {
     let desk = Desk::new().with("price = \"0\"", "price = \"4.99\"").with("[\"CHN\"]", "[\"DEU\"]");
     desk.with("third_party_content = false", "third_party_content = true")
 }
@@ -78,7 +78,7 @@ fn a_change_that_comes_up_halfway_isnt_made() {
     let (desk, fake) = (other(), apple());
     let ran = desk.run("store", &fake);
     fake.fault("PATCH /v1/apps/", 0, 1, Fault::Meanwhile);
-    desk.store(&ran.code_said(), &fake).ends(2, "a change the person hasn't seen: country FRA");
+    desk.store(&ran.code_said(), &fake).ends(2, "this meanwhile: country FRA");
     assert!(!state(&fake, OURS).contains(&"FRA".to_owned()));
 }
 

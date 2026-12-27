@@ -5,7 +5,8 @@ use std::fmt;
 
 use crate::choosing::{choice, opened, pick, row};
 use crate::deeds::acts;
-use crate::habit::{Habit, habit};
+use crate::found::Found;
+use crate::habit::habit;
 use crate::hands::{Action, App, Kind};
 use crate::known::OPENS;
 use crate::letters::{disguised, readable, spaced};
@@ -48,6 +49,8 @@ pub enum Risk {
     Marked,
     /// It isn't known to do no harm.
     Unclear,
+    /// Its name, a warning or an address couldn't be read. Always with `Unclear`, and after it.
+    Unread,
 }
 
 impl fmt::Display for Risk {
@@ -66,13 +69,14 @@ impl fmt::Display for Risk {
             Risk::Ruled => "is something you want to be asked about",
             Risk::Unclear => "isn't known what this does",
             Risk::Marked => "is risky, the agent says",
+            Risk::Unread => "couldn't be read",
         })
     }
 }
 
 impl Risk {
     /// What a rule calls it.
-    fn what(self) -> What {
+    pub(crate) fn what(self) -> What {
         match self {
             Risk::Pay => What::Pay,
             Risk::Delete => What::Delete,
@@ -81,84 +85,9 @@ impl Risk {
             Risk::Share => What::Share,
             Risk::Upload => What::Upload,
             Risk::Install => What::Install,
-            Risk::Open | Risk::Go | Risk::New | Risk::Ruled | Risk::Marked | Risk::Unclear => What::Unclear,
+            Risk::Open | Risk::Go | Risk::New | Risk::Ruled => What::Unclear,
+            Risk::Marked | Risk::Unclear | Risk::Unread => What::Unclear,
         }
-    }
-}
-
-/// Why a person should decide on something.
-#[derive(Clone, PartialEq, Debug)]
-pub(crate) struct Found {
-    /// Every risk in it: those of its name first, then those the window speaks of. All of them have to be allowed.
-    pub(crate) risks: Vec<Risk>,
-    /// What it is called.
-    pub(crate) title: String,
-    /// What the window says that this agrees to, refuses or is about.
-    pub(crate) says: Vec<String>,
-    /// What a rule for this button would be for. Nothing if there can't be one.
-    pub(crate) habit: Option<Habit>,
-    /// The websites it goes to.
-    pub(crate) to: Vec<Site>,
-    /// Whether a sum in its name is what something costs that is only looked at.
-    pub(crate) sale: bool,
-}
-
-impl Found {
-    /// Whether nothing worse is known of it than that it isn't known.
-    pub(crate) fn is_only_unknown(&self) -> bool {
-        self.risks == [Risk::Unclear]
-    }
-
-    pub(crate) fn new(risk: Risk, title: impl Into<String>) -> Found {
-        Found {
-            risks: vec![risk],
-            title: title.into(),
-            says: Vec::new(),
-            habit: None,
-            to: Vec::new(),
-            sale: false,
-        }
-    }
-
-    /// Adds what else it may come to.
-    fn takes(&mut self, more: Vec<Found>) {
-        for one in more {
-            self.risks.extend(one.risks);
-            self.says.extend(one.says);
-        }
-    }
-
-    /// Everything it does. Going to a website that can be told is being there, which is asked by itself.
-    pub(crate) fn whats(&self) -> Vec<What> {
-        let mut whats: Vec<What> = Vec::new();
-        for risk in &self.risks {
-            let told = !self.to.contains(&Site::Untold);
-            let what = if *risk == Risk::Go && told { What::Change } else { risk.what() };
-            if !whats.contains(&what) {
-                whats.push(what);
-            }
-        }
-        whats
-    }
-
-    /// Nothing if there are no risks. What is only unknown comes last, and each once.
-    pub(crate) fn all(mut risks: Vec<Risk>, title: String) -> Option<Found> {
-        risks.sort_by_key(|r| if matches!(r, Risk::Marked | Risk::Unclear) { *r as u8 } else { 0 });
-        let mut seen = Vec::new();
-        risks.retain(|r| {
-            !seen.contains(r) && {
-                seen.push(*r);
-                true
-            }
-        });
-        (!risks.is_empty()).then_some(Found {
-            risks,
-            title,
-            says: Vec::new(),
-            habit: None,
-            to: Vec::new(),
-            sale: false,
-        })
     }
 }
 
@@ -201,7 +130,9 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
         // In a file manager a click only selects.
         Thing::Chosen(c) if c.role == Role::Row && app.kind == Kind::Files && !c.in_page() => None,
         Thing::Chosen(c) if c.role == Role::Row => row(app, c, view),
-        Thing::Chosen(c) if c.role == Role::MenuButton => used(app, c, view),
+        Thing::Chosen(c) if matches!(c.role, Role::MenuButton | Role::Tab | Role::Disclosure) => {
+            used(app, c, view)
+        }
         Thing::Chosen(c) => choice(app, c, None, view),
         Thing::Set(c, to) => choice(app, c, *to, view),
         Thing::Opened(c) if names::plain_text(&c.label) && app.kind == Kind::Files => None,
@@ -230,8 +161,10 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
                 () if site.is_none() && words => format!("search the web for {}", quoted(to)),
                 () => format!("open and use {}, by {}", host(to), quoted(to)),
             };
-            let to = site.unwrap_or(Site::Untold);
-            Some(Found { to: vec![to], ..Found::new(Risk::Go, title) })
+            let mut found = Found::new(Risk::Go, title);
+            found.risks.extend(to.is_empty().then_some(Risk::Unread));
+            found.to.push(site.unwrap_or(Site::Untold));
+            Some(found)
         }
         Thing::Removed(all) => {
             let names: Vec<String> = all.iter().map(title).collect();
@@ -244,6 +177,7 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
             format!("write the formula {}, which may carry data out", quoted(text)),
         )),
         Thing::Dark(why) => Some(Found::new(Risk::Unclear, *why)),
+        Thing::Hidden(why) => Some(Found::new(Risk::Unread, *why)),
     }
 }
 
@@ -253,6 +187,7 @@ fn file(name: &str, title: String) -> Found {
     if !names::document(name) {
         found.risks.push(Risk::Install);
     }
+    found.risks.extend((!told(name)).then_some(Risk::Unread));
     found
 }
 
@@ -264,6 +199,11 @@ pub(crate) fn opens(label: &str) -> bool {
 /// Whether a person who reads the name knows what it says.
 pub(crate) fn told(label: &str) -> bool {
     !blank(label) && !disguised(&spaced(&readable(label)))
+}
+
+/// The same of what stands on it: its name, or what it says if it has none.
+pub(crate) fn legible(c: &Control) -> bool {
+    told(if blank(&c.label) { &c.value } else { &c.label })
 }
 
 pub(crate) fn blank(label: &str) -> bool {
@@ -305,6 +245,9 @@ fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
     if risks.is_empty() && !known {
         risks.push(Risk::Unclear);
     }
+    if !risks.is_empty() && !path.iter().all(|p| told(p)) {
+        risks.push(Risk::Unread);
+    }
     let mut found = Found { says, ..Found::all(risks, quoted(&path.join(" > ")))? };
     if let Some(habit) = same {
         found.habit = habit;
@@ -324,8 +267,8 @@ fn sent(app: &App, field: Option<&Control>, buttons: &[Control], view: &View) ->
             let mut found = Found::new(risk, format!("press Return in {}, which can send it off", title(c)));
             // It does what one of the page's buttons does, and nothing says which.
             found.takes(any_of(app, buttons, view));
-            if c.in_page() && view.cut {
-                found.risks.push(Risk::Unclear);
+            if !told(&c.label) || c.in_page() && view.partial() {
+                found.risks.push(Risk::Unread);
             }
             found
         }

@@ -4,6 +4,7 @@ use crate::filled::still_filled;
 use crate::guard::{Case, Permit, Verdict};
 use crate::hands::{Action, Scope};
 use crate::receipt::{Reason, Receipt, failed};
+use crate::rules::By;
 use crate::run::{Make, Run};
 use crate::turns::{NoTurn, Turn, Turns};
 use crate::watch::{Acted, Judged, Lease, Seen, Undone};
@@ -25,26 +26,29 @@ impl<'a> Run<'a> {
         }
         let began = self.watch.now();
         let Verdict::Go(permit) = self.judge(action, yes.as_ref()) else { return Err(Undone::Changed) };
-        let by = [permit.by(), &front].concat();
         let judged = Judged { seen: self.seen.clone(), takes: self.watch.now().since(began) };
         let forward = self.forward().map_err(Undone::Over)?;
         let (app, marked, filled) = (self.watch.app.clone(), self.marked, &self.filled);
+        let before = self.table.noted();
+        self.table.note(self.at, &front, true);
+        let came = self.table.noted();
         let judge = |permit: Permit, view: &Seen, now| {
             let (action, yes) = permit.unspent();
             let sound = !action.commits() || still_filled(filled, view);
             let case = Case { app: app.clone(), action, view, marked, now };
-            match self.guard.judge(self.table, case, yes.as_ref()) {
-                Verdict::Go(permit) if sound => Some(permit),
-                _ => None,
-            }
+            let Verdict::Go(permit) = self.guard.judge(self.table, case, yes.as_ref()) else { return None };
+            // It may be other rules that let it through as it is now.
+            self.table.take_back(came);
+            self.table.note(self.at, permit.by(), true);
+            Some(permit).filter(|_| sound)
         };
         let times = self.watch.borrowed.borrow().len();
-        let acted =
-            self.watch.borrow(forward, &self.seen).and_then(|lease| lease.act(permit, judged, &judge));
+        let lease = self.watch.borrow(forward, &self.seen).inspect_err(|_| self.table.take_back(before));
+        let acted = lease.and_then(|lease| {
+            self.table.note(self.at, permit.by(), true);
+            lease.act(permit, judged, &judge).inspect_err(|_| self.table.take_back(came))
+        });
         self.note_kept(times);
-        if acted.is_ok() {
-            self.table.note(self.at, &by, true);
-        }
         acted
     }
 
@@ -88,7 +92,7 @@ impl<'a> Run<'a> {
 
     /// Whether the rules let the app come forward, and which. The person may be asked, so not while anyone waits for
     /// the front.
-    fn may_come_forward(&mut self) -> Result<Vec<String>, Receipt> {
+    fn may_come_forward(&mut self) -> Result<Vec<By>, Receipt> {
         loop {
             // The agent's "risky" is about what follows.
             let marked = std::mem::take(&mut self.marked);
@@ -110,16 +114,18 @@ impl<'a> Run<'a> {
         for _ in 0..3 {
             let _one = self.turn()?;
             let forward = self.forward()?;
-            let times = self.watch.borrowed.borrow().len();
+            let (times, noted) = (self.watch.borrowed.borrow().len(), self.table.noted());
+            self.table.note(self.at, &by, true);
             let seen = self.watch.borrow(forward, &self.seen).map(Lease::seen);
             self.note_kept(times);
             match seen {
-                Ok(seen) => {
-                    self.table.note(self.at, &by, true);
-                    return Ok(seen);
+                Ok(seen) => return Ok(seen),
+                Err(undone) => {
+                    self.table.take_back(noted);
+                    if let Undone::Over(receipt) = undone {
+                        return Err(receipt);
+                    }
                 }
-                Err(Undone::Over(receipt)) => return Err(receipt),
-                Err(_) => {}
             }
         }
         Err(Receipt::Failed(Reason::new("The app couldn't be brought forward.")))

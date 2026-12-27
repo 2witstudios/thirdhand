@@ -9,14 +9,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::asking::{self, Exactly, Words};
 pub use crate::deed::No;
 use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
+use crate::found::Found;
 use crate::hands::{Action, App, Moment, Ticket};
 use crate::money::amounts;
 use crate::names;
 use crate::place::{Place, Site};
 pub use crate::question::{Ask, Question, Said};
 use crate::reach::{Cursor, Thing, cursor, reach};
-use crate::risk::{self, Found, Risk};
-use crate::rules::{Answer, Caller, Rule, What, Where};
+use crate::risk::{self, Risk};
+use crate::rules::{Answer, By, Caller, Rule, What, Where};
 use crate::says::scope;
 use crate::table::{Button, Deed, Need, Ruling, Table};
 use crate::text::{clip, plainly};
@@ -32,7 +33,7 @@ struct Leave {
     app: App,
     action: Action,
     ticket: Ticket,
-    by: Vec<String>,
+    by: Vec<By>,
     /// What the person said yes to, if it was that.
     yes: Option<Box<Question>>,
 }
@@ -60,7 +61,7 @@ impl Permit {
 
     /// The rules that let it through, by their names: those of a level, such as `ask/change`, those that came with
     /// the call, and `person` or `job` for what the person said themselves.
-    pub fn by(&self) -> &[String] {
+    pub fn by(&self) -> &[By] {
         &self.0.by
     }
 
@@ -87,7 +88,7 @@ impl Yes {
 
 impl Table {
     /// Takes in what the person said yes to.
-    pub(crate) fn hear(&mut self, yes: &Yes) {
+    fn hear(&mut self, yes: &Yes) {
         let Question { now, always, for_job, .. } = &*yes.question;
         now.iter().for_each(|rule| self.agreed(rule.clone(), false));
         let (more, job) = match yes.said {
@@ -118,7 +119,7 @@ pub struct Guard {
 
 impl Guard {
     /// Whether an agent may be in an app, or on a page in it, and read it. Which rules say so.
-    pub(crate) fn enters(&self, table: &Table, app: &App, place: &Place) -> Result<Vec<String>, Verdict> {
+    pub(crate) fn enters(&self, table: &Table, app: &App, place: &Place) -> Result<Vec<By>, Verdict> {
         match barred(table, app) {
             Some(no) => Err(Verdict::Never(no)),
             None => arrives(table, app, &reading(app, place)),
@@ -135,7 +136,7 @@ impl Guard {
         };
         // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
         if let Action::Fold(_) = action {
-            return go(app, action, vec![TIDIES.to_owned()], None);
+            return go(app, action, vec![By::here(TIDIES)], None);
         }
         if let Some(no) = barred(table, &app) {
             return Verdict::Never(no);
@@ -185,7 +186,7 @@ impl Guard {
                     None => !matches!(need.spot, Where::Site(Site::Untold) | Where::AnySite),
                     what => what == Some(What::Front),
                 };
-                let Words { text: mut what, whole } = what.unwrap_or_else(|| words(&found));
+                let Words { text: mut what, first, whole } = what.unwrap_or_else(|| words(&found));
                 let Offer { always, for_job, never } =
                     more.unwrap_or_else(|| offer(&ruling, &deed, marked, whole));
                 let Caller { job, until_closed, .. } = table.caller();
@@ -200,6 +201,7 @@ impl Guard {
                     window: title(&app, &action, view),
                     risk: found.risks[0],
                     what,
+                    first,
                     caller: clip(&plainly(&table.caller().name), 40),
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
                     always,
@@ -211,23 +213,34 @@ impl Guard {
                 if !yes.is_some_and(|y| y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }
-                ruling.by = [ruling.lets, vec![PERSON.to_owned()]].concat();
+                ruling.by = [ruling.lets, vec![By::here(PERSON)]].concat();
                 said = Some(Box::new(question));
             }
         }
         go(app, action, ruling.by, said)
     }
 
-    /// Asks the person. An error is what to tell the agent.
+    /// Asks the person, and goes on by the rules that came with their answer and what they said yes to. An error is what to
+    /// tell the agent.
     pub fn ask(
         &self,
         person: &dyn Ask,
+        table: &mut Table,
         question: Box<Question>,
         over: &dyn Fn() -> bool,
-    ) -> Result<Yes, &'static str> {
-        match person.ask(&question, over) {
+    ) -> Result<Yes, String> {
+        let said = person.ask(&question, over);
+        // Also after a no: a rule can have changed while they thought.
+        if let Some(caller) = person.newest() {
+            table.renew(caller);
+        }
+        match said {
             Said::Once | Said::Job | Said::Always if over() => Err(Said::Nothing.no()),
-            said @ (Said::Once | Said::Job | Said::Always) => Ok(Yes { question, said }),
+            said @ (Said::Once | Said::Job | Said::Always) => {
+                let yes = Yes { question, said };
+                table.hear(&yes);
+                Ok(yes)
+            }
             said => Err(said.no()),
         }
     }
@@ -235,7 +248,7 @@ impl Guard {
 
 /// Whether an agent may be in all these places, one after another: one question is about one of them. The rules that
 /// say so.
-fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<String>, Verdict> {
+fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
     let ruling = table.rule(deed);
     let need = match (ruling.answer, ruling.open.first()) {
         (Answer::Ask, Some(need)) => need.clone(),
@@ -255,6 +268,7 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<String>, Verdict
         app: plainly(&app.name),
         window: String::new(),
         risk,
+        first: what.clone(),
         what,
         caller: clip(&plainly(&table.caller().name), 40),
         exactly: Exactly::place(app, &need.spot),

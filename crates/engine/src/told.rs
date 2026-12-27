@@ -9,7 +9,7 @@ use std::ops::Deref;
 use crate::hands::{App, Kind};
 use crate::own;
 use crate::place::{Place, Site};
-use crate::rules::{Answer, What};
+use crate::rules::{Answer, By, What};
 use crate::table::{Button, Deed, Ruling, Table, sites};
 use crate::view::{Control, Id, Role, View};
 use crate::watch::Seen;
@@ -21,7 +21,7 @@ pub(crate) struct Told {
     /// The websites that are there by name only, and what the rules say of them. The page of the window in use first.
     pub(crate) withheld: Vec<Withheld>,
     /// The rules that let the other pages be read.
-    pub(crate) by: Vec<String>,
+    pub(crate) by: Vec<By>,
     /// Whether that is all there is.
     pub(crate) whole: bool,
 }
@@ -43,7 +43,14 @@ impl Deref for Told {
 /// Being on a website, and reading it.
 pub(crate) fn reading(app: &App, place: &Place) -> Deed {
     let sites = sites(app, place);
-    Deed { app: app.key.clone(), sites, to: Vec::new(), whats: vec![What::See], button: Button::default() }
+    Deed {
+        app: app.key.clone(),
+        sites,
+        to: Vec::new(),
+        whats: vec![What::See],
+        unread: false,
+        button: Button::default(),
+    }
 }
 
 /// Whether a browser may say what a page is called without saying whose it is.
@@ -56,7 +63,7 @@ impl Told {
     pub(crate) fn of(seen: &Seen, app: &App, table: &Table) -> Told {
         let mut known: Vec<(Place, Option<Place>)> = Vec::new();
         let mut withheld: Vec<Withheld> = Vec::new();
-        let mut by: Vec<String> = Vec::new();
+        let mut by: Vec<By> = Vec::new();
         // The outermost page around a control that isn't allowed, if there is one.
         let mut veil = |place: &Place| {
             if let Some((_, page)) = known.iter().find(|(p, _)| p == place) {

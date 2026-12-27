@@ -76,6 +76,41 @@ pub enum Where {
     AnySite,
 }
 
+impl Where {
+    /// Whether it means this place in particular.
+    pub(crate) fn names(&self, spot: &Where) -> bool {
+        match (self, spot) {
+            (Where::Under(base), Where::Site(Site::Host(host))) => {
+                host.strip_suffix(base.as_str()).is_some_and(|rest| rest.ends_with('.'))
+            }
+            // Some systems don't care about capitals in it, and none has two that differ in nothing else.
+            (Where::App(one), Where::App(other)) => one.to_lowercase() == other.to_lowercase(),
+            _ => self == spot,
+        }
+    }
+
+    /// Whether it means this website on its usual port, and this is another port.
+    pub(crate) fn on_port(&self, spot: &Where) -> bool {
+        let Where::Site(Site::Host(host)) = spot else { return false };
+        let bare = host.rsplit_once(':').filter(|(_, port)| !port.ends_with(']'));
+        bare.is_some_and(|(name, _)| self.names(&Where::Site(Site::Host(name.to_owned()))))
+    }
+
+    /// Whether it means a website, and which one this is can't be told.
+    pub(crate) fn may_be(&self, spot: &Where) -> bool {
+        let untold = matches!(spot, Where::Site(site) if !matches!(site, Site::Host(_)));
+        untold && matches!(self, Where::Site(_) | Where::Under(_))
+    }
+
+    /// Whether it means every place of this sort.
+    pub(crate) fn is_any(&self, spot: &Where) -> bool {
+        matches!(
+            (self, spot),
+            (Where::AnyApp, Where::App(_)) | (Where::AnySite, Where::Site(_) | Where::AnySite)
+        )
+    }
+}
+
 /// One line of the table.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Rule {
@@ -95,6 +130,32 @@ pub struct Rule {
     pub until: Option<u64>,
     /// How often it still counts.
     pub times: Option<u64>,
+}
+
+/// Where a rule is from.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum From {
+    /// The layer in this place of those that the caller has.
+    Layer(usize),
+    /// What the person said always to, as it was sent.
+    Kept,
+    /// This computer: a layer of its own, a level, what always holds, and what the person said here.
+    Here,
+}
+
+/// A rule that let something through or stopped it. By its id alone, one of this computer's own could be taken for one
+/// that was sent.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[allow(missing_docs)]
+pub struct By {
+    pub from: From,
+    pub id: String,
+}
+
+impl By {
+    pub(crate) fn here(id: &str) -> By {
+        By { from: From::Here, id: id.to_owned() }
+    }
 }
 
 /// How much an agent may do where no rule says otherwise. Each is a table of its own.
@@ -169,6 +230,8 @@ pub struct Caller {
     pub until_closed: bool,
     /// All who have a say. The strictest counts.
     pub layers: Vec<Layer>,
+    /// This computer's own, beside those that were sent with the call.
+    pub own: Vec<Layer>,
     /// What the person said always to. Each turns an "ask" into an "allow".
     pub kept: Vec<Rule>,
 }
@@ -183,9 +246,28 @@ impl Caller {
     /// Somebody of whom only this is known.
     pub fn at(level: Level) -> Caller {
         let layer = Layer { name: "this computer".into(), level, rules: Vec::new() };
-        Caller { name: String::new(), job: None, until_closed: false, layers: vec![layer], kept: Vec::new() }
+        let name = String::new();
+        Caller {
+            name,
+            job: None,
+            until_closed: false,
+            layers: vec![layer],
+            own: Vec::new(),
+            kept: Vec::new(),
+        }
     }
 }
+
+impl Caller {
+    /// Whether it may do nothing at all.
+    pub fn is_off(&self) -> bool {
+        let mut all = self.layers.iter().chain(&self.own).map(|l| l.level).peekable();
+        all.peek().is_none() || all.any(|level| level == Level::Off)
+    }
+}
+
+/// What an agent hears that may do nothing.
+pub(crate) const OFF: &str = "Agents may not use apps on this computer.";
 
 /// How long a yes holds at most that was given to a program until it closes, in seconds: 12 hours.
 pub const AT_MOST: u64 = 12 * 60 * 60;

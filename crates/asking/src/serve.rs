@@ -20,7 +20,7 @@ use crate::{About, Done, Program, lines};
 const MOST: usize = 32;
 
 /// Uses of tools with what each was given, by a number of their own.
-type Open<U> = HashMap<u64, (Arc<Talk>, Arc<U>)>;
+type Open<U, C> = HashMap<u64, (Arc<Talk<C>>, Arc<U>)>;
 
 /// Serves one client until it is gone, and what it asked for has ended.
 pub fn serve(program: &impl Program, from: impl BufRead, to: impl Write + Send + 'static) {
@@ -33,9 +33,9 @@ struct Connection<'p, P: Program> {
     about: About,
     out: Mutex<Box<dyn Write + Send>>,
     /// Tools in use, by the request that waits for the answer.
-    calls: Mutex<HashMap<String, Arc<Talk>>>,
+    calls: Mutex<HashMap<String, Arc<Talk<P::Caller>>>>,
     /// All that aren't over, by a number of their own.
-    talks: Mutex<Open<P::Use>>,
+    talks: Mutex<Open<P::Use, P::Caller>>,
     /// What an older client said when it began.
     began: Mutex<Option<Client>>,
     count: AtomicU64,
@@ -134,7 +134,10 @@ impl<'p, P: Program> Connection<'p, P> {
             Ok(Message::Request(request)) => self.answer(scope, request),
             Ok(Message::Cancelled(id)) => {
                 let talk = lock(&self.calls).remove(&id.to_string());
-                if let Some(talk) = talk {
+                // One whose question is open has had its answer, and is still what the client means.
+                let open =
+                    || lock(&self.talks).values().find(|(t, _)| t.asked(&id)).map(|(t, _)| Arc::clone(t));
+                if let Some(talk) = talk.or_else(open) {
                     talk.end();
                 }
             }
@@ -192,6 +195,7 @@ impl<'p, P: Program> Connection<'p, P> {
         if lock(&self.calls).contains_key(&key) {
             return self.refuse(&waiting.id, INVALID_REQUEST, "That `id` is in use");
         }
+        let caller = self.program.caller(&about.name, params["_meta"].get(rpc::CALLER));
         if let Some(token) = params.get("requestState") {
             let token = token.as_str().unwrap_or_default();
             // Only the request that was asked about can be gone on with, and only once.
@@ -204,12 +208,16 @@ impl<'p, P: Program> Connection<'p, P> {
                 );
             };
             lock(&self.calls).insert(key, Arc::clone(&talk));
-            if let Some(reply) = talk.resume(waiting, &params["inputResponses"]) {
+            if let Some(reply) = talk.resume(waiting, caller.map(|c| (&params["inputResponses"], c))) {
                 lock(&self.talks).remove(&talk.number);
                 self.reply(reply);
             }
             return;
         }
+        let caller = match caller {
+            Ok(caller) => caller,
+            Err(why) => return self.reply(Reply::Done { waiting, done: failed(&why) }),
+        };
         let mut talks = lock(&self.talks);
         if talks.len() >= MOST {
             // Answers nobody came back for make room first.
@@ -221,7 +229,6 @@ impl<'p, P: Program> Connection<'p, P> {
             let done = failed("Too many calls at once. Wait for one to finish.");
             return self.reply(Reply::Done { waiting, done });
         }
-        let caller = self.program.caller(&about.name, params["_meta"].get(rpc::CALLER));
         let (talk, what) = (Arc::new(Talk::new(self.next(), waiting)), Arc::new(what));
         lock(&self.calls).insert(key, Arc::clone(&talk));
         lock(&self.talks).insert(talk.number, (Arc::clone(&talk), Arc::clone(&what)));

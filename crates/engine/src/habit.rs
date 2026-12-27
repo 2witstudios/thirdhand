@@ -2,9 +2,44 @@
 //! and with what its window says it is about. Whatever of that is another, asks again. "For this job": whatever is
 //! filled in, in a window of the same name.
 
+use crate::choosing::called;
 use crate::draft::other;
 use crate::hands::App;
+use crate::letters::{readable, spaced};
+use crate::list::List;
+use crate::names;
+use crate::risk::blank;
 use crate::view::{Control, Id, Role, Tick, View};
+
+/// Words in the name of what can hold a secret besides a password: the number of a card or an account, a code, a token.
+static SECRETS: List = List::new(
+    "\
+    code, codes, kod, kode, kody, código, codice, koodi, kodu, код, رمز, קוד, कोड, token, tokens, jeton, otp, 2fa, tan, \
+    pin, cvv, cvc, cvn, csc, cvv2, cvc2, secret, secrets, geheimnis, secreto, segredo, segreto, geheim, секрет, key, keys, \
+    schlüssel, clé, clave, chave, chiave, sleutel, nyckel, nøkkel, nøgle, klucz, anahtar, ключ, recovery phrase, seed phrase, \
+    card number, card no, credit card, debit card, numéro de carte, carte bancaire, carte de crédit, número de tarjeta, \
+    tarjeta de crédito, número do cartão, cartão de crédito, numero di carta, numero della carta, carta di credito, \
+    numer karty, kart numarası, номер карты, رقم البطاقة, מספר כרטיס, कार्ड नंबर, account number, iban, ssn, social security",
+);
+/// The same within a word, or without spaces.
+static SECRETS_WITHIN: List = List::new(
+    "\
+    kartennummer, kreditkarte, kaartnummer, kortnummer, kreditkort, cardnumber, scode, skod, kontonummer, rekeningnummer, \
+    schlüssel, 验证码, 驗證碼, 安全码, 安全碼, 卡号, 卡號, 密钥, 密鑰, 令牌, 認証コード, 確認コード, セキュリティコード, カード番号, \
+    トークン, 인증번호, 보안코드, 카드번호, 카드 번호, 토큰, รหัส, หมายเลขบัตร",
+);
+
+/// Whether it can hold a secret, though it may show it: what a rule says is kept, and shown in a list. A field without a
+/// name goes by the words right before it.
+fn secret(c: &Control, view: &View) -> bool {
+    let holds = c.role.writes() || !blank(&c.value);
+    let name = if c.role.writes() { called(c, view) } else { Some(&*c.label) };
+    let named = |name: &str| {
+        let words = spaced(&readable(name));
+        names::password(name) || SECRETS.has(&words) || SECRETS_WITHIN.holds(&words)
+    };
+    c.secure || holds && name.is_some_and(named)
+}
 
 /// What a rule for one button can be for.
 #[derive(Clone, PartialEq, Debug)]
@@ -38,7 +73,7 @@ pub(crate) fn habit(
     let twin = |c: &Control| {
         this.is_some_and(|t| c.id != t.id && (c.role, &c.label, c.of) == (t.role, &t.label, t.of))
     };
-    if view.cut || around.iter().any(twin) {
+    if view.partial() || around.iter().any(twin) {
         return None;
     }
     // A menu's item is done to whatever has the cursor.
@@ -66,7 +101,7 @@ pub(crate) fn habit(
     let whatever = [app.key.clone(), "whatever is filled in".to_owned()];
     let anyhow = whatever.into_iter().chain(window).chain(what.iter().cloned()).collect();
     let exactly = [app.key.clone()].into_iter().chain(sites).chain(what).chain(all).collect();
-    let exactly = Some(exactly).filter(|_| !around.iter().any(|c| c.secure));
+    let exactly = Some(exactly).filter(|_| !around.iter().any(|c| secret(c, view)));
     Some(Habit { exactly, anyhow })
 }
 

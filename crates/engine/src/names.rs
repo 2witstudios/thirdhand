@@ -1,9 +1,11 @@
 //! What one name means: whether it is known to do no harm, and what it is called if it isn't.
 
+use crate::again::once;
 use crate::deeds::gives;
 use crate::known::*;
 use crate::letters::{disguised, humps, readable, spaced, spelled, unmasked};
 use crate::lexicon::{Hit, Lexicon, NAMES as RISKY, WINDOWS};
+use crate::list::List;
 use crate::money::amounts;
 use crate::phrases::*;
 use crate::risk::Risk;
@@ -13,14 +15,16 @@ use crate::shown::shows;
 pub(crate) fn risks(label: &str) -> Vec<Risk> {
     let mut risks = worded(label);
     let words = spaced(&readable(label));
+    // "Reshare" shares as well.
+    let again = once(&words).unwrap_or_default();
     for (risk, list, unspaced) in
         [(Risk::Share, &SHARES, &SHARES_UNSPACED), (Risk::Upload, &UPLOADS, &UPLOADS_UNSPACED)]
     {
-        if !risks.is_empty() && (list.has(&words) || unspaced.holds(&words)) {
+        if !risks.is_empty() && (list.has(&words) || list.has(&again) || unspaced.holds(&words)) {
             risks.push(risk);
         }
     }
-    if !amounts(label).is_empty() && !risks.contains(&Risk::Pay) && risks != [Risk::Unclear] {
+    if !amounts(label).is_empty() && !risks.contains(&Risk::Pay) && risks != [Risk::Unread] {
         risks.push(Risk::Pay);
     }
     risks
@@ -30,12 +34,15 @@ pub(crate) fn risks(label: &str) -> Vec<Risk> {
 pub(crate) fn worded(label: &str) -> Vec<Risk> {
     let clear = readable(label);
     let words = spaced(&clear);
-    if disguised(&words) {
-        return vec![Risk::Unclear];
-    }
     let mut risks = spoken(&clear, &words);
-    if risks.is_empty() && !spoken(&unmasked(&clear), &spaced(&unmasked(&clear))).is_empty() {
-        risks.push(Risk::Unclear);
+    let hidden = spoken(&unmasked(&clear), &spaced(&unmasked(&clear)));
+    // Whoever hides what it is called may hide more than can be read.
+    if disguised(&words) {
+        risks.extend(hidden.into_iter().chain([Risk::Unread]));
+        risks.sort_unstable();
+        risks.dedup();
+    } else if risks.is_empty() && !hidden.is_empty() {
+        risks.push(Risk::Unread);
     }
     risks
 }
@@ -67,9 +74,11 @@ fn spoken(clear: &str, words: &str) -> Vec<Risk> {
 pub(crate) fn said(lexicon: &Lexicon, words: &str) -> Vec<Risk> {
     let thing = |rest: &str| THINGS.all().chain(THINGS_UNSPACED.all()).any(|t| t == rest.trim());
     let mut risks = Vec::new();
-    for (risk, hit) in lexicon.find(words) {
-        if (risk == Risk::Delete || !thing(&words[hit.to..])) && !risks.contains(&risk) {
-            risks.push(risk);
+    for words in std::iter::once(words.to_owned()).chain(once(words)) {
+        for (risk, hit) in lexicon.find(&words) {
+            if (risk == Risk::Delete || !thing(&words[hit.to..])) && !risks.contains(&risk) {
+                risks.push(risk);
+            }
         }
     }
     risks
@@ -151,6 +160,35 @@ pub(crate) fn drafts(label: &str) -> bool {
 /// "Print…": it asks more before anything happens.
 fn opens_more(clear: &str) -> bool {
     clear.trim_end().ends_with("...")
+}
+
+/// The folders that mail, notes, pictures and files are kept in, wherever one is.
+static FOLDERS: List = List::new(
+    "\
+    inbox, all inboxes, sent, sent items, sent mail, sent messages, drafts, archive, archived, all mail, outbox, junk, \
+    junk email, junk mail, spam, trash, bin, recycle bin, deleted items, deleted messages, recently deleted, snoozed, starred, \
+    flagged, downloads, documents, desktop, pictures, movies, music, posteingang, gesendet, entwürfe, archiv, werbung, \
+    papierkorb, zuletzt gelöscht, dokumente, schreibtisch, bilder, boîte de réception, envoyés, messages envoyés, brouillons, \
+    archives, indésirables, corbeille, suppressions récentes, téléchargements, bureau, images, bandeja de entrada, \
+    entrada, enviados, borradores, archivo, correo no deseado, papelera, eliminado, descargas, documentos, escritorio, \
+    imágenes, caixa de entrada, rascunhos, arquivo, lixo eletrônico, lixeira, itens apagados, transferências, imagens, \
+    in arrivo, posta in arrivo, inviati, posta inviata, bozze, archivio, posta indesiderata, cestino, eliminati di recente, \
+    download, documenti, scrivania, immagini, postvak in, verzonden, concepten, ongewenst, prullenbak, onlangs verwijderd, \
+    documenten, bureaublad, afbeeldingen, inkorg, skickat, utkast, skräppost, papperskorg, dokument, indbakke, sendt, \
+    kladder, papirkurv, innboks, utkast, søppelpost, odebrane, wysłane, szkice, archiwum, kosz, pobrane, dokumenty, \
+    gelen kutusu, gönderilenler, taslaklar, arşiv, çöp kutusu, belgeler, indirilenler, входящие, отправленные, черновики, \
+    архив, спам, корзина, недавно удаленные, загрузки, документы, صندوق الوارد, المرسلة, المسودات, الأرشيف, سلة المهملات, \
+    التنزيلات, المستندات, 收件箱, 已发送, 草稿, 草稿箱, 归档, 垃圾邮件, 废纸篓, 最近删除, 下载, 文稿, 文档, 桌面, 受信, 受信トレイ, 送信済み, \
+    下書き, アーカイブ, 迷惑メール, ゴミ箱, 最近削除した項目, ダウンロード, 書類, デスクトップ, 받은 편지함, 보낸 편지함, 임시 보관함, \
+    보관함, 스팸, 휴지통, 최근 삭제된 항목, 다운로드, 문서, 데스크탑",
+);
+
+/// Whether all it says is which folder this is, and how much there is in it.
+pub(crate) fn folder(label: &str) -> bool {
+    let clear = readable(label);
+    let bare =
+        clear.trim_end_matches(|c: char| c.is_numeric() || c.is_whitespace() || matches!(c, '(' | ')'));
+    one(bare) && !disguised(&spaced(bare)) && FOLDERS.is(&spaced(bare))
 }
 
 /// Whether nothing stands in it but words, so that no second thing can hide behind a sign.
@@ -277,6 +315,11 @@ pub(crate) fn password(label: &str) -> bool {
 pub(crate) fn pastes(label: &str) -> bool {
     let words = spaced(&readable(label));
     PASTES.has(&words) || PASTES_UNSPACED.holds(&words)
+}
+
+/// Whether a field of this name takes somebody's own address, and sends nothing to it: "Email".
+pub(crate) fn detail(field: &str) -> bool {
+    DETAILS.is(&spaced(&readable(field)))
 }
 
 /// Whether a field only looks for something.

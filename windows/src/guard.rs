@@ -60,12 +60,15 @@ const VAGUE: &[&str] = &["", "ok", "okay", "yes", "confirm", "accept", "agree", 
 
 /// Only on a button: as an option to pick, they do nothing yet.
 const ON_BUTTONS: &[&str] = &["upload", "distribute", "release", "approve", "activate", "charge", "deploy"];
-pub fn commits(label: &str) -> bool { label.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| ON_BUTTONS.contains(&w)) }
+pub fn commits(label: &str) -> bool { has(&label.to_lowercase(), ON_BUTTONS) }
+
+/// Whether one of its words is in the list, or says that it is done again: "resubmit" is "submit" as well.
+fn has(l: &str, list: &[&str]) -> bool { l.split(|c: char| !c.is_alphanumeric()).any(|w| list.contains(&w) || w.strip_prefix("re").is_some_and(|w| list.contains(&w))) }
 
 pub fn risky(label: &str) -> bool {
     let l = label.to_lowercase();
-    if l.contains("for review") { return true }
-    l.split(|c: char| !c.is_alphanumeric()).any(|w| WORDS.contains(&w)) || UNSPACED.iter().any(|w| l.contains(w))
+    if l.contains("for review") || l.contains("to app review") { return true }
+    has(&l, WORDS) || UNSPACED.iter().any(|w| l.contains(w))
 }
 pub fn vague(label: &str) -> bool { VAGUE.contains(&label.to_lowercase().trim_matches(|c: char| c.is_whitespace() || "….!".contains(c))) }
 
@@ -134,9 +137,9 @@ mod tests {
     use super::*;
     #[test]
     fn labels() {
-        for l in ["Delete", "Send now", "Löschen", "确定删除", "Move to Recycle Bin", "Add for Review"] { assert!(risky(l), "{l}") }
-        for l in ["Save", "Sender", "Continue", "Replacement"] { assert!(!risky(l), "{l}") }
-        assert!(commits("Approve all") && !commits("Released"));
+        for l in ["Delete", "Send now", "Löschen", "确定删除", "Move to Recycle Bin", "Add for Review", "Resubmit to App Review", "Resend", "Send to App Review"] { assert!(risky(l), "{l}") }
+        for l in ["Save", "Sender", "Continue", "Replacement", "Report", "Refresh", "Recent", "App Review", "Return"] { assert!(!risky(l), "{l}") }
+        assert!(commits("Approve all") && commits("Redeploy") && !commits("Released"));
         for l in ["OK", "Yes…", " done! ", ""] { assert!(vague(l), "{l}") }
     }
     #[test]

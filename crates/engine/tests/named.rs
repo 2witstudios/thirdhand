@@ -94,10 +94,13 @@ fn what_an_unknown_name_on_a_link_lets_through() {
         "Yes, delete",
         "Click here to pay",
         "Get yours for $45",
+        "Tickets: buy yours today",
+        "Quick transfer",
+        "Move to trash",
     ] {
         assert!(asks(name), "{name}");
     }
-    for name in ["Yours for $45", "Season ticket $45", "Summer offer", "Tickets: buy yours today"] {
+    for name in ["Yours for $45", "Season ticket $45", "Summer offer", "How to pay", "The history of trade"] {
         assert!(!asks(name), "{name}");
     }
 }
@@ -124,10 +127,10 @@ fn a_link_under_a_question_answers_it() {
     }
 }
 
-/// Where a product's link is asked about for another reason, nobody is told that it costs money, and "pay: never" has
-/// nothing against it.
+/// A sum on a link is a price only where the link is known to stay on its website. Until the last look it was one
+/// anywhere, so "Season ticket $45" to another website passed "pay: never".
 #[test]
-fn a_product_link_never_costs_money() {
+fn a_sum_on_a_link_that_leads_elsewhere_costs_money() {
     let name = "Red tulips, ten bulbs, $12.50";
     let mut unaddressed = link(name);
     unaddressed.control.leads = None;
@@ -138,11 +141,11 @@ fn a_product_link_never_costs_money() {
         let asks = desk(Kind::Browser, widgets(), common::known(Caller::default()));
         let (_, asked) = does(&asks, Said::No, &click(name));
         let [question] = &asked[..] else { panic!("{asked:?}") };
-        assert_ne!(question.risk, Risk::Pay, "{question:?}");
-        assert!(question.what.contains(says) && !question.what.contains(", for $"), "{}", question.what);
+        assert_eq!(question.risk, Risk::Pay, "{question:?}");
+        assert!(question.what.contains(says) && question.what.contains("$12.50"), "{}", question.what);
         let full = desk(Kind::Browser, widgets(), never(Level::Full, Some(What::Pay), Where::AnyApp));
         does(&full, Said::No, &click(name));
-        assert_eq!(full.record(), ["done"], "{says}");
+        assert!(full.record().is_empty(), "{says}");
     }
 }
 
@@ -309,4 +312,21 @@ fn a_page_of_the_browsers_own_can_show_a_closed_website() {
         does(&desk, Said::Once, &click("Bold"));
         assert!(desk.record().is_empty(), "{address}");
     }
+}
+
+/// In a large window a sentence can be about anything. In a large dialog Save may still be the answer to a question.
+#[test]
+fn saving_in_a_large_dialog_that_asks_is_an_answer() {
+    let asked = |role, text: &str| {
+        let mut all = vec![w(role, "Save"), w(Role::Text, text), w(Role::Button, "Save")];
+        all.extend((0..60).map(|n| w(Role::Text, &format!("Line {n}"))));
+        let desk = common::Desk::new(vec![FakeApp::new(1, "App", all)]);
+        desk.does(&[("click", "Save", "")]);
+        desk.person.asked.lock().unwrap().len()
+    };
+    let which = "Which of these should it be?";
+    assert_eq!(
+        [asked(Role::Dialog, which), asked(Role::Dialog, "Notes"), asked(Role::Window, which)],
+        [1, 0, 0]
+    );
 }

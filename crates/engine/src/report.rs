@@ -47,13 +47,13 @@ pub(crate) fn act(run: &Run<'_>, steps: &[Step], receipts: &[Receipt], first: &T
         return out;
     }
     let _ = write!(out, "\n{heading}\n");
-    window(&mut out, &run.watch.app.name, &now, run.told.cut);
+    window(&mut out, &run.watch.app.name, &now);
     notice(&mut out, &run.told);
     out
 }
 
 /// A window's lines, as many as fit, and how to get the rest.
-pub(crate) fn window(out: &mut String, app: &str, lines: &[String], cut: bool) {
+pub(crate) fn window(out: &mut String, app: &str, lines: &[String]) {
     let mut room = LONGEST.saturating_sub(out.chars().count() + SPARE + app.chars().count());
     let fits = lines.iter().take_while(|l| {
         let size = l.chars().count() + 1;
@@ -65,9 +65,6 @@ pub(crate) fn window(out: &mut String, app: &str, lines: &[String], cut: bool) {
     out.push_str(&fence(app, &lines[..shown]));
     if shown < lines.len() {
         let _ = write!(out, "\n({} more lines; look with a `filter` to see them)", lines.len() - shown);
-    }
-    if cut {
-        out.push_str("\n(The window has more controls than were read; look with a `filter`.)");
     }
 }
 
@@ -217,25 +214,34 @@ fn file(f: &File, first: &Told) -> String {
 pub(crate) fn look(app: &str, view: &Told, lines: &[String], filter: Option<&str>) -> String {
     let mut out = String::new();
     if lines.is_empty() {
-        return "It has no window, or shows nothing to thirdhand.".to_owned();
+        out.push_str("It has no window, or shows nothing to thirdhand.");
+        notice(&mut out, view);
+        return out;
     }
     match filter.map(str::to_lowercase).filter(|f| !f.is_empty()) {
-        None => window(&mut out, app, lines, view.cut),
+        None => window(&mut out, app, lines),
         Some(want) => {
             let some: Vec<String> =
                 lines.iter().filter(|l| l.to_lowercase().contains(&want)).cloned().collect();
             if some.is_empty() {
                 let want = harmless(&clip(&one_line(&want), 80));
-                return format!("Nothing matches \"{want}\" in {} lines.", lines.len());
+                out = format!("Nothing matches \"{want}\" in {} lines.", lines.len());
+            } else {
+                window(&mut out, app, &some);
             }
-            window(&mut out, app, &some, view.cut);
         }
     }
     notice(&mut out, view);
     out
 }
 
-/// Which websites are there by name only.
+/// What isn't in the lines: a page that is still to come, what wasn't read, and which websites are there by name only.
 pub(crate) fn notice(out: &mut String, told: &Told) {
+    if told.loading {
+        push(out, "(The page is still loading, so not all of it is there. Look again in a moment.)");
+    }
+    if told.cut {
+        push(out, "(The window has more in it than was read. A `filter` only looks through what was read.)");
+    }
     told.notice().iter().for_each(|n| push(out, n));
 }

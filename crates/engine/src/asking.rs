@@ -6,11 +6,12 @@ use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use std::sync::LazyLock;
 
 use crate::draft::{Draft, along};
+use crate::found::Found;
 use crate::hands::{Action, App, Kind, Moment};
 use crate::names::{leaves, on_page, pastes};
 use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
-use crate::risk::{Found, Risk, SHORTENED, quoted, title};
+use crate::risk::{Risk, SHORTENED, quoted, title};
 use crate::rules::Where;
 use crate::says::scope;
 use crate::text::{clip, plainly};
@@ -113,6 +114,8 @@ fn lets_be(action: &Action, things: &[Thing], view: &View) -> bool {
 /// What the person reads.
 pub(crate) struct Words {
     pub(crate) text: String,
+    /// How it begins: what is done, where, for how much and to whom.
+    pub(crate) first: String,
     /// Whether that is all there is: nothing only counted, shortened or unread.
     pub(crate) whole: bool,
 }
@@ -121,12 +124,15 @@ pub(crate) struct Words {
 /// sums are always in there. A long text is shortened, and said to be. The other buttons of the window aren't told.
 pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> Words {
     let around = about(app, action, view);
-    let Draft { sums, whom, names, set, mut untold, picture } = Draft::of(app, action, view, around, found);
+    let Draft { sums, whom, names, set, mut untold, unread } = Draft::of(app, action, view, around, found);
     let mut all = done(action, &found.title);
     let here: Vec<String> = places(app, action, view).iter().filter_map(Place::told).collect();
     // One that says where it goes says enough.
     if !here.is_empty() && found.risks != [Risk::Go] {
         all += &format!(" {}", here.join(" and "));
+    }
+    for site in found.to.iter().filter(|site| !found.title.contains(&format!("open and use {site}"))) {
+        all += &format!(", which opens and uses {site}");
     }
     // A menu's item is done to whatever has the cursor.
     let on = if let Action::Menu(_) = action { cursor(view) } else { Cursor::Nowhere };
@@ -144,6 +150,7 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
         all += &format!(", to {some}");
         whole &= everyone;
     }
+    let first = all.clone();
     let says: Vec<String> = found.says.iter().map(|t| quoted(t)).collect();
     let length = |all: &[String]| all.iter().map(|t| t.chars().count() + 2).sum::<usize>();
     let full: Vec<String> = set.iter().map(|a| a.told(LONG)).collect();
@@ -182,17 +189,20 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
             all += &format!(". {intro} {}", some.join(", "));
         }
     }
-    if picture {
-        all += ". Beside it is a picture that couldn't be read";
+    if unread {
+        all += ". Beside it is something that couldn't be read";
     }
     if untold > 0 {
         all += &format!(". {untold} more in the window not told here: look there before you say yes");
     }
+    if view.loading {
+        all += ". Its page is still loading, so not all of it is there yet";
+    }
     if view.cut {
         all += ". The window has more in it than could be read";
     }
-    whole &= !picture && untold == 0 && !view.cut && on != Cursor::Unseen && !all.contains(SHORTENED);
-    Words { text: all, whole }
+    whole &= !unread && untold == 0 && !view.partial() && on != Cursor::Unseen && !all.contains(SHORTENED);
+    Words { text: all, first, whole }
 }
 
 /// What is done, with a verb: "click “Send”".
@@ -241,7 +251,7 @@ impl Exactly {
     pub(crate) fn of(app: &App, action: &Action, view: &View, found: &Found, at: Moment) -> Exactly {
         let mut all = KEYS.build_hasher();
         let mut clocks = Vec::new();
-        (app.run, &app.key, &found.risks, &found.title, view.cut).hash(&mut all);
+        (app.run, &app.key, &found.risks, &found.title, view.partial()).hash(&mut all);
         found.says.iter().for_each(|text| text.hash(&mut all));
         action.control().map(|c| c.id).hash(&mut all);
         match action {

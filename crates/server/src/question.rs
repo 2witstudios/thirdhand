@@ -2,14 +2,16 @@
 //!
 //! What is sent there and what counts as a yes is in the crate `asking`, and told in `docs/questions.md`.
 
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use asking::{Answer, Button, Chat, Place, Rule, Word, flat};
+use asking::{Answer, Button, Chat, Place, Rule, Why, Word, flat};
 use engine::guard::{Ask, Question, Said};
 use engine::place::Site;
-use engine::rules::Where;
+use engine::risk::Risk;
+use engine::rules::{Caller, Where};
 
-use crate::host::OwnWindow;
+use crate::host::{Calls, OwnWindow};
 
 pub use asking::IN_CHAT;
 
@@ -20,18 +22,37 @@ const SHOWN: usize = 1000;
 
 /// What a question is headed by.
 pub fn heading(question: &Question) -> String {
-    format!("Let an agent do this in {}?", flat(&question.app))
+    format!("An agent wants to do this in {}:", flat(&question.app))
 }
 
-/// What it says below that, each thing on a line of its own.
+/// Why it is asked, if something in it was recognised. Else the step says all there is to say.
+fn reason(question: &Question) -> Option<String> {
+    (question.risk != Risk::Unclear).then(|| format!("It {}.", question.risk))
+}
+
+/// What would be done, as a sentence of its own, and what goes along with it.
+fn step(question: &Question) -> (String, String) {
+    let Question { what, first, .. } = question;
+    let (deed, along) = what.strip_prefix(&**first).map_or((&**what, ""), |along| (first, along));
+    let mut rest = flat(deed).chars().collect::<Vec<_>>().into_iter();
+    let deed = rest.next().map_or(String::new(), |first| first.to_uppercase().chain(rest).collect());
+    (deed, flat(along.trim_start_matches(['.', ' '])))
+}
+
+/// What it says below that, each thing on a line of its own: what is done, why that is asked, and what goes along.
 pub fn words(question: &Question) -> String {
-    let Question { window, risk, what, caller, .. } = question;
-    let more = what.chars().count().saturating_sub(SHOWN);
-    let mut what: String = flat(what).chars().take(SHOWN).collect();
-    if more > 0 {
-        what += &format!("… and {more} more characters");
-    }
-    let mut lines = vec![what, format!("It {risk}.")];
+    let Question { window, caller, .. } = question;
+    let (deed, along) = step(question);
+    let mut room = SHOWN;
+    let mut fits = |text: &str| {
+        let more = text.chars().count().saturating_sub(room);
+        let some: String = text.chars().take(room).collect();
+        room = room.saturating_sub(text.chars().count());
+        if more > 0 { format!("{some}… and {more} more characters") } else { some }
+    };
+    let deed = fits(&deed);
+    let along = Some(fits(&along)).filter(|t| !t.is_empty());
+    let mut lines: Vec<String> = [Some(deed), reason(question), along].into_iter().flatten().collect();
     lines.extend((!window.is_empty()).then(|| format!("Window: {}", flat(window))));
     lines.extend((!caller.is_empty()).then(|| format!("Asked by: {}", flat(caller))));
     lines.extend(longer(question).map(|(_, words)| words.to_owned()));
@@ -53,18 +74,17 @@ pub fn longer(question: &Question) -> Option<(&'static str, &'static str)> {
 
 /// The whole question on one line, for a chat. Nothing if it doesn't fit there.
 fn line(question: &Question) -> Option<asking::Question> {
-    let Question { window, risk, what, .. } = question;
-    let window = flat(window).replace(['“', '”'], "\"");
+    let window = flat(&question.window).replace(['“', '”'], "\"");
     let place = if window.is_empty() { String::new() } else { format!(", in the window “{window}”") };
-    let line = format!("{} {}{place}. It {risk}.", heading(question), flat(what));
-    let rule = rule(question);
-    // Being somewhere, and nothing else: the chat puts that in its own words, from the rule.
-    let line = if matches!(rule, Some(Rule::Place(_))) { "" } else { &line };
-    let mut asked = asking::Question::new(line, &question.app)?;
+    let (deed, along) = step(question);
+    let along = Some(along).filter(|t| !t.is_empty()).map(|t| format!("{t}."));
+    let line = [Some(heading(question)), Some(format!("{deed}{place}.")), reason(question), along];
+    let line = line.into_iter().flatten().collect::<Vec<_>>().join(" ");
+    let mut asked = asking::Question::new(&line, &question.app)?;
     if question.for_job.is_some() {
         asked = asked.for_the_job();
     }
-    Some(match rule {
+    Some(match rule(question) {
         Some(rule) if question.always.is_some() => asked.for_good(rule),
         Some(rule) => asked.never(rule),
         None => asked,
@@ -88,21 +108,34 @@ fn rule(question: &Question) -> Option<Rule> {
 
 /// Asks where the agent's chat is, or in our own window what can't be asked there.
 pub(crate) struct Through<'a> {
-    pub(crate) chat: &'a Chat<'a>,
+    pub(crate) chat: &'a Chat<'a, Calls>,
     pub(crate) in_chat: Duration,
     pub(crate) window: OwnWindow<'a>,
+    /// What came with their last answer.
+    pub(crate) newest: Mutex<Option<Caller>>,
 }
 
 impl Ask for Through<'_> {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
         let Some(line) = line(question) else { return self.window.ask(question, over) };
-        match self.chat.ask(&line, self.in_chat, over) {
+        let answer = self.chat.ask(&line, self.in_chat, over);
+        if let Some(calls) = self.chat.newest() {
+            // Who doesn't speak for the person any more brings neither their answer nor their rules.
+            if !calls.speaks_for_person {
+                return Said::Unanswered(Why::Nobody.words());
+            }
+            *self.newest.lock().unwrap_or_else(PoisonError::into_inner) = Some(calls.caller);
+        }
+        match answer {
             Answer::Yes(Word::Once) => Said::Once,
             Answer::Yes(Word::Job) => Said::Job,
             Answer::Yes(Word::Always) => Said::Always,
             Answer::No => Said::No,
-            Answer::Nothing => Said::Nothing,
-            Answer::Nobody => Said::Nobody,
+            Answer::Unanswered(why) => Said::Unanswered(why.words()),
         }
+    }
+
+    fn newest(&self) -> Option<Caller> {
+        self.newest.lock().unwrap_or_else(PoisonError::into_inner).take()
     }
 }

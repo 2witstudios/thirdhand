@@ -93,7 +93,7 @@ fn held_two_agents_do_not_share_a_yes() {
     let Verdict::Ask(question) = guard.judge(&common::table(&named("one")), case(), None) else {
         panic!("it runs")
     };
-    let yes = guard.ask(&Yes, question, &|| false).unwrap();
+    let yes = guard.ask(&Yes, &mut common::table(&Caller::default()), question, &|| false).unwrap();
     assert!(matches!(guard.judge(&common::table(&named("two")), case(), Some(&yes)), Verdict::Ask(_)));
     assert!(matches!(guard.judge(&common::table(&named("one")), case(), Some(&yes)), Verdict::Go(_)));
 }

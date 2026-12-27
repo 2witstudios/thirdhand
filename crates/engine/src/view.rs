@@ -23,6 +23,9 @@ pub struct View {
     pub files: Vec<File>,
     /// Whether some controls were left out because there were too many.
     pub cut: bool,
+    /// Whether a page isn't there yet, or not all of it: the browser says that it is still loading, or shows no page
+    /// where there will be one.
+    pub loading: bool,
 }
 
 /// A control for as long as it lives, whatever it shows. The platform's own number.
@@ -60,7 +63,8 @@ pub struct Control {
     /// Whether it is in the app's own window or on a website, and on which. The page's whole address goes
     /// nowhere else, neither into its label nor its value: it can have a password in it.
     pub place: Place,
-    /// For a link: whose page its address leads to, by [`Site::linked`]. Nothing if the platform can't tell.
+    /// For a link: whose page its address leads to, by [`Site::linked`]. [`Site::Untold`] if it has an address that couldn't
+    /// be read; nothing if it has none, or the platform never reads them.
     pub leads: Option<Site>,
     /// The control whose list this option belongs to.
     pub of: Option<Id>,
@@ -85,6 +89,7 @@ pub enum Role {
     Dialog,
     #[default]
     Group,
+    /// Something to read. One that couldn't be read is told without a name and a value, and an empty one isn't told.
     Text,
     Heading,
     Page,
@@ -172,6 +177,11 @@ impl Control {
         self.place.is_page()
     }
 
+    /// Whether it is a link that is known to lead to the website it stands on.
+    pub(crate) fn stays(&self) -> bool {
+        self.leads.as_ref().is_some_and(|to| *to != Site::Untold && self.place.sites().first() == Some(&to))
+    }
+
     /// Whether it says something, rather than being something to use.
     pub fn speaks(&self) -> bool {
         !self.secure && matches!(self.role, Role::Text | Role::Heading | Role::Dialog)
@@ -216,12 +226,17 @@ impl Control {
 }
 
 impl View {
+    /// Whether there is more than what was read. Nothing here says then that something isn't there.
+    pub fn partial(&self) -> bool {
+        self.cut || self.loading
+    }
+
     /// The same, with the browser's tools for developers put where the page is that they show: the one beside them
     /// in their window. In a window of their own, or beside two, nobody can tell which.
     pub(crate) fn settled(mut self) -> View {
         self.drop_empty();
         let tools = |c: &Control| c.place.sites().contains(&&Site::Tools);
-        let cut = self.cut;
+        let partial = self.partial();
         for window in self.controls.chunk_by_mut(|_, next| next.depth > 0) {
             if !window.iter().any(tools) {
                 continue;
@@ -233,7 +248,7 @@ impl View {
             // They show what is in the frames of the page as well, so they are as much in each of those.
             let page = if let [page] = &pages[..] { Some(page.clone()) } else { None };
             let shown = window.iter().filter(|c| !tools(c)).flat_map(|c| c.place.sites());
-            let page = page.filter(|_| !cut).map(|page| shown.fold(page, Place::holding));
+            let page = page.filter(|_| !partial).map(|page| shown.fold(page, Place::holding));
             let page = if let Some(Place::Page(page)) = page { Some(page) } else { None };
             window.iter_mut().for_each(|c| c.place = c.place.watching(page.as_ref()));
         }
@@ -260,12 +275,18 @@ impl View {
             }
         }
         // What wasn't read may be in it.
-        if empty.is_empty() || self.cut {
+        if empty.is_empty() || self.partial() {
             return;
         }
         let within = |c: &Control| matches!(&c.place, Place::Page(page) if empty.contains(page));
-        self.controls.retain(|c| c.depth == 0 || !within(c));
-        self.controls.iter_mut().filter(|c| !within(c)).for_each(|c| c.place = c.place.without(&empty));
+        // Where it is the only page of its window, whatever is pressed there goes to it.
+        let mut kept = Vec::with_capacity(self.controls.len());
+        for window in self.controls.chunk_by_mut(|_, next| next.depth > 0) {
+            let others = window.iter().any(|c| c.in_page() && !within(c));
+            window.iter_mut().filter(|c| !within(c)).for_each(|c| c.place = c.place.without(&empty));
+            kept.extend(window.iter().filter(|c| c.depth == 0 || !others || !within(c)).cloned());
+        }
+        self.controls = kept;
     }
 
     /// The control with this number.
@@ -297,7 +318,7 @@ impl View {
 
     /// Whether nothing in it is another, whenever it was read.
     pub fn alike(&self, other: &View) -> bool {
-        let but_when = |v: &View| (v.focus, v.default, v.cut);
+        let but_when = |v: &View| (v.focus, v.default, v.cut, v.loading);
         self.same(other) && but_when(self) == but_when(other)
     }
 

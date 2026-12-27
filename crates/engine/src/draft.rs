@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 
 use crate::deeds::acts;
+use crate::found::Found;
 use crate::hands::{Action, App, Kind};
 use crate::letters::{readable, spaced};
 use crate::list::List;
@@ -12,7 +13,8 @@ use crate::names::{self, answers};
 use crate::place::Site;
 use crate::price::owing;
 use crate::reach::{Thing, reach};
-use crate::risk::{Found, Risk, blank, quoted, quoted_to};
+use crate::risk::{Risk, blank, quoted, quoted_to};
+use crate::says::scope;
 use crate::view::{Control, Id, Role, Tick, View};
 
 /// How many controls a window has at most when it is about one thing.
@@ -52,8 +54,8 @@ pub(crate) struct Draft {
     pub(crate) set: Vec<Along>,
     /// How many things there are in a large window that this doesn't tell.
     pub(crate) untold: usize,
-    /// Whether a picture beside it couldn't be read.
-    pub(crate) picture: bool,
+    /// Whether something beside it couldn't be read.
+    pub(crate) unread: bool,
 }
 
 /// One thing that goes along.
@@ -171,8 +173,11 @@ impl Draft {
                 }
             }
         }
-        let places = around.iter().enumerate().filter(|(_, c)| on.iter().any(|o| o.id == c.id));
-        draft.picture = places.into_iter().any(|(i, _)| picture_near(around, i, NEAR));
+        // Around each by itself: a key has its window around it, and a click the dialog.
+        draft.unread = on.iter().any(|c| {
+            let around = scope(app, view, Some(c));
+            [true, false].iter().any(|picture| nameless(around, c.id, false, *picture))
+        });
         Draft { sums: sums.told(), ..draft }
     }
 }
@@ -271,12 +276,23 @@ pub(crate) fn carries(label: &str) -> bool {
     label.contains('@') || names::file(label)
 }
 
-/// Whether a picture without a name stands no further from it than this.
-pub(crate) fn picture_near(around: &[Control], at: usize, far: usize) -> bool {
-    let near = &around[at.saturating_sub(far)..around.len().min(at + far + 1)];
-    let unread = |c: &Control| c.role == Role::Image && blank(&c.label) && blank(&c.value);
-    let itself: Option<Id> = around.get(at).map(|c| c.id);
-    near.iter().any(|c| Some(c.id) != itself && unread(c))
+/// Whether something without a name stands near it, or anywhere there, that a person could read: a picture, or a text or
+/// a box that isn't off. A platform tells no empty text, so what it says couldn't be read.
+pub(crate) fn nameless(around: &[Control], it: Id, anywhere: bool, picture: bool) -> bool {
+    let Some(at) = around.iter().position(|c| c.id == it) else { return false };
+    let near =
+        if anywhere { around } else { &around[at.saturating_sub(NEAR)..around.len().min(at + NEAR + 1)] };
+    near.iter().any(|c| c.id != it && unreadable(c, picture))
+}
+
+/// Whether this is one of those.
+pub(crate) fn unreadable(c: &Control, picture: bool) -> bool {
+    let says = match c.role {
+        Role::Image => picture,
+        Role::Text | Role::Heading => !picture,
+        _ => !picture && matches!(c.tick, Some(Tick::On | Tick::Mixed)),
+    };
+    says && blank(&c.label) && blank(&c.value)
 }
 
 /// What a control says that goes along with a step: what is chosen, filled in or ticked.

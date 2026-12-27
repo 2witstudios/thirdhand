@@ -11,7 +11,7 @@ Before a risky step the person is asked. This page says where, what counts as th
 
 Any program can name the extension. That alone changes nothing.
 
-A client that is vouched for also says with each call which rules hold for its agent (`dev.purepoint/caller`), and hears which of them counted and how often (`dev.purepoint/used`). This computer's own rules are one more layer. If anything in what it sends can't be read, nothing is done. From everyone else rules are ignored, since any program can write itself some. A message with the same key twice in one object is refused, whoever sent it: only the last would be read, and the other could be the rule that says no. [The contract](contract.md) §6 has the rules.
+A client that is vouched for also says which rules hold for its agent (`dev.purepoint/caller`), with **every request to use a tool, also the one that brings an answer**, and hears which of them counted and how often (`dev.purepoint/used`). This computer's own rules are one more layer. If that is missing, or anything in it can't be read, nothing is done: a rule that was left out could have been a "never". An answer that comes this way, or from a client that isn't vouched for any more, doesn't count, and the call that waited for it ends as if the person couldn't be asked. **The newest rules hold**: from the answer on, every step that isn't done yet is judged by the rules that came with it, the one that was asked about included. So a "never" that the person sets while a question is open counts at once, and a yes doesn't pass it. What they allowed in this call stays allowed, and a rule that counts once has counted. From everyone else rules are ignored, since any program can write itself some. A message with the same key twice in one object is refused, whoever sent it: only the last would be read, and the other could be the rule that says no. [The contract](contract.md) §6 has the rules.
 
 The words in a chat are PurePoint's contract, [`person-only-questions.md`](https://github.com/2witstudios/PurePoint/blob/main/docs/reference/person-only-questions.md), matched letter by letter. A chat takes one line of at most 300 characters. A question that is longer goes to the window whole; it is never cut to fit. The window shows the first 1000 characters of a step's name, and says how many more there are.
 
@@ -23,10 +23,14 @@ Only `accept`, with a word in its content that the question offered, such as `"a
 |---|---|
 | their yes | the step's receipt |
 | `decline` with the person's name on it | The person was asked and didn't allow it. |
-| `timeout`, `withdrawn`, or nothing in time | The person was asked and didn't answer, which counts as a no. |
-| `nobody`, or anything else, a yes without the person's name included | The person couldn't be asked, which counts as a no. |
+| `timeout`, or nothing in time | The person was asked and didn't answer in time. |
+| `withdrawn` | The question was withdrawn before the person answered it. |
+| `plan` | The person's chat can't show a whole plan, so they weren't asked. |
+| `invalid` | The person wasn't asked, because this tool made a mistake in the question. |
+| `limit` | The person wasn't asked, because this call had asked too many questions already. |
+| `nobody`, a word that isn't known, or anything else, a yes without the person's name included | The person couldn't be asked. |
 
-Each no ends with: Don't look for another way.
+Only the second says that the person didn't allow it. After each of the others comes: Without their yes this isn't done. And after everything that is no yes: Don't look for another way.
 
 Besides `once` a question can offer:
 
@@ -34,11 +38,13 @@ Besides `once` a question can offer:
 - **`always`**, together with the rule that it makes. thirdhand keeps nothing: whoever showed the question keeps the rule and sends it with the next call. "Never" comes back as `decline`, and is kept there too. For a rule about an app or a website alone the message is there and empty (`""`), and the chat puts the question in its own words.
 - **The rule without `always`**, where only "never" can be kept: for a page without encryption (`example.com:80`), and where the question left something out or the text for the button is too long. Such a rule has no `exactly`.
 
-In thirdhand's own window nobody keeps an "always" or a "never". The third button there is **"Allow until it closes"**. It holds until the program that asked disconnects, and **12 hours from that yes** at the latest, since some programs stay connected for weeks. Another connection begins with nothing, also from the same program. The 12 hours go by the clock on the wall, so they go on while the computer sleeps. If that clock was set back, the yes has ended: nobody could say any more how long ago it was given.
+In thirdhand's own window nobody keeps an "always" or a "never". The third button there is **"Allow until it closes"**. It holds until the program that asked disconnects, and **12 hours from that yes** at the latest, since some programs stay connected for weeks. Another connection begins with nothing, also from the same program. The 12 hours are measured twice: by the clock on the wall, and by one that nobody can set and that goes on while the computer sleeps. Whichever says 12 hours first ends the yes. If the two disagree by more than a minute on how long ago it was, somebody set the clock, forward or back, and the yes has ended: nobody could say any more how long ago it was given. On a platform without the second clock the button isn't offered.
 
 The question says whether it can be had (`Question::for_job`), and `server::longer` has the words for the button and the window. It is there for a new app, a new website or one button that isn't known, and the window then says "at most 12 hours".
 
-The person's stop ends every yes of this kind, wherever it was said, also one from a call that is still running.
+A yes for a job is looked up before each step and not once for the whole call. So a step asks anew if the yes ended while the steps before it were done.
+
+The person's stop ends every yes of this kind, wherever it was said, and every call that is running, also if they let agents go on right after. What such a call had left isn't done.
 
 PurePoint shows the same question only once after a no or after no answer: asked again, it gives the same answer at once, until the person writes something in that chat. So an agent that tries again hears of the no without the person having been asked a second time.
 

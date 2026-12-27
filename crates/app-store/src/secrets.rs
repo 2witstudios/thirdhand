@@ -15,7 +15,7 @@ const LIFE: u64 = 15 * 60;
 const SHORTEST: usize = 4;
 
 /// Everything that may not be shown, kept to be taken out of whatever is said.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Secrets(BTreeSet<String>);
 
 impl Secrets {

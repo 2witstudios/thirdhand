@@ -2,7 +2,7 @@
 
 use crate::asking::Exactly;
 use crate::risk::Risk;
-use crate::rules::Rule;
+use crate::rules::{Caller, Rule};
 
 /// What the person is asked. The app's own words are in it: show them as text, never as anything else.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -15,6 +15,8 @@ pub struct Question {
     pub risk: Risk,
     /// All that is agreed to, in the app's words, sums of money first. It says so if something didn't fit.
     pub what: String,
+    /// How that begins: what is done, where, for how much and to whom. The rest is what goes along.
+    pub first: String,
     /// Who asks.
     pub caller: String,
     /// What "always" would allow, if it can be said. Whoever asks keeps it, and sends it with the next call.
@@ -36,8 +38,8 @@ impl Question {
     /// Whether a yes to this is one to that, which would be asked now.
     pub(crate) fn still(&self, now: &Question) -> bool {
         // What is read is made of what was judged, and has the clocks in it.
-        let Question { exactly, what, always, for_job, never, .. } = now.clone();
-        let same = Question { exactly, what, always, for_job, never, ..self.clone() };
+        let Question { exactly, what, first, always, for_job, never, .. } = now.clone();
+        let same = Question { exactly, what, first, always, for_job, never, ..self.clone() };
         same == *now && self.exactly.still(&now.exactly)
     }
 }
@@ -57,18 +59,24 @@ pub enum Said {
     Nothing,
     /// They couldn't be asked.
     Nobody,
+    /// No answer, and this is why, without a full stop.
+    Unanswered(&'static str),
 }
 
 impl Said {
     /// Why nothing is done.
-    pub(crate) fn no(self) -> &'static str {
-        match self {
-            Said::No => "The person was asked and didn't allow it. Don't look for another way.",
-            Said::Once | Said::Job | Said::Always | Said::Nothing => {
-                "The person was asked and didn't answer, which counts as a no. Don't look for another way."
+    pub(crate) fn no(self) -> String {
+        let why = match self {
+            Said::No => {
+                return "The person was asked and didn't allow it. Don't look for another way.".into();
             }
-            Said::Nobody => "The person couldn't be asked, which counts as a no. Don't look for another way.",
-        }
+            Said::Once | Said::Job | Said::Always | Said::Nothing => {
+                "The person was asked and didn't answer in time"
+            }
+            Said::Nobody => "The person couldn't be asked",
+            Said::Unanswered(why) => why,
+        };
+        format!("{why}. Without their yes this isn't done. Don't look for another way.")
     }
 }
 
@@ -77,4 +85,9 @@ pub trait Ask: Sync {
     /// Puts a question to the person, for as long as they have where it is asked. Gives up as soon as
     /// `over` is true.
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said;
+
+    /// The rules that came along with their last answer, if any did. From then on they hold, and none from before.
+    fn newest(&self) -> Option<Caller> {
+        None
+    }
 }

@@ -112,7 +112,7 @@ fn rules_that_cannot_be_read_refuse_the_call() {
         c.caller = Some(bad);
         let (ok, text) = read(&c.ask("tools/call", import()));
         assert!(!ok);
-        has(&text, "The rules for this agent can't be read, so nothing was done.");
+        has(&text, "The rules for this agent can't be read, so nothing is done.");
     }
     assert!(desk.record().is_empty());
 }
@@ -193,6 +193,26 @@ fn a_new_app_or_website_is_asked_by_its_rule_alone() {
         again["inputResponses"] = says("once");
         let second = c.ask("tools/call", again)["result"].clone();
         assert_eq!(asked(&second), (&json!(""), &words, &json!({"site": site})), "{address}");
+    }
+}
+
+/// An app that calls itself nothing, or more than a chat shows, has no rule there. Then the question says it all.
+#[test]
+fn an_app_whose_name_cannot_be_shown_is_asked_about_in_words() {
+    for (name, seen) in [("Form", false), (&*"Form ".repeat(21), true)] {
+        let mut form = apps::form(1);
+        form.app.name = name.into();
+        let desk = common::Desk::new(vec![form]);
+        let mut c = desk.friend();
+        c.caller = Some(agent("ask", &json!([]), &json!([])));
+        let result =
+            c.ask("tools/call", json!({"name": "look", "arguments": {"app": name}}))["result"].clone();
+        let (message, words, rule) = asked(&result);
+        assert_eq!(message.as_str().unwrap().contains("Form"), seen, "{message}");
+        assert_eq!(
+            (words.as_array().unwrap().len(), rule.is_null()),
+            if seen { (2, true) } else { (3, false) }
+        );
     }
 }
 

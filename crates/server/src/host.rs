@@ -1,9 +1,8 @@
 //! The process that stays: the engine, the person's stop, and who is asking.
 
-use std::collections::HashSet;
 use std::io::{BufReader, Read, Write};
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -165,20 +164,14 @@ impl Host {
         if want == Want::Quit { Served::Quit } else { Served::Done }
     }
 
-    /// Carries out a tool. Whatever happens, there is an answer.
+    /// Carries out a tool.
     fn tool(&self, tool: &Tool, call: &Call<'_>) -> Outcome {
-        let run = || match tool {
+        match tool {
             Tool::Look { app, file, filter } => {
                 self.engine.look(call, app.as_deref(), file.as_deref(), filter.as_deref())
             }
             Tool::Act { app, steps } => self.engine.act(call, app, steps),
-        };
-        catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|_| Outcome {
-            text: "thirdhand itself failed at this, and may have done part of it. Look before going on."
-                .into(),
-            failed: true,
-            ..Outcome::default()
-        })
+        }
     }
 
     fn window(&self) -> OwnWindow<'_> {
@@ -196,7 +189,7 @@ struct Client<'h> {
 
 impl Program for Client<'_> {
     type Use = Tool;
-    type Caller = Result<Calls, String>;
+    type Caller = Calls;
 
     /// The extension says that the tools use the person's apps, so that PurePoint holds them to the level the
     /// person chose, whatever the program that starts us is called.
@@ -219,51 +212,42 @@ impl Program for Client<'_> {
     /// nobody says when its job ends, or keeps an "always".
     fn caller(&self, says: &str, given: Option<&Value>) -> Result<Calls, String> {
         let Known { mut caller, speaks_for_person } = self.host.who.is(&self.peer, says);
-        let given = given.filter(|_| speaks_for_person);
-        let mut theirs = None;
-        if let Some(given) = given {
-            let own = std::mem::take(&mut caller.layers);
-            caller = Caller::read(given)?;
-            let rules = caller.layers.iter().flat_map(|l| &l.rules).chain(&caller.kept);
-            theirs = Some(rules.map(|r| r.id.clone()).collect());
-            caller.layers.extend(own);
-        } else if !speaks_for_person {
+        if speaks_for_person {
+            // A rule that was left out could have been a "never".
+            let read = given.map_or_else(|| Err("`dev.purepoint/caller` is missing.".into()), Caller::read);
+            let read = read.map_err(|why| {
+                format!("The rules for this agent can't be read, so nothing is done. {why}")
+            })?;
+            caller = Caller { own: caller.layers, ..read };
+        } else {
             caller.job = Some(format!("connection {}", self.number));
             caller.until_closed = true;
         }
-        Ok(Calls { caller, speaks_for_person, theirs })
+        Ok(Calls { caller, speaks_for_person })
     }
 
-    fn run(&self, what: &Tool, caller: Result<Calls, String>, chat: &Chat<'_>) -> Done {
-        let caller = match caller {
-            Ok(caller) => caller,
-            // A rule that was left out could have been a "never".
-            Err(why) => {
-                let text = format!("The rules for this agent can't be read, so nothing was done. {why}");
-                return Done { text, failed: true, used: None };
-            }
+    fn run(&self, what: &Tool, caller: Calls, chat: &Chat<'_, Calls>) -> Done {
+        let through = Through {
+            chat,
+            in_chat: self.host.in_chat,
+            window: self.host.window(),
+            newest: Mutex::default(),
         };
-        let through = Through { chat, in_chat: self.host.in_chat, window: self.host.window() };
         let asks = chat.says_it_asks() && caller.speaks_for_person;
         let person: &dyn Ask = if asks { &through } else { &through.window };
         let call = Call { caller: caller.caller, person, cancelled: &|| chat.ended() };
         let out = self.host.tool(what, &call);
-        let used = caller.theirs.map(|theirs| {
-            let mut used = out.used;
-            used.retain(|id, _| theirs.contains(id));
-            used
-        });
+        // Only who sent rules hears of them.
+        let used = Some(out.used).filter(|_| caller.speaks_for_person);
         Done { text: out.text, failed: out.failed, used }
     }
 }
 
 /// Who calls, with the rules for this one call.
 #[derive(Debug)]
-struct Calls {
-    caller: Caller,
-    speaks_for_person: bool,
-    /// The names of those that came with the call, which hears how often each counted. This computer's own stay here.
-    theirs: Option<HashSet<String>>,
+pub(crate) struct Calls {
+    pub(crate) caller: Caller,
+    pub(crate) speaks_for_person: bool,
 }
 
 /// The platform's window, which no longer counts once the time is up.

@@ -19,6 +19,12 @@ fn what_a_name_does() {
         "Remove watermark tutorial",
         "I agree",
         "Checkout $45",
+        "Quick transfer",
+        "Move to trash",
+        "P a y",
+        "Go to checkout",
+        "Why wait? Pay now",
+        "Pro plan, $20/month, upgrade",
     ] {
         assert!(acts(name), "{name}");
     }
@@ -33,6 +39,9 @@ fn what_a_name_does() {
         "Payment methods",
         "付款日期",
         "Ana Silva",
+        "The history of trade",
+        "How do I delete my account?",
+        "Felt tip pens, 12 pack, £4.99",
         "",
     ] {
         assert!(!acts(name), "{name}");

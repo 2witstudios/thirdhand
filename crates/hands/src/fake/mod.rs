@@ -61,7 +61,12 @@ impl Hands for Fake {
     /// It begins in 1970.
     fn date(&self) -> u64 {
         let world = self.world();
-        world.now.since(Moment::default()).as_secs().saturating_add_signed(world.date)
+        (world.now.0 + world.slept).as_secs().saturating_add_signed(world.date)
+    }
+
+    fn uptime(&self) -> Option<Duration> {
+        let world = self.world();
+        Some(world.now.0 + world.slept)
     }
 
     fn apps(&self) -> Vec<App> {

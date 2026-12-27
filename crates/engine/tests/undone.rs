@@ -224,7 +224,7 @@ fn a_job_for_one_step_covers_one_whatever_goes_wrong() {
                 desk.caller.kept.clear();
             }
         }
-        let sent = desk.fake.world().journal.iter().filter(|e| e.by.iter().any(|by| by == "kept")).count();
+        let sent = desk.fake.world().journal.iter().filter(|e| e.by.iter().any(|by| by.id == "kept")).count();
         assert!(sent <= 1, "{twist:?}: sent {sent} times");
         assert_eq!(desk.person.asked.lock().unwrap().len(), 1, "{twist:?}: the second one asks");
     }

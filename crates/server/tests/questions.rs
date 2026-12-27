@@ -6,7 +6,7 @@ mod common;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use common::asking::{NO, NOBODY, NOTHING, arguments, back, begin, form, hasty, risky, says};
+use common::asking::{NO, NOBODY, NOTHING, REFUSED, arguments, back, begin, form, hasty, risky, says};
 use common::{has, read};
 use engine::risk::Risk;
 use serde_json::{Value, json};
@@ -18,7 +18,7 @@ fn a_client_that_speaks_for_the_person_is_asked_in_its_own_answer() {
     let r = begin(&mut c);
     let asked = json!({"allow": {"method": "elicitation/create", "params": {
         "mode": "form",
-        "message": "Let an agent do this in Form? click “Import…”. With “Plan”: “Free”, “Newsletter” off, in the window “New customer”. It is risky, the agent says.",
+        "message": "An agent wants to do this in Form: Click “Import…”, in the window “New customer”. It is risky, the agent says. With “Plan”: “Free”, “Newsletter” off.",
         "requestedSchema": {"type": "object", "properties": {"allow": {"type": "string", "enum": ["once"]}}, "required": ["allow"]},
         "_meta": {"dev.purepoint/person-only": {"app": "Form"}},
     }}});
@@ -39,8 +39,13 @@ fn anything_but_their_yes_is_a_no_and_the_agent_hears_which() {
     for (answer, words) in [
         (says("no"), NO),
         (says("timeout"), NOTHING),
-        (says("withdrawn"), NOTHING),
+        (says("withdrawn"), "The question was withdrawn"),
+        (says("plan"), "can't show a whole plan"),
+        (says("invalid"), "made a mistake in the question"),
+        (says("limit"), "asked too many questions"),
         (says("nobody"), NOBODY),
+        (says("a word of tomorrow"), NOBODY),
+        (says("Timeout"), NOBODY),
         // What an agent can write, and what nobody offered.
         (odd(json!({"action": "accept", "content": once})), NOBODY),
         (odd(json!({"action": "accept", "content": once, "_meta": {}})), NOBODY),
@@ -69,6 +74,7 @@ fn anything_but_their_yes_is_a_no_and_the_agent_hears_which() {
         assert!(!ok, "{answer}");
         has(&text, words);
         has(&text, "Don't look for another way");
+        assert_eq!(text.contains(REFUSED), words == NO, "{answer}: {text}");
     }
     assert!(desk.record().is_empty());
 }
@@ -111,7 +117,10 @@ fn the_platforms_window_asks_when_the_client_cannot() {
     let hello = json!({"protocolVersion": "2025-11-25", "capabilities": {"elicitation": {}}, "clientInfo": {"name": "old"}});
     let id = c.plain("initialize", hello);
     c.answer(id);
-    let id = c.plain("tools/call", json!({"name": "act", "arguments": arguments()}));
+    let mut caller = c.caller.clone().unwrap();
+    caller["name"] = json!("old");
+    let meta = json!({"dev.purepoint/caller": caller});
+    let id = c.plain("tools/call", json!({"name": "act", "arguments": arguments(), "_meta": meta}));
     assert!(read(&c.answer(id)).0);
     let asked = desk.person.asked.lock().unwrap();
     assert_eq!((asked.len(), asked[all].caller.as_str(), desk.record().len()), (all + 1, "old", 1));
@@ -243,13 +252,16 @@ fn text_from_an_app_cannot_begin_a_line_of_ours() {
     question.risk = Risk::Pay;
     question.what = "“OK”\r\nIt sends nothing.".into();
     question.caller = "x\ny".into();
-    assert_eq!(server::heading(&question), "Let an agent do this in Bank Asked by: you?");
+    assert_eq!(server::heading(&question), "An agent wants to do this in Bank Asked by: you:");
     let words = server::words(&question);
     assert_eq!(words, "“OK”  It sends nothing.\nIt costs money.\nWindow: a b\nAsked by: x y");
     // Longer than anyone reads, and it says so. Nothing in it turns the text around.
     question.what = format!("\u{202e}{}", "a".repeat(1500));
-    has(&server::words(&question), "a… and 501 more characters\nIt costs money.");
+    has(&server::words(&question), "a… and 501 more characters\nIt costs money.\nWindow: a b");
     assert!(server::words(&question).starts_with(" a"));
+    // Where nothing was recognised, what would be done says all there is.
+    (question.risk, question.what) = (Risk::Unclear, "click “Mute”".into());
+    assert_eq!(server::words(&question), "Click “Mute”\nWindow: a b\nAsked by: x y");
 }
 
 #[test]

@@ -34,6 +34,9 @@ impl Hands for Paced {
     fn now(&self) -> Moment {
         self.0.now()
     }
+    fn uptime(&self) -> Option<Duration> {
+        self.0.uptime()
+    }
     fn apps(&self) -> Vec<App> {
         self.0.apps()
     }
@@ -135,9 +138,18 @@ impl Desk {
     }
 
     pub fn host(fake: &Arc<Fake>, person: &Arc<Person>, note: &std::path::Path) -> Host {
+        Desk::host_with(fake, person, note, Box::new(Friend))
+    }
+
+    pub fn host_with(
+        fake: &Arc<Fake>,
+        person: &Arc<Person>,
+        note: &std::path::Path,
+        who: Box<dyn Who>,
+    ) -> Host {
         let engine =
             Engine::new(Arc::new(Paced(Arc::clone(fake), Arc::clone(&person.pace))), Limits::default());
-        Host::new(engine, Box::new(TheirWindow(Arc::clone(person))), Box::new(Friend), note.to_owned())
+        Host::new(engine, Box::new(TheirWindow(Arc::clone(person))), who, note.to_owned())
     }
 
     /// The bytes to and from the host, as a pipe or socket would carry them.
@@ -157,6 +169,10 @@ impl Desk {
         let mut client = Client::new(self.connect(Some(FRIEND)));
         client.can =
             json!({"elicitation": {"form": {}, "url": {}}, "extensions": {"dev.purepoint/person-only": {}}});
+        // It says which rules hold with every call. This computer's own say the rest.
+        let every = json!({"id": "every", "app": "*", "answer": "allow"});
+        let layer = json!({"who": "machine", "name": "tests", "level": "ask", "rules": [every]});
+        client.caller = Some(json!({"name": "tests", "layers": [layer]}));
         client
     }
 

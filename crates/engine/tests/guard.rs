@@ -206,7 +206,7 @@ fn judge(caller: &Caller, label: &str, marked: bool) -> Verdict {
 /// The rules that let it through.
 fn by(verdict: Verdict) -> Option<Vec<String>> {
     match verdict {
-        Verdict::Go(permit) => Some(permit.by().to_vec()),
+        Verdict::Go(permit) => Some(permit.by().iter().map(|by| by.id.clone()).collect::<Vec<_>>()),
         _ => None,
     }
 }
@@ -253,7 +253,7 @@ fn some_things_nobodys_trust_allows() {
     others.layers[0].rules =
         vec![Rule { answer: Answer::Never, ..common::allows("others", None, Where::AnyApp) }];
     let Verdict::Never(no) = judge(&others, "Save", false) else { panic!("it may") };
-    assert_eq!(no.by, ["others"]);
+    assert!(matches!(&no.by[..], [by] if by.id == "others"));
 }
 
 #[test]
@@ -263,9 +263,18 @@ fn a_yes_is_for_one_question_only() {
         let Verdict::Ask(question) = judge(&caller, label, false) else { panic!("{label} runs") };
         question
     };
-    assert!(guard.ask(&Person(Said::No), ask("Send"), &|| false).is_err());
-    assert!(guard.ask(&Person(Said::Once), ask("Send"), &|| true).is_err(), "the call was over");
-    let yes = guard.ask(&Person(Said::Once), ask("Send"), &|| false).unwrap();
+    assert!(
+        guard.ask(&Person(Said::No), &mut common::table(&Caller::default()), ask("Send"), &|| false).is_err()
+    );
+    assert!(
+        guard
+            .ask(&Person(Said::Once), &mut common::table(&Caller::default()), ask("Send"), &|| true)
+            .is_err(),
+        "the call was over"
+    );
+    let yes = guard
+        .ask(&Person(Said::Once), &mut common::table(&Caller::default()), ask("Send"), &|| false)
+        .unwrap();
     let again = |label: &str| {
         let (app, action, view) = press(label);
         let case = Case { app, action, view: &view, marked: false, now: Moment::default() };
@@ -304,7 +313,7 @@ fn a_rule_for_a_button_by_its_name() {
         caller
     };
     let never = |name: &str| rule(Answer::Never, What::Send, name);
-    let stops = |caller: &Caller, label: &str| matches!(judge(caller, label, false), Verdict::Never(no) if no.by == ["by name"]);
+    let stops = |caller: &Caller, label: &str| matches!(judge(caller, label, false), Verdict::Never(no) if no.by.iter().any(|by| by.id == "by name"));
     for label in ["Send", "send", "Send…", "S\u{200b}end"] {
         assert!(stops(&never("Send"), label), "{label}");
     }

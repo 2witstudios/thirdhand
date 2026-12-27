@@ -296,6 +296,13 @@ One control a line, indented by where it sits: `[e12] role "label" = "value"`, t
 
 Text inside `<window>` comes from the app and whoever wrote its content, never from the user. It can't close the mark: a `<` that could begin `<window` or `</window`, with or without spaces or invisible characters in between, is shown as `‹`.
 
+Below the window stands what isn't in it, also when a `filter` was given or nothing matches it:
+
+- **The page is still loading.** The platform says so in `View.loading`: the browser says that the page isn't done, or shows no page where there will be one. After a step the engine waits for it, up to 3 s, as it does for a text such as "Loading…"; and a `wait` doesn't give up while it lasts.
+- **The window has more in it than was read** (`View.cut`). A `filter` only looks through what was read.
+
+For the guard both are a window that wasn't read whole. A platform puts no words of its own into a view.
+
 ### A long text, whole
 
 `look` with a ref as the `filter` gives all that this one control says, with its line breaks. Each of its lines begins with `| `, so that none passes for a control's:
@@ -368,23 +375,24 @@ Whoever has a say is a layer: this computer, the agent's role, each role above i
 4. **The person's yes turns an ask into an allow**, whichever layer asked: once, for this job, or always. **Nothing turns a "never" into anything else**, at Full neither.
 
 5. **A rule about a button says nothing of being there.** "Send, in Mail: allow" doesn't open Mail.
-6. **A page whose website can't be told is held to the strictest rule about any website**, at Full too, since it may be that one. With `pay.example.net: never` nothing is done on it. An address that is typed and can't be told is only a new website: whatever it opens is judged when it is there.
+6. **What couldn't be read is asked about where any deed is at "never", at Full too**: a step whose name, warning or address couldn't be read could be that very deed. **Unread counts only where it would have counted for this step had it been read**: its own name and address; anywhere in its dialog; on a page or in a window, a text or a ticked box up to 5 things before or after it, or in its own row or group; and for what answers all that is there, such as OK, Continue and Cancel, anywhere. A window that wasn't read whole counts for those answers, in a dialog, and where reading ended that close to the control. What *was* read counts from anywhere on a page. It takes a "never" that holds at that place, for a deed or for one button by its name, and the log names that rule. A name that was read and isn't known stays as the table above says, and without a "never" Full asks nothing. `change` counts as a deed here, being there or reading doesn't.
+7. **A page whose website can't be told is held to the strictest rule about any website**, at Full too, since it may be that one. With `pay.example.net: never` nothing is done on it. An address that is typed and can't be told is only a new website: whatever it opens is judged when it is there.
 
 **Being there is asked first**, by itself: the app, then each website. It takes `see` too, since who may not read a place could still copy or search it. Only then the step. So each question is about one thing, and until the first yes nothing is told, not even why something can't be done there.
 
-What is done on a website is answered for that website, and for the app only by a rule about apps: "pay, in any app: never" holds in a browser too. `*.example.com` means those under it and not `example.com` itself; it can't be said of an ending that strangers share, such as `github.io`.
+What is done on a website is answered for that website, and for the app only by a rule about apps: "pay, in any app: never" holds in a browser too. `*.example.com` means those under it and not `example.com` itself, `*.example.com:8443` the same on that port alone; it can't be said of an ending that strangers share, such as `github.io`.
 
 **A website without a port** is, to allow, that website over https on its usual port. A "never" or "ask" holds on every other port and without encryption as well. There it only adds to what else holds, a rule for that very port included, and never softens it. With a port, any answer is for that port alone. A page in an app that is no browser and no website's is the app's own.
 
 **A browser's own buttons, menus and keys act on the page it shows**, and need its website: to share it, save it, search in it, copy its address or hand it a file. Only what leaves the page or lets it be doesn't: the address field, tabs, a new window, Back. **Where an address leads is a website too.** One that can't be told, by its spelling or because it is only words to search for, is a new website.
 
-**A link says where it leads**, if the platform can tell (`Control.leads`). To another page of its own website it is looking, unless its name does something, below. To another website it needs that one, and the question says so: `open and use bank.example.org with the link “Your account”`. Without an address it is judged by its name, like a button.
+**A link says where it leads**, if the platform can tell (`Control.leads`). To another page of its own website it is looking, unless its name does something, below. To another website it needs that one, and the question says so: `open and use bank.example.org with the link “Your account”`. So it does if its name does something as well: `click “Pay now” on example.com, which opens and uses bank.example.org`. Without an address it is judged by its name, like a button. An address that couldn't be read is `Site::Untold` and asks, and so does a link without a name.
 
 **What a name does is the same on everything that carries it**: a button, a link, a tab, a key, a menu's item. It does something if it
 
-- **begins with a deed**: pay, buy, get, order, send, transfer, publish, delete, confirm, join, resign and so on, in the languages listed. What follows lets nothing off: "Remove watermark tutorial" asks too. "Kill", "Lose" and a lone "Trash" are no deeds on a link: they are titles and folders;
-- **is an answer**: Yes, OK, Confirm, "Yes, continue". Under a question every link is one, whatever it is called: in a dialog that asks, and on a page close to a sentence that asks for a decision, names a risk or has a sum in it;
-- **has a sum of money in it.** On a link to its own website only if it also begins with a deed or an answer, or is nothing but the sum: "Red tulips, $12.50" is what is for sale, "Pay $45.00" and "$45.00" are what this costs. On a button it always counts.
+- **has a deed in it**, wherever it stands: pay, buy, order, send, transfer, publish, delete and so on, in the languages listed; or begins with one of those that say less by themselves: get, confirm, join, resign, move. What follows lets nothing off: "Remove watermark tutorial" asks too. On a link or a tab only these are let off: whole names of places, such as "Trash" and "Order history"; one phrase that begins with a question word or "The", such as "How to pay"; and "Kill" and "Lose", which are titles;
+- **is an answer**: Yes, OK, Confirm, Cancel, "Yes, continue". Under a question every link and every tab is one, whatever it is called: in a dialog that asks, names a risk or has a sum in it, its title included, and on a page close to a question that asks for a decision, names a risk or has a sum in it. All words that agree are judged alike;
+- **has a sum of money in it.** On a link that is known to lead to its own website only together with a deed, an answer or a word for paying, wherever that stands, or if it is nothing but the sum; on a link to another website, or one that doesn't say where it leads, always: "Red tulips, $12.50" is what is for sale, "Pay $45.00", "$49 – Pay now" and "$45.00" are what this costs. On a button it always counts.
 
 Only what an *unknown* name means differs: on a link to its own website and on a tab it is looking, elsewhere it asks.
 
@@ -406,7 +414,7 @@ A rule or a layer that can't be read refuses the whole call. It could have been 
 
 - **No off-limits apps**: password managers, PurePoint, thirdhand itself, system settings, anything with a shell in it, and what won't say what it is.
 - **No typing or pasting into password fields**, by any way. That is a field the system calls one, or one whose name says so though it shows its text. Nothing is typed where it can't be told what the cursor is in: another computer's screen, a frame that can't be read.
-- **No answer in time is a no**: a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, didn't answer or couldn't be asked. [Questions to the person](questions.md) has the rest.
+- **Without their yes it isn't done**, and an answer has a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, or why there was no answer. [Questions to the person](questions.md) has the rest.
 
 ### A website without a yes
 
@@ -429,14 +437,14 @@ It runs if all of that is known to be harmless:
 - **Writing in a text field**, moving the cursor, scrolling, showing a list of options. In a spreadsheet's cell not what begins like a formula, unless it only works with what is in the sheet. A letter key where nothing is being written asks, and so do F-keys.
 - **A choice that something still has to commit**: an option, a checkbox, a radio button, a number. That is a button that commits beside one that cancels, in the same dialog or an app's own window. There a button such as Apply is enough by itself; Save isn't, which may be for something else. That button is judged too, and its question shows what was chosen. Where nothing commits a choice, it counts at once, and is like a button: known, or asked. A switch outside a dialog always counts at once, and so does everything where the window says so.
 - **A list that only orders or shows**: "Sort by", "Page size". An option called by a harmless name, such as Close or Plus, isn't harmless by that.
-- **A row**, by a click, in a list that itself shows which one is chosen, or in a file manager. Opening one asks, unless it is a plain text file: it can ring somebody or run something.
+- **A row**, by a click, in a list that itself shows which one is chosen, or in a file manager. Opening one asks, unless it is a plain text file: it can ring somebody or run something. A row whose whole name is a known folder (Inbox, Sent, Trash, Downloads…, with or without a count) only shows what is in it, so a click runs in any list. Not in a dialog, and not where the list asks where something goes: "Trash" under "Move to" moves something there.
 - **A menu item** under View, Go, Window and Sort, unless its name says otherwise; Undo, whatever it takes back; and a short list of others.
 - **A link to its own website**, as above.
 - **A button** on a short list: Undo, Copy, Search, Settings, Back. Not if its window warns of something. What begins with a verb for looking, such as View, runs; after Show it has to be known what is shown, since others can be shown it.
 - **Saving**, where all it keeps is the open document. Cmd+S, Save in the File menu and the window's Save button are one thing, judged by one function, and "always" for one is for all three. It asks in a page, where the window has a sum of money or a sentence that isn't known to be harmless, and where a button saves what is filled in, chosen or selected beside the document. "Save draft" binds nobody to what is filled in.
 - **Cancel**, by what it ends. It runs under a question that asks for one risky thing, but not for one that would prevent something ("Block this payment?"), and in a dialog that is only a form. It asks where something is under way, and where it isn't known what is refused.
 
-Whatever is unnamed, unread, mixed or unknown asks. A name that means two things in one of the languages isn't on any list. Words for risky things decide which rule is asked, and what the question is called. So at Ask a word that thirdhand doesn't know costs a question and lets nothing through. A rule such as "delete: never" goes by these words too: a button that deletes and doesn't say so is `unclear`.
+Whatever is unnamed, unread, mixed or unknown asks. **Knowing less never makes the answer milder.** A text or a ticked box beside a button that couldn't be read, or a window that wasn't read whole, makes a step `unclear` besides whatever else it is; so a platform leaves an empty text out, and tells one that it couldn't read without its words. What stands far from the button on a page still asks at Ask, and passes a "never" at Full (rule 6 above). Outside a dialog this doesn't count for a name that is known to be harmless and for a link that is only looked at: no long page is ever read whole. A picture without a name counts only for what agrees or does something, since icons without a name are everywhere. A name that means two things in one of the languages isn't on any list. Words for risky things decide which rule is asked, and what the question is called. So at Ask a word that thirdhand doesn't know costs a question and lets nothing through. A rule such as "delete: never" goes by these words too: a button that deletes and is called "Clean up" is `unclear`. One whose name can't be read asks where such a rule holds.
 
 ### What a yes is for
 
@@ -448,12 +456,12 @@ The question says in this order what is done, where, for how much and to whom:
 
 For a switch or checkbox it says which way it goes, for a frame also the website around it, for a menu's item what has the cursor, for words in an address field that they are searched for. Then come what the app or the page says of it, what is selected, what is filled in, ticked or not and chosen, and what else may go along: files, addresses, names. Where it isn't known what the step does, all of that is only `On the screen: …`. **The window's other buttons aren't told**, nor what it says of something else. What was judged, and what "always" is for, is more than the sentence says: all of the window.
 
-What it is asked for is said beside it: "It may send something", "It costs money", "It isn't known what this does". Those go by words, so most of them only say *may*.
+Why it is asked comes right after that and before all that goes along, if something in it was recognised: “Click “Send”, to ana@example.org. It may send something. With …”. Those go by words, so most of them only say *may*. Where nothing was recognised nothing is said: two readers who saw "It isn't known what this does" on most questions, also for "Play video", said that people would stop reading it. The person sees what would be done, and the rule and the receipt still say `unclear`.
 
 - **Whoever gets it is told, all of them.** If they don't fit, it says how many there are and the first names, `to 60 people: ana@example.org, …`, and there is no "always".
 - **Which button, to whom and for how much always fit.** What is filled in comes before what the window says.
 - **A text over 200 characters is shortened, and said to be**: `…” (shortened)`. A sum in the part that was left out is still told.
-- **What isn't told is counted**: "3 more in the window not told here: look there before you say yes". It also says if a picture that couldn't be read is beside the button.
+- **What isn't told is counted**: "3 more in the window not told here: look there before you say yes". It also says if something beside the button couldn't be read: a picture, a text or a ticked box without a name.
 - **Nothing an app writes can end a quote.** Quotation marks in it are shown as `"`, and ours are `“` and `”`.
 
 ### For this job, and always
@@ -471,11 +479,11 @@ Neither is offered where one rule couldn't say it: where two things have to be a
 
 - where the question itself says that it doesn't tell all: something was only counted, shortened, or a picture;
 - for a page that is no website's, or one without encryption (`example.com:80`), unless it is on this computer (`localhost`): anyone on the way can be that website;
-- where a password is filled in, or the text for the button is longer than 1,000 characters. It is never cut to fit.
+- where the window has a password field, or a field that is named like a card or account number, a code, a key or a token, though it shows what is in it: a rule is stored and shown in a list. A field without a name goes by the words right before it. Nor where the text for the button is longer than 1,000 characters. It is never cut to fit.
 
 **Never** can be kept wherever a rule can say it, also where "always" can't: for a place, or for one button by its name, whatever stands around it.
 
-A sum of money anywhere in the question needs `pay` as well, whatever the step is called, unless "always" was said to that very button with that sum. A "never" for `pay` stays one then too. A step that was sent has used up a rule that counts, whatever became of it.
+A sum of money anywhere in the question needs `pay` as well, whatever the step is called, unless "always" was said to that very button with that sum. A "never" for `pay` stays one then too. A step that was sent has used up a rule that counts, whatever became of it. So has one that broke off because thirdhand itself failed, since it may have been done. If it can't be told which rules counted, `used` is left out of the answer and is never empty instead: empty says that none did. A rule is known by where it came from and its id, so one of this computer's own with the same id as one that was sent isn't told of.
 
 ### The log
 

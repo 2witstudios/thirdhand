@@ -1,0 +1,12 @@
+--- a/windows/src/session.rs
++++ b/windows/src/session.rs
+@@ -397,8 +397,7 @@
+         }
+         // Nothing to choose from: it opened something else, which the click was for.
+         if names.is_empty() { return Some(names) }
+-        let _ = unsafe { expand.Collapse() };
+-        let end = Instant::now() + Duration::from_secs(1);
++        let end = Instant::now() + Duration::from_millis(1);
+         while unsafe { expand.CurrentExpandCollapseState() } == Ok(ExpandCollapseState_Expanded) && Instant::now() < end { nap(10) }
+         Some(names)
+     }
