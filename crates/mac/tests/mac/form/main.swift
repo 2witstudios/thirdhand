@@ -58,6 +58,11 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         NotificationCenter.default.addObserver(forName: NSPopUpButton.willPopUpNotification, object: list, queue: nil) { _ in
             Thread.sleep(forTimeInterval: after)
         }
+        for (name, what) in [(NSMenu.didBeginTrackingNotification, "begins"), (NSMenu.didEndTrackingNotification, "ends")] {
+            NotificationCenter.default.addObserver(forName: name, object: list.menu, queue: nil) { _ in
+                told("menu \(what), app active: \(NSApp.isActive)")
+            }
+        }
         return list
     }
     let volume = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)

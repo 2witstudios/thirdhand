@@ -121,32 +121,52 @@ fn works(folder: &Path) {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The app is busy when its list is asked for, so the list comes long after the front has gone back.
+/// The app is busy when its list is asked for, so the list comes long after the front has gone back, or never: on macOS 26 a
+/// busy app may not bring it up any more (run 52169952730). It is tried until one came up.
 fn late(folder: &Path) {
     for (n, (name, after)) in [("Late", 300), ("Later", 800)].into_iter().enumerate() {
         let form = form::open(folder, n + 1);
         let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
         engine.look(&call(), Some("Contract"), None, None);
-        // The time in front can be over before the list is asked for. Then nothing may come up, and it is asked for again.
-        let (out, changes) = (0..5)
-            .map(|_| choose_and_watch(&engine, &form, name))
-            .find(|(out, changes)| {
-                let asked = !out.text.contains("The app doesn't answer.");
-                assert!(asked || changes.is_empty(), "it was asked for, and nobody was told: {changes:?}");
-                asked
-            })
-            .expect("the list was never asked for in five times");
-        let [came, went] = changes[..] else { panic!("it has to come up once, and go: {changes:?}") };
-        assert!(came >= Duration::from_millis(after), "it wasn't late");
-        assert!(went - came < Duration::from_millis(500), "it stayed open");
-        let told =
-            matches!(out.receipts.last(), Some(Receipt::Failed(r)) if r.words.contains("may still open"));
-        assert!(told, "the agent has to know");
-        assert_eq!(form::front(), Some(form.theirs));
-        // What they type goes to their app.
-        letter_a();
-        form::wait("the letter", || form.told_by(1).contains(&"a letter".to_owned()).then_some(()));
-        assert_eq!(form.told(), Vec::<String>::new());
+        let (mut came, mut tries) = (0, 0);
+        while came == 0 && tries < 4 {
+            tries += 1;
+            let from = clock::now();
+            came += usize::from(one_late(&engine, &form, name, Duration::from_millis(after)));
+            // What they type goes to their app.
+            letter_a();
+            let letters = || form.told_by(1).iter().filter(|t| *t == "a letter").count();
+            form::wait("the letter", || (letters() == tries).then_some(()));
+            assert!(form.told().iter().all(|t| t.starts_with("menu ")), "{:?}", form.told());
+            // As long as it is looked out for, no other is opened.
+            let left = Duration::from_millis(10_500).saturating_sub(clock::now().since(from));
+            if came == 0 {
+                std::thread::park_timeout(left);
+            }
+        }
+        let shown = if came == 0 { ", so what becomes of one is not shown here" } else { "" };
+        println!("       {name}: its list came up {came} time in {tries}{shown}");
+    }
+}
+
+/// Asks for it once, and says whether it came up. Then it came late, once, and was gone soon.
+fn one_late(engine: &Engine, form: &Form, name: &str, after: Duration) -> bool {
+    let (out, changes) = choose_and_watch(engine, form, name);
+    println!("       the form says {:?}", form.told());
+    assert_eq!(form::front(), Some(form.theirs));
+    // The time in front can be over before the list is asked for. Then nothing may come up.
+    let asked = !out.text.contains("The app doesn't answer.");
+    let told = matches!(out.receipts.last(), Some(Receipt::Failed(r)) if r.words.contains("may still open"));
+    assert!(told || !asked, "the agent has to know");
+    match changes[..] {
+        [] => false,
+        [came, went] => {
+            assert!(asked, "it was asked for, and nobody was told");
+            assert!(came >= after, "it wasn't late");
+            assert!(went - came < Duration::from_millis(500), "it stayed open");
+            true
+        }
+        _ => panic!("it comes up once, and goes: {changes:?}"),
     }
 }
 
