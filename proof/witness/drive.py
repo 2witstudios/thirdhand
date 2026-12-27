@@ -79,8 +79,14 @@ def show(report):
     for b in report["borrowed"]: print(f"       {b['by']} had { {'menu': 'a menu open', 'window': 'a window over theirs', 'order': 'their windows in another order'}.get(b['what'], 'the ' + b['what']) } for {b['ms']} ms, during: {b['during']}")
     for l in report["lost"][:12]: print(f"       LOST at {l['at_ms']} ms, during: {l['during']}: {l['what']}")
 
+def by_gap(report, gaps):
+    """How many keys each opening took, apart for those in a full pause and in a short gap. thirdhand tells which once it is over."""
+    for at, what in report["said"]:
+        before = [o for o in report["openings"] if o["at_ms"] <= at]
+        if "was open for" in what and before: gaps["took a short one" in what].append(before[-1]["keys"])
+
 def good(runs, first):
-    bad = short = 0; start(refuse_all=True); c = Client(); page = None if WINDOWS else App("web"); all = []
+    bad = 0; start(refuse_all=True); c = Client(); page = None if WINDOWS else App("web"); all, gaps = [], {True: [], False: []}
     seeds, held_up = iter(range(first, first + runs)), 0; seed = next(seeds)
     while seed is not None:
         report, forms, wrong = run(c, seed, page); ok = report["ok"] and not wrong
@@ -89,14 +95,15 @@ def good(runs, first):
             held_up += 1; print(f"again seed {seed}: the watcher was held up for {report['blind_ms']} ms, so this run counts neither way", flush=True); show(report)
             if held_up > HELD_UP_RUNS: print("FAIL too many: this machine can't be used to judge"); bad += 1; break
             continue
-        all += report["openings"]; short += sum("took a short one" in x[1] for x in report["said"]); bad += not ok
+        all += report["openings"]; by_gap(report, gaps); bad += not ok
         print("ok  " if ok else "FAIL", f"seed {seed}: {forms} forms in {report['seconds']:.0f} s, {report['did']}, slowest {report['slowest_ms']} ms, blind for {report['blind_ms']} ms at most", *wrong, flush=True); show(report)
         if not ok: here.keep(f"seed-{seed}", report=report)
         if bad == 3: print("three have failed: no need to go on"); break
         seed = next(seeds, None)
     if page: page.close()
     keys, ms = sum(o["keys"] for o in all), [o["ms"] for o in all] or [0]; fine = keys <= KEYS_ON_AVERAGE * len(all)
-    print("ok  " if fine else "FAIL", f"lists were opened {len(all)} times, {max(ms)} ms at most, and took {keys} keys; {short} times in a short gap, as no pause came within 10 s")
+    print("ok  " if fine else "FAIL", f"lists were opened {len(all)} times, {max(ms)} ms at most, and took {keys} keys")
+    for short, took in gaps.items(): print(f"     {len(took)} openings {'in a short gap, as no pause came within 10 s' if short else 'in a full pause'} took {sum(took)} keys, {sum(map(bool, took))} of them any")
     print(f"{held_up} more runs counted neither way: the watcher was held up for over {HELD_UP_MS} ms"); return bad + (not fine)
 
 def broken():
