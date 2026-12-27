@@ -26,14 +26,14 @@ jobs:
       # Homebrew marked the image's Chrome as downloaded, so macOS would ask whether to open it, and `open` would wait for an answer.
       - name: Let Chrome open
         run: sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
-      - name: TextEdit opened from behind
-        timeout-minutes: 3
-        continue-on-error: true
-        run: bash proof/probe/run.sh opens; bash proof/probe/run.sh fresh; pkill -x TextEdit || true; open /System/Library/CoreServices/Finder.app
       - name: Apps, before the fix
         timeout-minutes: 3
         continue-on-error: true
         run: python3 bench/test.py
+      - name: TextEdit opened from behind
+        timeout-minutes: 3
+        continue-on-error: true
+        run: bash proof/probe/run.sh opens; pkill -x TextEdit || true
       - name: The code as it is now
         run: |
           build/thirdhand.app/Contents/MacOS/thirdhand quit; pkill -x TextEdit || true; git checkout HEAD -- Sources; git diff --stat 391aec8 -- Sources

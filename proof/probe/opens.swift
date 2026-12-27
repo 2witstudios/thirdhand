@@ -9,6 +9,11 @@ func asked() -> pid_t { DispatchQueue.main.sync { NSWorkspace.shared.frontmostAp
 func apps(_ id: String) -> [NSRunningApplication] { DispatchQueue.main.sync { NSRunningApplication.runningApplications(withBundleIdentifier: id) } }
 func name(_ p: pid_t) -> String { DispatchQueue.main.sync { NSRunningApplication(processIdentifier: p)?.localizedName } ?? "\(p)" }
 func run(_ path: String, _ args: String...) { let p = Process(); p.executableURL = URL(fileURLWithPath: path); p.arguments = args; try? p.run(); p.waitUntilExit() }
+func windows(_ a: AXUIElement) -> Int { var v: CFTypeRef?; AXUIElementCopyAttributeValue(a, "AXWindows" as CFString, &v); return (v as? [AXUIElement])?.count ?? -1 }
+func closeWindows(_ a: AXUIElement) {
+    var v: CFTypeRef?; AXUIElementCopyAttributeValue(a, "AXWindows" as CFString, &v)
+    for w in v as? [AXUIElement] ?? [] { var b: CFTypeRef?; if AXUIElementCopyAttributeValue(w, "AXCloseButton" as CFString, &b) == .success { AXUIElementPerformAction(b as! AXUIElement, "AXPress" as CFString) } }
+}
 var start = Date(); func ms() -> Int { Int(Date().timeIntervalSince(start) * 1000) }
 /// Changes of the front for a while, from both sources; ends early once `until` holds.
 func follow(_ seconds: Double, until: pid_t? = nil) -> Bool {
@@ -31,11 +36,13 @@ Thread.detachNewThread {
         ("activate()", { "\(DispatchQueue.main.sync { finder.activate(options: []) })" }),
         ("open", { run("/usr/bin/open", "/System/Library/CoreServices/Finder.app"); return "done" })]
     for n in 0..<12 {
+        // First Finder is as a new machine has it, and any window it gets is closed again. The last three times it has one.
+        let window = n >= 9
         for a in apps("com.apple.TextEdit") { a.forceTerminate() }
-        usleep(700_000); run("/usr/bin/open", "/System/Library/CoreServices/Finder.app"); usleep(500_000)
-        start = Date(); print("- opening \(n + 1), front before: \(name(truth()))")
-        let how = n % 2 == 0 ? "open -g" : "NSWorkspace, activates = false"
-        if n % 2 == 0 { run("/usr/bin/open", "-g", "-a", "/System/Applications/TextEdit.app", note) } else {
+        if !window { closeWindows(ax) }; usleep(700_000); if window { run("/usr/bin/open", "/System/Library/CoreServices/Finder.app"); usleep(700_000) }
+        start = Date(); print("- opening \(n + 1), front before: \(name(truth())), Finder's windows: \(windows(ax))")
+        let how = true ? "open -g" : "NSWorkspace, activates = false"
+        if true { run("/usr/bin/open", "-g", "-a", "/System/Applications/TextEdit.app", note) } else {
             let c = NSWorkspace.OpenConfiguration(); c.activates = false; let done = DispatchSemaphore(value: 0)
             NSWorkspace.shared.open([URL(fileURLWithPath: note)], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"), configuration: c) { _, e in if let e { print("  \(e)") }; done.signal() }
             _ = done.wait(timeout: .now() + 5)
@@ -43,7 +50,7 @@ Thread.detachNewThread {
         print("  \(ms()) ms: opened by \(how)"); _ = follow(1.5); print("  \(how) \(truth() == f ? "kept it behind" : "left \(name(truth())) in front")")
         // Each opening begins with another way, so that none always comes first.
         for k in 0..<3 where truth() != f {
-            let (way, go) = ways[(n / 2 + k) % 3]; let at = ms(), said = go(); print("  \(at) ms: \(way) answered \(said); worked: \(follow(0.7, until: f)) by \(ms()) ms"); _ = follow(0.3)
+            let (way, go) = ways[(n + k) % 3]; let at = ms(), said = go(); print("  \(at) ms: \(way) answered \(said); worked: \(follow(0.7, until: f)) by \(ms()) ms"); _ = follow(0.3)
         }
         print("  at the end: \(name(truth())), NSWorkspace says \(name(asked()))")
     }
