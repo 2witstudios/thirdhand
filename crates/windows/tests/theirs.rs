@@ -309,6 +309,39 @@ fn after_it_the_person_goes_where_they_want() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// With nobody there Windows is asked to let no app come forward while a step is done. The first thing they do
+/// when they are back ends that: here a key in their own app that starts a program, which no click ends.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn whoever_comes_back_finds_nothing_held() {
+    let folder = std::env::temp_dir().join(format!("thirdhand-back-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let form = open(&folder, 0, "form");
+    let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    let mut wrong = Vec::new();
+    for ended in [false, true] {
+        person(&format!("scene {other} {theirs}"));
+        pass(&form.hands, 30_500);
+        let me = std::env::current_exe().unwrap();
+        let args = ["--ignored", "--exact", "works_until_it_is_ended"];
+        let told = form.told().len();
+        let on = Works(Command::new(me).args(args).env("WORKS", "1").spawn().unwrap());
+        wait(&form.hands, "its steps", || form.told().len() > told + 3);
+        assert!(form.front() == Some(theirs), "in front is {}", person::what_is_in_front());
+        let on = Some(on).filter(|_| !ended);
+        person(&format!("presses {}", VK_F5.0));
+        pass(&form.hands, 2500);
+        drop(on);
+        let came = person::title_in_front() == "Started";
+        println!("a program they start when they are back, thirdhand ended {ended}: it came forward: {came}");
+        if !came {
+            wrong.push((ended, person::what_is_in_front()));
+        }
+        person::close("Started");
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
 /// Only what can bring an app forward says that they wanted it: a click or a key that changes windows, just
 /// before. Their typing doesn't, nor does a click in their own window a while ago, though both show that they
 /// are there. The record never takes the app for theirs meanwhile.

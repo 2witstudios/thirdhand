@@ -77,3 +77,9 @@ pub(crate) const RELEASE: Duration = Duration::from_secs(2);
 /// until Windows makes up a move of the pointer. That came after some 11 ms on Windows 11 on ARM; this
 /// leaves room for a busy computer. Not a wait, as above. Goes with [`CLICK`].
 pub(crate) const STRAYS: Duration = Duration::from_millis(100);
+
+/// Windows, all versions. An app comes forward by itself up to this long after something was done in it. For so
+/// long no app may, if the person isn't there; see `held`. Not a wait: nothing stands still for it, and it ends
+/// with their next key or click. Test: `what_an_app_raises_later_goes_back`, and the suites. Goes if Windows can
+/// be asked to keep one app back.
+pub(crate) const HUSH: Duration = Duration::from_millis(600);

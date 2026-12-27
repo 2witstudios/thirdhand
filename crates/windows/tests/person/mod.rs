@@ -2,16 +2,19 @@
 // Each test program has its own copy, and none uses all of it.
 #![allow(dead_code)]
 
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
 };
-use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+use windows::Win32::System::Threading::{
+    AttachThreadInput, GetCurrentThreadId, OpenProcess, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{HSTRING, w};
+use windows::core::{HSTRING, PWSTR, w};
 
 pub(crate) fn run_of(window: HWND) -> Option<u64> {
     let mut pid = 0;
@@ -55,6 +58,29 @@ pub(crate) fn choosing() -> bool {
 
 const STAGING: &str = "ForegroundStaging";
 const LIST: &str = "XamlExplorerHostIslandWindow";
+
+/// All that says what stands in the way when a test fails.
+pub(crate) fn what(window: HWND) -> String {
+    let (mut place, mut name, mut size) = (RECT::default(), [0; 300], 300);
+    // SAFETY: the buffers are passed with their length, and the handle is closed again.
+    unsafe {
+        let _ = GetWindowRect(window, &mut place);
+        let run = u32::try_from(run_of(window).unwrap_or(0)).unwrap();
+        if let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, run) {
+            let name = PWSTR(name.as_mut_ptr());
+            let _ = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, name, &mut size);
+            let _ = CloseHandle(process);
+        }
+    }
+    let program = String::from_utf16_lossy(&name);
+    let program = program.trim_end_matches('\0').rsplit('\\').next().unwrap().to_owned();
+    format!("{} of {program} at {:?}", kind_of(window), (place.left, place.top, place.right, place.bottom))
+}
+
+pub(crate) fn what_is_in_front() -> String {
+    // SAFETY: takes nothing.
+    what(unsafe { GetForegroundWindow() })
+}
 
 pub(crate) fn title_in_front() -> String {
     let mut name = [0; 80];
@@ -104,7 +130,7 @@ pub(crate) fn click_in(window: HWND) {
         GetWindowRect(window, &mut place).unwrap();
         let spot = POINT { x: place.right - 20, y: place.bottom - 20 };
         let there = GetAncestor(WindowFromPoint(spot), GA_ROOT);
-        assert!(there == window, "a {} lies over it: {:?}", kind_of(there), run_of(there));
+        assert!(there == window, "a {} lies over it", what(there));
         SetCursorPos(spot.x, spot.y).unwrap();
         SendInput(&click, size_of::<INPUT>() as i32);
     }

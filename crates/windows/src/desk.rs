@@ -1,11 +1,14 @@
 //! The windows on the desktop, and which app each belongs to.
 
 use engine::hands::{LONGEST_CALL, Moment};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
-use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+use windows::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
+use windows::Win32::System::Threading::{
+    AttachThreadInput, GetCurrentThreadId, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -16,7 +19,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, Interface, w};
 
-use crate::{clock, quirks};
+use crate::{clock, ears, quirks};
 
 /// A visible window that stands by itself.
 #[derive(Clone, Debug)]
@@ -64,6 +67,23 @@ pub(crate) fn process_of(handle: isize) -> u32 {
     pid
 }
 
+/// When a process was started, in the system's milliseconds. Now, if it can't be told.
+pub(crate) fn started(pid: u32) -> u64 {
+    let units = |t: FILETIME| u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime);
+    let mut at = [FILETIME::default(); 4];
+    let [made, over, inside, own] = &mut at;
+    // SAFETY: writes to times of ours, and the handle is closed again.
+    let ago = unsafe {
+        let now = GetSystemTimeAsFileTime();
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).map_or(0, |process| {
+            let told = GetProcessTimes(process, made, over, inside, own);
+            let _ = CloseHandle(process);
+            told.map_or(0, |()| units(now).saturating_sub(units(*made)) / 10_000)
+        })
+    };
+    ears::tick().saturating_sub(ago)
+}
+
 pub(crate) fn thread_of(handle: isize) -> u32 {
     // SAFETY: takes no pointers.
     unsafe { GetWindowThreadProcessId(at(handle), None) }
@@ -108,7 +128,8 @@ pub(crate) fn in_a_launcher() -> bool {
 /// The list of Alt+Tab, the start menu, the search or the taskbar. The start menu and the search have the
 /// second class; an app's windows in front never do.
 pub(crate) fn is_launcher(window: isize) -> bool {
-    [LIST, "Windows.UI.Core.CoreWindow", "Shell_TrayWnd"].contains(&class(window).as_str())
+    ["Shell_TrayWnd", "Shell_SecondaryTrayWnd", LIST, "Windows.UI.Core.CoreWindow"]
+        .contains(&class(window).as_str())
 }
 
 /// Who holds the right to come forward if it is given to the app of this window. A console's window is drawn by

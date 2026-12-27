@@ -32,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::w;
 
-use crate::{clicks, clock, desk, front, order};
+use crate::{clicks, clock, desk, front, held, order};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -383,6 +383,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
 
 fn touched(switches: bool) {
     ears().touched.store(tick(), SeqCst);
+    held::let_go();
     if switches {
         ears().switched.store(tick(), SeqCst);
     }

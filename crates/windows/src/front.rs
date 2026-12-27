@@ -11,7 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::desk::{self, at};
-use crate::{clicks, clock, ears, lock, order, quirks};
+use crate::{clicks, clock, ears, held, lock, order, quirks};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -58,6 +58,7 @@ pub(crate) fn theirs() -> Option<isize> {
 /// Asks the system to bring a window forward. Waits for nobody: an app in front that hangs would hold
 /// whoever joins it, so that is left to another thread.
 fn ask_for(window: isize) {
+    held::let_go();
     // SAFETY: calls that take handles and numbers.
     unsafe {
         if IsIconic(at(window)).as_bool() {
@@ -322,4 +323,5 @@ pub(crate) fn watch(pid: u32, ticket: Ticket) {
         s.last = front.unwrap_or(s.last);
         keep_behind(s, pid, ticket);
     });
+    held::hold(pid);
 }

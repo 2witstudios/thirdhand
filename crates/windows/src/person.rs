@@ -51,6 +51,7 @@ pub fn has_a_desktop() -> bool {
 /// Ends this process at once. The ordinary way first cuts off the other threads, and hangs for good if
 /// one of them held a lock.
 pub fn end() -> ! {
+    crate::held::let_go();
     // SAFETY: ends this very process.
     let _ = unsafe { TerminateProcess(GetCurrentProcess(), 0) };
     std::process::exit(0)

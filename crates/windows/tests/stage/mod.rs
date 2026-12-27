@@ -40,7 +40,7 @@ impl Drop for Form {
 pub(crate) fn wait(hands: &Windows, what: &str, done: impl Fn() -> bool) {
     let end: Moment = hands.now() + Duration::from_secs(10);
     while !done() {
-        let (kind, person) = (person::kind_in_front(), hands.person());
+        let (kind, person) = (person::what_is_in_front(), hands.person());
         assert!(hands.now() < end, "{what}: a {kind} in front, {person:?}, apps {:?}", hands.apps());
         std::thread::yield_now();
     }

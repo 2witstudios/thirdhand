@@ -18,6 +18,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, w};
 use windows_hands::Windows;
 
+mod person;
+
 type Way = fn(HWND);
 
 struct Program(Child, PathBuf);
@@ -98,7 +100,7 @@ fn in_front(h: HWND) {
     let end = Instant::now() + Duration::from_secs(10);
     // SAFETY: takes nothing.
     while unsafe { GetForegroundWindow() } != h {
-        assert!(Instant::now() < end, "it isn't in front");
+        assert!(Instant::now() < end, "in front is {}", person::what_is_in_front());
         // A window that has only just come up may miss a click.
         click(points(h, 100)[0]);
         pause(200);
@@ -354,13 +356,6 @@ fn no_program_answers_for_the_person() {
     assert!(through.is_empty(), "{through:#?}");
 }
 
-fn described(h: HWND) -> String {
-    let mut class = [0u16; 100];
-    // SAFETY: the buffer is passed with its length.
-    let n = unsafe { GetClassNameW(h, &mut class) } as usize;
-    String::from_utf16_lossy(&class[..n])
-}
-
 #[test]
 #[ignore = "takes the mouse and the keyboard"]
 fn typing_goes_on_and_answers_nothing() {
@@ -382,7 +377,7 @@ fn typing_goes_on_and_answers_nothing() {
         let front = unsafe { GetForegroundWindow() };
         if front != theirs {
             lost += 1;
-            println!("key {n}: in front was {}", described(front));
+            println!("key {n}: in front was {}", person::what(front));
         }
     }
     // SAFETY: the name outlives the call.
