@@ -206,7 +206,7 @@ def run(program, **env):
 def session(program):
     """Last time's windows, tabs and pinned tab, when Chrome is opened as today and when it starts without a window that is asked for later: do they come back?"""
     at, asked, file = pages(); end_hard = lambda: (here.sh("pkill", "-9", "-x", "Google Chrome"), time.sleep(2)); different = 0
-    for kind, how in (("goes on where they left off", "quit"), ("goes on where they left off", "ended hard"), ("opens a new tab", "ended hard"), ("opens a new tab", "quit")):
+    for kind, how in (("opens a new tab", "quit"), ("opens a new tab", "ended hard"), ("goes on where they left off", "quit"), ("goes on where they left off", "ended hard")):
         for env in ({}, {"PAGE": file}):
             now = {}
             for way in ("today", "later"):
