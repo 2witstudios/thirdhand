@@ -33,7 +33,7 @@ def used():
     sh("open", "-n", "-a", CHROME, "--args", "--new-window", at + "three"); time.sleep(1.5); windows = tool("shown", ID).get("windows on screen")
 def come_back(yes):
     p = json.loads(PREFS.read_text()); p.setdefault("session", {})["restore_on_startup"] = 1 if yes else 5; PREFS.write_text(json.dumps(p))
-WAYS = {"open -g": lambda *u: sh("open", "-g", "-a", CHROME, *u), "open -g -j": lambda *u: sh("open", "-g", "-j", "-a", CHROME, *u),
+WAYS = {"control, nothing done": lambda *u: None, "open -g": lambda *u: sh("open", "-g", "-a", CHROME, *u), "open -g -j": lambda *u: sh("open", "-g", "-j", "-a", CHROME, *u),
         "NSWorkspace": lambda *u: tool("start", "false", CHROME, *u), "NSWorkspace, hidden": lambda *u: tool("start", "true", CHROME, *u)}
 def before(case):
     if case == "never used": end("kill") if running() else None; sh("rm", "-rf", HOME); return
@@ -42,15 +42,15 @@ def before(case):
     end("kill" if case == "after a crash" else "quit"); come_back(case == "its windows come back")
 def main():
     sh("open", "-a", "TextEdit", ROOT / "README.md"); time.sleep(2)
-    for case in ("never used", "used, and quit", "its windows come back", "after a crash", "running"):
+    for case in sys.argv[1:] or ("never used", "used, and quit", "its windows come back", "after a crash", "running"):
         for way, begin in WAYS.items():
-            for url in ((), (at + "asked",)):
-                before(case); sh("open", "-a", "TextEdit"); time.sleep(1); seen.clear(); was = here.front_app(); state = tool("shown", ID)
+            for url in ((), (at + "asked",)) * 3 if case == "running" else ((), (at + "asked",)):
+                before(case); sh("open", "-a", "TextEdit"); settled = until(5, lambda: "TextEdit" in here.front_app()) and (time.sleep(1.5) or "TextEdit" in here.front_app()); seen.clear(); was = here.front_app(); state = tool("shown", ID)
                 with Watch() as w:
-                    t0 = time.time(); begin(*url); until(6, lambda: any(x.startswith("/drawn") for x in seen) if url else tool("shown", ID).get("running")); time.sleep(2.5)
+                    until(2, lambda: w.moves); t0 = time.time(); begin(*url); until(3 if way.startswith("control") else 6, lambda: any(x.startswith("/drawn") for x in seen) if url else tool("shown", ID).get("running")); time.sleep(2.5)
                     after = tool("shown", ID); mid = time.time()
                     if any(after.get("hidden", [])): sh("osascript", "-l", "JavaScript", "-e", f"ObjC.import('AppKit'); $.NSRunningApplication.runningApplicationsWithBundleIdentifier('{ID}').objectAtIndex(0).unhide"); time.sleep(1.5)
                     then = tool("shown", ID); came = [(round(t - t0, 2), "shown again" if t > mid else "started", a.split("/")[-1]) for t, a in list(w.moves) if t > t0 and a != was]
-                print(f"{case}{'' if case == 'never used' else f' ({windows} windows)'} | {way} | {'a page' if url else 'nothing asked'} | came forward: {came} | before {state.get('windows on screen')} hidden {state.get('hidden')} | started {after.get('windows on screen')} hidden {after.get('hidden')} | shown {then.get('windows on screen')} hidden {then.get('hidden')} front {then.get('in front')} | {seen}", flush=True)
+                print(f"{case}{'' if case == 'never used' else f' ({windows} windows)'} | {way} | {'a page' if url else 'nothing asked'} | in front before: {was.split("/")[-1]}{"" if settled else ", NOT SETTLED"} | came forward: {came} | before {state.get('windows on screen')} hidden {state.get('hidden')} | started {after.get('windows on screen')} hidden {after.get('hidden')} | shown {then.get('windows on screen')} hidden {then.get('hidden')} front {then.get('in front')} | {seen}", flush=True)
                 if running(): end("quit")
 main()
