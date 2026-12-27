@@ -3,11 +3,14 @@
 
 mod common;
 
+use std::sync::Mutex;
+use std::time::Duration;
+
 use common::Desk;
 use engine::Call;
 use engine::guard::{Ask, Question, Said};
 use hands::fake::{Does, Fake, FakeApp, apps, w};
-use hands::{Kind, Role};
+use hands::{Action, Kind, Role};
 use serde_json::{Value, json};
 
 /// Does something to the desktop before they answer.
@@ -125,5 +128,56 @@ fn a_yes_to_opening_a_file_is_for_that_app() {
         let out = desk.engine.look(&call, Some(&name), Some("/tmp/a.txt"), None);
         assert_eq!(!out.failed, opens, "{}", out.text);
         assert_eq!(out.text.contains("so their yes was for something else"), !opens, "{}", out.text);
+    }
+}
+
+/// Says yes once, and no to whatever else is asked. After the yes their hands stay on the keyboard for
+/// two seconds, so the front has to be waited for.
+struct Typing<'a>(&'a Fake, Mutex<usize>, Option<Does>);
+
+impl Ask for Typing<'_> {
+    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
+        let mut asked = self.1.lock().unwrap();
+        *asked += 1;
+        if *asked > 1 {
+            return Said::No;
+        }
+        let mut world = self.0.world();
+        let now = world.now;
+        world.busy.push((now, now + Duration::from_secs(2)));
+        if let Some(does) = &self.2 {
+            world.by_itself(1, Duration::from_secs(1), does.clone());
+        }
+        Said::Once
+    }
+}
+
+#[test]
+fn a_yes_outlasts_the_wait_for_the_front_only_for_the_same_thing() {
+    let click = json!([{"do": "front"}, {"do": "click", "target": "e2", "risky": true}]);
+    let press = json!([{"do": "front"}, {"do": "press", "target": "delete"}]);
+    for (steps, renames) in [(click, 2), (press, 1)] {
+        for changes in [false, true] {
+            let mut app = FakeApp::new(
+                1,
+                "Form",
+                vec![
+                    w(Role::Row, "Old notes"),
+                    w(Role::Button, "Tidy").does(vec![Does::Record("tidied".into())]),
+                ],
+            );
+            app.widgets[0].control.selected = true;
+            let desk = Desk::new(vec![app]);
+            desk.look("Form");
+            let does = changes.then(|| Does::Rename(renames, "Tax return".into()));
+            let person = Typing(&desk.fake, Mutex::new(0), does);
+            let call = Call { caller: desk.caller.clone(), person: &person, cancelled: &|| false };
+            let out = desk.engine.act(&call, "Form", &steps);
+            // Asked again about what it is now, and never done on the old yes.
+            assert_eq!(*person.1.lock().unwrap(), 1 + usize::from(changes), "{}", out.text);
+            let done = |a: &Action| matches!(a, Action::Press(_) | Action::Keys(..));
+            let done = desk.fake.world().journal.iter().filter(|e| done(&e.action)).count();
+            assert_eq!(done, usize::from(!changes), "{}", out.text);
+        }
     }
 }
