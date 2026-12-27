@@ -12,7 +12,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use form::Form;
-use hands::{LONGEST_CALL, Moment};
+use hands::{LONGEST_CALL, Moment, Ticket, Who};
 use mac_hands::{clock, front};
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSRunningApplication;
@@ -69,7 +69,26 @@ fn one(folder: &Path, n: usize, test: Test) {
 }
 
 fn shows(pid: u32) -> bool {
-    front::now() == Some(pid as i32)
+    front::now().app == Some(pid.into())
+}
+
+/// The permit by which the form is lent the front.
+const TICKET: Ticket = Ticket(7);
+
+fn lend(form: &Form) -> bool {
+    front::lend(form.run.into(), TICKET, soon())
+}
+
+/// Gives the front back, and waits as long as the engine does before it asks again.
+fn give_back(to: u32) {
+    let from = clock::now();
+    front::give_back();
+    while !shows(to) {
+        let took = clock::now().since(from);
+        assert!(took < Duration::from_millis(100), "after {took:?} in front: {:?}", front::now());
+        std::thread::park_timeout(Duration::from_millis(1));
+    }
+    println!("       back: {:?}", clock::now().since(from));
 }
 
 fn soon() -> Moment {
@@ -107,10 +126,11 @@ fn opens_behind(form: &Form) {
 
 fn lends(form: &Form) {
     for _ in 0..10 {
-        timed("lent", || assert!(front::lend(form.run as i32, soon())));
+        timed("lent", || assert!(lend(form)));
         assert_eq!(form::front(), Some(form.run));
-        assert!(timed("back", front::give_back) < Duration::from_millis(250));
-        assert!(shows(form.theirs));
+        assert_eq!(front::now().by, Who::Us(TICKET));
+        assert_eq!(front::now().theirs, Some(form.theirs.into()));
+        give_back(form.theirs);
         assert_eq!(form::front(), Some(form.theirs));
     }
     front::give_back();
@@ -121,8 +141,8 @@ fn lends(form: &Form) {
 fn hangs_once(form: &Form) -> bool {
     signal("-STOP", form.run);
     let mut came = false;
-    timed("lent", || came = front::lend(form.run as i32, soon()));
-    assert!(timed("back", front::give_back) < Duration::from_millis(250));
+    timed("lent", || came = lend(form));
+    give_back(form.theirs);
     stays(form.theirs);
     signal("-CONT", form.run);
     stays(form.theirs);
@@ -145,15 +165,15 @@ fn hidden(form: &Form) {
     let app = NSRunningApplication::runningApplicationWithProcessIdentifier(form.run as i32).unwrap();
     println!("       hide says {}", app.hide());
     form::wait("the form to hide", || app.isHidden().then_some(()));
-    timed("lent", || assert!(front::lend(form.run as i32, soon())));
+    timed("lent", || assert!(lend(form)));
     assert_eq!(form::front(), Some(form.run));
     form::wait("the form to show", || (!app.isHidden()).then_some(()));
-    front::give_back();
+    give_back(form.theirs);
     stays(form.theirs);
 }
 
 fn chosen(form: &Form) {
-    assert!(front::lend(form.run as i32, soon()));
+    assert!(lend(form));
     // As a click in the Dock does it.
     assert!(Command::new("open").args(["-a", "Finder"]).status().unwrap().success());
     let finder = form::wait("Finder in front", || form::front().filter(|f| *f != form.run));
@@ -163,11 +183,13 @@ fn chosen(form: &Form) {
 }
 
 fn ends(form: &Form) {
-    assert!(front::lend(form.run as i32, soon()));
+    assert!(lend(form));
     signal("-KILL", form.run);
-    form::wait("the record to show another", || (!shows(form.run)).then_some(()));
-    front::give_back();
-    stays(form.theirs);
+    // macOS chooses who comes next, and the record has to show that one.
+    let next = form::wait("another app in front", || form::front().filter(|f| *f != form.run));
+    form::wait("the record to show it", || shows(next).then_some(()));
+    println!("       next is theirs: {}", next == form.theirs);
+    stays(next);
 }
 
 fn idles(form: &Form) {

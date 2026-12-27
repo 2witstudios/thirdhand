@@ -2,95 +2,89 @@
 //! to an app for a moment and given back. Why it is done this way is in `docs/mac.md`.
 
 use std::ptr::NonNull;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use block2::RcBlock;
-use hands::Moment;
+use hands::{Front, FrontRecord, Moment, Ticket};
 use objc2::MainThreadMarker;
-use objc2::rc::Retained;
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationOptions, NSApplicationActivationPolicy, NSRunningApplication,
     NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceApplicationKey,
     NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidWakeNotification,
 };
+use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
 use objc2_foundation::{NSNotification, NSNotificationName};
 
 use crate::clock;
 
-/// A process, by its number.
-type Pid = i32;
+/// Programs that are in front while macOS itself asks the person something, or the screen is locked. No app
+/// is in front then.
+const SYSTEM: [&str; 3] =
+    ["com.apple.loginwindow", "com.apple.SecurityAgent", "com.apple.UserNotificationCenter"];
 
-/// How long giving the front back may take. It took 3 to 5 ms, 21 at the most.
-const BACK: Duration = Duration::from_millis(250);
+/// What the person does at the keyboard and the mouse.
+const TOUCHES: [CGEventType; 5] = [
+    CGEventType::KeyDown,
+    CGEventType::FlagsChanged,
+    CGEventType::LeftMouseDown,
+    CGEventType::RightMouseDown,
+    CGEventType::OtherMouseDown,
+];
 
-static RECORD: Mutex<Record> = Mutex::new(Record { front: None, lent: None });
+static RECORD: Mutex<Option<FrontRecord>> = Mutex::new(None);
 /// Rings whenever macOS says something about the front.
 static CAME: Condvar = Condvar::new();
+/// Whether the front was asked back since it was lent.
+static ASKED: AtomicBool = AtomicBool::new(false);
 
-/// Who is in front, and to whom we lent it.
-#[derive(Debug, Default)]
-struct Record {
-    front: Option<Pid>,
-    lent: Option<Lent>,
-}
-
-/// The front, while an app has it from us.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Lent {
-    to: Pid,
-    theirs: Pid,
-    /// Whether it has come forward.
-    came: bool,
-}
-
-impl Record {
-    /// macOS says that this app is in front now.
-    fn came(&mut self, pid: Option<Pid>) {
-        self.front = pid;
-        match &mut self.lent {
-            Some(lent) if pid == Some(lent.to) => lent.came = true,
-            // It had come forward and another has the front now: someone chose that one, so nothing is owed.
-            Some(lent) if lent.came => self.lent = None,
-            _ => {}
-        }
-    }
-
-    /// Notes that this app is to have the front. False if it has it already.
-    fn lend(&mut self, to: Pid) -> bool {
-        if self.front == Some(to) {
-            return false;
-        }
-        // Whoever had it before the first of two loans gets it back.
-        let theirs = self.lent.map(|l| l.theirs).or(self.front);
-        self.lent = theirs.filter(|t| *t != to).map(|theirs| Lent { to, theirs, came: false });
-        true
-    }
-
-    /// The app that gets the front back, if it is owed to one. An app that was asked for and hasn't come
-    /// may still be on its way, so then too the other one is asked for again: macOS does what it was asked
-    /// last.
-    fn owed(&mut self) -> Option<Pid> {
-        let lent = self.lent.take()?;
-        let nobody_else = self.front.is_none_or(|f| f == lent.to || f == lent.theirs);
-        nobody_else.then_some(lent.theirs)
-    }
-}
-
-fn record() -> MutexGuard<'static, Record> {
+fn record() -> MutexGuard<'static, Option<FrontRecord>> {
     RECORD.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn note(app: Option<&NSRunningApplication>) {
-    // An app that has just ended has no number any more.
-    let pid = app.map(NSRunningApplication::processIdentifier).filter(|p| *p > 0);
-    record().came(pid);
-    CAME.notify_all();
+/// How long since the person last touched the keyboard or pressed a mouse button.
+pub fn idle() -> Duration {
+    let since =
+        |what| CGEventSource::seconds_since_last_event_type(CGEventSourceStateID::HIDSystemState, what);
+    let least = TOUCHES.into_iter().map(since).fold(f64::INFINITY, f64::min);
+    Duration::try_from_secs_f64(least).unwrap_or(Duration::MAX)
 }
 
-/// Looks at what macOS has, in case something was missed.
-fn check() {
+/// macOS says that this app is in front now.
+fn note(app: Option<&NSRunningApplication>) {
+    let run = app.and_then(|app| {
+        let system = app.bundleIdentifier().is_some_and(|id| SYSTEM.contains(&id.to_string().as_str()));
+        // An app that has just ended has no number any more.
+        u64::try_from(app.processIdentifier()).ok().filter(|run| *run > 0 && !system)
+    });
+    let (at, idle) = (clock::now(), idle());
+    let back = {
+        let mut record = record();
+        let record = record.get_or_insert_default();
+        match run {
+            Some(run) => record.came(run, at, idle),
+            None => {
+                record.missed(at);
+                None
+            }
+        }
+    };
+    CAME.notify_all();
+    if let Some(back) = back {
+        ask(back);
+    }
+}
+
+/// Looks at what macOS has now.
+fn look() {
     note(NSWorkspace::sharedWorkspace().frontmostApplication().as_deref());
+}
+
+/// Reports may have been missed, so what was known isn't any more.
+fn afresh() {
+    record().get_or_insert_default().missed(clock::now());
+    look();
 }
 
 fn hear(name: &NSNotificationName, then: impl Fn(&NSNotification) + 'static) {
@@ -123,10 +117,10 @@ pub fn watch(main: MainThreadMarker) {
         let app = n.userInfo().and_then(|u| u.objectForKey(key));
         note(app.and_then(|a| a.downcast::<NSRunningApplication>().ok()).as_deref());
     });
-    hear(woke, |_| check());
-    hear(space, |_| check());
+    hear(woke, |_| afresh());
+    hear(space, |_| afresh());
     // Last, so that no change falls between looking and listening.
-    check();
+    afresh();
 }
 
 /// Has the main thread hear what macOS says, for as long as the process lives. Nothing slow may run there:
@@ -137,22 +131,28 @@ pub fn turn(main: MainThreadMarker) -> ! {
     }
 }
 
-/// The app in front. It isn't always the one that gets the keys: a panel like Spotlight's has those without
+/// Who is in front. That isn't always the app that gets the keys: a panel like Spotlight's has those without
 /// coming forward.
-pub fn now() -> Option<Pid> {
-    record().front
+pub fn now() -> Front {
+    record().get_or_insert_default().front()
 }
 
-fn running(pid: Pid) -> Option<Retained<NSRunningApplication>> {
-    NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+/// Asks macOS, and not the app, to bring it forward. The answer says nothing; the report does.
+fn ask(run: u64) {
+    let app = i32::try_from(run).ok().and_then(NSRunningApplication::runningApplicationWithProcessIdentifier);
+    if let Some(app) = app {
+        app.activateWithOptions(NSApplicationActivationOptions::empty());
+    }
 }
 
-/// Asks macOS for this app and waits for the record to show it. The answer to the asking says nothing.
-fn bring(pid: Pid, until: Moment) -> bool {
-    let Some(app) = running(pid) else { return false };
-    app.activateWithOptions(NSApplicationActivationOptions::empty());
+/// Lends an app the front by this permit, and says whether it was seen to have it in time. Either way
+/// [`give_back`] sets things right.
+pub fn lend(run: u64, ticket: Ticket, until: Moment) -> bool {
+    ASKED.store(false, SeqCst);
+    record().get_or_insert_default().borrowing(run, ticket);
+    ask(run);
     let mut record = record();
-    while record.front != Some(pid) {
+    while record.get_or_insert_default().front().app != Some(run) {
         let left = clock::left(until);
         if left.is_zero() {
             return false;
@@ -162,80 +162,15 @@ fn bring(pid: Pid, until: Moment) -> bool {
     true
 }
 
-/// Lends an app the front, and says whether it has it. Either way [`give_back`] sets things right.
-pub fn lend(pid: Pid, until: Moment) -> bool {
-    let asks = record().lend(pid);
-    !asks || bring(pid, until)
-}
-
-/// Gives the front back to the app that had it, unless the person has chosen another since.
+/// Asks for the app that had the front before, if any is owed it, and waits for nobody.
 pub fn give_back() {
-    let owed = record().owed();
-    if let Some(theirs) = owed {
-        bring(theirs, clock::now() + BACK);
+    // Asked a second time, because no report came: see first what is so. Not the first time, since what macOS
+    // answers can be older than its last report.
+    if ASKED.swap(true, SeqCst) {
+        look();
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const THEIRS: Pid = 1;
-    const FORM: Pid = 2;
-    const OTHER: Pid = 3;
-
-    fn lent() -> Record {
-        let mut r = Record::default();
-        r.came(Some(THEIRS));
-        assert!(r.lend(FORM));
-        r
-    }
-
-    #[test]
-    fn it_goes_back_to_whoever_had_it() {
-        let mut r = lent();
-        r.came(Some(FORM));
-        assert_eq!(r.owed(), Some(THEIRS));
-        assert_eq!(r.owed(), None, "only once");
-    }
-
-    #[test]
-    fn what_the_person_chose_since_stays() {
-        let mut r = lent();
-        r.came(Some(FORM));
-        r.came(Some(OTHER));
-        assert_eq!(r.owed(), None);
-
-        let mut r = lent();
-        r.came(Some(FORM));
-        r.came(Some(OTHER));
-        r.came(Some(FORM));
-        assert_eq!(r.owed(), None, "they went back to the form themselves");
-
-        let mut r = lent();
-        r.came(Some(OTHER));
-        assert_eq!(r.owed(), None, "before the form came");
-    }
-
-    #[test]
-    fn one_that_never_came_is_called_off() {
-        assert_eq!(lent().owed(), Some(THEIRS));
-    }
-
-    #[test]
-    fn one_already_in_front_owes_nothing() {
-        let mut r = Record::default();
-        r.came(Some(FORM));
-        assert!(!r.lend(FORM));
-        assert_eq!(r.owed(), None);
-    }
-
-    #[test]
-    fn two_loans_go_back_to_the_first() {
-        let mut r = lent();
-        r.came(Some(FORM));
-        assert!(r.lend(OTHER));
-        r.came(Some(OTHER));
-        assert_eq!(r.owed(), Some(THEIRS));
+    let back = record().get_or_insert_default().giving_back(clock::now());
+    if let Some(back) = back {
+        ask(back);
     }
 }
