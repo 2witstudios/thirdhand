@@ -110,13 +110,14 @@ impl Twist {
 fn whim(chance: &mut Chance, app: &FakeApp, nth: u64) -> Does {
     let word = (*chance.of(&WORDS)).to_owned();
     let role = app.widgets.get(nth as usize - 1).map_or(Role::Text, |w| w.control.role);
-    match chance.below(12) {
+    match chance.below(13) {
         0 => Does::Quit,
         1 => Does::Enable(nth, chance.percent(50)),
         2 => Does::Show(nth, chance.percent(60)),
         3 => Does::Page(chance.below(3) as u8),
         4 => Does::ComeForward,
         5 | 6 => Does::Rename(nth, word),
+        7 => Does::Nap(chance.below(3000)),
         _ if role == Role::Popup => Does::Say(nth, "Free".to_owned()),
         _ => Does::Say(nth, word),
     }

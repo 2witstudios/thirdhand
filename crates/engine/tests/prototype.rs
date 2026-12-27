@@ -9,7 +9,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use common::{Desk, confirmed, step};
-use engine::guard::{Ask, Caller, Question, Trust};
+use engine::guard::{Ask, Caller, Question, Said, Trust};
 use engine::receipt::Receipt;
 use engine::{Call, Limits};
 use hands::Tick;
@@ -257,11 +257,11 @@ fn stopping_refuses_everything() {
 struct Thinking(std::sync::Mutex<(mpsc::Sender<()>, mpsc::Receiver<()>)>);
 
 impl Ask for Thinking {
-    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> bool {
+    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
         let both = self.0.lock().unwrap();
         both.0.send(()).unwrap();
         both.1.recv().unwrap();
-        true
+        Said::Once
     }
 }
 
@@ -280,7 +280,7 @@ fn one_agent_at_a_time_in_an_app_and_a_clear_answer_for_the_rest() {
         asked.recv().unwrap();
         assert_eq!(
             desk.does(&[("click", "Import", "")]).text,
-            "Another agent is using Form. Try again when it is done."
+            "Another agent is using Form, and waits for the person to answer a question, which can take minutes. Try again later."
         );
         // Other apps are free.
         desk.look("Settings");

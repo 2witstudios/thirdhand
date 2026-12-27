@@ -14,7 +14,8 @@ use crate::view::{Control, Role, View};
 
 /// A computer's apps, as something to read, act on and listen to.
 ///
-/// Reading takes no longer than [`LONGEST_CALL`]: an app that hangs is `Hung` or `Silent`.
+/// No operation takes longer than [`LONGEST_CALL`], or than it is told: an app that hangs is `Hung` or
+/// `Silent`.
 pub trait Hands: Sync {
     /// The platform's clock. Everything it reports is stamped with this.
     fn now(&self) -> Moment;
@@ -25,11 +26,12 @@ pub trait Hands: Sync {
     /// The app an agent means by a name, running or installed. Reads only; starts nothing.
     fn find(&self, name: &str) -> Option<App>;
 
-    /// What the app's windows show, the one in use first.
-    fn read(&self, app: &App, scope: Scope) -> Result<View, Trouble>;
+    /// What the app's windows show, the one in use first. Returns by then at the latest, with `Hung` if the
+    /// app hasn't answered: the engine reads once more while it has the front, just before it acts.
+    fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble>;
 
-    /// Items of the menu bar. A menu that has to be opened for this is closed again.
-    fn menu(&self, app: &App, which: Menu<'_>) -> Result<Vec<MenuItem>, Trouble>;
+    /// Items of the menu bar. A menu that has to be opened for this is closed again. Over by then, like a read.
+    fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble>;
 
     /// Does the one thing the permit allows, if its control still is what the permit says: the same id,
     /// role and label, not disabled, not a password field all of a sudden, and for keys the same focus. A menu
@@ -50,7 +52,7 @@ pub trait Hands: Sync {
     fn give_back(&self);
 }
 
-/// The longest an operation may take that isn't told until when.
+/// The longest an operation may take that isn't told until when, and the longest any is given.
 pub const LONGEST_CALL: Duration = Duration::from_millis(1500);
 
 /// A point on the platform's clock.

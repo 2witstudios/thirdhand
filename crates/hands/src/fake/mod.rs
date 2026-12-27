@@ -61,20 +61,21 @@ impl Hands for Fake {
         self.world().apps.iter().find(is).map(|a| a.app.clone())
     }
 
-    fn read(&self, app: &App, _: Scope) -> Result<View, Trouble> {
+    fn read(&self, app: &App, _: Scope, until: Moment) -> Result<View, Trouble> {
         let mut world = self.world();
         world.reads += 1;
         if world.hung_reads.contains(&world.reads) {
-            world.pass(LONGEST_CALL);
+            let longest = until.since(world.now).min(LONGEST_CALL);
+            world.pass(longest);
             return Err(Trouble::Hung);
         }
-        world.pass(Duration::from_micros(500));
+        world.reach(app.run, until)?;
         world.view(app.run).ok_or(Trouble::Gone)
     }
 
-    fn menu(&self, app: &App, which: Menu<'_>) -> Result<Vec<MenuItem>, Trouble> {
+    fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
         let mut world = self.world();
-        world.pass(Duration::from_micros(500));
+        world.reach(app.run, until)?;
         let app = world.app(app.run).ok_or(Trouble::Gone)?;
         let mut found: Vec<MenuItem> = Vec::new();
         for item in &app.items {
@@ -112,6 +113,28 @@ impl Hands for Fake {
 }
 
 impl World {
+    /// Asks an app something, which takes a moment.
+    fn reach(&mut self, run: u64, until: Moment) -> Result<(), Trouble> {
+        let moment = Duration::from_micros(500);
+        if self.now + moment > until || !self.answers(run, until) {
+            self.pass_until(until, moment);
+            return Err(Trouble::Hung);
+        }
+        self.pass(moment);
+        Ok(())
+    }
+
+    /// Waits for an app that hangs, and no longer than until then. Whether it answers.
+    fn answers(&mut self, run: u64, until: Moment) -> bool {
+        while let Some(wakes) = self.app(run).map(|a| a.hangs).filter(|&t| t > self.now) {
+            if self.now >= until {
+                return false;
+            }
+            self.step_towards(wakes.min(until));
+        }
+        true
+    }
+
     /// Whether a permitted action still is what was judged.
     fn sound(&mut self, permit: &Permit) -> Result<(), Trouble> {
         let run = permit.app().run;
@@ -164,6 +187,9 @@ impl World {
         }
         self.pass_until(until, Duration::from_millis(1));
         self.acts += 1;
+        if !self.answers(run, until) {
+            return Err(Trouble::Hung);
+        }
         let twist = self.twists.get(&self.acts).cloned();
         if let Some(Twist::Swap(label)) = &twist
             && let Some(id) = permit.action().control().map(|c| c.id)

@@ -198,8 +198,13 @@ impl World {
 
     fn work_off(&mut self) {
         while let Some(first) = self.work.first_entry().filter(|w| w.key().0 <= self.now) {
+            let nth = first.key().1;
             let (run, work) = first.remove();
-            self.carry_out(run, work);
+            // An app that hangs gets to it afterwards, in the same order.
+            match self.app(run).map(|a| a.hangs).filter(|&t| t > self.now) {
+                Some(wakes) => drop(self.work.insert((wakes, nth), (run, work))),
+                None => self.carry_out(run, work),
+            }
         }
     }
 

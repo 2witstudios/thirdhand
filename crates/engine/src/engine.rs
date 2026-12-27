@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::find::Refs;
 use crate::front::OneFront;
-use crate::guard::{Ask, Caller, Case, Guard, OFF, Trust, Verdict};
+use crate::guard::{Ask, Caller, Case, Guard, OFF, Question, Said, Trust, Verdict};
 use crate::hands::{Action, App, Hands, Kind, Scope};
 use crate::receipt::{Receipt, failed};
 use crate::report;
@@ -103,7 +103,27 @@ pub(crate) struct Seat {
 }
 
 /// An app's seat, and what its controls hold that it may not know of.
-type Chair = Turns<(RefCell<Seat>, Doubts)>;
+#[derive(Default)]
+struct Chair {
+    turns: Turns<(RefCell<Seat>, Doubts)>,
+    /// Whether whoever has it waits for the person's answer.
+    asking: AtomicBool,
+}
+
+/// The person, with a note at the chair while a question to them is open.
+struct Asking<'a> {
+    person: &'a dyn Ask,
+    note: &'a AtomicBool,
+}
+
+impl Ask for Asking<'_> {
+    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
+        self.note.store(true, Ordering::SeqCst);
+        let said = self.person.ask(question, over);
+        self.note.store(false, Ordering::SeqCst);
+        said
+    }
+}
 
 /// Turns look and act into work on a platform.
 pub struct Engine {
@@ -114,6 +134,10 @@ pub struct Engine {
     one_front: OneFront,
     stopped: AtomicBool,
 }
+
+/// What was asked about isn't what would be done now.
+pub(crate) const CHANGED: &str =
+    "The window changed while the person was asked, so their yes was for something else.";
 
 impl Engine {
     /// An engine for a platform.
@@ -155,7 +179,7 @@ impl Engine {
         let result = self.admitted(call, name).and_then(|app| {
             let running = app.running;
             let app = if running { app } else { self.open(call, name, app, file)? };
-            self.seated(call, app, |mut watch, seat| {
+            self.seated(call, app, |call, mut watch, seat| {
                 // Not while another agent is at work in it.
                 if let Some(file) = file.filter(|_| running) {
                     let app = watch.app.clone();
@@ -178,7 +202,7 @@ impl Engine {
             if !found.running {
                 return Err(format!("{} isn't running; `look` opens it.", shown(app)));
             }
-            self.seated(call, found, |watch, seat| {
+            self.seated(call, found, |call, watch, seat| {
                 let mut run = Run::new(watch, seat, call, &self.guard, &self.one_front)?;
                 let first: Seen = run.seen.clone();
                 let receipts = run.all(&steps);
@@ -252,15 +276,15 @@ impl Engine {
             Verdict::Never(why) => return Err(why),
             Verdict::Ask(question) => {
                 let yes = self.guard.ask(call.person, question, &|| halt().is_some());
-                match self.guard.judge(&call.caller, case(&app), yes.as_ref()) {
-                    Verdict::Go(permit) => permit,
-                    _ => {
-                        return Err("The person was asked and didn't allow it. Don't look for another way."
-                            .to_owned());
-                    }
+                // It may be another app by now, or gone.
+                let now = self.admitted(call, name)?;
+                match self.guard.judge(&call.caller, case(&now), Some(&yes?)) {
+                    Verdict::Go(permit) if now.key == app.key => permit,
+                    _ => return Err(CHANGED.to_owned()),
                 }
             }
         };
+        let app = permit.app().clone();
         let mut watch = Watch::new(&*self.hands, app, &self.limits, &halt, &doubts);
         watch.start(permit).map_err(words)?;
         let end = watch.now() + self.limits.open;
@@ -290,7 +314,7 @@ impl Engine {
         &self,
         call: &Call<'_>,
         app: App,
-        work: impl FnOnce(Watch<'_>, &RefCell<Seat>) -> Result<T, Receipt>,
+        work: impl FnOnce(&Call<'_>, Watch<'_>, &RefCell<Seat>) -> Result<T, Receipt>,
     ) -> Result<T, String> {
         let chair = {
             let mut chairs = self.chairs.lock().unwrap_or_else(PoisonError::into_inner);
@@ -301,16 +325,25 @@ impl Engine {
             Arc::clone(chairs.entry(app.run).or_default())
         };
         let halt = || self.halted(call);
-        let taken = chair.take(self.limits.turn, &halt).map_err(|no| match no {
+        let taken = chair.turns.take(self.limits.turn, &halt).map_err(|no| match no {
             NoTurn::Halted(why) => why.to_owned(),
             NoTurn::Taken => {
-                format!("Another agent is using {}. Try again when it is done.", shown(&app.name))
+                let (app, asking) = (shown(&app.name), chair.asking.load(Ordering::SeqCst));
+                let (more, when) = if asking {
+                    (", and waits for the person to answer a question, which can take minutes", "later")
+                } else {
+                    ("", "when it is done")
+                };
+                format!("Another agent is using {app}{more}. Try again {when}.")
             }
         })?;
+        chair.asking.store(false, Ordering::SeqCst);
         let Some((seat, doubts)) = taken.it() else {
             return Err("thirdhand lost its place. Try again.".to_owned());
         };
-        work(Watch::new(&*self.hands, app, &self.limits, &halt, doubts), seat).map_err(words)
+        let person = Asking { person: call.person, note: &chair.asking };
+        let call = Call { caller: call.caller.clone(), person: &person, cancelled: call.cancelled };
+        work(&call, Watch::new(&*self.hands, app, &self.limits, &halt, doubts), seat).map_err(words)
     }
 }
 

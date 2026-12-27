@@ -3,6 +3,8 @@
 //! The two are kept apart on purpose. `control` is what a window shows; `knows` is what the app was
 //! told. Real apps let them drift, and a receipt has to be true of the second.
 
+use std::time::Duration;
+
 use crate::{App, Chord, Control, File, Id, Kind, Moment, Role, Tick};
 
 /// What the app itself holds to be true of a control.
@@ -59,6 +61,8 @@ pub enum Does {
     Later(u64, Box<Does>),
     /// Asks for the front, as some apps do.
     ComeForward,
+    /// Answers nothing and does nothing for this many milliseconds.
+    Nap(u64),
     Quit,
 }
 
@@ -99,6 +103,8 @@ pub struct FakeApp {
     pub manner: Manner,
     /// Milliseconds it takes to do anything.
     pub lag: u64,
+    /// Until when it answers nothing.
+    pub hangs: Moment,
     /// What it wrote down of what it was told.
     pub record: Vec<String>,
 }
@@ -188,6 +194,7 @@ impl FakeApp {
             files: Vec::new(),
             manner: Manner::Promised,
             lag: 20,
+            hangs: Moment::default(),
             record: Vec::new(),
         }
     }
@@ -283,6 +290,7 @@ impl FakeApp {
                 let holds = self.nth(*n).is_some_and(|w| w.knows.value == *value);
                 return if holds { yes.clone() } else { no.clone() };
             }
+            Does::Nap(ms) => self.hangs = now + Duration::from_millis(*ms),
             Does::Quit => self.app.running = false,
             Does::Later(..) | Does::ComeForward => return vec![does.clone()],
         }
