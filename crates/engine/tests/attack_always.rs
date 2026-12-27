@@ -194,3 +194,22 @@ fn a_dialog_that_only_says_what_comes_names_nothing() {
         assert!(q.always.is_none() && q.each_time.is_some(), "{}", q.what);
     }
 }
+
+/// "Complete booking" and "Finish booking" are known. Confirming one pays as well, and so does an order of anyone's.
+#[test]
+fn confirming_a_booking_is_paying() {
+    let mut lasting = Vec::new();
+    for button in [
+        "Confirm booking",
+        "Confirm your booking",
+        "Confirm reservation",
+        "Confirm your subscription",
+        "Confirm the new order",
+        "Confirm their order",
+        "Confirm my orders",
+    ] {
+        let q = asked(window(vec![w(Role::Button, button)]), button);
+        lasting.extend((q.always.is_some() || q.for_job.is_some()).then_some(button));
+    }
+    assert!(lasting.is_empty(), "{lasting:?}");
+}

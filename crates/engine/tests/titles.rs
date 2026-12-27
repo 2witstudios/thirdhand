@@ -113,3 +113,16 @@ fn a_letter_that_is_no_drive_erases_nothing() {
     let stopped: Vec<_> = titles.into_iter().filter(|t| stops(t, "OK", What::Delete)).collect();
     assert!(stopped.is_empty(), "{stopped:?}");
 }
+
+/// A time and a file's path have a letter and a colon too. What follows the colon at once makes it no drive.
+#[test]
+fn a_time_or_a_path_beside_the_word_format_is_no_drive() {
+    let titles = [
+        "Date format h:mm",
+        "Time format: h:mm a",
+        "Saved in PDF format at C:\\Reports.",
+        "Choose a format for C:\\Reports\\x.csv",
+    ];
+    let stopped: Vec<_> = titles.into_iter().filter(|t| stops(t, "Save", What::Delete)).collect();
+    assert!(stopped.is_empty(), "{stopped:?}");
+}
