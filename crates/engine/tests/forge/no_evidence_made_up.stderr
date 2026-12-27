@@ -1,0 +1,5 @@
+error[E0451]: fields `words`, `at` and `proves` of struct `Evidence` are private
+ --> tests/forge/no_evidence_made_up.rs:4:43
+  |
+4 |     let _ = Receipt::Confirmed(Evidence { words: "It holds that text.", at: Default::default(), proves: None });
+  |                                           ^^^^^ private field           ^^ private field        ^^^^^^ private field

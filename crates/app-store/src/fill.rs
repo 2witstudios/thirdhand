@@ -1,0 +1,129 @@
+//! Closes the gap between Apple and the brief: look, write what differs, look again, until nothing differs.
+//!
+//! After a lost connection it looks before anything else. So a write that arrived is found, and never repeated.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::thread::sleep;
+
+use serde_json::{Value, json};
+
+use crate::apple::Apple;
+use crate::check::Media;
+use crate::look::{Ready, look};
+use crate::plan::{Act, Plan, Write};
+use crate::trouble::Trouble;
+use crate::wire::Body;
+
+/// How many writes may get lost before we call the connection bad.
+const LOST: u32 = 5;
+/// How often to look for something Apple is working on, more and more slowly: about ten minutes in all.
+const LOOKS: u32 = 30;
+/// How often to look for a lost write, with nothing else to do, before it counts as never arrived.
+const MISSING: u32 = 6;
+
+/// Fills in the version. Returns the last look, which says what is still open.
+pub fn fill(
+    apple: &Apple<'_>,
+    app: &Value,
+    ready: &Ready,
+    say: &mut dyn FnMut(&str),
+) -> Result<Plan, Trouble> {
+    // The changes Apple accepted, the writes it refused, and those that got lost.
+    let (mut accepted, mut refused) = (BTreeSet::<String>::new(), BTreeSet::<String>::new());
+    let mut missing: BTreeMap<String, u32> = BTreeMap::new();
+    let (mut lost, mut looks) = (0, 0);
+    loop {
+        let plan = look(apple, app, ready)?;
+        let open: Vec<&Write> = plan.writes.iter().filter(|w| !refused.contains(&w.name())).collect();
+        let settled = open.is_empty() && !plan.waiting.iter().any(|w| w.soon);
+        if !plan.questions.is_empty() || settled {
+            return Ok(plan);
+        }
+        // While a write is missing nothing else is sent: the others may need it.
+        missing.retain(|name, n| *n > 0 && open.iter().any(|w| w.name() == *name));
+        // What Apple accepted isn't sent again, even if it doesn't show yet. The rest goes on.
+        let now = open.into_iter().filter(|w| {
+            let done = w.changes.iter().all(|c| accepted.contains(&c.what));
+            !done && missing.is_empty()
+        });
+        let now: Vec<&Write> = now.collect();
+        if now.is_empty() {
+            looks += 1;
+            if looks > LOOKS {
+                let gone = missing.into_keys().next();
+                return gone.map_or(Ok(plan), |name| Err(Trouble::Unknown(name)));
+            }
+            missing.values_mut().for_each(|n| *n = n.saturating_sub(1));
+            sleep(apple.pace.look * (1 + looks / 5));
+            continue;
+        }
+        for write in now {
+            match make(apple, &write.act) {
+                Ok(()) => {
+                    accepted.extend(write.changes.iter().map(|c| c.what.clone()));
+                    write.changes.iter().for_each(|c| say(&format!("wrote   {c}")));
+                }
+                Err(Trouble::Unknown(e)) if lost < LOST => {
+                    lost += 1;
+                    missing.insert(write.name(), MISSING);
+                    say(&format!("lost    {}: {e}. Looking at what Apple has", write.name()));
+                    // It may still be on its way.
+                    sleep(apple.pace.look * 3);
+                    break;
+                }
+                // One "no" doesn't keep the rest from being done.
+                Err(Trouble::Refused(e)) => {
+                    refused.insert(write.name());
+                    say(&format!("refused {}: {e}", write.name()));
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+}
+
+fn make(apple: &Apple<'_>, act: &Act) -> Result<(), Trouble> {
+    match act {
+        Act::Send { method, path, body } => apple.write(method, path, body).map(drop),
+        Act::Upload { media, library, reserved } => upload(apple, media, library, reserved.as_ref()),
+    }
+}
+
+fn upload(apple: &Apple<'_>, media: &Media, library: &str, reserved: Option<&Value>) -> Result<(), Trouble> {
+    let kind = if media.picture.is_some() { "appAssetLibraryImages" } else { "appAssetLibraryVideos" };
+    let place = match reserved {
+        Some(place) => place.clone(),
+        None => {
+            let body = json!({ "data": {
+                "type": kind,
+                "attributes": {
+                    "category": "APP_SCREENSHOTS_AND_PREVIEWS",
+                    "fileName": media.path.file_name().map(|n| n.to_string_lossy()),
+                    "fileSize": media.size,
+                    "referenceName": media.mark
+                },
+                "relationships": { "assetLibrary": { "data": { "type": "appAssetLibraries", "id": library } } }
+            } });
+            apple.write("POST", &format!("/v1/{kind}"), &body)?["data"].take()
+        }
+    };
+    send_parts(apple, media, &place["attributes"]["uploadOperations"])?;
+    let id = &place["id"];
+    let body = json!({ "data": { "type": kind, "id": id, "attributes": { "uploaded": true } } });
+    apple.write("PATCH", &format!("/v1/{kind}/{}", id.as_str().unwrap_or("")), &body).map(drop)
+}
+
+/// Sends a file in the parts Apple asked for.
+fn send_parts(apple: &Apple<'_>, media: &Media, parts: &Value) -> Result<(), Trouble> {
+    let parts = parts.as_array().filter(|p| !p.is_empty());
+    let parts = parts.ok_or_else(|| Trouble::Failed("Apple didn't say where to send the file".to_owned()))?;
+    for part in parts {
+        let text = |v: &Value| v.as_str().unwrap_or("").to_owned();
+        let headers = part["requestHeaders"].as_array().into_iter().flatten();
+        let headers = headers.map(|h| (text(&h["name"]), text(&h["value"]))).collect();
+        let (offset, length) = (part["offset"].as_u64().unwrap_or(0), part["length"].as_u64().unwrap_or(0));
+        let body = Body::Part { file: media.path.clone(), offset, length };
+        apple.put(&text(&part["method"]), &text(&part["url"]), headers, body)?;
+    }
+    Ok(())
+}

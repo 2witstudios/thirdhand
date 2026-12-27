@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::process::Command;
 
 /// A folder that is gone afterwards.
 struct Tree(PathBuf);
@@ -11,12 +12,19 @@ impl Tree {
     fn new(name: &str) -> Tree {
         let root = std::env::temp_dir().join(format!("rules-{}-{name}", std::process::id()));
         let tree = Tree(root);
+        fs::create_dir_all(&tree.0).unwrap();
+        tree.git(&["init", "-q"]);
+        tree.write(".gitignore", "build/\ntarget/\n");
         tree.write("crates/engine/Cargo.toml", "[package]\n[lints]\nworkspace = true\n[dependencies]\n");
         tree.write(
             "crates/engine/src/lib.rs",
             "//! Apps have windows, and a machine has an edgeless screen.\n",
         );
         tree
+    }
+
+    fn git(&self, args: &[&str]) {
+        assert!(Command::new("git").arg("-C").arg(&self.0).args(args).status().unwrap().success());
     }
 
     fn write(&self, path: &str, text: &str) {
@@ -57,6 +65,23 @@ fn a_platform_or_app_named_in_the_engine() {
         says(&found, "crates/engine/src/a.rs:1: the engine names");
     }
     says(&Tree::new("name-file").breaks("crates/engine/src/uia.rs", ""), "names \"uia\"");
+}
+
+/// What a build makes isn't looked at, and nothing can hide in a folder that only sounds like it.
+#[test]
+fn a_file_in_a_folder_called_build() {
+    for folder in ["build", "out", "target"] {
+        let tree = Tree::new(&format!("hidden-{folder}"));
+        let path = format!("crates/engine/src/{folder}/a.rs");
+        tree.write(&path, "// as in Safari");
+        if folder != "out" {
+            assert!(rules::check(&tree.0).is_empty(), "git ignores it, so it can't be pushed");
+            tree.git(&["add", "-f", &path]);
+        }
+        let found = rules::check(&tree.0);
+        assert_eq!(found.len(), 1, "{folder}: {found:?}");
+        says(&found[0], &format!("{path}:1: the engine names"));
+    }
 }
 
 #[test]

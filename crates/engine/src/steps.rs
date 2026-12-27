@@ -1,0 +1,237 @@
+//! What each kind of step does.
+
+use std::time::Duration;
+
+use crate::chord::Chord;
+use crate::find;
+use crate::hands::{Action, Menu, MenuItem, Scope};
+use crate::receipt::{Evidence, Reason, Receipt, failed, number};
+use crate::risk;
+use crate::run::Run;
+use crate::step::{Step, Verb};
+use crate::text::plain;
+use crate::view::{Control, Role};
+
+impl<'a> Run<'a> {
+    /// Carries out one step. An error is a receipt too: the step ended before it did anything.
+    pub(crate) fn step(&mut self, step: &Step) -> Result<Receipt, Receipt> {
+        self.watch.check()?;
+        self.look(Scope::Visible)?;
+        self.fold_unless(step)?;
+        let target = step.target.as_str();
+        match &step.verb {
+            Verb::Click => self.click(target),
+            Verb::Open => self.do_and_see(&|run| Ok(Action::Open(usable(run.find(target)?)?))),
+            Verb::Type(text) => self.fill(target, text),
+            Verb::Choose(option) => {
+                let of = usable(self.find(target)?)?;
+                self.pick(&of, option)
+            }
+            Verb::Menu(path) => self.do_and_see(&|run| Ok(Action::Menu(run.menu_item(path)?))),
+            Verb::Press(chord) => self.do_and_see(&|run| run.keys(chord)),
+            Verb::Wait(limit) => self.wait(target, *limit),
+            Verb::Front => self.front(),
+        }
+    }
+
+    fn click(&mut self, target: &str) -> Result<Receipt, Receipt> {
+        let receipt = self.do_and_see(&|run| {
+            let c = usable(run.find(target)?)?;
+            Ok(match (c.role, c.of) {
+                // One of the options we are showing.
+                (_, Some(of)) => match run.seen.get(of).cloned() {
+                    Some(of) => Action::Pick { of, option: c },
+                    None => Action::Press(c),
+                },
+                (role, _) if role.writes() => Action::Focus(c),
+                (role, _) if role.unfolds() => Action::Unfold(c),
+                _ => Action::Press(c),
+            })
+        })?;
+        // Left showing for the next step; closed at the end if that doesn't use it.
+        let showing = self.seen.controls.iter().find_map(|c| c.of).and_then(|of| self.seen.get(of));
+        self.unfolded = showing.cloned();
+        Ok(receipt)
+    }
+
+    fn fill(&mut self, target: &str, text: &str) -> Result<Receipt, Receipt> {
+        self.do_and_see(&|run| {
+            let c = usable(run.find(target)?)?;
+            if c.role.counts() {
+                return number(text).map(|n| Action::Set(c, n)).ok_or_else(|| failed("It takes a number."));
+            }
+            if !c.role.writes() {
+                return Err(failed("It takes no text."));
+            }
+            if c.role != Role::Area && text.contains(['\n', '\r']) {
+                return Err(failed("It takes one line. A line break in it could send it off."));
+            }
+            Ok(Action::Write(c, text.to_owned()))
+        })
+    }
+
+    /// Shows the options, picks one, and leaves none showing.
+    pub(crate) fn pick(&mut self, of: &Control, asked: &str) -> Result<Receipt, Receipt> {
+        if !of.role.unfolds() && of.role != Role::Combo {
+            return Err(failed("It has no options to choose from."));
+        }
+        if self.seen.options(of.id).next().is_none() {
+            self.unfold(of)?;
+        }
+        self.unfolded = Some(of.clone());
+        let picked = self.do_and_see(&|run| {
+            let showing: Vec<Control> = run.seen.options(of.id).cloned().collect();
+            let options: Vec<&Control> = showing.iter().collect();
+            let trusted = run.trusted();
+            match find::option(asked, &options, |name| !trusted && risk::name(name).is_some()) {
+                Some(option) => Ok(Action::Pick { of: of.clone(), option: usable(option.clone())? }),
+                None => {
+                    let names = options.iter().filter(|o| !o.label.is_empty()).map(|o| o.line()).collect();
+                    let words = "It has no such option. The ones it has are listed below.";
+                    Err(Receipt::Failed(Reason::new(words).seeing(names)))
+                }
+            }
+        });
+        // Once it is picked it is done, whatever becomes of the list. The end of the call closes that again.
+        let _ = self.fold();
+        picked
+    }
+
+    /// A press on a control in the background sometimes gets lost, so it is asked twice.
+    pub(crate) fn unfold(&mut self, of: &Control) -> Result<(), Receipt> {
+        for _ in 0..2 {
+            let marked = std::mem::take(&mut self.marked);
+            let acted = self.carry_out(&|_| Ok(Action::Unfold(of.clone())));
+            self.marked = marked;
+            let end = acted?.done + self.watch.limits.unfold;
+            loop {
+                self.look(Scope::Visible)?;
+                if self.seen.options(of.id).next().is_some() {
+                    return Ok(());
+                }
+                if self.watch.now() >= end {
+                    break;
+                }
+                self.watch.pause(end)?;
+            }
+        }
+        // They may still come up later.
+        self.unfolded = Some(of.clone());
+        self.fold()?;
+        Err(failed("It showed no options."))
+    }
+
+    /// Closes options we left showing, unless this step is about them.
+    fn fold_unless(&mut self, step: &Step) -> Result<(), Receipt> {
+        let Some(of) = &self.unfolded else { return Ok(()) };
+        let uses = match &step.verb {
+            Verb::Click | Verb::Choose(_) => {
+                let refs = &self.seat.borrow().refs;
+                refs.find(&step.target, &self.seen).is_ok_and(|c| c.of == Some(of.id) || c.id == of.id)
+            }
+            Verb::Wait(_) => true,
+            _ => false,
+        };
+        if uses { Ok(()) } else { self.let_go() }
+    }
+
+    /// Closes options an agent asked to see, which then have to be in the answer.
+    pub(crate) fn let_go(&mut self) -> Result<(), Receipt> {
+        if let Some(of) = &self.unfolded {
+            let at = self.at;
+            self.offered.extend(self.seen.options(of.id).map(|o| (at, o.line())));
+        }
+        self.fold()
+    }
+
+    /// No list of options is left open.
+    pub(crate) fn fold(&mut self) -> Result<(), Receipt> {
+        let Some(of) = self.unfolded.clone() else { return Ok(()) };
+        self.look(Scope::Visible)?;
+        let end = self.watch.now() + self.watch.limits.prove;
+        while self.seen.options(of.id).next().is_some() && self.watch.now() < end {
+            let marked = std::mem::take(&mut self.marked);
+            let acted = self.carry_out(&|_| Ok(Action::Fold(of.clone())));
+            self.marked = marked;
+            acted?;
+            self.watch.pause(end)?;
+            self.look(Scope::Visible)?;
+        }
+        self.unfolded = None;
+        Ok(())
+    }
+
+    fn menu_item(&mut self, path: &[String]) -> Result<MenuItem, Receipt> {
+        let mut at: Vec<String> = Vec::new();
+        for (i, part) in path.iter().enumerate() {
+            let items = self.watch.menu(Menu::Under(&at))?;
+            let last = |item: &MenuItem| item.path.last().cloned().unwrap_or_default();
+            let Some(item) = items.iter().find(|item| plain(&last(item)) == plain(part)) else {
+                let names = items
+                    .iter()
+                    .map(last)
+                    .filter(|n| !n.is_empty())
+                    .map(|n| format!("menuitem \"{n}\""))
+                    .collect();
+                let words =
+                    format!("There is no item {} of that path. What is there is listed below.", i + 1);
+                return Err(Receipt::Failed(Reason::new(words).seeing(names)));
+            };
+            match (i + 1 == path.len(), item.leads) {
+                (true, false) => return Ok(item.clone()),
+                (true, true) => return Err(failed("That is a menu, not an item in one.")),
+                (false, false) => return Err(failed("Part of that path is an item, not a menu.")),
+                (false, true) => at.clone_from(&item.path),
+            }
+        }
+        Err(failed("That is no menu path."))
+    }
+
+    /// Keys that stand for a menu item are that item: judged like it, and it works from behind.
+    fn keys(&mut self, chord: &Chord) -> Result<Action, Receipt> {
+        if chord.commands() {
+            let items = self.watch.menu(Menu::Keys(chord))?;
+            if let Some(item) = items.into_iter().find(|i| !i.leads) {
+                return Ok(Action::Menu(item));
+            }
+        }
+        self.look(Scope::Visible)?;
+        let at = self.seen.focus.and_then(|f| self.seen.get(f)).cloned();
+        Ok(Action::Keys(chord.clone(), at))
+    }
+
+    fn wait(&mut self, text: &str, limit: Duration) -> Result<Receipt, Receipt> {
+        self.stays_in_front = false;
+        let began = self.watch.now();
+        let end = began + limit;
+        // The window before the last action, or as it was when nothing was done yet.
+        let before = self.before_last.clone().unwrap_or_else(|| self.seen.clone());
+        let already = before.shows(text);
+        let mut since = began;
+        loop {
+            let last = self.seen.clone();
+            self.look(Scope::Visible)?;
+            if let Some(evidence) = Evidence::text(&self.seen, began, text, already) {
+                return Ok(Receipt::Confirmed(evidence));
+            }
+            let now = self.watch.now();
+            if !self.seen.same(&last) {
+                since = now;
+            }
+            // The app has answered with something else and gone quiet: waiting on won't help.
+            let new = || self.seen.texts().filter(|t| !before.texts().any(|b| b == *t));
+            let answered = new().next().is_some() && !new().any(|t| t.ends_with('…'));
+            if answered && now.since(since) > (limit / 4).max(Duration::from_secs(1)) {
+                return Err(failed("The app answered with something else, and then nothing more happened."));
+            }
+            if now >= end {
+                return Err(failed("It never appeared."));
+            }
+            self.watch.pause(end)?;
+        }
+    }
+}
+
+fn usable(c: Control) -> Result<Control, Receipt> {
+    if c.disabled { Err(failed("It is disabled.")) } else { Ok(c) }
+}

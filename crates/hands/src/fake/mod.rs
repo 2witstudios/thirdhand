@@ -1,0 +1,279 @@
+//! A desktop that isn't real. It has its own clock, so a run that waits for minutes takes none, and it
+//! can be told to misbehave in every way real ones have been seen to.
+
+mod app;
+pub mod apps;
+mod mischief;
+mod world;
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+pub use app::{Does, FakeApp, Item, Known, Manner, Widget, w};
+pub use mischief::{Chance, Mischief};
+pub use world::{Entry, Snapshot, Twist, World};
+
+use world::Says;
+
+use crate::{
+    Action, Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Permit, Person, Scope, Trouble,
+    View, What,
+};
+
+/// The desktop. Look into it with [`Fake::world`].
+#[derive(Debug, Default)]
+pub struct Fake(Mutex<World>);
+
+impl Fake {
+    /// A desktop with these apps, the person in front of another one.
+    pub fn new(apps: Vec<FakeApp>) -> Fake {
+        let mut world = World::default();
+        world.apps = apps;
+        Fake(Mutex::new(world))
+    }
+
+    /// The desktop itself, to set up or to see what really happened.
+    pub fn world(&self) -> MutexGuard<'_, World> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Lets time go by, as it does while the person thinks.
+    pub fn pass(&self, time: Duration) {
+        self.world().pass(time);
+    }
+}
+
+impl Hands for Fake {
+    fn now(&self) -> Moment {
+        self.world().now
+    }
+
+    fn apps(&self) -> Vec<App> {
+        self.world().apps.iter().filter(|a| a.app.running).map(|a| a.app.clone()).collect()
+    }
+
+    fn find(&self, name: &str) -> Option<App> {
+        let is = |a: &&FakeApp| {
+            a.app.name.eq_ignore_ascii_case(name)
+                || a.app.key.eq_ignore_ascii_case(name)
+                || a.app.run.to_string() == name
+        };
+        self.world().apps.iter().find(is).map(|a| a.app.clone())
+    }
+
+    fn read(&self, app: &App, _: Scope, until: Moment) -> Result<View, Trouble> {
+        let mut world = self.world();
+        world.reads += 1;
+        if world.hung_reads.contains(&world.reads) {
+            let longest = until.since(world.now).min(LONGEST_CALL);
+            world.pass(longest);
+            return Err(Trouble::Hung);
+        }
+        world.reach(app.run, until)?;
+        world.view(app.run).ok_or(Trouble::Gone)
+    }
+
+    fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
+        let mut world = self.world();
+        world.reach(app.run, until)?;
+        let app = world.app(app.run).ok_or(Trouble::Gone)?;
+        let mut found: Vec<MenuItem> = Vec::new();
+        for item in &app.items {
+            let hit = match which {
+                Menu::Keys(chord) => (item.keys.as_ref() == Some(chord)).then_some(item.path.len()),
+                Menu::Under(path) => {
+                    (item.path.len() > path.len() && item.path.starts_with(path)).then_some(path.len() + 1)
+                }
+            };
+            let Some(depth) = hit else { continue };
+            let one = MenuItem { path: item.path[..depth].to_vec(), leads: depth < item.path.len() };
+            if !found.contains(&one) {
+                found.push(one);
+            }
+        }
+        Ok(found)
+    }
+
+    fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
+        self.world().act(permit, until)
+    }
+
+    fn events(&self, app: &App, until: Moment) -> Vec<Event> {
+        self.world().events(app.run, until)
+    }
+
+    fn person(&self) -> Person {
+        let world = self.world();
+        Person { front: world.front, idle: world.idle() }
+    }
+
+    fn give_back(&self) {
+        self.world().give_back();
+    }
+}
+
+impl World {
+    /// Asks an app something, which takes a moment.
+    fn reach(&mut self, run: u64, until: Moment) -> Result<(), Trouble> {
+        let moment = Duration::from_micros(500);
+        if self.now + moment > until || !self.answers(run, until) {
+            self.pass_until(until, moment);
+            return Err(Trouble::Hung);
+        }
+        self.pass(moment);
+        Ok(())
+    }
+
+    /// Waits for an app that hangs, and no longer than until then. Whether it answers.
+    fn answers(&mut self, run: u64, until: Moment) -> bool {
+        while let Some(wakes) = self.app(run).map(|a| a.hangs).filter(|&t| t > self.now) {
+            if self.now >= until {
+                return false;
+            }
+            self.step_towards(wakes.min(until));
+        }
+        true
+    }
+
+    /// Whether a permitted action still is what was judged.
+    fn sound(&mut self, permit: &Permit) -> Result<(), Trouble> {
+        let run = permit.app().run;
+        let app = self.app(run).ok_or(Trouble::Gone)?;
+        let showing = app.controls();
+        let same = |c: &crate::Control| match showing.iter().find(|s| s.id == c.id) {
+            None => Err(Trouble::Gone),
+            Some(s) if s.role != c.role || s.label != c.label => Err(Trouble::Changed),
+            Some(s) if s.secure && !c.secure => Err(Trouble::Changed),
+            Some(s) if s.disabled => Err(Trouble::Disabled),
+            Some(_) => Ok(()),
+        };
+        match permit.action() {
+            Action::Pick { of, option } => same(of).and_then(|()| same(option)),
+            Action::Keys(_, at) if at.as_ref().map(|c| c.id) != app.focus => Err(Trouble::Changed),
+            Action::Menu(_) if showing.iter().any(|c| Some(c.id) == app.focus && c.secure) => {
+                Err(Trouble::Changed)
+            }
+            Action::Menu(item) if !app.items.iter().any(|i| i.path == item.path) => Err(Trouble::Gone),
+            Action::Fold(_) | Action::Keys(_, None) | Action::Menu(_) | Action::Start(_) | Action::Front => {
+                Ok(())
+            }
+            action => action.control().map_or(Ok(()), same),
+        }
+    }
+
+    /// Whether the app would ignore this from behind.
+    fn shy(&mut self, permit: &Permit) -> bool {
+        let Some(app) = self.app(permit.app().run) else { return false };
+        match permit.action() {
+            Action::Menu(item) => app.items.iter().any(|i| i.path == item.path && i.shy),
+            action => {
+                action.control().is_some_and(|c| app.widgets.iter().any(|w| w.control.id == c.id && w.shy))
+            }
+        }
+    }
+
+    fn act(&mut self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
+        let run = permit.app().run;
+        match permit.action() {
+            Action::Front => {
+                self.take_front(run, until);
+                return Ok(Answer::Handled);
+            }
+            Action::Start(file) => {
+                self.start(run, file.clone());
+                return Ok(Answer::Told);
+            }
+            _ => {}
+        }
+        self.pass_until(until, Duration::from_millis(1));
+        self.acts += 1;
+        if !self.answers(run, until) {
+            return Err(Trouble::Hung);
+        }
+        let twist = self.twists.get(&self.acts).cloned();
+        if let Some(Twist::Swap(label)) = &twist
+            && let Some(id) = permit.action().control().map(|c| c.id)
+            && let Some(w) = self.app(run).and_then(|a| a.find(id))
+        {
+            // Just as it is about to be used.
+            w.control.label.clone_from(label);
+        }
+        self.sound(&permit)?;
+        if self.shy(&permit) && !self.noticed_front(run) {
+            return Err(Trouble::NeedsFront(permit));
+        }
+        self.journal.push(Entry {
+            at: self.now,
+            run,
+            ticket: permit.ticket(),
+            basis: permit.basis(),
+            action: permit.action().clone(),
+        });
+        let (ticket, action) = (permit.ticket(), permit.action().clone());
+        let app = self.app(run).ok_or(Trouble::Gone)?;
+        let (lag, manner) = (Duration::from_millis(app.lag), app.manner);
+        let once = twist == Some(Twist::Echo) && matches!(action, Action::Write(..) | Action::Set(..));
+        let echo = action.control().and_then(|c| app.find(c.id)).filter(|w| w.echoes || once);
+        if let Some(widget) = echo {
+            match &action {
+                Action::Write(_, text) => widget.control.value.clone_from(text),
+                Action::Set(_, n) => widget.control.value = n.to_string(),
+                Action::Pick { option, .. } => {
+                    widget.control.value.clone_from(&option.label);
+                    widget.open = false;
+                }
+                Action::Unfold(_) | Action::Fold(_) => widget.open = matches!(action, Action::Unfold(_)),
+                _ => {}
+            }
+            self.changed(run);
+            return Ok(Answer::Shown);
+        }
+        let says = if manner == Manner::Quiet { Says::Changed } else { Says::Handled };
+        match twist {
+            Some(Twist::Drop) => {}
+            Some(Twist::Hang { happens }) => {
+                if happens {
+                    self.later(lag, run, action, ticket, says);
+                }
+                self.pass_until(until, until.since(self.now));
+                return Ok(Answer::Silent);
+            }
+            Some(Twist::Delay(ms)) => self.later(Duration::from_millis(ms), run, action, ticket, says),
+            Some(Twist::Mute) => self.later(lag, run, action, ticket, Says::Nothing),
+            Some(Twist::Revert(ms)) => {
+                self.revert(lag + Duration::from_millis(ms), run, &action);
+                self.later(lag, run, action, ticket, says);
+            }
+            Some(Twist::Swap(_) | Twist::Echo) | None if manner == Manner::Handled => {
+                self.later(Duration::ZERO, run, action, ticket, Says::Handled);
+                let late = self.now + lag > until;
+                self.pass_until(until, lag);
+                // An app may be gone by the time it has answered.
+                return Ok(match self.has_handled(ticket) {
+                    _ if late => Answer::Silent,
+                    true => Answer::Handled,
+                    false => Answer::Told,
+                });
+            }
+            Some(Twist::Swap(_) | Twist::Echo) | None => self.later(lag, run, action, ticket, says),
+        }
+        Ok(if manner == Manner::Quiet { Answer::Told } else { Answer::Promised })
+    }
+
+    /// What happened in an app until then, or up to the first thing that did.
+    fn events(&mut self, run: u64, until: Moment) -> Vec<Event> {
+        loop {
+            let (now, all) = (self.now, std::mem::take(&mut self.outbox));
+            let (due, rest): (Vec<_>, Vec<_>) = all.into_iter().partition(|(r, e)| *r == run && e.at <= now);
+            self.outbox = rest;
+            if !due.is_empty() || self.now >= until {
+                return due.into_iter().map(|(_, e)| e).collect();
+            }
+            self.step_towards(until);
+        }
+    }
+
+    fn changed(&mut self, run: u64) {
+        self.tell(run, What::Changed);
+    }
+}
