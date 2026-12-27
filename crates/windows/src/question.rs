@@ -10,7 +10,7 @@
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
@@ -31,7 +31,7 @@ mod voice;
 pub use keys::Combination;
 use keys::{Called, Stroke};
 pub use plan::Offer;
-use plan::{Asking, NOT_YET, plan};
+use plan::{Asking, NOT_YET, inside, plan};
 use voice::Shown;
 
 /// What became of a question.
@@ -51,6 +51,8 @@ pub enum Pressed {
 
 /// How often it looks whether it is over.
 const LOOK: u32 = 30;
+/// Screen readers hear nothing of a window that has only just come up.
+const HEARD: Duration = Duration::from_millis(300);
 const STYLE: WINDOW_STYLE = WINDOW_STYLE(WS_POPUP.0 | WS_BORDER.0);
 const EXTRA: WINDOW_EX_STYLE = WINDOW_EX_STYLE(WS_EX_TOPMOST.0 | WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0);
 
@@ -327,8 +329,7 @@ pub fn confirm(
             THEIRS.set(GetForegroundWindow());
             ASKING.set(Some(asking));
             let _ = MessageBeep(MB_ICONWARNING);
-            shown.say(&news, true);
-            let answer = wait(window, over);
+            let answer = wait(window, &news, over);
             give_back(window);
             ASKING.set(None);
             SHOWN.set(None);
@@ -341,14 +342,8 @@ pub fn confirm(
     }
 }
 
-/// Where on the screen a part of a window is.
-fn inside(part: RECT, window: &RECT) -> RECT {
-    let (x, y) = (window.left, window.top);
-    RECT { left: part.left + x, top: part.top + y, right: part.right + x, bottom: part.bottom + y }
-}
-
-fn wait(window: HWND, over: &dyn Fn() -> bool) -> Pressed {
-    let mut m = MSG::default();
+fn wait(window: HWND, news: &str, over: &dyn Fn() -> bool) -> Pressed {
+    let (mut m, began, mut told) = (MSG::default(), Instant::now(), false);
     // SAFETY: the message lives here, and the window is this thread's.
     unsafe {
         if SetTimer(Some(window), 1, LOOK, None) == 0 {
@@ -359,6 +354,12 @@ fn wait(window: HWND, over: &dyn Fn() -> bool) -> Pressed {
                 called(window);
             }
             DispatchMessageW(&m);
+            if !told && began.elapsed() > HEARD {
+                told = true;
+                if let Some(shown) = shown() {
+                    shown.say(news, true);
+                }
+            }
             if let Some(answer) = with(|a| a.answer).flatten() {
                 return answer;
             }

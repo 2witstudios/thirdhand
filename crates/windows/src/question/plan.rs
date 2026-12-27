@@ -106,6 +106,12 @@ pub(super) fn draw(dc: HDC, text: &str, r: &mut RECT, how: DRAW_TEXT_FORMAT) -> 
     unsafe { DrawTextW(dc, &mut text, r, how | DT_NOPREFIX) }
 }
 
+/// Where on the screen a part of a window is.
+pub(super) fn inside(part: RECT, window: &RECT) -> RECT {
+    let (x, y) = (window.left, window.top);
+    RECT { left: part.left + x, top: part.top + y, right: part.right + x, bottom: part.bottom + y }
+}
+
 /// The system's font for messages, plain or as a heading.
 fn font(dpi: i32, heading: bool) -> HFONT {
     let size = if heading { 15 } else { 11 };

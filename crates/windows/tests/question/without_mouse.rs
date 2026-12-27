@@ -189,8 +189,6 @@ fn a_screen_reader_hears_it_and_reads_it_all() {
         let said = heard.lock().unwrap().clone();
         println!("heard: {said:#?}");
         assert!(front() != h);
-        assert!(said.iter().any(|s| s.contains("Mail") && s.contains("Press Ctrl+Shift+F11")));
-        assert!(said.iter().any(|s| s.starts_with("alert: ") && s.contains("Mail")));
         let question = api.ElementFromHandle(h).unwrap();
         let name = question.CurrentName().unwrap().to_string();
         assert!(name.contains("Let an agent do this in Mail?") && name.contains("12 hours"), "{name}");
@@ -208,6 +206,9 @@ fn a_screen_reader_hears_it_and_reads_it_all() {
         }
         pause(500);
         let said = heard.lock().unwrap().clone();
+        println!("heard in all: {said:#?}");
+        assert!(said.iter().any(|s| s.contains("Mail") && s.contains("Press Ctrl+Shift+F11")));
+        assert!(said.iter().any(|s| s.starts_with("alert: ") && s.contains("Mail")));
         assert!(said.iter().any(|s| s.contains("press Space")), "{said:?}");
         assert!(asker.wrote().is_empty() && IsWindow(Some(h)).as_bool());
         // The first answer has the focus once the keys have led there.
