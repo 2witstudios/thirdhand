@@ -1,7 +1,7 @@
 //! Apple's API: signs in, waits when asked to, and never sends a write twice without knowing.
 
 use std::cell::{Cell, RefCell};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use serde_json::Value;
 
@@ -9,6 +9,7 @@ use crate::bounds::{Bounds, STORE, SUBMIT};
 use crate::secrets::{Key, Secrets};
 use crate::trouble::Trouble;
 use crate::wire::{Answer, Body, Request, Sent, Wire, json};
+use crate::words::Quotes;
 
 /// Where Apple answers.
 pub const APPLE: &str = "https://api.appstoreconnect.apple.com";
@@ -67,9 +68,7 @@ impl<'a> Apple<'a> {
 
     /// Finds the app with exactly this bundle ID, and from then on touches only that.
     pub fn open(&self, bundle_id: &str, apple_id: Option<&str>) -> Result<Value, Trouble> {
-        let found = self.list(&format!("/v1/apps?filter[bundleId]={}", encode(bundle_id)))?;
-        // Apple's filter also finds bundle IDs that only begin like this one.
-        let app = found.into_iter().find(|a| a["attributes"]["bundleId"] == bundle_id).ok_or_else(|| {
+        let app = self.find(bundle_id)?.ok_or_else(|| {
             Trouble::Person(format!(
                 "App Store Connect has no app with the bundle ID {bundle_id} that this key can see. \
                  Create it on the website (Apps, +, New App), or check the bundle ID"
@@ -85,6 +84,13 @@ impl<'a> Apple<'a> {
         Ok(app)
     }
 
+    /// The app with exactly this bundle ID, if the key can see one.
+    pub(crate) fn find(&self, bundle_id: &str) -> Result<Option<Value>, Trouble> {
+        let found = self.list(&format!("/v1/apps?filter[bundleId]={}", encode(bundle_id)))?;
+        // Apple's filter also finds bundle IDs that only begin like this one.
+        Ok(found.into_iter().find(|a| a["attributes"]["bundleId"] == bundle_id))
+    }
+
     /// From now on price, countries and content rights can be written too. Only `store` says this.
     pub(crate) fn may_change_store(&self) {
         self.bounds.borrow_mut().open(STORE);
@@ -98,6 +104,11 @@ impl<'a> Apple<'a> {
     /// Something Apple said that may not be shown.
     pub fn keep_secret(&self, value: &Value) {
         self.secrets.borrow_mut().add(value.as_str().unwrap_or(""));
+    }
+
+    /// To put names into a question.
+    pub(crate) fn quotes(&self) -> Quotes {
+        Quotes::of(&self.secrets.borrow())
     }
 
     /// How many requests changed something, or may have.
@@ -228,7 +239,7 @@ impl<'a> Apple<'a> {
     }
 
     fn token(&self) -> String {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        let now = crate::moment::now();
         let mut kept = self.token.borrow_mut();
         match &*kept {
             Some((token, since)) if now < since + RENEW => token.clone(),

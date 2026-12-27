@@ -21,22 +21,96 @@ Before: 2 runs each. After: 3 runs each.
 - **Let steps name controls that aren't on screen yet.** The settings job went from 6–8 turns and about 12 s (6 runs) to 6 turns and 9 s (4 runs).
 - **Show settings left behind on other tabs.** On Windows this cut the reopening of tabs to check (8 turns to 6 in 6 of 8 runs). On the Mac the time didn't change (6 turns and 9 s, 5 runs).
 - **Offered a way to the front, the model takes it when a step fails.** On a real site it brought Chrome forward and then waited 25 s there. The front is now given back before any wait.
+- **What a window showed before a click has to come from the read that found its control.** Once in 50 fresh starts of Electron on Windows, the picture from before had only the bare window, 3 lines. The control was found by reading again, and then the page's 224 lines were taken for the answer to the click. The next step typed 85 ms after it, and was wiped when the real answer came at 700 ms ([run 52116005456](https://github.com/2witstudios/thirdhand/actions/runs/52116005456)). So, for ending a wait early:
+  - Compare with the read in which the control was found, right before the press.
+  - A page or a part of a window that only now becomes readable is no answer, and neither is its announcement.
+  - Otherwise a changed line ends the wait at the right moment: 49 of 49. Any changed line does, so a clock or a counter in the window would end it too early [not measured].
 - **A pop-up shows its new value about 180 ms before its menu has closed, and a choice made in between is lost.** 6 of 30 quick choices went missing while the answer said ok. Waiting for the menu to go: 0 of 30, at about 0.5 s a choice instead of 0.3.
 - **Never in front, checked:** sampled through the whole suite, only TextEdit came forward, for its saves.
+
+## Hosted Macs
+
+- **2026-12-27: `open` waits for as long as macOS has a question about the app.** GitHub's image has a Chrome marked as downloaded, so the first launch asked "Are you sure you want to open it?" and the suite hung until it was cancelled. `look` opens apps the same way, so a newly downloaded app would hold up an agent's call just as long [guess: not tried].
+- **2026-12-27: while macOS has a question on the screen, no app can be brought forward.** It asked whether "Python" may find devices on local networks, because of the small server our test page comes from [guess: it looks up the computer's name as it starts]. After that, 24 of 24 saves that need the front failed with "macOS didn't bring the app forward" (macOS 26.7). The answers were right not to claim the save, and could say that a question is in the way.
+- **A Chrome just started there takes more than 4 s to show its page,** the longest we waited. The answer then had the address bar and no page, and didn't say so. We now wait up to 10 s, and go on as soon as the page is there.
 
 ## The front on macOS 26
 
 Measured on hosted macOS 26.7 on 2026-12-27, judged by the window server.
 
-- **Setting `AXFrontmost` on an app without a window says it worked and does nothing.** Finder without a window: 0 of 10. With one: 10 of 10. `NSRunningApplication.activate` worked both times, 10 of 10, in at most 60 ms. TextEdit had kept the front for up to 5.7 s because of this.
-- **`open -g` doesn't keep TextEdit behind.** Not running before, it came forward by itself 12 of 12 times, 160 to 290 ms after the command, with a file or without. `NSWorkspace` with `activates = false` didn't stop it either (6 of 6).
+- **Setting `AXFrontmost` on a Finder without a window says it worked and does nothing.** Finder without a window: 0 of 10. With one: 10 of 10. `NSRunningApplication.activate` worked both times, 10 of 10, in at most 60 ms. TextEdit had kept the front for up to 5.7 s because of this.
+- **`open -g` doesn't keep TextEdit behind.** Not running before, it came forward by itself 12 of 12 times, 160 to 290 ms after the command, with a file or without. `NSWorkspace` with `activates = false` didn't stop it either (6 of 6), with Finder in front. With a test app of ours in front it stayed behind, in one try. What decides it isn't known.
 - **An answer isn't proof.** Others report `activate` ignored on macOS 27 as well, so read who is in front afterwards.
+
+## Pop-ups behind someone
+
+Measured on hosted macOS 26 on 2026-12-27, 30 choices for each way, while a simulated person typed in front. Their typing is made up; the pause below comes from people.
+
+- **An open list has the person's keyboard, even when its app stays behind,** and brings the app's window over theirs. That can't be avoided, only made short and well timed.
+- **An app's own list needs opening once.** Its items stay known afterwards, and pressing one while the list is shut works, in 46 to 94 ms. An item is a place in the list and no name, so the name is read again just before the press.
+
+| | Right | Their keys lost | List open, median (longest) | Their window covered |
+|---|---|---|---|---|
+| AppKit, opened for each choice, in a pause | 30 of 30 | 2 of 364 | 31 (58) ms | not measured |
+| SwiftUI, the same | 30 of 30 | 3 of 376 | 34 (372) ms | 47 (398) ms |
+| Electron, the same | 30 of 30 | 19 of 396 | 274 (393) ms | their order kept in 29 of 30 |
+| **Electron, the name typed into the shut list** | 30 of 30 | 0 of 396 | never open | never |
+| **Chrome, the same** | all | 0 of 410 | never open | never |
+
+- **So a page's list is typed into, and never opened by `choose`.** A page's shut list tells only the option it shows, so `click` opens it to list them.
+- **Chrome takes letters typed within about a second for one word,** ignores `AXCancel` on an open list, and shuts it on Escape. Its shut list has the shown option as a direct child, with no menu around it; the menu is there only while it is open.
+- **On the way to a longer name the page is told of the shorter one.** Typing "Team yearly" told the page "Team" first and then "Team yearly". Other choices, "Developer Tools" too, told it nothing else.
+- **An open list takes keys for 37 ms on average** (95% range 32 to 42), over 60 openings in AppKit and SwiftUI with keys running across them. It was on the screen for 39 ms on average, 33 in the median.
+- **When to open: after 1.0 s without a key.** From a published model of pauses in typing (Roeser, De Maeyer, Leijten and Van Waes, "Modelling typing disfluencies using Bayesian mixture models", doi 10.1007/s11145-021-10203-z; the numbers for copied words, their σ read as that of the logarithm). With 37 ms it gives these keys lost in 50 openings: 6.4 after 0.3 s, 3.7 after 0.5, 3.2 after 0.7, 2.6 after 1.0 and 2.1 after 1.5. From 1.0 s on, waiting longer saves less than one key in 50 openings. It is close: at 32 ms, 0.7 s would do.
+- **macOS tells another process of a key within 13 ms** (40 keys, both ways to ask), so a pause is as long as it says.
+- **A pointer on its way is a click to come.** Counting only keys and buttons, one of 20 openings came just as the simulated person's hand moved to a click. The app's window was over theirs, and the click went into it and brought the app to the front. So movement counts as well, and an opening is broken off when the pointer moves before the list is read.
+- **If we die while a list is open, it stays open.** So a second process watches from before the opening, and shuts it. Killed at each moment, SwiftUI's list was shut, their windows were in order and all typing arrived.
+- **The keyboard goes before the list shows.** From their window losing it until the list was shut took 61 ms in the median, 90 at most, over 168 openings on macOS 26, and 105 at most over 166 on macOS 15. The list was there 23 to 51 ms after the press. So an opening is counted from the lost keyboard.
+- **If no pause of 1.0 s comes within 10 s, a gap of 0.15 s has to do.** That is the rule as measured: 50 runs in a row with a simulated person on macOS 26 ([run 52110144413](https://github.com/2witstudios/thirdhand/actions/runs/52110144413)) and on macOS 15 ([run 52120921756](https://github.com/2witstudios/thirdhand/actions/runs/52120921756)), and every opening in them:
+
+  | Pause at the press | macOS 26: openings | took a key | macOS 15: openings | took a key |
+  |---|---|---|---|---|
+  | 1.0 s or more | 132 | 3 | 132 | 4 |
+  | 0.17 to 0.96 s | 10 | 0 | 9 | 0 |
+  | 0.15 to 0.16 s | 26 | 5 | 25 | 11 |
+
+  None took two and no click was lost. All together it is 0.05 keys for each opening on macOS 26 and 0.09 on macOS 15; 0.2 is allowed.
+- **The rule that follows, not measured yet:** after 10 s without a pause of 1.0 s, take the first gap of 0.25 s, and only if none comes within 3 s more, one of 0.15 s. The shortest gaps took a key in 16 of 51 openings, the longer ones in 0 of 19. That is few: it still allows for up to 15% (95%). The simulated person never stops for more than 0.26 s inside a phrase, so the new rule has to be measured with one who also pauses between words as people do.
+- **An open list can take a Copy, and then they paste the older text without noticing.** That is worse than a lost letter, which they see. No length of pause rules it out: in seed 43 on macOS 15 the list was opened 2.2 s into a pause, and they pressed Copy 19 ms after it had taken the keyboard. It counts as one key, the wrong paste later as its consequence, and results name lost copies apart from other keys. (The simulated person copies and never cuts. The 50 runs on each system were made before copies were named, so only this one is known.)
+- **Everything slow comes before the wait for a pause,** the helper's start too, and the pause is looked at once more right before the press.
+- **Their windows go back in this order:** the front app's top one by `AXRaise`; then the other apps' that belong under all of the front app's, from the lowest up; then, only if the front app has a second window, `activate` with all windows, which keeps their order; then the other apps' that belong in between. Any other app's window lands just under the top one, whatever it is asked. The front app's second window must not be raised by itself: it has the keyboard until the top one is raised again. A window between two of the front app's lower ones ends up over both. In order counts only when it held for 0.1 s, and if it isn't, the answer says so.
+- **`NSApp.windows` lists windows AppKit keeps hidden.** Ordering all of them to the front brought out an empty one of 500 × 500, fully transparent, which Accessibility then listed like any other.
 
 ## Web pages in Chrome
 
 Tried on one page of our own, in a Chrome with an empty profile behind another app. No real site yet.
 
 - **Chrome shows no page until asked** through `AXEnhancedUserInterface`; the one Electron listens to does nothing. The page then takes about 2.3 s, once per run of Chrome. After that a read of 40 lines takes about 40 ms, controls out of view included.
+- **Starting Chrome takes the front.** In its usual profile, used and then quit, with its windows coming back, or after a crash, it came forward in 24 of 24 starts, by `open -g` and by `NSWorkspace`, with `hides` set and without. Only one with an empty profile of its own stayed behind when started hidden, 5 of 5. One that is running behind, with two windows, came forward as well: 24 of 24, within 0.2 s, by the same four ways. With nothing done, 0 of 6.
+- **When Chrome comes forward as it starts** (macOS 15, [run 52145268837](https://github.com/2witstudios/thirdhand/actions/runs/52145268837)). It does so itself: macOS's log has it asking for the front 1 ms after it orders its first window front. Started 16 times by the new hands (626a6ba), counted from when they were asked:
+
+  | Its profile | Starts | Came forward after | macOS said it had finished starting after |
+  |---|---|---|---|
+  | used before | 5 | 0.50 to 0.64 s | 1.15 to 1.53 s |
+  | new | 5 | 0.69 to 1.23 s | 0.78 to 1.27 s |
+  | new, and the first start on that machine | 1 | 2.51 s | 3.19 s |
+  | new, with nothing of Chrome in memory | 5 | 2.82 to 3.96 s | 3.24 to 4.05 s |
+
+  Each time it came before that notice. A limit of 3 s missed 4 of the 16, and Chrome kept the front. So the limit has to hang on the notice.
+- **The hands now watch an app they start until 0.5 s after that notice,** for 3 s at least and 60 s at most, and give the front back each time it takes it. Chrome came forward in 16 of 16 openings and was sent back in all 16; with the fixed 3 s it was 12 of 16. Three came after more than 3 s. Longest in front: 1.27 s. One came a second time, 0.29 s after the notice (macOS 15, 9b5c00a, [run 52157364535](https://github.com/2witstudios/thirdhand/actions/runs/52157364535)).
+- **Asking for the front again and again brings it back no sooner.** Same run: somebody types while the hands start a Chrome with a used profile and nothing of it in memory, 5 openings each way. Seconds the person's app was without the front, and keys that never reached it, in all 5 together:
+
+  | How the front was asked back | Median | Longest | Keys lost |
+  |---|---|---|---|
+  | once | 0.61 s | 1.38 s | 6 |
+  | every 10 ms until it was back | 1.10 s | 1.91 s | 5 |
+  | once, and after 100 ms every 10 ms through SkyLight | 0.52 s | 1.18 s | 3 |
+  | every 10 ms through SkyLight | 1.39 s | 1.65 s | 2 |
+  | Chrome started with `--no-startup-window`, its window opened after the notice; asked once | 0.37 s | 0.56 s | 4 |
+
+  The used profile had only been opened with `--no-first-run`. By Chrome's source that doesn't mark its first run as done, so what came forward may have been Chrome's first question to a new user and not a page [guess, not looked at yet]. The same goes for “used before” in the table above. Five each is too few to rank the ways or the keys. What holds in all 20 of the first four: the person's app was never back before Chrome had finished starting. Without a first window Chrome still came forward, 5 of 5, when its window opened.
+- **The hands hear of the change late, and so do the apps.** In those 20, macOS told the hands 0.01 to 1.83 s (median 0.2 s) after `GetFrontProcess` first named Chrome, and the person's app at about the same time: in 19 of 20 within 0.05 s of the hands. Asking back at that earlier moment was not tried.
+- **With an empty profile, started hidden, Chrome stayed behind** in 90 of 90 starts, unhidden afterwards or not, with another Chrome running or not. Started in view, it came forward 10 of 10 times.
 - **A rich text box shows a value it is given and doesn't tell its page.** The window looked right and the saved draft was empty. Key presses sent to Chrome do tell it, also from behind. Chrome drops them for emoji, so then the value is set and a space typed and taken back. Editors that keep their own copy of the text may still miss that [guess].
 - **A page's drop-down lists only the chosen option until it is opened,** and its own lists call their options plain text.
 - **What the page can see:** trusted mouse events at the middle of the control, no `navigator.webdriver`. No pointer movement beforehand, and no key presses for ordinary fields, as with a screen reader.

@@ -4,17 +4,19 @@
 # names. Uploads nothing.
 set -eu
 cd "$(dirname "$0")"
-tool=${1:?the app-store program}
+bin=${1:?the app-store program}
+# With a few variables of its own, and none of whoever runs this.
+tool() { env -i HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" PATH=/usr/bin:/bin:/usr/sbin:/sbin "$bin" "$@"; }
 
 one() {
   brief=$1 made=made/$2 version=$3 build=$4
-  "$tool" build "$brief.toml" || return 1
+  tool build "$brief.toml" || return 1
   about() { plutil -extract "ApplicationProperties.$1" raw -o - "$made/app.xcarchive/Info.plist"; }
   [ "$(about CFBundleShortVersionString) $(about CFBundleVersion)" = "$version $build" ] || return 1
   [ "$(about CFBundleIdentifier)" = com.example.practice ] || return 1
   # Signed for the store, it can't get further here. The reason has to have a name.
   sed 's/signing = "none"/signing = "local"/' "$brief.toml" > "$brief-store.toml"
-  if "$tool" build "$brief-store.toml" > "$brief.said" 2>&1; then echo "$brief: exported without an account?"; return 1; fi
+  if tool build "$brief-store.toml" > "$brief.said" 2>&1; then echo "$brief: exported without an account?"; return 1; fi
   cat "$brief.said"
   grep -q '^problem ' "$brief.said"
 }

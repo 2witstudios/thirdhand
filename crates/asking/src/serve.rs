@@ -1,0 +1,255 @@
+//! One client: its requests in, the answers out, several at once.
+
+use std::collections::HashMap;
+use std::hash::{BuildHasher, RandomState};
+use std::io::{BufRead, Write};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::Scope;
+
+use serde_json::{Value, json};
+
+use crate::question::{Chat, Reply, Talk, Waiting};
+use crate::rpc::{
+    self, Client, INVALID_PARAMS, INVALID_REQUEST, Kind, Message, NO_SUCH_METHOD, Request, Wrong,
+};
+use crate::{About, Done, Program, lines};
+
+/// More at once than any agent has use for.
+const MOST: usize = 32;
+
+/// Uses of tools with what each was given, by a number of their own.
+type Open<U, C> = HashMap<u64, (Arc<Talk<C>>, Arc<U>)>;
+
+/// Serves one client until it is gone, and what it asked for has ended.
+pub fn serve(program: &impl Program, from: impl BufRead, to: impl Write + Send + 'static) {
+    Connection::new(program, Box::new(to)).serve(from);
+}
+
+/// A connected client.
+struct Connection<'p, P: Program> {
+    program: &'p P,
+    about: About,
+    out: Mutex<Box<dyn Write + Send>>,
+    /// Tools in use, by the request that waits for the answer.
+    calls: Mutex<HashMap<String, Arc<Talk<P::Caller>>>>,
+    /// All that aren't over, by a number of their own.
+    talks: Mutex<Open<P::Use, P::Caller>>,
+    /// What an older client said when it began.
+    began: Mutex<Option<Client>>,
+    count: AtomicU64,
+    chance: RandomState,
+}
+
+fn failed(text: &str) -> Done {
+    Done { text: text.to_owned(), failed: true, used: None }
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl<'p, P: Program> Connection<'p, P> {
+    fn new(program: &'p P, out: Box<dyn Write + Send>) -> Connection<'p, P> {
+        Connection {
+            program,
+            about: program.about(),
+            out: Mutex::new(out),
+            calls: Mutex::default(),
+            talks: Mutex::default(),
+            began: Mutex::default(),
+            count: AtomicU64::new(1),
+            chance: RandomState::new(),
+        }
+    }
+
+    /// Serves until the client is gone, and what it asked for has ended.
+    fn serve(&self, mut from: impl BufRead) {
+        std::thread::scope(|scope| {
+            while let Some(line) = lines::line(&mut from) {
+                if line.trim_ascii().is_empty() {
+                    continue;
+                }
+                match serde_json::from_slice(&line) {
+                    Ok(m) if lines::same_key_twice(&line) => {
+                        let id = Some(&m["id"]).filter(|id| id.is_string() || id.is_number());
+                        self.refuse(
+                            id.unwrap_or(&Value::Null),
+                            INVALID_REQUEST,
+                            "The same key stands in it twice",
+                        );
+                    }
+                    // The protocol of March 2025 had several in one line.
+                    Ok(Value::Array(all)) if !all.is_empty() => all.iter().for_each(|m| self.take(scope, m)),
+                    Ok(m) => self.take(scope, &m),
+                    Err(_) => self.send(&rpc::error(&Value::Null, -32700, "Not JSON", None)),
+                }
+            }
+            // Whoever asked is gone: nothing more is done for them.
+            for (talk, _) in lock(&self.talks).values() {
+                talk.end();
+            }
+        });
+    }
+
+    fn send(&self, message: &Value) {
+        // If nobody is there any more, reading ends as well.
+        let _ = lines::say(&mut *lock(&self.out), message);
+    }
+
+    fn next(&self) -> u64 {
+        self.count.fetch_add(1, Ordering::Relaxed)
+    }
+
+    /// Something no other agent on this connection can guess: a number, hashed with a key that the
+    /// system drew at random.
+    fn token(&self) -> String {
+        let n = self.next();
+        [0, 1].map(|half| format!("{:016x}", self.chance.hash_one((n, half)))).concat()
+    }
+
+    fn refuse(&self, id: &Value, code: i32, why: &str) {
+        self.send(&rpc::error(id, code, why, None));
+    }
+
+    fn reply(&self, reply: Reply) {
+        let (waiting, kind, result) = match reply {
+            Reply::Ask { waiting, result } => (waiting, Kind::InputRequired, result),
+            Reply::Done { waiting, done } => {
+                let content = json!([{"type": "text", "text": done.text}]);
+                let mut result = json!({"content": content, "isError": done.failed});
+                if let Some(used) = done.used {
+                    result["_meta"][rpc::USED] = json!(used);
+                }
+                (waiting, Kind::Complete, result)
+            }
+        };
+        lock(&self.calls).remove(&waiting.id.to_string());
+        self.send(&rpc::result(&self.about, &waiting.id, waiting.modern, kind, result));
+    }
+
+    fn take<'s, 'e>(&'s self, scope: &'s Scope<'s, 'e>, message: &Value) {
+        match rpc::read(message) {
+            Ok(Message::Request(request)) => self.answer(scope, request),
+            Ok(Message::Cancelled(id)) => {
+                let talk = lock(&self.calls).remove(&id.to_string());
+                // One whose question is open has had its answer, and is still what the client means.
+                let open =
+                    || lock(&self.talks).values().find(|(t, _)| t.asked(&id)).map(|(t, _)| Arc::clone(t));
+                if let Some(talk) = talk.or_else(open) {
+                    talk.end();
+                }
+            }
+            Ok(Message::Other) => {}
+            Err(Wrong(answer)) => self.send(&answer),
+        }
+    }
+
+    fn answer<'s, 'e>(&'s self, scope: &'s Scope<'s, 'e>, request: Request) {
+        let Request { id, method, params, about } = request;
+        let modern = about.is_some();
+        let done = |kind, result| self.send(&rpc::result(&self.about, &id, modern, kind, result));
+        let about = about.or_else(|| lock(&self.began).clone());
+        match (method.as_str(), about) {
+            ("initialize", _) => {
+                let asked = params["protocolVersion"].as_str().unwrap_or_default();
+                let version = rpc::LEGACY.iter().find(|v| **v == asked).unwrap_or(&rpc::LEGACY[0]);
+                // They can be asked only the old way, which isn't spoken here: the window asks instead.
+                let about = Client { name: rpc::name(&params["clientInfo"]), asks: false, plans: false };
+                *lock(&self.began) = Some(about);
+                let result = json!({"protocolVersion": version, "capabilities": rpc::capabilities(&self.about),
+                    "serverInfo": rpc::server(&self.about), "instructions": self.about.instructions});
+                self.send(&rpc::result(&self.about, &id, false, Kind::Complete, result));
+            }
+            ("ping", _) => done(Kind::Complete, json!({})),
+            (_, None) => {
+                self.refuse(
+                    &id,
+                    INVALID_PARAMS,
+                    "Say the protocol version in `_meta`, or begin with `initialize`",
+                );
+            }
+            ("server/discover", _) => {
+                let result = json!({"supportedVersions": rpc::versions(), "capabilities": rpc::capabilities(&self.about),
+                    "instructions": self.about.instructions});
+                done(Kind::Lasting, result);
+            }
+            ("tools/list", _) => done(Kind::Lasting, json!({"tools": self.about.tools})),
+            ("tools/call", Some(about)) => self.call(scope, Waiting { id, modern }, &params, &about),
+            _ => self.refuse(&id, NO_SUCH_METHOD, "Method not found"),
+        }
+    }
+
+    /// Uses a tool, or goes on with one that was waiting for the client's user.
+    fn call<'s, 'e>(&'s self, scope: &'s Scope<'s, 'e>, waiting: Waiting, params: &Value, about: &Client) {
+        let what = match self.program.read(params["name"].as_str().unwrap_or_default(), &params["arguments"])
+        {
+            None => return self.refuse(&waiting.id, INVALID_PARAMS, "Unknown tool"),
+            Some(Err(text)) => {
+                return self.reply(Reply::Done { waiting, done: failed(&text) });
+            }
+            Some(Ok(what)) => what,
+        };
+        let key = waiting.id.to_string();
+        if lock(&self.calls).contains_key(&key) {
+            return self.refuse(&waiting.id, INVALID_REQUEST, "That `id` is in use");
+        }
+        let caller = self.program.caller(&about.name, params["_meta"].get(rpc::CALLER));
+        if let Some(token) = params.get("requestState") {
+            let token = token.as_str().unwrap_or_default();
+            // Only the request that was asked about can be gone on with, and only once.
+            let known = lock(&self.talks).values().find(|(t, w)| **w == what && t.holds(token)).cloned();
+            let Some((talk, _)) = known else {
+                return self.refuse(
+                    &waiting.id,
+                    INVALID_PARAMS,
+                    "Nothing is waiting under that `requestState`. It may be from before a restart, so it isn't \
+                     known whether anything was done. Look before you try again.",
+                );
+            };
+            lock(&self.calls).insert(key, Arc::clone(&talk));
+            if let Some(reply) = talk.resume(waiting, caller.map(|c| (&params["inputResponses"], c))) {
+                lock(&self.talks).remove(&talk.number);
+                self.reply(reply);
+            }
+            return;
+        }
+        let caller = match caller {
+            Ok(caller) => caller,
+            Err(why) => return self.reply(Reply::Done { waiting, done: failed(&why) }),
+        };
+        let mut talks = lock(&self.talks);
+        if talks.len() >= MOST {
+            // Answers nobody came back for make room first.
+            talks.retain(|_, (t, _)| !t.kept());
+        }
+        let full = talks.len() >= MOST;
+        drop(talks);
+        if full {
+            let done = failed("Too many calls at once. Wait for one to finish.");
+            return self.reply(Reply::Done { waiting, done });
+        }
+        let (talk, what) = (Arc::new(Talk::new(self.next(), waiting)), Arc::new(what));
+        lock(&self.calls).insert(key, Arc::clone(&talk));
+        lock(&self.talks).insert(talk.number, (Arc::clone(&talk), Arc::clone(&what)));
+        let (asks, plans) = (about.asks, about.plans);
+        scope.spawn(move || {
+            let (token, send) = (|| self.token(), |reply| self.reply(reply));
+            let chat = Chat { talk: &talk, asks, plans, token: &token, send: &send };
+            // Without an answer the agent would wait for ever, and the call would keep its place.
+            let run = AssertUnwindSafe(|| self.program.run(&what, caller, &chat));
+            let out = catch_unwind(run).unwrap_or_else(|_| {
+                failed("Something went wrong in here, so it isn't known whether this was done. Look before you try again.")
+            });
+            let reply = talk.finish(out);
+            // Kept if nobody was there to be told: they may still come back.
+            if reply.is_some() || talk.ended() {
+                lock(&self.talks).remove(&talk.number);
+            }
+            if let Some(reply) = reply {
+                self.reply(reply);
+            }
+        });
+    }
+}

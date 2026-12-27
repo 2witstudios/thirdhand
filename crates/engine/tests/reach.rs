@@ -7,10 +7,11 @@ mod common;
 mod ways;
 
 use common::Desk;
-use engine::guard::{Trust, Verdict};
+use engine::guard::Verdict;
 use engine::risk::Risk;
+use engine::rules::{Caller, Level};
 use hands::fake::{Chance, Does, FakeApp, w};
-use hands::{Action, App, Control, Id, Kind, Role, Tick, View};
+use hands::{Action, App, Control, Id, Kind, Place, Role, Tick, View};
 use ways::keys;
 
 const NAMES: [&str; 27] = [
@@ -82,7 +83,7 @@ fn any(chance: &mut Chance) -> (Kind, View) {
     }
     for id in 10..11 + chance.below(6) {
         let mut c = Control { id: Id(id), depth: 1 + u8::from(chance.percent(50)), ..Control::default() };
-        c.page = chance.percent(30);
+        c.place = if chance.percent(30) { Place::page("https://example.com/", None) } else { Place::App };
         if chance.percent(40) {
             (c.role, c.value) = (Role::Text, (*chance.of(&SAYS)).to_owned());
         } else {
@@ -189,14 +190,14 @@ fn a_menu_and_its_keys_get_the_same_verdict() {
         "File > a.pdf.exe",
     ];
     for path in paths {
-        for trust in [Trust::Ask, Trust::Full] {
+        for trust in [Level::Ask, Level::Full] {
             let outcome = |verb: &str, target: &str| {
                 let did = vec![Does::Record("done".into())];
                 let app =
                     FakeApp::new(1, "App", vec![w(Role::Window, "App"), w(Role::Field, "Password").secret()])
                         .item(path, "cmd+j", did, false);
                 let mut desk = Desk::new(vec![app]);
-                desk.caller.trust = trust;
+                desk.caller = common::known(Caller::at(trust));
                 let out = desk.does(&[(verb, target, "")]);
                 let asked: Vec<(Risk, String, Option<String>)> = desk
                     .person
@@ -204,13 +205,13 @@ fn a_menu_and_its_keys_get_the_same_verdict() {
                     .lock()
                     .unwrap()
                     .iter()
-                    .map(|q| (q.risk, q.what.clone(), q.habit.clone()))
+                    .map(|q| (q.risk, q.what.clone(), q.always.clone().and_then(|r| r.control)))
                     .collect();
                 (desk.record(), asked, out.failed)
             };
             // An item without a name can't be asked for by its path.
             if path.ends_with(' ') {
-                assert!(outcome("press", "cmd+j").0.is_empty() || trust == Trust::Full);
+                assert!(outcome("press", "cmd+j").0.is_empty() || trust == Level::Full);
                 continue;
             }
             assert_eq!(outcome("press", "cmd+j"), outcome("menu", path), "{path} at {trust:?}");

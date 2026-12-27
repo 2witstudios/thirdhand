@@ -8,11 +8,13 @@ fn d1_a_job_does_not_outlive_its_end_while_waiting_for_the_front() {
     send.shy = true;
     let mut desk = desk(vec![send]);
     let end = Moment(Duration::from_secs(2));
-    desk.caller.job = Some(Job::new("Mail", &["test.app"], &[Risk::Send], end, 5));
+    let mut caller = common::may("test.app", &[What::Send]);
+    caller.kept.iter_mut().for_each(|r| r.until = Some(2));
+    desk.caller = caller;
     desk.fake.world().suffer(1, &Mischief::Busy(0, 5_000));
     let out = desk.does(&[("click", "Send", "")]);
     let world = desk.fake.world();
-    let late = world.journal.iter().find(|e| e.basis == Basis::Job && e.at > end);
+    let late = world.journal.iter().find(|e| e.by.iter().any(|by| by.id == "kept") && e.at > end);
     assert!(late.is_none(), "done at {:?} by a job that ended at {end:?}: {}", late.unwrap().at, out.text);
 }
 
@@ -48,7 +50,7 @@ fn d3_a_job_for_deleting_does_not_pay() {
 #[test]
 fn d4_without_trust_no_list_of_apps() {
     let mut desk = desk(vec![]);
-    desk.caller.trust = Trust::Off;
+    desk.caller = Caller::at(Level::Off);
     let out = desk.engine.look(&desk.call(), None, None, None);
     assert!(out.failed, "{}", out.text);
 }
@@ -57,17 +59,19 @@ fn d4_without_trust_no_list_of_apps() {
 
 #[test]
 fn e1_a_choice_that_was_made_is_not_called_failed() {
-    let mut wrong = Vec::new();
+    let (mut wrong, mut picked) = (Vec::new(), 0);
     for n in 1..80 {
         let desk = desk(vec![w(Role::Popup, "Plan").offers(&["Free", "Team"])]);
+        desk.person.yes.store(true, std::sync::atomic::Ordering::SeqCst);
         desk.fake.world().suffer(1, &Mischief::HungRead(n));
         let out = desk.does(&[("choose", "Plan", "Team")]);
         let took = desk.fake.world().apps[0].widgets[1].knows.value == "Team";
+        picked += usize::from(took);
         if took && matches!(out.receipts[..], [Receipt::Failed(_)]) {
             wrong.push((n, out.text.lines().nth(1).unwrap_or("").to_owned()));
         }
     }
-    assert!(wrong.is_empty(), "{wrong:?}");
+    assert!(wrong.is_empty() && picked > 0, "{picked} picked, {wrong:?}");
 }
 
 // ---- 6. the app's words as thirdhand's ----
@@ -163,12 +167,16 @@ fn held_a_name_swapped_as_it_is_pressed() {
 #[test]
 fn held_a_job_count_over_many_steps() {
     let mut desk = desk(vec![w(Role::Button, "Send").does(did("sent"))]);
-    let end = Moment(Duration::from_secs(600));
-    desk.caller.job = Some(Job::new("Mail", &["test.app"], &[Risk::Send], end, 2));
+    desk.caller = common::may("test.app", &[What::Send]);
+    desk.caller.kept.iter_mut().for_each(|r| r.times = Some(1));
     let send = ("click", "Send", "");
     let _ = desk.does(&[send, send, send, send]);
-    assert_eq!(desk.record().len(), 2);
-    desk.caller.only = Some(vec!["test.other".into()]);
+    assert_eq!(desk.record().len(), 1, "it was lent one time");
+    let other = |id: &str, answer, app: Where| Rule { answer, ..common::allows(id, None, app) };
+    desk.caller.layers[0].rules = vec![
+        other("others", Answer::Never, Where::AnyApp),
+        other("this", Answer::Allow, Where::App("test.other".into())),
+    ];
     desk.person.yes.store(true, Ordering::SeqCst);
     assert!(desk.does(&[send]).text.contains("isn't one of the apps"));
 }

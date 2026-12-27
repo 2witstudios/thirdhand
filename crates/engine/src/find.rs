@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::place::Place;
 use crate::receipt::{Reason, Receipt};
 use crate::text::plain;
 use crate::view::{Control, Id, Role, View};
@@ -11,6 +12,10 @@ use crate::view::{Control, Id, Role, View};
 pub(crate) struct Refs {
     known: HashMap<Id, Known>,
     last: u32,
+    /// The rows that were there before anything was done in the app for an agent.
+    stood: HashSet<(Id, String, u8, Place)>,
+    /// Whether something was.
+    acted: bool,
 }
 
 #[derive(Debug)]
@@ -19,11 +24,22 @@ struct Known {
     looks: Looks,
 }
 
-/// What makes a control the same to a person: its sort, its name, and what stands before and after it.
-/// Two buttons called "Archive" are told apart by what they stand beside.
-type Looks = (Role, String, [String; 2]);
+/// A row, as what it is called and where it stands: an app can use one again for another list. How much is in it may change.
+fn row(c: &Control) -> (Id, String, u8, Place) {
+    let name = c.label.trim_end_matches(|c: char| c.is_numeric() || " ()".contains(c));
+    (c.id, name.to_owned(), c.depth, c.place.clone())
+}
 
-/// How everything in a window that can be used looks.
+/// What makes a control the same to a person: its sort, its name, and what stands before and after it, and
+/// whose page it is on. Two buttons called "Archive" are told apart by what they stand beside.
+type Looks = (Role, String, [String; 2], Place);
+
+/// Whether it has a ref: what can be used, and a text that is too long for its line.
+fn has_ref(c: &Control) -> bool {
+    c.role.acts() || c.is_cut()
+}
+
+/// How everything in a window that has a ref looks.
 fn looks(view: &View) -> Vec<(Id, Looks)> {
     let all = &view.controls;
     let beside = |i: Option<usize>| {
@@ -32,15 +48,20 @@ fn looks(view: &View) -> Vec<(Id, Looks)> {
             format!("{} {} {says}", c.role.word(), c.label)
         })
     };
-    let acts = all.iter().enumerate().filter(|(_, c)| c.role.acts());
-    acts.map(|(i, c)| (c.id, (c.role, c.label.clone(), [beside(i.checked_sub(1)), beside(Some(i + 1))])))
-        .collect()
+    let acts = all.iter().enumerate().filter(|(_, c)| has_ref(c));
+    acts.map(|(i, c)| {
+        (c.id, (c.role, c.label.clone(), [beside(i.checked_sub(1)), beside(Some(i + 1))], c.place.clone()))
+    })
+    .collect()
 }
 
 impl Refs {
-    /// Numbers what is new in a window. A control that was drawn anew gets its number back, if only one
+    /// Numbers what is new in a window, of which `whole` is all there is. A control that was drawn anew gets its number back, if only one
     /// has gone and only one has come that look like it.
-    pub(crate) fn learn(&mut self, view: &View) {
+    pub(crate) fn learn(&mut self, view: &View, whole: &View) {
+        if !self.acted {
+            self.stood.extend(whole.controls.iter().filter(|c| c.role == Role::Row).map(row));
+        }
         let now = looks(view);
         let here: HashSet<Id> = now.iter().map(|(id, _)| *id).collect();
         let mut gone: HashMap<&Looks, Vec<Id>> = HashMap::new();
@@ -63,6 +84,10 @@ impl Refs {
             }
         }
         for (id, looks) in now {
+            // A page that went to another site has nothing in it that the agent has seen.
+            if self.known.get(&id).is_some_and(|k| k.looks.3 != looks.3) {
+                self.known.remove(&id);
+            }
             let k = self.known.entry(id).or_insert_with(|| {
                 self.last += 1;
                 Known { number: self.last, looks: looks.clone() }
@@ -72,9 +97,19 @@ impl Refs {
         }
     }
 
+    /// Something is about to be done in the app. Whatever comes up from now on may be there because of that.
+    pub(crate) fn acts(&mut self) {
+        self.acted = true;
+    }
+
+    /// Whether this row was there before.
+    pub(crate) fn stood(&self, c: Option<&Control>) -> bool {
+        c.is_some_and(|c| self.stood.contains(&row(c)))
+    }
+
     /// Its line with its ref: `[e12] button "Save"`.
     pub(crate) fn line(&self, c: &Control) -> String {
-        match self.known.get(&c.id).filter(|_| c.role.acts()) {
+        match self.known.get(&c.id).filter(|_| has_ref(c)) {
             Some(k) => format!("[e{}] {}", k.number, c.line()),
             None => c.line(),
         }
@@ -85,12 +120,19 @@ impl Refs {
         view.controls.iter().map(|c| " ".repeat(usize::from(c.depth.min(12))) + &self.line(c)).collect()
     }
 
+    /// The control with this number.
+    pub(crate) fn numbered<'v>(&self, number: u32, view: &'v View) -> Option<&'v Control> {
+        view.controls.iter().find(|c| self.known.get(&c.id).is_some_and(|k| k.number == number))
+    }
+
     /// The control a ref or an exact label means.
     pub(crate) fn find<'v>(&self, target: &str, view: &'v View) -> Result<&'v Control, Missing> {
         let usable = || view.controls.iter().filter(|c| c.role.acts());
         if let Some(number) = target.trim().strip_prefix('e').and_then(|n| n.parse::<u32>().ok()) {
-            let is = |c: &&Control| self.known.get(&c.id).is_some_and(|k| k.number == number);
-            return usable().find(is).ok_or(Missing::new("It isn't in the window now.", Vec::new()));
+            let c = self.numbered(number, view);
+            let c = c.ok_or_else(|| Missing::new("It isn't in the window now.", Vec::new()))?;
+            let text = || Missing::new("It is only a text, and nothing that can be used.", Vec::new());
+            return Some(c).filter(|c| c.role.acts()).ok_or_else(text);
         }
         let want = plain(target);
         let hits: Vec<&Control> = usable().filter(|c| plain(&c.label) == want).collect();

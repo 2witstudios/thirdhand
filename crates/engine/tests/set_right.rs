@@ -4,8 +4,6 @@
 
 mod common;
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
-
 use common::{Desk, confirmed};
 use engine::Call;
 use hands::Action;
@@ -65,6 +63,7 @@ fn a_choice_that_cannot_be_set_right_ends_the_call_and_nothing_is_sent() {
 #[test]
 fn a_panic_in_front_gives_the_front_back() {
     let desk = Desk::new(vec![apps::form(1)]);
+    desk.person.yes.store(true, std::sync::atomic::Ordering::SeqCst);
     let steps = json!([{"do": "press", "target": "cmd+s"}]);
     let fails = || {
         let lent = desk.fake.world().is_lent();
@@ -72,7 +71,8 @@ fn a_panic_in_front_gives_the_front_back() {
         false
     };
     let call = Call { cancelled: &fails, ..desk.call() };
-    assert!(catch_unwind(AssertUnwindSafe(|| desk.engine.act(&call, "Form", &steps))).is_err());
+    let out = desk.engine.act(&call, "Form", &steps);
+    assert!(out.failed && out.text.contains("may have done part of it"), "{}", out.text);
     let front = || {
         let world = desk.fake.world();
         (world.front, world.is_lent())

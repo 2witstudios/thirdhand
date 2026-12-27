@@ -2,8 +2,10 @@
 
 use std::time::Duration;
 
+use engine::Limits;
+
 use super::{Checked, Result, Stage, act, app, control, ensure, heard, permit, until, view};
-use crate::{Action, Answer, Chord, LONGEST_CALL, Menu, Moment, Scope, Trouble, Who};
+use crate::{Action, Answer, Chord, LONGEST_CALL, Menu, Permit, SETTLES, Scope, Ticket, Trouble, Who};
 
 /// How long the front may take to go back. Our own limit, and a little that is the machine's doing.
 const RETURN: Duration = Duration::from_millis(350);
@@ -37,12 +39,12 @@ fn front_is(s: &dyn Stage, run: u64, what: &str, within: Duration) -> Result {
 
 pub(super) fn fronts(s: &dyn Stage) -> Result {
     let (h, app) = (s.hands(), app(s)?);
-    let theirs = behind_another(s)?;
+    behind_another(s)?;
     let save = h
         .menu(&app, Menu::Keys(&Chord::parse("cmd+s")?), h.now() + LONGEST_CALL)
         .map_err(|e| format!("{e:?}"))?;
     let item = save.into_iter().next().ok_or("no Save")?;
-    let mut permit = match h.act(permit(s, Action::Menu(item))?, h.now() + LONGEST_CALL) {
+    let permit = match h.act(permit(s, Action::Menu(item))?, h.now() + LONGEST_CALL) {
         Err(Trouble::NeedsFront(unused)) => unused,
         // Some platforms can choose it from behind, and that is better.
         Ok(answer) => {
@@ -53,21 +55,32 @@ pub(super) fn fronts(s: &dyn Stage) -> Result {
         other => return Err(format!("behind another app: {other:?}")),
     };
     ensure(!s.told().contains(&"Save".to_owned()), || "it says it needs the front, and did it".to_owned())?;
-    let ticket = permit.ticket();
-    act(s, Action::Front)?;
-    front_is(s, app.run, "coming forward", LONGEST_CALL)?;
-    let end: Moment = h.now() + Duration::from_secs(2);
-    let answer = loop {
-        match h.act(permit, h.now() + LONGEST_CALL) {
-            Err(Trouble::NeedsFront(unused)) if h.now() < end => permit = unused,
-            Ok(answer) => break answer,
-            other => return Err(format!("in front: {other:?}")),
+    let done = lent(s, permit)?;
+    heard(s, done, "Save")
+}
+
+/// Does this with the front lent, as the engine does it: only in the time that it has for that, and the window is read
+/// before each try. Then the front goes back, whatever became of it.
+pub(super) fn lent(s: &dyn Stage, mut permit: Permit) -> Checked<(Answer, Ticket)> {
+    let (h, app) = (s.hands(), app(s)?);
+    let theirs = behind_another(s)?;
+    let (ticket, forward) = (permit.ticket(), super::permit(s, Action::Front)?);
+    let from = h.now();
+    let end = from + Limits::default().in_front();
+    let done = h.act(forward, end).and_then(|_| {
+        loop {
+            h.read(&app, Scope::Visible, end)?;
+            match h.act(permit, end) {
+                Err(Trouble::NeedsFront(unused)) if h.now() < end => permit = unused,
+                done => return done,
+            }
+            h.events(&app, end.min(h.now() + Duration::from_millis(10)));
         }
-        h.events(&app, h.now() + Duration::from_millis(10));
-    };
+    });
+    let took = h.now().since(from);
     h.give_back();
     front_is(s, theirs, "giving the front back", RETURN)?;
-    heard(s, (answer, ticket), "Save")
+    done.map(|answer| (answer, ticket)).map_err(|e| format!("in front for {took:?}: {e:?}"))
 }
 
 pub(super) fn gives_back(s: &dyn Stage) -> Result {
@@ -101,4 +114,20 @@ pub(super) fn gives_back(s: &dyn Stage) -> Result {
     // It may still do then what it was told before, such as come forward.
     front_is(s, theirs, "keeping the front once it is awake", RETURN)?;
     named("once it is awake")
+}
+
+/// The form comes forward though nobody asked it to. A system may not let it, and that is as good.
+pub(super) fn rises(s: &dyn Stage) -> Result {
+    let theirs = behind_another(s)?;
+    let rise = control(&view(s)?, "Rise")?;
+    act(s, Action::Press(rise))?;
+    until(s, "the press", |_| Ok(s.told().iter().any(|t| t == "Rise")))?;
+    let form = app(s)?;
+    let end = s.hands().now() + SETTLES;
+    while s.hands().now() < end {
+        s.hands().events(&form, end.min(s.hands().now() + Duration::from_millis(10)));
+        let front = s.hands().person().front;
+        ensure(front.theirs == Some(theirs), || format!("the person's app is {theirs}, not {front:?}"))?;
+    }
+    front_is(s, theirs, "giving the front back from an app that came by itself", RETURN)
 }

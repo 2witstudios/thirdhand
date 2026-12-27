@@ -7,11 +7,14 @@ final class Front {
 
     static var now: NSRunningApplication? { DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication } }
     private static func since(_ types: CGEventType...) -> Double { types.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min()! }
-    // macOS brings both of these up to date only about every half second.
     /// How many keys the person has pressed. Ours, sent to one app, don't count.
     static var keys: UInt32 { CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown) }
     /// Keys typed now would land in the app that comes forward.
     static var typing: Bool { since(.keyDown) < 1 }
+    /// For how long the person has pressed no key and no button and moved nothing, in seconds. A pointer on its way is a click to come.
+    static var still: Double { CGEventSource.buttonState(.combinedSessionState, button: .left) ? 0 : since(.keyDown, .leftMouseDown, .leftMouseUp, .mouseMoved, .leftMouseDragged, .scrollWheel) }
+    /// Up to date at once, which `still` isn't.
+    static var pointer: CGPoint { CGEvent(source: nil)?.location ?? .zero }
 
     /// Asked of macOS, never of the app: a busy one doesn't answer, and would seem to have gone back.
     static func has(_ s: Session) -> Bool { now?.processIdentifier == s.app.processIdentifier }

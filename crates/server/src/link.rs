@@ -1,6 +1,8 @@
 //! The link between the process an agent starts and the one that stays. Both ends are here; the bytes
 //! in between are the platform's, a pipe or a socket.
 //!
+//! What the first does then, passing lines on, is in [`relay`](crate::relay).
+//!
 //! Lines of JSON, as in MCP. The first says what is wanted, and is answered before anything else:
 //!
 //! ```text
@@ -8,14 +10,13 @@
 //! → {"thirdhand":1,"want":"stop"}         ← {"ok":true,"text":"stopped"}    and that is all
 //! ```
 
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, Write};
 
+use asking::{line, say};
 use serde_json::{Value, json};
 
 /// Both ends have to speak the same. Raised when the first line changes its meaning.
 const VERSION: u64 = 1;
-/// The longest line taken from anyone.
-const LONGEST: u64 = 4_000_000;
 
 /// What the process that stays is wanted for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -24,20 +25,31 @@ pub enum Want {
     Mcp,
     /// To say whether it is stopped.
     Status,
+    /// To say which version it is.
+    Version,
     /// To do nothing more for any agent.
     Stop,
     /// To go on, if the person says so.
     Resume,
+    /// To be exchanged for another version: to begin nothing new once nothing is being done any more. That holds for as
+    /// long as whoever wanted it keeps the connection, so if they come to grief everything goes on. What had just ended
+    /// may still be on its way to its agent, so the platform serves each connection to its end before the process ends.
+    Leave,
+    /// The same to go back to the version before, which the person is asked about: it is a way to a guard that knows less.
+    Back,
     /// To end.
     Quit,
 }
 
 impl Want {
-    const ALL: [(Want, &'static str); 5] = [
+    const ALL: [(Want, &'static str); 8] = [
         (Want::Mcp, "mcp"),
         (Want::Status, "status"),
+        (Want::Version, "version"),
         (Want::Stop, "stop"),
         (Want::Resume, "resume"),
+        (Want::Leave, "leave"),
+        (Want::Back, "back"),
         (Want::Quit, "quit"),
     ];
 
@@ -49,22 +61,6 @@ impl Want {
     fn word(self) -> &'static str {
         Want::ALL.iter().find(|(want, _)| *want == self).map_or("", |(_, w)| w)
     }
-}
-
-/// Reads one line without its end. Nothing when there are no more, or it is too long to be one of ours.
-pub(crate) fn line(from: &mut impl BufRead) -> Option<Vec<u8>> {
-    let mut line = Vec::new();
-    from.take(LONGEST).read_until(b'\n', &mut line).ok()?;
-    // Cut off in the middle, it isn't what was sent.
-    (line.pop() == Some(b'\n')).then_some(line)
-}
-
-/// Writes one line, at once.
-pub(crate) fn say(to: &mut impl Write, message: &Value) -> io::Result<()> {
-    let mut line = message.to_string().into_bytes();
-    line.push(b'\n');
-    to.write_all(&line)?;
-    to.flush()
 }
 
 /// What the other end wants, from its first line.
@@ -88,44 +84,4 @@ pub fn ask(want: Want, from: &mut impl BufRead, to: &mut impl Write) -> Result<S
     let answer: Value = line(from).and_then(|l| serde_json::from_slice(&l).ok()).ok_or(gone)?;
     let text = answer["text"].as_str().unwrap_or_default().to_owned();
     if answer["ok"] == true { Ok(text) } else { Err(text) }
-}
-
-/// Joins an agent to the process that stays, until either of them is gone. The caller then ends its
-/// own process: that closes the link, which is how the other side learns that nobody is asking any more.
-pub fn relay(
-    agent: (impl Read + Send + 'static, impl Write + Send + 'static),
-    host: (impl Read + Send + 'static, impl Write + Send + 'static),
-) -> Result<(), String> {
-    let ((asks, mut hears), (from_host, mut to_host)) = (agent, host);
-    let mut from_host = BufReader::new(from_host);
-    ask(Want::Mcp, &mut from_host, &mut to_host)?;
-    let (over, is_over) = std::sync::mpsc::channel();
-    let other = over.clone();
-    std::thread::spawn(move || {
-        pass(BufReader::new(asks), &mut to_host);
-        let _ = over.send(());
-    });
-    std::thread::spawn(move || {
-        pass(from_host, &mut hears);
-        let _ = other.send(());
-    });
-    let _ = is_over.recv();
-    Ok(())
-}
-
-fn pass(mut from: impl BufRead, to: &mut impl Write) {
-    loop {
-        let n = match from.fill_buf() {
-            Ok([]) => return,
-            Ok(bytes) => {
-                if to.write_all(bytes).and_then(|()| to.flush()).is_err() {
-                    return;
-                }
-                bytes.len()
-            }
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => 0,
-            Err(_) => return,
-        };
-        from.consume(n);
-    }
 }

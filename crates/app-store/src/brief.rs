@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use serde_json::Value;
 use toml::value::Datetime;
+pub use xcode_build::project::Project;
 
 /// The whole brief: one version of one app on one platform.
 #[derive(Clone, Debug, Deserialize)]
@@ -36,6 +37,49 @@ pub struct Brief {
     pub store: Option<Store>,
     /// How the app is built. Only `build` needs it.
     pub project: Option<Project>,
+    /// The App Privacy answers. Only `declare` asks for them.
+    pub privacy: Option<Privacy>,
+    /// What App Store Connect asks for a new app.
+    pub new_app: Option<NewApp>,
+}
+
+/// What the app and its partners collect, in Apple's words. For the whole app, all versions and platforms.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Privacy {
+    /// Whether anything is.
+    pub collects: Option<bool>,
+    /// Each type of data, by Apple's name.
+    #[serde(default)]
+    pub types: BTreeMap<String, Collected>,
+}
+
+/// One type of data.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Collected {
+    /// What for, by Apple's names.
+    pub purposes: Option<Vec<String>>,
+    /// Whether it is linked to the user's identity.
+    pub linked: Option<bool>,
+    /// Whether it is used for tracking.
+    pub tracking: Option<bool>,
+}
+
+/// A new app's record, which no API makes. The bundle ID and the platform are the brief's.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewApp {
+    /// Its name on the store.
+    pub name: Option<String>,
+    /// The primary language, by Apple's code.
+    pub language: Option<String>,
+    /// The person's own name for it, which nobody else sees and nothing changes later.
+    pub sku: Option<String>,
+    /// `FULL` or `LIMITED`: who of the team can see it.
+    pub access: Option<String>,
+    /// For `LIMITED`: who.
+    pub people: Option<Vec<String>>,
 }
 
 /// What belongs to the app and changes the store at once.
@@ -65,24 +109,6 @@ pub enum Countries {
     Word(String),
     /// Apple's three letters for each.
     These(Vec<String>),
-}
-
-/// How the app is built.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Project {
-    /// The `.xcodeproj` or `.xcworkspace`, seen from the brief.
-    pub path: String,
-    /// The scheme that builds the app.
-    pub scheme: String,
-    /// If it isn't the one the scheme archives with.
-    pub configuration: Option<String>,
-    /// The team's ten characters.
-    pub team_id: Option<String>,
-    /// `cloud`, `local` or `none`.
-    pub signing: String,
-    /// For manual signing: the profile's name for each bundle ID.
-    pub profiles: Option<BTreeMap<String, String>>,
 }
 
 /// The one app this may touch.
@@ -250,6 +276,8 @@ pub const PARTS: &[&str] = &[
 impl Brief {
     /// Reads the text. The error says where and what, but not what stands there: it could be a secret.
     pub fn read(text: &str) -> Result<Brief, String> {
+        // Some editors on Windows begin a file with a mark and end its lines in two signs. Neither is the person's.
+        let text = &text.strip_prefix('\u{feff}').unwrap_or(text).replace("\r\n", "\n");
         let mut brief: Brief = toml::from_str(text).map_err(|e| {
             let line = e.span().map_or(0, |s| text[..s.start.min(text.len())].matches('\n').count() + 1);
             let what = e.message();
@@ -266,7 +294,7 @@ impl Brief {
             }
         }
         if let Some(review) = &mut brief.review {
-            review.notes = review.notes.trim().to_owned();
+            review.notes = review.notes.replace("\r\n", "\n").trim().to_owned();
         }
         Ok(brief)
     }
@@ -274,13 +302,6 @@ impl Brief {
     /// Whether the person said to leave this alone.
     pub fn leaves(&self, part: &str) -> bool {
         self.leave.contains(part)
-    }
-
-    /// The environment variables with secrets, which no other program may inherit.
-    pub fn secret_names(&self) -> Vec<String> {
-        let demo = self.review.as_ref().and_then(|r| r.demo_secrets.as_ref());
-        let demo = demo.into_iter().flat_map(|d| [d.name.clone(), d.password.clone()]);
-        [self.access.key_secret.clone()].into_iter().chain(demo).collect()
     }
 }
 

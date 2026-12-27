@@ -26,11 +26,14 @@ class Client:
         with self.new:
             if not self.new.wait_for(lambda: i in self.answers, seconds): return None
             return self.answers.pop(i)
-    def ask(self, method, params=None, **k): return self.wait(self.post(method, params, **k))
+    def ask(self, method, params=None, seconds=70, **k): return self.wait(self.post(method, params, **k), seconds)
     def tool(self, name, **args):
         """(worked, text, milliseconds)"""
         t = time.perf_counter(); r = self.ask("tools/call", {"name": name, "arguments": args})["result"]
         return not r["isError"], r["content"][0]["text"], round((time.perf_counter() - t) * 1000)
     def look(self, app="", **k): return self.tool("look", app=app, **k)
     def act(self, app, *steps): return self.tool("act", app=app, steps=[s if isinstance(s, dict) else dict(zip(("do", "target", "text"), s)) for s in steps])
-    def close(self): self.p.stdin.close(); self.p.wait(5)
+    def close(self):
+        self.p.stdin.close()
+        try: self.p.wait(5)
+        finally: self.p.kill()  # one that doesn't end would keep whoever reads our output waiting

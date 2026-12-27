@@ -103,30 +103,61 @@ fn a_file_over_400_lines() {
     assert!(rules::check(&tree.0).is_empty());
 }
 
+/// As many shipped lines in the shared code as there may be. The tree has one already.
+fn fill_shared(tree: &Tree) {
+    let left = rules::MOST_SHIPPED - 1;
+    for i in 0..left.div_ceil(rules::LONGEST_FILE) {
+        let lines = rules::LONGEST_FILE.min(left - i * rules::LONGEST_FILE);
+        tree.write(&format!("crates/server/src/{i}.rs"), &"// a\n".repeat(lines));
+    }
+}
+
 #[test]
 fn more_shipped_lines_than_allowed() {
     let tree = Tree::new("shipped");
-    let full = "// a\n".repeat(rules::LONGEST_FILE);
-    for i in 0..rules::MOST_SHIPPED / rules::LONGEST_FILE {
-        tree.write(&format!("crates/server/src/m{i}.rs"), &full);
-    }
-    let rest = rules::MOST_SHIPPED % rules::LONGEST_FILE;
-    says(&tree.breaks("app/last.swift", &"// a\n".repeat(rest)), "15001 shipped lines");
+    fill_shared(&tree);
+    let most = rules::MOST_SHIPPED;
+    let words = format!("{} shipped lines in the shared code, and {most} is the most", most + 1);
+    says(&tree.breaks("app/last.swift", "// a\n"), &words);
 }
 
-/// The App Store tools have a limit of their own, and leave the other one alone.
+/// The App Store tools and each platform have a limit of their own. All of them can be full at once.
 #[test]
-fn more_app_store_lines_than_allowed() {
-    let tree = Tree::new("apart");
+fn more_lines_in_one_part_than_allowed() {
     let full = "// a\n".repeat(rules::LONGEST_FILE);
-    for i in 0..20 {
-        tree.write(&format!("crates/app-store/src/{i}.rs"), &full);
-    }
-    // With these it would be more than 15,000 together.
-    for i in 0..30 {
-        tree.write(&format!("app/{i}.swift"), &full);
-    }
-    says(&tree.breaks("crates/app-store/src/last.rs", "// a\n"), "8001 shipped lines in crates/app-store/");
+    let all_full = |name: &str| {
+        let tree = Tree::new(name);
+        let fill = |folder: &str, files: usize| {
+            (0..files).for_each(|i| tree.write(&format!("{folder}/{i}.rs"), &full));
+        };
+        fill_shared(&tree);
+        fill("crates/app-store/src", 20);
+        fill("crates/hands/src", 6);
+        tree.write("crates/hands/src/rest.rs", &"// a\n".repeat(100));
+        fill("crates/xcode-build/src", 3);
+        tree.write("crates/xcode-build/src/rest.rs", &"// a\n".repeat(300));
+        fill("crates/asking/src", 3);
+        tree.write("crates/asking/src/rest.rs", &"// a\n".repeat(100));
+        // A platform's crate and its app are counted together.
+        fill("crates/windows/src", 12);
+        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(200));
+        fill("app/windows/src", 5);
+        fill("crates/mac/src", 12);
+        tree.write("crates/mac/src/rest.rs", &"// a\n".repeat(200));
+        fill("app/mac", 5);
+        tree
+    };
+    let one_more = |name: &str, path: &str, what: &str| says(&all_full(name).breaks(path, "// a\n"), what);
+    one_more("store", "crates/app-store/src/last.rs", "8001 shipped lines in crates/app-store/,");
+    one_more("hands", "crates/hands/src/last.rs", "2501 shipped lines in crates/hands/,");
+    one_more("xcode", "crates/xcode-build/src/last.rs", "1501 shipped lines in crates/xcode-build/,");
+    one_more("asking", "crates/asking/src/last.rs", "1301 shipped lines in crates/asking/,");
+    one_more(
+        "windows",
+        "crates/windows/src/last.rs",
+        "7001 shipped lines in crates/windows/ and app/windows/,",
+    );
+    one_more("mac", "app/mac/last.swift", "7001 shipped lines in crates/mac/ and app/mac/,");
 }
 
 #[test]
@@ -143,6 +174,53 @@ fn dependencies_too_many_or_without_a_reason() {
     let tree = Tree::new("sound");
     tree.write(path, &format!("{head}engine.workspace = true\n# reads what agents send\nserde = \"1\"\n"));
     assert!(rules::check(&tree.0).is_empty());
+}
+
+/// What builds with Xcode is under the App Store tool, never the other way round.
+#[test]
+fn a_crate_of_ours_under_the_one_that_stands_alone() {
+    let path = "crates/xcode-build/Cargo.toml";
+    let head = "[package]\n[lints]\nworkspace = true\n[dependencies]\n";
+    for (i, line) in [
+        "app-store = { path = \"../app-store\" } # a reason",
+        "asking.workspace = true # a reason",
+        "engine = { workspace = true }",
+        "other = { package = \"app-store\", path = \"../app-store\" } # a reason",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let found = Tree::new(&format!("alone{i}")).breaks(path, &format!("{head}{line}\n"));
+        says(&found, "and on no crate of ours it may");
+    }
+    let tests = head.replace("[dependencies]", "[dev-dependencies]");
+    let found =
+        Tree::new("alone-tests").breaks(path, &format!("{tests}app-store.path = \"../app-store\" # a\n"));
+    says(&found, "depends on \"app-store\"");
+    let tree = Tree::new("alone-sound");
+    tree.write(path, &format!("{head}# reads\nserde = \"1\"\n"));
+    tree.write("crates/app-store/Cargo.toml", &format!("{head}# builds\nxcode-build.workspace = true\n"));
+    assert!(rules::check(&tree.0).is_empty());
+}
+
+#[test]
+fn a_fake_desktop_in_what_ships() {
+    let head = "[package]\n[lints]\nworkspace = true\n";
+    let paths = ["crates/server/Cargo.toml", "app/windows/Cargo.toml"];
+    for path in paths {
+        for (name, table, line) in [
+            ("plain", "dependencies", "hands.workspace = true"),
+            ("build", "build-dependencies", "hands = { path = \"../hands\" }"),
+            ("some", "target.'cfg(unix)'.dependencies", "hands.workspace = true"),
+            ("renamed", "dependencies", "desk = { path = \"../hands\", package = \"hands\" }"),
+        ] {
+            let text = format!("{head}[{table}]\n{line}\n");
+            says(&Tree::new(name).breaks(path, &text), "only `dev-dependencies` can have it");
+        }
+        let tree = Tree::new("tested");
+        tree.write(path, &format!("{head}[dependencies]\n# hands a file on\nserde = \"1\"\n[dev-dependencies]\nhands.workspace = true\n"));
+        assert!(rules::check(&tree.0).is_empty());
+    }
 }
 
 #[test]

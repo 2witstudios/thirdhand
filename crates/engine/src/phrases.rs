@@ -2,10 +2,12 @@
 //! what a question is called, and whether choosing a row, tab or option asks.
 
 use crate::list::List;
-use crate::risk::Risk::{self, Delete, Install, Pay, Publish, Send};
+use crate::risk::Risk::{self, Delete, Install, Pay, Publish, Send, Share};
 
 /// What a window says of a step that its button only agrees to, besides the words of [`crate::words`].
 pub(crate) const AROUND: &[(Risk, &str)] = &[
+    // Somebody gets in, or a program does.
+    (Share, "full access"),
     (
         Delete,
         "deleted, removed, erased, lost, permanently, can't be undone, cannot be undone, irreversible, unsaved changes, discarded, will be cleared, overwritten, wiped, destroyed, terminated, uninstalled, already exists, \
@@ -42,11 +44,7 @@ pub(crate) static LOSES: List = List::new(
     ne pas enregistrer, sans enregistrer, no guardar, sin guardar, não salvar, não guardar, sem salvar, \
     non salvare, senza salvare, niet opslaan, niet bewaren, zonder opslaan, spara inte, utan att spara, \
     gem ikke, ikke lagre, nie zapisuj, bez zapisywania, kaydetme, kaydetmeden, не сохранять, \
-    без сохранения, neukládat",
-);
-/// The same without spaces.
-pub(crate) static LOSES_UNSPACED: List = List::new(
-    "\
+    без сохранения, neukládat, \
     不保存, 不存储, 不儲存, 保存しない, 保存せず, 저장 안 함, 저장 안함, 저장하지 않",
 );
 /// What saving is called. Refusing it loses something.
@@ -54,28 +52,20 @@ pub(crate) static SAVING: List = List::new(
     "\
     save, resume, speichern, sichern, fortsetzen, enregistrer, reprendre, guardar, reanudar, salvar, \
     retomar, salvare, riprendere, opslaan, hervatten, spara, gem, lagre, zapisać, kaydet, kaydedilsin, \
-    сохранить, حفظ",
-);
-/// The same without spaces.
-pub(crate) static SAVING_UNSPACED: List = List::new(
-    "\
+    сохранить, حفظ, \
     保存, 儲存, 저장",
 );
 /// What a name about a thing ends with: "Send settings".
 pub(crate) static THINGS: List = List::new(
     "\
     settings, date, method, methods, type, verlauf, übersicht, einstellungen, optionen, datum, \
-    instellingen, geçmişi, ayarları, listesi, tarihi",
-);
-/// The same without spaces.
-pub(crate) static THINGS_UNSPACED: List = List::new(
-    "\
+    instellingen, geçmişi, ayarları, listesi, tarihi, \
     日期, 明细, 详情, 詳情, 方式, 时间, 時間, 履歴, 一覧, 詳細, 設定, 日時, 日付, 方法, 내역, 기록, 설정, 목록, 날짜, 방법",
 );
 /// What the words of [`crate::words`] say with others around them.
 pub(crate) static HARMLESS: List = List::new(
     "\
-    remove bullet, undo delete, send to back, send backward, send backwards, bring forward, \
+    bug report, feature request, pull request, remove bullet, undo delete, drop off, send to back, send backward, send backwards, bring forward, \
     fast forward, skip forward, go forward, forward 10 seconds, forward 15 seconds, forward 30 seconds, \
     step forward, sort order, tab order, reading order, stacking order, order by, in order, \
     order details, order history, order number, order status, order total, sign in, sign out, \
@@ -112,12 +102,64 @@ pub(crate) static HARMLESS: List = List::new(
     upload history, donation history, send options, share options, sharing options, install options, \
     upgrade options, delivery options, payment options, shipping options, call settings, call waiting, \
     call notes, tip jar, trust level, power of sale, visa papperskorgen, visa historik, visa inköp, \
-    visa skickat",
+    visa skickat, \
+    已发送, 已删除, 已购买, 已付款, 已发布, 已安装, 已分享, 已订阅, 已提交, 已上传, 最近删除, 购买记录, 购买历史, 购买日期, \
+    订阅内容, 付款记录, 付款方式, 支付方式, 支付记录, 转账记录, 申请记录, 退款记录, 充值记录, 预约记录, 报名记录, 运行记录, \
+    删除记录, 购物车, 上传记录, 发送记录, 发布日期, 公开课, 分享记录, 提交记录, 送信済み, 公開日, 支払方法, 支払い方法, 注文番号, \
+    注文状況, 配信状況, 보낸 메일, 주문 번호, 결제 수단",
 );
-/// The same without spaces.
-pub(crate) static HARMLESS_UNSPACED: List = List::new(
+/// What the button is called that takes a chosen file, besides Open and Upload.
+pub(crate) static PICKS: List = List::new(
     "\
-    已发送, 已删除, 已购买, 已付款, 已发布, 已安装, 已分享, 已订阅, 已提交, 已上传, 最近删除, 购买记录, 购买历史, 购买日期, 订阅内容, 付款记录, 付款方式, 支付方式, \
-    支付记录, 转账记录, 申请记录, 退款记录, 充值记录, 预约记录, 报名记录, 运行记录, 删除记录, 购物车, 上传记录, 发送记录, 发布日期, 公开课, 分享记录, 提交记录, 送信済み, \
-    公開日, 支払方法, 支払い方法, 注文番号, 注文状況, 配信状況, 보낸 메일, 주문 번호, 결제 수단",
+    choose, select, choose file, choose files, select file, select files, insert, add, import, use, auswählen, wählen, \
+    datei auswählen, importieren, choisir, sélectionner, importer, elegir, seleccionar, importar, escolher, \
+    selecionar, scegli, seleziona, importa, kiezen, selecteren, importeren, välj, vælg, velg, wybierz, seç, выбрать, \
+    اختيار, 选择, 選取, 選擇, 選択, 선택, चुनें",
+);
+/// What a field for a file's name is called.
+pub(crate) static FILE_NAMES: List = List::new(
+    "\
+    file name, filename, path, go to the folder, dateiname, pfad, nom du fichier, chemin, \
+    nombre de archivo, nombre del archivo, ruta, nome do arquivo, nome do ficheiro, nome file, \
+    percorso, bestandsnaam, pad, filnamn, filnavn, sökväg, sti, nazwa pliku, ścieżka, dosya adı, yol, имя файла, путь, \
+    اسم الملف, 文件名, 檔案名稱, ファイル名, 파일 이름",
+);
+/// What the button is called that prints.
+pub(crate) static PRINTS: List = List::new(
+    "\
+    print, drucken, imprimer, imprimir, stampa, afdrukken, print out, skriv ut, udskriv, drukuj, yazdır, печать, \
+    напечатать, طباعة, 打印, 列印, 印刷, 인쇄",
+);
+/// Buttons that a browser has of its own.
+pub(crate) static BROWSERS: List = List::new(
+    "\
+    reload, reload this page, reload page, stop, stop loading, stop loading this page, home, downloads, show downloads, \
+    history, show history, bookmarks, bookmark this page, edit bookmark, add to favorites, favorites, extensions, menu, \
+    share, share this page, side panel, show side panel, hide side panel, sidebar, show sidebar, hide sidebar, profile, \
+    view site information, reader view, show reader view, tab overview, search tabs, print, translate this page, \
+    page menu, neu laden, seite neu laden, startseite, lesezeichen, verlauf, erweiterungen, menü, teilen, recharger, \
+    accueil, historique, favoris, partager, recargar, inicio, historial, marcadores, compartir, recarregar, início, \
+    favoritos, histórico, compartilhar, ricarica, cronologia, preferiti, condividi, vernieuwen, geschiedenis, \
+    bladwijzers, delen",
+);
+/// Words in the name of a browser's field for addresses.
+pub(crate) static ADDRESSES: List = List::new(
+    "\
+    address, url, location, website name, web address, enter address, adresse, adressleiste, adresszeile, dirección, \
+    direcciones, endereço, endereços, indirizzo, indirizzi, adres, adresbalk, adress, adresfält, adresi, adresowy, \
+    адрес, адресная, العنوان, כתובת, 地址, 地址栏, 網址, アドレス, 주소",
+);
+/// What stands before a thing and says no more than which or whose it is.
+pub(crate) static WHOSE: List = List::new(
+    "\
+    the, a, an, my, your, our, this, der, die, das, den, dem, diese, diesen, meine, meinen, deine, deinen, ihre, ihren, \
+    unsere, le, la, l, les, mon, ma, mes, ton, ta, votre, vos, notre, ce, cette, el, los, las, mi, tu, su, este, esta, \
+    o, os, as, meu, minha, seu, sua, il, lo, i, mio, mia, tuo, tua, suo, questo, questa, het, de, mijn, je, jouw, uw, \
+    deze, dit, min, mitt, din, ditt, moje, swoje, twoje",
+);
+/// How the words for confirming begin.
+pub(crate) static CONFIRMS: List = List::new(
+    "\
+    confirm, bestätig, bestaetig, valider, vahvist, potvr, confirmați, επιβεβαί, підтвер, megerősít, אישור, أكّد, conferm, bevestig, bekräft, bekræft, bekreft, potwierd, onayla, подтвер, تأكيد, أكد, אשר, \
+    xác nhận, konfirmasi, ยืนยัน, पुष्टि, 确认, 確認, 확인",
 );

@@ -12,8 +12,7 @@ final class Session {
     private(set) var lines: [String] = []
     private(set) var nodes: [Node] = []
     private(set) var truncated = false
-    /// What the pop-up just clicked offers.
-    var offered: String?
+    private(set) lazy var popUps = PopUps(app.processIdentifier, ax)
     /// When each open document was last written, as of just before the last step.
     var written: [String: Date] = [:]
     /// When the person last got their own app back from this one.
@@ -28,28 +27,40 @@ final class Session {
         AXUIElementSetAttributeValue(ax, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     }
 
-    /// Chrome and its relatives leave their pages out until asked by another name. Asked once a run: it slows
-    /// them a little, and window managers move their windows less smoothly, so it is undone when thirdhand quits.
-    private var asked = false
+    /// Chrome and its relatives leave their pages out until asked by another name. That slows them a little, and
+    /// window managers move their windows less smoothly, so it is undone when thirdhand quits.
+    /// Called after a read, and does nothing if that has a page in it. Its answer says nothing: Chrome reports an
+    /// error and does it. One that has just started isn't listening yet and forgets it. So it is read back, and asked again.
     func wake() throws {
-        guard !asked, Guard.chromium.contains(where: { (app.bundleIdentifier ?? "").lowercased().hasPrefix($0) }) else { return }
-        asked = true
-        // Someone else, such as VoiceOver, has asked already: not ours to undo.
-        if AX.get(ax, "AXEnhancedUserInterface") as? Bool == true { return }
-        AXUIElementSetAttributeValue(ax, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) // reports an error and works
-        woke = true
-        // The page comes a second or two later, in pieces.
-        let end = Date().addingTimeInterval(4)
+        guard pageless else { return }
+        // The page comes about two seconds after Chrome has heard, in pieces, and later on a slow machine.
+        // One that didn't come then may be empty: while the window shows the same, later calls hardly wait, and without a window not at all.
+        let end = Date().addingTimeInterval(!waited ? 10 : lines.isEmpty ? 0 : lines == without ? 0.8 : 4)
+        waited = true
+        func told() -> Bool { AX.get(ax, "AXEnhancedUserInterface") as? Bool == true }
         var size = 0
         while Date() < end {
+            // Someone else, such as VoiceOver, may have asked already: not ours to undo. Said again to a Chrome
+            // that has heard, it would start its two seconds anew.
+            if !told() {
+                AXUIElementSetAttributeValue(ax, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+                if told() { woke = true }
+            }
             usleep(100_000); try read()
-            let now = nodes.contains { $0.page } ? nodes.count : 0
+            let now = pageless ? 0 : nodes.count
             if now > 0, now == size { return }
             size = now
         }
+        if pageless { without = lines }
     }
-    private var woke = false
+    private var waited = false, woke = false
+    /// What the window showed when its page was last waited for in vain.
+    private var without: [String]?
     func rest() { if woke { AXUIElementSetAttributeValue(ax, "AXEnhancedUserInterface" as CFString, kCFBooleanFalse) } }
+    private lazy var browser = Guard.chromium.contains { (app.bundleIdentifier ?? "").lowercased().hasPrefix($0) }
+    private var pageless: Bool { browser && !nodes.contains { $0.page && $0.role != "AXWebArea" } }
+    /// Goes with every window shown, or a browser without its page would look complete.
+    var unready: String { pageless && !lines.isEmpty ? "\n(The page isn't readable yet: this is only the browser's own window. Look again. If it stays so, the page may be empty.)" : "" }
 
     private let rows = Rows()
 
@@ -59,6 +70,7 @@ final class Session {
         if !light { rows.held = [:] }
         var found: [Node] = [], visited = 0
         let windows = AX.windows(ax)
+        rows.sheet = windows.first.flatMap { AX.string($0, "AXRole") == "AXSheet" ? El(ax: $0) : nil }
         for w in windows { AX.walk(w, limit: limit, into: &found, visited: &visited, rows: rows) }
         truncated = visited >= limit
         var keep: [El: Int] = [:], refNodes: [Int: Node] = [:], text: [String] = []
@@ -148,19 +160,17 @@ final class Session {
         }
     }
 
-    func click(_ n: Node, action wanted: String? = nil) throws {
+    func click(_ n: Node, action wanted: String? = nil, _ halt: @escaping () throws -> Void) throws {
         guard n.enabled else { throw Fail("\(Session.describe(n)) is disabled") }
+        if n.file { _ = try Files.select(n.el.ax, halt); return }
+        if Files.takes(n, ax) { throw Fail("“\(n.label)” takes whatever is selected. Use `choose` on it with the file's full path as `text`; nothing was pressed") }
         let have = AX.actions(n.el.ax)
         if wanted == nil, textRoles.contains(n.role), Session.takesText(n) {
             guard AXUIElementSetAttributeValue(n.el.ax, "AXFocused" as CFString, kCFBooleanTrue) == .success
             else { throw Fail("couldn't focus \(Session.describe(n))") }
             return
         }
-        if wanted == nil, !n.page, n.role == "AXPopUpButton" || n.role == "AXMenuButton" {
-            let names = try options(n)
-            if !names.isEmpty { offered = "\(Session.describe(n)) offers: \(names.joined(separator: ", ")). Pick one with `choose`" }
-            return
-        }
+        if wanted == nil, n.role == "AXPopUpButton" || n.role == "AXMenuButton", PopUps.isList(n) { return try popUps.offer(n, halt) }
         for a in wanted.map({ [$0] }) ?? ["AXPress", "AXPick"] where have.contains(a) {
             let r = AXUIElementPerformAction(n.el.ax, a as CFString)
             // A button that opens a modal answers late: the caller sees the result in the next read.
@@ -243,95 +253,6 @@ final class Session {
         guard shown.replacingOccurrences(of: "\u{a0}", with: " ") == text else { throw Fail("typed, but the field now holds \"\(shown.prefix(80))\"") }
     }
 
-    /// The one option with these whole words in it: "42" for "Build 42". Only the words asked for were judged, so never one that needs asking about.
-    static func partly(_ asked: String, _ options: [String]) -> Int? {
-        func words(_ s: String) -> String { " " + s.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: " ") + " " }
-        let want = words(asked), hits = options.indices.filter { words(options[$0]).contains(want) }
-        guard want != "  ", hits.count == 1, !Guard.risky(options[hits[0]]), !Guard.commits(options[hits[0]]), !Guard.vague(options[hits[0]]) else { return nil }
-        return hits[0]
-    }
-
-    /// While an app has a menu open, macOS gives it the keyboard, even from behind, and afterwards types what
-    /// the person typed into the field in focus. So wait for a pause, and put that field right if keys came anyway.
-    private func holdingKeys(_ body: () throws -> Void) rethrows {
-        let end = Date().addingTimeInterval(3)
-        while Front.typing, Date() < end { usleep(20_000) }
-        let field = AX.get(ax, "AXFocusedUIElement").map { $0 as! AXUIElement }.flatMap { textRoles.contains(AX.string($0, "AXRole")) && AX.string($0, "AXSubrole") != "AXSecureTextField" ? $0 : nil }
-        let held = field.map { AX.string($0, "AXValue") }, keys = Front.keys
-        defer {
-            usleep(50_000)
-            if let field, let held, AX.string(field, "AXValue") != held {
-                let end = Date().addingTimeInterval(0.7)
-                while Front.keys == keys, Date() < end { usleep(20_000) }
-                // No key was pressed: the app changed it, as when a template is chosen.
-                if Front.keys != keys { AXUIElementSetAttributeValue(field, "AXValue" as CFString, held as CFString) }
-            }
-        }
-        try body()
-    }
-
-    /// What a pop-up offers. Its menu is closed again: left open, it would keep the person's keyboard.
-    private func options(_ n: Node) throws -> [String] {
-        var seen: [String] = []
-        holdingKeys {
-            AXUIElementPerformAction(n.el.ax, "AXPress" as CFString)
-            let end = Date().addingTimeInterval(2)
-            while Date() < end {
-                if let menu = menu(of: n) {
-                    seen = AX.elements(menu, "AXChildren").map { AX.string($0, "AXTitle") }.filter { !$0.isEmpty }
-                    if !seen.isEmpty { AXUIElementPerformAction(menu, "AXCancel" as CFString); closed(n); return }
-                }
-                usleep(20_000)
-            }
-        }
-        return seen
-    }
-    private func menu(of n: Node) -> AXUIElement? { AX.elements(n.el.ax, "AXChildren").first { AX.string($0, "AXRole") == "AXMenu" } }
-    /// A menu that is still closing swallows the next choice, though the control already shows this one.
-    private func closed(_ n: Node) { let end = Date().addingTimeInterval(1); while menu(of: n) != nil, Date() < end { usleep(15_000) } }
-
-    func choose(_ n: Node, _ option: String) throws {
-        if n.page { try pick(n, option) } else { try holdingKeys { try pick(n, option) } }
-    }
-
-    private func pick(_ n: Node, _ option: String) throws {
-        // Pressing an open menu would close it. A page's list has a menu even when closed.
-        let held = AX.string(n.el.ax, "AXValue"), open = !n.page && menu(of: n) != nil
-        if !open { AXUIElementPerformAction(n.el.ax, "AXPress" as CFString) }
-        let began = Date(), end = began.addingTimeInterval(2)
-        var seen: [String] = [], again = false
-        func take(_ i: Int, _ items: [AXUIElement]) throws {
-            AXUIElementPerformAction(items[i], "AXPress" as CFString)
-            if !n.page { closed(n) }
-            // A control that opens a menu of commands shows none of its items.
-            let now = AX.string(n.el.ax, "AXValue")
-            if !n.page, seen.contains(held), now != seen[i] { throw Fail("chose \"\(seen[i])\", but it still shows \"\(now)\"") }
-        }
-        repeat {
-            // A background app sometimes misses the first press.
-            if !again, Date().timeIntervalSince(began) > 0.7 { again = true; AXUIElementPerformAction(n.el.ax, "AXPress" as CFString) }
-            for menu in AX.elements(n.el.ax, "AXChildren") where AX.string(menu, "AXRole") == "AXMenu" {
-                let items = AX.elements(menu, "AXChildren")
-                seen = items.map { n.page ? AX.name($0) : AX.string($0, "AXTitle") }
-                if let i = seen.firstIndex(where: { $0.lowercased() == option.lowercased() }) {
-                    return try take(i, items)
-                }
-                // A page's closed list has only the chosen option.
-                if n.page, items.count < 2, Date() < end { continue }
-                if let i = Session.partly(option, seen) {
-                    return try take(i, items)
-                }
-                if !items.isEmpty {
-                    AXUIElementPerformAction(menu, "AXCancel" as CFString)
-                    if !n.page { closed(n) }
-                    throw Fail("no option \"\(option)\"; there are: \(seen.filter { !$0.isEmpty }.joined(separator: ", "))")
-                }
-            }
-            usleep(20_000)
-        } while Date() < end
-        throw Fail("\(Session.describe(n)) opened no menu")
-    }
-
     func menuItem(_ path: String) throws -> AXUIElement {
         guard let bar = AX.get(ax, "AXMenuBar") else { throw Fail("the app has no menu bar") }
         var at = bar as! AXUIElement
@@ -377,6 +298,16 @@ final class Session {
         return search(bar as! AXUIElement, 0)
     }
 
+    /// Why a key can't be sent now. The app's menu bar would take what is meant for the window in front of its own.
+    func deaf(to chord: String) -> String? {
+        guard let sheet = AX.sheet(ax) else { return nil }
+        if AX.fileWindows.contains(AX.string(sheet, "AXIdentifier")) {
+            return "a window for choosing a file is open, and keys don't reach it from behind. Nothing was pressed. Click a file or a button in it"
+        }
+        guard let item = shortcut(chord) else { return nil }
+        return "a sheet is open, and \(chord) is “\(AX.string(item, "AXTitle"))” in the app's menu, so it may not reach the sheet. Nothing was pressed. Use the sheet's own controls"
+    }
+
     func press(_ chord: String) throws {
         var flags: CGEventFlags = []
         var key: CGKeyCode?
@@ -400,7 +331,7 @@ final class Session {
     }
 }
 
-private let keyCodes: [String: CGKeyCode] = {
+let keyCodes: [String: CGKeyCode] = {
     var m: [String: CGKeyCode] = [
         "return": 36, "enter": 36, "tab": 48, "space": 49, "delete": 51, "backspace": 51, "escape": 53, "esc": 53,
         "left": 123, "right": 124, "down": 125, "up": 126, "home": 115, "end": 119, "pageup": 116, "pagedown": 121,

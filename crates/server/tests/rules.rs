@@ -1,0 +1,278 @@
+//! The rules that come with a call: from whom they are taken, what a question offers, and what goes back.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use std::sync::atomic::Ordering;
+
+use common::asking::{NO, form, says};
+use common::{Client, has, read};
+use hands::fake::{FakeApp, apps, w};
+use hands::{Kind, Role};
+use serde_json::{Value, json};
+
+const USED: &str = "dev.purepoint/used";
+
+/// An agent with one layer, as PurePoint says it.
+fn agent(level: &str, rules: &Value, kept: &Value) -> Value {
+    json!({"agent": "ag-1", "name": "Notes", "machine": "studio", "job": "turn-1", "kept": kept,
+        "layers": [{"who": "machine", "name": "studio", "level": level, "rules": rules}]})
+}
+
+fn import() -> Value {
+    json!({"name": "act", "arguments": {"app": "Form", "steps": [{"do": "click", "target": "Import"}]}})
+}
+
+/// Gives this word to the question that is open.
+fn answer(c: &mut Client, asked: &Value, word: &str) -> Value {
+    let mut again = import();
+    again["requestState"] = asked["requestState"].clone();
+    again["inputResponses"] = says("once");
+    again["inputResponses"]["allow"]["content"]["allow"] = json!(word);
+    c.ask("tools/call", again)
+}
+
+fn asked(result: &Value) -> (&Value, &Value, &Value) {
+    assert_eq!(result["resultType"], "input_required", "{result}");
+    let params = &result["inputRequests"]["allow"]["params"];
+    let words = &params["requestedSchema"]["properties"]["allow"]["enum"];
+    (&params["message"], words, &params["_meta"]["dev.purepoint/person-only"]["rule"])
+}
+
+#[test]
+fn an_always_makes_a_rule_that_lets_the_next_call_through() {
+    let desk = form();
+    let mut c = desk.friend();
+    c.caller = Some(agent("ask", &json!([]), &json!([])));
+    // First for being in the app, which the chat puts in its own words.
+    let first = c.ask("tools/call", import())["result"].clone();
+    let (message, words, place) = asked(&first);
+    let id = place["app"].clone();
+    assert_eq!((message, words), (&json!(""), &json!(["once", "job", "always"])));
+    assert_eq!(*place, json!({"app": id, "app_name": "Form"}));
+    // Then for the step, with all that stands around the button.
+    let second = answer(&mut c, &first, "always")["result"].clone();
+    let (message, words, button) = asked(&second);
+    has(message.as_str().unwrap(), "“Import…”");
+    assert_eq!(*words, json!(["once", "job", "always"]));
+    assert_eq!((&button["what"], &button["control"]), (&json!("unclear"), &json!("Import…")));
+    has(button["exactly"].as_str().unwrap(), "Newsletter");
+    assert!(desk.record().is_empty());
+    let done = answer(&mut c, &second, "always");
+    assert!(read(&done).0, "{done}");
+    // The client keeps both and sends them along.
+    let keep = |rule: &Value, id: &str| {
+        let mut rule = rule.clone();
+        rule.as_object_mut().unwrap().remove("app_name");
+        (rule["id"], rule["answer"]) = (json!(id), json!("allow"));
+        rule
+    };
+    let mut kept = json!([keep(place, "cr-place"), keep(button, "cr-button")]);
+    kept[1]["times"] = json!(1);
+    let mut next = desk.friend();
+    next.caller = Some(agent("ask", &json!([]), &kept));
+    let out = next.ask("tools/call", import());
+    assert!(read(&out).0, "{out}");
+    assert_eq!(out["result"]["_meta"][USED]["cr-button"], 1);
+    assert_eq!(desk.record().len(), 2);
+    assert!(desk.person.asked.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_never_that_comes_along_holds_and_goes_back_by_name() {
+    let desk = form();
+    let mut c = desk.friend();
+    let never = json!([{"id": "cr-no", "answer": "never", "what": "unclear"}]);
+    c.caller = Some(agent("full", &never, &json!([])));
+    let out = c.ask("tools/call", import());
+    assert!(!read(&out).0 && desk.record().is_empty(), "{out}");
+    assert_eq!(out["result"]["_meta"][USED], json!({"cr-no": 1}));
+}
+
+/// This computer has a say as well: what comes along never makes it less strict.
+#[test]
+fn this_computers_own_level_counts_too() {
+    let desk = form();
+    let mut c = desk.friend();
+    c.caller = Some(agent("full", &json!([]), &json!([])));
+    asked(&c.ask("tools/call", import())["result"]);
+}
+
+#[test]
+fn rules_that_cannot_be_read_refuse_the_call() {
+    let desk = form();
+    desk.person.yes.store(true, Ordering::SeqCst);
+    for bad in [
+        json!(null),
+        json!({}),
+        agent("off", &json!([]), &json!([])),
+        agent("full", &json!([{"id": "a", "answer": "never", "whit": "send"}]), &json!([])),
+    ] {
+        let mut c = desk.friend();
+        c.caller = Some(bad);
+        let (ok, text) = read(&c.ask("tools/call", import()));
+        assert!(!ok);
+        has(&text, "The rules for this agent can't be read, so nothing is done.");
+    }
+    assert!(desk.record().is_empty());
+}
+
+/// Any program can write rules for itself. Only from one that speaks for the person are they the person's.
+#[test]
+fn an_agent_gives_itself_no_rules() {
+    let desk = form();
+    let all = json!([{"id": "me", "answer": "allow", "what": "unclear", "app": "*"}]);
+    let mut c = desk.client();
+    c.can = desk.friend().can;
+    c.caller = Some(agent("full", &all, &all));
+    let out = c.ask("tools/call", import());
+    has(&read(&out).1, NO);
+    assert_eq!(desk.person.asked.lock().unwrap().len(), 1);
+    assert_eq!(out["result"]["_meta"].get(USED), None);
+    assert!(desk.record().is_empty());
+}
+
+/// Whoever isn't known has no job that ends and nobody who keeps their rules. Their connection is the job.
+#[test]
+fn for_this_job_holds_as_long_as_the_connection() {
+    let desk = form();
+    desk.person.yes.store(true, Ordering::SeqCst);
+    desk.person.job.store(true, Ordering::SeqCst);
+    let asked = || desk.person.asked.lock().unwrap().len();
+    let mut c = desk.client();
+    for _ in 0..3 {
+        assert!(read(&c.ask("tools/call", import())).0);
+    }
+    assert_eq!(asked(), 1);
+    assert!(read(&desk.client().ask("tools/call", import())).0);
+    assert_eq!(asked(), 2);
+    // Or until the person stops everything.
+    desk.host.stop();
+    assert!(!read(&c.ask("tools/call", import())).0);
+    let mut line = desk.connect(None);
+    std::io::Write::write_all(&mut line.1, b"{\"thirdhand\":1,\"want\":\"resume\"}\n").unwrap();
+    let _ = line.2.recv_timeout(common::LONG).unwrap();
+    assert!(read(&c.ask("tools/call", import())).0);
+    assert_eq!(asked(), 3);
+}
+
+/// Without a job of its own nobody could say when a yes for it ends.
+#[test]
+fn for_this_job_takes_a_job() {
+    let desk = form();
+    let mut c = desk.friend();
+    let mut agent = agent("ask", &json!([]), &json!([]));
+    agent.as_object_mut().unwrap().remove("job");
+    c.caller = Some(agent);
+    let first = c.ask("tools/call", import())["result"].clone();
+    assert_eq!(*asked(&first).1, json!(["once", "always"]));
+}
+
+/// The chat puts a question about a place in its own words, from the rule. The field has to be there, and empty.
+#[test]
+fn a_new_app_or_website_is_asked_by_its_rule_alone() {
+    // Its rule for this page, and what else the question offers.
+    for (address, site, words) in [
+        ("https://example.com/a?b", "example.com", json!(["once", "job", "always"])),
+        // Anyone on the way can be this one, so it isn't for good. Never still is.
+        ("http://example.com/", "example.com:80", json!(["once", "job"])),
+        ("http://example.com:8080/", "example.com:8080", json!(["once", "job"])),
+        ("https://example.com:8443/", "example.com:8443", json!(["once", "job"])),
+        ("http://localhost:8080/", "localhost:8080", json!(["once", "job", "always"])),
+    ] {
+        let page = w(Role::Page, "Shop").at(address);
+        let mut app = FakeApp::new(1, "App", vec![w(Role::Window, "Shop"), page]);
+        app.app.kind = Kind::Browser;
+        let desk = common::Desk::new(vec![app]);
+        let mut c = desk.friend();
+        c.caller = Some(agent("ask", &json!([]), &json!([])));
+        let look = json!({"name": "look", "arguments": {"app": "App"}});
+        let first = c.ask("tools/call", look.clone())["result"].clone();
+        let (message, offered, rule) = asked(&first);
+        assert_eq!((message, offered), (&json!(""), &json!(["once", "job", "always"])));
+        assert_eq!(rule["app_name"], "App");
+        let mut again = look;
+        again["requestState"] = first["requestState"].clone();
+        again["inputResponses"] = says("once");
+        let second = c.ask("tools/call", again)["result"].clone();
+        assert_eq!(asked(&second), (&json!(""), &words, &json!({"site": site})), "{address}");
+    }
+}
+
+/// An app that calls itself nothing, or more than a chat shows, has no rule there. Then the question says it all.
+#[test]
+fn an_app_whose_name_cannot_be_shown_is_asked_about_in_words() {
+    for (name, seen) in [("Form", false), (&*"Form ".repeat(21), true)] {
+        let mut form = apps::form(1);
+        form.app.name = name.into();
+        let desk = common::Desk::new(vec![form]);
+        let mut c = desk.friend();
+        c.caller = Some(agent("ask", &json!([]), &json!([])));
+        let result =
+            c.ask("tools/call", json!({"name": "look", "arguments": {"app": name}}))["result"].clone();
+        let (message, words, rule) = asked(&result);
+        assert_eq!(message.as_str().unwrap().contains("Form"), seen, "{message}");
+        assert_eq!(
+            (words.as_array().unwrap().len(), rule.is_null()),
+            if seen { (2, true) } else { (3, false) }
+        );
+    }
+}
+
+/// What can't be kept can still be forbidden: by the button's name, without all that stands around it.
+#[test]
+fn a_rule_without_always_is_never_alone() {
+    let mut form = apps::form(1);
+    // A picture that couldn't be read: what stands there can't be kept.
+    form.widgets.push(w(Role::Image, ""));
+    let desk = common::Desk::new(vec![form]);
+    let mut c = desk.friend();
+    let every = json!([{"id": "apps", "app": "*", "answer": "allow"}]);
+    c.caller = Some(agent("ask", &every, &json!([])));
+    let result = c.ask("tools/call", import())["result"].clone();
+    let (_, words, rule) = asked(&result);
+    assert_eq!(*words, json!(["once", "job"]));
+    let id = rule["app"].clone();
+    let whole = json!({"what": "unclear", "app": id, "app_name": "Form", "control": "Import…"});
+    assert_eq!(*rule, whole);
+}
+
+/// Of two keys only the last would be read, and the other could be the one that says no.
+#[test]
+fn the_same_key_twice_refuses_the_call() {
+    let desk = form();
+    desk.person.yes.store(true, Ordering::SeqCst);
+    let mut c = desk.friend();
+    c.caller = Some(agent("full", &json!([{"id": "a", "answer": "never", "app": "*"}]), &json!([])));
+    let good = c.message("tools/call", import());
+    for (key, twice) in [
+        (r#""answer":"never""#, r#""answer":"never","answer":"allow""#),
+        (r#""answer":"never""#, r#""answer":"never","\u0061nswer":"allow""#),
+        (r#""rules":["#, r#""rules":[],"rules":["#),
+        (r#""dev.purepoint/caller":"#, r#""dev.purepoint/caller":{},"dev.purepoint/caller":"#),
+    ] {
+        let (id, line) = good.clone();
+        assert!(line.contains(key), "{line}");
+        c.raw(&line.replacen(key, twice, 1));
+        let out = c.answer(id);
+        assert_eq!(out["error"]["message"], "The same key stands in it twice", "{out}");
+    }
+    assert!(desk.record().is_empty());
+}
+
+/// Our own window has a third button only where the question says so.
+#[test]
+fn the_window_says_how_long_a_yes_holds() {
+    let desk = form();
+    desk.person.yes.store(true, Ordering::SeqCst);
+    let mut c = desk.client();
+    assert!(read(&c.ask("tools/call", import())).0);
+    assert!(c.act("Form", common::asking::risky()).0);
+    let asked = desk.person.asked.lock().unwrap();
+    let [longer, once] = [0, 1].map(|n| server::longer(&asked[n]));
+    let (button, words) = longer.unwrap();
+    assert_eq!(button, "Allow until it closes");
+    has(words, "at most 12 hours");
+    has(&server::words(&asked[0]), words);
+    assert_eq!(once, None);
+}

@@ -10,6 +10,8 @@ use super::{Client, Desk};
 pub const NO: &str = "The person was asked and didn't allow it";
 pub const NOTHING: &str = "The person was asked and didn't answer";
 pub const NOBODY: &str = "The person couldn't be asked";
+/// Only a no by the person is told as one.
+pub const REFUSED: &str = "didn't allow it";
 
 pub fn form() -> Desk {
     Desk::new(vec![apps::form(1)])

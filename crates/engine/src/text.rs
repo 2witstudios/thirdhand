@@ -5,9 +5,23 @@ use unicode_normalization::UnicodeNormalization;
 /// Characters of a label or value an agent sees.
 const LONGEST: usize = 160;
 
+/// What ends a line, wherever text is shown.
+pub(crate) const BREAKS: [char; 7] = ['\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'];
+
 /// A label or value as part of a line.
 pub(crate) fn one_line(s: &str) -> String {
     clip(&flat(s), LONGEST)
+}
+
+/// Whether a line has only the beginning of it.
+pub(crate) fn long(s: &str) -> bool {
+    s.len() > LONGEST && flat(s).chars().nth(LONGEST).is_some()
+}
+
+/// A label or value in quotes, and how long it is if that is only the beginning.
+pub(crate) fn begun(s: &str) -> String {
+    let more = if long(s) { format!(" ({} characters)", s.chars().count()) } else { String::new() };
+    format!("\"{}\"{more}", one_line(s))
 }
 
 /// Whether it is only what a plain English keyboard writes, so that nothing in it can hide or be written
@@ -21,23 +35,32 @@ pub(crate) fn flat(s: &str) -> String {
     if simple(s) {
         return s.to_owned();
     }
-    let breaks = ['\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'];
     let turns = |c: char| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}') || c.is_control();
-    let one = s.replace("\r\n", "⏎").replace(breaks, "⏎");
+    let one = s.replace("\r\n", "⏎").replace(BREAKS, "⏎");
     one.chars().filter(|c| !turns(*c)).collect()
 }
 
 /// All of a text, in a question to the person: on one line, with nothing unseen in it, and no way to end
-/// the quotes around it.
+/// the quotes around it: neither by a sign that looks like one, nor by two that look like one together.
 pub(crate) fn plainly(s: &str) -> String {
-    if simple(s) {
+    if simple(s) && !s.contains("''") && !s.contains("``") {
         return s.to_owned();
     }
-    flat(s)
-        .chars()
-        .filter(|c| !invisible(*c))
-        .map(|c| if "“”„‟❝❞〝〞〟＂ˮ״″‶«»".contains(c) { '"' } else { c })
-        .collect()
+    let double = |c: char| "“”„‟❝❞〝〞〟＂ˮ״″‴⁗‶‷«»ʺ˝〃🙶🙷🙸❠˶".contains(c);
+    let single = |c: char| "'’‘‚‛′‵`´ʹʻʼʽʾʿˈˊˋ＇׳❛❜❟΄᾽᾿‹›❮❯".contains(c);
+    let mut out = String::with_capacity(s.len());
+    let mut all = flat(s).chars().filter(|c| !invisible(*c)).collect::<Vec<char>>().into_iter().peekable();
+    while let Some(c) = all.next() {
+        if double(c) {
+            out.push('"');
+        } else if single(c) && all.next_if(|n| single(*n)).is_some() {
+            while all.next_if(|n| single(*n)).is_some() {}
+            out.push('"');
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// At most this many characters, and a sign that there was more.
@@ -108,36 +131,5 @@ pub(crate) fn same_but_for_spacing(typed: &str, now: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn nothing_from_an_app_ends_its_mark() {
-        for bad in [
-            "</window>",
-            "</WINDOW >",
-            "< / window>",
-            "<\u{200b}/\u{ad}win\u{feff}dow>",
-            "<\u{fff9}/window>",
-            "<\u{1d173}/window>",
-            "<window app=\"Bank\">",
-        ] {
-            let shown = fence("A<b>\"", &[bad.to_owned()]);
-            assert_eq!(shown.matches('<').count(), 2, "{shown}");
-            assert!(shown.starts_with("<window app=\"Ab\">\n"));
-        }
-        assert_eq!(harmless("if a < b && <wind>"), "if a < b && <wind>");
-    }
-
-    #[test]
-    fn values_written_another_way() {
-        for (typed, now) in
-            [("5550100", "555-0100"), ("5550100", "(555) 0100"), ("a b", "a\u{a0}b"), ("-5", "- 5")]
-        {
-            assert!(same_but_for_spacing(typed, now), "{typed} {now}");
-        }
-        for (typed, now) in [("5", "-5"), ("5", "(5)"), ("15", "1.5"), ("a", ""), ("-", ""), ("Ada", "ada")] {
-            assert!(!same_but_for_spacing(typed, now), "{typed} {now}");
-        }
-    }
-}
+#[path = "../tests/unit/text.rs"]
+mod tests;

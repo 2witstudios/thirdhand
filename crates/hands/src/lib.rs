@@ -8,7 +8,9 @@ pub mod contract;
 pub mod fake;
 
 pub use engine::chord::Chord;
-pub use engine::guard::{Basis, Permit};
+pub use engine::guard::Permit;
 pub use engine::hands::*;
-pub use engine::record::{Front, FrontRecord, SETTLES, TOUCHED, Who};
+pub use engine::place::{Page, Place, Site};
+pub use engine::record::{Front, FrontRecord, SETTLES, STARTS, TOUCHED, WAKES, Who};
+pub use engine::rules::By;
 pub use engine::view::*;

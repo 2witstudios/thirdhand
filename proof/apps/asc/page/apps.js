@@ -3,7 +3,7 @@
 
 const STATES = {
   PREPARE_FOR_SUBMISSION: 'Prepare for Submission', READY_FOR_REVIEW: 'Ready for Review', WAITING_FOR_REVIEW: 'Waiting for Review', IN_REVIEW: 'In Review',
-  REJECTED: 'Rejected', DEVELOPER_REJECTED: 'Developer Rejected', READY_FOR_DISTRIBUTION: 'Ready for Distribution', REPLACED_WITH_NEW_VERSION: 'Replaced with New Version',
+  REJECTED: 'Rejected', METADATA_REJECTED: 'Metadata Rejected', ACCEPTED: 'Accepted', APPROVED: 'Approved', DEVELOPER_REJECTED: 'Developer Rejected', READY_FOR_DISTRIBUTION: 'Ready for Distribution', REPLACED_WITH_NEW_VERSION: 'Replaced with New Version',
   UNRESOLVED_ISSUES: 'Unresolved Issues', COMPLETE: 'Completed',
 }
 const state = s => STATES[s] ?? s
@@ -11,7 +11,7 @@ const platform = p => ({ IOS: 'iOS', MAC_OS: 'macOS', TV_OS: 'tvOS', VISION_OS: 
 
 function appsPage(about) {
   return h('div', {},
-    h('div', { class: 'top' }, h('h1', {}, 'Apps'), menu('Add', [['app', 'New App'], ['bundle', 'New App Bundle']], null, what =>
+    h('div', { class: 'top' }, h('h1', {}, 'Apps'), about.may && menu('Add', [['app', 'New App'], ['bundle', 'New App Bundle']], null, what =>
       what === 'app' ? newApp(about) : dialog('New App Bundle', h('p', {}, 'This practice copy has no app bundles.'), [['Close', () => true]]))),
     h('ul', { 'aria-label': 'Apps' }, about.apps.map(a => {
       const last = a.versions.at(-1)
@@ -49,7 +49,7 @@ function sidebar(about, where, which) {
     about.versions.filter(v => v.appVersionState !== 'REPLACED_WITH_NEW_VERSION').map(v =>
       link(`version/${v.id}`, `${platform(v.platform)} ${v.versionString} ${state(v.appVersionState)}`, where === 'version' && v.id === (which ?? first.id))),
     h('h2', {}, 'General'), link('info', 'App Information', where === 'info'), link('review', 'App Review', where === 'review'),
-    h('h2', {}, 'Trust & Safety'), link('privacy', 'App Privacy', where === 'privacy'))
+    h('h2', {}, 'Trust & Safety'), link('privacy', 'App Privacy', where === 'privacy'), link('compliance', 'App Compliance', where === 'compliance'))
 }
 
 /** The top of a page: its name, and Save for everything that was changed on it. */

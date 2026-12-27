@@ -5,7 +5,7 @@ use asc::api::{Fake, Fault};
 use asc::site::Site;
 use serde_json::{Value, json};
 
-use crate::bench::{Desk, apple, in_parts};
+use crate::bench::{Desk, apple, every, in_parts, turn};
 use crate::secrets::clean;
 
 /// An account in which the whole brief is filled in, and the code to submit it.
@@ -19,9 +19,7 @@ pub(crate) fn ready(desk: &Desk) -> (Fake, String) {
 
 /// Another account just like it.
 pub(crate) fn copy(of: &Fake) -> Fake {
-    let fake = apple();
-    fake.store.replace(of.store.borrow().clone());
-    fake
+    Fake::with(of.store.borrow().clone())
 }
 
 /// The brief's version with the brief's build, sent to App Review once, and nothing of anyone else's.
@@ -44,7 +42,7 @@ pub(crate) fn once(fake: &Fake, about: &str) {
 
 /// Runs it again with the same code, as whoever got exit code 3 or a crash does, until it says how it stands.
 #[track_caller]
-fn finish(desk: &Desk, code: &str, fake: &Fake, about: &str) {
+pub(crate) fn finish(desk: &Desk, code: &str, fake: &Fake, about: &str) {
     for _ in 0..3 {
         let ran = desk.submit(code, fake);
         assert!([0, 3].contains(&ran.code), "{about}: {}", ran.said);
@@ -71,9 +69,9 @@ fn it_is_named_first_and_submitted_only_with_its_code() {
     let desk = Desk::new();
     let (fake, code) = ready(&desk);
     let ran =
-        desk.run("submit", &fake).ends(1, "submit  com.example.notes 1.1 build 57, for IOS. After approval");
+        desk.run("submit", &fake).ends(1, "submit  com.example.notes 1.1 build 57, for iOS. After approval");
     assert!(
-        ran.said.contains("goes out: SCHEDULED, not before 2027-01-10") && ran.said.contains("App Privacy"),
+        ran.said.contains("goes out, not before 10 January 2027") && ran.said.contains("App Privacy"),
         "{}",
         ran.said
     );
@@ -89,12 +87,17 @@ fn it_is_named_first_and_submitted_only_with_its_code() {
 }
 
 /// Every request in turn meets this fault, on a strict Apple and on one that lets everything through twice.
-fn at_any_request(fault: Fault) -> u32 {
+fn at_any_request(which: usize, fault: Fault) -> u32 {
     let desk = Desk::new();
     let (before, code) = ready(&desk);
     let requests = calm(&desk, &before, &code);
+    let mut tried = 0;
     for n in 0..requests {
         for lenient in [false, true] {
+            if !turn(n as usize + which + 2 * usize::from(lenient), 5) {
+                continue;
+            }
+            tried += 1;
             let mut fake = copy(&before);
             fake.lenient = lenient;
             fake.fault("", n, 1, fault);
@@ -103,7 +106,8 @@ fn at_any_request(fault: Fault) -> u32 {
             once(&fake, &about);
         }
     }
-    requests * 2
+    assert!(!every() || tried == requests * 2);
+    tried
 }
 
 #[test]
@@ -121,7 +125,8 @@ fn a_fault_at_any_request_never_makes_two() {
         Fault::Late(300),
     ];
     let tried: u32 = std::thread::scope(|scope| {
-        let all = faults.map(|f| scope.spawn(move || at_any_request(f)));
+        let all = faults.iter().enumerate().map(|(i, f)| scope.spawn(move || at_any_request(i, *f)));
+        let all: Vec<_> = all.collect();
         all.into_iter().map(|t| t.join().unwrap()).sum()
     });
     println!("{tried} faults, one submission each");
@@ -135,7 +140,10 @@ fn a_run_that_ended_anywhere_is_finished_by_the_next() {
         let desk = Desk::new();
         let (before, code) = ready(&desk);
         for n in (0..calm(&desk, &before, &code)).filter(|n| mine(*n)) {
-            for last in [Fault::NotSent, Fault::LostAfter, Fault::LostBefore] {
+            for (i, last) in [Fault::NotSent, Fault::LostAfter, Fault::LostBefore].into_iter().enumerate() {
+                if !turn(n as usize + i, 3) {
+                    continue;
+                }
                 let mut fake = copy(&before);
                 fake.lenient = true;
                 fake.fault("", n, 1, last);
@@ -188,14 +196,14 @@ fn lists_that_lag_are_waited_for() {
     }
 }
 
-fn post(site: &Site, path: &str, said: &Value) -> Value {
+pub(crate) fn post(site: &Site, path: &str, said: &Value) -> Value {
     let (status, answer) = site.answer("POST", path, &[], said.to_string().as_bytes());
     assert_eq!(status, 200, "{path}: {answer}");
     answer
 }
 
-fn submission(site: &Site) -> Value {
-    json!({ "submission": site.apple.store.borrow().all("reviewSubmissions").last().unwrap().id })
+pub(crate) fn submission(site: &Site) -> Value {
+    json!({ "submission": site.apple.store.borrow().all("reviewSubmissions").last().map(|s| s.id.clone()) })
 }
 
 #[test]
@@ -211,10 +219,21 @@ fn a_yes_is_good_for_one_submission() {
     assert_eq!(site.apple.submitted.borrow().len(), 1);
     desk.submit(&ran.code_said(), &site.apple).ends(0, "Submitted: ");
     assert_eq!(site.apple.submitted.borrow().len(), 2);
-    // A rejection is answered by the person.
+    // Nor after a rejection.
     post(&site, "/practice/reject", &json!({}));
-    desk.submit(&ran.code_said(), &site.apple).ends(4, "App Review rejected this version");
+    desk.submit(&ran.code_said(), &site.apple).ends(1, "The code is for something else");
     assert_eq!(site.apple.submitted.borrow().len(), 2);
+    let version = site
+        .apple
+        .store
+        .borrow()
+        .things
+        .iter()
+        .find(|t| t.text("versionString") == "1.1")
+        .unwrap()
+        .id
+        .clone();
+    post(&site, "/do/add-for-review", &json!({ "version": version }));
     post(&site, "/do/submit", &submission(&site));
     post(&site, "/practice/approve", &json!({}));
     desk.submit(&code, &site.apple).ends(0, "is READY_FOR_DISTRIBUTION at Apple. It was submitted before");

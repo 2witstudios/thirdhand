@@ -3,10 +3,13 @@
 // What it takes is real time, which the fake's clock doesn't tell.
 #![allow(clippy::unwrap_used, clippy::disallowed_methods)]
 
+mod common;
+
 use std::time::{Duration, Instant};
 
-use engine::guard::{Caller, Case, Guard};
-use hands::{Action, App, Control, Id, Kind, Moment, Role, View};
+use engine::guard::{Case, Guard};
+use engine::rules::Caller;
+use hands::{Action, App, Control, Id, Kind, Moment, Place, Role, View};
 
 const WORDS: [(Role, &str); 6] = [
     (Role::Text, "The quarterly figures were sent to the board on Monday, and nobody has answered yet."),
@@ -21,7 +24,14 @@ fn page(many: u64) -> View {
     let control = |(id, (role, words)): (u64, &(Role, &str))| {
         let text = format!("{words} {id}");
         let (label, value) = if *role == Role::Text { (String::new(), text) } else { (text, String::new()) };
-        Control { id: Id(id), role: *role, page: true, label, value, ..Control::default() }
+        Control {
+            id: Id(id),
+            role: *role,
+            place: Place::page("https://example.com/", None),
+            label,
+            value,
+            ..Control::default()
+        }
     };
     View { controls: (1..=many).zip(WORDS.iter().cycle()).map(control).collect(), ..View::default() }
 }
@@ -42,11 +52,13 @@ fn takes(view: &View, role: Role) -> Duration {
             app: app.clone(),
             action: Action::Press(c.clone()),
             view,
+            gone: &[],
             marked: false,
+            stood: false,
             now: Moment::default(),
         };
         let at = Instant::now();
-        drop(Guard::default().judge(&Caller::default(), case, None));
+        drop(Guard::default().judge(&common::table(&Caller::default()), case, None));
         at.elapsed()
     };
     (0..4).map(once).min().unwrap()

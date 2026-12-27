@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use super::app::{Does, FakeApp, Known};
-use crate::{Action, Basis, Chord, Control, Event, File, FrontRecord, Id, Moment, Role, Ticket, View, What};
+use crate::{Action, By, Chord, Control, Event, File, FrontRecord, Id, Moment, Role, Ticket, View, What};
 
 /// One way for an app to misbehave when something is done to it.
 #[derive(Clone, PartialEq, Debug)]
@@ -22,6 +22,8 @@ pub enum Twist {
     Revert(u64),
     /// The control turns into this just before it is used.
     Swap(String),
+    /// The page it is on turns into the one with this address just before it is used.
+    Lead(String),
     /// The control shows it this once, and doesn't tell its app.
     Echo,
 }
@@ -33,7 +35,7 @@ pub struct Entry {
     pub at: Moment,
     pub run: u64,
     pub ticket: Ticket,
-    pub basis: Basis,
+    pub by: Vec<By>,
     pub action: Action,
 }
 
@@ -63,6 +65,8 @@ enum Work {
     Told(Action, Ticket, Says),
     Does(Does),
     PutBack(Id, Known),
+    /// Comes forward, as it was asked to.
+    Comes,
     Close(Id),
 }
 
@@ -71,13 +75,25 @@ enum Work {
 #[allow(missing_docs)]
 pub struct World {
     pub now: Moment,
+    /// How long the computer slept, while that clock stood still.
+    pub slept: Duration,
+    /// How many seconds somebody set the clock on the wall forward.
+    pub date: i64,
     pub apps: Vec<FakeApp>,
     /// The app that really is in front, whatever is known of it. None for a locked screen.
     pub front: Option<u64>,
+    /// Whether no app is in front because the system asks the person something.
+    pub asks: bool,
+    /// The app that the system puts in front when the one there ends. The person's, unless another is named.
+    pub next: Option<u64>,
+    /// When the person last clicked. What `busy` says is only typing.
+    pub clicked: Option<Moment>,
     /// Milliseconds after which the system reports who has come to the front.
     pub late_reports: u64,
     /// How often the system doesn't do it when the front is to go back.
     pub clings: usize,
+    /// Whether apps that are asked to come forward stay where they are, and nobody says so.
+    pub refuses: bool,
     pub(super) record: FrontRecord,
     /// Who came to the front and when, as far as the system hasn't said so yet.
     pub(super) changes: VecDeque<(Option<u64>, Moment)>,
@@ -109,7 +125,8 @@ pub struct World {
     pub borrowed: Vec<(Moment, Duration)>,
     /// Since when the front is borrowed, and by which app.
     pub(super) lent: Option<(Moment, u64)>,
-    pub(super) came: Moment,
+    /// When the app in front came there.
+    pub came: Moment,
     pub(super) outbox: Vec<(u64, Event)>,
     events: usize,
     work: BTreeMap<(Moment, usize), (u64, Work)>,
@@ -135,11 +152,6 @@ impl World {
         self.lent.is_some()
     }
 
-    pub(super) fn idle(&self) -> Duration {
-        let begun = self.busy.iter().filter(|(from, _)| *from <= self.now);
-        begun.map(|(_, to)| self.now.since(*to)).min().unwrap_or(Duration::from_secs(60))
-    }
-
     pub(super) fn view(&mut self, run: u64) -> Option<View> {
         let now = self.now;
         let app = self.app(run)?;
@@ -149,7 +161,7 @@ impl World {
         let focus = app.focus.map(|f| if shows(&f) { f } else { Id(u64::MAX) });
         let default = app.default.filter(shows);
         let knows = app.widgets.iter().map(|w| (w.control.id, w.knows.clone())).collect();
-        let files = app.files.clone();
+        let (files, cut, loading) = (app.files.clone(), app.cut, now < app.loads);
         self.history.push(Snapshot {
             at: now,
             run,
@@ -161,7 +173,7 @@ impl World {
         let mut shown = controls;
         // Even the platform never sees what a password field holds.
         shown.iter_mut().filter(|c| c.secure).for_each(|c| c.value.clear());
-        Some(View { at: now, controls: shown, focus, default, files, cut: false })
+        Some(View { at: now, controls: shown, focus, default, files, cut, loading })
     }
 
     fn put(&mut self, after: Duration, run: u64, work: Work) {
@@ -171,6 +183,10 @@ impl World {
 
     pub(super) fn later(&mut self, after: Duration, run: u64, action: Action, ticket: Ticket, says: Says) {
         self.put(after, run, Work::Told(action, ticket, says));
+    }
+
+    pub(super) fn comes_later(&mut self, run: u64) {
+        self.put(Duration::ZERO, run, Work::Comes);
     }
 
     pub(super) fn revert(&mut self, after: Duration, run: u64, action: &Action) {
@@ -203,7 +219,9 @@ impl World {
     pub(super) fn step_towards(&mut self, until: Moment) {
         let work = self.work.keys().next().map(|(at, _)| *at);
         let event = self.outbox.iter().map(|(_, e)| e.at).filter(|at| *at > self.now).min();
-        let next = [work, event].into_iter().flatten().min().unwrap_or(until);
+        let late = Duration::from_millis(self.late_reports);
+        let report = self.changes.front().map(|(_, at)| *at + late).filter(|at| *at > self.now);
+        let next = [work, event, report].into_iter().flatten().min().unwrap_or(until);
         self.now = next.clamp(self.now, until);
         self.work_off();
         self.report();
@@ -236,6 +254,7 @@ impl World {
                 self.does(run, &does);
                 self.tell(run, What::Changed);
             }
+            Work::Comes => self.comes(run),
             Work::PutBack(id, knows) => {
                 if let Some(w) = self.app(run).and_then(|a| a.find(id)) {
                     (w.control.value, w.control.tick, w.control.selected) =
@@ -361,22 +380,15 @@ impl World {
         for rest in app.effect(does, now) {
             match rest {
                 Does::Later(ms, what) => self.put(Duration::from_millis(ms), run, Work::Does(*what)),
-                Does::ComeForward => self.front = Some(run),
+                Does::ComeForward if self.front == Some(run) => {}
+                Does::ComeForward => (self.front, self.came) = (Some(run), self.now),
+                Does::Heard(what) => self.tell(run, what),
                 other => self.does(run, &other),
             }
         }
         if matches!(does, Does::Quit) {
+            self.ends(run);
             self.tell(run, What::Quit);
         }
-    }
-
-    pub(super) fn start(&mut self, run: u64, file: Option<String>) {
-        if let Some(app) = self.apps.iter_mut().find(|a| a.app.run == run) {
-            app.app.running = true;
-            if let Some(path) = file {
-                app.files.push(File { path, written: Moment::default() });
-            }
-        }
-        self.tell(run, What::Changed);
     }
 }

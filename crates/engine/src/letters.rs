@@ -2,7 +2,6 @@
 
 use unicode_normalization::UnicodeNormalization;
 
-use crate::list::List;
 use crate::text::{invisible, simple};
 
 /// The label with every letter written the one way, and without characters that take no room.
@@ -45,6 +44,14 @@ pub(crate) fn spaced(label: &str) -> String {
     format!(" {} ", words.join(" "))
 }
 
+/// Whether this is in a script that puts no spaces between words, or in Korean, which puts endings on them: Thai, Chinese,
+/// Japanese. A word of these is found wherever it stands.
+pub(crate) fn without_spaces(text: &str) -> bool {
+    text.contains(
+        |c: char| matches!(c, '\u{e00}'..='\u{e7f}' | '\u{2e80}'..='\u{9fff}' | '\u{ac00}'..='\u{d7af}'),
+    )
+}
+
 /// Vowel signs of Indic scripts and Thai, which Rust doesn't count as letters.
 fn joins(c: char) -> bool {
     matches!(c, '\u{900}'..='\u{903}' | '\u{93a}'..='\u{94f}' | '\u{e31}'..='\u{e4e}')
@@ -78,19 +85,10 @@ pub(crate) fn humps(label: &str) -> String {
 
 /// "D E L E T E  A L L" as "deleteall", if it is written like that.
 pub(crate) fn spelled(words: &str) -> Option<String> {
-    let mut run = String::new();
-    let mut longest = String::new();
-    for word in words.split_whitespace() {
-        if word.chars().count() == 1 && word.chars().all(char::is_alphabetic) {
-            run.push_str(word);
-        } else {
-            run.clear();
-        }
-        if run.len() > longest.len() {
-            longest.clone_from(&run);
-        }
-    }
-    (longest.chars().count() > 2).then_some(longest)
+    let one = |w: &&str| w.chars().count() == 1 && w.chars().all(char::is_alphabetic);
+    let words: Vec<&str> = words.split_whitespace().collect();
+    let longest = words.split(|w| !one(w)).max_by_key(|run| run.len())?;
+    (longest.len() > 2).then(|| longest.concat())
 }
 
 /// The alphabets apps are written in. A letter from anywhere else is there to pass for one of these.
@@ -157,24 +155,6 @@ pub(crate) fn unmasked(clear: &str) -> String {
     clear.chars().map(as_letter).collect()
 }
 
-/// Whether an entry stands at the end of these words.
-pub(crate) fn ends_in(words: &str, spaced: &List, unspaced: &List) -> bool {
-    let bare = words.trim_end();
-    let whole = |e: &str| bare.strip_suffix(e).is_some_and(|rest| rest.is_empty() || rest.ends_with(' '));
-    spaced.all().any(whole) || unspaced.all().any(|e| bare.ends_with(e))
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The short way through for plain letters comes to the same as the long one.
-    #[test]
-    fn plain_letters_come_to_the_same() {
-        for label in ["", " ", "Save As...", "don't  Save", "A/B-c_9", "50% off!", "...", "x"] {
-            let long = spaced(&format!("{label}\u{3000}"));
-            assert_eq!(spaced(label), long, "{label:?}");
-            assert_eq!(readable(label), readable(&format!("{label}\u{200b}")));
-        }
-    }
-}
+#[path = "../tests/unit/letters.rs"]
+mod tests;

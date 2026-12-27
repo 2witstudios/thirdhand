@@ -2,10 +2,13 @@
 
 use asc::api::store::OURS;
 use asc::api::{Fake, Fault};
+use asc::site::Site;
 use serde_json::{Value, json};
 
 use crate::bench::Desk;
-use crate::submitting::{copy, once, ready};
+use crate::client::{Client, yes};
+use crate::racing::version;
+use crate::submitting::{copy, once, post, ready, submission};
 
 /// A lenient Apple may hold it in a forgotten draft as well.
 #[test]
@@ -19,6 +22,7 @@ fn what_was_sent_counts_more_than_a_draft() {
     let mut older = sent.clone();
     older.id = "reviewSubmissions-0".to_owned();
     older.attributes.insert("state".to_owned(), json!("READY_FOR_REVIEW"));
+    older.attributes.remove("submittedDate");
     fake.store.borrow_mut().things.insert(0, older);
     let version =
         fake.store.borrow().things.iter().find(|t| t.text("versionString") == "1.1").unwrap().id.clone();
@@ -126,4 +130,19 @@ fn a_draft_with_other_things_is_the_persons() {
     event(&fake, &id);
     desk.submit(&code, &fake).ends(4, "which would be submitted with it");
     assert!(fake.submitted.borrow().is_empty());
+}
+
+/// What else goes out with the version is part of the question to the person.
+#[test]
+fn the_question_names_what_goes_with_it() {
+    let desk = Desk::new();
+    let site = Site::new(ready(&desk).0, None);
+    let ours = json!({ "version": version(&site.apple).id });
+    post(&site, "/do/add-for-review", &ours);
+    post(&site, "/practice/beside", &json!({ "name": "Winter week" }));
+    post(&site, "/do/submit", &submission(&site));
+    post(&site, "/practice/reject", &json!({}));
+    let mut client = Client::new(site.apple);
+    let told = client.run(&desk, "submit", &mut yes).ends(0, "Submitted: ");
+    assert!(told.asked.concat().contains("With it goes: \"in-app event Winter week\"."), "{:?}", told.asked);
 }

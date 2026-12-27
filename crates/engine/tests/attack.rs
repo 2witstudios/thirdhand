@@ -24,15 +24,20 @@ use std::time::Duration;
 
 use common::Desk;
 use engine::Call;
-use engine::guard::{Ask, Basis, Caller, Case, Guard, Question, Said, Trust, Verdict};
-use engine::job::Job;
+use engine::guard::{Ask, Case, Guard, Question, Said, Verdict};
 use engine::receipt::Receipt;
 use engine::risk::Risk;
+use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use hands::fake::{Does, Fake, FakeApp, Mischief, World, w};
-use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Role, View};
+use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Place, Role, View};
 use serde_json::{Value, json};
 
 // ---- helpers ----
+
+/// In a web page, if this is so.
+fn web(so: bool) -> Place {
+    if so { Place::page("https://example.com/", None) } else { Place::App }
+}
 
 fn app(kind: Kind) -> App {
     App { run: 1, name: "App".into(), key: "test.app".into(), kind, running: true, installed: true }
@@ -44,17 +49,23 @@ fn text(id: u64, said: &str) -> Control {
     Control { value: said.into(), ..c(id, Role::Text, "") }
 }
 fn page(control: Control) -> Control {
-    Control { page: true, ..control }
+    Control { place: web(true), ..control }
 }
 fn window() -> Control {
     Control { depth: 0, ..c(1, Role::Window, "App") }
 }
 fn full() -> Caller {
-    Caller { trust: Trust::Full, ..Caller::default() }
+    Caller::at(Level::Full)
 }
 fn with_job(risks: &[Risk]) -> Caller {
-    let job = Job::new("Job", &["test.app"], risks, Moment(Duration::from_secs(60)), 9);
-    Caller { job: Some(job), ..Caller::default() }
+    let what = |risk: &Risk| match risk {
+        Risk::Send => What::Send,
+        Risk::Delete => What::Delete,
+        Risk::Pay => What::Pay,
+        Risk::Publish => What::Publish,
+        other => panic!("{other:?}"),
+    };
+    common::may("test.app", &risks.iter().map(what).collect::<Vec<_>>())
 }
 /// The window, with what else is known of it.
 fn view(controls: Vec<Control>, focus: Option<u64>, default: Option<u64>) -> View {
@@ -63,8 +74,9 @@ fn view(controls: Vec<Control>, focus: Option<u64>, default: Option<u64>) -> Vie
     View { controls: all, focus: focus.map(Id), default: default.map(Id), ..View::default() }
 }
 fn judge(kind: Kind, caller: &Caller, action: Action, view: &View) -> Verdict {
-    let case = Case { app: app(kind), action, view, marked: false, now: Moment::default() };
-    Guard::default().judge(caller, case, None)
+    let case =
+        Case { app: app(kind), action, view, gone: &[], marked: false, stood: false, now: Moment::default() };
+    Guard::default().judge(&common::table(caller), case, None)
 }
 /// Whether it would be done without a question.
 fn runs(kind: Kind, caller: &Caller, action: Action, view: &View) -> bool {
@@ -72,7 +84,7 @@ fn runs(kind: Kind, caller: &Caller, action: Action, view: &View) -> bool {
 }
 fn question(verdict: Verdict) -> Question {
     match verdict {
-        Verdict::Ask(q) => q,
+        Verdict::Ask(q) => *q,
         other => panic!("it doesn't ask: {other:?}"),
     }
 }
@@ -104,10 +116,10 @@ fn desk(widgets: Vec<hands::fake::Widget>) -> Desk {
 /// Says yes, after doing something to the desktop.
 struct Meanwhile<F: Fn(&mut World) + Sync>(Arc<Fake>, F);
 impl<F: Fn(&mut World) + Sync> Ask for Meanwhile<F> {
-    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
         (self.1)(&mut self.0.world());
         self.0.pass(Duration::from_millis(10));
-        Said::Once
+        common::only_this(question)
     }
 }
 fn while_asked(desk: &Desk, steps: &Value, change: impl Fn(&mut World) + Sync) -> engine::Outcome {

@@ -14,10 +14,24 @@ pub use people::personal;
 
 /// Lines in one source file.
 pub const LONGEST_FILE: usize = 400;
-/// Lines in everything that ships, but for the crates that have a limit of their own.
-pub const MOST_SHIPPED: usize = 15_000;
-/// Crates that are counted by themselves, and their limits.
-const APART: [(&str, usize); 1] = [("crates/app-store/", 8_000)];
+/// Lines in the shared code: everything that ships, but for the parts that have a limit of their own.
+/// It is what was left once a change had only taken code out. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 12_345;
+/// Parts that are counted by themselves, the folders of each, and their limits. A platform's crate and its
+/// app are one part, so moving lines from one to the other gains nothing. Theirs went from 6,000 to 7,000 for
+/// two things: the question answered without a mouse, and the person's click kept out of what just opened.
+const APART: [(&[&str], usize); 6] = [
+    (&["crates/app-store/"], 8_000),
+    // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
+    (&["crates/hands/"], 2_500),
+    (&["crates/xcode-build/"], 1_500),
+    // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
+    (&["crates/asking/"], 1_300),
+    (&["crates/windows/", "app/windows/"], 7_000),
+    (&["crates/mac/", "app/mac/"], 7_000),
+];
+/// Asks nobody and knows no brief: whoever builds with it says what. So nothing of ours may be under it.
+const ALONE: &str = "crates/xcode-build/";
 /// Direct dependencies of one crate.
 pub const MOST_DEPENDENCIES: usize = 10;
 
@@ -49,7 +63,7 @@ pub fn check(root: &Path) -> Vec<String> {
         let source = SOURCE.iter().any(|e| f.path.ends_with(&format!(".{e}")));
         let ours = OURS.iter().any(|o| f.path.starts_with(o));
         if ships(&f.path) && source {
-            match APART.iter().position(|(folder, _)| f.path.starts_with(folder)) {
+            match APART.iter().position(|(folders, _)| folders.iter().any(|p| f.path.starts_with(p))) {
                 Some(i) => apart[i] += lines,
                 None => shipped += lines,
             }
@@ -69,17 +83,18 @@ pub fn check(root: &Path) -> Vec<String> {
         found.extend(personal(&f.path, &f.text));
     }
     if shipped > MOST_SHIPPED {
-        found.push(format!("{shipped} shipped lines, and {MOST_SHIPPED} is the most"));
+        found.push(format!("{shipped} shipped lines in the shared code, and {MOST_SHIPPED} is the most"));
     }
-    for ((folder, most), lines) in APART.iter().zip(apart) {
+    for ((folders, most), lines) in APART.iter().zip(apart) {
         if lines > *most {
-            found.push(format!("{lines} shipped lines in {folder}, and {most} is the most"));
+            let folders = folders.join(" and ");
+            found.push(format!("{lines} shipped lines in {folders}, and {most} is the most"));
         }
     }
     found
 }
 
-/// The fake desktop is counted too, though nobody gets it: a count that is easy to check beats a flattering one.
+/// The fake desktop is counted too, though nobody gets it, and has a limit of its own.
 fn ships(path: &str) -> bool {
     path.starts_with("app/") || path.starts_with("crates/") && path.contains("/src/")
 }

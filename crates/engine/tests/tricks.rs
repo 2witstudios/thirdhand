@@ -10,13 +10,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use common::Desk;
-use engine::guard::{Ask, Caller, Case, Guard, Question, Said, Trust, Verdict};
-use engine::job::Job;
+use engine::guard::{Ask, Case, Guard, Question, Said, Verdict};
 use engine::receipt::Receipt;
 use engine::risk::Risk;
+use engine::rules::{Caller, Level, What};
 use engine::{Call, Outcome};
 use hands::fake::{Does, Fake, FakeApp, Mischief, Twist, w};
-use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Role, View};
+use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Place, Role, View};
 use serde_json::json;
 
 fn app(kind: Kind) -> App {
@@ -30,13 +30,13 @@ fn control(id: u64, role: Role, label: &str, depth: u8) -> Control {
 /// What the guard says of an action in a window, to an agent at Ask or with a job.
 fn judge(kind: Kind, caller: &Caller, action: Action, controls: Vec<Control>, focus: Option<u64>) -> Verdict {
     let view = View { controls, focus: focus.map(Id), ..View::default() };
-    let case = Case { app: app(kind), action, view: &view, marked: false, now: Moment::default() };
-    Guard::default().judge(caller, case, None)
+    let case = common::case(app(kind), action, &view);
+    Guard::default().judge(&common::table(caller), case, None)
 }
 
 fn question(verdict: Verdict) -> Question {
     match verdict {
-        Verdict::Ask(q) => q,
+        Verdict::Ask(q) => *q,
         other => panic!("it doesn't ask: {other:?}"),
     }
 }
@@ -45,12 +45,12 @@ fn question(verdict: Verdict) -> Question {
 struct Meanwhile(Arc<Fake>, Vec<Does>, AtomicBool);
 
 impl Ask for Meanwhile {
-    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
         if !self.2.swap(true, Ordering::SeqCst) {
             self.1.iter().for_each(|d| self.0.world().by_itself(1, Duration::ZERO, d.clone()));
             self.0.pass(Duration::from_millis(10));
         }
-        Said::Once
+        common::only_this(question)
     }
 }
 
@@ -58,7 +58,7 @@ fn while_asked(app: FakeApp, meanwhile: Vec<Does>, target: &str) -> (Outcome, Ve
     let name = app.app.name.clone();
     let desk = Desk::new(vec![app]);
     let person = Meanwhile(desk.fake.clone(), meanwhile, AtomicBool::new(false));
-    let call = Call { caller: Caller::default(), person: &person, cancelled: &|| false };
+    let call = Call { caller: common::here(), person: &person, cancelled: &|| false };
     let out = desk.engine.act(&call, &name, &json!([{"do": "click", "target": target}]));
     (out, desk.record())
 }
@@ -78,7 +78,7 @@ fn a_yes_is_not_for_another_control_or_other_words_in_a_field() {
     assert_eq!(record, ["A"], "{}", out.text);
     for meanwhile in [vec![Does::Show(2, false), Does::Show(3, true)], vec![Does::Say(4, "b".into())]] {
         let (out, record) = while_asked(list(), meanwhile, "Delete");
-        assert!(matches!(out.receipts[..], [Receipt::Failed(_)]) && record.is_empty(), "{}", out.text);
+        assert!(matches!(out.receipts[..], [Receipt::Refused(_)]) && record.is_empty(), "{}", out.text);
     }
 }
 
@@ -131,7 +131,10 @@ fn a_button_belongs_to_the_window_around_it() {
 
 #[test]
 fn a_page_cannot_hide_a_button_in_a_list() {
-    let sort = Control { page: true, ..control(2, Role::MenuButton, "Delete account", 1) };
+    let sort = Control {
+        place: Place::page("https://example.com/", None),
+        ..control(2, Role::MenuButton, "Delete account", 1)
+    };
     let verdict = judge(Kind::Browser, &Caller::default(), Action::Unfold(sort.clone()), vec![sort], None);
     assert_eq!(question(verdict).risk, Risk::Delete);
     let share = control(3, Role::MenuButton, "Share", 1);
@@ -145,14 +148,13 @@ fn a_page_cannot_hide_a_button_in_a_list() {
 fn nothing_is_pasted_into_a_password_field() {
     let secret = Control { secure: true, ..control(2, Role::Field, "Password", 1) };
     let paste = Action::Menu(MenuItem { path: vec!["Edit".into(), "Paste".into()], leads: false });
-    let full = Caller { trust: Trust::Full, ..Caller::default() };
+    let full = Caller::at(Level::Full);
     assert!(matches!(judge(Kind::Ordinary, &full, paste, vec![secret], Some(2)), Verdict::Never(_)));
 }
 
 #[test]
 fn a_job_covers_every_risk_in_a_name_or_none() {
-    let job = Job::new("Mail", &["test.app"], &[Risk::Send], Moment(Duration::from_secs(9)), 9);
-    let caller = Caller { job: Some(job), ..Caller::default() };
+    let caller = common::may("test.app", &[What::Send]);
     let press = |label: &str| {
         let c = control(2, Role::Button, label, 1);
         judge(Kind::Ordinary, &caller, Action::Press(c.clone()), vec![c], None)
@@ -187,8 +189,10 @@ fn the_question_shows_what_will_happen() {
     };
     // Nothing unseen, nothing turned around, no second line, and the end of a long name too.
     let long = format!("Delete {}{}", "\u{200b}".repeat(300), "everything\u{202e}\nnow");
-    assert_eq!(press(&long), "“Delete everything⏎now”");
-    assert!(press(&format!("Delete {} and pay $900", "x".repeat(900))).ends_with("and pay $900”"));
+    assert_eq!(press(&long), "click “Delete everything⏎now”");
+    // A long one is shortened, and says so. What it costs is told all the same.
+    let what = press(&format!("Delete {} and pay $900", "x".repeat(900)));
+    assert!(what.starts_with("click “Delete xxx") && what.ends_with("x…” (shortened), for $900"), "{what}");
     // The plainest sentence, and that there is more.
     let text = |id, s: &str| Control { value: s.into(), ..control(id, Role::Text, "", 1) };
     let ok = control(4, Role::Button, "OK", 1);
@@ -200,13 +204,13 @@ fn the_question_shows_what_will_happen() {
     );
     // Where an address really leads, and what Return would send.
     let enter = |kind, page, value: &str| {
-        let c = Control { page, value: value.into(), ..control(2, Role::Field, "Message Ana", 1) };
+        let c = Control { place: page, value: value.into(), ..control(2, Role::Field, "Message Ana", 1) };
         let keys = Action::Keys(Chord::parse("return").unwrap(), Some(c.clone()));
         ask(kind, keys, vec![c], Some(2))
     };
-    let what = enter(Kind::Browser, false, "https://bank.example.com:aaaa@evil.example.com/x");
-    assert!(what.starts_with("go to evil.example.com,"), "{what}");
-    let what = enter(Kind::Messenger, false, "see you at 5");
+    let what = enter(Kind::Browser, Place::App, "https://bank.example.com:aaaa@evil.example.com/x");
+    assert!(what.starts_with("open and use evil.example.com,"), "{what}");
+    let what = enter(Kind::Messenger, Place::App, "see you at 5");
     assert!(what.contains("Message Ana") && what.contains("see you at 5"), "{what}");
 }
 
@@ -226,7 +230,7 @@ fn risk_of(kind: Kind, action: Action, controls: Vec<Control>, focus: Option<u64
     match judge(kind, &Caller::default(), action, controls, focus) {
         Verdict::Ask(q) => Some(q.risk),
         Verdict::Go(_) => None,
-        Verdict::Never(why) => panic!("{why}"),
+        Verdict::Never(why) => panic!("{why:?}"),
     }
 }
 
@@ -250,7 +254,7 @@ fn a_yes_is_not_for_other_words_beside_a_button_that_names_itself() {
     assert_eq!(record, ["deleted"], "{}", out.text);
     for meanwhile in [Does::Say(2, "Delete all 400 files?".into()), Does::Say(4, "Everyone".into())] {
         let (out, record) = while_asked(window(), vec![meanwhile], "Delete");
-        assert!(matches!(out.receipts[..], [Receipt::Failed(_)]) && record.is_empty(), "{}", out.text);
+        assert!(matches!(out.receipts[..], [Receipt::Refused(_)]) && record.is_empty(), "{}", out.text);
     }
 }
 
@@ -265,7 +269,7 @@ fn the_question_names_the_site_a_browser_would_go_to() {
         let c = Control { value: address.into(), ..control(2, Role::Field, "Address", 1) };
         let keys = Action::Keys(Chord::parse("return").unwrap(), Some(c.clone()));
         let what = question(judge(Kind::Browser, &Caller::default(), keys, vec![c], Some(2))).what;
-        assert!(what.starts_with("go to evil.example.com,"), "{address}: {what}");
+        assert!(what.starts_with("open and use evil.example.com,"), "{address}: {what}");
     }
 }
 
@@ -280,8 +284,11 @@ fn return_in_a_search_field_still_presses_the_default_button() {
         ..View::default()
     };
     let action = Action::Keys(Chord::parse("return").unwrap(), Some(field));
-    let case = Case { app: app(Kind::Ordinary), action, view: &view, marked: false, now: Moment::default() };
-    assert_eq!(question(Guard::default().judge(&Caller::default(), case, None)).risk, Risk::Delete);
+    let case = common::case(app(Kind::Ordinary), action, &view);
+    assert_eq!(
+        question(Guard::default().judge(&common::table(&Caller::default()), case, None)).risk,
+        Risk::Delete
+    );
 }
 
 /// The person waits for this, and so does every other agent that wants the front.
@@ -297,7 +304,10 @@ fn a_page_of_the_same_word_is_judged_at_once() {
 #[test]
 fn a_button_in_a_page_that_calls_itself_a_popup_is_a_button() {
     for role in [Role::Popup, Role::MenuButton, Role::Combo] {
-        let c = Control { page: true, ..control(2, role, "Delete account", 1) };
+        let c = Control {
+            place: Place::page("https://example.com/", None),
+            ..control(2, role, "Delete account", 1)
+        };
         for key in ["space", "return"].into_iter().filter(|_| role != Role::Combo) {
             let keys = Action::Keys(Chord::parse(key).unwrap(), Some(c.clone()));
             assert_eq!(
@@ -318,7 +328,7 @@ fn a_button_in_a_page_that_calls_itself_a_popup_is_a_button() {
 
 #[test]
 fn nothing_is_pasted_where_the_cursor_is_not_shown() {
-    let full = Caller { trust: Trust::Full, ..Caller::default() };
+    let full = Caller::at(Level::Full);
     let menu = |last: &str| Action::Menu(MenuItem { path: vec!["Edit".into(), last.into()], leads: false });
     let judged = |last: &str| judge(Kind::Ordinary, &full, menu(last), vec![], Some(77));
     assert!(matches!(judged("Paste"), Verdict::Never(_)) && matches!(judged("Einfügen"), Verdict::Never(_)));
@@ -344,18 +354,11 @@ fn a_menu_that_only_shows_does_not_excuse_an_item_that_acts() {
 
 #[test]
 fn what_the_agent_itself_calls_risky_is_not_covered_by_a_job() {
-    let job = Job::new("Mail", &["test.app"], &[Risk::Send], Moment(Duration::from_secs(9)), 9);
-    let caller = Caller { job: Some(job), ..Caller::default() };
+    let caller = common::may("test.app", &[What::Send]);
     let c = control(2, Role::Button, "Send", 1);
     let view = View { controls: vec![c.clone()], ..View::default() };
-    let case = Case {
-        app: app(Kind::Ordinary),
-        action: Action::Press(c),
-        view: &view,
-        marked: true,
-        now: Moment::default(),
-    };
-    assert_eq!(question(Guard::default().judge(&caller, case, None)).risk, Risk::Send);
+    let case = Case { marked: true, ..common::case(app(Kind::Ordinary), Action::Press(c), &view) };
+    assert_eq!(question(Guard::default().judge(&common::table(&caller), case, None)).risk, Risk::Send);
 }
 
 /// An app that hangs in front, or is slow to come there, doesn't keep the front.

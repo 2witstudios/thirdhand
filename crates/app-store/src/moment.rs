@@ -1,5 +1,11 @@
 //! Dates with a time zone, as the brief and Apple write them.
 
+/// This moment, in seconds since 1970.
+pub fn now() -> u64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.unwrap_or_default().as_secs()
+}
+
 /// The day, as `2027-01-10`, of a moment in seconds since 1970, in Greenwich.
 pub fn day(seconds: u64) -> String {
     // The days count from March of the year 0, so that a leap day comes last.
@@ -12,6 +18,12 @@ pub fn day(seconds: u64) -> String {
     let date = of_year - (153 * month + 2) / 5 + 1;
     let (month, year) = if month < 10 { (month + 3, year) } else { (month - 9, year + 1) };
     format!("{:04}-{month:02}-{date:02}", era * 400 + year)
+}
+
+/// A moment in seconds since 1970, as `2027-01-10T09:00:00Z`.
+pub fn said(seconds: u64) -> String {
+    let time = seconds % 86_400;
+    format!("{}T{:02}:{:02}:{:02}Z", day(seconds), time / 3600, time / 60 % 60, time % 60)
 }
 
 /// Whether it falls on a full hour, there or in Greenwich.
@@ -57,6 +69,7 @@ mod tests {
         for text in ["1970-01-01", "2024-02-29", "2024-03-01", "2026-12-31", "2100-02-28"] {
             let seconds = moment(&format!("{text}T23:59:59Z")).unwrap();
             assert_eq!(day(u64::try_from(seconds).unwrap()), text);
+            assert_eq!(said(u64::try_from(seconds).unwrap()), format!("{text}T23:59:59Z"));
         }
         for text in ["2027-01-10", "2027-01-10T09:00:00", "09:00:00", ""] {
             assert_eq!(moment(text), None, "{text}");

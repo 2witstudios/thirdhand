@@ -1,4 +1,4 @@
-//! What the engine needs from a platform: nine operations. Everything else is decided in this crate.
+//! What the engine needs from a platform: eleven operations. Everything else is decided in this crate.
 //!
 //! The interface stands here and not with the platforms because `act` takes a [`Permit`], which only
 //! the guard can make. The `hands` crate passes it on to them, with the tests that say what each
@@ -10,6 +10,7 @@ use std::time::Duration;
 use crate::chord::Chord;
 use crate::guard::Permit;
 use crate::record::Front;
+use crate::rules::today;
 use crate::text::shown;
 use crate::view::{Control, Role, View};
 
@@ -20,6 +21,17 @@ use crate::view::{Control, Role, View};
 pub trait Hands: Sync {
     /// The platform's clock. Everything it reports is stamped with this.
     fn now(&self) -> Moment;
+
+    /// The date in seconds since 1970, for rules that end at one.
+    fn date(&self) -> u64 {
+        today()
+    }
+
+    /// How long the computer has been on, by a clock that goes on while it sleeps and that nobody can set. Nothing if
+    /// there is none: then nobody can say how long ago a yes was, and none is offered that ends after a time.
+    fn uptime(&self) -> Option<Duration> {
+        None
+    }
 
     /// The running apps that have windows.
     fn apps(&self) -> Vec<App>;
@@ -35,17 +47,25 @@ pub trait Hands: Sync {
     fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble>;
 
     /// Does the one thing the permit allows, if its control still is what the permit says: the same id,
-    /// role and label, not disabled, not a password field all of a sudden, and for keys the same focus. A menu
+    /// role, label and place, not disabled, not a password field all of a sudden, and for keys the same focus,
+    /// in the same place. A page that went to another site in the meantime is `Changed`. A menu
     /// item isn't chosen while the cursor is in a password field. Returns once the app has it, so that the front can
     /// be given back at once, and until then at the latest: an app that hasn't answered by then is
     /// `Silent`. That is how the person gets the front back from an app that hangs.
+    ///
+    /// Anything but [`Action::Front`] can make an app come forward by itself, so tell the record of it before the app
+    /// ([`FrontRecord::behind`](crate::record::FrontRecord::behind)).
+    ///
+    /// The app in front may not have the keyboard: a panel can. Before keys are sent through the keyboard, ask
+    /// the system who has it. If that is another app, or the system can't say, it is `Changed`.
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble>;
 
     /// What happened in the app since the last call. Waits for something until then; returns at once
     /// when there is something.
     fn events(&self, app: &App, until: Moment) -> Vec<Event>;
 
-    /// What the person is doing. From the platform's record; no app is asked.
+    /// What the person is doing. From the platform's record; no app is asked. Whenever an app has answered a
+    /// call, tell the record ([`FrontRecord::answered`](crate::record::FrontRecord::answered)).
     fn person(&self) -> Person;
 
     /// Asks the system to bring back the app that [`FrontRecord::giving_back`] names, and does nothing if
@@ -191,6 +211,22 @@ impl Action {
         }
     }
 
+    /// Every control in it.
+    pub(crate) fn controls(&mut self) -> Vec<&mut Control> {
+        match self {
+            Action::Pick { of, option } => vec![of, option],
+            Action::Press(c)
+            | Action::Open(c)
+            | Action::Focus(c)
+            | Action::Write(c, _)
+            | Action::Set(c, _)
+            | Action::Unfold(c)
+            | Action::Fold(c)
+            | Action::Keys(_, Some(c)) => vec![c],
+            Action::Keys(_, None) | Action::Menu(_) | Action::Start(_) | Action::Front => Vec::new(),
+        }
+    }
+
     /// Whether it may send off what was filled in before it.
     pub fn commits(&self) -> bool {
         match self {
@@ -256,6 +292,26 @@ pub enum What {
     Handled(Ticket),
     /// The app is gone.
     Quit,
+    /// A click of the person's went nowhere, because it came as something in this app opened over their window. Say so
+    /// also when it is known only later: the next answer tells it.
+    ClickLost,
+    /// Something in this app is about to open, and the system doesn't let the platform look after the person's clicks.
+    ClicksUnwatched,
+}
+
+impl What {
+    /// What the answer says of it, if it is about the person and not about the app.
+    pub(crate) fn of_the_person(self) -> Option<&'static str> {
+        match self {
+            What::ClickLost => Some(
+                "A click of the person's went nowhere, because it came just as something opened here. Tell them, so that they can click again.",
+            ),
+            What::ClicksUnwatched => Some(
+                "The system didn't let thirdhand look after the person's clicks. If they clicked just as something opened here, that may have landed in it.",
+            ),
+            What::Changed | What::Handled(_) | What::Quit => None,
+        }
+    }
 }
 
 /// The number of a permit, by which the app's answer is known to belong to it.
@@ -267,7 +323,9 @@ pub struct Ticket(pub u64);
 pub struct Person {
     /// Who is in front, out of the platform's [`FrontRecord`](crate::record::FrontRecord).
     pub front: Front,
-    /// How long since they last touched the keyboard or pressed a mouse button.
+    /// How long their hands have been still: no key, no mouse button, no scrolling, and the pointer where it was. A hand on
+    /// its way to a click would land in the app that comes forward. Nobody who holds a button or a key down is still.
+    /// Whether they called an app is another question: that is [`FrontRecord::came`](crate::record::FrontRecord::came).
     pub idle: Duration,
 }
 

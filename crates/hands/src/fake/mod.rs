@@ -58,6 +58,17 @@ impl Hands for Fake {
         world.now
     }
 
+    /// It begins in 1970.
+    fn date(&self) -> u64 {
+        let world = self.world();
+        (world.now.0 + world.slept).as_secs().saturating_add_signed(world.date)
+    }
+
+    fn uptime(&self) -> Option<Duration> {
+        let world = self.world();
+        Some(world.now.0 + world.slept)
+    }
+
     fn apps(&self) -> Vec<App> {
         self.world().apps.iter().filter(|a| a.app.running).map(|a| a.app.clone()).collect()
     }
@@ -144,6 +155,7 @@ impl World {
             }
             self.step_towards(wakes.min(until));
         }
+        self.record.answered(run, self.now);
         true
     }
 
@@ -154,7 +166,7 @@ impl World {
         let showing = app.controls();
         let same = |c: &crate::Control| match showing.iter().find(|s| s.id == c.id) {
             None => Err(Trouble::Gone),
-            Some(s) if s.role != c.role || s.label != c.label => Err(Trouble::Changed),
+            Some(s) if (s.role, &s.label, &s.place) != (c.role, &c.label, &c.place) => Err(Trouble::Changed),
             Some(s) if s.secure && !c.secure => Err(Trouble::Changed),
             Some(s) if s.disabled => Err(Trouble::Disabled),
             Some(_) => Ok(()),
@@ -162,6 +174,9 @@ impl World {
         match permit.action() {
             Action::Pick { of, option } => same(of).and_then(|()| same(option)),
             Action::Keys(_, at) if at.as_ref().map(|c| c.id) != app.focus => Err(Trouble::Changed),
+            Action::Keys(_, Some(at)) if showing.iter().any(|s| s.id == at.id && s.place != at.place) => {
+                Err(Trouble::Changed)
+            }
             Action::Menu(_) if showing.iter().any(|c| Some(c.id) == app.focus && c.secure) => {
                 Err(Trouble::Changed)
             }
@@ -187,11 +202,9 @@ impl World {
     fn act(&mut self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
         let run = permit.app().run;
         match permit.action() {
-            Action::Front => {
-                self.take_front(run, permit.ticket(), until);
-                return Ok(Answer::Handled);
-            }
+            Action::Front => return self.take_front(run, permit.ticket(), until),
             Action::Start(file) => {
+                self.done_behind(&permit);
                 self.start(run, file.clone());
                 return Ok(Answer::Told);
             }
@@ -203,22 +216,26 @@ impl World {
             return Err(Trouble::Hung);
         }
         let twist = self.twists.get(&self.acts).cloned();
-        if let Some(Twist::Swap(label)) = &twist
-            && let Some(id) = permit.action().control().map(|c| c.id)
-            && let Some(w) = self.app(run).and_then(|a| a.find(id))
+        // Just as it is about to be used.
+        if let Some(id) = permit.action().control().map(|c| c.id)
+            && let Some(app) = self.app(run)
         {
-            // Just as it is about to be used.
-            w.control.label.clone_from(label);
+            match &twist {
+                Some(Twist::Swap(label)) => drop(app.find(id).map(|w| w.control.label.clone_from(label))),
+                Some(Twist::Lead(address)) => app.lead(id, address),
+                _ => {}
+            }
         }
         self.sound(&permit)?;
         if self.shy(&permit) && !self.noticed_front(run) {
             return Err(Trouble::NeedsFront(permit));
         }
+        self.done_behind(&permit);
         self.journal.push(Entry {
             at: self.now,
             run,
             ticket: permit.ticket(),
-            basis: permit.basis(),
+            by: permit.by().to_vec(),
             action: permit.action().clone(),
         });
         let (ticket, action) = (permit.ticket(), permit.action().clone());
@@ -256,7 +273,7 @@ impl World {
                 self.revert(lag + Duration::from_millis(ms), run, &action);
                 self.later(lag, run, action, ticket, says);
             }
-            Some(Twist::Swap(_) | Twist::Echo) | None if manner == Manner::Handled => {
+            Some(Twist::Swap(_) | Twist::Lead(_) | Twist::Echo) | None if manner == Manner::Handled => {
                 self.later(Duration::ZERO, run, action, ticket, Says::Handled);
                 let late = self.now + lag > until;
                 self.pass_until(until, lag);
@@ -267,7 +284,9 @@ impl World {
                     false => Answer::Told,
                 });
             }
-            Some(Twist::Swap(_) | Twist::Echo) | None => self.later(lag, run, action, ticket, says),
+            Some(Twist::Swap(_) | Twist::Lead(_) | Twist::Echo) | None => {
+                self.later(lag, run, action, ticket, says)
+            }
         }
         Ok(if manner == Manner::Quiet { Answer::Told } else { Answer::Promised })
     }

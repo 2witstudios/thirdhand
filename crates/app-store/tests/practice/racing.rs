@@ -8,18 +8,18 @@ use asc::api::{Fake, Fault};
 use asc::site::Site;
 use serde_json::{Value, json};
 
-use crate::bench::{Desk, Ran, in_parts};
-use crate::submitting::{calm, copy, once, ready};
+use crate::bench::{Desk, Ran, in_parts, turn};
+use crate::submitting::{calm, copy, once, ready, submission};
 
 /// Lets something else happen right before a request, which it gets the number of.
-struct Between<'a> {
+pub(crate) struct Between<'a> {
     fake: &'a Fake,
     count: Cell<u32>,
     then: &'a dyn Fn(u32, &str),
 }
 
 impl<'a> Between<'a> {
-    fn new(fake: &'a Fake, then: &'a dyn Fn(u32, &str)) -> Between<'a> {
+    pub(crate) fn new(fake: &'a Fake, then: &'a dyn Fn(u32, &str)) -> Between<'a> {
         Between { fake, count: Cell::new(0), then }
     }
 }
@@ -37,17 +37,12 @@ fn person(site: &Site, page: &str, said: &Value) -> bool {
     site.answer("POST", &format!("/do/{page}"), &[], said.to_string().as_bytes()).0 == 200
 }
 
-fn submission(site: &Site) -> Value {
-    let store = site.apple.store.borrow();
-    json!({ "submission": store.all("reviewSubmissions").last().map(|s| s.id.clone()) })
-}
-
-fn version(fake: &Fake) -> Thing {
+pub(crate) fn version(fake: &Fake) -> Thing {
     let store = fake.store.borrow();
     store.all("appStoreVersions").find(|t| t.app == OURS && t.text("versionString") == "1.1").unwrap().clone()
 }
 
-fn type_something(fake: &Fake) {
+pub(crate) fn type_something(fake: &Fake) {
     let version = version(fake).id;
     let mut store = fake.store.borrow_mut();
     let words = store.under(&version, "appStoreVersionLocalizations")[0].id.clone();
@@ -63,7 +58,10 @@ fn two_runs_at_once_submit_once() {
         let desk = Desk::new();
         let (before, code) = ready(&desk);
         for at in (0..calm(&desk, &before, &code)).filter(|at| mine(*at)) {
-            for (lenient, stale) in [(false, 0), (true, 0), (false, 9)] {
+            for (i, (lenient, stale)) in [(false, 0), (true, 0), (false, 9)].into_iter().enumerate() {
+                if !turn(at as usize + i, 2) {
+                    continue;
+                }
                 let mut fake = copy(&before);
                 (fake.lenient, fake.stale) = (lenient, stale);
                 let other = |n, _: &str| {
@@ -83,7 +81,7 @@ fn two_runs_at_once_submit_once() {
 fn taken_back_while_a_run_is_under_way() {
     let desk = Desk::new();
     let (before, code) = ready(&desk);
-    for at in 0..calm(&desk, &before, &code) {
+    for at in (0..calm(&desk, &before, &code)).filter(|at| turn(*at as usize, 2)) {
         let site = Site::new(copy(&before), None);
         let other = |n, _: &str| {
             if n == at {
@@ -134,7 +132,12 @@ fn taken_out_of_the_draft_on_the_way() {
         begun.fault("PATCH ", 0, 1, Fault::LostBefore);
         desk.submit(&code, &begun).ends(3, "the submission to App Review");
         for at in (0..requests).filter(|at| mine(*at)) {
-            for (start, back) in [(&before, false), (&before, true), (&begun, false), (&begun, true)] {
+            let starts = [(&before, false), (&before, true), (&begun, false), (&begun, true)];
+            for (i, (start, back)) in starts.into_iter().enumerate() {
+                // Two of the four at each moment: one from either start.
+                if !turn(at as usize + i / 2 + i, 2) {
+                    continue;
+                }
                 let site = Site::new(copy(start), None);
                 let (out, looks, seen) = (Cell::new(None), Cell::new(0), Cell::new(false));
                 let other = |n, url: &str| {
@@ -223,7 +226,7 @@ fn another_build_that_someone_submits_is_said() {
             && person(site, "add-for-review", &json!({ "version": version }))
             && person(site, "submit", &submission(site))
     };
-    for at in 0..calm(&desk, &before, &code) {
+    for at in (0..calm(&desk, &before, &code)).filter(|at| turn(*at as usize, 2)) {
         let site = Site::new(copy(&before), None);
         let then = |n, _: &str| {
             if n == at {

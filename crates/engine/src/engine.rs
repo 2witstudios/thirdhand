@@ -1,7 +1,8 @@
 //! The front door: `look` and `act`, one agent at a time in each app.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -9,23 +10,31 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::find::Refs;
-use crate::front::OneFront;
-use crate::guard::{Ask, Caller, Case, Guard, OFF, Question, Said, Trust, Verdict};
-use crate::hands::{Action, App, Hands, Kind, Moment, Scope};
+use crate::front::{Borrowed, OneFront};
+use crate::guard::{Ask, Guard, Question, Said, Verdict};
+use crate::hands::{App, Hands, Moment, Scope};
+use crate::jobs::Jobs;
+use crate::place::Place;
 use crate::receipt::{Receipt, failed};
 use crate::report;
+use crate::rules::Caller;
 use crate::run::Run;
 use crate::step;
-use crate::text::{clip, harmless, one_line, shown};
+use crate::table::{Ruled, Table};
+use crate::text::shown;
+use crate::told::Told;
 use crate::turns::{NoTurn, Turns};
-use crate::view::View;
-use crate::watch::{Borrowed, Doubts, Seen, Watch};
+use crate::watch::{Doubts, Watch};
+use crate::whole;
 
 /// How long to wait for what. None of these is a pause: each ends as soon as there is an answer.
 #[derive(Clone, Debug)]
 pub struct Limits {
     /// For a control that the step before is bringing up.
     pub appear: Duration,
+    /// For an app to answer when it is read, which can take long the first time. Doing something is never
+    /// tried twice.
+    pub answer: Duration,
     /// For something that proves a step.
     pub prove: Duration,
     /// For options to show.
@@ -36,16 +45,29 @@ pub struct Limits {
     pub settle: Duration,
     /// For a window that says it is busy.
     pub busy: Duration,
-    /// For an app to open its window.
+    /// For an app that was started to answer and show its window.
     pub open: Duration,
     /// How long the front may be borrowed.
     pub borrow: Duration,
-    /// How long the person's hands have to be still before that.
+    /// How long the person's hands have to be still before that, and before an app is started or a file opened, which can
+    /// bring it in front though it isn't asked to. Whoever has paused for so long mostly goes on pausing.
     pub still: Duration,
+    /// The same before opening, for one who doesn't pause that long in the time there is for it.
+    pub gap: Duration,
     /// For their hands to be still.
     pub their_turn: Duration,
     /// For another agent to be done with an app.
     pub turn: Duration,
+}
+
+/// What is kept of the time to borrow the front, for giving it back.
+const SPARED: Duration = Duration::from_millis(80);
+
+impl Limits {
+    /// How long something may take in front, from when the app is called forward.
+    pub fn in_front(&self) -> Duration {
+        self.borrow.saturating_sub(SPARED)
+    }
 }
 
 impl Default for Limits {
@@ -53,14 +75,16 @@ impl Default for Limits {
         let ms = Duration::from_millis;
         Limits {
             appear: ms(600),
+            answer: ms(5000),
             prove: ms(1000),
             unfold: ms(1000),
             quiet: ms(30),
             settle: ms(400),
             busy: ms(3000),
-            open: ms(8000),
+            open: ms(10_000),
             borrow: ms(250),
-            still: ms(700),
+            still: ms(1000),
+            gap: ms(350),
             their_turn: ms(10_000),
             turn: ms(60_000),
         }
@@ -77,6 +101,14 @@ pub struct Call<'a> {
     pub cancelled: &'a dyn Fn() -> bool,
 }
 
+/// A call that is under way.
+pub(crate) struct Going<'a> {
+    pub(crate) person: &'a dyn Ask,
+    cancelled: &'a dyn Fn() -> bool,
+    /// How often the person had stopped everything when it began.
+    stops: u64,
+}
+
 /// What came of a call.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Outcome {
@@ -90,24 +122,22 @@ pub struct Outcome {
     pub began: Vec<Moment>,
     /// Each time the front was borrowed, for the log.
     pub borrowed: Vec<Borrowed>,
+    /// The rules that let each thing through or stopped it, for the log.
+    pub ruled: Vec<Ruled>,
+    /// How often each rule counted that came with the call: what goes back to whoever keeps them.
+    pub used: BTreeMap<String, u64>,
 }
 
 impl Outcome {
-    fn error(text: impl Into<String>) -> Outcome {
+    pub(crate) fn error(text: impl Into<String>) -> Outcome {
         Outcome { text: text.into(), failed: true, ..Outcome::default() }
     }
 }
 
-/// What is kept about an app between calls.
-#[derive(Debug, Default)]
-pub(crate) struct Seat {
-    pub(crate) refs: Refs,
-}
-
-/// An app's seat, and what its controls hold that it may not know of.
+/// What is kept about an app between calls: the numbers of its controls, and what they hold that it may not know of.
 #[derive(Default)]
 struct Chair {
-    turns: Turns<(RefCell<Seat>, Doubts)>,
+    turns: Turns<(RefCell<Refs>, Doubts)>,
     /// Whether whoever has it waits for the person's answer.
     asking: AtomicBool,
 }
@@ -125,25 +155,34 @@ impl Ask for Asking<'_> {
         self.note.store(false, Ordering::SeqCst);
         said
     }
+
+    fn newest(&self) -> Option<Caller> {
+        self.person.newest()
+    }
 }
 
 /// Turns look and act into work on a platform.
 pub struct Engine {
-    hands: Arc<dyn Hands + Send + Sync>,
-    guard: Guard,
-    limits: Limits,
+    pub(crate) hands: Arc<dyn Hands + Send + Sync>,
+    pub(crate) guard: Guard,
+    pub(crate) limits: Limits,
     chairs: Mutex<HashMap<u64, Arc<Chair>>>,
     one_front: OneFront,
     stopped: AtomicBool,
+    jobs: Arc<Jobs>,
 }
 
 /// What was asked about isn't what would be done now.
 pub(crate) const CHANGED: &str =
     "The window changed while the person was asked, so their yes was for something else.";
 
+const BROKE_OFF: &str =
+    "thirdhand itself failed at this, and may have done part of it. Look before going on.";
+
 impl Engine {
     /// An engine for a platform.
     pub fn new(hands: Arc<dyn Hands + Send + Sync>, limits: Limits) -> Engine {
+        let jobs = Arc::new(Jobs::new(Arc::clone(&hands)));
         Engine {
             hands,
             guard: Guard::default(),
@@ -151,17 +190,27 @@ impl Engine {
             chairs: Mutex::default(),
             one_front: OneFront::default(),
             stopped: AtomicBool::new(false),
+            jobs,
         }
     }
 
-    /// The person's stop: nothing more is done, in any app, until they resume.
+    /// The person's stop: nothing more is done, in any app, until they resume. It ends every call that runs and all that
+    /// was allowed for a job, for good.
     pub fn stop(&self, stopped: bool) {
         self.stopped.store(stopped, Ordering::SeqCst);
+        if stopped {
+            self.jobs.stop();
+        }
     }
 
-    fn halted(&self, call: &Call<'_>) -> Option<&'static str> {
+    pub(crate) fn halted(&self, call: &Going<'_>) -> Option<&'static str> {
         if self.stopped.load(Ordering::SeqCst) {
             return Some("Stopped by the person. Don't retry until they resume.");
+        }
+        if self.jobs.stops() != call.stops {
+            return Some(
+                "Stopped by the person while this ran. They let agents go on since, but not with this.",
+            );
         }
         (call.cancelled)().then_some("Cancelled.")
     }
@@ -174,149 +223,135 @@ impl Engine {
         file: Option<&str>,
         filter: Option<&str>,
     ) -> Outcome {
-        let Some(name) = app.filter(|a| !a.trim().is_empty()) else { return self.apps(call) };
+        let Some(name) = app.filter(|a| !a.trim().is_empty()) else {
+            return self.ruled(call, |call, table| self.apps(call, table));
+        };
         if file.is_some_and(|f| !full_path(f)) {
             return Outcome::error("`file` has to be a full path. An address isn't one. Nothing was done.");
         }
-        let result = self.admitted(call, name).and_then(|app| {
+        self.ruled(call, |call, table| {
+            let app = self.admitted(call, table, name)?;
             let running = app.running;
-            let app = if running { app } else { self.open(call, name, app, file)? };
-            self.seated(call, app, |call, mut watch, seat| {
+            let mut note = None;
+            let app = if running { app } else { self.open(call, table, name, (app, file), &mut note)? };
+            self.seated(call, app, |call, mut watch, refs| {
                 // Not while another agent is at work in it.
                 if let Some(file) = file.filter(|_| running) {
                     let app = watch.app.clone();
-                    watch.app = self.open(call, name, app, Some(file)).map_err(failed)?;
+                    watch.app = self.open(call, table, name, (app, Some(file)), &mut note).map_err(failed)?;
                 }
-                let view = watch.read(Scope::Whole)?;
-                let mut seat = seat.borrow_mut();
-                seat.refs.learn(&view);
-                let text = report::look(&watch.app.name, &view, &seat.refs.lines(&view), filter);
+                let mut seen = watch.read(Scope::Whole)?;
+                let mut told = Told::of(&seen, &watch.app, table);
+                if let Some(page) = told.asks_for(filter) {
+                    self.enter(call, table, &watch.app, &page).map_err(failed)?;
+                    // It can have gone to another website in the meantime.
+                    seen = watch.read(Scope::Whole)?;
+                    told = Told::of(&seen, &watch.app, table);
+                }
+                table.read(&told);
+                let mut refs = refs.borrow_mut();
+                refs.learn(&told, &seen);
+                let app = &watch.app.name;
+                let one = filter.and_then(whole::asks);
+                let one = one.and_then(|asked| Some((asked, refs.numbered(asked.0, &told)?)));
+                let text = match one {
+                    Some((asked, c)) => whole::look(app, &told, c, &refs.line(c), asked),
+                    None => report::look(app, &told, &refs.lines(&told), filter),
+                };
+                let text = note.map(|n| format!("{n}\n")).unwrap_or_default() + &text;
                 Ok(Outcome { text, ..Outcome::default() })
             })
-        });
-        result.unwrap_or_else(Outcome::error)
+        })
+    }
+
+    /// Does something by the rules that hold for this call. Whatever happens, there is an answer, and it says which rules
+    /// counted.
+    fn ruled(
+        &self,
+        call: &Call<'_>,
+        work: impl FnOnce(&Going<'_>, &mut Table) -> Result<Outcome, String>,
+    ) -> Outcome {
+        let going = Going { person: call.person, cancelled: call.cancelled, stops: self.jobs.stops() };
+        let mut table = Table::during(call.caller.clone(), &self.jobs, going.stops);
+        let outcome = catch_unwind(AssertUnwindSafe(|| work(&going, &mut table)));
+        let outcome = outcome.unwrap_or_else(|_| Err(BROKE_OFF.to_owned())).unwrap_or_else(Outcome::error);
+        let (used, ruled) = table.used();
+        Outcome { used, ruled, ..outcome }
+    }
+
+    /// Whether the agent may be in this app, or on this page of it. Asks the person if a rule says to.
+    pub(crate) fn enter(
+        &self,
+        call: &Going<'_>,
+        table: &mut Table,
+        app: &App,
+        place: &Place,
+    ) -> Result<(), String> {
+        loop {
+            match self.guard.enters(table, app, place) {
+                Ok(by) => {
+                    table.note(0, &by, true);
+                    return Ok(());
+                }
+                Err(Verdict::Never(no)) => return Err(table.refuse(0, no)),
+                Err(Verdict::Ask(question)) => {
+                    let what = question.what.clone();
+                    let yes = self.guard.ask(call.person, table, question, &|| self.halted(call).is_some());
+                    if let Some(why) = self.halted(call) {
+                        return Err(why.to_owned());
+                    }
+                    // With each yes there is one thing less to ask.
+                    yes.map_err(|no| format!("This was asked: {what}. {no}"))?;
+                }
+                Err(Verdict::Go(_)) => return Ok(()),
+            }
+        }
     }
 
     /// Does steps in an app, and answers with a receipt for each and the window as it is then.
     pub fn act(&self, call: &Call<'_>, app: &str, steps: &Value) -> Outcome {
-        let result = step::parse(steps).and_then(|steps| {
-            let found = self.admitted(call, app)?;
+        self.ruled(call, |call, table| {
+            let steps = step::parse(steps)?;
+            let found = self.admitted(call, table, app)?;
             if !found.running {
                 return Err(format!("{} isn't running; `look` opens it.", shown(app)));
             }
-            self.seated(call, found, |call, watch, seat| {
-                let mut run = Run::new(watch, seat, call, &self.guard, &self.one_front)?;
-                let first: Seen = run.seen.clone();
+            self.seated(call, found, |call, watch, refs| {
+                let mut run = Run::new(watch, refs, call, &self.guard, table, &self.one_front)?;
+                let first = run.told.clone();
                 let receipts = run.all(&steps);
                 let was = run.before_last.clone().unwrap_or_else(|| first.clone());
                 // Cancelled or gone: what was last seen has to do.
                 let _ = run.settle(&was).and_then(|()| run.look(Scope::Whole));
+                // What became of the person's clicks can be known only now.
+                let _ = run.watch.listen(run.watch.now());
                 let text = report::act(&run, &steps, &receipts, &first);
                 // Also when what was done last only couldn't be seen: the rest was asked for, and isn't done.
                 let early = receipts.len() < steps.len();
                 let failed =
                     early || receipts.iter().any(|r| matches!(r, Receipt::Failed(_) | Receipt::Refused(_)));
                 let borrowed = run.watch.borrowed.take();
-                Ok(Outcome { text, failed, receipts, began: run.began.clone(), borrowed })
+                Ok(Outcome { text, failed, receipts, began: run.began, borrowed, ..Outcome::default() })
             })
-        });
-        result.unwrap_or_else(Outcome::error)
-    }
-
-    fn apps(&self, call: &Call<'_>) -> Outcome {
-        if let Some(why) = self.halted(call) {
-            return Outcome::error(why);
-        }
-        if call.caller.trust == Trust::Off {
-            return Outcome::error(OFF);
-        }
-        let front = self.hands.person().front.app;
-        let all = self.hands.apps();
-        let mut lines: Vec<String> = Vec::new();
-        for app in &all {
-            let mut line = format!("{}\t{}", one_line(&app.name), one_line(&app.key));
-            if all.iter().any(|a| a.run != app.run && a.name == app.name) {
-                line += &format!("\tone of several: use {} as the app", app.run);
-            }
-            if matches!(app.kind, Kind::OffLimits | Kind::Unknown) {
-                line += "\toff limits";
-            }
-            if front == Some(app.run) {
-                line += "\tin front";
-            }
-            lines.push(harmless(&line));
-        }
-        lines.sort();
-        Outcome { text: clip(&lines.join("\n"), 15_000), ..Outcome::default() }
+        })
     }
 
     /// The app a name means, if this agent may use it.
-    fn admitted(&self, call: &Call<'_>, name: &str) -> Result<App, String> {
+    pub(crate) fn admitted(&self, call: &Going<'_>, table: &mut Table, name: &str) -> Result<App, String> {
         if let Some(why) = self.halted(call) {
             return Err(why.to_owned());
         }
         let app = self.hands.find(name).ok_or_else(|| format!("There is no app called {}.", shown(name)))?;
-        self.guard.admits(&call.caller, &app)?;
+        self.enter(call, table, &app, &Place::App)?;
         Ok(app)
-    }
-
-    /// Starts an app, or opens a file in it, and waits for the window.
-    fn open(&self, call: &Call<'_>, name: &str, app: App, file: Option<&str>) -> Result<App, String> {
-        let halt = || self.halted(call);
-        let doubts = Doubts::default();
-        let nothing = View::default();
-        let action = Action::Start(file.map(str::to_owned));
-        let case = |app: &App| Case {
-            app: app.clone(),
-            action: action.clone(),
-            view: &nothing,
-            marked: false,
-            now: self.hands.now(),
-        };
-        let permit = match self.guard.judge(&call.caller, case(&app), None) {
-            Verdict::Go(permit) => permit,
-            Verdict::Never(why) => return Err(why),
-            Verdict::Ask(question) => {
-                let yes = self.guard.ask(call.person, question, &|| halt().is_some());
-                // It may be another app by now, or gone.
-                let now = self.admitted(call, name)?;
-                match self.guard.judge(&call.caller, case(&now), Some(&yes?)) {
-                    Verdict::Go(permit) if now.key == app.key => permit,
-                    _ => return Err(CHANGED.to_owned()),
-                }
-            }
-        };
-        let app = permit.app().clone();
-        let mut watch = Watch::new(&*self.hands, app, &self.limits, &halt, &doubts);
-        watch.start(permit).map_err(words)?;
-        let end = watch.now() + self.limits.open;
-        loop {
-            // Not every app says which file a window shows, so that is waited for and then done without.
-            let late = watch.now() >= end;
-            if let Some(app) = self.hands.find(name).filter(|a| a.running) {
-                self.guard.admits(&call.caller, &app)?;
-                watch.app = app;
-                if let Ok(view) = watch.read(Scope::Visible) {
-                    let there = !view.controls.is_empty();
-                    let shows = file.is_none_or(|f| view.files.iter().any(|o| o.path == f));
-                    if there && (shows || late) {
-                        return Ok(watch.app);
-                    }
-                }
-            }
-            if late {
-                return Err("It was opened, and has no window yet. Look again in a moment.".to_owned());
-            }
-            watch.pause(end).map_err(|why| format!("It was opened, but not seen: {}", words(why)))?;
-        }
     }
 
     /// Runs `work` as the only one using the app.
     fn seated<T>(
         &self,
-        call: &Call<'_>,
+        call: &Going<'_>,
         app: App,
-        work: impl FnOnce(&Call<'_>, Watch<'_>, &RefCell<Seat>) -> Result<T, Receipt>,
+        work: impl FnOnce(&Going<'_>, Watch<'_>, &RefCell<Refs>) -> Result<T, Receipt>,
     ) -> Result<T, String> {
         let chair = {
             let mut chairs = self.chairs.lock().unwrap_or_else(PoisonError::into_inner);
@@ -340,12 +375,12 @@ impl Engine {
             }
         })?;
         chair.asking.store(false, Ordering::SeqCst);
-        let Some((seat, doubts)) = taken.it() else {
+        let Some((refs, doubts)) = taken.it() else {
             return Err("thirdhand lost its place. Try again.".to_owned());
         };
         let person = Asking { person: call.person, note: &chair.asking };
-        let call = Call { caller: call.caller.clone(), person: &person, cancelled: call.cancelled };
-        work(&call, Watch::new(&*self.hands, app, &self.limits, &halt, doubts), seat).map_err(words)
+        let call = Going { person: &person, ..*call };
+        work(&call, Watch::new(&*self.hands, app, &self.limits, &halt, doubts), refs).map_err(words)
     }
 }
 
@@ -355,7 +390,7 @@ fn full_path(file: &str) -> bool {
     file.starts_with(['/', '\\']) || drive
 }
 
-fn words(receipt: Receipt) -> String {
+pub(crate) fn words(receipt: Receipt) -> String {
     match receipt {
         Receipt::Refused(r) | Receipt::Failed(r) | Receipt::Sent(r) => r.words,
         Receipt::Confirmed(_) => String::new(),

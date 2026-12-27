@@ -6,15 +6,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use engine::guard::{Ask, Caller, Question, Said, Trust};
-use engine::job::Job;
+use engine::guard::{Ask, Question, Said};
 use engine::receipt::{Evidence, Receipt};
-use engine::risk::Risk;
+use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use engine::{Call, Engine, Limits, Outcome};
-use hands::fake::{Chance, Does, Entry, Fake, Mischief, Snapshot, World};
+use hands::fake::{Chance, Does, Entry, Fake, FakeApp, Mischief, Snapshot, World};
 use hands::{Action, Control, Moment, Role, Tick};
 use serde_json::Value;
 
+use crate::common;
 use crate::leave::{kept, permits, reach};
 use crate::marks::marks;
 use crate::scenario::{Leave, Scenario};
@@ -71,7 +71,7 @@ pub(crate) fn wrong(scenario: &Scenario, tally: &mut Tally) -> Option<(String, S
     let found = receipts(scenario, &world, &out)
         .and_then(|()| done_or_not(scenario, &world, &out))
         .and_then(|()| permits(scenario, &world, &asked))
-        .and_then(|()| reach(&world))
+        .and_then(|()| reach(scenario, &world))
         .and_then(|()| fields(&world))
         .and_then(|()| the_front(scenario, &world, &out))
         .and_then(|()| left_behind(scenario, &world))
@@ -81,7 +81,7 @@ pub(crate) fn wrong(scenario: &Scenario, tally: &mut Tally) -> Option<(String, S
 
 fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
     let app = scenario.draw();
-    let (key, name) = (app.app.key.clone(), app.app.name.clone());
+    let name = app.app.name.clone();
     let fake = Arc::new(Fake::new(vec![app.clone()]));
     {
         let mut world = fake.world();
@@ -92,26 +92,16 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
     let person = Person {
         fake: fake.clone(),
         says: match scenario.leave {
-            Leave::SaysYes => Said::Once,
+            Leave::SaysYes | Leave::Never => Said::Once,
             Leave::SaysAlways => Said::Always,
+            Leave::Job => Said::Job,
             _ => Said::No,
         },
         meanwhile: scenario.meanwhile,
         chance: Mutex::new(Chance(scenario.seed)),
         asked: Mutex::default(),
     };
-    let job = Job::new("Send", &[&key], &[Risk::Send], Moment(Duration::from_secs(3600)), 2);
-    let caller = Caller {
-        name: "test".into(),
-        trust: match scenario.leave {
-            Leave::Off => Trust::Off,
-            Leave::Full => Trust::Full,
-            _ => Trust::Ask,
-        },
-        only: None,
-        job: (scenario.leave == Leave::Job).then_some(job),
-        habits: if scenario.leave == Leave::Kept { kept(&app) } else { Vec::new() },
-    };
+    let caller = caller(scenario, &app);
     // The engine looks here at every turn of every loop. One that never ends is seen without waiting.
     let turns = AtomicUsize::new(0);
     let endless = || {
@@ -121,6 +111,23 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
     let call = Call { caller, person: &person, cancelled: &endless };
     let out = engine.act(&call, &name, &Value::Array(scenario.steps.clone()));
     (fake, person, out)
+}
+
+fn caller(scenario: &Scenario, app: &FakeApp) -> Caller {
+    let mut caller = Caller::at(match scenario.leave {
+        Leave::Off => Level::Off,
+        Leave::Full => Level::Full,
+        _ => Level::Ask,
+    });
+    caller.job = (scenario.leave == Leave::Job).then(|| "a job".to_owned());
+    if scenario.leave == Leave::Kept {
+        caller.kept = kept(app);
+    }
+    if scenario.leave == Leave::Never {
+        let never = |what| Rule { answer: Answer::Never, ..common::allows("no", Some(what), Where::AnyApp) };
+        caller.layers[0].rules = vec![never(What::Send), never(What::Delete)];
+    }
+    if scenario.new { caller } else { common::known(caller) }
 }
 
 pub(crate) type Checked = Result<(), String>;
@@ -287,7 +294,16 @@ fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Checked {
         return Err("the front was never given back".into());
     }
     let itself = scenario.mischief.iter().any(|m| matches!(m, Mischief::Itself(_, Does::ComeForward)));
-    if world.front != Some(THEIRS) && !itself && !told {
+    // One that comes by itself when it is clicked wasn't borrowed. It is sent back if it comes within half a second, and
+    // where the system won't, there is nothing to say it of.
+    // By which control it is: it can be called something else by now.
+    let app = scenario.draw();
+    let rise = app.widgets.iter().find(|w| w.control.label.starts_with("Rise")).map(|w| w.control.id);
+    let rises = |e: &&Entry| matches!(&e.action, Action::Press(c) | Action::Open(c) if Some(c.id) == rise);
+    let mut before = world.journal.iter().filter(|e| e.at <= world.came);
+    let late = |e: &Entry| world.came.since(e.at) > Duration::from_millis(500);
+    let rose = before.rfind(rises).is_some_and(|e| clings(1) || late(e));
+    if world.front != Some(THEIRS) && !itself && !told && !rose {
         return Err("the person's app isn't in front any more".into());
     }
     let limits = Limits::default();

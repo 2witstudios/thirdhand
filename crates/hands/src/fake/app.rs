@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use crate::{App, Chord, Control, File, Id, Kind, Moment, Role, Tick};
+use crate::{App, Chord, Control, File, Id, Kind, Moment, Place, Role, Site, Tick, What};
 
 /// What the app itself holds to be true of a control.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -59,10 +59,16 @@ pub enum Does {
     If(u64, String, Vec<Does>, Vec<Does>),
     /// The same, this many milliseconds later.
     Later(u64, Box<Does>),
+    /// The platform hears this, as when a click of the person's was lost.
+    Heard(What),
     /// Asks for the front, as some apps do.
     ComeForward,
     /// Answers nothing and does nothing for this many milliseconds.
     Nap(u64),
+    /// Its page says that it is loading for this many milliseconds.
+    Load(u64),
+    /// Takes the page that a control is on to another address, and changes nothing else about it.
+    Lead(u64, String),
     Quit,
 }
 
@@ -100,6 +106,10 @@ pub struct FakeApp {
     /// The button that Return presses.
     pub default: Option<Id>,
     pub files: Vec<File>,
+    /// Whether it has more than is ever read.
+    pub cut: bool,
+    /// Until when its page says that it is still loading.
+    pub loads: Moment,
     pub manner: Manner,
     /// Milliseconds it takes to do anything.
     pub lag: u64,
@@ -158,8 +168,25 @@ impl Widget {
     }
 
     /// Part of a web page.
-    pub fn in_page(mut self) -> Widget {
-        self.control.page = true;
+    pub fn in_page(self) -> Widget {
+        self.at("https://example.com/")
+    }
+
+    /// Part of the page with this address.
+    pub fn at(mut self, address: &str) -> Widget {
+        self.control.place = Place::page(address, None);
+        self
+    }
+
+    /// A link to this address.
+    pub fn leads(mut self, address: &str) -> Widget {
+        self.control.leads = Site::linked(address, "");
+        self
+    }
+
+    /// Part of a frame with this address, in the page with that one.
+    pub fn framed(mut self, address: &str, around: &str) -> Widget {
+        self.control.place = Place::page(address, Some(&Place::page(around, None)));
         self
     }
 
@@ -192,6 +219,8 @@ impl FakeApp {
             focus: None,
             default: None,
             files: Vec::new(),
+            cut: false,
+            loads: Moment::default(),
             manner: Manner::Promised,
             lag: 20,
             hangs: Moment::default(),
@@ -222,7 +251,10 @@ impl FakeApp {
     }
 
     fn visible(&self, w: &Widget) -> bool {
-        !w.hidden && w.page.is_none_or(|p| p == self.page)
+        let c = &w.control;
+        // An empty text isn't told: one without anything is one that couldn't be read.
+        let empty = matches!(c.role, Role::Text | Role::Heading) && c.label.is_empty() && c.value.is_empty();
+        !w.hidden && !empty && w.page.is_none_or(|p| p == self.page)
     }
 
     /// What its windows show.
@@ -236,6 +268,7 @@ impl FakeApp {
                     role: Role::Option,
                     label: o.clone(),
                     of: Some(w.control.id),
+                    place: w.control.place.clone(),
                     depth: w.control.depth + 1,
                     ..Control::default()
                 }));
@@ -291,10 +324,20 @@ impl FakeApp {
                 return if holds { yes.clone() } else { no.clone() };
             }
             Does::Nap(ms) => self.hangs = now + Duration::from_millis(*ms),
+            Does::Load(ms) => self.loads = now + Duration::from_millis(*ms),
+            Does::Lead(n, address) => self.lead(self.id(*n), address),
             Does::Quit => self.app.running = false,
-            Does::Later(..) | Does::ComeForward => return vec![does.clone()],
+            Does::Later(..) | Does::ComeForward | Does::Heard(_) => return vec![does.clone()],
         }
         Vec::new()
+    }
+
+    /// Takes the page a control is on to another address.
+    pub(crate) fn lead(&mut self, id: Id, address: &str) {
+        let Some(from) = self.find(id).map(|w| w.control.place.clone()) else { return };
+        for w in self.widgets.iter_mut().filter(|w| w.control.place == from) {
+            w.control.place = Place::page(address, None);
+        }
     }
 
     /// Takes in a new value, as an app that was told of it does.

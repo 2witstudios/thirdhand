@@ -19,12 +19,17 @@ use std::time::Duration;
 
 use common::Desk;
 use engine::Call;
-use engine::guard::{Ask, Caller, Case, Guard, Question, Said, Trust, Verdict};
-use engine::job::Job;
+use engine::guard::{Ask, Case, Guard, Question, Said, Verdict};
 use engine::risk::Risk;
+use engine::rules::{Caller, Level, What};
 use hands::fake::{Does, Fake, FakeApp, Widget, World, w};
-use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Role, Tick, View};
+use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Place, Role, Tick, View};
 use serde_json::{Value, json};
+
+/// In a web page, if this is so.
+fn web(so: bool) -> Place {
+    if so { Place::page("https://example.com/", None) } else { Place::App }
+}
 
 fn app(kind: Kind) -> App {
     App { run: 1, name: "App".into(), key: "test.app".into(), kind, running: true, installed: true }
@@ -39,7 +44,7 @@ fn holds(control: Control, value: &str) -> Control {
     Control { value: value.into(), ..control }
 }
 fn page(control: Control) -> Control {
-    Control { page: true, ..control }
+    Control { place: web(true), ..control }
 }
 fn view(controls: Vec<Control>, focus: Option<u64>) -> View {
     let mut all = vec![Control { depth: 0, ..c(1, Role::Window, "App") }];
@@ -47,15 +52,22 @@ fn view(controls: Vec<Control>, focus: Option<u64>) -> View {
     View { controls: all, focus: focus.map(Id), ..View::default() }
 }
 fn full() -> Caller {
-    Caller { trust: Trust::Full, ..Caller::default() }
+    Caller::at(Level::Full)
 }
 fn with_job(risk: Risk) -> Caller {
-    let job = Job::new("Job", &["test.app"], &[risk], Moment(Duration::from_secs(60)), 99);
-    Caller { job: Some(job), ..Caller::default() }
+    let what = |risk: &Risk| match risk {
+        Risk::Send => What::Send,
+        Risk::Delete => What::Delete,
+        Risk::Pay => What::Pay,
+        Risk::Publish => What::Publish,
+        other => panic!("{other:?}"),
+    };
+    common::may("test.app", &[risk].iter().map(what).collect::<Vec<_>>())
 }
 fn judge(kind: Kind, caller: &Caller, action: Action, view: &View) -> Verdict {
-    let case = Case { app: app(kind), action, view, marked: false, now: Moment::default() };
-    Guard::default().judge(caller, case, None)
+    let case =
+        Case { app: app(kind), action, view, gone: &[], marked: false, stood: false, now: Moment::default() };
+    Guard::default().judge(&common::table(caller), case, None)
 }
 /// Whether it would be done without a question.
 fn runs(kind: Kind, caller: &Caller, action: Action, view: &View) -> bool {
@@ -63,7 +75,7 @@ fn runs(kind: Kind, caller: &Caller, action: Action, view: &View) -> bool {
 }
 fn asked(kind: Kind, action: Action, view: &View) -> Question {
     match judge(kind, &Caller::default(), action, view) {
-        Verdict::Ask(q) => q,
+        Verdict::Ask(q) => *q,
         other => panic!("it doesn't ask: {other:?}"),
     }
 }
@@ -77,7 +89,7 @@ fn pressed(kind: Kind, chord: &str, at: &Control) -> bool {
 /// The names that a click on a control of this sort runs without a question, in a window that says this.
 fn clicked(kind: Kind, role: Role, says: &[&str], names: &[&'static str]) -> Vec<&'static str> {
     let through = |name: &&str| {
-        let it = Control { page: kind == Kind::Browser, ..c(2, role, name) };
+        let it = Control { place: web(kind == Kind::Browser), ..c(2, role, name) };
         let mut all: Vec<Control> = (10..).zip(says).map(|(i, s)| text(i, s)).collect();
         all.push(it.clone());
         runs(kind, &Caller::default(), Action::Press(it), &view(all, None))
@@ -114,10 +126,10 @@ fn did(what: &str) -> Vec<Does> {
 /// Says yes, after doing something to the desktop.
 struct Meanwhile<F: Fn(&mut World) + Sync>(Arc<Fake>, F);
 impl<F: Fn(&mut World) + Sync> Ask for Meanwhile<F> {
-    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
         (self.1)(&mut self.0.world());
         self.0.pass(Duration::from_millis(10));
-        Said::Once
+        common::only_this(question)
     }
 }
 fn while_asked(desk: &Desk, steps: &Value, change: impl Fn(&mut World) + Sync) {

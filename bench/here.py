@@ -1,9 +1,11 @@
 """What differs between the Mac and Windows for the tests: where things are built, and starting and ending apps.
 Nothing is ended that wasn't started here, except on the Mac, where the tests own TextEdit and Calculator."""
-import ctypes, json, os, pathlib, subprocess, sys, threading, time
+import ctypes, faulthandler, http.server, json, os, pathlib, socketserver, subprocess, sys, threading, time
 ROOT = pathlib.Path(__file__).resolve().parent.parent; OUT = ROOT / "bench/out"; OUT.mkdir(exist_ok=True); APP = "HandFixture"; WINDOWS = sys.platform == "win32"
 sh = lambda *a: subprocess.run([str(x) for x in a], capture_output=True, text=True)
-CI = "CI" in os.environ; KEPT = OUT / "kept"
+CI = os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"; KEPT = pathlib.Path(os.environ.get("PROOF_OUT", OUT / "kept"))
+if not (CI or "--nobody-here" in sys.argv): sys.exit("this opens windows and can take the front. Run it on a hosted machine, through a workflow, or with --nobody-here")
+faulthandler.enable()  # a suite ended for taking too long says where it was
 def keep(name, **records):
     """On a hosted machine, keep what a failed check leaves: the apps' records and a picture of the screen. Never on a person's."""
     if not CI: return
@@ -91,6 +93,15 @@ if WINDOWS:
         ours[profile] = subprocess.Popen([exe, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-sync", url], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4))
         # With a profile of its own, the process started is the browser itself.
         return lambda: ours[profile].pid, lambda: u.SetForegroundWindow(ctypes.c_void_p(was))
+    def put_away(*programs):
+        """Minimise these programs' windows."""
+        u = ctypes.windll.user32; mine = set().union(*map(pids, programs))
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def each(h, _):
+            p = ctypes.c_ulong(); u.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(p))
+            if u.IsWindowVisible(ctypes.c_void_p(h)) and p.value in mine: u.ShowWindow(ctypes.c_void_p(h), 7)
+            return True
+        u.EnumWindows(each, None)
     def minimise(pid):
         u = ctypes.windll.user32
         @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
@@ -119,22 +130,30 @@ else:
     def remove_app(at): import shutil; shutil.rmtree(at)
     CHROME_ID = "com.google.Chrome"
     def chrome_up(profile, url):
-        app = front_app(); name = app[:app.index(".app/") + 4] if ".app/" in app else ""
-        sh("open", "-g", "-n", "-a", "/Applications/Google Chrome.app", "--args", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--disable-sync", url)
-        return (lambda: next(int(l.split()[0]) for l in sh("ps", "-axo", "pid=,command=").stdout.splitlines() if profile in l and "/MacOS/Google Chrome " in l),
-                lambda: sh("open", name if name.endswith(".app") and "Chrome" not in name else "/System/Library/CoreServices/Finder.app"))
+        """A Chrome of our own, behind the app in front. It takes the front as it starts, whatever `open` was asked, but not if it starts hidden."""
+        was = front_app().rsplit(" ", 1)[-1]; pid = lambda: next(int(l.split()[0]) for l in sh("ps", "-axo", "pid=,command=").stdout.splitlines() if profile in l and "/MacOS/Google Chrome " in l)
+        sh("open", "-g", "-j", "-n", "-a", "/Applications/Google Chrome.app", "--args", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--disable-sync", url)
+        return pid, lambda: (_app(pid(), "unhide"), bring(was))
+    def _app(pid, do): sh("osascript", "-l", "JavaScript", "-e", f"ObjC.import('AppKit'); $.NSRunningApplication.runningApplicationWithProcessIdentifier({pid}).{do}")
+    def bring(pid):
+        """Gives an app the front as it is. `open` would have Finder make a window, which then lies over the others."""
+        if pid.isdigit(): _app(pid, "activateWithOptions(2)")
     def chrome_down(profile): sh("pkill", "-f", profile)
     _cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics").CGEventSourceSecondsSinceLastEventType
     _cg.restype, _cg.argtypes = ctypes.c_double, [ctypes.c_int32, ctypes.c_uint32]
     def idle(): return _cg(0, 0xFFFFFFFF)
-    _as = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"); _paths = {}
+    _as = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"); _libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
     def front_app():
-        """Asked of macOS directly: starting `lsappinfo` for it took 40 ms, and missed short visits."""
+        """Asked of macOS directly: starting a program for it is slow, and would miss a short visit. The first time still takes 0.1 to 0.2 s."""
         time.sleep(.002); psn, pid = (ctypes.c_uint32 * 2)(), ctypes.c_int32()
         if _as.GetFrontProcess(psn) or _as.GetProcessPID(psn, ctypes.byref(pid)): return "none"
-        p = pid.value
-        if p not in _paths: _paths[p] = sh("ps", "-o", "comm=", "-p", p).stdout.strip()
-        return f"{_paths[p]} {p}"
+        path = ctypes.create_string_buffer(4096); _libproc.proc_pidpath(pid, path, len(path))
+        return f"{path.value.decode()} {pid.value}"
+
+def close_thirdhand():
+    """End a thirdhand that no longer answers, and only the one built here."""
+    if WINDOWS: sh("powershell", "-NoProfile", "-Command", f"Get-Process thirdhand -ErrorAction SilentlyContinue | Where-Object Path -eq '{BIN}' | Stop-Process -Force")
+    else: sh("pkill", "-9", "-f", BIN)
 
 def quiet(seconds=5, patience=90):
     """Wait until nobody has touched the computer for a while. False if they keep using it."""
@@ -144,14 +163,18 @@ def quiet(seconds=5, patience=90):
         time.sleep(.2)
     return True
 
+class Pages(http.server.ThreadingHTTPServer):
+    """Python's own looks up this computer's name as it starts, and macOS 26 then asks the person about local networks."""
+    def server_bind(self): socketserver.TCPServer.server_bind(self); self.server_name, self.server_port = self.server_address[:2]
+
 class Watch:
-    """Which app is in front, sampled all the while: `longest` is each app's longest stay in seconds, by bundle path and process."""
-    def __enter__(self): self.longest, self.samples, self.moves, self.on = {}, 0, [], True; self.t = threading.Thread(target=self._run, daemon=True); self.t.start(); return self
+    """Which app is in front, sampled all the while: `longest` is each app's longest stay in seconds, by bundle path and process. `blind` is the longest it went without looking."""
+    def __enter__(self): front_app(); self.longest, self.samples, self.moves, self.on, self.blind, self.looked = {}, 0, [], True, 0, time.time(); self.t = threading.Thread(target=self._run, daemon=True); self.t.start(); return self
     def __exit__(self, *_): self.on = False; self.t.join()
     def _run(self):
         was, since = None, 0
         while self.on:
-            now = front_app()
+            now = front_app(); at = time.time(); self.blind, self.looked = max(self.blind, at - self.looked), at
             if now != was: was, since = now, time.time(); self.moves.append((round(since, 3), now))
             self.longest[now] = max(self.longest.get(now, 0), time.time() - since); self.samples += 1
     def stay(self, name): return max([s for a, s in self.longest.items() if name in a], default=None)

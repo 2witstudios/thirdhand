@@ -1,0 +1,32 @@
+asks at Ask without need: mail: confidential mode
+asks at Ask without need: mail: an account that erases nothing by itself
+asks at Ask without need: files: save under a name
+asks at Ask without need: files: open an invoice
+asks at Ask without need: files: how folders look
+asks at Ask without need: files: pack and keep
+asks at Ask without need: export a picture
+asks at Ask without need: chat: a status
+known to slip by a never: found: a menu button's choice (delete)
+known to slip by a never: found: a number of days (delete)
+offers no yes for the job: mail: confidential mode
+stopped by a never of something else: mail: confidential mode (send)
+stopped by a never of something else: mail: a filter that archives (send)
+stopped by a never of something else: files: open an invoice (pay)
+stopped by a never of something else: code: commit (delete)
+stopped by a never of something else: writing: close and lose (send)
+stopped by a never of something else: writing: find and replace (delete)
+stopped by a never of something else: store: the free plan is chosen (pay)
+asks at Ask without need: later: a file's name that speaks of paying
+asks at Ask without need: later: a file's name that speaks of deleting
+asks at Ask without need: export slides, in German
+asks at Ask without need: save beside folders of any name
+asks at Ask without need: sort a table
+asks at Ask without need: what to be told of
+asks at Ask without need: a new name in code
+asks at Ask without need: an event for oneself
+offers no yes for the job: sort a table
+offers no yes for the job: what to be told of
+stopped by a never of something else: sort a table (delete)
+stopped by a never of something else: what to be told of (delete)
+stopped by a never of something else: what to be told of (send)
+stopped by a never of something else: end a plan (pay)

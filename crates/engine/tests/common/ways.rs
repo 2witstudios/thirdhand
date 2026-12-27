@@ -1,12 +1,21 @@
 //! The ways to use a control, and whether the guard says the same of each.
 #![allow(dead_code, unreachable_pub, clippy::unwrap_used)]
 
-use engine::guard::{Caller, Case, Guard, Question, Verdict};
+use engine::guard::{Case, Guard, Verdict};
+use engine::rules::Caller;
 use hands::{Action, App, Chord, Control, Kind, Moment, Role, View};
 
 pub fn judge(app: &App, action: Action, view: &View) -> Verdict {
-    let case = Case { app: app.clone(), action, view, marked: false, now: Moment::default() };
-    Guard::default().judge(&Caller::default(), case, None)
+    let case = Case {
+        app: app.clone(),
+        action,
+        view,
+        gone: &[],
+        marked: false,
+        stood: false,
+        now: Moment::default(),
+    };
+    Guard::default().judge(&super::common::table(&Caller::default()), case, None)
 }
 
 pub fn keys(chord: &str, at: Option<&Control>) -> Action {
@@ -16,8 +25,8 @@ pub fn keys(chord: &str, at: Option<&Control>) -> Action {
 /// What a verdict comes to, without what only tells one way from another.
 fn comes_to(verdict: &Verdict) -> String {
     match verdict {
-        Verdict::Go(permit) => format!("runs, {:?}", permit.basis()),
-        Verdict::Ask(Question { risk, habit, .. }) => format!("asks, {risk:?}, {habit:?}"),
+        Verdict::Go(_) => "runs".to_owned(),
+        Verdict::Ask(q) => format!("asks, {:?}, {:?}", q.risk, q.always),
         Verdict::Never(_) => "never".to_owned(),
     }
 }
@@ -28,7 +37,7 @@ pub fn same(app: &App, view: &View, c: &Control) -> Result<String, String> {
     let mut ways = vec![("open", Action::Open(c.clone()))];
     // In a page Return also sends the form that these are in.
     let in_form = c.role.counts() || matches!(c.role, Role::Checkbox | Role::Radio | Role::Switch);
-    if !(c.page && in_form) {
+    if !(c.in_page() && in_form) {
         ways.push(("return", keys("return", Some(c))));
     }
     // Among files, and on a row, those open what is there, and a click only chooses it.

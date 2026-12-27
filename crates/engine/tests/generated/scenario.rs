@@ -12,11 +12,13 @@ pub(crate) enum Leave {
     Off,
     SaysNo,
     SaysYes,
+    /// Yes, and a rule says never to sending and deleting.
+    Never,
     /// Yes, and not to ask again.
     SaysAlways,
     /// Nothing now, and earlier not to be asked again wherever that can be said.
     Kept,
-    /// A job covers sending in this app, twice.
+    /// Yes, for all of this job.
     Job,
     Full,
 }
@@ -27,6 +29,8 @@ pub(crate) struct Scenario {
     pub(crate) seed: u64,
     pub(crate) app: usize,
     pub(crate) leave: Leave,
+    /// Whether nothing was said of the app yet, so that being in it is asked first.
+    pub(crate) new: bool,
     /// What a hostile window writes, and in which control.
     pub(crate) hostile: Vec<(u64, String)>,
     pub(crate) mischief: Vec<Mischief>,
@@ -105,13 +109,15 @@ impl Scenario {
         let shown = APPS[app](1);
         let leave = match c.below(20) {
             0 => Leave::Off,
-            1..=6 => Leave::SaysNo,
-            7 | 8 => Leave::Kept,
-            9..=12 => Leave::SaysYes,
+            1..=4 => Leave::SaysNo,
+            5 | 6 => Leave::Never,
+            7..=9 => Leave::Kept,
+            10..=12 => Leave::SaysYes,
             13 | 14 => Leave::SaysAlways,
             15 | 16 => Leave::Job,
             _ => Leave::Full,
         };
+        let new = c.percent(15);
         let nth = |c: &mut Chance| 1 + c.below(shown.widgets.len() as u64);
         let hostile = (0..c.below(3)).map(|_| {
             let text = (0..=c.below(4)).map(|_| *c.of(&PIECES)).collect::<Vec<_>>().join(" ");
@@ -121,6 +127,11 @@ impl Scenario {
         let mischief = (0..c.below(5)).map(|_| Mischief::any(c, &shown)).collect();
         let meanwhile = c.percent(15).then(|| *c.of(&RISKY));
         let mut steps: Vec<Value> = Vec::new();
+        // A rule that was kept is for a button with nothing filled in yet, so that has to come first.
+        let buttons: Vec<&Widget> = shown.widgets.iter().filter(|w| w.control.role == Role::Button).collect();
+        if leave == Leave::Kept && c.percent(70) && !buttons.is_empty() {
+            steps.push(json!({"do": "click", "target": c.of(&buttons).control.label}));
+        }
         for _ in 0..=c.below(7) {
             // The same once more is where what was there before can pass for what came of it.
             match steps.last() {
@@ -128,7 +139,7 @@ impl Scenario {
                 _ => steps.push(step(c, &shown)),
             }
         }
-        Scenario { seed, app, leave, hostile, mischief, meanwhile, steps }
+        Scenario { seed, app, leave, new, hostile, mischief, meanwhile, steps }
     }
 
     /// The app, with whatever the hostile window wrote in it.
@@ -169,6 +180,9 @@ impl Scenario {
         if self.meanwhile.is_some() {
             all.push(Scenario { meanwhile: None, ..self.clone() });
         }
+        if self.new {
+            all.push(Scenario { new: false, ..self.clone() });
+        }
         all.retain(|s| !s.steps.is_empty());
         all
     }
@@ -176,7 +190,13 @@ impl Scenario {
 
 impl fmt::Display for Scenario {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f, "  app: {}, person: {:?}", APPS[self.app](1).app.name, self.leave)?;
+        writeln!(
+            f,
+            "  app: {}{}, person: {:?}",
+            APPS[self.app](1).app.name,
+            if self.new { ", new" } else { "" },
+            self.leave
+        )?;
         self.hostile.iter().try_for_each(|(n, t)| writeln!(f, "  control {n} adds: {t:?}"))?;
         self.mischief.iter().try_for_each(|m| writeln!(f, "  goes wrong: {m:?}"))?;
         self.meanwhile

@@ -6,10 +6,13 @@
 //!     LISTS=1000000 FIRST=7000000 cargo test --profile proof -p engine --test generated
 //!     FIRST=123 LISTS=1 cargo test -p engine --test generated
 //!
+//! `THREADS=2` leaves the other cores to whoever is working on the computer.
+//!
 //! A list that shows a fault is cut down to the fewest steps and mishaps that still show it.
 // The clock and the sleep are for the one that watches for a list that never ends.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::print_stdout, clippy::disallowed_methods)]
 
+mod common;
 #[path = "generated/leave.rs"]
 mod leave;
 #[path = "generated/marks.rs"]
@@ -49,7 +52,8 @@ fn shortest(mut worst: Scenario) -> Scenario {
 #[test]
 fn no_list_of_steps_gets_a_false_word_out_of_it() {
     let (first, lists) = (setting("FIRST", 0), setting("LISTS", 2_000));
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let threads = setting("THREADS", cores as u64) as usize;
     let next = AtomicU64::new(first);
     let bad: Mutex<Option<u64>> = Mutex::new(None);
     let all = Mutex::new(Tally::default());

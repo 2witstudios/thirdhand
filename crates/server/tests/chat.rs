@@ -70,9 +70,12 @@ fn a_yes_is_not_for_what_the_control_has_become_since() {
     let rename = |label: &str| desk.fake.world().apps[0].widgets[at].control.label = label.to_owned();
     rename("Delete everything");
     let answer = json!({"requestState": r["requestState"], "inputResponses": says("once")});
-    let (ok, text) = read(&ask(&mut c, answer.clone()));
-    assert!(!ok);
-    has(&text, "so their yes was for something else");
+    // They are asked about that, and say no.
+    let r = ask(&mut c, answer.clone())["result"].clone();
+    let message = r["inputRequests"]["allow"]["params"]["message"].as_str().unwrap();
+    has(message, "Something changed since your yes, so once more: click “Delete everything”");
+    let no = json!({"requestState": r["requestState"], "inputResponses": says("no")});
+    has(&read(&ask(&mut c, no)).1, NO);
     assert!(desk.record().is_empty());
     // Nor does the same yes do for it once it is back.
     rename("Import…");
@@ -83,7 +86,7 @@ fn a_yes_is_not_for_what_the_control_has_become_since() {
 #[test]
 fn what_does_not_fit_a_chat_is_asked_whole_in_the_window() {
     let desk = form();
-    let around = "Let an agent do this in Form? “”. With “Plan”: “Free”, “Newsletter” off, in the window “New customer”. It is risky, the agent says.";
+    let around = "An agent wants to do this in Form: Click “”, in the window “New customer”. It is risky, the agent says. With “Plan”: “Free”, “Newsletter” off.";
     // Characters, not bytes.
     let fits = "é".repeat(300 - around.chars().count());
     let at = desk.fake.world().apps[0].widgets.iter().position(|w| w.control.label == "Import…").unwrap();
@@ -104,5 +107,8 @@ fn what_does_not_fit_a_chat_is_asked_whole_in_the_window() {
     has(ask(&long)["content"][0]["text"].as_str().unwrap(), NO);
     let asked = desk.person.asked.lock().unwrap();
     assert_eq!(asked.len(), 1);
-    has(&server::words(&asked[0]), &format!("“{long}”. With “Plan”: “Free”, “Newsletter” off\n"));
+    has(
+        &server::words(&asked[0]),
+        &format!("“{long}”\nIt is risky, the agent says.\nWith “Plan”: “Free”, “Newsletter” off\n"),
+    );
 }

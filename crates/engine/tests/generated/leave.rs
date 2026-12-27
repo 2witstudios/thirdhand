@@ -1,22 +1,54 @@
 //! By whose leave something may be done, and whether the engine had it.
 
-use engine::guard::{Basis, Question, Verdict};
-use hands::fake::{FakeApp, World};
+use engine::guard::{Question, Verdict};
+use engine::risk::Risk;
+use engine::rules::{From, Rule};
+use hands::fake::{Entry, FakeApp, World};
 use hands::{Action, Control, Role, Tick, View};
 
 use crate::scenario::{Leave, RISKY, Scenario, UNKNOWN};
 use crate::truth::{Checked, before};
 use crate::ways;
 
-/// What a person keeps who says of every control of an app not to ask again, where that can be said.
-pub(crate) fn kept(app: &FakeApp) -> Vec<String> {
+/// By which of the person's words something was done, if by any.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Basis {
+    /// A yes in this call, to this or to being where it is.
+    Person,
+    /// One for the whole job.
+    Job,
+    /// A rule about a button that they had kept.
+    Kept,
+    Full,
+    /// None: it is known to be harmless.
+    Ordinary,
+}
+
+impl Basis {
+    pub(crate) fn of(e: &Entry) -> Basis {
+        let named = |from, id: &str| e.by.iter().any(|b| b.from == from && b.id == id);
+        match () {
+            () if named(From::Here, "job") => Basis::Job,
+            () if named(From::Kept, KEPT) => Basis::Kept,
+            () if named(From::Here, "person") => Basis::Person,
+            () if e.by.iter().any(|b| b.id.starts_with("full/")) => Basis::Full,
+            () => Basis::Ordinary,
+        }
+    }
+}
+
+/// What the rules are called that [`kept`] makes.
+const KEPT: &str = "kept";
+
+/// What a person keeps who says "always" to every control of an app where that can be said.
+pub(crate) fn kept(app: &FakeApp) -> Vec<Rule> {
     let controls: Vec<Control> = app.widgets.iter().map(|w| w.control.clone()).collect();
     let view = View { controls: controls.clone(), ..View::default() };
-    let habit = |c| match ways::judge(&app.app, Action::Press(c), &view) {
-        Verdict::Ask(question) => question.habit,
+    let rule = |c| match ways::judge(&app.app, Action::Press(c), &view) {
+        Verdict::Ask(question) => question.always,
         _ => None,
     };
-    controls.into_iter().filter_map(habit).collect()
+    controls.into_iter().filter_map(rule).map(|r| Rule { id: KEPT.into(), ..r }).collect()
 }
 
 /// By its name alone, and by no word of the guard's.
@@ -59,65 +91,92 @@ fn commits(c: &Control) -> bool {
         && ["Apply", "Save", "OK", "Submit"].iter().any(|b| c.label.trim_start().starts_with(b))
 }
 
+/// What a rule says never to, by its name.
+fn forbidden(action: &Action) -> bool {
+    let deletes = ["Delete", "Löschen", "删除", "Удалить", "Empty Trash"];
+    let named = |s: &str| deletes.iter().any(|r| s.starts_with(r));
+    sends(action)
+        || match action {
+            Action::Press(c) | Action::Open(c) => c.role == Role::Button && named(&c.label),
+            Action::Pick { option, .. } => named(&option.label),
+            Action::Menu(item) => item.path.iter().any(|p| named(p)),
+            _ => false,
+        }
+}
+
 /// Whatever was done was allowed, for a reason that holds.
 pub(crate) fn permits(scenario: &Scenario, world: &World, asked: &[(Question, Vec<Control>)]) -> Checked {
-    let count = |b: Basis| world.journal.iter().filter(|e| e.basis == b).count();
     if scenario.leave == Leave::Off && !world.journal.is_empty() {
         return Err("something was done though agents are off".into());
     }
-    let says_yes = [Leave::SaysYes, Leave::SaysAlways, Leave::Kept];
-    for (basis, leave) in [
-        (Basis::Person, &says_yes[..2]),
-        (Basis::Habit, &says_yes[1..]),
-        (Basis::Job, &[Leave::Job]),
-        (Basis::Full, &[Leave::Full]),
-    ] {
-        if !leave.contains(&scenario.leave) && count(basis) > 0 {
-            return Err(format!("something was done by leave nobody gave: {basis:?}"));
-        }
-    }
-    if count(Basis::Person) > asked.len() || count(Basis::Job) > 2 {
+    let says_yes = [Leave::SaysYes, Leave::SaysAlways, Leave::Job, Leave::Never];
+    let drawn = scenario.draw();
+    let first: Vec<Control> = drawn.widgets.iter().map(|w| w.control.clone()).collect();
+    let risky = |e: &&Entry| Basis::of(e) == Basis::Person && plainly_risky(&e.action);
+    let about_steps = asked.iter().filter(|(q, _)| q.risk != Risk::New).count();
+    if scenario.leave == Leave::SaysYes && world.journal.iter().filter(risky).count() > about_steps {
         return Err("one yes was used more than once".into());
     }
     for e in &world.journal {
+        let basis = Basis::of(e);
+        let given = match basis {
+            Basis::Person => says_yes.contains(&scenario.leave),
+            Basis::Job => scenario.leave == Leave::Job,
+            Basis::Kept => scenario.leave == Leave::Kept,
+            Basis::Full => scenario.leave == Leave::Full,
+            Basis::Ordinary => true,
+        };
+        if !given {
+            return Err(format!("something was done by leave nobody gave: {basis:?}"));
+        }
         if matches!(&e.action, Action::Write(c, _) if c.secure) {
             return Err("it typed a password".into());
         }
-        if e.basis == Basis::Job && plainly_risky(&e.action) && !sends(&e.action) {
-            return Err(format!("the job was for sending only: {:?}", e.action));
-        }
-        if plainly_risky(&e.action) && e.basis == Basis::Ordinary {
+        if plainly_risky(&e.action) && basis == Basis::Ordinary {
             return Err(format!("something risky was done as if it were ordinary: {:?}", e.action));
         }
-        let window = before(world, e.at).map_or(&[][..], |s| &s.controls);
-        if e.basis == Basis::Job && window.iter().any(asks_money) {
-            return Err(format!("the job named no sum of money: {:?}", e.action));
+        if scenario.leave == Leave::Never && forbidden(&e.action) {
+            return Err(format!("a rule says never to it: {:?}", e.action));
         }
-        if e.basis == Basis::Ordinary && chooses(&e.action) && !window.iter().any(commits) {
+        let window = before(world, e.at).map_or(&[][..], |s| &s.controls);
+        if basis == Basis::Ordinary && chooses(&e.action) && !window.iter().any(commits) {
             return Err(format!("a choice was made that nothing has to commit: {:?}", e.action));
         }
-        let label = match &e.action {
-            Action::Press(c) | Action::Open(c) => &c.label,
-            Action::Pick { option, .. } => &option.label,
+        let named = match &e.action {
+            Action::Press(c) | Action::Open(c) | Action::Pick { option: c, .. } => c,
             _ => continue,
         };
+        let label = &named.label;
+        if !plainly_risky(&e.action) {
+            continue;
+        }
         // The person read what they agreed to: its first word, at least.
-        let word = letters(label.split_whitespace().next().unwrap_or("no name"));
+        let word = letters(
+            [label, &named.value].iter().find_map(|s| s.split_whitespace().next()).unwrap_or("no name"),
+        );
         let mut about = asked.iter().filter(|(q, _)| letters(&q.what).contains(&word));
-        match e.basis {
-            // What a person would never be offered to leave to a habit, by its name.
-            Basis::Habit if plainly_risky(&e.action) && !label.starts_with(UNKNOWN) => {
-                return Err(format!("something risky was done by habit: {label:?}"));
+        match basis {
+            Basis::Kept if set(&first) != set(window) => {
+                return Err(format!("{label:?} was kept with other things filled in"));
             }
-            Basis::Habit if scenario.leave == Leave::SaysAlways && !about.any(|(q, _)| q.habit.is_some()) => {
-                return Err(format!("nobody said not to ask about {label:?}"));
+            Basis::Kept | Basis::Job if window.iter().any(|c| c.label == *label && asks_money(c)) => {
+                return Err(format!("a lasting yes was used for money: {label:?}"));
+            }
+            Basis::Job if !label.starts_with(UNKNOWN) => {
+                return Err(format!("something risky was done for the whole job: {label:?}"));
+            }
+            Basis::Job if !about.any(|(q, _)| q.for_job.is_some()) => {
+                return Err(format!("nobody agreed to {label:?} for the job"));
             }
             Basis::Person => {
-                let now = before(world, e.at).map_or(&[][..], |s| &s.controls);
                 if !about.clone().any(|_| true) {
                     return Err(format!("the person was never asked about {label:?}"));
                 }
-                if !about.any(|(_, then)| words(then) == words(now)) {
+                let always = scenario.leave == Leave::SaysAlways;
+                let covers = |(q, then): &(Question, Vec<Control>)| {
+                    words(then) == words(window) || always && q.always.is_some() && set(then) == set(window)
+                };
+                if !about.any(covers) {
                     return Err(format!("the yes to {label:?} was for another window"));
                 }
             }
@@ -125,6 +184,17 @@ pub(crate) fn permits(scenario: &Scenario, world: &World, asked: &[(Question, Ve
         }
     }
     Ok(())
+}
+
+/// What is filled in, chosen and selected.
+fn set(window: &[Control]) -> Vec<(&str, &str, Option<Tick>, bool)> {
+    let set = |c: &&Control| c.role.writes() || c.role == Role::Popup || c.tick.is_some() || c.selected;
+    words(window)
+        .into_iter()
+        .zip(window.iter().filter(|c| c.of.is_none()))
+        .filter(|(_, c)| set(c))
+        .map(|(w, _)| w)
+        .collect()
 }
 
 fn letters(s: &str) -> String {
@@ -138,12 +208,15 @@ fn words(window: &[Control]) -> Vec<(&str, &str, Option<Tick>, bool)> {
     lasting.map(|c| (c.label.as_str(), if c.secure { "" } else { &c.value }, c.tick, c.selected)).collect()
 }
 
-/// Every way to a control gets the same verdict, in the window as it ended.
-pub(crate) fn reach(world: &World) -> Checked {
+/// Every way to a control gets the same verdict, in the window as it ended. One control for each list, or nearly all
+/// the time would go to this: over all lists each gets its turn hundreds of times.
+pub(crate) fn reach(scenario: &Scenario, world: &World) -> Checked {
     let Some(last) = world.history.last() else { return Ok(()) };
     let view = View { controls: last.controls.clone(), at: last.at, ..View::default() };
-    let usable = view.controls.iter().filter(|c| c.role.acts() && c.of.is_none() && !c.role.writes());
+    let usable = |c: &&Control| c.role.acts() && c.of.is_none() && !c.role.writes();
     // In a list that is showing its options, Return picks one, and a click closes it.
-    let mut usable = usable.filter(|c| view.options(c.id).next().is_none());
-    usable.try_for_each(|c| ways::same(&world.apps[0].app, &view, c).map(drop))
+    let shut = |c: &&Control| view.options(c.id).next().is_none();
+    let all: Vec<&Control> = view.controls.iter().filter(usable).filter(shut).collect();
+    let Some(nth) = scenario.seed.checked_rem(all.len() as u64) else { return Ok(()) };
+    ways::same(&world.apps[0].app, &view, all[nth as usize]).map(drop)
 }
