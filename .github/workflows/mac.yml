@@ -20,11 +20,17 @@ jobs:
           done
           sudo pkill -x tccd || true; sleep 1
           open -g -n build/thirdhand.app --args serve; sleep 2; build/thirdhand.app/Contents/MacOS/thirdhand status
+      # Homebrew marked the image's Chrome as downloaded, so macOS would ask whether to open it, and `open` would wait for an answer.
+      - name: Let Chrome open
+        run: sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
       - name: Apps
+        timeout-minutes: 3
         run: python3 bench/test.py
       - name: Typing at the same time
-        if: always()
+        if: "!cancelled()"
+        timeout-minutes: 3
         run: python3 bench/typing.py
       - name: Pages in Chrome
-        if: always()
+        if: "!cancelled()"
+        timeout-minutes: 3
         run: python3 bench/web/test.py
