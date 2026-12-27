@@ -1,0 +1,232 @@
+//! What the reader asks of a real app, and how it makes sense of the answers.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, channel};
+
+use hands::Moment;
+
+use crate::ax::{El, Lost, Names, Value, Whole};
+use crate::clock;
+use crate::walk::{Facts, Rows, Tree};
+
+/// Asked of everything in a window, in the order of [`facts`].
+pub(crate) const FACTS: [&str; 9] = [
+    "AXRole",
+    "AXSubrole",
+    "AXTitle",
+    "AXDescription",
+    "AXHelp",
+    "AXValue",
+    "AXEnabled",
+    "AXSelected",
+    "AXChildren",
+];
+/// Asked as well, last, where something left out without a word that it is of no special sort, as pages do.
+pub(crate) const NAME_OF_SORT: &str = "AXRoleDescription";
+/// Its name and what describes it.
+const TITLE: std::ops::Range<usize> = 2..4;
+
+/// Asks the real app, until then.
+pub(crate) struct Asking<'a> {
+    pub(crate) facts: &'a [Names; 2],
+    pub(crate) rows: &'a Names,
+    pub(crate) sorts: &'a RefCell<Sorts>,
+    pub(crate) until: Moment,
+    /// What was told ahead of being asked.
+    pub(crate) ahead: RefCell<HashMap<El, Facts<El>>>,
+    /// A window asked about before it was known to be there still.
+    pub(crate) early: RefCell<Option<Early>>,
+}
+
+/// The answer about all of a window, on its way in a thread of its own. The app gets that question together with the
+/// first and needn't wait for us in between.
+pub(crate) struct Early {
+    of: El,
+    told: Receiver<Whole>,
+}
+
+impl Early {
+    pub(crate) fn ask(of: El, names: &Arc<[Names; 2]>, sorts: &Sorts, until: Moment) -> Early {
+        let (tell, told) = channel();
+        let (its, names, which) = (of.clone(), Arc::clone(names), usize::from(sorts.left_out));
+        std::thread::spawn(move || drop(tell.send(its.ask_whole(&names[which], until))));
+        Early { of, told }
+    }
+}
+
+/// These may hold a secret.
+pub(crate) const FIELDS: [&str; 3] = ["AXTextField", "AXTextArea", "AXComboBox"];
+
+pub(crate) const SECRET: &str = "AXSecureTextField";
+
+/// Makes sense of the answers to [`FACTS`].
+pub(crate) fn facts(all: &[Value]) -> Option<Facts<El>> {
+    let [role, subrole, names @ .., value, enabled, selected, children] = all.get(..FACTS.len())? else {
+        return None;
+    };
+    Some(Facts {
+        role: role.text(),
+        subrole: subrole.text(),
+        label: names.iter().map(Value::text).find(|n| !n.is_empty()).unwrap_or_default(),
+        value: value.text(),
+        // Asked for by itself, since only pages have one.
+        address: String::new(),
+        disabled: enabled.flag() == Some(false),
+        selected: selected.flag() == Some(true),
+        unclear: role.unclear() || subrole.unclear(),
+        children: children.elements(),
+    })
+}
+
+/// What an app calls its fields, in the language it speaks, and whether every one of that name was plain.
+#[derive(Default)]
+pub(crate) struct Sorts {
+    plain: HashMap<String, bool>,
+    /// Whether anything here left its sort out, so that the names are worth asking for.
+    pub(crate) left_out: bool,
+}
+
+impl Sorts {
+    /// Learns from a field that was asked by itself. Only what it said clearly makes its name one for plain
+    /// fields, and one for a password with the same name undoes that for good.
+    fn learn(&mut self, all: &[Value]) {
+        let ([role, subrole, ..], Some(name)) = (all, all.get(FACTS.len())) else { return };
+        let name = name.text();
+        if name.is_empty() || !FIELDS.contains(&role.text().as_str()) {
+            return;
+        }
+        let plain = !role.unclear() && !subrole.unclear() && subrole.text() != SECRET;
+        *self.plain.entry(name).or_insert(plain) &= plain;
+    }
+
+    fn plain(&self, name: &str) -> bool {
+        self.plain.get(name) == Some(&true)
+    }
+
+    /// Makes sense of an answer about many things. That leaves out, without a word, that a field is of no special
+    /// sort (Chrome does so for every one), and it could as well be leaving out that it is for a password. So such a
+    /// field counts only if the app calls it what it calls its plain ones.
+    fn sure(&self, all: &[Value]) -> Option<Facts<El>> {
+        let named = || all.get(FACTS.len()).is_some_and(|name| self.plain(&name.text()));
+        facts(all).filter(|f| !f.role.is_empty() && (!Sorts::left_out(all) || named()))
+    }
+
+    /// Whether this is a field that says nothing of its sort, not even that it has none.
+    fn left_out(all: &[Value]) -> bool {
+        let field = all.first().is_some_and(|role| FIELDS.contains(&role.text().as_str()));
+        field && all.get(1).is_none_or(Value::missing)
+    }
+}
+
+impl Asking<'_> {
+    fn names(&self) -> &Names {
+        &self.facts[usize::from(self.sorts.borrow().left_out)]
+    }
+
+    /// Adds what only some things have, so that not all are asked for it: where a page is from, and what an empty field
+    /// says in place of its name. A page that can't say has no address, and then its website can't be told.
+    fn whole(&self, el: &El, all: &[Value], mut about: Facts<El>) -> Result<Facts<El>, Lost> {
+        let named = all.get(TITLE).is_some_and(|t| t.iter().any(|t| !t.text().is_empty()));
+        let more = match about.role.as_str() {
+            "AXWebArea" => "AXURL",
+            role if FIELDS.contains(&role) && !named => "AXPlaceholderValue",
+            _ => return Ok(about),
+        };
+        let more = match el.get(more, self.until) {
+            Ok(more) => more.text(),
+            Err(Lost::Late) => return Err(Lost::Late),
+            Err(_) => String::new(),
+        };
+        if about.role == "AXWebArea" {
+            about.address = more;
+        } else if !more.is_empty() {
+            about.label = more;
+        }
+        Ok(about)
+    }
+}
+
+impl Tree for Asking<'_> {
+    type El = El;
+
+    fn facts(&self, el: &El) -> Result<Facts<El>, Lost> {
+        if let Some(told) = self.ahead.borrow_mut().remove(el) {
+            return Ok(told);
+        }
+        let all = el.ask(self.names(), self.until)?;
+        self.sorts.borrow_mut().learn(&all);
+        self.whole(el, &all, facts(&all).ok_or(Lost::Unclear)?)
+    }
+
+    fn ahead(&self, el: &El) {
+        let early = self.early.take().filter(|early| early.of == *el);
+        let early = early.and_then(|e| e.told.recv_timeout(clock::left(self.until)).ok());
+        let Whole(told) = early.unwrap_or_else(|| el.ask_whole(self.names(), self.until));
+        // One for a password is always told as one, so a name it shares with plain fields is found out here too.
+        for (_, about) in told.iter().filter(|(_, about)| about.get(1).is_some_and(|sort| !sort.missing())) {
+            self.sorts.borrow_mut().learn(about);
+        }
+        if told.iter().any(|(_, about)| Sorts::left_out(about)) {
+            self.sorts.borrow_mut().left_out = true;
+        }
+        let (all, mut sure) = (told.len(), HashMap::new());
+        for (el, about) in told {
+            let sure_of = self.sorts.borrow().sure(&about);
+            if let Some(about) = sure_of.and_then(|f| self.whole(&el, &about, f).ok()) {
+                sure.insert(el, about);
+            }
+        }
+        clock::trace(&format!("{all} things told at once, {} to be asked again", all - sure.len()));
+        self.ahead.borrow_mut().extend(sure);
+    }
+
+    fn parent(&self, el: &El) -> Result<El, Lost> {
+        el.get("AXParent", self.until)?.element().ok_or(Lost::Nothing)
+    }
+
+    fn rows(&self, el: &El) -> Result<Rows<El>, Lost> {
+        let both = el.ask(self.rows, self.until)?;
+        let [all, view] = &both[..] else { return Err(Lost::Unclear) };
+        let rows = Rows { all: all.elements(), in_view: view.elements() };
+        clock::trace(&format!("a table: {} rows, {} of them in view", rows.all.len(), rows.in_view.len()));
+        Ok(rows)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use objc2_application_services::AXError;
+
+    use super::*;
+
+    /// What a field of this name says, with this for its sort and "words" in it.
+    fn field(sort: Value, name: &str) -> Vec<Value> {
+        let mut all = vec![Value::of(Some("AXTextField")), sort];
+        all.extend((2..FACTS.len()).map(|n| Value::of((FACTS[n] == "AXValue").then_some("words"))));
+        all.push(Value::of(Some(name)));
+        all
+    }
+
+    #[test]
+    fn a_field_that_leaves_out_its_sort_counts_only_by_a_plain_fields_name() {
+        let mut sorts = Sorts::default();
+        let silent = |name| field(Value::of(None), name);
+        assert!(sorts.sure(&silent("text field")).is_none(), "nothing is known yet");
+        // It couldn't say, so nothing is learnt from it.
+        sorts.learn(&field(Value::why(AXError::CannotComplete), "odd"));
+        assert!(sorts.sure(&silent("odd")).is_none());
+        sorts.learn(&field(Value::why(AXError::AttributeUnsupported), "text field"));
+        assert_eq!(sorts.sure(&silent("text field")).map(|f| f.value), Some("words".into()));
+        sorts.learn(&field(Value::of(Some(SECRET)), "secure text field"));
+        assert!(sorts.sure(&silent("secure text field")).is_none());
+        assert!(sorts.sure(&silent("")).is_none());
+        // One for a password goes by the same name: no longer to be trusted, whatever comes after.
+        sorts.learn(&field(Value::of(Some(SECRET)), "text field"));
+        sorts.learn(&field(Value::why(AXError::AttributeUnsupported), "text field"));
+        assert!(sorts.sure(&silent("text field")).is_none());
+        // One that says its sort is known by that.
+        assert!(sorts.sure(&field(Value::of(Some(SECRET)), "text field")).is_some());
+    }
+}

@@ -90,6 +90,12 @@ impl<E: Clone + Eq + Hash> Kept<E> {
         self.ids.iter().find(|((_, note), its)| **its == id && !note).map(|((el, _), _)| el.clone())
     }
 
+    /// The window that will probably be asked about in one question at the next read, if it is only one.
+    pub(crate) fn next(&self) -> Option<E> {
+        let mut small = self.small.iter();
+        small.next().filter(|_| small.next().is_none()).cloned()
+    }
+
     /// Forgets what wasn't in the last read, once that is more than twice what was: apps make and drop
     /// things all day.
     fn tidy(&mut self, controls: &[Control], rows: &HashSet<E>) {
