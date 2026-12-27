@@ -26,7 +26,7 @@ version = ""             # what people see, such as 1.10
 #: build = "57"             # the build number, higher than any before
 #: release = "SCHEDULED"    # MANUAL, AFTER_APPROVAL or SCHEDULED
 #: date = 2027-01-10T09:00:00Z   # only for SCHEDULED: a full hour, with its time zone
-#: phased = false           # to a growing share of people over seven days. Updates only
+#: phased = false           # automatic updates in steps over seven days; by hand anyone gets it at once. Updates only
 #: copyright = "2026 Example Ltd"
 
 # How the app is built. Only `app-store build` needs it.
@@ -52,7 +52,7 @@ version = ""             # what people see, such as 1.10
 #: support_url = "https://example.com/help"
 #: marketing_url = ""
 
-# Files beside this one, in the order shown, up to 10 for a slot. An unknown slot is answered with Apple's list.
+# Files beside this one or in folders beside it, never links, in the order shown, up to 10 for a slot. An unknown slot is answered with Apple's list.
 #: [language.en-US.screenshots]
 #: IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE = ["one.png", "two.png"]
 #: [language.en-US.previews]            # up to 3. Leave the block empty for none

@@ -1,0 +1,11 @@
+--- a/windows/src/host.rs
++++ b/windows/src/host.rs
+@@ -326,7 +326,7 @@
+         if step.verb == "wait" && s.quiet.is_some() { nap(30); s.quiet = None }
+         let did = node.as_ref().filter(|n| !n.secure).filter(|n| ["checkbox", "radiobutton", "slider", "incrementor", "popupbutton"].contains(&n.role) || crate::uia::is_text(n.role)).map(|n| n.id.clone());
+         let go = |s: &mut Session, front: &mut Front| match step.verb.as_str() {
+-            "click" | "open" => s.click(node.as_ref().unwrap(), step.verb == "open"),
++            "click" | "open" => { front.bring(s, call)?; s.click(node.as_ref().unwrap(), step.verb == "open") }
+             "type" => s.type_text(node.as_ref().unwrap(), &step.text),
+             "choose" => s.choose(node.as_ref().unwrap(), &step.text),
+             "front" => front.bring(s, call),

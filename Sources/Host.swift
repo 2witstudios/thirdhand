@@ -242,13 +242,14 @@ final class Host: NSObject, NSApplicationDelegate {
                 if step.verb == "front" { held = true } else if step.verb == "wait" { held = false; front.keep(from: s) }
                 if let el = try run(step, s, call, before: unanswered) { touched = (i + 1, el) }
                 if !held { front.keep(from: s) }
-                if let o = s.offered { heard.append((i + 1, o)); s.offered = nil }
+                heard += s.popUps.told().map { (i + 1, $0) }
                 if acts, more {
                     // Before typing into what may be a new page or a cleared form, let the app finish with the last one.
                     if ["type", "choose"].contains(plan[i + 1].verb) { try s.settle(after: was) } else { try s.read(light: true) }
                     for t in texts() where !said.contains(t) && !t.hasSuffix("…") { heard.append((i + 1, t)) }
                 }
             } catch let f as Fail {
+                heard += s.popUps.told().map { (i + 1, $0) }
                 try? s.settle(); try? s.read()
                 throw Fail(recap() + "step \(i + 1) (\(step.described)) failed: \(f.text)\n\(i) of \(plan.count) steps done. Window now:\n" + Host.fence(s, s.lines, "look with a `filter`"))
             }
@@ -290,9 +291,9 @@ final class Host: NSObject, NSApplicationDelegate {
         if step.verb == "press" { try s.read(light: true) }
         if let why = Guard.reason(step, s, node: node) { try ask(s, why, call) }
         switch step.verb {
-        case "click", "open": try s.click(node!, action: step.verb == "open" ? "AXOpen" : nil)
+        case "click", "open": try s.click(node!, action: step.verb == "open" ? "AXOpen" : nil) { try self.halt(call) }
         case "type": try s.type(node!, step.text)
-        case "choose": try s.choose(node!, step.text)
+        case "choose": try s.popUps.choose(node!, step.text) { try self.halt(call) }
         case "front": try bringForward(s, call)
         case "press":
             if s.shortcut(step.target) != nil { try choose(step, s, call) { try s.shortcut(step.target) ?? { throw Fail("its menu item went away") }() } }

@@ -17,9 +17,11 @@ def call(method, url, body=None):
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"{url}: {e.read().decode()[:600]}") from None
 
-site = subprocess.Popen([sys.argv[1], 'asc', log, '0', '150'], stdout=subprocess.PIPE, text=True)
+site = subprocess.Popen([sys.argv[1], 'asc', log, '0', '150'], env={}, stdout=subprocess.PIPE, text=True)
 home = site.stdout.readline().split()[1].removesuffix('/apps')
-driver = subprocess.Popen(['chromedriver', '--port=9515'], stdout=subprocess.DEVNULL)
+# Only what it needs: no secret of whoever runs this gets into a test.
+few = {n: os.environ[n] for n in ('PATH', 'HOME') if n in os.environ}
+driver = subprocess.Popen(['chromedriver', '--port=9515'], env=few, stdout=subprocess.DEVNULL)
 
 def until(what, seconds=10):
     end, last = time.time() + seconds, None
