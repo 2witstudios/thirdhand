@@ -5,7 +5,7 @@ use crate::hands::{App, Kind};
 use crate::known::{ASKS, CONDITIONS, CONDITIONS_UNSPACED, SAYS, SAYS_UNSPACED};
 use crate::letters::{readable, spaced};
 use crate::lexicon::WINDOWS;
-use crate::names::{amounts, harmless, has, holds, said};
+use crate::names::{amounts, harmless, said, under_way};
 use crate::phrases::{LOSES, LOSES_UNSPACED, SAVING, SAVING_UNSPACED};
 use crate::risk::Risk;
 use crate::view::{Control, Role, Tick, View};
@@ -19,10 +19,11 @@ pub(crate) fn scope<'v>(app: &App, view: &'v View, c: Option<&Control>) -> &'v [
     }
 }
 
-/// Everything said there that could be about this control, in whatever role it is said.
-pub(crate) fn said_around<'v>(app: &App, around: &'v [Control], c: &Control) -> Vec<&'v str> {
+/// Everything said there that could be about this control, in whatever role it is said. What is in a list was
+/// written by anyone, and counts only if asked for.
+pub(crate) fn said_around<'v>(app: &App, around: &'v [Control], c: &Control, rows: bool) -> Vec<&'v str> {
     let mut all: Vec<&str> = Vec::new();
-    for t in around.iter().filter(|t| t.id != c.id && !t.secure) {
+    for t in around.iter().filter(|t| t.id != c.id && !t.secure && (rows || t.role != Role::Row)) {
         let tells = matches!(
             t.role,
             Role::Window
@@ -51,7 +52,7 @@ pub(crate) fn said_around<'v>(app: &App, around: &'v [Control], c: &Control) -> 
 pub(crate) fn risks(text: &str) -> Vec<Risk> {
     let words = spaced(&readable(text));
     let mut risks = said(&WINDOWS, &words);
-    if (has(&words, &LOSES) || holds(&words, &LOSES_UNSPACED)) && !risks.contains(&Risk::Delete) {
+    if (LOSES.has(&words) || LOSES_UNSPACED.holds(&words)) && !risks.contains(&Risk::Delete) {
         risks.push(Risk::Delete);
     }
     if !amounts(text).is_empty() && !risks.contains(&Risk::Pay) {
@@ -62,27 +63,40 @@ pub(crate) fn risks(text: &str) -> Vec<Risk> {
 
 /// What agreeing to all this comes to. Nothing if all of it is known to do no harm.
 pub(crate) fn agreed(texts: &[&str]) -> Vec<Risk> {
+    // A window that says nothing hasn't said what it is about.
+    if texts.is_empty() { vec![Risk::Unclear] } else { asked_of(texts) }
+}
+
+/// The same for a button that says itself what it does, and may be the answer to more.
+pub(crate) fn asked_of(texts: &[&str]) -> Vec<Risk> {
     let unknown: Vec<&&str> = texts.iter().filter(|t| !statement(t)).collect();
     let mut all: Vec<Risk> = unknown.iter().flat_map(|t| risks(t)).collect();
-    // A window that says nothing hasn't said what it is about.
-    if all.is_empty() && (!unknown.is_empty() || texts.is_empty()) {
+    if all.is_empty() && !unknown.is_empty() {
         all.push(Risk::Unclear);
     }
     all
 }
 
-/// What refusing all this comes to, by a button of this name.
-pub(crate) fn refused(texts: &[&str], label: &str) -> Vec<Risk> {
+/// What refusing all this comes to, by a button of this name: it is judged by what it ends. In a dialog that is
+/// a form, it drops the form. Elsewhere it has to be known what is refused: an order, a backup, a booking.
+pub(crate) fn refused(texts: &[&str], label: &str, form: bool) -> Vec<Risk> {
     let button = spaced(&readable(label));
     let sentences: Vec<&str> = texts.iter().copied().filter(|t| sentence(t) && !statement(t)).collect();
     let asked = sentences.iter().any(|t| safe_to_refuse(t));
     let mut all = Vec::new();
+    let named = |t: &&str| !sentence(t) && spaced(&readable(t)).contains(&button);
+    if texts.iter().any(|t| under_way(t)) {
+        all.push(Risk::Unclear);
+    }
+    if !asked && (!form || texts.iter().any(named)) {
+        all.push(Risk::Unclear);
+    }
     for t in sentences {
         let words = spaced(&readable(t));
         // "Do you want to cancel your order?" "Cancel."
         let itself = words.contains(&button);
         let unsaved =
-            question(t) && (has(&words, &SAVING) || holds(&words, &SAVING_UNSPACED)) && !t.contains('%');
+            question(t) && (SAVING.has(&words) || SAVING_UNSPACED.holds(&words)) && !t.contains('%');
         // "This can't be undone." under "Delete them?"
         let part = asked && !question(t) && !risks(t).is_empty();
         if unsaved {
@@ -102,7 +116,9 @@ fn safe_to_refuse(text: &str) -> bool {
     }
     let words = spaced(&readable(text));
     // What is asked about begins here.
-    let asks = ASKS.begin(&words[1..]).map(|e| e.len() + 2).max();
+    let after =
+        |e: &str| words[1..].strip_prefix(e).filter(|rest| rest.starts_with(' ')).map(|_| e.len() + 2);
+    let asks = ASKS.all().filter_map(after).max();
     // "Are you sure?" is about what else is said.
     if asks.is_some_and(|at| at >= words.len()) {
         return true;
@@ -111,7 +127,7 @@ fn safe_to_refuse(text: &str) -> bool {
     WINDOWS.find(&words).iter().any(|(_, h)| h.from == from || asks.is_some() && h.to == end)
 }
 
-fn question(text: &str) -> bool {
+pub(crate) fn question(text: &str) -> bool {
     readable(text).contains(['?', '؟'])
 }
 
@@ -129,7 +145,9 @@ fn statement(text: &str) -> bool {
     let clear = readable(text);
     let bare = clear.trim().trim_end_matches(['.', '!', '。', '…']);
     if !bare.contains(char::is_alphabetic) {
-        return !bare.contains('?') && amounts(text).is_empty();
+        // A clock, or a number. A picture can say anything.
+        let plain = |c: char| c.is_numeric() || c.is_whitespace() || (c.is_ascii() && c != '?');
+        return bare.chars().all(plain) && amounts(text).is_empty();
     }
     let plain = |c: char| {
         c.is_alphanumeric() || c == ' ' || c == '\'' || c == '-' || ('\u{900}'..='\u{e4e}').contains(&c)
@@ -138,7 +156,7 @@ fn statement(text: &str) -> bool {
     if bare.len() > 200 || !bare.chars().all(plain) {
         return false;
     }
-    if SAYS.contains(spaced(bare).trim()) {
+    if SAYS.all().any(|e| e == spaced(bare).trim()) {
         return true;
     }
     if !risks(text).is_empty() {
@@ -148,7 +166,7 @@ fn statement(text: &str) -> bool {
     let words = spaced(bare).split_whitespace().map(numbers).collect::<Vec<_>>().join(" ");
     let free = |rest: &str| {
         let rest = format!(" {} ", rest.trim());
-        !has(&rest, &CONDITIONS) && !holds(&rest, &CONDITIONS_UNSPACED)
+        !CONDITIONS.has(&rest) && !CONDITIONS_UNSPACED.holds(&rest)
     };
     let few = |rest: &str, most: usize| rest.split_whitespace().count() <= most;
     let says = |e: &str| {
@@ -160,7 +178,7 @@ fn statement(text: &str) -> bool {
                     || after.is_some_and(|r| few(r, 2) && free(r)))
     };
     let short = words.chars().count() <= 14 && free(&words);
-    harmless(bare) || SAYS.entries().any(says) || short && holds(&words, &SAYS_UNSPACED)
+    harmless(bare) || SAYS.all().any(says) || short && SAYS_UNSPACED.holds(&words)
 }
 
 #[cfg(test)]
@@ -180,6 +198,7 @@ mod tests {
             "Up to date?",
             "Up to date. Press OK to go on.",
             "Your balance is $5",
+            "🗑",
         ] {
             assert!(!statement(unknown), "{unknown}");
         }
@@ -187,11 +206,14 @@ mod tests {
 
     #[test]
     fn what_can_be_refused() {
-        let no = |text: &str, label: &str| refused(&[text], label).is_empty();
+        let no = |text: &str, label: &str| refused(&[text], label, false).is_empty();
         assert!(no("Delete all 214 messages?", "Cancel") && no("Are you sure you want to delete it?", "No"));
         assert!(no("Möchten Sie die Datei wirklich löschen?", "Abbrechen"));
         assert!(!no("Keep these 40 photos?", "No") && !no("Do you want to cancel your order?", "Cancel"));
         assert!(!no("Save changes?", "No") && !no("Your order ships tomorrow.", "Cancel"));
-        assert!(refused(&["Are you sure?", "This will delete everything."], "Cancel").is_empty());
+        assert!(refused(&["New contact"], "Cancel", true).is_empty());
+        assert!(!refused(&["Cancel subscription"], "Cancel", true).is_empty());
+        assert!(!refused(&["Premium plan", "Renews 4 January"], "Cancel", false).is_empty());
+        assert!(refused(&["Are you sure?", "This will delete everything."], "Cancel", false).is_empty());
     }
 }

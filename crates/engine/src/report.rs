@@ -127,6 +127,11 @@ fn lines(run: &Run<'_>, steps: &[Step], receipts: &[Receipt]) -> Vec<(End, Strin
         if matches!(receipt, Some(Receipt::Confirmed(_))) && run.changed_since(n) {
             line.push_str(" Since then it has changed.");
         }
+        if run.kept_front.contains(&n) {
+            line.push_str(
+                " The front couldn't be given back: the app may still be in front of the person's.",
+            );
+        }
         (end(receipt), line)
     };
     steps.iter().enumerate().map(line).collect()

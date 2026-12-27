@@ -1,0 +1,17 @@
+# The practice app, archived as far as it goes without an account.
+[app]
+bundle_id = "com.example.practice"
+platform = "IOS"
+
+[access]
+key_id = "NONE"
+key_secret = "ASC_KEY"
+
+[release]
+version = "1.10"
+build = "7"
+
+[project]
+path = "Notes.xcodeproj"
+scheme = "Phone"
+signing = "none"

@@ -230,7 +230,7 @@ impl Engine {
         if call.caller.trust == Trust::Off {
             return Outcome::error(OFF);
         }
-        let front = self.hands.person().front;
+        let front = self.hands.person().front.app;
         let all = self.hands.apps();
         let mut lines: Vec<String> = Vec::new();
         for app in &all {

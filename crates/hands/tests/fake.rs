@@ -16,7 +16,6 @@ impl Form {
         let mut form = apps::contract(1);
         form.manner = manner;
         let fake = Fake::new(vec![form]);
-        fake.world().front = Some(99);
         Form(fake)
     }
 }
@@ -27,6 +26,9 @@ impl Stage for Form {
     }
     fn told(&self) -> Vec<String> {
         self.0.world().apps[0].record.clone()
+    }
+    fn front(&self) -> Option<u64> {
+        self.0.world().front
     }
 }
 
@@ -101,19 +103,46 @@ fn the_interface_is_small() {
     assert_eq!(body.matches("\n    fn ").count(), 9);
 }
 
-/// Reads and menus take as long as they like.
-struct Patient(Form);
+/// What is wrong with a platform.
+#[derive(Clone, Copy, PartialEq)]
+enum Fault {
+    /// Reads and menus take as long as they like.
+    Patient,
+    /// It asks the app whether it is in front before it gives the front back.
+    AsksTheApp,
+    /// It says the front is back because it asked for that, whatever the system says.
+    SaysSoItself,
+    /// It takes whoever is in front for the person's app.
+    KeepsNoRecord,
+}
 
-impl Stage for Patient {
+struct Faulty(Form, Fault);
+
+impl Faulty {
+    fn until(&self, until: Moment) -> Moment {
+        if self.1 == Fault::Patient { self.now() + LONGEST_CALL } else { until }
+    }
+
+    /// What the contract tests say of it.
+    fn caught(fault: Fault) -> Vec<String> {
+        let run = |test: hands::contract::Test| test(&Faulty(Form::new(Manner::Promised), fault)).err();
+        ALL.iter().filter_map(|(name, test)| run(*test).map(|why| format!("{name}: {why}"))).collect()
+    }
+}
+
+impl Stage for Faulty {
     fn hands(&self) -> &dyn Hands {
         self
     }
     fn told(&self) -> Vec<String> {
         self.0.told()
     }
+    fn front(&self) -> Option<u64> {
+        Stage::front(&self.0)
+    }
 }
 
-impl Hands for Patient {
+impl Hands for Faulty {
     fn now(&self) -> Moment {
         self.0.0.now()
     }
@@ -123,11 +152,11 @@ impl Hands for Patient {
     fn find(&self, name: &str) -> Option<App> {
         self.0.0.find(name)
     }
-    fn read(&self, app: &App, scope: Scope, _: Moment) -> Result<View, Trouble> {
-        self.0.0.read(app, scope, self.now() + LONGEST_CALL)
+    fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble> {
+        self.0.0.read(app, scope, self.until(until))
     }
-    fn menu(&self, app: &App, which: Menu<'_>, _: Moment) -> Result<Vec<MenuItem>, Trouble> {
-        self.0.0.menu(app, which, self.now() + LONGEST_CALL)
+    fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
+        self.0.0.menu(app, which, self.until(until))
     }
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
         self.0.0.act(permit, until)
@@ -136,22 +165,46 @@ impl Hands for Patient {
         self.0.0.events(app, until)
     }
     fn person(&self) -> Person {
-        self.0.0.person()
+        let mut person = self.0.0.person();
+        match self.1 {
+            Fault::SaysSoItself if self.0.0.world().clings == 0 => person.front.app = person.front.theirs,
+            Fault::KeepsNoRecord => person.front.theirs = person.front.app,
+            _ => {}
+        }
+        person
     }
     fn give_back(&self) {
-        self.0.0.give_back();
+        let app = self.find("Contract").unwrap();
+        let answers = || self.read(&app, Scope::Visible, self.now() + Duration::from_millis(1)).is_ok();
+        if self.1 != Fault::AsksTheApp || answers() {
+            self.0.0.give_back();
+        }
     }
 }
 
 #[test]
 fn a_platform_that_waits_longer_than_it_is_told_is_caught() {
-    let caught: Vec<_> = ALL
-        .iter()
-        .filter_map(|(name, test)| {
-            test(&Patient(Form::new(Manner::Promised))).err().map(|why| format!("{name}: {why}"))
-        })
-        .collect();
+    let caught = Faulty::caught(Fault::Patient);
     assert_eq!(caught, ["reading an app that hangs is over when it has to be: reading: 250ms became 1.5s"]);
+}
+
+#[test]
+fn a_platform_that_asks_the_app_who_is_in_front_is_caught() {
+    let caught = Faulty::caught(Fault::AsksTheApp);
+    let [one] = caught.as_slice() else { panic!("{caught:?}") };
+    assert!(
+        one.starts_with("the front goes back on time from an app that hangs: giving the front back"),
+        "{one}"
+    );
+    assert!(one.contains("the platform says Some(1), and it is Some(1), not 99"), "{one}");
+}
+
+#[test]
+fn a_platform_whose_word_is_not_the_systems_is_caught() {
+    let caught = Faulty::caught(Fault::SaysSoItself);
+    assert!(caught.iter().any(|c| c.contains("the platform says Some(99), and it is Some(1)")), "{caught:?}");
+    let caught = Faulty::caught(Fault::KeepsNoRecord);
+    assert!(caught.iter().any(|c| c.contains("the person's app is 99, not Front")), "{caught:?}");
 }
 
 #[test]

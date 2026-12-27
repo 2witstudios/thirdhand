@@ -322,29 +322,63 @@ A mistake in the list itself, such as an unknown `do`, says which step and what 
 | Ask | what is known to be harmless runs; the person is asked about everything else, unless a job covers it or they said not to ask again |
 | Full | nothing asks |
 
-At every level: no off-limits apps, and no typing or pasting into password fields, by any way, and none where it can't be told what field the cursor is in. An agent gets the lower of its own level and its parent's. No answer in time is a no: a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, didn't answer or couldn't be asked. [Questions to the person](questions.md) has the rest.
+At every level: no off-limits apps, and no typing or pasting into password fields, by any way. That is a field the system calls one, or one whose name says so though it shows its text. Nothing is typed where it can't be told what the cursor is in: another computer's screen, a frame that can't be read. An agent gets the lower of its own level and its parent's. No answer in time is a no: a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, didn't answer or couldn't be asked. [Questions to the person](questions.md) has the rest.
 
 ### What runs unasked at Ask
 
-A step is judged by everything it can reach, as the app names it and not as the agent does: the control with its label, value and state; the button that Return would press; the menu item that keys stand for, with its whole path; the option; and, where a button only agrees or refuses, the words of its window. Two ways to the same thing get the same verdict.
+A step is judged by everything it can reach, as the app names it and not as the agent does: the control with its label, value and state; the button that Return would press; the menu item, with its whole path; the option, with the list it is from; and the words of the window around it. Two ways to the same thing get the same verdict.
 
 It runs if all of that is known to be harmless:
 
-- writing in a text field, moving the cursor, scrolling, showing a list of options;
-- choosing a row, tab, option, checkbox or radio button, unless its name or a "this counts immediately" beside it says that it does more;
-- menu items under View, Go, Window and Sort, unless their name says otherwise;
-- names on a short list, such as Save, Undo, Copy, Search, Settings and Back.
+- **Writing in a text field**, moving the cursor, scrolling, showing a list of options. In a spreadsheet's cell not what begins like a formula, unless it only works with what is in the sheet. A letter key where nothing is being written asks, and so do F-keys.
+- **A choice that something still has to commit**: an option, a checkbox, a radio button, a number. In a dialog that is a button that commits beside one that cancels. In an app's own window it is a button such as Apply or Save. That button is judged too, and its question shows what was chosen. Where nothing commits a choice, it counts at once, and is like a button: known, or asked. A switch outside a dialog always counts at once, and so does everything where the window says so.
+- **A list that only orders or shows**: "Sort by", "Page size".
+- **A row**, by a click, in a list that shows which one is chosen, or in a file manager. Opening one asks, unless it is a plain text file: it can ring somebody or run something.
+- **A menu item** under View, Go, Window and Sort, unless its name says otherwise; Undo, whatever it takes back; and a short list of others.
+- **A button or link** on a short list: Undo, Copy, Search, Settings, Back. Not if its window warns of something. Save too, in an app's own window where nothing was chosen that it would commit.
+- **Cancel**, by what it ends. It runs under a question about something risky, and in a dialog that is only a form. It asks where something is under way, and where it isn't known what is refused.
 
-Whatever is unnamed, unread, mixed or unknown asks. Words for risky things decide only what the question is called, and what no job and no "don't ask again" covers. So a word that thirdhand doesn't know costs a question and lets nothing through.
+Whatever is unnamed, unread, mixed or unknown asks. A name that means two things in one of the languages isn't on any list. Words for risky things decide only what the question is called, and what no job and no "don't ask again" covers. So a word that thirdhand doesn't know costs a question and lets nothing through.
 
 ### What a yes is for
 
-For one step, and for all that was judged: the control, the words of its window, what is filled in, ticked, chosen and selected. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count and nothing is done. The same goes for what a job covers.
+For one step, and for all that was judged: the control, the words of its window, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count and nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
 
-The question shows sums of money first, then the step, what its window says and what goes along with it. What doesn't fit is said not to fit. Nothing is cut out of the middle.
+The question shows sums of money first, then the step, and for a switch or checkbox which way it goes. Then what its window says, what is filled in, ticked or not, chosen and selected, and in a small window the names of its other buttons, which are often recipients and attachments. In a large one it shows those with an address or a file's name. What isn't told is counted: "3 more in the window not told here: look there before you say yes". It also says if a picture that couldn't be read is beside the button. Nothing is cut out of the middle.
+
+### What a job covers
+
+The kinds of risk that the person read, in the apps they read. Never what is unknown or what the agent called risky. A sum of money anywhere in the question needs a job that names paying. Sign, Authorize, Grant, Approve, Call, Submit and the like are no kind of sending or publishing, so no job covers them. A step counts as soon as it was sent, whatever became of it.
 
 ### Don't ask again
 
-The person can say it of one button, link, switch or menu item in one app. It holds for that name only and, in a dialog or for a button that only agrees, for the same words around it. It can't be said of a step that is risky by name or that the agent called risky, of anything in a web page in a browser, where the window warns of something, where text is written beside it that might be sent, or where the window couldn't be read whole.
+The person can say it of one button, link, choice or menu item in one app. It holds for that name together with everything that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. In a dialog, and for a button that only agrees, the window's words belong to it too.
+
+It can't be said of a step that is risky by name or that the agent called risky, of anything in a web page, where the window warns of something, where a longer text or a password is filled in, or where the window couldn't be read whole.
 
 [How the guard was tested](guard.md) has the numbers and what it can't do.
+
+## 7. Who is in front
+
+thirdhand always knows which app is in front, since when, who brought it there and which app is the person's. It doesn't find out when it needs to. Each computer has one record (`FrontRecord` in the engine), kept from what the system reports. No app is ever asked, so one that hangs can neither hold things up nor be taken for the person's.
+
+| Who brought it | When |
+|---|---|
+| us | we asked for this app, or for the person's to come back. With the permit that borrowed the front |
+| the person | they touched the keyboard or the mouse within the second before |
+| the app itself | nobody had touched anything |
+| not known | it was there when we first looked, or looked again |
+
+No system says who it was, so only the first is certain. Nothing that needs the person's leave rests on the second.
+
+- **It says what the system said, never what we hope for.** Asking for the front to go back doesn't change the record. The system's report does.
+- **An app we borrow the front for isn't the person's**, however late its report comes: up to half a second after we gave the front back, it is still our doing.
+- **If it comes forward again later** by itself, it goes back once. If the person touched something just before, it is theirs.
+- **If the person goes to another app meanwhile**, that one gets the front.
+- **What isn't known counts as the person's.** After the start, sleep, a locked screen or a change of desktop, nothing is known until the system has been read afresh. Until then the front isn't borrowed, since it couldn't be given back; a step that needs it waits up to 10 seconds and then fails, saying so.
+
+Borrowing takes 250 ms at most, of which the last 50 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. As long as it hasn't reported that our app came forward, what it says is from before that, and doesn't count. If that doesn't help within another 100 ms, the step's receipt says `The front couldn't be given back: the app may still be in front of the person's.` The log has the same for every borrowing: the permit, whose app it was, how long, and whether the front went back.
+
+The app in front may not be the one with the keyboard: a panel can have the keys while another app is in front. The record says nothing about the keyboard.
+
+The half second, the second, the 50 and the 100 ms are chosen and not measured on a real desktop yet.

@@ -25,7 +25,12 @@ fn comes_to(verdict: &Verdict) -> String {
 /// The verdict that every way to it gets, or which way gets another.
 pub fn same(app: &App, view: &View, c: &Control) -> Result<String, String> {
     let at = View { focus: Some(c.id), ..view.clone() };
-    let mut ways = vec![("open", Action::Open(c.clone())), ("return", keys("return", Some(c)))];
+    let mut ways = vec![("open", Action::Open(c.clone()))];
+    // In a page Return also sends the form that these are in.
+    let in_form = c.role.counts() || matches!(c.role, Role::Checkbox | Role::Radio | Role::Switch);
+    if !(c.page && in_form) {
+        ways.push(("return", keys("return", Some(c))));
+    }
     // Among files, and on a row, those open what is there, and a click only chooses it.
     if app.kind != Kind::Files && !matches!(c.role, Role::Row | Role::Image) {
         ways.extend([("click", Action::Press(c.clone())), ("space", keys("space", Some(c)))]);

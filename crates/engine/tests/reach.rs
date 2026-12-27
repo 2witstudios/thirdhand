@@ -13,7 +13,10 @@ use hands::fake::{Chance, Does, FakeApp, w};
 use hands::{Action, App, Control, Id, Kind, Role, Tick, View};
 use ways::keys;
 
-const NAMES: [&str; 24] = [
+const NAMES: [&str; 27] = [
+    "Bold",
+    "Find",
+    "Zoom in",
     "Undo",
     "Copy",
     "Show grid",
@@ -39,7 +42,10 @@ const NAMES: [&str; 24] = [
     "Location",
     "Löschen",
 ];
-const SAYS: [&str; 9] = [
+const SAYS: [&str; 12] = [
+    "Two columns",
+    "Inbox",
+    "Three of eight",
     "Up to date.",
     "Welcome back!",
     "Delete all 214 messages?",
@@ -90,6 +96,13 @@ fn any(chance: &mut Chance) -> (Kind, View) {
         }
         controls.push(c);
     }
+    // A form, whose choices wait for its button.
+    if chance.percent(65) {
+        for (id, label) in [(30, "Apply"), (31, "Cancel")] {
+            let role = Role::Button;
+            controls.push(Control { id: Id(id), role, label: label.into(), depth: 2, ..Control::default() });
+        }
+    }
     (kind, View { controls, cut: chance.percent(10), ..View::default() })
 }
 
@@ -105,7 +118,7 @@ fn judge(kind: Kind, action: Action, view: &View) -> Verdict {
 fn every_way_to_a_control_gets_the_same_verdict() {
     let mut asked = 0;
     let mut ran = 0;
-    for seed in 0..2_000 {
+    for seed in 0..4_000 {
         let mut chance = Chance(seed);
         let (kind, view) = any(&mut chance);
         let usable: Vec<&Control> = view.controls.iter().filter(|c| c.role.acts()).collect();

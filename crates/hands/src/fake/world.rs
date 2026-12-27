@@ -1,10 +1,10 @@
 //! Time, the front, and what apps do with what they were told.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use super::app::{Does, FakeApp, Known};
-use crate::{Action, Basis, Chord, Control, Event, File, Id, Moment, Role, Ticket, View, What};
+use crate::{Action, Basis, Chord, Control, Event, File, FrontRecord, Id, Moment, Role, Ticket, View, What};
 
 /// One way for an app to misbehave when something is done to it.
 #[derive(Clone, PartialEq, Debug)]
@@ -72,7 +72,15 @@ enum Work {
 pub struct World {
     pub now: Moment,
     pub apps: Vec<FakeApp>,
+    /// The app that really is in front, whatever is known of it. None for a locked screen.
     pub front: Option<u64>,
+    /// Milliseconds after which the system reports who has come to the front.
+    pub late_reports: u64,
+    /// How often the system doesn't do it when the front is to go back.
+    pub clings: usize,
+    pub(super) record: FrontRecord,
+    /// Who came to the front and when, as far as the system hasn't said so yet.
+    pub(super) changes: VecDeque<(Option<u64>, Moment)>,
     /// When the person has their hands on the keyboard, from and to.
     pub busy: Vec<(Moment, Moment)>,
     /// How the nth action goes wrong, counted from 1.
@@ -87,6 +95,8 @@ pub struct World {
     pub late: HashMap<usize, u64>,
     /// Milliseconds an app takes to come forward.
     pub sluggish: u64,
+    /// Milliseconds the engine thinks before it asks what time it is.
+    pub thinks: u64,
     pub acts: usize,
     pub reads: usize,
     /// What was done, by whose leave.
@@ -97,17 +107,15 @@ pub struct World {
     pub handled: Vec<(Moment, Ticket)>,
     /// Every borrowing of the front: when, and for how long.
     pub borrowed: Vec<(Moment, Duration)>,
-    /// Since when the front is borrowed, from whom, and by which app.
-    lent: Option<(Moment, Option<u64>, u64)>,
-    came: Moment,
+    /// Since when the front is borrowed, and by which app.
+    pub(super) lent: Option<(Moment, u64)>,
+    pub(super) came: Moment,
     pub(super) outbox: Vec<(u64, Event)>,
     events: usize,
     work: BTreeMap<(Moment, usize), (u64, Work)>,
     works: usize,
 }
 
-/// How long an app takes to notice that it is in front.
-const NOTICES: Duration = Duration::from_millis(40);
 /// A pop-up shows its new value this long before its list has closed.
 const CLOSES: Duration = Duration::from_millis(180);
 
@@ -198,6 +206,7 @@ impl World {
         let next = [work, event].into_iter().flatten().min().unwrap_or(until);
         self.now = next.clamp(self.now, until);
         self.work_off();
+        self.report();
     }
 
     fn work_off(&mut self) {
@@ -369,29 +378,5 @@ impl World {
             }
         }
         self.tell(run, What::Changed);
-    }
-
-    pub(super) fn take_front(&mut self, run: u64, until: Moment) {
-        if self.lent.is_none() {
-            self.lent = Some((self.now, self.front, run));
-        }
-        self.front = Some(run);
-        self.came = self.now;
-        self.pass_until(until, Duration::from_millis(5 + self.sluggish));
-        self.arrives(run);
-    }
-
-    pub(super) fn noticed_front(&self, run: u64) -> bool {
-        self.front == Some(run) && self.now.since(self.came) >= NOTICES
-    }
-
-    pub(super) fn give_back(&mut self) {
-        if let Some((since, whose, to)) = self.lent.take() {
-            self.borrowed.push((since, self.now.since(since)));
-            // Unless another app has come forward since.
-            if self.front == Some(to) {
-                self.front = whose;
-            }
-        }
     }
 }

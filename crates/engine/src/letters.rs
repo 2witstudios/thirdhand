@@ -145,5 +145,5 @@ pub(crate) fn unmasked(clear: &str) -> String {
 pub(crate) fn ends_in(words: &str, spaced: &List, unspaced: &List) -> bool {
     let bare = words.trim_end();
     let whole = |e: &str| bare.strip_suffix(e).is_some_and(|rest| rest.is_empty() || rest.ends_with(' '));
-    spaced.entries().any(whole) || unspaced.entries().any(|e| bare.ends_with(e))
+    spaced.all().any(whole) || unspaced.all().any(|e| bare.ends_with(e))
 }

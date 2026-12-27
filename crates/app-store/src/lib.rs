@@ -1,19 +1,27 @@
 //! Does the exact part of an App Store submission from a written brief. An agent writes the brief and decides;
-//! this checks it, tells Apple, reads it back and compares. It never makes up a value, and it doesn't submit.
+//! this checks it, tells Apple, reads it back and compares. It never makes up a value.
 
 pub mod apple;
 pub mod bounds;
 pub mod brief;
+mod build;
 pub mod check;
 pub mod fill;
+mod keyfile;
 pub mod look;
-mod moment;
+pub mod moment;
 mod parts;
 pub mod picture;
 pub mod plan;
+pub mod project;
 pub mod secrets;
+mod shop;
 mod shots;
+mod signing;
+mod stand;
+mod submit;
 pub mod trouble;
+mod upload;
 pub mod wire;
 
 use std::cell::RefCell;
@@ -21,8 +29,10 @@ use std::path::Path;
 
 use crate::apple::{APPLE, Apple, Pace};
 use crate::brief::Brief;
+use crate::check::Files;
 use crate::look::Ready;
 use crate::plan::Plan;
+use crate::project::Place;
 use crate::secrets::{Key, Secrets};
 use crate::trouble::Trouble;
 use crate::wire::{Curl, Wire};
@@ -32,6 +42,12 @@ pub const USAGE: &str = "\
 app-store check   <brief.toml>   what is missing or wrong in the brief and its files. Sends nothing
 app-store compare <brief.toml>   what Apple has beside what the brief says. Changes nothing
 app-store fill    <brief.toml>   writes what differs, then reads all of it back
+app-store store   <brief.toml>   names each change of price, countries and content rights, with a code for them.
+                                 Changes nothing. With that code after it, makes exactly these changes
+app-store build   <brief.toml>   archives and exports the app with Xcode, on a Mac. Uploads nothing
+app-store upload  <brief.toml>   uploads what build made, unless Apple has it, and waits until it is processed
+app-store submit  <brief.toml>   compares all of it and names what would be submitted, with a code for it. Changes
+                                 nothing. With that code after it, submits it for review, once
 
 Ends with 0: all as the brief says. 1: something differs, is missing or failed. 2: questions for the person,
 nothing more was written. 3: nobody knows whether the last write arrived; run it again, it looks first.
@@ -57,11 +73,17 @@ impl std::fmt::Debug for Outside<'_> {
 pub fn run(args: &[String], outside: &Outside<'_>, out: &mut dyn FnMut(&str)) -> u8 {
     let secrets = RefCell::new(Secrets::default());
     let mut say = |text: &str| out(&secrets.borrow().hide(text));
-    let [command, path] = args else {
-        say(USAGE);
-        return 2;
+    let (command, path, code) = match args {
+        [command, path] => (command, path, None),
+        [command, path, code] if ["store", "submit"].contains(&command.as_str()) => {
+            (command, path, Some(code.as_str()))
+        }
+        _ => {
+            say(USAGE);
+            return 2;
+        }
     };
-    match command_of(command, Path::new(path), outside, &secrets, &mut say) {
+    match command_of(command, code, Path::new(path), outside, &secrets, &mut say) {
         Ok(code) => code,
         Err(trouble) => {
             say(&trouble.to_string());
@@ -77,12 +99,13 @@ pub fn run(args: &[String], outside: &Outside<'_>, out: &mut dyn FnMut(&str)) ->
 
 fn command_of(
     command: &str,
+    code: Option<&str>,
     path: &Path,
     outside: &Outside<'_>,
     secrets: &RefCell<Secrets>,
     say: &mut dyn FnMut(&str),
 ) -> Result<u8, Trouble> {
-    if !["check", "compare", "fill"].contains(&command) {
+    if !["check", "compare", "fill", "build", "upload", "store", "submit"].contains(&command) {
         say(USAGE);
         return Ok(2);
     }
@@ -92,7 +115,9 @@ fn command_of(
         Ok(brief) => brief,
         Err(e) => return Ok(questions(&[e], say)),
     };
-    let files = match check::check(&brief, path.parent().unwrap_or(Path::new("."))) {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let making = ["build", "upload"].contains(&command);
+    let files = match if making { Ok(Files::new()) } else { check::check(&brief, dir) } {
         Ok(files) => files,
         Err(found) => return Ok(questions(&found, say)),
     };
@@ -107,20 +132,61 @@ fn command_of(
         secrets.borrow_mut().add(&value);
         Ok::<_, Trouble>(value)
     };
-    let key = secret(&brief.access.key_secret)?;
-    let key = Key::read(&key, &brief.access.key_id, brief.access.issuer_id.as_deref())
-        .map_err(|e| Trouble::Person(format!("{}: {e}", brief.access.key_secret)))?;
-    let demo = brief.review.as_ref().and_then(|r| r.demo_secrets.as_ref());
+    // Its text, for Xcode, and what signs with it.
+    let key = || {
+        let text = secret(&brief.access.key_secret)?;
+        let key = Key::read(&text, &brief.access.key_id, brief.access.issuer_id.as_deref())
+            .map_err(|e| Trouble::Person(format!("{}: {e}", brief.access.key_secret)))?;
+        Ok::<_, Trouble>((text, key))
+    };
+    if command == "build" {
+        let project = match project::check(&brief, dir) {
+            Ok(project) => project,
+            Err(found) => return Ok(questions(&found, say)),
+        };
+        let key = (project.signing == "cloud").then(key).transpose()?.map(|k| k.0);
+        build::build(&brief, &project, dir, key.as_deref(), say)?;
+        return Ok(0);
+    }
+    let open = if command == "upload" { project::numbers(&brief) } else { Vec::new() };
+    if !open.is_empty() {
+        return Ok(questions(&open, say));
+    }
+    let key = key()?.1;
+    let review = brief.review.as_ref().filter(|_| !making);
+    let demo = review.and_then(|r| r.demo_secrets.as_ref());
     let demo = demo.map(|d| Ok::<_, Trouble>((secret(&d.name)?, secret(&d.password)?))).transpose()?;
     let curl = Curl { keep_from: brief.secret_names() };
     let apple = Apple::new(outside.wire.unwrap_or(&curl), APPLE, key, outside.pace, secrets);
     let app = apple.open(&brief.app.bundle_id, brief.app.apple_id.as_deref())?;
-    let ready = Ready { brief, files, demo };
-    let plan = if command == "fill" {
-        fill::fill(&apple, &app, &ready, say)?
-    } else {
+    if command == "upload" {
+        let file = Place::of(&brief, dir).package(&brief);
+        upload::upload(&apple, &app, &brief, file, say)?;
+        return Ok(0);
+    }
+    if command == "store" {
+        let (plan, last) = shop::store(&apple, &app, &brief, code, say)?;
+        let ends = report(&plan, apple.writes(), say);
+        if !last.is_empty() {
+            say(&last);
+        }
+        return Ok(ends);
+    }
+    let ready = Ready { brief, files, demo, locked: command == "submit" };
+    if command == "submit" {
+        return submit::submit(&apple, &app, &ready, &text, code, say);
+    }
+    let mut shop = shop::look(&apple, &app, &ready.brief)?;
+    let mut plan = if command == "compare" || !shop.questions.is_empty() {
         look::look(&apple, &app, &ready)?
+    } else {
+        fill::fill(&apple, &app, &ready, say)?
     };
+    // What was just filled in can be what kept a country closed, such as the age rating.
+    if !shop.waiting.is_empty() && apple.writes() > 0 {
+        shop = shop::look(&apple, &app, &ready.brief)?;
+    }
+    plan.take_store(shop);
     Ok(report(&plan, apple.writes(), say))
 }
 
@@ -134,6 +200,7 @@ fn report(plan: &Plan, writes: u32, say: &mut dyn FnMut(&str)) -> u8 {
     plan.same.iter().for_each(|s| say(&format!("same    {s}")));
     plan.writes.iter().flat_map(|w| &w.changes).for_each(|c| say(&format!("differs {c}")));
     plan.later.iter().for_each(|c| say(&format!("then    {c}")));
+    plan.store.iter().for_each(|c| say(&format!("store   {c}")));
     plan.waiting.iter().for_each(|w| say(&format!("waiting {}", w.what)));
     plan.questions.iter().for_each(|q| say(&format!("ask     {q}")));
     let changed = if writes == 0 { "Nothing was changed.".to_owned() } else { format!("{writes} writes.") };
@@ -145,9 +212,10 @@ fn report(plan: &Plan, writes: u32, say: &mut dyn FnMut(&str)) -> u8 {
         return 0;
     }
     say(&format!(
-        "Not finished: {} differ, {} come after that, {} to wait for, {} to ask. {changed}",
+        "Not finished: {} differ, {} come after that, {} for app-store store, {} to wait for, {} to ask. {changed}",
         plan.writes.len(),
         plan.later.len(),
+        plan.store.len(),
         plan.waiting.len(),
         plan.questions.len()
     ));

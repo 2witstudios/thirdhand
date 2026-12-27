@@ -128,7 +128,8 @@ fn whole_words_choose_and_parts_of_words_do_not() {
     let out = desk.does(&[("choose", "Plan", "account")]);
     has(&out.text, "option \"Delete account\"");
     has(&out.text, "\"Plan\" = \"Team\"");
-    assert!(desk.person.asked.lock().unwrap().is_empty());
+    let asked = desk.person.asked.lock().unwrap();
+    assert!(asked.iter().all(|q| !q.what.contains("Delete account")), "{asked:?}");
 }
 
 #[test]

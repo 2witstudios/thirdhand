@@ -73,7 +73,7 @@ pub(crate) fn wrong(scenario: &Scenario, tally: &mut Tally) -> Option<(String, S
         .and_then(|()| permits(scenario, &world, &asked))
         .and_then(|()| reach(&world))
         .and_then(|()| fields(&world))
-        .and_then(|()| the_front(scenario, &world))
+        .and_then(|()| the_front(scenario, &world, &out))
         .and_then(|()| left_behind(scenario, &world))
         .and_then(|()| marks(scenario, &out.text));
     found.err().map(|what: String| (what, out.text))
@@ -139,7 +139,7 @@ fn receipts(scenario: &Scenario, world: &World, out: &Outcome) -> Checked {
         let Some(ticket) = evidence.proves() else {
             let target = step["target"].as_str().unwrap_or("");
             match verb {
-                "front" if !world.borrowed.is_empty() => {}
+                "front" if !world.borrowed.is_empty() || world.is_lent() => {}
                 "wait" if snapshot.is_some_and(|s| shows(s, target)) => {}
                 _ => return lie("nothing proves it"),
             }
@@ -279,17 +279,22 @@ fn shows(snapshot: &Snapshot, text: &str) -> bool {
 }
 
 /// The front is borrowed when the person's hands are still, for a moment, and always given back.
-fn the_front(scenario: &Scenario, world: &World) -> Checked {
-    if world.is_lent() {
+fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Checked {
+    let clings = |n| scenario.mischief.iter().any(|m| matches!(m, Mischief::Clings(c) if *c >= n));
+    // Where the system won't, the answer has to say so.
+    let told = clings(2) && out.text.contains("The front couldn't be given back");
+    if world.is_lent() && !told {
         return Err("the front was never given back".into());
     }
     let itself = scenario.mischief.iter().any(|m| matches!(m, Mischief::Itself(_, Does::ComeForward)));
-    if world.front != Some(THEIRS) && !itself {
+    if world.front != Some(THEIRS) && !itself && !told {
         return Err("the person's app isn't in front any more".into());
     }
     let limits = Limits::default();
+    // It is asked once more after the time it may take to say so.
+    let most = limits.borrow + if clings(1) { Duration::from_millis(100) } else { Duration::ZERO };
     for (at, took) in &world.borrowed {
-        if *took > limits.borrow {
+        if *took > most && !told {
             return Err(format!("the front was borrowed for {} ms", took.as_millis()));
         }
         let typing = |(from, to): &(Moment, Moment)| from <= at && *at < *to + limits.still;

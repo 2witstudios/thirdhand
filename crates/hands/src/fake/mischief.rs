@@ -18,6 +18,10 @@ pub enum Mischief {
     LateEvent(usize, u64),
     /// The app does this by itself, this many milliseconds from the start.
     Itself(u64, Does),
+    /// The system says this many milliseconds late who is in front.
+    LateReports(u64),
+    /// This often the system doesn't do it when the front is to go back.
+    Clings(usize),
     /// The app does this as it comes forward.
     Coming(Does),
     /// The nth control shows what it is given and doesn't tell its app.
@@ -77,7 +81,7 @@ impl Mischief {
     pub fn any(chance: &mut Chance, app: &FakeApp) -> Mischief {
         let nth = 1 + chance.below(app.widgets.len() as u64);
         let when = chance.below(4000);
-        match chance.below(18) {
+        match chance.below(20) {
             0..=5 => Mischief::Act(1 + chance.below(14) as usize, Twist::any(chance)),
             6 => Mischief::HungRead(1 + chance.below(60) as usize),
             7 | 8 => Mischief::LateEvent(1 + chance.below(40) as usize, 1 + chance.below(1500)),
@@ -93,6 +97,8 @@ impl Mischief {
             15 => Mischief::Coming(whim(chance, app, nth)),
             // Nothing happens as an app comes forward that never has to.
             16 => Mischief::Shy(nth),
+            17 => Mischief::LateReports(1 + chance.below(250)),
+            18 => Mischief::Clings(1 + chance.below(3) as usize),
             _ => Mischief::Busy(when, when + chance.below(15_000)),
         }
     }
@@ -146,6 +152,8 @@ impl World {
             Mischief::HungRead(n) => drop(self.hung_reads.insert(*n)),
             Mischief::LateEvent(n, by) => drop(self.late.insert(*n, *by)),
             Mischief::Itself(at, does) => self.by_itself(run, ms(*at), does.clone()),
+            Mischief::LateReports(ms) => self.late_reports = *ms,
+            Mischief::Clings(n) => self.clings = *n,
             Mischief::Coming(does) => self.coming.push(does.clone()),
             Mischief::Sluggish(ms) => self.sluggish = *ms,
             Mischief::Busy(from, to) => self.busy.push((Moment(ms(*from)), Moment(ms(*to)))),

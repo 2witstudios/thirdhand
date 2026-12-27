@@ -83,7 +83,7 @@ fn a_yes_is_not_for_what_the_control_has_become_since() {
 #[test]
 fn what_does_not_fit_a_chat_is_asked_whole_in_the_window() {
     let desk = form();
-    let around = "Let an agent do this in Form? “”. With “Plan”: “Free”, in the window “New customer”. It is risky, the agent says.";
+    let around = "Let an agent do this in Form? “”. With “Plan”: “Free”, “Newsletter” off, in the window “New customer”. It is risky, the agent says.";
     // Characters, not bytes.
     let fits = "é".repeat(300 - around.chars().count());
     let at = desk.fake.world().apps[0].widgets.iter().position(|w| w.control.label == "Import…").unwrap();
@@ -104,5 +104,5 @@ fn what_does_not_fit_a_chat_is_asked_whole_in_the_window() {
     has(ask(&long)["content"][0]["text"].as_str().unwrap(), NO);
     let asked = desk.person.asked.lock().unwrap();
     assert_eq!(asked.len(), 1);
-    has(&server::words(&asked[0]), &format!("“{long}”. With “Plan”: “Free”\n"));
+    has(&server::words(&asked[0]), &format!("“{long}”. With “Plan”: “Free”, “Newsletter” off\n"));
 }

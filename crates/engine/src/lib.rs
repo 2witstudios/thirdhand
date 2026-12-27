@@ -12,6 +12,7 @@
 //! 6. `report` puts it in words.
 
 mod asking;
+mod choosing;
 pub mod chord;
 pub mod engine;
 mod find;
@@ -28,6 +29,7 @@ mod names;
 mod phrases;
 mod reach;
 pub mod receipt;
+pub mod record;
 mod report;
 pub mod risk;
 mod run;
@@ -36,6 +38,7 @@ pub mod step;
 mod steps;
 mod text;
 mod turns;
+mod using;
 pub mod view;
 pub mod watch;
 mod words;

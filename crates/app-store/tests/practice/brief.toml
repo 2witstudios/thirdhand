@@ -87,6 +87,14 @@ violenceRealisticProlongedGraphicOrSadistic = "NONE"
 [encryption]
 uses_non_exempt = false
 
+[store]
+price = "0"
+base = "USA"
+countries = "ALL"
+except = ["CHN"]
+new_countries = true
+third_party_content = false
+
 [testflight]
 groups = ["Friends"]
 

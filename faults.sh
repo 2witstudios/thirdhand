@@ -24,26 +24,28 @@ wait-for-nothing ~ receipt.rs ~ seen.at >= began && seen.shows(text) ~ seen.at >
 fields-not-read-again ~ run.rs ~ if !action.commits() || self.filled.is_empty() ~ if self.filled.len() < 100
 risk-ignored ~ guard.rs ~ risk::of(&app, &action, view, marked) ~ risk::of(&app, &action, view, marked).filter(|_| false)
 yes-for-anything ~ guard.rs ~ yes.is_some_and(|y| y.question.still(&question)) ~ yes.is_some()
-yes-for-another-window ~ asking.rs ~ for c in about(app, action, view) { ~ for c in about(app, action, view).iter().take(0) {
+yes-for-another-window ~ asking.rs ~ for c in around {\n            // A time ~ for c in around.iter().take(0) {\n            // A time
 habit-for-anything ~ guard.rs ~ caller.habits.contains(h) ~ !caller.habits.is_empty() && !h.is_empty()
-habit-for-the-risky ~ risk.rs ~ if mild && shown ~ if shown
-not-judged-in-front ~ watch.rs ~ permit = judge(permit, &seen, self.watch.now()).ok_or(Undone::Changed)?; ~ let _ = judge;
+habit-for-the-risky ~ using.rs ~ if found.risks == [Risk::Unclear] && kept(c) ~ if kept(c)
+not-judged-in-front ~ watch.rs ~ if *now != *seen { ~ if false && *now != *seen {
 no-is-yes ~ guard.rs ~ said => Err(said.no()) ~ _ => Ok(Yes { question, always: false })
 job-for-anything ~ job.rs ~ && self.risks.contains(r)) ~ && (self.risks.contains(r) || !self.risks.is_empty()))
 job-without-end ~ job.rs ~ n.checked_sub(1) ~ Some(n)
 off-is-ask ~ guard.rs ~ if caller.trust == Trust::Off ~ if caller.trust == Trust::Off && app.name.is_empty()
 passwords-typed ~ guard.rs ~ Thing::Picked { of: c, .. } if secret(c) ~ Thing::Picked { of: c, .. } if secret(c) && c.label.is_empty()
 picks-unjudged ~ risk.rs ~ => pick(app, of, option, view) ~ => pick(app, of, option, view).filter(|_| false)
-menus-unjudged ~ risk.rs ~ => item(app, path) ~ => item(app, path).filter(|_| false)
-no-name-no-risk ~ risk.rs ~ && !more && names::harmless(&c.label) ~ && !more && (blank(&c.label) || names::harmless(&c.label))
-unknown-runs ~ risk.rs ~ None if risks.is_empty() && !more && names::harmless(&c.label) ~ None if risks.is_empty() && !more && (told(&c.label) || names::harmless(&c.label))
+menus-unjudged ~ risk.rs ~ => item(app, path, view) ~ => item(app, path, view).filter(|_| false)
+no-name-no-risk ~ using.rs ~ None if found.is_empty() && !more && known => {} ~ None if found.is_empty() && !more && (known || blank(&c.label)) => {}
+unknown-runs ~ using.rs ~ None if found.is_empty() && !more && known => {} ~ None if found.is_empty() && !more && (known || told(&c.label)) => {}
 open-is-milder ~ reach.rs ~ if content || runs { vec![Thing::Opened(c.clone())] } else { press(c, view) } ~ if content || runs { vec![Thing::Opened(c.clone())] } else { Vec::new() }
 space-is-milder ~ reach.rs ~ Cursor::In(c) => by_key(c, view),\n        Cursor::Unseen ~ Cursor::In(_) => Vec::new(),\n        Cursor::Unseen
 default-unjudged ~ reach.rs ~ => all.extend(press(d, view)), ~ => all.extend(press(d, view).into_iter().take(0)),
 front-kept ~ watch.rs ~ self.watch.hands.give_back(); ~
-front-kept-long ~ watch.rs ~ began + lease.watch.limits.borrow ~ began + LONGEST_CALL
-front-kept-long-in-use ~ watch.rs ~ let end = self.began + self.watch.limits.borrow ~ let end = self.began + LONGEST_CALL
-person-typing ~ watch.rs ~ self.person().idle >= self.limits.still ~ self.person().idle >= Duration::ZERO
+front-kept-long ~ watch.rs ~ self.began + self.watch.limits.borrow.saturating_sub(SPARED) ~ self.began + LONGEST_CALL
+stale-report-counts ~ watch.rs ~ f.since > began && ~ 
+choices-uncommitted ~ choosing.rs ~ || !known && !waits(c, view) ~ || !known && !waits(c, view) && c.id.0 > 900
+sums-in-a-job ~ guard.rs ~ !names::amounts(&question.what).is_empty() ~ question.what.is_empty()
+person-typing ~ watch.rs ~ (idle < self.limits.still).then_some(BUSY) ~ (idle < Duration::ZERO).then_some(BUSY)
 no-end ~ run.rs ~ if answered || self.watch.now() >= end ~ if answered
 marks-pass ~ text.rs ~ c == '<' && opens_mark(&s[at + 1..]) ~ c == '<' && at == 0 && opens_mark(&s[at + 1..])
 lines-pass ~ text.rs ~ .replace(breaks, "⏎") ~ .replace(&breaks[..1], "⏎")
