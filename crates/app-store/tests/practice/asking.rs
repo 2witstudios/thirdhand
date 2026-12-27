@@ -4,6 +4,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 
+use asc::api::store::OURS;
 use asc::api::{Fake, key};
 use asc::site::Site;
 use serde_json::{Value, json};
@@ -190,6 +191,46 @@ fn what_changes_while_the_person_thinks_isnt_covered() {
     assert_eq!(client.apple.fake().writes(), Vec::<String>::new());
 }
 
+/// Apple's side changes while they think: that the store has the app, what is said of the build, that it is there.
+#[test]
+fn what_changes_at_apple_while_the_person_thinks_is_looked_at_again() {
+    let set = |fake: &Fake, kind: &str, name: &str, value: Value| {
+        for t in fake.store.borrow_mut().things.iter_mut().filter(|t| t.kind == kind && t.app == OURS) {
+            t.attributes.insert(name.to_owned(), value.clone());
+        }
+    };
+    let fake = apple();
+    set(&fake, "appStoreVersions", "appVersionState", json!("PREPARE_FOR_SUBMISSION"));
+    let mut client = Client::new(fake);
+    let apple_ = client.apple.clone();
+    let mut released = |q: &str| {
+        assert!(q.ends_with("It isn't on the App Store yet."), "{q}");
+        set(&apple_.fake(), "appStoreVersions", "appVersionState", json!("READY_FOR_DISTRIBUTION"));
+        yes(q)
+    };
+    let says = "on the App Store changed while the person was asked";
+    client.run(&selling::other(), "store", &mut released).ends(1, says);
+    assert_eq!(client.apple.fake().writes(), Vec::<String>::new());
+
+    let mut client = Client::new(apple());
+    let apple_ = client.apple.clone();
+    let mut said = |q: &str| {
+        set(&apple_.fake(), "builds", "usesNonExemptEncryption", json!(true));
+        yes(q)
+    };
+    client.run(&Desk::new(), "fill", &mut said).ends(2, "Which is true?");
+    assert_eq!(careful(&client.apple.fake()), Vec::<String>::new());
+
+    let desk = uploading::built();
+    let mut client = Client::new(Fake::new());
+    let apple_ = client.apple.clone();
+    let mut uploaded = |q: &str| {
+        desk.run("upload", &apple_.fake()).ends(0, "It was uploaded now");
+        yes(q)
+    };
+    client.run(&desk, "upload", &mut uploaded).ends(0, "It was there already");
+}
+
 /// A person who submits it themselves while the question is open has it submitted once.
 #[test]
 fn submitted_by_the_person_while_they_were_asked() {
@@ -272,6 +313,23 @@ fn one_at_a_time_and_nothing_after_a_cancel() {
     drop(to);
     assert_eq!(from.read_line(&mut String::new()).unwrap(), 0);
     assert_eq!(apple.fake().writes(), Vec::<String>::new());
+}
+
+/// Whoever wanted it is gone in the middle: nothing more is sent, not even the rest of what was begun.
+#[test]
+fn nothing_is_sent_for_a_client_that_is_gone() {
+    // Without what it would ask about.
+    let desk = Desk::new().with("leave = []", "leave = [\"encryption\", \"testflight\"]");
+    let desk = desk
+        .with("[encryption]\nuses_non_exempt = false\n", "")
+        .with("[testflight]\ngroups = [\"Friends\"]\n", "");
+    let call = json!({"name": "run", "arguments": {"command": "fill", "brief": desk.dir.join("brief.toml")}});
+    for at in [3, 40] {
+        let apple = Client::new(apple()).gone_after(at, &call);
+        // The request on its way still arrives.
+        assert_eq!(apple.fake().log.borrow().len(), at + 1);
+        assert!(at < 40 || !apple.fake().writes().is_empty(), "it hadn't begun to write");
+    }
 }
 
 /// Signing in the cloud uses the key and can change the account.

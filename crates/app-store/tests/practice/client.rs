@@ -2,6 +2,7 @@
 
 use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use app_store::mcp::Tools;
 use app_store::wire::{Request, Sent, Wire};
@@ -13,17 +14,27 @@ use crate::secrets::clean;
 
 /// The practice copy, for a server that works on several threads.
 #[derive(Clone)]
-pub(crate) struct Shared(pub(crate) Arc<Mutex<Fake>>);
+pub(crate) struct Shared {
+    fake: Arc<Mutex<Fake>>,
+    /// Hangs up for the agent's program, right before the request with this number arrives.
+    hangs_up: Arc<Mutex<Option<(usize, PipeWriter)>>>,
+}
 
 impl Wire for Shared {
     fn send(&self, request: &Request) -> Sent {
+        let mut end = self.hangs_up.lock().unwrap();
+        if end.as_ref().is_some_and(|(at, _)| self.fake().log.borrow().len() == *at) {
+            drop(end.take());
+            // Until the tool has seen it.
+            std::thread::sleep(Duration::from_millis(300));
+        }
         self.fake().send(request)
     }
 }
 
 impl Shared {
     pub(crate) fn fake(&self) -> MutexGuard<'_, Fake> {
-        self.0.lock().unwrap()
+        self.fake.lock().unwrap()
     }
 }
 
@@ -58,7 +69,7 @@ impl Told {
 
 impl Client {
     pub(crate) fn new(fake: Fake) -> Client {
-        let apple = Shared(Arc::new(Mutex::new(fake)));
+        let apple = Shared { fake: Arc::new(Mutex::new(fake)), hangs_up: Arc::default() };
         let ((theirs, to), (from, out)) = (pipe().unwrap(), pipe().unwrap());
         let wire = apple.clone();
         std::thread::spawn(move || {
@@ -85,6 +96,20 @@ impl Client {
         let mut line = String::new();
         self.from.read_line(&mut line).unwrap();
         serde_json::from_str::<Value>(&line).unwrap()["result"].take()
+    }
+
+    /// Uses a command that asks nothing, and is gone when this many requests have arrived. Comes back once the tool
+    /// is done.
+    pub(crate) fn gone_after(self, requests: usize, call: &Value) -> Shared {
+        let mut client = self;
+        client.apple.fake().log.borrow_mut().clear();
+        let own = client.to.try_clone().unwrap();
+        *client.apple.hangs_up.lock().unwrap() = Some((requests, own));
+        client.send(1, call);
+        let Client { apple, to, mut from, .. } = client;
+        drop(to);
+        assert_eq!(from.read_line(&mut String::new()).unwrap(), 0);
+        apple
     }
 
     /// Uses a command, and answers each question with what `person` says to it.
