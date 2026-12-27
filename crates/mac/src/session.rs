@@ -10,6 +10,7 @@ use engine::view::{Control, File, Id, View};
 use objc2_foundation::{NSString, NSURL};
 
 use crate::act::No;
+use crate::allowed::NOT_ALLOWED;
 use crate::asking::{Asking, Early, FACTS, FIELDS, Questions, SECRET, Sorts, facts};
 use crate::ax::{El, Lost, Names, Value};
 use crate::ears::Ears;
@@ -81,7 +82,7 @@ impl Session {
         let (mut real, mut ahead) = (Vec::new(), HashMap::new());
         for w in roots {
             let about = match w.ask(&self.window, until) {
-                Err(Lost::Late) => return Err(Trouble::Hung),
+                Err(lost @ (Lost::Late | Lost::Refused)) => return Err(trouble(lost)),
                 Err(_) => continue,
                 Ok(about) => about,
             };
@@ -130,7 +131,7 @@ impl Session {
             Asking { questions, rows, sorts, until, ahead: RefCell::default(), early: RefCell::default() };
         match walk::again(&asking, &mut self.kept, el) {
             Ok(now) => Ok(Some(now)),
-            Err(Lost::Late) => Err(No::Hung),
+            Err(lost @ (Lost::Late | Lost::Refused)) => Err(lost.into()),
             Err(_) => Ok(None),
         }
     }
@@ -197,7 +198,7 @@ impl Session {
         let Some(window) = window.element() else { return Ok(false) };
         let is = |el: &El, name, one_of: &[&str]| match el.get(name, until) {
             Ok(value) => Ok(value.flag() == Some(true) || one_of.contains(&value.text().as_str())),
-            Err(Lost::Late) => Err(No::Hung),
+            Err(lost @ (Lost::Late | Lost::Refused)) => Err(No::from(lost)),
             Err(_) => Ok(false),
         };
         if is(&window, "AXRole", &["AXSheet"])?
@@ -207,7 +208,7 @@ impl Session {
             return Ok(true);
         }
         let inside = match window.get("AXChildren", until) {
-            Err(Lost::Late) => return Err(No::Hung),
+            Err(lost @ (Lost::Late | Lost::Refused)) => return Err(lost.into()),
             inside => inside.map(|c| c.elements()).unwrap_or_default(),
         };
         for el in inside {
@@ -238,6 +239,7 @@ pub(crate) fn trouble(lost: Lost) -> Trouble {
     match lost {
         Lost::Late => Trouble::Hung,
         Lost::Gone => Trouble::Gone,
+        Lost::Refused => Trouble::Cannot(NOT_ALLOWED),
         Lost::Nothing | Lost::Unclear => Trouble::Cannot("the app doesn't say what its windows show"),
     }
 }

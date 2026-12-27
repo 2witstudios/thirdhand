@@ -89,10 +89,7 @@ pub fn bring_without_windows(run: u64) -> bool {
             c"/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight",
             c"_SLPSSetFrontProcessWithOptions",
         )?;
-        let of = symbol(
-            c"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
-            c"GetProcessForPID",
-        )?;
+        let of = symbol(ACCESSIBILITY, c"GetProcessForPID")?;
         // SAFETY: these are the shapes the two have had since before macOS 10.9. The first takes a process, a
         // window or 0, and options; the second a process number and where to write.
         Some(unsafe {
@@ -129,7 +126,7 @@ pub(crate) fn whole(el: &AXUIElement, names: &CFArray) -> Option<CFRetained<CFDi
     unsafe impl Send for Call {}
     // SAFETY: the same.
     unsafe impl Sync for Call {}
-    const LIBRARY: &CStr = c"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices";
+    const LIBRARY: &CStr = ACCESSIBILITY;
     static CALL: OnceLock<Option<Call>> = OnceLock::new();
     let Call(call, why) = CALL
         .get_or_init(|| {
@@ -228,10 +225,7 @@ pub(crate) fn window_number(el: &AXUIElement) -> Option<i64> {
     type GetWindow = unsafe extern "C" fn(*const AXUIElement, *mut u32) -> i32;
     static CALL: OnceLock<Option<GetWindow>> = OnceLock::new();
     let call = CALL.get_or_init(|| {
-        let found = symbol(
-            c"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
-            c"_AXUIElementGetWindow",
-        )?;
+        let found = symbol(ACCESSIBILITY, c"_AXUIElementGetWindow")?;
         // SAFETY: it takes an element and where to write the number, as every window manager for the Mac uses it.
         Some(unsafe { std::mem::transmute::<NonNull<c_void>, GetWindow>(found) })
     });
@@ -241,8 +235,12 @@ pub(crate) fn window_number(el: &AXUIElement) -> Option<i64> {
     (error == 0).then_some(number.into())
 }
 
-/// Looks up a call by its name, in a library that is there on every Mac.
-fn symbol(library: &CStr, name: &CStr) -> Option<NonNull<c_void>> {
+/// The library that Accessibility is in.
+pub(crate) const ACCESSIBILITY: &CStr =
+    c"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices";
+
+/// Looks up a call or a constant by its name, in a library that is there on every Mac.
+pub(crate) fn symbol(library: &CStr, name: &CStr) -> Option<NonNull<c_void>> {
     unsafe extern "C" {
         fn dlopen(path: *const c_char, mode: c_int) -> *mut c_void;
         fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;

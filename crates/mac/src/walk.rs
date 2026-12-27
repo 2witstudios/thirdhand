@@ -237,7 +237,7 @@ impl<T: Tree> Walk<'_, T> {
         }
         self.seen += 1;
         let mut f = match self.tree.facts(el) {
-            Err(Lost::Late) => return Err(Lost::Late),
+            Err(lost @ (Lost::Late | Lost::Refused)) => return Err(lost),
             Err(Lost::Gone) => return Ok(()),
             // One thing that won't answer doesn't keep the rest from being read. It could be a warning.
             Err(_) => {

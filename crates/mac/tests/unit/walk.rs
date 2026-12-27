@@ -299,8 +299,11 @@ fn one_thing_gone_leaves_the_rest_and_no_time_left_ends_it() {
     w.has(2, "AXButton", "Go", "", &[]);
     w.lost.insert(1, Lost::Gone);
     assert_eq!(w.lines(), ["window \"Form\"", " button \"Go\""]);
-    w.lost.insert(1, Lost::Late);
-    assert_eq!(read(&w, &mut Kept::new(), &[0], Scope::Whole), Err(Lost::Late));
+    // Nor does a window look empty because macOS took its leave back in between.
+    for lost in [Lost::Late, Lost::Refused] {
+        w.lost.insert(1, lost);
+        assert_eq!(read(&w, &mut Kept::new(), &[0], Scope::Whole), Err(lost));
+    }
 }
 
 #[test]

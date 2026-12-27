@@ -93,6 +93,7 @@ fn open(s: &Session, el: &El, until: Moment) -> (Result<Answer, No>, Vec<El>) {
         clock::now().since(from)
     ));
     let read = match held.first() {
+        _ if said == Some(Err(Lost::Refused)) => Err(Lost::Refused.into()),
         _ if said == Some(Err(Lost::Nothing)) => Err(No::Cannot("it opens no list from behind")),
         Some(_) if shut && !moved => Ok(Answer::Shown),
         // Broken off, or it did something else than open a list. If one is still open, the helper knows of it, and

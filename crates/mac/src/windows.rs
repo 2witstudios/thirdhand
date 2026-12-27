@@ -8,6 +8,7 @@ use engine::hands::Moment;
 use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_core_graphics::*;
 
+use crate::allowed::may_use_pid;
 use crate::ax::El;
 use crate::{clock, ears, front, lock, quirks};
 
@@ -189,6 +190,11 @@ fn take(step: Step, in_front: i32, pid: i32, placed: &[Window], end: Moment) -> 
 
 /// Has its app raise a window. False if it couldn't be asked, or says no.
 fn raise(w: Window, until: Moment) -> bool {
+    // It is another app than the one that was used, and macOS would ask the person about it.
+    if !may_use_pid(w.pid) {
+        clock::trace(&format!("{w:?} is of an app that macOS doesn't allow"));
+        return false;
+    }
     let all = El::app(w.pid).get("AXWindows", until).map(|v| v.elements());
     let known = all.as_ref().map(Vec::len);
     let Some(el) = all.iter().flatten().find(|el| el.window() == Some(w.id)) else {
