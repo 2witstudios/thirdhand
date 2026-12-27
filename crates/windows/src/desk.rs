@@ -9,12 +9,12 @@ use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
-    ES_PASSWORD, EnumChildWindows, EnumWindows, GUITHREADINFO, GWL_STYLE, GetClassNameW, GetClientRect,
-    GetDlgCtrlID, GetForegroundWindow, GetGUIThreadInfo, GetParent, GetWindowLongW, GetWindowTextW,
-    GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL,
+    ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GUITHREADINFO, GWL_STYLE, GetClassNameW,
+    GetClientRect, GetDlgCtrlID, GetForegroundWindow, GetGUIThreadInfo, GetParent, GetWindowLongW,
+    GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG,
+    SendMessageTimeoutW, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL,
 };
-use windows::core::{BOOL, Interface};
+use windows::core::{BOOL, Interface, w};
 
 use crate::{clock, quirks};
 
@@ -84,6 +84,12 @@ pub(crate) fn front() -> Option<isize> {
     // SAFETY: takes nothing.
     let h = unsafe { GetForegroundWindow() };
     (!h.is_invalid()).then_some(h.0 as isize)
+}
+
+/// The desktop itself.
+pub(crate) fn shell() -> isize {
+    // SAFETY: the name outlives the call.
+    unsafe { FindWindowW(w!("Progman"), None) }.map_or(0, |h| h.0 as isize)
 }
 
 /// Puts a message in a window's queue. The app takes it as if it came from the system.

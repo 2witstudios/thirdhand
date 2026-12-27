@@ -6,7 +6,7 @@ use hands::{Control, Role, Tick};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::{BS_DEFPUSHBUTTON, ES_MULTILINE};
 
-use crate::rows::{Tables, is_row};
+use crate::rows::{Lists, Tables, is_row};
 use crate::uia::Element;
 use crate::{desk, pages};
 
@@ -61,6 +61,9 @@ pub(crate) struct Walk {
     pub(crate) held: Option<Tables>,
     /// What was last acted on.
     pub(crate) used: Option<Key>,
+    /// The rows of lists that keep some back, from the last read and from this one.
+    pub(crate) lists: Lists,
+    pub(crate) named: Lists,
     visited: usize,
     seen: HashSet<Vec<i32>>,
 }
@@ -95,8 +98,8 @@ pub(crate) fn sort(e: &Element) -> UIA_CONTROLTYPE_ID {
 
 impl Walk {
     /// With the tables as they were, it takes from there the rows that are out of view.
-    pub(crate) fn new(held: Option<Tables>, used: Option<Key>) -> Walk {
-        Walk { held, used, ..Walk::default() }
+    pub(crate) fn new(held: Option<Tables>, used: Option<Key>, lists: Lists) -> Walk {
+        Walk { held, used, lists, ..Walk::default() }
     }
 
     pub(crate) fn go(&mut self, e: &Element, around: &Around) {

@@ -20,25 +20,22 @@ pub(crate) type Tables = HashMap<Vec<i32>, Vec<(Vec<i32>, Vec<Node>)>>;
 /// For the rows a list keeps back, no longer than this. There may be a million.
 const PATIENCE: Duration = Duration::from_millis(400);
 
+/// The rows of each list that keeps some back, by the list's number, and whether these are all.
+pub(crate) type Lists = HashMap<Vec<i32>, (Vec<Element>, bool)>;
+
 /// Newer toolkits make a row only when it comes into view. Asked one by one, their lists do name the
-/// others. False if there are more than were asked for.
-fn kept_back(list: &Element, kids: &mut Vec<Element>) -> bool {
-    let Some(p) = list.can::<IUIAutomationItemContainerPattern>(UIA_ItemContainerPatternId) else {
-        return true;
-    };
+/// others. Nothing if this one can't be asked.
+fn named(list: &Element) -> Option<(Vec<Element>, bool)> {
+    let p = list.can::<IUIAutomationItemContainerPattern>(UIA_ItemContainerPatternId)?;
     let mut end = clock::now() + PATIENCE;
     let mut last: Option<Element> = None;
     let mut all: Vec<Element> = Vec::new();
-    let mut complete = false;
     while !clock::left(end).is_zero() && all.len() < 4 * ROWS {
         // SAFETY: an ordinary call. No property means every item.
         let next = unsafe {
             p.FindItemByProperty(last.as_ref().map(|l| &l.0), UIA_PROPERTY_ID(0), &VARIANT::default())
         };
-        let Ok(next) = next else {
-            complete = true;
-            break;
-        };
+        let Ok(next) = next else { return Some((all, true)) };
         let next = Element(next);
         if all.is_empty() {
             // An app asked for the first time may take that long to begin.
@@ -47,8 +44,21 @@ fn kept_back(list: &Element, kids: &mut Vec<Element>) -> bool {
         last = Some(next.clone());
         all.push(next);
     }
+    Some((all, false))
+}
+
+/// Puts the rows a list keeps back among those it has made. Gives all of them, as they are now. False if
+/// there are more than were asked for.
+fn kept_back(
+    list: &Element,
+    kids: &mut Vec<Element>,
+    was: Option<(Vec<Element>, bool)>,
+) -> (Vec<Element>, bool) {
+    let known = was.is_some();
+    let Some((all, mut complete)) = was.or_else(|| named(list)) else { return (Vec::new(), true) };
+    let end = clock::now() + PATIENCE;
     if all.len() <= kids.iter().filter(|k| is_row(k)).count() {
-        return true;
+        return (all, complete);
     }
     let mut made: HashMap<Vec<i32>, Element> = HashMap::new();
     let mut rest = Vec::new();
@@ -59,15 +69,19 @@ fn kept_back(list: &Element, kids: &mut Vec<Element>) -> bool {
             rest.push(kid);
         }
     }
+    let mut rows = Vec::new();
     for item in all {
-        match made.remove(&item.number_in_system()).or_else(|| in_time(&item, end)) {
-            Some(now) => kids.push(now),
+        // One that isn't made yet says no more than it did, and asking each takes a millisecond or two.
+        let as_it_was = || (known && item.unmade()).then(|| item.clone());
+        match made.remove(&item.number_in_system()).or_else(as_it_was).or_else(|| in_time(&item, end)) {
+            Some(now) => rows.push(now),
             None => complete = false,
         }
     }
-    kids.extend(made.into_values());
+    rows.extend(made.into_values());
+    kids.extend(rows.iter().cloned());
     kids.extend(rest);
-    complete
+    (rows, complete)
 }
 
 /// A row as it is now. While its list is being built it can't be asked for a moment.
@@ -136,8 +150,12 @@ impl Walk {
         let mut kids = e.kids();
         let mut all = true;
         if self.held.is_none() && e.yes(UIA_IsItemContainerPatternAvailablePropertyId) {
-            all = kept_back(e, &mut kids);
+            let list = e.number_in_system();
+            let was = self.lists.remove(&list);
+            let (rows, complete) = kept_back(e, &mut kids, was);
+            all = complete;
             self.cut |= !all;
+            self.named.insert(list, (rows, complete));
         }
         if kids.len() <= ROWS {
             return kids;

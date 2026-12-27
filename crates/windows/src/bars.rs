@@ -9,8 +9,14 @@ use windows::Win32::UI::Accessibility::*;
 use crate::act::{Way, by};
 use crate::desk::Win;
 use crate::read::{Key, Node, Walk};
+use crate::rows::{Lists, Tables};
 use crate::session::walk;
 use crate::{No, clock, ears, menus};
+
+/// Only what is in view, which menus are. Asking long lists for all their rows would take the time.
+fn look(windows: Vec<Win>, until: Moment) -> Result<Walk, No> {
+    walk(windows, Some(Tables::new()), None, Lists::new(), until)
+}
 
 fn items(walk: Walk) -> Vec<Node> {
     walk.nodes.into_iter().filter(|n| n.control.role == Role::MenuItem).collect()
@@ -51,7 +57,7 @@ fn under(
     until: Moment,
 ) -> Result<(Vec<Node>, Opened), No> {
     let mut opened = Opened(Vec::new(), until);
-    let mut level = items(walk(windows(), None, None, until)?);
+    let mut level = items(look(windows(), until)?);
     let mut before: HashSet<Key> = level.iter().map(|n| n.key.clone()).collect();
     for name in path {
         let menu = level.into_iter().find(|n| n.control.label == *name).ok_or(No::Gone)?;
@@ -60,7 +66,7 @@ fn under(
         let mut new = Vec::new();
         ears::until(pid, clock::left(until), || {
             // The menu may be a window of its own.
-            let now = walk(windows(), None, None, until).map(items).unwrap_or_default();
+            let now = look(windows(), until).map(items).unwrap_or_default();
             new = now.into_iter().filter(|n| !before.contains(&n.key)).collect();
             !new.is_empty()
         });
@@ -90,7 +96,7 @@ pub(crate) fn list(
             Ok(level.iter().map(item).collect())
         }
         // Only what can be seen without opening anything: menus that flash up would disturb the person.
-        Menu::Keys(chord) => Ok(shortcut(walk(windows(), None, None, until)?, chord)),
+        Menu::Keys(chord) => Ok(shortcut(look(windows(), until)?, chord)),
     }
 }
 

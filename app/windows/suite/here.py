@@ -1,6 +1,6 @@
 """Where things are built, and starting and ending apps. Nothing is ended that wasn't started here.
 For hosted machines: it opens windows and takes the front."""
-import ctypes, json, os, pathlib, subprocess, sys, threading, time
+import ctypes, http.server, json, os, pathlib, subprocess, sys, threading, time
 HERE = pathlib.Path(__file__).resolve().parent; OUT = HERE / "out"; OUT.mkdir(exist_ok=True); APP = "HandFixture"
 sh = lambda *a: subprocess.run([str(x) for x in a], capture_output=True, text=True)
 CI = "CI" in os.environ; KEPT = OUT / "kept"
@@ -108,6 +108,8 @@ def quiet(seconds=5, patience=90):
         if time.time() > end: return False
         time.sleep(.2)
     return True
+
+class Pages(http.server.ThreadingHTTPServer): pass
 
 class Watch:
     """Which app is in front, sampled all the while: `longest` is each app's longest stay in seconds, by bundle path and process."""

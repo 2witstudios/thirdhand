@@ -163,8 +163,10 @@ pub(crate) fn came(window: isize, when: Moment) {
         (None, None)
     });
     CAME.notify_all();
-    let back = back.filter(|b| desk::owner(*b) != pid).or_else(|| ours.and_then(window_of));
-    if let Some(back) = back {
+    let back = back.or_else(|| ours.and_then(window_of));
+    // What had it may be gone, and then nothing was in front but the desktop.
+    let back = back.map(|b| if desk::owner(b) == 0 { desk::shell() } else { b });
+    if let Some(back) = back.filter(|b| desk::owner(*b) != pid) {
         clock::trace(&format!("{} came, back to {}", desk::class(window), desk::class(back)));
         ask_for(back);
     }

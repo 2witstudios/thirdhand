@@ -10,7 +10,7 @@ use hands::{Control, File, Id, Moment, Role, Scope, View};
 
 use crate::desk::Win;
 use crate::read::{self, Key, Node, Walk};
-use crate::rows::Tables;
+use crate::rows::{Lists, Tables};
 use crate::{No, apps, classic, clock, desk, ears, pages, preview, quirks, uia};
 
 /// Two reads in a row, with nothing done or heard between, are one read.
@@ -42,6 +42,7 @@ pub(crate) struct Session {
     opened: Option<(Key, HashSet<Key>)>,
     /// The rows of long tables, if reading only what is in view loses nothing else.
     tables: Option<Tables>,
+    lists: Lists,
     last: Option<Last>,
     /// The button Return presses, found out just before it would have.
     default: Option<Id>,
@@ -61,12 +62,13 @@ pub(crate) fn walk(
     windows: Vec<Win>,
     held: Option<Tables>,
     used: Option<Key>,
+    lists: Lists,
     until: Moment,
 ) -> Result<Walk, No> {
     let (tell, done) = channel();
     std::thread::spawn(move || {
         let near = held.is_some();
-        let mut walk = Walk::new(held, used);
+        let mut walk = Walk::new(held, used, lists);
         let read = windows.iter().try_for_each(|w| {
             // None of a window that closed since they were listed.
             let Some(root) = root(w, near, until)? else { return Ok(()) };
@@ -100,6 +102,7 @@ impl Session {
             unfolded: Vec::new(),
             opened: None,
             tables: None,
+            lists: Lists::new(),
             last: None,
             default: None,
             used: None,
@@ -145,13 +148,17 @@ impl Session {
         let waking = pages::wake(self.pid, &windows);
         let held = (scope == Scope::Visible).then(|| self.tables.take()).flatten();
         let whole = held.is_none();
-        let mut all = walk(windows.clone(), held, self.used.clone(), until)?;
+        // Looking again at what is in view, the rows nobody has made yet are the ones known.
+        let lists = std::mem::take(&mut self.lists);
+        let lists = if scope == Scope::Visible { lists } else { Lists::new() };
+        let mut all = walk(windows.clone(), held, self.used.clone(), lists, until)?;
         if waking {
             self.await_page(&windows, &mut all, until);
         }
-        let Walk { mut nodes, cut, tables, hidden, .. } = all;
+        let Walk { mut nodes, cut, tables, hidden, named, .. } = all;
         let long = tables.values().any(|t| t.len() > LONG);
         self.tables = (long && !(whole && hidden)).then_some(tables);
+        self.lists = named;
         self.adopt(&mut nodes);
         let mut ids = HashMap::new();
         let numbered: Vec<(Id, Node)> = nodes
@@ -195,7 +202,7 @@ impl Session {
         let mut size = pages::size(all);
         let mut again = clock::now() + quirks::MISSED;
         ears::until(self.pid, clock::left(until), || {
-            let Ok(now) = walk(windows.to_vec(), None, None, until) else { return true };
+            let Ok(now) = walk(windows.to_vec(), None, None, Lists::new(), until) else { return true };
             *all = now;
             let was = std::mem::replace(&mut size, pages::size(all));
             if size == 0 && clock::left(again).is_zero() {

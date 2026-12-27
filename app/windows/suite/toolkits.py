@@ -17,6 +17,11 @@ def closing(app):
     if stays: print("       in front:", ", ".join(stays))
     close(app)
 check.App.close = closing
+menu = check.menu
+def menu_or_look(app, agent):
+    """Where the menu step fails, what there is instead."""
+    ok, out = menu(app, agent); return ok, out if ok else out + "\n" + agent.look(app)[1][:900]
+menu_or_look.__name__ = "menu"; check.CHECKS = [menu_or_look if c is menu else c for c in check.CHECKS]
 
 def deleting_is_asked_about(app, _):
     """The one check that needs a caller who is asked."""
