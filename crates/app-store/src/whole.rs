@@ -9,6 +9,7 @@ use crate::apple::Apple;
 use crate::asked::{Asked, line, list};
 use crate::look::{Ready, SLOTS, id};
 use crate::person;
+use crate::phrase::{date, platform};
 use crate::stand::{Stand, state};
 use crate::trouble::Trouble;
 use crate::words::Quotes;
@@ -77,7 +78,11 @@ fn plain(thing: &Value) -> String {
 pub(crate) fn question(ready: &Ready, app: &Value, stand: &Stand, all: &Whole, quotes: &Quotes) -> Asked {
     let (brief, version) = (&ready.brief, &ready.brief.release.version);
     let (about, mut said) = person::about(app, quotes, |app| {
-        format!("Submit {app} {version} build {} for {} to App Review?", stand.build, brief.app.platform)
+        format!(
+            "Submit {app} {version} build {} for {} to App Review?",
+            stand.build,
+            platform(&brief.app.platform)
+        )
     });
     // What reaches people comes first.
     said.push(line(format!("{}.", goes_out(&stand.version))));
@@ -106,8 +111,8 @@ pub(crate) fn names(all: &Whole, quotes: &Quotes) -> String {
     all.names.iter().map(|n| quotes.shown(n)).collect::<Vec<_>>().join(", ")
 }
 
-/// What "phased" means at Apple.
-pub(crate) const IN_STEPS: &str = "Phased: automatic updates in steps, by hand at once for anyone.";
+/// What "phased" means at Apple, after a sentence that says when it goes out.
+pub(crate) const IN_STEPS: &str = "In steps over several days; anyone can update by hand at once.";
 
 pub(crate) fn reaches(all: &Whole) -> &'static str {
     if all.phased { IN_STEPS } else { "It goes to everyone at once." }
@@ -116,7 +121,10 @@ pub(crate) fn reaches(all: &Whole) -> &'static str {
 /// When it reaches people, as Apple has it: the brief may leave that alone.
 pub(crate) fn goes_out(version: &Value) -> String {
     let about = &version["attributes"];
-    let date = about["earliestReleaseDate"].as_str().map(|d| format!(", not before {d}")).unwrap_or_default();
+    let date = about["earliestReleaseDate"]
+        .as_str()
+        .map(|d| format!(", not before {}", date(d).unwrap_or_else(|| d.to_owned())))
+        .unwrap_or_default();
     match about["releaseType"].as_str() {
         Some("MANUAL") => "After approval it waits until the person releases it".to_owned(),
         Some("AFTER_APPROVAL") => "It goes out as soon as it is approved".to_owned(),

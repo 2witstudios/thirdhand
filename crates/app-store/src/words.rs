@@ -120,6 +120,18 @@ impl Quotes {
         self.pieces(name).join(" ")
     }
 
+    /// A text in quotes: whole when it is short. Otherwise how it begins, and how long all of it is.
+    pub(crate) fn begins(&self, text: &str) -> String {
+        let hidden = self.0.hide(text);
+        let first = hidden.lines().find(|l| !l.trim().is_empty()).unwrap_or_default().trim();
+        let mut pieces = self.pieces(first);
+        let begins = pieces.swap_remove(0);
+        if pieces.is_empty() && first == hidden {
+            return begins;
+        }
+        format!("{begins} and so on, {} characters in all", text.chars().count())
+    }
+
     /// A sentence with a name in it, and the name after it when it is too long for one.
     pub(crate) fn named(&self, name: &str, called: &str, sentence: impl Fn(&str) -> String) -> Vec<Say> {
         let whole = sentence(&self.shown(name));
@@ -182,9 +194,13 @@ fn pieces(name: &str) -> Vec<String> {
 
 /// `matureOrSuggestiveThemes` as a person would write it.
 pub(crate) fn words(name: &str) -> String {
+    if name == "whats_new" {
+        return "What's New".to_owned();
+    }
     let apart =
         |c: char| if c.is_ascii_uppercase() { format!(" {}", c.to_ascii_lowercase()) } else { c.into() };
-    name.chars().map(apart).collect::<String>().replace('_', " ").trim().to_owned()
+    let said = name.chars().map(apart).collect::<String>().replace('_', " ").trim().to_owned();
+    said.strip_suffix(" url").map(|s| format!("{s} URL")).unwrap_or(said)
 }
 
 #[cfg(test)]
@@ -262,9 +278,25 @@ mod tests {
         assert_eq!(Quotes(secrets).shown("My de\u{301}mo app"), "\"My (hidden) app\"");
     }
 
+    /// A text can go on in many ways after its beginning. That it does is always said.
+    #[test]
+    fn a_long_text_shows_how_it_begins_and_how_long_it_is() {
+        let mut secrets = Secrets::default();
+        secrets.add("open\nsesame");
+        let quotes = Quotes(secrets);
+        assert_eq!(quotes.begins("Write it down"), "\"Write it down\"");
+        assert_eq!(quotes.begins("\n One.\nTwo."), "\"One.\" and so on, 11 characters in all");
+        let long = "x".repeat(500);
+        assert_eq!(quotes.begins(&long), format!("\"{}…\" and so on, 500 characters in all", "x".repeat(90)));
+        assert_eq!(quotes.begins("a\" for free"), "\"a<U+0022> for free\"");
+        assert!(!quotes.begins("Say open\nsesame to it").contains("open"));
+        assert_eq!(quotes.begins("\n\n"), "\"\" and so on, 2 characters in all");
+    }
+
     #[test]
     fn words_of_a_name() {
         assert_eq!(words("matureOrSuggestiveThemes"), "mature or suggestive themes");
-        assert_eq!(words("support_url"), "support url");
+        assert_eq!(words("support_url"), "support URL");
+        assert_eq!(words("whats_new"), "What's New");
     }
 }

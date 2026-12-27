@@ -25,26 +25,27 @@ fn a_whole_brief_is_one_card_with_a_line_for_each_change() {
     let told = planner(apple()).run(&Desk::new(), "fill", &mut yes).ends(0, "");
     let [card] = &told.asked[..] else { panic!("{:?}", told.asked) };
     let lines: Vec<&str> = card.lines().collect();
-    assert_eq!(lines[0], "Fill in \"Notes\" (com.example.notes) 1.1 for IOS?");
-    assert_eq!(lines.len(), 59, "{card}");
-    let ages = lines.iter().filter(|l| l.starts_with("You state about age ")).count();
+    assert_eq!(lines[0], "Fill in \"Notes\" (com.example.notes) 1.1 for iOS?");
+    assert_eq!(lines.len(), 58, "{card}");
+    let ages = lines.iter().filter(|l| l.starts_with("Age rating: ")).count();
     // Apple has the one about gambling already.
     assert_eq!(ages, AGE.len() - 1, "{card}");
     assert_eq!(lines.iter().collect::<BTreeSet<_>>().len(), lines.len(), "one stands there twice: {card}");
     // What reaches people comes first, then what the person states, then what is replaced, then what fills a gap.
     let order = [
-        "How it goes out: SCHEDULED.",
+        "Release it by itself on 10 January 2027, 09:00 UTC, or once Apple approves it if that is later.",
         "Give build 57 to TestFlight group \"Friends\": its testers get it at once.",
         "Tell Apple that build 57 uses no encryption that needs export papers: a legal statement, for good, and the \
          first about this build.",
         "Give App Review the demo account.",
-        "You state about age INFREQUENT for mature or suggestive themes.",
-        "You state about age no for user generated content.",
-        "Replace the description, de-DE.",
-        "Replace the primary category.",
-        "What goes is kept on this computer first.",
-        "Fill the empty subtitle, en-US.",
-        "Add 2 pictures, en-US screenshots IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE.",
+        "Age rating: infrequent mature or suggestive themes.",
+        "Age rating: no user-generated content.",
+        "Replace the description, en-US, with \"Notes keeps what you write.\" and so on, 74 characters in all.",
+        "Replace the primary category with \"PRODUCTIVITY\".",
+        "A copy of what is replaced is saved on this computer first.",
+        "Fill the empty subtitle, en-US, with \"Write it down\".",
+        "Add 2 screenshots for iPhone dynamic island large, en-US.",
+        "Add 1 video for iPhone dynamic island large, en-US.",
     ];
     let at = order.map(|o| lines.iter().position(|l| *l == o).unwrap_or_else(|| panic!("no {o} in {card}")));
     assert!(at.is_sorted(), "{at:?} {card}");
@@ -58,8 +59,8 @@ fn a_new_language_and_an_order_are_told_one_by_one() {
     let told = planner(fake).run(&Desk::new(), "fill", &mut yes);
     for line in [
         "The store page gets another language: de-DE.",
-        "Fill the empty description, de-DE.",
-        "Fill the empty name, de-DE.",
+        "Fill the empty description, de-DE, with \"Notizen bewahrt, was du schreibst. Schöne Grüße!\".",
+        "Fill the empty name, de-DE, with \"Notizen\".",
     ] {
         assert!(told.asked[0].lines().any(|l| l == line), "no {line} in {}", told.asked[0]);
     }
@@ -71,9 +72,32 @@ fn a_new_language_and_an_order_are_told_one_by_one() {
     let orders: Vec<&str> = told.asked[0].lines().filter(|l| l.contains("order of")).collect();
     assert_eq!(
         orders,
-        ["de-DE", "en-US"].map(|l| format!(
-            "Replace the order of pictures, {l} screenshots IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE."
-        ))
+        ["de-DE", "en-US"]
+            .map(|l| format!("Change the order of the screenshots for iPhone dynamic island large, {l}."))
+    );
+}
+
+/// What was there before stands beside what comes, and an answer about age that changes comes before the others.
+#[test]
+fn a_change_says_what_was_there() {
+    let (desk, fake) = (Desk::new(), apple());
+    desk.run("fill", &fake).ends(0, "");
+    for t in fake.store.borrow_mut().things.iter_mut().filter(|t| t.kind == "ageRatingDeclarations") {
+        t.attributes.insert("contests".to_owned(), json!("FREQUENT"));
+        t.attributes.insert("advertising".to_owned(), Value::Null);
+    }
+    for t in fake.store.borrow_mut().things.iter_mut().filter(|t| t.kind == "appStoreVersions") {
+        t.attributes.insert("releaseType".to_owned(), json!("MANUAL"));
+    }
+    let told = planner(fake).run(&desk, "fill", &mut yes);
+    let lines: Vec<&str> = told.asked[0].lines().collect();
+    assert_eq!(
+        lines[1..4],
+        [
+            "Release it by itself on its date, or once Apple approves it if that is later. Until now: released by hand.",
+            "Age rating: no contests, until now frequent.",
+            "Age rating: no advertising.",
+        ]
     );
 }
 

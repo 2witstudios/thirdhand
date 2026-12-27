@@ -31,15 +31,15 @@ fn what_reaches_people_is_asked_first() {
     let desk = Desk::new().with("[\"Friends\"]", "[\"Friends\", \"All\"]");
     let asked = Client::new(fake).run(&desk, "fill", &mut yes).asked;
     let words = [
-        "How it goes out",
+        "Release it by itself on",
         "\"All\": its testers and anyone with its public link",
         "\"Friends\": its testers get it",
         "Tell Apple that build",
         "Give App Review the demo account",
         "You state about age",
         "Replace 6 texts",
-        "What goes is kept",
-        "Apple makes this version",
+        "A copy of what is replaced",
+        "Create version 1.1",
         " empty text",
         "Add 5 pictures",
     ];
@@ -57,7 +57,7 @@ fn what_reaches_people_is_asked_first() {
     let desk =
         desk.with("name = \"Notes\"", "name = \"Other\"").with("name = \"Notizen\"", "name = \"Other\"");
     let asked = Client::new(fake).run(&desk, "submit", &mut no).asked;
-    in_order(&asked, &["After approval", "Phased", "On the store it is called", "Texts and pictures"]);
+    in_order(&asked, &["After approval", "In steps", "On the store it is called", "Texts and pictures"]);
 
     let desk = Desk::new();
     package(&desk, "a package");

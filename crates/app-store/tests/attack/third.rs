@@ -170,7 +170,7 @@ fn a_letter_of_another_script_isnt_shown_as_if_it_belonged() {
     let mut open = Vec::new();
     for name in ["N\u{43e}tes", "Notes\u{5d9}\u{5d9}. It is a draft. \u{5d9}\u{5d9}"] {
         let desk = quiet().with("name = \"Notizen\"", &format!("name = \"{name}\""));
-        let asked = Client::new(filled(&desk)).run(&desk, "submit", &mut no).asked.concat();
+        let asked = Client::new(filled(&desk)).run(&desk, "submit", &mut yes).asked.concat();
         assert!(asked.contains("called"), "{asked}");
         if asked.contains(name) {
             open.push(asked);

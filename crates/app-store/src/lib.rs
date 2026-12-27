@@ -19,6 +19,7 @@ pub mod moment;
 mod own;
 mod parts;
 pub mod person;
+mod phrase;
 pub mod picture;
 mod place;
 pub mod plan;

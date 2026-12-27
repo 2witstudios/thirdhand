@@ -213,7 +213,7 @@ fn pictures_are_taken_out_only_with_a_yes_for_as_many() {
     assert_eq!(
         told.asked,
         [
-            "Fill in \"Notes\" (com.example.notes) 1.1 for IOS? Replace 2 pictures. What goes is kept on this computer \
+            "Fill in \"Notes\" (com.example.notes) 1.1 for iOS? Replace 2 pictures. A copy of what is replaced is saved on this computer \
           first. Add 1 picture."
         ]
     );

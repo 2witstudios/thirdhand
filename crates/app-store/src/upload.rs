@@ -18,6 +18,7 @@ use crate::groups::{Group, Told, nobody_else, testers};
 use crate::look::id;
 use crate::own::Own;
 use crate::person::{self, Yes};
+use crate::phrase::platform;
 use crate::plan::link;
 use crate::project;
 use crate::trouble::Trouble;
@@ -178,7 +179,8 @@ fn question(app: &Value, brief: &Brief, file: &Media, testers: &[Group], quotes:
     let (about, mut said) = person::about(app, quotes, |app| {
         format!(
             "Upload build {build} of version {} of {app} for {}?",
-            brief.release.version, brief.app.platform
+            brief.release.version,
+            platform(&brief.app.platform)
         )
     });
     let (open, closed): (Vec<_>, Vec<_>) = testers.iter().partition(|t| t.2);

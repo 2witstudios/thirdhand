@@ -11,8 +11,10 @@ use crate::lists::listed;
 use crate::moment::moment;
 use crate::parts::OPEN;
 use crate::person::about;
+use crate::phrase;
 use crate::plan::{Change, Plan};
 use crate::told::{self, AGE, DEMO, Kind, group, kind};
+use crate::whole::IN_STEPS;
 use crate::words::{Quotes, words};
 
 /// What reaches people comes first, then what the person states to Apple, then what is replaced or taken out, and last
@@ -23,10 +25,11 @@ pub(crate) fn fill(app: &Value, brief: &Brief, plan: &Plan, quotes: &Quotes) -> 
     let changes: Vec<&Change> = plan.writes.iter().flat_map(|w| &w.changes).chain(&plan.later).collect();
     let of = |k: Kind| -> Vec<&Change> { changes.iter().copied().filter(|c| kind(c) == k).collect() };
     let new = !of(Kind::Version).is_empty();
-    let (about, mut said) =
-        about(app, quotes, |app| format!("Fill in {app} {} for {}?", release.version, brief.app.platform));
+    let (about, mut said) = about(app, quotes, |app| {
+        format!("Fill in {app} {} for {}?", release.version, phrase::platform(&brief.app.platform))
+    });
 
-    said.extend(of(Kind::Release).into_iter().map(|c| goes_out(c, quotes)));
+    said.extend(goes_out(&of(Kind::Release), quotes));
     let (open, closed): (Vec<&Change>, Vec<&Change>) =
         of(Kind::Testers).into_iter().partition(|c| c.have == OPEN);
     for (change, who) in open
@@ -47,7 +50,14 @@ pub(crate) fn fill(app: &Value, brief: &Brief, plan: &Plan, quotes: &Quotes) -> 
         )));
     }
     said.extend(demo(&of(Kind::Demo), new, brief));
-    said.extend(ages(&of(Kind::Age), quotes));
+    let answers = of(Kind::Age);
+    if !answers.is_empty() {
+        // An answer that says something, or changes one, isn't left among twenty that say no.
+        let plain = |c: &&Change| !c.replaces() && (c.want == false || c.want == "NONE");
+        let (no, first): (Vec<&Change>, Vec<&Change>) = answers.iter().copied().partition(plain);
+        let lines = first.into_iter().chain(no).map(|c| age(c, quotes)).collect();
+        said.push(Say::Many(ages(&answers, quotes), lines));
+    }
 
     // "Another language" stands only for what fills an empty place in it. The app can have a language already that the
     // version doesn't have.
@@ -60,43 +70,53 @@ pub(crate) fn fill(app: &Value, brief: &Brief, plan: &Plan, quotes: &Quotes) -> 
     for change in put_instead {
         said.push(line(format!("Put build {build} in place of build {}.", coded(&change.have, quotes))));
     }
-    said.extend(texts("Replace", &replaced, brief));
+    said.extend(texts("Replace", &replaced, brief, quotes));
     let sum = |count: fn(&crate::place::Place) -> usize| plan.places.iter().map(count).sum::<usize>();
     let (gone, added, mixed) = (sum(|p| p.gone()), sum(|p| p.come()), sum(|p| usize::from(p.mixed())));
-    let by_place = |does: &str, count: fn(&crate::place::Place) -> usize, one: &str, more: &str| {
-        let each = plan.places.iter().filter_map(|p| Some((self::count(count(p), one, more)?, &p.what)));
-        each.map(|(n, place)| format!("{does} {n}, {place}.")).collect::<Vec<_>>()
+    let by_place = |does: &str, count: fn(&crate::place::Place) -> usize| {
+        let each = plan.places.iter().filter_map(|p| {
+            let (one, place) = phrase::place(&p.what);
+            Some(format!("{does} {} for {place}.", self::count(count(p), one, &format!("{one}s"))?))
+        });
+        each.collect::<Vec<_>>()
     };
     said.extend(count(gone, "picture", "pictures").map(|n| {
-        let lines = by_place("Replace", |p| p.gone(), "picture", "pictures");
+        let lines = by_place("Replace", |p| p.gone());
         Say::Many(vec![line(format!("Replace {n}."))], lines)
     }));
     said.extend(count(mixed, "order of pictures", "orders of pictures").map(|n| {
-        let mixed = plan.places.iter().filter(|p| p.mixed());
-        let lines = mixed.map(|p| format!("Replace the order of pictures, {}.", p.what)).collect();
+        let mixed = plan.places.iter().filter(|p| p.mixed()).map(|p| phrase::place(&p.what));
+        let lines =
+            mixed.map(|(one, place)| format!("Change the order of the {one}s for {place}.")).collect();
         Say::Many(vec![line(format!("Replace {n}."))], lines)
     }));
     if !told::replaced(plan).is_empty() {
-        said.push(line("What goes is kept on this computer first."));
+        said.push(line("A copy of what is replaced is saved on this computer first."));
         // Nothing gives a password back, and a secret isn't written down.
         if of(Kind::Demo).iter().any(|c| c.is_secret() && c.replaces()) {
-            said.push(line("The old demo account can't be kept."));
+            said.push(line("The old demo account can't be saved."));
         }
     }
 
     if new {
-        said.push(line("Apple makes this version, with the texts of the one before."));
+        said.push(line(format!(
+            "Create version {} with the texts and pictures of the last one.",
+            release.version
+        )));
     }
     said.extend(put.iter().map(|_| line(format!("Put build {build} into the version."))));
     let another = "The store page gets another language:";
     said.extend(each(another, plan.languages.iter().cloned().collect()).map(|language| {
         let codes = plan.languages.iter().map(|code| format!("{another} {code}."));
-        let theirs = of(Kind::Text).into_iter().filter(|c| covered(c)).map(|c| alone("Fill", c, brief));
-        Say::Many(vec![language], codes.chain(theirs).collect())
+        let theirs = of(Kind::Text)
+            .into_iter()
+            .filter(|c| covered(c))
+            .map(|c| (alone("Fill", c, brief), valued("Fill", c, brief, quotes)));
+        Say::Valued(vec![language], codes.map(|c| (c.clone(), c)).chain(theirs).collect())
     }));
-    said.extend(texts("Fill", &empty, brief));
+    said.extend(texts("Fill", &empty, brief, quotes));
     said.extend(count(added, "picture", "pictures").map(|n| {
-        let lines = by_place("Add", |p| p.come(), "picture", "pictures");
+        let lines = by_place("Add", |p| p.come());
         Say::Many(vec![line(format!("Add {n}."))], lines)
     }));
     Asked::new(about, said)
@@ -121,9 +141,9 @@ const NAMES: usize = 110;
 
 /// How many, and which: each by its name if that isn't too much to read. Otherwise texts are told by their language,
 /// and what belongs to no language still by its name.
-fn texts(does: &str, all: &[&Change], brief: &Brief) -> Option<Say> {
-    let lines: Vec<String> = all.iter().map(|c| alone(does, c, brief)).collect();
-    (!all.is_empty()).then(|| Say::Many(counted(does, all, brief), lines))
+fn texts(does: &str, all: &[&Change], brief: &Brief, quotes: &Quotes) -> Option<Say> {
+    let lines = all.iter().map(|c| (alone(does, c, brief), valued(does, c, brief, quotes))).collect();
+    (!all.is_empty()).then(|| Say::Valued(counted(does, all, brief), lines))
 }
 
 /// One of them, by itself.
@@ -133,6 +153,18 @@ fn alone(does: &str, change: &Change, brief: &Brief) -> String {
         Some(code) => format!("{does} {the} {}, {code}.", words(change.what[code.len()..].trim())),
         None => format!("{does} {the} {}.", words(&change.what)),
     }
+}
+
+/// The same with what it will be. That is somebody's text, whoever wrote the brief, so it stands in quotes.
+fn valued(does: &str, change: &Change, brief: &Brief, quotes: &Quotes) -> String {
+    let named = alone(does, change, brief);
+    let named = named.trim_end_matches('.');
+    let with = match &change.want {
+        Value::String(s) if !s.is_empty() => quotes.begins(s),
+        other => coded(other, quotes),
+    };
+    let comma = if language(change, brief).is_some() { "," } else { "" };
+    format!("{named}{comma} with {with}.")
 }
 
 fn counted(does: &str, all: &[&Change], brief: &Brief) -> Vec<Say> {
@@ -181,6 +213,16 @@ fn demo(changes: &[&Change], new: bool, brief: &Brief) -> Vec<Say> {
     said
 }
 
+/// One answer about age, by itself.
+fn age(change: &Change, quotes: &Quotes) -> String {
+    let name = change.what.strip_prefix(AGE).unwrap_or(&change.what);
+    let shown = |v: &Value| match v {
+        Value::String(s) if !s.is_empty() && !listed(s) => quotes.begins(s),
+        other => coded(other, quotes),
+    };
+    phrase::age(name, &change.want, change.replaces().then_some(&change.have), shown)
+}
+
 /// The answers about age, together with those that change in the same way.
 fn ages(changes: &[&Change], quotes: &Quotes) -> Vec<Say> {
     let mut ways: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
@@ -210,14 +252,40 @@ fn until(change: &Change, quotes: &Quotes) -> String {
     if change.replaces() { format!(", until now {},", coded(&change.have, quotes)) } else { String::new() }
 }
 
-fn goes_out(change: &Change, quotes: &Quotes) -> Say {
-    let want = format!("{}{}", coded(&change.want, quotes), until(change, quotes).trim_end_matches(','));
-    line(match change.what.as_str() {
-        "phased" if change.want == Value::Bool(true) => crate::whole::IN_STEPS.to_owned(),
-        "phased" => "No longer phased: the update goes to everyone at once.".to_owned(),
-        "release date" => format!("Not before {want}."),
-        _ => format!("How it goes out: {want}."),
-    })
+/// When it goes out, and to whom. The way and the date are one sentence when both change.
+fn goes_out(changes: &[&Change], quotes: &Quotes) -> Vec<Say> {
+    let of = |name: &str| changes.iter().find(|c| c.what == name);
+    let day = |v: &Value| v.as_str().and_then(phrase::date).unwrap_or_else(|| coded(v, quotes));
+    let (way, date) = (of("release"), of("release date"));
+    let known = |v: &Value| v.as_str().and_then(phrase::release);
+    let mut said: Vec<String> = Vec::new();
+    said.extend(way.map(|c| match known(&c.want) {
+        Some((now, _)) => {
+            format!("{}.", now.replace("its date", &date.map_or("its date".into(), |d| day(&d.want))))
+        }
+        None => format!("How it goes out: {}.", coded(&c.want, quotes)),
+    }));
+    if let Some(date) = date.filter(|_| way.is_none_or(|w| w.want != "SCHEDULED")) {
+        let no = date.want.is_null();
+        said.push(if no {
+            "It has no date any more.".into()
+        } else {
+            format!("Not before {}.", day(&date.want))
+        });
+    }
+    let way = way
+        .filter(|c| c.replaces())
+        .map(|c| known(&c.have).map_or_else(|| coded(&c.have, quotes), |k| k.1.into()));
+    let was: Vec<String> =
+        way.into_iter().chain(date.filter(|c| c.replaces()).map(|c| day(&c.have))).collect();
+    if let (Some(last), false) = (said.last_mut(), was.is_empty()) {
+        *last += &format!(" Until now: {}.", was.join(", "));
+    }
+    let steps = of("phased").map(|c| match c.want == Value::Bool(true) {
+        true => Say::Many(vec![line(IN_STEPS)], vec![IN_STEPS.replacen("In", "Updates reach people in", 1)]),
+        false => line("No longer in steps: the update goes to everyone at once."),
+    });
+    said.into_iter().map(line).chain(steps).collect()
 }
 
 /// An answer from one of Apple's lists, a number or a date. Anything else is somebody's text, and stands in quotes.

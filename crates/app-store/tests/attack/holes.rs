@@ -120,7 +120,7 @@ fn the_person_hears_that_the_update_goes_to_everyone_at_once() {
     let told = client.run(&desk, "submit", &mut yes).ends(0, "Submitted: ");
     let (first, then) = (first.asked.concat(), told.asked.concat());
     assert!(
-        first.contains("No longer phased: the update goes to everyone at once."),
+        first.contains("No longer in steps: the update goes to everyone at once."),
         "{first}\nafter {gone:?}"
     );
     assert!(then.contains("It goes to everyone at once."), "{then}");

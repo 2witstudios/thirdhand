@@ -13,7 +13,12 @@ pub(crate) enum Say {
     Each(String, Vec<String>),
     /// Changes that are told together, and each of them in its own words for a plan.
     Many(Vec<Say>, Vec<String>),
+    /// The same with what each will be. The second text says that, and the first is for when all of them are too much.
+    Valued(Vec<Say>, Vec<(String, String)>),
 }
+
+/// Said once when a card has no room for what the texts will be.
+const ELSEWHERE: &str = "The new texts are too long to show here. Read them in the brief.";
 
 pub(crate) fn line(text: impl Into<String>) -> Say {
     Say::Line(text.into())
@@ -60,28 +65,37 @@ impl Asked {
     }
 
     /// What a card is about, and its lines: one for each change. When those are too many, changes of one kind share a
-    /// line, and each is still named. Nothing when that is too much as well.
+    /// line. When what the texts will be is too long, the card says so. Each change is named in all of them. Nothing
+    /// when that is too much as well.
     pub fn plan(&self) -> Option<(&str, Vec<String>)> {
-        let alone = |one: &&Say| packed(&[one], asking::LONGEST_QUESTION);
-        let one_each = self.said.iter().flat_map(|one| match one {
-            Say::Each(what, all) => all.iter().map(|item| format!("{what} {item}.")).collect(),
-            Say::Many(_, lines) => lines.clone(),
-            other => alone(&other),
-        });
-        // Every change is still named in it.
-        let shared = || {
-            let all = self.said.iter().flat_map(|one| match one {
-                Say::Many(_, lines) => {
-                    let lines: Vec<Say> = lines.iter().map(|l| line(l.as_str())).collect();
-                    packed(&lines.iter().collect::<Vec<_>>(), asking::LONGEST_QUESTION)
+        let ways = [(true, false), (true, true), (false, false), (false, true)];
+        let lines = ways.into_iter().map(|(values, shared)| self.lines(values, shared));
+        Some((&self.about, lines.into_iter().find(|l| asking::plan_fits(l))?))
+    }
+
+    fn lines(&self, values: bool, shared: bool) -> Vec<String> {
+        let mut all = Vec::new();
+        let mut elsewhere = !values;
+        for one in &self.said {
+            let each: Vec<String> = match one {
+                Say::Each(what, all) if !shared => all.iter().map(|item| format!("{what} {item}.")).collect(),
+                Say::Many(_, lines) => lines.clone(),
+                Say::Valued(_, lines) => {
+                    if std::mem::take(&mut elsewhere) {
+                        all.push(ELSEWHERE.to_owned());
+                    }
+                    lines.iter().map(|(name, value)| if values { value } else { name }.clone()).collect()
                 }
-                other => alone(&other),
-            });
-            all.collect()
-        };
-        let lines = Some(one_each.collect()).filter(|l: &Vec<String>| asking::plan_fits(l));
-        let lines = lines.or_else(|| Some(shared()).filter(|l: &Vec<String>| asking::plan_fits(l)))?;
-        Some((&self.about, lines))
+                other => packed(&[other], asking::LONGEST_QUESTION),
+            };
+            if shared && matches!(one, Say::Many(..) | Say::Valued(..)) {
+                let each: Vec<Say> = each.into_iter().map(line).collect();
+                all.extend(packed(&each.iter().collect::<Vec<_>>(), asking::LONGEST_QUESTION));
+            } else {
+                all.extend(each);
+            }
+        }
+        all
     }
 
     /// With the changes that are told together told so.
@@ -89,7 +103,7 @@ impl Asked {
         let mut all = Vec::new();
         for one in &self.said {
             match one {
-                Say::Many(short, _) => all.extend(short),
+                Say::Many(short, _) | Say::Valued(short, _) => all.extend(short),
                 other => all.push(other),
             }
         }
@@ -105,7 +119,7 @@ fn question(about: &str, said: &[&Say]) -> Vec<String> {
         .map(|s| match s {
             Say::Line(text) => text.clone(),
             Say::List(what, all) | Say::Each(what, all) => format!("{what} {}.", all.join(", ")),
-            Say::Many(..) => String::new(),
+            Say::Many(..) | Say::Valued(..) => String::new(),
         })
         .collect();
     let whole = format!("{about} {}", all.join(" "));
@@ -137,7 +151,7 @@ fn packed(said: &[&Say], room: usize) -> Vec<String> {
     for one in said {
         match one {
             Say::Line(text) => put(" ", text, 0, ""),
-            Say::Many(..) => {}
+            Say::Many(..) | Say::Valued(..) => {}
             Say::List(what, all) | Say::Each(what, all) => {
                 for (n, item) in all.iter().enumerate() {
                     let end = if n + 1 == all.len() { "." } else { "" };
@@ -218,6 +232,34 @@ mod tests {
         assert!(lines.len() <= 100 && lines.iter().all(|l| l.chars().count() <= 300), "{lines:?}");
         assert_eq!(lines.join(" "), texts.join(" "));
         assert_eq!(asked.parts(), ["Fill it in? Fill 300 texts."]);
+    }
+
+    /// What the texts will be goes first when a card is too full, and the card says that it isn't there.
+    #[test]
+    fn values_that_dont_fit_are_said_to_be_missing() {
+        let asked = |n: usize| {
+            let text = |n: usize| {
+                let name = format!("Fill the empty text {n:03}");
+                (format!("{name}."), format!("{name} with \"{}\".", "x".repeat(90)))
+            };
+            Asked::new(
+                "Fill it in?".to_owned(),
+                vec![Say::Valued(vec![line("Fill texts.")], (0..n).map(text).collect())],
+            )
+        };
+        let few = asked(60);
+        let (_, lines) = few.plan().unwrap();
+        assert!(lines.len() == 60 && lines.iter().all(|l| l.contains("xxx")), "{lines:?}");
+        for n in [80, 200] {
+            let many = asked(n);
+            let (_, lines) = many.plan().unwrap();
+            assert_eq!(lines[0], ELSEWHERE);
+            let all = lines.concat();
+            assert!(
+                (0..n).all(|n| all.contains(&format!("text {n:03}."))) && !all.contains("xxx"),
+                "{lines:?}"
+            );
+        }
     }
 
     #[test]
