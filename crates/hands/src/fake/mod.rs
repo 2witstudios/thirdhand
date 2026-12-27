@@ -3,6 +3,7 @@
 
 mod app;
 pub mod apps;
+mod front;
 mod mischief;
 mod world;
 
@@ -20,6 +21,9 @@ use crate::{
     View, What,
 };
 
+/// The run of the person's own app, which has no windows an agent could use.
+pub const ELSEWHERE: u64 = 99;
+
 /// The desktop. Look into it with [`Fake::world`].
 #[derive(Debug, Default)]
 pub struct Fake(Mutex<World>);
@@ -29,6 +33,7 @@ impl Fake {
     pub fn new(apps: Vec<FakeApp>) -> Fake {
         let mut world = World::default();
         world.apps = apps;
+        world.front = Some(ELSEWHERE);
         Fake(Mutex::new(world))
     }
 
@@ -103,8 +108,9 @@ impl Hands for Fake {
     }
 
     fn person(&self) -> Person {
-        let world = self.world();
-        Person { front: world.front, idle: world.idle() }
+        let mut world = self.world();
+        world.report();
+        Person { front: world.record.front(), idle: world.idle() }
     }
 
     fn give_back(&self) {
@@ -176,7 +182,7 @@ impl World {
         let run = permit.app().run;
         match permit.action() {
             Action::Front => {
-                self.take_front(run, until);
+                self.take_front(run, permit.ticket(), until);
                 return Ok(Answer::Handled);
             }
             Action::Start(file) => {

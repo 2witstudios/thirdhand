@@ -1,0 +1,104 @@
+//! Who is in front: by the platform's word, which has to be the system's, and by the stage's own.
+
+use std::time::Duration;
+
+use super::{Checked, Result, Stage, act, app, control, ensure, heard, permit, until, view};
+use crate::{Action, Answer, Chord, LONGEST_CALL, Menu, Moment, Scope, Trouble, Who};
+
+/// How long the front may take to go back. Our own limit, and a little that is the machine's doing.
+const RETURN: Duration = Duration::from_millis(350);
+
+/// The person's app, which has to be another than the form.
+fn behind_another(s: &dyn Stage) -> Checked<u64> {
+    let form = app(s)?.run;
+    let front = s.hands().person().front;
+    let theirs = front.app.filter(|a| *a != form).ok_or("the form should start behind another app")?;
+    ensure(front.theirs == Some(theirs), || format!("nothing is borrowed yet, and it says {front:?}"))?;
+    ensure(s.front() == Some(theirs), || format!("it says {front:?}, and it is {:?}", s.front()))?;
+    Ok(theirs)
+}
+
+/// Waits until this app is in front, by the platform's word and by the stage's.
+fn front_is(s: &dyn Stage, run: u64, what: &str, within: Duration) -> Result {
+    let (h, form) = (s.hands(), app(s)?);
+    let from = h.now();
+    loop {
+        let (says, is) = (h.person().front.app, s.front());
+        let took = h.now().since(from);
+        ensure(took <= within, || {
+            format!("{what}: after {took:?} the platform says {says:?}, and it is {is:?}, not {run}")
+        })?;
+        if says == Some(run) && is == Some(run) {
+            return Ok(());
+        }
+        h.events(&form, h.now() + Duration::from_millis(5));
+    }
+}
+
+pub(super) fn fronts(s: &dyn Stage) -> Result {
+    let (h, app) = (s.hands(), app(s)?);
+    let theirs = behind_another(s)?;
+    let save = h
+        .menu(&app, Menu::Keys(&Chord::parse("cmd+s")?), h.now() + LONGEST_CALL)
+        .map_err(|e| format!("{e:?}"))?;
+    let item = save.into_iter().next().ok_or("no Save")?;
+    let mut permit = match h.act(permit(s, Action::Menu(item))?, h.now() + LONGEST_CALL) {
+        Err(Trouble::NeedsFront(unused)) => unused,
+        // Some platforms can choose it from behind, and that is better.
+        Ok(answer) => {
+            return ensure(answer != Answer::Handled || s.told().contains(&"Save".to_owned()), || {
+                "not told".into()
+            });
+        }
+        other => return Err(format!("behind another app: {other:?}")),
+    };
+    ensure(!s.told().contains(&"Save".to_owned()), || "it says it needs the front, and did it".to_owned())?;
+    let ticket = permit.ticket();
+    act(s, Action::Front)?;
+    front_is(s, app.run, "coming forward", LONGEST_CALL)?;
+    let end: Moment = h.now() + Duration::from_secs(2);
+    let answer = loop {
+        match h.act(permit, h.now() + LONGEST_CALL) {
+            Err(Trouble::NeedsFront(unused)) if h.now() < end => permit = unused,
+            Ok(answer) => break answer,
+            other => return Err(format!("in front: {other:?}")),
+        }
+        h.events(&app, h.now() + Duration::from_millis(10));
+    };
+    h.give_back();
+    front_is(s, theirs, "giving the front back", RETURN)?;
+    heard(s, (answer, ticket), "Save")
+}
+
+pub(super) fn gives_back(s: &dyn Stage) -> Result {
+    let (h, app) = (s.hands(), app(s)?);
+    let theirs = behind_another(s)?;
+    // Whatever else is known, the form is never taken for the person's app.
+    let named = |when: &str| {
+        let front = h.person().front;
+        ensure(front.theirs == Some(theirs), || {
+            format!("{when}, the person's app is {theirs}, not {front:?}")
+        })
+    };
+    let ticket = act(s, Action::Front)?.1;
+    front_is(s, app.run, "coming forward", LONGEST_CALL)?;
+    named("while it is borrowed")?;
+    let by = h.person().front.by;
+    ensure(by == Who::Us(ticket), || format!("we brought it forward, and it says {by:?}"))?;
+    let nap = control(&view(s)?, "Nap")?;
+    let _ = h.act(permit(s, Action::Press(nap))?, h.now() + Duration::from_millis(250));
+    until(s, "the nap", |_| Ok(s.told().iter().any(|t| t == "Nap")))?;
+    named("while it hangs")?;
+    let from = h.now();
+    h.give_back();
+    let took = h.now().since(from);
+    ensure(took <= RETURN, || format!("asking for the front to go back took {took:?}"))?;
+    front_is(s, theirs, "giving the front back from an app that hangs", RETURN)?;
+    named("after it is given back")?;
+    let read = h.read(&app, Scope::Visible, h.now() + Duration::from_millis(250));
+    ensure(matches!(read, Err(Trouble::Hung)), || format!("it had to hang meanwhile: {read:?}"))?;
+    until(s, "the end of the nap", |_| Ok(h.read(&app, Scope::Visible, h.now() + LONGEST_CALL).is_ok()))?;
+    // It may still do then what it was told before, such as come forward.
+    front_is(s, theirs, "keeping the front once it is awake", RETURN)?;
+    named("once it is awake")
+}

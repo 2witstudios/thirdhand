@@ -138,7 +138,7 @@ impl<'h> Connection<'h> {
                 // They can be asked only the old way, which isn't spoken here: the window asks instead.
                 let about = About { client: rpc::name(&params["clientInfo"]), asks: false };
                 *lock(&self.began) = Some(about);
-                let result = json!({"protocolVersion": version, "capabilities": {"tools": {}},
+                let result = json!({"protocolVersion": version, "capabilities": rpc::capabilities(),
                     "serverInfo": rpc::server(), "instructions": tools::INSTRUCTIONS});
                 self.send(&rpc::result(&id, false, Kind::Complete, result));
             }
@@ -151,7 +151,7 @@ impl<'h> Connection<'h> {
                 );
             }
             ("server/discover", _) => {
-                let result = json!({"supportedVersions": rpc::versions(), "capabilities": {"tools": {}},
+                let result = json!({"supportedVersions": rpc::versions(), "capabilities": rpc::capabilities(),
                     "instructions": tools::INSTRUCTIONS});
                 done(Kind::Lasting, result);
             }
