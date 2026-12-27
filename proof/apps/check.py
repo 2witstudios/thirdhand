@@ -16,6 +16,7 @@ QUIRKS = json.loads((HERE / "quirks.json").read_text("utf-8"))
 BUILT = ROOT / "build/proof"
 PROGRAMS = {"win32": "proof-win32.exe", "winforms": "winforms/ProofWinForms.exe", "wpf": "wpf/ProofWpf.exe", "winui": "winui/ProofWinUI.exe",
             "appkit": "ProofAppKit.app", "swiftui": "ProofSwiftUI.app"}
+HOSTED = ("WindowsTerminal", "hosted-compute-agent")
 ELECTRON = HERE / "electron/node_modules/electron/dist" / ("electron.exe" if WINDOWS else "Electron.app")
 
 
@@ -36,6 +37,7 @@ class App:
         if not self.id: sys.exit(f"{name} didn't start")
         time.sleep(.2); self.opening = self.fronts(self.launched)
         if self.server: self.hand_back(); time.sleep(.6)
+        somebody_was_here()
         self.began = time.time()
 
     def run(self, program, *args):
@@ -70,8 +72,9 @@ class App:
             time.sleep(.02)
 
     def fronts(self, since):
-        """What came to the front since then, seen from outside: a page or a program isn't always told, or told rightly."""
-        moves = list(self.watch.moves); return [a for t, a in moves if t >= since and a != moves[0][1]]
+        """What came to the front since then, seen from outside: a page or a program isn't always told, or told rightly.
+        Windows has nobody in front (process 0) for some ms during a change, and a hosted machine's own programs come and go."""
+        moves = list(self.watch.moves); return [a for t, a in moves if t >= since and a != moves[0][1] and not a.endswith(" 0") and not any(p in a for p in HOSTED)]
 
     def close(self):
         self.watch.__exit__()
@@ -139,7 +142,8 @@ if here.CI and not WINDOWS: CHECKS.append(question_from_macos)  # it closes any 
 def quirk(app, check): return next((q for q in QUIRKS if app in q["apps"] and check in q["checks"] and SYSTEM in q["systems"]), None)
 
 def somebody_was_here():
-    """Until the first key press or click on a new machine, Windows lets any app come forward. Every real one has had both."""
+    """Until the person's next key or click, Windows lets an app that was just started come forward. So each start is followed
+    by a key, as it soon is at work; `opens_behind` looks before it."""
     if WINDOWS and here.CI:
         for up in (0, 2): ctypes.windll.user32.keybd_event(0x10, 0, up, 0)  # Shift
         time.sleep(.2)
