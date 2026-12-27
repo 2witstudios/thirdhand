@@ -95,7 +95,7 @@ const LIST: &str = "XamlExplorerHostIslandWindow";
 /// Whether the person is just choosing a window with Alt+Tab.
 pub(crate) fn choosing() -> bool {
     // SAFETY: takes nothing.
-    [CHOOSING, LIST].contains(&class(unsafe { GetForegroundWindow() }.0 as isize).as_str())
+    class(unsafe { GetForegroundWindow() }.0 as isize) == CHOOSING
 }
 
 /// Whether the person is in one of Windows' own lists of apps: any key there can start one or bring one

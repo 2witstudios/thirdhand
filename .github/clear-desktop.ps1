@@ -30,5 +30,13 @@ for ($i = 0; $i -lt 60 -and $good -lt 12; $i++) {
 }
 # Nobody has ever pressed a key here. Until someone does, Windows lets any app come forward.
 [W.U]::keybd_event(16, 0, 0, [UIntPtr]::Zero); [W.U]::keybd_event(16, 0, 2, [UIntPtr]::Zero)
+# The first Alt+Tab here can stay on the screen for 10 s, whoever does what meanwhile. Once, before anything counts.
+function InFront { $p = 0; [void][W.U]::GetWindowThreadProcessId([W.U]::GetForegroundWindow(), [ref]$p); (Get-Process -Id $p -ErrorAction SilentlyContinue).Name }
+$since = Get-Date; $was = InFront
+foreach ($key in @(18, 0), @(9, 0), @(9, 2)) { [W.U]::keybd_event($key[0], 0, $key[1], [UIntPtr]::Zero) }
+for ($i = 0; $i -lt 40 -and (InFront) -ne 'explorer'; $i++) { Start-Sleep -Milliseconds 100 }
+[W.U]::keybd_event(18, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300
+for ($i = 0; $i -lt 60 -and (InFront) -eq 'explorer' -and $was -ne 'explorer'; $i++) { [W.U]::keybd_event(27, 0, 0, [UIntPtr]::Zero); [W.U]::keybd_event(27, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 250 }
+"the first Alt+Tab: from $was to $(InFront), $([int]((Get-Date) - $since).TotalMilliseconds) ms"
 "in front: $n"
 exit 0

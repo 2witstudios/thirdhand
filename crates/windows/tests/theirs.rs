@@ -275,7 +275,7 @@ fn after_it_the_person_goes_where_they_want() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// Only what can bring an app forward says that they wanted it: a click, or a key that changes windows, just
+/// Only what can bring an app forward says that they wanted it: a click or a key that changes windows, just
 /// before. Their typing doesn't, nor does a click in their own window a while ago, though both show that they
 /// are there. The record never takes the app for theirs meanwhile.
 #[test]
@@ -292,7 +292,7 @@ fn an_app_comes_to_stay_only_if_they_called_it() {
         || engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }])).text;
     let mut wrong = Vec::new();
     for (what, stays) in
-        [("nothing", false), ("a click a while ago", false), ("a letter", false), ("Alt", true)]
+        [("nothing", false), ("a click a while ago", false), ("a letter", false), ("a click in it", true)]
     {
         person(&format!("scene {other} {theirs}"));
         wait(&form.hands, "the record", || form.hands.person().front.theirs == Some(theirs));
@@ -305,7 +305,7 @@ fn an_app_comes_to_stay_only_if_they_called_it() {
                 pass(&form.hands, 1300);
             }
             "a letter" => person("presses 65"),
-            "Alt" => person(&format!("presses {}", VK_MENU.0)),
+            "a click in it" => person(&format!("clicks {other}")),
             _ => {}
         }
         switch_to(shown(other));

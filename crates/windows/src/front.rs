@@ -174,8 +174,8 @@ fn after_the_choice(window: isize) {
     let lent = state(|s| s.record.front().app);
     let now = loop {
         match desk::front() {
-            Some(now) if !desk::choosing() => break now,
-            _ => std::thread::park_timeout(quirks::UNANNOUNCED),
+            Some(now) => break now,
+            None => std::thread::park_timeout(quirks::UNANNOUNCED),
         }
     };
     if Some(u64::from(desk::app_of(now))) == lent {
@@ -280,11 +280,8 @@ pub(crate) fn no_more(pid: u32) {
         s.now != pid && (ears::clicked_last(pid) || !ears::touched_since(until))
     });
     let Some(front) = desk::front() else { return };
-    // With nobody there no key can go astray, and it would keep the screen from locking. And while they
-    // choose with Alt+Tab, it is the list that brings their choice forward: a move of ours just before that
-    // would take the right from it, and the list would stay.
-    let busy = desk::choosing() || ears::holding();
-    if !may || busy || ears::since_touched() > quirks::THERE {
+    // With nobody there no key can go astray, and it would keep the screen from locking.
+    if !may || ears::since_touched() > quirks::THERE {
         return;
     }
     // Windows grants the right to one program at a time, and the app in front has it anyway: so nothing is
