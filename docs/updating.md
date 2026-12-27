@@ -5,7 +5,7 @@ What the shared code (`crates/server`) does for it, and what each platform still
 ## What holds
 
 - **Never in the middle of something.** `Want::Leave` waits up to 20 s for a moment without calls and questions. After that nothing new begins, for 2 minutes at most, even if whoever asked keeps the connection. `thirdhand status` then says "updating" and which process asked.
-- **A stop outlives it.** Any program can delete the note that says so. The process that runs knows of the stop all the same, and writes the note again before it leaves or quits. If it can't, it does neither.
+- **A stop outlives it.** Any program can delete the note that says so. The process that runs knows of the stop all the same, and writes the note again before it leaves or quits. If it can't, it does neither. Once it has ended, the note is all there is (see below).
 - **An agent goes on with the next process.** A call that was under way is never repeated by itself. The agent hears that it isn't known whether it was done, also when a question was open in its chat.
 - **Nobody starts it by accident.** After it ended, only a request of an agent starts it again, and no `ping` or notification that a client sends by itself. A process that takes the connection and doesn't answer is given up on after 8 s.
 

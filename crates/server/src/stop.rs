@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::SystemTime;
 
 use engine::Engine;
 
@@ -18,6 +19,8 @@ struct Now {
     stopped: bool,
     /// How often it was stopped.
     times: u64,
+    /// When the note was last written, as far as is known here.
+    noted: Option<SystemTime>,
 }
 
 impl Stop {
@@ -25,7 +28,8 @@ impl Stop {
         // A note that can't be looked for may be there.
         let stopped = note.try_exists().unwrap_or(true);
         engine.stop(stopped);
-        Stop { note, others: Vec::new(), now: Mutex::new(Now { stopped, times: 0 }) }
+        let now = Now { stopped, times: 0, noted: written(&note) };
+        Stop { note, others: Vec::new(), now: Mutex::new(now) }
     }
 
     fn now(&self) -> MutexGuard<'_, Now> {
@@ -42,29 +46,33 @@ impl Stop {
 
     /// Stops this copy, and the others by their notes. False if one of those couldn't be told.
     pub(crate) fn everywhere(&self, engine: &Engine) -> bool {
-        self.here(engine);
+        self.here(&mut self.now(), engine);
         // Each of them, also after one that couldn't be told.
         self.others.iter().filter(|note| write(note).is_err()).count() == 0
     }
 
-    fn here(&self, engine: &Engine) {
-        let mut now = self.now();
+    fn here(&self, now: &mut Now, engine: &Engine) {
         engine.stop(true);
-        *now = Now { stopped: true, times: now.times + 1 };
         let _ = write(&self.note);
+        *now = Now { stopped: true, times: now.times + 1, noted: written(&self.note) };
     }
 
-    /// Stops this copy if its note is there.
+    /// Stops this copy if its note is there, unless that is the note of a stop it knows of.
     pub(crate) fn look(&self, engine: &Engine) {
-        if self.note.try_exists().unwrap_or(true) {
-            self.here(engine);
+        let mut now = self.now();
+        let known = now.stopped && written(&self.note) == now.noted;
+        if !known && self.note.try_exists().unwrap_or(true) {
+            self.here(&mut now, engine);
         }
     }
 
     /// Writes the note again, which any program can take away. An error if the next process wouldn't know of the stop.
     pub(crate) fn keep(&self) -> Result<(), &'static str> {
-        if self.now().stopped && write(&self.note).is_err() {
-            return Err("the person stopped it, and that can't be noted for the next start");
+        let mut now = self.now();
+        if now.stopped {
+            write(&self.note)
+                .map_err(|_| "the person stopped it, and that can't be noted for the next start")?;
+            now.noted = written(&self.note);
         }
         Ok(())
     }
@@ -82,6 +90,10 @@ impl Stop {
         engine.stop(false);
         Ok("resumed")
     }
+}
+
+fn written(note: &Path) -> Option<SystemTime> {
+    note.metadata().and_then(|about| about.modified()).ok()
 }
 
 fn write(note: &Path) -> std::io::Result<()> {

@@ -11,10 +11,8 @@ use common::{Desk, LONG};
 use hands::fake::apps;
 use server::link::{self, Want};
 
-/// The platform looks whenever anything changed beside the note, and the note is there all the while. That is no new
-/// stop, or any file written there takes the person's yes away.
-#[test]
-fn looking_at_the_same_note_does_not_undo_a_yes() {
+/// What it says to `resume` when this happens while the person is asked, who then says yes.
+fn resumes_after(meanwhile: impl Fn(&Desk)) -> Result<String, String> {
     let desk = Desk::new(vec![apps::form(1)]);
     desk.host.stop();
     desk.person.yes.store(true, Ordering::SeqCst);
@@ -26,9 +24,27 @@ fn looking_at_the_same_note_does_not_undo_a_yes() {
         assert!(Instant::now() < end, "nothing was asked");
         std::thread::sleep(Duration::from_millis(1));
     }
-    desk.host.look_at_note();
+    meanwhile(&desk);
     desk.person.away.store(false, Ordering::SeqCst);
-    assert_eq!(says.join().unwrap(), Ok("resumed".into()));
+    says.join().unwrap()
+}
+
+/// The platform looks whenever anything changed beside the note, and the note is there all the while. That is no new
+/// stop, or any file written there takes the person's yes away.
+#[test]
+fn looking_at_the_same_note_does_not_undo_a_yes() {
+    assert_eq!(resumes_after(|desk| desk.host.look_at_note()), Ok("resumed".into()));
+}
+
+/// Another copy's stop writes the note that is there already.
+#[test]
+fn a_stop_from_another_copy_while_the_person_is_asked_holds() {
+    let said = resumes_after(|desk| {
+        std::thread::sleep(Duration::from_millis(20));
+        std::fs::write(&desk.note, "").unwrap();
+        desk.host.look_at_note();
+    });
+    assert_eq!(said, Err("it was stopped again meanwhile".into()));
 }
 
 /// The platform hears of every write beside the note. If a look writes it too, each look brings the next.
