@@ -108,7 +108,21 @@ Tried on one page of our own, in a Chrome with an empty profile behind another a
   | every 10 ms through SkyLight | 1.39 s | 1.65 s | 2 |
   | Chrome started with `--no-startup-window`, its window opened after the notice; asked once | 0.37 s | 0.56 s | 4 |
 
-  The used profile had only been opened with `--no-first-run`. By Chrome's source that doesn't mark its first run as done, so what came forward may have been Chrome's first question to a new user and not a page [guess, not looked at yet]. The same goes for “used before” in the table above. Five each is too few to rank the ways or the keys. What holds in all 20 of the first four: the person's app was never back before Chrome had finished starting. Without a first window Chrome still came forward, 5 of 5, when its window opened.
+  The used profile had only been opened with `--no-first-run`, which doesn't mark its first run as done, so “Welcome to Google Chrome” came up as well ([run 52163320470](https://github.com/2witstudios/thirdhand/actions/runs/52163320470)). The same goes for “used before” in the table above. For a profile past that, see the next table. Five each is too few to rank the ways or the keys. What holds in all 20 of the first four: the person's app was never back before Chrome had finished starting. Without a first window Chrome still came forward, 5 of 5, when its window opened.
+- **Open Chrome's window in the person's pause, not Chrome.** Starting takes seconds, and nobody rests that long. macOS 15, [run 52163320470](https://github.com/2witstudios/thirdhand/actions/runs/52163320470), 20 openings of a page each way with the same 20 seeds: a used profile past its first run, nothing of Chrome in memory, a simulated person typing and resting in front. A pause is 1.0 s without a key.
+
+  | | Chrome started in the pause | Started at once with `--no-startup-window`, its window opened in the first pause after macOS said it had finished starting |
+  |---|---|---|
+  | Keys lost | 25 | 7 |
+  | Openings that lost a key | 17 of 20, two at most | 7 of 20, one at most |
+  | Without the front, median (longest) | 0.27 s (0.50) | 0.24 s (0.40) |
+  | Chrome first in front, after the pause was seen | 1.9 to 3.5 s | 0.2 to 0.9 s |
+  | Chrome came forward | once in 2, twice in 12, three times in 6 | once in 20 |
+  | From the request to the page, median | 9.8 s | 7.4 s |
+
+  All 40 were given back. The second way lost fewer keys in 12 of the 20 pairs and more in none; its page was there sooner in 19.
+- **One key is what is left.** All 7 fell into the visit itself, 0 to 0.2 s after Chrome came forward and before their window was back: they had begun to type again before Chrome's window opened. Nothing was lost later. So with a pause of 1.0 s and this typing, that is the floor. How often it happens depends on how long people rest, and here that is made up.
+- **An ordinary start comes forward again after the notice.** In 18 of the 20 starts of the first way Chrome came more than once, the last time up to 0.49 s after the notice by the hands' own trace. They stopped watching at 0.5 s.
 - **The hands hear of the change late, and so do the apps.** In those 20, macOS told the hands 0.01 to 1.83 s (median 0.2 s) after `GetFrontProcess` first named Chrome, and the person's app at about the same time: in 19 of 20 within 0.05 s of the hands. Asking back at that earlier moment was not tried.
 - **With an empty profile, started hidden, Chrome stayed behind** in 90 of 90 starts, unhidden afterwards or not, with another Chrome running or not. Started in view, it came forward 10 of 10 times.
 - **A rich text box shows a value it is given and doesn't tell its page.** The window looked right and the saved draft was empty. Key presses sent to Chrome do tell it, also from behind. Chrome drops them for emoji, so then the value is set and a space typed and taken back. Editors that keep their own copy of the text may still miss that [guess].
