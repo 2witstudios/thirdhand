@@ -51,6 +51,9 @@ pub(crate) const LAST_WORD: Duration = Duration::from_millis(100);
 pub(crate) const RAISING: Duration = Duration::from_millis(500);
 /// See [`RAISING`].
 pub(crate) const PUTTING_BACK: Duration = Duration::from_secs(2);
+/// How long the order of the windows has to stay before it counts. The proof lane saw it right, and wrong a moment
+/// later, when an app got to a raise late (run 52102307195). How long that takes at most isn't known.
+pub(crate) const SETTLED: Duration = Duration::from_millis(100);
 
 /// How often to look at what nothing announces: whether a menu is gone from the screen, and, while a list is open,
 /// whether the pointer moves.

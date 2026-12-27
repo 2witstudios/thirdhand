@@ -12,13 +12,19 @@ pub(crate) struct Form {
     pub(crate) run: u32,
     /// The process of the app in front.
     pub(crate) theirs: u32,
-    book: PathBuf,
+    /// What each of the two writes down.
+    books: [PathBuf; 2],
 }
 
 impl Form {
     /// What the form has written down so far.
     pub(crate) fn told(&self) -> Vec<String> {
-        std::fs::read_to_string(&self.book).unwrap_or_default().lines().map(str::to_owned).collect()
+        self.told_by(0)
+    }
+
+    /// The same for the form, 0, or the app in front, 1.
+    pub(crate) fn told_by(&self, which: usize) -> Vec<String> {
+        std::fs::read_to_string(&self.books[which]).unwrap_or_default().lines().map(str::to_owned).collect()
     }
 }
 
@@ -107,8 +113,9 @@ pub(crate) fn open(folder: &Path, n: usize) -> Form {
     };
     let book = folder.join(format!("{n}.txt"));
     let run = start("Contract", &book, &["-n", "-g"]);
-    let theirs = start("Someone", &folder.join(format!("{n}-someone.txt")), &["-n"]);
-    let form = Form { run, theirs, book };
+    let their_book = folder.join(format!("{n}-someone.txt"));
+    let theirs = start("Someone", &their_book, &["-n"]);
+    let form = Form { run, theirs, books: [book, their_book] };
     wait("the other app in front", || (front() == Some(theirs)).then_some(()));
     form
 }

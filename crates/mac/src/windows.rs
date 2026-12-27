@@ -68,11 +68,33 @@ fn is_as_it_was(pid: i32, lay: &[Window]) -> Result<(), Vec<Window>> {
     if same { Ok(()) } else { Err(now) }
 }
 
-/// The order to raise them in, so that each ends up over the next. A window of an app that isn't in front goes no
-/// higher than under those of the app that is, so that app's come first.
-fn to_raise(over: &[Window], in_front: i32) -> Vec<Window> {
-    let (theirs, others): (Vec<Window>, Vec<Window>) = over.iter().rev().partition(|w| w.pid == in_front);
-    [theirs, others].concat()
+/// What to raise, one after another, and how those raised so far lie after each. A window of an app that isn't in front
+/// goes just under the top window of the app that is, and over that app's others. So that one is kept on top, and all
+/// go under it from the lowest up. Its own app's others land on top, so it is raised once more after them.
+fn steps(lay: &[Window], in_front: i32) -> Vec<(Window, Vec<Window>)> {
+    let top = lay.iter().find(|w| w.pid == in_front);
+    let mut placed: Vec<Window> = top.copied().into_iter().collect();
+    let mut steps: Vec<_> = top.map(|t| (*t, placed.clone())).into_iter().collect();
+    let mut put = |w: Window, placed: &mut Vec<Window>, at| {
+        placed.retain(|p| *p != w);
+        placed.insert(at, w);
+        steps.push((w, placed.clone()));
+    };
+    for w in lay.iter().rev().filter(|w| Some(*w) != top) {
+        match top {
+            Some(top) if w.pid != in_front => {
+                if placed[0] != *top {
+                    put(*top, &mut placed, 0);
+                }
+                put(*w, &mut placed, 1);
+            }
+            _ => put(*w, &mut placed, 0),
+        }
+    }
+    if let Some(top) = top.filter(|t| placed[0] != **t) {
+        put(*top, &mut placed, 0);
+    }
+    steps
 }
 
 /// Remembers what lies over this app's windows, which is about to come forward. If they weren't all put back since
@@ -104,14 +126,14 @@ pub(crate) fn put_back(theirs: i32) {
         let mut raised = 0;
         // Twice, for an app that was slow at first. All of them again, since the order counts.
         for _ in 0..2 {
-            if is_as_it_was(pid, &lay).is_ok() {
+            if stays(pid, &lay) {
                 break;
             }
-            for w in to_raise(&lay, theirs) {
-                if !ours() || clock::left(end).is_zero() {
+            for (w, placed) in steps(&lay, theirs) {
+                if !ours() || clock::left(end).is_zero() || is_as_it_was(pid, &lay).is_ok() {
                     break;
                 }
-                raised += usize::from(raise(w, pid, end));
+                raised += usize::from(raise(w, pid, &placed, end));
             }
         }
         let how = match is_as_it_was(pid, &lay) {
@@ -123,8 +145,23 @@ pub(crate) fn put_back(theirs: i32) {
     });
 }
 
-/// Has its app raise a window, and waits until it lies over this app's.
-fn raise(w: Window, pid: i32, end: Moment) -> bool {
+/// Whether they lie as they did, and still do a moment later: an app that was slow may only now do what it was told.
+fn stays(pid: i32, lay: &[Window]) -> bool {
+    is_as_it_was(pid, lay).is_ok() && {
+        let end = clock::now() + quirks::SETTLED;
+        while !clock::left(end).is_zero() {
+            ears::next(end);
+        }
+        is_as_it_was(pid, lay).is_ok()
+    }
+}
+
+/// Has its app raise a window, and waits until those raised so far lie like this over this app's. That the app says it
+/// is done means nothing: it says so too when the window stayed where it was.
+fn raise(w: Window, pid: i32, placed: &[Window], end: Moment) -> bool {
+    if is_as_it_was(pid, placed).is_ok() {
+        return false;
+    }
     let until = end.min(clock::now() + quirks::RAISING);
     let all = El::app(w.pid).get("AXWindows", until).map(|v| v.elements());
     let known = all.as_ref().map(Vec::len);
@@ -137,9 +174,9 @@ fn raise(w: Window, pid: i32, end: Moment) -> bool {
         clock::trace(&format!("{w:?} wasn't raised: {done:?}"));
         return false;
     }
-    while !over(pid).contains(&w) {
+    while let Err(now) = is_as_it_was(pid, placed) {
         if clock::left(until).is_zero() {
-            clock::trace(&format!("{w:?} was raised, but not over {pid}: {:?}", shown()));
+            clock::trace(&format!("{w:?} was raised, but it is {now:?} and not {placed:?}"));
             return false;
         }
         ears::next(until.min(clock::now() + quirks::WINDOW_SERVER));
@@ -151,14 +188,48 @@ fn raise(w: Window, pid: i32, end: Moment) -> bool {
 mod tests {
     use super::*;
 
+    /// The borrowed app, and the one in front.
+    const LENT: i32 = 1;
+    const FRONT: i32 = 7;
+
+    /// What macOS does with a window whose app raises it, as measured.
+    fn raised(w: Window, all: &mut Vec<Window>) {
+        all.retain(|a| *a != w);
+        let under = all.iter().position(|a| a.pid == FRONT).map_or(all.len(), |top| top + 1);
+        all.insert(if w.pid == FRONT { 0 } else { under }, w);
+    }
+
+    fn every_order(of: &[Window]) -> Vec<Vec<Window>> {
+        if of.is_empty() {
+            return vec![Vec::new()];
+        }
+        let others = |w: &Window| every_order(&of.iter().copied().filter(|o| o != w).collect::<Vec<_>>());
+        of.iter().flat_map(|w| others(w).into_iter().map(|o| [vec![*w], o].concat())).collect()
+    }
+
     #[test]
-    fn the_app_in_front_goes_first_and_the_lowest_window_before_those_above_it() {
-        let w = |id, pid| Window { id, pid };
-        let raised = |in_front| {
-            to_raise(&[w(1, 7), w(2, 8), w(3, 7), w(4, 9)], in_front).iter().map(|w| w.id).collect::<Vec<_>>()
-        };
-        assert_eq!(raised(7), [3, 1, 4, 2]);
-        assert_eq!(raised(8), [2, 4, 3, 1], "the app in front needn't have the topmost window");
-        assert_eq!(raised(5), [4, 3, 2, 1], "nor any window");
+    fn whatever_order_the_windows_had_they_get_it_back() {
+        let windows =
+            [(1, FRONT), (2, FRONT), (3, FRONT), (4, 8), (5, 9)].map(|(id, pid)| Window { id, pid });
+        let lent = Window { id: 6, pid: LENT };
+        // Of the app in front, the top window is the top one of all.
+        for lay in every_order(&windows).into_iter().filter(|lay| lay[0].pid == FRONT) {
+            // The front is back, which raised that one alone.
+            let mut now = [&lay[..1], &[lent], &lay[1..]].concat();
+            for (w, placed) in steps(&lay, FRONT) {
+                raised(w, &mut now);
+                let over = now.iter().take_while(|w| **w != lent).filter(|w| placed.contains(w));
+                assert!(over.eq(&placed), "{w:?} for {lay:?}");
+            }
+            assert_eq!(now, [&lay[..], &[lent]].concat());
+        }
+    }
+
+    #[test]
+    fn without_a_window_in_front_each_goes_over_the_next() {
+        let lay = [(2, 8), (3, 8), (4, 9)].map(|(id, pid)| Window { id, pid });
+        let order: Vec<_> = steps(&lay, FRONT).iter().map(|(w, _)| w.id).collect();
+        assert_eq!(order, [4, 3, 2]);
+        assert!(steps(&[], FRONT).is_empty());
     }
 }

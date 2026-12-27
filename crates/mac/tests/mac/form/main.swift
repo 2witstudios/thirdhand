@@ -33,6 +33,9 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     let window = NSWindow(
         contentRect: NSRect(x: 120, y: 120, width: 360, height: 420), styleMask: [.titled, .closable], backing: .buffered,
         defer: false)
+    let second = NSWindow(
+        contentRect: NSRect(x: 200, y: 200, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+    let asked = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
     let news = NSButton(checkboxWithTitle: "News", target: nil, action: nil)
     let plan = NSPopUpButton()
     let volume = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)
@@ -48,8 +51,24 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         } else {
             window.orderBack(nil)
         }
+        if someone { offersSecond() }
         // Up, and which process it is: whoever opened it through the system isn't told.
         try? "\(getpid())".write(toFile: book + ".pid", atomically: true, encoding: .utf8)
+    }
+
+    /// Asked by a signal, it opens another window under its own, and from then on writes down which one has the keys.
+    func offersSecond() {
+        signal(SIGUSR1, SIG_IGN)
+        asked.setEventHandler { [self] in
+            second.title = "Second"
+            second.contentView = NSTextField(string: "")
+            second.order(.below, relativeTo: window.windowNumber)
+            NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil) {
+                told("keys to \(($0.object as? NSWindow)?.title ?? "?")")
+            }
+            told("two windows")
+        }
+        asked.resume()
     }
 
     func fill() {

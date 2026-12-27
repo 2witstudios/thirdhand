@@ -20,7 +20,7 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::NSRunningApplication;
 use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_core_graphics::{
-    CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowLayer, kCGWindowOwnerPID,
+    CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID,
 };
 use objc2_foundation::NSOperationQueue;
 
@@ -209,8 +209,8 @@ fn chosen(form: &Form) {
     stays(finder);
 }
 
-/// Whose ordinary windows are on the screen, from the front to the back.
-fn lying() -> Vec<u32> {
+/// The ordinary windows on the screen, from the front to the back, and whose each is.
+fn lying() -> Vec<(u32, u32)> {
     let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0).unwrap();
     // SAFETY: it is a list of such dictionaries, as its documentation says.
     let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
@@ -218,24 +218,25 @@ fn lying() -> Vec<u32> {
         w.get(key).unwrap().downcast_ref::<CFNumber>().unwrap().as_i64().unwrap() as u32
     };
     // SAFETY: names that the system defines and never changes.
-    let (layer, owner) = unsafe { (kCGWindowLayer, kCGWindowOwnerPID) };
-    all.iter().filter(|w| number(w, layer) == 0).map(|w| number(&w, owner)).collect()
+    let (layer, id, owner) = unsafe { (kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID) };
+    all.iter().filter(|w| number(w, layer) == 0).map(|w| (number(&w, id), number(&w, owner))).collect()
 }
 
+/// Someone has two windows over Finder's, and Finder's is over the form.
 fn in_order(form: &Form) {
     assert!(Command::new("open").arg(std::env::temp_dir()).status().unwrap().success());
     let finder = form::wait("Finder in front", || form::front().filter(|f| *f != form.theirs));
     assert!(quirks::bring_without_windows(form.theirs.into()));
     form::wait("the other app in front", || shows(form.theirs).then_some(()));
-    let order = || {
-        let mut all = lying();
-        all.dedup();
-        all
-    };
+    signal("-USR1", form.theirs);
     let before = form::wait("three apps' windows", || {
-        let all = order();
-        (all.last() == Some(&form.run) && all.contains(&finder)).then_some(all)
+        let all = lying();
+        let whose: Vec<u32> = all.iter().map(|w| w.1).collect();
+        let theirs = whose.iter().take_while(|w| **w == form.theirs).count();
+        (theirs == 2 && whose.last() == Some(&form.run) && whose.contains(&finder)).then_some(all)
     });
+    // Finder may open another one meanwhile.
+    let order = || lying().into_iter().filter(|w| before.contains(w)).collect::<Vec<_>>();
     for _ in 0..5 {
         assert!(lend(form));
         give_back(form.theirs);
@@ -251,8 +252,10 @@ fn in_order(form: &Form) {
             })
         });
         // The next lending is another one only once this is over.
-        std::thread::park_timeout(Duration::from_millis(50));
+        std::thread::park_timeout(Duration::from_millis(250));
+        assert_eq!(order(), before, "and it lasts");
     }
+    println!("       {:?}", form.told_by(1));
     stays(form.theirs);
 }
 
