@@ -4,11 +4,11 @@
 use crate::deeds::{gives, loses};
 use crate::draft::{NEAR, SMALL, carries};
 use crate::hands::{App, Kind};
-use crate::known::{ASKS, ASKS_LAST, CONDITIONS, PREVENTS, SAYS};
-use crate::letters::{readable, spaced};
+use crate::known::{ASKS, ASKS_LAST, CONDITIONS, FILES, PREVENTS, SAYS};
+use crate::letters::{readable, spaced, without_spaces};
 use crate::lexicon::WINDOWS;
 use crate::money::amounts;
-use crate::names::{harmless, said, under_way};
+use crate::names::{self, harmless, said, under_way};
 use crate::phrases::SAVING;
 use crate::price::Prices;
 use crate::risk::Risk;
@@ -222,21 +222,23 @@ pub(crate) fn statement(text: &str) -> bool {
     }
     let numbers = |w: &str| if w.chars().all(char::is_numeric) { "#".to_owned() } else { w.to_owned() };
     let words = spaced(bare).split_whitespace().map(numbers).collect::<Vec<_>>().join(" ");
+    // Without spaces, what looks like one word more can be a whole sentence.
+    let listed = |w: &str| w == "#" || [&SAYS, &FILES].iter().any(|l| l.is(w)) || names::known(w);
     let free = |rest: &str| {
         let rest = format!(" {} ", rest.trim());
-        !CONDITIONS.has(&rest)
+        !CONDITIONS.has(&rest) && rest.split_whitespace().all(|w| !without_spaces(w) || listed(w))
     };
     let few = |rest: &str, most: usize| rest.split_whitespace().count() <= most;
     let says = |e: &str| {
         let before = words.strip_suffix(e).filter(|r| r.is_empty() || r.ends_with(' '));
         let after = words.strip_prefix(e).filter(|r| r.is_empty() || r.starts_with(' '));
         words == e
-            || !e.contains('#')
+            || !(e.contains('#') || without_spaces(e))
                 && (before.is_some_and(|r| few(r, 4) && free(r))
                     || after.is_some_and(|r| few(r, 2) && free(r)))
     };
-    let short = words.chars().count() <= 14 && free(&words);
-    harmless(bare) || SAYS.all().any(says) || short && SAYS.within(&words)
+    let beside = |e: &str| words.contains(e) && words.split(e).flat_map(str::split_whitespace).all(listed);
+    harmless(bare) || SAYS.all().any(|e| says(e) || without_spaces(e) && beside(e))
 }
 
 #[cfg(test)]
