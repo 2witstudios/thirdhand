@@ -24,7 +24,7 @@ ELECTRON = HERE / "electron/node_modules/electron/dist" / ("electron.exe" if WIN
 
 class App:
     """A running test app: how thirdhand finds it, and what it wrote down. With the witness at work, the keys are its own."""
-    def __init__(self, name, witnessed=False):
+    def __init__(self, name, witnessed=False, patience=20):
         self.name, self.log = name, OUT / f"proof-{name}.jsonl"; self.log.unlink(missing_ok=True)
         self.server = self.process = self.profile = None; self.watch = Watch().__enter__()
         while not self.watch.moves: time.sleep(.001)
@@ -32,7 +32,7 @@ class App:
         if name == "web": self.browse()
         elif name == "electron": self.run(ELECTRON, HERE / "electron", name, self.log)
         else: self.run(BUILT / PROGRAMS[name], name, self.log, *AS_ARGUMENTS)
-        self.opened = self.told("ready", seconds=20)
+        self.opened = self.told("ready", seconds=patience)
         if self.server: self.id = str(self.pid())
         elif self.process: self.id = str(self.process.pid)
         else: self.id = next((l.split()[0] for l in here.sh("ps", "-axo", "pid=,command=").stdout.splitlines() if str(self.log) in l and "/MacOS/" in l and "Helper" not in l), None)
@@ -171,8 +171,11 @@ def somebody_was_here():
 def main(names):
     bad = 0; somebody_was_here(); agent = Agent()
     for name in names:
-        # A program's very first start on a new machine is also Windows or macOS checking it. Said, and not counted.
-        first = App(name); print(f"- {name}, {SYSTEM}: first start {first.opened['at'] / 1e6 - first.launched if first.opened else 99:.2f} s", flush=True); first.close()
+        # A program's very first start on a new machine is also Windows or macOS checking it. Said, and not counted, but waited
+        # for to its end: Chrome's took over 20 s twice, and ended before that it goes on in the next start.
+        first = App(name, patience=90)
+        if not first.opened: sys.exit(f"{name} wasn't ready 90 s after its first start")
+        print(f"- {name}, {SYSTEM}: first start {first.opened['at'] / 1e6 - first.launched:.2f} s", flush=True); first.close()
         for do in CHECKS:
             check = do.__name__; app = App(name)
             try:
