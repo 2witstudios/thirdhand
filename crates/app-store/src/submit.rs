@@ -31,8 +31,8 @@ enum End {
     Over(Stand),
     /// Not submitted: this isn't as the brief says any more.
     Differs(Plan),
-    /// Not submitted: someone did something else.
-    Changed(&'static str),
+    /// Someone did something else meanwhile. What this run did, and what came between.
+    Changed(String),
 }
 
 /// Names what would be submitted, with a code for it. With that code, submits it and stays until Apple shows it.
@@ -75,7 +75,7 @@ pub(crate) fn submit(
         say("submit  What this tool can't see: whether the App Privacy answers are published and still true");
         if code.is_some() {
             say(
-                "Not submitted. The code is for something else: the brief, the build or the submissions changed.",
+                "Not submitted. The code is for something else: the brief, the build, the release or the submissions changed.",
             );
         }
         say(&format!("code    {ours}   submits exactly this, once"));
@@ -91,9 +91,7 @@ pub(crate) fn submit(
             Ok(ends)
         }
         End::Changed(what) => {
-            say(&format!(
-                "Not submitted: {what}. The code no longer counts. Look again, and ask the person."
-            ));
+            say(&format!("{what}. Don't use this code again before the person has said yes again."));
             Ok(1)
         }
     }
@@ -178,11 +176,20 @@ fn go(
         let wait = match &now.next {
             Next::Submitted(_) | Next::Past => return Ok(End::Over(now)),
             Next::Wait(what) => what.clone(),
+            Next::Step(_) if code_of(&now) != code => {
+                let did =
+                    if gone(&sent) { "This run sent the submission" } else { "This run submitted nothing" };
+                return Ok(End::Changed(format!(
+                    "{did}, and the version or its submissions have changed: Apple shows it as {}",
+                    state(&now.version)
+                )));
+            }
             Next::Step(Step::Draft | Step::Add(_)) if inside => {
-                if looks == LOOKS {
-                    return Ok(End::Changed("someone took the version out of the draft"));
+                if looks == LOOKS && !gone(&sent) {
+                    let what = "This run submitted nothing: someone took the version out of the draft";
+                    return Ok(End::Changed(what.to_owned()));
                 }
-                String::new()
+                format!("Apple doesn't show {}", Step::Submit(Value::Null).name())
             }
             Next::Step(step) if sent.contains(&step.name()) => {
                 if let Some(e) = refused.take_if(|_| looks >= DOUBTS) {
@@ -190,9 +197,6 @@ fn go(
                     return Err(Trouble::Refused(format!("{e}{inside}")));
                 }
                 format!("Apple doesn't show {}", step.name())
-            }
-            Next::Step(_) if code_of(&now) != code => {
-                return Ok(End::Changed("the version or its submissions changed since the code was given"));
             }
             Next::Step(Step::Submit(_)) if !compared => {
                 let plan = compare(apple, app, ready).map_err(unknown)?;
@@ -210,7 +214,10 @@ fn go(
                     Err(Trouble::Unknown(e)) => {
                         say(&format!("lost    {}: {e}. Looking at what Apple has", step.name()));
                     }
-                    Err(Trouble::Refused(e)) => refused = Some(e),
+                    Err(Trouble::Refused(e)) => {
+                        say(&format!("refused {}: {e}. Looking at what Apple has", step.name()));
+                        refused = Some(e);
+                    }
                     Err(e) => return Err(e),
                 }
                 continue;
@@ -222,6 +229,11 @@ fn go(
         }
         sleep(apple.pace.look * (1 + looks / 5));
     }
+}
+
+/// Whether the last step was sent, and may have arrived.
+fn gone(sent: &[&str]) -> bool {
+    sent.contains(&Step::Submit(Value::Null).name())
 }
 
 fn make(apple: &Apple<'_>, app: &Value, ready: &Ready, version: &Value, step: &Step) -> Result<(), Trouble> {

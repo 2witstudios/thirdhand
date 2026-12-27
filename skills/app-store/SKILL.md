@@ -91,7 +91,7 @@ Only when `fill` and `store` end with 0.
 3. **`app-store submit <full path>/brief.toml <code>`** submits exactly that, once. It makes a draft, puts the version in, compares everything again, and only then sends it. Then it waits for Apple's status and compares once more.
 4. Report the last line as it is: Apple's status, the build, the submission's ID and the time. Only exit code 0 means that App Review has what the brief says. "Submitted" with exit code 1 means that it has something else: say what differs, and let the person decide whether to take it back.
 
-After exit code 3, or if it was interrupted anywhere, run it again **with the same code**. It looks first and goes on from what Apple shows, so it doesn't make a second submission. The code no longer fits once the brief, the build or the release timing changes, or anything was submitted: ask the person again.
+After exit code 3, or if it was interrupted anywhere, run it again **with the same code**, unless the person took the version out of the draft or back from review meanwhile: then ask first. It looks first and goes on from what Apple shows, so it doesn't make a second submission. The code no longer fits once the brief, the build or the release timing changes, or anything was submitted: ask the person again.
 
 - A version that was submitted before is said with Apple's status, and nothing is sent.
 - After a rejection it stops with 4. The person reads the message on App Store Connect.
