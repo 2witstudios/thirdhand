@@ -2,9 +2,11 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
+use std::sync::Arc;
 use std::time::Duration;
 
 use engine::guard::{Ask, Question, Said};
+use engine::{Call, Engine, Limits};
 use hands::contract::Stage;
 use hands::{Hands, Moment};
 use windows_hands::Windows;
@@ -72,4 +74,18 @@ impl Ask for Nobody {
     fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
         Said::Nobody
     }
+}
+
+/// A new folder for the files of one test.
+pub(crate) fn folder(name: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("thirdhand-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+/// The engine, and a caller who may do everything without being asked.
+pub(crate) fn at_full() -> (Engine, Call<'static>) {
+    let caller = engine::rules::Caller::at(engine::rules::Level::Full);
+    let call = Call { caller, person: &Nobody, cancelled: &|| false };
+    (Engine::new(Arc::new(Windows::new()), Limits::default()), call)
 }

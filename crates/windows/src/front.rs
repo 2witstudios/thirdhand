@@ -129,8 +129,10 @@ pub(crate) fn known() -> Front {
 
 /// Reads the system, in case a report is missing.
 fn afresh() {
-    if let Some(window) = desk::front() {
-        came(window, clock::now());
+    while let Some(window) = desk::front() {
+        if came(window, clock::now()) {
+            return;
+        }
     }
 }
 
@@ -199,8 +201,8 @@ pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
 /// noted at once. If that were missed, an app coming forward right after would seem to have been there all along.
 pub(crate) fn reported(window: isize, when: Moment) {
     let pid = desk::app_of(window);
-    if is_front(window) || state(|s| s.record.front().theirs == Some(pid.into())) {
-        return came(window, when);
+    if came(window, when) {
+        return;
     }
     let there = move || desk::front().filter(|w| pid != 0 && desk::app_of(*w) == pid);
     std::thread::spawn(move || {
@@ -211,16 +213,21 @@ pub(crate) fn reported(window: isize, when: Moment) {
 }
 
 /// This window is in front. If it is there by our doing, and not because the person called it, the record says
-/// whom to bring back.
-pub(crate) fn came(window: isize, when: Moment) {
+/// whom to bring back. False if it isn't there, or no more: noting that over a newer change would leave the app
+/// that came last in front, as nobody would look again.
+fn came(window: isize, when: Moment) -> bool {
     let pid = desk::app_of(window);
     // From a list of apps, the taskbar or the start menu they go on to what they want, and that is what they
     // called.
     if pid == 0 || desk::is_launcher(window) {
-        return;
+        return true;
     }
     let called = ears::since_called();
-    let (back, went) = state(|s| {
+    let noted = state(|s| {
+        // Asked while nobody else can note anything. That the person's own app was back counts even if it is over.
+        if !is_front(window) && s.record.front().theirs != Some(pid.into()) {
+            return None;
+        }
         if s.now != pid {
             let before = std::mem::replace(&mut s.now, pid);
             s.until.insert(before, ears::tick());
@@ -236,16 +243,17 @@ pub(crate) fn came(window: isize, when: Moment) {
             if let Some((ticket, end)) = s.touched.get(&pid).filter(|t| t.1 > clock::now()) {
                 s.record.behind(pid.into(), *ticket, *end);
             }
-            return (back, false);
+            return Some((back, false));
         }
         if matches!(front.by, Who::Us(_)) && front.theirs != Some(pid.into()) {
-            return (None, false);
+            return Some((None, false));
         }
         // The person went there, so it is let go at once.
         let went = s.touched.remove(&pid).is_some_and(|t| t.1 > clock::now());
         s.last = window;
-        (None, went)
+        Some((None, went))
     });
+    let Some((back, went)) = noted else { return false };
     CAME.notify_all();
     if went {
         order::raise(window);
@@ -256,6 +264,7 @@ pub(crate) fn came(window: isize, when: Moment) {
     if let Some(back) = back.filter(|b| desk::app_of(*b) != pid) {
         ask_for(back);
     }
+    true
 }
 
 /// An app was opened for an agent, and Windows gives a new one the front. It goes back to the window that

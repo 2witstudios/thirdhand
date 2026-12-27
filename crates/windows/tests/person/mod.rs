@@ -183,6 +183,11 @@ pub(crate) fn press(key: VIRTUAL_KEY, up: bool) {
     unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
 }
 
+pub(crate) fn tap(key: VIRTUAL_KEY) {
+    press(key, false);
+    press(key, true);
+}
+
 /// A form's window, by its process.
 pub(crate) fn shown(run: u64) -> HWND {
     let mut last = None;

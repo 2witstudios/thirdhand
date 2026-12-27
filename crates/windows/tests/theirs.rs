@@ -4,10 +4,9 @@
 #![allow(clippy::unwrap_used)]
 
 use std::process::Command;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::Duration;
 
-use engine::{Call, Engine, Limits};
 use hands::Hands;
 use hands::contract::Stage;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -15,8 +14,8 @@ use windows_hands::Windows;
 
 mod person;
 mod stage;
-use person::{chosen, click_in, in_front, last_input, press, shown, switch_to};
-use stage::{Nobody, open, wait};
+use person::{chosen, click_in, in_front, last_input, press, shown, switch_to, tap};
+use stage::{at_full, folder, open, wait};
 
 fn pass(hands: &Windows, ms: u64) {
     let end = hands.now() + Duration::from_millis(ms);
@@ -68,13 +67,11 @@ fn as_the_person() {
         }
         "presses" => {
             let key = VIRTUAL_KEY(u16::try_from(run(1)).unwrap());
-            press(key, false);
-            press(key, true);
+            tap(key);
         }
         "switches" => {
             press(VK_MENU, false);
-            press(VK_TAB, false);
-            press(VK_TAB, true);
+            tap(VK_TAB);
             wait(&hands, "the list of Alt+Tab", person::switching);
             press(VK_MENU, true);
             wait(&hands, "the choice", || chosen().is_some());
@@ -82,20 +79,17 @@ fn as_the_person() {
         // The keys are up again before any list can be seen.
         "taps" => {
             press(VK_MENU, false);
-            press(VK_TAB, false);
-            press(VK_TAB, true);
+            tap(VK_TAB);
             press(VK_MENU, true);
         }
         "views" => {
             press(VK_LWIN, false);
-            press(VK_TAB, false);
-            press(VK_TAB, true);
+            tap(VK_TAB);
             press(VK_LWIN, true);
             wait(&hands, "the view of all windows", person::switching);
             pass(&hands, 700);
             for key in [VK_RIGHT, VK_RETURN] {
-                press(key, false);
-                press(key, true);
+                tap(key);
                 pass(&hands, 100);
             }
         }
@@ -109,17 +103,14 @@ fn as_the_person() {
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn a_choice_goes_before_giving_back() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-choice-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder("choice");
     let mut form = open(&folder, 0, "form");
     let (theirs, lent) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
     let third = Command::new(folder.join("Someone.exe")).arg(folder.join("third.txt")).arg("front").spawn();
     form.apps.push(third.unwrap());
     let third = Some(u64::from(form.apps.last().unwrap().id()));
     wait(&form.hands, "the third app", || form.front() == third);
-    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let full = engine::rules::Caller::at(engine::rules::Level::Full);
-    let call = Call { caller: full, person: &Nobody, cancelled: &|| false };
+    let (engine, call) = at_full();
     let pass = |ms| pass(&form.hands, ms);
     let steps = serde_json::json!([{ "do": "front" }, { "do": "wait", "target": "Never", "seconds": 1 }]);
     let mut elsewhere = 0;
@@ -129,16 +120,24 @@ fn a_choice_goes_before_giving_back() {
             form.front() == Some(theirs)
         });
         pass(1000);
+        let over = AtomicBool::new(false);
         std::thread::scope(|s| {
-            s.spawn(|| {
-                wait(&form.hands, "the app it is lent to", || form.front() == Some(lent));
+            let chooses = s.spawn(|| {
+                while form.front() != Some(lent) && !over.load(SeqCst) {
+                    std::thread::yield_now();
+                }
+                if over.load(SeqCst) {
+                    return false;
+                }
                 press(VK_MENU, false);
                 for _ in 0..1 + n % 3 {
-                    press(VK_TAB, false);
-                    press(VK_TAB, true);
+                    tap(VK_TAB);
                 }
+                true
             });
             let said = engine.act(&call, "Contract", &steps).text;
+            over.store(true, SeqCst);
+            assert!(chooses.join().unwrap(), "it was never lent: {said}");
             pass(200);
             press(VK_MENU, true);
             wait(&form.hands, "what they chose", || chosen().is_some());
@@ -159,13 +158,10 @@ fn a_choice_goes_before_giving_back() {
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn the_zero_move_is_only_for_someone_there() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-zero-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder("zero");
     let form = open(&folder, 0, "form");
     let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
-    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let full = engine::rules::Caller::at(engine::rules::Level::Full);
-    let call = Call { caller: full, person: &Nobody, cancelled: &|| false };
+    let (engine, call) = at_full();
     let click = serde_json::json!([{ "do": "click", "target": "News" }]);
     let pass = |ms| pass(&form.hands, ms);
     it_is_theirs(theirs);
@@ -208,9 +204,7 @@ fn works_until_it_is_ended() {
     if std::env::var_os("WORKS").is_none() {
         return;
     }
-    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let full = engine::rules::Caller::at(engine::rules::Level::Full);
-    let call = Call { caller: full, person: &Nobody, cancelled: &|| false };
+    let (engine, call) = at_full();
     loop {
         engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
     }
@@ -230,13 +224,10 @@ impl Drop for Works {
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn after_it_the_person_goes_where_they_want() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-after-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder("after");
     let form = open(&folder, 0, "form");
     let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
-    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let full = engine::rules::Caller::at(engine::rules::Level::Full);
-    let call = Call { caller: full, person: &Nobody, cancelled: &|| false };
+    let (engine, call) = at_full();
     let act =
         || engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }])).text;
     it_is_theirs(theirs);
@@ -314,13 +305,10 @@ fn after_it_the_person_goes_where_they_want() {
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn whoever_comes_back_finds_nothing_held() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-back-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder("back");
     let form = open(&folder, 0, "form");
     let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
-    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let full = engine::rules::Caller::at(engine::rules::Level::Full);
-    let call = Call { caller: full, person: &Nobody, cancelled: &|| false };
+    let (engine, call) = at_full();
     let mut wrong = Vec::new();
     for ended in [false, true] {
         person(&format!("scene {other} {theirs}"));
@@ -366,13 +354,10 @@ fn whoever_comes_back_finds_nothing_held() {
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn an_app_comes_to_stay_only_if_they_called_it() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-called-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder("called");
     let form = open(&folder, 0, "form");
     let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
-    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let full = engine::rules::Caller::at(engine::rules::Level::Full);
-    let call = Call { caller: full, person: &Nobody, cancelled: &|| false };
+    let (engine, call) = at_full();
     let act =
         || engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }])).text;
     let mut wrong = Vec::new();

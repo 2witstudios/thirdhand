@@ -5,10 +5,8 @@
 
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::Arc;
 use std::time::Duration;
 
-use engine::{Call, Engine, Limits};
 use hands::contract::{ALL, Stage};
 use hands::{Hands, LONGEST_CALL, Scope};
 use windows::Win32::Foundation::HWND;
@@ -19,13 +17,12 @@ use windows_hands::Windows;
 mod person;
 mod stage;
 use person::{click_in, press, run_of, shown, switch_to};
-use stage::{Form, Nobody, open, wait};
+use stage::{Form, at_full, folder, open, wait};
 
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn the_contract() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-contract-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder("contract");
     let only = std::env::var("ONLY").unwrap_or_default();
     let mut failed = Vec::new();
     for (n, (name, test)) in ALL.iter().enumerate().filter(|(_, (name, _))| name.contains(&only)) {
@@ -48,12 +45,9 @@ fn the_contract() {
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn tabs_tables_and_lists_tell_their_app() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-lists-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder("lists");
     let form = open(&folder, 0, "lists");
-    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let caller = engine::rules::Caller::at(engine::rules::Level::Full);
-    let call = Call { caller, person: &Nobody, cancelled: &|| false };
+    let (engine, call) = at_full();
     let mut wrong = Vec::new();
     let all = [
         ("Two", "Tab=1"),
@@ -79,13 +73,10 @@ fn tabs_tables_and_lists_tell_their_app() {
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn an_app_opened_for_an_agent_lies_behind() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-behind-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder("behind");
     let form = open(&folder, 0, "form");
     let theirs = form.front();
-    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let caller = engine::rules::Caller::at(engine::rules::Level::Full);
-    let call = Call { caller, person: &Nobody, cancelled: &|| false };
+    let (engine, call) = at_full();
     let seen = engine.look(&call, Some("Character Map"), None, None);
     let app = form.hands.find("Character Map").unwrap();
     // The topmost first.
@@ -108,8 +99,7 @@ fn an_app_opened_for_an_agent_lies_behind() {
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn how_long_reading_takes() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-reads-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder("reads");
     for (n, shows) in ["form", "lists"].into_iter().enumerate() {
         let form = open(&folder, n, shows);
         let app = form.hands.find("Contract").unwrap();
@@ -134,11 +124,8 @@ fn how_long_reading_takes() {
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn what_an_app_raises_later_goes_back() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-raised-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let caller = engine::rules::Caller::at(engine::rules::Level::Full);
-    let call = Call { caller, person: &Nobody, cancelled: &|| false };
+    let folder = folder("raised");
+    let (engine, call) = at_full();
     let click = serde_json::json!([{ "do": "click", "target": "Before" }]);
     for (n, over_before) in [true, false].into_iter().enumerate() {
         let form = open(&folder, n, "form");
@@ -208,8 +195,7 @@ fn told(what: &str, mut all: Vec<Duration>) {
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn how_late_the_front_is_reported() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-late-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder("late");
     let form = open(&folder, 0, "form");
     let theirs = shown(form.front().unwrap());
     let other = shown(form.hands.find("Contract").unwrap().run);
