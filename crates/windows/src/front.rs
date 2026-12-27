@@ -240,6 +240,7 @@ pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
 /// noted at once. If that were missed, an app coming forward right after would seem to have been there all along.
 pub(crate) fn reported(window: isize, when: Moment) {
     let pid = desk::app_of(window);
+    trace(format!("REPORT {pid}"));
     if came(window, when) {
         return;
     }

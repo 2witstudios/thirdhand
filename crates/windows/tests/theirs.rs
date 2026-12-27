@@ -64,6 +64,10 @@ fn as_the_person() {
             });
             pass(&hands, 100);
         }
+        "forces" => {
+            tap(VK_SHIFT);
+            switch_to(shown(run(1)));
+        }
         "brings" => {
             tap(VK_SHIFT);
             // SAFETY: takes a handle.
@@ -306,7 +310,7 @@ fn does_the_key_arrive() {
     let (engine, call) = at_full();
     let told = || std::fs::read_to_string(folder.join("someone.txt")).unwrap_or_default().lines().count();
     for round in 0..24 {
-        let how = ["joined", "asked", "step only"][round % 3];
+        let how = ["joined", "asked", "forced"][round % 3];
         person(&format!("clicks {theirs}"));
         pass(&form.hands, 1100);
         engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
@@ -314,6 +318,7 @@ fn does_the_key_arrive() {
         match how {
             "joined" => switch_to(shown(other)),
             "asked" => person(&format!("brings {other}")),
+            "forced" => person(&format!("forces {other}")),
             _ => {}
         }
         println!("  moved, in front {:?}", form.front());
@@ -325,7 +330,7 @@ fn does_the_key_arrive() {
         person("presses 65");
         pass(&form.hands, 200);
         let all: Vec<String> = windows_hands::TOLD.lock().unwrap().drain(..).collect();
-        if !front {
+        {
             println!("  theirs {theirs} other {other}, now {:?} {}", form.front(), person::what_is_in_front());
             all.iter().for_each(|l| println!("  {l}"));
         }
