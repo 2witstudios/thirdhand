@@ -136,7 +136,7 @@ CHECKS = [opens_in_time, opens_behind, shows_its_form, lists_rows_out_of_view, f
 if here.CI and not WINDOWS: CHECKS.append(question_from_macos)  # it closes any question macOS has open, so never on a person's Mac
 
 
-def quirk(app, check): return next((q for q in QUIRKS if app in q["apps"] and q["check"] == check and SYSTEM in q["systems"]), None)
+def quirk(app, check): return next((q for q in QUIRKS if app in q["apps"] and check in q["checks"] and SYSTEM in q["systems"]), None)
 
 def somebody_was_here():
     """Until the first key press or click on a new machine, Windows lets any app come forward. Every real one has had both."""
