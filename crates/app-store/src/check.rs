@@ -43,7 +43,7 @@ const AGE: &[(&str, bool)] = &[
     ("violenceRealisticProlongedGraphicOrSadistic", true),
 ];
 const OFTEN: [&str; 3] = ["NONE", "INFREQUENT", "FREQUENT"];
-/// Not every app has these. Said or not, they are never asked.
+/// Not every app has these, so they are asked about only when Apple has one.
 pub(crate) const AGE_EXTRA: &[&str] =
     &["kidsAgeBand", "ageRatingOverrideV2", "koreaAgeRatingOverride", "developerAgeRatingInfoUrl"];
 

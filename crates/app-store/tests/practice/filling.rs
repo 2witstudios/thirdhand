@@ -189,13 +189,13 @@ fn compare_shows_before_the_version_exists_what_will_differ() {
         "de-DE keywords",
         "upload one.png",
         "primaryCategory",
-        "age rating gambling",
+        "age rating advertising",
         "phased",
         "review notes",
         "TestFlight group Friends",
     ] {
         let there = ran.said.lines().any(|l| l.starts_with("then ") && l.contains(what));
-        assert!(there || what == "age rating gambling", "{what} in {}", ran.said);
+        assert!(there, "{what} in {}", ran.said);
     }
 }
 
@@ -204,7 +204,10 @@ fn an_emptied_slot() {
     let (desk, fake) = (Desk::new(), apple());
     desk.run("fill", &fake).ends(0, "");
     let before = fake.writes().len();
-    desk.with("[\"one.png\", \"two.png\"]", "[]").run("fill", &fake).ends(0, "read back");
+    let desk = desk.with("[\"one.png\", \"two.png\"]", "[\"three.png\"]");
+    fs::write(desk.dir.join("three.png"), png(1290, 2796, 9)).unwrap();
+    desk.run("compare", &fake).ends(1, "what is there now: Apple has 2, the brief says \"three.png\"");
+    desk.with("[\"three.png\"]", "[]").run("fill", &fake).ends(0, "read back");
     let writes = fake.writes()[before..].to_vec();
     assert!(writes.len() == 2 && writes.iter().all(|w| w.starts_with("DELETE")), "{writes:?}");
 }
@@ -235,6 +238,16 @@ fn categories_and_ages_apple_has_are_asked_about() {
         .with("primary = ", "primary_sub = []\nprimary = ")
         .with("lootBox", "kidsAgeBand = \"NINE_TO_ELEVEN\"\nlootBox");
     desk.run("fill", &fake).ends(0, "read back");
+    desk.with("\"NINE_TO_ELEVEN\"", "\"\"").run("fill", &fake).ends(0, "read back");
+}
+
+#[test]
+fn a_new_language_is_added() {
+    let texts = "description = \"Notes garde tout.\"\nkeywords = \"notes\"\npromotional_text = \"\"\nwhats_new = \"Rapide.\"\n";
+    let desk = Desk::new().with("[categories]", &format!("[language.fr-FR]\nname = \"Notes\"\nsubtitle = \"\"\nprivacy_policy_url = \"https://example.com/p\"\nsupport_url = \"https://example.com/h\"\nmarketing_url = \"\"\n{texts}[language.fr-FR.screenshots]\n[language.fr-FR.previews]\n[categories]"));
+    let fake = apple();
+    desk.run("fill", &fake).ends(0, "read back");
+    assert!(fake.store.borrow().all("appStoreVersionLocalizations").any(|l| l.text("locale") == "fr-FR"));
 }
 
 #[test]

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::apple::Apple;
 use crate::check::Media;
 use crate::look::{Ready, id};
-use crate::plan::{Act, Plan, Waiting, Write, link};
+use crate::plan::{Act, Change, Plan, Waiting, Write, link};
 use crate::trouble::Trouble;
 
 /// Screenshots or previews: how the brief and Apple name them.
@@ -201,11 +201,18 @@ fn place(
         let what = format!("{code} {} {slot}", kind.ours);
         let marks = names.iter().filter_map(|n| media.get(n.as_str()));
         let want: Vec<Option<&Value>> = marks.map(|m| assets.get(&m.mark)).collect();
+        let have: Vec<&Value> = there.iter().filter(|p| slot_of(p) == *slot).collect();
         let Some(want) = want.into_iter().collect::<Option<Vec<&Value>>>() else {
+            if !have.is_empty() {
+                plan.later.push(Change {
+                    what: format!("{what}: what is there now"),
+                    have: json!(have.len()),
+                    want: json!(names),
+                });
+            }
             // Its files come first. What is in the slot stays until they are ready.
             continue;
         };
-        let have: Vec<&Value> = there.iter().filter(|p| slot_of(p) == *slot).collect();
         let asset = |p: &Value| p["relationships"][kind.one]["data"]["id"].clone();
         let order: Vec<Value> = want.iter().map(|a| a["id"].clone()).collect();
         if have.iter().map(|p| asset(p)).collect::<Vec<_>>() == order {

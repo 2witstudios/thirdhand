@@ -78,6 +78,8 @@ fn compare(api: &Value, method: &str, path: &str, body: &Value, status: u16, ans
 
 /// Where a value isn't as the schema says.
 fn fits(api: &Value, schema: &Value, value: &Value, at: &str) -> Vec<String> {
+    // It can stand beside a reference, too.
+    let nullable = schema["nullable"] == true;
     let schema = resolve(api, schema);
     if let Some(choices) = schema["oneOf"].as_array() {
         let each: Vec<Vec<String>> = choices.iter().map(|c| fits(api, c, value, at)).collect();
@@ -87,7 +89,7 @@ fn fits(api: &Value, schema: &Value, value: &Value, at: &str) -> Vec<String> {
         // Apple's own examples answer null for what its file calls a plain text.
         // And a link is taken away with null, which its file doesn't say; fastlane does it so.
         let unlinks = at.contains(".relationships.") && at.ends_with(".data");
-        let fine = schema["nullable"] == true || at.starts_with("answered") || unlinks;
+        let fine = nullable || schema["nullable"] == true || at.starts_with("answered") || unlinks;
         return if fine { vec![] } else { vec![format!("{at}: null")] };
     }
     if let Some(choices) = schema["enum"].as_array() {

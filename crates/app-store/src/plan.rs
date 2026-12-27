@@ -127,7 +127,11 @@ impl Plan {
 
     /// Plans a thing that doesn't exist yet, under its parent. `also` is what it needs besides the values.
     pub fn create(&mut self, kind: &str, also: Value, parent: (&str, &Value), wants: Vec<Want<'_>>) {
-        let (changes, mut attributes) = self.compare(&Value::Null, wants);
+        let (mut changes, mut attributes) = self.compare(&Value::Null, wants);
+        if changes.is_empty() {
+            let what = format!("{} {kind}", also["locale"].as_str().unwrap_or("the")).trim().to_owned();
+            changes.push(Change { what, have: Value::Null, want: json!("one") });
+        }
         attributes.retain(|_, v| !v.is_null());
         attributes.extend(also.as_object().cloned().unwrap_or_default());
         let mut data = json!({ "type": kind, "relationships": { parent.0: { "data": link(parent.1) } } });
@@ -219,6 +223,14 @@ mod tests {
             assert!(!alike("description", &json!(a), &json!(b)), "{a} {b}");
         }
         assert!(!alike("gambling", &Value::Null, &json!(false)));
+    }
+
+    #[test]
+    fn a_new_thing_without_values_still_says_what_it_is() {
+        let mut plan = Plan::default();
+        let parent = json!({ "type": "appStoreVersions", "id": "v" });
+        plan.create("texts", json!({ "locale": "fr-FR" }), ("version", &parent), vec![]);
+        assert_eq!(plan.writes[0].name(), "fr-FR texts");
     }
 
     #[test]

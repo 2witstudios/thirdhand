@@ -8,7 +8,7 @@ use crate::apple::Apple;
 use crate::brief::{Brief, Categories, Language};
 use crate::check::{AGE_EXTRA, Files};
 use crate::parts;
-use crate::plan::{Act, Change, Plan, Want, Write, link};
+use crate::plan::{Act, Change, Plan, Waiting, Want, Write, link};
 use crate::shots;
 use crate::trouble::Trouble;
 
@@ -103,7 +103,8 @@ pub fn look(apple: &Apple<'_>, app: &Value, ready: &Ready) -> Result<Plan, Troub
         }
     }
     plan.questions.append(&mut next.questions);
-    plan.later = next.writes.into_iter().flat_map(|w| w.changes).collect();
+    plan.later.append(&mut next.later);
+    plan.later.extend(next.writes.into_iter().flat_map(|w| w.changes));
     Ok(plan)
 }
 
@@ -183,7 +184,10 @@ fn info(
         return details(apple, brief, info, plan);
     }
     // Apple makes one that can be changed together with the new version.
-    let Some(info) = infos.first() else { return Ok(()) };
+    let Some(info) = infos.first() else {
+        plan.waiting.push(Waiting { what: "Apple shows no app details yet".to_owned(), soon: true });
+        return Ok(());
+    };
     let mut locked = Plan::default();
     details(apple, brief, info, &mut locked)?;
     if exists && !locked.writes.is_empty() {
@@ -215,7 +219,9 @@ fn details(apple: &Apple<'_>, brief: &Brief, info: &Value, plan: &mut Plan) -> R
         for extra in AGE_EXTRA.iter().filter(|e| !answers.contains_key(**e)) {
             if let Some(value) = have["attributes"][extra].as_str().filter(|v| !v.is_empty() && *v != "NONE")
             {
-                plan.questions.push(format!("age_rating.{extra}: Apple has {value}. Say it, or \"NONE\"?"));
+                let none = if extra.ends_with("verride") || extra.ends_with("V2") { "NONE" } else { "" };
+                plan.questions
+                    .push(format!("age_rating.{extra}: Apple has {value}. Say it, or \"{none}\" for none"));
             }
         }
         let wants = answers.iter().map(|(q, a)| Want(format!("age rating {q}"), q, a.clone()));

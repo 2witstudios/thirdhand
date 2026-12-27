@@ -39,16 +39,19 @@ pub fn fill(
         if !plan.questions.is_empty() || settled {
             return Ok(plan);
         }
+        // While a write is missing nothing else is sent: the others may need it.
+        missing.retain(|name, n| *n > 0 && open.iter().any(|w| w.name() == *name));
         // What Apple accepted isn't sent again, even if it doesn't show yet. The rest goes on.
         let now = open.into_iter().filter(|w| {
             let done = w.changes.iter().all(|c| accepted.contains(&c.what));
-            !done && missing.get(&w.name()).is_none_or(|n| *n == 0)
+            !done && missing.is_empty()
         });
         let now: Vec<&Write> = now.collect();
         if now.is_empty() {
             looks += 1;
             if looks > LOOKS {
-                return Ok(plan);
+                let gone = missing.into_keys().next();
+                return gone.map_or(Ok(plan), |name| Err(Trouble::Unknown(name)));
             }
             missing.values_mut().for_each(|n| *n = n.saturating_sub(1));
             sleep(apple.pace.look * (1 + looks / 5));
