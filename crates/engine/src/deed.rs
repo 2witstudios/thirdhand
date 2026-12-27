@@ -6,10 +6,10 @@ use crate::asking;
 use crate::guard::No;
 use crate::hands::{Action, App, Kind};
 use crate::place::Site;
-use crate::reach::{Thing, reach};
-use crate::risk::Found;
-use crate::rules::{Answer, LONGEST, Rule, What};
-use crate::table::{Button, Deed, Need, Ruling, Spot, Table, named, sites};
+use crate::reach::{Thing, reach, submits};
+use crate::risk::{Found, Risk};
+use crate::rules::{Answer, LONGEST, Rule, What, Where};
+use crate::table::{Button, Deed, Need, Ruling, Table, named, sites};
 use crate::view::View;
 
 /// What an agent hears that may do nothing.
@@ -32,12 +32,21 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
             on.push(site);
         }
     }
-    on.extend(found.and_then(|f| f.to.clone()));
+    let mut to = found.map_or_else(Vec::new, |f| f.to.clone());
+    let mut whats = found.map_or_else(|| vec![harmless], Found::whats);
+    // The agent's mark adds to what it does.
+    if found.is_some_and(|f| f.risks == [Risk::Marked]) {
+        whats.push(harmless);
+    }
+    if whats.contains(&What::Upload) && on.is_empty() {
+        to.push(Site::Untold);
+    }
     let habit = found.and_then(|f| f.habit.as_ref());
     Deed {
         app: app.key.clone(),
         sites: on,
-        whats: found.map_or_else(|| vec![harmless], Found::whats),
+        to,
+        whats,
         button: Button {
             names: names(app, action, view),
             exactly: habit
@@ -55,6 +64,8 @@ fn names(app: &App, action: &Action, view: &View) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
     let controls = things.iter().flat_map(Thing::controls).chain(action.control());
     let items = things.iter().filter_map(|t| if let Thing::Item(path) = t { path.last() } else { None });
+    let sent = things.iter().filter_map(|t| if let Thing::Sent(Some(c)) = t { Some(c) } else { None });
+    let controls = controls.chain(sent.flat_map(|c| submits(c, view)));
     for name in controls.map(|c| &c.label).chain(items).map(|label| named(label)) {
         if !name.is_empty() && !all.contains(&name) {
             all.push(name);
@@ -68,7 +79,7 @@ pub(crate) fn yes_to(need: &Need, control: Option<String>) -> Rule {
         id: PERSON.to_owned(),
         answer: Answer::Allow,
         what: need.what,
-        place: Some(need.spot.clone().into()),
+        place: Some(need.spot.clone()),
         control,
         until: None,
         times: None,
@@ -79,28 +90,29 @@ pub(crate) fn yes_to(need: &Need, control: Option<String>) -> Rule {
 /// each time, and so is what the agent itself calls risky.
 pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool) -> (Option<Rule>, Option<Rule>) {
     let [need] = &ruling.open[..] else { return (None, None) };
-    if marked || need.spot == Spot::Site(Site::Untold) {
+    if marked || need.spot == Where::Site(Site::Untold) {
         return (None, None);
     }
     let button = |b: &Option<String>| b.as_ref().map(|b| yes_to(need, Some(b.clone())));
-    let (always, job) = if need.what == Some(What::Unclear) {
-        (button(&deed.button.exactly), button(&deed.button.anyhow))
-    } else {
-        (Some(yes_to(need, None)), Some(yes_to(need, None)))
+    let (always, job) = match need.what {
+        Some(What::Unclear) => (button(&deed.button.exactly), button(&deed.button.anyhow)),
+        // For a job as well what does no harm by itself. The rest is somebody else's too.
+        None | Some(What::See | What::Change | What::Front) => {
+            (Some(yes_to(need, None)), Some(yes_to(need, None)))
+        }
+        Some(_) => (Some(yes_to(need, None)), None),
     };
     // Which page that isn't a website's can't be said in a rule that is kept.
-    (always.filter(|_| need.spot != Spot::Site(Site::Local)), job)
+    (always.filter(|_| need.spot != Where::Site(Site::Local)), job)
 }
 
 /// What the agent hears of a "never".
 pub(crate) fn never(app: &App, ruling: &Ruling) -> No {
     let words = match ruling.open.first() {
-        Some(Need { what: None, spot: Spot::App(_) }) => {
-            format!("{app} isn't one of the apps this agent may use.")
-        }
-        Some(Need { what: None, spot: Spot::Site(site) }) => {
+        Some(Need { what: None, spot: Where::Site(site) }) => {
             format!("{site} isn't one of the websites this agent may use.")
         }
+        Some(Need { what: None, .. }) => format!("{app} isn't one of the apps this agent may use."),
         Some(Need { what: Some(what), .. }) => {
             format!("This agent may not do that here: the answer to “{}” is never.", what.word())
         }

@@ -10,7 +10,7 @@ use crate::known::OPENS;
 use crate::letters::{disguised, readable, spaced};
 use crate::names::{self, answers};
 use crate::place::Site;
-use crate::reach::{Cursor, Thing, cursor, reach};
+use crate::reach::{Cursor, Thing, cursor, reach, submits};
 use crate::rules::What;
 use crate::text::plainly;
 use crate::using::{chooses, command, saves_more, used};
@@ -94,8 +94,8 @@ pub(crate) struct Found {
     pub(crate) says: Vec<String>,
     /// What a rule for this button would be for. Nothing if there can't be one.
     pub(crate) habit: Option<Habit>,
-    /// The website it goes to, if that can be told.
-    pub(crate) to: Option<Site>,
+    /// The websites it goes to.
+    pub(crate) to: Vec<Site>,
 }
 
 impl Found {
@@ -105,14 +105,15 @@ impl Found {
     }
 
     pub(crate) fn new(risk: Risk, title: impl Into<String>) -> Found {
-        Found { risks: vec![risk], title: title.into(), says: Vec::new(), habit: None, to: None }
+        Found { risks: vec![risk], title: title.into(), says: Vec::new(), habit: None, to: Vec::new() }
     }
 
     /// Everything it does. Going to a website that can be told is being there, which is asked by itself.
     pub(crate) fn whats(&self) -> Vec<What> {
         let mut whats: Vec<What> = Vec::new();
         for risk in &self.risks {
-            let what = if *risk == Risk::Go && self.to.is_some() { What::Change } else { risk.what() };
+            let told = !self.to.contains(&Site::Untold);
+            let what = if *risk == Risk::Go && told { What::Change } else { risk.what() };
             if !whats.contains(&what) {
                 whats.push(what);
             }
@@ -130,7 +131,7 @@ impl Found {
                 true
             }
         });
-        (!risks.is_empty()).then_some(Found { risks, title, says: Vec::new(), habit: None, to: None })
+        (!risks.is_empty()).then_some(Found { risks, title, says: Vec::new(), habit: None, to: Vec::new() })
     }
 }
 
@@ -146,7 +147,8 @@ pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Optio
         let title = if found.is_empty() { called(action) } else { String::new() };
         found.push(Found::new(Risk::Marked, title));
     }
-    let (habit, to) = if let [one] = &found[..] { (one.habit.clone(), one.to.clone()) } else { (None, None) };
+    let habit = if let [one] = &found[..] { one.habit.clone() } else { None };
+    let to = found.iter().flat_map(|f| f.to.clone()).collect();
     let risks: Vec<Risk> = found.iter().flat_map(|f| f.risks.iter().copied()).collect();
     let titles: Vec<&str> = found.iter().map(|f| f.title.as_str()).filter(|t| !t.is_empty()).collect();
     let mut all = Found::all(risks, titles.join(" and "))?;
@@ -180,11 +182,11 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
         Thing::Item(path) => item(app, path, view),
         Thing::Written(Cursor::In(c)) if c.role.writes() => None,
         Thing::Written(_) => Some(Found::new(Risk::Unclear, "type where no text field is known to be")),
-        Thing::Sent(field) => Some(sent(app, field.as_ref())),
+        Thing::Sent(field) => Some(sent(app, field.as_ref(), view)),
         Thing::Address(c) => {
             let to = if c.value.trim().is_empty() { &c.label } else { &c.value };
             let found = Found::new(Risk::Go, format!("go to {}, by {}", host(to), quoted(to)));
-            Some(Found { to: Site::typed(to.trim()), ..found })
+            Some(Found { to: vec![Site::typed(to.trim()).unwrap_or(Site::Untold)], ..found })
         }
         Thing::Removed(all) => {
             let names: Vec<String> = all.iter().map(title).collect();
@@ -256,12 +258,20 @@ fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
     Some(found)
 }
 
-fn sent(app: &App, field: Option<&Control>) -> Found {
+fn sent(app: &App, field: Option<&Control>, view: &View) -> Found {
     match field {
         Some(c) => {
             let sends = app.kind == Kind::Messenger || c.in_page() || c.role == Role::Area;
             let risk = if sends { Risk::Send } else { Risk::Unclear };
-            Found::new(risk, format!("Return in {}, which has {}", title(c), quoted(&c.value)))
+            let mut found =
+                Found::new(risk, format!("Return in {}, which has {}", title(c), quoted(&c.value)));
+            // It does what one of the page's buttons does, and nothing says which.
+            for risk in submits(c, view).flat_map(|b| names::risks(&b.label)) {
+                if !found.risks.contains(&risk) {
+                    found.risks.push(risk);
+                }
+            }
+            found
         }
         None if app.kind == Kind::Messenger => {
             Found::new(Risk::Send, "Return, which may send what is written")

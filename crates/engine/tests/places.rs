@@ -109,9 +109,13 @@ fn the_question_names_the_site_and_those_around_it() {
         assert!(asked.len() == 1 && asked[0].contains(on), "{on}: {asked:?}");
     }
     // Nothing of the kind in an app's own window.
-    let desk = browser(SHOP, vec![pay()]);
+    let desk = Desk::new(vec![FakeApp::new(1, "App", vec![w(Role::Window, "Shop"), pay()])]);
     let _ = desk.does(&[("click", "Pay now", "")]);
     assert!(!asked(&desk)[0].contains(" on "), "{:?}", asked(&desk));
+    // A browser's is about the page it shows.
+    let desk = browser(SHOP, vec![pay()]);
+    let _ = desk.does(&[("click", "Pay now", "")]);
+    assert!(asked(&desk)[0].contains(" on shop.example.com"), "{:?}", asked(&desk));
 }
 
 #[test]

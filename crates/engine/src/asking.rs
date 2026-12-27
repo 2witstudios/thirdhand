@@ -6,11 +6,12 @@ use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use std::sync::LazyLock;
 
 use crate::draft::{Draft, along};
-use crate::hands::{Action, App, Moment};
-use crate::names::pastes;
-use crate::place::Place;
-use crate::reach::{Cursor, cursor, reach};
+use crate::hands::{Action, App, Kind, Moment};
+use crate::names::{leaves, on_page, pastes};
+use crate::place::{Place, Site};
+use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{Found, quoted};
+use crate::rules::Where;
 use crate::says::scope;
 use crate::view::{Control, Role, View};
 
@@ -46,24 +47,61 @@ pub(crate) fn places(app: &App, action: &Action, view: &View) -> Vec<Place> {
         },
         _ => Place::App,
     };
+    let things = reach(app, action, view);
+    let mut on: Vec<Place> = Vec::new();
+    for thing in &things {
+        let controls = thing.controls();
+        on.extend(controls.is_empty().then(itself));
+        on.extend(controls.into_iter().map(|c| c.place.clone()));
+    }
+    on.extend(things.is_empty().then(itself));
+    let own = |p: &Place| p.sites().first().is_none_or(|s| **s == Site::Untold);
+    if app.kind == Kind::Browser && on.iter().all(own) && !lets_be(action, &things) {
+        on.extend(pages(action, view));
+    }
     let mut all = Vec::new();
-    let mut add = |place: Place| {
+    for place in on {
         if !all.contains(&place) {
             all.push(place);
         }
-    };
-    let things = reach(app, action, view);
-    for thing in &things {
-        let on = thing.controls();
-        if on.is_empty() {
-            add(itself());
-        }
-        on.into_iter().for_each(|c| add(c.place.clone()));
-    }
-    if things.is_empty() {
-        add(itself());
     }
     all
+}
+
+/// The pages that a browser's own buttons, menus and keys are about: those its window shows, or if it shows none
+/// those of the others.
+fn pages(action: &Action, view: &View) -> Vec<Place> {
+    let around = action.control().map_or(&view.controls[..], |c| view.around(c.id));
+    let shown = |controls: &[Control]| {
+        let mut all: Vec<Place> = Vec::new();
+        for c in controls.iter().filter(|c| c.in_page()) {
+            if !all.contains(&c.place) {
+                all.push(c.place.clone());
+            }
+        }
+        all.retain(|p| p.pages().len() == 1);
+        all
+    };
+    let here = shown(around);
+    if here.is_empty() { shown(&view.controls) } else { here }
+}
+
+/// Whether a browser's page has nothing to do with it: it goes somewhere else, or only moves the cursor.
+fn lets_be(action: &Action, things: &[Thing]) -> bool {
+    match action {
+        Action::Start(_) | Action::Front | Action::Focus(_) | Action::Fold(_) => true,
+        Action::Write(c, _) => !on_page(&c.label),
+        Action::Keys(chord, _) if chord.commands() && matches!(&*chord.key, "t" | "n" | "w" | "l") => true,
+        _ => {
+            let one = |thing: &Thing| match thing {
+                Thing::Address(_) => true,
+                Thing::Used(c) | Thing::Chosen(c) => c.role == Role::Tab || leaves(&c.label),
+                Thing::Item(path) => path.last().is_some_and(|l| leaves(l)),
+                _ => false,
+            };
+            !things.is_empty() && things.iter().all(one)
+        }
+    }
 }
 
 /// What the person reads. Whatever doesn't fit is said not to; nothing is cut in the middle.
@@ -154,7 +192,7 @@ impl Exactly {
     }
 
     /// For being somewhere, which is about nothing else.
-    pub(crate) fn place(app: &App, place: &Place) -> Exactly {
+    pub(crate) fn place(app: &App, place: &Where) -> Exactly {
         let all = KEYS.hash_one((app.run, &app.key, place));
         Exactly { all, clocks: Vec::new(), at: Moment::default() }
     }

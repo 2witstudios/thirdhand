@@ -2,9 +2,12 @@
 //! and with what its window says it is about. Whatever of that is another, asks again. "For this job": whatever is
 //! filled in, in a window of the same name.
 
+use std::collections::BTreeSet;
+
 use crate::asking::clock;
-use crate::draft::{SMALL, along};
+use crate::draft::{SMALL, along, other};
 use crate::hands::App;
+use crate::money::amounts;
 use crate::view::{Control, Id, Role, View};
 
 /// What a rule for one button can be for.
@@ -59,7 +62,11 @@ pub(crate) fn habit(
             says.push(text);
         }
     }
-    let says = says.into_iter().map(str::to_owned);
+    // Whom it goes to can stand on a button, and what it costs in a list.
+    let there = around.iter().filter(|c| all && other(c) && Some(c.id) != itself).map(|c| c.label.clone());
+    let texts = around.iter().filter(|c| !c.role.writes()).flat_map(|c| [&c.label, &c.value]);
+    let sums: BTreeSet<String> = texts.flat_map(|t| amounts(t)).collect();
+    let says = says.into_iter().map(str::to_owned).chain(there).chain(sums);
     // Whose pages it is about: the same button is another one on another site.
     let mut sites: Vec<String> = Vec::new();
     sites.extend(this.and_then(|c| c.place.told()).map(|on| format!("itself {on}")));

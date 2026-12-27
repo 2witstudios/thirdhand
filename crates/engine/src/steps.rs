@@ -81,9 +81,9 @@ impl<'a> Run<'a> {
         }
         self.unfolded = Some(of.clone());
         let picked = self.do_and_see(&|run| {
-            let showing: Vec<Control> = run.seen.options(of.id).cloned().collect();
-            let options: Vec<&Control> = showing.iter().collect();
-            match find::option(asked, &options, |name| !names::risks(name).is_empty()) {
+            let options: Vec<&Control> = run.told.options(of.id).collect();
+            let option = find::option(asked, &options, |name| !names::risks(name).is_empty());
+            match option.and_then(|o| run.seen.get(o.id)) {
                 Some(option) => Ok(Action::Pick { of: of.clone(), option: usable(option.clone())? }),
                 None => {
                     let told = run.told.options(of.id);
@@ -164,26 +164,30 @@ impl<'a> Run<'a> {
 
     fn menu_item(&mut self, path: &[String]) -> Result<MenuItem, Receipt> {
         let mut at: Vec<String> = Vec::new();
+        // A browser's menus have the names of other pages in them, so neither they nor what is wrong are told.
+        let wrong = |words: String, names| {
+            if names_pages(&self.watch.app, self.table) {
+                Receipt::Failed(Reason::new(words).seeing(names))
+            } else {
+                failed("The menus have no such item.")
+            }
+        };
         for (i, part) in path.iter().enumerate() {
             let items = self.watch.menu(Menu::Under(&at))?;
             let last = |item: &MenuItem| item.path.last().cloned().unwrap_or_default();
             let Some(item) = items.iter().find(|item| plain(&last(item)) == plain(part)) else {
-                // A browser's menus have the names of other pages in them.
-                let names = items
-                    .iter()
-                    .filter(|_| names_pages(&self.watch.app, self.table))
-                    .map(last)
-                    .filter(|n| !n.is_empty())
-                    .map(|n| format!("menuitem \"{n}\""))
-                    .collect();
+                let names = items.iter().map(last).filter(|n| !n.is_empty());
+                let names = names.map(|n| format!("menuitem \"{n}\"")).collect();
                 let words =
                     format!("There is no item {} of that path. What is there is listed below.", i + 1);
-                return Err(Receipt::Failed(Reason::new(words).seeing(names)));
+                return Err(wrong(words, names));
             };
             match (i + 1 == path.len(), item.leads) {
                 (true, false) => return Ok(item.clone()),
-                (true, true) => return Err(failed("That is a menu, not an item in one.")),
-                (false, false) => return Err(failed("Part of that path is an item, not a menu.")),
+                (true, true) => return Err(wrong("That is a menu, not an item in one.".into(), Vec::new())),
+                (false, false) => {
+                    return Err(wrong("Part of that path is an item, not a menu.".into(), Vec::new()));
+                }
                 (false, true) => at.clone_from(&item.path),
             }
         }

@@ -199,6 +199,11 @@ pub(crate) fn styles(label: &str) -> bool {
     STYLES.is(&spaced(&readable(label)))
 }
 
+/// Whether it leaves the page that a browser shows, or lets it be.
+pub(crate) fn leaves(label: &str) -> bool {
+    LEAVES.is(&spaced(&readable(label)))
+}
+
 /// Whether it binds somebody, gives access or rings, which is no kind of sending or publishing.
 pub(crate) fn binds(label: &str) -> bool {
     let words = spaced(&readable(label));

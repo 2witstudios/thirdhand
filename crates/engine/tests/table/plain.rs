@@ -11,12 +11,40 @@ use crate::{BUTTONS, PLACES, Step};
 /// The rules as the page says them: what comes of it, and for each thing that had to be allowed, the names of those
 /// that may have allowed it.
 pub(crate) fn plain(caller: &Value, step: Step) -> (Answer, Vec<BTreeSet<String>>) {
+    let (answer, allowed) = all_of(caller, step, &[]);
+    if answer != Answer::Allow {
+        // Being there comes first, and the step isn't looked at before.
+        return (answer, allowed);
+    }
+    let whats = whats(step);
+    let all = all_of(caller, step, &whats);
+    // Money stands beside it, which is told in the question if there could be one. "The sum is part of what was agreed
+    // to", if that was to this very button.
+    let asked = whats != ["change"] && !whats.contains(&"pay");
+    let known = || {
+        all.0 == Answer::Allow
+            && kept(caller)
+                .any(|r| counts(r) && r["control"].as_str().is_some_and(|c| Some(c) == step.exactly()))
+    };
+    if step.sum && asked && !known() { all_of(caller, step, &[whats, vec!["pay"]].concat()) } else { all }
+}
+
+/// What a step does. What the agent calls risky is no clearer for that, and does what it did.
+pub(crate) fn whats(step: Step) -> Vec<&'static str> {
+    let mut whats = BUTTONS[step.button].1.to_vec();
+    if step.marked && !whats.contains(&"unclear") {
+        whats.push("unclear");
+    }
+    whats
+}
+
+fn all_of(caller: &Value, step: Step, whats: &[&str]) -> (Answer, Vec<BTreeSet<String>>) {
     let sites = PLACES[step.place].1;
     let mut worst = Answer::Allow;
     let mut allowed = Vec::new();
     // "Where and what are answered separately, and the stricter one counts." "A step that does several things needs
     // all of them." "Acting in a frame needs both."
-    for what in [None].into_iter().chain(BUTTONS[step.button].1.iter().copied().map(Some)) {
+    for what in [None].into_iter().chain(whats.iter().copied().map(Some)) {
         for site in [None].into_iter().chain(sites.iter().copied().map(Some)) {
             let (answer, names) = one(caller, step, what, site);
             worst = worst.max(answer);
@@ -82,11 +110,10 @@ fn one(
     }
     let Some((answer, names)) = worst else { return (Answer::Allow, None) };
     if answer == Answer::Ask {
-        let kept = caller["kept"].as_array().unwrap().iter().filter(|r| {
+        let kept = kept(caller).filter(|r| {
             r["what"].as_str() == what
                 && near(r, site).is_some()
-                && !ended(r)
-                && r["times"] != 0
+                && counts(r)
                 && r["control"].as_str().is_none_or(|c| is_button(c, step, Answer::Allow))
         });
         let kept: BTreeSet<String> = kept.map(|r| r["id"].as_str().unwrap().to_owned()).collect();
@@ -95,6 +122,14 @@ fn one(
         }
     }
     (answer, Some(names))
+}
+
+fn kept(caller: &Value) -> impl Iterator<Item = &Value> {
+    caller["kept"].as_array().into_iter().flatten()
+}
+
+fn counts(kept: &Value) -> bool {
+    !ended(kept) && kept["times"] != 0
 }
 
 fn answer(rule: &Value) -> Answer {
@@ -122,6 +157,7 @@ fn near(rule: &Value, site: Option<&str>) -> Option<u8> {
     }
 }
 
+/// By its name to forbid it, and by all that is around it to allow it. Nothing is kept for what the agent marks.
 fn is_button(control: &str, step: Step, answer: Answer) -> bool {
     let bare = control.to_lowercase() == BUTTONS[step.button].0.to_lowercase();
     bare && answer != Answer::Allow || step.exactly().is_some_and(|own| own == control)

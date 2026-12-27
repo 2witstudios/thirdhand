@@ -68,8 +68,9 @@ impl Engine {
             Verdict::Ask(question) => {
                 let yes = self.guard.ask(call.person, question, &|| halt().is_some());
                 // It may be another app by now, or gone.
-                let now = self.admitted(call, table, name)?;
-                match self.guard.judge(table, case(&now), Some(&yes?)) {
+                let (yes, now) = (yes?, self.admitted(call, table, name)?);
+                table.hear(&yes);
+                match self.guard.judge(table, case(&now), Some(&yes)) {
                     Verdict::Go(permit) if now.key == app.key => permit,
                     _ => return Err(CHANGED.to_owned()),
                 }

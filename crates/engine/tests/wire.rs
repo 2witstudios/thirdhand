@@ -60,6 +60,12 @@ fn what_cannot_be_read_refuses_the_call() {
         with("rules", json!([{"id": "a", "answer": "never"}])),
         json!({"layers": [layer], "kept": [{"id": "a", "what": "send", "answer": "never"}]}),
         json!({"layers": [layer], "kept": "none"}),
+        json!({"layers": [layer, layer]}),
+        json!({"layers": [with("who", json!("role"))["layers"][0]]}),
+        json!({"layers": [layer], "within": "full"}),
+        json!({"layers": [layer], "rules": []}),
+        json!({"layers": [layer], "job": "turn-1"}),
+        json!({"layers": [layer], "job": "turn-1", "machine": "studio"}),
         json!({"layers": [layer], "name": 7}),
     ] {
         assert!(Caller::read(&bad).is_err(), "{bad}");
@@ -84,6 +90,8 @@ fn what_cannot_be_read_refuses_the_call() {
         ("site", json!("*.2.3.4")),
         ("site", json!("*example.com")),
         ("site", json!("a.*.example.com")),
+        ("control", json!("…")),
+        ("control", json!("\u{200b}")),
         ("until", json!("2026-12-31")),
         ("until", json!("2026-02-30T00:00:00Z")),
         ("until", json!("2026-12-31T18:00:00+01:00")),

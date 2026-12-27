@@ -3,7 +3,7 @@
 
 use crate::chord::Chord;
 use crate::hands::{Action, App, Kind};
-use crate::names::{Answers, answers, formula, on_page, paper, pastes, searches};
+use crate::names::{Answers, answers, file, formula, on_page, paper, pastes, searches};
 use crate::says::{question, scope};
 use crate::view::{Control, Role, View};
 
@@ -82,7 +82,14 @@ pub(crate) fn reach(app: &App, action: &Action, view: &View) -> Vec<Thing> {
     if app.kind == Kind::Browser {
         for thing in &mut all {
             let leads = match thing {
-                Thing::Chosen(c) | Thing::Opened(c) if c.role == Role::Row && !c.in_page() => c.clone(),
+                Thing::Chosen(c) | Thing::Opened(c) if c.role == Role::Row && !c.in_page() => {
+                    let dialog = view.around(c.id).first().is_some_and(|w| w.role == Role::Dialog);
+                    // A file, for the page that asked for one.
+                    if dialog && file(&c.label) {
+                        continue;
+                    }
+                    c.clone()
+                }
                 Thing::Picked { of, option } if of.role.writes() && !of.in_page() => option.clone(),
                 _ => continue,
             };
@@ -121,6 +128,11 @@ fn reached(app: &App, action: &Action, view: &View) -> Vec<Thing> {
 /// The control as it is now: it can have become something else since the action was thought of.
 fn now(c: &Control, view: &View) -> Control {
     view.get(c.id).unwrap_or(c).clone()
+}
+
+/// The buttons that Return in this place of a page may stand for.
+pub(crate) fn submits<'v>(c: &'v Control, view: &'v View) -> impl Iterator<Item = &'v Control> {
+    view.controls.iter().filter(|b| c.in_page() && b.role == Role::Button && b.place == c.place)
 }
 
 /// Where the cursor is.
@@ -343,7 +355,7 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
             if c.in_page()
                 && (c.role.counts() || matches!(c.role, Role::Checkbox | Role::Radio | Role::Switch))
             {
-                all.push(Thing::Sent(None));
+                all.push(Thing::Sent(Some(c.clone())));
             }
         }
     }

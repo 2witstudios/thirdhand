@@ -13,19 +13,14 @@ use crate::letters::readable;
 use crate::place::{Place, Site};
 use crate::rules::{Answer, Caller, Layer, Level, Rule, What, Where, today};
 use crate::text::plain;
-
-/// One place that a step is done in: the app, or a website in it.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) enum Spot {
-    App(String),
-    Site(Site),
-}
+use crate::told::Told;
 
 /// What has to be allowed: doing this there, or being there at all.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct Need {
     pub(crate) what: Option<What>,
-    pub(crate) spot: Spot,
+    /// One place that a step is done in: the app, or a website in it.
+    pub(crate) spot: Where,
 }
 
 /// Which button a step is about, for rules that are for one.
@@ -45,6 +40,8 @@ pub(crate) struct Deed {
     pub(crate) app: String,
     /// The websites it is on, a frame's own first.
     pub(crate) sites: Vec<Site>,
+    /// Those it goes to.
+    pub(crate) to: Vec<Site>,
     pub(crate) whats: Vec<What>,
     pub(crate) button: Button,
 }
@@ -55,6 +52,8 @@ pub(crate) struct Ruling {
     pub(crate) answer: Answer,
     /// The rules that made it so: all that allowed it, or the ones that didn't.
     pub(crate) by: Vec<String>,
+    /// Those that allowed a part of it, whatever came of the rest.
+    pub(crate) lets: Vec<String>,
     /// What the person has to be asked about, or what is never allowed.
     pub(crate) open: Vec<Need>,
 }
@@ -114,33 +113,51 @@ impl Table {
     }
 
     pub(crate) fn rule_at(&self, deed: &Deed, date: u64) -> Ruling {
-        let app = Spot::App(deed.app.clone());
-        let spots = || std::iter::once(app.clone()).chain(deed.sites.iter().cloned().map(Spot::Site));
+        let app = Where::App(deed.app.clone());
+        let sites = || deed.sites.iter().chain(&deed.to);
+        let spots = || std::iter::once(app.clone()).chain(sites().cloned().map(Where::Site));
         let whats = std::iter::once(None).chain(deed.whats.iter().copied().map(Some));
         let needs = whats.flat_map(|what| spots().map(move |spot| Need { what, spot }));
         // Nobody speaks for it.
         let none = if self.caller.layers.is_empty() { Answer::Never } else { Answer::Allow };
-        let mut all = Ruling { answer: none, by: Vec::new(), open: Vec::new() };
-        for need in needs {
-            // On a website what is done there is the website's to answer, and the app's only by a rule about apps.
-            let named = need.what.is_some() && need.spot == app && !deed.sites.is_empty();
-            let Some((answer, by)) = self.answer(&need, &deed.button, named, date) else { continue };
-            if answer > all.answer {
-                all = Ruling { answer, by: Vec::new(), open: Vec::new() };
-            }
-            if answer < all.answer {
-                continue;
-            }
-            if answer != Answer::Allow {
-                all.open.push(need);
-            }
-            by.into_iter().for_each(|id| {
-                if !all.by.contains(&id) {
-                    all.by.push(id);
+        let mut all = Ruling { answer: none, by: Vec::new(), lets: Vec::new(), open: Vec::new() };
+        let add = |to: &mut Vec<String>, by: &[String]| {
+            by.iter().for_each(|id| {
+                if !to.contains(id) {
+                    to.push(id.clone())
                 }
             });
+        };
+        for need in needs {
+            // On a website what is done there is the website's to answer, and the app's only by a rule about apps.
+            let named = need.what.is_some() && need.spot == app && sites().next().is_some();
+            let Some((answer, by)) = self.answer(&need, &deed.button, named, date) else { continue };
+            if answer == Answer::Allow {
+                add(&mut all.lets, &by);
+                continue;
+            }
+            if answer > all.answer {
+                all = Ruling { answer, by: Vec::new(), open: Vec::new(), ..all };
+            }
+            if answer == all.answer {
+                all.open.push(need);
+                add(&mut all.by, &by);
+            }
+        }
+        if all.answer == Answer::Allow {
+            all.by.clone_from(&all.lets);
         }
         all
+    }
+
+    /// Whether every website may be read, so that the name of any page may be told.
+    pub(crate) fn opens_all(&self, unknown: &Deed) -> bool {
+        let closes = |r: &Rule| {
+            let site = matches!(r.place, Some(Where::Site(_) | Where::Under(_)));
+            site && r.answer != Answer::Allow && matches!(r.what, None | Some(What::See))
+        };
+        let mut rules = self.caller.layers.iter().flat_map(|l| &l.rules);
+        self.rule(unknown).answer == Answer::Allow && !rules.any(closes)
     }
 
     /// What it says of one thing in one place. Nothing if only a rule about places would count, and there is none.
@@ -197,6 +214,12 @@ impl Table {
         }
     }
 
+    /// Notes which rules let a window be read, and which didn't.
+    pub(crate) fn read(&mut self, told: &Told) {
+        self.note(0, &told.by, true);
+        told.withheld.iter().for_each(|w| self.note(0, &w.ruling.by, false));
+    }
+
     /// For how many steps each rule counted that came with the call: at least one, also if they only read by it.
     pub(crate) fn used(&self) -> BTreeMap<String, u64> {
         let theirs = || self.caller.layers.iter().flat_map(|l| &l.rules).chain(&self.caller.kept);
@@ -237,22 +260,20 @@ fn in_layer<'l>(layer: &'l Layer, need: &Need, button: &Button, named: bool, dat
 
 impl Where {
     /// Whether it means this place in particular.
-    fn names(&self, spot: &Spot) -> bool {
+    fn names(&self, spot: &Where) -> bool {
         match (self, spot) {
-            (Where::App(a), Spot::App(b)) => a == b,
-            (Where::Site(a), Spot::Site(b)) => a == b,
-            (Where::Under(base), Spot::Site(Site::Host(host))) => {
+            (Where::Under(base), Where::Site(Site::Host(host))) => {
                 // On whatever port.
                 let name = host.split(':').next().unwrap_or(host);
                 name.strip_suffix(base.as_str()).is_some_and(|rest| rest.ends_with('.'))
             }
-            _ => false,
+            _ => self == spot,
         }
     }
 
     /// Whether it means every place of this sort.
-    fn is_any(&self, spot: &Spot) -> bool {
-        matches!((self, spot), (Where::AnyApp, Spot::App(_)) | (Where::AnySite, Spot::Site(_)))
+    fn is_any(&self, spot: &Where) -> bool {
+        matches!((self, spot), (Where::AnyApp, Where::App(_)) | (Where::AnySite, Where::Site(_)))
     }
 }
 
@@ -269,13 +290,4 @@ impl Rule {
 /// A button's name as rules compare it: as a person reads it, whatever is hidden in it.
 pub(crate) fn named(label: &str) -> String {
     plain(&readable(label))
-}
-
-impl From<Spot> for Where {
-    fn from(spot: Spot) -> Where {
-        match spot {
-            Spot::App(key) => Where::App(key),
-            Spot::Site(site) => Where::Site(site),
-        }
-    }
 }

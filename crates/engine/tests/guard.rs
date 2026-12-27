@@ -244,7 +244,7 @@ fn a_yes_is_for_one_question_only() {
     };
     assert_eq!(
         (again("Send"), again("Send to everyone"), again("Delete")),
-        (Some(vec!["person".into()]), None, None)
+        (Some(vec!["ask/apps".into(), "person".into()]), None, None)
     );
 }
 

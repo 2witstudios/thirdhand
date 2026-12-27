@@ -121,7 +121,14 @@ impl Site {
     /// Where a browser goes when somebody types this. Nothing unless that can be told: anything else may be
     /// searched for, or be completed to something else.
     pub(crate) fn typed(text: &str) -> Option<Site> {
-        let named = |site: &Site| matches!(site, Site::Host(_));
+        let text = &text.to_ascii_lowercase();
+        // "127.1" and "0x7f.1" are numbers to a browser, and not as they are written.
+        let sound = |host: &str| {
+            let host = host.split(':').next().unwrap_or(host);
+            let last = host.rsplit('.').next().unwrap_or(host);
+            !last.starts_with(|c: char| c.is_ascii_digit()) || host.parse::<std::net::Ipv4Addr>().is_ok()
+        };
+        let named = |site: &Site| matches!(site, Site::Host(host) if sound(host));
         let short = || Some(Site::of(&format!("https://{text}"))).filter(|s| named(s) && text.contains('.'));
         Some(Site::of(text)).filter(named).or_else(|| short().filter(|_| !text.contains(':')))
     }
@@ -185,7 +192,10 @@ mod tests {
             ("bank.example.com@evil.example.com", Some("evil.example.com")),
             ("github.com:8080", None),
             ("github", None),
-            ("GitHub.com", None),
+            ("GitHub.com", Some("github.com")),
+            ("192.0.2.1/a", Some("192.0.2.1")),
+            ("https://127.1/", None),
+            ("0177.0.0.1", None),
             ("what is github.com", None),
             ("https://bank.example.com\\@evil.example.com", None),
             ("file:///docs/a.html", None),

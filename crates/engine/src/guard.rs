@@ -11,12 +11,12 @@ use crate::deed::{PERSON, barred, deed, never, offer, yes_to};
 use crate::hands::{Action, App, Moment, Ticket};
 use crate::money::amounts;
 use crate::names;
-use crate::place::Place;
+use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{self, Found, Risk};
-use crate::rules::{Answer, Rule, What};
+use crate::rules::{Answer, Rule, What, Where};
 use crate::says::scope;
-use crate::table::{Deed, Need, Table};
+use crate::table::{Deed, Need, Ruling, Table};
 use crate::text::{clip, plainly};
 use crate::told::reading;
 use crate::view::{Control, Role, View};
@@ -81,8 +81,8 @@ pub struct Question {
     pub always: Option<Rule>,
     /// What "for this job" would allow, if it can be said.
     pub for_job: Option<Rule>,
-    /// What a yes allows for the rest of this call.
-    now: Vec<Rule>,
+    /// What a yes allows for the rest of this call: being on a website, in an app or in front.
+    now: Option<Rule>,
     /// Stands for everything it is about: words, fields, ticks, what is chosen and selected.
     exactly: Exactly,
 }
@@ -140,6 +140,13 @@ pub struct Yes {
     said: Said,
 }
 
+impl Yes {
+    /// Whether it was to being somewhere, and not to a step.
+    pub(crate) fn is_for_all_steps(&self) -> bool {
+        self.question.now.is_some()
+    }
+}
+
 impl Table {
     /// Takes in what the person said yes to.
     pub(crate) fn hear(&mut self, yes: &Yes) {
@@ -187,32 +194,11 @@ pub struct Guard {
 }
 
 impl Guard {
-    /// Whether an agent may be in an app, or on a page in it, and read it. Nothing if it may.
+    /// Whether an agent may be in an app, or on a page in it, and read it. Which rules say so.
     pub(crate) fn enters(&self, table: &Table, app: &App, place: &Place) -> Result<Vec<String>, Verdict> {
-        if let Some(no) = barred(table, app) {
-            return Err(Verdict::Never(no));
-        }
-        let deed = reading(app, place);
-        let ruling = table.rule(&deed);
-        match ruling.answer {
-            Answer::Allow => Ok(ruling.by),
-            Answer::Never => Err(Verdict::Never(never(app, &ruling))),
-            Answer::Ask => {
-                let site = deed.sites.first().map_or_else(|| plainly(&app.name), ToString::to_string);
-                let now = ruling.open.iter().map(|need| yes_to(need, None)).collect();
-                let more = offer(&ruling, &deed, false);
-                Err(Verdict::Ask(Box::new(Question {
-                    app: plainly(&app.name),
-                    window: String::new(),
-                    risk: if deed.sites.is_empty() { Risk::Ruled } else { Risk::New },
-                    what: format!("use {site}"),
-                    caller: clip(&plainly(&table.caller().name), 40),
-                    exactly: Exactly::place(app, place),
-                    now,
-                    always: more.0,
-                    for_job: more.1,
-                })))
-            }
+        match barred(table, app) {
+            Some(no) => Err(Verdict::Never(no)),
+            None => arrives(table, app, &reading(app, place)),
         }
     }
 
@@ -220,30 +206,35 @@ impl Guard {
     /// `yes`: the person's answer, which counts for the very same question only.
     pub fn judge(&self, table: &Table, case: Case<'_>, yes: Option<&Yes>) -> Verdict {
         let Case { app, action, view, marked, now } = case;
-        if let Some(no) = barred(table, &app).or_else(|| forbidden(&app, &action, view)) {
+        if let Some(no) = barred(table, &app) {
             return Verdict::Never(no);
         }
         let found = risk::of(&app, &action, view, marked);
         let mut deed = deed(&app, &action, view, found.as_ref());
+        // Being there comes first, and is asked by itself: until then nothing of the place is told, not even why
+        // something can't be done there. Where it goes is a part of the step, and told with the whole address.
+        if let Err(verdict) =
+            arrives(table, &app, &Deed { whats: Vec::new(), to: Vec::new(), ..deed.clone() })
+        {
+            return verdict;
+        }
+        if let Some(no) = forbidden(&app, &action, view) {
+            return Verdict::Never(no);
+        }
         let mut ruling = table.rule(&deed);
         let words = |found: &Found| asking::words(&app, &action, view, found);
         let (mut what, mut more) = (None, None);
-        // A sum of money in the question is a risk, whatever the step is called.
+        // A sum of money in the question is a risk, whatever the step is called, and part of what "always" was said to.
         if let Some(found) = found.as_ref().filter(|_| !deed.whats.contains(&What::Pay)) {
-            let paying = Deed { whats: [&deed.whats[..], &[What::Pay]].concat(), ..deed.clone() };
-            let pays = table.rule(&paying);
-            if (pays.answer, &pays.open) != (ruling.answer, &ruling.open) {
-                let words = words(found);
-                // The sum is part of what "always" was said to.
-                let told = pays.answer != Answer::Never && table.knows(&deed);
-                if !amounts(&words).is_empty() && !told {
-                    let button = |r: &Rule| r.control.is_some();
-                    more = (ruling.open.len() == 1)
-                        .then(|| (offer(&ruling, &deed, marked).0.filter(button), None));
-                    (deed, ruling) = (paying, pays);
-                }
-                what = Some(words);
+            let words = words(found);
+            if !amounts(&words).is_empty() && !table.knows(&deed) {
+                let button = |r: &Rule| r.control.is_some();
+                more =
+                    (ruling.open.len() == 1).then(|| (offer(&ruling, &deed, marked).0.filter(button), None));
+                deed.whats.push(What::Pay);
+                ruling = table.rule(&deed);
             }
+            what = Some(words);
         }
         let mut said = None;
         match ruling.answer {
@@ -252,7 +243,11 @@ impl Guard {
             Answer::Ask => {
                 // Harmless by itself, and a rule wants it asked.
                 let found = found.unwrap_or_else(|| Found::new(Risk::Ruled, risk::called(&action)));
-                let place = |need: &&Need| need.what.is_none();
+                // Being in front or on a website is so for the steps after it as well.
+                let stays = |need: &Need| match need.what {
+                    None => need.spot != Where::Site(Site::Untold),
+                    what => what == Some(What::Front),
+                };
                 let (always, for_job) = more.unwrap_or_else(|| offer(&ruling, &deed, marked));
                 let question = Question {
                     app: plainly(&app.name),
@@ -260,7 +255,7 @@ impl Guard {
                     risk: found.risks[0],
                     what: what.unwrap_or_else(|| words(&found)),
                     caller: clip(&plainly(&table.caller().name), 40),
-                    now: ruling.open.iter().filter(place).map(|need| yes_to(need, None)).collect(),
+                    now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
                     always,
                     for_job,
                     exactly: Exactly::of(&app, &action, view, &found, now),
@@ -268,7 +263,7 @@ impl Guard {
                 if !yes.is_some_and(|y| y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }
-                ruling.by = vec![PERSON.to_owned()];
+                ruling.by = [ruling.lets, vec![PERSON.to_owned()]].concat();
                 said = Some(Box::new(question));
             }
         }
@@ -289,6 +284,34 @@ impl Guard {
             said => Err(said.no()),
         }
     }
+}
+
+/// Whether an agent may be in all these places, one after another: one question is about one of them. The rules that
+/// say so.
+fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<String>, Verdict> {
+    let ruling = table.rule(deed);
+    let need = match (ruling.answer, ruling.open.first()) {
+        (Answer::Ask, Some(need)) => need.clone(),
+        (Answer::Never, _) => return Err(Verdict::Never(never(app, &ruling))),
+        _ => return Ok(ruling.by),
+    };
+    let (place, risk) = match &need.spot {
+        Where::Site(site) => (site.to_string(), Risk::New),
+        _ => (plainly(&app.name), Risk::Ruled),
+    };
+    let one = Ruling { open: vec![need.clone()], ..ruling };
+    let (always, for_job) = offer(&one, deed, false);
+    Err(Verdict::Ask(Box::new(Question {
+        app: plainly(&app.name),
+        window: String::new(),
+        risk,
+        what: format!("use {place}"),
+        caller: clip(&plainly(&table.caller().name), 40),
+        exactly: Exactly::place(app, &need.spot),
+        now: Some(yes_to(&need, None)),
+        always,
+        for_job,
+    })))
 }
 
 /// What is about to be done, and what the guard may go by.

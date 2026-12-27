@@ -73,7 +73,7 @@ impl<'a> Run<'a> {
     ) -> Result<Run<'a>, Receipt> {
         let seen = watch.read(Scope::Whole)?;
         let told = Told::of(&seen, &watch.app, table);
-        table.note(0, &told.by, true);
+        table.read(&told);
         seat.borrow_mut().refs.learn(&told);
         Ok(Run {
             watch,
@@ -130,7 +130,7 @@ impl<'a> Run<'a> {
     /// What the agent may hear of the window, by what is allowed now.
     fn tell(&mut self) {
         self.told = Told::of(&self.seen, &self.watch.app, self.table);
-        self.table.note(0, &self.told.by, true);
+        self.table.read(&self.told);
         self.seat.borrow_mut().refs.learn(&self.told);
     }
 
@@ -151,28 +151,28 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// Leave to do what `make` comes to, which is asked again whenever time has passed.
+    /// Leave to do what `make` comes to, which is asked again whenever time has passed: first for being where it is
+    /// done, then for the step.
     fn permit(&mut self, make: &Make<'_, 'a>) -> Result<Permit, Receipt> {
-        let action = self.ready(make)?;
-        let question = match self.judge(action, None) {
-            Verdict::Go(permit) => return Ok(permit),
-            Verdict::Never(no) => return Err(self.refused(no)),
-            Verdict::Ask(question) => question,
-        };
-        // An open list would have the person's keys for as long as they think.
-        let unfolded = self.unfolded.clone();
-        self.fold()?;
-        let yes = self.ask(question)?;
-        // People take their time, and windows change.
-        self.look(Scope::Visible)?;
-        if let Some(of) = unfolded {
-            self.unfold(&of)?;
-            self.unfolded = Some(of);
-        }
-        let action = self.ready(make)?;
-        match self.judge(action, Some(&yes)) {
-            Verdict::Go(permit) => Ok(permit),
-            _ => Err(failed(CHANGED)),
+        let mut yes: Option<Yes> = None;
+        loop {
+            let action = self.ready(make)?;
+            let question = match self.judge(action, yes.as_ref()) {
+                Verdict::Go(permit) => return Ok(permit),
+                Verdict::Never(no) => return Err(self.refused(no)),
+                Verdict::Ask(_) if yes.is_some_and(|y| !y.is_for_all_steps()) => return Err(failed(CHANGED)),
+                Verdict::Ask(question) => question,
+            };
+            // An open list would have the person's keys for as long as they think.
+            let unfolded = self.unfolded.clone();
+            self.fold()?;
+            yes = Some(self.ask(question)?);
+            // People take their time, and windows change.
+            self.look(Scope::Visible)?;
+            if let Some(of) = unfolded {
+                self.unfold(&of)?;
+                self.unfolded = Some(of);
+            }
         }
     }
 
@@ -192,7 +192,7 @@ impl<'a> Run<'a> {
     /// Asks the person, and goes by what they said for the rest of the call.
     pub(crate) fn ask(&mut self, question: Box<Question>) -> Result<Yes, Receipt> {
         // The question says all there is to say, which can be more than the agent may hear.
-        let what = if self.told.withheld.is_empty() { question.what.as_str() } else { "this" };
+        let what = if self.told.whole { question.what.as_str() } else { "this" };
         let seen = vec![format!("asked about {what}")];
         let yes = self.guard.ask(self.call.person, question, &|| self.watch.check().is_err());
         self.watch.check()?;

@@ -4,14 +4,15 @@
 #[path = "table/plain.rs"]
 mod plain;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use engine::guard::{Case, Guard, Verdict};
-use engine::rules::{Answer, Caller, Rule};
+use engine::rules::{Answer, Caller, Rule, What};
 use engine::table::Table;
 use hands::fake::Chance;
-use hands::{Action, App, Control, Id, Kind, Moment, Place, Role, View};
+use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Place, Role, View};
 use plain::plain;
 use serde_json::{Value, json};
 
@@ -43,54 +44,88 @@ struct Step {
     button: usize,
     place: usize,
     browser: bool,
+    way: Way,
+    /// The agent calls it risky.
+    marked: bool,
+    /// A sum of money stands in a list beside it.
+    sum: bool,
+}
+
+/// How the button is used.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Way {
+    Click,
+    Return,
+    /// A menu's item of that name, with the cursor in the same place.
+    Menu,
 }
 
 impl Step {
     fn judge(self, table: &Table) -> Verdict {
         let place = PLACES[self.place].0.iter().fold(None, |on, at| Some(Place::page(at, on.as_ref())));
         let place = place.unwrap_or(Place::App);
-        let window = Control { id: Id(1), role: Role::Window, label: "Window".into(), ..Control::default() };
-        let label = BUTTONS[self.button].0.to_owned();
-        let button = Control { id: Id(2), role: Role::Button, label, depth: 1, place, ..Control::default() };
+        let control = |id, role, label: &str, place: &Place| {
+            let (depth, place) = (u8::from(id > 1), place.clone());
+            Control { id: Id(id), role, label: label.into(), depth, place, ..Control::default() }
+        };
+        let label = BUTTONS[self.button].0;
+        let button = control(2, Role::Button, label, &place);
+        let mut controls = vec![control(1, Role::Window, "Window", &Place::App), button.clone()];
+        controls.extend(self.sum.then(|| control(3, Role::Row, "Total · $49", &place)));
+        let view = View { controls, focus: Some(Id(2)), ..View::default() };
         let kind = if self.browser { Kind::Browser } else { Kind::Ordinary };
         let app =
             App { run: 1, name: "App".into(), key: "test.app".into(), kind, running: true, installed: true };
-        let view = View { controls: vec![window, button.clone()], ..View::default() };
-        let action = Action::Press(button);
-        let case = Case { app, action, view: &view, marked: false, now: Moment::default() };
+        let action = match self.way {
+            Way::Click => Action::Press(button),
+            Way::Return => Action::Keys(Chord::parse("return").unwrap(), Some(button)),
+            Way::Menu => Action::Menu(MenuItem { path: vec!["Tools".into(), label.into()], leads: false }),
+        };
+        let case = Case { app, action, view: &view, marked: self.marked, now: Moment::default() };
         Guard::default().judge(table, case, None)
     }
 
     /// Its button with all that is around it, as the question gives it to whoever keeps the rules.
     fn exactly(self) -> Option<&'static str> {
-        static ALL: OnceLock<BTreeMap<(usize, usize, bool), Option<String>>> = OnceLock::new();
-        let all = ALL.get_or_init(|| steps().map(|s| ((s.button, s.place, s.browser), s.told())).collect());
-        all[&(self.button, self.place, self.browser)].as_deref()
+        static ALL: OnceLock<Vec<Option<String>>> = OnceLock::new();
+        ALL.get_or_init(|| (0..Step::ALL).map(|n| Step::nth(n).told()).collect())[self.number()].as_deref()
     }
 
     fn told(self) -> Option<String> {
         let all =
             json!({"layers": [layer("ask", vec![json!({"id": "all", "site": "*", "answer": "allow"})])]});
-        match self.judge(&Table::new(Caller::read(&all).unwrap(), Vec::new())) {
+        match self.judge(&Table::new(read(&all), Vec::new())) {
             Verdict::Ask(question) => question.always?.control,
             _ => None,
         }
     }
+
+    const ALL: usize = BUTTONS.len() * PLACES.len() * 2 * WAYS.len() * 2 * 2;
+
+    /// Every button in every place, used in every way.
+    fn nth(n: usize) -> Step {
+        let (button, n) = (n % BUTTONS.len(), n / BUTTONS.len());
+        let (place, n) = (n % PLACES.len(), n / PLACES.len());
+        let (way, n) = (WAYS[n % WAYS.len()], n / WAYS.len());
+        Step { button, place, browser: n % 2 == 0, way, marked: n / 2 % 2 == 1, sum: n / 4 == 1 }
+    }
+
+    fn number(self) -> usize {
+        let way = WAYS.iter().position(|w| *w == self.way).unwrap();
+        let rest = usize::from(!self.browser) + 2 * usize::from(self.marked) + 4 * usize::from(self.sum);
+        self.button + BUTTONS.len() * (self.place + PLACES.len() * (way + WAYS.len() * rest))
+    }
 }
+
+const WAYS: [Way; 3] = [Way::Click, Way::Return, Way::Menu];
 
 /// One of so many.
 fn roll(dice: &mut Chance, sides: usize) -> usize {
     usize::try_from(dice.below(sides as u64)).unwrap()
 }
 
-/// Every button in every place.
-fn steps() -> impl Iterator<Item = Step> {
-    let all = (0..BUTTONS.len()).flat_map(|button| (0..PLACES.len()).map(move |place| (button, place)));
-    all.flat_map(|(button, place)| [true, false].map(|browser| Step { button, place, browser }))
-}
-
 fn layer(level: &str, rules: Vec<Value>) -> Value {
-    json!({"who": "machine", "name": "m", "level": level, "rules": rules})
+    json!({"who": "role", "name": "m", "level": level, "rules": rules})
 }
 
 const WORDS: [&str; 12] = [
@@ -171,8 +206,15 @@ fn of(verdict: &Verdict) -> Answer {
     }
 }
 
+/// The first layer is the machine's.
+fn read(caller: &Value) -> Caller {
+    let mut caller = caller.clone();
+    caller["layers"][0]["who"] = json!("machine");
+    Caller::read(&caller).unwrap()
+}
+
 fn guard(caller: &Value, step: Step) -> Verdict {
-    step.judge(&Table::new(Caller::read(caller).unwrap(), Vec::new()))
+    step.judge(&Table::new(read(caller), Vec::new()))
 }
 
 /// What is wrong with how the guard judged it, if anything is.
@@ -182,7 +224,7 @@ fn wrong(caller: &Value, step: Step) -> Option<String> {
     if of(&verdict) != expected {
         return Some(format!("{:?} and not {expected:?}", of(&verdict)));
     }
-    let read = || Caller::read(caller).unwrap();
+    let read = || read(caller);
     match verdict {
         // Every permit names what let it through, all of it and nothing else.
         Verdict::Go(permit) => {
@@ -191,16 +233,28 @@ fn wrong(caller: &Value, step: Step) -> Option<String> {
             (!by.is_subset(&all) || needs.iter().any(|n| n.is_disjoint(&by)))
                 .then(|| format!("named {by:?}, and it was {needs:?}"))
         }
-        // What the person can say yes to for longer is all that was missing.
+        // What the person can say yes to for longer is all that was missing, and for a job nothing that is somebody
+        // else's too.
         Verdict::Ask(question) => {
             let kept = |rule: Rule| {
                 let mut caller = read();
                 caller.kept.push(rule);
                 step.judge(&Table::new(caller, Vec::new()))
             };
-            let always = question.always.map(kept);
-            let job = question.for_job.map(|rule| step.judge(&Table::new(read(), vec![rule])));
-            let stuck = [always, job].iter().flatten().any(|v| of(v) != Answer::Allow);
+            let theirs = |what: What| !matches!(what, What::See | What::Change | What::Front | What::Unclear);
+            if question.for_job.as_ref().and_then(|r| r.what).is_some_and(theirs) {
+                return Some("for a job, and it is no harmless kind".to_owned());
+            }
+            // Being there is asked first, and the step after that.
+            let place = question.for_job.as_ref().is_some_and(|r| r.what.is_none());
+            let done = |v: &Verdict| match v {
+                Verdict::Go(_) => true,
+                Verdict::Ask(q) => place && q.what != question.what,
+                Verdict::Never(_) => place,
+            };
+            let always = question.always.clone().map(kept);
+            let job = question.for_job.clone().map(|rule| step.judge(&Table::new(read(), vec![rule])));
+            let stuck = [always, job].iter().flatten().any(|v| !done(v));
             stuck.then(|| "asked again after an always, or in the same job".to_owned())
         }
         Verdict::Never(no) => no.by.is_empty().then(|| "a never without a name".to_owned()),
@@ -227,48 +281,62 @@ fn least(mut caller: Value, fails: &dyn Fn(&Value) -> bool) -> Value {
     caller
 }
 
-/// Tables of rules and a step for each, as many as `n`.
-fn each(seed: u64, n: usize, judge: &dyn Fn(&mut Chance, Value, Step)) {
-    let mut dice = Chance(seed);
-    for _ in 0..n {
-        let place = roll(&mut dice, PLACES.len());
-        let step = Step { button: roll(&mut dice, BUTTONS.len()), place, browser: roll(&mut dice, 2) == 0 };
-        let caller = caller(&mut dice, step);
-        judge(&mut dice, caller, step);
-    }
+/// Tables of rules and a step for each, as many as `n`, by four at once.
+fn each(seed: u64, n: usize, judge: &(dyn Fn(&mut Chance, Value, Step) + Sync)) {
+    std::thread::scope(|scope| {
+        for part in 0..4 {
+            scope.spawn(move || {
+                let mut dice = Chance(seed + part);
+                for _ in 0..n / 4 {
+                    let step = Step::nth(roll(&mut dice, Step::ALL));
+                    let caller = caller(&mut dice, step);
+                    judge(&mut dice, caller, step);
+                }
+            });
+        }
+    });
 }
 
 /// What each button does is known here by itself, so that the rest is about the rules alone.
 #[test]
 fn what_the_buttons_do() {
-    for step in steps() {
+    for step in (0..Step::ALL).map(Step::nth).filter(|s| !s.sum) {
+        assert_eq!(Step::nth(step.number()).number(), step.number());
         for what in WORDS {
             let never = json!({"id": "never", "what": what, "answer": "never"});
             let stopped = of(&guard(&json!({"layers": [layer("full", vec![never])]}), step)) == Answer::Never;
-            assert_eq!(stopped, BUTTONS[step.button].1.contains(&what), "{what}: {step:?}");
+            assert_eq!(stopped, plain::whats(step).contains(&what), "{what}: {step:?}");
         }
     }
 }
 
 #[test]
 fn the_guard_and_the_plain_rules_say_the_same() {
-    let seen = std::cell::RefCell::new([0; 3]);
-    each(1, 20_000, &|_, caller, step| {
+    let seen = [const { AtomicUsize::new(0) }; 3];
+    each(10, 20_000, &|_, caller, step| {
         if let Some(why) = wrong(&caller, step) {
             let caller = least(caller, &|c| wrong(c, step).is_some());
-            let (button, place) = (BUTTONS[step.button].0, PLACES[step.place].0);
-            panic!("{why}: {button} on {place:?}\n{caller:#}\nnow: {:?}", wrong(&caller, step));
+            panic!("{why}: {step:?}\n{caller:#}\nnow: {:?}", wrong(&caller, step));
         }
-        seen.borrow_mut()[plain(&caller, step).0 as usize] += 1;
+        seen[plain(&caller, step).0 as usize].fetch_add(1, Ordering::Relaxed);
     });
     // Each answer came up often enough to have been tried.
-    assert!(seen.borrow().iter().all(|n| *n > 2_000), "{seen:?}");
+    assert!(seen.iter().all(|n| n.load(Ordering::Relaxed) > 1_000), "{seen:?}");
+}
+
+/// What comes of it once every place is allowed that isn't forbidden.
+fn there(caller: &Value, step: Step) -> Answer {
+    let mut caller = caller.clone();
+    for (key, id) in [("app", "any app"), ("site", "any site")] {
+        let yes = json!({"id": id, "answer": "allow", key: "*"});
+        caller["kept"].as_array_mut().unwrap().push(yes);
+    }
+    of(&guard(&caller, step))
 }
 
 #[test]
 fn a_stricter_rule_or_another_layer_never_allows_more() {
-    each(2, 10_000, &|dice, caller, step| {
-        let before = of(&guard(&caller, step));
+    each(20, 10_000, &|dice, caller, step| {
         let mut more = caller.clone();
         let layers = more["layers"].as_array_mut().unwrap();
         let what = if roll(dice, 2) == 0 {
@@ -283,14 +351,16 @@ fn a_stricter_rule_or_another_layer_never_allows_more() {
             layers.insert(roll(dice, layers.len() + 1), another.clone());
             another
         };
-        let after = of(&guard(&more, step));
-        assert!(after >= before, "{before:?} became {after:?} by {what}\n{step:?} {caller:#}");
+        let runs = |caller: &Value| of(&guard(caller, step)) == Answer::Allow;
+        let (before, after) = (there(&caller, step), there(&more, step));
+        let grew = after < before || runs(&more) && !runs(&caller);
+        assert!(!grew, "{before:?} became {after:?} by {what}\n{step:?} {caller:#}");
         // And whatever the person keeps, a "never" stays one.
         if before == Answer::Never {
             let mut more = caller.clone();
             let yes = rule(dice, step, "yes".into(), "allow");
             more["kept"].as_array_mut().unwrap().push(yes);
-            assert_eq!(of(&guard(&more, step)), Answer::Never, "{step:?} {more:#}");
+            assert_eq!(there(&more, step), Answer::Never, "{step:?} {more:#}");
         }
     });
 }

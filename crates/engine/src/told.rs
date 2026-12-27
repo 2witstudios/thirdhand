@@ -6,6 +6,7 @@
 use std::ops::Deref;
 
 use crate::hands::{App, Kind};
+use crate::names;
 use crate::place::{Place, Site};
 use crate::rules::{Answer, What};
 use crate::table::{Button, Deed, Ruling, Table, sites};
@@ -20,6 +21,8 @@ pub(crate) struct Told {
     pub(crate) withheld: Vec<Withheld>,
     /// The rules that let the other pages be read.
     pub(crate) by: Vec<String>,
+    /// Whether that is all there is.
+    pub(crate) whole: bool,
 }
 
 /// A page that is there by name only.
@@ -38,13 +41,14 @@ impl Deref for Told {
 
 /// Being on a website, and reading it.
 pub(crate) fn reading(app: &App, place: &Place) -> Deed {
-    Deed { app: app.key.clone(), sites: sites(app, place), whats: vec![What::See], button: Button::default() }
+    let sites = sites(app, place);
+    Deed { app: app.key.clone(), sites, to: Vec::new(), whats: vec![What::See], button: Button::default() }
 }
 
 /// Whether a browser may say what a page is called without saying whose it is.
 pub(crate) fn names_pages(app: &App, table: &Table) -> bool {
     let unknown = Deed { sites: vec![Site::Untold], ..reading(app, &Place::App) };
-    app.kind != Kind::Browser || table.rule(&unknown).answer == Answer::Allow
+    app.kind != Kind::Browser || table.opens_all(&unknown)
 }
 
 impl Told {
@@ -92,11 +96,17 @@ impl Told {
             }
             last = hidden;
         }
-        let mut view = View { controls, ..View::clone(seen) };
-        if app.kind == Kind::Browser {
-            hush(&mut view, &withheld, names_pages(app, table));
+        // A browser's window that shows no page can speak of any.
+        if app.kind == Kind::Browser
+            && !seen.controls.is_empty()
+            && !seen.controls.iter().any(Control::in_page)
+        {
+            veil(&Place::page("", None));
         }
-        Told { view, withheld, by }
+        let mut view = View { controls, ..View::clone(seen) };
+        hush(&mut view, &withheld, names_pages(app, table));
+        let whole = view.controls == seen.controls;
+        Told { view, withheld, by, whole }
     }
 
     /// The page to ask the person for: the one whose website is named, or the window's own if none is.
@@ -133,15 +143,17 @@ impl Told {
     }
 }
 
-/// Takes out what a browser itself says of pages: tabs always, unless every page may be read, and the rest in a
-/// window that shows one of those withheld.
+/// Takes out what an app itself says of pages: in a browser the names of others, unless every page may be read, and
+/// in a window that shows one of those withheld whatever isn't known to be the app's own.
 fn hush(view: &mut View, withheld: &[Withheld], names: bool) {
     let mut from = 0;
     while from < view.controls.len() {
         let next = view.controls[from + 1..].iter().position(|c| c.depth == 0);
         let to = next.map_or(view.controls.len(), |n| from + 1 + n);
         let window = &mut view.controls[from..to];
-        let hidden = window.iter().any(|c| withheld.iter().any(|w| w.place == c.place));
+        // What it says is of the page itself, and not of a frame in it.
+        let of = |c: &Control| c.place.pages().len() == 1 && withheld.iter().any(|w| w.place == c.place);
+        let hidden = !withheld.is_empty() && (window.iter().any(of) || !window.iter().any(Control::in_page));
         let mut tab: Option<(u8, bool)> = None;
         for c in window.iter_mut().filter(|c| !c.in_page()) {
             if c.role == Role::Tab {
@@ -152,14 +164,14 @@ fn hush(view: &mut View, withheld: &[Withheld], names: bool) {
             let other = !names && tab.is_some_and(|(_, told)| !told);
             // What was looked at before, and what is kept: the names of other pages.
             let listed = !names && matches!(c.role, Role::Row | Role::Option);
-            if other
-                || listed
-                || hidden && matches!(c.role, Role::Window | Role::Dialog | Role::Text | Role::Tab)
-            {
+            let own = c.role.writes() || names::harmless(&c.label);
+            if other || listed || hidden && !own {
                 c.label.clear();
             }
             if other || listed || hidden {
                 c.value.clear();
+                // Whether there is a next match says whether there is one.
+                c.disabled = false;
             }
         }
         if hidden {

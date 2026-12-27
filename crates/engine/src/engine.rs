@@ -206,7 +206,7 @@ impl Engine {
                     // It can have gone to another website in the meantime.
                     told = Told::of(&watch.read(Scope::Whole)?, &watch.app, table);
                 }
-                table.note(0, &told.by, true);
+                table.read(&told);
                 let mut seat = seat.borrow_mut();
                 seat.refs.learn(&told);
                 let text = report::look(&watch.app.name, &told, &seat.refs.lines(&told), filter);
@@ -244,26 +244,28 @@ impl Engine {
         app: &App,
         place: &Place,
     ) -> Result<(), String> {
-        match self.guard.enters(table, app, place) {
-            Ok(by) => table.note(0, &by, true),
-            Err(Verdict::Ask(question)) => {
-                let what = question.what.clone();
-                let yes = self.guard.ask(call.person, question, &|| self.halted(call).is_some());
-                if let Some(why) = self.halted(call) {
-                    return Err(why.to_owned());
-                }
-                table.hear(&yes.map_err(|no| format!("This was asked: {what}. {no}"))?);
-                if let Ok(by) = self.guard.enters(table, app, place) {
+        loop {
+            match self.guard.enters(table, app, place) {
+                Ok(by) => {
                     table.note(0, &by, true);
+                    return Ok(());
                 }
+                Err(Verdict::Never(no)) => {
+                    table.note(0, &no.by, false);
+                    return Err(no.why);
+                }
+                Err(Verdict::Ask(question)) => {
+                    let what = question.what.clone();
+                    let yes = self.guard.ask(call.person, question, &|| self.halted(call).is_some());
+                    if let Some(why) = self.halted(call) {
+                        return Err(why.to_owned());
+                    }
+                    // With each yes there is one thing less to ask.
+                    table.hear(&yes.map_err(|no| format!("This was asked: {what}. {no}"))?);
+                }
+                Err(Verdict::Go(_)) => return Ok(()),
             }
-            Err(Verdict::Never(no)) => {
-                table.note(0, &no.by, false);
-                return Err(no.why);
-            }
-            Err(Verdict::Go(_)) => {}
         }
-        Ok(())
     }
 
     /// Does steps in an app, and answers with a receipt for each and the window as it is then.

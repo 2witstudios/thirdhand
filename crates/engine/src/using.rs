@@ -106,8 +106,12 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
         found.push(Risk::Unclear);
     }
     // In a browser's own dialog with files in it, one is chosen for the website that asked.
-    let files = || around.iter().any(|o| o.role == Role::Row && names::file(&o.label));
-    if !found.is_empty() && app.kind == Kind::Browser && dialog && !c.in_page() && files() {
+    let files = || {
+        let own = view.around(c.id);
+        let file = |o: &Control| o.role == Role::Row && names::file(&o.label);
+        own.first().is_some_and(|w| w.role == Role::Dialog) && own.iter().any(file)
+    };
+    if !found.is_empty() && app.kind == Kind::Browser && !c.in_page() && files() {
         found.push(Risk::Upload);
     }
     let mut found = Found::all(found, title(c))?;

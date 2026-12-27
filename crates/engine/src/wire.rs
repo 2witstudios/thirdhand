@@ -6,12 +6,15 @@ use serde_json::{Map, Value};
 
 use crate::place::Site;
 use crate::rules::{Answer, Caller, LONGEST, Layer, Level, Rule, WHATS, Where};
+use crate::table::named;
+use crate::text::plainly;
 
 impl Caller {
     /// What whoever starts agents says of one, with every call.
     pub fn read(said: &Value) -> Result<Caller, String> {
         let said = said.as_object().ok_or("The caller has to be an object.")?;
-        let layers = list(said, "layers")?.iter().map(layer).collect::<Result<Vec<_>, _>>()?;
+        only(said, &["agent", "name", "machine", "job", "layers", "kept"])?;
+        let layers = list(said, "layers")?.iter().enumerate().map(layer).collect::<Result<Vec<_>, _>>()?;
         if layers.is_empty() {
             return Err("The caller has no layers.".into());
         }
@@ -23,7 +26,9 @@ impl Caller {
             return Err(format!("The rule {:?} is kept and allows nothing.", odd.id));
         }
         let word = |key| text(said, key).map(Option::unwrap_or_default);
-        let job = text(said, "job")?.map(|job| Ok::<_, String>([word("machine")?, word("agent")?, job]));
+        // Without a name of its own another agent's job could pass for it.
+        let of = |key| text(said, key)?.ok_or_else(|| format!("A `job` needs its `{key}`."));
+        let job = text(said, "job")?.map(|job| Ok::<_, String>([of("machine")?, of("agent")?, job]));
         let job = job.transpose()?.map(|parts| Value::from(parts.to_vec()).to_string());
         Ok(Caller { name: word("name")?, job, layers, kept })
     }
@@ -46,11 +51,12 @@ fn only(of: &Map<String, Value>, keys: &[&str]) -> Result<(), String> {
     odd.map_or(Ok(()), |k| Err(format!("`{k}` isn't known.")))
 }
 
-fn layer(said: &Value) -> Result<Layer, String> {
+fn layer((at, said): (usize, &Value)) -> Result<Layer, String> {
     let said = said.as_object().ok_or("A layer has to be an object.")?;
     only(said, &["who", "name", "level", "rules"])?;
-    if !matches!(text(said, "who")?.as_deref(), Some("machine" | "role")) {
-        return Err("`who` has to be `machine` or `role`.".into());
+    let who = if at == 0 { "machine" } else { "role" };
+    if text(said, "who")?.as_deref() != Some(who) {
+        return Err(format!("`who` of layer {} has to be `{who}`.", at + 1));
     }
     let level = match text(said, "level")?.as_deref() {
         Some("ask") => Level::Ask,
@@ -82,6 +88,9 @@ fn rule(said: &Value) -> Result<Rule, String> {
         let what = what.transpose()?;
         let place = match (text(of, "app")?, text(of, "site")?) {
             (Some(_), Some(_)) => return Err("It has an `app` and a `site`.".into()),
+            (Some(app), None) if app != plainly(&app).trim() => {
+                return Err("`app` has odd characters.".into());
+            }
             (Some(app), None) => Some(if app == "*" { Where::AnyApp } else { Where::App(app) }),
             (None, Some(site)) => Some(website(&site)?),
             (None, None) => None,
@@ -89,6 +98,9 @@ fn rule(said: &Value) -> Result<Rule, String> {
         let control = text(of, "control")?;
         if control.as_ref().is_some_and(|c| c.chars().count() > LONGEST) {
             return Err(format!("`control` has more than {LONGEST} characters."));
+        }
+        if control.as_ref().is_some_and(|c| named(c).is_empty()) {
+            return Err("`control` is no name of a button.".into());
         }
         if what.is_none() && place.is_none() || control.is_some() && (what.is_none() || place.is_none()) {
             return Err("It doesn't say enough of what it is about.".into());

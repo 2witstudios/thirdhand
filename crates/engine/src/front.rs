@@ -16,7 +16,7 @@ impl<'a> Run<'a> {
     /// before that is read and judged once more. The leave it had still counts, if it is the same.
     pub(crate) fn in_front(&mut self, permit: Permit, make: &Make<'_, 'a>) -> Result<Acted, Undone> {
         let (_, yes) = permit.unspent();
-        self.may_come_forward().map_err(Undone::Over)?;
+        let front = self.may_come_forward().map_err(Undone::Over)?;
         let _one = self.turn().map_err(Undone::Over)?;
         self.look(Scope::Visible).map_err(Undone::Over)?;
         let action = self.make(make).map_err(Undone::Over)?;
@@ -25,7 +25,7 @@ impl<'a> Run<'a> {
         }
         let began = self.watch.now();
         let Verdict::Go(permit) = self.judge(action, yes.as_ref()) else { return Err(Undone::Changed) };
-        let by = permit.by().to_vec();
+        let by = [permit.by(), &front].concat();
         let judged = Judged { seen: self.seen.clone(), takes: self.watch.now().since(began) };
         let forward = self.forward().map_err(Undone::Over)?;
         let (app, marked, filled) = (self.watch.app.clone(), self.marked, &self.filled);
@@ -86,22 +86,26 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// Whether the rules let the app come forward. The person may be asked, so not while anyone waits for the front.
-    fn may_come_forward(&mut self) -> Result<(), Receipt> {
-        // The agent's "risky" is about what follows.
-        let marked = std::mem::take(&mut self.marked);
-        let verdict = self.judge(Action::Front, None);
-        self.marked = marked;
-        match verdict {
-            Verdict::Go(_) => Ok(()),
-            Verdict::Never(no) => Err(self.refused(no)),
-            Verdict::Ask(question) => self.ask(question).map(drop),
+    /// Whether the rules let the app come forward, and which. The person may be asked, so not while anyone waits for
+    /// the front.
+    fn may_come_forward(&mut self) -> Result<Vec<String>, Receipt> {
+        loop {
+            // The agent's "risky" is about what follows.
+            let marked = std::mem::take(&mut self.marked);
+            let verdict = self.judge(Action::Front, None);
+            self.marked = marked;
+            match verdict {
+                Verdict::Go(permit) => return Ok(permit.by().to_vec()),
+                Verdict::Never(no) => return Err(self.refused(no)),
+                // It holds for the rest of the call.
+                Verdict::Ask(question) => drop(self.ask(question)?),
+            }
         }
     }
 
     /// The `front` step: looks whether the app can come forward, and has what follows done there.
     pub(crate) fn front(&mut self) -> Result<Receipt, Receipt> {
-        self.may_come_forward()?;
+        let by = self.may_come_forward()?;
         self.stays_in_front = true;
         for _ in 0..3 {
             let _one = self.turn()?;
@@ -110,7 +114,10 @@ impl<'a> Run<'a> {
             let seen = self.watch.borrow(forward, &self.seen).map(Lease::seen);
             self.note_kept(times);
             match seen {
-                Ok(seen) => return Ok(seen),
+                Ok(seen) => {
+                    self.table.note(self.at, &by, true);
+                    return Ok(seen);
+                }
                 Err(Undone::Over(receipt)) => return Err(receipt),
                 Err(_) => {}
             }
