@@ -8,7 +8,10 @@ use std::net::TcpListener;
 use std::process::Command;
 use std::time::Duration;
 
-use hands::{Control, Hands, Place, Scope, View};
+use engine::guard::{Caller, Case, Guard, Trust, Verdict};
+use hands::{
+    Action, Answer, App, Chord, Control, Hands, LONGEST_CALL, Menu, Place, Role, Scope, Trouble, View,
+};
 use mac_hands::{Mac, clock, front};
 use objc2::MainThreadMarker;
 
@@ -18,6 +21,11 @@ const PAGE: &str = r#"<!doctype html><title>Shop</title><button>Buy</button>
 <iframe title=written srcdoc="<button>Written</button>"></iframe>
 <iframe title=data src="data:text/html,<button>Data</button>"></iframe>
 <iframe title=empty id=empty></iframe>
+<div role=listbox aria-label=Region><div style="height:40px">
+<div role=option onclick="document.title='North it is'">North</div></div></div>
+<div role=listbox aria-label=Town><div role=group aria-label=Coast><div role=option>Harbour</div></div></div>
+<ul><li>Plain</li></ul><div role=list>Loose</div>
+<input type=file aria-label=Photo>
 <script>
 const d = document.getElementById("empty").contentDocument, b = d.createElement("button");
 b.textContent = "Empty"; d.body.append(b);
@@ -116,6 +124,53 @@ fn sites(browser: &str, port: u16) {
         let outside = view.controls.iter().filter(|c| !c.place.is_page()).count();
         assert!(outside > 0, "the browser's own controls are on no website");
     }
+    chooses(&mac, &app, &again);
+}
+
+/// Does it, with leave to do anything.
+fn act(mac: &Mac, app: &App, view: &View, action: Action) -> Result<Answer, Trouble> {
+    let caller = Caller { trust: Trust::Full, ..Caller::default() };
+    let case = Case { app: app.clone(), action, view, marked: false, now: clock::now() };
+    let Verdict::Go(permit) = Guard::default().judge(&caller, case, None) else { panic!("no leave") };
+    mac.act(permit, clock::now() + LONGEST_CALL)
+}
+
+fn named(view: &View, name: &str) -> Option<Control> {
+    view.controls.iter().find(|c| c.words() == name).cloned()
+}
+
+/// Reads until this is so.
+fn until(mac: &Mac, app: &App, what: &str, so: impl Fn(&View) -> bool) -> View {
+    let end = clock::now() + Duration::from_secs(10);
+    loop {
+        match mac.read(app, Scope::Whole, clock::now() + LONGEST_CALL) {
+            Ok(view) if so(&view) => return view,
+            _ if clock::now() < end => std::thread::park_timeout(Duration::from_millis(100)),
+            other => panic!("not {what}: {:#?}", other.map(|v| lines(&v))),
+        }
+    }
+}
+
+/// Lists to choose from have options, others have text; and keys for a file window reach nothing else.
+fn chooses(mac: &Mac, app: &App, view: &View) {
+    for (name, option) in [("North", true), ("Harbour", true), ("Plain", false), ("Loose", false)] {
+        let role = named(view, name).unwrap_or_else(|| panic!("no {name}")).role;
+        assert_eq!(role == Role::Option, option, "{name} is {role:?}");
+    }
+    let done = act(mac, app, view, Action::Press(named(view, "North").unwrap()));
+    println!("       North: {done:?}");
+    let view = until(mac, app, "chosen", |v| lines(v).iter().any(|l| l.contains("North it is")));
+
+    let photo = view.controls.iter().find(|c| c.label.contains("Photo") && c.role.acts()).unwrap().clone();
+    println!("       {}: {:?}", photo.line(), act(mac, app, &view, Action::Press(photo.clone())));
+    let view = until(mac, app, "a file window", |v| named(v, "Cancel").is_some());
+    let keys = Chord::parse("cmd+shift+g").unwrap();
+    let found = mac.menu(app, Menu::Keys(&keys), clock::now() + LONGEST_CALL).unwrap();
+    assert!(found.is_empty(), "{found:?} is for the page and not for the file window");
+    let at = view.focus.and_then(|f| view.controls.iter().find(|c| c.id == f)).cloned();
+    let done = act(mac, app, &view, Action::Keys(keys, at));
+    assert!(matches!(done, Err(Trouble::Cannot(_))), "{done:?}");
+    println!("       in the file window: {done:?}");
 }
 
 fn lines(view: &View) -> Vec<String> {

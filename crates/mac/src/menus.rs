@@ -152,6 +152,12 @@ pub(crate) struct Known {
 
 /// Items of the menu bar.
 pub(crate) fn read(s: &mut Session, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Lost> {
+    if let Menu::Keys(chord) = which
+        && keys::is_for_a_dialog(s, chord, until).map_err(|_| Lost::Late)?
+    {
+        // No item is meant. Pressed as keys, they are refused, and why is said.
+        return Ok(Vec::new());
+    }
     let asked = match which {
         Menu::Under(path) => Asked::Under(path.to_vec()),
         Menu::Keys(chord) => Asked::Keys(chord.clone()),

@@ -250,6 +250,25 @@ fn a_page_calls_its_options_text() {
 }
 
 #[test]
+fn only_a_list_to_choose_from_has_options() {
+    let mut w = Fake::default();
+    w.has(0, "AXWebArea", "Shop", "", &[1, 5, 8]).address = "https://shop.example.com/".into();
+    // One that draws only a part of itself has them in a box as high as the whole.
+    w.has(1, "AXList", "Region", "", &[2]);
+    w.has(2, "AXGroup", "", "", &[3]);
+    w.has(3, "AXStaticText", "", "North", &[4]);
+    w.has(4, "AXStaticText", "", "far", &[]);
+    w.has(5, "AXList", "", "", &[6]).subrole = "AXContentList".into();
+    w.has(6, "AXGroup", "", "", &[7]);
+    w.has(7, "AXStaticText", "", "Plain", &[]);
+    w.has(8, "AXList", "", "", &[9]).unclear = true;
+    w.has(9, "AXStaticText", "", "Unsure", &[]);
+    let options = |c: &Control| (c.role == Role::Option).then(|| c.words().to_owned());
+    let all = w.read(&mut Kept::new(), Scope::Whole);
+    assert_eq!(all.iter().filter_map(options).collect::<Vec<_>>(), ["North"]);
+}
+
+#[test]
 fn one_thing_gone_leaves_the_rest_and_no_time_left_ends_it() {
     let mut w = Fake::default();
     w.has(0, "AXWindow", "Form", "", &[1, 2]);

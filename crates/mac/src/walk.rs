@@ -169,6 +169,8 @@ struct Spot {
     place: Place,
     parent: String,
     of: Option<Id>,
+    /// In a page's list to choose from, which Chrome tells from others by leaving out its sort, or a group in it.
+    options: bool,
     /// In a table's row. Tables in there are read with it.
     row: bool,
 }
@@ -248,8 +250,8 @@ impl<T: Tree> Walk<'_, T> {
             "AXWebArea" => Place::page(&f.address, Some(&at.place)),
             _ => at.place.clone(),
         };
-        // Chrome calls the options of a page's own list plain text. An ordinary list has its text in items.
-        let option = place.is_page() && f.role == "AXStaticText" && at.parent == "AXList";
+        // Chrome calls them plain text (run 52098042108).
+        let option = place.is_page() && f.role == "AXStaticText" && at.options;
         let mut c = control(f, if option { "AXOption" } else { &f.role }, &place, at);
         c.id = self.kept.id(el, false);
         let named = !c.label.is_empty() && (c.role.acts() || c.role == Role::Heading);
@@ -259,6 +261,8 @@ impl<T: Tree> Walk<'_, T> {
             under: if named { c.label.clone() } else { at.under.clone() },
             place,
             parent: f.role.clone(),
+            options: f.role == "AXList" && f.subrole.is_empty() && !f.unclear
+                || f.role == "AXGroup" && at.options,
             of: if c.role.unfolds() { Some(c.id) } else { at.of },
             row: at.row || matches!(f.role.as_str(), "AXTable" | "AXOutline"),
         };
