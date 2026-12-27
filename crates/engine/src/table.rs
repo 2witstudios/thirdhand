@@ -332,7 +332,7 @@ impl Rule {
     }
 }
 
-/// A button's name as rules compare it: as a person reads it, whatever is hidden in it.
+/// A button's name as rules compare it: as a person reads it, whatever is hidden in it and however wide its spaces are.
 pub(crate) fn named(label: &str) -> String {
-    plain(&readable(label))
+    plain(&readable(label).split_whitespace().collect::<Vec<_>>().join(" "))
 }

@@ -144,6 +144,14 @@ impl Site {
         }
     }
 
+    /// Whose page a link leads to, by its address, on the page with this one. Nothing for one that stays on its page
+    /// (`#`) or runs something: that is a button that looks like a link.
+    pub fn linked(address: &str, page: &str) -> Option<Site> {
+        let without = |a: &str| a.split('#').next().unwrap_or("").to_owned();
+        let web = ["http:", "https:"].iter().any(|s| address.starts_with(s));
+        (web && without(address) != without(page)).then(|| Site::of(address))
+    }
+
     /// Where a browser goes when somebody types this. Nothing unless that can be told: anything else may be
     /// searched for, or be completed to something else.
     pub(crate) fn typed(text: &str) -> Option<Site> {

@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use crate::hands::{Action, App};
 use crate::money::amounts;
 use crate::names::{self, answers};
+use crate::reach::{Thing, reach};
 use crate::risk::{Found, Risk, blank, quoted};
 use crate::says::sentence;
 use crate::view::{Control, Id, Role, Tick, View};
@@ -41,11 +42,19 @@ impl Draft {
             view.controls.iter().filter(|c| c.selected && c.role == Role::Row && !around.contains(c));
         // What keys come to is named by what they press, and the control they land on goes along.
         let subject = action.control().filter(|_| !matches!(action, Action::Keys(..))).map(|c| c.id);
-        let set: Vec<String> =
-            around.iter().chain(behind).filter(|c| Some(c.id) != subject).filter_map(along).collect();
+        let along_it = around.iter().chain(behind).filter(|c| Some(c.id) != subject);
+        let along_it: Vec<(&Control, String)> = along_it.filter_map(|c| Some((c, along(c)?))).collect();
         let mut draft = Draft::default();
         let mut sums = Sums::default();
-        [&found.title].into_iter().chain(&set).for_each(|t| sums.add(t));
+        // What it is done to and what goes along has its sums told, also where the rest of it is shortened.
+        let things = reach(app, action, view);
+        let on: Vec<&Control> = things.iter().flat_map(Thing::controls).chain(action.control()).collect();
+        sums.add(&found.title);
+        let itself = on.iter().copied().filter(|c| !matches!(action, Action::Keys(..)) || !c.role.writes());
+        for c in itself.chain(along_it.iter().map(|(c, _)| *c)).filter(|c| !c.secure) {
+            [&c.label, &c.value].into_iter().for_each(|t| sums.add(t));
+        }
+        let set: Vec<String> = along_it.into_iter().map(|(_, told)| told).collect();
         // A step that only goes somewhere or opens a file isn't about the window.
         if matches!(found.risks[..], [Risk::Go | Risk::Open] | [Risk::Open, Risk::Install]) {
             return Draft { sums: sums.told(), set, ..draft };
@@ -78,7 +87,8 @@ impl Draft {
             }
         }
         draft.there.sort_by_key(|text| !carries(text));
-        draft.picture = subject.is_some() && picture_near(around, at);
+        let places = around.iter().enumerate().filter(|(_, c)| on.iter().any(|o| o.id == c.id));
+        draft.picture = places.into_iter().any(|(i, _)| picture_near(around, i, NEAR));
         Draft { sums: sums.told(), listed: listed.told(), set, ..draft }
     }
 }
@@ -139,9 +149,9 @@ pub(crate) fn carries(label: &str) -> bool {
     label.contains('@') || names::file(label)
 }
 
-/// Whether a picture without a name stands within a few places of it.
-fn picture_near(around: &[Control], at: usize) -> bool {
-    let near = &around[at.saturating_sub(NEAR)..around.len().min(at + NEAR + 1)];
+/// Whether a picture without a name stands no further from it than this.
+pub(crate) fn picture_near(around: &[Control], at: usize, far: usize) -> bool {
+    let near = &around[at.saturating_sub(far)..around.len().min(at + far + 1)];
     let unread = |c: &Control| c.role == Role::Image && blank(&c.label) && blank(&c.value);
     let itself: Option<Id> = around.get(at).map(|c| c.id);
     near.iter().any(|c| Some(c.id) != itself && unread(c))
@@ -152,14 +162,16 @@ pub(crate) fn along(c: &Control) -> Option<String> {
     let name = quoted(if c.label.trim().is_empty() { &c.value } else { &c.label });
     if c.secure {
         None
-    } else if c.selected && c.role != Role::Option {
+    } else if c.selected && c.of.is_none() {
         Some(format!("{name} selected"))
     } else if c.tick == Some(Tick::On) {
         Some(format!("{name} on"))
+    } else if c.tick == Some(Tick::Mixed) {
+        Some(format!("{name} partly on"))
     } else if c.tick.is_some() && c.role != Role::Radio {
         Some(format!("{name} off"))
     } else {
-        let set = c.role.writes() || c.role.counts() || c.role == Role::Popup;
+        let set = c.role.writes() || c.role.counts() || c.role.unfolds() && c.value != c.label;
         (set && !c.value.trim().is_empty()).then(|| format!("{}: {}", quoted(&c.label), quoted(&c.value)))
     }
 }

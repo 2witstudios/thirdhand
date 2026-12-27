@@ -302,6 +302,8 @@ Each control is in the app's own window or on a website. The website is the exac
 
 - **A frame has its own site, and is also on the one around it.** One written out in the page around it (`about:srcdoc`) belongs to that page. An empty one (`about:blank`) belongs to whoever opened it, which its address doesn't say, so its site can't be told.
 - **Another host is another site**: `www.example.com` isn't `example.com`. Letters that look like others show as `xn--…`, as the browser writes them.
+- **An address inside another counts**: `view-source:`, `blob:` and `filesystem:` belong to the website that stands in them. A dot at the end of a host is left out.
+- **The browser's own tools for developers belong to the page beside them**, since that is what they show. In a window of their own they can't be told.
 - **Some can't be told**: a page without an address or still loading, one with `data:` or `about:` for an address, and any address not written the way browsers write them. That is never the same as a site somebody allowed.
 - **A page that is no website's**, such as a file, is called that.
 
@@ -354,6 +356,9 @@ Whoever has a say is a layer: this computer, the agent's role, each role above i
 3. **Of the layers, the strictest counts.** So another layer, or another "never", can only ever take away.
 4. **The person's yes turns an ask into an allow**, whichever layer asked: once, for this job, or always. **Nothing turns a "never" into anything else**, at Full neither.
 
+5. **A rule about a button says nothing of being there.** "Send, in Mail: allow" doesn't open Mail.
+6. **A page whose website can't be told is held to the strictest rule about any website**, at Full too, since it may be that one. With `pay.example.net: never` nothing is done on it. An address that is typed and can't be told is only a new website: whatever it opens is judged when it is there.
+
 **Being there is asked first**, by itself: the app, then each website. It takes `see` too, since who may not read a place could still copy or search it. Only then the step. So each question is about one thing, and until the first yes nothing is told, not even why something can't be done there.
 
 What is done on a website is answered for that website, and for the app only by a rule about apps: "pay, in any app: never" holds in a browser too. `*.example.com` means those under it and not `example.com` itself; it can't be said of an ending that strangers share, such as `github.io`.
@@ -362,11 +367,15 @@ What is done on a website is answered for that website, and for the app only by 
 
 **A browser's own buttons, menus and keys act on the page it shows**, and need its website: to share it, save it, search in it, copy its address or hand it a file. Only what leaves the page or lets it be doesn't: the address field, tabs, a new window, Back. **Where an address leads is a website too.** One that can't be told, by its spelling or because it is only words to search for, is a new website.
 
-**Return in a page's form does what one of its buttons does**, and nothing says which. So it needs what all buttons on that page would: with "pay: never" and a "Pay now" on the page it isn't pressed.
+**A link says where it leads**, if the platform can tell (`Control.leads`). To another page of its own website it is looking, whatever words its name has, unless the name is a deed: "Unsubscribe", "Delete" and whatever begins with a word for losing something. To another website it needs that one. Without an address it is judged by its name, like a button.
+
+**A key needs exactly what the click needs that it stands for.** Return in a form is a click on the form's default button. If that isn't known, it is one on each button of the page: with "pay: never" and a "Pay now" there it isn't pressed. A key that uses whichever is next needs what each of them would.
 
 What the agent itself calls risky is `unclear` as well as what it was. A mark only ever adds.
 
-**A rule for one button** has its name, as the app shows it, and a place. Capitals and spaces around the name don't matter. A "never" or "ask" needs no more: it counts by whatever way the button is reached, a click, Return or a menu, and whatever it does if the rule doesn't say. To allow, it needs `exactly` as well: all that the question told of what is filled in, chosen and standing around it, letter by letter. A name alone would allow whatever is filled in.
+**A rule for one button** has its name, as the app shows it, and a place. Capitals and spaces in the name don't matter, nor capitals in an app's key. A "never" or "ask" needs no more: it counts by whatever way the button is reached, a click, Return or a menu, and whatever it does if the rule doesn't say. To allow, it needs `exactly` as well: all that the question told of what is filled in, chosen and standing around it, letter by letter. A name alone would allow whatever is filled in. `exactly` comes only from a question, so in a layer it refuses the call.
+
+**A clock that can't be right**, before 2026, ends every "allow" with an end, and no "never".
 
 A rule or a layer that can't be read refuses the whole call. It could have been a "never".
 
@@ -380,13 +389,13 @@ A rule or a layer that can't be read refuses the whole call. It could have been 
 
 ### A website without a yes
 
-Until a website is allowed the agent hears its name and nothing else: not what is on the page, not its title, tab or address, not which control or text is there. The first `look` at the window's own page asks the person: `use github.com`. A frame of another website is left out, and the answer says so:
+Until a website is allowed the agent hears its name and nothing else: not what is on the page, not its title, tab or address, not which control or text is there. The first `look` at the window's own page asks the person: `open and use github.com`. A yes is for all its pages. A frame of another website is left out, and the answer says so:
 
     Not shown, since the person hasn't allowed it yet: pay.example.net. To ask them, look with the name as the `filter`.
 
-In the window around such a page only text fields and names known to be the app's own keep their label. A browser's window that shows no page at all counts as a page that can't be told, since it can speak of any.
+**What a browser shows outside a page can be of any other page**: its history, bookmarks, downloads, tabs and menus, whatever they are made of. So as long as any website is closed to the agent, only buttons that every browser has are told there, by their whole name, and the address field. An unknown one is left out, and that it is there too. In a window with a closed page a dialog is left out as well: the page may have opened it. Beside a page that is open, a dialog that names that page's website is told. A browser's window that shows no page at all counts as a page that can't be told.
 
-The names of a browser's other tabs, its history and its menus are left out as long as any website is closed to the agent, since each is a page of some website. Not even how many rows a history shows is told: that answers whether a word is in it. The person's question always shows all there is; what the agent is told of it is then only that it was asked.
+Not even how many rows a history shows is told: that answers whether a word is in it. The person's question always shows all there is; what the agent is told of it is then only that it was asked.
 
 This is about what agents do through thirdhand. An agent with a shell can open connections of its own.
 
@@ -401,8 +410,10 @@ It runs if all of that is known to be harmless:
 - **A list that only orders or shows**: "Sort by", "Page size". An option called by a harmless name, such as Close or Plus, isn't harmless by that.
 - **A row**, by a click, in a list that itself shows which one is chosen, or in a file manager. Opening one asks, unless it is a plain text file: it can ring somebody or run something.
 - **A menu item** under View, Go, Window and Sort, unless its name says otherwise; Undo, whatever it takes back; and a short list of others.
-- **A button or link** on a short list: Undo, Copy, Search, Settings, Back. Not if its window warns of something. What begins with a verb for looking, such as View, runs; after Show it has to be known what is shown, since others can be shown it.
-- **Save**, by its button, menu or keys, where all it keeps is the open document. It asks in a page, where anything is filled in, chosen or selected beside the document, and where the window says something that isn't known to be harmless.
+- **A link to its own website**, as above.
+- **A button** on a short list: Undo, Copy, Search, Settings, Back. Not if its window warns of something. What begins with a verb for looking, such as View, runs; after Show it has to be known what is shown, since others can be shown it.
+- **Save by Cmd+S or its item in the File menu**, in an app. In a browser it asks.
+- **Save by a button**, where all it keeps is the open document. It asks in a page, where anything is filled in, chosen or selected beside the document, and where the window says something that isn't known to be harmless.
 - **Cancel**, by what it ends. It runs under a question that asks for one risky thing, but not for one that would prevent something ("Block this payment?"), and in a dialog that is only a form. It asks where something is under way, and where it isn't known what is refused.
 
 Whatever is unnamed, unread, mixed or unknown asks. A name that means two things in one of the languages isn't on any list. Words for risky things decide which rule is asked, and what the question is called. So at Ask a word that thirdhand doesn't know costs a question and lets nothing through. A rule such as "delete: never" goes by these words too: a button that deletes and doesn't say so is `unclear`.
@@ -411,16 +422,29 @@ Whatever is unnamed, unread, mixed or unknown asks. A name that means two things
 
 For one step, and for all that was judged: the control, the words of its window, the website, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count and nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
 
-The question shows sums of money first, then the step, and for a switch or checkbox which way it goes. On a website it says which, and for a frame also those around it: "Pay now" on pay.example.net, in shop.example.com. Then what its window says, what is filled in, ticked or not, chosen and selected, tabs too, the sums that stand in a list, and in a small window whatever else has a name or a text there: the recipient, the attachments, the lines of an order. In a large one it shows those with an address or a file's name and the short texts right beside the step, and of the sums the nearest. What isn't told is counted: "3 more in the window not told here: look there before you say yes". It also says if a picture that couldn't be read is beside the button. Nothing is cut out of the middle.
+The question shows sums of money first, then the step, and for a switch or checkbox which way it goes. On a website it says which, and for a frame also those around it: "Pay now" on pay.example.net, in shop.example.com. For a menu's item it says what has the cursor. Then what its window says, what is filled in, ticked or not, chosen and selected, tabs too, the sums that stand in a list, and in a small window whatever else has a name or a text there: the recipient, the attachments, the lines of an order. In a large one it shows those with an address or a file's name and the short texts right beside the step, and of the sums the nearest.
+
+- **Which button, to whom and for how much always fit.** What is filled in comes before what the window says.
+- **A text over 200 characters is shortened, and said to be**: `…” (shortened)`. A sum in the part that was left out is still told.
+- **What isn't told is counted**: "3 more in the window not told here: look there before you say yes". It also says if a picture that couldn't be read is beside the button.
+- **Nothing an app writes can end a quote.** Quotation marks in it are shown as `"`, and ours are `“` and `”`.
 
 ### For this job, and always
 
 A yes can hold for longer. Each is a rule in the same table, and the question carries the rule it would make.
 
-- **Always** goes to whoever keeps the rules, and comes back with the next call. For a website, or for sending and the like, it is that place and that kind: "send, in Mail". For what is unclear it is one button, link, choice or menu item by its name, together with all that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. The window's title and headings belong to it too, every sum of money, and whatever else the question tells: in a dialog or a small window all that has a name or a text there, rows and other buttons included.
-- **For this job** ends when the agent's job does. It is for a website, an app, or what is harmless by itself. For what is unclear it is one button in a window of that name **whatever is filled in**: "Add contact" asks once for ten contacts. It is never offered for sending, deleting, paying, publishing, installing, sharing, uploading or signing in.
+**It is for a place, or for one button. Never for a whole kind of step**: that something sends is known by its words, and a wrong word must not become a wide rule. A person can write such a rule themselves.
 
-Neither is offered where one rule couldn't say it: where two things have to be allowed at once, what the agent itself called risky, a website that can't be told. "Always" isn't either where the page is no website's, a longer text or a password is filled in, the window couldn't be read whole, something else in it has the same name, or the text for the button is longer than 1,000 characters. It is never cut to fit.
+- **Always** goes to whoever keeps the rules, and comes back with the next call. For an app or a website it is that place. Else it is one button, link, choice or menu item by its name, together with all that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. Each thing is kept with its role, its field or list, its value and its state, times of day too. The window's title and headings belong to it, every sum of money, and whatever else the question tells.
+- **For this job** ends when the agent's job does. It is for a place too, or for one button that is `unclear`, in a window of that name, **whatever is filled in**: "Add contact" asks once for ten contacts. The question says so: "A yes for this job is one to this button also with other things filled in". It is never offered for a button that sends, deletes, pays, publishes, installs, shares, uploads or signs in.
+
+Neither is offered where one rule couldn't say it: where two things have to be allowed at once, what the agent itself called risky, a website that can't be told. For a button also where something else in the window has the same name, or the window couldn't be read whole.
+
+"Always" isn't either:
+
+- where the question didn't tell all there is: something was only counted, shortened, or a picture;
+- for a page that is no website's, or one without encryption (`example.com:80`), unless it is on this computer (`localhost`): anyone on the way can be that website;
+- where a password is filled in, or the text for the button is longer than 1,000 characters. It is never cut to fit.
 
 A sum of money anywhere in the question needs `pay` as well, whatever the step is called, unless "always" was said to that very button with that sum. A "never" for `pay` stays one then too. A step that was sent has used up a rule that counts, whatever became of it.
 

@@ -59,6 +59,8 @@ pub struct Control {
     /// Whether it is in the app's own window or on a website, and on which. The page's whole address goes
     /// nowhere else, neither into its label nor its value: it can have a password in it.
     pub place: Place,
+    /// For a link: whose page its address leads to, by [`Site::linked`]. Nothing if the platform can't tell.
+    pub leads: Option<Site>,
     /// The control whose list this option belongs to.
     pub of: Option<Id>,
     /// How far inside other controls it is.

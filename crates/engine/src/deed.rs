@@ -7,7 +7,7 @@ use crate::guard::No;
 use crate::hands::{Action, App, Kind};
 use crate::names::on_page;
 use crate::place::Site;
-use crate::reach::{Thing, reach, submits};
+use crate::reach::{Thing, reach};
 use crate::risk::{Found, Risk};
 use crate::rules::{Answer, LONGEST, Rule, What, Where};
 use crate::table::{Button, Deed, Need, Ruling, Table, named, sites};
@@ -83,8 +83,6 @@ fn names(app: &App, action: &Action, view: &View) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
     let controls = things.iter().flat_map(Thing::controls).chain(action.control());
     let items = things.iter().filter_map(|t| if let Thing::Item(path) = t { path.last() } else { None });
-    let sent = things.iter().filter_map(|t| if let Thing::Sent(Some(c)) = t { Some(c) } else { None });
-    let controls = controls.chain(sent.flat_map(|c| submits(c, view)));
     for name in controls.map(|c| &c.label).chain(items).map(|label| named(label)) {
         if !name.is_empty() && !all.contains(&name) {
             all.push(name);
@@ -107,9 +105,11 @@ pub(crate) fn yes_to(need: &Need, button: Option<(&str, &str)>) -> Rule {
     }
 }
 
-/// What "always" and "for this job" would allow. One rule can't say two things, so a step that needs two is asked
-/// each time, and so is what the agent itself calls risky.
-pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool) -> (Option<Rule>, Option<Rule>) {
+/// What "always" and "for this job" would allow: being in one place, or one button there. Never a whole kind of step: it
+/// is by its words that we call it that, and a wrong word must not become a wide rule. One rule can't say two things, so
+/// a step that needs two is asked each time, and so is what the agent itself calls risky. `whole`: the question told
+/// all there is.
+pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool, whole: bool) -> (Option<Rule>, Option<Rule>) {
     let [need] = &ruling.open[..] else { return (None, None) };
     if marked || matches!(need.spot, Where::Site(Site::Untold) | Where::AnySite) {
         return (None, None);
@@ -117,15 +117,25 @@ pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool) -> (Option<Rule>
     let name = Some(&*deed.button.name).filter(|n| !named(n).is_empty() && n.chars().count() <= LONGEST);
     let button = |b: &Option<String>| Some(yes_to(need, Some((name?, b.as_ref()?))));
     let (always, job) = match need.what {
+        None => (Some(yes_to(need, None)), Some(yes_to(need, None))),
+        // Whatever is filled in. The other kinds are somebody else's too.
         Some(What::Unclear) => (button(&deed.button.exactly), button(&deed.button.anyhow)),
-        // For a job as well what does no harm by itself. The rest is somebody else's too.
-        None | Some(What::See | What::Change | What::Front) => {
-            (Some(yes_to(need, None)), Some(yes_to(need, None)))
-        }
-        Some(_) => (Some(yes_to(need, None)), None),
+        Some(_) => (button(&deed.button.exactly), None),
     };
-    // Which page that isn't a website's can't be said in a rule that is kept.
-    (always.filter(|_| need.spot != Where::Site(Site::Local)), job)
+    // Which page that isn't a website's can't be said in a rule that is kept, and without encryption anyone on the way
+    // can be that website.
+    let sure = match &need.spot {
+        Where::Site(Site::Host(host)) => !host.ends_with(":80") || loopback(host),
+        Where::Site(_) => false,
+        _ => true,
+    };
+    (always.filter(|_| whole && sure), job)
+}
+
+/// Whether a website is on this computer, where nobody is on the way.
+fn loopback(host: &str) -> bool {
+    let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
+    name == "localhost" || name.ends_with(".localhost") || name.starts_with("127.") || name == "[::1]"
 }
 
 /// What the agent hears of a "never".

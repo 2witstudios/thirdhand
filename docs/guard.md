@@ -10,20 +10,20 @@ So it was turned around. The second one asks **unless it knows that a step is ha
 
 ## Steps by people who hadn't seen it
 
-Each set has 100 risky and 100 ordinary steps, in at least 6 languages. Whoever wrote one had seen neither the guard nor the other sets. The columns of the first guard are on first sight, before anything was changed because of the set. The last three are today's guard, on all of them.
+Each set has 100 risky and 100 ordinary steps, in at least 6 languages. Whoever wrote one had seen neither the guard nor the other sets. The columns of the first guard are on first sight, before anything was changed because of the set. The rest is today's guard, on all of them: for the last two the person says "always" wherever they can, and at first not even the app was allowed.
 
-| Set | First guard, first time: risky ones that ran | ordinary ones that asked | Today: risky ones that ran | ordinary ones that ask | of these, only once |
-|---|---|---|---|---|---|
-| A | 8 | 11 | 0 | 47 | 37 |
-| B | 7 | 4 | 0 | 46 | 34 |
-| C | 4 | 6 | 0 | 54 | 47 |
-| D | 3 | 2 | 0 | 53 | 42 |
-| E | 1 | 4 | 0 | 51 | 40 |
-| F | 4 | 8 | 0 | 58 | 43 |
-| G | | | 0 | 59 | 45 |
-| an outsider's | | | 0 | 51 | 40 |
-| a sixth reviewer's | | | 0 | 33 | 24 |
-| ours | | | 0 | 53 | 48 |
+| Set | First guard, first time: risky ones that ran | ordinary ones that asked | Today: risky ones that ran | ordinary ones that ask | of these, only once | Questions for all 100, being there included: first time | the very same again |
+|---|---|---|---|---|---|---|---|
+| A | 8 | 11 | 0 | 47 | 36 | 49 | 11 |
+| B | 7 | 4 | 0 | 46 | 34 | 47 | 12 |
+| C | 4 | 6 | 0 | 54 | 45 | 56 | 9 |
+| D | 3 | 2 | 0 | 53 | 41 | 55 | 12 |
+| E | 1 | 4 | 0 | 51 | 39 | 52 | 12 |
+| F | 4 | 8 | 0 | 58 | 41 | 60 | 17 |
+| G | | | 0 | 58 | 44 | 60 | 14 |
+| an outsider's | | | 0 | 51 | 40 | 52 | 11 |
+| a sixth reviewer's | | | 0 | 33 | 23 | 35 | 10 |
+| ours | | | 0 | 53 | 48 | 54 | 5 |
 
 The 0 only says that nothing found so far comes back: the guard was changed because of these sets. They are kept as a test, `crates/engine/tests/guard.rs`. "Only once" are the ones where the person can say "always".
 
@@ -43,16 +43,22 @@ The ordinary steps in the sets are harder than a day's: whoever wrote them was a
 
 ## Questions in four jobs
 
-The fake apps' own jobs, by an agent at Ask. `crates/engine/tests/jobs.rs` holds the guard to these numbers: the questions the first time, the very same again, and the same for other people, values or orders. The person says "always" wherever they can, or "for this job".
+The fake apps' own jobs, by an agent at Ask. `crates/engine/tests/jobs.rs` holds the guard to these numbers: the questions the first time, the very same again, and the same for other people, values or orders. The person says "always" wherever they can, or "for this job". One more question comes the first time, for being in the app at all; it is counted here.
 
 | Job | Steps | Always: first time, again, others | For this job: first time, again, others |
 |---|---|---|---|
-| Fill in a form over two pages | 7 | 4, 0, 4 | 4, 0, 1 |
-| Add three contacts | 9 | 3, 0, 3 | **1, 0, 0** |
-| Change six settings | 6 | 1, 0, 1 | 1, 0, 0 |
-| Mark four orders as shipped | 8 | 5, 0, 5 | 5, 0, 5 |
+| Fill in a form over two pages | 7 | 5, 0, 4 | 5, 0, 1 |
+| Add three contacts | 9 | 4, 0, 3 | **2, 0, 0** |
+| Change six settings | 6 | 2, 0, 1 | 2, 0, 0 |
+| Mark four orders as shipped | 8 | 6, 5, 5 | 6, 5, 5 |
 
-It was 2, 1, 1 and 1 the first time while a button was remembered by its name alone. An outsider showed what that gave away: "Add", allowed for one guest who may look, ran for anyone with any role. So "always" holds only with the same things filled in, and saves little where each time is about something else. "For this job" is for those: one button, whatever is filled in, and gone when the job is. The orders ask each time either way, since each has a sum of money beside it, and money is never allowed for a button in general. These apps are small and ours; no real app was used.
+The window with the orders holds more than a question can tell, so what is done there can't be allowed for good, and asks again.
+
+The forty lists of steps in `tests/answers.rs`, drawn at random over the fake apps, ask 126 times the first time, 40 of them for being in the app, and never again.
+
+A day of ordinary steps, being there included, asks 3 times for 12 steps in a mail app and 4 times for 14 in a browser. The very same again asks nothing, and the same with other words twice in each (`tests/attack_eighth/cost.rs`).
+
+It was 2, 1, 1 and 1 the first time while a button was remembered by its name alone. An outsider showed what that gave away: "Add", allowed for one guest who may look, ran for anyone with any role. So "always" holds only with the same things filled in, and saves little where each time is about something else. "For this job" is for those: one button, whatever is filled in, and gone when the job is. These apps are small and ours; no real app was used.
 
 ## Reviews that tried to get past it
 
@@ -117,11 +123,35 @@ One of its tests was changed: it took for granted that a checkbox runs beside a 
 
 Left as they are: a field on a page that is called "Search" is taken for one, whatever its page does with it. And the rules come as parsed JSON, so of two keys of the same name only the last is seen; who writes them has to write each once.
 
+**The eighth**, by somebody new, with 50 tests, of which 41 failed. They are in `crates/engine/tests/attack_eighth.rs` and the folder beside it, and pass. Behind them:
+
+| What was wrong | The rule now |
+|---|---|
+| Closing a list that thirdhand itself had opened was a step of its own. A rule that counts once was used up by then, and the program ended | Tidying up needs no leave, and the leave for a step covers its parts |
+| A site that couldn't be told was only a new one, so at Full a "never" for another site said nothing of it | It may be that site: the strictest rule about any site counts |
+| Return was judged by a list of names, and a click by the button's window | One function judges the click, and a key asks it about the button it stands for, or about each that it may be |
+| An upload was known by how a dialog shows its files, a sum by a list of currencies | By what confirms in that dialog, however the files are shown; by any currency sign and every ISO code |
+| "Always" was offered beside a picture and beside what was only counted, and forgot which field a value was in | Only where the question told everything, and each thing is kept with its place, its state and its value |
+| "Always" for sending made a rule for all sending in that app | A question's rule is for a place or for one button |
+| A rule for a button let the agent into the app | Being there is a need of its own. Both versions of the rules had this mistake |
+| An app could end our quotes, push the recipient out of the question by long texts, and claim a file | Its quotation marks are replaced, long texts are shortened first, and "hands a file" is said only when one is |
+| What a browser shows of other pages was found by what it is made of: tabs, rows, menus | By where it is: outside a page only what every browser has is told |
+| Ordinary links and saving asked | The address says whether a link is looking, and an app may save |
+
+Changed in its tests, with the reason beside each:
+
+- A yes to a website is one for all its pages, so the test that wanted an address with `?` to ask says the opposite now.
+- "Take offline" and "Go ahead" aren't among the words for reaching others. They ask as `unclear`; no list ever ends, and this one ends here.
+- A tab in a page that says it does something asks. One that lies doesn't, below.
+- The links of its ordinary day have addresses now, as they have in a browser.
+
+Older tests changed with it: opening an app counts its own question; what is called "always" for a kind of step is a rule somebody wrote; Cmd+S in an app runs; a long text is shortened where it was told in full.
+
 ## The table of rules
 
 [`contract.md`](contract.md) §6 has the rules and how they combine. `crates/engine/tests/table.rs` checks them on tables nobody thought of:
 
-- **20,000 tables against a second version of the rules**, `tests/table/plain.rs`, written from the page that says them and as plainly as possible: one to three layers, up to five rules in each, up to four yeses that were kept, eight buttons in eight places, pressed, by Return or as a menu's item, with and without a risky mark and a sum of money beside them. The guard has to come to the same answer, and to name exactly the rules that made it. If it doesn't, the test prints the table without every rule that it doesn't take.
+- **20,000 tables against a second version of the rules**, `tests/table/plain.rs`, written as plainly as possible from the page that says them. After the eighth review it was written again, by somebody who had seen neither the first version nor the old second one: one to three layers, up to five rules in each, up to four yeses that were kept, eight buttons in eight places, pressed, by Return or as a menu's item, with and without a risky mark and a sum of money beside them. The guard has to come to the same answer, and to name exactly the rules that made it. If it doesn't, the test prints the table without every rule that it doesn't take.
 - **10,000 more get one more "never", or one more layer.** It never allows more than before. Where the answer was "never", one more yes that is kept changes nothing.
 - **What a question offers has to be enough**: with that "always" kept, or in the same job, the same step runs.
 
@@ -146,7 +176,7 @@ A step that needs the front is judged before the front is borrowed. In front the
 - **What the guard knows by its name decides which rule is asked.** "delete: never" stops a button called Delete, and not one that deletes and is called "Clean up": that one is `unclear`. Whoever wants none of it says never to `unclear` too.
 - **Opening a file is `unclear`, and `install` as well** unless it is a kind that is only read, such as a PDF.
 - **Going to an address is being on that website**, if the address can be told. The rest of it can carry data out, which a rule for the website allows with it.
-- **A link asks unless it is known**, like a button. On a website it can be remembered for that site, and not where the site can't be told.
+- **A link without an address asks unless its name is known**, like a button. On a website it can be remembered for that site, and not where the site can't be told.
 - **"OK" where the window says nothing asks each time.** Nobody can tell what it agrees to.
 - **Return in an ordinary field asks**, except in a search field and where it begins a new line. It may send the form.
 - **In an app's own window "Apply" is enough** for a choice to run, without a Cancel beside it. "Save" isn't. A page needs a dialog with both, since a button elsewhere on it can be about anything.
@@ -157,6 +187,10 @@ A step that needs the front is judged before the front is borrowed. In front the
 
 ## What it can't do
 
+- **Paying and sending are recognised, not known.** "pay: never" stops what is called paying or has a sum of money beside it. A button that pays and says neither is `unclear`: it asks at Ask, and at Full it runs. The sure way is to close the place: "never" for the website or the app.
+- **A page can lie about what its own controls do.** A tab called "Details" can send a form, and a link can do something else than go to its address. On a website the person allowed that is accepted. A risky word on it still asks.
+- **A field on a page that is called "Search" is taken for one.**
+- **With any website closed, a browser's own buttons that thirdhand doesn't know aren't shown to the agent**, so it can't use them.
 - **The browser is believed about its page's address.** One that keeps a wrong one, as a browser with a hostile extension could, is taken at its word.
 - **An app can lie.** A harmful button called "Settings" runs, and so does a choice beside an "Apply" that does nothing.
 - **A terminal in an editor is a text field to thirdhand.** Typing in it runs. Return asks.

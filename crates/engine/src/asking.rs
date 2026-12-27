@@ -5,12 +5,12 @@ use std::collections::HashSet;
 use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use std::sync::LazyLock;
 
-use crate::draft::{Draft, along};
+use crate::draft::{Draft, along, carries};
 use crate::hands::{Action, App, Kind, Moment};
 use crate::names::{leaves, on_page, pastes};
 use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
-use crate::risk::{Found, quoted};
+use crate::risk::{Found, SHORTENED, quoted, title};
 use crate::rules::Where;
 use crate::says::scope;
 use crate::view::{Control, Role, View};
@@ -104,8 +104,16 @@ fn lets_be(action: &Action, things: &[Thing], view: &View) -> bool {
     }
 }
 
-/// What the person reads. Whatever doesn't fit is said not to; nothing is cut in the middle.
-pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> String {
+/// What the person reads.
+pub(crate) struct Words {
+    pub(crate) text: String,
+    /// Whether that is all there is: nothing only counted, shortened or unread.
+    pub(crate) whole: bool,
+}
+
+/// What the person reads. What the step is, for whom and for how much is always in there. A long text is shortened, and
+/// whatever doesn't fit is counted.
+pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> Words {
     let around = about(app, action, view);
     let Draft { sums, listed, set, there, mut untold, picture } = Draft::of(app, action, view, around, found);
     let mut all = found.title.clone();
@@ -113,29 +121,41 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> S
     if !on.is_empty() {
         all += &format!(" {}", on.join(" and "));
     }
+    // A menu's item is done to whatever has the cursor.
+    let on = if let Action::Menu(_) = action { cursor(view) } else { Cursor::Nowhere };
+    if let Cursor::In(c) = &on {
+        all += &format!(", with the cursor on {}", title(c));
+    } else if on == Cursor::Unseen {
+        all += ", with the cursor on something that isn't shown";
+    }
     if !sums.is_empty() && found.title.trim_matches(['“', '”']) != sums[0] {
         all = format!("{}: {all}", sums.join(", "));
     }
     let mut room = FITS;
-    let mut add = |intro: &str, things: Vec<String>| {
+    // What was filled in and chosen comes before what the window says, which can be anyone's.
+    let mut fit = |things: Vec<String>, always: bool| {
         let mut some = Vec::new();
         for thing in things {
             let long = thing.chars().count() + 2;
-            if long > room {
+            if long > room && !(always && carries(&thing)) {
                 untold += 1;
             } else {
-                room -= long;
+                room = room.saturating_sub(long);
                 some.push(thing);
             }
         }
+        some
+    };
+    let set = fit(set, true);
+    let says = fit(found.says.iter().map(|t| quoted(t)).collect(), false);
+    let (listed, there) = (fit(listed, false), fit(there, false));
+    for (intro, some) in
+        [("The window says", says), ("With", set), ("In a list there:", listed), ("Also there:", there)]
+    {
         if !some.is_empty() {
             all += &format!(". {intro} {}", some.join(", "));
         }
-    };
-    add("The window says", found.says.iter().map(|t| quoted(t)).collect());
-    add("With", set);
-    add("In a list there:", listed);
-    add("Also there:", there);
+    }
     if picture {
         all += ". Beside it is a picture that couldn't be read";
     }
@@ -145,7 +165,8 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> S
     if view.cut {
         all += ". The window has more in it than could be read";
     }
-    all
+    let whole = !picture && untold == 0 && !view.cut && on != Cursor::Unseen && !all.contains(SHORTENED);
+    Words { text: all, whole }
 }
 
 /// All that was judged: whatever differs, something else would be agreed to.

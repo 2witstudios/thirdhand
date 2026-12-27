@@ -136,7 +136,7 @@ fn layer_says(layer: &Value, step: Step, place: Place, thing: Thing) -> Option<S
     }
 }
 
-/// "A rule that names both, such as "send, on slack.com: allow", replaces the general answer for
+/// "A rule that names both, such as "send, on ... : allow", replaces the general answer for
 /// send there", and `*` is "for every site without a rule of its own": the closest counts.
 /// "Of two rules for the same thing in one layer, the stricter counts."
 fn closest(rules: &[(Fit, &Value)], level: Option<Said>) -> Option<Said> {

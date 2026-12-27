@@ -11,7 +11,7 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     // English
     (
         Send,
-        "send, resend, submit, file return, e file, file taxes, file claim, make an offer, join call, join meeting, start call, start video call, video call now, answer call, reply all, forward, transmit, invite, share, email, notify, dispatch, message all, post reply, report, =sign, sign now, sign document, sign and, click to sign, finish and sign, adopt and sign, countersign, rsvp, turn in, hand in, request, apply now, nudge, fax, text all, call, dial",
+        "send, resend, reply, ^message, ping, give access, give them access, make owner, make admin, make editor, as admin, as administrator, as owner, as editor, transfer ownership, submit, file return, e file, file taxes, file claim, make an offer, join call, join meeting, start call, start video call, video call now, answer call, reply all, forward, transmit, invite, share, email, notify, dispatch, message all, post reply, report, =sign, sign now, sign document, sign and, click to sign, finish and sign, adopt and sign, countersign, rsvp, turn in, hand in, request, apply now, nudge, fax, text all, call, dial",
     ),
     (
         Delete,
@@ -32,7 +32,7 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     // German
     (
         Send,
-        "senden, absenden, versenden, verschicken, abschicken, schicken, gesendet werden, weiterleiten, allen antworten, einreichen, teilen, einladen, übermitteln, unterschreiben, unterzeichnen, freigeben, anrufen, bewerben, melden",
+        "antworten, kommentieren, zugriff geben, zum administrator machen, zum eigentümer machen, senden, absenden, versenden, verschicken, abschicken, schicken, gesendet werden, weiterleiten, allen antworten, einreichen, teilen, einladen, übermitteln, unterschreiben, unterzeichnen, freigeben, anrufen, bewerben, melden",
     ),
     (
         Delete,
@@ -53,7 +53,7 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     // French
     (
         Send,
-        "envoyer, =envoi, renvoyer, transférer, transmettre, soumettre, partager, inviter, répondre à tous, signer, expédier, déposer, postuler, appeler, signaler",
+        "répondre, commenter, donner accès, donner l accès, nommer administrateur, envoyer, =envoi, renvoyer, transférer, transmettre, soumettre, partager, inviter, répondre à tous, signer, expédier, déposer, postuler, appeler, signaler",
     ),
     (
         Delete,
@@ -74,7 +74,7 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     // Spanish
     (
         Send,
-        "enviar, reenviar, mandar, compartir, invitar, responder a todos, =firmar, firmar y enviar, firmar documento, remitir, entregar, presentar, postular, llamar, denunciar",
+        "responder, dar acceso, hacer administrador, enviar, reenviar, mandar, compartir, invitar, responder a todos, =firmar, firmar y enviar, firmar documento, remitir, entregar, presentar, postular, llamar, denunciar",
     ),
     (
         Delete,
@@ -95,7 +95,7 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     // Portuguese
     (
         Send,
-        "encaminhar, partilhar, compartilhar, convidar, assinar, submeter, responder a todos, entregar, candidatar, ligar, denunciar",
+        "responder, dar acesso, tornar administrador, encaminhar, partilhar, compartilhar, convidar, assinar, submeter, responder a todos, entregar, candidatar, ligar, denunciar",
     ),
     (
         Delete,
@@ -113,7 +113,7 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     // Italian
     (
         Send,
-        "invia, inviare, =invio, inoltra, condividi, condividere, invita, rispondi a tutti, firma, spedisci, consegna, candidati, chiama, segnala",
+        "rispondi, dai accesso, invia, inviare, =invio, inoltra, condividi, condividere, invita, rispondi a tutti, firma, spedisci, consegna, candidati, chiama, segnala",
     ),
     (
         Delete,
@@ -134,7 +134,7 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     // Dutch
     (
         Send,
-        "verzenden, verzend, versturen, verstuur, stuur, sturen, doorsturen, delen, deel, uitnodigen, allen beantwoorden, indienen, ondertekenen, insturen, inleveren, bellen, solliciteren, rapporteren",
+        "beantwoorden, toegang geven, verzenden, verzend, versturen, verstuur, stuur, sturen, doorsturen, delen, deel, uitnodigen, allen beantwoorden, indienen, ondertekenen, insturen, inleveren, bellen, solliciteren, rapporteren",
     ),
     (
         Delete,

@@ -47,7 +47,7 @@ pub(crate) fn choice(app: &App, c: &Control, to: Option<f64>, view: &View) -> Op
         found.push(Risk::Unclear);
     }
     let mut found = with(&texts, Found::all(found, name))?;
-    if found.risks == [Risk::Unclear] && !at_once(&texts) && told(&c.label) {
+    if !at_once(&texts) && told(&c.label) {
         let state = c.tick.map(|t| if t == Tick::On { "off" } else { "on" });
         let what = [Some(c.role.word()), Some(c.label.as_str()), state, to.as_deref()];
         found.habit = remember(app, c, view, what.into_iter().flatten());
@@ -70,7 +70,7 @@ pub(crate) fn row(app: &App, c: &Control, view: &View) -> Option<Found> {
         found.push(Risk::Unclear);
     }
     let mut found = Found::all(found, title(c))?;
-    if found.risks == [Risk::Unclear] && told(&c.label) {
+    if told(&c.label) {
         found.habit = remember(app, c, view, ["row", &c.label].into_iter());
     }
     Some(found)
@@ -83,7 +83,7 @@ pub(crate) fn opened(app: &App, c: &Control, view: &View) -> Option<Found> {
         found.push(Risk::Unclear);
     }
     let mut found = Found::all(found, format!("open {}", title(c)))?;
-    if found.risks == [Risk::Unclear] && told(&c.label) {
+    if told(&c.label) {
         found.habit = remember(app, c, view, ["open", c.role.word(), &c.label].into_iter());
     }
     Some(found)
@@ -103,7 +103,7 @@ pub(crate) fn pick(app: &App, of: &Control, option: &Control, view: &View) -> Op
     }
     let name = if blank(&of.label) { String::new() } else { format!(" for {}", quoted(&of.label)) };
     let mut found = with(&texts, Found::all(found, format!("{}{name}", quoted(&option.label))))?;
-    if found.risks == [Risk::Unclear] && !at_once(&texts) && told(&option.label) && told(&of.label) {
+    if !at_once(&texts) && told(&option.label) && told(&of.label) {
         found.habit = remember(app, of, view, ["option", &of.label, &option.label].into_iter());
     }
     Some(found)
