@@ -16,6 +16,8 @@ fn looking_and_showing() {
         " 스팸으로 표시 ",
         " preview then send ",
         " showing ",
+        " viewpoint ",
+        " findings ",
     ] {
         assert!(!shows(name), "{name}");
     }

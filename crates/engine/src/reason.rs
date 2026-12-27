@@ -26,9 +26,9 @@ static SIGNS_IN: List = List::new(
     "\
     sign in, signin, log in, login, log on, logon, sign on, anmelden, einloggen, se connecter, connexion, s'identifier, \
     iniciar sesión, iniciar sessão, entrar, fazer login, accedi, inloggen, aanmelden, logga in, log ind, logg inn, zaloguj, \
-    zaloguj się, oturum aç, giriş yap, войти, تسجيل الدخول, התחברות, लॉग इन, đăng nhập, masuk",
+    zaloguj się, oturum aç, giriş yap, войти, تسجيل الدخول, התחברות, लॉग इन, đăng nhập, masuk, \
+    登录, 登錄, 登入, ログイン, サインイン, 로그인, เข้าสู่ระบบ",
 );
-static SIGNS_IN_UNSPACED: List = List::new("登录, 登錄, 登入, ログイン, サインイン, 로그인, เข้าสู่ระบบ");
 
 /// What the names of all that a step uses say that it may come to.
 pub(crate) fn hint(names: &[String]) -> Option<&'static str> {
@@ -45,7 +45,7 @@ pub(crate) fn hint(names: &[String]) -> Option<&'static str> {
 /// Whether a name signs somebody in.
 pub(crate) fn signs_in(name: &str) -> bool {
     let words = spaced(&readable(name));
-    SIGNS_IN.has(&words) || SIGNS_IN_UNSPACED.holds(&words)
+    SIGNS_IN.has(&words)
 }
 
 fn agrees(name: &str) -> bool {
