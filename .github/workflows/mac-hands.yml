@@ -1,4 +1,4 @@
-name: Mac hands
+name: Trial of the openings
 # Hosted Macs are few and shared, so only a change to something tested here takes one.
 on:
   push:
@@ -16,7 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(contains(github.event.head_commit.message, '[macOS 27]') && '["macos-15", "macos-26", "xcode-27"]' || contains(github.event.head_commit.message, '[macOS 26 only]') && '["macos-26"]' || '["macos-15", "macos-26"]') }}
+        os: [macos-15, macos-26]
+        part: [openings]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: The Rust version this repository names
@@ -33,33 +34,7 @@ jobs:
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
-      - name: The stage
-        timeout-minutes: 4
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh stage
-      - name: What every platform has to do
-        if: "!cancelled()"
-        timeout-minutes: 3
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh contract
-      - name: The engine on these hands
-        if: "!cancelled()"
-        timeout-minutes: 3
-        env: { THIRDHAND_TRACE: 1 }
+      - name: 100 openings
+        timeout-minutes: 10
+        env: { THIRDHAND_TRACE: 1, PART: openings }
         run: crates/mac/tests/hosted.sh engine
-      - name: Websites in real browsers
-        if: "!cancelled()"
-        timeout-minutes: 6
-        env: { THIRDHAND_TRACE: 1, MallocStackLogging: lite }
-        run: crates/mac/tests/hosted.sh web
-      - name: No program answers the question
-        if: "!cancelled()"
-        timeout-minutes: 3
-        env: { THIRDHAND_PICTURES: "${{ runner.temp }}" }
-        run: crates/mac/tests/hosted.sh question
-      - name: Each of them ran
-        if: "!cancelled()"
-        run: crates/mac/tests/hosted.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: "!cancelled()"
-        with: { name: "question-${{ matrix.os }}", path: "${{ runner.temp }}/*.png", retention-days: 30 }

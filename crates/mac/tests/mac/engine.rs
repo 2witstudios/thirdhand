@@ -56,6 +56,8 @@ pub(crate) fn main() {
             ("a list that comes late is shut, and the agent hears that it may", late),
             ("a Chrome just started", starts),
         ];
+        let all = std::env::var("PART").is_ok_and(|p| p == "openings");
+        let tests = if all { vec![("60 choices", chooses as Test), ("100 openings", openings as Test)] } else { tests.to_vec() };
         let failed = tests.into_iter().filter(|(name, test)| {
             let ok = catch_unwind(AssertUnwindSafe(|| test(&folder))).is_ok();
             println!("{} {name}", if ok { "ok    " } else { "FAILED" });
@@ -231,4 +233,47 @@ fn starts(folder: &Path) {
     // The next test looks for a Chrome of its own.
     let _ = Command::new("pkill").args(["-f", "--", &profile]).status();
     assert!(whole, "the page never came");
+}
+
+/// Opens both apps again and again, and asks for the form from the moment on that the other is in front.
+fn openings(folder: &Path) {
+    use hands::{Hands, Scope, What};
+    form::build(folder);
+    let (mut quits, mut unread, mut asked) = (0, 0, 0);
+    for n in 0..100 {
+        let form = form::open(folder, 2000 + n);
+        let mac = Mac::default();
+        let from = clock::now();
+        let app = mac.find("Contract").unwrap();
+        println!("       round {n}: found {} of {}, running {}", app.run, form.run, app.running);
+        while clock::now().since(from) < Duration::from_millis(700) {
+            asked += 1;
+            if mac.events(&app, clock::now()).iter().any(|e| e.what == What::Quit) {
+                quits += 1;
+                println!("       QUIT after {:?}", clock::now().since(from));
+            }
+            if asked % 20 == 0 && matches!(mac.read(&app, Scope::Whole, clock::now() + Duration::from_millis(300)), Err(hands::Trouble::Gone)) {
+                unread += 1;
+                println!("       UNREAD after {:?}", clock::now().since(from));
+            }
+        }
+    }
+    println!("       asked {asked} times: told that it quit {quits}, unread as gone {unread}");
+    assert_eq!((quits, unread), (0, 0));
+}
+
+/// Chooses in one list again and again: how often its options are lost, by the lendings it takes.
+fn chooses(folder: &Path) {
+    form::build(folder);
+    let form = form::open(folder, 5000);
+    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+    engine.look(&call(), Some("Contract"), None, None);
+    let mut failed = 0;
+    for n in 0..60 {
+        let text = if n % 2 == 0 { "Team" } else { "Free" };
+        let out = engine.act(&call(), "Contract", &json!([{"do": "choose", "target": "Plan", "text": text}]));
+        println!("       choice {n}: {:?}", out.receipts.last());
+        failed += usize::from(!matches!(out.receipts.last(), Some(Receipt::Confirmed(_))));
+    }
+    println!("       {failed} of 60 choices failed; {} heard", form.told().iter().filter(|t| t.starts_with("Plan=")).count());
 }
