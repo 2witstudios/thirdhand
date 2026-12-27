@@ -236,7 +236,8 @@ A step that needs the front is judged before the front is borrowed. In front the
 - **The browser is believed about its page's address.** One that keeps a wrong one, as a browser with a hostile extension could, is taken at its word.
 - **An app can lie.** A harmful button called "Settings" runs, and so does a choice beside an "Apply" that does nothing.
 - **A terminal in an editor is a text field to thirdhand.** Typing in it runs. Return asks.
-- **What is only a picture can't be read.** The question says that there is one beside the button.
+- **What is only a picture can't be read.** The question says that there is one beside the button. "Copy", "Cancel" and a link that is only looked at run beside it all the same.
+- **On a page that wasn't read whole, a name that is known to be harmless runs**, whatever the rest of the page says. In a dialog it asks.
 - **A list row with more than four words is content**, whatever it says. A page that makes such a row act on a click gets it unasked.
 - **A row in a list that shows its selection is only chosen by a click.** An app where that already does something gets it unasked.
 - **Showing a native list of options isn't judged**, only choosing from it. In a page showing it is judged too.
