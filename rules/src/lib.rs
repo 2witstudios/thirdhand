@@ -14,7 +14,7 @@ pub use people::personal;
 
 /// Lines in one source file.
 pub const LONGEST_FILE: usize = 400;
-/// Lines in everything that ships, but for the parts that have a limit of their own.
+/// Lines in the shared code: everything that ships, but for the parts that have a limit of their own.
 pub const MOST_SHIPPED: usize = 12_000;
 /// Parts that are counted by themselves, the folders of each, and their limits. A platform's crate and its
 /// app are one part, so moving lines from one to the other gains nothing.
@@ -74,7 +74,7 @@ pub fn check(root: &Path) -> Vec<String> {
         found.extend(personal(&f.path, &f.text));
     }
     if shipped > MOST_SHIPPED {
-        found.push(format!("{shipped} shipped lines, and {MOST_SHIPPED} is the most"));
+        found.push(format!("{shipped} shipped lines in the shared code, and {MOST_SHIPPED} is the most"));
     }
     for ((folders, most), lines) in APART.iter().zip(apart) {
         if lines > *most {
