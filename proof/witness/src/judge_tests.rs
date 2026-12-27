@@ -249,3 +249,24 @@ fn an_opening_begins_when_their_window_loses_the_keyboard() {
     assert!(judged(true, 5900)["lost"][0]["what"].as_str().unwrap().contains("something had the keyboard for 700 ms"));
     assert!(judged(false, 5000)["lost"][0]["what"].as_str().unwrap().contains("something had the keyboard for 10 ms"));
 }
+
+#[test]
+fn a_second_list_that_nobody_saw_is_not_the_first_ones_doing() {
+    // As it went on macOS 15 (run 52110144413, seed 11): after one list, another came and went between two looks. Then a third
+    // app's window passed over theirs, as theirs were put back.
+    let judged = |again: bool| {
+        let mut s = day();
+        s.seen.extend([(5200 * MS, Seen::Menu(Some("Form".into()))), (5250 * MS, Seen::Menu(None))]);
+        s.seen.extend([(5612 * MS, Seen::Cover(Some("Form".into()))), (5679 * MS, Seen::Cover(Some("Mail".into()))), (5714 * MS, Seen::Cover(None))]);
+        s.blind.extend([(5587 * MS, 5612 * MS), (5655 * MS, 5679 * MS)]);
+        if again {
+            s.got.extend([Got { at: 5576 * MS, desk: 1, what: "focus lost".into() }, Got { at: 5604 * MS, desk: 1, what: "focus".into() }]);
+        }
+        judge(&s, Limits { opening: 1, ..LIMITS })
+    };
+    let r = judged(true);
+    assert_eq!(r["lost"], json!([]));
+    let all: Vec<_> = r["openings"].as_array().unwrap().iter().map(|o| (&o["at_ms"], &o["ms"], &o["seen"])).collect();
+    assert_eq!(all, [(&json!(5199), &json!(50), &json!(true)), (&json!(5575), &json!(36), &json!(false))]);
+    assert_eq!(judged(false)["openings"].as_array().unwrap().len(), 1);
+}
