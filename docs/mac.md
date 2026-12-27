@@ -136,6 +136,16 @@ no other part of a read left anything. So every call into the hands has such a p
 SwiftUI makes most of it anew for each read: 212 things, whose numbers are forgotten every 30 reads. Over 390 reads it
 came back to the same 1404 KB each time on macOS 26, and to 1452 to 1472 KB on 15 (run 52106499755).
 
+## Pages that are still loading
+
+- **The browser's own word:** Chrome's and WebKit's pages say `AXLoaded`, asked in the same question as what is in them. In
+  their source Chrome's waits for pictures and the like too, and WebKit's only for the end of the page's own text.
+- **Chrome on macOS 26** (run 52108948710), a page sent in halves, in a new tab: from 1.1 s to 2.3 s the window had no page at
+  all, then the first half and "loading", the second at 4.4 s and still "loading", and done at 7.4 s, when a picture had failed.
+- **A new tab:** so a window of Chrome's or Electron's that shows no page is still loading too, for 10 s at most: the page of a
+  tab may have crashed. Not yet tried on a hosted Mac.
+- **Safari** isn't measured yet. A window of Safari's without a page isn't said to be loading, since its start page may be one.
+
 ## Dialogs
 
 A sheet, a popover (`AXPopover`) and what a page itself calls a dialog (`role=dialog`, `role=alertdialog`) are told as
