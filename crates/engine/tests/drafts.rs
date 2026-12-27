@@ -311,3 +311,54 @@ fn what_is_behind_a_dialog_is_told_as_what_it_is() {
     has(&asked[1], &[ONCE_MORE, "out of sight now: “Card text”: “For Ana”"]);
     assert_eq!(order.record(), ["bought"]);
 }
+
+/// What was sent off doesn't go along with the next step too, and where nobody knows what a step does and nobody was
+/// asked, nothing is said to have gone along.
+#[test]
+fn nothing_is_told_where_nothing_goes_along() {
+    let widgets = vec![
+        w(Role::Window, "New message"),
+        w(Role::Area, "Message"),
+        w(Role::Button, "Send").does(vec![Does::Record("sent".into()), Does::Show(2, false)]),
+        w(Role::Button, "Delete"),
+        w(Role::Button, "Frobnicate").does(vec![Does::Record("done".into())]),
+    ];
+    let steps = json!([
+        {"do": "type", "target": "Message", "text": "The plan is ready."},
+        {"do": "click", "target": "Send"},
+        {"do": "click", "target": "Delete"},
+    ]);
+    let (out, asked) = act(&desk(widgets.clone()), vec![], &steps);
+    assert_eq!(asked.len(), 2, "{}", out.text);
+    has(&asked[0], &["The plan is ready."]);
+    assert!(!asked[1].contains("The plan is ready."), "{}", asked[1]);
+    let mut desk = desk(widgets);
+    desk.caller = Caller::at(Level::Full);
+    desk.fake.world().apps[0].widgets[1].control.value = "The plan is ready.".into();
+    let (out, _) = act(&desk, vec![], &json!([{"do": "click", "target": "Frobnicate"}]));
+    assert_eq!(desk.record(), ["done"], "{}", out.text);
+    assert!(!out.text.contains("gone along"), "{}", out.text);
+}
+
+/// Saving is asked about by whatever a dialog asks, however much else it holds. What does nothing there runs beside any
+/// question.
+#[test]
+fn a_question_is_asked_only_for_what_answers_it() {
+    let inner = |mut c: Widget| {
+        c.control.depth = 2;
+        c
+    };
+    for (button, asks) in [("Save", 1), ("Copy", 0), ("Help", 0)] {
+        for lines in [0, 200] {
+            let mut widgets = vec![
+                w(Role::Window, "Letter"),
+                w(Role::Dialog, "Size"),
+                inner(w(Role::Text, "Would you like to keep the new size?")),
+                inner(w(Role::Button, button)),
+            ];
+            widgets.extend((0..lines).map(|n| inner(w(Role::Text, &format!("Line {n}")))));
+            let (out, asked) = act(&desk(widgets), vec![], &json!([{"do": "click", "target": button}]));
+            assert_eq!(asked.len(), asks, "{button}, {lines}: {asked:?} {}", out.text);
+        }
+    }
+}
