@@ -337,3 +337,42 @@ fn the_persons_own_app_can_end_as_well() {
     assert_eq!(record.giving_back(at(1000)), Some(OURS));
     says(&record, OURS, Who::Us(BY), OURS);
 }
+
+#[test]
+fn an_app_that_came_by_our_doing_and_that_the_person_went_on_in_is_theirs() {
+    // Something was done to it from behind, or it was lent the front.
+    for lent in [false, true] {
+        let mut record = FrontRecord::default();
+        let _ = record.came(THEIRS, at(0), AWAY);
+        if lent {
+            record.borrowing(OURS, BY);
+        } else {
+            record.behind(OURS, BY, at(1000));
+        }
+        let back = record.came(OURS, at(900), AWAY);
+        assert_eq!(if lent { record.giving_back(at(910)) } else { back }, Some(THEIRS));
+        // Another one is in front: nothing changes.
+        let mut other = record.clone();
+        let _ = other.came(THIRD, at(950), JUST_NOW);
+        let before = other.front();
+        other.kept(OURS);
+        assert_eq!(other.front(), before);
+        assert_eq!(other.came(OURS, at(960), AWAY), Some(THIRD), "it is still our doing");
+        // The system doesn't bring theirs back, and they click in the one that is there.
+        record.kept(OURS);
+        says(&record, OURS, Who::Person, OURS);
+        assert_eq!((record.front().since, record.giving_back(at(960))), (at(900), None));
+        // If they go back to the other one themselves, that isn't what we had asked for.
+        let mut called = record.clone();
+        assert_eq!(called.came(THEIRS, at(2000), JUST_NOW), None);
+        says(&called, THEIRS, Who::Person, THEIRS);
+        // The next lending gives back to it, and the app they left comes by itself.
+        record.borrowing(THIRD, Ticket(8));
+        assert_eq!(record.came(THIRD, at(2000), AWAY), None);
+        assert_eq!(record.giving_back(at(2100)), Some(OURS));
+        assert_eq!(record.came(OURS, at(2110), AWAY), None);
+        says(&record, OURS, Who::Us(Ticket(8)), OURS);
+        assert_eq!(record.came(THEIRS, at(3500), AWAY), None);
+        says(&record, THEIRS, Who::Itself, THEIRS);
+    }
+}

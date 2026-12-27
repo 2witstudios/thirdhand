@@ -142,6 +142,15 @@ impl FrontRecord {
         Some(theirs)
     }
 
+    /// The person clicked or typed on in this app, which is in front by our doing and hasn't gone back yet. It is theirs
+    /// from here on. If another app is in front by now, nothing changes.
+    pub fn kept(&mut self, run: u64) {
+        if self.front.app == Some(run) {
+            (self.front.theirs, self.front.by, self.awaited) = (Some(run), Who::Person, None);
+            self.ours.retain(|o| o.run != run);
+        }
+    }
+
     /// The system itself asks the person something, and no app is in front until they have answered. Whose the front
     /// was and what is borrowed stays as it is.
     pub fn system(&mut self, at: Moment) {
