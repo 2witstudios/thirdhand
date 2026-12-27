@@ -1,6 +1,6 @@
 """What differs between the Mac and Windows for the tests: where things are built, and starting and ending apps.
 Nothing is ended that wasn't started here, except on the Mac, where the tests own TextEdit and Calculator."""
-import ctypes, faulthandler, http.server, json, os, pathlib, socketserver, subprocess, sys, threading, time
+import ctypes, faulthandler, http.server, json, os, pathlib, socket, socketserver, subprocess, sys, threading, time
 ROOT = pathlib.Path(__file__).resolve().parent.parent; OUT = ROOT / "bench/out"; OUT.mkdir(exist_ok=True); APP = "HandFixture"; WINDOWS = sys.platform == "win32"
 sh = lambda *a: subprocess.run([str(x) for x in a], capture_output=True, text=True)
 CI = os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"; KEPT = pathlib.Path(os.environ.get("PROOF_OUT", OUT / "kept"))
@@ -29,6 +29,7 @@ if WINDOWS:
     def pids(name): return names().get(EXES.get(name, name.lower()), set())
     def running(name): return bool(pids(name))
     def serve(*args): subprocess.Popen([BIN, "serve", *args], creationflags=0x08000000, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    def listening(): return any(n.startswith("thirdhand-") for n in os.listdir(r"\\.\pipe"))
     def app_up(name, *args): ours[name] = subprocess.Popen([BUILT / f"{name}.exe", *args])
     def system_up(name, *file):
         # As the person would, without bringing it forward: 4 is "show, don't activate".
@@ -119,6 +120,8 @@ else:
     def pids(name): return set(sh("pgrep", "-x", name).stdout.split())
     def running(name): return bool(pids(name))
     def serve(*args): sh("open", "-g", "-n", BUNDLE, "--args", "serve", *args)
+    def listening():
+        with socket.socket(socket.AF_UNIX) as s: return s.connect_ex(str(pathlib.Path.home() / ".thirdhand/thirdhand.sock")) == 0
     def app_up(name, *args): sh("open", "-g", "-n", ROOT / f"build/{name}.app", "--args", *args)
     def system_up(name, *file): sh("open", "-g", "-a", name, *file)
     def load(): return round(os.getloadavg()[0])
