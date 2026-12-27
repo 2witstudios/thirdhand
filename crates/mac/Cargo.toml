@@ -26,6 +26,10 @@ objc2-core-graphics = { version = "0.3.2", default-features = false, features = 
 # Notifications, names and places.
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSDictionary", "NSError", "NSNotification", "NSOperation", "NSPathUtilities", "NSString", "NSURL"] }
 
+[dev-dependencies]
+# The guard, which alone gives leave to act.
+engine.workspace = true
+
 # It has a `main` of its own: macOS tells the main thread who is in front, and the usual one is busy.
 [[test]]
 name = "stage"

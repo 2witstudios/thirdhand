@@ -8,9 +8,10 @@ use hands::{Control, File, Id, Moment, Scope, Trouble, View};
 use objc2_foundation::{NSString, NSURL};
 
 use crate::act::No;
-use crate::asking::{Asking, Early, FACTS, FIELDS, NAME_OF_SORT, SECRET, Sorts, facts};
+use crate::asking::{Asking, Early, FACTS, FIELDS, Questions, SECRET, Sorts, facts};
 use crate::ax::{El, Lost, Names, Value};
 use crate::ears::Ears;
+use crate::menus::Known;
 use crate::wake::Wake;
 use crate::walk::{self, Kept};
 use crate::{clock, quirks};
@@ -24,10 +25,10 @@ pub(crate) struct Session {
     pub(crate) ears: Ears,
     /// The system's name for it.
     key: String,
+    pub(crate) menus: Known,
     wake: Wake,
     kept: Kept<El>,
-    /// Without the name of its sort, and with it.
-    facts: Arc<[Names; 2]>,
+    questions: Arc<Questions>,
     rows: Names,
     top: Names,
     window: Names,
@@ -41,9 +42,10 @@ impl Session {
             app: El::app(pid),
             ears: Ears::new(pid),
             key: key.to_owned(),
+            menus: Known::default(),
             wake: Wake::default(),
             kept: Kept::new(),
-            facts: Arc::new([Names::new(&FACTS), Names::new(&[&FACTS[..], &[NAME_OF_SORT]].concat())]),
+            questions: Arc::new(Questions::new()),
             rows: Names::new(&["AXRows", "AXVisibleRows"]),
             top: Names::new(&["AXFocusedWindow", "AXWindows", "AXFocusedUIElement"]),
             window: Names::new(&[&FACTS[..], &WINDOW].concat()),
@@ -56,8 +58,9 @@ impl Session {
         self.wake.ask(&self.app, &self.key, until);
         let at = clock::now();
         let sorts = &self.sorts;
-        let early = self.kept.next().map(|w| Early::ask(w, &self.facts, &sorts.borrow(), until));
+        let early = self.kept.next().map(|w| Early::ask(w, &self.questions, &sorts.borrow(), until));
         let top = self.app.ask(&self.top, until).map_err(trouble)?;
+        clock::trace("told which windows");
         let [in_use, windows, focus] = &top[..] else { return Err(Trouble::Hung) };
         let mut roots: Vec<El> = in_use.element().into_iter().collect();
         roots.extend(windows.elements().into_iter().filter(|w| Some(w) != in_use.element().as_ref()));
@@ -86,7 +89,7 @@ impl Session {
 
         clock::trace(&format!("{} windows known", real.len()));
         let asking = Asking {
-            facts: &self.facts,
+            questions: &self.questions,
             rows: &self.rows,
             sorts: &self.sorts,
             until,
@@ -109,9 +112,9 @@ impl Session {
 
     /// What a read would tell of this, if anything.
     pub(crate) fn told(&mut self, el: &El, until: Moment) -> Result<Option<Control>, No> {
-        let (facts, rows, sorts) = (&self.facts, &self.rows, &self.sorts);
+        let (questions, rows, sorts) = (&self.questions, &self.rows, &self.sorts);
         let asking =
-            Asking { facts, rows, sorts, until, ahead: RefCell::default(), early: RefCell::default() };
+            Asking { questions, rows, sorts, until, ahead: RefCell::default(), early: RefCell::default() };
         match walk::again(&asking, &mut self.kept, el) {
             Ok(now) => Ok(Some(now)),
             Err(Lost::Late) => Err(No::Hung),
@@ -166,7 +169,7 @@ impl Session {
             focus => focus?,
         };
         let Some(el) = focus.element() else { return Ok(false) };
-        let all = el.ask(&self.facts[0], until)?;
+        let all = el.ask(&self.questions.all, until)?;
         Ok(facts(&all)
             .is_none_or(|f| f.subrole == SECRET || (f.unclear && FIELDS.contains(&f.role.as_str()))))
     }
