@@ -53,7 +53,10 @@ fn a_choice_goes_before_giving_back() {
     let key = json!({ "do": "press", "target": "space" });
     let short = json!([{ "do": "front" }, { "do": "wait", "target": "Never", "seconds": 1 }]);
     let long = json!([{ "do": "front" }, key, key, key, key, key, key]);
-    let rounds = [Escape, Alone, Escape, GivenBack, Escape, Alone];
+    let rounds = [
+        GivenBack, GivenBack, GivenBack, GivenBack, GivenBack, GivenBack, Escape, Escape, GivenBack,
+        GivenBack, Escape,
+    ];
     let (mut wrong, mut refused) = (Vec::new(), 0);
     for (n, round) in rounds.into_iter().enumerate() {
         wait(&form.hands, "their app", || {
@@ -61,6 +64,7 @@ fn a_choice_goes_before_giving_back() {
             form.front() == Some(theirs)
         });
         pass(1000);
+        println!("BEFORE {n} {:?}", form.hands.person());
         let chooses = || {
             press(VK_MENU, false);
             for _ in 0..2 + n % 2 {
