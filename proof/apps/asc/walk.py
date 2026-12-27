@@ -23,7 +23,7 @@ def until(what, seconds=10):
     while time.time() < end:
         try:
             if (got := what()): return got
-        except (RuntimeError, OSError) as e: last = e
+        except OSError as e: last = e
         time.sleep(0.05)
     broken = [r for r in rows() if r['what'] == 'broken']
     raise AssertionError(f"{broken} not within {seconds} s: {what.__doc__ or what} {last or ''}\n{rows()[-6:]}\n{screen()}")
@@ -36,14 +36,26 @@ def screen(): return js("return (document.querySelector('dialog[open]') ?? docum
 FIND = """const root = document.querySelector('dialog[open]') ?? document, [name, n] = arguments
 const all = [...root.querySelectorAll('button, a, input, textarea, select, [role=option], [role^=menuitem], [role=listbox]')]
 return all.filter(e => (nameOf(e) === name || nameOf(e).startsWith(name + ':')) && e.checkVisibility() && !e.disabled)[n]"""
-def control(name, n=0):
-    found = until(lambda: js(FIND, name, n), 10) if name else None
-    return f"{wd}/element/{next(iter(found.values()))}"
-def press(name, n=0): call('POST', control(name, n) + '/click', {})
-def write(name, text, n=0):
-    e = control(name, n); call('POST', e + '/clear', {}); call('POST', e + '/value', {'text': text})
-def files(name, paths): call('POST', control(name) + '/value', {'text': '\n'.join(paths)})
-def sees(text): until(lambda: text in screen())
+def on(name, action, body={}, n=0):
+    """Works a control by its name. One that is drawn again meanwhile, or not in reach yet, is looked for again."""
+    def once():
+        found = js(FIND, name, n)
+        if not found: return False
+        try: call('POST', f"{wd}/element/{next(iter(found.values()))}/{action}", body)
+        except RuntimeError as e:
+            if any(w in str(e) for w in ('stale element', 'click intercepted', 'not interactable')): return False
+            raise
+        return True
+    once.__doc__ = f'{action} {name}'
+    until(once)
+def press(name, n=0): on(name, 'click', n=n)
+def write(name, text): on(name, 'clear'); on(name, 'value', {'text': text})
+def choose(name, text): on(name, 'value', {'text': text})
+def files(name, paths): choose(name, '\n'.join(paths))
+def sees(text):
+    there = lambda: text in screen()
+    there.__doc__ = f'sees {text}'
+    until(there)
 def told(what, control_, after=0):
     return until(lambda: next((r for r in rows()[after:] if r['what'] == what and r['control'] == control_), None))
 
@@ -65,7 +77,7 @@ def walk():
     assert drawn < 12, f'{drawn} rows are drawn, not only those in view'
     js("document.querySelector('[role=listbox]').scrollTop = 600")
     press('nl-NL')
-    call('POST', control('Bundle ID') + '/value', {'text': 'com.example.tasks'})
+    choose('Bundle ID', 'com.example.tasks')
     write('SKU', 'tasks-1'); press('Full Access'); press('Create')
     said = told('done', 'new-app')['value']
     assert (said['language'], said['bundle'], said['platforms']) == ('nl-NL', 'com.example.tasks', ['IOS']), said
@@ -99,7 +111,7 @@ def walk():
     press('Add for Review'); sees('Unable to Add for Review'); sees("age rating isn't set up"); press('Close')
 
     step('app information, rights and age')
-    press('App Information'); call('POST', control('Primary Category') + '/value', {'text': 'Productivity'}); press('Save')
+    press('App Information'); choose('Primary Category', 'Productivity'); press('Save')
     told('done', 'category')
     press('Set Up Content Rights Information'); press('No'); press('Done'); sees('doesn’t contain')
     press('Set Up Age Ratings'); press('Next'); sees('Answer this question')
