@@ -90,6 +90,12 @@ pub(crate) fn takes_lines(e: &Element) -> bool {
     unsafe { e.0.CurrentAriaProperties() }.is_ok_and(|p| p.to_string().contains("multiline=true"))
 }
 
+/// Whether an option is in a list the page draws. Chrome calls those of a real drop-down list items.
+pub(crate) fn draws(option: &Node) -> bool {
+    // SAFETY: an ordinary call.
+    option.control.page && unsafe { option.element.0.CurrentAriaRole() }.is_ok_and(|r| r == "option")
+}
+
 fn has_focus(node: &Node) -> bool {
     // SAFETY: an ordinary call.
     unsafe { node.element.0.CurrentHasKeyboardFocus() }.is_ok_and(|b| b.as_bool())

@@ -68,14 +68,9 @@ pub(crate) fn walk(
         let near = held.is_some();
         let mut walk = Walk::new(held, used);
         let read = windows.iter().try_for_each(|w| {
-            let t0 = std::time::Instant::now();
             // None of a window that closed since they were listed.
             let Some(root) = root(w, near, until)? else { return Ok(()) };
-            let t1 = t0.elapsed();
             read::everything(&mut walk, &root);
-            if std::env::var_os("TIMES").is_some() {
-                eprintln!("root {t1:?}, walk {:?} for {}", t0.elapsed() - t1, walk.nodes.len());
-            }
             Ok(())
         });
         let _ = tell.send(read.map(|()| walk));
@@ -142,8 +137,10 @@ impl Session {
         if let Some(last) = self.last.take().filter(still) {
             let view = last.view.clone();
             self.last = Some(last);
+            clock::trace("  read: the last one");
             return Ok(view);
         }
+        clock::trace("  read");
         let windows = self.windows();
         let waking = pages::wake(self.pid, &windows);
         let held = (scope == Scope::Visible).then(|| self.tables.take()).flatten();
@@ -188,6 +185,7 @@ impl Session {
         let default = default.map(|c| c.id).or(self.default).filter(|id| self.nodes.contains_key(id));
         let (focus, files) = (self.focus(&windows), self.open_files(&windows));
         let view = View { at, focus, default, files, cut, controls };
+        clock::trace("  read done");
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });
         Ok(view)
     }

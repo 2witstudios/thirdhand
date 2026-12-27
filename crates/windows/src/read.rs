@@ -198,7 +198,8 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
     let secure = e.secure();
     let mut c = Control { secure, depth: around.depth, page: around.page, ..Control::default() };
     c.label = e.text(UIA_NamePropertyId);
-    if !secure && e.yes(UIA_IsValuePatternAvailablePropertyId) {
+    let valued = e.yes(UIA_IsValuePatternAvailablePropertyId);
+    if !secure && valued {
         c.value = e.text(UIA_ValueValuePropertyId);
     }
     if around.page && c.value.ends_with('\n') && (c.value == "\n" || !e.kids().is_empty()) {
@@ -226,7 +227,8 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
         Role::Stepper if c.value.is_empty() => c.value = rounded(e),
         Role::Text if sort(e) == UIA_ProgressBarControlTypeId => c.value = rounded(e),
         Role::Text if c.value.is_empty() => c.value = std::mem::take(&mut c.label),
-        Role::Area if c.value.is_empty() && !secure => c.value = document(e),
+        // One that says itself that it holds nothing is believed.
+        Role::Area if c.value.is_empty() && !secure && !(around.page && valued) => c.value = document(e),
         _ => {}
     }
     if c.label.is_empty() && c.role != Role::Text {

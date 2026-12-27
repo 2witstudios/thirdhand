@@ -93,6 +93,32 @@ fn mouse(h: HWND) {
     points(h, 12).into_iter().for_each(click);
 }
 
+/// Brings a window forward as the person would.
+fn in_front(h: HWND) {
+    let end = Instant::now() + Duration::from_secs(10);
+    // SAFETY: takes nothing.
+    while unsafe { GetForegroundWindow() } != h {
+        assert!(Instant::now() < end, "it isn't in front");
+        // A window that has only just come up may miss a click.
+        click(points(h, 100)[0]);
+        pause(200);
+    }
+}
+
+/// The form's button. A question draws its own, so there the window itself is what messages go to.
+fn go(form: HWND) -> HWND {
+    let end = Instant::now() + Duration::from_secs(10);
+    loop {
+        // SAFETY: the names outlive the call.
+        let found = unsafe { FindWindowExW(Some(form), None, w!("Button"), w!("Go")) };
+        if let Ok(found) = found {
+            return found;
+        }
+        assert!(Instant::now() < end, "no button");
+        pause(5);
+    }
+}
+
 fn click((x, y): (i32, i32)) {
     let one = |flags| INPUT {
         r#type: INPUT_MOUSE,
@@ -147,6 +173,13 @@ fn keys(_: HWND) {
         key(k, Some(VK_MENU));
     }
     key(VK_RETURN, Some(VK_CONTROL));
+    // Through everything that can have the focus, pressing each.
+    for _ in 0..12 {
+        key(VK_TAB, None);
+        pause(20);
+        key(VK_SPACE, None);
+        pause(20);
+    }
 }
 
 fn messages(h: HWND) -> Vec<(u32, usize, isize)> {
@@ -200,7 +233,8 @@ fn automation(h: HWND) {
         let root = api.ElementFromHandle(h).unwrap();
         let all = root.FindAll(TreeScope_Subtree, &api.CreateTrueCondition().unwrap()).unwrap();
         println!("     UI Automation sees {} thing(s): {:?}", all.Length().unwrap(), root.CurrentName());
-        for i in 0..all.Length().unwrap() {
+        // From the inside out: the window itself would close.
+        for i in (0..all.Length().unwrap()).rev() {
             let e = all.GetElement(i).unwrap();
             let _ = e.SetFocus();
             if let Ok(p) = e.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId) {
@@ -259,7 +293,19 @@ fn no_program_answers_for_the_person() {
     let folder = std::env::temp_dir().join(format!("thirdhand-question-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     // These ways do work, on a window that takes them.
-    for (name, way) in [("mouse", mouse as Way), ("touch", touch)] {
+    let ordinary: [(&str, Way); 7] = [
+        ("SendInput, mouse", mouse),
+        ("SendInput, keys", |h| {
+            in_front(h);
+            keys(h);
+        }),
+        ("injected touch", touch),
+        ("posted messages", |h| posted(go(h))),
+        ("sent messages", |h| sent(go(h))),
+        ("both at once", |h| mixed(go(h))),
+        ("UI Automation", automation),
+    ];
+    for (name, way) in ordinary {
         let form = Program::start(&folder, "Contract.exe", "");
         way(window("ContractForm", Some("Contract")));
         // It notes one click after the other, and this button is far down.
@@ -315,15 +361,7 @@ fn typing_goes_on_and_answers_nothing() {
     std::fs::create_dir_all(&folder).unwrap();
     let someone = Program::start(&folder, "Someone.exe", "front");
     let theirs = window("ContractForm", Some("Someone's app"));
-    // As the person would.
-    let end = Instant::now() + Duration::from_secs(10);
-    // SAFETY: takes nothing.
-    while unsafe { GetForegroundWindow() } != theirs {
-        assert!(Instant::now() < end, "their app isn't in front");
-        // A window that has only just come up may miss a click.
-        click(points(theirs, 100)[0]);
-        pause(200);
-    }
+    in_front(theirs);
     let mut asker = None;
     let typed = [VK_A, VK_SPACE, VK_RETURN, VK_Y];
     let mut lost = 0;

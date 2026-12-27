@@ -241,5 +241,11 @@ fn pick(s: &mut Session, of: &Control, option: &Control, until: Moment) -> Resul
         s.unfolded.retain(|id| *id != of.id);
         return classic::pick(&node, own, until);
     }
-    by(&node, &[Way::Select, Way::Invoke, Way::Default], until)
+    let answer = by(&node, &[Way::Select, Way::Invoke, Way::Default], until)?;
+    // Chosen from outside, an option leaves its list open. One the page draws is closed by the page,
+    // a moment later: closing it now would open it again.
+    if !pages::draws(&node) {
+        let _ = by(&popup, &[Way::Collapse], until);
+    }
+    Ok(answer)
 }

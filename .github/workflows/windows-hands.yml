@@ -29,7 +29,6 @@ jobs:
       - name: Lists tell their app, and how long reading takes
         if: success() || failure()
         timeout-minutes: 3
-        env: { TIMES: 1 }
         run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture --test-threads 1 lists reading
       - name: Nobody answers for the person
         if: success() || failure()
@@ -84,6 +83,7 @@ jobs:
         run: python prototype/bench/${{ matrix.suite == 'beside.py' && 'typing.py' || matrix.suite }}
       - name: Test
         timeout-minutes: 6
+        env: { TRACE: "${{ github.workspace }}/trace.txt" }
         run: python app/windows/suite/${{ matrix.suite }}
       - uses: actions/upload-artifact@v4
         if: failure()
