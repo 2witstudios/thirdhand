@@ -116,9 +116,9 @@ def drags(app, agent):
             for n in range(12):
                 pause = (0, .01, .03, .06)[n % 4]; time.sleep(.3)
                 if not person.front(): continue
-                saw = []
+                saw = []; pressing = random.uniform(0, .12) + 5 * pause
                 def how(x, y):
-                    raised, after = main_window(), random.uniform(0, .12) + 5 * pause
+                    raised, after = main_window(), pressing
                     def rises(): time.sleep(after); u.SetWindowPos(clicks.t.HWND(raised), None, 0, 0, 0, 0, 0x4013)
                     threading.Thread(target=rises).start()
                     u.SetCursorPos(x, y); there = clicks.at(x, y); began = time.perf_counter()
@@ -132,7 +132,7 @@ def drags(app, agent):
                 time.sleep(.2); got = mouse(person, hit["since"]); kinds = [g[0] for g in got]
                 key = ("captures" if more else "plain", pause, "whole" if kinds in (["down", "up"], []) else "+".join(kinds) or "none", f"ran {ran(app) - before}")
                 counts[key] += 1
-                if kinds not in (["down", "up"], []) or ran(app) - before != 1: print("DRAG", key, "got", got, "raised after", round(after * 1000), "saw", saw, "still down", pressed(), flush=True)
+                if kinds not in (["down", "up"], []) or ran(app) - before != 1: print("DRAG", key, "got", got, "raised after", round(pressing * 1000), "saw", saw, "still down", pressed(), flush=True)
         finally: person.p.terminate()
     for k, n in sorted(counts.items(), key=str): print("COUNT", n, k, flush=True)
     app.began = time.time(); return True, ""
