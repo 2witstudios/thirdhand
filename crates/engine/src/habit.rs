@@ -7,7 +7,8 @@ use crate::hands::App;
 use crate::view::{Control, Id, Role, View};
 
 /// What to keep. Nothing if it can't be told whether it would be the same: where a longer text or a secret is
-/// filled in, or not all of the window could be read. `what` names the thing itself, `itself` is the control
+/// filled in, not all of the window could be read, or something else there has the same name: "Add" stands
+/// beside each guest. `what` names the thing itself, `itself` is the control
 /// whose state is in there already.
 pub(crate) fn habit(
     app: &App,
@@ -17,7 +18,11 @@ pub(crate) fn habit(
     what: Vec<String>,
 ) -> Option<Vec<String>> {
     let long = |c: &Control| c.secure || c.role == Role::Area && !c.value.trim().is_empty();
-    if view.cut || around.iter().any(long) {
+    let this = around.iter().find(|c| Some(c.id) == itself);
+    let twin = |c: &Control| {
+        this.is_some_and(|t| c.id != t.id && (c.role, &c.label, c.of) == (t.role, &t.label, t.of))
+    };
+    if view.cut || around.iter().any(|c| long(c) || twin(c)) {
         return None;
     }
     let selected = view.controls.iter().filter(|c| c.selected && c.role == Role::Row);

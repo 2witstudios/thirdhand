@@ -62,6 +62,16 @@ fn a_new_line_beside_a_default_button() {
     assert!(!runs(Kind::Ordinary, enter(), &View { default: Some(Id(3)), ..all }));
 }
 
+/// The same button beside another guest is another one.
+#[test]
+fn one_of_two_buttons_with_one_name_is_not_remembered() {
+    let add = c(3, Role::Button, "Add");
+    let one = vec![text(2, "Ana"), add.clone()];
+    let two = [one.clone(), vec![text(4, "Ben"), c(5, Role::Button, "Add")]].concat();
+    let habit = |all| asked(Kind::Ordinary, Action::Press(add.clone()), &view(all)).habit;
+    assert!(habit(one).is_some() && habit(two).is_none());
+}
+
 /// Nothing is remembered where a longer text is filled in, or where there is more than could be read.
 #[test]
 fn what_cannot_be_told_again_is_not_remembered() {

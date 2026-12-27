@@ -355,7 +355,7 @@ The kinds of risk that the person read, in the apps they read. Never what is unk
 
 The person can say it of one button, link, choice or menu item in one app. It holds for that name together with everything that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. The window's title and headings belong to it too, and in a dialog or a small window all it says.
 
-It can't be said of a step that is risky by name or that the agent called risky, of anything in a web page, where the window warns of something, where a longer text or a password is filled in, or where the window couldn't be read whole.
+It can't be said of a step that is risky by name or that the agent called risky, of anything in a web page, where the window warns of something, where a longer text or a password is filled in, where the window couldn't be read whole, or where something else in it has the same name.
 
 [How the guard was tested](guard.md) has the numbers and what it can't do.
 
