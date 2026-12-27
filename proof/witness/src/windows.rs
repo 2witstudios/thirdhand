@@ -129,7 +129,10 @@ pub fn windows(ours: [u32; 2]) -> Lying {
         if MENUS.contains(&class.as_str()) {
             menu = if menu == 0 { pid } else { menu };
         } else if ours.contains(&pid) {
-            own.push((pid, area.top));
+            // winit has one of no size in each process.
+            if area.left < area.right && area.top < area.bottom {
+                own.push((pid, area.top));
+            }
             let over = above.iter().find(|(a, _)| a.left < area.right && area.left < a.right && a.top < area.bottom && area.top < a.bottom);
             cover = if cover == 0 { over.map_or(0, |o| o.1) } else { cover };
         } else if !always_on_top {
