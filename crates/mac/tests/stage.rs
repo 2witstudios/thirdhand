@@ -1,23 +1,170 @@
-//! The stage for the contract tests: the form comes up behind another app, and has been told nothing.
+//! What the Mac hands do on a real desktop, with a form behind someone else's app.
 //! It opens windows and takes the front, so it runs on machines nobody is using:
-//! `cargo test -p mac-hands -- --ignored`.
+//! `cargo test -p mac-hands --test stage -- --ignored`.
 #![cfg(target_os = "macos")]
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod form;
 
-#[test]
-#[ignore = "opens windows and takes the front"]
-fn the_form_opens_behind_another_app() {
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::Path;
+use std::process::Command;
+use std::time::Duration;
+
+use form::Form;
+use hands::{LONGEST_CALL, Moment};
+use mac_hands::{clock, front};
+use objc2::MainThreadMarker;
+use objc2_app_kit::NSRunningApplication;
+
+type Test = fn(&Form);
+
+const ALL: [(&str, Test); 7] = [
+    ("the form opens behind another app", opens_behind),
+    ("the front is lent and goes back", lends),
+    ("the front goes back from an app that hangs, and stays", hangs),
+    ("a hidden app comes forward", hidden),
+    ("whoever the person chose since stays in front", chosen),
+    ("an app that ends while it has the front", ends),
+    ("it hears of the front without working for it", idles),
+];
+
+fn main() {
+    if !std::env::args().any(|a| a == "--ignored") {
+        println!("not run: it opens windows and takes the front. `-- --ignored` runs it on a hosted Mac");
+        return;
+    }
+    let main = MainThreadMarker::new().unwrap();
+    front::watch(main);
+    std::thread::spawn(|| {
+        let done = catch_unwind(all).unwrap_or(false);
+        std::process::exit(i32::from(!done));
+    });
+    front::turn(main);
+}
+
+/// Runs every test on a form of its own, and says whether all passed.
+fn all() -> bool {
     let folder = std::env::temp_dir().join(format!("thirdhand-stage-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     form::build(&folder);
-    // Again and again, since every contract test gets a stage of its own.
-    for n in 0..5 {
-        let form = form::open(&folder, n);
-        assert_eq!(form.told(), Vec::<String>::new());
-        assert_ne!(form.run, form.theirs);
+    let failed = ALL.iter().enumerate().filter(|(n, (name, test))| {
+        let began = clock::now();
+        let ok = catch_unwind(AssertUnwindSafe(|| one(&folder, *n, *test))).is_ok();
+        front::give_back();
+        println!("{} {name} ({:?})", if ok { "ok    " } else { "FAILED" }, clock::now().since(began));
+        !ok
+    });
+    let failed = failed.count();
+    println!("{} of {} passed", ALL.len() - failed, ALL.len());
+    let _ = std::fs::remove_dir_all(&folder);
+    failed == 0
+}
+
+fn one(folder: &Path, n: usize, test: Test) {
+    let form = form::open(folder, n);
+    form::wait("the record to show the other app", || shows(form.theirs).then_some(()));
+    test(&form);
+}
+
+fn shows(pid: u32) -> bool {
+    front::now() == Some(pid as i32)
+}
+
+fn soon() -> Moment {
+    clock::now() + LONGEST_CALL
+}
+
+fn signal(name: &str, pid: u32) {
+    assert!(Command::new("kill").args([name, &pid.to_string()]).status().unwrap().success());
+}
+
+/// Whoever is in front stays there for a while, by the record and by the system.
+fn stays(pid: u32) {
+    let end = clock::now() + Duration::from_millis(500);
+    while clock::now() < end {
+        assert!(shows(pid), "{:?} came forward instead of {pid}", front::now());
+        std::thread::park_timeout(Duration::from_millis(5));
+    }
+    assert_eq!(form::front(), Some(pid));
+}
+
+/// Does it, and says how long it took.
+fn timed(name: &str, does: impl FnOnce()) -> Duration {
+    let from = clock::now();
+    does();
+    let took = clock::now().since(from);
+    println!("       {name}: {took:?}");
+    took
+}
+
+fn opens_behind(form: &Form) {
+    assert_eq!(form.told(), Vec::<String>::new());
+    assert_ne!(form.run, form.theirs);
+    stays(form.theirs);
+}
+
+fn lends(form: &Form) {
+    for _ in 0..10 {
+        timed("lent", || assert!(front::lend(form.run as i32, soon())));
+        assert_eq!(form::front(), Some(form.run));
+        assert!(timed("back", front::give_back) < Duration::from_millis(250));
+        assert!(shows(form.theirs));
         assert_eq!(form::front(), Some(form.theirs));
     }
-    std::fs::remove_dir_all(&folder).unwrap();
+    front::give_back();
+    stays(form.theirs);
+}
+
+fn hangs(form: &Form) {
+    signal("-STOP", form.run);
+    timed("lent", || assert!(front::lend(form.run as i32, soon())));
+    assert!(timed("back", front::give_back) < Duration::from_millis(250));
+    stays(form.theirs);
+    signal("-CONT", form.run);
+    stays(form.theirs);
+}
+
+fn hidden(form: &Form) {
+    let app = NSRunningApplication::runningApplicationWithProcessIdentifier(form.run as i32).unwrap();
+    app.hide();
+    form::wait("the form to hide", || app.isHidden().then_some(()));
+    timed("lent", || assert!(front::lend(form.run as i32, soon())));
+    assert_eq!(form::front(), Some(form.run));
+    form::wait("the form to show", || (!app.isHidden()).then_some(()));
+    front::give_back();
+    stays(form.theirs);
+}
+
+fn chosen(form: &Form) {
+    assert!(front::lend(form.run as i32, soon()));
+    // As a click in the Dock does it.
+    assert!(Command::new("open").args(["-a", "Finder"]).status().unwrap().success());
+    let finder = form::wait("Finder in front", || form::front().filter(|f| *f != form.run));
+    form::wait("the record to show Finder", || shows(finder).then_some(()));
+    front::give_back();
+    stays(finder);
+}
+
+fn ends(form: &Form) {
+    assert!(front::lend(form.run as i32, soon()));
+    signal("-KILL", form.run);
+    form::wait("the record to show another", || (!shows(form.run)).then_some(()));
+    front::give_back();
+    stays(form.theirs);
+}
+
+fn idles(form: &Form) {
+    let used = || {
+        let out = Command::new("ps").args(["-o", "cputime=", "-p", &std::process::id().to_string()]).output();
+        let text = String::from_utf8(out.unwrap().stdout).unwrap();
+        text.trim().rsplit(':').next().unwrap().parse::<f64>().unwrap()
+    };
+    let before = used();
+    let end = clock::now() + Duration::from_secs(2);
+    while clock::now() < end {
+        std::thread::park_timeout(Duration::from_millis(500));
+    }
+    assert!((used() - before).abs() < 0.1, "it used {before} s before and {} s after 2 s", used());
+    assert!(shows(form.theirs));
 }

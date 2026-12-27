@@ -24,7 +24,11 @@ impl Form {
 
 impl Drop for Form {
     fn drop(&mut self) {
-        run(Command::new("kill").args(["-KILL", &self.run.to_string(), &self.theirs.to_string()]));
+        // One of them may be gone already: a test may end it.
+        let _ = Command::new("kill")
+            .args(["-KILL", &self.run.to_string(), &self.theirs.to_string()])
+            .stderr(std::process::Stdio::null())
+            .status();
     }
 }
 

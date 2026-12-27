@@ -20,4 +20,4 @@ jobs:
         run: cargo clippy -p mac-hands --all-targets --locked --quiet -- -D warnings
       - name: The stage
         timeout-minutes: 3
-        run: cargo test -p mac-hands --locked -- --ignored --nocapture
+        run: cargo test -p mac-hands --locked --test stage -- --ignored
