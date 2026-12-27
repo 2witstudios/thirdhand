@@ -45,6 +45,8 @@ static SENT_AT: AtomicU64 = AtomicU64::new(ANYWAY);
 const ANYWAY: u64 = u64::MAX;
 /// What became of that, once its first part has come by. All of it passes, or nothing.
 static STOPPED: Mutex<Option<bool>> = Mutex::new(None);
+/// The keys that were held with it. Its presses all have the same: others were dropped before.
+static WITH: Mutex<[bool; 3]> = Mutex::new([false; 3]);
 
 /// All there is to know about something the mouse did.
 #[derive(Clone, Copy)]
@@ -170,15 +172,18 @@ unsafe extern "system" fn clicked(code: i32, what: WPARAM, l: LPARAM) -> LRESULT
     unsafe { CallNextHookEx(None, code, what, l) }
 }
 
-/// Whether a button we sent would go astray after all. Up to 45 ms went by between sending and this, and an
-/// app may raise its menu once more in that time. That it was put back since is no help: the system sends
-/// the click to what the pointer was last over, and that was the menu.
+/// Whether a button we sent would go astray after all, or mean something else. Up to 45 ms went by between
+/// sending and this. An app may raise its menu once more in that time, and that it was put back since is no
+/// help: the system sends the click to what the pointer was last over, and that was the menu. Or the person
+/// lets go of Ctrl, and their click would come without it.
 fn too_late(message: u32, spot: POINT) -> bool {
     let before = SENT_AT.load(SeqCst);
     if message == WM_MOUSEMOVE || before == ANYWAY {
         return false;
     }
-    *lock(&STOPPED).get_or_insert_with(|| order::laid() != before || in_the_way(spot).is_some())
+    *lock(&STOPPED).get_or_insert_with(|| {
+        held() != *lock(&WITH) || order::laid() != before || in_the_way(spot).is_some()
+    })
 }
 
 /// What it was, and how it is sent again.
@@ -219,9 +224,10 @@ fn send_again() {
             let before = settled(&all, end);
             let fine = |p: &Part| before.is_some() && theirs_at(p.spot) && held() == p.held;
             all = lock(&TAKEN).only(all, fine);
-            let press = all.iter().any(|(what, _)| matches!(what, What::Down(_)));
+            let press = all.iter().find(|(what, _)| matches!(what, What::Down(_)));
+            *lock(&WITH) = press.map_or([false; 3], |(_, part)| part.held);
             *lock(&STOPPED) = None;
-            SENT_AT.store(before.filter(|_| press).unwrap_or(ANYWAY), SeqCst);
+            SENT_AT.store(before.filter(|_| press.is_some()).unwrap_or(ANYWAY), SeqCst);
             let sent = send(&all);
             SENT_AT.store(ANYWAY, SeqCst);
             let stopped = *lock(&STOPPED) == Some(true);

@@ -37,12 +37,13 @@ What the person's button and wheel do while a click is held waits behind it, so 
 - If thirdhand is ended while it holds a click, that click is lost. Windows stops asking it with its end, so the next one arrives.
 - If the person's window has administrator's rights and thirdhand doesn't, a click on a menu lying over it is lost: thirdhand keeps it from the menu, and Windows lets it send nothing to that window, though it says it did. A click on that window itself isn't shown to thirdhand and arrives as always ([run 1](https://github.com/2witstudios/thirdhand/actions/runs/52090507838), [run 2](https://github.com/2witstudios/thirdhand/actions/runs/52090746045)).
 - The click that is sent again counts as made up. It can't answer thirdhand's own question, and a program that refuses made-up clicks ignores it.
+- A click with Shift, Ctrl or Alt held is dropped if the key is let go before the click can be sent again, some 60 ms later. Without the key it would mean something else.
 - A dialog that comes by itself is not looked after this way, only put behind.
 - Touch and pen are not covered.
 - If Windows refuses to show the clicks, the step is done all the same. Nothing says so yet, nor that a click went nowhere.
 - thirdhand looks only at where a button goes down or up, and keeps nothing.
 
-For the pointer the asking costs up to 0.05 ms a move. With every core busy, the slowest 5 % of its moves took from 0.10 ms on ARM and 0.17 ms on Server 2025, and from 0.07 and 0.12 ms without it. The longest took 4 ms ([800 moves each way on each](https://github.com/2witstudios/thirdhand/actions/runs/52090787810)).
+For the pointer the asking costs up to 0.05 ms a move. With every core busy, the slowest 5 % of its moves took from 0.10 ms on ARM and 0.17 ms on Server 2025, and from 0.08 and 0.13 ms without it. One move of 3,200 took 20 ms, on Server 2025 with every core busy ([run](https://github.com/2witstudios/thirdhand/actions/runs/52104516679)).
 
 After choosing, thirdhand reads the value again and says so if it isn't the one asked for.
 
