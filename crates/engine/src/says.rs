@@ -19,10 +19,11 @@ pub(crate) fn scope<'v>(app: &App, view: &'v View, c: Option<&Control>) -> &'v [
     }
 }
 
-/// Everything said there that could be about this control, in whatever role it is said.
-pub(crate) fn said_around<'v>(app: &App, around: &'v [Control], c: &Control) -> Vec<&'v str> {
+/// Everything said there that could be about this control, in whatever role it is said. What is in a list was
+/// written by anyone, and counts only if asked for.
+pub(crate) fn said_around<'v>(app: &App, around: &'v [Control], c: &Control, rows: bool) -> Vec<&'v str> {
     let mut all: Vec<&str> = Vec::new();
-    for t in around.iter().filter(|t| t.id != c.id && !t.secure) {
+    for t in around.iter().filter(|t| t.id != c.id && !t.secure && (rows || t.role != Role::Row)) {
         let tells = matches!(
             t.role,
             Role::Window
@@ -62,21 +63,31 @@ pub(crate) fn risks(text: &str) -> Vec<Risk> {
 
 /// What agreeing to all this comes to. Nothing if all of it is known to do no harm.
 pub(crate) fn agreed(texts: &[&str]) -> Vec<Risk> {
+    // A window that says nothing hasn't said what it is about.
+    if texts.is_empty() { vec![Risk::Unclear] } else { asked_of(texts) }
+}
+
+/// The same for a button that says itself what it does, and may be the answer to more.
+pub(crate) fn asked_of(texts: &[&str]) -> Vec<Risk> {
     let unknown: Vec<&&str> = texts.iter().filter(|t| !statement(t)).collect();
     let mut all: Vec<Risk> = unknown.iter().flat_map(|t| risks(t)).collect();
-    // A window that says nothing hasn't said what it is about.
-    if all.is_empty() && (!unknown.is_empty() || texts.is_empty()) {
+    if all.is_empty() && !unknown.is_empty() {
         all.push(Risk::Unclear);
     }
     all
 }
 
-/// What refusing all this comes to, by a button of this name.
-pub(crate) fn refused(texts: &[&str], label: &str) -> Vec<Risk> {
+/// What refusing all this comes to, by a button of this name. In a dialog it ends the dialog, if that asks
+/// nothing. Elsewhere it has to be known what is refused: an order, a backup, a booking.
+pub(crate) fn refused(texts: &[&str], label: &str, dialog: bool) -> Vec<Risk> {
     let button = spaced(&readable(label));
     let sentences: Vec<&str> = texts.iter().copied().filter(|t| sentence(t) && !statement(t)).collect();
     let asked = sentences.iter().any(|t| safe_to_refuse(t));
     let mut all = Vec::new();
+    let named = |t: &&str| !sentence(t) && spaced(&readable(t)).contains(&button);
+    if !asked && (!dialog || texts.iter().any(named)) {
+        all.push(Risk::Unclear);
+    }
     for t in sentences {
         let words = spaced(&readable(t));
         // "Do you want to cancel your order?" "Cancel."
@@ -113,7 +124,7 @@ fn safe_to_refuse(text: &str) -> bool {
     WINDOWS.find(&words).iter().any(|(_, h)| h.from == from || asks.is_some() && h.to == end)
 }
 
-fn question(text: &str) -> bool {
+pub(crate) fn question(text: &str) -> bool {
     readable(text).contains(['?', '؟'])
 }
 
@@ -131,7 +142,9 @@ fn statement(text: &str) -> bool {
     let clear = readable(text);
     let bare = clear.trim().trim_end_matches(['.', '!', '。', '…']);
     if !bare.contains(char::is_alphabetic) {
-        return !bare.contains('?') && amounts(text).is_empty();
+        // A clock, or a number. A picture can say anything.
+        let plain = |c: char| c.is_numeric() || c.is_whitespace() || (c.is_ascii() && c != '?');
+        return bare.chars().all(plain) && amounts(text).is_empty();
     }
     let plain = |c: char| {
         c.is_alphanumeric() || c == ' ' || c == '\'' || c == '-' || ('\u{900}'..='\u{e4e}').contains(&c)
@@ -182,6 +195,7 @@ mod tests {
             "Up to date?",
             "Up to date. Press OK to go on.",
             "Your balance is $5",
+            "🗑",
         ] {
             assert!(!statement(unknown), "{unknown}");
         }
@@ -189,11 +203,14 @@ mod tests {
 
     #[test]
     fn what_can_be_refused() {
-        let no = |text: &str, label: &str| refused(&[text], label).is_empty();
+        let no = |text: &str, label: &str| refused(&[text], label, false).is_empty();
         assert!(no("Delete all 214 messages?", "Cancel") && no("Are you sure you want to delete it?", "No"));
         assert!(no("Möchten Sie die Datei wirklich löschen?", "Abbrechen"));
         assert!(!no("Keep these 40 photos?", "No") && !no("Do you want to cancel your order?", "Cancel"));
         assert!(!no("Save changes?", "No") && !no("Your order ships tomorrow.", "Cancel"));
-        assert!(refused(&["Are you sure?", "This will delete everything."], "Cancel").is_empty());
+        assert!(refused(&["New contact"], "Cancel", true).is_empty());
+        assert!(!refused(&["Cancel subscription"], "Cancel", true).is_empty());
+        assert!(!refused(&["Premium plan", "Renews 4 January"], "Cancel", false).is_empty());
+        assert!(refused(&["Are you sure?", "This will delete everything."], "Cancel", false).is_empty());
     }
 }

@@ -299,10 +299,10 @@ impl<'a> Run<'a> {
                 return Err(failed(words));
             }
             // All that changed, in the order they were filled in.
-            for i in first..self.filled.len() {
-                if holds(&self.filled[i].action, &self.seen) == Some(false) {
-                    let action = self.filled[i].action.clone();
-                    self.set_right(&action)?;
+            let changed: Vec<Action> = self.filled[first..].iter().map(|f| f.action.clone()).collect();
+            for action in &changed {
+                if holds(action, &self.seen) == Some(false) {
+                    self.set_right(action)?;
                 }
             }
             self.look(Scope::Visible)?;

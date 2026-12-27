@@ -251,6 +251,9 @@ impl Lease<'_, '_> {
         loop {
             let seen = self.watch.read_until(Scope::Visible, end).map_err(Undone::Over)?;
             permit = judge(permit, &seen, self.watch.now()).ok_or(Undone::Changed)?;
+            if self.watch.now() >= end {
+                return Err(Undone::Over(failed("Its window is too large to be judged in front in time.")));
+            }
             match self.watch.act_until(permit, &seen, end) {
                 Err(Undone::NeedsFront(unused)) if self.watch.now() < end => permit = unused,
                 Err(Undone::NeedsFront(_)) => {

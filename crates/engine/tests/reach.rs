@@ -3,12 +3,15 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 mod common;
+#[path = "common/ways.rs"]
+mod ways;
 
 use common::Desk;
-use engine::guard::{Caller, Case, Guard, Question, Trust, Verdict};
+use engine::guard::{Trust, Verdict};
 use engine::risk::Risk;
 use hands::fake::{Chance, Does, FakeApp, w};
-use hands::{Action, App, Chord, Control, Id, Kind, Moment, Role, Tick, View};
+use hands::{Action, App, Control, Id, Kind, Role, Tick, View};
+use ways::keys;
 
 const NAMES: [&str; 24] = [
     "Undo",
@@ -90,24 +93,12 @@ fn any(chance: &mut Chance) -> (Kind, View) {
     (kind, View { controls, cut: chance.percent(10), ..View::default() })
 }
 
+fn app(kind: Kind) -> App {
+    App { run: 1, name: "App".into(), key: "test.app".into(), kind, running: true, installed: true }
+}
+
 fn judge(kind: Kind, action: Action, view: &View) -> Verdict {
-    let app =
-        App { run: 1, name: "App".into(), key: "test.app".into(), kind, running: true, installed: true };
-    let case = Case { app, action, view, marked: false, now: Moment::default() };
-    Guard::default().judge(&Caller::default(), case, None)
-}
-
-/// What a verdict comes to, without what only tells one way from another.
-fn comes_to(verdict: &Verdict) -> String {
-    match verdict {
-        Verdict::Go(permit) => format!("runs, {:?}", permit.basis()),
-        Verdict::Ask(Question { risk, habit, .. }) => format!("asks, {risk:?}, {habit:?}"),
-        Verdict::Never(_) => "never".to_owned(),
-    }
-}
-
-fn keys(chord: &str, at: Option<&Control>) -> Action {
-    Action::Keys(Chord::parse(chord).unwrap(), at.cloned())
+    ways::judge(&app(kind), action, view)
 }
 
 #[test]
@@ -122,48 +113,8 @@ fn every_way_to_a_control_gets_the_same_verdict() {
             continue;
         }
         let c = *chance.of(&usable);
-        let at = View { focus: Some(c.id), ..view.clone() };
-        let default = View { default: Some(c.id), ..view.clone() };
-        let opened = matches!(c.role, Role::Row | Role::Image);
-        let all = if kind == Kind::Files {
-            // Return and `open` open what is there. A click only selects it, or presses it.
-            vec![
-                ("open", judge(kind, Action::Open(c.clone()), &at)),
-                ("return", judge(kind, keys("return", Some(c)), &at)),
-            ]
-        } else if opened {
-            vec![
-                ("open", judge(kind, Action::Open(c.clone()), &at)),
-                ("return", judge(kind, keys("return", Some(c)), &at)),
-            ]
-        } else {
-            vec![
-                ("click", judge(kind, Action::Press(c.clone()), &at)),
-                ("open", judge(kind, Action::Open(c.clone()), &at)),
-                ("space", judge(kind, keys("space", Some(c)), &at)),
-                ("return", judge(kind, keys("return", Some(c)), &at)),
-            ]
-        };
-        let first = comes_to(&all[0].1);
-        for (way, verdict) in &all {
-            assert_eq!(
-                comes_to(verdict),
-                first,
-                "seed {seed}, {way} instead of {}: {} in {view:#?}",
-                all[0].0,
-                c.line()
-            );
-        }
-        // The window's own button, with the cursor nowhere.
-        if c.role == Role::Button {
-            let click = comes_to(&judge(kind, Action::Press(c.clone()), &view));
-            assert_eq!(
-                comes_to(&judge(kind, keys("return", None), &default)),
-                click,
-                "seed {seed}: {}",
-                c.line()
-            );
-        }
+        let first =
+            ways::same(&app(kind), &view, c).unwrap_or_else(|e| panic!("seed {seed}, {e} in {view:#?}"));
         *if first.starts_with("runs") { &mut ran } else { &mut asked } += 1;
     }
     assert!(ran > 300 && asked > 300, "{ran} ran and {asked} asked: the windows are too much alike");

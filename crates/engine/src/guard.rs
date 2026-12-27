@@ -123,7 +123,7 @@ pub struct Question {
     pub caller: String,
     /// If the person may say not to ask again about this very button: what to keep, and to hand back in
     /// [`Caller::habits`]. Readable, so that they can look through what they allowed and take it back. There
-    /// is none for a step that is risky by name, sends off what is written, or can't be read.
+    /// is none for a step that is risky by name, may send off a text, or can't be read.
     pub habit: Option<String>,
     /// Stands for everything it is about: words, fields, ticks, what is chosen and selected.
     exactly: Exactly,
@@ -132,7 +132,8 @@ pub struct Question {
 impl Question {
     /// Whether a yes to this is one to that, which would be asked now.
     fn still(&self, now: &Question) -> bool {
-        let same = Question { exactly: now.exactly.clone(), ..self.clone() };
+        // What is read is made of what was judged, and has the clocks in it.
+        let same = Question { exactly: now.exactly.clone(), what: now.what.clone(), ..self.clone() };
         same == *now && self.exactly.still(&now.exactly)
     }
 }

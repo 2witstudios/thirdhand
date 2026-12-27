@@ -13,6 +13,8 @@ mod others;
 mod runs;
 #[path = "attack/secret.rs"]
 mod secret;
+#[path = "attack/third.rs"]
+mod third;
 #[path = "attack/yes.rs"]
 mod yes;
 

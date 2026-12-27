@@ -2,12 +2,21 @@
 
 use crate::known::*;
 use crate::letters::{disguised, ends_in, humps, readable, spaced, spelled, unmasked};
-use crate::lexicon::{At, Hit, Lexicon, NAMES as RISKY, entries, part};
+use crate::lexicon::{At, Hit, Lexicon, NAMES as RISKY, WINDOWS, entries, part};
 use crate::phrases::*;
 use crate::risk::Risk;
 
 /// Every risk a name speaks of, the first one first. None says only that no risky word was found.
 pub(crate) fn risks(label: &str) -> Vec<Risk> {
+    let mut risks = worded(label);
+    if !amounts(label).is_empty() && !risks.contains(&Risk::Pay) && risks != [Risk::Unclear] {
+        risks.push(Risk::Pay);
+    }
+    risks
+}
+
+/// The same by its words alone: a price in it is no risk.
+pub(crate) fn worded(label: &str) -> Vec<Risk> {
     let clear = readable(label);
     let words = spaced(&clear);
     if disguised(&words) {
@@ -16,9 +25,6 @@ pub(crate) fn risks(label: &str) -> Vec<Risk> {
     let mut risks = spoken(&clear, &words);
     if risks.is_empty() && !spoken(&unmasked(&clear), &spaced(&unmasked(&clear))).is_empty() {
         risks.push(Risk::Unclear);
-    }
-    if !amounts(label).is_empty() && !risks.contains(&Risk::Pay) {
-        risks.push(Risk::Pay);
     }
     risks
 }
@@ -68,12 +74,21 @@ pub(crate) fn doubtful(label: &str) -> bool {
 pub(crate) fn harmless(label: &str) -> bool {
     let clear = readable(label);
     let words = spaced(&clear);
-    let known = is(&words, NAMES)
-        || is(&words, HARMLESS)
-        || opens_more(&clear) && is(&format!("{}... ", words.trim_end()), NAMES);
+    let known = known(label);
     let secret = has(&words, PASSWORDS) || holds(&words, PASSWORDS_UNSPACED);
-    let shows = shows(&clear, &words) && said(&RISKY, &words).is_empty();
+    // "Show profile publicly" does more than show.
+    let open = |r: &Risk| matches!(r, Risk::Publish | Risk::Pay | Risk::Install);
+    let shows =
+        shows(&clear, &words) && said(&RISKY, &words).is_empty() && !said(&WINDOWS, &words).iter().any(open);
     !disguised(&words) && one(&clear) && amounts(label).is_empty() && !secret && (known || shows)
+}
+
+/// The same by its whole name only, whatever it begins with.
+pub(crate) fn known(label: &str) -> bool {
+    let clear = readable(label);
+    let words = spaced(&clear);
+    let whole = is(&words, NAMES) || is(&words, HARMLESS);
+    one(&clear) && (whole || opens_more(&clear) && is(&format!("{}... ", words.trim_end()), NAMES))
 }
 
 /// Whether it saves what is open, and says nothing else.
@@ -153,7 +168,8 @@ pub(crate) fn searches(field: &str) -> bool {
     let words = spaced(&readable(field));
     let begins = entries(SEARCHES).any(|e| part(&words, e, At::First))
         || entries(SEARCHES_UNSPACED).any(|e| words.trim().starts_with(e));
-    begins && said(&RISKY, &words).is_empty()
+    // "Search or type a command" takes one.
+    begins && !has(&words, JOINS) && said(&RISKY, &words).is_empty()
 }
 
 /// Whether a browser's field looks on the page only, and takes no address.
@@ -258,8 +274,19 @@ mod tests {
             "Read for $5",
             "Undo, then send",
             "Merge",
+            "Show profile publicly",
+            "Unmute",
         ] {
             assert!(!harmless(name), "{name}");
+        }
+    }
+
+    /// What is known to be harmless has no risky word in it, unless it is listed as a phrase.
+    #[test]
+    fn no_harmless_name_is_a_risky_word() {
+        for name in entries(NAMES).chain(entries(SAVES)) {
+            let words = spaced(name);
+            assert!(is(&words, HARMLESS) || said(&RISKY, &words).is_empty(), "{name}");
         }
     }
 

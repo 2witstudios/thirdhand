@@ -7,12 +7,12 @@ pub(crate) const NAMES: &str = "\
     undo, redo, copy, select all, deselect all, find, find next, find previous, find and replace, \
     search, search and replace, refresh, reload, zoom in, zoom out, actual size, help, about, settings, \
     preferences, options, details, more, more info, more details, learn more, show, hide, expand, \
-    collapse, expand all, collapse all, back, go back, forward, previous, previous page, next page, \
+    collapse, expand all, collapse all, back, go back, previous, previous page, next page, \
     previous month, next month, today, minimize, full screen, enter full screen, exit full screen, \
-    new window, new tab, close window, close tab, merge all windows, bold, italic, underline, play, \
-    pause, mute, unmute, page setup, remove filter, remove filters, clear filter, clear filters, \
+    new window, new tab, close window, close tab, merge all windows, bold, italic, underline, \
+    pause, mute, page setup, remove filter, remove filters, clear filter, clear filters, \
     clear search, remove formatting, clear formatting, remove bullet, reset zoom, sort, filter, \
-    as list, as icons, as columns, don't delete, do not delete, rückgängig, wiederholen, kopieren, \
+    as list, as icons, as columns, don't delete, do not delete, rückgängig, kopieren, \
     alles auswählen, suchen, aktualisieren, hilfe, einstellungen, mehr, zurück, vorwärts, heute, \
     vergrößern, verkleinern, nicht löschen, formatierung löschen, filter löschen, filter entfernen, \
     rétablir, copier, tout sélectionner, rechercher, actualiser, aide, réglages, paramètres, \
@@ -20,18 +20,18 @@ pub(crate) const NAMES: &str = "\
     effacer la mise en forme, effacer les filtres, deshacer, rehacer, copiar, seleccionar todo, buscar, \
     actualizar página, ayuda, ajustes, preferencias, más, atrás, volver, anterior, hoy, no eliminar, \
     borrar formato, borrar filtros, quitar filtros, desfazer, refazer, selecionar tudo, ajuda, \
-    configurações, voltar, hoje, não excluir, limpar formatação, limpar filtros, ripeti, copia, \
+    configurações, voltar, hoje, não excluir, limpar formatação, limpar filtros, copia, \
     seleziona tutto, cerca, aiuto, impostazioni, preferenze, indietro, precedente, oggi, non eliminare, \
     cancella formattazione, rimuovi filtri, ongedaan maken, kopiëren, alles selecteren, zoeken, \
     vernieuwen, instellingen, voorkeuren, meer, terug, vorige, vandaag, niet verwijderen, \
     opmaak wissen, filters wissen, ångra, kopiera, markera allt, sök, hjälp, inställningar, tillbaka, \
     fortryd, kopiér, hjælp, indstillinger, tilbage, angre, kopier, hjelp, innstillinger, tilbake, \
-    cofnij, ponów, kopiuj, zaznacz wszystko, szukaj, pomoc, ustawienia, wstecz, dzisiaj, geri al, \
-    yinele, kopyala, tümünü seç, ara, yardım, ayarlar, geri, bugün, отменить действие, повторить, \
+    cofnij, kopiuj, zaznacz wszystko, szukaj, pomoc, ustawienia, wstecz, dzisiaj, geri al, \
+    kopyala, tümünü seç, yardım, ayarlar, geri, bugün, отменить действие, \
     копировать, выделить все, выбрать все, найти, обновить, справка, помощь, настройки, назад, сегодня, \
     تراجع, نسخ, تحديد الكل, بحث, مساعدة, الإعدادات, رجوع, اليوم, העתק, בחר הכל, חפש, עזרה, הגדרות, \
-    חזרה, 撤销, 重做, 复制, 全选, 查找, 搜索, 刷新, 帮助, 设置, 偏好设置, 更多, 返回, 上一页, 下一页, 今天, 複製, 搜尋, 設定, 取り消す, やり直す, コピー, \
-    すべて選択, 検索, ヘルプ, 環境設定, 戻る, 前へ, 今日, 실행 취소, 다시 실행, 복사, 모두 선택, 찾기, 검색, 새로고침, 도움말, 설정, 뒤로, 이전, 오늘, \
+    חזרה, 重做, 复制, 全选, 查找, 搜索, 刷新, 帮助, 设置, 偏好设置, 更多, 返回, 上一页, 下一页, 今天, 複製, 搜尋, 設定, コピー, \
+    すべて選択, 検索, ヘルプ, 環境設定, 戻る, 前へ, 今日, 실행 취소, 복사, 모두 선택, 찾기, 검색, 새로고침, 도움말, 설정, 뒤로, 이전, 오늘, \
     print..., new, open..., paste, paste and match style, save as..., duplicate tab, zoom to fit, \
     search..., find..., close";
 /// Saving what is open. In a page it can be anything: a profile that others see.
@@ -64,7 +64,7 @@ pub(crate) const SHOWS_LAST_UNSPACED: &str =
 pub(crate) const LOOKING: &str = "\
     view, go, window, sort, darstellung, ansicht, gehe zu, fenster, présentation, affichage, aller, fenêtre, \
     visualización, visualizar, ver, ir, ventana, exibir, janela, visualizza, vista, vai, finestra, beeld, weergave, \
-    ga, venster, visa, gå, fönster, vis, vindue, vindu, widok, idź, okno, görünüm, git, pencere, вид, переход, окно, \
+    ga, venster, gå, fönster, vis, vindue, vindu, widok, idź, okno, görünüm, pencere, вид, переход, окно, \
     عرض, انتقال, نافذة, תצוגה, חלון, 表示, 移動, ウインドウ, ウィンドウ, 显示, 視圖, 视图, 查看, 檢視, 前往, 窗口, 視窗, 보기, 이동, 윈도우, 창";
 /// Menus further in whose items only put something in order.
 pub(crate) const SORTS: &str = "sort, sort by, group by, arrange by, filter by, clean up by, show columns, sortieren nach, gruppieren nach, \
@@ -163,7 +163,7 @@ pub(crate) const AT_ONCE: &str = "immediately, right away, instantly, as soon as
     немедленно, мгновенно, فورا, فورًا, على الفور";
 /// The same without spaces.
 pub(crate) const AT_ONCE_UNSPACED: &str = "立即, 立刻, 马上, 即时生效, すぐに, 直ちに, 即座に, 즉시, 바로";
-/// Buttons in a page that agree to something, whatever they call their role.
+/// Names that agree to something, whatever role they have.
 pub(crate) const AGREES: &str = "ok, okay, yes, sì, confirm, accept, agree, i agree, allow, proceed, continue, done, finish, next, \
     go, complete, i understand, got it, submit, ja, bestätigen, weiter, zustimmen, fertig, akzeptieren, \
     erlauben, annehmen, abschließen, verstanden, oui, confirmer, accepter, continuer, valider, autoriser, \

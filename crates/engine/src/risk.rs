@@ -4,12 +4,12 @@
 use std::fmt;
 
 use crate::hands::{Action, App, Kind};
-use crate::known::{AT_ONCE, AT_ONCE_UNSPACED, OPENS};
+use crate::known::OPENS;
 use crate::letters::{disguised, readable, spaced};
-use crate::names::{self, Answers, answers};
+use crate::names::{self, answers};
 use crate::reach::{Cursor, Thing, reach};
-use crate::says::{agreed, refused, said_around, scope, sentence};
 use crate::text::plainly;
+use crate::using::{choice, chooses, command, pick, used};
 use crate::view::{Control, Role, View};
 
 /// Why a person should decide.
@@ -51,13 +51,10 @@ impl fmt::Display for Risk {
     }
 }
 
-/// How many controls a window has at most when it only asks something.
-const SMALL: usize = 40;
-
 /// Why a person should decide on something.
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Found {
-    /// Every risk in it, the gravest first. A job has to cover them all.
+    /// Every risk in it: those of its name first, then those the window speaks of. A job has to cover them all.
     pub(crate) risks: Vec<Risk>,
     /// What it is called.
     pub(crate) title: String,
@@ -68,11 +65,20 @@ pub(crate) struct Found {
 }
 
 impl Found {
-    fn new(risk: Risk, title: impl Into<String>) -> Found {
+    pub(crate) fn new(risk: Risk, title: impl Into<String>) -> Found {
         Found { risks: vec![risk], title: title.into(), says: Vec::new(), habit: None }
     }
 
-    fn all(risks: Vec<Risk>, title: String) -> Option<Found> {
+    /// Nothing if there are no risks. What is only unknown comes last, and each once.
+    pub(crate) fn all(mut risks: Vec<Risk>, title: String) -> Option<Found> {
+        risks.sort_by_key(|r| if matches!(r, Risk::Marked | Risk::Unclear) { *r as u8 } else { 0 });
+        let mut seen = Vec::new();
+        risks.retain(|r| {
+            !seen.contains(r) && {
+                seen.push(*r);
+                true
+            }
+        });
         (!risks.is_empty()).then_some(Found { risks, title, says: Vec::new(), habit: None })
     }
 }
@@ -90,9 +96,7 @@ pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Optio
         found.push(Found::new(Risk::Marked, title));
     }
     let habit = if let [one] = &found[..] { one.habit.clone() } else { None };
-    let mut risks: Vec<Risk> = found.iter().flat_map(|f| f.risks.iter().copied()).collect();
-    risks.sort_unstable();
-    risks.dedup();
+    let risks: Vec<Risk> = found.iter().flat_map(|f| f.risks.iter().copied()).collect();
     let titles: Vec<&str> = found.iter().map(|f| f.title.as_str()).filter(|t| !t.is_empty()).collect();
     let mut all = Found::all(risks, titles.join(" and "))?;
     all.habit = habit;
@@ -115,14 +119,15 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
         }
         Thing::Opened(c) if c.role == Role::Row => choice(app, c, view),
         Thing::Opened(c) => used(app, c, view),
+        Thing::Command { of, option } => command(app, of, option, view),
         Thing::Picked { of, option } => pick(app, of, option, view),
         Thing::Item(path) => item(app, path),
         Thing::Written(Cursor::In(c)) if c.role.writes() => None,
         Thing::Written(_) => Some(Found::new(Risk::Unclear, "type where no text field is known to be")),
         Thing::Sent(field) => Some(sent(app, field.as_ref())),
         Thing::Address(c) => {
-            let title = format!("go to {}, by {}", host(&c.value), quoted(&c.value));
-            Some(Found::new(Risk::Go, title))
+            let to = if c.value.trim().is_empty() { &c.label } else { &c.value };
+            Some(Found::new(Risk::Go, format!("go to {}, by {}", host(to), quoted(to))))
         }
         Thing::Removed(all) => {
             let names: Vec<String> = all.iter().map(title).collect();
@@ -134,145 +139,18 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
     }
 }
 
-/// Whether using it only marks it.
-fn chooses(c: &Control) -> bool {
-    matches!(c.role, Role::Checkbox | Role::Radio)
-}
-
-/// A control that does something when it is used. It runs if its name is known.
-fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
-    let around = scope(app, view, Some(c));
-    let texts = said_around(app, around, c);
-    let value = c.value.trim();
-    let more = !value.is_empty() && value != c.label && c.tick.is_none();
-    let mut risks = names::risks(&c.label);
-    if more {
-        risks.extend(names::risks(value));
-    }
-    if names::file(&c.label) || app.kind == Kind::Files && opens(&c.label) {
-        risks.push(Risk::Open);
-    }
-    let sentences: Vec<&str> = texts.iter().copied().filter(|t| sentence(t)).collect();
-    let mut says = Vec::new();
-    // "Yes" says nothing by itself, and nobody knows of a window where it would do no harm.
-    let (answer, agrees) = (answers(&c.label), names::agrees(&c.label));
-    match answer {
-        Some(_) if view.cut => risks.push(Risk::Unclear),
-        Some(Answers::Agrees) => {
-            risks.extend(agreed(&texts));
-            says = texts.clone();
-        }
-        Some(Answers::Refuses) => {
-            risks.extend(refused(&texts, &c.label));
-            says.clone_from(&sentences);
-        }
-        None if names::saves(&c.label) && !c.page && app.kind != Kind::Browser => {
-            // "Replace the old one?" In a large window that is about something else.
-            if around.first().is_some_and(|w| w.role == Role::Dialog) {
-                risks.extend(sentences.iter().flat_map(|t| crate::says::risks(t)));
-                says.clone_from(&sentences);
-            }
-        }
-        None if risks.is_empty() && !more && names::harmless(&c.label) => {}
-        None => {
-            if risks.is_empty() {
-                risks.push(Risk::Unclear);
-            }
-            // A small window is about one thing. In a large one, a warning is about something else.
-            if agrees {
-                risks.extend(texts.iter().flat_map(|t| crate::says::risks(t)));
-                says.clone_from(&texts);
-            } else if around.len() <= SMALL {
-                risks.extend(sentences.iter().flat_map(|t| crate::says::risks(t)));
-                says.clone_from(&sentences);
-            }
-        }
-    }
-    risks.sort_unstable();
-    risks.dedup();
-    let mut found = Found::all(risks, title(c))?;
-    // What it says is part of what it is, where it only answers or stands in a window that asks.
-    let asks = agrees || answer.is_some() || around.first().is_some_and(|w| w.role == Role::Dialog);
-    let written = around.iter().any(|a| a.role == Role::Area && !a.value.trim().is_empty());
-    // Every site's buttons come from the same browser, so there a habit would be for all of them.
-    let site = app.kind == Kind::Browser && c.page;
-    let shown = !(view.cut || site || written || more || warns(around, c));
-    let mild =
-        found.risks == [Risk::Unclear] || found.risks == names::risks(&c.label) && names::doubtful(&c.label);
-    if mild && shown && !at_once(&texts) && told(&c.label) && !(agrees && says.is_empty()) {
-        let mut habit = vec![app.key.clone(), c.role.word().to_owned(), c.label.clone()];
-        habit.extend(says.iter().filter(|_| asks).map(|&t| t.to_owned()));
-        found.habit = Some(habit);
-    }
-    found.says = says.into_iter().map(str::to_owned).collect();
-    Some(found)
-}
-
-/// Whether the window warns of something, though in a large one it may be about something else. What a list
-/// holds is no warning: a price in a row is what is for sale.
-fn warns(around: &[Control], c: &Control) -> bool {
-    let others = around.iter().filter(|o| o.id != c.id && o.role != Role::Row && !o.role.writes());
-    others.flat_map(|o| [&o.label, &o.value]).any(|t| sentence(t) && !crate::says::risks(t).is_empty())
-}
-
-/// Whether a person who reads the name knows what it says.
-fn told(label: &str) -> bool {
-    !blank(label) && !disguised(&spaced(&readable(label)))
-}
-
 /// The names of keys, menus and buttons with which an app that keeps files opens them.
-fn opens(label: &str) -> bool {
+pub(crate) fn opens(label: &str) -> bool {
     names::has(&spaced(&readable(label)), OPENS)
 }
 
-fn blank(label: &str) -> bool {
+/// Whether a person who reads the name knows what it says.
+pub(crate) fn told(label: &str) -> bool {
+    !blank(label) && !disguised(&spaced(&readable(label)))
+}
+
+pub(crate) fn blank(label: &str) -> bool {
     readable(label).trim().is_empty()
-}
-
-/// One among others. It runs unless its name says that it does more than choose.
-fn choice(app: &App, c: &Control, view: &View) -> Option<Found> {
-    if blank(&c.label) {
-        return Some(Found::new(Risk::Unclear, title(c)));
-    }
-    let texts = said_around(app, scope(app, view, Some(c)), c);
-    if c.role == Role::Row {
-        // What is in a row was written by anyone. Only a short one can be the name of something to do.
-        let short = spaced(&readable(&c.label)).split_whitespace().count() <= 4;
-        let mut risks = if short { names::risks(&c.label) } else { Vec::new() };
-        risks.retain(|r| *r != Risk::Unclear && (*r != Risk::Pay || names::amounts(&c.label).is_empty()));
-        return Found::all(risks, title(c));
-    }
-    let mut risks = names::risks(&c.label);
-    let shows = matches!(c.role, Role::Tab | Role::Disclosure) || c.role.unfolds();
-    if risks.is_empty() && !shows && at_once(&texts) {
-        risks.push(Risk::Unclear);
-    }
-    let mut found = Found::all(risks, title(c))?;
-    found.says = texts.into_iter().filter(|t| sentence(t)).map(str::to_owned).collect();
-    Some(found)
-}
-
-fn pick(app: &App, of: &Control, option: &Control, view: &View) -> Option<Found> {
-    if blank(&option.label) {
-        return Some(Found::new(Risk::Unclear, "an option with no name"));
-    }
-    let mut risks = names::risks(&option.label);
-    risks.extend(names::risks(&of.label));
-    let texts = said_around(app, scope(app, view, Some(of)), of);
-    if risks.is_empty() && at_once(&texts) {
-        risks.push(Risk::Unclear);
-    }
-    let name = if blank(&of.label) { String::new() } else { format!(" for {}", quoted(&of.label)) };
-    let mut found = Found::all(risks, format!("{}{name}", quoted(&option.label)))?;
-    found.says = texts.into_iter().filter(|t| sentence(t)).map(str::to_owned).collect();
-    Some(found)
-}
-
-fn at_once(texts: &[&str]) -> bool {
-    texts
-        .iter()
-        .map(|t| spaced(&readable(t)))
-        .any(|w| names::has(&w, AT_ONCE) || names::holds(&w, AT_ONCE_UNSPACED))
 }
 
 fn item(app: &App, path: &[String]) -> Option<Found> {
@@ -319,7 +197,7 @@ pub(crate) fn quoted(s: &str) -> String {
 }
 
 /// What to call a control when asking about it.
-fn title(c: &Control) -> String {
+pub(crate) fn title(c: &Control) -> String {
     let value = c.value.trim();
     match (blank(&c.label), value.is_empty() || value == c.label || c.role.writes()) {
         (true, true) => format!("a {} with no name", c.role.word()),
