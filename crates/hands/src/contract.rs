@@ -19,6 +19,7 @@
 //!
 //! What the form wrote down decides, never what it shows.
 
+mod front;
 mod hanging;
 
 use std::time::Duration;
@@ -26,8 +27,8 @@ use std::time::Duration;
 use engine::guard::{Caller, Case, Guard, Trust, Verdict};
 
 use crate::{
-    Action, Answer, App, Chord, Control, Event, Hands, LONGEST_CALL, Menu, Moment, Permit, Role, Scope,
-    Ticket, Trouble, View, What,
+    Action, Answer, App, Chord, Control, Event, Hands, LONGEST_CALL, Menu, Permit, Role, Scope, Ticket,
+    Trouble, View, What,
 };
 
 /// A platform with the form on it, just opened, behind another app.
@@ -36,6 +37,9 @@ pub trait Stage {
     fn hands(&self) -> &dyn Hands;
     /// What the form has written down so far.
     fn told(&self) -> Vec<String>;
+    /// The app in front, by its run, found out in a way of the stage's own: not from [`Hands::person`] or
+    /// anything it goes by.
+    fn front(&self) -> Option<u64>;
 }
 
 /// The result of one test: what went wrong, if anything did.
@@ -66,8 +70,8 @@ pub const ALL: [(&str, Test); 19] = [
     ("what is disabled isn't used", disabled),
     ("waiting ends at the first event, or on time", waits),
     ("menus are read by path and by keys", menus),
-    ("what works only in front says so, and the front goes back", fronts),
-    ("the front goes back on time from an app that hangs", hanging::gives_back),
+    ("what works only in front says so, and the front goes back", front::fronts),
+    ("the front goes back on time from an app that hangs", front::gives_back),
 ];
 
 type Checked<T> = std::result::Result<T, String>;
@@ -340,40 +344,4 @@ fn menus(s: &dyn Stage) -> Result {
         .map_err(|e| format!("{e:?}"))?;
     let done = act(s, Action::Menu(export[0].clone()))?;
     heard(s, done, "Export")
-}
-
-fn fronts(s: &dyn Stage) -> Result {
-    let (h, app) = (s.hands(), app(s)?);
-    let theirs = h.person().front;
-    ensure(theirs != Some(app.run), || "the form should start behind another app".to_owned())?;
-    let save = h
-        .menu(&app, Menu::Keys(&Chord::parse("cmd+s")?), h.now() + LONGEST_CALL)
-        .map_err(|e| format!("{e:?}"))?;
-    let item = save.into_iter().next().ok_or("no Save")?;
-    let mut permit = match h.act(permit(s, Action::Menu(item))?, h.now() + LONGEST_CALL) {
-        Err(Trouble::NeedsFront(unused)) => unused,
-        // Some platforms can choose it from behind, and that is better.
-        Ok(answer) => {
-            return ensure(answer != Answer::Handled || s.told().contains(&"Save".to_owned()), || {
-                "not told".into()
-            });
-        }
-        other => return Err(format!("behind another app: {other:?}")),
-    };
-    ensure(!s.told().contains(&"Save".to_owned()), || "it says it needs the front, and did it".to_owned())?;
-    let ticket = permit.ticket();
-    act(s, Action::Front)?;
-    ensure(h.person().front == Some(app.run), || "it didn't come forward".to_owned())?;
-    let end: Moment = h.now() + Duration::from_secs(2);
-    let answer = loop {
-        match h.act(permit, h.now() + LONGEST_CALL) {
-            Err(Trouble::NeedsFront(unused)) if h.now() < end => permit = unused,
-            Ok(answer) => break answer,
-            other => return Err(format!("in front: {other:?}")),
-        }
-        h.events(&app, h.now() + Duration::from_millis(10));
-    };
-    h.give_back();
-    ensure(h.person().front == theirs, || "the front didn't go back".to_owned())?;
-    heard(s, (answer, ticket), "Save")
 }
