@@ -132,11 +132,12 @@ fn a_choice_goes_before_giving_back() {
         let (mut stayed, mut said) = (true, String::new());
         let over = AtomicBool::new(false);
         std::thread::scope(|s| {
+            let there = shown(lent).0 as isize;
             s.spawn(|| {
                 let mut last = String::new();
                 while !ended.load(SeqCst) {
                     let who = match form.front() { Some(x) if x == theirs => "THEIRS".to_owned(), Some(x) if x == lent => "LENT".to_owned(), Some(x) if Some(x) == third => "THIRD".to_owned(), x => format!("{x:?}") };
-                    let now = format!("{who} {} min {}", person::kind_in_front(), person::minimised(shown(lent)));
+                    let now = format!("{who} {} min {}", person::kind_in_front(), person::minimised(windows::Win32::Foundation::HWND(there as _)));
                     if now != last { note(&now); last = now; }
                     std::thread::park_timeout(Duration::from_millis(1));
                 }
