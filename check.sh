@@ -6,7 +6,21 @@ cd "$(dirname "$0")"
 fmt() { cargo fmt --all --check; }
 lint() { cargo clippy --workspace --all-targets --locked --quiet -- -D warnings; }
 rules() { cargo run --quiet --locked -p rules; }
-tests() { cargo test --workspace --locked --quiet; }
+# The test programs side by side, each in its package's folder as cargo would. One that fails shows all it said.
+tests() (
+  export said=$(mktemp -d); trap 'rm -rf "$said"' EXIT
+  cargo test --workspace --locked --quiet --no-run --message-format=json > "$said/all.json" || {
+    cargo test --workspace --locked --quiet --no-run; exit 1; }
+  sed -n '/"profile":{[^}]*"test":true}/s/.*"manifest_path":"\([^"]*\)\/Cargo.toml".*"executable":"\([^"]*\)".*/\1|\2/p' \
+    "$said/all.json" > "$said/programs"
+  [ -s "$said/programs" ] || { echo "no tests" >&2; exit 1; }
+  xargs -P 4 -I '{}' sh -c 'cd "${1%|*}" || exit 1; p=${1#*|}; log=$said/${p##*/}.log
+    if "$p" --quiet > "$log" 2>&1; then grep "^test result: ok" "$log"; else cat "$log"; exit 1; fi' - '{}' \
+    < "$said/programs" || exit 1
+  # Each has to have said that it is done.
+  [ "$(grep -l "^test result: ok" "$said"/*.log | wc -l)" -eq "$(wc -l < "$said/programs")" ] || exit 1
+  cargo test --workspace --locked --quiet --doc
+)
 supply() { cargo deny --log-level error --workspace check; }
 # Of what git tracks or would: nothing can hide in a folder called `build`.
 secrets() (
