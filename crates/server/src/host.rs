@@ -81,6 +81,8 @@ pub struct Host {
     who: Box<dyn Who>,
     /// There while the person has stopped everything, so that starting again doesn't undo it.
     note: PathBuf,
+    /// The same for the other copies on this computer.
+    others: Vec<PathBuf>,
     stopped: AtomicBool,
     /// How many have connected.
     connections: AtomicU64,
@@ -97,7 +99,14 @@ impl Host {
         engine.stop(stopped);
         let stopped = AtomicBool::new(stopped);
         let connections = AtomicU64::new(1);
-        Host { engine, window, who, note, stopped, connections, patience: PATIENCE, in_chat: IN_CHAT }
+        let others = Vec::new();
+        Host { engine, window, who, note, others, stopped, connections, patience: PATIENCE, in_chat: IN_CHAT }
+    }
+
+    /// Has the person's stop reach the other copies on this computer too, by their notes. Each copy has one of its
+    /// own, because a yes to go on is for one copy, and mustn't take away what stops another.
+    pub fn stopping_also(self, others: Vec<PathBuf>) -> Host {
+        Host { others, ..self }
     }
 
     /// Has questions wait for less than [`PATIENCE`] in the window, and than [`IN_CHAT`] in a chat.
@@ -108,10 +117,24 @@ impl Host {
 
     /// The person's stop. It holds even where it can't be noted.
     pub fn stop(&self) {
+        self.halt();
+        for note in std::iter::once(&self.note).chain(&self.others) {
+            let _ = note.parent().map(std::fs::create_dir_all);
+            let _ = std::fs::write(note, "");
+        }
+    }
+
+    /// Looks for the note again, which another copy may have written: the platform calls this when something
+    /// changed beside it. That the note is gone means nothing here, since any program can take it away.
+    pub fn look_at_note(&self) {
+        if self.note.try_exists().unwrap_or(true) {
+            self.halt();
+        }
+    }
+
+    fn halt(&self) {
         self.stopped.store(true, Ordering::SeqCst);
         self.engine.stop(true);
-        let _ = self.note.parent().map(std::fs::create_dir_all);
-        let _ = std::fs::write(&self.note, "");
     }
 
     /// Whether the person has stopped everything.
