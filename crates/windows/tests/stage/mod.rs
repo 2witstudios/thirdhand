@@ -99,3 +99,21 @@ pub(crate) fn at_full() -> (Engine, Call<'static>) {
     let call = Call { caller, person: &Nobody, cancelled: &|| false };
     (Engine::new(Arc::new(Windows::new()), Limits::default()), call)
 }
+
+/// Another thirdhand that works in the form. Ends it, also when a test fails: it would go on working in the
+/// apps of the next.
+pub(crate) struct Works(Child);
+
+/// The test program has to have a `works_until_it_is_ended`.
+#[allow(dead_code)]
+pub(crate) fn at_work() -> Works {
+    let me = std::env::current_exe().unwrap();
+    let args = ["--ignored", "--exact", "works_until_it_is_ended"];
+    Works(Command::new(me).args(args).env("WORKS", "1").spawn().unwrap())
+}
+
+impl Drop for Works {
+    fn drop(&mut self) {
+        let _ = self.0.kill().and_then(|()| self.0.wait());
+    }
+}

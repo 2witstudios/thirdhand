@@ -15,7 +15,7 @@ use windows_hands::Windows;
 mod person;
 mod stage;
 use person::{chosen, click_in, in_front, last_input, press, shown, switch_to, tap};
-use stage::{at_full, folder, open, wait};
+use stage::{at_full, at_work, folder, open, wait};
 
 fn pass(hands: &Windows, ms: u64) {
     let end = hands.now() + Duration::from_millis(ms);
@@ -210,15 +210,6 @@ fn works_until_it_is_ended() {
     }
 }
 
-/// Ends it, also when a test fails: it would go on working in the apps of the next.
-struct Works(std::process::Child);
-
-impl Drop for Works {
-    fn drop(&mut self) {
-        let _ = self.0.kill().and_then(|()| self.0.wait());
-    }
-}
-
 /// Windows come forward as ever for what the person does: right after a step with a zero move, when thirdhand
 /// is ended right behind one, and while steps go on without a break.
 #[test]
@@ -249,9 +240,7 @@ fn after_it_the_person_goes_where_they_want() {
                 act();
                 assert!(last_input() != before, "no zero move");
             } else {
-                let me = std::env::current_exe().unwrap();
-                let args = ["--ignored", "--exact", "works_until_it_is_ended"];
-                let on = Works(Command::new(me).args(args).env("WORKS", "1").spawn().unwrap());
+                let on = at_work();
                 wait(&form.hands, "the zero move", || last_input() != before);
                 works = Some(on).filter(|_| when == "while it works on");
             }
@@ -300,48 +289,48 @@ fn after_it_the_person_goes_where_they_want() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// With nobody there Windows is asked to let no app come forward while a step is done. The first thing they do
-/// when they are back ends that: here a key in their own app that starts a program, which no click ends.
+/// Windows is asked to let no app come forward while a step is done if nobody is there, or the app was started
+/// since they touched anything. What they do next ends that: here a key in their own app that starts a program,
+/// which no click ends.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn whoever_comes_back_finds_nothing_held() {
+    // Only then is it granted while a program plays the person, and after a zero move.
+    person("presses 16");
     let folder = folder("back");
     let form = open(&folder, 0, "form");
     let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
     let (engine, call) = at_full();
     let mut wrong = Vec::new();
-    for ended in [false, true] {
-        person(&format!("scene {other} {theirs}"));
-        pass(&form.hands, 30_500);
-        // They clicked in this app last, so it may come forward, and it tries to. Nothing keeps the screen on.
-        let (before, end) = (last_input(), form.hands.now() + Duration::from_millis(900));
-        engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "Rise" }]));
-        let mut came = Duration::ZERO;
-        while form.hands.now() < end {
-            let from = form.hands.now();
-            std::thread::yield_now();
-            if form.front() == Some(other) {
-                came += form.hands.now().since(from);
+    for (granted, ended) in [(true, true), (false, false), (false, true)] {
+        let before = last_input();
+        if !granted {
+            person(&format!("scene {other} {theirs}"));
+            pass(&form.hands, 30_500);
+            // They clicked in this app last, so it may come forward, and it tries to. Nothing keeps the screen on.
+            let (before, end) = (last_input(), form.hands.now() + Duration::from_millis(900));
+            engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "Rise" }]));
+            let mut came = false;
+            while form.hands.now() < end {
+                came |= form.front() == Some(other);
+            }
+            println!("nobody there, and it rose: in front {came}, input {}", last_input() != before);
+            if came || last_input() != before {
+                wrong.push(format!("nobody there: in front {came}"));
             }
         }
-        println!("nobody there, and it rose: in front for {came:?}, input {}", last_input() != before);
-        if !came.is_zero() || last_input() != before {
-            wrong.push((ended, format!("in front for {came:?}")));
-        }
-        let me = std::env::current_exe().unwrap();
-        let args = ["--ignored", "--exact", "works_until_it_is_ended"];
-        let told = form.told().len();
-        let on = Works(Command::new(me).args(args).env("WORKS", "1").spawn().unwrap());
+        let (told, on) = (form.told().len(), at_work());
         wait(&form.hands, "its steps", || form.told().len() > told + 3);
+        assert!(!granted || last_input() != before, "no zero move, so nothing was held");
         assert!(form.front() == Some(theirs), "in front is {}", person::what_is_in_front());
         let on = Some(on).filter(|_| !ended);
         person(&format!("presses {}", VK_F5.0));
         pass(&form.hands, 2500);
         drop(on);
         let came = person::title_in_front() == "Started";
-        println!("a program they start when they are back, thirdhand ended {ended}: it came forward: {came}");
+        println!("they start a program, granted {granted}, thirdhand ended {ended}: it came forward: {came}");
         if !came {
-            wrong.push((ended, person::what_is_in_front()));
+            wrong.push(format!("granted {granted}, ended {ended}: {}", person::what_is_in_front()));
         }
         person::close("Started");
     }
