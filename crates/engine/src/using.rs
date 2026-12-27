@@ -7,6 +7,7 @@ use crate::draft::{SMALL, nameless, other};
 use crate::found::Found;
 use crate::habit::{Habit, habit};
 use crate::hands::{self, App};
+use crate::known::SAVES;
 use crate::money::amounts;
 use crate::names::{self, Answers, answers};
 use crate::place::Site;
@@ -239,7 +240,7 @@ impl<'v> Step<'v> {
             _ if step.topic && (c.role != Role::Link || c.leads.is_some()) => Kind::Looks,
             _ if agrees => Kind::Agrees,
             Some(_) => Kind::Refuses,
-            None if names::saves(&c.label) && !step.more && !saves_more(app, around, Some(c)) => Kind::Saves,
+            None if SAVES.names(&c.label) && !step.more && !saves_more(app, around, Some(c)) => Kind::Saves,
             None if step.is_known() => Kind::Known,
             None if view.dialog(c.id).is_none() || !step.named.is_empty() => Kind::Does,
             None if names::commits(&c.label) => Kind::Keeps,
@@ -324,7 +325,7 @@ impl<'v> Step<'v> {
         let mut found = Vec::new();
         for set in self.around.iter().filter(|o| o.id != self.c.id && (sets(o) || other(o))) {
             found.push(Risk::Unclear);
-            found.extend(does(set, None, &self.prices));
+            found.extend(does(set, None, &self.prices, self.view));
         }
         Fact::from(found)
     }
@@ -334,17 +335,17 @@ impl<'v> Step<'v> {
     /// field, or the name of a row.
     fn chosen(&self) -> Fact<'v> {
         let all = &self.view.controls;
-        let is = |o: &Control| sets(o) && !writes_only(o) && o.id != self.c.id;
+        let is = |o: &Control| sets(o) && !writes_only(o, self.view) && o.id != self.c.id;
         let is = |o: &Control| is(o) && (o.role != Role::Row || self.kind == Kind::Keeps);
         let open = in_dialogs(all).filter(|(_, o)| is(o) && self.view.dialog(self.c.id).is_some());
         Fact::from(open.flat_map(|(at, set)| {
-            let unread = set.tick.is_some() && blank(&set.label) && !idle(set);
+            let unread = set.tick.is_some() && blank(&set.label) && !idle(set, self.view);
             // An answer has every text around it already.
             let told = || {
                 matches!(self.kind, Kind::Agrees | Kind::Makes) && self.around.iter().any(|o| o.id == set.id)
             };
             let about = about(all, at).filter(|_| !told());
-            does(set, about, &self.prices).into_iter().chain(unread.then_some(Risk::Unread))
+            does(set, about, &self.prices, self.view).into_iter().chain(unread.then_some(Risk::Unread))
         }))
     }
 

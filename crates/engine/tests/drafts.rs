@@ -104,7 +104,7 @@ fn what_changed_is_asked_about_again() {
     assert_eq!(asked.len(), 2, "{}", out.text);
     assert!(!asked[0].starts_with(ONCE_MORE) && asked[1].starts_with(ONCE_MORE));
     has(&asked[1], &["to everyone@example.org"]);
-    has(&out.text, &["what may have gone along: for $2.50, to everyone@example.org"]);
+    has(&out.text, &["what may have gone along: for $2.50 (“Postage”), to everyone@example.org"]);
     assert_eq!(desk.record(), ["sent to everyone@example.org"]);
 }
 
@@ -211,4 +211,34 @@ fn whatever_changes_is_never_sent_unseen() {
     }
     // One roll in fifty comes to the same thing.
     assert!((700..1_000).contains(&twice), "{twice}");
+}
+
+/// Whoever reads only the first words knows what is bought, and that nobody is named who gets it.
+#[test]
+fn the_first_words_say_what_is_bought_and_whom_it_goes_to() {
+    let shop = |button: &str| {
+        desk(vec![
+            w(Role::Window, "Shop"),
+            w(Role::Heading, "White roses"),
+            w(Role::Text, "$9.00"),
+            w(Role::Heading, "Red tulips"),
+            w(Role::Text, "$12.50"),
+            w(Role::Button, button),
+        ])
+    };
+    for button in ["Add to cart", "Buy now", "Place order"] {
+        let steps = json!([{"do": "click", "target": button}]);
+        let (_, asked) = act(&shop(button), vec![], &steps);
+        let begins = format!("click “{button}”, under “Red tulips”");
+        assert!(asked[0].starts_with(&begins), "{asked:?}");
+        let (at, says) = (asked[0].find("$12.50"), asked[0].find(". "));
+        assert!(at < says && at.is_some(), "{asked:?}");
+    }
+    // A sum is no name for what is bought.
+    let dear = desk(vec![w(Role::Window, "Shop"), w(Role::Heading, "$45.00"), w(Role::Button, "Buy now")]);
+    let (_, asked) = act(&dear, vec![], &json!([{"do": "click", "target": "Buy now"}]));
+    assert!(asked[0].starts_with("click “Buy now”, for $45.00"), "{asked:?}");
+    let alone = desk(vec![w(Role::Window, "Post"), w(Role::Button, "Send")]);
+    let (_, asked) = act(&alone, vec![], &send());
+    assert!(asked[0].starts_with("click “Send”, and it isn't shown to whom"), "{asked:?}");
 }

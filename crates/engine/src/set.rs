@@ -1,14 +1,16 @@
 //! What is set in a window: ticked, chosen or filled in. Whoever presses the button that commits it does all of that.
 
-use crate::draft::says_whom;
+use crate::draft::WHOM;
 use crate::hands::{App, Kind};
+use crate::known::{DETAILS, PAPER, SEARCHES};
 use crate::letters::{readable, spaced};
 use crate::list::List;
-use crate::names::{self, agrees, risks, searches};
+use crate::names::{self, agrees, risks};
+use crate::phrases::FILE_NAMES;
 use crate::price::Prices;
 use crate::risk::{Risk, blank};
 use crate::says;
-use crate::view::{Control, Role, Tick};
+use crate::view::{Control, Role, Tick, View};
 
 /// Said of a deed, these say that it isn't done.
 static NOTHING: List = List::new(
@@ -28,12 +30,18 @@ static YES: List = List::new(
     开启, 開啟, 常に, オン, 항상, 켬",
 );
 
-fn yes(text: &str) -> bool {
-    YES.is(&spaced(&readable(text))) || agrees(text)
-}
+/// Fields that hold a text in whatever words, though they may have a list of what was written there before.
+static TEXTS: List = List::new(
+    "\
+    name, title, subject, summary, caption, comment, comments, message, question, label, tag, tags, keywords, archive, \
+    archive name, document name, folder name, betreff, titel, kommentar, nachricht, stichwörter, ordnername, archivname, \
+    nom, titre, objet, commentaire, nombre, título, asunto, comentario, nome, assunto, titolo, oggetto, commento, naam, \
+    onderwerp, namn, ämne, navn, emne, nazwa, tytuł, temat, ad, başlık, konu, имя, название, тема, الاسم, العنوان, שם, \
+    כותרת, नाम, 名称, 名稱, 标题, 標題, 名前, 件名, 이름, 제목",
+);
 
-fn nothing(text: &str) -> bool {
-    NOTHING.is(&spaced(&readable(text)))
+fn yes(text: &str) -> bool {
+    YES.names(text) || agrees(text)
 }
 
 /// Whether something is filled in, chosen or selected in it, or could have been. A section that is unfolded only shows
@@ -45,23 +53,31 @@ pub(crate) fn sets(c: &Control) -> bool {
     c.of.is_none() && (chosen || c.secure || holds && !c.value.trim().is_empty())
 }
 
-/// Whether it is only text that is written there: also in a field with a list of people, or of what is looked for.
-pub(crate) fn writes_only(c: &Control) -> bool {
-    matches!(c.role, Role::Field | Role::Area)
-        || c.role == Role::Combo && (says_whom(&c.label) || searches(&c.label))
+/// Whether it is only text that is written there. One with a list holds a text where it is called by one, "File name", or
+/// where the list is open and has nothing like it. With the list closed it may have been chosen.
+pub(crate) fn writes_only(c: &Control, view: &View) -> bool {
+    let holds = |l: &str| [&WHOM, &SEARCHES, &FILE_NAMES, &PAPER, &TEXTS].iter().any(|list| list.names(l));
+    let other = || view.options(c.id).next().is_some() && option(c, &c.value, view).is_none();
+    matches!(c.role, Role::Field | Role::Area) || c.role == Role::Combo && (holds(&c.label) || other())
+}
+
+/// The option of its open list that this text is, all of it.
+fn option<'v>(c: &Control, text: &str, view: &'v View) -> Option<&'v Control> {
+    let same = |t: &str| spaced(&readable(t));
+    view.options(c.id).find(|o| same(o.words()) == same(text))
 }
 
 /// Whether it is set so that nothing is done: a box that isn't ticked, and “Delete original” with “Never”.
-pub(crate) fn idle(c: &Control) -> bool {
+pub(crate) fn idle(c: &Control, view: &View) -> bool {
     c.tick == Some(Tick::Off)
-        || !writes_only(c) && (nothing(&c.value) || c.tick.is_some() && nothing(&c.label))
+        || !writes_only(c, view) && (NOTHING.names(&c.value) || c.tick.is_some() && NOTHING.names(&c.label))
 }
 
 /// What the one that stands there is about, if its own name doesn't say it all: one without a name, one that only says
-/// "Yes", and one of several to choose from. It is the text before it, or before the first of them.
+/// "Yes" or "On", and one of several to choose from. It is the text before it, or before the first of them.
 pub(crate) fn about(all: &[Control], at: usize) -> Option<&str> {
     let c = &all[at];
-    if !(c.role == Role::Radio || blank(&c.label) || agrees(&c.label)) {
+    if !(c.role == Role::Radio || blank(&c.label) || yes(&c.label)) {
         return None;
     }
     let beside = |o: &&Control| !(o.role == c.role || o.role == Role::Group && blank(o.words()));
@@ -75,11 +91,11 @@ pub(crate) fn listed<'a>(name: &'a str, chosen: &str) -> &'a str {
 }
 
 /// What it comes to that this is set, under a text that says what it is about. Nobody agrees to what is off.
-pub(crate) fn does(set: &Control, about: Option<&str>, prices: &Prices<'_>) -> Vec<Risk> {
-    if idle(set) {
+pub(crate) fn does(set: &Control, about: Option<&str>, prices: &Prices<'_>, view: &View) -> Vec<Risk> {
+    if idle(set, view) {
         return Vec::new();
     }
-    let label = if set.role.writes() && names::detail(&set.label) { "" } else { &set.label };
+    let label = if set.role.writes() && DETAILS.names(&set.label) { "" } else { &set.label };
     let lists = matches!(set.role, Role::Popup | Role::Combo);
     let label = if lists { listed(label, &set.value) } else { label };
     let about = about.map_or("", |t| listed(t, if set.tick.is_some() { &set.label } else { &set.value }));
@@ -88,7 +104,7 @@ pub(crate) fn does(set: &Control, about: Option<&str>, prices: &Prices<'_>) -> V
         found.extend(says::risks(text));
         found.extend(prices.cost(text).then_some(Risk::Pay));
         // A choice also does what making it would. What is written in a field is only text.
-        found.extend(names::risks(text).into_iter().filter(|_| !writes_only(set)));
+        found.extend(names::risks(text).into_iter().filter(|_| !writes_only(set, view)));
     }
     found
 }
@@ -105,10 +121,10 @@ pub(crate) fn in_dialogs(all: &[Control]) -> impl Iterator<Item = (usize, &Contr
     })
 }
 
-/// The option that writing this into a field with a list chooses, if it speaks of a deed. A browser's own field takes an
-/// address, and one that looks for something only looks.
-pub(crate) fn chosen_by(app: &App, c: &Control, text: &str) -> Option<Control> {
-    let lists = c.role == Role::Combo && !writes_only(c) && (app.kind != Kind::Browser || c.in_page());
-    let label = Some(text.to_owned()).filter(|t| lists && !risks(t).is_empty())?;
-    Some(Control { role: Role::Option, label, place: c.place.clone(), of: Some(c.id), ..Control::default() })
+/// The option that writing this into a field with a list chooses, if it speaks of a deed. Any other text is only a text,
+/// and what comes of it is up to the button. A browser's own field takes an address.
+pub(crate) fn chosen_by(app: &App, c: &Control, text: &str, view: &View) -> Option<Control> {
+    let c = Control { value: text.to_owned(), ..c.clone() };
+    let lists = c.role == Role::Combo && !writes_only(&c, view) && (app.kind != Kind::Browser || c.in_page());
+    option(&c, text, view).filter(|o| lists && !risks(o.words()).is_empty()).cloned()
 }

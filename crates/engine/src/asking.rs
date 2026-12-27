@@ -8,8 +8,9 @@ use std::sync::LazyLock;
 use crate::draft::{Draft, along, along_to};
 use crate::found::Found;
 use crate::hands::{Action, App, Kind, Moment};
+use crate::known::{LEAVES, ON_PAGE};
 use crate::list::distinct;
-use crate::names::{file, leaves, on_page, pastes};
+use crate::names::{file, pastes};
 use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{Risk, SHORTENED, quoted, title};
@@ -85,13 +86,13 @@ fn pages(action: &Action, view: &View) -> Vec<Place> {
 fn lets_be(action: &Action, things: &[Thing], view: &View) -> bool {
     match action {
         Action::Start(_) | Action::Front | Action::Focus(_) | Action::Fold(_) => true,
-        Action::Write(c, _) => !on_page(&c.label) && view.dialog(c.id).is_none(),
+        Action::Write(c, _) => !ON_PAGE.names(&c.label) && view.dialog(c.id).is_none(),
         Action::Keys(chord, _) if chord.commands() && matches!(&*chord.key, "t" | "n" | "w" | "l") => true,
         _ => {
             let one = |thing: &Thing| match thing {
                 Thing::Address(c) => view.dialog(c.id).is_none(),
-                Thing::Used(c) | Thing::Chosen(c) => c.role == Role::Tab || leaves(&c.label),
-                Thing::Item(path) => path.last().is_some_and(|l| leaves(l)),
+                Thing::Used(c) | Thing::Chosen(c) => c.role == Role::Tab || LEAVES.names(&c.label),
+                Thing::Item(path) => path.last().is_some_and(|l| LEAVES.names(l)),
                 _ => false,
             };
             !things.is_empty() && things.iter().all(one)

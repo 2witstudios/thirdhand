@@ -3,7 +3,8 @@
 
 use crate::chord::Chord;
 use crate::hands::{Action, App, Kind};
-use crate::names::{Answers, answers, file, formula, on_page, paper, pastes, searches};
+use crate::known::{ON_PAGE, PAPER, SEARCHES};
+use crate::names::{Answers, answers, file, formula, pastes};
 use crate::says::{question, scope};
 use crate::set::chosen_by;
 use crate::view::{Control, Role, View};
@@ -111,7 +112,7 @@ fn reached(app: &App, action: &Action, view: &View) -> Vec<Thing> {
     match action {
         Action::Press(c) => press(&now(c, view), view),
         Action::Open(c) => open(app, &now(c, view), view),
-        Action::Write(c, text) => written(app, now(c, view), text.clone()),
+        Action::Write(c, text) => written(app, now(c, view), text.clone(), view),
         Action::Set(c, to) => vec![Thing::Set(now(c, view), Some(*to))],
         // In a page anything can call itself a list, and showing it presses it.
         Action::Unfold(c) if now(c, view).in_page() => vec![Thing::Chosen(now(c, view))],
@@ -246,7 +247,7 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
             _ if MOVES.contains(&key) && !chord.alt => moves(app, key, &at, view),
             "s" if list.contains(key) && !chord.alt => vec![Thing::Item(vec!["Save".to_owned()])],
             // In a terminal ctrl+c ends what is running there.
-            "c" | "z" if !chord.cmd && on.is_some_and(|c| c.role == Role::Area && !paper(&c.label)) => {
+            "c" | "z" if !chord.cmd && on.is_some_and(|c| c.role == Role::Area && !PAPER.names(&c.label)) => {
                 vec![Thing::Dark("press keys that can end what runs in a terminal")]
             }
             _ if list.contains(key) && !chord.alt => Vec::new(),
@@ -259,7 +260,7 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
     match on {
         // F5 runs what is written, and F9 sends it.
         Some(c) if writing && key.chars().count() == 1 => {
-            written(app, c.clone(), format!("{}{key}", c.value))
+            written(app, c.clone(), format!("{}{key}", c.value), view)
         }
         // A picture of another computer, or a field that the platform can't see into.
         Some(c) if !c.role.acts() || c.role == Role::Image => vec![Thing::Written(Cursor::In(c.clone()))],
@@ -270,8 +271,8 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
 }
 
 /// What it comes to that a field holds this text then: also choosing it, in one with a list.
-fn written(app: &App, c: Control, text: String) -> Vec<Thing> {
-    let picked = chosen_by(app, &c, &text).map(|option| Thing::Picked { of: c.clone(), option });
+fn written(app: &App, c: Control, text: String, view: &View) -> Vec<Thing> {
+    let picked = chosen_by(app, &c, &text, view).map(|option| Thing::Picked { of: c.clone(), option });
     let formula = worked_out(&c, text);
     [Thing::Written(Cursor::In(c))].into_iter().chain(picked).chain(formula).collect()
 }
@@ -351,20 +352,19 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
         Cursor::In(c) if c.role.writes() => {
             // In a large field it begins a new line, or sends it. Only some are known to be for writing in.
             let messenger = app.kind == Kind::Messenger;
-            let paper = !messenger && paper(&c.label);
-            let line = c.role == Role::Area && (chord.shift && messenger || paper);
-            let line = line && !chord.commands();
-            let field = c.role != Role::Area && !chord.commands();
+            let (area, alone) = (c.role == Role::Area, !chord.commands());
+            let line = area && alone && if messenger { chord.shift } else { PAPER.names(&c.label) };
+            let field = !area && alone;
             all.extend(worked_out(c, c.value.clone()));
             match () {
                 () if line => {}
                 () if field
                     && app.kind == Kind::Browser
-                    && !(c.in_page() || on_page(&c.label) || view.dialog(c.id).is_some()) =>
+                    && !(c.in_page() || ON_PAGE.names(&c.label) || view.dialog(c.id).is_some()) =>
                 {
                     all.push(Thing::Address(c.clone()));
                 }
-                () if field && (searches(&c.label) || on_page(&c.label)) => {}
+                () if field && (SEARCHES.names(&c.label) || ON_PAGE.names(&c.label)) => {}
                 // The window says which button it is.
                 () if field
                     && !messenger

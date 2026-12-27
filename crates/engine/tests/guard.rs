@@ -217,7 +217,7 @@ fn there_are_three_levels() {
     let ask = Caller::default();
     assert_eq!(by(judge(&ask, "Save", false)), Some(vec!["app".into(), "ask/change".into()]));
     assert!(
-        matches!(judge(&ask, "Send", false), Verdict::Ask(q) if q.risk == Risk::Send && q.what == "click “Send”")
+        matches!(judge(&ask, "Send", false), Verdict::Ask(q) if q.risk == Risk::Send && q.what == "click “Send”, and it isn't shown to whom")
     );
     assert!(matches!(judge(&ask, "Save", true), Verdict::Ask(q) if q.risk == Risk::Marked));
     let full = Caller::at(Level::Full);

@@ -25,7 +25,7 @@ const MANY: usize = 12;
 pub(crate) const NEAR: usize = 5;
 
 /// Fields that say who gets something, or where it goes.
-static WHOM: List = List::new(
+pub(crate) static WHOM: List = List::new(
     "\
     to, cc, bcc, recipient, recipients, payee, beneficiary, account, account number, iban, send to, transfer to, pay to, \
     share with, invite, attendees, guests, participants, people, members, an, empfänger, konto, kontonummer, teilnehmer, \
@@ -144,16 +144,18 @@ impl Draft {
             all[..at].iter().rfind(|c| c.role == Role::Heading && !blank(c.words())).map(Control::words)
         });
         // It is told once.
-        draft.under = heading.filter(|t| !found.says.iter().any(|s| s == t) && once.insert(*t)).map(quoted);
+        draft.under = heading
+            .filter(|t| amounts(t).is_empty() && !found.says.iter().any(|s| s == t) && once.insert(*t))
+            .map(quoted);
         let texts = |c: &&Control| !c.role.writes() && Some(c.id) != subject && !c.secure;
         for (i, c) in around.iter().enumerate().filter(|(_, c)| texts(c) && c.of.is_none()) {
             // "To", and then whom, as two texts or as one.
             let before = i.checked_sub(1).and_then(|b| around.get(b)).filter(|b| !b.role.acts());
             if reaches && !c.role.acts() {
                 let (field, one) = c.words().split_once(':').unwrap_or(("", ""));
-                let named = before.is_some_and(|b| says_whom(b.words()));
-                let one = if says_whom(field) { one } else { c.words() };
-                if (named || says_whom(field)) && !blank(one) {
+                let named = before.is_some_and(|b| WHOM.names(b.words()));
+                let one = if WHOM.names(field) { one } else { c.words() };
+                if (named || WHOM.names(field)) && !blank(one) {
                     draft.whom.push(one.trim().to_owned());
                     continue;
                 }
@@ -186,11 +188,6 @@ fn whom(field: &str) -> bool {
     WHOM.has(&spaced(&readable(field)))
 }
 
-/// The same for a text beside whoever it is, by all that it says.
-pub(crate) fn says_whom(text: &str) -> bool {
-    WHOM.is(&spaced(&readable(text)))
-}
-
 /// Everyone in a field, each once.
 fn people(value: &str) -> Vec<String> {
     let all = value.split([',', ';', '\n', '，', '、']).map(str::trim).filter(|one| !blank(one));
@@ -209,7 +206,7 @@ fn a_name(text: &str, near: bool) -> bool {
         && text.split_whitespace().all(capital)
         && !names::everywhere(text)
         && !AROUND_IT.is(&words)
-        && !says_whom(text)
+        && !WHOM.names(text)
         && names::worded(text).is_empty()
         && !acts(text)
 }
