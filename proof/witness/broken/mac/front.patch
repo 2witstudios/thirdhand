@@ -1,11 +1,7 @@
 --- a/Sources/Host.swift
 +++ b/Sources/Host.swift
-@@ -291,7 +291,7 @@ final class Host: NSObject, NSApplicationDelegate {
-         if step.verb == "press" { try s.read(light: true) }
-         if let why = Guard.reason(step, s, node: node) { try ask(s, why, call) }
+@@ -293,3 +293,3 @@
          switch step.verb {
 -        case "click", "open": try s.click(node!, action: step.verb == "open" ? "AXOpen" : nil) { try self.halt(call) }
 +        case "click", "open": try s.bringForward(); try s.click(node!, action: step.verb == "open" ? "AXOpen" : nil) { try self.halt(call) }
          case "type": try s.type(node!, step.text)
-         case "choose": try s.popUps.choose(node!, step.text) { try self.halt(call) }
-         case "front": try bringForward(s, call)
