@@ -143,14 +143,18 @@ def hands(what):
     d = {"what": what, "ns": {}, "counts": {}}; rng = random.Random(3); both = ("swift", "hands")
     def note(w, kind, answer): ns, _, _, n, *_ = answer.split(); d["ns"].setdefault(f"{w} {kind}", []).append(int(ns)); d["counts"].setdefault(w, set()).add(n)
     def texts(pid, tools): (OUT / f"hands-{what}-text.txt").write_text("\n\n".join(f"{w}\n" + "\n".join((t.send("text"), t.until("."))[1]) for w, t in tools.items()))
-    def in_turn(pid, first):
+    def in_turn(pid):
         tools = {w: Tool(w, pid) for w in both}
-        if first: first(tools)
+        for w in rng.sample(both, 2): note(w, "first", tools[w].ask("read"))
         texts(pid, tools)
         for i in rounds(50, 60, f"reads of the {what}"):
             for w in rng.sample(both, 2): note(w, "read", tools[w].ask("read"))
             note("hands", "near", tools["hands"].ask("near"))
-        for t in tools.values(): t.end()
+        t = tools["hands"]; t.send("text"); t.until("."); t.end(); tools["swift"].end()
+        # A new one asks each thing by itself the first time, and all in one question the second.
+        t = Tool("hands", pid); same = [(t.send("text"), t.until("."))[1] for _ in range(2)]; t.end()
+        print(what, "asked singly and whole:", "the same" if same[0] == same[1] else f"DIFFERENT {[l for l in zip(*same) if l[0] != l[1]][:8]} {list(map(len, same))}", flush=True)
+    long = OUT / "long.html"; long.write_text("<!doctype html><title>Hand Store</title><h1>Description</h1>" + "".join(f"<p>Line {i} <a href='#{i}'>Link {i}</a> <input aria-label='Box {i}'></p>" for i in range(200)) + "<input type=password aria-label=Pin value=hunter2>")
     try:
         if what == "list":
             for i in rounds(100, 14, "pairs of copies"):
@@ -160,8 +164,8 @@ def hands(what):
                     if w == "hands": note(w, "near", t.ask("near"))
                     if not i: texts(pid, {w: t}); (OUT / f"hands-{what}-text.txt").rename(OUT / f"hands-{what}-{w}.txt")
                     t.end(); os.kill(pid, 9)
-        elif what == "form": pid, _ = app("HandEntry"); time.sleep(1); in_turn(pid, None); os.kill(pid, 9)
-        else: chrome(1, "bench/web/page.html", lambda pid: in_turn(pid, None))
+        elif what == "form": pid, _ = app("HandEntry"); time.sleep(1); in_turn(pid); os.kill(pid, 9)
+        else: chrome(1, "bench/web/page.html" if what == "page" else long, in_turn)
     finally:
         d["counts"] = {w: sorted(c) for w, c in d["counts"].items()}; save(f"hands-{what}", d)
         for k, v in sorted(d["ns"].items()):
@@ -292,4 +296,4 @@ def memory():
         for t in apart: t.join()
     if bad: raise SystemExit("; ".join(bad))
 
-{"read": read, "act": act, "events": events, "memory": memory, "fresh": fresh, "set": fields, "chrome": only_chrome, "cost": cost, "tree": tree, "one": one_question, "hands-list": lambda: hands("list"), "hands-form": lambda: hands("form"), "hands-page": lambda: hands("page")}[sys.argv[1]](); progress("finished")
+{"read": read, "act": act, "events": events, "memory": memory, "fresh": fresh, "set": fields, "chrome": only_chrome, "cost": cost, "tree": tree, "one": one_question, "hands-list": lambda: hands("list"), "hands-form": lambda: hands("form"), "hands-page": lambda: hands("page"), "hands-long": lambda: hands("long")}[sys.argv[1]](); progress("finished")

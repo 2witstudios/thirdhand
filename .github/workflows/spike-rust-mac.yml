@@ -30,7 +30,10 @@ jobs:
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
       # Each part keeps its own budget; the limit here is for when that fails. Every part runs even if one before it didn't work.
-      - { name: One question, timeout-minutes: 5, run: python3 -u spike/measure.py one }
+      - { name: The page, if: "!cancelled()", timeout-minutes: 4, run: python3 -u spike/measure.py hands-page }
+      - { name: A long page, if: "!cancelled()", timeout-minutes: 4, run: python3 -u spike/measure.py hands-long }
+      - { name: The form, if: "!cancelled()", timeout-minutes: 4, run: python3 -u spike/measure.py hands-form }
+      - { name: The list, if: "!cancelled()", timeout-minutes: 4, run: python3 -u spike/measure.py hands-list }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "raw-${{ matrix.os }}", path: bench/out/ }
