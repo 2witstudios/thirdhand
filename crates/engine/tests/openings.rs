@@ -131,6 +131,14 @@ fn an_app_that_takes_its_time_to_start_is_waited_for() {
         out.text,
         "It was opened, and is still starting: it has no window yet. Look again in a moment."
     );
+    // The same, and then it hangs: that takes no longer.
+    let desk = closed();
+    let from = desk.fake.now();
+    desk.fake.world().apps[0].widgets.clear();
+    desk.fake.world().by_itself(1, ms(9_000), Does::Nap(60_000));
+    let out = open(&desk);
+    assert_eq!(out.text, "It was opened. The app doesn't answer.");
+    assert!(desk.fake.now().since(from) < ms(11_700), "{:?}", desk.fake.now().since(from));
 }
 
 #[test]

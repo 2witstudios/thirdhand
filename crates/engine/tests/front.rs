@@ -105,6 +105,32 @@ fn another_app_that_comes_forward_meanwhile_stays_there() {
     assert_eq!(desk.fake.world().front, Some(2));
 }
 
+/// They leave and come back while it is borrowed: then it is theirs, and nothing was to be given back.
+#[test]
+fn the_app_itself_stays_if_the_person_calls_it_meanwhile() {
+    let desk = form();
+    let same = form();
+    let _ = same.does(&[("press", "cmd+s", "")]);
+    let when = same.fake.world().borrowed[0].0.0;
+    desk.fake.world().clicked = Some(hands::Moment(when + ms(25)));
+    desk.fake.world().by_itself(2, when + ms(20), Does::ComeForward);
+    desk.fake.world().by_itself(1, when + ms(30), Does::ComeForward);
+    let out = desk.does(&[("press", "cmd+s", "")]);
+    let front = desk.fake.person().front;
+    assert_eq!((desk.fake.world().front, front.theirs), (Some(1), Some(1)), "{}", out.text);
+    assert!(!out.text.contains(KEPT) && out.borrowed[0].back == Back::Returned, "{}", out.text);
+}
+
+/// The second time it is asked for, the system may take longer to say so. That isn't a front that was kept.
+#[test]
+fn a_front_that_goes_back_late_is_not_said_to_be_kept() {
+    let desk = form();
+    (desk.fake.world().late_reports, desk.fake.world().clings) = (150, 1);
+    let out = desk.does(&[("press", "cmd+s", "")]);
+    assert!(!out.text.contains(KEPT) && out.borrowed[0].back == Back::Returned, "{:?}", out.borrowed);
+    assert!(is_theirs(&desk));
+}
+
 #[test]
 fn it_is_asked_for_twice_and_then_said() {
     for (clings, said) in [(0, false), (1, false), (2, true)] {
