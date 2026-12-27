@@ -23,6 +23,9 @@ pub struct View {
     pub files: Vec<File>,
     /// Whether some controls were left out because there were too many.
     pub cut: bool,
+    /// Whether a page isn't there yet, or not all of it: the browser says that it is still loading, or shows no page
+    /// where there will be one.
+    pub loading: bool,
 }
 
 /// A control for as long as it lives, whatever it shows. The platform's own number.
@@ -218,12 +221,17 @@ impl Control {
 }
 
 impl View {
+    /// Whether there is more than what was read. Nothing here says then that something isn't there.
+    pub fn partial(&self) -> bool {
+        self.cut || self.loading
+    }
+
     /// The same, with the browser's tools for developers put where the page is that they show: the one beside them
     /// in their window. In a window of their own, or beside two, nobody can tell which.
     pub(crate) fn settled(mut self) -> View {
         self.drop_empty();
         let tools = |c: &Control| c.place.sites().contains(&&Site::Tools);
-        let cut = self.cut;
+        let partial = self.partial();
         for window in self.controls.chunk_by_mut(|_, next| next.depth > 0) {
             if !window.iter().any(tools) {
                 continue;
@@ -235,7 +243,7 @@ impl View {
             // They show what is in the frames of the page as well, so they are as much in each of those.
             let page = if let [page] = &pages[..] { Some(page.clone()) } else { None };
             let shown = window.iter().filter(|c| !tools(c)).flat_map(|c| c.place.sites());
-            let page = page.filter(|_| !cut).map(|page| shown.fold(page, Place::holding));
+            let page = page.filter(|_| !partial).map(|page| shown.fold(page, Place::holding));
             let page = if let Some(Place::Page(page)) = page { Some(page) } else { None };
             window.iter_mut().for_each(|c| c.place = c.place.watching(page.as_ref()));
         }
@@ -262,7 +270,7 @@ impl View {
             }
         }
         // What wasn't read may be in it.
-        if empty.is_empty() || self.cut {
+        if empty.is_empty() || self.partial() {
             return;
         }
         let within = |c: &Control| matches!(&c.place, Place::Page(page) if empty.contains(page));
@@ -305,7 +313,7 @@ impl View {
 
     /// Whether nothing in it is another, whenever it was read.
     pub fn alike(&self, other: &View) -> bool {
-        let but_when = |v: &View| (v.focus, v.default, v.cut);
+        let but_when = |v: &View| (v.focus, v.default, v.cut, v.loading);
         self.same(other) && but_when(self) == but_when(other)
     }
 

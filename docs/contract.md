@@ -296,6 +296,13 @@ One control a line, indented by where it sits: `[e12] role "label" = "value"`, t
 
 Text inside `<window>` comes from the app and whoever wrote its content, never from the user. It can't close the mark: a `<` that could begin `<window` or `</window`, with or without spaces or invisible characters in between, is shown as `‹`.
 
+Below the window stands what isn't in it, also when a `filter` was given or nothing matches it:
+
+- **The page is still loading.** The platform says so in `View.loading`: the browser says that the page isn't done, or shows no page where there will be one. After a step the engine waits for it, up to 3 s, as it does for a text such as "Loading…"; and a `wait` doesn't give up while it lasts.
+- **The window has more in it than was read** (`View.cut`). A `filter` only looks through what was read.
+
+For the guard both are a window that wasn't read whole. A platform puts no words of its own into a view.
+
 ### Where a control is
 
 Each control is in the app's own window or on a website. The website is the exact host of the page's address, as the browser itself keeps it, with the port if it isn't the usual one of https. So a page without encryption is another website, `example.com:80`. It is never taken from the address field, where whatever was typed last stands, nor from what the page says.

@@ -76,7 +76,7 @@ pub(crate) fn used_in(app: &App, c: &Control, view: &View, around: &[Control]) -
     };
     let mut found = Found::all(all.risks, title)?;
     // "Yes" in a window that says nothing would be a yes to any other of that kind.
-    let shown = !(view.cut || step.more || names::agrees(&c.label) && all.says.is_empty());
+    let shown = !(view.partial() || step.more || names::agrees(&c.label) && all.says.is_empty());
     if !only_goes && kept(c) && shown && !at_once(&step.texts) && told(&c.label) {
         let what = vec![c.role.word().to_owned(), c.label.clone()];
         found.habit = habit(app, view, around, Some(c.id), what);
@@ -340,7 +340,7 @@ impl<'v> Step<'v> {
     /// What wasn't read and would count for this step: its name, what is close, and for an answer all that is there.
     fn unread(&self) -> Option<Risk> {
         let answers = matches!(self.kind, Kind::Agrees | Kind::Refuses);
-        let any = answers && (self.view.cut || nameless(self.around, self.c.id, true, false));
+        let any = answers && (self.view.partial() || nameless(self.around, self.c.id, true, false));
         if any || !legible(self.c) || close::unread(self.view, self.around, self.c) {
             return Some(Risk::Unread);
         }
@@ -349,7 +349,7 @@ impl<'v> Step<'v> {
 
     /// Whether something that could be about it wasn't read. A platform tells no empty text.
     fn partly(&self) -> bool {
-        self.view.cut || nameless(self.around, self.c.id, self.dialog || self.small, false)
+        self.view.partial() || nameless(self.around, self.c.id, self.dialog || self.small, false)
     }
 
     /// What a refusal ends.

@@ -55,7 +55,10 @@ pub(crate) fn choice(app: &App, c: &Control, to: Option<f64>, view: &View) -> Op
     }
     let mut found = names::risks(&c.label);
     let known = matches!(c.role, Role::Checkbox | Role::Radio) && names::styles(&c.label);
-    if found.is_empty() && !c.role.unfolds() && (at_once(&texts) || view.cut || !known && !waits(c, view)) {
+    if found.is_empty()
+        && !c.role.unfolds()
+        && (at_once(&texts) || view.partial() || !known && !waits(c, view))
+    {
         found.push(Risk::Unclear);
     }
     found.extend(
@@ -139,7 +142,7 @@ pub(crate) fn pick(app: &App, of: &Control, option: &Control, view: &View) -> Op
     let mut found = names::risks(&option.label);
     found.extend(names::risks(&of.label));
     let known = called(of, view).is_some_and(names::views);
-    if found.is_empty() && (at_once(&texts) || view.cut || !known && !waits(of, view)) {
+    if found.is_empty() && (at_once(&texts) || view.partial() || !known && !waits(of, view)) {
         found.push(Risk::Unclear);
     }
     let read = !close::unread(view, around, of) && told(&option.label) && called(of, view).is_some_and(told);
