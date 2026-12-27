@@ -1,66 +1,8 @@
-name: Measure the front
+name: Measure the choice
 # A throwaway branch. Never merged.
-on: { push: { branches: [pu/measure-clicks] } }
+on: { push: { branches: [pu/measure-slow] } }
 permissions: { contents: read }
-concurrency: { group: measure-clicks, cancel-in-progress: true }
 jobs:
-  build:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { ref: pu/windows, path: prototype }
-      - id: old
-        uses: actions/cache@v4
-        with: { path: prototype/build/windows, key: "prototype-${{ matrix.os }}-${{ hashFiles('prototype/windows/**') }}" }
-      - name: The new program, once as it is and once for a caller at Full
-        run: |
-          rustup toolchain install
-          cargo build --release --locked -p thirdhand-windows --bins --examples; if ($LASTEXITCODE) { exit 1 }
-      - name: The prototype and its test apps
-        if: steps.old.outputs.cache-hit != 'true'
-        run: |
-          # It lies inside this workspace here, and is none of its members.
-          Add-Content prototype/windows/Cargo.toml "`n[workspace]"
-          prototype/windows/build.ps1; if ($LASTEXITCODE) { exit 1 }
-      - name: Together
-        run: |
-          New-Item -ItemType Directory -Force app/windows/suite/build | Out-Null
-          Copy-Item prototype/build/windows/* app/windows/suite/build -Force
-          Copy-Item target/release/thirdhand.exe, target/release/examples/at-full.exe app/windows/suite/build -Force
-      - uses: actions/upload-artifact@v4
-        with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
-  forced:
-    needs: build
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
-    env: { PYTHONUTF8: 1, ONLY_LAST: 1 }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { ref: pu/proof-win, path: proof-apps }
-      - uses: actions/cache@v4
-        with: { path: proof-apps/build/proof, key: "proof-apps-${{ matrix.os }}-${{ hashFiles('proof-apps/proof/apps/windows/**') }}" }
-      - uses: actions/download-artifact@v4
-        with: { name: "suites-${{ matrix.os }}" }
-      - run: ./.github/clear-desktop.ps1
-      - run: python app/windows/suite/beside.py; exit 0
-        timeout-minutes: 4
-      - run: Remove-Item C:/Users/Public/trace.txt; python app/windows/suite/toolkits.py wpf; Get-Content C:/Users/Public/trace.txt | Select-Object -Last 400
-        env: { PROOF: proof-apps }
-        timeout-minutes: 5
-  who:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 8
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
-    env: { PYTHONUTF8: 1 }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: ./.github/clear-desktop.ps1
-      - run: python app/windows/suite/who.py
   choice:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
