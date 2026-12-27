@@ -79,11 +79,12 @@ pub(crate) fn parent(handle: isize) -> Option<isize> {
     unsafe { GetParent(at(handle)) }.ok().map(|h| h.0 as isize)
 }
 
-/// The window in front, unless the front is just changing hands.
+/// The window in front, unless the front is just changing hands. With Alt+Tab, Explorer puts an unseen window
+/// of its own there for some 20 ms before the one that was chosen.
 pub(crate) fn front() -> Option<isize> {
     // SAFETY: takes nothing.
     let h = unsafe { GetForegroundWindow() };
-    (!h.is_invalid()).then_some(h.0 as isize)
+    (!h.is_invalid()).then_some(h.0 as isize).filter(|h| class(*h) != "ForegroundStaging")
 }
 
 /// The desktop itself.

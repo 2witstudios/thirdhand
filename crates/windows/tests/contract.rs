@@ -12,12 +12,14 @@ use engine::guard::{Ask, Question, Said};
 use engine::{Call, Engine, Limits};
 use hands::contract::{ALL, Stage};
 use hands::{Hands, LONGEST_CALL, Moment, Scope};
-use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::w;
 use windows_hands::Windows;
+
+mod person;
+use person::{click_in, in_front, press, run_of, switch_to};
 
 struct Form {
     hands: Windows,
@@ -33,8 +35,7 @@ impl Stage for Form {
         std::fs::read_to_string(&self.book).unwrap_or_default().lines().map(str::to_owned).collect()
     }
     fn front(&self) -> Option<u64> {
-        // SAFETY: takes nothing.
-        run_of(unsafe { GetForegroundWindow() })
+        in_front()
     }
 }
 
@@ -46,17 +47,11 @@ impl Drop for Form {
     }
 }
 
-fn run_of(window: HWND) -> Option<u64> {
-    let mut pid = 0;
-    // SAFETY: writes to a number of ours.
-    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
-    (pid != 0).then_some(pid.into())
-}
-
 fn wait(hands: &Windows, what: &str, done: impl Fn() -> bool) {
     let end: Moment = hands.now() + Duration::from_secs(10);
     while !done() {
-        assert!(hands.now() < end, "{what}: front {:?}, apps {:?}", hands.person(), hands.apps());
+        let (kind, person) = (person::kind_in_front(), hands.person());
+        assert!(hands.now() < end, "{what}: a {kind} in front, {person:?}, apps {:?}", hands.apps());
         std::thread::yield_now();
     }
 }
@@ -280,41 +275,6 @@ fn what_an_app_raises_later_goes_back() {
     }
 }
 
-/// A click of the person's, near the lower right corner, where the form has nothing.
-fn click_in(window: HWND) {
-    let mut place = RECT::default();
-    let press = |flags| {
-        let mi = MOUSEINPUT { dwFlags: flags, ..Default::default() };
-        INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }
-    };
-    let click = [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP].map(press);
-    // SAFETY: the rectangle lives here, and the input is passed with its size.
-    unsafe {
-        GetWindowRect(window, &mut place).unwrap();
-        SetCursorPos(place.right - 20, place.bottom - 20).unwrap();
-        SendInput(&click, size_of::<INPUT>() as i32);
-    }
-}
-
-fn switch_to(window: HWND) {
-    // SAFETY: ordinary calls. The threads are parted again.
-    unsafe {
-        let (me, them) = (GetCurrentThreadId(), GetWindowThreadProcessId(GetForegroundWindow(), None));
-        let _ = AttachThreadInput(me, them, true);
-        let _ = BringWindowToTop(window);
-        let _ = SetForegroundWindow(window);
-        let _ = AttachThreadInput(me, them, false);
-    }
-}
-
-fn press(key: VIRTUAL_KEY, up: bool) {
-    let flags = if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) };
-    let ki = KEYBDINPUT { wVk: key, dwFlags: flags, ..Default::default() };
-    let input = INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } };
-    // SAFETY: the input is passed with its size.
-    unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
-}
-
 fn told(what: &str, mut all: Vec<Duration>) {
     all.sort_unstable();
     let at = |part: usize| all[(all.len() * part / 100).min(all.len() - 1)].as_secs_f64() * 1000.0;
@@ -386,6 +346,7 @@ fn how_late_the_front_is_reported() {
     }
     // It has an order of its own, so any other app will do.
     let tab = |_| {
+        wait(&form.hands, "an app before Alt+Tab", || form.front().is_some());
         let was = form.front();
         press(VK_MENU, false);
         press(VK_TAB, false);
@@ -393,7 +354,9 @@ fn how_late_the_front_is_reported() {
         let from = now();
         press(VK_MENU, true);
         wait(&form.hands, "Alt+Tab", || form.front().is_some_and(|f| Some(f) != was));
-        now().since(from)
+        let took = now().since(from);
+        wait(&form.hands, "Alt+Tab in the record", || form.front().is_some_and(says));
+        took
     };
     let took = (0..10).map(tab).collect();
     told("Alt+Tab, from letting go until it is in front", took);

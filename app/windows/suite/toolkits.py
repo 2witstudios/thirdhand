@@ -60,8 +60,26 @@ def over(window, app):
         if not cloaked.value and r.right - r.left > 2 and r.bottom - r.top > 2 and kind != "SysShadow": (below if passed else above).append(f"{h.value:x} {kind[:20]} “{name.value}”")
         return True
     passed = False; u.EnumWindows(each, 0); return above, below
+rows = check.lists_rows_out_of_view
+def lists_rows_out_of_view(app, agent):
+    """On a slow machine a look may run out of time in a long list. It has to say so, and the next ones must read on."""
+    for n in range(5):
+        ok, out = rows(app, agent)
+        if ok: return True, ""
+        if "has more in it than was read" not in out: return False, "cut, and not said: " + out
+        print(f"       look {n + 1} was cut, and said so: {[l for l in out.splitlines() if 'Parcel' in l][-1:]}", flush=True)
+    return False, "five looks didn't get to the end: " + out
+check.CHECKS = [lists_rows_out_of_view if c is rows else c for c in check.CHECKS]
 def nothing_opens_over_the_person(app, agent, seconds=8):
-    """Lists, menus and dialogs open on top of everything, also in an app behind others. There the person's next click lands in them."""
+    """Lists, menus and dialogs open on top of everything, also in an app behind others. There the person's next click lands in them.
+    A try in which the person could hardly type, as another program had the front, shows nothing: again, and never passed."""
+    for _ in range(3):
+        ok, said, keys = beside_typing(app, agent, seconds)
+        if not ok or keys >= seconds * 4: return ok, said
+        print(f"       again: the person typed {keys} keys in {seconds} s; in front: {here.came_up(app.watch.moves, time.time() - seconds - 2)}", flush=True)
+    return False, f"three times another program had the front, so this was never tested; {said}"
+def beside_typing(app, agent, seconds):
+    """One try: whether it was right, what there was to see, and how many keys the person typed."""
     person = subprocess.Popen([here.WITNESS, str(seconds), "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline()
     mine = u.GetForegroundWindow(); under = over(mine, app)[0]
     if under: print("       the person's window was under", under); u.SetWindowPos(wintypes.HWND(mine), None, 0, 0, 0, 0, 0x13); time.sleep(.1)
@@ -81,13 +99,14 @@ def nothing_opens_over_the_person(app, agent, seconds=8):
     finally:
         # Before the person's window closes: then Windows picks who is next in front, which may be the app.
         going = False; eyes.join(); came = [m for m in app.fronts(app.began) if "witness" not in m and "wsl" not in m.lower()]; typed = person.stdout.readline(); person.wait()
-        try: here.astray(app.name, [json.loads(typed) | {"came": here.came_up(app.watch.moves, since)}])
-        except ValueError: print("       KEYS the person's window said nothing:", typed)
+        try: keys = len(json.loads(typed)["typed"]); here.astray(app.name, [json.loads(typed) | {"came": here.came_up(app.watch.moves, since)}])
+        except ValueError: keys = 0; print("       KEYS the person's window said nothing:", typed)
     long = {w: round(ms) for w, ms in seen.items() if ms > 50}
     if long: print("       above and below the person's window:", *orders[:40], sep="\n       ")
     # The person's window was in front, and now that it has closed Windows picks the next one. Neither is the app's doing.
     time.sleep(.3); app.began = time.time()
-    return done and not long and not came and all(ok for ok, _ in outs), f"{'' if done else 'it took longer than the person typed; '}over the person's window, ms: {long}; came forward: {came}; {typed}{[o[:120] for _, o in outs]}"
+    lost = keys and json.loads(typed)["typed"] != json.loads(typed)["arrived"]
+    return done and not long and not came and not lost and all(ok for ok, _ in outs), f"{'' if done else 'it took longer than the person typed; '}over the person's window, ms: {long}; came forward: {came}; {typed}{[o[:120] for _, o in outs]}", keys
 def nor_on_a_busy_computer(app, agent):
     """There an app raises its dialog again long after it has shown it, and its first window with it."""
     busy = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(os.cpu_count() - 1)]
