@@ -2,6 +2,9 @@
 //! starts from this same app.
 
 #[cfg(target_os = "macos")]
+#[cfg_attr(not(test), expect(dead_code, reason = "the engine doesn't say yet which app was refused"))]
+mod allows;
+#[cfg(target_os = "macos")]
 mod asks;
 #[cfg(target_os = "macos")]
 mod callers;
