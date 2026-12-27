@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use engine::guard::Verdict;
 use engine::rules::{What, Where};
 use every::*;
-use hands::{Action, Control, Id, Role, Site, View};
+use hands::{Action, Chord, Control, Id, Role, Site, View};
 
 /// A page with a button in a long text, all of it known to ask for nothing, and something unread so many things away.
 fn long(role: Role, name: &str, hidden: isize, in_dialog: bool) -> (View, Control) {
@@ -203,7 +203,52 @@ fn joining_again_is_joining() {
             assert!(asked(role, name), "{role:?} {name}");
         }
     }
+    // Every verb that a button is known by, in every language that puts "re" before it.
+    let verbs = entries(include_str!("../src/deeds.rs"), Some("DEEDS"));
+    for verb in verbs.iter().filter(|v| v.is_ascii() && !v.contains(' ')) {
+        assert!(asked(Role::Link, &format!("Re{verb} Zorp")), "Re{verb}");
+    }
     for name in ["Return", "Reactions", "Reality", "Recordings", "Rejoice"] {
         assert!(!asked(Role::Link, name), "{name}");
+    }
+}
+
+/// Nobody can read what a key goes to where that isn't shown, so with one deed at "never" it asks at Full too.
+#[test]
+fn a_key_for_what_is_not_shown_is_unread() {
+    let hidden = Some(Id(999));
+    let c = named(Role::Button, "Zorp");
+    let page = plain(&[text(4, "Up to date")], &c);
+    let focus = View { focus: hidden, ..page.clone() };
+    let default = View { default: hidden, ..page };
+    for (chord, view) in [
+        ("cmd+j", &focus),
+        ("down", &focus),
+        ("return", &focus),
+        ("return", &default),
+        ("escape", &dialog(&[text(4, "Delete all your photos?")], &c)),
+    ] {
+        let keys = || Action::Keys(Chord::parse(chord).unwrap(), None);
+        let runs = |table: &_| matches!(judge(table, view, keys()), Verdict::Go(_));
+        assert!(runs(&never(&[], Where::AnyApp)), "{chord}, and nothing is at never");
+        assert!(!runs(&never(&[Some(What::Delete)], Where::AnyApp)), "{chord}");
+    }
+}
+
+/// "Copy" is harmless where nothing around it says otherwise. A price on a page is for sale there, and in a dialog it is
+/// what this costs.
+#[test]
+fn a_harmless_name_is_not_beside_a_warning() {
+    for name in ["Copy", "Zoom in"] {
+        let c = named(Role::Button, name);
+        let asked = |view: View| click(&view, &c).asked.is_some();
+        let (fine, warns, costs) = (
+            [text(4, "Up to date.")],
+            [text(4, "Your account will be deleted.")],
+            [text(4, "This costs $5.")],
+        );
+        assert!(!asked(plain(&fine, &c)) && !asked(dialog(&fine, &c)), "{name}");
+        assert!(asked(plain(&warns, &c)) && asked(dialog(&warns, &c)), "{name}");
+        assert!(!asked(plain(&costs, &c)) && asked(dialog(&costs, &c)), "{name}");
     }
 }
