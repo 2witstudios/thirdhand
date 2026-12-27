@@ -5,7 +5,8 @@ concurrency: { group: "popups-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   popups:
     runs-on: macos-26
-    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { apps: [appkit web, swiftui electron] } }
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: |
@@ -18,13 +19,11 @@ jobs:
       # A suite that is stopped must not leave a notice over the next one's windows.
       - run: defaults write com.apple.CrashReporter DialogType none
       - if: "!cancelled()"
-        run: proof/run.sh lasting-appkit 240 python3 proof/probe/popups.py lasting appkit
+        run: proof/run.sh risks 400 python3 proof/probe/popups.py risks ${{ matrix.apps }}
       - if: "!cancelled()"
-        run: proof/run.sh lasting-swiftui 240 python3 proof/probe/popups.py lasting swiftui
+        run: for a in ${{ matrix.apps }}; do proof/run.sh ways-$a 420 python3 proof/probe/popups.py ways $a once05 ordered05 $([ $a = web ] || [ $a = electron ] && echo page05); done
       - if: "!cancelled()"
-        run: proof/run.sh appkit 480 python3 proof/probe/popups.py ways appkit glimpse glimpse05 died once05
-      - if: "!cancelled()"
-        run: proof/run.sh breaks 120 python3 proof/probe/popups.py breaks leave-menu leave-misled leave-front
+        run: for a in ${{ matrix.apps }}; do proof/run.sh dies-$a 180 python3 proof/probe/popups.py dies $a; done
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: popups, path: "proof/out\nbench/out/kept-*.json", retention-days: 7 }
+        with: { name: "popups ${{ matrix.apps }}", path: "proof/out\nbench/out/kept-*.json", retention-days: 7 }

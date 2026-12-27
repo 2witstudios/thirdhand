@@ -4,17 +4,20 @@ import AppKit
 final class Told {
     let process = Process(), input = Pipe(), output = Pipe(), lock = NSLock(); var lines: [String] = []
     init(_ kind: String) {
-        process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]); process.arguments = ["lists", kind, "-NSTreatUnknownArgumentsAsOpen", "NO"]; process.standardInput = input; process.standardOutput = output
+        let page = ["web", "electron"].contains(kind)
+        process.executableURL = URL(fileURLWithPath: page ? "/usr/bin/env" : CommandLine.arguments[0]); process.arguments = page ? ["python3", "proof/probe/lists_page.py", kind] : ["lists", kind, "-NSTreatUnknownArgumentsAsOpen", "NO"]
+        process.standardInput = input; process.standardOutput = output
         output.fileHandleForReading.readabilityHandler = { h in
             guard let s = String(data: h.availableData, encoding: .utf8) else { return }; self.lock.lock(); self.lines += s.split(separator: "\n").map(String.init); self.lock.unlock()
         }
         try! process.run()
+        _ = until(20) { self.seen().contains { $0.hasPrefix("pid ") } }
     }
-    var pid: pid_t { process.processIdentifier }
+    var pid: pid_t { seen().first { $0.hasPrefix("pid ") }.flatMap { pid_t($0.dropFirst(4)) } ?? 0 }
     func seen() -> [String] { lock.lock(); defer { lock.unlock() }; return lines }
     func tell(_ l: String) { let n = seen().count; input.fileHandleForWriting.write((l + "\n").data(using: .utf8)!); _ = until(3) { self.seen().dropFirst(n).contains("done \(l)") } }
     func chosen(after n: Int) -> [String] { seen().dropFirst(n).filter { $0.hasPrefix("chosen ") }.map { String($0.dropFirst(7)) } }
-    func end() { output.fileHandleForReading.readabilityHandler = nil; process.terminate(); process.waitUntilExit() }
+    func end() { output.fileHandleForReading.readabilityHandler = nil; try? input.fileHandleForWriting.close(); process.waitUntilExit() }
 }
 
 /// One press while the menu is shut. `careful` presses only an item that still has the name.

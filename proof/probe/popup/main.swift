@@ -3,6 +3,8 @@
 //   popup <way> <pid> <times>              ways: open, shut, typed, plain, page, front, ordered, once, glimpse, died; with 05 after it, in a pause of half a second
 //   popup trial <pid>                     what choosing by typing needs, in front and behind
 //   popup lasting appkit|swiftui          how long a shut menu's items can be pressed, and after what changes
+//   popup risks appkit|swiftui|web|electron   everything that could make it choose wrong
+//   popup die <pid> <phase> [helped]       ends as a phase of choosing begins
 //   popup leave-menu|leave-misled|leave-asked|leave-front <pid> [guard]     ends in the middle, with a helper that notices or without
 //   popup right|state <pid>                what a later process finds and can mend
 //   popup believe|active <pid>                    says it is active and ends without taking that back
@@ -64,12 +66,12 @@ func guardian(_ pid: pid_t) {
 var alive: Pipe?
 /// What any later process can do for an app that was left behind.
 func putRight(_ pid: pid_t) -> [String: Any] {
-    let began = now(), p = popup(pid), open = menu(p)
-    if let open { _ = press(open, "AXCancel"); _ = until(1) { menu(p) == nil } }
+    let began = now(), open = menuShown(pid)
+    if open { shutMenu(pid, popup(pid)) }
     let wrong = get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool == true && front() != pid
     if wrong { believe(pid, window(pid), active: false) }
-    let good = until(1, 10_000) { menu(p) == nil && (front() == pid || get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool != true) }
-    return ["found a menu open": open != nil, "found it misled": wrong, "right again": good, "ms": ms(began)]
+    let good = until(1, 10_000) { !menuShown(pid) && (front() == pid || get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool != true) }
+    return ["found a menu open": open, "found it misled": wrong, "right again": good, "ms": ms(began)]
 }
 
 // MARK: choosing
@@ -99,11 +101,12 @@ func shutMenu(_ pid: pid_t, _ p: AXUIElement) {
 func open(_ p: AXUIElement, _ option: String, stay: Double = 0) -> Bool {
     DispatchQueue.global().async { _ = press(p) }
     var item: AXUIElement?
-    guard until(2, 5000, { item = menu(p).flatMap { kids($0).first { str($0, "AXTitle") == option } }; return item != nil }) else { return false }
+    guard until(2, 5000, { item = menu(p).flatMap { kids($0).first { name($0) == option } }; return item != nil }) else { return false }
     if stay > 0 { usleep(UInt32(stay * 1e6)) }
     _ = press(item!)
-    return until(1.5) { menu(p) == nil }
+    return until(1.5) { !menuShown(pidOf(p)) }
 }
+func pidOf(_ e: AXUIElement) -> pid_t { var pid: pid_t = 0; AXUIElementGetPid(e, &pid); return pid }
 func window(_ pid: pid_t) -> UInt32 {
     let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
     return all.first { $0["kCGWindowOwnerPID"] as? Int32 == pid && $0["kCGWindowLayer"] as? Int == 0 }?["kCGWindowNumber"] as? UInt32 ?? 0
@@ -137,17 +140,9 @@ var remembered: [String: AXUIElement] = [:]
 func remember(_ pid: pid_t, _ p: AXUIElement) {
     DispatchQueue.global().async { _ = press(p) }
     _ = until(2, 2000) { menu(p) != nil && menuShown(pid) }
-    if let m = menu(p) { for k in kids(m) { remembered[str(k, "AXTitle")] = k } }
+    if let m = menu(p) { for k in kids(m) { remembered[name(k)] = k } }
     shutMenu(pid, p)
 }
-/// As if this pop-up had never been open: a glimpse from behind, their windows put back on top, then the press.
-func once(_ pid: pid_t, _ p: AXUIElement, _ option: String) -> (Bool, String) {
-    let theirs = above(pid), began = now(); remembered = [:]; remember(pid, p); let open = ms(began); raise(theirs); let covered = ms(began)
-    guard let item = remembered[option] else { return (false, "no item") }
-    _ = press(item)
-    return (until(1) { str(p, "AXValue") == option }, "menu open for \(open) ms, their windows back after \(covered) ms: \(above(pid).count == theirs.count)")
-}
-
 /// Takes the front for it, and gives it back. `ordered` also puts back the windows that were over the app's own.
 func inFront(_ pid: pid_t, _ p: AXUIElement, _ option: String, ordered: Bool) -> (Bool, String) {
     let theirs = front(), over = above(pid)
@@ -189,6 +184,7 @@ func trial(_ pid: pid_t, _ p: AXUIElement) {
 func choose(_ way: String, _ pid: pid_t, _ p: AXUIElement, _ option: String) -> [String: Any] {
     let began = now(); var note = "", waited = 0, done = false
     if way.hasSuffix("05") { pause(0.5); waited = ms(began) }
+    let cover = Covered(pid)
     switch way.replacingOccurrences(of: "05", with: "") {
     case "open": done = open(p, option)
     // The items an app still lists once its menu has been open. Pressed while it is shut.
@@ -203,13 +199,14 @@ func choose(_ way: String, _ pid: pid_t, _ p: AXUIElement, _ option: String) -> 
         let theirs = above(pid).count, it = Process(); it.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]); it.arguments = ["leave-menu", "\(pid)", "guard"]; let said = Pipe(); it.standardOutput = said; try! it.run(); it.waitUntilExit()
         let ended = now(); done = until(3, 2000) { !menuShown(pid) && above(pid).count >= theirs }; let had = String(data: said.fileHandleForReading.availableData, encoding: .utf8) ?? ""
         done = done && had.contains("\"menu open\":true"); note = "right again \(ms(ended)) ms after it died; it had said \(had.trimmingCharacters(in: .newlines))"
-    case "once": (done, note) = once(pid, p, option)
+    case "once": (done, note) = candidate(pid, p, option)
     case "front", "ordered": (done, note) = inFront(pid, p, option, ordered: way.hasPrefix("ordered"))
-    case "typed", "plain", "page": (done, note) = byTyping(pid, p, option, activate: way.hasPrefix("typed"))
+    case "page": (done, note) = byLetters(pid, p, option)
+    case "typed", "plain": (done, note) = byTyping(pid, p, option, activate: way.hasPrefix("typed"))
     default: fatalError(way)
     }
-    let took = ms(began); usleep(100_000)
-    return ["did": way, "option": option, "ok": done && (["glimpse", "died"].contains { way.hasPrefix($0) } || str(p, "AXValue") == option), "shows": str(p, "AXValue"), "ms": took, "waited": waited, "note": note, "believes": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false]
+    let took = ms(began); usleep(300_000)
+    return ["cover": cover.end(), "did": way, "option": option, "ok": done && (["glimpse", "died"].contains { way.hasPrefix($0) } || str(p, "AXValue") == option), "shows": str(p, "AXValue"), "ms": took, "waited": waited, "note": note, "believes": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false]
 }
 
 func facts(_ pid: pid_t, _ p: AXUIElement) {
@@ -289,7 +286,13 @@ case "leave-menu", "leave-misled", "leave-asked", "leave-front":
     if a[1] == "leave-misled" { believe(pid, window(pid), active: true) } else { DispatchQueue.global().async { _ = press(p) }; _ = until(2) { menu(p) != nil } }
     say(["menu open": menu(p) != nil, "misled": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false])
     kill(getpid(), a[1] == "leave-asked" ? SIGTERM : SIGKILL); sleep(3)
-case "state": let pid = pid_t(a[2])!; say(["menu open": menu(popup(pid)) != nil, "believes it is active": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false, "in front": front() == pid])
+case "risks": risks(a[2])
+// Ends as a phase begins, once the menu has been seen open.
+case "die":
+    let pid = pid_t(a[2])!, p = popup(pid); if a.count > 4 { guardian(pid) }; let cover = Covered(pid)
+    let r = candidate(pid, p, "Team") { if $0 == a[3] { usleep(4000); say(["ended": a[3], "menu seen": cover.menuSeen]); kill(getpid(), SIGKILL); sleep(3) } }
+    say(["error": "it never came to \(a[3]): \(r.says)"])
+case "state": let pid = pid_t(a[2])!; say(["shows": str(popup(pid), "AXValue"), "over it": above(pid).map { Int($0.id) }, "menu open": menuShown(pid), "believes it is active": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false, "in front": front() == pid])
 default:
     let pid = pid_t(a[2])!, p = popup(pid); if a[1] == "shut" { remember(pid, p) }; say(["ready": a[1]]); _ = readLine()
     for i in 0..<Int(a[3])! {

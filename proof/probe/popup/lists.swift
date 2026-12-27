@@ -21,7 +21,7 @@ final class Lists: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setvbuf(stdout, nil, _IOLBF, 0)
         let bar = NSMenu(), app = NSMenuItem(), mail = NSMenuItem(); bar.addItem(app); app.submenu = NSMenu(title: "Lists"); app.submenu!.addItem(withTitle: "About", action: nil, keyEquivalent: "")
         bar.addItem(mail); mail.submenu = things("Mail"); NSApp.mainMenu = bar
-        make()
+        make(); print("pid \(getpid())")
         Thread.detachNewThread { while let l = readLine() { DispatchQueue.main.async { self.told(l) } }; exit(0) }
     }
     func things(_ title: String) -> NSMenu {
@@ -56,6 +56,7 @@ final class Lists: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "rebuild": if swiftUI { plans.names = []; DispatchQueue.main.async { self.plans.names = ["Free", "Enterprise", "Team"] } } else { set(["Free", "Enterprise", "Team"]) }
         case "disable": if swiftUI { plans.disabled = true } else { popup.item(at: 1)!.isEnabled = false }
         case "stale": stale = true
+        case "twice": if swiftUI { plans.names.append("Team") } else { popup.menu!.addItem(withTitle: "Team", action: nil, keyEquivalent: "") }
         case "restless": restless = Timer.scheduledTimer(withTimeInterval: 0.005, repeats: true) { _ in
             if self.swiftUI { self.plans.names = self.plans.names.shuffled(by: [1, 2, 0]) } else { let i = self.popup.menu!.item(at: 0)!; self.popup.menu!.removeItem(i); self.popup.menu!.addItem(i) } }
         default: break
