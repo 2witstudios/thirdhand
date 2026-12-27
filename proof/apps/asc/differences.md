@@ -17,7 +17,7 @@ None yet.
 | Age questions | Four steps with our own grouping | Seven or so, with Apple's words, and an age category at the end | The words have to be read, not known |
 | Encryption | France is asked for every answer but the last; a document waits until `/practice/document-accepted` | More questions, and Apple looks at the document for about two days | |
 | Screenshot sizes | One size for each device | Several sizes for a device, each taken | A picture refused here may be fine there |
-| Submissions | One version each | In-app events, product pages and more can go with a version | Not part of this route yet |
+| Submissions | A version, and in-app events that only `/practice/beside` adds | In-app events, product pages and more, each added on its own page | The tool names them and leaves them to the person |
 | Media Manager | Sizes are tabs on the version's page | Its own page, for the sizes that aren't on the version's page | |
 | Data Types | A dialog for each type with all three questions | A dialog with a step for each question | |
 
@@ -32,3 +32,6 @@ None yet.
 - Whether an unsaved change stops one from leaving.
 - What Apple's API says to a second submission, and to the same one sent twice. The copy refuses both. When a test asks for it (`lenient`), it takes a second draft with the same version: the tool has to end with one submission either way.
 - What of a version can still change while it is in a draft. Apple's help says that pictures can't, and nothing about texts. The copy locks both.
+- What a rejected version goes through on its way back. Here "Add for Review" on the version or in the submission's list marks it, it is ready for review again and closed to changes, and then the submission can be sent. A removed one can be changed and starts anew.
+- Whether a submission that is sent again gets a new time (`renews`), and whether the API shows that something was marked as mended (`shows_mended`).
+- Whether a rejected version can be changed before Edit was pressed. Here it can.

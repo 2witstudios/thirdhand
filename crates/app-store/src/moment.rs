@@ -1,5 +1,11 @@
 //! Dates with a time zone, as the brief and Apple write them.
 
+/// This moment, in seconds since 1970.
+pub fn now() -> u64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.unwrap_or_default().as_secs()
+}
+
 /// The day, as `2027-01-10`, of a moment in seconds since 1970, in Greenwich.
 pub fn day(seconds: u64) -> String {
     // The days count from March of the year 0, so that a leap day comes last.

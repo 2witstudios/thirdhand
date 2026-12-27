@@ -197,6 +197,9 @@ impl Fake {
         links: Map<String, Value>,
     ) -> Result<(), Refusal> {
         let old = store.find(kind, id).unwrap().clone();
+        if kind == "reviewSubmissionItems" {
+            return self.settle_item(store, &old, &said);
+        }
         editable(store, &old)?;
         texts(store, &Thing { attributes: said.clone(), ..old.clone() })?;
         if kind == "buildUploadFiles" {

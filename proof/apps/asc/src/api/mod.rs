@@ -73,6 +73,10 @@ pub struct Fake {
     pub mangle: Option<(&'static str, &'static str)>,
     /// Takes a second draft, and a version that is in one already. Nobody knows how strict Apple is.
     pub lenient: bool,
+    /// Whether a submission that is sent again gets a new time. Nobody knows.
+    pub renews: bool,
+    /// Whether Apple shows that something rejected was marked as mended. Nobody knows.
+    pub shows_mended: bool,
     /// The field that a test fills with something Apple's file doesn't know.
     pub invented: Option<&'static str>,
     /// How many reads after a write still see everything as it was before.
@@ -118,6 +122,8 @@ impl Fake {
             refuses: None,
             mangle: None,
             lenient: false,
+            renews: true,
+            shows_mended: true,
             invented: None,
             stale: 0,
             before: RefCell::default(),
@@ -277,7 +283,21 @@ impl Fake {
                 None => Ok((200, json!({ "data": null }))),
             };
         }
-        Ok(page(shown, query))
+        let (status, mut answer) = page(shown, query);
+        // What was asked for comes along, once.
+        if !ask("include").is_empty() {
+            let links =
+                answer["data"].as_array().unwrap().iter().filter_map(|t| t["relationships"].as_object());
+            let mut ids: Vec<String> = links
+                .flat_map(|r| r.values())
+                .filter_map(|l| l["data"]["id"].as_str().map(str::to_owned))
+                .collect();
+            ids.sort();
+            ids.dedup();
+            let with = store.things.iter().filter(|t| ids.contains(&t.id));
+            answer["included"] = with.map(|t| t.show("")).collect();
+        }
+        Ok((status, answer))
     }
 
     /// Notes every id of a request that is the neighbour's.

@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 use super::record::{BUNDLES, CATEGORIES, PEOPLE, PLATFORMS};
 use super::review::versions;
 use super::{Site, answers};
+use crate::api::review::inside;
 use crate::api::rules::{SLOTS, open};
 use crate::api::store::{Store, Thing};
 
@@ -67,6 +68,12 @@ impl Site {
             .map(|s| {
                 let mut out = said(s);
                 out["versions"] = json!(versions(store, &s.id));
+                let item = |i: Thing| {
+                    let event = store.all("appEvents").find(|e| e.id == i.linked("appEvent"));
+                    json!({ "id": i.id, "state": i.text("state"), "version": i.linked("appStoreVersion"),
+                        "name": event.map_or("", |e| e.text("referenceName")) })
+                };
+                out["items"] = inside(store, &s.id).map(item).collect();
                 out
             })
             .collect();
