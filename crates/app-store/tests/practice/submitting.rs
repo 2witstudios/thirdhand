@@ -236,6 +236,45 @@ fn what_someone_changed_after_the_yes_keeps_it_back() {
     assert_eq!(fake.writes(), Vec::<String>::new());
 }
 
+/// Only a status that is known to come after review says that review is over.
+#[test]
+fn a_status_nobody_knows_is_never_done() {
+    let desk = Desk::new();
+    let (before, code) = ready(&desk);
+    let with = |status: Value| {
+        let fake = copy(&before);
+        for v in fake.store.borrow_mut().things.iter_mut().filter(|t| t.text("versionString") == "1.1") {
+            v.attributes.insert("appVersionState".to_owned(), status.clone());
+        }
+        fake
+    };
+    for (status, says) in [
+        (json!("ON_ITS_WAY_TO_MARS"), "ON_ITS_WAY_TO_MARS"),
+        (json!(""), "no status"),
+        (Value::Null, "no status"),
+        (json!(7), "no status"),
+    ] {
+        for code in [None, Some(&code)] {
+            let fake = with(status.clone());
+            let ran = code.map_or_else(|| desk.run("submit", &fake), |c| desk.submit(c, &fake));
+            let ran = ran.ends(4, "can't be told");
+            assert!(ran.said.contains(says) && !ran.said.contains("submitted before"), "{}", ran.said);
+            assert_eq!(fake.writes(), Vec::<String>::new());
+        }
+    }
+    for status in [
+        "ACCEPTED",
+        "PENDING_APPLE_RELEASE",
+        "PENDING_DEVELOPER_RELEASE",
+        "PROCESSING_FOR_DISTRIBUTION",
+        "READY_FOR_DISTRIBUTION",
+        "REPLACED_WITH_NEW_VERSION",
+    ] {
+        desk.submit(&code, &with(json!(status)))
+            .ends(0, &format!("is {status} at Apple. It was submitted before"));
+    }
+}
+
 /// The version says that it is in a draft, and the draft doesn't show. Another one would be a second submission.
 #[test]
 fn a_draft_that_doesnt_show_isnt_made_again() {

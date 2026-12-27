@@ -312,7 +312,23 @@ fn next(version: &Value, open: &[(Value, Vec<Value>)]) -> Result<Next, Trouble> 
         ("INVALID_BINARY", _) => {
             Err(Trouble::Refused("the build is invalid. Upload another one and fill it in".to_owned()))
         }
-        (past, _) => Ok(Next::Past(past.to_owned())),
+        (
+            past @ ("ACCEPTED"
+            | "PENDING_APPLE_RELEASE"
+            | "PENDING_DEVELOPER_RELEASE"
+            | "PROCESSING_FOR_DISTRIBUTION"
+            | "READY_FOR_DISTRIBUTION"
+            | "REPLACED_WITH_NEW_VERSION"),
+            _,
+        ) => Ok(Next::Past(past.to_owned())),
+        // Apple may add names. One we don't know is never taken for done.
+        (other, _) => {
+            let other = if other.is_empty() { "no status" } else { other };
+            person(&format!(
+                "whether this version was submitted can't be told: Apple shows {other} for it, which this tool doesn't \
+                 know. The person looks at it on App Store Connect, under App Review"
+            ))
+        }
     }
 }
 
