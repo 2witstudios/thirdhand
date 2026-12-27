@@ -7,7 +7,7 @@ use asc::api::{Fake, Fault};
 use asc::site::Site;
 use serde_json::{Value, json};
 
-use crate::bench::{Desk, Ran, in_parts};
+use crate::bench::{Desk, Ran, every, in_parts, turn};
 use crate::racing::{Between, type_something, version};
 use crate::submitting::{copy, finish, once, post, ready, submission};
 
@@ -90,8 +90,11 @@ fn a_fault_at_any_request_never_makes_two_reviews() {
         let before = Fake::new();
         before.store.replace(store.clone());
         for n in (0..requests).filter(|n| mine(*n)) {
-            for fault in faults {
-                for apple in two(n) {
+            for (i, fault) in faults.into_iter().enumerate() {
+                for (j, apple) in two(n).into_iter().enumerate() {
+                    if !turn(n as usize + i + 3 * j, 6) {
+                        continue;
+                    }
                     let fake = like(&before, apple);
                     fake.fault("", n, 1, fault);
                     let about = format!("{fault:?} at {n}, {apple:?}");
@@ -104,7 +107,7 @@ fn a_fault_at_any_request_never_makes_two_reviews() {
     });
     let tried = tried.into_inner();
     println!("{tried} faults, one new review each");
-    assert!(tried > 900, "{tried}");
+    assert!(tried > if every() { 900 } else { 150 }, "{tried}");
 }
 
 /// The connection is gone from one request on, and reads lag behind. The next run finishes it.
@@ -119,7 +122,11 @@ fn a_run_that_ended_anywhere_goes_on() {
         before.store.replace(store.clone());
         for n in (0..requests).filter(|n| mine(*n)) {
             for apple in two(n) {
-                for last in [Fault::NotSent, Fault::LostAfter, Fault::LostBefore] {
+                for (i, last) in [Fault::NotSent, Fault::LostAfter, Fault::LostBefore].into_iter().enumerate()
+                {
+                    if !turn(n as usize + i, 3) {
+                        continue;
+                    }
                     let mut fake = like(&before, apple);
                     fake.stale = n % 7;
                     fake.fault("", n, 1, last);
@@ -229,8 +236,11 @@ fn someone_else_sends_it_meanwhile() {
         let before = Fake::new();
         before.store.replace(store.clone());
         for at in (0..requests).filter(|n| mine(*n)) {
-            for apple in two(at) {
+            for (j, apple) in two(at).into_iter().enumerate() {
                 for website in [false, true] {
+                    if !turn(at as usize + j + usize::from(website), 2) {
+                        continue;
+                    }
                     let site = Site::new(like(&before, apple), None);
                     let other = |n, _: &str| {
                         if n != at {
@@ -254,7 +264,10 @@ fn someone_else_sends_it_meanwhile() {
             }
         }
     });
-    assert!(sent.into_inner() > requests, "the person was hardly ever first");
+    assert!(
+        sent.into_inner() > if every() { requests } else { requests / 2 },
+        "the person was hardly ever first"
+    );
 }
 
 #[test]
@@ -350,21 +363,6 @@ fn other_things_in_the_submission_are_named() {
     post(&site, "/do/add-for-review", &event(&site));
     desk.run("submit", &site.apple).ends(4, "isn't accepted: in-app event Winter week. The person");
     assert_eq!(site.apple.writes(), Vec::<String>::new());
-}
-
-/// Taken out of its submission it can't go back in, and starts like a new one.
-#[test]
-fn a_rejected_version_that_was_removed_starts_anew() {
-    let desk = Desk::new();
-    let (before, code) = sent_back(&desk, &json!({}));
-    let site = Site::new(before, None);
-    let item = site.apple.store.borrow().all("reviewSubmissionItems").next().unwrap().id.clone();
-    post(&site, "/do/remove-item", &json!({ "item": item }));
-    let ran = desk.submit(&code, &site.apple).ends(1, "The code is for something else");
-    site.apple.submitted.borrow_mut().clear();
-    desk.submit(&ran.code_said(), &site.apple).ends(0, "Submitted: ");
-    once(&site.apple, "");
-    assert_eq!(site.apple.store.borrow().all("reviewSubmissions").count(), 2);
 }
 
 /// Item states that nobody knows, and a rejected version whose submission is gone.

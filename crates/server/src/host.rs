@@ -6,14 +6,15 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use asking::{About, Chat, Done, Program};
 use engine::guard::{Ask, Question, Said};
 use engine::rules::{Caller, Level};
 use engine::{Call, Engine, Outcome};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::link::{self, Want};
-use crate::mcp::Connection;
-use crate::question::{IN_CHAT, PATIENCE};
+use crate::question::{IN_CHAT, PATIENCE, Through};
+use crate::tools;
 
 /// The platform's own window for questions: where the person answers, and no program can.
 pub trait Window: Send + Sync {
@@ -74,13 +75,13 @@ pub enum Served {
 pub struct Host {
     engine: Engine,
     window: Box<dyn Window>,
-    pub(crate) who: Box<dyn Who>,
+    who: Box<dyn Who>,
     /// There while the person has stopped everything, so that starting again doesn't undo it.
     note: PathBuf,
     stopped: AtomicBool,
     /// How long a question waits in our own window, and in a chat.
     patience: Duration,
-    pub(crate) in_chat: Duration,
+    in_chat: Duration,
 }
 
 impl Host {
@@ -131,7 +132,7 @@ impl Host {
     /// Serves one connection until it ends. What an agent asked for ends with it.
     pub fn serve(&self, from: impl Read, to: impl Write + Send + 'static, peer: Peer) -> Served {
         let (mut from, mut to) = (BufReader::new(from), to);
-        let Some(first) = link::line(&mut from) else { return Served::Done };
+        let Some(first) = asking::line(&mut from) else { return Served::Done };
         let want = match link::wanted(&first) {
             Ok(want) => want,
             Err(why) => {
@@ -142,7 +143,7 @@ impl Host {
         let result = match want {
             Want::Mcp => {
                 if link::answer(&mut to, Ok("")).is_ok() {
-                    Connection::new(self, Box::new(to), peer).serve(from);
+                    asking::serve(&Client { host: self, peer }, from, to);
                 }
                 return Served::Done;
             }
@@ -159,7 +160,7 @@ impl Host {
     }
 
     /// Carries out a tool. Whatever happens, there is an answer.
-    pub(crate) fn tool(&self, tool: &Tool, call: &Call<'_>) -> Outcome {
+    fn tool(&self, tool: &Tool, call: &Call<'_>) -> Outcome {
         let run = || match tool {
             Tool::Look { app, file, filter } => {
                 self.engine.look(call, app.as_deref(), file.as_deref(), filter.as_deref())
@@ -174,8 +175,49 @@ impl Host {
         })
     }
 
-    pub(crate) fn window(&self) -> OwnWindow<'_> {
+    fn window(&self) -> OwnWindow<'_> {
         OwnWindow(&*self.window, self.patience)
+    }
+}
+
+/// The host, for whoever is at the other end of one connection.
+struct Client<'h> {
+    host: &'h Host,
+    peer: Peer,
+}
+
+impl Program for Client<'_> {
+    type Use = Tool;
+    type Caller = Known;
+
+    /// The extension says that the tools use the person's apps, so that PurePoint holds them to the level the
+    /// person chose, whatever the program that starts us is called.
+    fn about(&self) -> About {
+        About {
+            name: "thirdhand",
+            title: "Third Hand",
+            version: env!("CARGO_PKG_VERSION"),
+            instructions: tools::INSTRUCTIONS,
+            tools: tools::list(),
+            extensions: json!({"dev.purepoint/computer-use": {}}),
+        }
+    }
+
+    fn read(&self, tool: &str, given: &Value) -> Option<Result<Tool, String>> {
+        Tool::read(tool, given)
+    }
+
+    fn caller(&self, says: &str) -> Known {
+        self.host.who.is(&self.peer, says)
+    }
+
+    fn run(&self, what: &Tool, caller: Known, chat: &Chat<'_>) -> Done {
+        let through = Through { chat, in_chat: self.host.in_chat, window: self.host.window() };
+        let asks = chat.says_it_asks() && caller.speaks_for_person;
+        let person: &dyn Ask = if asks { &through } else { &through.window };
+        let call = Call { caller: caller.caller, person, cancelled: &|| chat.ended() };
+        let out = self.host.tool(what, &call);
+        Done { text: out.text, failed: out.failed }
     }
 }
 

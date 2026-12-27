@@ -112,7 +112,7 @@ print("- staying behind"); fixture()
 if not quiet(2, 20): skip("someone is using the computer")
 else:
     with Watch() as w: c.act(APP, {"do": "front"}, ("click", "Newsletter"), {"do": "wait", "target": "never there", "seconds": 2}); time.sleep(.3)
-    s = w.stay(APP); check(f"the front is given back before a wait ({w.samples} samples, there for {s or 0:.2f} s)", s is not None and s < 1, w.longest)
+    s = w.stay(APP); check(f"the front is given back before a wait ({w.samples} samples, blind for {w.blind:.2f} s at most, there for {s or 0:.2f} s)", s is not None and s < 1, w.longest)
     with Watch() as w: ok, out, _ = c.act(APP, ("click", "Show on top"), {"do": "wait", "target": "never there", "seconds": 2}); time.sleep(.5)
     s = w.stay(APP); check(f"an app that asks for the front does not stay there ({w.samples} samples, there for {s or 0:.2f} s)", state()["status"] == "came forward" and (s or 0) < .5, (out, w.longest))
 

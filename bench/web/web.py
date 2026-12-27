@@ -1,6 +1,6 @@
 """The test page in a Chrome of its own, with an empty profile, so nobody's own browser is touched."""
 import http.server, json, pathlib, sys, tempfile, threading, time, shutil
-sys.path.insert(0, str(pathlib.Path(__file__).parent.parent)); from here import CHROME_ID, chrome_down, chrome_up, front_app, quiet
+sys.path.insert(0, str(pathlib.Path(__file__).parent.parent)); from here import CHROME_ID, Pages, chrome_down, chrome_up, front_app, quiet
 HERE = pathlib.Path(__file__).parent
 class Web:
     def __init__(self):
@@ -11,7 +11,7 @@ class Web:
                 ok = self.path == "/"; self.send_response(200 if ok else 404); self.send_header("Content-Type", "text/html"); self.end_headers()
                 if ok: self.wfile.write((HERE / "page.html").read_bytes())
             def do_POST(self): web.state = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); self.send_response(204); self.end_headers()
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server = Pages(("127.0.0.1", 0), H); threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_port}/"; self.profile = tempfile.mkdtemp(prefix="thirdhand-chrome-")
         if not quiet(): raise SystemExit("someone is using the computer, and a new Chrome would come forward")
         pid, hand_back = chrome_up(self.profile, self.url)

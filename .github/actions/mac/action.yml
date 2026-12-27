@@ -1,0 +1,22 @@
+name: Mac ready for tests
+description: Builds thirdhand and its test apps, and allows them Accessibility. Only for hosted machines.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: SIGN_IDENTITY=- ./build.sh
+    # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
+    - shell: bash
+      run: |
+        [ "$RUNNER_ENVIRONMENT" = github-hosted ]
+        db="/Library/Application Support/com.apple.TCC/TCC.db"
+        for who in "dev.purepoint.thirdhand|0" "$PWD/build/witness|1"; do
+          sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '${who%|*}', ${who#*|}, 2, 4, 1, 0, 'UNUSED', 0);"
+        done
+        sudo pkill -x tccd || true
+        open -g -n build/thirdhand.app --args serve
+        for _ in $(seq 50); do build/thirdhand.app/Contents/MacOS/thirdhand status | tee /tmp/status | grep -q granted && break; sleep .2; done
+        cat /tmp/status; grep -q granted /tmp/status
+    # Homebrew marked the image's Chrome as downloaded, so macOS would ask whether to open it, and wait for an answer.
+    - shell: bash
+      run: sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
