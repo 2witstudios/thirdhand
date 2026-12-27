@@ -146,7 +146,7 @@ fn the_button_beside_an_address_goes_there() {
 
 /// A yes to opening an app for the whole job is kept like any other.
 #[test]
-fn opening_an_app_for_a_job_is_asked_once() {
+fn opening_an_app_is_one_question() {
     let mut desk = app(Kind::Ordinary, vec![w(Role::Button, "Zorp")], Vec::new());
     desk.caller = Caller { job: Some("a".into()), ..Caller::at(Level::Ask) };
     desk.caller.layers[0].rules =
@@ -157,7 +157,9 @@ fn opening_an_app_for_a_job_is_asked_once() {
         let out = desk.engine.look(&Call { person: &person, ..desk.call() }, Some("App"), None, None);
         assert!(!out.failed, "{}", out.text);
     }
-    assert_eq!(person.1.lock().unwrap().len(), 1);
+    // Once each time: "ask" for changing anything is a rule somebody wrote, and a question never makes one for a whole
+    // kind of step.
+    assert_eq!(person.1.lock().unwrap().len(), 2);
 }
 
 /// What a browser does with the page it shows, it does on that page's website.
@@ -310,7 +312,11 @@ fn a_website_is_asked_for_before_what_is_done_there() {
     cursor(&desk, 3);
     let out = desk.does(&[("press", "space", "")]);
     let asked = desk.person.asked.lock().unwrap();
-    assert!(asked.len() == 2 && asked[0].what == "use example.com" && ran(&desk), "{asked:?} {}", out.text);
+    assert!(
+        asked.len() == 2 && asked[0].what == "open and use example.com" && ran(&desk),
+        "{asked:?} {}",
+        out.text
+    );
     assert!(asked.iter().all(|q| q.always.is_some()), "{asked:?}");
 }
 

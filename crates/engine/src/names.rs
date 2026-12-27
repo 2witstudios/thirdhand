@@ -100,6 +100,21 @@ pub(crate) fn known(label: &str) -> bool {
     one(&clear) && (whole || opens_more(&clear) && NAMES.is(&format!("{}... ", words.trim_end())))
 }
 
+/// Whether the name of a link says that following it does something. Many words for that are also things: "Order book",
+/// "Annual report". `here`: it leads to another page of its own website. There it has to be the whole name, or to begin
+/// with what loses something.
+pub(crate) fn deed(label: &str, here: bool) -> bool {
+    let words = spaced(&readable(label));
+    if disguised(&words) {
+        return true;
+    }
+    let whole = |h: &Hit| h.from == 1 && h.to == words.trim_end().len();
+    RISKY.find(&words).iter().any(|(risk, h)| {
+        let verb = !NOUNS.is(&words[h.from..h.to]);
+        whole(h) || verb && (!here || h.from == 1 && *risk == Risk::Delete)
+    })
+}
+
 /// Whether a link of this name only leads somewhere.
 pub(crate) fn place(label: &str) -> bool {
     one(&readable(label)) && PLACES.is(&spaced(&readable(label)))
@@ -145,7 +160,7 @@ fn opens_more(clear: &str) -> bool {
 }
 
 /// Whether nothing stands in it but words, so that no second thing can hide behind a sign.
-fn one(clear: &str) -> bool {
+pub(crate) fn one(clear: &str) -> bool {
     let bare = clear.trim().trim_end_matches(['.', ':']);
     // "View/Sign": a sign with no space beside it is as long as the space it turns into.
     if bare.contains(|c: char| !c.is_whitespace() && c != '-' && spaced(&c.to_string()).trim().is_empty()) {

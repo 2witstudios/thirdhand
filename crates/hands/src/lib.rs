@@ -11,5 +11,5 @@ pub use engine::chord::Chord;
 pub use engine::guard::Permit;
 pub use engine::hands::*;
 pub use engine::place::{Page, Place, Site};
-pub use engine::record::{Front, FrontRecord, SETTLES, TOUCHED, Who};
+pub use engine::record::{Front, FrontRecord, SETTLES, TOUCHED, WAKES, Who};
 pub use engine::view::*;

@@ -59,12 +59,12 @@ fn whose_it_cannot_be_told() {
         "https://git hub.com/",
         "https://github.com\\@evil.example.com/",
         "https://github..com/",
-        "https://github.com./",
+        "https://github.com../",
         "https://[::1/",
         "https://[]/",
         "https://%67ithub.com/",
         "javascript:https://github.com",
-        "view-source:https://github.com/",
+        "view-source:view-source:https://github.com/",
         "sch eme:x",
     ] {
         assert_eq!(Site::of(address), Site::Untold, "{address}");
@@ -83,12 +83,14 @@ fn a_frame_has_its_own_and_those_around_it() {
     let back = Place::page("https://shop.example.com/", Some(&pay));
     assert_eq!(back.sites(), [&host("shop.example.com"), &host("pay.example.net")]);
     // Written by the page around it.
-    for own in ["about:srcdoc", "about:blank", "about:blank#x"] {
+    for own in ["about:srcdoc", "about:srcdoc#x"] {
         assert_eq!(Place::page(own, Some(&shop)).sites(), [&host("shop.example.com")], "{own}");
         assert_eq!(Place::page(own, None).sites(), [&Site::Untold], "{own}");
     }
     // Still loading, or anyone's.
-    for other in ["", "data:text/html,Hi", "about:other"] {
+    for other in
+        ["", "about:blank", "about:blank#x", "about:blank?about:srcdoc", "data:text/html,Hi", "about:other"]
+    {
         assert_eq!(Place::page(other, Some(&shop)).sites()[0], &Site::Untold, "{other}");
     }
     assert!(Place::App.sites().is_empty() && !Place::App.is_page());

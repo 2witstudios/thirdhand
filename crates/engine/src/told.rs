@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::ops::Deref;
 
 use crate::hands::{App, Kind};
-use crate::names;
+use crate::own;
 use crate::place::{Place, Site};
 use crate::rules::{Answer, What};
 use crate::table::{Button, Deed, Ruling, Table, sites};
@@ -105,7 +105,7 @@ impl Told {
             veil(&Place::page("", None));
         }
         let mut view = View { controls, ..View::clone(seen) };
-        hush(&mut view, &withheld, names_pages(app, table));
+        hush(&mut view, &withheld, app.kind == Kind::Browser, names_pages(app, table));
         let whole = view.controls == seen.controls;
         Told { view, withheld, by, whole }
     }
@@ -144,13 +144,13 @@ impl Told {
     }
 }
 
-/// Takes out what an app itself says of pages: in a browser the names of others, unless every page may be read, and
-/// in a window that shows one of those withheld whatever isn't known to be the app's own.
-fn hush(view: &mut View, withheld: &[Withheld], names: bool) {
+/// Takes out what an app itself says of pages. What stands outside the page in a browser can be of any other: its
+/// history, bookmarks, tabs and downloads, whatever they are made of. So there only what is known to be the browser's
+/// own is told, unless every page may be read; and in a window that shows a page that is withheld not even whether it
+/// is on, or that there is a dialog, which that page may have opened.
+fn hush(view: &mut View, withheld: &[Withheld], browser: bool, names: bool) {
     let mut from = 0;
-    // What was looked at before, and what is kept: the names of other pages, and how many answer to a word.
     let mut gone: HashSet<Id> = HashSet::new();
-    let mut row: Option<u8> = None;
     while from < view.controls.len() {
         let next = view.controls[from + 1..].iter().position(|c| c.depth == 0);
         let to = next.map_or(view.controls.len(), |n| from + 1 + n);
@@ -158,37 +158,61 @@ fn hush(view: &mut View, withheld: &[Withheld], names: bool) {
         // What it says is of the page itself, and not of a frame in it.
         let of = |c: &Control| c.place.pages().len() == 1 && withheld.iter().any(|w| w.place == c.place);
         let hidden = !withheld.is_empty() && (window.iter().any(of) || !window.iter().any(Control::in_page));
+        let pages = window.iter().filter(|c| !hidden && c.in_page() && !of(c));
+        let told: HashSet<String> = pages.flat_map(|c| c.place.sites()).map(ToString::to_string).collect();
         let mut tab: Option<(u8, bool)> = None;
+        // Inside something that is left out, and inside a dialog that a page which is told has opened.
+        let (mut out, mut asks): (Option<u8>, Option<u8>) = (None, None);
         for c in window.iter_mut().filter(|c| !c.in_page()) {
+            out = out.filter(|depth| c.depth > *depth);
+            asks = asks.filter(|depth| c.depth > *depth);
             if c.role == Role::Tab {
                 tab = Some((c.depth, c.selected && !hidden));
             } else if tab.is_some_and(|(depth, _)| c.depth <= depth) {
                 tab = None;
             }
+            if c.role == Role::Dialog && c.label.split_whitespace().any(|word| told.contains(word)) {
+                asks = asks.or(Some(c.depth));
+            }
             let other = !names && tab.is_some_and(|(_, told)| !told);
-            row = row.filter(|depth| c.depth > *depth);
-            if row.is_none() && !names && matches!(c.role, Role::Row | Role::Option) {
-                row = Some(c.depth);
-            }
-            if row.is_some() {
-                gone.insert(c.id);
-            }
             // By its whole name: a page can call itself "View" and whatever it likes.
-            let own = c.role.writes() || c.role.acts() && c.role != Role::Tab && names::known(&c.label);
-            if other || hidden && !own {
+            let own = if c.role.writes() {
+                own::address(&c.label) || !hidden
+            } else {
+                c.role.acts() && c.role != Role::Tab && own::everyday(&c.label)
+            };
+            let shut = hidden || !names && asks.is_none();
+            let frame = matches!(c.role, Role::Window | Role::Tab | Role::Group) || c.role.writes();
+            let left_out = match c.role {
+                Role::Dialog => hidden,
+                _ => browser && shut && !own && !frame && tab.is_none(),
+            };
+            if left_out && out.is_none() {
+                out = Some(c.depth);
+            }
+            if out.is_some() {
+                gone.insert(c.id);
+                continue;
+            }
+            // The title of the window is that of the page it shows.
+            let title = c.role == Role::Window || c.role == Role::Tab || tab.is_some();
+            if other || hidden && !own || browser && shut && !own && !title {
                 c.label.clear();
             }
-            if other || hidden {
+            if other || hidden || browser && shut && !title && !c.role.writes() {
                 c.value.clear();
+            }
+            if other || hidden {
                 // Whether there is a next match says whether there is one.
                 c.disabled = false;
+                c.tick = None;
+                c.selected &= c.role == Role::Tab;
             }
         }
         if hidden {
             view.files.clear();
         }
         from = to;
-        row = None;
     }
     view.controls.retain(|c| !gone.contains(&c.id));
 }

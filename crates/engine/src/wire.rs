@@ -66,8 +66,8 @@ fn layer((at, said): (usize, &Value)) -> Result<Layer, String> {
         _ => return Err("`level` has to be `ask` or `full`.".into()),
     };
     let rules = list(said, "rules")?.iter().map(rule).collect::<Result<Vec<_>, _>>()?;
-    if let Some(odd) = rules.iter().find(|r| r.times.is_some()) {
-        return Err(format!("The rule {:?} counts, and isn't kept.", odd.id));
+    if let Some(odd) = rules.iter().find(|r| r.times.is_some() || r.exactly.is_some()) {
+        return Err(format!("The rule {:?} has `times` or `exactly`, and isn't kept.", odd.id));
     }
     Ok(Layer { name: text(said, "name")?.unwrap_or_default(), level, rules })
 }

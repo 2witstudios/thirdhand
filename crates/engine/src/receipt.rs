@@ -184,8 +184,9 @@ pub(crate) fn number(text: &str) -> Option<f64> {
 }
 
 impl Evidence {
-    /// What the app shows or said since an action that proves it, if anything does.
-    pub(crate) fn find(acted: &Acted, seen: &Seen, heard: &Heard) -> Option<Evidence> {
+    /// What the app shows or said since an action that proves it, if anything does. `changed`: whether what the agent
+    /// may see of the window is any different.
+    pub(crate) fn find(acted: &Acted, seen: &Seen, heard: &Heard, changed: bool) -> Option<Evidence> {
         if seen.at < acted.done {
             return None;
         }
@@ -200,7 +201,7 @@ impl Evidence {
         }
         // What has a state to show is judged by that alone.
         let by_word = matches!(aim, Aim::Word | Aim::Selected(_));
-        let changed = by_word && took && !seen.same(&acted.before);
+        let changed = by_word && took && changed;
         changed.then(|| proves("The app took it, and the window changed.")).flatten()
     }
 
@@ -240,7 +241,7 @@ pub(crate) fn may_come(acted: &Acted, seen: &Seen, heard: &Heard) -> bool {
 }
 
 /// The receipt when no evidence came.
-pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard) -> Receipt {
+pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard, changed: bool) -> Receipt {
     let said = match (look(&aim(&acted.action), seen), acted.answer) {
         (_, Answer::Silent) => {
             return Receipt::Sent(
@@ -257,7 +258,7 @@ pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard) -> Receipt 
         _ if heard.handled(acted.ticket) || acted.answer == Answer::Handled => {
             "The app took it, and nothing visible changed."
         }
-        _ if seen.same(&acted.before) => "The app didn't say it took it, and nothing visible changed.",
+        _ if !changed => "The app didn't say it took it, and nothing visible changed.",
         _ => "The app didn't say it took it. The window changed afterwards, which may have another cause.",
     };
     Receipt::Sent(Reason::new(said).done())

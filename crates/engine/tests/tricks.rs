@@ -190,7 +190,9 @@ fn the_question_shows_what_will_happen() {
     // Nothing unseen, nothing turned around, no second line, and the end of a long name too.
     let long = format!("Delete {}{}", "\u{200b}".repeat(300), "everything\u{202e}\nnow");
     assert_eq!(press(&long), "“Delete everything⏎now”");
-    assert!(press(&format!("Delete {} and pay $900", "x".repeat(900))).ends_with("and pay $900”"));
+    // A long one is shortened, and says so. What it costs is told all the same.
+    let what = press(&format!("Delete {} and pay $900", "x".repeat(900)));
+    assert!(what.starts_with("$900: “Delete xxx") && what.ends_with("x…” (shortened)"), "{what}");
     // The plainest sentence, and that there is more.
     let text = |id, s: &str| Control { value: s.into(), ..control(id, Role::Text, "", 1) };
     let ok = control(4, Role::Button, "OK", 1);
@@ -207,7 +209,7 @@ fn the_question_shows_what_will_happen() {
         ask(kind, keys, vec![c], Some(2))
     };
     let what = enter(Kind::Browser, Place::App, "https://bank.example.com:aaaa@evil.example.com/x");
-    assert!(what.starts_with("go to evil.example.com,"), "{what}");
+    assert!(what.starts_with("open and use evil.example.com,"), "{what}");
     let what = enter(Kind::Messenger, Place::App, "see you at 5");
     assert!(what.contains("Message Ana") && what.contains("see you at 5"), "{what}");
 }
@@ -267,7 +269,7 @@ fn the_question_names_the_site_a_browser_would_go_to() {
         let c = Control { value: address.into(), ..control(2, Role::Field, "Address", 1) };
         let keys = Action::Keys(Chord::parse("return").unwrap(), Some(c.clone()));
         let what = question(judge(Kind::Browser, &Caller::default(), keys, vec![c], Some(2))).what;
-        assert!(what.starts_with("go to evil.example.com,"), "{address}: {what}");
+        assert!(what.starts_with("open and use evil.example.com,"), "{address}: {what}");
     }
 }
 

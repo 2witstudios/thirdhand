@@ -65,9 +65,9 @@ fn web(caller: Caller) -> Desk {
         w(Role::Field, "Address").holds("example.com"),
         w(Role::Page, "Recipes").at(SHOP),
         w(Role::Field, "Search").at(SHOP),
-        w(Role::Link, "Soups").at(SHOP),
-        w(Role::Link, "Lentil soup with lemon").at(SHOP),
-        w(Role::Link, "2").at(SHOP),
+        w(Role::Link, "Soups").at(SHOP).leads("https://example.com/soups"),
+        w(Role::Link, "Lentil soup with lemon").at(SHOP).leads("https://example.com/soups/7"),
+        w(Role::Link, "2").at(SHOP).leads("https://example.com/?page=2"),
         w(Role::Popup, "Sort by").offers(&["Newest", "Rating"]).at(SHOP),
         w(Role::Checkbox, "Vegetarian").at(SHOP),
         w(Role::Tab, "Ingredients").at(SHOP),
@@ -183,4 +183,59 @@ fn a_noun_in_a_link_is_no_deed() {
         }
     }
     assert!(wrong.is_empty(), "{} of {}: {wrong:#?}", wrong.len(), names.len());
+}
+
+/// Where the browser says that a link leads to another page of its website, following it is looking: whatever its name
+/// says, unless that is a deed and nothing else. One to another website asks for that one.
+#[test]
+fn a_link_on_its_own_website_is_looking() {
+    let asked = |name: &str, to: &str| {
+        let widgets = vec![w(Role::Page, "Shop").at(SHOP), w(Role::Link, name).at(SHOP).leads(to)];
+        let desk = desk(Kind::Browser, widgets, asks(Vec::new()));
+        questions(&desk, &click(name)).into_iter().map(|q| q.what).collect::<Vec<_>>()
+    };
+    let here = "https://example.com/a?b";
+    for name in ["Annual report 2025", "Zorp", "How to delete a branch", "Send settings", "Soup for $5", ""] {
+        assert_eq!(asked(if name.is_empty() { "e3" } else { name }, here), [""; 0], "{name}");
+    }
+    for (name, to) in [
+        ("Delete", here),
+        ("Unsubscribe", here),
+        ("Delete account", here),
+        ("Buy", here),
+        // A button that looks like a link.
+        ("Zorp", "#"),
+        ("Zorp", "javascript:pay()"),
+        // The same host without encryption is another website.
+        ("Soups", "http://example.com/"),
+        ("Soups", "https://example.net/"),
+    ] {
+        assert_eq!(asked(name, to).len(), 1, "{name} to {to}");
+    }
+    assert!(asked("Soups", "https://example.net/")[0].contains("example.net"));
+    let closed = vec![w(Role::Page, "Shop").at(SHOP), w(Role::Link, "Soups").at(SHOP).leads(BANK)];
+    let desk = desk(Kind::Browser, closed, full(vec![never(None, Some(site("bank.example.org")))]));
+    let out = desk.act("App", &click("Soups"));
+    assert!(out.text.contains("REFUSED"), "{}", out.text);
+}
+
+/// Keeping the open document is what using an app means. A page's Save is for whatever is on it.
+#[test]
+fn saving_in_an_app_is_not_asked() {
+    for (kind, page, asks_so) in
+        [(Kind::Ordinary, false, 0), (Kind::Ordinary, true, 1), (Kind::Browser, true, 1)]
+    {
+        for step in [press("cmd+s"), json!([{"do": "menu", "target": "File > Save"}])] {
+            let field = w(Role::Field, "Title").holds("Soup");
+            let widgets =
+                if page { vec![w(Role::Page, "Shop").at(SHOP), field.at(SHOP)] } else { vec![field] };
+            let desk = desk(kind, widgets, asks(Vec::new()));
+            {
+                let mut world = desk.fake.world();
+                world.apps[0] = world.apps[0].clone().item("File > Save", "cmd+s", Vec::new(), false);
+            }
+            cursor(&desk, if page { 3 } else { 2 });
+            assert_eq!(questions(&desk, &step).len(), asks_so, "{kind:?} {page} {step}");
+        }
+    }
 }

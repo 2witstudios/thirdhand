@@ -28,16 +28,26 @@ pub(crate) fn flat(s: &str) -> String {
 }
 
 /// All of a text, in a question to the person: on one line, with nothing unseen in it, and no way to end
-/// the quotes around it.
+/// the quotes around it: neither by a sign that looks like one, nor by two that look like one together.
 pub(crate) fn plainly(s: &str) -> String {
-    if simple(s) {
+    if simple(s) && !s.contains("''") && !s.contains("``") {
         return s.to_owned();
     }
-    flat(s)
-        .chars()
-        .filter(|c| !invisible(*c))
-        .map(|c| if "“”„‟❝❞〝〞〟＂ˮ״″‶«»".contains(c) { '"' } else { c })
-        .collect()
+    let double = |c: char| "“”„‟❝❞〝〞〟＂ˮ״″‴⁗‶‷«»ʺ˝〃🙶🙷🙸❠˶".contains(c);
+    let single = |c: char| "'’‘‚‛′‵`´ʹʻʼʽʾʿˈˊˋ＇׳❛❜❟΄᾽᾿‹›❮❯".contains(c);
+    let mut out = String::with_capacity(s.len());
+    let mut all = flat(s).chars().filter(|c| !invisible(*c)).collect::<Vec<char>>().into_iter().peekable();
+    while let Some(c) = all.next() {
+        if double(c) {
+            out.push('"');
+        } else if single(c) && all.next_if(|n| single(*n)).is_some() {
+            while all.next_if(|n| single(*n)).is_some() {}
+            out.push('"');
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// At most this many characters, and a sign that there was more.
@@ -127,6 +137,15 @@ mod tests {
             assert!(shown.starts_with("<window app=\"Ab\">\n"));
         }
         assert_eq!(harmless("if a < b && <wind>"), "if a < b && <wind>");
+    }
+
+    #[test]
+    fn nothing_from_an_app_ends_its_quotes() {
+        for end in ["”", "’’", "''", "‘’", "′′", "ʺ", "〃", "🙷", "’\u{200b}’", "´´", "''’"]
+        {
+            assert_eq!(plainly(&format!("a{end}. b")), "a\". b", "{end}");
+        }
+        assert_eq!(plainly("don’t, it's"), "don’t, it's");
     }
 
     #[test]

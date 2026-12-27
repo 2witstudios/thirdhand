@@ -31,6 +31,8 @@ pub enum Site {
     Host(String),
     /// None: a file, or a page that came with the app. In a browser that is as good as one that can't be told.
     Local,
+    /// The browser's own tools for developers, which show the page beside them. The engine puts that page here.
+    Tools,
     /// It can't be told. Never the same as allowed.
     Untold,
 }
@@ -44,10 +46,9 @@ impl Place {
             _ => None,
         };
         let site = match (Site::of(address), &within) {
-            // An empty frame, and one written out in the page around it, are that page's own work.
-            (Site::Untold, Some(around)) if ["about:blank", "about:srcdoc"].contains(&bare(address)) => {
-                around.site.clone()
-            }
+            // Written out in the page around it. An empty one isn't that page's: it belongs to whoever sent it
+            // there, and no address says who that was.
+            (Site::Untold, Some(around)) if bare(address) == "about:srcdoc" => around.site.clone(),
             (site, _) => site,
         };
         Place::Page(Arc::new(Page { site, within }))
@@ -69,6 +70,23 @@ impl Place {
         }
         all.reverse();
         all
+    }
+
+    /// The same, where the tools for developers belong to this page. Without one they can't be told.
+    pub(crate) fn watching(&self, page: Option<&Arc<Page>>) -> Place {
+        fn of(this: &Arc<Page>, page: Option<&Arc<Page>>) -> Arc<Page> {
+            match (&this.site, page) {
+                (Site::Tools, Some(page)) => Arc::clone(page),
+                (site, _) => {
+                    let site = if *site == Site::Tools { Site::Untold } else { site.clone() };
+                    Arc::new(Page { site, within: this.within.as_ref().map(|w| of(w, page)) })
+                }
+            }
+        }
+        match self {
+            Place::Page(this) if self.sites().contains(&&Site::Tools) => Place::Page(of(this, page)),
+            _ => self.clone(),
+        }
     }
 
     /// Whether it is part of a web page.
@@ -94,6 +112,11 @@ impl Place {
     }
 }
 
+/// What stands where other addresses have their host.
+fn owner(rest: &str) -> &str {
+    rest.trim_start_matches('/').split('/').next().unwrap_or("")
+}
+
 /// An address without what comes after `#` or `?`.
 fn bare(address: &str) -> &str {
     address.split(['#', '?']).next().unwrap_or("")
@@ -104,13 +127,16 @@ impl Site {
     /// isn't, can't be told.
     pub fn of(address: &str) -> Site {
         let Some((scheme, rest)) = address.split_once(':') else { return Site::Untold };
+        let names = |tool: &str| scheme.contains(tool) || owner(rest).contains(tool);
         match scheme {
-            // It is made by the website whose address it has in it.
-            "blob" if rest.starts_with("http") => Site::of(rest),
+            // It is made by the website whose address it has in it, or shows what that sent.
+            "blob" | "filesystem" | "view-source" if rest.starts_with("http") => Site::of(rest),
             "http" => Site::host(rest, "80"),
             "https" => Site::host(rest, "443"),
             // Anyone can write one of these.
+            "about" if bare(rest).starts_with("devtools") => Site::Tools,
             "about" | "data" | "blob" | "javascript" | "view-source" | "filesystem" | "" => Site::Untold,
+            _ if scheme != "file" && ["devtools", "inspector"].iter().any(|t| names(t)) => Site::Tools,
             s if s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"+-.".contains(&b)) => {
                 Site::Local
             }
@@ -118,10 +144,24 @@ impl Site {
         }
     }
 
+    /// Whose page a link leads to, by its address, on the page with this one. Nothing for one that stays on its page
+    /// (`#`) or runs something: that is a button that looks like a link.
+    pub fn linked(address: &str, page: &str) -> Option<Site> {
+        let without = |a: &str| a.split('#').next().unwrap_or("").to_owned();
+        let web = ["http:", "https:"].iter().any(|s| address.starts_with(s));
+        (web && without(address) != without(page)).then(|| Site::of(address))
+    }
+
     /// Where a browser goes when somebody types this. Nothing unless that can be told: anything else may be
     /// searched for, or be completed to something else.
     pub(crate) fn typed(text: &str) -> Option<Site> {
         let text = &text.to_ascii_lowercase();
+        // Those that show another address are no way to type one, and a dot at the end may be a slip.
+        let host = text.split_once("//").map_or(&**text, |(_, rest)| rest).split(['/', '?', '#']).next();
+        let web = text.starts_with("http") || !text.contains(':') || text.contains('@');
+        if !web || host.is_some_and(|h| h.split(':').next().is_some_and(|h| h.ends_with('.'))) {
+            return None;
+        }
         // "127.1" and "0x7f.1" are numbers to a browser, and not as they are written.
         let sound = |host: &str| {
             let host = host.split(':').next().unwrap_or(host);
@@ -157,6 +197,8 @@ impl Site {
                 s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || extra.contains(&b))
             };
             let named = || within(host, b"-_") && !host.is_empty();
+            // One with a dot at its end is the same computer.
+            let host = host.strip_suffix('.').unwrap_or(host);
             let numbered = host.strip_prefix('[').and_then(|h| h.strip_suffix(']'));
             let sound = match numbered {
                 Some(number) => within(number, b":.") && !number.is_empty(),
@@ -176,7 +218,7 @@ impl fmt::Display for Site {
         f.write_str(match self {
             Site::Host(host) => host,
             Site::Local => "a page that is no website's",
-            Site::Untold => "a website that can't be told",
+            Site::Tools | Site::Untold => "a website that can't be told",
         })
     }
 }
@@ -201,6 +243,9 @@ mod tests {
             ("https://bank.example.com\\@evil.example.com", None),
             ("file:///docs/a.html", None),
             ("javascript:alert(1)", None),
+            ("view-source:https://github.com/", None),
+            ("github.com./a", None),
+            ("https://github.com.:443/", None),
             ("", None),
         ] {
             assert_eq!(Site::typed(text), to.map(|host| Site::Host(host.to_owned())), "{text}");

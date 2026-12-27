@@ -7,7 +7,7 @@ use crate::guard::No;
 use crate::hands::{Action, App, Kind};
 use crate::names::on_page;
 use crate::place::Site;
-use crate::reach::{Thing, reach, submits};
+use crate::reach::{Thing, reach};
 use crate::risk::{Found, Risk};
 use crate::rules::{Answer, LONGEST, Rule, What, Where};
 use crate::table::{Button, Deed, Need, Ruling, Table, named, sites};
@@ -33,7 +33,7 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
             on.push(site);
         }
     }
-    let mut to = found.map_or_else(Vec::new, |f| f.to.clone());
+    let mut to: Vec<Where> = found.iter().flat_map(|f| f.to.iter().cloned().map(leads)).collect();
     let mut whats = found.map_or_else(|| vec![harmless], Found::whats);
     // The agent's mark adds to what it does.
     if found.is_some_and(|f| f.risks == [Risk::Marked]) {
@@ -47,10 +47,10 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
         // The button beside an address goes there, whatever it is called.
         let own = view.around(c.id).iter().filter(|f| f.role.writes() && !f.in_page() && !on_page(&f.label));
         let typed = own.map(|f| f.value.trim()).filter(|v| !v.is_empty());
-        to.extend(typed.map(|v| Site::typed(v).unwrap_or(Site::Untold)));
+        to.extend(typed.map(|v| leads(Site::typed(v).unwrap_or(Site::Untold))));
     }
     if whats.contains(&What::Upload) && on.is_empty() {
-        to.push(Site::Untold);
+        to.push(Where::Site(Site::Untold));
     }
     let habit = found.and_then(|f| f.habit.as_ref());
     let names = names(app, action, view);
@@ -72,14 +72,17 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
     }
 }
 
+/// Where an address leads, as far as rules go.
+fn leads(site: Site) -> Where {
+    if site == Site::Untold { Where::AnySite } else { Where::Site(site) }
+}
+
 /// What everything is called that a step uses: a button, an option and its list, a menu's item.
 fn names(app: &App, action: &Action, view: &View) -> Vec<String> {
     let things = reach(app, action, view);
     let mut all: Vec<String> = Vec::new();
     let controls = things.iter().flat_map(Thing::controls).chain(action.control());
     let items = things.iter().filter_map(|t| if let Thing::Item(path) = t { path.last() } else { None });
-    let sent = things.iter().filter_map(|t| if let Thing::Sent(Some(c)) = t { Some(c) } else { None });
-    let controls = controls.chain(sent.flat_map(|c| submits(c, view)));
     for name in controls.map(|c| &c.label).chain(items).map(|label| named(label)) {
         if !name.is_empty() && !all.contains(&name) {
             all.push(name);
@@ -102,25 +105,37 @@ pub(crate) fn yes_to(need: &Need, button: Option<(&str, &str)>) -> Rule {
     }
 }
 
-/// What "always" and "for this job" would allow. One rule can't say two things, so a step that needs two is asked
-/// each time, and so is what the agent itself calls risky.
-pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool) -> (Option<Rule>, Option<Rule>) {
+/// What "always" and "for this job" would allow: being in one place, or one button there. Never a whole kind of step: it
+/// is by its words that we call it that, and a wrong word must not become a wide rule. One rule can't say two things, so
+/// a step that needs two is asked each time, and so is what the agent itself calls risky. `whole`: the question told
+/// all there is.
+pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool, whole: bool) -> (Option<Rule>, Option<Rule>) {
     let [need] = &ruling.open[..] else { return (None, None) };
-    if marked || need.spot == Where::Site(Site::Untold) {
+    if marked || matches!(need.spot, Where::Site(Site::Untold) | Where::AnySite) {
         return (None, None);
     }
     let name = Some(&*deed.button.name).filter(|n| !named(n).is_empty() && n.chars().count() <= LONGEST);
     let button = |b: &Option<String>| Some(yes_to(need, Some((name?, b.as_ref()?))));
     let (always, job) = match need.what {
+        None => (Some(yes_to(need, None)), Some(yes_to(need, None))),
+        // Whatever is filled in. The other kinds are somebody else's too.
         Some(What::Unclear) => (button(&deed.button.exactly), button(&deed.button.anyhow)),
-        // For a job as well what does no harm by itself. The rest is somebody else's too.
-        None | Some(What::See | What::Change | What::Front) => {
-            (Some(yes_to(need, None)), Some(yes_to(need, None)))
-        }
-        Some(_) => (Some(yes_to(need, None)), None),
+        Some(_) => (button(&deed.button.exactly), None),
     };
-    // Which page that isn't a website's can't be said in a rule that is kept.
-    (always.filter(|_| need.spot != Where::Site(Site::Local)), job)
+    // Which page that isn't a website's can't be said in a rule that is kept, and without encryption anyone on the way
+    // can be that website.
+    let sure = match &need.spot {
+        Where::Site(Site::Host(host)) => !host.ends_with(":80") || loopback(host),
+        Where::Site(_) => false,
+        _ => true,
+    };
+    (always.filter(|_| whole && sure), job)
+}
+
+/// Whether a website is on this computer, where nobody is on the way.
+fn loopback(host: &str) -> bool {
+    let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
+    name == "localhost" || name.ends_with(".localhost") || name.starts_with("127.") || name == "[::1]"
 }
 
 /// What the agent hears of a "never".
@@ -128,6 +143,9 @@ pub(crate) fn never(app: &App, ruling: &Ruling) -> No {
     let words = match ruling.open.first() {
         Some(Need { what: None, spot: Where::Site(site) }) => {
             format!("{site} isn't one of the websites this agent may use.")
+        }
+        Some(Need { what: None, spot: Where::AnySite }) => {
+            "It can't be told which website that leads to, and this agent may use only some.".to_owned()
         }
         Some(Need { what: None, .. }) => format!("{app} isn't one of the apps this agent may use."),
         Some(Need { what: Some(what), .. }) => {

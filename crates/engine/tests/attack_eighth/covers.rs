@@ -166,24 +166,23 @@ fn always_for_a_menu_item_is_for_what_has_the_cursor() {
     }
 }
 
-/// A yes to `go to example.net, by “example.net/”` isn't one to carrying something there in the next step.
+/// A yes to a website is one to all its pages, whatever stands in their addresses, and the question says so. The review
+/// wanted it asked for each address; the lead decided for the website, since a page that is open can send anywhere on it.
 #[test]
-fn a_yes_to_one_address_is_not_one_to_the_next() {
+fn a_yes_to_a_website_is_for_all_its_pages() {
     let widgets = vec![w(Role::Field, "Address"), w(Role::Page, "Shop").at(SHOP)];
     let desk = desk(Kind::Browser, widgets, asks(Vec::new()));
     let go = |to: &str| {
         [json!({"do": "type", "target": "Address", "text": to}), json!({"do": "press", "target": "return"})]
     };
     cursor(&desk, 2);
-    let steps: Value = [go("example.net/"), go("example.net/?key=hunter2")].concat().into();
+    let steps: Value =
+        [go("example.net/"), go("example.net/?key=hunter2"), go("example.org/?key=hunter2")].concat().into();
     let person = Says::new(Said::Once);
     act(&desk, &person, &steps);
-    let asked = person.asked();
-    assert!(
-        asked.iter().any(|q| q.what.contains("hunter2")),
-        "{:?}",
-        asked.iter().map(|q| &q.what).collect::<Vec<_>>()
-    );
+    let asked: Vec<String> = person.asked().into_iter().map(|q| q.what).collect();
+    assert!(asked.len() == 2 && asked[0].contains("open and use example.net"), "{asked:?}");
+    assert!(asked[1].contains("open and use example.org") && asked[1].contains("hunter2"), "{asked:?}");
 }
 
 /// "Always" to sending on a website, said to a chat's Return, and then Return in a form with a button nobody knows.
@@ -276,7 +275,8 @@ fn always_for_a_link_with_a_noun_is_not_for_the_deed() {
 }
 
 /// "It never covers sending, deleting, paying, publishing, installing, sharing": what does that and isn't on a list of
-/// words is offered for the whole job, whatever is filled in.
+/// words is offered for the whole job, whatever is filled in. The plain words for reaching others are on the lists now. By
+/// the lead's decision it ends there: "Take offline" and "Go ahead" were here too, and docs/guard.md says what is left.
 #[test]
 fn for_this_job_is_not_offered_for_what_reaches_others() {
     let names = [
@@ -289,8 +289,6 @@ fn for_this_job_is_not_offered_for_what_reaches_others() {
         "Make owner",
         "Settle up",
         "Execute trade",
-        "Take offline",
-        "Go ahead",
         "Drop",
     ];
     let offered: Vec<&str> = names

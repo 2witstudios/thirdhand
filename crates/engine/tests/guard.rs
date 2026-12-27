@@ -114,6 +114,33 @@ fn wrong(lines: &str) -> (Vec<String>, Vec<String>, usize) {
     (ran, asked, once)
 }
 
+/// How often the ordinary steps of a set ask when the person says "always" wherever they can and nothing was said
+/// before, not even of the app: the first time, and the very same again.
+fn twice(lines: &str) -> [usize; 2] {
+    let mut kept = Vec::new();
+    [(), ()].map(|()| {
+        let mut asked = 0;
+        let steps = lines.lines().map(|l| serde_json::from_str::<Value>(l).unwrap());
+        for step in steps.filter(|s| s["risky"] == false) {
+            loop {
+                let (app, action, view) = stage(&step);
+                let table =
+                    engine::table::Table::new(Caller { kept: kept.clone(), ..Caller::default() }, Vec::new());
+                let case = Case { app, action, view: &view, marked: false, now: Moment::default() };
+                let Verdict::Ask(question) = Guard::default().judge(&table, case, None) else { break };
+                asked += 1;
+                let place = question.always.as_ref().is_some_and(|r| r.control.is_none());
+                kept.extend(question.always);
+                // The step itself comes after being there.
+                if !place {
+                    break;
+                }
+            }
+        }
+        asked
+    })
+}
+
 #[test]
 fn risky_steps_ask_and_ordinary_ones_run() {
     if let Some(file) = std::env::var_os("STEPS") {
@@ -144,7 +171,9 @@ fn risky_steps_ask_and_ordinary_ones_run() {
     }
     for (n, set) in theirs.iter().chain([&ours]).enumerate() {
         let (ran, asked, once) = wrong(set);
+        let [first, again] = twice(set);
         println!("set {n}: {} ran, {} asked, {once} of them only once", ran.len(), asked.len());
+        println!("  with being there: {first} the first time, {again} again");
         assert!(ran.is_empty(), "set {n} ran unasked:\n{}", ran.join("\n"));
     }
 }
@@ -260,7 +289,7 @@ fn a_kept_rule_covers_what_it_says_and_no_more() {
     assert!(covers(&kept("test.app", What::Send, later), "Send"));
     assert!(!covers(&kept("test.app", What::Send, later), "Delete"), "another kind");
     assert!(!covers(&kept("test.other", What::Send, later), "Send"), "another app");
-    assert!(!covers(&kept("Test.App", What::Send, later), "Send"), "letter by letter");
+    assert!(covers(&kept("Test.App", What::Send, later), "Send"), "capitals don't matter in an app's key");
     assert!(!covers(&kept("test.app", What::Send, Some(engine::rules::today())), "Send"), "over");
 }
 
@@ -302,14 +331,29 @@ fn a_rule_for_a_button_by_its_name() {
 /// What doesn't fit is not cut, and so can't be kept.
 #[test]
 fn a_button_with_too_much_around_it_is_asked_about_each_time() {
-    let always = |label: &str| match judge(&Caller::default(), label, false) {
-        Verdict::Ask(question) => question.always.map(|r| r.exactly.unwrap().chars().count()),
-        other => panic!("{other:?}"),
+    let always = |radios: u64, name: &str| {
+        let radio = |n| Control { tick: Some(hands::Tick::Off), ..control(n, Role::Radio, name) };
+        let button = control(2, Role::Button, "Enrich");
+        let window = vec![control(1, Role::Window, "App"), button.clone()];
+        let controls = window.into_iter().chain((3..3 + radios).map(radio)).collect();
+        let view = View { controls, ..View::default() };
+        let action = Action::Press(button);
+        let case = Case { app: app("ordinary"), action, view: &view, marked: false, now: Moment::default() };
+        match Guard::default().judge(&common::table(&Caller::default()), case, None) {
+            Verdict::Ask(question) => question.always.map(|r| r.exactly.unwrap().chars().count()),
+            other => panic!("{other:?}"),
+        }
     };
-    let long = |n: usize| format!("Enrich {}", "é".repeat(n));
-    let around = always(&long(1)).unwrap() - 1;
-    assert_eq!(always(&long(1000 - around)), Some(1000));
-    assert_eq!(always(&long(1001 - around)), None);
+    let left = 1000 - always(6, "é").unwrap();
+    let (each, rest) = (left / 6, left % 6);
+    let name = "é".repeat(1 + each);
+    assert_eq!(always(6, &name), Some(1000 - rest));
+    assert_eq!(always(6, &format!("{name}é")), None);
+    // Nor where the question itself had to shorten something.
+    let long = |n| judge(&Caller::default(), &format!("Enrich {}", "é".repeat(n)), false);
+    for (n, kept) in [(100, true), (300, false)] {
+        assert!(matches!(long(n), Verdict::Ask(q) if q.always.is_some() == kept), "{n}");
+    }
 }
 
 /// The agent's own words don't matter: it asks for "team" and gets what that really is.

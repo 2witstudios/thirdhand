@@ -12,6 +12,9 @@ use crate::hands::{Moment, Ticket};
 pub const SETTLES: Duration = Duration::from_millis(500);
 /// Whoever touched the computer this recently before an app came forward is taken to have brought it.
 pub const TOUCHED: Duration = Duration::from_secs(1);
+/// Asking an app to come forward can't be taken back: one that hangs does it when it wakes, whoever has the
+/// front by then. For this long after we gave up on it, that is still our doing.
+pub const WAKES: Duration = Duration::from_secs(60);
 
 /// The app in front, as the system last said. Its report comes a moment after the change.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -46,18 +49,21 @@ pub enum Who {
 #[derive(Clone, Debug, Default)]
 pub struct FrontRecord {
     front: Front,
-    ours: Option<Ours>,
+    /// Each app we asked to come forward, the last one last.
+    ours: Vec<Ours>,
     /// The app we have asked the system to bring back, until it is there.
     awaited: Option<(u64, Ticket)>,
 }
 
-/// The app we brought forward last.
+/// An app we asked to come forward.
 #[derive(Clone, Copy, Debug)]
 struct Ours {
     run: u64,
     ticket: Ticket,
-    /// When we last asked for the front to go back.
-    given_back: Option<Moment>,
+    /// Whether it did, since we asked.
+    came: bool,
+    /// Until when its coming forward is our doing. Not known before we give the front back.
+    until: Option<Moment>,
 }
 
 impl FrontRecord {
@@ -79,23 +85,27 @@ impl FrontRecord {
         let touched = if idle < TOUCHED { Who::Person } else { Who::Itself };
         let awaited = self.awaited.take().filter(|(app, _)| *app == run);
         (self.front.app, self.front.since) = (Some(run), at);
-        if let Some(ours) = self.ours.filter(|o| o.run == run) {
-            let late = ours.given_back.is_none_or(|t| at.since(t) <= SETTLES);
-            self.front.by = if late { Who::Us(ours.ticket) } else { touched };
-            if !late {
-                self.ours = None;
+        self.front.by = match awaited {
+            Some((_, ticket)) => Who::Us(ticket),
+            None if known => touched,
+            None => Who::Unknown,
+        };
+        if let Some(i) = self.ours.iter().position(|o| o.run == run) {
+            let mut ours = self.ours.remove(i);
+            // Without knowing whose the front was, there is nobody to give it back to.
+            if known && ours.until.is_none_or(|t| at <= t) {
+                self.front.by = Who::Us(ours.ticket);
+                if !ours.came {
+                    ours.until = ours.until.map(|_| at + SETTLES);
+                }
+                ours.came = true;
+                self.ours.insert(i, ours);
             }
-            if self.front.by != Who::Person {
-                let back = self.front.theirs.filter(|_| ours.given_back.is_some())?;
+            if matches!(self.front.by, Who::Us(_) | Who::Itself) {
+                let back = self.front.theirs.filter(|_| ours.until.is_some())?;
                 self.awaited = Some((back, ours.ticket));
                 return Some(back);
             }
-        } else {
-            self.front.by = match awaited {
-                Some((_, ticket)) => Who::Us(ticket),
-                None if known => touched,
-                None => Who::Unknown,
-            };
         }
         self.front.theirs = Some(run);
         None
@@ -104,26 +114,39 @@ impl FrontRecord {
     /// Reports may have been missed, or no app is in front: at the start, after sleep or a locked screen, on
     /// another desktop. Nothing is known until [`came`](Self::came), so read the system afresh at once.
     pub fn missed(&mut self, at: Moment) {
-        *self = FrontRecord { front: Front { since: at, ..Front::default() }, ..FrontRecord::default() };
+        self.front = Front { since: at, ..Front::default() };
+        self.awaited = None;
+        // What we asked for and didn't get can still come.
+        self.ours.retain(|o| !o.came);
     }
 
     /// We are about to bring this app forward, by this permit. Say so before asking the system, whose report
     /// can come at once.
     pub fn borrowing(&mut self, run: u64, ticket: Ticket) {
+        self.ours.retain(|o| o.run != run);
         // What is the person's already isn't borrowed.
-        let theirs = self.front.theirs == Some(run);
-        self.ours = (!theirs).then_some(Ours { run, ticket, given_back: None });
+        if self.front.theirs != Some(run) {
+            self.ours.push(Ours { run, ticket, came: false, until: None });
+        }
+    }
+
+    /// This app has answered something it was asked after we gave up on it. So it isn't hanging, and what it
+    /// was asked before that is done: if it didn't come forward, it won't any more.
+    pub fn answered(&mut self, run: u64, at: Moment) {
+        for ours in self.ours.iter_mut().filter(|o| o.run == run && !o.came) {
+            ours.until = ours.until.map(|t| t.min(at + SETTLES));
+        }
     }
 
     /// We are about to give the front back. Returns the app to ask the system for, if any: none when
     /// nothing is borrowed or the front is back. Until the system reports it, the record stays as it is.
     pub fn giving_back(&mut self, at: Moment) -> Option<u64> {
-        let ours = self.ours.as_mut()?;
-        if ours.given_back.is_some() && self.front.app != Some(ours.run) {
+        let ours = self.ours.last_mut()?;
+        if ours.until.is_some() && self.front.app != Some(ours.run) {
             return None;
         }
+        ours.until = Some(at + if ours.came { SETTLES } else { WAKES });
         let back = self.front.theirs?;
-        ours.given_back = Some(at);
         self.awaited = Some((back, ours.ticket));
         Some(back)
     }
