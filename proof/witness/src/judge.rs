@@ -16,6 +16,9 @@ pub struct Limits {
 /// How long a change of window may take to show, and a pointer to come to rest.
 const SETTLE: u64 = 500_000;
 const REST: u64 = 60_000;
+/// How long a key may be on its way. It is written down before it is sent, and took up to 121 ms to arrive on
+/// macOS 26. A list that opens meanwhile takes it. Clicks get no such leave: one lost is always a loss.
+const ON_ITS_WAY: u64 = 125_000;
 /// How soon after a list has shut their windows have to be back over the app's. They are raised one by one, from the lowest, so
 /// until then their other apps pass over each other too.
 const BACK: u64 = 400_000;
@@ -107,7 +110,7 @@ fn openings<'a>(borrowed: &'a [Borrowed], limits: Limits, losses: &mut Vec<Loss>
     let mut all: Vec<_> = borrowed.iter().filter(|b| b.what == "menu" && limits.opening > 0).map(|b| (b, 0)).collect();
     losses.retain(|l| {
         let key = ["“key", "“copy", "“paste"].iter().any(|k| l.what.starts_with(k)) && l.what.ends_with("never arrived");
-        let by = all.iter_mut().find(|(o, keys)| key && *keys < limits.opening && l.at + REST >= o.from && l.at <= o.to + REST);
+        let by = all.iter_mut().find(|(o, keys)| key && *keys < limits.opening && l.at + ON_ITS_WAY >= o.from && l.at <= o.to + REST);
         if let Some((_, keys)) = by {
             *keys += 1;
             return false;

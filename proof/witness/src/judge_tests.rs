@@ -123,6 +123,17 @@ fn a_window_that_lost_the_keyboard_counts_once() {
 }
 
 #[test]
+fn a_key_on_its_way_as_a_list_opens_is_that_openings() {
+    let after = |ms: u64| {
+        let mut s = day();
+        s.got.retain(|g| g.what != "key c");
+        s.seen.extend([((5000 + ms) * MS, Seen::Menu(Some("Form".into()))), ((5030 + ms) * MS, Seen::Menu(None))]);
+        judge(&s, Limits { opening: 1, ..LIMITS })["ok"].clone()
+    };
+    assert_eq!((after(111), after(140)), (json!(true), json!(false)));
+}
+
+#[test]
 fn the_wrong_window_of_theirs_in_front_is_noticed() {
     let mut s = day();
     s.seen.push((6000 * MS, Seen::Front(Ok(0))));
