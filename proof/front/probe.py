@@ -154,10 +154,12 @@ def pages():
 def set_going_on():
     """In Chrome's own settings, "Continue where you left off": it is protected against being written in from outside. Chrome lets itself be told only in a profile that isn't at its usual place, so it's made elsewhere and then put there."""
     away = KEEP / "profile"; shutil.rmtree(away, ignore_errors=True); shutil.rmtree(OWN, ignore_errors=True)
-    here.sh("open", "-g", "-n", "-a", CHROME, "--args", f"--user-data-dir={away}", *FLAGS, "--remote-debugging-port=9333", "chrome://settings/onStartup"); time.sleep(6)
-    page = next(t for t in json.load(urllib.request.urlopen("http://127.0.0.1:9333/json", timeout=10)) if t["url"].startswith("chrome://settings"))
+    here.sh("open", "-g", "-n", "-a", CHROME, "--args", f"--user-data-dir={away}", *FLAGS, "--remote-debugging-port=9333", "about:blank"); time.sleep(6)
+    # Its own pages can't be named as it is started, only once it runs.
+    page = json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:9333/json/new?chrome://settings/onStartup", method="PUT"), timeout=10)); time.sleep(4)
     said = tell(page["webSocketDebuggerUrl"], "new Promise(r => chrome.settingsPrivate.setPref('session.restore_on_startup', 1, '', () => chrome.settingsPrivate.getPref('session.restore_on_startup', p => r(JSON.stringify(p)))))")
-    time.sleep(1); quit_it(); away.rename(OWN); print(f"  the setting, by Chrome itself: {said}", flush=True)
+    if json.loads(said.get("result", {}).get("value", "{}")).get("value") != 1: sys.exit(f"the setting wasn't taken: {said}")
+    time.sleep(1); quit_it(); away.rename(OWN)
 def tell(address, what):
     """One line of script in a page of Chrome's, over its debugging port."""
     host, path = address.removeprefix("ws://").split("/", 1); name, port = host.split(":"); s = socket.create_connection((name, int(port)), 10)
