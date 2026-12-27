@@ -144,6 +144,14 @@ impl Plan {
         self.writes.push(Write { changes, act });
     }
 
+    /// Takes in the comparison of price, countries and content rights, which only `store` may write.
+    pub(crate) fn take_store(&mut self, shop: Plan) {
+        self.questions.extend(shop.questions);
+        self.waiting.extend(shop.waiting);
+        self.same.extend(shop.same);
+        self.store = shop.writes.into_iter().flat_map(|w| w.changes).collect();
+    }
+
     /// Nothing left to write, to ask or to wait for.
     pub fn done(&self) -> bool {
         self.writes.is_empty()
