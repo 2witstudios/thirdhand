@@ -134,8 +134,8 @@ pub(crate) static PICKS: List = List::new(
 /// What a field for a file's name is called.
 pub(crate) static FILE_NAMES: List = List::new(
     "\
-    file name, filename, file, path, go to the folder, dateiname, datei, pfad, nom du fichier, fichier, chemin, \
-    nombre de archivo, nombre del archivo, archivo, ruta, nome do arquivo, nome do ficheiro, arquivo, ficheiro, nome file, \
+    file name, filename, path, go to the folder, dateiname, pfad, nom du fichier, chemin, \
+    nombre de archivo, nombre del archivo, ruta, nome do arquivo, nome do ficheiro, nome file, \
     percorso, bestandsnaam, pad, filnamn, filnavn, sökväg, sti, nazwa pliku, ścieżka, dosya adı, yol, имя файла, путь, \
     اسم الملف, 文件名, 檔案名稱, ファイル名, 파일 이름",
 );
