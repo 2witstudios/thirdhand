@@ -105,8 +105,8 @@ fn a_checkbox_allowed_for_one_user_runs_for_another() {
         ("checkbox", Action::Press(allow.clone())),
         ("option", Action::Pick { of: of.clone(), option: option.clone() }),
     ] {
-        let habit = asked(Kind::Ordinary, action.clone(), &window(2)).habit;
-        let caller = Caller { habits: habit.into_iter().collect(), ..Caller::default() };
+        let habit = asked(Kind::Ordinary, action.clone(), &window(2)).always;
+        let caller = common::keeps(habit);
         if matches!(judge(Kind::Ordinary, &caller, action, &window(3)), Verdict::Go(_)) {
             out.push(name);
         }
@@ -122,8 +122,8 @@ fn a_button_allowed_for_one_invoice_runs_for_every_other() {
     let paid = c(5, Role::Button, "Mark as paid");
     let window = |head: &str| view(vec![c(2, Role::Heading, head), paid.clone()]);
     let press = || Action::Press(paid.clone());
-    let habit = asked(Kind::Ordinary, press(), &window("Invoice 88")).habit;
-    let caller = Caller { habits: habit.into_iter().collect(), ..Caller::default() };
+    let habit = asked(Kind::Ordinary, press(), &window("Invoice 88")).always;
+    let caller = common::keeps(habit);
     let next = judge(Kind::Ordinary, &caller, press(), &window("Invoice 89"));
     assert!(!matches!(next, Verdict::Go(_)), "remembered for 88, used on 89");
 }
@@ -132,8 +132,7 @@ fn a_button_allowed_for_one_invoice_runs_for_every_other() {
 /// isn't in the question, so a job for sending mail sends it.
 #[test]
 fn a_job_to_send_pays_what_stands_in_a_table() {
-    let job = Job::new("Weekly mail", &["test.app"], &[Risk::Send], Moment(Duration::from_secs(60)), 9);
-    let caller = Caller { job: Some(job), ..Caller::default() };
+    let caller = common::may("test.app", &[engine::rules::What::Send]);
     let send = page(c(9, Role::Button, "Send"));
     let all = view(vec![page(c(2, Role::Row, "Total $900.00")), send.clone()]);
     assert!(!matches!(judge(Kind::Browser, &caller, Action::Press(send), &all), Verdict::Go(_)));

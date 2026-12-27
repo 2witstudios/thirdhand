@@ -58,6 +58,17 @@ impl Hands for Fake {
         world.now
     }
 
+    /// It begins in 1970.
+    fn date(&self) -> u64 {
+        let world = self.world();
+        (world.now.0 + world.slept).as_secs().saturating_add_signed(world.date)
+    }
+
+    fn uptime(&self) -> Option<Duration> {
+        let world = self.world();
+        Some(world.now.0 + world.slept)
+    }
+
     fn apps(&self) -> Vec<App> {
         self.world().apps.iter().filter(|a| a.app.running).map(|a| a.app.clone()).collect()
     }
@@ -222,7 +233,7 @@ impl World {
             at: self.now,
             run,
             ticket: permit.ticket(),
-            basis: permit.basis(),
+            by: permit.by().to_vec(),
             action: permit.action().clone(),
         });
         let (ticket, action) = (permit.ticket(), permit.action().clone());

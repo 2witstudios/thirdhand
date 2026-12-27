@@ -16,17 +16,17 @@ fn button(label: &str) -> Control {
 }
 
 /// Whether a click on it runs, for someone who said of this one not to ask again.
-fn kept(habit: &str, kind: Kind, control: &Control, rest: Vec<Control>) -> bool {
-    let caller = Caller { habits: vec![habit.to_owned()], ..Caller::default() };
+fn kept(habit: &Rule, kind: Kind, control: &Control, rest: Vec<Control>) -> bool {
+    let caller = common::keeps([habit.clone()]);
     let mut all = rest;
     all.push(control.clone());
     runs(kind, &caller, Action::Press(control.clone()), &view(all, None, None))
 }
 
-fn habit(label: &str) -> String {
+fn habit(label: &str) -> Rule {
     let all = view(vec![button(label)], None, None);
     let asked = question(judge(Kind::Ordinary, &Caller::default(), Action::Press(button(label)), &all));
-    asked.habit.unwrap()
+    asked.always.unwrap()
 }
 
 #[test]
@@ -42,14 +42,15 @@ fn g1_always_counts_from_the_next_step_on_and_once_does_not() {
 }
 
 #[test]
-fn g2_always_is_once_where_there_is_no_habit() {
-    let desk = desk(vec![w(Role::Button, "Delete").does(did("deleted"))]);
+fn g2_always_is_once_where_one_rule_cannot_say_it() {
+    let both = "Delete and send to everyone";
+    let desk = desk(vec![w(Role::Button, both).does(did("deleted"))]);
     let person = Says(Said::Always, std::sync::Mutex::default());
-    let steps = json!([{"do": "click", "target": "Delete"}, {"do": "click", "target": "Delete"}]);
+    let steps = json!([{"do": "click", "target": both}, {"do": "click", "target": both}]);
     desk.engine.act(&Call { person: &person, ..desk.call() }, "App", &steps);
     let asked = person.1.into_inner().unwrap();
     assert_eq!(asked.len(), 2);
-    assert!(asked.iter().all(|q| q.habit.is_none()));
+    assert!(asked.iter().all(|q| q.always.is_none()));
 }
 
 #[test]
@@ -86,8 +87,10 @@ fn button_at(id: u64, label: &str) -> Control {
 fn g5_a_habit_does_not_reach_a_password_field() {
     let field = Control { secure: true, ..c(3, Role::Field, "Password") };
     let paste = button("Paste");
-    let made_up = json!(["test.app", "button", "Paste"]).to_string();
-    let caller = Caller { habits: vec![made_up], trust: Trust::Full, ..Caller::default() };
+    let control = Some(json!(["test.app", "button", "Paste"]).to_string());
+    let app = Where::App("test.app".into());
+    let made_up = Rule { control, ..common::allows("made up", Some(What::Unclear), app) };
+    let caller = Caller { kept: vec![made_up], ..Caller::at(Level::Full) };
     let all = view(vec![field, paste.clone()], Some(3), None);
     assert!(matches!(judge(Kind::Ordinary, &caller, Action::Press(paste), &all), Verdict::Never(_)));
 }

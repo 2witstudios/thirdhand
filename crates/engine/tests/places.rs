@@ -8,6 +8,7 @@ use std::time::Duration;
 use common::{Desk, confirmed};
 use engine::Call;
 use engine::guard::{Ask, Question, Said};
+use engine::rules::Where;
 use hands::fake::{Does, Fake, FakeApp, Mischief, Twist, Widget, w};
 use hands::{Kind, Place, Role};
 
@@ -24,7 +25,10 @@ fn browser(page: &str, mut more: Vec<Widget>) -> Desk {
     all.append(&mut more);
     let mut app = FakeApp::new(1, "App", all);
     app.app.kind = Kind::Browser;
-    Desk::new(vec![app])
+    let mut desk = Desk::new(vec![app]);
+    // Every website may be used, so that nothing but the step's own place stands in the way.
+    desk.caller.layers[0].rules = vec![common::allows("sites", None, Where::AnySite)];
+    desk
 }
 
 fn asked(desk: &Desk) -> Vec<String> {
@@ -106,9 +110,13 @@ fn the_question_names_the_site_and_those_around_it() {
         assert!(asked.len() == 1 && asked[0].contains(on), "{on}: {asked:?}");
     }
     // Nothing of the kind in an app's own window.
-    let desk = browser(SHOP, vec![pay()]);
+    let desk = Desk::new(vec![FakeApp::new(1, "App", vec![w(Role::Window, "Shop"), pay()])]);
     let _ = desk.does(&[("click", "Pay now", "")]);
     assert!(!asked(&desk)[0].contains(" on "), "{:?}", asked(&desk));
+    // A browser's is about the page it shows.
+    let desk = browser(SHOP, vec![pay()]);
+    let _ = desk.does(&[("click", "Pay now", "")]);
+    assert!(asked(&desk)[0].contains(" on shop.example.com"), "{:?}", asked(&desk));
 }
 
 #[test]
@@ -152,7 +160,7 @@ fn what_is_remembered_is_for_one_site() {
     let habit = |button: Widget| {
         let desk = browser(SHOP, vec![button]);
         let _ = desk.does(&[("click", "Zorp", "")]);
-        desk.person.asked.lock().unwrap()[0].habit.clone()
+        desk.person.asked.lock().unwrap()[0].always.clone()
     };
     let zorp = || w(Role::Button, "Zorp");
     let first = habit(zorp().at(SHOP)).unwrap();

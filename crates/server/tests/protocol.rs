@@ -177,7 +177,7 @@ fn answers_are_the_engines_own_and_failures_are_marked() {
             engine::guard::Said::No
         }
     }
-    let caller = engine::guard::Caller { name: "tests".into(), ..Default::default() };
+    let caller = common::caller("tests");
     let call = engine::Call { caller, person: &No, cancelled: &|| false };
     let desk = form();
     let mut c = desk.client();

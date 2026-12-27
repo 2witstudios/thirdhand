@@ -42,6 +42,10 @@ struct Connection<'p, P: Program> {
     chance: RandomState,
 }
 
+fn failed(text: &str) -> Done {
+    Done { text: text.to_owned(), failed: true, used: None }
+}
+
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -68,6 +72,14 @@ impl<'p, P: Program> Connection<'p, P> {
                     continue;
                 }
                 match serde_json::from_slice(&line) {
+                    Ok(m) if lines::same_key_twice(&line) => {
+                        let id = Some(&m["id"]).filter(|id| id.is_string() || id.is_number());
+                        self.refuse(
+                            id.unwrap_or(&Value::Null),
+                            INVALID_REQUEST,
+                            "The same key stands in it twice",
+                        );
+                    }
                     // The protocol of March 2025 had several in one line.
                     Ok(Value::Array(all)) if !all.is_empty() => all.iter().for_each(|m| self.take(scope, m)),
                     Ok(m) => self.take(scope, &m),
@@ -104,9 +116,13 @@ impl<'p, P: Program> Connection<'p, P> {
     fn reply(&self, reply: Reply) {
         let (waiting, kind, result) = match reply {
             Reply::Ask { waiting, result } => (waiting, Kind::InputRequired, result),
-            Reply::Done { waiting, text, failed } => {
-                let content = json!([{"type": "text", "text": text}]);
-                (waiting, Kind::Complete, json!({"content": content, "isError": failed}))
+            Reply::Done { waiting, done } => {
+                let content = json!([{"type": "text", "text": done.text}]);
+                let mut result = json!({"content": content, "isError": done.failed});
+                if let Some(used) = done.used {
+                    result["_meta"][rpc::USED] = json!(used);
+                }
+                (waiting, Kind::Complete, result)
             }
         };
         lock(&self.calls).remove(&waiting.id.to_string());
@@ -170,13 +186,16 @@ impl<'p, P: Program> Connection<'p, P> {
         let what = match self.program.read(params["name"].as_str().unwrap_or_default(), &params["arguments"])
         {
             None => return self.refuse(&waiting.id, INVALID_PARAMS, "Unknown tool"),
-            Some(Err(text)) => return self.reply(Reply::Done { waiting, text, failed: true }),
+            Some(Err(text)) => {
+                return self.reply(Reply::Done { waiting, done: failed(&text) });
+            }
             Some(Ok(what)) => what,
         };
         let key = waiting.id.to_string();
         if lock(&self.calls).contains_key(&key) {
             return self.refuse(&waiting.id, INVALID_REQUEST, "That `id` is in use");
         }
+        let caller = self.program.caller(&about.name, params["_meta"].get(rpc::CALLER));
         if let Some(token) = params.get("requestState") {
             let token = token.as_str().unwrap_or_default();
             // Only the request that was asked about can be gone on with, and only once.
@@ -189,12 +208,16 @@ impl<'p, P: Program> Connection<'p, P> {
                 );
             };
             lock(&self.calls).insert(key, Arc::clone(&talk));
-            if let Some(reply) = talk.resume(waiting, &params["inputResponses"]) {
+            if let Some(reply) = talk.resume(waiting, caller.map(|_| &params["inputResponses"])) {
                 lock(&self.talks).remove(&talk.number);
                 self.reply(reply);
             }
             return;
         }
+        let caller = match caller {
+            Ok(caller) => caller,
+            Err(why) => return self.reply(Reply::Done { waiting, done: failed(&why) }),
+        };
         let mut talks = lock(&self.talks);
         if talks.len() >= MOST {
             // Answers nobody came back for make room first.
@@ -203,10 +226,9 @@ impl<'p, P: Program> Connection<'p, P> {
         let full = talks.len() >= MOST;
         drop(talks);
         if full {
-            let text = "Too many calls at once. Wait for one to finish.".to_owned();
-            return self.reply(Reply::Done { waiting, text, failed: true });
+            let done = failed("Too many calls at once. Wait for one to finish.");
+            return self.reply(Reply::Done { waiting, done });
         }
-        let caller = self.program.caller(&about.name);
         let (talk, what) = (Arc::new(Talk::new(self.next(), waiting)), Arc::new(what));
         lock(&self.calls).insert(key, Arc::clone(&talk));
         lock(&self.talks).insert(talk.number, (Arc::clone(&talk), Arc::clone(&what)));
@@ -216,11 +238,10 @@ impl<'p, P: Program> Connection<'p, P> {
             let chat = Chat { talk: &talk, asks, token: &token, send: &send };
             // Without an answer the agent would wait for ever, and the call would keep its place.
             let run = AssertUnwindSafe(|| self.program.run(&what, caller, &chat));
-            let out = catch_unwind(run).unwrap_or_else(|_| Done {
-                text: "Something went wrong in here, so it isn't known whether this was done. Look before you try again.".to_owned(),
-                failed: true,
+            let out = catch_unwind(run).unwrap_or_else(|_| {
+                failed("Something went wrong in here, so it isn't known whether this was done. Look before you try again.")
             });
-            let reply = talk.finish(out.text, out.failed);
+            let reply = talk.finish(out);
             // Kept if nobody was there to be told: they may still come back.
             if reply.is_some() || talk.ended() {
                 lock(&self.talks).remove(&talk.number);

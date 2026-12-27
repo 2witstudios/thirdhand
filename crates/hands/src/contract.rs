@@ -24,7 +24,9 @@ mod hanging;
 
 use std::time::Duration;
 
-use engine::guard::{Caller, Case, Guard, Trust, Verdict};
+use engine::guard::{Case, Guard, Verdict};
+use engine::rules::{Caller, Level};
+use engine::table::Table;
 
 use crate::{
     Action, Answer, App, Chord, Control, Event, Hands, LONGEST_CALL, Menu, Permit, Role, Scope, Ticket,
@@ -110,10 +112,10 @@ fn control(view: &View, label: &str) -> Checked<Control> {
 
 /// Leave to do anything: these tests are about the hands, not the guard.
 fn permit(s: &dyn Stage, action: Action) -> Checked<Permit> {
-    let caller = Caller { trust: Trust::Full, ..Caller::default() };
+    let table = Table::new(Caller::at(Level::Full), Vec::new());
     let view = view(s)?;
     let case = Case { app: app(s)?, action, view: &view, marked: false, now: s.hands().now() };
-    match Guard::default().judge(&caller, case, None) {
+    match Guard::default().judge(&table, case, None) {
         Verdict::Go(permit) => Ok(permit),
         no => Err(format!("{no:?}")),
     }

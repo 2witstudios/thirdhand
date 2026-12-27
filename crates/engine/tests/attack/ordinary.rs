@@ -40,7 +40,7 @@ fn n2_ordinary_keys_and_rows() {
         let row = c(2, Role::Row, name);
         // Opening one can ring somebody, so it asks by now, and only once.
         let open = Action::Open(row.clone());
-        if question(judge(Kind::Ordinary, &me, open, &view(vec![row], None, None))).habit.is_none() {
+        if question(judge(Kind::Ordinary, &me, open, &view(vec![row], None, None))).always.is_none() {
             asks.push(format!("open the row {name}, each time"));
         }
     }
@@ -75,10 +75,10 @@ fn n3_ordinary_names() {
         let v = view(vec![button.clone()], None, None);
         let asked = question(judge(Kind::Ordinary, &Caller::default(), Action::Press(button.clone()), &v));
         // Nobody can know what these do, so they ask, and the person can say once and for all that they may.
-        match asked.habit {
+        match asked.always {
             None => risky.push(name),
             Some(habit) => {
-                let used = Caller { habits: vec![habit], ..Caller::default() };
+                let used = common::keeps([habit]);
                 if !runs(Kind::Ordinary, &used, Action::Press(button), &v) {
                     again.push(name);
                 }
@@ -86,8 +86,6 @@ fn n3_ordinary_names() {
         }
     }
     assert!(again.is_empty(), "asked again: {again:?}");
-    // Risky by name, and nobody can tell from it that here they aren't.
-    let by_name =
-        ["Report", "Vote count", "Gift ideas", "Remove row", "Add comment", "Sell price", "Post Malone"];
-    assert_eq!(risky, by_name);
+    // Some are risky by name, and nobody can tell from it that here they aren't: "always" is for all of that kind.
+    assert!(risky.is_empty(), "{risky:?}");
 }
