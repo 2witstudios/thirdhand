@@ -4,13 +4,16 @@ import ApplicationServices
 
 setbuf(stdout, nil)
 guard ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted" else { fatalError("only on a hosted machine") }
-precondition(AXIsProcessTrusted(), "no Accessibility")
 let page = "file://" + CommandLine.arguments[1]
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 app.finishLaunching()
 let me = getpid()
+need(AXIsProcessTrusted(), "no Accessibility")
 let screen = NSScreen.screens[0].frame
+
+/// Says why, which `precondition` doesn't in a built program, and ends.
+func need(_ so: Bool, _ why: @autoclosure () -> String) { if !so { print("NOT MEASURED: \(why())"); exit(1) } }
 
 /// Waits, and lets AppKit hear what macOS says meanwhile.
 func pump(_ seconds: Double) {
@@ -60,6 +63,18 @@ struct Browser {
             next += get(el, "AXChildren") as? [AXUIElement] ?? []
         }
         return plain
+    }
+    /// What can be seen of it, to find out why something isn't there.
+    func told() -> String {
+        var lines = ["in front \(front()), it is \(pid), windows by the window server \(lying())"]
+        for window in get(el, "AXWindows") as? [AXUIElement] ?? [] {
+            var next = [(window, 0)]
+            while let (el, deep) = next.popLast(), lines.count < 150 {
+                lines.append(String(repeating: " ", count: deep) + "\(text(el, "AXRole")) \(text(el, "AXSubrole")) '\(text(el, "AXTitle"))' '\(text(el, "AXDescription"))' \(state(el).prefix(60))")
+                next += (get(el, "AXChildren") as? [AXUIElement] ?? []).reversed().map { ($0, deep + 1) }
+            }
+        }
+        return lines.joined(separator: "\n")
     }
     var id: Int64 { lying().first { $0.1 == pid }?.0 ?? 0 }
 }
@@ -161,10 +176,16 @@ func clicks(_ b: Browser, _ what: String, _ pair: [String]) {
 
 func opened(_ bundle: String) -> Browser {
     var pid: pid_t = 0
-    precondition(until(30) { pid = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first?.processIdentifier ?? 0; return pid != 0 } != nil, "\(bundle) didn't start")
+    need(until(30) { pid = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first?.processIdentifier ?? 0; return pid != 0 } != nil, "\(bundle) didn't start")
     let b = Browser(pid: pid)
-    // As the hands ask for a page: again and again, since a browser that is starting forgets.
-    precondition(until(40) { AXUIElementSetAttributeValue(b.el, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue); pump(0.5); return b.title.hasPrefix("F=") && b.find("Own two") != nil } != nil, "no page in \(bundle): \(b.title)")
+    // As the hands ask for a page: again every 4 s, since a browser that is starting forgets. Chrome waits after each time, so
+    // not more often.
+    var asked = Date.distantPast
+    need(until(40) {
+        if Date().timeIntervalSince(asked) > 4 { asked = Date(); AXUIElementSetAttributeValue(b.el, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) }
+        pump(0.5)
+        return b.title.hasPrefix("F=") && b.find("Own two") != nil
+    } != nil, "no page in \(bundle):\n\(b.told())")
     return b
 }
 func tab(_ url: String) { run("/usr/bin/curl", ["-s", "-X", "PUT", "http://127.0.0.1:9333/json/new?" + url]) }
