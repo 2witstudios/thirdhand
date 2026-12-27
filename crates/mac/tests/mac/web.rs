@@ -125,7 +125,7 @@ fn sites(browser: &str, port: u16) {
         let outside = view.controls.iter().filter(|c| !c.place.is_page()).count();
         assert!(outside > 0, "the browser's own controls are on no website");
     }
-    heap::stays_flat("reads of the page", 1500, 16, || {
+    heap::stays_flat("reads of the page", 1500, || {
         mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).unwrap();
     });
     chooses(&mac, &app, &again);
