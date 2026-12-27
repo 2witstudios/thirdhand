@@ -62,8 +62,8 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         asked.setEventHandler { [self] in
             second.title = "Second"
             second.contentView = NSTextField(string: "")
+            second.orderFront(nil)
             window.makeKeyAndOrderFront(nil)
-            second.order(.below, relativeTo: window.windowNumber)
             NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil) {
                 told("keys to \(($0.object as? NSWindow)?.title ?? "?")")
             }
