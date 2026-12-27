@@ -117,6 +117,7 @@ enum Source {
     Warnings,
     Agreed,
     Filled,
+    Chosen,
     Picture,
     Refused,
     Saved,
@@ -135,10 +136,11 @@ struct Fact<'v> {
 
 type Finds = for<'s, 'v> fn(&'s Step<'v>) -> Fact<'v>;
 
-const SOURCES: [(Source, Finds); 10] = [
+const SOURCES: [(Source, Finds); 11] = [
     (Source::Name, |s| Fact::from(s.named.clone())),
     (Source::Agreed, |s| s.agreed()),
     (Source::Filled, |s| s.filled()),
+    (Source::Chosen, |s| s.chosen()),
     (Source::Picture, |s| s.picture()),
     (Source::Refused, |s| s.refused()),
     (Source::Saved, |s| s.saved()),
@@ -158,6 +160,7 @@ impl Kind {
             // What its window says of an answer is all told by what it agrees to, or refuses.
             Source::Warnings => !matches!(self, Kind::Makes | Kind::Does),
             Source::Agreed | Source::Filled => !matches!(self, Kind::Agrees | Kind::Makes),
+            Source::Chosen => self != Kind::Does,
             // Icons without a name are everywhere, and none of them changes what "Copy" or "Cancel" does.
             Source::Picture => !matches!(self, Kind::Agrees | Kind::Makes | Kind::Does),
             Source::Refused => self != Kind::Refuses,
@@ -234,9 +237,7 @@ impl<'v> Step<'v> {
             Some(_) => Kind::Refuses,
             None if names::saves(&c.label) && !step.more && !saves_more(app, around, Some(c)) => Kind::Saves,
             None if step.is_known() => Kind::Known,
-            None if view.dialog(c.id).is_some() && step.named.is_empty() && !names::commits(&c.label) => {
-                Kind::Makes
-            }
+            None if view.dialog(c.id).is_some() && step.named.is_empty() => Kind::Makes,
             None => Kind::Does,
         };
         step
@@ -329,6 +330,16 @@ impl<'v> Step<'v> {
             found.extend(costs.then_some(Risk::Pay));
         }
         Fact::from(found)
+    }
+
+    /// A button that says itself what it does also does what is chosen in its dialog: "Send" beside a ticked "Delete
+    /// original". What else stands there is no part of it: another button, or what is written in a field.
+    fn chosen(&self) -> Fact<'v> {
+        let off = |o: &Control| o.id == self.c.id || o.role.writes() || o.tick == Some(Tick::Off);
+        let set = self.view.dialog(self.c.id).into_iter().flatten().filter(|o| sets(o) && !off(o));
+        let says: Vec<&str> = set.flat_map(|o| [&*o.label, &*o.value]).collect();
+        let costs = says.iter().any(|t| self.prices.cost(t)).then_some(Risk::Pay);
+        Fact::from(says.iter().flat_map(|t| [names::risks(t), risks(t)].concat()).chain(costs))
     }
 
     /// Nobody knows what a picture says that couldn't be read.

@@ -1,6 +1,7 @@
-//! Whatever stopped "OK" in the code that was reviewed at 90efef0 stops it now: every wording in the guard's lists of then,
-//! by itself and in a sentence, in every place where a dialog can hold it. `ok_at_90efef0.txt` has what that code did,
-//! written by this file: `RECORD=<file>` writes it, which only makes sense in a checkout of that commit.
+//! Whatever stopped "OK" in the code that was reviewed at 90efef0 stops it now, and "Create", "Apply" and the like in its
+//! place: every wording in the guard's lists of then, by itself and in a sentence, in every place where a dialog can hold
+//! it. `ok_at_90efef0.txt` has what that code did, written by this file: `RECORD=<file>` writes it, which only makes sense
+//! in a checkout of that commit.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 mod common;
@@ -40,8 +41,30 @@ fn holds(place: &str, says: &str) -> Vec<Control> {
     }]
 }
 
-fn ok(place: &str, says: &str) -> (View, Control) {
-    let ok = named(Role::Button, "OK");
+/// Others that agree to what their dialog holds, or that nobody knows. All of it stops them that stops "OK".
+const OTHERS: [&str; 15] = [
+    "Create",
+    "Add",
+    "Continue",
+    "Done",
+    "Next",
+    "Apply",
+    "Confirm",
+    "Submit",
+    "Yes",
+    "Go",
+    "Save",
+    "Save changes",
+    "Start",
+    "New folder",
+    "Zorp",
+];
+/// Those that say themselves what they do are stopped by what is chosen there as well.
+const NAMED: [&str; 5] = ["Send", "Delete", "Buy now", "Share", "Reset"];
+const CHOSEN: [&str; 3] = ["ticked", "chosen", "row"];
+
+fn dialog_with(name: &str, place: &str, says: &str) -> (View, Control) {
+    let ok = named(Role::Button, name);
     let mut all = vec![text(4, "Up to date")];
     all.extend(holds(place, says));
     (dialog(&all, &ok), ok)
@@ -49,15 +72,15 @@ fn ok(place: &str, says: &str) -> (View, Control) {
 
 /// What stops OK there: a letter for each kind of step at "never", and "a" if it asks at Ask.
 fn stops(place: &str, says: &str) -> String {
-    let (view, ok) = ok(place, says);
+    let (view, ok) = dialog_with("OK", place, says);
     let came = click(&view, &ok);
     let whats = WHATS.iter().zip(LETTERS).filter(|(w, _)| came.stopped.contains(w)).map(|(_, l)| l);
     came.asked.iter().map(|_| 'a').chain(whats).collect()
 }
 
 /// Those of the letters that don't stop it there.
-fn free(place: &str, says: &str, letters: &str) -> String {
-    let (view, ok) = ok(place, says);
+fn free(name: &str, place: &str, says: &str, letters: &str) -> String {
+    let (view, ok) = dialog_with(name, place, says);
     let asked = letters.contains('a') && matches!(asks(&view, Action::Press(ok.clone())), Verdict::Ask(_));
     let stopped = if letters.trim_start_matches('a').is_empty() { Vec::new() } else { stopped(&view, &ok) };
     let runs = |l: &char| match LETTERS.iter().position(|o| o == l) {
@@ -110,17 +133,24 @@ fn what_stopped_ok_still_does() {
         .flat_map(|(came, words)| words.split(", ").map(move |w| (w, came)))
         .collect();
     assert!(was.len() > 3_000, "{}", was.len());
-    let milder = each(&was, |(word, came)| {
+    let all: Vec<_> = was.iter().enumerate().collect();
+    let milder = each(&all, |(i, (word, came))| {
         let mut milder = Vec::new();
-        for (place, was) in PLACES.iter().zip(came.split(' ')) {
-            for (says, was) in wordings(word).iter().zip(was.split('/')) {
-                let free = free(place, says, was);
-                if !free.is_empty() {
-                    milder.push(format!("{place} {says:?}: {was} stopped it, now not {free}"));
+        for (p, (place, was)) in PLACES.iter().zip(came.split(' ')).enumerate() {
+            for (w, (says, was)) in wordings(word).iter().zip(was.split('/')).enumerate() {
+                // "OK" with all of it, and the others in turn: each comes in every place with some hundred wordings.
+                let turn = i / 2 + 4 * p;
+                let named = CHOSEN.contains(place).then(|| NAMED[turn % NAMED.len()]);
+                let others = named.into_iter().chain([OTHERS[turn % OTHERS.len()]]);
+                for name in others.filter(|_| i % 2 == w).chain(["OK"]) {
+                    let free = free(name, place, says, was);
+                    if !free.is_empty() {
+                        milder.push(format!("{name} {place} {says:?}: {was} stopped it, now not {free}"));
+                    }
                 }
             }
         }
         milder
     });
-    fails("OK runs over these now", &milder.into_iter().flatten().collect());
+    fails("they run over these now", &milder.into_iter().flatten().collect());
 }

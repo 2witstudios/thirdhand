@@ -152,6 +152,6 @@ pub fn text(id: u64, says: &str) -> Control {
 }
 
 pub fn fails(what: &str, all: &BTreeSet<String>) {
-    let some: Vec<&String> = all.iter().take(30).collect();
+    let some: Vec<&String> = all.iter().take(300000).collect();
     assert!(all.is_empty(), "{what}: {} of them, such as {some:#?}", all.len());
 }
