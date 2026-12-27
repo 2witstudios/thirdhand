@@ -108,19 +108,10 @@ fn seen_still(was: &mut Option<(CGPoint, Moment)>, is: CGPoint, now: Moment) -> 
     }
 }
 
-/// How long since the person last pressed a mouse button.
+/// How long since the person last pressed a mouse button. That is all we can tell so far of their calling an app: which
+/// keys switch apps isn't told apart from the others yet, and what can't be told is left out.
 pub(crate) fn since_click() -> Duration {
     since_any(&TOUCHES[2..])
-}
-
-/// How long since the person last did what can call an app: a click, or a change of the keys that go with others.
-fn called() -> Duration {
-    since_any(&[
-        CGEventType::LeftMouseDown,
-        CGEventType::RightMouseDown,
-        CGEventType::OtherMouseDown,
-        CGEventType::FlagsChanged,
-    ])
 }
 
 /// macOS says that this app is in front now.
@@ -131,7 +122,7 @@ fn note(app: Option<&NSRunningApplication>) {
         // An app that has just ended has no number any more.
         u64::try_from(app.processIdentifier()).ok().filter(|run| *run > 0 && !system)
     });
-    let (at, called) = (clock::now(), called());
+    let (at, called) = (clock::now(), since_click());
     let back = {
         let mut record = record();
         let record = record.get_or_insert_default();
