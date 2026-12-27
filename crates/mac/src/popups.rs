@@ -66,21 +66,22 @@ pub(crate) fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answ
 /// Opens the list, waits until its options can be read, and shuts it. Gives what became of that, the options, and whether
 /// it is certain that nothing is open or will be.
 fn open(s: &Session, el: &El, from: Moment, until: Moment) -> (Result<Answer, No>, Vec<El>, bool) {
-    // The rest of the time is for shutting it.
-    let most = until.min(from + clock::left(until) * 2 / 3);
+    // It is waited for that long in any case, and the last of it is for shutting it.
+    let end = until.max(from + quirks::LIST_COMES);
+    let most = from + clock::left(end) * 3 / 4;
     let (tell, told) = channel();
     let its = el.clone();
-    let before = el.get("AXValue", until).map(|v| v.text());
+    let before = el.get("AXValue", end).map(|v| v.text());
     // It answers at once or once the list is shut, so that says nothing of the list. Only that there is none does.
     std::thread::spawn(move || {
-        let _ = tell.send(its.perform("AXPress", until));
+        let _ = tell.send(its.perform("AXPress", end));
         ears::ring();
     });
     // A click that is on its way would go into this app, so then it is broken off.
     // So would a key, which can choose an option there.
     let hand = touch::pointer();
     let moved = || touch::pointer() != hand || touch::idle() < clock::now().since(from);
-    let shows = || el.get("AXValue", until).map(|v| v.text());
+    let shows = || el.get("AXValue", end).map(|v| v.text());
     let (mut held, mut seen) = (Vec::new(), false);
     while held.is_empty() && !moved() && !clock::left(most).is_zero() {
         held = menu_of(el, most).map(|menu| items(&menu, most)).unwrap_or_default();
@@ -95,7 +96,7 @@ fn open(s: &Session, el: &El, from: Moment, until: Moment) -> (Result<Answer, No
         said = said.or_else(|| told.try_recv().ok());
         matches!(said, Some(Err(Lost::Refused | Lost::Nothing)))
     };
-    let over = settle(s.pid, el, &mut seen, until.max(from + quirks::LIST_COMES), &mut none);
+    let over = settle(s.pid, el, &mut seen, end, &mut none);
     // What the person did while it was open went into it.
     let moved = moved || touch::idle() < clock::now().since(from) || shows() != before;
     clock::trace(&format!(

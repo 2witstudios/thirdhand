@@ -222,9 +222,10 @@ menu bar.
   another process learns of a key within 13 ms (40 keys). Not measured: the same for mouse events, and macOS 15. The
   engine still waits 0.7 s.
 - If thirdhand ends while a list is open, a second process shuts it.
-- **That the app has answered the press says nothing of the list.** The answer came after about 0.5 ms, and the list 9 to 46 ms after
-  the press (macOS 15, 83 openings, run 52164472338). So a list counts as shut only once it was seen and is gone. If it wasn't seen
-  within 150 ms, the agent hears that it may still open, no other list is opened, and the hands look out for it for 10 s [guess] and
+- **That the app has answered the press says nothing of the list.** The answer came about 0.5 ms after the press,
+  and the list up to 46 ms after it on macOS 15 (83 openings) and up to 117 ms on macOS 26 (71, run 52164472338). Taken for shut
+  too soon, one stood there for 0.3 s after the front had gone back. So a list counts as shut only once it was seen and is gone. If
+  that isn't so within 200 ms, the agent hears that it may still open, no other list is opened, and the hands look out for it for 10 s [guess] and
   shut it as soon as it comes up. They stop once the person clicks, because a menu of that app can be theirs by then.
 - A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
   was decided on; it isn't built yet, and the hands say that they can't.
