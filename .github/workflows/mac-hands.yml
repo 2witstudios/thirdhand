@@ -10,7 +10,7 @@ concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   contract:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 14
+    timeout-minutes: 17
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -21,7 +21,7 @@ jobs:
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
       - name: Allow Accessibility
         run: |
-          for test in stage contract web question; do
+          for test in stage contract engine web question; do
             program=$(cargo test -p mac-hands --locked --test $test --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
             sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
           done
@@ -37,6 +37,11 @@ jobs:
         timeout-minutes: 3
         env: { THIRDHAND_TRACE: 1 }
         run: cargo test -p mac-hands --locked --test contract -- --ignored
+      - name: The engine on these hands
+        if: "!cancelled()"
+        timeout-minutes: 3
+        env: { THIRDHAND_TRACE: 1 }
+        run: cargo test -p mac-hands --locked --test engine -- --ignored
       - name: Websites in real browsers
         if: "!cancelled()"
         timeout-minutes: 4
