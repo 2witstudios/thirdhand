@@ -11,6 +11,9 @@ private = { ignore = false }
 multiple-versions = "deny"
 wildcards = "deny"
 allow-wildcard-paths = true
+skip = [
+    { crate = "syn@2.0.119", reason = "windows-implement and windows-interface need it, also in 0.101.0, the newest on 2026-12-26; serde_derive needs syn 3. Both run only while building." },
+]
 
 [sources]
 unknown-registry = "deny"

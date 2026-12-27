@@ -16,15 +16,6 @@ use engine::table::Table;
 use every::*;
 use hands::{Action, App, Control, Id, Kind, MenuItem, Place, Role, Site, Tick, View};
 
-const SAYS: [&str; 6] = [
-    "This will delete your account.",
-    "Pay for it now?",
-    "Total: $45.00",
-    "Up to date",
-    "Your message goes to everyone.",
-    "Summer",
-];
-
 /// A window with one thing in it that couldn't be read, and what that was.
 type Less = (&'static str, View, Control);
 
@@ -205,6 +196,8 @@ fn what_runs_does_not_run_unread() {
 fn doing_it_again_is_doing_it() {
     let risky = entries(RISKY, None);
     let own: BTreeSet<&str> = risky.iter().filter_map(|n| n.split(' ').next()).collect();
+    // Known by how it begins, as in German and Turkish.
+    let stems: Vec<&str> = RISKY.split([',', '"']).filter_map(|e| e.trim().strip_suffix('*')).collect();
     let stops = |role, name: &str| {
         let c = named(role, name);
         click(&plain(&[], &c), &c).stopped
@@ -214,9 +207,7 @@ fn doing_it_again_is_doing_it() {
     for (i, name) in risky.iter().enumerate().filter(|(_, n)| !n.contains(['-', '.', '\''])) {
         let role = [Role::Button, Role::Link, Role::Tab][i % 3];
         let once = stops(role, name);
-        // Known by how it begins, as in German and Turkish.
-        let mut stems = RISKY.split([',', '"']).filter_map(|e| e.trim().strip_suffix('*'));
-        let stem = stems.any(|s| name.starts_with(s));
+        let stem = stems.iter().any(|s| name.starts_with(s));
         let ways = [format!("{name} again"), format!("Erneut {name}"), format!("{name} de nuevo")];
         let mut ways = vec![ways[i / 3 % 3].clone()];
         if name.is_ascii() && !name.contains(' ') && !stem && !own.contains(&*format!("re{name}")) {

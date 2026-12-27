@@ -92,7 +92,7 @@ impl<T: Tree> Walk<'_, T> {
         at: &Spot,
     ) -> Result<Option<HashSet<T::El>>, Lost> {
         let Rows { all: rows, in_view: view } = match self.tree.rows(el) {
-            Err(Lost::Late) => return Err(Lost::Late),
+            Err(lost @ (Lost::Late | Lost::Refused)) => return Err(lost),
             // One that has no rows to tell is read like anything else.
             Err(_) => return Ok(None),
             Ok(rows) if rows.all.is_empty() => return Ok(None),

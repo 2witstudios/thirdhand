@@ -4,6 +4,7 @@
 
 mod heap;
 mod slow;
+mod whose;
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
@@ -160,11 +161,11 @@ fn sites(browser: &str, port: u16) {
         }
         // The frame says so itself, and it is where that link leads.
         assert_eq!(leads("Bank"), host("bank.example.com"));
-        assert!(!view.controls.iter().any(|c| c.speaks() && c.words().is_empty()), "all could be read");
+        assert!(
+            !view.controls.iter().any(|c| c.role == Role::Text && c.words().is_empty()),
+            "all could be read"
+        );
     }
-    heap::stays_flat("reads of the page", 1500, || {
-        mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).unwrap();
-    });
     let probe = (browser == "Safari").then(|| probe(app.run));
     slow::loads(&mac, &app, |address| show(browser, port, address));
     probe.into_iter().for_each(|mut p| drop(p.wait()));
@@ -175,12 +176,17 @@ fn sites(browser: &str, port: u16) {
     let calm = |v: &View| v.same(&last.replace(v.clone()));
     let again = until(&mac, &app, "the page again", |v| calm(v) && !v.loading && has(v));
     chooses(&mac, &app, &again);
+    until(&mac, &app, "without a file window", |v| named(v, "Cancel").is_none());
+    // Last, since it fails by a little: then all else has been seen.
+    heap::stays_flat("reads of the page", 1500, || {
+        mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).unwrap();
+    });
 }
 
 /// Does it, with leave to do anything.
 fn act(mac: &Mac, app: &App, view: &View, action: Action) -> Result<Answer, Trouble> {
     let table = Table::new(Caller::at(Level::Full), Vec::new());
-    let case = Case { app: app.clone(), action, view, marked: false, now: clock::now() };
+    let case = Case { app: app.clone(), action, view, marked: false, stood: false, now: clock::now() };
     let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
     mac.act(permit, clock::now() + LONGEST_CALL)
 }
@@ -216,6 +222,7 @@ fn chooses(mac: &Mac, app: &App, view: &View) {
     let photo = view.controls.iter().find(is).expect("the button for a file").clone();
     println!("       {}: {:?}", photo.line(), act(mac, app, &view, Action::Press(photo.clone())));
     let view = until(mac, app, "a file window", |v| named(v, "Cancel").is_some());
+    whose::says("the file window", i32::try_from(app.run).unwrap());
     let keys = Chord::parse("cmd+shift+g").unwrap();
     let found = mac.menu(app, Menu::Keys(&keys), clock::now() + LONGEST_CALL).unwrap();
     assert!(found.is_empty(), "{found:?} is for the page and not for the file window");
@@ -223,6 +230,7 @@ fn chooses(mac: &Mac, app: &App, view: &View) {
     let done = act(mac, app, &view, Action::Keys(keys, at));
     assert!(matches!(done, Err(Trouble::Cannot(_))), "{done:?}");
     println!("       in the file window: {done:?}");
+    act(mac, app, &view, Action::Press(named(&view, "Cancel").unwrap())).unwrap();
 }
 
 fn lines(view: &View) -> Vec<String> {

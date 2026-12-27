@@ -16,15 +16,16 @@ pub use people::personal;
 pub const LONGEST_FILE: usize = 400;
 /// Lines in the shared code: everything that ships, but for the parts that have a limit of their own.
 pub const MOST_SHIPPED: usize = 12_500;
-/// Parts that are counted by themselves, the folders of each, and their limits. On Windows a
-/// platform's crate and its app are one part; on the Mac the app has its own, with the crate it is made of.
+/// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
+/// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
+/// two things: the question answered without a mouse, and the person's click kept out of what just opened.
 const APART: [(&[&str], usize); 6] = [
     (&["crates/app-store/"], 8_000),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
     (&["crates/hands/"], 2_500),
     (&["crates/xcode-build/"], 1_500),
-    (&["crates/windows/", "app/windows/"], 6_000),
-    (&["crates/mac/"], 6_000),
+    (&["crates/windows/", "app/windows/"], 7_000),
+    (&["crates/mac/"], 7_000),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
     (&["crates/mac-app/", "app/mac/"], 1_600),
 ];

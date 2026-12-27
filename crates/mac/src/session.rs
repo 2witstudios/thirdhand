@@ -3,12 +3,14 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use engine::hands::{Moment, Scope, Trouble};
 use engine::view::{Control, File, Id, View};
 use objc2_foundation::{NSString, NSURL};
 
 use crate::act::No;
+use crate::allowed::NOT_ALLOWED;
 use crate::asking::{Asking, Early, FACTS, FIELDS, Questions, SECRET, Sorts, facts};
 use crate::ax::{El, Lost, Names, Value};
 use crate::ears::Ears;
@@ -60,7 +62,17 @@ impl Session {
         let at = clock::now();
         let sorts = &self.sorts;
         let early = self.kept.next().map(|w| Early::ask(w, &self.questions, &sorts.borrow(), until));
-        let top = self.app.ask(&self.top, until).map_err(trouble)?;
+        let asked = clock::now();
+        let top = self.app.ask(&self.top, until);
+        // The time is given to macOS with each question, and it doesn't always keep to it.
+        let late = clock::now().since(until);
+        if late > Duration::from_millis(20) {
+            clock::trace(&format!(
+                "{late:?} late, asked its windows {:?} before the end",
+                until.since(asked)
+            ));
+        }
+        let top = top.map_err(trouble)?;
         clock::trace_read(|| "told which windows".to_owned());
         let [in_use, windows, focus] = &top[..] else { return Err(Trouble::Hung) };
         let mut roots: Vec<El> = in_use.element().into_iter().collect();
@@ -70,7 +82,7 @@ impl Session {
         let (mut real, mut ahead) = (Vec::new(), HashMap::new());
         for w in roots {
             let about = match w.ask(&self.window, until) {
-                Err(Lost::Late) => return Err(Trouble::Hung),
+                Err(lost @ (Lost::Late | Lost::Refused)) => return Err(trouble(lost)),
                 Err(_) => continue,
                 Ok(about) => about,
             };
@@ -119,7 +131,7 @@ impl Session {
             Asking { questions, rows, sorts, until, ahead: RefCell::default(), early: RefCell::default() };
         match walk::again(&asking, &mut self.kept, el) {
             Ok(now) => Ok(Some(now)),
-            Err(Lost::Late) => Err(No::Hung),
+            Err(lost @ (Lost::Late | Lost::Refused)) => Err(lost.into()),
             Err(_) => Ok(None),
         }
     }
@@ -159,9 +171,9 @@ impl Session {
         Ok(false)
     }
 
-    /// Whose options are told from now on.
-    pub(crate) fn unfolded(&mut self, of: Option<Id>) {
-        self.kept.unfolded = of;
+    /// Whose options are told from now on, and what these were while it was open.
+    pub(crate) fn unfolded(&mut self, of: Option<Id>, held: Vec<El>) {
+        (self.kept.unfolded, self.kept.held) = (of, held);
     }
 
     /// Whether the cursor is in a password field, or in something that can't say.
@@ -186,7 +198,7 @@ impl Session {
         let Some(window) = window.element() else { return Ok(false) };
         let is = |el: &El, name, one_of: &[&str]| match el.get(name, until) {
             Ok(value) => Ok(value.flag() == Some(true) || one_of.contains(&value.text().as_str())),
-            Err(Lost::Late) => Err(No::Hung),
+            Err(lost @ (Lost::Late | Lost::Refused)) => Err(No::from(lost)),
             Err(_) => Ok(false),
         };
         if is(&window, "AXRole", &["AXSheet"])?
@@ -196,7 +208,7 @@ impl Session {
             return Ok(true);
         }
         let inside = match window.get("AXChildren", until) {
-            Err(Lost::Late) => return Err(No::Hung),
+            Err(lost @ (Lost::Late | Lost::Refused)) => return Err(lost.into()),
             inside => inside.map(|c| c.elements()).unwrap_or_default(),
         };
         for el in inside {
@@ -227,6 +239,7 @@ pub(crate) fn trouble(lost: Lost) -> Trouble {
     match lost {
         Lost::Late => Trouble::Hung,
         Lost::Gone => Trouble::Gone,
+        Lost::Refused => Trouble::Cannot(NOT_ALLOWED),
         Lost::Nothing | Lost::Unclear => Trouble::Cannot("the app doesn't say what its windows show"),
     }
 }

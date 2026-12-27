@@ -64,7 +64,7 @@ impl Reader {
         let mut items = Vec::new();
         for el in menu.get("AXChildren", self.until)?.elements() {
             match el.ask(&self.facts, self.until) {
-                Err(Lost::Late) => return Err(Lost::Late),
+                Err(lost @ (Lost::Late | Lost::Refused)) => return Err(lost),
                 Err(_) => {}
                 Ok(all) => items.extend(self.item(el, &all)?.filter(|i| !i.title.is_empty())),
             }
@@ -154,7 +154,8 @@ pub(crate) struct Known {
 /// Items of the menu bar.
 pub(crate) fn read(s: &mut Session, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Lost> {
     if let Menu::Keys(chord) = which
-        && keys::is_for_a_dialog(s, chord, until).map_err(|_| Lost::Late)?
+        && keys::is_for_a_dialog(s, chord, until)
+            .map_err(|no| if no == No::NotAllowed { Lost::Refused } else { Lost::Late })?
     {
         // No item is meant. Pressed as keys, they are refused, and why is said.
         return Ok(Vec::new());

@@ -90,3 +90,34 @@ fn a_page_or_a_frame_that_is_not_done_makes_the_view_loading() {
         assert_eq!((cut, says), (false, loading), "{n}");
     }
 }
+
+#[test]
+fn a_shut_list_tells_the_options_it_had_while_it_was_open() {
+    let mut w = Fake::default();
+    w.has(0, "AXWindow", "Form", "", &[1, 9]);
+    w.has(1, "AXPopUpButton", "Plan", "Free", &[]);
+    // In nothing any more, once the list is shut.
+    w.has(2, "AXMenuItem", "Free", "", &[]);
+    w.has(3, "AXMenuItem", "Team", "", &[]);
+    w.has(9, "AXButton", "Go", "", &[]);
+    let mut kept = Kept::new();
+    assert_eq!(w.read(&mut kept, Scope::Whole).len(), 3);
+    let plan = kept.id(&1, false);
+    (kept.unfolded, kept.held) = (Some(plan), vec![2, 3]);
+    let all = w.read(&mut kept, Scope::Whole);
+    let options: Vec<_> = all.iter().filter(|c| c.of == Some(plan)).collect();
+    assert_eq!(
+        options.iter().map(|c| (&*c.label, c.role)).collect::<Vec<_>>(),
+        [("Free", Role::Option), ("Team", Role::Option)]
+    );
+    assert_eq!(all[4].label, "Go", "they stand where the list is");
+    let team = options[1].clone();
+    assert_eq!(again(&w, &mut kept, &3).unwrap(), team);
+    // One that has another name by then isn't what was judged.
+    w.all.get_mut(&3).unwrap().label = "Firm".into();
+    assert_ne!(again(&w, &mut kept, &3).unwrap().label, team.label);
+    // If the list tells its options itself, they are told once.
+    w.has(1, "AXPopUpButton", "Plan", "Free", &[5]);
+    w.has(5, "AXMenu", "", "", &[2, 3]);
+    assert_eq!(w.read(&mut kept, Scope::Whole).iter().filter(|c| c.of == Some(plan)).count(), 2);
+}

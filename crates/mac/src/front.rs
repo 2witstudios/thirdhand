@@ -10,7 +10,6 @@ use block2::RcBlock;
 use engine::hands::{Moment, Ticket};
 use engine::record::{Front, FrontRecord, Who};
 use objc2::MainThreadMarker;
-use objc2::rc::Retained;
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationOptions, NSApplicationActivationPolicy, NSRunningApplication,
     NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceApplicationKey,
@@ -46,6 +45,10 @@ static RECORD: Mutex<Option<FrontRecord>> = Mutex::new(None);
 static CAME: Condvar = Condvar::new();
 /// Whether the front was asked back since it was lent.
 static ASKED: AtomicBool = AtomicBool::new(false);
+
+/// Which program of [`SYSTEM`] is in front, if one is, by macOS's last report. macOS can be asked for the app in front only
+/// on the main thread: elsewhere it gave an old answer for more than 10 s (run 52132010935).
+static ASKING: Mutex<Option<&str>> = Mutex::new(None);
 
 /// The app that lost the front last, and when.
 struct Last(Mutex<Option<(u64, Moment)>>);
@@ -117,10 +120,12 @@ pub(crate) fn since_click() -> Duration {
 
 /// macOS says that this app is in front now.
 fn note(app: Option<&NSRunningApplication>) {
+    let key = app.and_then(|a| a.bundleIdentifier()).map(|id| id.to_string());
+    let system = SYSTEM.into_iter().find(|name| key.as_deref() == Some(name));
+    *lock(&ASKING) = system;
     let run = app.and_then(|app| {
-        let system = app.bundleIdentifier().is_some_and(|id| SYSTEM.contains(&id.to_string().as_str()));
         // An app that has just ended has no number any more.
-        u64::try_from(app.processIdentifier()).ok().filter(|run| *run > 0 && !system)
+        u64::try_from(app.processIdentifier()).ok().filter(|run| *run > 0 && system.is_none())
     });
     let (at, idle) = (clock::now(), idle());
     let opened = app.zip(run).and_then(|(app, run)| opened(app, run, at));
@@ -169,7 +174,7 @@ pub(crate) fn opening(key: &str, ticket: Ticket) {
     *lock(&OPENING) = Some((key.to_owned(), ticket, clock::now() + quirks::OPENING));
 }
 
-/// Looks at what macOS has now.
+/// Looks at what macOS has now. Only on the main thread.
 fn look() {
     note(NSWorkspace::sharedWorkspace().frontmostApplication().as_deref());
 }
@@ -255,15 +260,14 @@ pub(crate) fn lost_by(run: u64) -> Option<Moment> {
 pub(crate) fn nobody_can_come(until: Moment) -> Option<&'static str> {
     const ASKS: &str =
         "macOS is asking the person something, and nothing can come forward until they answer. Tell them.";
-    let app = NSWorkspace::sharedWorkspace().frontmostApplication();
-    let key = |app: Option<Retained<NSRunningApplication>>| app?.bundleIdentifier().map(|k| k.to_string());
-    match key(app).as_deref() {
+    match *lock(&ASKING) {
         Some("com.apple.loginwindow") => return Some("the screen is locked, and nothing can come forward"),
-        Some(key) if SYSTEM.contains(&key) => return Some(ASKS),
-        _ => {}
+        Some(_) => return Some(ASKS),
+        None => {}
     }
     let typed = El::typed_into(until).and_then(NSRunningApplication::runningApplicationWithProcessIdentifier);
-    (key(typed).as_deref() == Some(ASKS_UNSEEN)).then_some(ASKS)
+    let asks = typed?.bundleIdentifier().is_some_and(|key| key.to_string() == ASKS_UNSEEN);
+    asks.then_some(ASKS)
 }
 
 /// Whether this process is still a running app.

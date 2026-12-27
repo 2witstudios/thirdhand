@@ -262,4 +262,5 @@ fn wait(shared: &Shared, patience: Duration, over: &dyn Fn() -> bool) -> Pressed
 }
 
 #[cfg(test)]
+#[path = "../tests/unit/question.rs"]
 mod tests;

@@ -27,8 +27,8 @@ pub(crate) fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answ
     if c.role == Role::Combo {
         return Err(No::Cannot("write into it instead; its list would open over the person's work"));
     }
-    if s.menu_of(&el, until).is_some_and(|menu| !names(&menu, until).is_empty()) {
-        s.unfolded(Some(c.id));
+    if s.menu_of(&el, until).is_some_and(|menu| !items(&menu, until).is_empty()) {
+        s.unfolded(Some(c.id), Vec::new());
         return Ok(Answer::Shown);
     }
     // Before the front is taken: starting it takes a moment.
@@ -39,19 +39,19 @@ pub(crate) fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answ
     if !ready || !helper::about(s.pid, front::now().theirs) {
         return Err(No::Cannot("what would shut its list if thirdhand ended isn't running"));
     }
-    let read = open(s, &el, until);
+    let (read, held) = open(s, &el, until);
     // While it is open the helper has to know of it.
     if !windows::menu_is_open(s.pid) {
         helper::over();
     }
     if read == Ok(Answer::Shown) {
-        s.unfolded(Some(c.id));
+        s.unfolded(Some(c.id), held);
     }
     read
 }
 
-/// Opens the list, waits until its options can be read, and shuts it.
-fn open(s: &Session, el: &El, until: Moment) -> Result<Answer, No> {
+/// Opens the list, waits until its options can be read, and shuts it. Gives what became of that, and the options.
+fn open(s: &Session, el: &El, until: Moment) -> (Result<Answer, No>, Vec<El>) {
     let from = clock::now();
     // The rest of the time is for shutting it.
     let most = until.min(from + clock::left(until) * 2 / 3);
@@ -65,10 +65,11 @@ fn open(s: &Session, el: &El, until: Moment) -> Result<Answer, No> {
     // A click that is on its way would go into this app, so then it is broken off.
     let hand = front::pointer();
     let moved = || front::pointer() != hand;
-    let mut menu = None;
-    while menu.is_none() && !moved() && !clock::left(most).is_zero() {
-        menu = s.menu_of(el, most).filter(|menu| !names(menu, most).is_empty());
-        if menu.is_none() {
+    let (mut menu, mut held) = (None, Vec::new());
+    while held.is_empty() && !moved() && !clock::left(most).is_zero() {
+        menu = s.menu_of(el, most);
+        held = menu.as_ref().map(|menu| items(menu, most)).unwrap_or_default();
+        if held.is_empty() {
             ears::next(most.min(clock::now() + quirks::WINDOW_SERVER));
         }
     }
@@ -87,17 +88,19 @@ fn open(s: &Session, el: &El, until: Moment) -> Result<Answer, No> {
     let shut = said.is_some() && !windows::menu_is_open(s.pid);
     clock::trace(&format!(
         "a list: read {} after {:?}, shut {shut} after {:?}",
-        menu.is_some(),
+        !held.is_empty(),
         shown.since(from),
         clock::now().since(from)
     ));
-    match menu {
+    let read = match held.first() {
+        _ if said == Some(Err(Lost::Refused)) => Err(Lost::Refused.into()),
         _ if said == Some(Err(Lost::Nothing)) => Err(No::Cannot("it opens no list from behind")),
         Some(_) if shut && !moved => Ok(Answer::Shown),
         // Broken off, or it did something else than open a list. If one is still open, the helper knows of it, and
         // shuts it if we end.
         _ => Ok(Answer::Silent),
-    }
+    };
+    (read, held)
 }
 
 /// Shuts an app's open menu, and says whether none is open any more.
@@ -123,11 +126,11 @@ pub(crate) fn shut(pid: i32, menu: Option<&El>, until: Moment) -> bool {
     keys::escape(pid) && done(until)
 }
 
-/// What the items of a menu are called now. A list that changed since, or whose window is another one, names none.
-fn names(menu: &El, until: Moment) -> Vec<String> {
-    let items = menu.get("AXChildren", until).map(|c| c.elements()).unwrap_or_default();
-    let named = items.iter().filter_map(|i| i.get("AXTitle", until).ok()).map(|t| t.text());
-    named.filter(|n| !n.is_empty()).collect()
+/// The items of a menu that have a name now. One whose window is another by now names none.
+fn items(menu: &El, until: Moment) -> Vec<El> {
+    let mut items = menu.get("AXChildren", until).map(|c| c.elements()).unwrap_or_default();
+    items.retain(|i| i.get("AXTitle", until).is_ok_and(|t| !t.text().is_empty()));
+    items
 }
 
 /// Presses an option. Its name was read again just before: an item is a place in the list, and not a name.
@@ -138,7 +141,7 @@ pub(crate) fn pick(s: &mut Session, of: &Control, option: &Control, until: Momen
     s.same(of, until)?;
     let item = s.same(option, until)?;
     let answer = act::perform(s, &item, &["AXPress"], until)?;
-    s.unfolded(None);
+    s.unfolded(None, Vec::new());
     Ok(answer)
 }
 
@@ -149,6 +152,6 @@ pub(crate) fn fold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer
     if c.place.is_page() && open() {
         return act::perform(s, &el, &["AXPress"], until);
     }
-    s.unfolded(None);
+    s.unfolded(None, Vec::new());
     Ok(Answer::Shown)
 }
