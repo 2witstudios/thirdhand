@@ -156,7 +156,7 @@ impl Desk {
     pub fn connect(&self, process: Option<u32>) -> (std::io::PipeReader, PipeWriter, Receiver<Served>) {
         let ((from_us, to_host), (from_host, to_us)) = (pipe().unwrap(), pipe().unwrap());
         let (host, (ended, end)) = (Arc::clone(&self.host), channel());
-        std::thread::spawn(move || ended.send(host.serve(from_us, to_us, Peer { process })));
+        std::thread::spawn(move || ended.send(host.serve(from_us, to_us, Peer { process, token: None })));
         (from_host, to_host, end)
     }
 

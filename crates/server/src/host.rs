@@ -40,6 +40,8 @@ pub trait Window: Send + Sync {
 pub struct Peer {
     /// Its process, if the platform could tell.
     pub process: Option<u32>,
+    /// A name for the process that no other can come to have, where the platform has one: on the Mac its audit token.
+    pub token: Option<[u8; 32]>,
 }
 
 /// Says who an agent is.
