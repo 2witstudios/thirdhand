@@ -55,6 +55,7 @@ Measured on hosted macOS 26 on 2026-12-27, 30 choices for each way, while a simu
 
 - **So a page's list is typed into, and never opened by `choose`.** A page's shut list tells only the option it shows, so `click` opens it to list them.
 - **Chrome takes letters typed within about a second for one word,** ignores `AXCancel` on an open list, and shuts it on Escape. Its shut list has the shown option as a direct child, with no menu around it; the menu is there only while it is open.
+- **On the way to a longer name the page is told of the shorter one.** Typing "Team yearly" told the page "Team" first and then "Team yearly". Other choices, "Developer Tools" too, told it nothing else.
 - **When to open: after 0.7 s without a key.** From a published model of pauses in typing (Roeser, De Maeyer, Leijten and Van Waes, "Modelling typing disfluencies using Bayesian mixture models", doi 10.1007/s11145-021-10203-z; the numbers for copied words, their σ read as that of the logarithm). For a list open 30 ms it gives these keys lost in 50 openings: 5.2 after 0.3 s, 3.0 after 0.5, 2.6 after 0.7, 2.1 after 1.0 and 1.7 after 1.5. From 0.7 s on, waiting longer saves less than one key in 50. At 50 ms open, that point is 1.0 s.
 - **If we die while a list is open, it stays open.** So a second process watches from before the opening, and shuts it. Killed at each moment, SwiftUI's list was shut, their windows were in order and all typing arrived.
 - **Only an app's own `AXRaise` puts its windows back in order,** the front app's first.
