@@ -6,6 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
 use crate::bench::{Desk, Ran};
+use crate::program::with_stand_ins;
 use crate::secrets::clean;
 use asc::api::{Fake, key};
 
@@ -60,10 +61,10 @@ fn build(desk: &Desk) -> Ran {
 }
 
 fn command(desk: &Desk) -> Command {
-    let path = format!("{}:{}", desk.dir.display(), std::env::var("PATH").unwrap());
-    let mut run = Command::new(env!("CARGO_BIN_EXE_app-store"));
-    run.args(["build", desk.dir.join("brief.toml").to_str().unwrap()]).env("PATH", path);
+    let mut run = with_stand_ins("build", &desk.dir.join("brief.toml"));
     run.env("ASC_KEY", key()).env("DEMO_NAME", "reviewer-1").env("DEMO_PASSWORD", "correct-horse-battery");
+    // Nobody asked for these to be passed on.
+    run.env("OTHER_KEY", "-----BEGIN PRIVATE KEY-----").env("DEVELOPER_DIR", "/nowhere");
     run
 }
 
@@ -171,7 +172,9 @@ fn xcode_gets_the_key_as_a_file_only_and_only_while_it_runs() {
     assert!(read(&desk, "env").contains("\nSH\n"), "the guard is looked at too");
     for place in ["args", "env"] {
         let text = read(&desk, place);
-        for secret in [line.as_str(), "correct-horse", "reviewer-1", "ASC_KEY"] {
+        for secret in
+            [line.as_str(), "correct-horse", "reviewer-1", "ASC_KEY", "PRIVATE KEY", "DEVELOPER_DIR"]
+        {
             assert!(!text.contains(secret), "{secret} in {place}");
         }
     }
