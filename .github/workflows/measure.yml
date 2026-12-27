@@ -4,13 +4,13 @@ on: { push: { branches: [pu/measure-over] } }
 permissions: { contents: read }
 concurrency: { group: measure-over, cancel-in-progress: true }
 jobs:
-  over:
+  cost:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { os: [windows-2025], which: [raises the_contract, raises], n: [1, 2] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: rustup toolchain install; cargo test -p windows-hands --locked --test contract --no-run
+      - run: rustup toolchain install; cargo test --release -p windows-hands --locked --lib --no-run
       - run: ./.github/clear-desktop.ps1
-      - run: 'foreach ($i in 1..12) { cargo test -q -p windows-hands --locked --test contract -- --ignored --nocapture --test-threads 1 ${{ matrix.which }} 2>&1 | Select-String "put back|panicked|test result|they went" }; exit 0'
-        timeout-minutes: 6
+      - run: cargo test --release -p windows-hands --locked --lib -- --ignored --nocapture cost
+        timeout-minutes: 4
