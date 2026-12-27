@@ -41,9 +41,16 @@ pub(crate) fn wait<T>(what: &str, done: impl Fn() -> Option<T>) -> T {
         if let Some(found) = done() {
             return found;
         }
-        assert!(clock::now() < end, "not within 10 s: {what}");
+        assert!(clock::now() < end, "not within 10 s: {what}; in front: {}", in_front());
         std::thread::park_timeout(Duration::from_millis(5));
     }
+}
+
+/// What the system says of the app in front. When it is asking the person something, that is a program of
+/// its own, and nothing else comes forward.
+fn in_front() -> String {
+    let front = run(Command::new("lsappinfo").arg("front"));
+    run(Command::new("lsappinfo").args(["info", "-only", "name,pid", &front]))
 }
 
 /// The process in front, as the system has it.
