@@ -171,3 +171,15 @@ fn a_page_that_is_still_coming_and_a_risky_step_ask() {
     desk.act("App", &serde_json::json!([{"do": "click", "target": "Trash", "risky": true}]));
     assert_eq!(desk.person.asked.lock().unwrap().len(), 1);
 }
+
+/// An app can use a row again for another list.
+#[test]
+fn a_row_that_was_called_something_else_asks() {
+    for (was, times) in [("Zorp", 1), ("Trash 3", 0)] {
+        let show = w(Role::Button, "Show").does(vec![Does::Rename(5, "Trash".into())]);
+        let all = [window("Mail"), vec![show, w(Role::Text, "Favorites")], list(&["Inbox", was])].concat();
+        let desk = Desk::new(vec![FakeApp::new(1, "App", all)]);
+        desk.does(&[("click", "Show", ""), ("click", "Trash", "")]);
+        assert_eq!(desk.person.asked.lock().unwrap().len(), times, "{was}");
+    }
+}

@@ -56,7 +56,8 @@ fn an_apps_record_is_made_only_with_a_yes() {
     assert!(desk.record().is_empty(), "{}", out.text);
     let asked = desk.person.asked.lock().unwrap();
     let [question] = asked.as_slice() else { panic!("asked {} times", asked.len()) };
-    assert_eq!(question.risk, Risk::Unclear);
+    // By its “Full Access”: whoever gets in is said to.
+    assert_eq!(question.risk, Risk::Share);
     for told in ["“Create”", "example.com", "“Tasks”", "“com.example.tasks”", "“tasks-1”", "“iOS” on"]
     {
         assert!(question.what.contains(told), "{told} isn't in: {}", question.what);
@@ -78,7 +79,7 @@ fn a_yes_for_the_job_is_not_to_be_had() {
     create();
     let asked = desk.person.asked.lock().unwrap();
     assert_eq!(asked.len(), 2);
-    assert!(asked.iter().all(|q| q.for_job.is_none() && q.always.is_some()), "{asked:?}");
+    assert!(asked.iter().all(|q| q.for_job.is_none()), "{asked:?}");
     assert!(asked[1].what.contains("“Notes”"), "{}", asked[1].what);
 }
 
@@ -91,6 +92,7 @@ fn what_the_dialog_names_counts_for_create() {
         (w(Role::Text, "This can't be undone."), Risk::Delete),
         (choice("Delete the old record"), Risk::Delete),
         (choice("Send invitations"), Risk::Send),
+        (w(Role::Popup, "Plan").holds("Annual, billed today"), Risk::Pay),
     ] {
         for button in ["Create", "OK", "Zorp"] {
             let desk = site("New App", vec![w(Role::Field, "Name").holds("Tasks"), inside.clone()], button);

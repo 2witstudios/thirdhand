@@ -2,13 +2,17 @@
 
 use crate::engine::{CHANGED, Engine, Going, Outcome, words};
 use crate::guard::{Case, Verdict};
-use crate::hands::{Action, App, Kind, Scope};
+use crate::hands::{Action, App, Kind, LONGEST_CALL, Scope};
 use crate::place::Place;
 use crate::rules::OFF;
 use crate::table::Table;
 use crate::text::{clip, harmless, one_line};
 use crate::view::View;
-use crate::watch::{Doubts, Watch};
+use crate::watch::{BUSY, Doubts, Watch};
+
+const FRONT: &str = "Opening it can bring it in front";
+const HURRIED: &str = "It was opened in a short pause, since the person went on typing or clicking. If it came in front, a key or two of theirs may have gone to it.";
+const STARTING: &str = "It was opened, and is still starting: it has no window yet. Look again in a moment.";
 
 impl Engine {
     /// Every app there is, by name and key.
@@ -39,14 +43,14 @@ impl Engine {
         Ok(Outcome { text: clip(&lines.join("\n"), 15_000), ..Outcome::default() })
     }
 
-    /// Starts an app, or opens a file in it, and waits for the window.
+    /// Starts an app, or opens a file in it, and waits for the window. `note` is what the agent has to know of how.
     pub(crate) fn open(
         &self,
         call: &Going<'_>,
         table: &mut Table,
         name: &str,
-        app: App,
-        file: Option<&str>,
+        (app, file): (App, Option<&str>),
+        note: &mut Option<&'static str>,
     ) -> Result<App, String> {
         let halt = || self.halted(call);
         let doubts = Doubts::default();
@@ -56,52 +60,56 @@ impl Engine {
             app: app.clone(),
             action: action.clone(),
             view: &nothing,
+            gone: &[],
             marked: false,
             stood: false,
             now: self.hands.now(),
         };
-        let permit = match self.guard.judge(table, case(&app), None) {
-            Verdict::Go(permit) => permit,
-            Verdict::Never(no) => {
-                table.note(0, &no.by, false);
-                return Err(no.why);
-            }
-            Verdict::Ask(question) => {
-                let yes = self.guard.ask(call.person, table, question, &|| halt().is_some());
-                // It may be another app by now, or gone.
-                let (yes, now) = (yes?, self.admitted(call, table, name)?);
-                match self.guard.judge(table, case(&now), Some(&yes)) {
-                    Verdict::Go(permit) if now.key == app.key => permit,
-                    Verdict::Never(no) => {
-                        table.note(0, &no.by, false);
-                        return Err(no.why);
-                    }
-                    _ => return Err(CHANGED.to_owned()),
-                }
-            }
+        let mut verdict = self.guard.judge(table, case(&app), None);
+        if let Verdict::Ask(question) = verdict {
+            let yes = self.guard.ask(call.person, table, question, &|| halt().is_some());
+            // It may be another app by now, or gone.
+            let (yes, now) = (yes?, self.admitted(call, table, name)?);
+            verdict = self.guard.judge(table, case(&now), Some(&yes));
+        }
+        let permit = match verdict {
+            Verdict::Go(permit) if permit.app().key == app.key => permit,
+            Verdict::Never(no) => return Err(table.refuse(0, no)),
+            _ => return Err(CHANGED.to_owned()),
         };
         let app = permit.app().clone();
         let noted = table.noted();
+        let mut watch = Watch::new(self, app, &halt, &doubts);
+        if let Err(why) = watch.until_still(self.limits.still, FRONT) {
+            // Whoever types for minutes loses a key or two, and has the front back. That is better than no work at all.
+            if watch.unready(self.limits.gap).is_some_and(|why| why != BUSY) {
+                return Err(words(why));
+            }
+            watch.until_still(self.limits.gap, FRONT).map_err(words)?;
+            *note = Some(HURRIED);
+        }
         table.note(0, permit.by(), true);
-        let mut watch = Watch::new(&*self.hands, app, &self.limits, &halt, &doubts);
         watch.start(permit).inspect_err(|_| table.take_back(noted)).map_err(words)?;
         let end = watch.now() + self.limits.open;
         loop {
-            // Not every app says which file a window shows, so that is waited for and then done without.
-            let late = watch.now() >= end;
+            let mut why = STARTING.to_owned();
             if let Some(app) = self.hands.find(name).filter(|a| a.running) {
                 self.enter(call, table, &app, &Place::App)?;
                 watch.app = app;
-                if let Ok(view) = watch.read(Scope::Visible) {
-                    let there = !view.controls.is_empty();
-                    let shows = file.is_none_or(|f| view.files.iter().any(|o| o.path == f));
-                    if there && (shows || late) {
-                        return Ok(watch.app);
+                match watch.read_by(Scope::Visible, end.max(watch.now() + LONGEST_CALL)) {
+                    Ok(view) if !view.controls.is_empty() => {
+                        // Not every app says which file a window shows, so that is waited for and then done without.
+                        let shows = file.is_none_or(|f| view.files.iter().any(|o| o.path == f));
+                        if shows || watch.now() >= end {
+                            return Ok(watch.app);
+                        }
                     }
+                    Ok(_) => {}
+                    Err(no) => why = format!("It was opened. {}", words(no)),
                 }
             }
-            if late {
-                return Err("It was opened, and has no window yet. Look again in a moment.".to_owned());
+            if watch.now() >= end {
+                return Err(why);
             }
             watch.pause(end).map_err(|why| format!("It was opened, but not seen: {}", words(why)))?;
         }

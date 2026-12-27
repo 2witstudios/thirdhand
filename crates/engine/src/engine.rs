@@ -9,8 +9,9 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use crate::clicks::Clicks;
 use crate::find::Refs;
-use crate::front::OneFront;
+use crate::front::{Borrowed, OneFront};
 use crate::guard::{Ask, Guard, Question, Said, Verdict};
 use crate::hands::{App, Hands, Scope};
 use crate::jobs::Jobs;
@@ -24,7 +25,8 @@ use crate::table::{Ruled, Table};
 use crate::text::shown;
 use crate::told::Told;
 use crate::turns::{NoTurn, Turns};
-use crate::watch::{Borrowed, Doubts, Watch};
+use crate::watch::{Doubts, Watch};
+use crate::whole;
 
 /// How long to wait for what. None of these is a pause: each ends as soon as there is an answer.
 #[derive(Clone, Debug)]
@@ -44,16 +46,29 @@ pub struct Limits {
     pub settle: Duration,
     /// For a window that says it is busy.
     pub busy: Duration,
-    /// For an app to open its window.
+    /// For an app that was started to answer and show its window.
     pub open: Duration,
     /// How long the front may be borrowed.
     pub borrow: Duration,
-    /// How long the person's hands have to be still before that.
+    /// How long the person's hands have to be still before that, and before an app is started or a file opened, which can
+    /// bring it in front though it isn't asked to. Whoever has paused for so long mostly goes on pausing.
     pub still: Duration,
+    /// The same before opening, for one who doesn't pause that long in the time there is for it.
+    pub gap: Duration,
     /// For their hands to be still.
     pub their_turn: Duration,
     /// For another agent to be done with an app.
     pub turn: Duration,
+}
+
+/// What is kept of the time to borrow the front, for giving it back.
+const SPARED: Duration = Duration::from_millis(80);
+
+impl Limits {
+    /// How long something may take in front, from when the app is called forward.
+    pub fn in_front(&self) -> Duration {
+        self.borrow.saturating_sub(SPARED)
+    }
 }
 
 impl Default for Limits {
@@ -67,9 +82,10 @@ impl Default for Limits {
             quiet: ms(30),
             settle: ms(400),
             busy: ms(3000),
-            open: ms(8000),
+            open: ms(10_000),
             borrow: ms(250),
-            still: ms(700),
+            still: ms(1000),
+            gap: ms(350),
             their_turn: ms(10_000),
             turn: ms(60_000),
         }
@@ -117,16 +133,10 @@ impl Outcome {
     }
 }
 
-/// What is kept about an app between calls.
-#[derive(Debug, Default)]
-pub(crate) struct Seat {
-    pub(crate) refs: Refs,
-}
-
-/// An app's seat, and what its controls hold that it may not know of.
+/// What is kept about an app between calls: the numbers of its controls, and what they hold that it may not know of.
 #[derive(Default)]
 struct Chair {
-    turns: Turns<(RefCell<Seat>, Doubts)>,
+    turns: Turns<(RefCell<Refs>, Doubts)>,
     /// Whether whoever has it waits for the person's answer.
     asking: AtomicBool,
 }
@@ -157,6 +167,7 @@ pub struct Engine {
     pub(crate) limits: Limits,
     chairs: Mutex<HashMap<u64, Arc<Chair>>>,
     one_front: OneFront,
+    pub(crate) clicks: Clicks,
     stopped: AtomicBool,
     jobs: Arc<Jobs>,
 }
@@ -178,6 +189,7 @@ impl Engine {
             limits,
             chairs: Mutex::default(),
             one_front: OneFront::default(),
+            clicks: Clicks::default(),
             stopped: AtomicBool::new(false),
             jobs,
         }
@@ -221,12 +233,13 @@ impl Engine {
         self.ruled(call, |call, table| {
             let app = self.admitted(call, table, name)?;
             let running = app.running;
-            let app = if running { app } else { self.open(call, table, name, app, file)? };
-            self.seated(call, app, |call, mut watch, seat| {
+            let mut note = None;
+            let app = if running { app } else { self.open(call, table, name, (app, file), &mut note)? };
+            self.seated(call, app, |call, mut watch, refs| {
                 // Not while another agent is at work in it.
                 if let Some(file) = file.filter(|_| running) {
                     let app = watch.app.clone();
-                    watch.app = self.open(call, table, name, app, Some(file)).map_err(failed)?;
+                    watch.app = self.open(call, table, name, (app, Some(file)), &mut note).map_err(failed)?;
                 }
                 let mut seen = watch.read(Scope::Whole)?;
                 let mut told = Told::of(&seen, &watch.app, table);
@@ -237,10 +250,17 @@ impl Engine {
                     told = Told::of(&seen, &watch.app, table);
                 }
                 table.read(&told);
-                let mut seat = seat.borrow_mut();
-                seat.refs.learn(&told, &seen);
-                let text = report::look(&watch.app.name, &told, &seat.refs.lines(&told), filter);
-                Ok(Outcome { text, ..Outcome::default() })
+                let mut refs = refs.borrow_mut();
+                refs.learn(&told, &seen);
+                let app = &watch.app.name;
+                let one = filter.and_then(whole::asks);
+                let one = one.and_then(|asked| Some((asked, refs.numbered(asked.0, &told)?)));
+                let text = match one {
+                    Some((asked, c)) => whole::look(app, &told, c, &refs.line(c), asked),
+                    None => report::look(app, &told, &refs.lines(&told), filter),
+                };
+                let notes = note.into_iter().chain(watch.clicks()).map(|n| format!("{n}\n"));
+                Ok(Outcome { text: notes.collect::<String>() + &text, ..Outcome::default() })
             })
         })
     }
@@ -274,10 +294,7 @@ impl Engine {
                     table.note(0, &by, true);
                     return Ok(());
                 }
-                Err(Verdict::Never(no)) => {
-                    table.note(0, &no.by, false);
-                    return Err(no.why);
-                }
+                Err(Verdict::Never(no)) => return Err(table.refuse(0, no)),
                 Err(Verdict::Ask(question)) => {
                     let what = question.what.clone();
                     let yes = self.guard.ask(call.person, table, question, &|| self.halted(call).is_some());
@@ -300,14 +317,15 @@ impl Engine {
             if !found.running {
                 return Err(format!("{} isn't running; `look` opens it.", shown(app)));
             }
-            self.seated(call, found, |call, watch, seat| {
-                let mut run = Run::new(watch, seat, call, &self.guard, table, &self.one_front)?;
+            self.seated(call, found, |call, watch, refs| {
+                let mut run = Run::new(watch, refs, call, &self.guard, table, &self.one_front)?;
                 let first = run.told.clone();
                 let receipts = run.all(&steps);
                 let was = run.before_last.clone().unwrap_or_else(|| first.clone());
                 // Cancelled or gone: what was last seen has to do.
                 let _ = run.settle(&was).and_then(|()| run.look(Scope::Whole));
-                let text = report::act(&run, &steps, &receipts, &first);
+                let clicks = run.watch.clicks();
+                let text = report::act(&run, &steps, &receipts, &clicks, &first);
                 // Also when what was done last only couldn't be seen: the rest was asked for, and isn't done.
                 let early = receipts.len() < steps.len();
                 let failed =
@@ -333,7 +351,7 @@ impl Engine {
         &self,
         call: &Going<'_>,
         app: App,
-        work: impl FnOnce(&Going<'_>, Watch<'_>, &RefCell<Seat>) -> Result<T, Receipt>,
+        work: impl FnOnce(&Going<'_>, Watch<'_>, &RefCell<Refs>) -> Result<T, Receipt>,
     ) -> Result<T, String> {
         let chair = {
             let mut chairs = self.chairs.lock().unwrap_or_else(PoisonError::into_inner);
@@ -357,12 +375,12 @@ impl Engine {
             }
         })?;
         chair.asking.store(false, Ordering::SeqCst);
-        let Some((seat, doubts)) = taken.it() else {
+        let Some((refs, doubts)) = taken.it() else {
             return Err("thirdhand lost its place. Try again.".to_owned());
         };
         let person = Asking { person: call.person, note: &chair.asking };
         let call = Going { person: &person, ..*call };
-        work(&call, Watch::new(&*self.hands, app, &self.limits, &halt, doubts), seat).map_err(words)
+        work(&call, Watch::new(self, app, &halt, doubts), refs).map_err(words)
     }
 }
 

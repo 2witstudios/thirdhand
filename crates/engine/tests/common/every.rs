@@ -75,17 +75,15 @@ pub fn asks(view: &View, action: Action) -> Verdict {
 }
 
 pub fn judge(table: &Table, view: &View, action: Action) -> Verdict {
-    let app = App {
-        run: 1,
-        name: "App".into(),
-        key: "test.app".into(),
-        kind: Kind::Browser,
-        running: true,
-        installed: true,
-    };
+    judge_in(Kind::Browser, table, view, action)
+}
+
+pub fn judge_in(kind: Kind, table: &Table, view: &View, action: Action) -> Verdict {
+    let app =
+        App { run: 1, name: "App".into(), key: "test.app".into(), kind, running: true, installed: true };
     Guard::default().judge(
         table,
-        Case { app, action, view, marked: false, stood: false, now: Moment::default() },
+        Case { app, action, view, gone: &[], marked: false, stood: false, now: Moment::default() },
         None,
     )
 }
@@ -152,6 +150,6 @@ pub fn text(id: u64, says: &str) -> Control {
 }
 
 pub fn fails(what: &str, all: &BTreeSet<String>) {
-    let some: Vec<&String> = all.iter().take(30).collect();
+    let some: Vec<&String> = all.iter().take(300000).collect();
     assert!(all.is_empty(), "{what}: {} of them, such as {some:#?}", all.len());
 }

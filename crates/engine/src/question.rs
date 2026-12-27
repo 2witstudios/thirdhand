@@ -30,6 +30,8 @@ pub struct Question {
     pub until_closed: bool,
     /// What "never" would forbid, if it can be said. Whoever asks keeps it, like "always".
     pub never: Option<Rule>,
+    /// Why there is no "always", if there is none: "it is about money".
+    pub each_time: Option<&'static str>,
     /// What a yes allows for the rest of this call: being on a website, in an app or in front.
     pub(crate) now: Option<Rule>,
     /// Stands for everything it is about: words, fields, ticks, what is chosen and selected.
@@ -40,8 +42,8 @@ impl Question {
     /// Whether a yes to this is one to that, which would be asked now.
     pub(crate) fn still(&self, now: &Question) -> bool {
         // What is read is made of what was judged, and has the clocks in it.
-        let Question { exactly, what, first, always, for_job, never, .. } = now.clone();
-        let same = Question { exactly, what, first, always, for_job, never, ..self.clone() };
+        let Question { exactly, what, first, always, for_job, never, each_time, .. } = now.clone();
+        let same = Question { exactly, what, first, always, for_job, never, each_time, ..self.clone() };
         same == *now && self.exactly.still(&now.exactly)
     }
 }

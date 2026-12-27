@@ -87,10 +87,60 @@ Tried on one page of our own, in a Chrome with an empty profile behind another a
 
 - **Chrome shows no page until asked** through `AXEnhancedUserInterface`; the one Electron listens to does nothing. The page then takes about 2.3 s, once per run of Chrome. After that a read of 40 lines takes about 40 ms, controls out of view included.
 - **Starting Chrome takes the front.** In its usual profile, used and then quit, with its windows coming back, or after a crash, it came forward in 24 of 24 starts, by `open -g` and by `NSWorkspace`, with `hides` set and without. Only one with an empty profile of its own stayed behind when started hidden, 5 of 5. One that is running behind, with two windows, came forward as well: 24 of 24, within 0.2 s, by the same four ways. With nothing done, 0 of 6.
+- **When Chrome comes forward as it starts** (macOS 15, [run 52145268837](https://github.com/2witstudios/thirdhand/actions/runs/52145268837)). It does so itself: macOS's log has it asking for the front 1 ms after it orders its first window front. Started 16 times by the new hands (626a6ba), counted from when they were asked:
+
+  | Its profile | Starts | Came forward after | macOS said it had finished starting after |
+  |---|---|---|---|
+  | used before | 5 | 0.50 to 0.64 s | 1.15 to 1.53 s |
+  | new | 5 | 0.69 to 1.23 s | 0.78 to 1.27 s |
+  | new, and the first start on that machine | 1 | 2.51 s | 3.19 s |
+  | new, with nothing of Chrome in memory | 5 | 2.82 to 3.96 s | 3.24 to 4.05 s |
+
+  Each time it came before that notice. A limit of 3 s missed 4 of the 16, and Chrome kept the front. So the limit has to hang on the notice.
+- **The hands now watch an app they start until 0.5 s after that notice,** for 3 s at least and 60 s at most, and give the front back each time it takes it. Chrome came forward in 16 of 16 openings and was sent back in all 16; with the fixed 3 s it was 12 of 16. Three came after more than 3 s. Longest in front: 1.27 s. One came a second time, 0.29 s after the notice (macOS 15, 9b5c00a, [run 52157364535](https://github.com/2witstudios/thirdhand/actions/runs/52157364535)).
+- **Asking for the front again and again brings it back no sooner.** Same run: somebody types while the hands start a Chrome with a used profile and nothing of it in memory, 5 openings each way. Seconds the person's app was without the front, and keys that never reached it, in all 5 together:
+
+  | How the front was asked back | Median | Longest | Keys lost |
+  |---|---|---|---|
+  | once | 0.61 s | 1.38 s | 6 |
+  | every 10 ms until it was back | 1.10 s | 1.91 s | 5 |
+  | once, and after 100 ms every 10 ms through SkyLight | 0.52 s | 1.18 s | 3 |
+  | every 10 ms through SkyLight | 1.39 s | 1.65 s | 2 |
+  | Chrome started with `--no-startup-window`, its window opened after the notice; asked once | 0.37 s | 0.56 s | 4 |
+
+  The used profile had only been opened with `--no-first-run`. By Chrome's source that doesn't mark its first run as done, so what came forward may have been Chrome's first question to a new user and not a page [guess, not looked at yet]. The same goes for “used before” in the table above. Five each is too few to rank the ways or the keys. What holds in all 20 of the first four: the person's app was never back before Chrome had finished starting. Without a first window Chrome still came forward, 5 of 5, when its window opened.
+- **The hands hear of the change late, and so do the apps.** In those 20, macOS told the hands 0.01 to 1.83 s (median 0.2 s) after `GetFrontProcess` first named Chrome, and the person's app at about the same time: in 19 of 20 within 0.05 s of the hands. Asking back at that earlier moment was not tried.
+- **With an empty profile, started hidden, Chrome stayed behind** in 90 of 90 starts, unhidden afterwards or not, with another Chrome running or not. Started in view, it came forward 10 of 10 times.
 - **A rich text box shows a value it is given and doesn't tell its page.** The window looked right and the saved draft was empty. Key presses sent to Chrome do tell it, also from behind. Chrome drops them for emoji, so then the value is set and a space typed and taken back. Editors that keep their own copy of the text may still miss that [guess].
 - **A page's drop-down lists only the chosen option until it is opened,** and its own lists call their options plain text.
 - **What the page can see:** trusted mouse events at the middle of the control, no `navigator.webdriver`. No pointer movement beforehand, and no key presses for ordinary fields, as with a screen reader.
 - **"Add for Review" wasn't asked about.** Now it is, as are buttons that upload, distribute, release, approve or activate.
 - A model filled in the page and saved it, right 3 of 3: 10.4, 15.7 and 26.5 s, 5 to 8 turns. The three ran side by side.
+
+## What browsers say a page's address is
+
+Measured on 2026-12-27 on hosted machines, on pages of our own at `localhost` (site A) and `127.0.0.1` (site B): Chrome, Edge and Firefox on Windows Server 2025 and on macOS 26 ([run 52169725387](https://github.com/2witstudios/thirdhand/actions/runs/52169725387)), and Safari there. Unless it says otherwise, a browser says the same on both. The address is what the browser itself keeps for accessibility: the document's value on Windows, the web area's `AXURL` on a Mac. `proof/addresses` asks again.
+
+| What is shown | Chrome and Edge | Firefox | Safari |
+|---|---|---|---|
+| a host with a dot at its end | kept: `http://localhost.:…/plain` | the same | the same |
+| a page's source (view-source) | **the page's plain `http://` address**; only the address bar says `view-source:` | `view-source:http://…` | not tried: it needs the menu for developers |
+| a blob page | `blob:http://localhost:…/…` | **empty** | `blob:http://localhost:…/…` |
+| a page of `data:` | `data:text/html,…` | not opened when handed over at the start, on either | `data:text/html,…` |
+| a frame of `data:` | `data:text/html,…` | empty | `data:text/html,…` |
+| a `filesystem:` page or frame | never there: the browser refuses to show it | not tried | not tried |
+| reader view | Edge: `read://http_localhost_…/?url=…`, twice, one in the other, on Windows; on a Mac its menu had no such item. Chrome: not tried | `about:reader?url=…` | `safari-reader://localhost:…/article` |
+| developer tools beside the page | a second document, `devtools://devtools/…`, listed before the page's own. Neither is inside the other | Windows: two more documents with an empty address. Mac: `about:devtools-toolbox`, and in it `chrome://devtools/…` | not tried |
+| a frame at `about:blank`: empty from the start, written by A, or sent there and written by B | `about:blank` for all three | the same | the same, except that Safari didn't let B write in it |
+| `about:srcdoc` | `about:srcdoc` | the same | the same |
+| a frame of another site | that site's address | the same | the same |
+| `prompt()` | a field outside every page, in a window named "localhost:… says". **Its name is the page's own text** | Windows: a field outside every page, with the same name. Mac: a field with that name in a second document, `chrome://global/content/commonDialog.xhtml` | a field outside every page, **without a name**; the page's text stands in a field of its own beside it |
+
+- **On Windows, Chrome and Edge have every frame twice:** a document with an empty address and the frame's title, and in it the document with the address. On a Mac there is only the second. Taken as a page of its own, the empty one would make any page with a frame one that can't be told.
+- **`about:blank` doesn't say whose it is.** B's text and field in a frame that B had sent there looked just like A's.
+- **While a `prompt()` is open on Windows, Chrome and Edge show no page at all;** it was there until then. On a Mac those two still show it, as Firefox does on both; Safari doesn't.
+- **While a page redirects from A to B, the record keeps A's address together with A's content** until B's page is there, and then changes both. In Chrome on Windows the title and the address bar were already B's 76 ms before the record; in Edge the record had no page for 119 ms. So the address and the control have to come from the same read.
+- **Firefox on Windows keeps a second document, `about:newtab`, beside the page,** though no such tab is shown.
+- **A page can be missing from the record for seconds.** Of 43 pages opened on the Mac, two still had no document when we stopped looking, some seconds after the start: Edge's with the dot, which gave nothing at all, and Safari's very first, which gave the address bar only. Nothing there means not known yet.
 
 Open: file uploads, frames, real sites, apps that show nothing to accessibility, real third-party apps, other models on the hard jobs, hostile text, and the same jobs with other tools.

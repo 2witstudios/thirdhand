@@ -8,7 +8,7 @@ use crate::deeds::acts;
 use crate::found::Found;
 use crate::habit::habit;
 use crate::hands::{Action, App, Kind};
-use crate::known::OPENS;
+use crate::known::{FORMATS, LOOKING, OPENS, SORTS};
 use crate::letters::{disguised, readable, spaced};
 use crate::list::distinct;
 use crate::names::{self, answers};
@@ -207,7 +207,7 @@ fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
     let last = path.last().map_or("", String::as_str);
     // "Edit > Undo Delete" brings it back; "Format > Font" erases no disk.
     let (undoes, about) = match path {
-        [menu, _, ..] => (names::undoes(menu, last), usize::from(names::formats(menu))),
+        [menu, _, ..] => (names::undoes(menu, last), usize::from(FORMATS.names(menu))),
         _ => (false, 0),
     };
     let named = if undoes { &[] } else { &path[about..] };
@@ -217,9 +217,9 @@ fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
     }
     let inner = &path[..path.len().saturating_sub(1)];
     // A menu that shows things can have another in it that doesn't: View > Developer.
-    let shows = |p: &String| names::looking(p) || names::harmless(p);
-    let looks = inner.first().is_some_and(|p| names::looking(p)) && inner.iter().all(shows)
-        || inner.iter().any(|p| names::sorts(p));
+    let shows = |p: &String| LOOKING.names(p) || names::harmless(p);
+    let looks = inner.first().is_some_and(|p| LOOKING.names(p)) && inner.iter().all(shows)
+        || inner.iter().any(|p| SORTS.names(p));
     let saves = saves(path);
     // It is the Save button of this window, whether that is there or not.
     let around = at_cursor(app, view);

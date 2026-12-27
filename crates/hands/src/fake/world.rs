@@ -82,10 +82,18 @@ pub struct World {
     pub apps: Vec<FakeApp>,
     /// The app that really is in front, whatever is known of it. None for a locked screen.
     pub front: Option<u64>,
+    /// Whether no app is in front because the system asks the person something.
+    pub asks: bool,
+    /// The app that the system puts in front when the one there ends. The person's, unless another is named.
+    pub next: Option<u64>,
+    /// When the person last clicked. What `busy` says is only typing.
+    pub clicked: Option<Moment>,
     /// Milliseconds after which the system reports who has come to the front.
     pub late_reports: u64,
     /// How often the system doesn't do it when the front is to go back.
     pub clings: usize,
+    /// Whether apps that are asked to come forward stay where they are, and nobody says so.
+    pub refuses: bool,
     pub(super) record: FrontRecord,
     /// Who came to the front and when, as far as the system hasn't said so yet.
     pub(super) changes: VecDeque<(Option<u64>, Moment)>,
@@ -141,11 +149,6 @@ impl World {
     /// Whether the front is borrowed now.
     pub fn is_lent(&self) -> bool {
         self.lent.is_some()
-    }
-
-    pub(super) fn idle(&self) -> Duration {
-        let begun = self.busy.iter().filter(|(from, _)| *from <= self.now);
-        begun.map(|(_, to)| self.now.since(*to)).min().unwrap_or(Duration::from_secs(60))
     }
 
     pub(super) fn view(&mut self, run: u64) -> Option<View> {
@@ -377,21 +380,13 @@ impl World {
             match rest {
                 Does::Later(ms, what) => self.put(Duration::from_millis(ms), run, Work::Does(*what)),
                 Does::ComeForward => self.front = Some(run),
+                Does::Heard(what) => self.tell(run, what),
                 other => self.does(run, &other),
             }
         }
         if matches!(does, Does::Quit) {
+            self.ends(run);
             self.tell(run, What::Quit);
         }
-    }
-
-    pub(super) fn start(&mut self, run: u64, file: Option<String>) {
-        if let Some(app) = self.apps.iter_mut().find(|a| a.app.run == run) {
-            app.app.running = true;
-            if let Some(path) = file {
-                app.files.push(File { path, written: Moment::default() });
-            }
-        }
-        self.tell(run, What::Changed);
     }
 }

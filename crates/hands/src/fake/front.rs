@@ -2,13 +2,48 @@
 
 use std::time::Duration;
 
-use super::World;
-use crate::{Answer, LONGEST_CALL, Moment, Ticket, Trouble};
+use super::{ELSEWHERE, World};
+use crate::{Action, Answer, File, LONGEST_CALL, Moment, Permit, SETTLES, STARTS, Ticket, Trouble, What};
 
 /// How long an app takes to notice that it is in front.
 const NOTICES: Duration = Duration::from_millis(40);
 
 impl World {
+    pub(super) fn idle(&self) -> Duration {
+        let begun = self.busy.iter().filter(|(from, _)| *from <= self.now);
+        begun.map(|(_, to)| self.now.since(*to)).min().unwrap_or(Duration::from_secs(60))
+    }
+
+    /// How long ago the person did something that can bring an app forward. Typing can't.
+    fn called(&self) -> Duration {
+        self.clicked.map_or(Duration::from_secs(60), |at| self.now.since(at))
+    }
+
+    /// Whatever is done to an app can make it come forward.
+    pub(super) fn done_behind(&mut self, permit: &Permit) {
+        self.report();
+        let within = if matches!(permit.action(), Action::Start(_)) { STARTS } else { SETTLES };
+        self.record.behind(permit.app().run, permit.ticket(), self.now + within);
+    }
+
+    pub(super) fn start(&mut self, run: u64, file: Option<String>) {
+        if let Some(app) = self.apps.iter_mut().find(|a| a.app.run == run) {
+            app.app.running = true;
+            if let Some(path) = file {
+                app.files.push(File { path, written: Moment::default() });
+            }
+        }
+        self.tell(run, What::Changed);
+    }
+
+    pub(super) fn ends(&mut self, run: u64) {
+        self.report();
+        self.record.ended(run, self.now);
+        if self.front == Some(run) {
+            self.front = Some(self.next.unwrap_or(ELSEWHERE));
+        }
+    }
+
     /// What a system does: it reports each app that comes to the front, a while after.
     pub(super) fn report(&mut self) {
         loop {
@@ -24,10 +59,11 @@ impl World {
             let Some(&(app, _)) = self.changes.front().filter(due) else { return };
             self.changes.pop_front();
             match app {
+                None if self.asks => self.record.system(self.now),
                 None => self.record.missed(self.now),
                 // Bringing one back is a change too.
                 Some(run) => {
-                    if let Some(theirs) = self.record.came(run, self.now, self.idle()) {
+                    if let Some(theirs) = self.record.came(run, self.now, self.called()) {
                         self.bring_back(theirs);
                     }
                 }
@@ -44,6 +80,10 @@ impl World {
             self.comes_later(run);
             self.pass_until(until, LONGEST_CALL);
             return if self.front == Some(run) { Ok(Answer::Handled) } else { Err(Trouble::Hung) };
+        }
+        if self.refuses {
+            self.pass_until(until, Duration::from_millis(5));
+            return Ok(Answer::Handled);
         }
         self.comes(run);
         self.pass_until(until, Duration::from_millis(5 + self.sluggish));

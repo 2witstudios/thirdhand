@@ -46,6 +46,8 @@ fn what_cannot_be_read_refuses_the_call() {
         json!({"layers": [layer]})
     };
     assert!(Caller::read(&json!({"layers": [layer]})).is_ok());
+    let lent = with("rules", json!([{"id": "a", "what": "pay", "answer": "allow", "times": 1}]));
+    assert_eq!(Caller::read(&lent).unwrap().layers[0].rules[0].times, Some(1));
     for bad in [
         json!(null),
         json!({}),
@@ -56,7 +58,12 @@ fn what_cannot_be_read_refuses_the_call() {
         with("who", json!("child")),
         with("within", json!("full")),
         with("rules", json!({})),
-        with("rules", json!([{"id": "a", "what": "send", "answer": "allow", "times": 1}])),
+        with(
+            "rules",
+            json!([{"id": "a", "what": "send", "answer": "allow", "exactly": "x", "control": "y"}]),
+        ),
+        json!({"layers": [layer, {"who": "role", "name": "r", "level": "full", "rules": [
+            {"id": "a", "what": "send", "answer": "allow", "times": 1}]}]}),
         with("rules", json!([{"id": "a", "answer": "never"}])),
         json!({"layers": [layer], "kept": [{"id": "a", "what": "send", "answer": "never"}]}),
         json!({"layers": [layer], "kept": "none"}),

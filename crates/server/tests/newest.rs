@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use common::asking::{NOBODY, form, says};
 use common::{Client, Desk, has, read};
+use engine::rules::{Caller, Level};
 use serde_json::{Value, json};
 use server::{Known, Peer, Who};
 
@@ -64,6 +65,33 @@ fn a_never_set_while_a_question_is_open_holds_for_all_that_is_not_done() {
     let out = answers(&mut c, &call, &asked, "once", agent("ask", &never("Import…"), &none));
     assert!(!read(&out).0 && desk.record().is_empty(), "{out}");
     assert_eq!(out["result"]["_meta"][USED], json!({"every": 1, "cr-no": 1}));
+}
+
+/// A computer whose own rules ask nothing, so that those that come with the call decide.
+struct Easy;
+
+impl Who for Easy {
+    fn is(&self, _: &Peer, _: &str) -> Known {
+        Known { caller: Caller::at(Level::Full), speaks_for_person: true }
+    }
+}
+
+/// A level is taken over like a rule, whether it is stricter or milder than the one before.
+#[test]
+fn a_level_set_while_a_question_is_open_holds_for_the_steps_after_it() {
+    let none = json!([]);
+    let asks = json!([{"id": "cr-ask", "answer": "ask", "app": "*", "control": "Import…"}]);
+    let call = press(&["Import", "Import"]);
+    for (before, after, runs) in [("full", "ask", 1), ("full", "full", 2), ("ask", "full", 2)] {
+        let mut desk = form();
+        desk.host = Arc::new(Desk::host_with(&desk.fake, &desk.person, &desk.note, Box::new(Easy)));
+        let mut c = desk.friend();
+        c.caller = Some(agent(before, &asks, &none));
+        let asked = c.ask("tools/call", call.clone());
+        let out = answers(&mut c, &call, &asked, "once", agent(after, &none, &none));
+        assert_eq!(out["result"]["resultType"] == "input_required", runs == 1, "{before} {after}: {out}");
+        assert_eq!(desk.record().len(), runs, "{before} {after}: {out}");
+    }
 }
 
 /// Leaving the app out closes it, also in the middle of a list.
