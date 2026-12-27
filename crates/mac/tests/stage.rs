@@ -19,10 +19,11 @@ use objc2_app_kit::NSRunningApplication;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 7] = [
+const ALL: [(&str, Test); 8] = [
     ("the form opens behind another app", opens_behind),
     ("the front is lent and goes back", lends),
     ("the front goes back from an app that hangs, and stays", hangs),
+    ("the front stays when an app hangs as soon as it is up", hangs_at_once),
     ("a hidden app comes forward", hidden),
     ("whoever the person chose since stays in front", chosen),
     ("an app that ends while it has the front", ends),
@@ -116,18 +117,33 @@ fn lends(form: &Form) {
     stays(form.theirs);
 }
 
-fn hangs(form: &Form) {
+/// Stops the form and lends it the front. Says after how long it came, and sees that it goes back for good.
+fn hangs_once(form: &Form) -> bool {
     signal("-STOP", form.run);
-    timed("lent", || assert!(front::lend(form.run as i32, soon())));
+    let mut came = false;
+    timed("lent", || came = front::lend(form.run as i32, soon()));
     assert!(timed("back", front::give_back) < Duration::from_millis(250));
     stays(form.theirs);
     signal("-CONT", form.run);
     stays(form.theirs);
+    came
+}
+
+fn hangs(form: &Form) {
+    stays(form.theirs);
+    let came: Vec<bool> = (0..3).map(|_| hangs_once(form)).collect();
+    assert_eq!(came, [true; 3]);
+}
+
+fn hangs_at_once(form: &Form) {
+    let came = hangs_once(form);
+    println!("       it came: {came}");
 }
 
 fn hidden(form: &Form) {
+    stays(form.theirs);
     let app = NSRunningApplication::runningApplicationWithProcessIdentifier(form.run as i32).unwrap();
-    app.hide();
+    println!("       hide says {}", app.hide());
     form::wait("the form to hide", || app.isHidden().then_some(()));
     timed("lent", || assert!(front::lend(form.run as i32, soon())));
     assert_eq!(form::front(), Some(form.run));
