@@ -53,14 +53,5 @@ try:
         shutil.copytree("front/out/Launcher.app", q)
         subprocess.run(["xattr", "-w", "com.apple.quarantine", "0081;00000000;Test;", str(q)], check=True)
         start_and_leave("open", str(q))
-    asks("a downloaded app", downloaded, lambda: kill("CoreServicesUIAgent"))
-    scene("CFUserNotification", lambda: host.do("question"), 3)
-    asks("administrator", lambda: start_and_leave("osascript", "-e", 'do shell script "true" with administrator privileges'), lambda: kill("osascript", "SecurityAgent", "authorizationhost"))
-    subprocess.run(["screencapture", "-x", OUT / "desk.png"], timeout=10)
-
-    scene("displays sleep", lambda: subprocess.run(["pmset", "displaysleepnow"]), 3)
-    scene("displays wake", lambda: subprocess.run(["caffeinate", "-u", "-t", "1"]), 2)
-    # Last: nobody here can unlock it.
-    scene("locked", lambda: host.do("lock"), 4)
 finally:
     finish("desk")

@@ -196,9 +196,12 @@ final class App: NSObject, NSApplicationDelegate {
         }
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [me] e in say(me, "got a key", "\(e.keyCode)"); return nil }
         window.orderBack(nil)
-        commands { [self] w in DispatchQueue.main.async { self.does(w) } }
+        commands { [self] w in RunLoop.main.perform(inModes: [.common]) { self.does(w) }; CFRunLoopWakeUp(CFRunLoopGetMain()) }
         say(me, "ready", "\(getpid())")
     }
+
+    /// A timer and not the main queue, which stands still while a dialog runs from it.
+    func after(_ s: Double, _ then: @escaping () -> Void) { RunLoop.main.add(Timer(timeInterval: s, repeats: false) { _ in then() }, forMode: .common) }
 
     func does(_ w: [String]) {
         say(me, "does", w.joined(separator: " "))
@@ -212,21 +215,21 @@ final class App: NSObject, NSApplicationDelegate {
             let w = NSWindow(contentRect: NSRect(x: 300, y: 300, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
             w.isReleasedWhenClosed = false
             w.makeKeyAndOrderFront(nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { w.close() }
+            after(0.4) { w.close() }
         case "sheet":
             let s = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
             s.isReleasedWhenClosed = false
             window.beginSheet(s)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.window.endSheet(s) }
+            after(0.6) { self.window.endSheet(s) }
         case "alert":
             let a = NSAlert()
             a.messageText = "An alert"
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { a.buttons[0].performClick(nil) }
+            after(0.5) { a.buttons[0].performClick(nil) }
             a.runModal()
         case "files":
             let p = NSOpenPanel()
             p.begin { _ in }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { p.cancel(nil) }
+            after(1.5) { p.cancel(nil) }
         case "quit": NSApp.terminate(nil)
         default: say(me, "doesn't know", w[0])
         }
