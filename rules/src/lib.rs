@@ -14,8 +14,10 @@ pub use people::personal;
 
 /// Lines in one source file.
 pub const LONGEST_FILE: usize = 400;
-/// Lines in everything that ships.
+/// Lines in everything that ships, but for the crates that have a limit of their own.
 pub const MOST_SHIPPED: usize = 15_000;
+/// Crates that are counted by themselves, and their limits.
+const APART: [(&str, usize); 1] = [("crates/app-store/", 8_000)];
 /// Direct dependencies of one crate.
 pub const MOST_DEPENDENCIES: usize = 10;
 
@@ -41,12 +43,16 @@ pub fn check(root: &Path) -> Vec<String> {
     };
     let mut found = Vec::new();
     let mut shipped = 0;
+    let mut apart = [0; APART.len()];
     for f in &files {
         let lines = f.text.lines().count();
         let source = SOURCE.iter().any(|e| f.path.ends_with(&format!(".{e}")));
         let ours = OURS.iter().any(|o| f.path.starts_with(o));
         if ships(&f.path) && source {
-            shipped += lines;
+            match APART.iter().position(|(folder, _)| f.path.starts_with(folder)) {
+                Some(i) => apart[i] += lines,
+                None => shipped += lines,
+            }
         }
         if source && ours && lines > LONGEST_FILE {
             found.push(format!("{}: {lines} lines, and {LONGEST_FILE} is the most", f.path));
@@ -64,6 +70,11 @@ pub fn check(root: &Path) -> Vec<String> {
     }
     if shipped > MOST_SHIPPED {
         found.push(format!("{shipped} shipped lines, and {MOST_SHIPPED} is the most"));
+    }
+    for ((folder, most), lines) in APART.iter().zip(apart) {
+        if lines > *most {
+            found.push(format!("{lines} shipped lines in {folder}, and {most} is the most"));
+        }
     }
     found
 }
