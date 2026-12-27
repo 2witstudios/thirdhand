@@ -31,6 +31,8 @@ try:
     step("a drop-down, by one word", {"category": "Developer Tools"}, ("choose", "Category", "Games"), ("choose", "Category", "developer"))
     step("a checkbox and a radio button", {"phased": True, "when": "auto"}, ("click", "Phased release"), ("click", "Release automatically"))
     step("a list the page draws and loads itself", {"build": "42"}, ("click", "Build"), ("wait", "Build 42"), ("click", "Build 42"))
+    c.act(a, ("click", "Build"), ("wait", "Build 41")); step("a list the page draws that was left open, after another one", {"category": "Utilities", "build": "41"}, ("choose", "Category", "Utilities"), ("choose", "Build", "41"))
+    step("and as they were", {"category": "Developer Tools", "build": "42"}, ("choose", "Category", "Developer Tools"), ("choose", "Build", "42"))
     step("a control out of view", {"below": 1}, ("click", "Below the fold"))
     out = step("saving", {"saved": {"version": "1.2", "notes": "Faster.\nFixes.", "description": "Second", "category": "Developer Tools", "phased": True, "when": "auto", "build": "42"}}, ("click", "Save draft"))
     check("the answer has what the page said", "Draft saved" in out, out)
