@@ -16,10 +16,14 @@ block2 = "0.6.2"
 objc2 = "0.6.3"
 # Which app is in front, and bringing one forward.
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSApplication", "NSResponder", "NSRunningApplication", "NSWorkspace"] }
+# Asking apps what they show, through Accessibility.
+objc2-application-services = { version = "0.3.2", default-features = false, features = ["std", "AXError", "AXUIElement", "AXValue", "HIServices", "libc"] }
+# What its answers are made of.
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFAttributedString", "CFNumber", "CFString"] }
 # When the person last touched the keyboard or the mouse.
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGEventSource", "CGEventTypes"] }
-# Notifications.
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSDictionary", "NSNotification", "NSOperation", "NSString"] }
+# Notifications, names and places.
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSDictionary", "NSNotification", "NSOperation", "NSPathUtilities", "NSString", "NSURL"] }
 
 # It has a `main` of its own: macOS tells the main thread who is in front, and the usual one is busy.
 [[test]]

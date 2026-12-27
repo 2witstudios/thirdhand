@@ -21,3 +21,11 @@ pub fn written(at: SystemTime) -> Moment {
 pub fn left(until: Moment) -> Duration {
     until.since(now())
 }
+
+/// Says it on the error output, if `THIRDHAND_TRACE` is set. Never what an app shows.
+pub(crate) fn trace(what: &str) {
+    static ON: OnceLock<bool> = OnceLock::new();
+    if *ON.get_or_init(|| std::env::var_os("THIRDHAND_TRACE").is_some()) {
+        eprintln!("{:.3} {what}", now().0.as_secs_f64());
+    }
+}

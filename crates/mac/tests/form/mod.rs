@@ -52,7 +52,7 @@ pub(crate) fn wait<T>(what: &str, done: impl Fn() -> Option<T>) -> T {
 
 /// What the system says of the app in front. When it is asking the person something, that is a program of
 /// its own, and nothing else comes forward.
-fn in_front() -> String {
+pub(crate) fn in_front() -> String {
     let front = run(Command::new("lsappinfo").arg("front"));
     run(Command::new("lsappinfo").args(["info", "-only", "name,pid", &front]))
 }

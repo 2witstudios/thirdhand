@@ -1,0 +1,199 @@
+use std::cell::Cell;
+
+use super::*;
+
+/// A window that isn't real: what stands at each number, and what is in it.
+#[derive(Default)]
+struct Fake {
+    all: HashMap<u32, Facts<u32>>,
+    rows: HashMap<u32, Rows<u32>>,
+    lost: HashMap<u32, Lost>,
+    asked: Cell<usize>,
+}
+
+impl Tree for Fake {
+    type El = u32;
+    fn facts(&self, el: &u32) -> Result<Facts<u32>, Lost> {
+        self.asked.set(self.asked.get() + 1);
+        self.lost.get(el).map_or_else(|| Ok(self.all[el].clone()), |l| Err(*l))
+    }
+    fn rows(&self, el: &u32) -> Result<Rows<u32>, Lost> {
+        self.rows.get(el).cloned().ok_or(Lost::Nothing)
+    }
+}
+
+impl Fake {
+    /// Adds something: `AXButton/AXCloseButton`, its name, its value, and what is in it.
+    fn has(&mut self, n: u32, role: &str, label: &str, value: &str, children: &[u32]) -> &mut Facts<u32> {
+        let (role, subrole) = role.split_once('/').unwrap_or((role, ""));
+        let children = children.to_vec();
+        let facts = Facts {
+            role: role.into(),
+            subrole: subrole.into(),
+            label: label.into(),
+            value: value.into(),
+            children,
+            ..Facts::default()
+        };
+        self.all.insert(n, facts);
+        self.all.get_mut(&n).unwrap()
+    }
+
+    fn read(&self, kept: &mut Kept<u32>, scope: Scope) -> Vec<Control> {
+        read(self, kept, &[0], scope).unwrap().0
+    }
+
+    fn lines(&self) -> Vec<String> {
+        let all = self.read(&mut Kept::new(), Scope::Whole);
+        all.iter().map(|c| format!("{}{}", " ".repeat(c.depth.into()), c.line())).collect()
+    }
+}
+
+#[test]
+fn a_form_reads_from_top_to_bottom() {
+    let mut w = Fake::default();
+    w.has(0, "AXWindow/AXStandardWindow", "Form", "", &[1, 2, 3, 4, 5, 6, 7, 8]);
+    w.has(1, "AXButton/AXZoomButton", "", "", &[]);
+    w.has(2, "AXTextField", "Name", "Ada", &[]);
+    w.has(3, "AXCheckBox", "News", "1", &[]);
+    w.has(4, "AXCheckBox/AXSwitch", "Loud", "0", &[]);
+    w.has(5, "AXGroup", "", "", &[9]);
+    w.has(6, "AXButton", "Go", "", &[]).disabled = true;
+    w.has(7, "AXRadioButton/AXTabButton", "All", "1", &[]);
+    w.has(8, "AXButton/AXCloseButton", "", "", &[]);
+    w.has(9, "AXStaticText", "", "Ready", &[]);
+    let want = [
+        "window \"Form\"",
+        " textfield \"Name\" = \"Ada\"",
+        " checkbox \"News\" on",
+        " switch \"Loud\" off",
+        " text \"Ready\"",
+        " button \"Go\" disabled",
+        " tab \"All\" selected",
+        " button \"close window\"",
+    ];
+    assert_eq!(w.lines(), want);
+}
+
+#[test]
+fn a_secret_is_never_read_nor_guessed_at() {
+    let mut w = Fake::default();
+    w.has(0, "AXWindow", "", "", &[1, 2, 3]);
+    w.has(1, "AXTextField/AXSecureTextField", "Secret", "hunter2", &[]);
+    // It couldn't say whether it is one.
+    w.has(2, "AXTextField", "Other", "hunter2", &[]).unclear = true;
+    // A row with one in it doesn't take its name from it.
+    w.has(3, "AXRow", "", "", &[1]);
+    let all = w.read(&mut Kept::new(), Scope::Whole);
+    assert!(!format!("{all:?}").contains("hunter2"));
+    assert!(all.iter().filter(|c| c.role == Role::Field).all(|c| c.secure));
+}
+
+#[test]
+fn a_row_is_named_by_its_words_and_says_them_once() {
+    let mut w = Fake::default();
+    w.has(0, "AXWindow", "", "", &[1]);
+    w.has(1, "AXTable", "", "", &[]);
+    w.rows.insert(1, Rows { all: vec![2], in_view: vec![2] });
+    w.has(2, "AXRow", "", "", &[3, 4]).selected = true;
+    w.has(3, "AXStaticText", "", "Ada", &[]);
+    w.has(4, "AXStaticText", "", "Berlin", &[]);
+    assert_eq!(w.lines(), ["row \"Ada · Berlin\" selected"]);
+}
+
+#[test]
+fn rows_out_of_view_stay_as_they_were_between_steps() {
+    let mut w = Fake::default();
+    w.has(0, "AXTable", "People", "", &[]);
+    w.rows.insert(0, Rows { all: (1..=3).collect(), in_view: vec![1] });
+    for n in 1..=3 {
+        w.has(n, "AXRow", &format!("Row {n}"), "", &[]);
+    }
+    let mut kept = Kept::new();
+    let first = w.read(&mut kept, Scope::Whole);
+    for n in 1..=3 {
+        w.has(n, "AXRow", &format!("New {n}"), "", &[]);
+    }
+    w.asked.set(0);
+    let words = |all: &[Control]| all.iter().skip(1).map(|c| c.label.clone()).collect::<Vec<_>>();
+    let second = w.read(&mut kept, Scope::Visible);
+    assert_eq!(words(&second), ["New 1", "Row 2", "Row 3"]);
+    assert_eq!(w.asked.get(), 2, "the table and the row in view");
+    let third = w.read(&mut kept, Scope::Whole);
+    assert_eq!(words(&third), ["New 1", "New 2", "New 3"]);
+    let ids = |all: &[Control]| all.iter().map(|c| c.id).collect::<Vec<_>>();
+    assert_eq!(ids(&first), ids(&second));
+    assert_eq!(ids(&first), ids(&third));
+}
+
+#[test]
+fn a_long_table_says_which_rows_these_are() {
+    let mut w = Fake::default();
+    w.has(0, "AXTable", "Log", "", &[]);
+    w.rows.insert(0, Rows { all: (1..=1000).collect(), in_view: (500..520).collect() });
+    for n in 1..=1000 {
+        w.has(n, "AXRow", &format!("Row {n}"), "", &[]);
+    }
+    let all = w.read(&mut Kept::new(), Scope::Whole);
+    assert_eq!(all[0].value, "table of 1000 rows; these are 500 to 799");
+    assert_eq!(all.len(), 302);
+    assert_ne!(all[0].id, all[1].id, "what we say about the table isn't the table");
+}
+
+#[test]
+fn options_show_only_while_they_are_asked_for() {
+    let mut w = Fake::default();
+    w.has(0, "AXWindow", "", "", &[1, 4]);
+    w.has(1, "AXPopUpButton", "Plan", "Free", &[2]);
+    w.has(2, "AXMenu", "", "", &[3]);
+    w.has(3, "AXMenuItem", "Team", "", &[]);
+    w.has(4, "AXPopUpButton", "Size", "Small", &[5]);
+    w.has(5, "AXMenu", "", "", &[6]);
+    w.has(6, "AXMenuItem", "Large", "", &[]);
+    let mut kept = Kept::new();
+    let shut = w.read(&mut kept, Scope::Whole);
+    assert_eq!(shut.len(), 2);
+    kept.unfolded = Some(shut[0].id);
+    let all = w.read(&mut kept, Scope::Whole);
+    let team = all.iter().find(|c| c.label == "Team").unwrap();
+    assert_eq!((team.role, team.of), (Role::Option, Some(all[0].id)));
+    assert!(!all.iter().any(|c| c.label == "Large"), "the other's stay shut");
+}
+
+#[test]
+fn a_page_calls_its_options_text() {
+    let mut w = Fake::default();
+    w.has(0, "AXWebArea", "Shop", "", &[1, 3]);
+    w.has(1, "AXList", "", "", &[2]);
+    w.has(2, "AXStaticText", "", "Red", &[]);
+    w.has(3, "AXHeading", "Colours", "2", &[4]);
+    w.has(4, "AXStaticText", "", "Colours", &[]);
+    assert_eq!(w.lines(), ["page \"Shop\"", " option \"Red\"", " heading \"Colours\""]);
+    assert!(w.read(&mut Kept::new(), Scope::Whole).iter().all(|c| c.page));
+}
+
+#[test]
+fn one_thing_gone_leaves_the_rest_and_no_time_left_ends_it() {
+    let mut w = Fake::default();
+    w.has(0, "AXWindow", "Form", "", &[1, 2]);
+    w.has(2, "AXButton", "Go", "", &[]);
+    w.lost.insert(1, Lost::Gone);
+    assert_eq!(w.lines(), ["window \"Form\"", " button \"Go\""]);
+    w.lost.insert(1, Lost::Late);
+    assert_eq!(read(&w, &mut Kept::new(), &[0], Scope::Whole), Err(Lost::Late));
+}
+
+#[test]
+fn numbers_of_what_is_gone_are_not_kept_for_ever() {
+    let mut kept = Kept::new();
+    for round in 0..50 {
+        let mut w = Fake::default();
+        let new: Vec<u32> = (1..=100).map(|n| round * 100 + n).collect();
+        w.has(0, "AXWindow", "Form", "", &new);
+        for n in new {
+            w.has(n, "AXButton", "Go", "", &[]);
+        }
+        w.read(&mut kept, Scope::Whole);
+        assert!(kept.ids.len() <= 1400, "{} after {round}", kept.ids.len());
+    }
+}

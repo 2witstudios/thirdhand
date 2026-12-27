@@ -1,0 +1,158 @@
+//! Asking an app through Accessibility. Each question goes to the app itself, so an app that hangs answers
+//! none of them: every one is given only the time that is left.
+
+use std::hash::{Hash, Hasher};
+use std::ptr::{NonNull, null};
+use std::time::Duration;
+
+use hands::Moment;
+use objc2_application_services::{
+    AXCopyMultipleAttributeOptions, AXError, AXUIElement, AXValue, AXValueType,
+};
+use objc2_core_foundation::{
+    CFArray, CFAttributedString, CFBoolean, CFEqual, CFHash, CFNumber, CFRetained, CFString, CFType,
+};
+
+use crate::clock;
+
+/// Why an app gave no answer.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Lost {
+    /// Not within the time there was.
+    Late,
+    /// What was asked about, or its app, isn't there any more.
+    Gone,
+    /// It has no such thing.
+    Nothing,
+    /// It couldn't say, for a reason of its own.
+    Unclear,
+}
+
+/// Something in an app's window, as long as it lives. The same one is equal however often it is found.
+#[derive(Clone, Debug)]
+pub(crate) struct El(CFRetained<AXUIElement>);
+
+// SAFETY: an AXUIElement is an immutable name for something in another process, counted atomically, and
+// Accessibility's calls may come from any thread.
+unsafe impl Send for El {}
+
+impl PartialEq for El {
+    fn eq(&self, other: &El) -> bool {
+        CFEqual(Some(&self.0), Some(&other.0))
+    }
+}
+impl Eq for El {}
+impl Hash for El {
+    fn hash<H: Hasher>(&self, h: &mut H) {
+        h.write_usize(CFHash(Some(&self.0)));
+    }
+}
+
+/// An answer to one of several questions asked at once.
+pub(crate) struct Value(Option<CFRetained<CFType>>);
+
+impl Value {
+    /// Words, or a number or a yes or no written out.
+    pub(crate) fn text(&self) -> String {
+        let Some(v) = &self.0 else { return String::new() };
+        if let Some(s) = v.downcast_ref::<CFString>() {
+            s.to_string()
+        } else if let Some(s) = v.downcast_ref::<CFAttributedString>() {
+            s.string().map(|s| s.to_string()).unwrap_or_default()
+        } else if let Some(b) = v.downcast_ref::<CFBoolean>() {
+            if b.as_bool() { "1" } else { "0" }.to_owned()
+        } else if let Some(n) = v.downcast_ref::<CFNumber>() {
+            let whole = n.as_i64().filter(|_| !n.is_float_type()).map(|i| i.to_string());
+            whole.or_else(|| n.as_f64().map(|f| f.to_string())).unwrap_or_default()
+        } else {
+            String::new()
+        }
+    }
+
+    pub(crate) fn flag(&self) -> Option<bool> {
+        self.0.as_ref()?.downcast_ref::<CFBoolean>().map(CFBoolean::as_bool)
+    }
+
+    pub(crate) fn element(&self) -> Option<El> {
+        self.0.clone()?.downcast::<AXUIElement>().ok().map(El)
+    }
+
+    pub(crate) fn elements(&self) -> Vec<El> {
+        let Some(a) = self.0.as_ref().and_then(|v| v.downcast_ref::<CFArray>()) else { return Vec::new() };
+        // SAFETY: Accessibility gives arrays of CF objects only, and each is looked at before it is used.
+        let a: &CFArray<CFType> = unsafe { a.cast_unchecked() };
+        a.iter().filter_map(|e| e.downcast::<AXUIElement>().ok()).map(El).collect()
+    }
+
+    /// Whether the app couldn't say. That it has no such thing is an answer.
+    pub(crate) fn unclear(&self) -> bool {
+        let Some(v) = self.0.as_ref().and_then(|v| v.downcast_ref::<AXValue>()) else { return false };
+        let mut error = AXError::Success;
+        // SAFETY: the type is asked for first, and an AXError is what a value of this type holds.
+        let is = unsafe {
+            v.r#type() == AXValueType::AXError
+                && v.value(AXValueType::AXError, NonNull::from(&mut error).cast())
+        };
+        is && !matches!(error, AXError::NoValue | AXError::AttributeUnsupported)
+    }
+}
+
+/// The names of several questions, made once.
+pub(crate) struct Names(CFRetained<CFArray<CFString>>, usize);
+
+// SAFETY: an array that nobody changes, counted atomically.
+unsafe impl Send for Names {}
+
+impl Names {
+    pub(crate) fn new(names: &[&'static str]) -> Names {
+        let all: Vec<_> = names.iter().map(|n| CFString::from_static_str(n)).collect();
+        Names(CFArray::from_retained_objects(&all), names.len())
+    }
+}
+
+impl El {
+    /// The app itself.
+    pub(crate) fn app(pid: i32) -> El {
+        // SAFETY: takes any number; one that is no app gives an element that answers nothing.
+        El(unsafe { AXUIElement::new_application(pid) })
+    }
+
+    /// Gives the next question the time that is left, if any is.
+    fn hurry(&self, until: Moment) -> Result<(), Lost> {
+        let left = clock::left(until);
+        if left < Duration::from_millis(1) {
+            return Err(Lost::Late);
+        }
+        // SAFETY: takes a number, and keeps it on our side. Zero would mean six seconds, and it isn't zero.
+        unsafe { self.0.set_messaging_timeout(left.as_secs_f32()) };
+        Ok(())
+    }
+
+    fn answer(error: AXError, until: Moment) -> Result<(), Lost> {
+        match error {
+            AXError::Success => Ok(()),
+            AXError::CannotComplete if clock::left(until) < Duration::from_millis(5) => Err(Lost::Late),
+            AXError::InvalidUIElement => Err(Lost::Gone),
+            AXError::NoValue | AXError::AttributeUnsupported => Err(Lost::Nothing),
+            _ => Err(Lost::Unclear),
+        }
+    }
+
+    /// Several things about it, for the price of one question. As many answers as names.
+    pub(crate) fn ask(&self, names: &Names, until: Moment) -> Result<Vec<Value>, Lost> {
+        self.hurry(until)?;
+        let mut out: *const CFArray = null();
+        // SAFETY: `out` is ours to write to. What it is given belongs to us, so it is let go of in the end. The
+        // array holds CF objects, one for each name.
+        let (error, values) = unsafe {
+            let options = AXCopyMultipleAttributeOptions(0);
+            let e =
+                self.0.copy_multiple_attribute_values(names.0.as_opaque(), options, NonNull::from(&mut out));
+            let array = NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p));
+            (e, array.map(|a| CFRetained::cast_unchecked::<CFArray<CFType>>(a)))
+        };
+        Self::answer(error, until)?;
+        let values: Vec<Value> = values.iter().flat_map(|a| a.iter()).map(|v| Value(Some(v))).collect();
+        if values.len() == names.1 { Ok(values) } else { Err(Lost::Unclear) }
+    }
+}

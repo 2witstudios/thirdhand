@@ -137,6 +137,11 @@ pub fn now() -> Front {
     record().get_or_insert_default().front()
 }
 
+/// Whether this process is still a running app.
+pub(crate) fn runs(pid: i32) -> bool {
+    NSRunningApplication::runningApplicationWithProcessIdentifier(pid).is_some_and(|a| !a.isTerminated())
+}
+
 /// Asks macOS, and not the app, to bring it forward. The answer says nothing; the report does.
 fn ask(run: u64) {
     let app = i32::try_from(run).ok().and_then(NSRunningApplication::runningApplicationWithProcessIdentifier);

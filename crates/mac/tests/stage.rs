@@ -11,15 +11,17 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+use block2::RcBlock;
 use form::Form;
-use hands::{LONGEST_CALL, Moment, Ticket, Who};
-use mac_hands::{clock, front};
+use hands::{App, LONGEST_CALL, Moment, Role, Scope, Ticket, Trouble, View, Who};
+use mac_hands::{Mac, clock, front};
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSRunningApplication;
+use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 8] = [
+const ALL: [(&str, Test); 11] = [
     ("the form opens behind another app", opens_behind),
     ("the front is lent and goes back", lends),
     ("the front goes back from an app that hangs, and stays", hangs),
@@ -27,6 +29,9 @@ const ALL: [(&str, Test); 8] = [
     ("a hidden app comes forward", hidden),
     ("whoever the person chose since stays in front", chosen),
     ("an app that ends while it has the front", ends),
+    ("the form is read, and its secret isn't", reads),
+    ("the form is found by its names, and by its process", finds),
+    ("reading a form that hangs is over when it has to be", hung_read),
     ("it hears of the front without working for it", idles),
 ];
 
@@ -164,7 +169,12 @@ fn hidden(form: &Form) {
     stays(form.theirs);
     let app = NSRunningApplication::runningApplicationWithProcessIdentifier(form.run as i32).unwrap();
     println!("       hide says {}", app.hide());
-    form::wait("the form to hide", || app.isHidden().then_some(()));
+    form::wait("the form to hide", || {
+        // What AppKit says of an app changes only as the main thread turns, and it sleeps when nothing happens.
+        // SAFETY: the block does nothing.
+        unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&RcBlock::new(|| {})) };
+        app.isHidden().then_some(())
+    });
     timed("lent", || assert!(lend(form)));
     assert_eq!(form::front(), Some(form.run));
     form::wait("the form to show", || (!app.isHidden()).then_some(()));
@@ -185,11 +195,81 @@ fn chosen(form: &Form) {
 fn ends(form: &Form) {
     assert!(lend(form));
     signal("-KILL", form.run);
-    // macOS chooses who comes next, and the record has to show that one.
+    // macOS chooses who comes next. With the login window in front, no app is.
     let next = form::wait("another app in front", || form::front().filter(|f| *f != form.run));
-    form::wait("the record to show it", || shows(next).then_some(()));
-    println!("       next is theirs: {}", next == form.theirs);
-    stays(next);
+    let nobody = form::in_front().contains("loginwindow");
+    println!("       next: {}", form::in_front().replace('\n', " "));
+    form::wait("the record to show it", || {
+        let says = front::now().app;
+        (says == if nobody { None } else { Some(next.into()) }).then_some(())
+    });
+}
+
+/// The form, by its process: every test has a new one, and the last may still be going.
+fn found(form: &Form) -> App {
+    Mac::default().find(&form.run.to_string()).expect("the form")
+}
+
+fn read(mac: &Mac, app: &App) -> View {
+    let mut view = None;
+    timed("read", || view = Some(mac.read(app, Scope::Whole, soon()).unwrap()));
+    view.unwrap()
+}
+
+fn reads(form: &Form) {
+    let (mac, app) = (Mac::default(), found(form));
+    let first = read(&mac, &app);
+    println!("{}", first.controls.iter().map(|c| format!("       {}\n", c.line())).collect::<String>());
+    let named = |label: &str| {
+        first.controls.iter().find(|c| c.label == label).unwrap_or_else(|| panic!("no {label}"))
+    };
+    for (label, role) in [
+        ("Name", Role::Field),
+        ("News", Role::Checkbox),
+        ("Plan", Role::Popup),
+        ("Volume", Role::Slider),
+        ("Secret", Role::Field),
+        ("Go", Role::Button),
+    ] {
+        assert_eq!(named(label).role, role, "{label}");
+        assert_eq!(named(label).secure, label == "Secret", "{label}");
+    }
+    assert_eq!(named("Plan").value, "Free");
+    assert!(named("Off").disabled && !named("Go").disabled);
+    assert!(first.texts().any(|t| t == "Ready"));
+    assert!(!format!("{first:?}").contains("hunter2"));
+    assert!(!first.cut);
+    let ids = |v: &View| v.controls.iter().map(|c| c.id).collect::<Vec<_>>();
+    assert_eq!(ids(&first), ids(&read(&mac, &app)), "a control keeps its number");
+}
+
+fn finds(form: &Form) {
+    let mac = Mac::default();
+    for name in ["contract", "dev.purepoint.thirdhand.test.Contract"] {
+        let app = mac.find(name).unwrap_or_else(|| panic!("no {name}"));
+        assert_eq!((app.name.as_str(), app.running, app.installed), ("Contract", true, false));
+    }
+    assert!(mac.apps().iter().any(|a| a.run == u64::from(form.run)));
+    assert!(mac.find("no app has this name").is_none());
+    assert!(!mac.find("Calculator").expect("Calculator is installed").running);
+    let gone = App { run: 99_999_999, ..found(form) };
+    assert!(matches!(mac.read(&gone, Scope::Whole, soon()), Err(Trouble::Gone)));
+}
+
+fn hung_read(form: &Form) {
+    let (mac, app) = (Mac::default(), found(form));
+    read(&mac, &app);
+    signal("-STOP", form.run);
+    for ms in [100, 250, 1000] {
+        let limit = Duration::from_millis(ms);
+        let took = timed("read of a form that hangs", || {
+            let read = mac.read(&app, Scope::Whole, clock::now() + limit);
+            assert!(matches!(read, Err(Trouble::Hung)), "{read:?}");
+        });
+        assert!(took < limit + Duration::from_millis(100), "{took:?} of {limit:?}");
+    }
+    signal("-CONT", form.run);
+    read(&mac, &app);
 }
 
 fn idles(form: &Form) {
