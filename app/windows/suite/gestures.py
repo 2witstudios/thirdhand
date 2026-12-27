@@ -80,7 +80,8 @@ def nothing_stays_taken(first, agent):
     k = ctypes.WinDLL("kernel32"); k.OpenProcess.restype = ctypes.c_void_p; person, wrong, held, tries = Person(), [], 0, 0; time.sleep(.5)
     import check; kept, check.OUT = check.OUT, check.OUT / "ended"; check.OUT.mkdir(exist_ok=True)  # the app that is open has its log open
     try:
-        for _ in range(8):
+        for _ in range(16):  # some don't count: a hosted machine's own programs come forward
+            if tries == 8: break
             app = check.App("electron")  # the menu stays open in one whose thirdhand was ended
             if not person.front(): app.close(); continue
             ends = [ctypes.c_void_p(k.OpenProcess(1, False, p)) for p in here.pids("at-full") if p != agent.c.p.pid]

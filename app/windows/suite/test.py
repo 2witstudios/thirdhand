@@ -1,5 +1,5 @@
 """What an agent and its person rely on: the prototype's checks, each of them, in the words of the new receipts."""
-import json, pathlib, re, subprocess, sys, time
+import ctypes, json, pathlib, re, subprocess, sys, time
 import here
 from here import APP, BIN, EDITOR, OUT
 import mcp
@@ -119,6 +119,16 @@ else:
     s = w.stay(APP); check(f"the front is given back before a wait ({w.samples} samples, there for {s or 0:.2f} s)", s is not None and s < 1, w.longest)
     with Watch() as w: ok, out, _ = c.act(APP, ("click", "Show on top"), {"do": "wait", "target": "never there", "seconds": 2}); time.sleep(.5)
     s = w.stay(APP); check(f"an app that asks for the front does not stay there ({w.samples} samples, there for {s or 0:.2f} s)", state()["status"] == "came forward" and (s or 0) < .5, (out, w.longest))
+
+    # The person closes the window they had. Windows then hands the front to what lies under it, which is the agent's app.
+    stays, tries = [], 0
+    while len(stays) < 3 and tries < 9:
+        tries += 1; person = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "person.py")], stdout=subprocess.PIPE, text=True); h = json.loads(person.stdout.readline())["value"]; u = ctypes.windll.user32
+        u.SetWindowPos(ctypes.c_void_p(h), None, 0, 0, 0, 0, 0x13); u.SetCursorPos(985, 685); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0); time.sleep(.3); c.act(APP, {"do": "front"}, ("click", "Newsletter")); time.sleep(1.2)
+        had = here.front_app().endswith(f" {person.pid}")  # a hosted machine's own program may have come up
+        with Watch() as w: person.kill(); time.sleep(1.5)
+        if had: stays.append(round(w.stay(APP) or 0, 2))
+    check(f"nor when the person closes their window (there for {stays} s)", len(stays) == 3 and max(stays) < .3, w.moves)
 
 print("- saving")
 if not here.editor_free(): skip(f"{EDITOR} is in use, or holds tabs of the person's")

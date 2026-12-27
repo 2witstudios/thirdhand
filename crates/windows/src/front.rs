@@ -111,6 +111,12 @@ fn window_of(run: u64) -> Option<isize> {
     desk::windows_of(pid, false).first().map(|w| w.handle)
 }
 
+/// Where the front goes back to. If the person has closed what had it, that is the desktop: Windows would
+/// leave it with the agent's app, and what they type next would go there.
+fn back_to(run: u64) -> isize {
+    window_of(run).unwrap_or_else(desk::shell)
+}
+
 /// Who is in front. The system's word now goes before its reports, which come late or not at all. That asks
 /// no app.
 pub(crate) fn known() -> Front {
@@ -151,7 +157,8 @@ pub(crate) fn answered(run: u64) {
 pub(crate) fn give_back() {
     afresh();
     let back = state(|s| s.record.giving_back(clock::now()));
-    if let Some(window) = back.and_then(window_of) {
+    let lent = state(|s| matches!(s.record.front().by, Who::Us(_)));
+    if let Some(window) = back.and_then(|run| if lent { Some(back_to(run)) } else { window_of(run) }) {
         ask_for(window);
     }
 }
@@ -213,7 +220,7 @@ pub(crate) fn came(window: isize, when: Moment) {
         lift(|p| p == pid);
         order::raise(window);
     }
-    let back = back.or_else(|| ours.and_then(window_of));
+    let back = back.or_else(|| ours.map(back_to));
     // What had it may be gone, and then nothing was in front but the desktop.
     let back = back.map(|b| if desk::app_of(b) == 0 { desk::shell() } else { b });
     if let Some(back) = back.filter(|b| desk::app_of(*b) != pid) {
