@@ -209,9 +209,19 @@ fn reads(press: &str) {
     nap(300);
     let mac = Mac::default();
     let app = mac.find("Google Chrome").expect("Chrome is installed");
-    let view = match mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL) {
-        Ok(view) => view,
-        Err(why) => return println!("nothing read: {why:?}"),
+    // Chrome shows a page only some time after it was first read, so what is to be pressed may come late.
+    let end = clock::now() + Duration::from_secs(20);
+    let view = loop {
+        match mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL) {
+            Ok(view) if press.is_empty() || view.controls.iter().any(|c| c.label == press) => break view,
+            Ok(view) if clock::now() >= end => {
+                let labels: Vec<_> = view.controls.iter().map(|c| &c.label).collect();
+                println!("no {press} in {labels:?}");
+                break view;
+            }
+            Err(why) if press.is_empty() || clock::now() >= end => return println!("nothing read: {why:?}"),
+            _ => nap(500),
+        }
     };
     for c in &view.controls {
         let asks = c.role == Role::Button && c.label == "Restore";
