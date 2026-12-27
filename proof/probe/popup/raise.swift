@@ -63,3 +63,10 @@ func back(_ app: pid_t, _ way: String, _ lowest: pid_t, _ second: pid_t, _ first
 }
 /// The changes alone, while someone else does the work, until its input ends.
 func watch() { let line = Timeline(now()); print("watching"); fflush(stdout); while readLine() != nil {}; say(["changes": line.end()]) }
+/// Everything macOS says of an app's windows: the window server's list, and the app's own.   popup about <pid>
+func about(_ pid: pid_t) {
+    let all = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]).filter { $0["kCGWindowOwnerPID"] as? Int32 == pid }
+    let own = get(AXUIElementCreateApplication(pid), "AXWindows") as? [AXUIElement] ?? []
+    say(["server": all.map { w in Dictionary(uniqueKeysWithValues: w.map { ($0.key.replacingOccurrences(of: "kCGWindow", with: ""), "\($0.value)".split(whereSeparator: \.isWhitespace).joined(separator: " ")) }) },
+         "app": own.map { w in var id: UInt32 = 0; _ = windowOf(w, &id); return ["id": "\(id)", "role": str(w, "AXRole"), "subrole": str(w, "AXSubrole"), "title": str(w, "AXTitle"), "main": "\(get(w, "AXMain") as? Bool ?? false)", "actions": actions(w).joined(separator: ","), "children": "\(kids(w).map { str($0, "AXRole") })"] }])
+}
