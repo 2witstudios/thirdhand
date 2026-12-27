@@ -40,7 +40,8 @@ pub fn folder() -> Result<PathBuf, String> {
     Ok(at)
 }
 
-/// What the next one to start tells its first agent.
+/// There if an update went back by itself: the next one to start tells its first agent. Nothing in it is read, since any
+/// program can write it.
 pub fn news(folder: &Path, id: &str) -> PathBuf {
     folder.join(format!("{id}.news"))
 }
@@ -48,6 +49,13 @@ pub fn news(folder: &Path, id: &str) -> PathBuf {
 /// The app this program is in.
 pub fn app() -> PathBuf {
     PathBuf::from(NSBundle::mainBundle().bundlePath().to_string())
+}
+
+/// Refuses an app that isn't in Applications itself. Behind a link it would be in somebody's folder, who could exchange it.
+pub fn placed(app: &Path) -> Result<(), String> {
+    let there = app.parent() == Some(Path::new("/Applications"));
+    let there = there && app.canonicalize().is_ok_and(|real| real == app);
+    there.then_some(()).ok_or_else(|| format!("move {} into /Applications first", app.display()))
 }
 
 /// Where the version before this one is kept.
@@ -71,6 +79,13 @@ pub fn notes(folder: &Path, id: &str) -> (PathBuf, Vec<PathBuf>) {
     (note(id), [STABLE, TEST].into_iter().filter(|other| *other != id).map(note).collect())
 }
 
+/// Writes a note as a new file in its place. The folder changes with that, so a running copy looks.
+pub fn write(note: &Path) -> std::io::Result<()> {
+    let new = note.with_extension(format!("{}.new", std::process::id()));
+    std::fs::write(&new, "")?;
+    std::fs::rename(&new, note).inspect_err(|_| drop(std::fs::remove_file(&new)))
+}
+
 /// Where this copy is joined.
 pub fn socket(folder: &Path, id: &str) -> PathBuf {
     folder.join(format!("{id}.sock"))
@@ -79,6 +94,28 @@ pub fn socket(folder: &Path, id: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_app_is_in_applications_itself_or_refused() {
+        for elsewhere in ["/tmp/thirdhand.app", "/Applications/Utilities/a.app", "/Applications/none.app"] {
+            assert!(placed(Path::new(elsewhere)).is_err(), "{elsewhere}");
+        }
+    }
+
+    #[test]
+    fn a_note_that_is_written_again_is_a_new_file() {
+        use std::os::unix::fs::MetadataExt;
+        let folder = std::env::temp_dir().join(format!("thirdhand-note-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let note = folder.join("dev.purepoint.thirdhand.test.stopped");
+        let file = || note.metadata().unwrap().ino();
+        std::fs::write(&note, "").unwrap();
+        let first = file();
+        write(&note).unwrap();
+        assert_ne!(file(), first);
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 
     #[test]
     fn each_copy_has_a_note_and_knows_the_others() {

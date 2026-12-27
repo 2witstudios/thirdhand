@@ -10,7 +10,7 @@ use std::time::Duration;
 use engine::guard::{Question, Said};
 use engine::{Engine, Limits};
 use mac_app::ends::{Ear, News};
-use mac_app::{introduce, permission, place, socket};
+use mac_app::{exchange, introduce, permission, place, socket};
 use mac_hands::person::{STOP, StopKey, stop_key};
 use mac_hands::question::{Pressed, confirm};
 use mac_hands::{Allowed, Mac, allowed, front};
@@ -41,6 +41,10 @@ impl Window for Screen {
 
     fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {
         !self.refuse_all && confirm(heading, words, None, PATIENCE, over) == Pressed::Once
+    }
+
+    fn before(&self) -> Option<String> {
+        exchange::before().ok().map(|before| before.version)
     }
 
     fn missing(&self) -> Option<&'static str> {
@@ -145,7 +149,10 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
     let who = Box::new(Callers::hear(&id));
     let host = Host::new(engine, Box::new(Screen { refuse_all }), who, note).stopping_also(others);
     let news = place::news(&folder, &id);
-    let went_back = std::fs::read_to_string(&news).ok().filter(|_| std::fs::remove_file(&news).is_ok());
+    let went_back = std::fs::remove_file(&news).is_ok().then(|| {
+        let own = env!("CARGO_PKG_VERSION");
+        format!("An update of thirdhand didn't start, so it went back to {own} by itself.")
+    });
     let no_key = (key != StopKey::Works).then(|| {
         format!(
             "Tell the person: another program uses thirdhand's stop key, {STOP}, too, so the key may do nothing here. \
