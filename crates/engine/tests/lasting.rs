@@ -123,11 +123,13 @@ fn a_yes_for_the_job_is_none_to_a_sum_that_comes_later() {
 #[test]
 fn what_does_not_say_what_it_is_done_to_is_asked_each_time() {
     let mail = || vec![w(Role::Text, "Lunch on Friday")];
-    for question in ["Delete this message?", "Delete Message?", "Delete 3 messages?"] {
+    for question in
+        ["Delete this message?", "Delete Message?", "Delete 3 messages?", "It moves to \"Trash\". Sure?"]
+    {
         let q = asked(over(mail(), question, "Delete"), "Delete");
         assert_eq!((q.each_time, q.always.is_none()), (Some(OF_WHAT), true), "{}", q.what);
     }
-    for question in ["Delete \"Lunch on Friday\"?", "Delete lunch.pdf?"] {
+    for question in ["Delete \"Lunch on Friday\"?", "Delete lunch.pdf?", "Delete 'Lunch'?"] {
         let q = asked(over(mail(), question, "Delete"), "Delete");
         assert_eq!((q.each_time, q.always.is_some()), (None, true), "{}", q.what);
     }
@@ -139,6 +141,9 @@ fn what_does_not_say_what_it_is_done_to_is_asked_each_time() {
     assert_eq!((q.each_time, q.always.is_none()), (Some(OF_WHAT), true), "{}", q.what);
     let under = vec![w(Role::Heading, "Lunch on Friday"), w(Role::Button, "Delete")];
     assert!(asked(window(under), "Delete").always.is_some());
+    let file = vec![w(Role::Text, "lunch.pdf"), w(Role::Button, "Delete")];
+    assert!(asked(window(file), "Delete").always.is_some());
+    assert!(asked(window(vec![w(Role::Button, "Delete")]), "Delete").always.is_none());
     let mut row = w(Role::Row, "Lunch on Friday");
     row.control.selected = true;
     let q = asked(over(vec![row], "Delete this message?", "Delete"), "Delete");
@@ -148,7 +153,7 @@ fn what_does_not_say_what_it_is_done_to_is_asked_each_time() {
 #[test]
 fn always_in_a_question_is_for_all_that_stands_behind_it() {
     let mail = || vec![w(Role::Field, "Subject").holds("Lunch")];
-    for (question, button) in [("Delete \"Lunch\"?", "Delete"), ("Zorp it?", "Zorp")] {
+    for (question, button) in [("Delete \"Lunch\"?", "Delete"), ("Zorp \"Lunch\"?", "Zorp")] {
         assert!(!covers(over(mail(), question, button), button, "The contract"), "{button}");
     }
     let own = |rest: Vec<Widget>| [window(mail()), vec![w(Role::Window, "Question")], rest].concat();
@@ -186,6 +191,6 @@ fn what_is_left_out_is_asked_each_time() {
 /// A rule is stored, and shown in a list.
 #[test]
 fn a_secret_behind_a_question_is_kept_in_no_rule() {
-    let q = asked(over(vec![w(Role::Field, "Card number").holds("4111")], "Zorp it?", "Zorp"), "Zorp");
+    let q = asked(over(vec![w(Role::Field, "Card number").holds("4111")], "Zorp \"it\"?", "Zorp"), "Zorp");
     assert!(q.always.is_none(), "{q:?}");
 }
