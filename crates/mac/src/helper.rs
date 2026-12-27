@@ -11,7 +11,7 @@ use hands::{LONGEST_CALL, Moment};
 use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
 
 use crate::ax::El;
-use crate::{clock, lock, popups, quirks};
+use crate::{clock, lock, popups, quirks, windows};
 
 const ASKED: &str = "--shut-what-is-open";
 
@@ -92,7 +92,7 @@ pub fn served() -> bool {
     let mut numbers = open.split(' ').filter_map(|n| n.parse::<i32>().ok());
     let (Some(pid), theirs) = (numbers.next(), numbers.next()) else { return true };
     let until = clock::now() + LONGEST_CALL * 2;
-    if !popups::is_open(pid) {
+    if !windows::menu_is_open(pid) {
         return true;
     }
     popups::shut(pid, menu(&El::app(pid), 0, until).as_ref(), until);

@@ -25,6 +25,7 @@ mod session;
 mod start;
 mod wake;
 mod walk;
+mod windows;
 
 use act::No;
 use ax::Lost;

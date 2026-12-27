@@ -7,7 +7,7 @@ use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use block2::RcBlock;
-use hands::{Front, FrontRecord, Moment, Ticket};
+use hands::{Front, FrontRecord, Moment, Ticket, Who};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{
@@ -21,7 +21,7 @@ use objc2_core_graphics::{CGEvent, CGEventSource, CGEventSourceStateID, CGEventT
 use objc2_foundation::{NSNotification, NSNotificationName};
 
 use crate::ax::El;
-use crate::{clock, ears, lock, quirks};
+use crate::{clock, ears, lock, quirks, windows};
 
 /// Programs that are in front while macOS itself asks the person something, or the screen is locked. No app
 /// is in front then.
@@ -31,7 +31,7 @@ const SYSTEM: [&str; 3] =
 /// Asks the person whether a downloaded app may run, and takes the keyboard without being reported in front.
 const ASKS_UNSEEN: &str = "com.apple.CoreServicesUIAgent";
 
-/// What the person does at the keyboard and the mouse.
+/// What the person does at the keyboard and the mouse, the buttons last.
 const TOUCHES: [CGEventType; 5] = [
     CGEventType::KeyDown,
     CGEventType::FlagsChanged,
@@ -106,6 +106,14 @@ fn seen_still(was: &mut Option<(CGPoint, Moment)>, is: CGPoint, now: Moment) -> 
     }
 }
 
+/// How long since the person last pressed a mouse button.
+pub(crate) fn since_click() -> Duration {
+    let since =
+        |what| CGEventSource::seconds_since_last_event_type(CGEventSourceStateID::HIDSystemState, what);
+    let least = TOUCHES[2..].iter().map(|what| since(*what)).fold(f64::INFINITY, f64::min);
+    Duration::try_from_secs_f64(least).unwrap_or(Duration::MAX)
+}
+
 /// macOS says that this app is in front now.
 fn note(app: Option<&NSRunningApplication>) {
     let run = app.and_then(|app| {
@@ -133,6 +141,10 @@ fn note(app: Option<&NSRunningApplication>) {
         }
     };
     CAME.notify_all();
+    let front = now();
+    if let (Who::Us(_), Some(theirs)) = (front.by, front.app.filter(|_| front.app == front.theirs)) {
+        windows::put_back(i32::try_from(theirs).unwrap_or_default());
+    }
     if let Some(back) = back {
         ask(back);
     }
@@ -270,6 +282,9 @@ fn ask(run: u64) {
 /// [`give_back`] sets things right.
 pub fn lend(run: u64, ticket: Ticket, until: Moment) -> bool {
     ASKED.store(false, SeqCst);
+    if let Ok(pid) = i32::try_from(run) {
+        windows::remember(pid);
+    }
     record().get_or_insert_default().borrowing(run, ticket);
     ask(run);
     let mut record = record();

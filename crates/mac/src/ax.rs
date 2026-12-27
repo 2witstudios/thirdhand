@@ -174,6 +174,11 @@ impl El {
         (error == AXError::Success).then_some(pid)
     }
 
+    /// The window server's number of a window. Apple has no public way from one to the other.
+    pub(crate) fn window(&self) -> Option<i64> {
+        quirks::window_number(&self.0)
+    }
+
     /// One thing about it.
     pub(crate) fn get(&self, name: &'static str, until: Moment) -> Result<Value, Lost> {
         self.hurry(until)?;

@@ -5,12 +5,11 @@
 use std::sync::mpsc::channel;
 
 use hands::{Answer, Control, Moment, Role};
-use objc2_core_graphics::*;
 
 use crate::act::{self, No};
 use crate::ax::El;
 use crate::session::Session;
-use crate::{clock, ears, front, helper, keys, quirks};
+use crate::{clock, ears, front, helper, keys, quirks, windows};
 
 const ON_A_PAGE: &str = "this list can't be read without opening it over the person's work";
 
@@ -73,7 +72,7 @@ fn open(s: &Session, el: &El, until: Moment) -> Result<Answer, No> {
     // Broken off, it may still be about to open. So it is over only once the app has answered.
     let mut over = false;
     while !over && !clock::left(until).is_zero() {
-        if is_open(s.pid) {
+        if windows::menu_is_open(s.pid) {
             shut(s.pid, menu.clone().or_else(|| s.menu_of(el, until)).as_ref(), until);
         }
         over = told.try_recv().is_ok();
@@ -81,7 +80,7 @@ fn open(s: &Session, el: &El, until: Moment) -> Result<Answer, No> {
             ears::next(until.min(clock::now() + quirks::WINDOW_SERVER));
         }
     }
-    let shut = over && !is_open(s.pid);
+    let shut = over && !windows::menu_is_open(s.pid);
     clock::trace(&format!(
         "a list: read {} after {:?}, shut {shut} after {:?}",
         menu.is_some(),
@@ -100,7 +99,7 @@ fn open(s: &Session, el: &El, until: Moment) -> Result<Answer, No> {
 /// Shuts an app's open menu, and says whether none is open any more.
 pub(crate) fn shut(pid: i32, menu: Option<&El>, until: Moment) -> bool {
     let done = |until| {
-        while is_open(pid) {
+        while windows::menu_is_open(pid) {
             if clock::left(until).is_zero() {
                 return false;
             }
@@ -113,29 +112,11 @@ pub(crate) fn shut(pid: i32, menu: Option<&El>, until: Moment) -> bool {
         if done(until.min(clock::now() + quirks::MENU_CLOSES)) {
             return true;
         }
-    } else if !is_open(pid) {
+    } else if !windows::menu_is_open(pid) {
         return true;
     }
     // A browser's menus don't take that, only the key.
     keys::escape(pid) && done(until)
-}
-
-/// Whether the app has a menu on the screen, by the window server.
-pub(crate) fn is_open(pid: i32) -> bool {
-    use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};
-    // It can't be known, so it isn't taken to be shut.
-    let Some(all) = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0) else {
-        return true;
-    };
-    let level = CGWindowLevelForKey(CGWindowLevelKey::PopUpMenuWindowLevelKey);
-    // SAFETY: it is a list of such dictionaries, as its documentation says.
-    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
-    all.iter().any(|w| {
-        let number = |key| w.get(key).and_then(|v| v.downcast_ref::<CFNumber>().and_then(CFNumber::as_i64));
-        // SAFETY: names that the system defines and never changes.
-        let (owner, layer) = unsafe { (number(kCGWindowOwnerPID), number(kCGWindowLayer)) };
-        owner == Some(pid.into()) && layer == Some(level.into())
-    })
 }
 
 /// What the items of a menu are called now. A list that changed since, or whose window is another one, names none.

@@ -40,6 +40,12 @@ pub(crate) const ASK_AGAIN: Duration = Duration::from_secs(4);
 /// How long an app may take to hear that thirdhand is done with it. Nothing waits for an answer.
 pub(crate) const LAST_WORD: Duration = Duration::from_millis(100);
 
+/// How long one app may take to raise one of its windows, and all of them together. Each does it when it gets to it,
+/// 10 to 60 ms in the proof lane's runs.
+pub(crate) const RAISING: Duration = Duration::from_millis(150);
+/// See [`RAISING`].
+pub(crate) const PUTTING_BACK: Duration = Duration::from_secs(1);
+
 /// How often to look at what nothing announces: whether a menu is gone from the screen, and, while a list is open,
 /// whether the pointer moves.
 pub(crate) const WINDOW_SERVER: Duration = Duration::from_millis(5);
@@ -205,6 +211,25 @@ pub(crate) fn layout() -> HashMap<char, (u16, bool)> {
         }
     }
     keys
+}
+
+/// The window server's number of an app's window, if it can be had. The call is in no header; without it the
+/// person's windows stay in the order in which giving the front back leaves them.
+pub(crate) fn window_number(el: &AXUIElement) -> Option<i64> {
+    type GetWindow = unsafe extern "C" fn(*const AXUIElement, *mut u32) -> i32;
+    static CALL: OnceLock<Option<GetWindow>> = OnceLock::new();
+    let call = CALL.get_or_init(|| {
+        let found = symbol(
+            c"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
+            c"_AXUIElementGetWindow",
+        )?;
+        // SAFETY: it takes an element and where to write the number, as every window manager for the Mac uses it.
+        Some(unsafe { std::mem::transmute::<NonNull<c_void>, GetWindow>(found) })
+    });
+    let mut number = 0;
+    // SAFETY: the element lives as long as the call, and the place is ours.
+    let error = unsafe { (*call)?(el, &raw mut number) };
+    (error == 0).then_some(number.into())
 }
 
 /// Looks up a call by its name, in a library that is there on every Mac.

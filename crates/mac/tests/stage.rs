@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod form;
+mod reading;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -17,11 +18,15 @@ use hands::{App, Hands, LONGEST_CALL, Moment, Role, Scope, Ticket, Trouble, View
 use mac_hands::{Mac, clock, front, quirks};
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSRunningApplication;
+use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};
+use objc2_core_graphics::{
+    CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowLayer, kCGWindowOwnerPID,
+};
 use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 14] = [
+const ALL: [(&str, Test); 15] = [
     // First, while Finder has no window: a later test opens one.
     ("Finder without a window gets the front back", to_finder),
     ("the other way of giving it back works too", other_way),
@@ -31,11 +36,12 @@ const ALL: [(&str, Test); 14] = [
     ("the front stays when an app hangs as soon as it is up", hangs_at_once),
     ("a hidden app comes forward", hidden),
     ("whoever the person chose since stays in front", chosen),
+    ("a window of a third app is over the form again", in_order),
     ("an app that ends while it has the front", ends),
-    ("the form is read, and its secret isn't", reads),
-    ("the form is found by its names, and by its process", finds),
-    ("a long list is read, rows out of view included", list),
-    ("an app that hangs while its list is read is told as far as it got", hangs_in_list),
+    ("the form is read, and its secret isn't", reading::reads),
+    ("the form is found by its names, and by its process", reading::finds),
+    ("a long list is read, rows out of view included", reading::list),
+    ("an app that hangs while its list is read is told as far as it got", reading::hangs_in_list),
     ("it hears of the front without working for it", idles),
 ];
 
@@ -202,6 +208,43 @@ fn chosen(form: &Form) {
     stays(finder);
 }
 
+/// Whose ordinary windows are on the screen, from the front to the back.
+fn lying() -> Vec<u32> {
+    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0).unwrap();
+    // SAFETY: it is a list of such dictionaries, as its documentation says.
+    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
+    let number = |w: &CFDictionary<CFString, CFType>, key| {
+        w.get(key).unwrap().downcast_ref::<CFNumber>().unwrap().as_i64().unwrap() as u32
+    };
+    // SAFETY: names that the system defines and never changes.
+    let (layer, owner) = unsafe { (kCGWindowLayer, kCGWindowOwnerPID) };
+    all.iter().filter(|w| number(w, layer) == 0).map(|w| number(&w, owner)).collect()
+}
+
+fn in_order(form: &Form) {
+    assert!(Command::new("open").arg(std::env::temp_dir()).status().unwrap().success());
+    let finder = form::wait("Finder in front", || form::front().filter(|f| *f != form.theirs));
+    assert!(quirks::bring_without_windows(form.theirs.into()));
+    form::wait("the other app in front", || shows(form.theirs).then_some(()));
+    let order = || {
+        let mut all = lying();
+        all.dedup();
+        all
+    };
+    let before = form::wait("three apps' windows", || {
+        let all = order();
+        (all.last() == Some(&form.run) && all.contains(&finder)).then_some(all)
+    });
+    for _ in 0..5 {
+        assert!(lend(form));
+        give_back(form.theirs);
+        timed("windows as they were", || form::wait("the old order", || (order() == before).then_some(())));
+        // The next lending is another one only once this is over.
+        std::thread::park_timeout(Duration::from_millis(50));
+    }
+    stays(form.theirs);
+}
+
 /// Finder, brought forward without a window of its own.
 fn finder() -> u32 {
     let finder = Mac::default().find("com.apple.finder").expect("Finder");
@@ -248,129 +291,6 @@ fn ends(form: &Form) {
         let says = front::now().app;
         (says == if nobody { None } else { Some(next.into()) }).then_some(())
     });
-}
-
-/// The form, by its process: every test has a new one, and the last may still be going.
-fn found(form: &Form) -> App {
-    Mac::default().find(&form.run.to_string()).expect("the form")
-}
-
-fn read(mac: &Mac, app: &App) -> View {
-    let mut view = None;
-    timed("read", || view = Some(mac.read(app, Scope::Whole, soon()).unwrap()));
-    view.unwrap()
-}
-
-fn reads(form: &Form) {
-    let (mac, app) = (Mac::default(), found(form));
-    let first = read(&mac, &app);
-    println!("{}", first.controls.iter().map(|c| format!("       {}\n", c.line())).collect::<String>());
-    let named = |label: &str| {
-        first.controls.iter().find(|c| c.label == label).unwrap_or_else(|| panic!("no {label}"))
-    };
-    for (label, role) in [
-        ("Name", Role::Field),
-        ("News", Role::Checkbox),
-        ("Plan", Role::Popup),
-        ("Volume", Role::Slider),
-        ("Secret", Role::Field),
-        ("Go", Role::Button),
-    ] {
-        assert_eq!(named(label).role, role, "{label}");
-        assert_eq!(named(label).secure, label == "Secret", "{label}");
-    }
-    assert_eq!(named("Plan").value, "Free");
-    assert!(named("Off").disabled && !named("Go").disabled);
-    assert!(first.texts().any(|t| t == "Ready"));
-    assert!(!format!("{first:?}").contains("hunter2"));
-    assert!(!first.cut);
-    // Now in one question, since the window is known to be small.
-    assert_eq!(first.controls, read(&mac, &app).controls, "the same, with the same numbers");
-}
-
-fn finds(form: &Form) {
-    let mac = Mac::default();
-    for name in ["contract", "dev.purepoint.test.Contract"] {
-        let app = mac.find(name).unwrap_or_else(|| panic!("no {name}"));
-        assert_eq!((app.name.as_str(), app.running, app.installed), ("Contract", true, false));
-    }
-    assert!(mac.apps().iter().any(|a| a.run == u64::from(form.run)));
-    assert!(mac.find("no app has this name").is_none());
-    assert!(!mac.find("Calculator").expect("Calculator is installed").running);
-    let gone = App { run: 99_999_999, ..found(form) };
-    assert!(matches!(mac.read(&gone, Scope::Whole, soon()), Err(Trouble::Gone)));
-}
-
-/// The other app has a list of 60.
-fn listed(form: &Form) -> App {
-    Mac::default().find(&form.theirs.to_string()).expect("the other app")
-}
-
-fn list(form: &Form) {
-    let (mac, app) = (Mac::default(), listed(form));
-    let first = read(&mac, &app);
-    let rows: Vec<_> = first.controls.iter().filter(|c| c.role == Role::Row).collect();
-    assert_eq!(rows.len(), 60, "{first:#?}");
-    for (n, row) in (1..).zip(&rows) {
-        // The words of the row with the secret stand by themselves or make its name; the secret does neither.
-        let want = if n == 50 {
-            "Person 50 · City 50".into()
-        } else {
-            format!("Person {n} · City {n} · Note {n}")
-        };
-        assert_eq!(row.label, want);
-    }
-    let secret: Vec<_> = first.controls.iter().filter(|c| c.role == Role::Field).collect();
-    assert!(matches!(&secret[..], [c] if c.secure), "{secret:?}");
-    assert!(!format!("{first:?}").contains("hunter2") && !first.cut);
-    // SwiftUI makes a field out of view anew for each read, so it can't keep its number. All else does.
-    let lasting = |view: &View| {
-        let mut all = view.controls.clone();
-        all.iter_mut().filter(|c| c.secure).for_each(|c| c.id = first.controls[0].id);
-        all
-    };
-    assert_eq!(lasting(&first), lasting(&read(&mac, &app)), "the same list, with the same numbers");
-    timed("read of what is in view", || {
-        let view = mac.read(&app, Scope::Visible, soon()).unwrap();
-        assert_eq!(lasting(&view), lasting(&first));
-    });
-}
-
-fn hangs_in_list(form: &Form) {
-    let app = listed(form);
-    let limit = Duration::from_millis(600);
-    let mut cut = 0;
-    for after in [60, 100, 150, 200, 250] {
-        // Nothing is known of it yet, so every row has to be read.
-        let (mac, stop) = (Mac::default(), clock::now() + Duration::from_millis(after));
-        let read = std::thread::scope(|s| {
-            let read = s.spawn(|| {
-                let from = clock::now();
-                let read = mac.read(&app, Scope::Whole, from + limit);
-                (read, clock::now().since(from))
-            });
-            // Looks at the clock: the end of the thread before this one cuts a plain wait short.
-            form::wait("the time to stop it", || (clock::now() >= stop).then_some(()));
-            signal("-STOP", form.theirs);
-            read.join().unwrap()
-        });
-        signal("-CONT", form.theirs);
-        let (read, took) = read;
-        println!("       stopped after {after} ms, over after {took:?}");
-        assert!(took < limit + Duration::from_millis(100), "{took:?}");
-        match read {
-            Ok(view) if view.cut => {
-                cut += 1;
-                let said = view.texts().find(|t| t.contains("too slow")).expect("it says what is missing");
-                println!("       {said}");
-            }
-            Ok(view) => println!("       whole, {} controls", view.controls.len()),
-            Err(Trouble::Hung) => println!("       hung before all that is in view was read"),
-            other => panic!("{other:?}"),
-        }
-        form::wait("it to answer again", || Mac::default().read(&app, Scope::Visible, soon()).ok());
-    }
-    assert!(cut > 0, "it never hung while the rows were read");
 }
 
 fn idles(form: &Form) {
