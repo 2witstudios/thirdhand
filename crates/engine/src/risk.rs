@@ -10,6 +10,7 @@ use crate::habit::habit;
 use crate::hands::{Action, App, Kind};
 use crate::known::OPENS;
 use crate::letters::{disguised, readable, spaced};
+use crate::list::distinct;
 use crate::names::{self, answers};
 use crate::own::hands_over;
 use crate::place::Site;
@@ -93,16 +94,12 @@ impl Risk {
 
 /// Why a person should decide on this. Nothing if all of it is known to do no harm.
 pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Option<Found> {
-    let mut found: Vec<Found> = Vec::new();
-    for thing in reach(app, action, view) {
-        let Some(mut one) = judged(app, &thing, view) else { continue };
-        if thing.controls().iter().any(|c| hands_over(app, c, view)) {
-            one.risks.push(Risk::Upload);
-        }
-        if !found.contains(&one) {
-            found.push(one);
-        }
-    }
+    let mut found = distinct(reach(app, action, view).iter().filter_map(|thing| {
+        let mut one = judged(app, thing, view)?;
+        let hands_over = thing.controls().iter().any(|c| hands_over(app, c, view));
+        one.risks.extend(hands_over.then_some(Risk::Upload));
+        Some(one)
+    }));
     if marked {
         let title = if found.is_empty() { called(action) } else { String::new() };
         found.push(Found::new(Risk::Marked, title));
@@ -114,11 +111,7 @@ pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Optio
     let titles: Vec<&str> = found.iter().map(|f| f.title.as_str()).filter(|t| !t.is_empty()).collect();
     let mut all = Found::all(risks, titles.join(" and "))?;
     (all.habit, all.to, all.sale) = (habit, to, sale);
-    for text in found.into_iter().flat_map(|f| f.says) {
-        if !all.says.contains(&text) {
-            all.says.push(text);
-        }
-    }
+    all.says = distinct(found.into_iter().flat_map(|f| f.says));
     Some(all)
 }
 

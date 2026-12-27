@@ -69,18 +69,11 @@ pub(crate) struct Watch<'a> {
 }
 
 /// Why there is no answer to what was read.
-enum Unasked {
-    /// The call ends here.
-    Over(Receipt),
-    Trouble(Trouble),
-}
-
-fn unread(why: Unasked) -> Receipt {
-    match why {
-        Unasked::Over(receipt) => receipt,
-        Unasked::Trouble(Trouble::Gone) => failed("The app is no longer running."),
-        Unasked::Trouble(_) => failed("The app doesn't answer."),
-    }
+fn unread(why: Trouble) -> Receipt {
+    failed(match why {
+        Trouble::Gone => "The app is no longer running.",
+        _ => "The app doesn't answer.",
+    })
 }
 
 /// Controls whose app may not know what they show.
@@ -122,24 +115,19 @@ impl<'a> Watch<'a> {
 
     /// Asks again until then, if it doesn't answer.
     pub(crate) fn read_by(&mut self, scope: Scope, end: Moment) -> Result<Seen, Receipt> {
-        self.patiently(end, |watch, until| watch.hands.read(&watch.app, scope, until))
-            .map(Seen::of)
-            .map_err(unread)
+        self.patiently(end, unread, |watch, until| watch.hands.read(&watch.app, scope, until)).map(Seen::of)
     }
 
     /// Once, and no later than this: while the front is borrowed there is no time for more.
     fn read_until(&self, scope: Scope, until: Moment) -> Result<Seen, Receipt> {
         self.check()?;
-        self.hands.read(&self.app, scope, until).map(Seen::of).map_err(|t| unread(Unasked::Trouble(t)))
+        self.hands.read(&self.app, scope, until).map(Seen::of).map_err(unread)
     }
 
     pub(crate) fn menu(&mut self, which: Menu<'_>) -> Result<Vec<MenuItem>, Receipt> {
+        let unread = |_| failed("The app's menus couldn't be read.");
         let end = self.now() + self.limits.answer;
-        let read = self.patiently(end, |watch, until| watch.hands.menu(&watch.app, which, until));
-        read.map_err(|why| match why {
-            Unasked::Over(receipt) => receipt,
-            Unasked::Trouble(_) => failed("The app's menus couldn't be read."),
-        })
+        self.patiently(end, unread, |watch, until| watch.hands.menu(&watch.app, which, until))
     }
 
     /// Asks again while the app doesn't answer: many are slow the first time they are read. Only for what
@@ -147,15 +135,16 @@ impl<'a> Watch<'a> {
     fn patiently<T>(
         &mut self,
         end: Moment,
+        unread: impl Fn(Trouble) -> Receipt,
         ask: impl Fn(&Watch<'a>, Moment) -> Result<T, Trouble>,
-    ) -> Result<T, Unasked> {
+    ) -> Result<T, Receipt> {
         loop {
-            self.check().map_err(Unasked::Over)?;
+            self.check()?;
             match ask(self, end.min(self.now() + LONGEST_CALL)) {
                 Err(Trouble::Hung) if self.now() < end => {
-                    self.pause(end.min(self.now() + NOTICE)).map_err(Unasked::Over)?;
+                    self.pause(end.min(self.now() + NOTICE))?;
                 }
-                told => return told.map_err(Unasked::Trouble),
+                told => return told.map_err(unread),
             }
         }
     }

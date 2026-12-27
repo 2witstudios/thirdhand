@@ -22,6 +22,17 @@ pub(crate) fn entries(text: &'static str) -> impl Iterator<Item = &'static str> 
     text.split(',').map(str::trim).filter(|e| !e.is_empty())
 }
 
+/// Each of these once, in the order they come.
+pub(crate) fn distinct<T: PartialEq>(all: impl IntoIterator<Item = T>) -> Vec<T> {
+    let mut once = Vec::new();
+    for one in all {
+        if !once.contains(&one) {
+            once.push(one);
+        }
+    }
+    once
+}
+
 impl List {
     pub(crate) const fn new(text: &'static str) -> List {
         List { text, made: OnceLock::new() }

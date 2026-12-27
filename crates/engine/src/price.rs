@@ -26,17 +26,9 @@ pub(crate) fn part<'v>(view: &'v View, around: &'v [Control], c: &Control) -> &'
     let Some(at) = view.controls.iter().position(|o| o.id == c.id) else {
         return if around.len() <= SMALL && !around.iter().any(Control::in_page) { around } else { &[] };
     };
-    let mut depth = view.controls[at].depth;
-    for from in (0..at).rev() {
-        let o = &view.controls[from];
-        if o.depth >= depth {
-            continue;
-        }
-        depth = o.depth;
-        let inner = view.controls[from + 1..].iter().take_while(|i| i.depth > o.depth).count();
-        let all = &view.controls[from..=from + inner];
+    for all in view.enclosing(at) {
         let more = |i: &Control| i.id != c.id && !matches!(i.role, Role::Button | Role::Link) && i.speaks();
-        match o.role {
+        match all[0].role {
             Role::Page => break,
             Role::Window if all.len() > SMALL || all.iter().any(Control::in_page) => break,
             Role::Window | Role::Dialog => return all,
