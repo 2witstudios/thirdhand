@@ -8,7 +8,7 @@ use crate::known::SAVES;
 use crate::money::amounts;
 use crate::names;
 use crate::reach::{Cursor, cursor};
-use crate::says::{risks, scope, sentence, statement};
+use crate::says::{beside_saving, risks, scope, sentence, statement};
 use crate::set::sets;
 use crate::view::{Control, Role, View};
 
@@ -42,10 +42,10 @@ pub(crate) fn saves_more(app: &App, around: &[Control], by: Option<&Control>) ->
     let itself = |c: &Control| by.is_some_and(|b| b.id == c.id && !b.role.writes());
     let beside = |c: &Control| sets(c) && c.role != Role::Area && !itself(c);
     let tells = |c: &&Control| c.role != Role::Row && !c.role.writes();
-    let mut texts = around.iter().filter(tells).flat_map(|c| [c.label.as_str(), &c.value]);
+    let texts = around.iter().filter(tells).flat_map(|c| [c.label.as_str(), &c.value]);
     // In a large window a sentence can be about anything.
     let small = around.len() <= SMALL;
     let warns = |t: &str| !amounts(t).is_empty() || sentence(t) && !risks(t).is_empty();
     let more = |t: &str| warns(t) || sentence(t) && (small && !statement(t) || at_once(&[t]));
-    page || pending && around.iter().any(beside) || texts.any(more)
+    page || pending && around.iter().any(beside) || beside_saving(texts.collect()).into_iter().any(more)
 }
