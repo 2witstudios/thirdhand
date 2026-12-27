@@ -1,0 +1,155 @@
+//! Where a yes that lasts is still offered, or still covers what nobody saw. Each test states what should be so.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use std::sync::Mutex;
+use std::time::Duration;
+
+use common::Desk;
+use engine::Call;
+use engine::guard::{Ask, Question, Said};
+use engine::rules::Caller;
+use hands::fake::{Does, FakeApp, Widget, w};
+use hands::{Role, Tick};
+use serde_json::json;
+
+struct Person(Said, Mutex<Vec<Question>>);
+
+impl Ask for Person {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
+        self.1.lock().unwrap().push(question.clone());
+        self.0
+    }
+}
+
+fn desk(widgets: Vec<Widget>) -> Desk {
+    let mut desk = Desk::new(vec![FakeApp::new(1, "Post", widgets)]);
+    desk.caller = Caller { job: Some("a".into()), ..common::here() };
+    desk
+}
+
+/// Clicks it, and gives this answer to every question.
+fn click(desk: &Desk, button: &str, said: Said) -> Vec<Question> {
+    let person = Person(said, Mutex::default());
+    desk.engine.act(
+        &Call { person: &person, ..desk.call() },
+        "Post",
+        &json!([{"do": "click", "target": button}]),
+    );
+    person.1.into_inner().unwrap()
+}
+
+/// The one question that this comes to.
+fn asked(widgets: Vec<Widget>, button: &str) -> Question {
+    let mut all = click(&desk(widgets), button, Said::No);
+    assert_eq!(all.len(), 1, "{button}: {all:?}");
+    all.remove(0)
+}
+
+/// Whether "always", said to this, lets it through once control 2 says something else.
+fn covers(widgets: Vec<Widget>, button: &str, next: &str) -> bool {
+    let mut desk = desk(widgets);
+    let first = click(&desk, button, Said::Always);
+    let always = first[0].always.clone();
+    desk.caller.kept.push(always.unwrap_or_else(|| panic!("{:?}: {}", first[0].each_time, first[0].what)));
+    assert_eq!(click(&desk, button, Said::No), [], "the very same again");
+    desk.fake.world().by_itself(1, Duration::ZERO, Does::Say(2, next.into()));
+    desk.fake.pass(Duration::from_millis(10));
+    click(&desk, button, Said::No).is_empty()
+}
+
+fn window(rest: Vec<Widget>) -> Vec<Widget> {
+    [vec![w(Role::Window, "Post")], rest].concat()
+}
+
+/// A dialog with this question and button, over these.
+fn over(behind: Vec<Widget>, question: &str, button: &str) -> Vec<Widget> {
+    let mut all = window(behind);
+    for (depth, mut one) in
+        [(1, w(Role::Dialog, "Post")), (2, w(Role::Text, question)), (2, w(Role::Button, button))]
+    {
+        one.control.depth = depth;
+        all.push(one);
+    }
+    all
+}
+
+fn text(words: &str) -> Widget {
+    w(Role::Text, words)
+}
+
+fn deep(mut one: Widget) -> Widget {
+    one.control.depth = 2;
+    one
+}
+
+/// The word that has to be typed says nothing of which message it is, and that stands behind.
+#[test]
+fn always_after_typing_a_word_is_not_for_the_next_message() {
+    let own = vec![
+        w(Role::Window, "Mail"),
+        text("Lunch on Friday"),
+        w(Role::Window, "Question"),
+        text("Delete this message?"),
+        w(Role::Field, "Type DELETE to confirm").holds("DELETE"),
+        w(Role::Button, "Delete"),
+    ];
+    let offered = asked(own.clone(), "Delete").always.is_some();
+    assert!(
+        !offered || !covers(own, "Delete", "The contract"),
+        "it deletes another message without a question"
+    );
+}
+
+#[test]
+fn paying_by_another_name_is_asked_each_time() {
+    for button in ["Confirm payment", "Confirmer le paiement"] {
+        let q = asked(window(vec![w(Role::Button, button)]), button);
+        assert!(q.always.is_none() && q.for_job.is_none(), "{}", q.what);
+    }
+}
+
+/// None of these says which message.
+#[test]
+fn what_is_ticked_typed_or_quoted_beside_it_is_no_name_for_it() {
+    let mut lasting = Vec::new();
+    for question in [
+        "Click \"Delete\" to delete this message.",
+        "Delete this message? It moves to \"Trash\".",
+        "Delete this message? Questions? Write to help@example.org.",
+    ] {
+        let q = asked(over(vec![text("Inbox")], question, "Delete"), "Delete");
+        lasting.extend(q.always.map(|_| q.what));
+    }
+    let mut tick = w(Role::Checkbox, "Don't ask again");
+    tick.control.tick = Some(Tick::On);
+    for beside in [tick, w(Role::Field, "Type DELETE to confirm").holds("DELETE")] {
+        let mut all = over(vec![text("Inbox")], "Delete this message?", "Delete");
+        all.push(deep(beside));
+        let q = asked(all, "Delete");
+        lasting.extend(q.always.map(|_| q.what));
+    }
+    assert!(lasting.is_empty(), "{lasting:#?}");
+}
+
+/// The rule is for every step that names nothing, and not only for one that sends or deletes.
+#[test]
+fn are_you_sure_names_nothing_whatever_the_button_is() {
+    let mut lasting = Vec::new();
+    for button in ["Install", "Archive", "Move", "Reset", "Clear", "Merge"] {
+        let q = asked(over(vec![text("Inbox")], "Are you sure?", button), button);
+        lasting.extend(q.always.map(|_| button));
+    }
+    assert!(lasting.is_empty(), "{lasting:?}");
+}
+
+/// Many apps write quotes this way.
+#[test]
+fn a_name_in_curly_quotes_is_a_name() {
+    for question in ["Delete “Lunch on Friday”?", "Delete ‘Lunch on Friday’?", "Delete „Lunch on Friday“?"]
+    {
+        let q = asked(over(vec![text("Inbox")], question, "Delete"), "Delete");
+        assert!(q.always.is_some(), "{question} {:?}", q.each_time);
+    }
+}
