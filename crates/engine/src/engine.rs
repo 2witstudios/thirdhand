@@ -49,11 +49,10 @@ pub struct Limits {
     pub open: Duration,
     /// How long the front may be borrowed.
     pub borrow: Duration,
-    /// How long the person's hands have to be still before that.
+    /// How long the person's hands have to be still before that, and before an app is started or a file opened, which can
+    /// bring it in front though it isn't asked to. Whoever has paused for so long mostly goes on pausing.
     pub still: Duration,
-    /// The same before an app is started or a file opened, which can bring it in front though it isn't asked to.
-    pub opening: Duration,
-    /// The same for one who doesn't pause that long in the time there is for it.
+    /// The same before opening, for one who doesn't pause that long in the time there is for it.
     pub gap: Duration,
     /// For their hands to be still.
     pub their_turn: Duration,
@@ -84,8 +83,7 @@ impl Default for Limits {
             busy: ms(3000),
             open: ms(10_000),
             borrow: ms(250),
-            still: ms(700),
-            opening: ms(1000),
+            still: ms(1000),
             gap: ms(350),
             their_turn: ms(10_000),
             turn: ms(60_000),

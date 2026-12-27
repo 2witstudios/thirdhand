@@ -34,6 +34,19 @@ fn is_theirs(desk: &Desk) -> bool {
 }
 
 #[test]
+fn it_is_borrowed_when_the_persons_hands_have_been_still_for_a_second() {
+    let desk = form();
+    let now = desk.fake.now();
+    // They type, pause for nine tenths of a second, and type on.
+    let until = now + ms(2_500);
+    desk.fake.world().busy.extend([(now, now + ms(1_100)), (now + ms(2_000), until)]);
+    let out = desk.does(&[("press", "cmd+s", "")]);
+    assert_eq!(confirmed(&out), 1, "{}", out.text);
+    let began = desk.fake.world().borrowed[0].0;
+    assert!(began >= until + ms(1_000) && began < until + ms(1_200), "{began:?}");
+}
+
+#[test]
 fn an_app_that_hangs_in_front_does_not_keep_it() {
     // At any moment of the borrowing, and before it.
     for (hangs, late) in (0..400).step_by(5).flat_map(|ms| [(ms, 0), (ms, 40)]) {
