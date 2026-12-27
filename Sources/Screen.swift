@@ -85,10 +85,15 @@ enum Screen {
 final class Helper {
     private var process: Process?, input = Pipe(), output = Pipe()
 
+    /// Starting it takes a while, so this comes before the wait for a pause.
+    func ready() throws {
+        if process?.isRunning != true { try start() }
+        guard tell("") else { process = nil; throw Fail("the helper that would close the list isn't running, so it wasn't opened") }
+    }
     /// Answers once it knows, so no list opens without it.
     func about(_ pid: pid_t, _ windows: [Screen.Window]) throws {
         let line = ([String(pid)] + windows.map { "\($0.id):\($0.pid)" }).joined(separator: " ")
-        if process?.isRunning != true { try start() }
+        try ready()
         guard tell(line) else { process = nil; throw Fail("the helper that would close the list isn't running, so it wasn't opened") }
     }
     func over() { _ = tell("") }
