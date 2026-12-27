@@ -227,7 +227,8 @@ pub(crate) fn run(front: bool) {
         }
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
-            if !IsDialogMessageW(window, &m).as_bool() {
+            // The other app has nothing to go to with Tab, and notes every key.
+            if front || !IsDialogMessageW(window, &m).as_bool() {
                 let _ = TranslateMessage(&m);
                 DispatchMessageW(&m);
             }
