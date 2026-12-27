@@ -5,6 +5,7 @@ use serde_json::json;
 use crate::asking;
 use crate::found::Found;
 use crate::hands::{Action, App, Kind};
+use crate::list::distinct;
 use crate::names::on_page;
 use crate::place::Site;
 use crate::reach::{Thing, reach};
@@ -25,12 +26,7 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
         Action::Focus(_) | Action::Unfold(_) | Action::Fold(_) => What::See,
         _ => What::Change,
     };
-    let mut on: Vec<Site> = Vec::new();
-    for site in asking::places(app, action, view).iter().flat_map(|p| sites(app, p)) {
-        if !on.contains(&site) {
-            on.push(site);
-        }
-    }
+    let on = distinct(asking::places(app, action, view).iter().flat_map(|p| sites(app, p)));
     let mut to: Vec<Where> = found.iter().flat_map(|f| f.to.iter().cloned().map(leads)).collect();
     let mut whats = found.map_or_else(|| vec![harmless], Found::whats);
     // The agent's mark adds to what it does.
@@ -79,17 +75,12 @@ fn leads(site: Site) -> Where {
 /// What everything is called that a step uses: a button, an option and its list, a menu's item.
 fn names(app: &App, action: &Action, view: &View) -> Vec<String> {
     let things = reach(app, action, view);
-    let mut all: Vec<String> = Vec::new();
     let controls = things.iter().flat_map(Thing::controls).chain(action.control());
     let paths = || things.iter().filter_map(|t| if let Thing::Item(path) = t { Some(path) } else { None });
     let saves = paths().filter_map(|path| save_button(app, path, view));
     let items = paths().filter_map(|path| path.last());
-    for name in controls.chain(saves).map(|c| &c.label).chain(items).map(|label| named(label)) {
-        if !name.is_empty() && !all.contains(&name) {
-            all.push(name);
-        }
-    }
-    all
+    let all = controls.chain(saves).map(|c| &c.label).chain(items).map(|label| named(label));
+    distinct(all.filter(|name| !name.is_empty()))
 }
 
 /// The rule that a yes makes: for a kind of step or a place, or for one button by its name and all around it.

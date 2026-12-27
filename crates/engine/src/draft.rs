@@ -7,7 +7,7 @@ use crate::deeds::acts;
 use crate::found::Found;
 use crate::hands::{Action, App, Kind};
 use crate::letters::{readable, spaced};
-use crate::list::List;
+use crate::list::{List, distinct};
 use crate::money::amounts;
 use crate::names::{self, answers};
 use crate::place::Site;
@@ -51,26 +51,11 @@ pub(crate) struct Draft {
     /// What else has the look of a name, an address or a file there, and may go along.
     pub(crate) names: Vec<String>,
     /// What is filled in, ticked, chosen and selected.
-    pub(crate) set: Vec<Along>,
+    pub(crate) set: Vec<Control>,
     /// How many things there are in a large window that this doesn't tell.
     pub(crate) untold: usize,
     /// Whether something beside it couldn't be read.
     pub(crate) unread: bool,
-}
-
-/// One thing that goes along.
-pub(crate) struct Along(Control);
-
-impl Along {
-    /// What it says, with at most this much of a text.
-    pub(crate) fn told(&self, most: usize) -> String {
-        along_to(&self.0, most).unwrap_or_default()
-    }
-
-    /// Whether it is there because it is selected.
-    pub(crate) fn is_selected(&self) -> bool {
-        self.0.selected
-    }
 }
 
 impl Draft {
@@ -135,7 +120,7 @@ impl Draft {
             if reaches && c.role.writes() && whom(&c.label) {
                 draft.whom.extend(people(&c.value));
             } else {
-                draft.set.push(Along(c.clone()));
+                draft.set.push(c.clone());
             }
         }
         let small = around.len() <= SMALL;
@@ -194,13 +179,8 @@ fn says_whom(text: &str) -> bool {
 
 /// Everyone in a field, each once.
 fn people(value: &str) -> Vec<String> {
-    let mut all: Vec<String> = Vec::new();
-    for one in value.split([',', ';', '\n', '，', '、']).map(str::trim).filter(|one| !blank(one)) {
-        if !all.iter().any(|a| a == one) {
-            all.push(one.to_owned());
-        }
-    }
-    all
+    let all = value.split([',', ';', '\n', '，', '、']).map(str::trim).filter(|one| !blank(one));
+    distinct(all.map(str::to_owned))
 }
 
 /// Whether it has the look of somebody's name: capitals, and nothing that buttons are called. One word alone only close
@@ -300,7 +280,8 @@ pub(crate) fn along(c: &Control) -> Option<String> {
     along_to(c, usize::MAX)
 }
 
-fn along_to(c: &Control, most: usize) -> Option<String> {
+/// The same, with at most this much of a text.
+pub(crate) fn along_to(c: &Control, most: usize) -> Option<String> {
     let quoted = |s: &str| quoted_to(s, most);
     let name = quoted(if c.label.trim().is_empty() { &c.value } else { &c.label });
     if c.secure {

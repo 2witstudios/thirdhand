@@ -43,29 +43,27 @@ pub(crate) fn act(run: &Run<'_>, steps: &[Step], receipts: &[Receipt], first: &T
     }
     if now.is_empty() {
         out.push_str("\nNothing in the window is new.");
-        notice(&mut out, &run.told);
-        return out;
+    } else {
+        let _ = write!(out, "\n{heading}\n");
+        window(&mut out, &run.watch.app.name, &now);
     }
-    let _ = write!(out, "\n{heading}\n");
-    window(&mut out, &run.watch.app.name, &now);
     notice(&mut out, &run.told);
     out
 }
 
 /// A window's lines, as many as fit, and how to get the rest.
 pub(crate) fn window(out: &mut String, app: &str, lines: &[String]) {
-    let mut room = LONGEST.saturating_sub(out.chars().count() + SPARE + app.chars().count());
-    let fits = lines.iter().take_while(|l| {
-        let size = l.chars().count() + 1;
-        let fits = size <= room;
-        room = room.saturating_sub(size);
-        fits
-    });
-    let shown = fits.count();
+    let room = LONGEST.saturating_sub(out.chars().count() + SPARE + app.chars().count());
+    let shown = fitting(lines.iter(), room);
     out.push_str(&fence(app, &lines[..shown]));
     if shown < lines.len() {
         let _ = write!(out, "\n({} more lines; look with a `filter` to see them)", lines.len() - shown);
     }
+}
+
+/// How many of these lines there is room for.
+fn fitting<'l>(lines: impl Iterator<Item = &'l String>, mut room: usize) -> usize {
+    lines.map_while(|l| room.checked_sub(l.chars().count() + 1).map(|left| room = left)).count()
 }
 
 fn push(out: &mut String, line: &str) {
@@ -189,15 +187,7 @@ fn along(run: &Run<'_>, receipts: &[Receipt], first: &Told) -> Vec<String> {
         all.into_iter().map(|(n, t)| format!("step {n}: {}", one_line_long(&t))).collect();
     lines.extend(run.told.files.iter().map(|f| file(f, first)));
     // The latest matter most.
-    let mut room = ALONG;
-    let keep = lines.iter().rev().take_while(|l| {
-        let size = l.chars().count() + 1;
-        let fits = size <= room;
-        room = room.saturating_sub(size);
-        fits
-    });
-    let from = lines.len() - keep.count();
-    lines.split_off(from)
+    lines.split_off(lines.len() - fitting(lines.iter().rev(), ALONG))
 }
 
 fn one_line_long(s: &str) -> String {
