@@ -129,10 +129,10 @@ fn a_choice_goes_before_giving_back() {
                 tap(VK_TAB);
             }
         };
+        let there = shown(lent).0 as isize;
         let (mut stayed, mut said) = (true, String::new());
         let over = AtomicBool::new(false);
         std::thread::scope(|s| {
-            let there = shown(lent).0 as isize;
             s.spawn(|| {
                 let mut last = String::new();
                 while !ended.load(SeqCst) {
