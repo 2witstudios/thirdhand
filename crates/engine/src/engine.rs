@@ -165,9 +165,10 @@ impl Engine {
         }
     }
 
-    /// The person's stop: nothing more is done, in any app, until they resume.
+    /// The person's stop: nothing more is done, in any app, until they resume. What they allowed for a job ends with it.
     pub fn stop(&self, stopped: bool) {
         self.stopped.store(stopped, Ordering::SeqCst);
+        self.jobs.lock().unwrap_or_else(PoisonError::into_inner).clear();
     }
 
     pub(crate) fn halted(&self, call: &Call<'_>) -> Option<&'static str> {

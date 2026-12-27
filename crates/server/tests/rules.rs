@@ -144,6 +144,14 @@ fn for_this_job_holds_as_long_as_the_connection() {
     assert_eq!(asked(), 1);
     assert!(read(&desk.client().ask("tools/call", import())).0);
     assert_eq!(asked(), 2);
+    // Or until the person stops everything.
+    desk.host.stop();
+    assert!(!read(&c.ask("tools/call", import())).0);
+    let mut line = desk.connect(None);
+    std::io::Write::write_all(&mut line.1, b"{\"thirdhand\":1,\"want\":\"resume\"}\n").unwrap();
+    let _ = line.2.recv_timeout(common::LONG).unwrap();
+    assert!(read(&c.ask("tools/call", import())).0);
+    assert_eq!(asked(), 3);
 }
 
 /// Without a job of its own nobody could say when a yes for it ends.

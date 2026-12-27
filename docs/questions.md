@@ -33,7 +33,9 @@ Besides `once` a question can offer:
 - **`job`**, if one rule can say it and it is known which job this is. thirdhand keeps that until the job ends.
 - **`always`**, together with the rule that it makes. thirdhand keeps nothing: whoever showed the question keeps the rule and sends it with the next call. "Never" comes back as `decline`, and is kept there too. For a rule about an app or a website alone the message is empty, and the chat puts the question in its own words.
 
-In thirdhand's own window nobody keeps an "always". There **"for this job" holds as long as the program that asked stays connected**, since nobody says when its job ends.
+In thirdhand's own window nobody keeps an "always". There **"for this job" holds as long as the program that asked stays connected**, since nobody says when its job ends. It ends after 12 hours at the latest, counted from when the program connected.
+
+The person's stop ends every "for this job", wherever it was said.
 
 PurePoint shows the same question only once after a no or after no answer: asked again, it gives the same answer at once, until the person writes something in that chat. So an agent that tries again hears of the no without the person having been asked a second time.
 
