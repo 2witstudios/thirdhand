@@ -177,7 +177,7 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
         let _ = classic::focus(&node);
         return classic::write(&node, text, own, until);
     }
-    if let Some(browser) = pages::browser(&s.windows()).filter(|_| node.control.page) {
+    if let Some(browser) = pages::browser_of(&node, &s.windows()).filter(|_| node.control.page) {
         return pages::write(s.pid, browser, &node, text, until);
     }
     let Some(value) = node.element.can::<IUIAutomationValuePattern>(UIA_ValuePatternId) else {

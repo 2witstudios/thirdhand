@@ -31,6 +31,7 @@ mod read;
 mod rows;
 mod session;
 mod start_menu;
+mod turn;
 mod uia;
 
 use session::Session;

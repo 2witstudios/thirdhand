@@ -14,8 +14,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyboardState, SetKeyboardState, VK_BACK, VK_LSHIFT, VK_RETURN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowPlacement, HWND_BOTTOM, IsIconic, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SetWindowPlacement, SetWindowPos, WINDOWPLACEMENT, WM_CHAR, WM_KEYDOWN, WM_KEYUP,
+    GA_ROOT, GetAncestor, GetWindowPlacement, HWND_BOTTOM, IsIconic, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SetWindowPlacement, SetWindowPos, WINDOWPLACEMENT, WM_CHAR, WM_KEYDOWN, WM_KEYUP,
 };
 use windows::core::{BOOL, BSTR};
 
@@ -27,6 +27,13 @@ use crate::{No, clock, ears, front, lock, preview};
 /// The browser window that takes the keys.
 pub(crate) fn browser(windows: &[Win]) -> Option<isize> {
     windows.iter().find(|w| w.class.starts_with("Chrome_WidgetWin")).map(|w| w.handle)
+}
+
+/// The browser window a control is in. There can be several, and keys go to the one they are sent to.
+pub(crate) fn browser_of(node: &Node, windows: &[Win]) -> Option<isize> {
+    // SAFETY: takes a handle; for none it gives none.
+    let root = unsafe { GetAncestor(at(node.host), GA_ROOT) }.0 as isize;
+    if desk::class(root).starts_with("Chrome_WidgetWin") { Some(root) } else { browser(windows) }
 }
 
 /// Sees that a browser's pages can be read. True if they may still be coming.

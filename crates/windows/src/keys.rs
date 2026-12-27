@@ -92,7 +92,7 @@ pub(crate) fn press(
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
     let node = at.and_then(|c| s.nodes.get(&c.id));
     if let Some(node) = node.filter(|n| n.control.page && plain)
-        && let Some(browser) = pages::browser(windows)
+        && let Some(browser) = pages::browser_of(node, windows)
     {
         // It takes keys for whatever has the page's focus.
         pages::focus(s.pid, node, until)?;

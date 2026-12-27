@@ -6,7 +6,6 @@
 //! person may be typing. There are no controls inside, so there is nothing for a program to invoke.
 
 use std::cell::RefCell;
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::*;
@@ -18,6 +17,8 @@ use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::Win32::UI::Input::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, w};
+
+use crate::turn::Turn;
 
 /// What became of a question.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -285,11 +286,7 @@ fn plan(heading: &str, words: &str) -> Asking {
 
 /// Asks the person, and waits until they have answered or `over` is true. One question at a time.
 pub fn confirm(heading: &str, words: &str, over: &dyn Fn() -> bool) -> Pressed {
-    static ONE: Mutex<()> = Mutex::new(());
-    let _one = crate::lock(&ONE);
-    if over() {
-        return Pressed::Nothing;
-    }
+    let Some(_turn) = Turn::take(over) else { return Pressed::Nothing };
     let asking = plan(heading, words);
     let (r, fonts) = (asking.place, asking.fonts);
     // The whole question is the window's name, which is what a screen reader reads out.

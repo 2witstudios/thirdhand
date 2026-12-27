@@ -32,7 +32,7 @@ def left(ready=[]):
     ok, out, ms = c.act(APP, ("type", "Full name", "Ada"), ("click", "Plan")); time.sleep(2)
     look = c.look(APP)[1]; return ok and '"Full name" = "Ada"' in look and '"Plan" = "Free"' in look, out + look, ms
 check("typing with pauses", 5, form, .08, 1.6, 1, 8, keys=True)
-check("typing without a pause", 5, form, .06, .06, 0, 4, keys=False)
+check("typing without a pause", 5, form, .06, .06, 0, 4, keys=True)
 def opened(): fixture(); return left()
 check("typing on after a pop-up was clicked", 5, opened, .08, .4, 0, 5, keys=True)
 here.close(APP); STATE.unlink(missing_ok=True)

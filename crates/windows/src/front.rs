@@ -180,7 +180,9 @@ fn set(window: isize, on: bool) -> bool {
         if (was & mark != 0) == on {
             return false;
         }
-        SetWindowLongPtrW(at(window), GWL_EXSTYLE, was ^ mark) != 0
+        // What this gives back is the style before, which can be 0. So look whether it took.
+        SetWindowLongPtrW(at(window), GWL_EXSTYLE, was ^ mark);
+        (GetWindowLongPtrW(at(window), GWL_EXSTYLE) & mark != 0) == on
     }
 }
 
