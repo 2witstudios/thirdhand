@@ -86,3 +86,15 @@ fresh state. Medians of 12 copies (run 52057139696) and 8 copies (run 5205949160
   how many are missing or as they were. The whole window in one question would be faster still, but it can't be ended
   halfway, and a long table would keep the app busy meanwhile.
 - `AXUIElementCopyHierarchy` is in no header. Where it is missing or leaves something out, each thing is asked for itself.
+
+## Nothing opens a menu behind the person
+
+Measured by the proof lane on macOS 26: when an app in the background opens a pop-up's menu, macOS raises that app's
+window over the person's and leaves it there, the menu takes their keys, and it stays open if thirdhand ends meanwhile.
+So `Unfold` and `Pick` never open one in the background, nor does anything else here: context menus, menu buttons, the
+menu bar.
+
+- A closed pop-up lists no items, so its options can't be read without opening it.
+- `AXValue` set on a pop-up answers "success" and does nothing. The answer is no proof that something was chosen.
+- How an option is chosen instead is one piece that can be exchanged. Not decided: typing its name into the closed
+  pop-up, or borrowing the front for the whole of opening, choosing and closing.
