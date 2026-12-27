@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use crate::{App, Chord, Control, File, Id, Kind, Moment, Place, Role, Tick};
+use crate::{App, Chord, Control, File, Id, Kind, Moment, Place, Role, Site, Tick};
 
 /// What the app itself holds to be true of a control.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -167,6 +167,12 @@ impl Widget {
     /// Part of the page with this address.
     pub fn at(mut self, address: &str) -> Widget {
         self.control.place = Place::page(address, None);
+        self
+    }
+
+    /// A link to this address.
+    pub fn leads(mut self, address: &str) -> Widget {
+        self.control.leads = Site::linked(address, "");
         self
     }
 

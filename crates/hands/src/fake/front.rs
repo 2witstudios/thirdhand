@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use super::World;
-use crate::{Moment, Ticket};
+use crate::{Answer, LONGEST_CALL, Moment, Ticket, Trouble};
 
 /// How long an app takes to notice that it is in front.
 const NOTICES: Duration = Duration::from_millis(40);
@@ -35,16 +35,28 @@ impl World {
         }
     }
 
-    pub(super) fn take_front(&mut self, run: u64, ticket: Ticket, until: Moment) {
+    /// Asks an app to come forward. One that hangs does so once it wakes, whatever has become of us.
+    pub(super) fn take_front(&mut self, run: u64, ticket: Ticket, until: Moment) -> Result<Answer, Trouble> {
         self.report();
+        self.record.borrowing(run, ticket);
+        let now = self.now;
+        if self.app(run).is_some_and(|a| a.hangs > now) {
+            self.comes_later(run);
+            self.pass_until(until, LONGEST_CALL);
+            return if self.front == Some(run) { Ok(Answer::Handled) } else { Err(Trouble::Hung) };
+        }
+        self.comes(run);
+        self.pass_until(until, Duration::from_millis(5 + self.sluggish));
+        self.arrives(run);
+        Ok(Answer::Handled)
+    }
+
+    pub(super) fn comes(&mut self, run: u64) {
         if self.lent.is_none() {
             self.lent = Some((self.now, run));
         }
-        self.record.borrowing(run, ticket);
         self.front = Some(run);
         self.came = self.now;
-        self.pass_until(until, Duration::from_millis(5 + self.sluggish));
-        self.arrives(run);
     }
 
     pub(super) fn noticed_front(&self, run: u64) -> bool {

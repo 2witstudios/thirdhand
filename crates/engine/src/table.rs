@@ -6,7 +6,7 @@
 //! 3. Of the layers, the strictest counts.
 //! 4. A yes of the person's turns an "ask" into an "allow", and never a "never".
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::hands::{App, Kind};
 use crate::letters::readable;
@@ -42,8 +42,8 @@ pub(crate) struct Deed {
     pub(crate) app: String,
     /// The websites it is on, a frame's own first.
     pub(crate) sites: Vec<Site>,
-    /// Those it goes to.
-    pub(crate) to: Vec<Site>,
+    /// Those it goes to. [`Where::AnySite`] if that can't be told: what is there is judged when it is.
+    pub(crate) to: Vec<Where>,
     pub(crate) whats: Vec<What>,
     pub(crate) button: Button,
 }
@@ -79,6 +79,8 @@ pub struct Table {
     /// The part of it that holds for the whole job.
     job: Vec<Rule>,
     pub(crate) log: Vec<Ruled>,
+    /// The step being done, counted from 1.
+    pub(crate) step: usize,
     clock: Box<dyn Fn() -> u64>,
 }
 
@@ -92,7 +94,7 @@ pub(crate) fn sites(app: &App, place: &Place) -> Vec<Site> {
 impl Table {
     /// The rules for this caller, with what they were allowed for this job before.
     pub fn new(caller: Caller, job: Vec<Rule>) -> Table {
-        Table { caller, said: job, job: Vec::new(), log: Vec::new(), clock: Box::new(today) }
+        Table { caller, said: job, job: Vec::new(), log: Vec::new(), step: 0, clock: Box::new(today) }
     }
 
     /// The same, going by this clock.
@@ -116,8 +118,8 @@ impl Table {
 
     pub(crate) fn rule_at(&self, deed: &Deed, date: u64) -> Ruling {
         let app = Where::App(deed.app.clone());
-        let sites = || deed.sites.iter().chain(&deed.to);
-        let spots = || std::iter::once(app.clone()).chain(sites().cloned().map(Where::Site));
+        let sites = || deed.sites.iter().cloned().map(Where::Site).chain(deed.to.iter().cloned());
+        let spots = || std::iter::once(app.clone()).chain(sites());
         let whats = std::iter::once(None).chain(deed.whats.iter().copied().map(Some));
         let needs = whats.flat_map(|what| spots().map(move |spot| Need { what, spot }));
         // Nobody speaks for it.
@@ -184,16 +186,22 @@ impl Table {
     /// Whether they said "always" to this very button, with all that is around it.
     pub(crate) fn knows(&self, deed: &Deed) -> bool {
         let button = Button { anyhow: None, ..deed.button.clone() };
-        let this = |r: &&Rule| r.exactly.is_some() && r.presses(&button);
+        let spots = [Where::App(deed.app.clone())].into_iter();
+        let spots: Vec<Where> = spots.chain(deed.sites.iter().cloned().map(Where::Site)).collect();
+        let there =
+            |r: &Rule| r.place.as_ref().is_some_and(|w| spots.iter().any(|s| w.names(s) || w.is_any(s)));
+        let does = |r: &Rule| r.what.is_some_and(|what| deed.whats.contains(&what));
+        let this = |r: &&Rule| r.exactly.is_some() && r.presses(&button) && there(r) && does(r);
         let date = (self.clock)();
         self.caller.kept.iter().chain(&self.said).filter(this).any(|r| self.lives(r, date))
             && self.rule_at(deed, date).answer == Answer::Allow
     }
 
     fn lives(&self, rule: &Rule, date: u64) -> bool {
-        // Each call was lent one time.
-        let spent = || self.log.iter().any(|r| r.step > 0 && r.allowed && r.by.contains(&rule.id));
-        rule.until.is_none_or(|end| date < end) && rule.times.is_none_or(|n| n > 0 && !spent())
+        // Each call was lent one time, for one step with all its parts: showing a list, choosing, closing it.
+        let another = |r: &Ruled| r.step > 0 && r.step != self.step;
+        let spent = || self.log.iter().any(|r| another(r) && r.allowed && r.by.contains(&rule.id));
+        rule.counts_at(date) && rule.times.is_none_or(|n| n > 0 && !spent())
     }
 
     /// The person agreed to it, for this call or for the whole job.
@@ -232,42 +240,44 @@ impl Table {
     /// For how many steps each rule counted that came with the call: at least one, also if they only read by it.
     pub(crate) fn used(&self) -> BTreeMap<String, u64> {
         let theirs = || self.caller.layers.iter().flat_map(|l| &l.rules).chain(&self.caller.kept);
-        let mut used = BTreeMap::new();
+        let mut used: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
         for ruled in &self.log {
             for id in ruled.by.iter().filter(|id| theirs().any(|r| r.id == **id)) {
-                *used.entry(id.clone()).or_default() += u64::from(ruled.step > 0);
+                let steps = used.entry(id.clone()).or_default();
+                steps.extend((ruled.step > 0).then_some(ruled.step));
             }
         }
-        used.values_mut().for_each(|n: &mut u64| *n = (*n).max(1));
-        used
+        used.into_iter().map(|(id, steps)| (id, steps.len().max(1) as u64)).collect()
     }
 }
 
 /// The rule of a layer that counts.
 fn in_layer<'l>(layer: &'l Layer, need: &Need, button: &Button, named: bool, date: u64) -> Option<&'l Rule> {
-    let strictest = |level: bool, fits: &dyn Fn(&Rule) -> bool| {
-        let rules = if level { layer.level.rules() } else { &layer.rules[..] };
-        // A rule for a button can leave out what it does: a person can't know what we call it.
-        let about =
-            |r: &Rule| r.what == need.what || r.what.is_none() && r.control.is_some() && need.what.is_some();
-        let lives = |r: &&Rule| about(r) && r.until.is_none_or(|end| date < end);
+    let strictest = |rules: &'l [Rule], fits: &dyn Fn(&Rule) -> bool| {
+        // A rule for a button can leave out what it does: a person can't know what we call it. It says nothing of
+        // being in its place.
+        let about = |r: &Rule| match r.control {
+            Some(_) => need.what.is_some() && (r.what.is_none() || r.what == need.what),
+            None => r.what == need.what,
+        };
+        let lives = |r: &&Rule| about(r) && r.counts_at(date);
         rules.iter().filter(lives).filter(|r| fits(r)).max_by_key(|r| r.answer)
     };
-    let whole = |r: &Rule| r.control.is_none();
-    let here = |r: &Rule| r.place.as_ref().is_some_and(|w| w.names(&need.spot));
-    let any = |r: &Rule| r.place.as_ref().is_some_and(|w| w.is_any(&need.spot));
-    let wide = || {
-        let everywhere = |r: &Rule| r.place.is_none() || any(r);
-        strictest(false, &|r| whole(r) && everywhere(r)).or_else(|| strictest(true, &everywhere))
+    let at = |r: &Rule, is: &dyn Fn(&Where) -> bool| r.place.as_ref().is_some_and(is);
+    // The closest of these: for this very place, for every place, and what holds where there is none. Those that hold
+    // on another port, or for a website that can't be told, only add to it: each can be about this one.
+    let closest = |of: &dyn Fn(&Rule) -> bool, none: &dyn Fn() -> Option<&'l Rule>| {
+        let own = strictest(&layer.rules, &|r| of(r) && at(r, &|w| w.names(&need.spot)));
+        let own = own.or_else(|| strictest(&layer.rules, &|r| of(r) && at(r, &|w| w.is_any(&need.spot))));
+        let adds = |w: &Where| w.on_port(&need.spot) || w.may_be(&need.spot);
+        let more = strictest(&layer.rules, &|r| of(r) && r.answer != Answer::Allow && at(r, &adds));
+        own.or_else(none).into_iter().chain(more).max_by_key(|r| r.answer)
     };
-    // One without a port only adds on the others, to the port's own rule or to what holds for every website.
-    let ports =
-        |r: &Rule| r.answer != Answer::Allow && r.place.as_ref().is_some_and(|w| w.on_port(&need.spot));
-    let wider = || strictest(false, &|r| whole(r) && any(r)).or_else(|| if named { None } else { wide() });
-    let own = strictest(false, &|r| whole(r) && here(r)).or_else(wider);
-    let whole = own.into_iter().chain(strictest(false, &|r| whole(r) && ports(r))).max_by_key(|r| r.answer);
-    let this =
-        strictest(false, &|r| r.control.is_some() && (here(r) || ports(r) || any(r)) && r.presses(button));
+    let everywhere = |r: &Rule| r.control.is_none() && r.place.is_none();
+    let level = |r: &Rule| r.place.is_none() || at(r, &|w| w.is_any(&need.spot));
+    let wide = || strictest(&layer.rules, &everywhere).or_else(|| strictest(layer.level.rules(), &level));
+    let whole = closest(&|r| r.control.is_none(), &|| if named { None } else { wide() });
+    let this = closest(&|r| r.control.is_some() && r.presses(button), &|| None);
     match (this, whole) {
         (Some(_), Some(never)) if never.answer == Answer::Never => Some(never),
         (this, whole) => this.or(whole),
@@ -281,6 +291,8 @@ impl Where {
             (Where::Under(base), Where::Site(Site::Host(host))) => {
                 host.strip_suffix(base.as_str()).is_some_and(|rest| rest.ends_with('.'))
             }
+            // Some systems don't care about capitals in it, and none has two that differ in nothing else.
+            (Where::App(one), Where::App(other)) => one.to_lowercase() == other.to_lowercase(),
             _ => self == spot,
         }
     }
@@ -292,9 +304,18 @@ impl Where {
         bare.is_some_and(|(name, _)| self.names(&Where::Site(Site::Host(name.to_owned()))))
     }
 
+    /// Whether it means a website, and which one this is can't be told.
+    fn may_be(&self, spot: &Where) -> bool {
+        let untold = matches!(spot, Where::Site(site) if !matches!(site, Site::Host(_)));
+        untold && matches!(self, Where::Site(_) | Where::Under(_))
+    }
+
     /// Whether it means every place of this sort.
     fn is_any(&self, spot: &Where) -> bool {
-        matches!((self, spot), (Where::AnyApp, Where::App(_)) | (Where::AnySite, Where::Site(_)))
+        matches!(
+            (self, spot),
+            (Where::AnyApp, Where::App(_)) | (Where::AnySite, Where::Site(_) | Where::AnySite)
+        )
     }
 }
 
@@ -311,7 +332,7 @@ impl Rule {
     }
 }
 
-/// A button's name as rules compare it: as a person reads it, whatever is hidden in it.
+/// A button's name as rules compare it: as a person reads it, whatever is hidden in it and however wide its spaces are.
 pub(crate) fn named(label: &str) -> String {
-    plain(&readable(label))
+    plain(&readable(label).split_whitespace().collect::<Vec<_>>().join(" "))
 }

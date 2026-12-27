@@ -9,11 +9,12 @@ use crate::hands::{Action, App, Kind};
 use crate::known::OPENS;
 use crate::letters::{disguised, readable, spaced};
 use crate::names::{self, answers};
+use crate::own::hands_over;
 use crate::place::Site;
-use crate::reach::{Cursor, Thing, cursor, reach, submits};
+use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::rules::What;
 use crate::text::plainly;
-use crate::using::{chooses, command, hands_over, saves_more, used};
+use crate::using::{any_of, chooses, command, used};
 use crate::view::{Control, Role, View};
 
 /// Why a person should decide.
@@ -108,6 +109,14 @@ impl Found {
         Found { risks: vec![risk], title: title.into(), says: Vec::new(), habit: None, to: Vec::new() }
     }
 
+    /// Adds what else it may come to.
+    fn takes(&mut self, more: Vec<Found>) {
+        for one in more {
+            self.risks.extend(one.risks);
+            self.says.extend(one.says);
+        }
+    }
+
     /// Everything it does. Going to a website that can be told is being there, which is asked by itself.
     pub(crate) fn whats(&self) -> Vec<What> {
         let mut whats: Vec<What> = Vec::new();
@@ -186,14 +195,19 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
         Thing::Item(path) => item(app, path, view),
         Thing::Written(Cursor::In(c)) if c.role.writes() => None,
         Thing::Written(_) => Some(Found::new(Risk::Unclear, "type where no text field is known to be")),
-        Thing::Sent(field) => Some(sent(app, field.as_ref(), view)),
+        Thing::Sent(field, buttons) => Some(sent(app, field.as_ref(), buttons, view)),
+        Thing::OneOf(all, which) => {
+            let mut found = Found::new(Risk::Unclear, *which);
+            found.takes(any_of(app, all, view));
+            Some(found)
+        }
         Thing::Address(c) => {
             let to = c.value.trim();
             // What it is called can be a page's own title, which says anything.
             let title = if to.is_empty() {
                 format!("go wherever {} leads", title(c))
             } else {
-                format!("go to {}, by {}", host(to), quoted(to))
+                format!("open and use {}, by {}", host(to), quoted(to))
             };
             let to = Site::typed(to).unwrap_or(Site::Untold);
             Some(Found { to: vec![to], ..Found::new(Risk::Go, title) })
@@ -254,13 +268,14 @@ fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
         || inner.iter().any(|p| names::sorts(p));
     let saves = names::saves(last) || path.len() == 2 && names::saves_in(&path[0], last);
     let on = if let Cursor::In(c) = cursor(view) { Some(c) } else { None };
-    let known = !blank(last)
-        && (looks || undoes || names::harmless(last) || saves && !saves_more(app, view, on.as_ref()));
+    // In an app that may be used at all, keeping the open document is what using it means.
+    let page = app.kind == Kind::Browser || on.as_ref().is_some_and(Control::in_page);
+    let known = !blank(last) && (looks || undoes || names::harmless(last) || saves && !page);
     if risks.is_empty() && !known {
         risks.push(Risk::Unclear);
     }
     let mut found = Found::all(risks, quoted(&path.join(" > ")))?;
-    if found.risks == [Risk::Unclear] && path.iter().all(|p| told(p)) {
+    if path.iter().all(|p| told(p)) {
         let what = ["menu".to_owned()].into_iter().chain(path.iter().cloned()).collect();
         // It is done to what is selected, wherever that is.
         found.habit = habit(app, view, &view.controls, None, what);
@@ -268,7 +283,7 @@ fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
     Some(found)
 }
 
-fn sent(app: &App, field: Option<&Control>, view: &View) -> Found {
+fn sent(app: &App, field: Option<&Control>, buttons: &[Control], view: &View) -> Found {
     match field {
         Some(c) => {
             let sends = app.kind == Kind::Messenger || c.in_page() || c.role == Role::Area;
@@ -276,11 +291,7 @@ fn sent(app: &App, field: Option<&Control>, view: &View) -> Found {
             let mut found =
                 Found::new(risk, format!("Return in {}, which has {}", title(c), quoted(&c.value)));
             // It does what one of the page's buttons does, and nothing says which.
-            for risk in submits(c, view).flat_map(|b| names::risks(&b.label)) {
-                if !found.risks.contains(&risk) {
-                    found.risks.push(risk);
-                }
-            }
+            found.takes(any_of(app, buttons, view));
             if c.in_page() && view.cut {
                 found.risks.push(Risk::Unclear);
             }
@@ -293,9 +304,18 @@ fn sent(app: &App, field: Option<&Control>, view: &View) -> Found {
     }
 }
 
+/// Longer than this, a text is shortened in a question, so that it doesn't take the room of what else is there.
+const LONG: usize = 200;
+/// Said of one that was.
+pub(crate) const SHORTENED: &str = "…” (shortened)";
+
 /// The app's words, which can't end their own quotes.
 pub(crate) fn quoted(s: &str) -> String {
-    format!("“{}”", plainly(s))
+    let s = plainly(s);
+    match s.char_indices().nth(LONG) {
+        Some((at, _)) => format!("“{}{SHORTENED}", &s[..at]),
+        None => format!("“{s}”"),
+    }
 }
 
 /// What to call a control when asking about it.

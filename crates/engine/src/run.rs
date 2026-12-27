@@ -64,7 +64,7 @@ pub(crate) struct Run<'a> {
 
 impl<'a> Run<'a> {
     pub(crate) fn new(
-        watch: Watch<'a>,
+        mut watch: Watch<'a>,
         seat: &'a RefCell<Seat>,
         call: &'a Call<'a>,
         guard: &'a Guard,
@@ -103,6 +103,7 @@ impl<'a> Run<'a> {
         let mut receipts: Vec<Receipt> = Vec::new();
         for (i, step) in steps.iter().enumerate() {
             (self.at, self.marked, self.on) = (i + 1, step.risky, None);
+            self.table.step = self.at;
             let (was, heard) = (self.seen.clone(), self.told.clone());
             let receipt = self.step(step).unwrap_or_else(|r| r);
             let over = receipt.stops();
@@ -277,20 +278,23 @@ impl<'a> Run<'a> {
 
     pub(crate) fn see(&mut self, acted: &Acted) -> Receipt {
         let end = acted.done + self.watch.limits.prove;
+        // Whether anything changed is told of what the agent may see, and of nothing else.
+        let before = Told::of(&acted.before, &self.watch.app, self.table);
         loop {
             // It is done: whatever goes wrong now, it can't be called undone.
             if let Err(Receipt::Failed(why)) = self.look(Scope::Visible) {
                 let words = format!("It was done, but not seen: {}", why.words);
                 return Receipt::Sent(Reason::new(words).done().stopping());
             }
-            if let Some(evidence) = Evidence::find(acted, &self.seen, &self.watch.heard) {
+            let changed = !self.told.same(&before);
+            if let Some(evidence) = Evidence::find(acted, &self.seen, &self.watch.heard, changed) {
                 return Receipt::Confirmed(evidence);
             }
             let hope = receipt::may_come(acted, &self.seen, &self.watch.heard);
             // With no hope of proof, still see what comes of it.
-            let answered = !hope && !self.seen.same(&acted.before);
+            let answered = !hope && changed;
             if answered || self.watch.now() >= end {
-                return receipt::unconfirmed(acted, &self.seen, &self.watch.heard);
+                return receipt::unconfirmed(acted, &self.seen, &self.watch.heard, changed);
             }
             if let Err(Receipt::Failed(why)) = self.watch.pause(end) {
                 let words = format!("It was done, but not seen: {}", why.words);

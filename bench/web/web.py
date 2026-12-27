@@ -1,13 +1,14 @@
 """The test page in a Chrome of its own, with an empty profile, so nobody's own browser is touched."""
 import http.server, json, pathlib, sys, tempfile, threading, time, shutil
-sys.path.insert(0, str(pathlib.Path(__file__).parent.parent)); from here import CHROME_ID, Pages, chrome_down, chrome_up, front_app, quiet
+sys.path.insert(0, str(pathlib.Path(__file__).parent.parent)); import here; from here import CHROME_ID, Pages, chrome_down, chrome_up, front_app, quiet
 HERE = pathlib.Path(__file__).parent
 class Web:
     def __init__(self):
-        self.state = {}; web = self
+        self.state, self.asked = {}, []; web = self
         class H(http.server.BaseHTTPRequestHandler):
             def log_message(self, *a): pass
             def do_GET(self):
+                web.asked.append((round(time.time(), 1), self.path))
                 ok = self.path == "/"; self.send_response(200 if ok else 404); self.send_header("Content-Type", "text/html"); self.end_headers()
                 if ok: self.wfile.write((HERE / "page.html").read_bytes())
             def do_POST(self): web.state = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); self.send_response(204); self.end_headers()
@@ -17,9 +18,16 @@ class Web:
         pid, hand_back = chrome_up(self.profile, self.url)
         end = time.time() + 20
         while not self.state and time.time() < end: time.sleep(.05)
-        if not self.state: self.close(); raise SystemExit("the test Chrome didn't open")
+        if not self.state: why = self.why(pid); self.close(); raise SystemExit(why)
         self.pid = pid()
         # A new Chrome brings itself forward: hand the front back, so the tests run behind it.
         hand_back(); time.sleep(.6)
+    def why(self, pid):
+        """What there was instead of the page. On a hosted machine a picture is kept too."""
+        front = front_app()
+        try: runs = pid() and (not here.WINDOWS or here.ours[self.profile].poll() is None)
+        except StopIteration: runs = False
+        here.keep("the test Chrome didn't open", asked=self.asked, front=front)
+        return f"the test Chrome didn't open in 20 s. It {'is' if runs else 'is not'} running, it asked for {[a for _, a in self.asked] or 'nothing'}, and in front was: {front}"
     def close(self):
         self.server.shutdown(); chrome_down(self.profile); time.sleep(1); shutil.rmtree(self.profile, ignore_errors=True)

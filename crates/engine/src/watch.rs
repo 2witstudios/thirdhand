@@ -34,6 +34,12 @@ const UNKNOWN: &str =
 #[derive(Clone, Debug)]
 pub struct Seen(View);
 
+impl Seen {
+    fn of(read: View) -> Seen {
+        Seen(read.settled())
+    }
+}
+
 impl Deref for Seen {
     type Target = View;
     fn deref(&self) -> &View {
@@ -90,6 +96,21 @@ pub(crate) struct Watch<'a> {
     doubts: &'a Doubts,
 }
 
+/// Why there is no answer to what was read.
+enum Unasked {
+    /// The call ends here.
+    Over(Receipt),
+    Trouble(Trouble),
+}
+
+fn unread(why: Unasked) -> Receipt {
+    match why {
+        Unasked::Over(receipt) => receipt,
+        Unasked::Trouble(Trouble::Gone) => failed("The app is no longer running."),
+        Unasked::Trouble(_) => failed("The app doesn't answer."),
+    }
+}
+
 /// Controls whose app may not know what they show.
 #[derive(Debug, Default)]
 pub(crate) struct Doubts(RefCell<HashSet<Id>>);
@@ -123,24 +144,39 @@ impl<'a> Watch<'a> {
         (self.halt)()
     }
 
-    pub(crate) fn read(&self, scope: Scope) -> Result<Seen, Receipt> {
-        self.read_until(scope, self.now() + LONGEST_CALL)
+    pub(crate) fn read(&mut self, scope: Scope) -> Result<Seen, Receipt> {
+        self.patiently(|watch, until| watch.hands.read(&watch.app, scope, until))
+            .map(Seen::of)
+            .map_err(unread)
     }
 
+    /// Once, and no later than this: while the front is borrowed there is no time for more.
     fn read_until(&self, scope: Scope, until: Moment) -> Result<Seen, Receipt> {
         self.check()?;
-        match self.hands.read(&self.app, scope, until) {
-            Ok(view) => Ok(Seen(view)),
-            Err(Trouble::Gone) => Err(failed("The app is no longer running.")),
-            Err(_) => Err(failed("The app doesn't answer.")),
-        }
+        self.hands.read(&self.app, scope, until).map(Seen::of).map_err(|t| unread(Unasked::Trouble(t)))
     }
 
-    pub(crate) fn menu(&self, which: Menu<'_>) -> Result<Vec<MenuItem>, Receipt> {
-        self.check()?;
-        self.hands
-            .menu(&self.app, which, self.now() + LONGEST_CALL)
-            .map_err(|_| failed("The app's menus couldn't be read."))
+    pub(crate) fn menu(&mut self, which: Menu<'_>) -> Result<Vec<MenuItem>, Receipt> {
+        let read = self.patiently(|watch, until| watch.hands.menu(&watch.app, which, until));
+        read.map_err(|why| match why {
+            Unasked::Over(receipt) => receipt,
+            Unasked::Trouble(_) => failed("The app's menus couldn't be read."),
+        })
+    }
+
+    /// Asks again while the app doesn't answer: many are slow the first time they are read. Only for what
+    /// changes nothing, since an app that didn't answer may still have done what it was asked.
+    fn patiently<T>(&mut self, ask: impl Fn(&Watch<'a>, Moment) -> Result<T, Trouble>) -> Result<T, Unasked> {
+        let end = self.now() + self.limits.answer;
+        loop {
+            self.check().map_err(Unasked::Over)?;
+            match ask(self, end.min(self.now() + LONGEST_CALL)) {
+                Err(Trouble::Hung) if self.now() < end => {
+                    self.pause(end.min(self.now() + NOTICE)).map_err(Unasked::Over)?;
+                }
+                told => return told.map_err(Unasked::Trouble),
+            }
+        }
     }
 
     /// Waits for something to happen in the app, until then at most. Never longer than it is wise to go

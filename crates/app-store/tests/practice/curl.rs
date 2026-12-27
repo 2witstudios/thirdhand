@@ -5,6 +5,7 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::thread::{self, JoinHandle};
 
+use app_store::programs::Programs;
 use app_store::wire::{Body, Curl, Request, Sent, Wire};
 
 use crate::bench::Desk;
@@ -36,7 +37,7 @@ fn server(answer: &'static str) -> (String, JoinHandle<Vec<u8>>) {
 fn send(url: &str, method: &str, body: Body) -> Sent {
     let headers = vec![("Authorization".to_owned(), "Bearer t.o-k_en".to_owned())];
     let request = Request { method: method.to_owned(), url: url.to_owned(), headers, body };
-    Curl { keep_from: vec![] }.send(&request)
+    Curl(Programs::default()).send(&request)
 }
 
 #[test]
@@ -83,25 +84,23 @@ fn a_cut_connection_is_unknown_and_a_closed_door_is_not_sent() {
     assert!(matches!(send("http://example.com/", "GET", Body::None), Sent::NotSent(_)));
 }
 
-/// The program itself, with something in place of `curl` that writes down how it was started.
+/// A `curl` that writes down how it was started and answers 401.
 #[cfg(unix)]
-#[test]
-fn curl_never_gets_the_key_and_shows_no_token() {
+fn planted(desk: &Desk) {
     use std::os::unix::fs::PermissionsExt;
-    use std::process::Command;
-
-    use asc::api::key;
-
-    let desk = Desk::new();
     let curl = desk.dir.join("curl");
     let script = "#!/bin/sh\nd=$(dirname \"$0\")\necho \"$@\" >> \"$d/args\"; env >> \"$d/env\"; cat >> \"$d/told\"\nprintf '\\n401 '\n";
     fs::write(&curl, script).unwrap();
     fs::set_permissions(&curl, fs::Permissions::from_mode(0o755)).unwrap();
-    let path = format!("{}:{}", desk.dir.display(), std::env::var("PATH").unwrap());
-    let ran = Command::new(env!("CARGO_BIN_EXE_app-store"))
-        .args(["compare", desk.dir.join("brief.toml").to_str().unwrap()])
-        .env("PATH", path)
-        .env("ASC_KEY", key())
+}
+
+#[cfg(unix)]
+#[test]
+fn curl_never_gets_the_key_and_shows_no_token() {
+    let desk = Desk::new();
+    planted(&desk);
+    let ran = crate::program::with_stand_ins("compare", &desk.dir.join("brief.toml"))
+        .env("ASC_KEY", asc::api::key())
         .env("DEMO_NAME", "reviewer-1")
         .env("DEMO_PASSWORD", "correct-horse")
         .output()
@@ -110,11 +109,29 @@ fn curl_never_gets_the_key_and_shows_no_token() {
     let read = |name: &str| fs::read_to_string(desk.dir.join(name)).unwrap();
     // The token does go to curl, but where no other program can see it.
     assert_eq!(read("told").matches("Authorization: Bearer eyJ").count(), 2);
-    let line = key().lines().nth(1).unwrap().to_owned();
+    let line = asc::api::key().lines().nth(1).unwrap().to_owned();
     for place in [read("args"), read("env"), format!("{ran:?}")] {
         for secret in ["eyJ", "correct-horse", "reviewer-1", &line] {
             assert!(!place.contains(secret), "{secret} in {place}");
         }
     }
     assert!(!read("told").contains(&line));
+}
+
+/// The program itself: whoever can put a file in a folder of the `PATH` would have the token otherwise.
+#[cfg(unix)]
+#[test]
+fn a_planted_curl_is_never_started() {
+    let desk = Desk::new();
+    planted(&desk);
+    let mut run = std::process::Command::new(env!("CARGO_BIN_EXE_app-store"));
+    run.args(["compare", desk.dir.join("brief.toml").to_str().unwrap()]).current_dir(&desk.dir);
+    run.env("PATH", format!("{}:.:/usr/bin:/bin", desk.dir.display()));
+    run.env("ASC_KEY", asc::api::key()).env("DEMO_NAME", "reviewer-1").env("DEMO_PASSWORD", "correct-horse");
+    crate::program::nowhere(&mut run);
+    let ran = run.output().unwrap();
+    assert!(!desk.dir.join("told").exists(), "the planted one was started");
+    // The system's was, and found no way out.
+    let said = String::from_utf8_lossy(&ran.stdout).into_owned();
+    assert!(said.contains("no connection") && !ran.status.success(), "{ran:?}");
 }

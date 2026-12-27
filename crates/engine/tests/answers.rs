@@ -7,11 +7,16 @@
 
 mod common;
 
+use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 
 use common::Desk;
+use engine::Call;
+use engine::guard::{Ask, Question, Said};
 use engine::receipt::Receipt;
+use engine::rules::Caller;
 use hands::fake::{Manner, apps};
+use serde_json::Value;
 
 const STEPS: [(&str, &str, &str); 10] = [
     ("type", "Full name", "Ada Lovelace"),
@@ -71,4 +76,38 @@ fn forty_answers() {
         std::fs::write(folder.join("../key.txt"), &key).unwrap();
     }
     assert!(endings[0] >= 40 && endings[1] >= 40 && endings[3] >= 5, "{endings:?}\n{key}");
+}
+
+/// Somebody who says "always" to everything, and how often they were asked.
+struct Always(Mutex<Vec<Question>>);
+
+impl Ask for Always {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
+        self.0.lock().unwrap().push(question.clone());
+        Said::Always
+    }
+}
+
+/// How often the same forty ask, being in the app included: the first time, and the very same once more.
+#[test]
+fn questions_in_forty_answers() {
+    let (mut asked, mut places) = ([0; 2], 0);
+    for n in 1..=40 {
+        let mut kept = Vec::new();
+        for count in &mut asked {
+            let (desk, steps) = case(n);
+            let person = Always(Mutex::default());
+            let caller = Caller { kept: kept.clone(), ..Caller::default() };
+            let steps: Value = steps.into_iter().map(common::step).collect();
+            let name = desk.fake.world().apps[0].app.name.clone();
+            desk.engine.act(&Call { caller, person: &person, cancelled: &|| false }, &name, &steps);
+            let questions = person.0.into_inner().unwrap();
+            *count += questions.len();
+            places +=
+                questions.iter().filter(|q| q.always.as_ref().is_some_and(|r| r.control.is_none())).count();
+            kept.extend(questions.into_iter().filter_map(|q| q.always));
+        }
+    }
+    println!("forty sequences: {asked:?}, {places} of them for being in the app");
+    assert_eq!((asked, places), ([126, 0], 40));
 }

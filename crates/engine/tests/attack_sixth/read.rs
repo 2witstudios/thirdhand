@@ -83,7 +83,7 @@ fn what_cannot_be_told_again_is_not_remembered() {
     let tick = c(6, Role::Checkbox, "Reply to all");
     let plain = view(vec![of.clone(), option.clone(), row.clone(), tick.clone()]);
     let mut written = plain.clone();
-    written.controls.push(holds(c(7, Role::Area, "Message"), "Dear all"));
+    written.controls.push(holds(c(7, Role::Area, "Message"), &"Dear all, ".repeat(30)));
     let cut = View { cut: true, ..plain.clone() };
     for action in [
         Action::Pick { of, option },

@@ -29,6 +29,9 @@ use crate::watch::{Borrowed, Doubts, Watch};
 pub struct Limits {
     /// For a control that the step before is bringing up.
     pub appear: Duration,
+    /// For an app to answer when it is read, which can take long the first time. Doing something is never
+    /// tried twice.
+    pub answer: Duration,
     /// For something that proves a step.
     pub prove: Duration,
     /// For options to show.
@@ -56,6 +59,7 @@ impl Default for Limits {
         let ms = Duration::from_millis;
         Limits {
             appear: ms(600),
+            answer: ms(5000),
             prove: ms(1000),
             unfold: ms(1000),
             quiet: ms(30),

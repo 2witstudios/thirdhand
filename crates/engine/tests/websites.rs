@@ -67,7 +67,7 @@ fn without_a_yes_there_is_only_the_name() {
     let out = desk.engine.look(&desk.call(), Some("App"), None, None);
     assert!(out.failed && !out.text.contains("secret"), "{}", out.text);
     assert!(out.text.contains("bank.example.org"), "{}", out.text);
-    assert_eq!(asked(&desk), ["use bank.example.org"]);
+    assert_eq!(asked(&desk), ["open and use bank.example.org"]);
     // Whatever a step asks for, its receipt says nothing of the page either: not whether it is there.
     let steps = |target: &str| {
         [
@@ -124,7 +124,7 @@ fn a_frame_of_another_website_is_asked_for_by_its_name() {
     assert!(asked(&desk).is_empty());
     desk.person.yes.store(true, Ordering::SeqCst);
     let out = desk.engine.look(&desk.call(), Some("App"), None, Some("bank.example.org"));
-    assert_eq!(asked(&desk), ["use bank.example.org"]);
+    assert_eq!(asked(&desk), ["open and use bank.example.org"]);
     assert!(!out.text.contains("hasn't allowed"), "{}", out.text);
 }
 

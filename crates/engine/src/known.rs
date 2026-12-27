@@ -366,14 +366,6 @@ pub(crate) static OPENS: List = List::new(
     open, run, extract, launch, öffnen, ausführen, ouvrir, exécuter, abrir, ejecutar, executar, apri, \
     esegui, openen, открыть, выполнить",
 );
-/// How currencies are written without a sign.
-pub(crate) static CURRENCIES: List = List::new(
-    "\
-    kr, sek, nok, dkk, isk, eur, euro, euros, usd, dollars, dollar, gbp, chf, zł, zl, pln, kč, czk, huf, \
-    lei, ron, tl, try, руб, rub, jpy, yen, 円, 元, 원, krw, rmb, cny, inr, rs, aud, cad, nzd, sgd, hkd, \
-    brl, mxn, ils, aed, sar, zar, btc, eth, usdt",
-);
-
 /// Files that are read when they are opened, and don't run. None that can have a program in it.
 pub(crate) static DOCUMENTS: List = List::new(
     "txt, md, log, csv, tsv, rtf, pdf, png, jpg, jpeg, gif, webp, heic, tiff, bmp, mp3, m4a, wav, flac, mp4, mov, \
@@ -382,7 +374,7 @@ pub(crate) static DOCUMENTS: List = List::new(
 
 /// Words for giving somebody else access. Each is on a list of what is sent or made public as well.
 pub(crate) static SHARES: List = List::new(
-    "share, sharing, shared, invite, invites, grant access, give access, add people, add member, add collaborator, \
+    "share, sharing, shared, invite, invites, grant access, give access, give them access, make owner, make admin, make editor, as admin, as administrator, as owner, as editor, transfer ownership, zugriff geben, zum administrator machen, zum eigentümer machen, donner accès, donner l accès, nommer administrateur, dar acceso, hacer administrador, dar acesso, tornar administrador, dai accesso, add people, add member, add collaborator, \
     accept request, anyone with, teilen, freigeben, einladen, partager, inviter, compartir, invitar, condividi, \
     condividere, invita, invitare, compartilhar, partilhar, convidar, delen, uitnodigen, dela, bjud in, \
     invitér, udostępnij, udostępnij to, zaproś, поделиться, пригласить, paylaş, davet et, bagikan, undang, chia sẻ, \

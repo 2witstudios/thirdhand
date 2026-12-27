@@ -6,7 +6,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::asking::{self, Exactly};
+use crate::asking::{self, Exactly, Words};
 use crate::deed::{PERSON, barred, deed, never, offer, yes_to};
 use crate::hands::{Action, App, Moment, Ticket};
 use crate::money::amounts;
@@ -16,7 +16,7 @@ use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{self, Found, Risk};
 use crate::rules::{Answer, Rule, What, Where};
 use crate::says::scope;
-use crate::table::{Deed, Need, Ruling, Table};
+use crate::table::{Button, Deed, Need, Ruling, Table};
 use crate::text::{clip, plainly};
 use crate::told::reading;
 use crate::view::{Control, Role, View};
@@ -91,7 +91,8 @@ impl Question {
     /// Whether a yes to this is one to that, which would be asked now.
     fn still(&self, now: &Question) -> bool {
         // What is read is made of what was judged, and has the clocks in it.
-        let same = Question { exactly: now.exactly.clone(), what: now.what.clone(), ..self.clone() };
+        let Question { exactly, what, always, for_job, .. } = now.clone();
+        let same = Question { exactly, what, always, for_job, ..self.clone() };
         same == *now && self.exactly.still(&now.exactly)
     }
 }
@@ -206,6 +207,14 @@ impl Guard {
     /// `yes`: the person's answer, which counts for the very same question only.
     pub fn judge(&self, table: &Table, case: Case<'_>, yes: Option<&Yes>) -> Verdict {
         let Case { app, action, view, marked, now } = case;
+        let go = |app, action, by, yes| {
+            let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
+            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, by, yes })))
+        };
+        // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
+        if let Action::Fold(_) = action {
+            return go(app, action, vec![TIDIES.to_owned()], None);
+        }
         if let Some(no) = barred(table, &app) {
             return Verdict::Never(no);
         }
@@ -214,7 +223,9 @@ impl Guard {
         // Being there comes first, and is asked by itself: until then nothing of the place is told, not even why
         // something can't be done there. Where it goes is a part of the step, and told with the whole address.
         // Who may not read a place does nothing there: what it copied or found would tell.
-        let there = Deed { whats: vec![What::See], to: Vec::new(), ..deed.clone() };
+        // A rule for one button says nothing of the place around it.
+        let button = Button::default();
+        let there = Deed { whats: vec![What::See], to: Vec::new(), button, ..deed.clone() };
         if let Err(verdict) = arrives(table, &app, &there) {
             return verdict;
         }
@@ -227,12 +238,13 @@ impl Guard {
         // A sum of money in the question is a risk, whatever the step is called, and part of what "always" was said to.
         if let Some(found) = found.as_ref().filter(|_| !deed.whats.contains(&What::Pay)) {
             let words = words(found);
+            let whole = words.whole;
             let pays = Deed { whats: [&deed.whats[..], &[What::Pay]].concat(), ..deed.clone() };
             let pays = table.rule(&pays);
-            if !amounts(&words).is_empty() && (pays.answer == Answer::Never || !table.knows(&deed)) {
+            if !amounts(&words.text).is_empty() && (pays.answer == Answer::Never || !table.knows(&deed)) {
                 let button = |r: &Rule| r.control.is_some();
-                more =
-                    (ruling.open.len() == 1).then(|| (offer(&ruling, &deed, marked).0.filter(button), None));
+                more = (ruling.open.len() == 1)
+                    .then(|| (offer(&ruling, &deed, marked, whole).0.filter(button), None));
                 ruling = pays;
             }
             what = Some(words);
@@ -246,15 +258,19 @@ impl Guard {
                 let found = found.unwrap_or_else(|| Found::new(Risk::Ruled, risk::called(&action)));
                 // Being in front or on a website is so for the steps after it as well.
                 let stays = |need: &Need| match need.what {
-                    None => need.spot != Where::Site(Site::Untold),
+                    None => !matches!(need.spot, Where::Site(Site::Untold) | Where::AnySite),
                     what => what == Some(What::Front),
                 };
-                let (always, for_job) = more.unwrap_or_else(|| offer(&ruling, &deed, marked));
+                let Words { text: mut what, whole } = what.unwrap_or_else(|| words(&found));
+                let (always, for_job) = more.unwrap_or_else(|| offer(&ruling, &deed, marked, whole));
+                if table.caller().job.is_some() && for_job.as_ref().is_some_and(|r| r.control.is_some()) {
+                    what += ". A yes for this job is one to this button also with other things filled in";
+                }
                 let question = Question {
                     app: plainly(&app.name),
                     window: title(&app, &action, view),
                     risk: found.risks[0],
-                    what: what.unwrap_or_else(|| words(&found)),
+                    what,
                     caller: clip(&plainly(&table.caller().name), 40),
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
                     always,
@@ -268,8 +284,7 @@ impl Guard {
                 said = Some(Box::new(question));
             }
         }
-        let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
-        Verdict::Go(Permit(Box::new(Leave { app, action, ticket, by: ruling.by, yes: said })))
+        go(app, action, ruling.by, said)
     }
 
     /// Asks the person. An error is what to tell the agent.
@@ -296,17 +311,20 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<String>, Verdict
         (Answer::Never, _) => return Err(Verdict::Never(never(app, &ruling))),
         _ => return Ok(ruling.by),
     };
-    let (place, risk) = match &need.spot {
-        Where::Site(site) => (site.to_string(), Risk::New),
-        _ => (plainly(&app.name), Risk::Ruled),
+    let reads = need.what.is_some();
+    let (what, risk) = match &need.spot {
+        Where::Site(site) if reads => (format!("read {site}"), Risk::New),
+        Where::Site(site) => (format!("open and use {site}"), Risk::New),
+        // It gives itself that name.
+        _ => (format!("{} {}", if reads { "read" } else { "use" }, risk::quoted(&app.name)), Risk::Ruled),
     };
     let one = Ruling { open: vec![need.clone()], ..ruling };
-    let (always, for_job) = offer(&one, deed, false);
+    let (always, for_job) = offer(&one, deed, false, true);
     Err(Verdict::Ask(Box::new(Question {
         app: plainly(&app.name),
         window: String::new(),
         risk,
-        what: format!("{} {place}", if need.what.is_some() { "read" } else { "use" }),
+        what,
         caller: clip(&plainly(&table.caller().name), 40),
         exactly: Exactly::place(app, &need.spot),
         now: Some(yes_to(&need, None)),
@@ -373,5 +391,7 @@ fn forbidden(app: &App, action: &Action, view: &View) -> Option<No> {
     why.map(|why| No::new(why, PASSWORDS))
 }
 
+/// No list of options that we opened stays open.
+const TIDIES: &str = "always/tidies";
 /// Nothing is typed into a password field, nor where it can't be told whether it is one.
 const PASSWORDS: &str = "always/passwords";

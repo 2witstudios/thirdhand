@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use common::Desk;
 use engine::Call;
 use engine::guard::{Ask, Question, Said};
-use engine::rules::Rule;
+use engine::rules::{Caller, Rule};
 use hands::fake::{FakeApp, apps};
 use serde_json::Value;
 
@@ -109,15 +109,21 @@ fn questions_in_ordinary_jobs() {
         ),
     ];
     // Steps, then questions the first time, for the very same once more, and for other people and orders.
-    let counts = |said: Said| {
+    let counts = |said: Said, places: bool| {
         each.clone().map(|(app, steps, others)| {
             let (mut desk, mut rules) = (Desk::new(vec![app(1)]), Vec::new());
+            // Nothing was said of the app yet, or it was allowed before.
+            desk.caller = if places { Caller::default() } else { desk.caller };
             desk.caller.job = Some("job".into());
             let mut asked = |run: u64, steps: &Steps| asked(&mut desk, said, app(run), steps, &mut rules);
             (steps.len(), asked(1, &steps), asked(2, &steps), asked(3, &others))
         })
     };
     // What is filled in, chosen or selected is part of an "always", and what the window says.
-    assert_eq!(counts(Said::Always), [(7, 4, 0, 4), (9, 3, 0, 3), (6, 1, 0, 1), (8, 5, 0, 5)]);
-    assert_eq!(counts(Said::Job), [(7, 4, 0, 1), (9, 1, 0, 0), (6, 1, 0, 0), (8, 5, 0, 5)]);
+    // The window with the orders says more than a question can tell, so there is no "always" for what is done in it.
+    assert_eq!(counts(Said::Always, false), [(7, 4, 0, 4), (9, 3, 0, 3), (6, 1, 0, 1), (8, 5, 5, 5)]);
+    assert_eq!(counts(Said::Job, false), [(7, 4, 0, 1), (9, 1, 0, 0), (6, 1, 0, 0), (8, 5, 5, 5)]);
+    // With the question for being in the app at all.
+    assert_eq!(counts(Said::Always, true), [(7, 5, 0, 4), (9, 4, 0, 3), (6, 2, 0, 1), (8, 6, 5, 5)]);
+    assert_eq!(counts(Said::Job, true), [(7, 5, 0, 1), (9, 2, 0, 0), (6, 2, 0, 0), (8, 6, 5, 5)]);
 }

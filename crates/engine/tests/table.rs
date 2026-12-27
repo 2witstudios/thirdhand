@@ -28,7 +28,7 @@ const BUTTONS: [(&str, &[&str]); 8] = [
     ("Delete and send", &["delete", "send"]),
 ];
 
-/// Where it stands: the addresses around it, the page's own first, and the websites that these are.
+/// Where it stands: the addresses around it, its own page's first, and whose they are.
 const PLACES: [(&[&str], &[&str]); 8] = [
     (&[], &[]),
     (&["https://a.example.com/x"], &["a.example.com"]),
@@ -165,7 +165,10 @@ fn rule(dice: &mut Chance, step: Step, id: String, answer: &str) -> Value {
     if what.is_none() && place.is_none() {
         rule["what"] = json!("send");
     }
-    if what.is_some() && place.is_some() && roll(dice, 4) == 0 {
+    // One that allows a button comes only from what was kept.
+    let kept = id == "yes" || id.starts_with("kept");
+    let button = what.is_some() && place.is_some() && (answer != "allow" || kept);
+    if button && roll(dice, 4) == 0 {
         let label = BUTTONS[step.button].0;
         let small = format!(" {} ", label.to_lowercase());
         rule["control"] = json!(dice.of(&[label, label, &small, "Other"]));
@@ -302,7 +305,7 @@ fn each(seed: u64, n: usize, judge: &(dyn Fn(&mut Chance, Value, Step) + Sync)) 
     });
 }
 
-/// What each button does is known here by itself, so that the rest is about the rules alone.
+/// What each button does is tried by itself, so that the rest is about the rules alone.
 #[test]
 fn what_the_buttons_do() {
     for step in (0..Step::ALL).map(Step::nth).filter(|s| !s.sum) {
@@ -326,7 +329,6 @@ fn the_guard_and_the_plain_rules_say_the_same() {
         }
         seen[plain(&caller, step).0 as usize].fetch_add(1, Ordering::Relaxed);
     });
-    // Each answer came up often enough to have been tried.
     assert!(seen.iter().all(|n| n.load(Ordering::Relaxed) > 1_000), "{seen:?}");
 }
 
@@ -372,8 +374,7 @@ fn a_stricter_rule_or_another_layer_never_allows_more() {
     });
 }
 
-/// An "always" to this very button, beside a sum of money, with every answer there can be for paying. By chance alone
-/// the three hardly ever come together.
+/// An "always" to this very button, beside a sum, with every answer for paying. By chance they hardly ever meet.
 #[test]
 fn an_always_beside_a_sum_never_lifts_a_never() {
     let mut never = 0;

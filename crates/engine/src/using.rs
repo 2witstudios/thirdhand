@@ -1,12 +1,13 @@
 //! What it comes to when a button is used, or a command is chosen from one.
 
 use crate::choosing::at_once;
-use crate::draft::{SMALL, other};
+use crate::draft::{NEAR, SMALL, other, picture_near};
 use crate::habit::habit;
 use crate::hands::{App, Kind};
 use crate::money::amounts;
 use crate::names::{self, Answers, answers};
 use crate::place::Site;
+use crate::reach::MANY;
 use crate::risk::{Found, Risk, blank, opens, quoted, title, told};
 use crate::says::{agreed, asked_of, refused, risks, said_around, scope, sentence, statement};
 use crate::view::{Control, Role, View};
@@ -22,15 +23,38 @@ pub(crate) fn kept(c: &Control) -> bool {
     c.place.sites().iter().all(|site| matches!(site, Site::Host(_)))
 }
 
-/// Whether it is in a browser's own dialog that lists something: a file is chosen there for the website that asked,
-/// and a file's name needn't say that it is one.
-pub(crate) fn hands_over(app: &App, c: &Control, view: &View) -> bool {
-    let lists = |all: &[Control]| all.iter().any(|o| o.role == Role::Row);
-    app.kind == Kind::Browser && !c.in_page() && view.dialog(c.id).is_some_and(lists)
+/// What it comes to that one of these is used, whichever: all that each of them does. Where they are too many to go
+/// through each with its window, whatever their names and the window speak of.
+pub(crate) fn any_of(app: &App, all: &[Control], view: &View) -> Vec<Found> {
+    let mut each: Vec<&Control> = Vec::new();
+    for c in all {
+        if each.len() <= MANY && !each.iter().any(|e| (&e.label, &e.value) == (&c.label, &c.value)) {
+            each.push(c);
+        }
+    }
+    if each.len() <= MANY && all.iter().all(|c| c.role == Role::Button) {
+        return each.into_iter().filter_map(|c| used(app, c, view)).collect();
+    }
+    let Some(one) = all.first() else { return Vec::new() };
+    let texts = said_around(app, scope(app, view, Some(one)), one, true);
+    let names = all.iter().flat_map(|c| names::risks(&c.label).into_iter().chain(names::risks(&c.value)));
+    let mut found: Vec<Risk> = names.chain(texts.iter().flat_map(|t| risks(t))).collect();
+    found.push(Risk::Unclear);
+    Found::all(found, String::new()).into_iter().collect()
 }
 
 /// A control that does something when it is used. It runs if its name is known.
 pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
+    // A link says where it leads. On its own website that is looking, whatever words its name has.
+    if c.role == Role::Link
+        && let Some(site) = &c.leads
+    {
+        let here = c.place.sites().first() == Some(&site);
+        if !names::deed(&c.label, here) {
+            let title = format!("follow {} to {site}", title(c));
+            return (!here).then(|| Found { to: vec![site.clone()], ..Found::new(Risk::Go, title) });
+        }
+    }
     let around = scope(app, view, Some(c));
     let dialog = around.first().is_some_and(|w| w.role == Role::Dialog);
     // What a list holds is no warning: a price in a row is what is for sale.
@@ -39,8 +63,8 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
     let warnings: Vec<&str> = texts.iter().copied().filter(|t| warns(t)).collect();
     let value = c.value.trim();
     let more = !value.is_empty() && value != c.label && c.tick.is_none();
-    let mut found: Vec<Risk> =
-        if c.role == Role::Link && names::place(&c.label) { Vec::new() } else { names::risks(&c.label) };
+    let noun = c.role == Role::Link && (names::place(&c.label) || !names::deed(&c.label, false));
+    let mut found: Vec<Risk> = if noun { Vec::new() } else { names::risks(&c.label) };
     found.sort_unstable();
     if names::doubtful(&c.label) {
         found = vec![Risk::Unclear];
@@ -68,6 +92,10 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
         Some(Answers::Agrees) => {
             says = said_around(app, around, c, true);
             found.extend(agreed(&says));
+            // Nobody knows what a picture says that couldn't be read.
+            let at = around.iter().position(|o| o.id == c.id).unwrap_or(0);
+            let near = if dialog || small { around.len() } else { NEAR };
+            found.extend(picture_near(around, at, near).then_some(Risk::Unclear));
             // It agrees to what is filled in and chosen as well, and to what else has a name there: terms
             // behind a link, a recipient that is a button.
             for set in around.iter().filter(|o| o.id != c.id && (sets(o) || other(o))) {
@@ -117,7 +145,7 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
         found.risks.push(Risk::Unclear);
     }
     let shown = !(view.cut || more || agrees && says.is_empty());
-    if found.risks == [Risk::Unclear] && kept(c) && shown && !at_once(&texts) && told(&c.label) {
+    if kept(c) && shown && !at_once(&texts) && told(&c.label) {
         let what = vec![c.role.word().to_owned(), c.label.clone()];
         found.habit = habit(app, view, around, Some(c.id), what);
     }
@@ -166,11 +194,10 @@ pub(crate) fn command(app: &App, of: &Control, option: &Control, view: &View) ->
     }
     let one = used(app, &c, view);
     let (says, habit) = one.as_ref().map_or((Vec::new(), None), |f| (f.says.clone(), f.habit.clone()));
-    let only_unknown = found.is_empty();
     found.extend(one.into_iter().flat_map(|f| f.risks));
     let name = [&of.label, &option.label].map(|l| if blank(l) { "no name" } else { l });
     let mut found = Found::all(found, quoted(&name.join(" > ")))?;
     found.says = says;
-    found.habit = habit.filter(|_| only_unknown && told(&of.label)).map(|h| h.listed(&of.label));
+    found.habit = habit.filter(|_| told(&of.label)).map(|h| h.listed(&of.label));
     Some(found)
 }

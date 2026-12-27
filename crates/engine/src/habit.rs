@@ -2,19 +2,14 @@
 //! and with what its window says it is about. Whatever of that is another, asks again. "For this job": whatever is
 //! filled in, in a window of the same name.
 
-use std::collections::BTreeSet;
-
-use crate::asking::clock;
-use crate::draft::{NEAR, SMALL, along, carries, names};
+use crate::draft::other;
 use crate::hands::App;
-use crate::money::amounts;
-use crate::says::sentence;
-use crate::view::{Control, Id, Role, View};
+use crate::view::{Control, Id, Role, Tick, View};
 
 /// What a rule for one button can be for.
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Habit {
-    /// With all that is around it. Nothing where that would be too much to go by: a longer text, or a secret.
+    /// With all that is around it. Nothing where there is a secret.
     pub(crate) exactly: Option<Vec<String>>,
     /// Whatever is filled in.
     pub(crate) anyhow: Vec<String>,
@@ -39,7 +34,6 @@ pub(crate) fn habit(
     itself: Option<Id>,
     what: Vec<String>,
 ) -> Option<Habit> {
-    let long = |c: &Control| c.secure || c.role == Role::Area && !c.value.trim().is_empty();
     let this = around.iter().find(|c| Some(c.id) == itself);
     let twin = |c: &Control| {
         this.is_some_and(|t| c.id != t.id && (c.role, &c.label, c.of) == (t.role, &t.label, t.of))
@@ -47,36 +41,17 @@ pub(crate) fn habit(
     if view.cut || around.iter().any(twin) {
         return None;
     }
-    let selected = view.controls.iter().filter(|c| c.selected && c.role == Role::Row);
-    let set = around.iter().filter(|c| c.role != Role::Row).chain(selected);
-    let set = set.filter(|c| c.of.is_none() && Some(c.id) != itself).filter_map(along);
-    // A large window says too much that has nothing to do with it. What it is about stands in its title.
-    let all = around.len() <= SMALL || around.first().is_some_and(|w| w.role == Role::Dialog);
-    let about = |c: &&Control| match c.role {
-        Role::Window | Role::Dialog | Role::Heading => true,
-        Role::Text | Role::Page | Role::Group => all,
-        _ => false,
+    // A menu's item is done to whatever has the cursor.
+    let marked = |c: &Control| match itself {
+        Some(id) if c.id == id => ", this one",
+        None if view.focus == Some(c.id) => ", with the cursor",
+        _ => "",
     };
-    let mut says: Vec<&str> = Vec::new();
-    for text in around.iter().filter(about).flat_map(|c| [c.label.as_str(), &c.value]) {
-        if !text.trim().is_empty() && clock(text).is_none() && !says.contains(&text) {
-            says.push(text);
-        }
-    }
-    // Whom it goes to can stand on a button, in a list or under a picture, and what it costs as well. Whatever the
-    // question tells of that belongs to it.
-    let at = around.iter().position(|c| Some(c.id) == itself).unwrap_or(around.len());
-    let there = around.iter().enumerate().filter(|(i, c)| *i != at && c.of.is_none() && !c.role.writes());
-    let there = there.flat_map(|(i, c)| names(c).into_iter().map(move |text| (i.abs_diff(at) <= NEAR, text)));
-    for (near, text) in there {
-        let told = all || near && !sentence(text) || carries(text);
-        if told && clock(text).is_none() && !says.contains(&text) {
-            says.push(text);
-        }
-    }
-    let texts = around.iter().filter(|c| !c.role.writes()).flat_map(|c| [&c.label, &c.value]);
-    let sums: BTreeSet<String> = texts.flat_map(|t| amounts(t)).collect();
-    let says = says.into_iter().map(str::to_owned).chain(sums);
+    // What is selected behind a dialog is what the dialog is about.
+    let behind = view.controls.iter().filter(|c| c.selected && c.role == Role::Row && !around.contains(c));
+    // In the order it stands there, so that each thing is under its own heading and in its own list.
+    let all = around.iter().chain(behind).filter(|c| c.of.is_none());
+    let all = all.filter_map(|c| Some(format!("{}{}", stands(c, !marked(c).is_empty())?, marked(c))));
     // Whose pages it is about: the same button is another one on another site.
     let mut sites: Vec<String> = Vec::new();
     sites.extend(this.and_then(|c| c.place.told()).map(|on| format!("itself {on}")));
@@ -90,7 +65,36 @@ pub(crate) fn habit(
     let window = window.map(|w| format!("in {}", w.label));
     let whatever = [app.key.clone(), "whatever is filled in".to_owned()];
     let anyhow = whatever.into_iter().chain(window).chain(what.iter().cloned()).collect();
-    let exactly = [app.key.clone()].into_iter().chain(sites).chain(what).chain(set).chain(says).collect();
-    let exactly = Some(exactly).filter(|_| !around.iter().any(long));
+    let exactly = [app.key.clone()].into_iter().chain(sites).chain(what).chain(all).collect();
+    let exactly = Some(exactly).filter(|_| !around.iter().any(|c| c.secure));
     Some(Habit { exactly, anyhow })
+}
+
+/// One thing in the window with its role, its name, what it holds and its state. Nothing for what every window has.
+fn stands(c: &Control, marked: bool) -> Option<String> {
+    let value = Some(&c.value).filter(|v| !v.trim().is_empty() && **v != c.label);
+    let holds = c.role.writes() || c.role.counts() || c.role.unfolds() || c.tick.is_some();
+    let named = match c.role {
+        Role::Button | Role::Link => other(c),
+        Role::Tab | Role::Disclosure => false,
+        _ => !c.label.trim().is_empty(),
+    };
+    if !(marked || holds || c.selected || named || value.is_some()) {
+        return None;
+    }
+    // Its own sign for quotes is written twice, so that nothing in it passes for the end.
+    let quoted = |s: &str| format!("“{}”", s.replace('”', "””"));
+    let mut all = format!("{} {}", c.role.word(), quoted(&c.label));
+    if c.label.is_empty() && value.is_some() {
+        all = c.role.word().to_owned();
+    }
+    all.extend(value.map(|v| format!(" {}", quoted(v))));
+    all += match c.tick {
+        Some(Tick::On) => " on",
+        Some(Tick::Off) => " off",
+        Some(Tick::Mixed) => " partly on",
+        None => "",
+    };
+    all += if c.selected { " selected" } else { "" };
+    Some(all)
 }

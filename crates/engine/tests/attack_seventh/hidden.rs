@@ -56,7 +56,8 @@ fn a_closed_website_is_not_named_by_the_rest_of_the_browser() {
             w(Role::Tab, "secret balance"),
             w(Role::Row, "secret from the history"),
             w(Role::Page, "Shop").at(SHOP),
-            w(Role::Button, "Zorp"),
+            // One that every browser has. Any other could be a bookmark.
+            w(Role::Button, "Share"),
         ]
     };
     let desk = app(Kind::Browser, widgets(), vec![never(None, Some(site("bank.example.org")))]);
@@ -73,7 +74,7 @@ fn a_closed_website_is_not_named_by_the_rest_of_the_browser() {
     // Nor by what the person was asked: the question has the whole window in it.
     let mut desk = app(Kind::Browser, widgets(), Vec::new());
     desk.caller = common::known(Caller::default());
-    let out = desk.does(&[("click", "Zorp", "")]);
+    let out = desk.does(&[("click", "Share", "")]);
     let asked = desk.person.asked.lock().unwrap();
     assert!(asked.len() == 1 && asked[0].what.contains("secret"), "{asked:?}");
     assert!(out.text.contains("asked about this") && !out.text.contains("secret"), "{}", out.text);

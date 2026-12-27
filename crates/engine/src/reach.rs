@@ -26,8 +26,11 @@ pub(crate) enum Thing {
     Item(Vec<String>),
     /// Text goes in, or out.
     Written(Cursor),
-    /// What is in the field may be sent off, or in a window without one whatever Return does there.
-    Sent(Option<Control>),
+    /// What is in the field may be sent off, or in a window without one whatever Return does there. In a page that is
+    /// what one of these buttons does.
+    Sent(Option<Control>, Vec<Control>),
+    /// One of these is used or chosen, and nothing says which. In our own words.
+    OneOf(Vec<Control>, &'static str),
     /// The browser goes to the address in this field.
     Address(Control),
     /// Whatever is selected goes.
@@ -56,7 +59,9 @@ impl Thing {
             Thing::Used(c) | Thing::Chosen(c) | Thing::Opened(c) | Thing::Address(c) | Thing::Set(c, _) => {
                 vec![c]
             }
-            Thing::Written(Cursor::In(c)) | Thing::Sent(Some(c)) => vec![c],
+            Thing::Written(Cursor::In(c)) => vec![c],
+            Thing::Sent(field, buttons) => field.iter().chain(buttons).collect(),
+            Thing::OneOf(all, _) => all.iter().collect(),
             Thing::Picked { of, option } | Thing::Command { of, option } => vec![of, option],
             Thing::Removed(all) => all.iter().collect(),
             _ => Vec::new(),
@@ -73,7 +78,7 @@ const TAME_WRITING: &str = "scazfnpbiu";
 const MOVES: [&str; 8] = ["left", "right", "up", "down", "home", "end", "pageup", "pagedown"];
 
 /// More than this many of a kind aren't told apart: each would have to be judged by the whole window.
-const MANY: usize = 12;
+pub(crate) const MANY: usize = 12;
 
 /// Everything this action can reach. Nothing for one that only moves the cursor or shows something.
 pub(crate) fn reach(app: &App, action: &Action, view: &View) -> Vec<Thing> {
@@ -130,9 +135,19 @@ fn now(c: &Control, view: &View) -> Control {
     view.get(c.id).unwrap_or(c).clone()
 }
 
-/// The buttons that Return in this place of a page may stand for.
-pub(crate) fn submits<'v>(c: &'v Control, view: &'v View) -> impl Iterator<Item = &'v Control> {
-    view.controls.iter().filter(|b| c.in_page() && b.role == Role::Button && b.place == c.place)
+/// What Return sends from this field, by whichever button of its page does that.
+fn sends(c: &Control, view: &View) -> Thing {
+    let buttons =
+        view.controls.iter().filter(|b| c.in_page() && b.role == Role::Button && b.place == c.place);
+    Thing::Sent(Some(c.clone()), buttons.cloned().collect())
+}
+
+/// Whichever of these a key uses or chooses: each as a click does, or all of them at once if they are many.
+fn one_of(all: Vec<&Control>, which: &'static str, view: &View) -> Vec<Thing> {
+    if all.len() > MANY {
+        return vec![Thing::OneOf(all.into_iter().cloned().collect(), which)];
+    }
+    all.into_iter().flat_map(|c| press(c, view)).collect()
 }
 
 /// Where the cursor is.
@@ -275,14 +290,16 @@ fn moves(app: &App, key: &str, at: &Cursor, view: &View) -> Vec<Thing> {
         role if role.counts() => vec![Thing::Set(c.clone(), None)],
         // In a field with a list, the others only move the cursor.
         Role::Combo if !matches!(key, "up" | "down") => Vec::new(),
-        Role::Popup | Role::Combo => vec![Thing::Dark("another option, whichever is next")],
+        Role::Popup | Role::Combo => {
+            let options: Vec<&Control> = view.options(c.id).collect();
+            if options.is_empty() {
+                return vec![Thing::OneOf(vec![c.clone()], "another option, whichever is next")];
+            }
+            one_of(options, "whichever option is next", view)
+        }
         Role::Radio | Role::Tab => {
             let others = scope(app, view, Some(c)).iter().filter(|o| o.role == c.role && o.id != c.id);
-            let others: Vec<&Control> = others.take(MANY + 1).collect();
-            if others.len() > MANY {
-                return vec![Thing::Dark("whichever is next")];
-            }
-            others.into_iter().flat_map(|o| press(o, view)).collect()
+            one_of(others.collect(), "whichever is next", view)
         }
         _ => Vec::new(),
     }
@@ -314,8 +331,9 @@ fn space(at: &Cursor, view: &View) -> Vec<Thing> {
 
 /// A key presses what a click presses, and picks the option that is marked if a list is open.
 fn by_key(c: &Control, view: &View) -> Vec<Thing> {
-    if c.role.unfolds() && view.options(c.id).next().is_some() {
-        return vec![Thing::Dark("whichever option is marked")];
+    let options: Vec<&Control> = view.options(c.id).collect();
+    if c.role.unfolds() && !options.is_empty() {
+        return one_of(options, "whichever option is marked", view);
     }
     press(c, view)
 }
@@ -343,7 +361,11 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
                     all.push(Thing::Address(c.clone()));
                 }
                 () if field && (searches(&c.label) || on_page(&c.label)) => {}
-                () => all.push(Thing::Sent(Some(c.clone()))),
+                // The window says which button it is.
+                () if field
+                    && !messenger
+                    && view.default.and_then(|d| view.get(d)).is_some_and(|d| d.place == c.place) => {}
+                () => all.push(sends(c, view)),
             }
         }
         Cursor::In(c) if app.kind == Kind::Files || matches!(c.role, Role::Row | Role::Image) => {
@@ -355,19 +377,19 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
             if c.in_page()
                 && (c.role.counts() || matches!(c.role, Role::Checkbox | Role::Radio | Role::Switch))
             {
-                all.push(Thing::Sent(Some(c.clone())));
+                all.push(sends(c, view));
             }
         }
     }
     // With cmd or ctrl it can do more than that, and never less.
     if chord.commands() && matches!(at, Cursor::In(c) if !c.role.writes()) {
-        all.push(Thing::Sent(None));
+        all.push(Thing::Sent(None, Vec::new()));
     }
     // Wherever the cursor is, Return may press the window's own button.
     match view.default.map(|d| view.get(d)) {
         Some(Some(d)) if !matches!(at, Cursor::In(c) if c.id == d.id) => all.extend(press(d, view)),
         Some(None) => all.push(Thing::Dark("a button that isn't shown")),
-        None if !known => all.push(Thing::Sent(None)),
+        None if !known => all.push(Thing::Sent(None, Vec::new())),
         _ => {}
     }
     all
