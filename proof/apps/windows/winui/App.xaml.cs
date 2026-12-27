@@ -13,7 +13,7 @@ static class Program
     static void Main()
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
-        Application.Start(_ => { SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread())); _ = new App(); });
+        Application.Start(start => { SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread())); _ = new App(); });
     }
 }
 

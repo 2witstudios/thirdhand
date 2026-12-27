@@ -2,7 +2,7 @@ name: Mac
 # Hosted Macs are few and shared, so only a change to something tested here takes one.
 on:
   workflow_dispatch:
-  push: { paths: [Sources/**, bench/**, build.sh, proof/run.sh, .github/actions/mac/**, .github/workflows/mac.yml] }
+  push: { branches: [pu/mac-now] } # while this is being written
 permissions: { contents: read }
 concurrency: { group: "mac-${{ github.ref }}", cancel-in-progress: true }
 jobs:
