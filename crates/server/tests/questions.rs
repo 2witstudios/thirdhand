@@ -262,6 +262,11 @@ fn text_from_an_app_cannot_begin_a_line_of_ours() {
     // Where nothing was recognised, what would be done says all there is.
     (question.risk, question.what) = (Risk::Unclear, "click “Mute”".into());
     assert_eq!(server::words(&question), "Click “Mute”\nWindow: a b\nAsked by: x y");
+    // Unless its name speaks of something, though it is on no list of risks. A risk goes before that.
+    question.hint = Some("may sign you in");
+    has(&server::words(&question), "Click “Mute”\nIt may sign you in.\nWindow: a b");
+    question.risk = Risk::Pay;
+    has(&server::words(&question), "Click “Mute”\nIt costs money.\nWindow: a b");
 }
 
 #[test]
