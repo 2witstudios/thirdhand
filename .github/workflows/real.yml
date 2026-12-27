@@ -1,0 +1,18 @@
+name: Real or made
+on: { push: { branches: [pu/mac-front-spike], paths: ["real/**", ".github/workflows/real.yml"] } }
+permissions: { contents: read }
+jobs:
+  real:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: cd real && swiftc -O -swift-version 5 panel.swift && swiftc -O -swift-version 5 post.swift
+      - name: Allow the poster to post
+        run: |
+          for s in kTCCServiceAccessibility kTCCServicePostEvent; do
+            sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('$s', '$PWD/real/post', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          done
+          sudo pkill -x tccd || true
+      - run: cd real && bash run.sh
