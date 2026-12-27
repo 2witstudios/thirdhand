@@ -45,8 +45,9 @@ static SENT_AT: AtomicU64 = AtomicU64::new(ANYWAY);
 const ANYWAY: u64 = u64::MAX;
 /// What became of that, once its first part has come by. All of it passes, or nothing.
 static STOPPED: Mutex<Option<bool>> = Mutex::new(None);
-/// The keys that were held with it. Its presses all have the same: others were dropped before.
-static WITH: Mutex<[bool; 3]> = Mutex::new([false; 3]);
+/// The keys that were held with it. Its presses all have the same: others were dropped before. A release means
+/// the same with any.
+static WITH: Mutex<Option<[bool; 3]>> = Mutex::new(None);
 
 /// All there is to know about something the mouse did.
 #[derive(Clone, Copy)]
@@ -182,7 +183,9 @@ fn too_late(message: u32, spot: POINT) -> bool {
         return false;
     }
     *lock(&STOPPED).get_or_insert_with(|| {
-        held() != *lock(&WITH) || order::laid() != before || in_the_way(spot).is_some()
+        lock(&WITH).is_some_and(|with| with != held())
+            || order::laid() != before
+            || in_the_way(spot).is_some()
     })
 }
 
@@ -225,9 +228,9 @@ fn send_again() {
             let fine = |p: &Part| before.is_some() && theirs_at(p.spot) && held() == p.held;
             all = lock(&TAKEN).only(all, fine);
             let press = all.iter().find(|(what, _)| matches!(what, What::Down(_)));
-            *lock(&WITH) = press.map_or([false; 3], |(_, part)| part.held);
+            *lock(&WITH) = press.map(|(_, part)| part.held);
             *lock(&STOPPED) = None;
-            SENT_AT.store(before.filter(|_| press.is_some()).unwrap_or(ANYWAY), SeqCst);
+            SENT_AT.store(before.unwrap_or(ANYWAY), SeqCst);
             let sent = send(&all);
             SENT_AT.store(ANYWAY, SeqCst);
             let stopped = *lock(&STOPPED) == Some(true);
