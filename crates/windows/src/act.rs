@@ -2,7 +2,7 @@
 
 use std::sync::mpsc::channel;
 
-use hands::{Action, Answer, Control, Moment, Role};
+use hands::{Action, Answer, Control, Moment, Permit, Role};
 use windows::Win32::UI::Accessibility::*;
 use windows::core::BSTR;
 
@@ -12,12 +12,13 @@ use crate::session::Session;
 use crate::uia::Element;
 use crate::{No, bars, clock, desk, ears, front, keys, menus, pages, quirks, uia};
 
-pub(crate) fn act(s: &mut Session, action: &Action, until: Moment) -> Result<Answer, No> {
+pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
+    let action = permit.action();
     s.touch(action.control().map(|c| c.id));
     let windows = s.windows();
     let top = windows.first().ok_or(No::Gone)?.handle;
     if matches!(action, Action::Front) {
-        return if front::bring(s.pid, top) {
+        return if front::bring(s.pid, top, permit.ticket()) {
             Ok(Answer::Shown)
         } else {
             Err(No::Cannot("it didn't come forward"))

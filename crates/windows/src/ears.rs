@@ -25,9 +25,9 @@ use windows::Win32::UI::Input::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY,
-    EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND, GetMessageW, HWND_MESSAGE, MSG, OBJID_CARET,
-    OBJID_CURSOR, PostThreadMessageW, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT,
-    WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT, WNDCLASSW,
+    EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_FOREGROUND, GetMessageW,
+    HWND_MESSAGE, MSG, OBJID_CARET, OBJID_CURSOR, PostThreadMessageW, RegisterClassW, WINDOW_EX_STYLE,
+    WINDOW_STYLE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT, WNDCLASSW,
 };
 use windows::core::w;
 
@@ -91,6 +91,7 @@ fn ears() -> &'static Ears {
         let (ready, is_ready) = channel();
         std::thread::spawn(move || run(&ready));
         let _ = is_ready.recv();
+        front::missed();
     }
     ears
 }
@@ -246,6 +247,7 @@ fn run(ready: &Sender<()>) {
     // SAFETY: takes nothing.
     ears().thread.store(unsafe { GetCurrentThreadId() }, SeqCst);
     let all = hook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0);
+    let switch = hook(EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_DESKTOPSWITCH, 0);
     let mut hooks: HashMap<u32, HWINEVENTHOOK> = HashMap::new();
     let mut m = MSG::default();
     let _ = ready.send(());
@@ -265,7 +267,7 @@ fn run(ready: &Sender<()>) {
         unsafe { DispatchMessageW(&m) };
     }
     // SAFETY: as above.
-    let _ = unsafe { UnhookWinEvent(all) };
+    let _ = unsafe { UnhookWinEvent(all).ok().and_then(|()| UnhookWinEvent(switch).ok()) };
 }
 
 fn hook(first: u32, last: u32, pid: u32) -> HWINEVENTHOOK {
@@ -282,10 +284,16 @@ unsafe extern "system" fn heard(
     object: i32,
     _: i32,
     _: u32,
-    _: u32,
+    at: u32,
 ) {
+    if event == EVENT_SYSTEM_DESKTOPSWITCH {
+        return front::missed();
+    }
     if event == EVENT_SYSTEM_FOREGROUND {
-        return front::came(window.0 as isize);
+        // Reports come one after the other, and an old one must not undo what was read since.
+        let window = crate::desk::front().unwrap_or(window.0 as isize);
+        let ago = Duration::from_millis((tick() as u32).wrapping_sub(at).into());
+        return front::came(window, Moment(clock::now().0.saturating_sub(ago)));
     }
     // A blinking cursor or a window that moved shows nothing else.
     let blinks = object == OBJID_CARET.0 || object == OBJID_CURSOR.0;

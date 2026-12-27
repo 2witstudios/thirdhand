@@ -108,7 +108,7 @@ impl Windows {
         let mut session = lock(&session);
         let what = format!("{:?}", permit.action());
         clock::trace(&format!("do {}", what.chars().take(24).collect::<String>()));
-        let answer = act::act(&mut session, permit.action(), until);
+        let answer = act::act(&mut session, permit, until);
         clock::trace(&format!("did: {answer:?}"));
         answer
     }
@@ -163,7 +163,7 @@ impl Hands for Windows {
     }
 
     fn person(&self) -> Person {
-        Person { front: desk::front().map(|h| u64::from(desk::owner(h))), idle: ears::idle() }
+        Person { front: front::known(), idle: ears::idle() }
     }
 
     fn give_back(&self) {

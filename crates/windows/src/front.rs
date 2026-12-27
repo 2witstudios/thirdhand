@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Condvar, Mutex, Once, PoisonError};
 
-use hands::Moment;
+use hands::{Front, FrontRecord, Moment, Ticket, Who};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, GWL_EXSTYLE, GetWindowLongPtrW, IsIconic, SW_RESTORE, SetForegroundWindow,
@@ -13,17 +13,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::desk::{self, Win, at};
 use crate::{clock, ears, lock, quirks};
 
-/// The front, while an app has it from us.
-struct Lent {
-    /// The window that had it.
-    theirs: isize,
-    pid: u32,
-    since: u64,
-}
-
 #[derive(Default)]
 struct State {
-    lent: Option<Lent>,
+    /// Who is in front, by the system's reports. The rules are the engine's.
+    record: FrontRecord,
     /// The window last in front that nobody of ours put there.
     last: isize,
     /// Apps something was done in, and until when they are kept back.
@@ -49,12 +42,9 @@ fn is_front(window: isize) -> bool {
     desk::front() == Some(window)
 }
 
-/// Brings a window forward. Windows lets only the thread in front hand the front on, so this one joins
-/// that one for the moment.
-fn to_front(window: isize) -> bool {
-    if is_front(window) {
-        return true;
-    }
+/// Asks the system to bring a window forward. Windows lets only the thread in front hand the front on, so
+/// this one joins that one for the moment. Waits for nobody.
+fn ask_for(window: isize) {
     // SAFETY: calls that take handles and numbers. The threads are parted again before this ends.
     unsafe {
         if IsIconic(at(window)).as_bool() {
@@ -69,6 +59,14 @@ fn to_front(window: isize) -> bool {
             let _ = SetForegroundWindow(at(window));
         }
     }
+}
+
+/// Brings a window forward, and sees that it came.
+fn to_front(window: isize) -> bool {
+    if is_front(window) {
+        return true;
+    }
+    ask_for(window);
     let end = clock::now() + quirks::FRONT;
     let mut state = lock(&STATE);
     while !is_front(window) {
@@ -81,24 +79,56 @@ fn to_front(window: isize) -> bool {
     true
 }
 
+/// The window to bring forward for an app: the one that had the front, or else its first.
+fn window_of(run: u64) -> Option<isize> {
+    let pid = u32::try_from(run).ok()?;
+    let last = state(|s| s.last);
+    if last != 0 && desk::owner(last) == pid {
+        return Some(last);
+    }
+    desk::windows_of(pid, false).first().map(|w| w.handle)
+}
+
+/// Who is in front. The system is asked only while it hasn't said.
+pub(crate) fn known() -> Front {
+    let front = state(|s| s.record.front());
+    if front.app.is_some() {
+        return front;
+    }
+    afresh();
+    state(|s| s.record.front())
+}
+
+/// Reads the system, in case a report is missing.
+fn afresh() {
+    if let Some(window) = desk::front() {
+        came(window, clock::now());
+    }
+}
+
+/// Reports may be missing: at the start, and when the desktop changes, as for a locked screen.
+pub(crate) fn missed() {
+    state(|s| s.record.missed(clock::now()));
+    afresh();
+}
+
 /// Lends an app the front.
-pub(crate) fn bring(pid: u32, window: isize) -> bool {
-    let theirs = desk::front();
-    if theirs.is_some_and(|w| desk::owner(w) == pid) {
+pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
+    afresh();
+    state(|s| s.record.borrowing(pid.into(), ticket));
+    if desk::front().is_some_and(|w| desk::owner(w) == pid) {
         return true;
     }
     lift(|p| p == pid);
-    let since = ears::tick();
-    state(|s| s.lent = theirs.map(|theirs| Lent { theirs, pid, since }));
     to_front(window)
 }
 
-/// Gives it back, unless the person has chosen another window since.
+/// Asks for the front to go back. Waits for nobody.
 pub(crate) fn give_back() {
-    let Some(lent) = state(|s| s.lent.take()) else { return };
-    let still = desk::front().is_none_or(|w| desk::owner(w) == lent.pid);
-    if still && !ears::switched_since(lent.since) {
-        to_front(lent.theirs);
+    afresh();
+    let back = state(|s| s.record.giving_back(clock::now()));
+    if let Some(window) = back.and_then(window_of) {
+        ask_for(window);
     }
 }
 
@@ -111,26 +141,32 @@ pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
     }
 }
 
-/// A window came forward. If it is one we did something in, and neither we nor the person brought it, the
-/// front goes back to where it was.
-pub(crate) fn came(window: isize) {
+/// The system says that this window is in front. An app that something was done in, and that neither we nor
+/// the person brought forward, is sent back to where it was.
+pub(crate) fn came(window: isize, when: Moment) {
     let pid = desk::owner(window);
-    let back = state(|s| {
-        let lent = s.lent.as_ref().is_some_and(|l| l.pid == pid);
+    if pid == 0 {
+        return;
+    }
+    let idle = ears::idle();
+    let (ours, back) = state(|s| {
+        let ours = s.record.came(pid.into(), when, idle);
+        let front = s.record.front();
+        if matches!(front.by, Who::Us(_)) && front.theirs != Some(pid.into()) || ours.is_some() {
+            return (ours, None);
+        }
         let kept = s.touched.get(&pid).filter(|t| t.1 > clock::now());
-        let by_itself = !lent && kept.is_some_and(|t| !ears::switched_since(t.0));
-        if by_itself {
-            return (s.last != 0).then_some(s.last);
+        if kept.is_some_and(|t| !ears::switched_since(t.0)) {
+            return (None, (s.last != 0).then_some(s.last));
         }
-        if !lent {
-            s.last = window;
-        }
-        None
+        s.last = window;
+        (None, None)
     });
     CAME.notify_all();
-    if let Some(back) = back.filter(|b| desk::owner(*b) != pid) {
-        let gave = to_front(back);
-        clock::trace(&format!("{} came, back to {}: {gave}", desk::class(window), desk::class(back)));
+    let back = back.filter(|b| desk::owner(*b) != pid).or_else(|| ours.and_then(window_of));
+    if let Some(back) = back {
+        clock::trace(&format!("{} came, back to {}", desk::class(window), desk::class(back)));
+        ask_for(back);
     }
 }
 
@@ -152,7 +188,8 @@ pub(crate) fn hush(pid: u32, windows: &[Win]) {
     let end = clock::now() + quirks::HUSH;
     state(|s| {
         // Not every change is announced: when the app in front quits, there may be none in front for a while.
-        let front = desk::front().filter(|w| s.lent.is_none() && !s.kept(desk::owner(*w)));
+        let lent = matches!(s.record.front().by, Who::Us(_));
+        let front = desk::front().filter(|w| !lent && !s.kept(desk::owner(*w)));
         s.last = front.unwrap_or(s.last);
         s.touched.insert(pid, (ears::tick(), clock::now() + quirks::LATE));
     });

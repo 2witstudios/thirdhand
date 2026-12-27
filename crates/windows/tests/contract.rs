@@ -12,6 +12,11 @@ use engine::guard::{Ask, Caller, Question, Said, Trust};
 use engine::{Call, Engine, Limits};
 use hands::contract::{ALL, Stage};
 use hands::{Hands, LONGEST_CALL, Moment, Scope};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::{HSTRING, w};
 use windows_hands::Windows;
 
 struct Form {
@@ -27,6 +32,10 @@ impl Stage for Form {
     fn told(&self) -> Vec<String> {
         std::fs::read_to_string(&self.book).unwrap_or_default().lines().map(str::to_owned).collect()
     }
+    fn front(&self) -> Option<u64> {
+        // SAFETY: takes nothing.
+        run_of(unsafe { GetForegroundWindow() })
+    }
 }
 
 impl Drop for Form {
@@ -35,6 +44,13 @@ impl Drop for Form {
             let _ = app.kill().and_then(|()| app.wait());
         }
     }
+}
+
+fn run_of(window: HWND) -> Option<u64> {
+    let mut pid = 0;
+    // SAFETY: writes to a number of ours.
+    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+    (pid != 0).then_some(pid.into())
 }
 
 fn wait(hands: &Windows, what: &str, done: impl Fn() -> bool) {
@@ -61,7 +77,7 @@ fn open(folder: &Path, n: usize, shows: &str) -> Form {
         Command::new(copy("Someone.exe")).arg(folder.join("someone.txt")).arg("front").spawn().unwrap();
     let pid = u64::from(theirs.id());
     form.apps.push(theirs);
-    wait(&form.hands, "the app in front", || form.hands.person().front == Some(pid));
+    wait(&form.hands, "the app in front", || form.hands.person().front.app == Some(pid));
     form
 }
 
@@ -74,11 +90,11 @@ fn the_contract() {
     let mut failed = Vec::new();
     for (n, (name, test)) in ALL.iter().enumerate().filter(|(_, (name, _))| name.contains(&only)) {
         let form = open(&folder, n, "form");
-        let theirs = form.hands.person().front;
+        let theirs = form.front();
         let from = form.hands.now();
         let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| test(&form)));
         let mut result = run.unwrap_or_else(|_| Err("it panicked".to_owned()));
-        if result.is_ok() && form.hands.person().front != theirs {
+        if result.is_ok() && form.front() != theirs {
             result = Err("the form was left in front".to_owned());
         }
         println!("{} ms  {name}: {result:?}", form.hands.now().since(from).as_millis());
@@ -149,4 +165,107 @@ fn how_long_reading_takes() {
             println!("reading the {shows}, {scope:?}: median {:?}, longest {:?}", took[7], took[14]);
         }
     }
+}
+
+fn switch_to(window: HWND) {
+    // SAFETY: ordinary calls. The threads are parted again.
+    unsafe {
+        let (me, them) = (GetCurrentThreadId(), GetWindowThreadProcessId(GetForegroundWindow(), None));
+        let _ = AttachThreadInput(me, them, true);
+        let _ = SetForegroundWindow(window);
+        let _ = AttachThreadInput(me, them, false);
+    }
+}
+
+fn press(key: VIRTUAL_KEY, up: bool) {
+    let flags = if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) };
+    let ki = KEYBDINPUT { wVk: key, dwFlags: flags, ..Default::default() };
+    let input = INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } };
+    // SAFETY: the input is passed with its size.
+    unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
+}
+
+fn told(what: &str, mut all: Vec<Duration>) {
+    all.sort_unstable();
+    let at = |part: usize| all[(all.len() * part / 100).min(all.len() - 1)].as_secs_f64() * 1000.0;
+    println!("{what}: median {:.1} ms, 95 of 100 in {:.1}, longest {:.1}", at(50), at(95), at(100));
+}
+
+/// Only prints: how late the system reports who is in front. The limits of the engine's record go by it.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn how_late_the_front_is_reported() {
+    let folder = std::env::temp_dir().join(format!("thirdhand-late-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let form = open(&folder, 0, "form");
+    let find = |title: &str| {
+        // SAFETY: the names outlive the call.
+        unsafe { FindWindowW(w!("ContractForm"), &HSTRING::from(title)) }.unwrap()
+    };
+    let theirs = find("Someone's app");
+    let mut next = theirs;
+    // SAFETY: the name outlives the calls.
+    while let Ok(found) = unsafe { FindWindowExW(None, Some(next), w!("ContractForm"), None) } {
+        next = found;
+    }
+    // SAFETY: as above.
+    let other = if next == theirs { unsafe { FindWindowW(w!("ContractForm"), None) }.unwrap() } else { next };
+    let (now, says) = (|| form.hands.now(), |run| form.hands.person().front.app == Some(run));
+    // From when it was asked for until it is so, and from then until the record has it.
+    let change = |begin: &dyn Fn(), run: u64| {
+        let from = now();
+        begin();
+        wait(&form.hands, "the change", || form.front() == Some(run));
+        let is = now();
+        wait(&form.hands, "its report", || says(run));
+        (is.since(from), now().since(is))
+    };
+    let pair = [(other, run_of(other).unwrap()), (theirs, run_of(theirs).unwrap())];
+    let rounds = |n: usize| {
+        (0..n)
+            .map(|i| pair[i % 2])
+            .map(|(w, run)| change(&|| switch_to(w), run))
+            .unzip::<_, _, Vec<_>, Vec<_>>()
+    };
+    let (took, late) = rounds(100);
+    told("asked for, until it is in front", took);
+    told("in front, until it is reported", late);
+    let busy = std::sync::atomic::AtomicBool::new(true);
+    std::thread::scope(|s| {
+        for _ in 0..std::thread::available_parallelism().unwrap().get() * 2 {
+            s.spawn(|| {
+                while busy.load(std::sync::atomic::Ordering::Relaxed) {
+                    std::hint::spin_loop()
+                }
+            });
+        }
+        let (took, late) = rounds(100);
+        busy.store(false, std::sync::atomic::Ordering::Relaxed);
+        told("on a busy machine, asked for, until it is in front", took);
+        told("on a busy machine, in front, until it is reported", late);
+    });
+    let mut opened = Vec::new();
+    let mut more = Form { hands: Windows::new(), book: PathBuf::new(), apps: Vec::new() };
+    for n in 0..5 {
+        let from = now();
+        let mut new = Command::new(folder.join("Someone.exe"));
+        let new = new.arg(folder.join(format!("new{n}.txt"))).arg("front").spawn().unwrap();
+        let run = u64::from(new.id());
+        more.apps.push(new);
+        wait(&form.hands, "the new app", || form.front() == Some(run));
+        opened.push(form.hands.now().since(from));
+    }
+    told("an app that is opened, until it is in front", opened);
+    for (window, _) in pair {
+        switch_to(window);
+        wait(&form.hands, "the change", || form.front() == run_of(window));
+    }
+    let tab = |i: usize| {
+        press(VK_MENU, false);
+        press(VK_TAB, false);
+        press(VK_TAB, true);
+        change(&|| press(VK_MENU, true), pair[i % 2].1)
+    };
+    let (took, _): (Vec<_>, Vec<_>) = (0..10).map(tab).unzip();
+    told("Alt+Tab, from letting go until it is in front", took);
 }
