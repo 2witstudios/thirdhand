@@ -21,7 +21,7 @@ enum Screen {
     /// The windows over the app's own, front first.
     static func over(_ pid: pid_t) -> [Window] { shown().filter { $0.level == 0 }.map(\.window).prefix { $0.pid != pid } + [] }
 
-    /// Puts these windows over the app's own again, in this order, and looks whether they are. If not, once more. False if they still aren't.
+    /// Puts these windows over the app's own again, in this order. False if they aren't in it within half a second, or don't stay so for a tenth.
     /// `hand` is where the person's pointer was before: if it moved and another of their windows is on top, they clicked it, and the order is theirs.
     @discardableResult static func putBack(_ windows: [Window], over pid: pid_t, hand: CGPoint? = nil) -> Bool {
         func chosen() -> Bool { hand != nil && Front.pointer != hand && over(pid).first.map { $0 != windows.first && windows.contains($0) } == true }
@@ -30,8 +30,14 @@ enum Screen {
             let there = Set(shown().map(\.window.id))
             return over(pid).filter(windows.contains) == windows.filter { there.contains($0.id) }
         }
-        for _ in 0..<2 where !chosen() && !back() { raise(windows, over: pid); wait(0.3, back) }
-        return chosen() || back()
+        if !chosen(), !back() { raise(windows, over: pid) }
+        // A raise can still be on its way when the order looks right.
+        var since: Date?
+        return wait(0.5) {
+            if chosen() { return true }
+            if !back() { since = nil } else if since == nil { since = Date() }
+            return since.map { Date().timeIntervalSince($0) >= 0.1 } ?? false
+        }
     }
 
     /// Only a window's own app can raise it, and each does so when it gets to it.
