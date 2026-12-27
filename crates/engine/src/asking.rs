@@ -121,7 +121,7 @@ pub(crate) struct Words {
 /// sums are always in there. A long text is shortened, and said to be. The other buttons of the window aren't told.
 pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> Words {
     let around = about(app, action, view);
-    let Draft { sums, whom, names, set, mut untold, picture } = Draft::of(app, action, view, around, found);
+    let Draft { sums, whom, names, set, mut untold, unread } = Draft::of(app, action, view, around, found);
     let mut all = done(action, &found.title);
     let here: Vec<String> = places(app, action, view).iter().filter_map(Place::told).collect();
     // One that says where it goes says enough.
@@ -185,8 +185,8 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
             all += &format!(". {intro} {}", some.join(", "));
         }
     }
-    if picture {
-        all += ". Beside it is a picture that couldn't be read";
+    if unread {
+        all += ". Beside it is something that couldn't be read";
     }
     if untold > 0 {
         all += &format!(". {untold} more in the window not told here: look there before you say yes");
@@ -194,7 +194,7 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
     if view.cut {
         all += ". The window has more in it than could be read";
     }
-    whole &= !picture && untold == 0 && !view.cut && on != Cursor::Unseen && !all.contains(SHORTENED);
+    whole &= !unread && untold == 0 && !view.cut && on != Cursor::Unseen && !all.contains(SHORTENED);
     Words { text: all, whole }
 }
 

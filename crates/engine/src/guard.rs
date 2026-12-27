@@ -224,7 +224,7 @@ impl Guard {
         person: &dyn Ask,
         question: Box<Question>,
         over: &dyn Fn() -> bool,
-    ) -> Result<Yes, &'static str> {
+    ) -> Result<Yes, String> {
         match person.ask(&question, over) {
             Said::Once | Said::Job | Said::Always if over() => Err(Said::Nothing.no()),
             said @ (Said::Once | Said::Job | Said::Always) => Ok(Yes { question, said }),

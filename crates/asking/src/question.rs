@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::Done;
+use crate::answer::{Answer, Why, Word, said};
 use crate::rpc::PERSON_ONLY;
 
 /// How long to wait in a chat. PurePoint gives the person ten minutes; the rest is for its word to get here.
@@ -14,49 +15,11 @@ pub const IN_CHAT: Duration = Duration::from_secs(10 * 60 + 30);
 /// How long a stop or a cancelled call can go unnoticed while a question is open.
 const NOTICE: Duration = Duration::from_millis(50);
 /// The one question in a request for input, and the one thing it asks for.
-const KEY: &str = "allow";
-/// Who gave an answer.
-const ANSWERED_BY: &str = "dev.purepoint/answered-by";
-/// Why there is none.
-const UNANSWERED: &str = "dev.purepoint/unanswered";
+pub(crate) const KEY: &str = "allow";
 /// The longest question that a chat takes, in characters.
 pub const LONGEST_QUESTION: usize = 300;
 /// That, and the longest app name.
 const LONGEST: (usize, usize) = (LONGEST_QUESTION, 100);
-
-/// How far a yes reaches. One that the question didn't offer is no answer to it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Word {
-    /// Yes, this once.
-    Once,
-    /// Yes, for all of this job.
-    Job,
-    /// Yes, and don't ask again.
-    Always,
-}
-
-impl Word {
-    fn text(self) -> &'static str {
-        match self {
-            Word::Once => "once",
-            Word::Job => "job",
-            Word::Always => "always",
-        }
-    }
-}
-
-/// What came back.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Answer {
-    /// The person said yes, this far.
-    Yes(Word),
-    /// The person said no. "Never" comes as this too: whoever showed the question keeps it, as the rule it brought.
-    No,
-    /// Nothing, in the time they had.
-    Nothing,
-    /// They couldn't be asked, or nothing shows that the answer is theirs.
-    Nobody,
-}
 
 /// The rule that an "always" or "never" makes, without its answer: for a kind of step, a place, or both.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -197,25 +160,6 @@ fn unseen(c: char) -> bool {
         | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
 }
 
-/// What an answer that came through the client says. Only one with the person's name on it is theirs, and only what was
-/// offered is one.
-fn said(responses: &Value, offers: &[Word]) -> Answer {
-    let answer = &responses[KEY];
-    let person = answer["_meta"][ANSWERED_BY] == "person";
-    match answer["action"].as_str() {
-        Some("accept") if person => {
-            let word = offers.iter().find(|w| answer["content"][KEY] == w.text());
-            word.map_or(Answer::Nobody, |w| Answer::Yes(*w))
-        }
-        Some("decline") if person => Answer::No,
-        // The time was up, or whatever asked was stopped.
-        Some("cancel") if ["timeout", "withdrawn"].iter().any(|w| answer["_meta"][UNANSWERED] == *w) => {
-            Answer::Nothing
-        }
-        _ => Answer::Nobody,
-    }
-}
-
 /// A request that waits for an answer.
 #[derive(Clone, Debug)]
 pub(crate) struct Waiting {
@@ -287,7 +231,8 @@ impl Talk {
         if let Some(done) = state.kept.take() {
             return Some(Reply::Done { waiting, done });
         }
-        state.answer = Some(responses.as_ref().map_or(Answer::Nobody, |r| said(r, &state.offers)));
+        state.answer =
+            Some(responses.as_ref().map_or(Answer::Unanswered(Why::Nobody), |r| said(r, &state.offers)));
         state.refused = responses.err();
         state.waiting = Some(waiting);
         self.bell.notify_all();
@@ -333,7 +278,7 @@ impl Talk {
         let result = json!({"inputRequests": {KEY: question.request()}, "requestState": token});
         let reply = {
             let mut state = self.state();
-            let Some(waiting) = state.waiting.take() else { return Answer::Nobody };
+            let Some(waiting) = state.waiting.take() else { return Answer::Unanswered(Why::Nobody) };
             (state.token, state.answer) = (Some(token), None);
             state.asked = Some(waiting.id.clone());
             state.offers = question.offers();
@@ -343,7 +288,7 @@ impl Talk {
         loop {
             // Looks at the state itself, so not while it is held.
             if over() || self.ended() || Instant::now() >= end {
-                return Answer::Nothing;
+                return Answer::Unanswered(Why::Timeout);
             }
             let state = self.state();
             if let Some(answer) = state.answer {

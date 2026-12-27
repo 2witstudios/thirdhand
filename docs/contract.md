@@ -368,7 +368,7 @@ What is done on a website is answered for that website, and for the app only by 
 
 **A browser's own buttons, menus and keys act on the page it shows**, and need its website: to share it, save it, search in it, copy its address or hand it a file. Only what leaves the page or lets it be doesn't: the address field, tabs, a new window, Back. **Where an address leads is a website too.** One that can't be told, by its spelling or because it is only words to search for, is a new website.
 
-**A link says where it leads**, if the platform can tell (`Control.leads`). To another page of its own website it is looking, unless its name does something, below. To another website it needs that one, and the question says so: `open and use bank.example.org with the link “Your account”`. So it does if its name does something as well: `click “Pay now” on example.com, which opens and uses bank.example.org`. Without an address it is judged by its name, like a button.
+**A link says where it leads**, if the platform can tell (`Control.leads`). To another page of its own website it is looking, unless its name does something, below. To another website it needs that one, and the question says so: `open and use bank.example.org with the link “Your account”`. So it does if its name does something as well: `click “Pay now” on example.com, which opens and uses bank.example.org`. Without an address it is judged by its name, like a button. An address that couldn't be read is `Site::Untold` and asks, and so does a link without a name.
 
 **What a name does is the same on everything that carries it**: a button, a link, a tab, a key, a menu's item. It does something if it
 
@@ -396,7 +396,7 @@ A rule or a layer that can't be read refuses the whole call. It could have been 
 
 - **No off-limits apps**: password managers, PurePoint, thirdhand itself, system settings, anything with a shell in it, and what won't say what it is.
 - **No typing or pasting into password fields**, by any way. That is a field the system calls one, or one whose name says so though it shows its text. Nothing is typed where it can't be told what the cursor is in: another computer's screen, a frame that can't be read.
-- **No answer in time is a no**: a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, didn't answer or couldn't be asked. [Questions to the person](questions.md) has the rest.
+- **Without their yes it isn't done**, and an answer has a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, or why there was no answer. [Questions to the person](questions.md) has the rest.
 
 ### A website without a yes
 
@@ -426,7 +426,7 @@ It runs if all of that is known to be harmless:
 - **Saving**, where all it keeps is the open document. Cmd+S, Save in the File menu and the window's Save button are one thing, judged by one function, and "always" for one is for all three. It asks in a page, where the window has a sum of money or a sentence that isn't known to be harmless, and where a button saves what is filled in, chosen or selected beside the document. "Save draft" binds nobody to what is filled in.
 - **Cancel**, by what it ends. It runs under a question that asks for one risky thing, but not for one that would prevent something ("Block this payment?"), and in a dialog that is only a form. It asks where something is under way, and where it isn't known what is refused.
 
-Whatever is unnamed, unread, mixed or unknown asks. A name that means two things in one of the languages isn't on any list. Words for risky things decide which rule is asked, and what the question is called. So at Ask a word that thirdhand doesn't know costs a question and lets nothing through. A rule such as "delete: never" goes by these words too: a button that deletes and doesn't say so is `unclear`.
+Whatever is unnamed, unread, mixed or unknown asks. **Knowing less never makes the answer milder.** A text or a ticked box beside a button that couldn't be read, or a window that wasn't read whole, makes a step `unclear` besides whatever else it is; so a platform leaves an empty text out, and tells one that it couldn't read without its words. Outside a dialog this doesn't count for a name that is known to be harmless and for a link that is only looked at: no long page is ever read whole. A picture without a name counts only for what agrees or does something, since icons without a name are everywhere. A name that means two things in one of the languages isn't on any list. Words for risky things decide which rule is asked, and what the question is called. So at Ask a word that thirdhand doesn't know costs a question and lets nothing through. A rule such as "delete: never" goes by these words too: a button that deletes and doesn't say so is `unclear`.
 
 ### What a yes is for
 
@@ -443,7 +443,7 @@ Why it is asked comes before it, if something in it was recognised: "It may send
 - **Whoever gets it is told, all of them.** If they don't fit, it says how many there are and the first names, `to 60 people: ana@example.org, …`, and there is no "always".
 - **Which button, to whom and for how much always fit.** What is filled in comes before what the window says.
 - **A text over 200 characters is shortened, and said to be**: `…” (shortened)`. A sum in the part that was left out is still told.
-- **What isn't told is counted**: "3 more in the window not told here: look there before you say yes". It also says if a picture that couldn't be read is beside the button.
+- **What isn't told is counted**: "3 more in the window not told here: look there before you say yes". It also says if something beside the button couldn't be read: a picture, a text or a ticked box without a name.
 - **Nothing an app writes can end a quote.** Quotation marks in it are shown as `"`, and ours are `“` and `”`.
 
 ### For this job, and always

@@ -145,6 +145,30 @@ fn a_stop_ends_a_yes_of_a_call_that_still_runs() {
     assert_eq!(asked(&desk, program(1)), 2);
 }
 
+/// Also one that needs no yes for what is left, and though they let agents go on at once.
+#[test]
+fn a_stop_ends_the_call_itself() {
+    let desk = Desk::new(vec![apps::form(1)]);
+    let stopped = AtomicU64::new(0);
+    let cancelled = || {
+        let typed = desk.fake.world().apps[0].widgets.iter().any(|w| w.control.value == "Ana");
+        if typed && stopped.fetch_add(1, Ordering::SeqCst) == 0 {
+            desk.engine.stop(true);
+            desk.engine.stop(false);
+        }
+        false
+    };
+    let fill = |target: &str, text: &str| json!({"do": "type", "target": target, "text": text});
+    let steps = json!([fill("Full name", "Ana"), fill("Email", "ana@example.com")]);
+    let out = desk.engine.act(&Call { cancelled: &cancelled, ..desk.call() }, "Form", &steps);
+    assert!(out.failed && out.text.contains("Stopped by the person while this ran"), "{}", out.text);
+    let filled =
+        |desk: &Desk| desk.fake.world().apps[0].widgets.iter().any(|w| w.control.value.contains('@'));
+    assert!(!filled(&desk));
+    // The next call is another matter.
+    assert!(!desk.act("Form", &steps).failed && filled(&desk));
+}
+
 /// The question says whether it can be had. Whoever shows it decides nothing.
 #[test]
 fn the_question_says_whether_it_is_offered() {

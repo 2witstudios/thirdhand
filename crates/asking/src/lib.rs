@@ -6,13 +6,15 @@
 //! so. What is sent and what counts as an answer is PurePoint's contract. `docs/questions.md` tells it for
 //! a yes that counts once; the rest is in contract C5, "Permissions — thirdhand".
 
+mod answer;
 mod lines;
 mod question;
 mod rpc;
 mod serve;
 
+pub use answer::{Answer, Why, Word};
 pub use lines::{line, say};
-pub use question::{Answer, Button, Chat, IN_CHAT, LONGEST_QUESTION, Place, Question, Rule, Word, flat};
+pub use question::{Button, Chat, IN_CHAT, LONGEST_QUESTION, Place, Question, Rule, flat};
 pub use serve::serve;
 
 use std::collections::BTreeMap;

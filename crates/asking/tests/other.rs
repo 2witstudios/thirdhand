@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
 use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
-use asking::{About, Answer, Chat, Done, Place, Program, Question, Rule, Word};
+use asking::{About, Answer, Chat, Done, Place, Program, Question, Rule, Why, Word};
 use serde_json::{Value, json};
 
 fn rule() -> Rule {
@@ -137,7 +137,7 @@ fn only_what_is_offered_is_an_answer() {
         let offered = [true, job, always];
         for ((word, text), offered) in words.into_iter().zip(offered) {
             let (question, said) = c.price(yes(text));
-            let answer = if offered { Answer::Yes(word) } else { Answer::Nobody };
+            let answer = if offered { Answer::Yes(word) } else { Answer::Unanswered(Why::Nobody) };
             assert_eq!(said, format!("tests: {answer:?}"));
             assert_eq!(question["message"], "Set the price to 4.99?");
             let named = words.iter().zip([true, job, always]).filter(|w| w.1).map(|w| w.0.1);
@@ -156,13 +156,13 @@ fn only_what_is_offered_is_an_answer() {
         }
         // Never is a no like any other here. It is no word of its own.
         let mut no = yes("never");
-        assert_eq!(c.price(no.clone()).1, "tests: Nobody");
+        assert_eq!(c.price(no.clone()).1, "tests: Unanswered(Nobody)");
         no["action"] = json!("decline");
         assert_eq!(c.price(no).1, "tests: No");
         // Without the person's name on it, no word is one.
         let mut unsigned = yes("once");
         unsigned["_meta"] = json!({});
-        assert_eq!(c.price(unsigned).1, "tests: Nobody");
+        assert_eq!(c.price(unsigned).1, "tests: Unanswered(Nobody)");
     }
 }
 
@@ -177,7 +177,10 @@ fn whoever_is_not_listened_to_brings_no_answer() {
     again["inputResponses"] = json!({"allow": yes("once")});
     c.caller = json!("nobody");
     let refused = c.ask("tools/call", again)["content"][0]["text"].clone();
-    assert_eq!(refused, "Nobody may. The answer that came with it doesn't count.\n\ntests: Nobody");
+    assert_eq!(
+        refused,
+        "Nobody may. The answer that came with it doesn't count.\n\ntests: Unanswered(Nobody)"
+    );
     let refused = c.ask("tools/call", call);
     assert_eq!((&refused["content"][0]["text"], &refused["isError"]), (&json!("Nobody may."), &json!(true)));
 }
@@ -192,7 +195,11 @@ fn a_program_learns_that_it_cannot_ask() {
     std::thread::sleep(Duration::from_millis(200));
     let mut again = call;
     (again["requestState"], again["inputResponses"]) = (state, json!({"allow": yes("once")}));
-    assert_eq!(slow.ask("tools/call", again)["content"][0]["text"], "tests: Nothing", "a late yes is none");
+    assert_eq!(
+        slow.ask("tools/call", again)["content"][0]["text"],
+        "tests: Unanswered(Timeout)",
+        "a late yes is none"
+    );
 }
 
 #[test]
@@ -211,7 +218,7 @@ fn a_question_ends_with_its_client() {
     let asked = c.ask("tools/call", json!({"name": "price", "arguments": {"to": "4.99"}}));
     assert_eq!(asked["resultType"], "input_required");
     drop(c);
-    assert_eq!(ended.recv_timeout(Duration::from_secs(10)).unwrap(), "Nothing");
+    assert_eq!(ended.recv_timeout(Duration::from_secs(10)).unwrap(), "Unanswered(Timeout)");
 }
 
 /// More often than there are places for calls: none is kept by one that broke.

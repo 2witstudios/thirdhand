@@ -113,8 +113,7 @@ impl Ask for Through<'_> {
             Answer::Yes(Word::Job) => Said::Job,
             Answer::Yes(Word::Always) => Said::Always,
             Answer::No => Said::No,
-            Answer::Nothing => Said::Nothing,
-            Answer::Nobody => Said::Nobody,
+            Answer::Unanswered(why) => Said::Unanswered(why.words()),
         }
     }
 }
