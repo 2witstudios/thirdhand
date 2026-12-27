@@ -38,6 +38,8 @@ A push that changes what they test runs the suites on GitHub's hosted machines, 
 
 They open windows, take the front and end TextEdit and Calculator, so on any other machine they refuse to start unless given `--nobody-here`. No question to the person can be answered yes in them. `bench/goal.py` and `bench/web/goal.py` time Claude on whole jobs.
 
+`./check.sh` runs what CI checks on the new code in `crates/`. Before a push that touches the server, the engine or the hands, run `./check.sh windows`: it finds what no longer compiles for Windows, from any computer, once `rustup target add x86_64-pc-windows-msvc` is done.
+
 ## License
 
 MIT

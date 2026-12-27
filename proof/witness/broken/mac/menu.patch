@@ -1,0 +1,11 @@
+--- a/Sources/PopUps.swift
++++ b/Sources/PopUps.swift
+@@ -104,7 +104,7 @@
+                 all = items(); defer { size = all.count }
+                 return all.contains { !$0.name.isEmpty } && (!n.page || all.count > 1 && all.count == size)
+             }
+-            Screen.shut(PopUps.menu(of: n), pid)
++            sleep(2); Screen.shut(PopUps.menu(of: n), pid)
+             closed = Date()
+         }
+         putRight(field, keys)
