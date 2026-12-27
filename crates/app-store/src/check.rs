@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 use crate::brief::{Brief, Language, PARTS, Release, Review};
 use crate::moment::{full_hour, moment};
 use crate::picture::{self, Picture};
+use crate::shop;
 
 /// Apple's questions about age. Each takes one of `OFTEN` or yes or no.
 const AGE: &[(&str, bool)] = &[
@@ -103,6 +104,7 @@ pub fn check(brief: &Brief, dir: &Path) -> Result<Files, Vec<String>> {
         }
     }
     ages(brief, &mut found);
+    shop::check(brief, &mut found);
     for (part, said) in [
         ("categories", brief.categories.is_some()),
         ("encryption", brief.encryption.is_some()),

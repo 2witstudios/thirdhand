@@ -32,8 +32,39 @@ pub struct Brief {
     pub testflight: Option<Testflight>,
     /// What App Review needs.
     pub review: Option<Review>,
+    /// What the store asks for the app, and where. Only `store` writes it.
+    pub store: Option<Store>,
     /// How the app is built. Only `build` needs it.
     pub project: Option<Project>,
+}
+
+/// What belongs to the app and changes the store at once.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Store {
+    /// In the base country's currency, such as "4.99". "0" is free.
+    pub price: Option<String>,
+    /// The country the price is meant for, in Apple's three letters.
+    pub base: Option<String>,
+    /// Where people can get the app: `ALL`, or a list.
+    pub countries: Option<Countries>,
+    /// With `ALL`: but not here.
+    #[serde(default)]
+    pub except: Vec<String>,
+    /// Whether it goes to countries Apple adds later.
+    pub new_countries: Option<bool>,
+    /// Whether the app has or shows content of others.
+    pub third_party_content: Option<bool>,
+}
+
+/// Where people can get the app.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
+pub enum Countries {
+    /// `ALL`.
+    Word(String),
+    /// Apple's three letters for each.
+    These(Vec<String>),
 }
 
 /// How the app is built.
@@ -208,6 +239,9 @@ pub const PARTS: &[&str] = &[
     "encryption",
     "testflight",
     "review",
+    "price",
+    "countries",
+    "content_rights",
     // What Apple has and the brief doesn't mention.
     "other_languages",
     "other_slots",

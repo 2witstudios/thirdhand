@@ -4,6 +4,7 @@
 
 pub(crate) mod apple_file;
 mod rules;
+pub(crate) mod shop;
 pub(crate) mod store;
 mod uploads;
 
@@ -32,6 +33,8 @@ pub(crate) enum Fault {
     DoneBut500,
     /// An agreement is missing.
     Agreement,
+    /// Done, and right after it someone else takes our app out of France.
+    Meanwhile,
 }
 
 /// When something goes wrong: at the requests this matches, after letting some pass, for some times.
@@ -187,6 +190,14 @@ impl Fake {
                 let builds = store.find("betaGroups", id).unwrap().links.get("builds").cloned();
                 Ok(page(builds.and_then(|b| b.as_array().cloned()).unwrap_or_default(), query))
             }
+            ("GET", ["appPriceSchedules", id, "manualPrices"]) => Ok(self.prices(id, query)),
+            ("GET", ["territories"]) => {
+                let store = self.store.borrow();
+                Ok(page(store.all("territories").map(|t| t.show("")).collect(), query))
+            }
+            ("GET", ["apps", id]) => {
+                Ok((200, json!({ "data": self.store.borrow_mut().find("apps", id).unwrap().show("") })))
+            }
             ("GET", [_, id, name]) => self.related(id, name, query),
             ("GET", _) => Err((404, "NOT_FOUND", path.to_owned())),
             _ => self.change(method, &parts, body),
@@ -199,8 +210,14 @@ impl Fake {
         self.work();
         self.process();
         let mut found = self.store.borrow().under(id, name);
-        let one =
-            ["assetLibrary", "ageRatingDeclaration", "appStoreReviewDetail", "appStoreVersionPhasedRelease"];
+        let one = [
+            "assetLibrary",
+            "ageRatingDeclaration",
+            "appStoreReviewDetail",
+            "appStoreVersionPhasedRelease",
+            "appPriceSchedule",
+            "appAvailabilityV2",
+        ];
         for (filter, attribute) in [
             ("filter[platform]", "platform"),
             ("filter[cfBundleVersion]", "cfBundleVersion"),
@@ -211,6 +228,8 @@ impl Fake {
             let want = ask(filter);
             found.retain(|t| want.is_empty() || want.split(',').any(|w| w == t.text(attribute)));
         }
+        let country = ask("filter[territory]");
+        found.retain(|t| country.is_empty() || t.linked("territory") == country);
         let mut store = self.store.borrow_mut();
         found.retain(|t| {
             let kept = store.find(&t.kind, &t.id).unwrap();
@@ -223,7 +242,7 @@ impl Fake {
             // Apple says "there is none" both ways.
             return match shown.into_iter().next() {
                 Some(thing) => Ok((200, json!({ "data": thing }))),
-                None if name == "appStoreReviewDetail" => Err((404, "NOT_FOUND", name.to_owned())),
+                None if name != "appStoreVersionPhasedRelease" => Err((404, "NOT_FOUND", name.to_owned())),
                 None => Ok((200, json!({ "data": null }))),
             };
         }
@@ -312,6 +331,7 @@ impl Wire for Fake {
             apple_file::check(&request.method, &path, &body, status, &answer);
         }
         match fault {
+            Some(Fault::Meanwhile) => shop::take_out(&mut self.store.borrow_mut(), store::OURS, "FRA"),
             Some(Fault::LostAfter) => return Sent::Unknown("the connection was lost".to_owned()),
             Some(Fault::DoneBut500) => return Sent::Answered(Answer { status: 500, ..Answer::default() }),
             _ => {}

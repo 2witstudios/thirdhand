@@ -3,6 +3,7 @@ leave = [
   "build", "release", "phased", "copyright", "name", "subtitle", "privacy_policy_url", "description", "keywords",
   "promotional_text", "whats_new", "support_url", "marketing_url", "previews", "categories", "age_rating",
   "encryption", "testflight", "review", "other_languages", "other_slots",
+  "price", "countries", "content_rights",
 ]
 
 [app]

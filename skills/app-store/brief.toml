@@ -7,7 +7,7 @@
 
 # Parts to leave as Apple has them, when the person says so: build, release, phased, copyright, name, subtitle,
 # privacy_policy_url, description, keywords, promotional_text, whats_new, support_url, marketing_url, screenshots,
-# previews, categories, age_rating, encryption, testflight, review, other_languages, other_slots.
+# previews, categories, age_rating, encryption, testflight, review, price, countries, content_rights, other_languages, other_slots.
 leave = []
 
 [app]
@@ -96,6 +96,16 @@ version = ""             # what people see, such as 1.10
 
 #: [encryption]
 #: uses_non_exempt = false             # false: none, or only the exempt kind, such as Apple's own HTTPS
+
+# For the whole app, not one version. On a live app a change reaches people at once, so `fill` only compares it and
+# `app-store store` writes it, after a yes to each change. For an update usually: leave price, countries, content_rights.
+#: [store]
+#: price = "0"                         # "0" is free. Apple takes only its own prices, and works out other countries
+#: base = "USA"                        # the country the price is meant for, in Apple's three letters
+#: countries = "ALL"                   # or a list, such as ["USA", "DEU"]
+#: except = []                         # with "ALL": but not in these
+#: new_countries = true                # also countries that Apple adds later
+#: third_party_content = false         # whether the app has or shows content of others. A legal answer
 
 #: [testflight]
 #: groups = []                         # groups that exist, by name. Their testers get the build at once

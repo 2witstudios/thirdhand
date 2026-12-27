@@ -82,6 +82,8 @@ impl Fake {
                 list.extend(data.as_array().unwrap().iter().cloned());
                 Ok((204, Value::Null))
             }
+            ("POST", ["appPriceSchedules"]) => self.schedule(&mut store, body),
+            ("POST", ["appAvailabilities"]) => self.offer(&mut store, body),
             ("POST", [kind]) => {
                 let id = self.create(&mut store, kind, said, links)?;
                 let made = store.find(kind, &id).unwrap();

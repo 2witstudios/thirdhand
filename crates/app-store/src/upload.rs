@@ -36,6 +36,19 @@ enum Stage {
     Ready,
 }
 
+/// What this run did.
+#[derive(Default)]
+struct Way {
+    /// The place for the build was asked for.
+    began: bool,
+    /// The file's entry was asked for, or found.
+    entered: bool,
+    /// Apple was told that the file is complete.
+    closed: bool,
+    /// A write got lost, and no look has shown it since.
+    unsure: bool,
+}
+
 /// Uploads the package unless Apple has the build. Ends when Apple has processed it.
 pub(crate) fn upload(
     apple: &Apple<'_>,
@@ -65,22 +78,21 @@ pub(crate) fn upload(
         });
         old.insert(id(upload).to_owned());
     }
-    let (mut began, mut entered, mut sent, mut lost) = (false, false, false, 0);
+    let (mut way, mut sent, mut lost) = (Way::default(), false, 0);
     let (mut looks, mut works) = (0, 0);
-    // Whether a write got lost and no look has shown it since.
-    let mut unsure = false;
     let mut doubt = None;
     loop {
         let stage = stage(apple, app, brief, &old).map_err(|e| match e {
-            Trouble::Failed(e) if unsure => {
-                Trouble::Unknown(format!("the upload of {name}. Looking failed: {e}"))
+            Trouble::Failed(e) if way.unsure => {
+                Trouble::Unknown(format!("the upload of {name}. After that: {e}"))
             }
             e => e,
         })?;
-        unsure &= matches!(stage, Stage::Nothing) || (entered && matches!(stage, Stage::Reserved(_)));
+        way.unsure &= matches!(stage, Stage::Nothing) || (way.entered && matches!(stage, Stage::Reserved(_)));
         // The number is used. By this package? If its place got our file, yes, even before Apple lists it.
         if matches!(stage, Stage::Ready | Stage::Working) && !sent && works == 0 {
-            doubt = known(apple, app, brief, file.as_ref().ok(), &name)?.filter(|_| !entered);
+            say(&format!("Apple has {name}"));
+            doubt = known(apple, app, brief, file.as_ref().ok(), &name)?.filter(|_| !way.entered);
         }
         match stage {
             Stage::Ready => {
@@ -90,13 +102,13 @@ pub(crate) fn upload(
                          Is it the build you want? Then go on with app-store fill"
                     )));
                 }
-                let how = if sent || began { "It was uploaded now" } else { "It was there already" };
+                let how = if sent || way.began { "It was uploaded now" } else { "It was there already" };
                 say(&format!("{name} is at Apple and processed. {how}. Not submitted."));
                 return Ok(());
             }
             Stage::Working => {
                 if works == 0 {
-                    say(&format!("{name} has arrived. Apple is working on it"));
+                    say(&format!("Apple is working on {name}"));
                 }
                 works += 1;
                 if works > WORKS {
@@ -108,32 +120,31 @@ pub(crate) fn upload(
                 sleep(apple.pace.look * 6);
             }
             // It was begun or sent, and Apple doesn't show it yet.
-            Stage::Nothing if began => wait(apple, &mut looks, &name, sent)?,
+            Stage::Nothing if way.began => wait(apple, &mut looks, &name, sent)?,
             Stage::Reserved(_) if sent => wait(apple, &mut looks, &name, sent)?,
             stage => {
                 let file = file.as_ref().map_err(Clone::clone)?;
                 let step = if let Stage::Reserved(place) = &stage {
                     say(&format!("sending {} ({} bytes)", file.path.display(), file.size));
-                    send(apple, brief, place, file, &mut entered, &mut unsure).map(|done| sent = done)
+                    send(apple, brief, place, file, &mut way).map(|done| sent = done)
                 } else {
                     say(&format!("beginning the upload of {name}"));
-                    began = true;
+                    way.began = true;
                     begin(apple, app, brief)
                 };
                 match step {
                     Err(Trouble::Unknown(e)) if lost < LOST => {
                         lost += 1;
-                        unsure = true;
+                        way.unsure = true;
                         say(&format!("lost    {e}. Looking at what Apple has"));
                         sleep(apple.pace.look * 3);
                     }
-                    // Only the look before the sending can fail while a lost write hasn't shown.
-                    Err(Trouble::Failed(e)) if unsure => {
-                        return Err(Trouble::Unknown(format!("the upload of {name}. Looking failed: {e}")));
+                    Err(Trouble::Failed(e)) if way.unsure => {
+                        return Err(Trouble::Unknown(format!("the upload of {name}. After that: {e}")));
                     }
                     Err(e) => return Err(e),
-                    Ok(()) if entered && !sent => wait(apple, &mut looks, &name, sent)?,
-                    Ok(()) => {}
+                    Ok(()) if way.entered && !sent => wait(apple, &mut looks, &name, sent)?,
+                    Ok(()) => way.unsure = false,
                 }
             }
         }
@@ -227,8 +238,8 @@ fn stage(apple: &Apple<'_>, app: &Value, brief: &Brief, old: &BTreeSet<String>) 
         return match build["attributes"]["processingState"].as_str() {
             Some("VALID") => Ok(Stage::Ready),
             Some("PROCESSING") => Ok(Stage::Working),
-            other => Err(Trouble::Failed(format!(
-                "Apple has this build as {}. Its number is used up: give the brief a higher one and build again. \
+            other => Err(Trouble::Refused(format!(
+                "the build: it is {}. Its number is used up: give the brief a higher one and build again. \
                  Apple wrote the reasons to the team by email",
                 other.unwrap_or("unknown")
             ))),
@@ -277,8 +288,7 @@ fn send(
     brief: &Brief,
     place: &Value,
     file: &Media,
-    entered: &mut bool,
-    unsure: &mut bool,
+    way: &mut Way,
 ) -> Result<bool, Trouble> {
     let kind = package(&brief.app.platform).1;
     let ours = file_name(brief, file);
@@ -293,12 +303,14 @@ fn send(
     }
     let entry = match mine {
         Some(entry) => {
-            (*entered, *unsure) = (true, false);
+            way.entered = true;
+            // If what got lost is that the file is complete, an entry alone doesn't show it.
+            way.unsure &= way.closed;
             entry.clone()
         }
-        None if *entered => return Ok(false),
+        None if way.entered => return Ok(false),
         None => {
-            *entered = true;
+            way.entered = true;
             let body = json!({ "data": {
                 "type": "buildUploadFiles",
                 "attributes": { "assetType": "ASSET", "fileName": ours, "fileSize": file.size, "uti": kind },
@@ -316,5 +328,6 @@ fn send(
     let body = json!({ "data": {
         "type": "buildUploadFiles", "id": entry["id"], "attributes": { "uploaded": true }
     } });
+    way.closed = true;
     apple.write("PATCH", &format!("/v1/buildUploadFiles/{}", id(&entry)), &body).map(|_| true)
 }

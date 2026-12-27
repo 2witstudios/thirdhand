@@ -68,7 +68,8 @@ fn sweep() {
     for entry in fs::read_dir(env::temp_dir()).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let Some(pid) = name.strip_prefix(NAME).and_then(|p| p.parse::<u32>().ok()) else { continue };
-        let alive = bare("ps").args(["-p", &pid.to_string()]).stdout(Stdio::null()).status();
+        let alive =
+            bare("ps").args(["-p", &pid.to_string()]).stdout(Stdio::null()).stderr(Stdio::null()).status();
         if alive.is_ok_and(|s| !s.success()) || pid == process::id() {
             let _ = fs::remove_dir_all(entry.path());
         }

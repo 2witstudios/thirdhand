@@ -28,12 +28,21 @@ pub fn fill(
     ready: &Ready,
     say: &mut dyn FnMut(&str),
 ) -> Result<Plan, Trouble> {
+    until_same(apple, &mut || look(apple, app, ready), say)
+}
+
+/// Looks, writes what differs, and looks again until nothing does.
+pub(crate) fn until_same(
+    apple: &Apple<'_>,
+    look: &mut dyn FnMut() -> Result<Plan, Trouble>,
+    say: &mut dyn FnMut(&str),
+) -> Result<Plan, Trouble> {
     // The changes Apple accepted, the writes it refused, and those that got lost.
     let (mut accepted, mut refused) = (BTreeSet::<String>::new(), BTreeSet::<String>::new());
     let mut missing: BTreeMap<String, u32> = BTreeMap::new();
     let (mut lost, mut looks) = (0, 0);
     loop {
-        let plan = look(apple, app, ready).map_err(|e| match (e, missing.keys().next()) {
+        let plan = look().map_err(|e| match (e, missing.keys().next()) {
             (Trouble::Failed(e), Some(name)) => Trouble::Unknown(format!("{name}. Looking failed: {e}")),
             (e, _) => e,
         })?;

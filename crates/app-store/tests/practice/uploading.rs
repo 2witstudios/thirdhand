@@ -100,7 +100,7 @@ fn slow_work_ends_with_run_it_again() {
     let (desk, mut fake) = (built(), Fake::new());
     fake.slow = 300;
     let ran = desk.run("upload", &fake).ends(1, "won't be uploaded twice");
-    assert_eq!(ran.said.matches("has arrived. Apple is working on it").count(), 1, "said once");
+    assert_eq!(ran.said.matches("Apple is working on build 57").count(), 1, "said once");
     once(&fake, &desk.run("upload", &fake).ends(0, "It was there already"));
 }
 
@@ -146,22 +146,31 @@ fn a_connection_that_goes_and_stays_away_ends_with_not_knowing() {
     fake.fault("GET ", 8, 99, Fault::NotSent);
     let ran = desk.run("upload", &fake);
     assert!(fake.writes().len() == 3, "{:?}\n{}", fake.log.borrow(), ran.said);
-    ran.ends(3, "Looking failed");
+    ran.ends(3, "After that: ");
 }
 
 #[test]
 fn a_look_that_doesnt_show_the_lost_write_doesnt_settle_it() {
     for at in ["POST /v1/buildUploads", "POST /v1/buildUploadFiles", "PATCH "] {
+        let mut ends = Vec::new();
         // The looks before the write differ in number, so the connection goes for good after each of them in turn.
-        for looks in 1..14 {
+        for looks in 1..24 {
             let (desk, mut fake) = (built(), Fake::new());
-            fake.lag = 4;
+            fake.lag = 2;
             fake.fault(at, 0, 1, Fault::LostAfter);
             fake.fault("GET ", looks, 99, Fault::NotSent);
             let ran = desk.run("upload", &fake);
             let lost = ran.said.contains("Looking at what Apple has");
-            assert_eq!(ran.code, if lost { 3 } else { 1 }, "{at} {looks}\n{}", ran.said);
+            // Once Apple shows that it arrived, and the next step was done, a later failure is only a failure.
+            let next = !fake.writes().last().is_some_and(|w| w.starts_with(at));
+            let place = at.ends_with("Uploads") && ran.said.contains("sending ");
+            let shown =
+                place || next || ran.said.contains("Apple has build") || ran.said.contains("is working on");
+            let code = if lost && !shown { 3 } else { 1 };
+            assert!([0, code].contains(&ran.code), "{at} {looks}\n{}", ran.said);
+            ends.push(ran.code);
         }
+        assert!(ends.contains(&3), "{at} was never lost: {ends:?}");
     }
 }
 

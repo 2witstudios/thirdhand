@@ -15,6 +15,7 @@ pub mod picture;
 pub mod plan;
 pub mod project;
 pub mod secrets;
+mod shop;
 mod shots;
 mod signing;
 pub mod trouble;
@@ -39,6 +40,8 @@ pub const USAGE: &str = "\
 app-store check   <brief.toml>   what is missing or wrong in the brief and its files. Sends nothing
 app-store compare <brief.toml>   what Apple has beside what the brief says. Changes nothing
 app-store fill    <brief.toml>   writes what differs, then reads all of it back
+app-store store   <brief.toml>   names each change of price, countries and content rights, with a code for them.
+                                 Changes nothing. With that code after it, makes exactly these changes
 app-store build   <brief.toml>   archives and exports the app with Xcode, on a Mac. Uploads nothing
 app-store upload  <brief.toml>   uploads what build made, unless Apple has it, and waits until it is processed
 
@@ -66,11 +69,15 @@ impl std::fmt::Debug for Outside<'_> {
 pub fn run(args: &[String], outside: &Outside<'_>, out: &mut dyn FnMut(&str)) -> u8 {
     let secrets = RefCell::new(Secrets::default());
     let mut say = |text: &str| out(&secrets.borrow().hide(text));
-    let [command, path] = args else {
-        say(USAGE);
-        return 2;
+    let (command, path, code) = match args {
+        [command, path] => (command, path, None),
+        [command, path, code] if command == "store" => (command, path, Some(code.as_str())),
+        _ => {
+            say(USAGE);
+            return 2;
+        }
     };
-    match command_of(command, Path::new(path), outside, &secrets, &mut say) {
+    match command_of(command, code, Path::new(path), outside, &secrets, &mut say) {
         Ok(code) => code,
         Err(trouble) => {
             say(&trouble.to_string());
@@ -86,12 +93,13 @@ pub fn run(args: &[String], outside: &Outside<'_>, out: &mut dyn FnMut(&str)) ->
 
 fn command_of(
     command: &str,
+    code: Option<&str>,
     path: &Path,
     outside: &Outside<'_>,
     secrets: &RefCell<Secrets>,
     say: &mut dyn FnMut(&str),
 ) -> Result<u8, Trouble> {
-    if !["check", "compare", "fill", "build", "upload"].contains(&command) {
+    if !["check", "compare", "fill", "build", "upload", "store"].contains(&command) {
         say(USAGE);
         return Ok(2);
     }
@@ -150,12 +158,25 @@ fn command_of(
         upload::upload(&apple, &app, &brief, file, say)?;
         return Ok(0);
     }
+    if command == "store" {
+        let (plan, last) = shop::store(&apple, &app, &brief, code, say)?;
+        let ends = report(&plan, apple.writes(), say);
+        if !last.is_empty() {
+            say(&last);
+        }
+        return Ok(ends);
+    }
     let ready = Ready { brief, files, demo };
-    let plan = if command == "fill" {
-        fill::fill(&apple, &app, &ready, say)?
-    } else {
+    let mut shop = shop::look(&apple, &app, &ready.brief)?;
+    let mut plan = if command == "compare" || !shop.questions.is_empty() {
         look::look(&apple, &app, &ready)?
+    } else {
+        fill::fill(&apple, &app, &ready, say)?
     };
+    plan.questions.append(&mut shop.questions);
+    plan.same.append(&mut shop.same);
+    // `fill` never writes these. It only says that they are open.
+    plan.store = shop.writes.into_iter().flat_map(|w| w.changes).collect();
     Ok(report(&plan, apple.writes(), say))
 }
 
@@ -169,6 +190,7 @@ fn report(plan: &Plan, writes: u32, say: &mut dyn FnMut(&str)) -> u8 {
     plan.same.iter().for_each(|s| say(&format!("same    {s}")));
     plan.writes.iter().flat_map(|w| &w.changes).for_each(|c| say(&format!("differs {c}")));
     plan.later.iter().for_each(|c| say(&format!("then    {c}")));
+    plan.store.iter().for_each(|c| say(&format!("store   {c}")));
     plan.waiting.iter().for_each(|w| say(&format!("waiting {}", w.what)));
     plan.questions.iter().for_each(|q| say(&format!("ask     {q}")));
     let changed = if writes == 0 { "Nothing was changed.".to_owned() } else { format!("{writes} writes.") };
@@ -180,9 +202,10 @@ fn report(plan: &Plan, writes: u32, say: &mut dyn FnMut(&str)) -> u8 {
         return 0;
     }
     say(&format!(
-        "Not finished: {} differ, {} come after that, {} to wait for, {} to ask. {changed}",
+        "Not finished: {} differ, {} come after that, {} for app-store store, {} to wait for, {} to ask. {changed}",
         plan.writes.len(),
         plan.later.len(),
+        plan.store.len(),
         plan.waiting.len(),
         plan.questions.len()
     ));

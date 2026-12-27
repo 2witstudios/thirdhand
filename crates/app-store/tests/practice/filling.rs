@@ -93,7 +93,7 @@ fn a_brief_with_gaps_is_a_list_of_questions() {
         ("contests = \"NONE\"", "contests = \"RARELY\"", "isn't NONE, INFREQUENT or FREQUENT"),
         ("[testflight]\ngroups = [\"Friends\"]\n", "", "testflight: what should it be?"),
         ("leave = []", "leave = [\"subtitle\"]", "gives it and also says to leave it"),
-        ("leave = []", "leave = [\"price\"]", "there is no \"price\""),
+        ("leave = []", "leave = [\"cost\"]", "there is no \"cost\""),
         ("\"Faster search.\"", "\"TODO\"", "placeholder"),
         ("T09:00:00Z", "T09:30:00Z", "isn't a full hour"),
         (
@@ -291,7 +291,7 @@ fn what_is_left_alone_stays() {
 fn a_build_that_isnt_there_yet_leaves_the_rest_done() {
     let (desk, fake) = (Desk::new(), Fake::new());
     desk.run("fill", &fake).ends(1, "waiting build 57 of 1.1 isn't at Apple yet");
-    desk.run("fill", &fake).ends(1, "0 differ, 0 come after that, 1 to wait for");
+    desk.run("fill", &fake).ends(1, "0 differ, 0 come after that, 0 for app-store store, 1 to wait for");
     build(&fake, "VALID", Value::Null);
     desk.run("fill", &fake).ends(0, "3 writes.");
 }

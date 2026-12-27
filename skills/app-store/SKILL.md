@@ -1,6 +1,6 @@
 ---
 name: app-store
-description: Use when the person wants an iPhone, iPad or Mac app's version built, uploaded and filled in on App Store Connect - archive, signing, upload, what's new, description, keywords, categories, screenshots, age rating, build, TestFlight groups, release timing - or checked against what they decided. Works from a written brief, through Xcode and Apple's API. Doesn't submit yet.
+description: Use when the person wants an iPhone, iPad or Mac app's version built, uploaded and filled in on App Store Connect - archive, signing, upload, what's new, description, keywords, categories, screenshots, age rating, build, TestFlight groups, release timing, price, countries, content rights - or checked against what they decided. Works from a written brief, through Xcode and Apple's API. Doesn't submit yet.
 ---
 
 # App Store
@@ -9,7 +9,7 @@ You write the brief with the person and decide what to do next. The tool `app-st
 
 ## Rules
 
-1. **Never guess.** What the person hasn't said goes to them as a question. You may draft texts; they approve the words. Age, encryption and privacy are legal answers: only the person gives them.
+1. **Never guess.** What the person hasn't said goes to them as a question. You may draft texts; they approve the words. Age, encryption, privacy and content rights are legal answers: only the person gives them.
 2. **Never see a secret.** The brief holds the names of secrets. Don't ask for a key or password in the chat, open a `.p8` file, or print the environment. If one appears in the chat, tell the person to revoke it.
 3. **One app.** The tool touches only the app whose bundle ID the brief names. Don't get around a refusal with `curl` or another tool.
 4. **Don't sign in to Apple's website, and don't submit.** For what the API can't do, say exactly which page and which button. The person clicks.
@@ -43,12 +43,22 @@ The person does this, and you tell them how:
 | Ends with | Means | Do |
 |---|---|---|
 | 0 | All as the brief says, read back | Report it |
-| 1 | Something differs, is missing, failed or was refused | Read the lines. A build that isn't there has to be uploaded; the rest is done meanwhile |
+| 1 | Something differs, waits for a yes to `store`, is missing, failed or was refused | Read the lines. A build that isn't there has to be uploaded; the rest is done meanwhile |
 | 2 | Questions | Ask the person |
 | 3 | Nobody knows whether the last write arrived | Run the same command again: it looks first. Never do the step another way |
 | 4 | Only the person can go on | Pass on what it says: an agreement, the key, its role, a missing app record |
 
 Running `fill` again is safe at any time. It changes only what differs.
+
+## Price, countries, content rights
+
+They belong to the whole app, and on an app that is on the store a change reaches people at once, without a review. So `fill` never writes them: it only says `store` with what differs. A first submission needs all three; for an update, `leave` them unless the person asked for a change.
+
+1. **`app-store store …`** changes nothing. It names each change and ends with a code that stands for exactly these.
+2. Show the person **every** line, not a summary, and say whether the app is on the store. Get a yes to them. A yes to the brief or to `fill` isn't one.
+3. **`app-store store <full path>/brief.toml <code>`** makes these changes and reads them back. If anything has changed since, it refuses and shows the new list: ask again. Never run it with a new code without a new yes.
+
+It sets one price in one country, and Apple works out the others. If Apple has planned prices or prices of single countries, it asks instead of deleting them. A paid app also needs the Paid Apps agreement, which only the person can sign.
 
 ## The build
 
@@ -82,5 +92,5 @@ Skip this when Apple already has the build. The brief needs `[project]` and a bu
 ## What it doesn't do
 
 - **Only on Apple's website, by the person:** the app record (Apps, +, New App), App Privacy answers (App Privacy, Publish), agreements, tax and bank, EU trader status, and App Review's messages. Ask the person to confirm that the privacy answers are published and still true; the API can't show it.
-- **Not in this tool:** price, countries, content rights, accessibility answers, in-app purchases, review attachments, creating TestFlight groups or removing a language. If a version needs one, say so.
+- **Not in this tool:** prices planned for later or for single countries, pre-orders, accessibility answers, in-app purchases, review attachments, creating TestFlight groups or removing a language. If a version needs one, say so.
 - **Not yet:** submitting, and answering a rejection.

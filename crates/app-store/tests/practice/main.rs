@@ -8,4 +8,5 @@ mod fake;
 mod filling;
 mod moments;
 mod secrets;
+mod selling;
 mod uploading;

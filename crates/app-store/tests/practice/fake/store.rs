@@ -31,6 +31,11 @@ const CHILDREN: &[(&str, &str, &str)] = &[
     ("videos", "appAssetLibraryVideos", "assetLibrary"),
     ("buildUploads", "buildUploads", "app"),
     ("buildUploadFiles", "buildUploadFiles", "buildUpload"),
+    ("appPriceSchedule", "appPriceSchedules", "app"),
+    ("appPricePoints", "appPricePoints", "app"),
+    ("manualPrices", "appPrices", "appPriceSchedule"),
+    ("appAvailabilityV2", "appAvailabilities", "app"),
+    ("territoryAvailabilities", "territoryAvailabilities", "appAvailability"),
     ("items", "reviewSubmissionItems", "reviewSubmission"),
 ];
 
@@ -54,6 +59,12 @@ impl Store {
             unseen: 0,
         });
         id
+    }
+
+    /// Something of everybody's, with an id of its own.
+    pub(crate) fn name(&mut self, id: &str, kind: &str, attributes: Value) {
+        self.add("", kind, attributes, Value::Null);
+        self.things.last_mut().unwrap().id = id.to_owned();
     }
 
     pub(crate) fn find(&mut self, kind: &str, id: &str) -> Option<&mut Thing> {
@@ -117,9 +128,11 @@ pub(crate) fn account() -> Store {
         s.add(
             app,
             "apps",
-            json!({ "bundleId": bundle, "name": "Notes", "primaryLocale": "en-US" }),
+            json!({ "bundleId": bundle, "name": "Notes", "primaryLocale": "en-US",
+                "contentRightsDeclaration": "DOES_NOT_USE_THIRD_PARTY_CONTENT" }),
             json!({}),
         );
+        super::shop::stock(&mut s, app);
         let app_link = json!({ "app": to("apps", app) });
         s.add(app, "appAssetLibraries", json!({}), app_link.clone());
         let group = json!({ "name": "Friends", "isInternalGroup": true, "hasAccessToAllBuilds": false });
