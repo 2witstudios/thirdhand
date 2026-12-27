@@ -1,0 +1,15 @@
+# What a Chrome started a moment ago gives. This branch isn't for merging.
+name: Fresh
+on: { push: { branches: [app-store/mac-rows] } }
+permissions: { contents: read }
+env: { PYTHONUTF8: 1 }
+jobs:
+  mac:
+    name: mac ${{ matrix.part }}
+    runs-on: macos-26
+    timeout-minutes: 10
+    strategy: { fail-fast: false, matrix: { part: [1, 2] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: ./.github/actions/mac
+      - run: proof/run.sh fresh 400 python3 bench/web/fresh.py 10
