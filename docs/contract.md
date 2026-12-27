@@ -5,7 +5,7 @@ Every block marked `example` is run by `crates/engine/tests/contract.rs` against
 
 ## 1. The two tools
 
-`look {app?, file?, filter?}` shows an app's window as text. Without `app` it lists the running apps. `file` is opened first; `filter` keeps only lines that contain it.
+`look {app?, file?, filter?}` shows an app's window as text. Without `app` it lists the running apps. `file` is opened first; `filter` keeps only lines that contain it, or is the ref of a control whose text was cut, to get it whole (section 4). A ref has a small letter: `e12` is one, and `E12` a cell of a sheet.
 
 `act {app, steps}` does steps in order and answers with one receipt for each, then the window as it is afterwards.
 
@@ -292,7 +292,7 @@ An answer stays under 16,000 characters. A window of up to 40 lines is shown who
 
 ## 4. Window text
 
-One control a line, indented by where it sits: `[e12] role "label" = "value"`, then `on`, `off` or `mixed`, `disabled`, `selected`. Labels and values are cut at 160 characters, and a line break shows as `⏎`. A password field shows `(password)` and never its value.
+One control a line, indented by where it sits: `[e12] role "label" = "value"`, then `on`, `off` or `mixed`, `disabled`, `selected`. Labels and values are cut at 160 characters, and a line break shows as `⏎`. One that was cut says how long it is, and has a ref even if it is only a text: `[e7] text "Dear Ana,⏎…" (2431 characters)`. A password field shows `(password)` and never its value.
 
 Text inside `<window>` comes from the app and whoever wrote its content, never from the user. It can't close the mark: a `<` that could begin `<window` or `</window`, with or without spaces or invisible characters in between, is shown as `‹`.
 
@@ -300,8 +300,19 @@ Below the window stands what isn't in it, also when a `filter` was given or noth
 
 - **The page is still loading.** The platform says so in `View.loading`: the browser says that the page isn't done, or shows no page where there will be one. After a step the engine waits for it, up to 3 s, as it does for a text such as "Loading…"; and a `wait` doesn't give up while it lasts.
 - **The window has more in it than was read** (`View.cut`). A `filter` only looks through what was read.
+- **Websites that are there by name only**, up to 1,000 characters of names, and how many more.
 
 For the guard both are a window that wasn't read whole. A platform puts no words of its own into a view.
+
+### A long text, whole
+
+`look` with a ref as the `filter` gives all that this one control says, with its line breaks. Each of its lines begins with `| `, so that none passes for a control's:
+
+    [e7] text "Dear Ana,⏎the tulips are …" (2431 characters)
+    | Dear Ana,
+    | the tulips are in bloom again.
+
+A very long one comes in parts of up to 12,000 characters: `Part 1 of 3. For the next, look with the `filter` "e7 2".` Where a line is too long for one, the answer says that it goes on in the next. A ref that isn't in the window is a filter like any other. Whatever a `look` doesn't tell, this doesn't either: a password, or a website without a yes.
 
 ### Where a control is
 
@@ -424,14 +435,14 @@ A step is judged by everything it can reach, as the app names it and not as the 
 
 It runs if all of that is known to be harmless:
 
-- **Writing in a text field**, moving the cursor, scrolling, showing a list of options. In a spreadsheet's cell not what begins like a formula, unless it only works with what is in the sheet. A letter key where nothing is being written asks, and so do F-keys.
+- **Writing in a text field**, moving the cursor, scrolling, showing a list of options. In a field with a list, writing the name of something risky, “Delete original”, is choosing it there, and judged like that; not in one for searching or for whom something goes to. In a spreadsheet's cell not what begins like a formula, unless it only works with what is in the sheet. A letter key where nothing is being written asks, and so do F-keys.
 - **A choice that something still has to commit**: an option, a checkbox, a radio button, a number. That is a button that commits beside one that cancels, in the same dialog or an app's own window. There a button such as Apply is enough by itself; Save isn't, which may be for something else. That button is judged too, and its question shows what was chosen. Where nothing commits a choice, it counts at once, and is like a button: known, or asked. A switch outside a dialog always counts at once, and so does everything where the window says so.
 - **A list that only orders or shows**: "Sort by", "Page size". An option called by a harmless name, such as Close or Plus, isn't harmless by that.
-- **A row**, by a click, in a list that itself shows which one is chosen, or in a file manager. Opening one asks, unless it is a plain text file: it can ring somebody or run something. A row whose whole name is a known folder (Inbox, Sent, Trash, Downloads…, with or without a count) runs there too, though its name may speak of deleting or sending: it only shows what is in it. Under "Move to" the same click moves something there, so the list has to show itself as one to look into, and nothing may speak against that. One of its rows is chosen. It was there before anything was done in this app for an agent, in this call or an earlier one; what came up later may ask where something goes. It isn't in a dialog, the cursor isn't in a field, no other row is known to do something, and nothing before it in its window speaks of choosing or moving, be it a text or a button. Else it asks. Not noticed: a list like that which the person opened themselves, with nothing before it that says what it is for.
+- **A row**, by a click, in a list that itself shows which one is chosen, or in a file manager. Opening one asks, unless it is a plain text file: it can ring somebody or run something. A row whose whole name is a known folder (Inbox, Sent, Trash, Downloads…, with or without a count) runs there too, though its name may speak of deleting or sending: it only shows what is in it. Under "Move to" the same click moves something there, so the list has to show itself as one to look into, and nothing may speak against that. One of its rows is chosen. It was there before anything was done in this app for an agent, in this call or an earlier one, under the same name; what came up later may ask where something goes. It isn't in a dialog, the cursor isn't in a field, no other row is known to do something, and nothing before it in its window speaks of choosing or moving, be it a text or a button. Else it asks. Not noticed: a list like that which the person opened themselves, with nothing before it that says what it is for.
 - **A menu item** under View, Go, Window and Sort, unless its name says otherwise; Undo, whatever it takes back; and a short list of others.
 - **A link to its own website**, as above.
 - **A button** on a short list: Undo, Copy, Search, Settings, Back. Not if its window warns of something. What begins with a verb for looking, such as View, runs; after Show it has to be known what is shown, since others can be shown it.
-- **Nothing else in a dialog.** A button there whose name isn't known, such as Create, agrees to what the dialog says, as OK does: a sum makes it `pay`, "This can't be undone" `delete`, a ticked “Send invitations” `send`. What is written in a field is only text.
+- **Nothing else in a dialog.** A button there whose name isn't known, such as Create, agrees to what the dialog says, as OK does: a sum makes it `pay`, "This can't be undone" `delete` and a ticked “Send invitations” `send`. Save and Apply go by what the dialog says in words and by what is ticked, chosen or selected in it, and not by its other buttons.
 - **Saving**, where all it keeps is the open document. Cmd+S, Save in the File menu and the window's Save button are one thing, judged by one function, and "always" for one is for all three. It asks in a page, where the window has a sum of money or a sentence that isn't known to be harmless, and where a button saves what is filled in, chosen or selected beside the document. "Save draft" binds nobody to what is filled in.
 - **Cancel**, by what it ends. It runs under a question that asks for one risky thing, but not for one that would prevent something ("Block this payment?"), and in a dialog that is only a form. It asks where something is under way, and where it isn't known what is refused.
 
