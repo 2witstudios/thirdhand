@@ -60,12 +60,13 @@ class Cua(Tool):
             if not failed or "input interrupted" not in more: break
             steps = steps[int(failed[1]) - 1:]
         return text
+    def plan_from_a_list(self, option): return [{"click": {"role": self.POPUP, "name": "Plan"}}, {"click": {"name": option}}]
     def field(self, name, value): return {"set_value": {"role": self.FIELD, "name": name, "value": value}}
     def form(self, job, app):
         steps = []
         for p, tick in forms(job):
             # Of these it says: "if the app did not react, click the combo box and then the option".
-            plan = [{"click": {"role": self.POPUP, "name": "Plan"}}, {"click": {"name": p["plan"]}}] if WINDOWS and app.name != "winforms" else [{"set_value": {"role": self.POPUP, "name": "Plan", "value": p["plan"]}}]
+            plan = self.plan_from_a_list(p["plan"]) if WINDOWS and app.name != "winforms" else [{"set_value": {"role": self.POPUP, "name": "Plan", "value": p["plan"]}}]
             steps += [self.field("Full name", p["name"]), self.field("Email", p["email"]), *plan, *([{"click": {"name": "Newsletter"}}] if tick else []), {"click": {"name": "Save"}}]
         return self.steps(app, *steps)
     def far_down_a_list(self, job, app):
@@ -82,6 +83,12 @@ class Cua(Tool):
     def a_late_answer(self, job, app): return self.steps(app, {"click": {"name": "Check"}, "expect": [{"text": "All is well"}]}, look="All is well")
     def a_dialog(self, job, app): return self.steps(app, {"click": {"name": "Rename…"}}, {"wait_for": {"role": self.FIELD, "name": "New name"}, **self.field("New name", "Nova")}, {"click": {"name": "Use this name"}}, look="Renamed")
     def file_picker(self, job, app): return self.steps(app, {"click": {"name": "Attach…"}}, {"wait_for": {"name": "Cancel"}, "click": {"name": "Cancel"}}, look="Attach")
+
+
+class CuaByKey(Cua):
+    """Its guide: "Use the app's keyboard interface via `press_key` if available". A page's shut list goes to the option that begins with a letter."""
+    only = ("form, Electron", "form, page")
+    def plan_from_a_list(self, option): return [{"press_key": {"role": self.POPUP, "name": "Plan", "key": option[0].lower()}}]
 
 
 class AgentDesktop(Tool):
@@ -150,4 +157,4 @@ class Playwright(Tool):
 
 class PlaywrightUnseen(Playwright): name = "Playwright MCP, --headless"; command = ("playwright-mcp", "--headless")
 
-TOOLS = {"thirdhand": Thirdhand, "cua": Cua, "agent-desktop": AgentDesktop, "playwright": Playwright, "playwright-headless": PlaywrightUnseen}
+TOOLS = {"thirdhand": Thirdhand, "cua": Cua, "cua-by-key": CuaByKey, "agent-desktop": AgentDesktop, "playwright": Playwright, "playwright-headless": PlaywrightUnseen}
