@@ -67,7 +67,9 @@ pub(super) fn control<E>(f: &Facts<E>, as_role: &str, place: &Place, at: &Spot) 
 
 fn role(role: &str, subrole: &str, at: &Spot) -> Role {
     match (role, subrole) {
-        ("AXWindow", "AXDialog" | "AXSystemDialog") | ("AXSheet", _) => Role::Dialog,
+        ("AXWindow", "AXDialog" | "AXSystemDialog") | ("AXSheet" | "AXPopover", _) => Role::Dialog,
+        // A dialog in a page.
+        (_, "AXApplicationDialog" | "AXApplicationAlertDialog") => Role::Dialog,
         ("AXWindow", _) => Role::Window,
         ("AXStaticText", _) => Role::Text,
         ("AXHeading", _) => Role::Heading,

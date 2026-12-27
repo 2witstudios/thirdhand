@@ -348,8 +348,8 @@ fn tries() {
     clicks(&asker, at_hardware);
     no_answer("without the offer", &asker);
     let log = asker.log();
-    assert_eq!(reached(&log), [NAMES[0]], "{log}");
-    assert!(log.contains("“Allow” doesn't count") && !log.contains("until"), "{log}");
+    assert_eq!(reached(&log), NAMES[..2], "{log}");
+    assert!(!log.contains("until"), "{log}");
     println!("ok     without the offer there is no third button");
     drop(asker);
     // Nobody answers.

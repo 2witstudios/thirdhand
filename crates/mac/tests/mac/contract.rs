@@ -13,7 +13,7 @@ use engine::rules::{Caller, Level};
 use engine::table::Table;
 use form::Form;
 use hands::contract::{ALL, Stage, Test};
-use hands::{Action, Chord, Control, Hands, LONGEST_CALL, Menu, Permit, Scope, Trouble, View};
+use hands::{Action, Chord, Control, Hands, LONGEST_CALL, Menu, Permit, Role, Scope, Trouble, View};
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 
@@ -143,6 +143,33 @@ fn an_error_did_nothing(s: &dyn Stage) -> Result<(), String> {
     if s.told().last().is_none_or(|t| t != "Shut") { Err("it wasn't shut".into()) } else { Ok(()) }
 }
 
+/// A click on "Trash" shows what is in there, but in what asks where something goes it moves it.
+fn tells_a_popover(s: &dyn Stage) -> Result<(), String> {
+    let (h, soon) = (s.hands(), || clock::now() + LONGEST_CALL);
+    let app = h.find("Contract").ok_or("the form isn't there")?;
+    let view = h.read(&app, Scope::Whole, soon()).map_err(|e| format!("{e:?}"))?;
+    let button = view.controls.iter().find(|c| c.label == "Move").cloned().ok_or("no Move")?;
+    let table = Table::new(Caller::at(Level::Full), Vec::new());
+    let action = Action::Press(button);
+    let case = Case { app: app.clone(), action, view: &view, marked: false, now: clock::now() };
+    let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else {
+        return Err("the guard says no".into());
+    };
+    h.act(permit, soon()).map_err(|e| format!("{e:?}"))?;
+    let view = form::wait("the popover to be read", || {
+        let view = h.read(&app, Scope::Whole, soon()).ok()?;
+        view.controls.iter().any(|c| c.label == "Trash").then_some(view)
+    });
+    view.controls.iter().for_each(|c| println!("       {}{}", " ".repeat(c.depth.into()), c.line()));
+    let trash = view.controls.iter().position(|c| c.label == "Trash").ok_or("no Trash")?;
+    let depth = view.controls[trash].depth;
+    let around = view.controls[..trash].iter().rfind(|c| c.depth < depth && c.role != Role::Group);
+    if around.is_none_or(|c| c.role != Role::Dialog) {
+        return Err(format!("it is in {around:?}"));
+    }
+    if view.texts().any(|t| t == "Move to") { Ok(()) } else { Err("what it asks is missing".into()) }
+}
+
 /// Runs every test on a form of its own, and says whether all passed.
 fn all() -> bool {
     let folder = std::env::temp_dir().join(format!("thirdhand-contract-{}", std::process::id()));
@@ -151,6 +178,7 @@ fn all() -> bool {
     let own: &[(&str, Test)] = &[
         ("Save works within one lease", saves_in_a_lease),
         ("an error means that nothing was done", an_error_did_nothing),
+        ("a popover is told as a dialog", tells_a_popover),
     ];
     let tests = || ALL.iter().chain(own).enumerate();
     let failed = tests().filter(|(n, (name, test))| {

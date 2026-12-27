@@ -136,6 +136,12 @@ no other part of a read left anything. So every call into the hands has such a p
 SwiftUI makes most of it anew for each read: 212 things, whose numbers are forgotten every 30 reads. Over 390 reads it
 came back to the same 1404 KB each time on macOS 26, and to 1452 to 1472 KB on 15 (run 52106499755).
 
+## Dialogs
+
+A sheet, a popover (`AXPopover`) and what a page itself calls a dialog (`role=dialog`, `role=alertdialog`) are told as
+dialogs, also without a name: "Trash" in a popover "Move to" moves something there, and in a list of folders it only shows
+them. A page can draw such a box without calling it one, and then nobody can tell it from the rest of the page.
+
 ## Links, and what an app couldn't say
 
 - **Links:** the address is asked together with everything else about a thing. Only whose page it leads to goes on, never the

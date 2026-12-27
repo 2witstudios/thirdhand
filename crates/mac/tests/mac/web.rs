@@ -31,6 +31,7 @@ const PAGE: &str = r#"<!doctype html><title>Shop</title><button>Buy</button>
 <a href="/b">Inside</a><a href="https://pay.example.net/x">Outside</a><a href='#top'>Top</a><a role=link tabindex=0>Bare</a>
 <ul><li>Plain</li></ul><div role=list>Loose</div>
 <input type=file aria-label=Photo>
+<div role=dialog aria-label=Ask><button>Later</button></div><div role=alertdialog><button>Stop</button></div>
 <script>
 const d = document.getElementById("empty").contentDocument, b = d.createElement("button");
 b.textContent = "Empty"; d.body.append(b);
@@ -139,6 +140,14 @@ fn sites(browser: &str, port: u16) {
         let host = |h: &str| Some(Site::Host(h.into()));
         assert_eq!([leads("Inside"), leads("Outside")], [host(&own), host("pay.example.net")]);
         assert_eq!([leads("Top"), leads("Bare")], [None, None]);
+        for name in ["Later", "Stop"] {
+            let at = view.controls.iter().position(|c| c.label == name).unwrap();
+            let (dialog, button) = (&view.controls[at - 1], &view.controls[at]);
+            assert!(
+                dialog.role == Role::Dialog && dialog.depth < button.depth,
+                "{name} is in a dialog: {dialog:?}"
+            );
+        }
         // The frame says so itself, and it is where that link leads.
         assert_eq!(leads("Bank"), host("bank.example.com"));
         assert!(!view.controls.iter().any(|c| c.speaks() && c.words().is_empty()), "all could be read");
