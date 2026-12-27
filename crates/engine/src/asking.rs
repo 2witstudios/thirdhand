@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use std::sync::LazyLock;
 
-use crate::draft::{Draft, along, along_to};
+use crate::draft::{Draft, NEAR, along, along_to};
 use crate::found::Found;
 use crate::guard::Case;
 use crate::hands::{Action, App, Kind, Moment};
@@ -32,9 +32,9 @@ const SHORT: usize = 50;
 /// How many are named of those who are too many to name.
 const FIRST: usize = 5;
 
-/// The controls that a step is about: those of its window. A key without a cursor is about the button that it uses.
-fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
-    let at = match action {
+/// The control that a step uses. A key without a cursor uses a button, if only one is there for it.
+fn used(app: &App, action: &Action, view: &View) -> Option<Control> {
+    match action {
         Action::Menu(_) | Action::Keys(..) => match cursor(view) {
             Cursor::In(c) => Some(c),
             _ => match reach(app, action, view).iter().flat_map(Thing::controls).collect::<Vec<_>>()[..] {
@@ -43,20 +43,28 @@ fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
             },
         },
         a => a.control().cloned(),
-    };
-    scope(app, view, at.as_ref())
+    }
+}
+
+/// The controls that a step is about: those of its window.
+fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
+    scope(app, view, used(app, action, view).as_ref())
 }
 
 /// Whether it confirms something: by its own name, or because its dialog or small window says so. There every button does
-/// it but a plain no. On a page a line can be about anything: a heading counts there, and a line that is no sentence for
-/// a button like "OK", which says nothing of its own.
+/// it but a plain no. On a page a line can be about anything: a heading counts there, and what stands close to the button.
+/// "OK" and its like say nothing of their own, so for them it is any line.
 pub(crate) fn confirming(case: &Case<'_>, button: &str) -> bool {
-    let around = about(&case.app, &case.action, case.view);
-    let own = case.action.control().and_then(|c| case.view.dialog(c.id)).unwrap_or(around);
-    let whole = asks(own);
-    let title = |c: &Control| c.role == Role::Heading || everywhere(button) && !sentence(c.words());
-    let says = |c: &Control| !c.role.acts() && (whole || title(c)) && confirms(c.words());
-    confirms(button) || !matches!(answers(button), Some(Answers::Refuses)) && own.iter().any(says)
+    let used = used(&case.app, &case.action, case.view);
+    let id = used.as_ref().map(|c| c.id);
+    let own = id.and_then(|id| case.view.dialog(id)).unwrap_or(scope(&case.app, case.view, used.as_ref()));
+    let any = asks(own) || everywhere(button);
+    let at = own.iter().position(|c| Some(c.id) == id);
+    let close = |i: usize| at.is_some_and(|at| i.abs_diff(at) <= NEAR);
+    let says = |(i, c): (usize, &Control)| {
+        !c.role.acts() && (any || c.role == Role::Heading || close(i)) && confirms(c.words())
+    };
+    confirms(button) || !matches!(answers(button), Some(Answers::Refuses)) && own.iter().enumerate().any(says)
 }
 
 /// What can go along with it. Whatever a dialog sends off after "Send without a subject?" stands behind it.

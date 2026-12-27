@@ -318,33 +318,21 @@ fn a_dialog_that_asks_to_confirm_is_confirmed_by_any_button() {
     assert!(through.is_empty(), "nobody was asked about the subscription: {through:?}");
     let no = asked(over(vec![text("Hotel")], "Confirm your booking", "Cancel"), "Cancel");
     assert!(no.for_job.is_some(), "a plain no confirms nothing: {no:?}");
-    let rooms = (0..60).map(|n| text(&format!("Room {n}"))).collect();
-    let mut drawn = over(rooms, "Please confirm your booking now.", "Go ahead");
-    drawn = drawn.into_iter().map(Widget::in_page).collect();
-    let mut desk = desk(drawn);
-    desk.caller = common::known(desk.caller);
-    let all = click(&desk, "Go ahead", Said::No);
-    assert!(all.len() == 1 && all[0].for_job.is_none(), "a dialog that a page draws: {all:?}");
 }
 
-/// On a page a sentence can be about anything, and a title is about all of it.
+/// On a page a line can be about anything. A title is about all of it, and "OK" about whatever is said.
 #[test]
-fn a_page_confirms_by_its_title_only() {
-    let page = |role, says: &str, button: &str| {
+fn a_page_confirms_by_its_title_or_by_what_is_close() {
+    let far = |role, says: &str, button: &str| {
         let lines = (0..60).map(|n| text(&format!("Room {n}")));
-        let rest = [w(Role::Page, "Hotel"), w(role, says), w(Role::Button, button)];
-        window(rest.into_iter().chain(lines).collect())
+        let first = [w(Role::Page, "Hotel"), w(role, says)].into_iter();
+        let all = window(first.chain(lines).chain([w(Role::Button, button)]).collect());
+        click(&desk(all), button, Said::No)[0].for_job.is_some()
     };
-    let job = |role, says: &str, button: &str| {
-        let all = click(&desk(page(role, says, button)), button, Said::No);
-        all.first().map(|q| q.for_job.is_some())
-    };
-    for button in ["OK", "Yes, continue"] {
-        assert_eq!(job(Role::Heading, "Confirm your booking", button), Some(false), "{button}");
-        let later = "The hotel will confirm your booking within a day.";
-        assert_eq!(job(Role::Text, later, button), Some(true), "{button}");
-    }
-    assert_eq!(job(Role::Text, "Confirm your booking", "OK"), Some(false));
+    let later = "The hotel will confirm your booking within a day.";
+    assert!(!far(Role::Heading, "Confirm your booking", "Yes, continue"));
+    assert!(far(Role::Text, later, "Yes, continue"));
+    assert!(!far(Role::Text, later, "OK") && !far(Role::Text, "Please confirm your booking now", "Continue"));
 }
 
 /// What stands right at the button is about it, sentence or not. "Continue" and "OK" were asked each time there at d2475b0.
@@ -368,18 +356,26 @@ fn a_page_that_says_confirm_right_at_the_button_confirms() {
     assert!(lasting.is_empty(), "{lasting:?}");
 }
 
-/// Return without a cursor uses the button of the dialog that a page draws, as a click does.
+/// In a dialog of an app or of a page, what it says is about its button however far apart they are. Return without a cursor
+/// uses that button as a click does.
 #[test]
-fn a_page_s_dialog_confirms_by_return_as_by_a_click() {
-    let rooms = (0..60).map(|n| text(&format!("Room {n}"))).collect();
-    let drawn = over(rooms, "Please confirm your booking.", "Continue");
-    let mut app = FakeApp::new(1, "Post", drawn.into_iter().map(Widget::in_page).collect());
-    app.default = Some(app.id(64));
-    let mut desk = Desk::new(vec![app]);
-    desk.caller = Caller { job: Some("a".into()), ..common::known(common::here()) };
-    let person = Person(Said::No, Mutex::default());
-    let step = json!([{"do": "press", "target": "return"}]);
-    desk.engine.act(&Call { person: &person, ..desk.call() }, "Post", &step);
-    let all = person.1.into_inner().unwrap();
-    assert!(all.len() == 1 && all[0].for_job.is_none(), "{all:?}");
+fn a_long_dialog_confirms_by_a_click_and_by_return() {
+    for page in [false, true] {
+        let room = |n| text(&format!("Room {n}"));
+        let mut all = over((0..60).map(room).collect(), "Please confirm your booking.", "Go ahead");
+        let button = all.pop().unwrap();
+        all.extend((60..70).map(room).map(deep).chain([button]));
+        let mut app =
+            FakeApp::new(1, "Post", all.into_iter().map(|c| if page { c.in_page() } else { c }).collect());
+        app.default = Some(app.id(74));
+        let mut desk = Desk::new(vec![app]);
+        desk.caller = Caller { job: Some("a".into()), ..common::known(common::here()) };
+        for step in [json!({"do": "press", "target": "return"}), json!({"do": "click", "target": "Go ahead"})]
+        {
+            let person = Person(Said::No, Mutex::default());
+            desk.engine.act(&Call { person: &person, ..desk.call() }, "Post", &json!([step]));
+            let all = person.1.into_inner().unwrap();
+            assert!(all.len() == 1 && all[0].for_job.is_none(), "{page} {step}: {all:?}");
+        }
+    }
 }
