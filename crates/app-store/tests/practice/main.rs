@@ -2,8 +2,11 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 mod bench;
+mod building;
 mod curl;
-mod fake;
 mod filling;
 mod moments;
+mod pages;
 mod secrets;
+mod selling;
+mod uploading;

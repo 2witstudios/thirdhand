@@ -28,6 +28,8 @@ Each no ends with: Don't look for another way.
 
 "job" isn't offered yet. It comes with approved jobs.
 
+PurePoint shows the same question only once after a no or after no answer: asked again, it gives the same answer at once, until the person writes something in that chat. So an agent that tries again hears of the no without the person having been asked a second time.
+
 ## 3. What a yes is for
 
 - **One question.** Each has a `requestState` of its own that can't be guessed. It works once, and only for the same call with the same arguments. An answer to one question is no answer to the next.

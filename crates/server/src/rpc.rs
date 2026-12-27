@@ -103,6 +103,12 @@ pub(crate) fn versions() -> Vec<&'static str> {
     std::iter::once(MODERN).chain(LEGACY).collect()
 }
 
+/// What we can do. The extension says that the tools use the person's apps, so that PurePoint holds them to
+/// the level the person chose, whatever the program that starts us is called.
+pub(crate) fn capabilities() -> Value {
+    json!({"tools": {}, "extensions": {"dev.purepoint/computer-use": {}}})
+}
+
 /// What we call ourselves.
 pub(crate) fn server() -> Value {
     json!({"name": "thirdhand", "title": "Third Hand", "version": env!("CARGO_PKG_VERSION")})

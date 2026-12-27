@@ -6,11 +6,21 @@ version = 4
 name = "app-store"
 version = "0.2.0"
 dependencies = [
+ "asc",
  "p256",
  "serde",
  "serde_json",
  "sha2",
  "toml",
+]
+
+[[package]]
+name = "asc"
+version = "0.2.0"
+dependencies = [
+ "app-store",
+ "p256",
+ "serde_json",
 ]
 
 [[package]]

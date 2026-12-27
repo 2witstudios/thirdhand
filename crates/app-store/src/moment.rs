@@ -1,12 +1,26 @@
 //! Dates with a time zone, as the brief and Apple write them.
 
+/// The day, as `2027-01-10`, of a moment in seconds since 1970, in Greenwich.
+pub fn day(seconds: u64) -> String {
+    // The days count from March of the year 0, so that a leap day comes last.
+    let days = seconds / 86_400 + 719_468;
+    let era = days / 146_097;
+    let of_era = days % 146_097;
+    let year = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year + year / 4 - year / 100);
+    let month = (5 * of_year + 2) / 153;
+    let date = of_year - (153 * month + 2) / 5 + 1;
+    let (month, year) = if month < 10 { (month + 3, year) } else { (month - 9, year + 1) };
+    format!("{:04}-{month:02}-{date:02}", era * 400 + year)
+}
+
 /// Whether it falls on a full hour, there or in Greenwich.
-pub(crate) fn full_hour(date: &str) -> bool {
+pub fn full_hour(date: &str) -> bool {
     date.get(14..16) == Some("00") || moment(date).is_some_and(|m| m % 3600 == 0)
 }
 
 /// Seconds since 1970 of a date with a time zone, since Apple gives the same moment back in its own zone.
-pub(crate) fn moment(text: &str) -> Option<i64> {
+pub fn moment(text: &str) -> Option<i64> {
     let number = |from: usize, to: usize| text.get(from..to)?.parse::<i64>().ok();
     let (year, month, day) = (number(0, 4)?, number(5, 7)?, number(8, 10)?);
     let time = number(11, 13)? * 3600
@@ -40,6 +54,10 @@ mod tests {
         assert_eq!(moment("2027-01-10T14:30:00+05:30"), same);
         assert_eq!(moment("2027-01-10T09:00:00.000+0000"), same);
         assert_eq!(moment("2027-01-10T14:30+05:30"), same);
+        for text in ["1970-01-01", "2024-02-29", "2024-03-01", "2026-12-31", "2100-02-28"] {
+            let seconds = moment(&format!("{text}T23:59:59Z")).unwrap();
+            assert_eq!(day(u64::try_from(seconds).unwrap()), text);
+        }
         for text in ["2027-01-10", "2027-01-10T09:00:00", "09:00:00", ""] {
             assert_eq!(moment(text), None, "{text}");
         }

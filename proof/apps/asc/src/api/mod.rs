@@ -2,9 +2,11 @@
 //! and loses connections when a test asks for it. It is ours, written from Apple's documentation, and checked
 //! against Apple's own file by `apple_file` when that is at hand.
 
-pub(crate) mod apple_file;
-mod rules;
-pub(crate) mod store;
+pub mod apple_file;
+pub(crate) mod rules;
+pub mod shop;
+pub mod store;
+mod uploads;
 
 use std::cell::RefCell;
 
@@ -18,7 +20,7 @@ use store::{NEIGHBOUR, Store, Thing, account};
 
 /// What goes wrong with a request.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Fault {
+pub enum Fault {
     /// It arrives and is done, and the answer is lost.
     LostAfter,
     /// It is lost on its way.
@@ -31,6 +33,8 @@ pub(crate) enum Fault {
     DoneBut500,
     /// An agreement is missing.
     Agreement,
+    /// Done, and right after it someone else takes our app out of France.
+    Meanwhile,
 }
 
 /// When something goes wrong: at the requests this matches, after letting some pass, for some times.
@@ -44,21 +48,24 @@ struct Planned {
 
 /// The practice copy.
 #[derive(Debug)]
-pub(crate) struct Fake {
-    pub(crate) store: RefCell<Store>,
+pub struct Fake {
+    /// All it knows, which the pages show too.
+    pub store: RefCell<Store>,
     faults: RefCell<Vec<Planned>>,
     /// Every request that arrived, as `METHOD /path?query`.
-    pub(crate) log: RefCell<Vec<String>>,
+    pub log: RefCell<Vec<String>>,
     /// Requests that reached into the neighbour's app.
-    pub(crate) trespasses: RefCell<Vec<String>>,
+    pub trespasses: RefCell<Vec<String>>,
     /// Bytes put for each asset, by offset.
     parts: RefCell<Vec<(String, u64, u64)>>,
     /// How many looks Apple needs to finish a picture.
-    pub(crate) slow: u32,
+    pub slow: u32,
     /// How many times a new thing is missing from lists.
-    pub(crate) lag: u32,
+    pub lag: u32,
+    /// Why Apple refuses the builds it gets.
+    pub refuses: Option<&'static str>,
     /// What Apple changes in a text it accepts.
-    pub(crate) mangle: Option<(&'static str, &'static str)>,
+    pub mangle: Option<(&'static str, &'static str)>,
     /// The last token that was good: checking a signature takes longer than all the rest.
     good: RefCell<String>,
 }
@@ -67,16 +74,23 @@ pub(crate) struct Fake {
 const SEED: [u8; 32] = [7; 32];
 
 /// The practice key as Apple's file would hold it.
-pub(crate) fn key() -> String {
+pub fn key() -> String {
     let secret = p256::SecretKey::from_slice(&SEED).unwrap();
     secret.to_pkcs8_pem(p256::pkcs8::LineEnding::LF).unwrap().to_string()
 }
 
 /// A refusal in Apple's words.
-pub(crate) type Refusal = (u16, &'static str, String);
+pub type Refusal = (u16, &'static str, String);
+
+impl Default for Fake {
+    fn default() -> Fake {
+        Fake::new()
+    }
+}
 
 impl Fake {
-    pub(crate) fn new() -> Fake {
+    /// Two apps, each with a released version.
+    pub fn new() -> Fake {
         Fake {
             store: RefCell::new(account()),
             faults: RefCell::default(),
@@ -85,17 +99,19 @@ impl Fake {
             parts: RefCell::default(),
             slow: 1,
             lag: 0,
+            refuses: None,
             mangle: None,
             good: RefCell::default(),
         }
     }
 
-    pub(crate) fn fault(&self, matches: &str, pass: u32, times: u32, fault: Fault) {
+    /// Plans something to go wrong at requests that hold this text, after `pass` of them, `times` times.
+    pub fn fault(&self, matches: &str, pass: u32, times: u32, fault: Fault) {
         self.faults.borrow_mut().push(Planned { matches: matches.to_owned(), pass, times, fault });
     }
 
     /// The requests that weren't reading, without uploads.
-    pub(crate) fn writes(&self) -> Vec<String> {
+    pub fn writes(&self) -> Vec<String> {
         let log = self.log.borrow();
         log.iter().filter(|l| !l.starts_with("GET ") && !l.starts_with("PUT ")).cloned().collect()
     }
@@ -161,6 +177,7 @@ impl Fake {
                 Ok(page(store.all("apps").filter(like).map(|t| t.show("")).collect(), query))
             }
             ("GET", ["builds"]) => {
+                self.process();
                 let store = self.store.borrow();
                 let asked = store.all("builds").filter(|b| {
                     b.app == ask("filter[app]")
@@ -182,6 +199,14 @@ impl Fake {
                 let builds = store.find("betaGroups", id).unwrap().links.get("builds").cloned();
                 Ok(page(builds.and_then(|b| b.as_array().cloned()).unwrap_or_default(), query))
             }
+            ("GET", ["appPriceSchedules", id, "manualPrices"]) => Ok(self.prices(id, query)),
+            ("GET", ["territories"]) => {
+                let store = self.store.borrow();
+                Ok(page(store.all("territories").map(|t| t.show("")).collect(), query))
+            }
+            ("GET", ["apps", id]) => {
+                Ok((200, json!({ "data": self.store.borrow_mut().find("apps", id).unwrap().show("") })))
+            }
             ("GET", [_, id, name]) => self.related(id, name, query),
             ("GET", _) => Err((404, "NOT_FOUND", path.to_owned())),
             _ => self.change(method, &parts, body),
@@ -192,17 +217,28 @@ impl Fake {
         let ask =
             |name: &str| query.split('&').find_map(|q| q.strip_prefix(&format!("{name}="))).unwrap_or("");
         self.work();
+        self.process();
         let mut found = self.store.borrow().under(id, name);
-        let one =
-            ["assetLibrary", "ageRatingDeclaration", "appStoreReviewDetail", "appStoreVersionPhasedRelease"];
+        let one = [
+            "assetLibrary",
+            "ageRatingDeclaration",
+            "appStoreReviewDetail",
+            "appStoreVersionPhasedRelease",
+            "appPriceSchedule",
+            "appAvailabilityV2",
+        ];
         for (filter, attribute) in [
             ("filter[platform]", "platform"),
+            ("filter[cfBundleVersion]", "cfBundleVersion"),
+            ("filter[cfBundleShortVersionString]", "cfBundleShortVersionString"),
             ("filter[placementType]", "placementType"),
             ("filter[referenceName]", "referenceName"),
         ] {
             let want = ask(filter);
             found.retain(|t| want.is_empty() || want.split(',').any(|w| w == t.text(attribute)));
         }
+        let country = ask("filter[territory]");
+        found.retain(|t| country.is_empty() || t.linked("territory") == country);
         let mut store = self.store.borrow_mut();
         found.retain(|t| {
             let kept = store.find(&t.kind, &t.id).unwrap();
@@ -215,7 +251,7 @@ impl Fake {
             // Apple says "there is none" both ways.
             return match shown.into_iter().next() {
                 Some(thing) => Ok((200, json!({ "data": thing }))),
-                None if name == "appStoreReviewDetail" => Err((404, "NOT_FOUND", name.to_owned())),
+                None if name != "appStoreVersionPhasedRelease" => Err((404, "NOT_FOUND", name.to_owned())),
                 None => Ok((200, json!({ "data": null }))),
             };
         }
@@ -304,6 +340,7 @@ impl Wire for Fake {
             apple_file::check(&request.method, &path, &body, status, &answer);
         }
         match fault {
+            Some(Fault::Meanwhile) => shop::take_out(&mut self.store.borrow_mut(), store::OURS, "FRA"),
             Some(Fault::LostAfter) => return Sent::Unknown("the connection was lost".to_owned()),
             Some(Fault::DoneBut500) => return Sent::Answered(Answer { status: 500, ..Answer::default() }),
             _ => {}
