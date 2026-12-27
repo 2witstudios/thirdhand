@@ -69,6 +69,27 @@ Read at commit a85dec9 (MIT): `uia.rs`, `background.rs`, `win/ax.rs`, `win/input
 - **Didn't fit:** finding a control again by its name and place (we keep its runtime ID, so refs last); refusing to press things that would focus; clipping values to 200 characters; pictures and voice.
 - It has nothing about the two big ones above: controls that don't tell their app, and buttons that come forward.
 
+## Hosted machines
+
+GitHub's hosted Windows machines run real apps: they have a desktop somebody is signed in to, 1024 × 768. `.github/workflows/windows.yml` builds once and runs four suites side by side on Windows Server 2025 (x64) and Windows 11 (ARM), in about 5½ minutes. Both are free for a public repository. Nothing that opens a window has to run on a person's PC any more.
+
+- [M] **A new machine needs its desktop cleared.** Windows 11 covers it with first-run privacy questions, and then opens the Start menu by itself. Every check about the front was wrong until both were gone.
+- [M] **Until somebody presses a key or clicks, any app may come forward.** On the Server machine Chrome came forward for up to 0.15 s whenever a control in its page got the focus, in 12 of 12 runs. After one key press or click: 0 of 20, also after moving the mouse or opening another app. Every PC in use has had one, so the workflow presses Shift once. A PC signed in automatically and never touched would show it.
+- [M] Notepad ran on both, the classic one and Windows 11's. The latter refused a file the way we handed it over, so apps that do are now given its path instead. In front for at most 0.18 s to save.
+- **What can't run there:**
+  - Allow, the stop key and `resume`, which are for a person to answer. The refusals are tested.
+  - `bench/goal.py` and `bench/web/goal.py`: they need a paid model and its key.
+  - Calculator on the Server machine, which has none. No suite uses it, only a model job.
+  - Windows 11 on x64: GitHub offers it free only on ARM.
+  - More than one screen, other scalings, and an app run by another user.
+
+## Someone typing meanwhile
+
+On the Mac, an open menu took the person's keyboard and their keys landed in the agent's form (6 of 6). `bench/typing.py` has a witness type in the window in front while an agent works behind it.
+
+- [M] **Windows doesn't have that problem.** On both machines, 5 runs of each: typing with pauses, without a pause, with a pop-up clicked, and while a page in Chrome is filled in, twice. Every form was right and every key arrived, 50 of 50. That was so on the Server machine before anything was changed, with a clicked pop-up still open.
+- A clicked pop-up is read and closed again anyway, as on the Mac: left open, its list lay over the person's window until someone closed it. The answer names what it offers.
+
 ## Two copies side by side
 
 - [M] All copies used to share one pipe per user, so building or testing one would have ended another that agents were using, and sent those agents to a test copy that refuses everything. Each program file now has its own pipe. A copy elsewhere answered 152 of 152 looks while the whole suite ran. The stop file is still shared, so stopping one stops all; the suite's own stop check does that too, for a moment.
@@ -85,7 +106,7 @@ Read at commit a85dec9 (MIT): `uia.rs`, `background.rs`, `win/ax.rs`, `win/input
 
 - Chrome: real sites, frames, file uploads, editors that keep their own copy of the text, Edge and Electron apps (built on the same thing, untried).
 - [M] A control that goes out of view and comes back gets a new ref: "Dark" was e5, then e20 after a trip to another tab. Keeping the old one would let an agent reuse what it knows.
-- Notepad: opening, editing, saving, menus in modern apps, and the Ctrl+S route that needs the front. Written, never run.
+- Notepad on a person's PC. Opening, editing and saving pass on hosted machines.
 - The approval dialog, the stop key and `resume` with a real person.
 - Would a shorter step format save seconds? [G] Output is most of the time in the contacts job.
 - Lists that only build their visible rows (WPF, WinUI) will need scrolling to show the rest. [G]

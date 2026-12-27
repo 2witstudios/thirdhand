@@ -35,6 +35,8 @@ It is not a sandbox. Name-based checks can miss things, and an agent that also h
 
 `python3 bench/test.py` needs nobody at the screen: it runs the app with `--refuse-all`, which answers every question no. `python3 bench/goal.py` times Claude on six jobs. `bench/web/test.py` and `bench/web/goal.py` do the same in a separate Chrome with an empty profile. Both open and close TextEdit and Calculator, so save your work in them first.
 
+Every push runs them on GitHub's hosted Macs and Windows machines, with `bench/typing.py`, where someone types meanwhile, and on Windows `bench/quick.py`. A failure there keeps the log, the app's record and a picture of the screen.
+
 ## License
 
 MIT

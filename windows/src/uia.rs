@@ -214,7 +214,7 @@ impl Walk {
         let table = !kids.is_empty() && !row && role != "row" && kids.iter().any(is_row);
         let held = if table && self.light { self.rows.get(&id).cloned() } else { None };
         let mut now = vec![];
-        let mut go = |w: &mut Walk, k: &IUIAutomationElement, now: &mut Vec<(Vec<i32>, Vec<Node>)>| {
+        let go = |w: &mut Walk, k: &IUIAutomationElement, now: &mut Vec<(Vec<i32>, Vec<Node>)>| {
             let from = w.out.len();
             w.walk(k, whole, if actionable && !label.is_empty() { &label } else { under }, row || role == "row", if shown { depth + 1 } else { depth });
             if table && is_row(k) { now.push((runtime_id(k), w.out[from..].to_vec())) }
