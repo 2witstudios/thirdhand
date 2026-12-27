@@ -213,7 +213,7 @@ impl<'v> Step<'v> {
         step.named = step.name();
         step.named.extend(names::risks(if step.more { value } else { "" }));
         step.kind = match answer {
-            _ if step.topic && (c.role != Role::Link || c.leads.is_some()) => Kind::Looks,
+            _ if step.topic && (c.role != Role::Link || c.website().is_some()) => Kind::Looks,
             _ if agrees => Kind::Agrees,
             Some(_) => Kind::Refuses,
             None if SAVES.names(&c.label) && !step.more && !saves_more(app, around, Some(c)) => Kind::Saves,
@@ -250,7 +250,7 @@ impl<'v> Step<'v> {
 
     /// Where a link leads, unless it stays on its own website.
     fn address(&self) -> Fact<'v> {
-        let to = self.c.leads.iter().filter(|_| self.c.role == Role::Link && !self.c.stays());
+        let to = self.c.website().into_iter().filter(|_| self.c.role == Role::Link && !self.c.stays());
         let to: Vec<Site> = to.cloned().collect();
         let unread = to.contains(&Site::Untold).then_some(Risk::Unread);
         Fact { risks: to.iter().map(|_| Risk::Go).chain(unread).collect(), to, ..Fact::default() }

@@ -123,8 +123,8 @@ fn what_cannot_be_read_from_the_one_who_is_vouched_for_does_nothing() {
     assert!(done.is_empty(), "{}", done.join("\n"));
 }
 
-/// The request that brings the answer says who calls as well. Newer rules in it aren't read, says the pull request; but
-/// what can't be read at all is no yes.
+/// The request that brings the answer says who calls as well, and its rules hold from there on. If they can't be read, the
+/// answer is no yes.
 #[test]
 fn an_answer_with_rules_that_cannot_be_read_does_nothing() {
     let mut done = Vec::new();
