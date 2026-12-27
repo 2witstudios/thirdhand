@@ -7,13 +7,14 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::asked::{Asked, line};
 use crate::brief::{Brief, Privacy};
 use crate::kept;
 use crate::person::{self, Yes};
 use crate::privacy::{self, Answers};
 use crate::shop;
 use crate::trouble::Trouble;
-use crate::words::{Quotes, line, question};
+use crate::words::Quotes;
 
 /// How long a yes counts, in seconds: the person may have to sign in first.
 const DAY: u64 = 24 * 60 * 60;
@@ -47,6 +48,7 @@ pub(crate) fn declare(
     });
     said.push(line("They are legal statements in your name, and the store shows them for all versions."));
     said.extend(privacy::said(answers));
+    let asked = Asked::new(about, said);
     let ours = mark(brief, answers);
     let bundle = &brief.app.bundle_id;
     let name = app["attributes"]["name"].as_str().unwrap_or("");
@@ -54,14 +56,14 @@ pub(crate) fn declare(
         Yes::Person(person) => {
             // An earlier yes doesn't outlive a no.
             kept::agree(keeps, bundle, (name, ""), now)?;
-            person.agrees(&question(&about, &said))?;
+            person.agrees(&asked)?;
         }
         Yes::Code(code) if code == Some(&ours) => {}
         Yes::Code(code) => {
             if code.is_some() {
                 say("The code is for other answers than these.");
             }
-            question(&about, &said).iter().for_each(|q| say(&format!("state   {q}")));
+            asked.parts().iter().for_each(|q| say(&format!("state   {q}")));
             say(&format!("code    {ours}   After the person's yes: app-store declare <brief.toml> {ours}"));
             return Ok(1);
         }

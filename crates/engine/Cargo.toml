@@ -8,6 +8,8 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
+# which endings are shared by strangers, such as github.io, so that no rule covers them all
+psl = "2.1.284"
 # steps come as JSON, and what is wrong with them has to be said exactly
 serde_json = "1"
 # one label can be written with different characters, and has to be found as one

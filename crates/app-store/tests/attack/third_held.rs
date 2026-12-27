@@ -7,7 +7,7 @@ use asc::api::store::OURS;
 use serde_json::json;
 
 use crate::bench::{Desk, apple};
-use crate::harness::{Client, describe, description, filled, quiet, set, yes};
+use crate::harness::{Client, describe, description, filled, once, quiet, set, yes};
 
 /// Runs `fill` with something that happens right before the read with this number, counted from the yes. Gives the
 /// client, and whether there were as many reads.
@@ -21,7 +21,7 @@ fn at(
     let apple = client.apple.clone();
     let seen = Arc::new(Mutex::new(0));
     let (count, then) = (Arc::clone(&seen), Arc::new(then));
-    let mut open = false;
+    let (mut open, mut once) = (false, once());
     let told = client.run(desk, "fill", &mut |q| {
         if !open {
             open = true;
@@ -36,7 +36,7 @@ fn at(
                 }
             });
         }
-        yes(q)
+        once(q)
     });
     let reached = *seen.lock().unwrap() > n;
     (client, reached, told.said)

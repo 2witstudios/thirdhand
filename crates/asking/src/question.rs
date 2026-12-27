@@ -6,6 +6,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use crate::Done;
+use crate::answer::{Answer, Why, Word, said};
+use crate::plan::plan_fits;
 use crate::rpc::PERSON_ONLY;
 
 /// How long to wait in a chat. PurePoint gives the person ten minutes; the rest is for its word to get here.
@@ -13,49 +16,11 @@ pub const IN_CHAT: Duration = Duration::from_secs(10 * 60 + 30);
 /// How long a stop or a cancelled call can go unnoticed while a question is open.
 const NOTICE: Duration = Duration::from_millis(50);
 /// The one question in a request for input, and the one thing it asks for.
-const KEY: &str = "allow";
-/// Who gave an answer.
-const ANSWERED_BY: &str = "dev.purepoint/answered-by";
-/// Why there is none.
-const UNANSWERED: &str = "dev.purepoint/unanswered";
+pub(crate) const KEY: &str = "allow";
 /// The longest question that a chat takes, in characters.
 pub const LONGEST_QUESTION: usize = 300;
 /// That, and the longest app name.
 const LONGEST: (usize, usize) = (LONGEST_QUESTION, 100);
-
-/// How far a yes reaches. One that the question didn't offer is no answer to it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Word {
-    /// Yes, this once.
-    Once,
-    /// Yes, for all of this job.
-    Job,
-    /// Yes, and don't ask again.
-    Always,
-}
-
-impl Word {
-    fn text(self) -> &'static str {
-        match self {
-            Word::Once => "once",
-            Word::Job => "job",
-            Word::Always => "always",
-        }
-    }
-}
-
-/// What came back.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Answer {
-    /// The person said yes, this far.
-    Yes(Word),
-    /// The person said no. "Never" comes as this too: whoever showed the question keeps it, as the rule it brought.
-    No,
-    /// Nothing, in the time they had.
-    Nothing,
-    /// They couldn't be asked, or nothing shows that the answer is theirs.
-    Nobody,
-}
 
 /// The rule that an "always" or "never" makes, without its answer: for a kind of step, a place, or both.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -65,7 +30,16 @@ pub enum Rule {
     /// Everything in this place.
     Place(Place),
     /// This kind of step in this place, and only with this button if one is named.
-    Both(String, Place, Option<String>),
+    Both(String, Place, Option<Button>),
+}
+
+/// One button.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Button {
+    /// Its name, as the app shows it.
+    pub control: String,
+    /// All that was filled in, chosen and standing around it, for an "always". It is never cut.
+    pub exactly: Option<String>,
 }
 
 /// Where a rule counts.
@@ -79,17 +53,21 @@ pub enum Place {
 
 impl Rule {
     fn shown(&self) -> Value {
-        let (what, place, control) = match self {
+        let (what, place, button) = match self {
             Rule::Step(what) => (Some(what), None, None),
             Rule::Place(place) => (None, Some(place), None),
-            Rule::Both(what, place, control) => (Some(what), Some(place), control.as_ref()),
+            Rule::Both(what, place, button) => (Some(what), Some(place), button.as_ref()),
         };
         let mut rule = match place {
             None => json!({}),
             Some(Place::App(id, name)) => json!({"app": id, "app_name": flat(name)}),
             Some(Place::Site(host)) => json!({"site": host}),
         };
-        for (name, value) in [("what", what), ("control", control)] {
+        for (name, value) in [
+            ("what", what),
+            ("control", button.map(|b| &b.control)),
+            ("exactly", button.and_then(|b| b.exactly.as_ref())),
+        ] {
             if let Some(value) = value {
                 rule[name] = json!(value);
             }
@@ -104,7 +82,10 @@ pub struct Question {
     message: String,
     app: String,
     job: bool,
+    always: bool,
     rule: Option<Rule>,
+    /// The lines of a card that shows a whole plan.
+    plan: Vec<String>,
 }
 
 impl Question {
@@ -113,7 +94,14 @@ impl Question {
     pub fn new(message: &str, app: &str) -> Option<Question> {
         let fits = message.chars().count() <= LONGEST.0;
         let (message, app) = (flat(message), flat(app));
-        fits.then_some(Question { message, app, job: false, rule: None })
+        fits.then_some(Question { message, app, job: false, always: false, rule: None, plan: Vec::new() })
+    }
+
+    /// About a whole plan: a card with these lines, one for each change, and one yes for all of them. Nothing if it
+    /// doesn't fit. For [`Chat::ask_plan`] alone.
+    pub fn plan(message: &str, app: &str, lines: &[String]) -> Option<Question> {
+        let plan = lines.iter().map(|l| flat(l)).collect();
+        Some(Question { plan, ..Question::new(message, app)? }).filter(|q| plan_fits(&q.plan))
     }
 
     /// Offers a yes for all of this job as well.
@@ -123,21 +111,29 @@ impl Question {
         self
     }
 
-    /// Offers "always" and "never" as well, unless the app's name is one that couldn't be shown. Either makes this rule; whoever shows the question tells the person
-    /// what it says, and keeps it.
+    /// Offers "always" and "never" as well, unless the app's name is one that couldn't be shown. Either makes this
+    /// rule; whoever shows the question tells the person what it says, and keeps it.
     #[must_use]
     pub fn for_good(mut self, rule: Rule) -> Question {
+        self.always = true;
+        self.never(rule)
+    }
+
+    /// Offers "never" as well, and not "always".
+    #[must_use]
+    pub fn never(mut self, rule: Rule) -> Question {
         // Any program can choose the name that it shows, and the person decides by it.
         let fits = |name: &str| !name.trim().is_empty() && name.chars().count() <= LONGEST.1;
         self.rule = Some(rule).filter(|r| match r {
             Rule::Place(Place::App(_, name)) | Rule::Both(_, Place::App(_, name), _) => fits(&flat(name)),
             _ => true,
         });
+        self.always &= self.rule.is_some();
         self
     }
 
     fn offers(&self) -> Vec<Word> {
-        let more = [(self.job, Word::Job), (self.rule.is_some(), Word::Always)];
+        let more = [(self.job, Word::Job), (self.always, Word::Always)];
         std::iter::once(Word::Once).chain(more.into_iter().filter(|w| w.0).map(|w| w.1)).collect()
     }
 
@@ -149,10 +145,15 @@ impl Question {
         if let Some(rule) = &self.rule {
             mark["rule"] = rule.shown();
         }
+        if !self.plan.is_empty() {
+            mark["plan"] = json!(self.plan);
+        }
         let offers: Vec<&str> = self.offers().into_iter().map(Word::text).collect();
+        // Being somewhere, and nothing else: the chat puts that in its own words, from the rule.
+        let message = if matches!(self.rule, Some(Rule::Place(_))) { "" } else { &self.message };
         let allow = json!({"type": "string", "enum": offers});
         let schema = json!({"type": "object", "properties": {KEY: allow}, "required": [KEY]});
-        let params = json!({"mode": "form", "message": self.message, "requestedSchema": schema,
+        let params = json!({"mode": "form", "message": message, "requestedSchema": schema,
             "_meta": {PERSON_ONLY: mark}});
         json!({"method": "elicitation/create", "params": params})
     }
@@ -170,25 +171,6 @@ fn unseen(c: char) -> bool {
     matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
         | '\u{180b}'..='\u{180f}' | '\u{2800}' | '\u{3164}' | '\u{ffa0}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
         | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
-}
-
-/// What an answer that came through the client says. Only one with the person's name on it is theirs, and only what was
-/// offered is one.
-fn said(responses: &Value, offers: &[Word]) -> Answer {
-    let answer = &responses[KEY];
-    let person = answer["_meta"][ANSWERED_BY] == "person";
-    match answer["action"].as_str() {
-        Some("accept") if person => {
-            let word = offers.iter().find(|w| answer["content"][KEY] == w.text());
-            word.map_or(Answer::Nobody, |w| Answer::Yes(*w))
-        }
-        Some("decline") if person => Answer::No,
-        // The time was up, or whatever asked was stopped.
-        Some("cancel") if ["timeout", "withdrawn"].iter().any(|w| answer["_meta"][UNANSWERED] == *w) => {
-            Answer::Nothing
-        }
-        _ => Answer::Nobody,
-    }
 }
 
 /// A request that waits for an answer.
@@ -216,8 +198,10 @@ struct State {
     /// What the open question offers, and what came back.
     offers: Vec<Word>,
     answer: Option<Answer>,
+    /// Why what came back didn't count.
+    refused: Option<String>,
     /// The answer to the tool, when nobody was there to be told.
-    kept: Option<(String, bool)>,
+    kept: Option<Done>,
     /// The client doesn't want it any more, or is gone.
     ended: bool,
 }
@@ -253,29 +237,37 @@ impl Talk {
     }
 
     /// Comes back with what the person said, and uses the token up. Gives the tool's answer, if it is
-    /// done already.
-    pub(crate) fn resume(&self, waiting: Waiting, responses: &Value) -> Option<Reply> {
+    /// done already. An error is why whoever brought it isn't listened to: then the person couldn't be asked.
+    pub(crate) fn resume(&self, waiting: Waiting, responses: Result<&Value, String>) -> Option<Reply> {
         let mut state = self.state();
         (state.token, state.asked) = (None, None);
-        if let Some((text, failed)) = state.kept.take() {
-            return Some(Reply::Done { waiting, text, failed });
+        if let Some(done) = state.kept.take() {
+            return Some(Reply::Done { waiting, done });
         }
-        state.answer = Some(said(responses, &state.offers));
+        state.answer =
+            Some(responses.as_ref().map_or(Answer::Unanswered(Why::Nobody), |r| said(r, &state.offers)));
+        state.refused = responses.err();
         state.waiting = Some(waiting);
         self.bell.notify_all();
         None
     }
 
     /// The tool is done.
-    pub(crate) fn finish(&self, text: String, failed: bool) -> Option<Reply> {
+    pub(crate) fn finish(&self, mut done: Done) -> Option<Reply> {
         let mut state = self.state();
+        if let Some(why) = state.refused.take() {
+            done = Done {
+                text: format!("{why} The answer that came with it doesn't count.\n\n{}", done.text),
+                ..done
+            };
+        }
         if state.ended {
             return None;
         }
         match state.waiting.take() {
-            Some(waiting) => Some(Reply::Done { waiting, text, failed }),
+            Some(waiting) => Some(Reply::Done { waiting, done }),
             None => {
-                state.kept = Some((text, failed));
+                state.kept = Some(done);
                 None
             }
         }
@@ -299,7 +291,7 @@ impl Talk {
         let result = json!({"inputRequests": {KEY: question.request()}, "requestState": token});
         let reply = {
             let mut state = self.state();
-            let Some(waiting) = state.waiting.take() else { return Answer::Nobody };
+            let Some(waiting) = state.waiting.take() else { return Answer::Unanswered(Why::Nobody) };
             (state.token, state.answer) = (Some(token), None);
             state.asked = Some(waiting.id.clone());
             state.offers = question.offers();
@@ -309,7 +301,7 @@ impl Talk {
         loop {
             // Looks at the state itself, so not while it is held.
             if over() || self.ended() || Instant::now() >= end {
-                return Answer::Nothing;
+                return Answer::Unanswered(Why::Timeout);
             }
             let state = self.state();
             if let Some(answer) = state.answer {
@@ -322,7 +314,7 @@ impl Talk {
 
 /// Something to send for a tool.
 pub(crate) enum Reply {
-    Done { waiting: Waiting, text: String, failed: bool },
+    Done { waiting: Waiting, done: Done },
     Ask { waiting: Waiting, result: Value },
 }
 
@@ -330,6 +322,7 @@ pub(crate) enum Reply {
 pub struct Chat<'a> {
     pub(crate) talk: &'a Talk,
     pub(crate) asks: bool,
+    pub(crate) plans: bool,
     pub(crate) token: &'a (dyn Fn() -> String + Sync),
     pub(crate) send: &'a (dyn Fn(Reply) + Sync),
 }
@@ -338,6 +331,11 @@ impl Chat<'_> {
     /// Whether the client says that it can put a question to the person alone. Any program can say so.
     pub fn says_it_asks(&self) -> bool {
         self.asks
+    }
+
+    /// Whether it says that it can show them a whole plan as well.
+    pub fn says_it_shows_plans(&self) -> bool {
+        self.plans
     }
 
     /// Whether the client doesn't want the answer any more, or is gone.
@@ -349,6 +347,14 @@ impl Chat<'_> {
     /// is true, or nobody wants the answer any more.
     pub fn ask(&self, question: &Question, most: Duration, over: &dyn Fn() -> bool) -> Answer {
         self.talk.ask(question, (self.token)(), most, over, self.send)
+    }
+
+    /// The same with a plan. Nothing when the client can't show it: then nobody was asked, and it can be asked in
+    /// another way.
+    pub fn ask_plan(&self, plan: &Question, most: Duration, over: &dyn Fn() -> bool) -> Option<Answer> {
+        // Whoever says so falsely gains nothing: the person is asked all the same.
+        let answer = self.ask(plan, most, over);
+        (!matches!(answer, Answer::Unanswered(Why::Plan | Why::Invalid))).then_some(answer)
     }
 }
 

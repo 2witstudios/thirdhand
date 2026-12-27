@@ -208,6 +208,23 @@ impl Plan {
         self.store = shop.writes.into_iter().flat_map(|w| w.changes).collect();
     }
 
+    /// All that differs, also what can't be written yet.
+    pub(crate) fn changes(&self) -> impl Iterator<Item = &Change> {
+        self.writes.iter().flat_map(|w| &w.changes).chain(&self.later)
+    }
+
+    /// What isn't in `now` as it was in this plan, for people to read. A plan rests on all of it.
+    pub(crate) fn unlike(&self, now: &Plan) -> Vec<String> {
+        let was: BTreeSet<String> = self.changes().map(Change::exact).collect();
+        let other = now.changes().filter(|c| !was.contains(&c.exact())).map(ToString::to_string);
+        let gone = self.changes().filter(|c| !now.changes().any(|n| n.what == c.what));
+        let gone = gone.map(|c| format!("{}: it needs no change any more", c.what));
+        let same = |p: &&Place| !self.places.iter().any(|w| (&w.what, &w.have) == (&p.what, &p.have));
+        let places = now.places.iter().filter(same).map(|p| format!("{}: other pictures", p.what));
+        let before = "the version before, which the new one starts from".to_owned();
+        other.chain(gone).chain(places).chain((self.before != now.before).then_some(before)).collect()
+    }
+
     /// Nothing left to write, to ask or to wait for.
     pub fn done(&self) -> bool {
         self.writes.is_empty()

@@ -8,7 +8,7 @@ use asc::api::store::{OURS, Thing};
 use serde_json::json;
 
 use crate::bench::{Desk, apple};
-use crate::harness::{Client, filled, no, package, quiet, set, yes};
+use crate::harness::{Client, filled, no, once, package, quiet, set, yes};
 
 fn paid() -> Desk {
     quiet()
@@ -28,7 +28,7 @@ fn at(
     let mut client = Client::new(fake);
     let apple = client.apple.clone();
     let before = Arc::new(Mutex::new(None::<Vec<String>>));
-    let mut open = false;
+    let (mut open, mut once) = (false, once());
     let told = client.run(desk, command, &mut |q| {
         if !open {
             open = true;
@@ -40,7 +40,7 @@ fn at(
                 }
             });
         }
-        yes(q)
+        once(q)
     });
     let before = before.lock().unwrap().take()?;
     Some((before, client.apple.writes(), told.said))
@@ -90,9 +90,9 @@ fn a_no_to_any_part_leaves_everything_as_it_was() {
     }
 }
 
-/// No upper limit: a hundred parts and more are asked too, each of a length that a chat takes.
+/// PurePoint ends a call that asks for the seventeenth time. So a hundred parts aren't begun, and nothing is uploaded.
 #[test]
-fn more_than_ninety_nine_parts_are_asked() {
+fn more_parts_than_a_call_can_ask_arent_begun() {
     let desk = Desk::new();
     package(&desk, "a package");
     let fake = Fake::new();
@@ -105,10 +105,8 @@ fn more_than_ninety_nine_parts_are_asked() {
     }
     let mut client = Client::new(fake);
     let told = client.run(&desk, "upload", &mut yes);
-    assert!(told.asked.len() > 99, "{} {}", told.asked.len(), told.said);
-    assert!(told.asked.iter().all(|q| q.chars().count() <= 300));
-    let asked = told.asked.concat();
-    assert!((0..150).all(|n| asked.contains(&format!("\"{n:03}x"))), "{asked}");
+    assert_eq!((told.asked.len(), client.apple.writes().len()), (0, 0), "{}", told.said);
+    told.ends(4, "asked more often than one call can");
 }
 
 /// The app goes live before any read after the yes: nothing of the store page is written from then on.

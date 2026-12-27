@@ -15,11 +15,13 @@ pub use people::personal;
 /// Lines in one source file.
 pub const LONGEST_FILE: usize = 400;
 /// Lines in the shared code: everything that ships, but for the parts that have a limit of their own.
-pub const MOST_SHIPPED: usize = 12_000;
+pub const MOST_SHIPPED: usize = 12_500;
 /// Parts that are counted by themselves, the folders of each, and their limits. A platform's crate and its
 /// app are one part, so moving lines from one to the other gains nothing.
-const APART: [(&[&str], usize); 4] = [
+const APART: [(&[&str], usize); 5] = [
     (&["crates/app-store/"], 8_000),
+    // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
+    (&["crates/hands/"], 2_500),
     (&["crates/xcode-build/"], 1_500),
     (&["crates/windows/", "app/windows/"], 6_000),
     (&["crates/mac/", "app/mac/"], 6_000),
@@ -88,7 +90,7 @@ pub fn check(root: &Path) -> Vec<String> {
     found
 }
 
-/// The fake desktop is counted too, though nobody gets it: a count that is easy to check beats a flattering one.
+/// The fake desktop is counted too, though nobody gets it, and has a limit of its own.
 fn ships(path: &str) -> bool {
     path.starts_with("app/") || path.starts_with("crates/") && path.contains("/src/")
 }

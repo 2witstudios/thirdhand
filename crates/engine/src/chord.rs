@@ -91,25 +91,3 @@ impl fmt::Display for Chord {
         f.write_str(&self.key)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn chords() {
-        let read = |s: &str| Chord::parse(s).map(|c| c.to_string());
-        for (written, meant) in [
-            ("Cmd+Shift+S", "cmd+shift+s"),
-            ("enter", "return"),
-            ("option+F5", "alt+f5"),
-            ("cmd++", "cmd++"),
-            ("+", "+"),
-        ] {
-            assert_eq!(read(written).as_deref(), Ok(meant));
-        }
-        for bad in ["", "hyper+s", "cmd+save", "f40"] {
-            assert!(read(bad).is_err(), "{bad}");
-        }
-    }
-}

@@ -7,16 +7,17 @@
 
 use serde_json::Value;
 
+use crate::asked::{Asked, Say, each, line, list};
 use crate::brief::{Brief, Countries, Project};
 use crate::look::id;
 use crate::plan::{Change, Plan};
 use crate::trouble::Trouble;
-use crate::words::{Quotes, Say, line, list, numbered, question};
+use crate::words::Quotes;
 
 /// Someone who can put questions to the person.
 pub trait Person {
-    /// Puts these to them, one after the other. Comes back well only when every one has their yes.
-    fn agrees(&self, questions: &[String]) -> Result<(), Trouble>;
+    /// Puts it to them. Comes back well only when all of it has their yes.
+    fn agrees(&self, asked: &Asked) -> Result<(), Trouble>;
 }
 
 /// What a step that needs a yes goes by.
@@ -50,7 +51,7 @@ pub(crate) fn build(
     brief: &Brief,
     project: &Project,
     quotes: &Quotes,
-) -> Result<Vec<String>, Trouble> {
+) -> Result<Asked, Trouble> {
     let (with, but) = match project.signing.as_str() {
         "cloud" => (
             " and your App Store key",
@@ -67,7 +68,7 @@ pub(crate) fn build(
     if let Some(app) = app {
         let (about, mut said) = about(app, quotes, begin);
         said.push(line(but));
-        return Ok(question(&about, &said));
+        return Ok(Asked::new(about, said));
     }
     let bundle = &brief.app.bundle_id;
     if bundle.len() > UNKNOWN {
@@ -78,12 +79,12 @@ pub(crate) fn build(
     }
     // Nobody has confirmed the ID, so it stands by itself.
     let itself = format!("The brief calls it {}.", quotes.shown(bundle));
-    Ok(numbered(&begin("an app that isn't at Apple yet,"), &[but.to_owned(), itself]))
+    Ok(Asked::apart(begin("an app that isn't at Apple yet,"), vec![line(but), line(itself)]))
 }
 
 /// What `store` asks: every change. Prices and countries are codes that passed their check.
 /// What reaches people comes first, then what they state.
-pub(crate) fn store(app: &Value, brief: &Brief, plan: &Plan, when: &str, quotes: &Quotes) -> Vec<String> {
+pub(crate) fn store(app: &Value, brief: &Brief, plan: &Plan, when: &str, quotes: &Quotes) -> Asked {
     let changes: Vec<&Change> = plan.writes.iter().flat_map(|w| &w.changes).collect();
     let countries = |to: bool| -> Vec<String> {
         let to = changes.iter().filter(|c| c.want == Value::Bool(to));
@@ -129,10 +130,10 @@ pub(crate) fn store(app: &Value, brief: &Brief, plan: &Plan, when: &str, quotes:
             _ => {}
         }
     }
-    said.extend(list("Newly offered in", countries(true)));
-    said.extend(list("No longer offered in", countries(false)));
+    said.extend(each("Newly offered in", countries(true)));
+    said.extend(each("No longer offered in", countries(false)));
     said.extend(stated);
-    question(&about, &said)
+    Asked::new(about, said)
 }
 
 /// Where the person can look at it themselves.

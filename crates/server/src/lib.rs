@@ -14,4 +14,4 @@ mod question;
 mod tools;
 
 pub use host::{Host, Known, Peer, Served, Strangers, Who, Window};
-pub use question::{IN_CHAT, PATIENCE, heading, words};
+pub use question::{IN_CHAT, PATIENCE, heading, longer, words};

@@ -1,5 +1,7 @@
 //! What one name means: whether it is known to do no harm, and what it is called if it isn't.
 
+use crate::again::once;
+use crate::deeds::gives;
 use crate::known::*;
 use crate::letters::{disguised, humps, readable, spaced, spelled, unmasked};
 use crate::lexicon::{Hit, Lexicon, NAMES as RISKY, WINDOWS};
@@ -11,7 +13,17 @@ use crate::shown::shows;
 /// Every risk a name speaks of, the first one first. None says only that no risky word was found.
 pub(crate) fn risks(label: &str) -> Vec<Risk> {
     let mut risks = worded(label);
-    if !amounts(label).is_empty() && !risks.contains(&Risk::Pay) && risks != [Risk::Unclear] {
+    let words = spaced(&readable(label));
+    // "Reshare" shares as well.
+    let again = once(&words).unwrap_or_default();
+    for (risk, list, unspaced) in
+        [(Risk::Share, &SHARES, &SHARES_UNSPACED), (Risk::Upload, &UPLOADS, &UPLOADS_UNSPACED)]
+    {
+        if !risks.is_empty() && (list.has(&words) || list.has(&again) || unspaced.holds(&words)) {
+            risks.push(risk);
+        }
+    }
+    if !amounts(label).is_empty() && !risks.contains(&Risk::Pay) && risks != [Risk::Unread] {
         risks.push(Risk::Pay);
     }
     risks
@@ -21,12 +33,15 @@ pub(crate) fn risks(label: &str) -> Vec<Risk> {
 pub(crate) fn worded(label: &str) -> Vec<Risk> {
     let clear = readable(label);
     let words = spaced(&clear);
-    if disguised(&words) {
-        return vec![Risk::Unclear];
-    }
     let mut risks = spoken(&clear, &words);
-    if risks.is_empty() && !spoken(&unmasked(&clear), &spaced(&unmasked(&clear))).is_empty() {
-        risks.push(Risk::Unclear);
+    let hidden = spoken(&unmasked(&clear), &spaced(&unmasked(&clear)));
+    // Whoever hides what it is called may hide more than can be read.
+    if disguised(&words) {
+        risks.extend(hidden.into_iter().chain([Risk::Unread]));
+        risks.sort_unstable();
+        risks.dedup();
+    } else if risks.is_empty() && !hidden.is_empty() {
+        risks.push(Risk::Unread);
     }
     risks
 }
@@ -45,6 +60,9 @@ fn spoken(clear: &str, words: &str) -> Vec<Risk> {
     if risks.is_empty() {
         risks.extend(spelled(words).and_then(|letters| RISKY.spelled(&letters)));
     }
+    if gives(words) && !risks.contains(&Risk::Share) {
+        risks.push(Risk::Share);
+    }
     if loses && !risks.contains(&Risk::Delete) {
         risks.push(Risk::Delete);
     }
@@ -55,9 +73,11 @@ fn spoken(clear: &str, words: &str) -> Vec<Risk> {
 pub(crate) fn said(lexicon: &Lexicon, words: &str) -> Vec<Risk> {
     let thing = |rest: &str| THINGS.all().chain(THINGS_UNSPACED.all()).any(|t| t == rest.trim());
     let mut risks = Vec::new();
-    for (risk, hit) in lexicon.find(words) {
-        if (risk == Risk::Delete || !thing(&words[hit.to..])) && !risks.contains(&risk) {
-            risks.push(risk);
+    for words in std::iter::once(words.to_owned()).chain(once(words)) {
+        for (risk, hit) in lexicon.find(&words) {
+            if (risk == Risk::Delete || !thing(&words[hit.to..])) && !risks.contains(&risk) {
+                risks.push(risk);
+            }
         }
     }
     risks
@@ -131,13 +151,18 @@ pub(crate) fn saves(label: &str) -> bool {
     SAVES.is(&spaced(&readable(label)))
 }
 
+/// Whether it only keeps a draft.
+pub(crate) fn drafts(label: &str) -> bool {
+    matches!(spaced(&readable(label)).trim(), "save draft" | "save as draft")
+}
+
 /// "Print…": it asks more before anything happens.
 fn opens_more(clear: &str) -> bool {
     clear.trim_end().ends_with("...")
 }
 
 /// Whether nothing stands in it but words, so that no second thing can hide behind a sign.
-fn one(clear: &str) -> bool {
+pub(crate) fn one(clear: &str) -> bool {
     let bare = clear.trim().trim_end_matches(['.', ':']);
     // "View/Sign": a sign with no space beside it is as long as the space it turns into.
     if bare.contains(|c: char| !c.is_whitespace() && c != '-' && spaced(&c.to_string()).trim().is_empty()) {
@@ -186,12 +211,22 @@ pub(crate) fn commits(label: &str) -> bool {
     COMMITS.is(&spaced(&readable(label))) || applies(label) || agrees(label)
 }
 
+/// Whether buttons are called that everywhere, so that it says nothing of what goes along.
+pub(crate) fn everywhere(label: &str) -> bool {
+    crate::own::everyday(label) || harmless(label) || answers(label).is_some()
+}
+
 /// Whether it only sets how a text or a view looks.
 pub(crate) fn styles(label: &str) -> bool {
     STYLES.is(&spaced(&readable(label)))
 }
 
-/// Whether it binds somebody, gives access or rings, so that no job covers it.
+/// Whether it leaves the page that a browser shows, or lets it be.
+pub(crate) fn leaves(label: &str) -> bool {
+    LEAVES.is(&spaced(&readable(label)))
+}
+
+/// Whether it binds somebody, gives access or rings, which is no kind of sending or publishing.
 pub(crate) fn binds(label: &str) -> bool {
     let words = spaced(&readable(label));
     BINDS.has(&words) || BINDS_UNSPACED.holds(&words)
@@ -233,6 +268,13 @@ pub(crate) fn plain_text(label: &str) -> bool {
     kind.is_some_and(|k| ["txt", "md", "log"].contains(&k.as_str()))
 }
 
+/// Whether a file of this name is only read when it is opened.
+pub(crate) fn document(label: &str) -> bool {
+    let clear = readable(label);
+    let kind = clear.trim().rsplit_once('.').map(|(_, kind)| kind.to_lowercase());
+    kind.is_some_and(|k| DOCUMENTS.all().any(|d| d == k))
+}
+
 /// Whether a field holds a password, though it may show it.
 pub(crate) fn password(label: &str) -> bool {
     let words = spaced(&readable(label));
@@ -243,6 +285,11 @@ pub(crate) fn password(label: &str) -> bool {
 pub(crate) fn pastes(label: &str) -> bool {
     let words = spaced(&readable(label));
     PASTES.has(&words) || PASTES_UNSPACED.holds(&words)
+}
+
+/// Whether a field of this name takes somebody's own address, and sends nothing to it: "Email".
+pub(crate) fn detail(field: &str) -> bool {
+    DETAILS.is(&spaced(&readable(field)))
 }
 
 /// Whether a field only looks for something.
@@ -289,47 +336,5 @@ pub(crate) fn file(label: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn known_names() {
-        for name in ["Undo", "Print…", "Show grid", "查看订单", "Nach oben anzeigen", "Find…", "OPEN…"]
-        {
-            assert!(harmless(name), "{name}");
-        }
-        for name in [
-            "",
-            "Open",
-            "Print",
-            "Show password",
-            "Show ➜ Delete all",
-            "Preview\nPublish now",
-            "View * Pay now",
-            "Copy = Send",
-            "Preview and publish",
-            "Browse",
-            "Read for $5",
-            "Undo, then send",
-            "Merge",
-            "Show profile publicly",
-            "Unmute",
-            "Mute",
-            "Reload",
-            "Sign Out",
-            "View/Sign",
-            "Aktualisieren",
-        ] {
-            assert!(!harmless(name), "{name}");
-        }
-    }
-
-    /// What is known to be harmless has no risky word in it, unless it is listed as a phrase.
-    #[test]
-    fn no_harmless_name_is_a_risky_word() {
-        for name in NAMES.all().chain(SAVES.all()) {
-            let words = spaced(name);
-            assert!(HARMLESS.is(&words) || said(&RISKY, &words).is_empty(), "{name}");
-        }
-    }
-}
+#[path = "../tests/unit/names.rs"]
+mod tests;
