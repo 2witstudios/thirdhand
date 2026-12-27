@@ -1,31 +1,30 @@
-"""What is the second window an app has while someone types in it? The witness's window, and TextEdit's, looked at before and after a click,
-some letters, a pause, a copy, and a change to another app."""
-import json, os, pathlib, subprocess, sys, time
-ROOT = pathlib.Path(__file__).resolve().parents[2]; sys.path.insert(0, str(ROOT / "bench"))
-from here import sh
+"""When does one of the simulated person's apps get a second window, and what is it? First the person alone, then with thirdhand filling in forms behind them."""
+import json, os, pathlib, subprocess, sys, threading, time
+ROOT = pathlib.Path(__file__).resolve().parents[2]; sys.path[:0] = [str(ROOT / "bench"), str(ROOT / "proof/witness"), str(ROOT / "proof/apps")]
 if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted": sys.exit("this opens windows and types: only on a hosted machine")
-TOOL, DESK = ROOT / "build/popup", ROOT / "proof/witness/target/release/witness"
-tool = lambda *a: json.loads(sh(TOOL, *a).stdout or "{}")
-was = {}
-def look(who, pid, when):
-    o = tool("about", pid); now = json.dumps({"server": [{k: v for k, v in w.items() if k not in ("MemoryUsage",)} for w in o["server"]], "app": o["app"]})
-    if was.get(pid) == now: print(f"{who} | {when} | as before", flush=True); return
-    was[pid] = now; print(f"{who} | {when} | {len(o['server'])} on the server's list, {len(o['app'])} on its own", *o["server"], *o["app"], sep="\n      ", flush=True)
-class Desk:
-    def __init__(self, name, x):
-        self.p = subprocess.Popen([DESK, "desk", name, str(x), "90"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1); self.pid = self.p.pid
-        for line in self.p.stdout:
-            if "inside" in line: self.at = json.loads(line)["inside"]; break
-    def click(self): tool("click", self.at[0] + 30, self.at[1] + 30); time.sleep(.6)
-def work(who, pid, other):
-    look(who, pid, "clicked")
-    for n in range(4): sh(TOOL, "keys", "the quick brown "); look(who, pid, f"typed, {n + 1}")
-    time.sleep(1.5); look(who, pid, "a pause")
-    sh(TOOL, "keys", "a lazy dog "); look(who, pid, "typed again"); other(); look(who, pid, "another app in front"); time.sleep(2); look(who, pid, "2 s later")
-one, two = Desk("left", 60), Desk("right", 420); time.sleep(.5)
-for d in (one, two): d.p.stdin.write("on top\n")
-time.sleep(.3); one.click(); work("the witness's window", one.pid, two.click); work("its other window", two.pid, one.click)
-note = ROOT / "build/note.txt"; note.write_text("a note\n"); sh("open", "-a", "TextEdit", note); time.sleep(3); pid = sh("pgrep", "-x", "TextEdit").stdout.split()[0]
-work("TextEdit", pid, one.click)
-for d in (one, two): d.p.kill()
-sh("pkill", "-x", "TextEdit")
+import drive
+from mcp import Client, start
+OUT = ROOT / "proof/out/extra"; said = []
+eye = subprocess.Popen([ROOT / "build/popup", "extras", OUT], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True); eye.stdout.readline()
+def listen():
+    for l in eye.stdout: said.append(l.rstrip())
+threading.Thread(target=listen, daemon=True).start()
+
+def show(name, report):
+    """What was seen, and what the person and the agent were doing, in one order. Of the typing, only the first key after something else."""
+    print(f"=== {name}: ok {report['ok']}", flush=True); time.sleep(.3); all, last, at = [], "", 0.0
+    for l in said:
+        if l[:1].isdigit(): at = float(l.split()[0]); all.append((at, "   " + l.split(" ", 1)[1]))
+        else: o = json.loads(l); all += [(at + .0001, f"      {k}: {w}") for k in ("server", "app") for w in o[k]]
+    said.clear()
+    for ms, what in report["record"]:
+        key = "key" in what and "did" in what
+        if what.startswith("got") and "focus" not in what or key and last == "key": continue
+        last = "key" if key else what; all.append((report["began"] / 1e6 + ms / 1000, what))
+    for t, what in sorted(all, key=lambda x: x[0]): print(f"{t - report['began'] / 1e6:8.3f} {what}")
+
+for seed in (1, 6):
+    w = drive.Witness(seed); w.step("nobody else"); w.rounds.wait(60); show(f"alone, seed {seed}", w.end()); w.p.kill(); time.sleep(.5)
+start(refuse_all=True); c = Client(); page = drive.App("web")
+for seed in (1, 4): show(f"with thirdhand, seed {seed}", drive.run(c, seed, page)[0])
+page.close(); eye.kill()

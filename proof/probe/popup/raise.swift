@@ -70,3 +70,21 @@ func about(_ pid: pid_t) {
     say(["server": all.map { w in Dictionary(uniqueKeysWithValues: w.map { ($0.key.replacingOccurrences(of: "kCGWindow", with: ""), "\($0.value)".split(whereSeparator: \.isWhitespace).joined(separator: " ")) }) },
          "app": own.map { w in var id: UInt32 = 0; _ = windowOf(w, &id); return ["id": "\(id)", "role": str(w, "AXRole"), "subrole": str(w, "AXSubrole"), "title": str(w, "AXTitle"), "main": "\(get(w, "AXMain") as? Bool ?? false)", "actions": actions(w).joined(separator: ","), "children": "\(kids(w).map { str($0, "AXRole") })"] }])
 }
+/// Watches the simulated person's windows. When one of their apps has more than one, says everything of them, once, and takes each one's picture.
+func extras(_ folder: String) {
+    print("watching"); fflush(stdout)
+    DispatchQueue.global().async { while readLine() != nil {}; exit(0) }
+    var known: Set<UInt32> = [], there: [UInt32: pid_t] = [:]
+    let at = { String(format: "%.3f", Date().timeIntervalSince1970) }
+    while true {
+        let all = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]).filter { $0["kCGWindowOwnerName"] as? String == "witness" }
+        let now = Dictionary(all.map { ($0["kCGWindowNumber"] as! UInt32, $0["kCGWindowOwnerPID"] as! pid_t) }) { a, _ in a }
+        for (id, pid) in now where there[id] == nil { print("\(at()) window \(id) of \(pid) is there, layer \(all.first { $0["kCGWindowNumber"] as! UInt32 == id }!["kCGWindowLayer"]!)") }
+        for (id, pid) in there where now[id] == nil { print("\(at()) window \(id) of \(pid) is gone") }
+        for (pid, ids) in Dictionary(grouping: now, by: \.value) where ids.count > 1 && !ids.allSatisfy({ known.contains($0.key) }) {
+            ids.forEach { known.insert($0.key) }; print("\(at()) \(pid) has \(ids.count):"); about(pid)
+            for id in ids.map(\.key) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-o", "-l\(id)", "\(folder)/window-\(id).png"]; try? p.run(); p.waitUntilExit(); print("\(at()) picture of \(id): \(p.terminationStatus)") }
+        }
+        there = now; fflush(stdout); usleep(20_000)
+    }
+}

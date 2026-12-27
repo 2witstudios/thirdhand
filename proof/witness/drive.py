@@ -77,7 +77,7 @@ def good(runs, first):
     bad = 0; start(refuse_all=True); c = Client(); page = None if WINDOWS else App("web"); all = []
     seeds, held_up = iter(range(first, first + runs)), 0; seed = next(seeds)
     while seed is not None:
-        open("/tmp/putback.txt", "a").write(f"=== seed {seed}\n"); report, forms, wrong = run(c, seed, page); ok = report["ok"] and not wrong
+        report, forms, wrong = run(c, seed, page); ok = report["ok"] and not wrong
         # What never arrived is known from the person's own windows, however little was watched. So that counts all the same.
         if report["blind_ms"] > HELD_UP_MS and not wrong and not any("never arrived" in l["what"] for l in report["lost"]):
             held_up += 1; print(f"again seed {seed}: the watcher was held up for {report['blind_ms']} ms, so this run counts neither way", flush=True); show(report)
@@ -86,6 +86,7 @@ def good(runs, first):
         all += report["openings"]; bad += not ok
         print("ok  " if ok else "FAIL", f"seed {seed}: {forms} forms in {report['seconds']:.0f} s, {report['did']}, slowest {report['slowest_ms']} ms, blind for {report['blind_ms']} ms at most", *wrong, flush=True); show(report)
         if not ok: here.keep(f"seed-{seed}", report=report)
+        if bad == 3: print("three have failed: no need to go on"); break
         seed = next(seeds, None)
     if page: page.close()
     keys, ms = sum(o["keys"] for o in all), [o["ms"] for o in all] or [0]; fine = keys <= KEYS_ON_AVERAGE * len(all)

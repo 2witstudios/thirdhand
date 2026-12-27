@@ -82,9 +82,8 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
         "openings": openings.iter().map(|(o, keys)| json!({ "by": o.by, "at_ms": ms(o.from), "ms": (o.to - o.from) / 1000, "keys": keys, "seen": o.seen, "during": story.step(o.from) })).collect::<Vec<_>>(),
         "borrowed": borrowed.iter().map(|b| json!({ "what": b.what, "by": b.by, "at_ms": ms(b.from), "ms": (b.to - b.from) / 1000, "during": story.step(b.from) })).collect::<Vec<_>>(),
     });
-    if !losses.is_empty() {
-        report["record"] = record(story);
-    }
+    report["record"] = record(story);
+    report["began"] = json!(story.began);
     report
 }
 
