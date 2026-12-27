@@ -3,6 +3,7 @@
 //! `cargo test -p mac-hands --test stage -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod asked_back;
 mod form;
 mod heap;
 mod order;
@@ -29,7 +30,7 @@ use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 20] = [
+const ALL: [(&str, Test); 23] = [
     // First, while Finder has no window: a later test opens one.
     ("Finder without a window gets the front back", to_finder),
     ("the other way of giving it back works too", other_way),
@@ -41,6 +42,9 @@ const ALL: [(&str, Test); 20] = [
     ("whoever the person chose since stays in front", chosen),
     ("whoever they switch to with Command-Tab stays, though it was just ours", switched),
     ("an app that comes by itself goes back, though they just clicked in their own", clicked_in_their_own),
+    ("an app that macOS leaves in front is asked back again", asked_back::alone),
+    ("it stays once they click in it", asked_back::they_click),
+    ("another app they go to meanwhile stays", asked_back::they_switch),
     ("a window of a third app is over the form again", order::back),
     ("what they put in another order after a lending that was called off stays so", order::called_off),
     ("an app that ends while it has the front", ends),
@@ -143,6 +147,16 @@ fn stays(pid: u32) {
     assert_eq!(form::front(), Some(pid));
 }
 
+/// Has it come forward by itself, and waits until they have the front again. It can be there for less time than lies between
+/// two looks (run 52157249970), so what counts is that theirs came anew.
+fn comes_and_goes_back(run: u32, theirs: u32) {
+    let from = clock::now();
+    assert!(quirks::bring_without_windows(run.into()));
+    let back = || Some(front::now()).filter(|f| f.app == Some(theirs.into()) && f.since > from);
+    let back = form::wait("it to come and go back", back);
+    println!("       it came and was back after {:?}", back.since.since(from));
+}
+
 /// Does it, and says how long it took.
 fn timed(name: &str, does: impl FnOnce()) -> Duration {
     let from = clock::now();
@@ -238,23 +252,26 @@ fn command_tab() {
     send(COMMAND, false, CGEventFlags::empty(), 0);
 }
 
+/// A click as a person at the mouse does it.
+fn click(at: CGPoint) {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    for what in [CGEventType::MouseMoved, CGEventType::LeftMouseDown, CGEventType::LeftMouseUp] {
+        let event = CGEvent::new_mouse_event(source.as_deref(), what, at, CGMouseButton::Left);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+        std::thread::park_timeout(Duration::from_millis(20));
+    }
+}
+
 /// They go on working in their own window, and our app comes forward by itself just then: that click didn't call it.
 fn clicked_in_their_own(form: &Form) {
-    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
     let high = CGDisplayBounds(CGMainDisplayID()).size.height;
     // In the middle of it. The form lies just behind, at the same place.
     let at = CGPoint::new(300.0, high - 330.0);
     for _ in 0..5 {
         assert!(lend(form));
         give_back(form.theirs);
-        for what in [CGEventType::MouseMoved, CGEventType::LeftMouseDown, CGEventType::LeftMouseUp] {
-            let event = CGEvent::new_mouse_event(source.as_deref(), what, at, CGMouseButton::Left);
-            CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
-            std::thread::park_timeout(Duration::from_millis(20));
-        }
-        assert!(quirks::bring_without_windows(form.run.into()));
-        form::wait("the form to come", || shows(form.run).then_some(()));
-        form::wait("it to go back", || shows(form.theirs).then_some(()));
+        click(at);
+        comes_and_goes_back(form.run, form.theirs);
         stays(form.theirs);
         assert_eq!(front::now().theirs, Some(form.theirs.into()));
         std::thread::park_timeout(Duration::from_millis(600));
@@ -266,9 +283,7 @@ fn switched(form: &Form) {
         // It had the front from us just before, so if it comes by itself now it goes back.
         assert!(lend(form));
         give_back(form.theirs);
-        assert!(quirks::bring_without_windows(form.run.into()));
-        form::wait("the form to come", || shows(form.run).then_some(()));
-        form::wait("it to go back", || shows(form.theirs).then_some(()));
+        comes_and_goes_back(form.run, form.theirs);
         stays(form.theirs);
 
         assert!(lend(form));

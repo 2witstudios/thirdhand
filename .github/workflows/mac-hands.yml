@@ -48,8 +48,8 @@ jobs:
         run: crates/mac/tests/hosted.sh engine
       - name: Websites in real browsers
         if: "!cancelled()"
-        timeout-minutes: 4
-        env: { THIRDHAND_TRACE: 1 }
+        timeout-minutes: 6
+        env: { THIRDHAND_TRACE: 1, MallocStackLogging: lite }
         run: crates/mac/tests/hosted.sh web
       - name: No program answers the question
         if: "!cancelled()"

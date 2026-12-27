@@ -219,8 +219,6 @@ fn add(window: HWND, class: PCWSTR, words: &str, style: i32, id: usize, y: i32) 
 fn fill(window: HWND) {
     let (label, tab) = (w!("Static"), WS_TABSTOP.0 as i32);
     let border = WS_BORDER.0 as i32;
-    // First, so that whoever goes through them from the last to the first does the others too.
-    add(window, own::CLASS, "Shut", 0, SHUT, 340);
     add(window, label, "Name", 0, 0, 10);
     add(window, w!("Edit"), "", tab | border | ES_AUTOHSCROLL, NAME, 10);
     add(window, w!("Button"), "News", tab | BS_AUTOCHECKBOX, NEWS, 40);
@@ -271,7 +269,8 @@ pub(crate) fn note_in(book: String) {
     let _ = BOOK.set(book);
 }
 
-pub(crate) fn run(front: bool, lists_only: bool) {
+pub(crate) fn run(shows: &str) {
+    let front = shows == "front";
     let bars = INITCOMMONCONTROLSEX {
         dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32,
         dwICC: ICC_BAR_CLASSES | ICC_TAB_CLASSES | ICC_LISTVIEW_CLASSES,
@@ -311,10 +310,14 @@ pub(crate) fn run(front: bool, lists_only: bool) {
             let _ = ShowWindow(window, SW_SHOW);
             come_forward(window);
         } else {
-            if lists_only {
+            if shows == "lists" {
                 lists(window)
             } else {
                 fill(window)
+            }
+            // Only where it is asked for: whoever presses everything would press this too.
+            if shows == "form" {
+                add(window, own::CLASS, "Shut", WS_TABSTOP.0 as i32, SHUT, 340);
             }
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
         }

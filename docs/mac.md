@@ -50,13 +50,21 @@ lane). So starting it has to count as taking the front. The hands give the front
 **An app being started is ours until macOS says that it has finished, and 0.5 s more**, but for at least 3 s and at most 60 s.
 Started 16 times on macOS 15 (proof lane, run 52145268837), Chrome came after 0.5 to 4 s, each time 0.04 to 1.02 s before that
 notice; it orders its first window front itself. Four of five cold starts came after more than 3 s, which was the limit once, and
-kept the front. How much later than the notice an app can come isn't known, so the 0.5 s
-are a guess; with `THIRDHAND_TRACE` the hands say it of every app they start. The front is back 0.05 to
+kept the front. With this rule all of 16 went back, 1.27 s in front at the longest (run 52157364535). One of them came once more, 0.29 s
+after the notice, so the 0.5 s have held, by 0.2 s; with `THIRDHAND_TRACE` the hands say it of every app they start. Until the notice
+macOS puts no other app in front, however often and whichever way it is asked (0 of 20, the same run). A Chrome started without a
+window comes 0.56 to 1.08 s after the notice, as its window opens (5 of 5), which this rule wouldn't cover. The front is back 0.05 to
 1.05 s after Chrome came, mostly just after the notice, so macOS seems to put the change off until then [guess].
 It goes back each time the app comes in that time, not only once. It is over early when the person calls the app, when the app ends and
 when macOS says that it didn't start. Two weak places, both from reading the code: a Command-Tab to the starting app that the hands
 missed looks like the app's own doing and is taken back; and with a start that takes more than 10 s, any click within the last second
 counts as calling the app, because the windows from before are kept no longer than that to say what was clicked.
+
+**An app that came by our doing and stays is asked back again**, 0.1, 0.4, 1, 2.2 and 4.6 s after the first request, the other
+way (SkyLight). On macOS 15 one kept the front for 10 s after a single request (run 52157249970); why isn't known yet. It stops as soon
+as another app comes, the front is lent anew, or the person goes on in the app that is there: a click, or a key after they
+had paused for 1 s, each once it had been there for 0.4 s [guess]. While the main thread is busy nothing is asked, since they
+may have gone elsewhere. Whoever just goes on typing still means their own app.
 
 Apple calls `activate` a request that macOS may refuse, so its report decides. Open: how often it refuses while a person works in another app; nobody is at a hosted Mac.
 
@@ -146,6 +154,11 @@ no other part of a read left anything. So every call into the hands has such a p
 60 times and a page 1500 times, and fail if a read leaves a few bytes. The heap goes up and down with the list, since
 SwiftUI makes most of it anew for each read: 212 things, whose numbers are forgotten every 30 reads. Over 390 reads it
 came back to the same 1404 KB each time on macOS 26, and to 1452 to 1472 KB on 15 (run 52106499755).
+
+**Open, before a release for the Mac: on macOS 15 a read of Chrome loses about 300 bytes** (222 KB in 750 reads, run 52157249970;
+`leaks` found the blocks, and nothing points to them). It was flat in the run before (52125777032), and is flat for the test form on 15
+and for Chrome and Safari on macOS 26. At one read a second for 8 hours that is about 8.5 MB. What asks for the blocks isn't known yet.
+The browsers' test prints the number each time, and is red for Chrome on 15 above 600.
 
 ## Pages that are still loading
 

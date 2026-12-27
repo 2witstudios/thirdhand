@@ -2,7 +2,7 @@
 //! to an app for a moment and given back. Why it is done this way is in `docs/mac.md`.
 
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Duration;
 
@@ -22,6 +22,8 @@ use crate::ax::El;
 use crate::opening::Openings;
 use crate::{called, clock, ears, lock, quirks, touch, windows};
 
+pub mod back;
+
 /// Programs that are in front while macOS itself asks the person something, or the screen is locked. No app
 /// is in front then.
 const SYSTEM: [&str; 3] =
@@ -33,6 +35,8 @@ const ASKS_UNSEEN: &str = "com.apple.CoreServicesUIAgent";
 static RECORD: Mutex<Option<FrontRecord>> = Mutex::new(None);
 /// Rings whenever macOS says something about the front.
 static CAME: Condvar = Condvar::new();
+/// How often the front was lent.
+static LENT: AtomicUsize = AtomicUsize::new(0);
 /// Whether the front was asked back since it was lent.
 static ASKED: AtomicBool = AtomicBool::new(false);
 
@@ -91,6 +95,10 @@ fn note(app: Option<&NSRunningApplication>) {
                     record.behind(run, ticket, until);
                 }
                 let back = record.came(run, at, called);
+                let by = record.front().by;
+                clock::trace(&format!(
+                    "process {run} came, called {called:.0?} ago, by {by:?}, so back to {back:?}"
+                ));
                 // They have called it.
                 if let Some((ticket, _)) = ours.filter(|_| record.front().theirs == Some(run)) {
                     lock(&OPENING).over(ticket);
@@ -118,6 +126,7 @@ fn note(app: Option<&NSRunningApplication>) {
     }
     if let Some(back) = back {
         ask(back);
+        back::see_it_back(back, front);
     }
 }
 
@@ -174,10 +183,11 @@ fn look() {
 }
 
 /// The same from any thread. The main one is waited for only for a moment: elsewhere macOS can give an old answer, and it
-/// would be written down as what is so now. If it doesn't come in time, it isn't known, and nothing is written down.
-fn look_from_anywhere() {
+/// would be written down as what is so now. If it doesn't come in time, it isn't known, and nothing is written down. Says whether it is known.
+fn look_from_anywhere() -> bool {
     if MainThreadMarker::new().is_some() {
-        return look();
+        look();
+        return true;
     }
     let (tell, told) = mpsc::channel();
     let ask = RcBlock::new(move || {
@@ -186,9 +196,11 @@ fn look_from_anywhere() {
     });
     // SAFETY: the block holds nothing but the sending end of a channel, which may go to another thread.
     unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&ask) };
-    if told.recv_timeout(quirks::WHO_IS_IN_FRONT).is_err() {
+    let known = told.recv_timeout(quirks::WHO_IS_IN_FRONT).is_ok();
+    if !known {
         clock::trace("the front: the main thread is busy, so who has it isn't known");
     }
+    known
 }
 
 /// Reports may have been missed, so what was known isn't any more.
@@ -335,6 +347,7 @@ pub(crate) fn prepare(run: u64) {
 
 /// The same as [`lend`], after [`prepare`].
 pub(crate) fn lend_now(run: u64, ticket: Ticket, until: Moment) -> bool {
+    LENT.fetch_add(1, SeqCst);
     ASKED.store(false, SeqCst);
     record().get_or_insert_default().borrowing(run, ticket);
     ask(run);

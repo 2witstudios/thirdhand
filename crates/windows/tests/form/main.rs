@@ -14,7 +14,7 @@ fn main() {
         form::note_in(args.next().unwrap_or_default());
         match args.next().as_deref() {
             Some("ask") => form::question(),
-            other => form::run(other == Some("front"), other == Some("lists")),
+            other => form::run(other.unwrap_or("")),
         }
     }
 }
