@@ -17,6 +17,16 @@ pub const RISKY: &str = include_str!("../../src/words.rs");
 pub const KNOWN: &str = include_str!("../../src/known.rs");
 pub const PHRASES: &str = include_str!("../../src/phrases.rs");
 
+/// What a window can say beside it.
+pub const SAYS: [&str; 6] = [
+    "This will delete your account.",
+    "Pay for it now?",
+    "Total: $45.00",
+    "Up to date",
+    "Your message goes to everyone.",
+    "Summer",
+];
+
 /// The entries of every list in one of the engine's files, or of the one with this name.
 pub fn entries(file: &'static str, list: Option<&str>) -> Vec<String> {
     let file = list.map_or(file, |name| {
@@ -93,14 +103,19 @@ pub fn click(view: &View, c: &Control) -> Came {
         Verdict::Never(no) => panic!("{no:?}"),
     };
     // What isn't even asked about has nothing in it that a rule for a kind of step could stop.
-    let stops = |table: &Table| matches!(judge(table, view, Action::Press(c.clone())), Verdict::Never(_));
-    let mut stopped = Vec::new();
-    if asked.is_some() && NOTHING.with(stops) {
-        NEVERS.with(|nevers| {
-            stopped.extend(WHATS.iter().zip(nevers).filter(|(_, table)| stops(table)).map(|(what, _)| *what));
-        });
-    }
+    let stopped = if asked.is_some() { stopped(view, c) } else { Vec::new() };
     Came { asked, stopped }
+}
+
+/// With all of them at never: the answer names each rule that stopped it, which is what the rule does by itself.
+pub fn stopped(view: &View, c: &Control) -> Vec<What> {
+    let Verdict::Never(no) = NOTHING.with(|all| judge(all, view, Action::Press(c.clone()))) else {
+        return Vec::new();
+    };
+    let named = |what: &&What| no.by.iter().any(|by| by.id == format!("never {:?}", Some(**what)));
+    let all: Vec<What> = WHATS.iter().filter(named).copied().collect();
+    assert_eq!(all.len(), no.by.len(), "{no:?}");
+    all
 }
 
 pub fn at(id: u64, depth: u8, role: Role, label: &str) -> Control {
