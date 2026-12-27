@@ -2,6 +2,8 @@
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst};
 
+use std::time::SystemTime;
+
 use super::*;
 
 /// A made-up macOS 27.3, where a second passes each time the window looks whether it is over.
@@ -47,6 +49,23 @@ impl Macos for Made {
     }
 }
 
+/// One of its own for each test, gone afterwards.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new() -> Folder {
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let name = format!("thirdhand-asked-{}-{}", std::process::id(), COUNT.fetch_add(1, SeqCst));
+        Folder(std::env::temp_dir().join(name))
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 fn app(name: &str) -> App {
     let kind = engine::hands::Kind::Ordinary;
     App { run: 1, name: name.into(), key: format!("com.{name}"), kind, running: true, installed: true }
@@ -54,7 +73,8 @@ fn app(name: &str) -> App {
 
 /// Asks once, and says whether it was allowed, after how many seconds, and how often the window and the knock came.
 fn asks(macos: Made) -> (bool, u64, usize, usize) {
-    let allows = Allows::new(macos);
+    let folder = Folder::new();
+    let allows = Allows::new(macos, folder.0.clone());
     let done = allows.ask(&app("Notes"), Level::Ask, &|| false);
     let made = &allows.macos;
     (done, made.now.load(SeqCst), made.windows.load(SeqCst), made.knocks.load(SeqCst))
@@ -82,22 +102,62 @@ fn nobody_is_waited_for_who_isnt_there() {
 
 #[test]
 fn an_agent_that_tries_again_brings_no_second_window() {
-    let allows = Allows::new(Made { stays: true, not_now: Some(0), ..Made::default() });
-    let ask = |name: &str| allows.ask(&app(name), Level::Ask, &|| false);
-    assert!(!ask("Notes") && !ask("Notes"));
-    assert_eq!(allows.macos.windows.load(SeqCst), 1);
-    assert!(!ask("Mail"));
-    assert_eq!(allows.macos.windows.load(SeqCst), 2, "another app is another question");
-    for at in [&allows.macos.now, &allows.macos.touched] {
-        at.fetch_add(PAUSE.as_secs() + 1, SeqCst);
-    }
-    assert!(!ask("Notes"));
-    assert_eq!(allows.macos.windows.load(SeqCst), 3);
+    let folder = Folder::new();
+    // Each one is another copy of thirdhand, or the same after a restart.
+    let windows = |name: &str, level: Level| {
+        let allows = Allows::new(Made { stays: true, not_now: Some(0), ..Made::default() }, folder.0.clone());
+        assert!(!allows.ask(&app(name), level, &|| false));
+        allows.macos.windows.load(SeqCst)
+    };
+    assert_eq!((windows("Notes", Level::Ask), windows("Notes", Level::Ask)), (1, 0));
+    assert_eq!(windows("Mail", Level::Ask), 1, "another app is another permission");
+    // Where it asks for every app, that is one permission for all of them.
+    assert_eq!(["Notes", "Mail", "Safari"].map(|name| windows(name, Level::Full)), [1, 0, 0]);
+    let aged = |by: i64| {
+        let now = SystemTime::now();
+        let by_much = Duration::from_secs(by.unsigned_abs());
+        let at = if by < 0 { now + by_much } else { now - by_much };
+        File::open(folder.0.join("app com.Notes")).unwrap().set_modified(at).unwrap();
+    };
+    aged(PAUSE.as_secs() as i64 - 5);
+    assert_eq!(windows("Notes", Level::Ask), 0);
+    aged(PAUSE.as_secs() as i64 + 1);
+    assert_eq!(windows("Notes", Level::Ask), 1);
+    aged(-1000);
+    assert_eq!(windows("Notes", Level::Ask), 1, "the clock was set back");
+}
+
+/// Only the window is held back. Whether it is allowed is looked at each time.
+#[test]
+fn a_permission_that_came_meanwhile_counts_at_once() {
+    let folder = Folder::new();
+    let made = |allows| Made { stays: true, not_now: Some(1), allows, ..Made::default() };
+    let ask = |allows| {
+        let allows = Allows::new(made(allows), folder.0.clone());
+        (allows.ask(&app("Notes"), Level::Ask, &|| false), allows.macos.windows.load(SeqCst))
+    };
+    assert_eq!(ask(None), (false, 1));
+    assert_eq!(ask(Some(0)), (true, 0));
+}
+
+#[test]
+fn one_that_is_given_and_taken_away_again_is_a_new_question() {
+    let folder = Folder::new();
+    let given = Allows::new(Made { stays: true, allows: Some(3), ..Made::default() }, folder.0.clone());
+    assert!(given.ask(&app("Notes"), Level::Ask, &|| false));
+    assert!(first(&folder.0.join("app com.Notes")));
+}
+
+#[test]
+fn an_apps_name_leads_nowhere_else() {
+    let sly = App { key: "../../stopped/\0".into(), ..app("Notes") };
+    assert_eq!(asked_for(&sly, Level::Ask), "app .._.._stopped__");
 }
 
 #[test]
 fn an_agent_that_is_gone_keeps_no_window_open() {
-    let allows = Allows::new(Made { stays: true, ..Made::default() });
+    let folder = Folder::new();
+    let allows = Allows::new(Made { stays: true, ..Made::default() }, folder.0.clone());
     assert!(!allows.ask(&app("Notes"), Level::Ask, &|| true));
     assert_eq!(allows.macos.now.load(SeqCst), 0);
 }

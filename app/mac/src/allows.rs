@@ -2,8 +2,8 @@
 //! a window of ours, since macOS shows none by itself: which app, and what the person does in System Settings. We press
 //! nothing there for them.
 
-use std::collections::HashMap;
-use std::sync::{Mutex, PoisonError};
+use std::fs::File;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use engine::hands::App;
@@ -14,7 +14,7 @@ use mac_hands::Allowed;
 const WAITS: Duration = Duration::from_secs(45);
 /// How long ago they last touched the Mac if they are there.
 const THERE: Duration = Duration::from_secs(60);
-/// How long the window doesn't come back for the same app. An agent may try again and again.
+/// How long the window doesn't come back for the same permission. An agent may try again and again.
 const PAUSE: Duration = Duration::from_secs(600);
 
 const PAGE: &str = "System & App Protection Override";
@@ -35,20 +35,26 @@ pub(crate) trait Macos: Sync {
 
 pub(crate) struct Allows<M> {
     macos: M,
-    /// When the window last came up for an app.
-    shown: Mutex<HashMap<String, Duration>>,
+    /// A folder with a file for each permission that the window came up for, as old as that is. All copies share it, and it
+    /// outlives them. Any program can change it: then the window comes once more, or an agent is only told.
+    shown: PathBuf,
 }
 
 impl<M: Macos> Allows<M> {
-    pub(crate) fn new(macos: M) -> Allows<M> {
-        Allows { macos, shown: Mutex::default() }
+    pub(crate) fn new(macos: M, shown: PathBuf) -> Allows<M> {
+        Allows { macos, shown }
     }
 
     /// Asks the person for the permission to use this app. True once it is there: then the call may be tried once more.
     /// False at once if nobody is there, or if they were asked about it just now.
     pub(crate) fn ask(&self, app: &App, level: Level, gone: &dyn Fn() -> bool) -> bool {
         let (macos, began) = (&self.macos, self.macos.now());
-        if macos.idle() > THERE || !self.first(&app.key, began) {
+        // It may have come since the call was refused. Only the window is held back, never this look.
+        if macos.may_use(&app.key) {
+            return true;
+        }
+        let shown = self.shown.join(asked_for(app, level));
+        if macos.idle() > THERE || !first(&shown) {
             return false;
         }
         std::thread::scope(|all| {
@@ -59,16 +65,34 @@ impl<M: Macos> Allows<M> {
                 late || gone() || macos.idle() > THERE || macos.may_use(&app.key)
             });
         });
-        macos.may_use(&app.key)
+        let there = macos.may_use(&app.key);
+        if there {
+            // Should they take it away again, that is a new question.
+            let _ = std::fs::remove_file(&shown);
+        }
+        there
     }
+}
 
-    fn first(&self, key: &str, now: Duration) -> bool {
-        let mut shown = self.shown.lock().unwrap_or_else(PoisonError::into_inner);
-        shown.retain(|_, at| now.saturating_sub(*at) < PAUSE);
-        let first = !shown.contains_key(key);
-        shown.entry(key.to_owned()).or_insert(now);
-        first
+/// The permission that the window asks for, as the name of a file: every app, or this one.
+fn asked_for(app: &App, level: Level) -> String {
+    if level == Level::Full {
+        return "every app".to_owned();
     }
+    let plain = |c: char| if c.is_ascii_alphanumeric() || "-.".contains(c) { c } else { '_' };
+    format!("app {}", app.key.chars().map(plain).take(200).collect::<String>())
+}
+
+/// Whether the window hasn't come up for this in a while, and notes that it does now. Not if that can't be noted.
+fn first(shown: &Path) -> bool {
+    let age = shown.metadata().and_then(|about| about.modified()).map(|at| at.elapsed());
+    // One from the future, after the clock was set back, doesn't count.
+    if matches!(age, Ok(Ok(age)) if age < PAUSE) {
+        return false;
+    }
+    let _ = std::fs::remove_file(shown);
+    let _ = shown.parent().map(std::fs::create_dir_all);
+    File::create_new(shown).is_ok()
 }
 
 fn heading(app: &App) -> String {
