@@ -34,6 +34,9 @@ fn every_program_starts_through_here() {
             let text = std::fs::read_to_string(&file).unwrap();
             let own = file.ends_with("made_up.rs");
             assert!(own || !text.contains("Command::new"), "{} starts one itself", file.display());
+            // The system's own `curl` is what one of them is about, and it goes to this machine only.
+            let curl = file.ends_with("curl.rs") && text.matches("Programs::default").count() == 1;
+            assert!(own || curl || !text.contains("Programs::default"), "{} can start Xcode", file.display());
             assert!(own || !text.contains("env >"), "{} writes values down", file.display());
         }
     }

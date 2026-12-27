@@ -85,6 +85,49 @@ pub(crate) fn same_owner(folder: &Path, file: &File) -> Result<()> {
     Err(Error::other("this folder is someone else's"))
 }
 
+/// The last yes to an app's privacy answers.
+pub(crate) struct Agreed {
+    /// The app's name, as Apple has it.
+    pub(crate) name: String,
+    /// Stands for the answers. Empty when they were asked about and have no yes.
+    pub(crate) mark: String,
+    /// When, in seconds since 1970.
+    pub(crate) at: u64,
+}
+
+/// Writes down that the person agreed to what `mark` stands for.
+pub(crate) fn agree(
+    folder: Option<&Path>,
+    bundle_id: &str,
+    (name, mark): (&str, &str),
+    now: u64,
+) -> std::result::Result<(), Trouble> {
+    let text = json!({ "agreed": mark, "app": bundle_id, "name": name, "at": now }).to_string() + "\n";
+    let done = ours(folder).and_then(|folder| write(folder, &format!("{AGREED}{bundle_id}-{now}"), &text));
+    done.map(drop).map_err(|e| Trouble::Failed(format!("the person's answer couldn't be written down: {e}")))
+}
+
+/// How the files begin that hold a yes.
+const AGREED: &str = "agreed-";
+
+/// The last one for this app.
+pub(crate) fn agreed(folder: Option<&Path>, bundle_id: &str) -> Option<Agreed> {
+    let folder = folder.filter(|f| f.is_dir()).and_then(|f| ours(Some(f)).ok())?;
+    let files = fs::read_dir(folder).ok()?.flatten();
+    let files = files.filter(|f| f.file_name().to_string_lossy().starts_with(AGREED));
+    let files = files.filter(|f| f.file_type().is_ok_and(|t| t.is_file()));
+    let read = |f: fs::DirEntry| {
+        let said: Value = serde_json::from_str(&fs::read_to_string(f.path()).ok()?).ok()?;
+        let text = |name: &str| said[name].as_str().map(str::to_owned);
+        let name = f.file_name();
+        (said["app"] == bundle_id).then_some(())?;
+        let agreed = Agreed { name: text("name")?, mark: text("agreed")?, at: said["at"].as_u64()? };
+        // Of one second, the one with the higher number at its end.
+        Some(((agreed.at, name.len(), name), agreed))
+    };
+    files.filter_map(read).max_by(|a, b| a.0.cmp(&b.0)).map(|a| a.1)
+}
+
 fn write(folder: &Path, name: &str, text: &str) -> Result<PathBuf> {
     let mut options = OpenOptions::new();
     // Takes no file and no link that is there already.

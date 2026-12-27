@@ -232,15 +232,21 @@ fn no_child_can_find_the_key() {
     );
     plant(&desk, "curl", &look);
     let secrets = json!({"ASC_KEY": key(), "DEMO_NAME": "reviewer-1", "DEMO_PASSWORD": PASSWORD}).to_string();
-    let curl = Curl { programs: Programs::or_from(desk.dir.clone()), keeps: Some(desk.keeps()) };
+    let curl = Curl { programs: Programs::only_from(desk.dir.clone()), keeps: Some(desk.keeps()) };
     let (mut from, to) = std::io::pipe().unwrap();
     let ask = line(1, &call(&desk, "compare")).to_string() + "\n";
     // It answers only while someone is there.
     let (mine, mut end) = std::io::pipe().unwrap();
     std::thread::scope(|scope| {
         scope.spawn(move || {
-            let tools =
-                Tools::new(&secrets, Some(&curl), crate::bench::FAST, &|| 1_000_000_000, None).unwrap();
+            let tools = Tools::new(
+                &secrets,
+                (Some(&curl), curl.programs.clone()),
+                crate::bench::FAST,
+                &|| 1_000_000_000,
+                None,
+            )
+            .unwrap();
             tools.serve(BufReader::new(mine), to);
         });
         end.write_all(ask.as_bytes()).unwrap();

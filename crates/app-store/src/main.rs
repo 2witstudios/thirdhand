@@ -24,6 +24,7 @@ fn main() -> ExitCode {
         hidden: Secrets::default(),
         programs: Programs::default(),
         keeps: app_store::kept::folder(),
+        page: None,
     };
     ExitCode::from(run(&args, &outside, &mut |line| println!("{line}")))
 }
@@ -39,7 +40,13 @@ fn mcp() -> ExitCode {
         )
     });
     let tools = secrets.and_then(|s| {
-        Tools::new(&s, None, Pace::default(), &app_store::moment::now, app_store::kept::folder())
+        Tools::new(
+            &s,
+            (None, Programs::default()),
+            Pace::default(),
+            &app_store::moment::now,
+            app_store::kept::folder(),
+        )
     });
     match tools {
         Ok(tools) => {

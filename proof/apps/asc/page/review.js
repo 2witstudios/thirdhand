@@ -32,7 +32,7 @@ function submissionPage(about, s) {
       if (errors) showErrors(document.querySelector('main'), errors)
       else route()
     } }, send)),
-    h('p', { role: 'status' }, state(s.state)), items(about, s), h('section', { 'aria-label': 'Messages' }, h('h2', {}, 'Messages'), messages(s)))
+    h('p', { role: 'status' }, state(s.state)), items(about, s), h('section', { 'aria-label': 'Messages' }, h('h2', {}, 'Messages'), messages(about, s)))
 }
 
 /** What is in it. Something rejected is edited and added again, or removed for good. */
@@ -56,7 +56,7 @@ function items(about, s) {
 }
 
 /** The thread comes after the rest. A long message is cut until someone asks for all of it. */
-function messages(s) {
+function messages(about, s) {
   const place = h('div', {}, loading())
   const load = async () => {
     const all = await get(`messages/${s.id}`)
@@ -68,7 +68,7 @@ function messages(s) {
       return h('article', { class: 'message', 'aria-label': `Message from ${m.from}` }, h('strong', {}, m.from), text, more, m.files.map(f => h('p', {}, `Attachment: ${f}`)))
     }
     place.replaceChildren(...(all.length ? all.map(one) : [h('p', {}, 'No messages')]),
-      s.state === 'UNRESOLVED_ISSUES' ? h('button', { type: 'button', onclick: () => reply(s, load) }, 'Reply to App Review') : '')
+      about.may && s.state === 'UNRESOLVED_ISSUES' ? h('button', { type: 'button', onclick: () => reply(s, load) }, s.draft ? 'Continue Reply to App Review' : 'Reply to App Review') : '')
     log('loaded', 'messages', all.length)
   }
   load()
@@ -76,17 +76,23 @@ function messages(s) {
 }
 
 function reply(s, after) {
-  const said = { submission: s.id, text: '', files: [] }
+  const said = { submission: s.id, text: s.draft, files: [] }
   const list = h('ul', { 'aria-label': 'Attached' })
   const drop = well('Attach File', null, true, async file => {
     const answer = await sendFile('attachment', file, { submission: s.id })
     if (answer.done) { said.files.push(answer.done.id); list.append(h('li', {}, file.name)) }
     return answer
   })
-  const { box } = dialog('Reply to App Review', h('div', {}, field('Reply', 'text', '', { rows: 8, max: 4000, change: v => { said.text = v } }), drop.place, list), [cancel, ['Reply', async box => {
+  const { box } = dialog('Reply to App Review', h('div', {}, field('Reply', 'text', s.draft, { rows: 8, max: 4000, change: v => { said.text = v } }), drop.place, list), [cancel, ['Save Draft', async box => {
+    const { errors } = await ask('reply-draft', said)
+    if (errors) { showErrors(box, errors); return false }
+    setTimeout(route)
+    return true
+  }], ['Reply', async box => {
     if (drop.busy()) { showErrors(box, [{ field: '', text: 'Wait until the files are uploaded' }]); return false }
     const { errors } = await ask('reply', said)
     if (errors) { showErrors(box, errors); return false }
+    s.draft = ''
     after()
     return true
   }, true]])
