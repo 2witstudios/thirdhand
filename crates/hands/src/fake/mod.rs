@@ -61,11 +61,12 @@ impl Hands for Fake {
         self.world().apps.iter().find(is).map(|a| a.app.clone())
     }
 
-    fn read(&self, app: &App, _: Scope) -> Result<View, Trouble> {
+    fn read(&self, app: &App, _: Scope, until: Moment) -> Result<View, Trouble> {
         let mut world = self.world();
         world.reads += 1;
         if world.hung_reads.contains(&world.reads) {
-            world.pass(LONGEST_CALL);
+            let longest = until.since(world.now).min(LONGEST_CALL);
+            world.pass(longest);
             return Err(Trouble::Hung);
         }
         world.pass(Duration::from_micros(500));

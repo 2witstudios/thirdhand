@@ -136,8 +136,8 @@ impl Hands for Slow {
     fn find(&self, name: &str) -> Option<App> {
         self.0.find(name)
     }
-    fn read(&self, app: &App, scope: Scope) -> Result<View, Trouble> {
-        self.0.read(app, scope)
+    fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble> {
+        self.0.read(app, scope, until)
     }
     fn menu(&self, app: &App, which: Menu<'_>) -> Result<Vec<MenuItem>, Trouble> {
         self.0.menu(app, which)

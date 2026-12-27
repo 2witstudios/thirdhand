@@ -108,7 +108,7 @@ impl<'a> Watch<'a> {
 
     pub(crate) fn read(&self, scope: Scope) -> Result<Seen, Receipt> {
         self.check()?;
-        match self.hands.read(&self.app, scope) {
+        match self.hands.read(&self.app, scope, self.now() + LONGEST_CALL) {
             Ok(view) => Ok(Seen(view)),
             Err(Trouble::Gone) => Err(failed("The app is no longer running.")),
             Err(_) => Err(failed("The app doesn't answer.")),

@@ -77,7 +77,8 @@ fn app(s: &dyn Stage) -> Checked<App> {
 
 fn view(s: &dyn Stage) -> Checked<View> {
     let app = app(s)?;
-    timed(s, "read", |h| h.read(&app, Scope::Whole)).map_err(|e| format!("read: {e:?}"))
+    timed(s, "read", |h| h.read(&app, Scope::Whole, h.now() + LONGEST_CALL))
+        .map_err(|e| format!("read: {e:?}"))
 }
 
 /// Runs an operation and sees that it doesn't take too long.
@@ -194,9 +195,10 @@ fn finds(s: &dyn Stage) -> Result {
     ensure(s.hands().apps().iter().any(|a| a.run == app.run), || "the form isn't listed".to_owned())?;
     ensure(s.hands().find("no app has this name").is_none(), || "found an app that isn't there".to_owned())?;
     let gone = App { run: u64::MAX, ..app };
-    ensure(matches!(s.hands().read(&gone, Scope::Whole), Err(Trouble::Gone)), || {
-        "read an app that is gone".to_owned()
-    })
+    ensure(
+        matches!(s.hands().read(&gone, Scope::Whole, s.hands().now() + LONGEST_CALL), Err(Trouble::Gone)),
+        || "read an app that is gone".to_owned(),
+    )
 }
 
 fn fills(s: &dyn Stage, label: &str, action: impl Fn(Control) -> Action, line: &str) -> Result {
@@ -240,7 +242,13 @@ fn in_time(s: &dyn Stage) -> Result {
     let _ = s.hands().act(permit, from + limit);
     let took = s.hands().now().since(from);
     // A little over is the machine's doing.
-    ensure(took <= limit + Duration::from_millis(100), || format!("{limit:?} became {took:?}"))
+    let over = limit + Duration::from_millis(100);
+    ensure(took <= over, || format!("{limit:?} became {took:?}"))?;
+    // A window that can't be read in no time says so, and isn't waited for.
+    let (app, from) = (app(s)?, s.hands().now());
+    let _ = s.hands().read(&app, Scope::Whole, from);
+    let took = s.hands().now().since(from);
+    ensure(took <= over, || format!("reading was to be over at once, and took {took:?}"))
 }
 
 fn picks(s: &dyn Stage) -> Result {
