@@ -8,6 +8,7 @@ use crate::money::amounts;
 use crate::names;
 use crate::reach::{Cursor, cursor};
 use crate::says::{risks, scope, sentence, statement};
+use crate::set::sets;
 use crate::view::{Control, Role, View};
 
 /// The window that a menu's item or a key is for.
@@ -26,13 +27,6 @@ pub(crate) fn saves(path: &[String]) -> bool {
 pub(crate) fn save_button<'v>(app: &App, path: &[String], view: &'v View) -> Option<&'v Control> {
     let all = || at_cursor(app, view).iter().filter(|c| c.role == Role::Button && names::saves(&c.label));
     all().find(|c| !names::drafts(&c.label)).or_else(|| all().next()).filter(|_| saves(path))
-}
-
-/// Whether something is filled in, chosen or selected in it, or could have been.
-pub(crate) fn sets(c: &Control) -> bool {
-    let holds = c.role.writes() || c.role.counts() || c.role == Role::Popup;
-    let chosen = c.selected && !matches!(c.role, Role::Tab | Role::Option);
-    c.of.is_none() && (c.tick.is_some() || c.secure || chosen || holds && !c.value.trim().is_empty())
 }
 
 /// Why saving here is more than keeping the open document. Whatever was chosen or filled in ran because the

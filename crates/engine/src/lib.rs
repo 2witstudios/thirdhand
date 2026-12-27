@@ -52,6 +52,7 @@ mod run;
 mod saving;
 mod says;
 mod seen;
+mod set;
 mod shown;
 pub mod step;
 mod steps;

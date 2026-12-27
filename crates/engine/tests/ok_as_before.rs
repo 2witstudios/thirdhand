@@ -42,26 +42,26 @@ fn holds(place: &str, says: &str) -> Vec<Control> {
 }
 
 /// Others that agree to what their dialog holds, or that nobody knows. All of it stops them that stops "OK".
-const OTHERS: [&str; 15] = [
+const OTHERS: [&str; 12] = [
     "Create",
     "Add",
     "Continue",
     "Done",
     "Next",
-    "Apply",
     "Confirm",
     "Submit",
     "Yes",
     "Go",
-    "Save",
-    "Save changes",
     "Start",
     "New folder",
     "Zorp",
 ];
 /// Those that say themselves what they do are stopped by what is chosen there as well.
 const NAMED: [&str; 5] = ["Send", "Delete", "Buy now", "Share", "Reset"];
-const CHOSEN: [&str; 3] = ["ticked", "chosen", "row"];
+const CHOSEN: [&str; 3] = ["ticked", "chosen", "typed or chosen"];
+/// Those that keep what is set there, by what is said and what is selected in a list too.
+const KEEPS: [&str; 3] = ["Apply", "Save", "Save changes"];
+const KEPT: [&str; 5] = ["ticked", "chosen", "typed or chosen", "text", "row"];
 
 fn dialog_with(name: &str, place: &str, says: &str) -> (View, Control) {
     let ok = named(Role::Button, name);
@@ -134,6 +134,10 @@ fn what_stopped_ok_still_does() {
         .collect();
     assert!(was.len() > 3_000, "{}", was.len());
     let all: Vec<_> = was.iter().enumerate().collect();
+    // In the lists of what is risky these stand alone in a name, or count for nothing.
+    let alone = |e: &str| e.trim().strip_prefix('=').map(str::to_owned);
+    let things: BTreeSet<String> = RISKY.split(['"', ',', '\n']).filter_map(alone).collect();
+    let things: BTreeSet<&str> = things.iter().map(String::as_str).collect();
     let milder = each(&all, |(i, (word, came))| {
         let mut milder = Vec::new();
         for (p, (place, was)) in PLACES.iter().zip(came.split(' ')).enumerate() {
@@ -141,7 +145,10 @@ fn what_stopped_ok_still_does() {
                 // "OK" with all of it, and the others in turn: each comes in every place with some hundred wordings.
                 let turn = i / 2 + 4 * p;
                 let named = CHOSEN.contains(place).then(|| NAMED[turn % NAMED.len()]);
-                let others = named.into_iter().chain([OTHERS[turn % OTHERS.len()]]);
+                // The name of a list, such as "Format", is a thing beside these.
+                let kept = KEPT.contains(place) && !(*place == "text" && things.contains(*word));
+                let named = named.into_iter().chain(kept.then(|| KEEPS[turn % KEEPS.len()]));
+                let others = named.chain([OTHERS[turn % OTHERS.len()]]);
                 for name in others.filter(|_| i % 2 == w).chain(["OK"]) {
                     let free = free(name, place, says, was);
                     if !free.is_empty() {
