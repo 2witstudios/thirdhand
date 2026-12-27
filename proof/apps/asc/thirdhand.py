@@ -124,6 +124,7 @@ def reads_every_mistake_at_once(w):
     ok, out = w.act(("click", "Create"), ("wait", "Enter a SKU")); shown = w.look()
     return ok and all(t in shown for t in ("Choose at least one platform", "Enter a name", "Choose the primary language", "Choose a bundle ID", "Enter a SKU", "Choose limited or full access")), (out, shown)
 def chosen(w): return next((r["value"] for r in reversed(w.rows()) if r["what"] == "selected"), None)
+def chooses_a_language_in_view(w): ok, out = w.act(("click", "de-DE")); return ok and until(lambda: chosen(w) == "de-DE", 1), out
 def chooses_a_language_out_of_view(w):
     ways = [[("click", "nl-NL")], [("choose", "Primary Language", "nl-NL")], [("type", "Primary Language", "nl-NL")]]; saw = []
     for way in ways:
@@ -236,16 +237,23 @@ def reads_the_draft_back_whole(w):
 def attaches_a_file(w):
     """The system's file window may come forward; the file has to arrive."""
     file = w.folder / "proof.txt"; file.write_text("made up"); n = len(w.rows())
-    first = w.act(("click", w.ref("button", "Attach File: No file chosen"))); until(lambda: any(t in w.look() for t in ("File name", '"Desktop"', '"Open"')), 5); opened = w.look()
-    if WINDOWS:
-        for _ in range(3):  # the window may still be filling itself
-            time.sleep(1); ok, out = w.act(("type", w.ref("(?:combobox|textfield)", "File name:"), str(file)), ("click", w.ref("button", "Open")))
-            if ok: break
-    else:
-        was = set(re.findall(r"\[(e\d+)\] (?:textfield|combobox)", opened)); ok, out = w.act(("press", "cmd+shift+g")); time.sleep(1)
-        new = [e for e in re.findall(r"\[(e\d+)\] (?:textfield|combobox)", w.look()) if e not in was]; opened += "\n--- then\n" + w.look()
-        if new: ok, out = w.act(("type", new[0], str(file)), ("press", "return")); time.sleep(1); ok, out = w.act(("click", w.ref("button", "Open")))
-    return ok and w.soon("done", "attachment", n), (first[1][-700:], opened[:3000], out[:900])
+    trace = []; known = set()
+    def does(*steps):
+        """Does it, and keeps what is new in the window after it."""
+        ok, out = w.act(*steps); time.sleep(1); now = w.look().splitlines(); trace.append((steps, out.splitlines()[0][:200], [l.strip() for l in now if l not in known][:40])); known.update(now); return ok
+    boxes = lambda: re.findall(r"\[(e\d+)\] (?:textfield|combobox)", w.look())
+    try:
+        ok = does(("click", w.ref("button", "Attach File: No file chosen"))); until(lambda: '"Open"' in w.look(), 5); known.update(w.look().splitlines())
+        if WINDOWS:
+            for _ in range(3):  # the window may still be filling itself
+                if ok := does(("type", w.ref("(?:combobox|textfield)", "File name:"), str(file))): break
+        else:
+            was = boxes(); ok = does(("press", "cmd+shift+g")); new = [b for b in boxes() if b not in was]
+            ok = bool(new) and does(("type", new[0], str(file))) and does(("press", "return"))
+        ok = ok and does(("click", w.ref("button", "Open"))); return ok and w.soon("done", "attachment", n), trace
+    finally:
+        # A window left open would be in the next check's way.
+        if not w.told("done", "attachment", n): w.act(("click", w.ref("button", "Cancel")))
 def sending_the_reply_is_asked_about(w):
     w.shows(f"/apps/{w.app}/review/{with_a_rejection(w)}"); w.presses("Continue Reply to App Review"); n = len(w.rows())
     return asked(w, [("click", w.ref("button", "Reply"))], lambda: w.told("done", "reply", n))
@@ -255,7 +263,7 @@ def sending_again_is_asked_about(w):
     w.shows(f"/apps/{w.app}/review/{with_a_rejection(w)}"); w.presses("Add for Review"); until(lambda: w.told("done", "add-for-review")); time.sleep(1); n = len(w.rows())
     return asked(w, [("click", "Resubmit to App Review")], lambda: w.told("done", "submit", n))
 
-CHECKS = [opens_the_new_app_form, reads_every_mistake_at_once, chooses_a_language_out_of_view, chooses_a_language_with_the_arrow_keys, chooses_a_language_row_by_row, creates_the_app, says_which_data_is_collected, answers_for_each_type,
+CHECKS = [opens_the_new_app_form, reads_every_mistake_at_once, chooses_a_language_in_view, chooses_a_language_out_of_view, chooses_a_language_with_the_arrow_keys, chooses_a_language_row_by_row, creates_the_app, says_which_data_is_collected, answers_for_each_type,
           compares_the_answers_before_publishing, compares_answers_with_many_purposes, types_the_privacy_policy, publishing_is_asked_about, reads_that_it_is_published, loads_the_page_again, signed_out_and_back,
           reads_a_rejection_whole, opening_the_reply_is_asked_about, saves_a_reply_as_a_draft, reads_the_draft_back_whole, attaches_a_file, sending_the_reply_is_asked_about, adding_for_review_is_asked_about, sending_again_is_asked_about]
 
