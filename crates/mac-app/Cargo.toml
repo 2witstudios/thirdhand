@@ -11,6 +11,12 @@ repository.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 # The home from the account, files being watched, and one copy at a time.
 libc = "0.2"
+# What macOS says of a program's signature.
+objc2-security = { version = "0.3.2", default-features = false, features = ["std", "CSCommon", "SecCode", "SecRequirement", "SecStaticCode", "SecBase"] }
+# What its answers are made of.
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFBase", "CFData", "CFDictionary", "CFNumber", "CFString", "CFURL"] }
+# Hearing messages over XPC, which takes a block.
+block2 = "0.6.2"
 # Which app this is.
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSBundle", "NSString"] }
 

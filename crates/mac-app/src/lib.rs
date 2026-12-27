@@ -3,5 +3,7 @@
 #![cfg(target_os = "macos")]
 
 pub mod ends;
+pub mod introduce;
 pub mod place;
+pub mod signature;
 pub mod socket;
