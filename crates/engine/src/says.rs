@@ -24,13 +24,12 @@ pub(crate) fn scope<'v>(app: &App, view: &'v View, c: Option<&Control>) -> &'v [
     }
 }
 
-/// Whether these are a window that asks something about what is behind it: a dialog, or a small window that some systems
-/// put a question in.
+/// Whether these are a window that may ask something about what is behind it: a dialog, or a small window, as some
+/// systems put a question in one. It asks without a question mark too: "Type DELETE to confirm that this message goes."
 pub(crate) fn asks(around: &[Control]) -> bool {
-    let form = || around.iter().any(|c| c.role.writes()) && !around.iter().any(questions);
     around.first().is_some_and(|w| match w.role {
         Role::Dialog => true,
-        Role::Window => around.len() <= SMALL && !form(),
+        Role::Window => around.len() <= SMALL,
         _ => false,
     })
 }
