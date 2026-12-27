@@ -1,0 +1,15 @@
+[package]
+name = "asking"
+description = "Serves tools over MCP, and asks the person through the client before one goes on"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+# MCP is JSON
+serde_json = "1"
+
+[lints]
+workspace = true

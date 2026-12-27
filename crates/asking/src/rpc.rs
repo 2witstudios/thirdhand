@@ -2,6 +2,8 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::About;
+
 /// The protocol without sessions: every request says who asks and what they can do.
 pub(crate) const MODERN: &str = "2026-07-28";
 /// Those that begin with `initialize`, the newest first.
@@ -21,13 +23,13 @@ pub(crate) struct Request {
     pub(crate) method: String,
     pub(crate) params: Value,
     /// Nothing for the older protocols, which said it at the beginning.
-    pub(crate) about: Option<About>,
+    pub(crate) about: Option<Client>,
 }
 
 /// What the client says of itself. Only ever shown, never trusted.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct About {
-    pub(crate) client: String,
+pub(crate) struct Client {
+    pub(crate) name: String,
     /// It says that it can put a question to the person alone.
     pub(crate) asks: bool,
 }
@@ -74,8 +76,8 @@ pub(crate) fn read(m: &Value) -> Result<Message, Wrong> {
             let Some(can) = meta("clientCapabilities").and_then(Value::as_object) else {
                 return wrong(INVALID_PARAMS, "`_meta` has to say the client's capabilities");
             };
-            let client = name(meta("clientInfo").unwrap_or(&Value::Null));
-            Some(About { client, asks: asks(can) })
+            let name = name(meta("clientInfo").unwrap_or(&Value::Null));
+            Some(Client { name, asks: asks(can) })
         }
         Some(v) => {
             let data = json!({"supported": versions(), "requested": v});
@@ -103,15 +105,14 @@ pub(crate) fn versions() -> Vec<&'static str> {
     std::iter::once(MODERN).chain(LEGACY).collect()
 }
 
-/// What we can do. The extension says that the tools use the person's apps, so that PurePoint holds them to
-/// the level the person chose, whatever the program that starts us is called.
-pub(crate) fn capabilities() -> Value {
-    json!({"tools": {}, "extensions": {"dev.purepoint/computer-use": {}}})
+/// What the program can do.
+pub(crate) fn capabilities(about: &About) -> Value {
+    json!({"tools": {}, "extensions": about.extensions})
 }
 
-/// What we call ourselves.
-pub(crate) fn server() -> Value {
-    json!({"name": "thirdhand", "title": "Third Hand", "version": env!("CARGO_PKG_VERSION")})
+/// What the program calls itself.
+pub(crate) fn server(about: &About) -> Value {
+    json!({"name": about.name, "title": about.title, "version": about.version})
 }
 
 pub(crate) fn error(id: &Value, code: i32, why: &str, data: Option<Value>) -> Value {
@@ -134,11 +135,11 @@ pub(crate) enum Kind {
 }
 
 /// An answer. The modern protocol wants each one marked and signed.
-pub(crate) fn result(id: &Value, modern: bool, kind: Kind, mut result: Value) -> Value {
+pub(crate) fn result(about: &About, id: &Value, modern: bool, kind: Kind, mut result: Value) -> Value {
     if modern {
         let word = if kind == Kind::InputRequired { "input_required" } else { "complete" };
         result["resultType"] = json!(word);
-        result["_meta"] = json!({format!("{META}serverInfo"): server()});
+        result["_meta"] = json!({format!("{META}serverInfo"): server(about)});
         if kind == Kind::Lasting {
             result["ttlMs"] = json!(3_600_000);
             result["cacheScope"] = json!("public");
