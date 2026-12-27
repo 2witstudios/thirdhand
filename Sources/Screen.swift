@@ -6,7 +6,7 @@ import ApplicationServices
 
 /// What lies on the screen, as the window server has it: apps are not asked.
 enum Screen {
-    struct Window: Equatable { let id: CGWindowID, pid: pid_t }
+    struct Window: Hashable { let id: CGWindowID, pid: pid_t }
 
     private static func shown() -> [(window: Window, level: Int)] {
         let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[CFString: Any]] ?? []
@@ -30,7 +30,7 @@ enum Screen {
             let there = Set(shown().map(\.window.id))
             return over(pid).filter(windows.contains) == windows.filter { there.contains($0.id) }
         }
-        if !chosen(), !back() { raise(windows, over: pid) }
+        if !chosen(), !back() { raise(windows, over: pid, unless: chosen) }
         // A raise can still be on its way when the order looks right.
         var since: Date?
         return wait(0.5) {
@@ -40,15 +40,28 @@ enum Screen {
         }
     }
 
-    /// Only a window's own app can raise it, and each does so when it gets to it.
-    private static func raise(_ windows: [Window], over pid: pid_t) {
-        guard let first = windows.first else { return }
-        // One of an app that isn't in front goes no higher than under those of the app that is, so these go first.
-        for w in (windows.filter { $0.pid != first.pid } + windows.filter { $0.pid == first.pid }).reversed() {
-            guard let it = AX.elements(AXUIElementCreateApplication(w.pid), "AXWindows").first(where: { var id = CGWindowID(); return number($0, &id) == .success && id == w.id }) else { continue }
-            AXUIElementPerformAction(it, "AXRaise" as CFString)
-            wait(0.15) { over(pid).contains(w) }
+    /// Only a window's own app can raise it, and each does so when it gets to it. In front, a window goes to the top. Any other app's lands
+    /// just under the top one, whatever it is called over. So the top one goes first, and the rest from the lowest up.
+    /// A second window of the app in front must not be raised by itself: it would have the keyboard until the top one is raised again.
+    /// Activating that app once more, with all its windows, brings them up as they lie, and the keyboard stays.
+    private static func raise(_ windows: [Window], over pid: pid_t, unless chosen: () -> Bool) {
+        guard let top = windows.first else { return }
+        lift(top) { over(pid).first == top }
+        let own = windows.filter { $0.pid == top.pid }, last = windows.lastIndex { $0.pid == top.pid }!
+        let under = { (w: Window) in lift(w) { over(pid).starts(with: [top, w]) } }
+        windows[(last + 1)...].reversed().forEach(under)
+        // Whoever else has the front by now got it from the person. An app too busy to say isn't asked for more.
+        if own.count > 1, !chosen(), AX.get(AXUIElementCreateApplication(top.pid), "AXFrontmost") as? Bool == true {
+            NSRunningApplication(processIdentifier: top.pid)?.activate(options: .activateAllWindows)
+            wait(0.15) { Set(own).isSubset(of: over(pid)) }
         }
+        windows[..<last].filter { $0.pid != top.pid }.reversed().forEach(under)
+    }
+
+    private static func lift(_ w: Window, _ done: () -> Bool) {
+        guard let it = AX.elements(AXUIElementCreateApplication(w.pid), "AXWindows").first(where: { var id = CGWindowID(); return number($0, &id) == .success && id == w.id }) else { return }
+        AXUIElementPerformAction(it, "AXRaise" as CFString)
+        wait(0.15, done)
     }
 
     /// Closes the app's open menu.
