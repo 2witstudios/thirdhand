@@ -196,7 +196,7 @@ fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
     let written = around.iter().any(|a| a.role == Role::Area && !a.value.trim().is_empty());
     // Every site's buttons come from the same browser, so there a habit would be for all of them.
     let site = app.kind == Kind::Browser && c.page;
-    let shown = !(view.cut || site || written || more);
+    let shown = !(view.cut || site || written || more || warns(around, c));
     let mild =
         found.risks == [Risk::Unclear] || found.risks == names::risks(&c.label) && names::doubtful(&c.label);
     if mild && shown && !at_once(&texts) && told(&c.label) && !(agrees && says.is_empty()) {
@@ -206,6 +206,13 @@ fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
     }
     found.says = says.into_iter().map(str::to_owned).collect();
     Some(found)
+}
+
+/// Whether the window warns of something, though in a large one it may be about something else. What a list
+/// holds is no warning: a price in a row is what is for sale.
+fn warns(around: &[Control], c: &Control) -> bool {
+    let others = around.iter().filter(|o| o.id != c.id && o.role != Role::Row && !o.role.writes());
+    others.flat_map(|o| [&o.label, &o.value]).any(|t| sentence(t) && !crate::says::risks(t).is_empty())
 }
 
 /// Whether a person who reads the name knows what it says.
@@ -275,7 +282,10 @@ fn item(app: &App, path: &[String]) -> Option<Found> {
         risks.push(Risk::Open);
     }
     let inner = &path[..path.len().saturating_sub(1)];
-    let looks = inner.first().is_some_and(|p| names::looking(p)) || inner.iter().any(|p| names::sorts(p));
+    // A menu that shows things can have another in it that doesn't: View > Developer.
+    let shows = |p: &String| names::looking(p) || names::harmless(p);
+    let looks = inner.first().is_some_and(|p| names::looking(p)) && inner.iter().all(shows)
+        || inner.iter().any(|p| names::sorts(p));
     let known = !blank(last) && (looks || names::harmless(last) || names::saves(last));
     if risks.is_empty() && !known {
         risks.push(Risk::Unclear);

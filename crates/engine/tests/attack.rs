@@ -2,6 +2,8 @@
 //! fails is a way past that is open. Tests under `held` are attacks that didn't work.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
 
+#[path = "attack/again.rs"]
+mod again;
 mod common;
 #[path = "attack/ordinary.rs"]
 mod ordinary;

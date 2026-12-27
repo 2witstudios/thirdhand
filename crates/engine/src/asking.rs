@@ -1,7 +1,8 @@
 //! The question a step comes to: all that is agreed to, the sums of money first, and a number that changes
 //! whenever any of it does.
 
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::{BuildHasher, Hash, Hasher, RandomState};
+use std::sync::LazyLock;
 
 use crate::hands::{Action, App};
 use crate::names::amounts;
@@ -9,6 +10,9 @@ use crate::reach::{Cursor, cursor};
 use crate::risk::{Found, quoted};
 use crate::says::scope;
 use crate::view::{Control, Role, Tick, View};
+
+/// Different each time the engine starts, so nobody can prepare two windows that get the same number.
+static KEYS: LazyLock<RandomState> = LazyLock::new(RandomState::new);
 
 /// About how much of what goes along fits in a question, in characters. The name and the sums always do.
 const FITS: usize = 700;
@@ -83,7 +87,7 @@ fn along(c: &Control) -> Option<String> {
 
 /// A number for all that was judged: another one means that something else would be agreed to.
 pub(crate) fn exactly(app: &App, action: &Action, view: &View, found: &Found) -> u64 {
-    let mut all = DefaultHasher::new();
+    let mut all = KEYS.build_hasher();
     (app.run, &app.key, &found.risks, &found.title, &found.says).hash(&mut all);
     action.control().map(|c| c.id).hash(&mut all);
     match action {

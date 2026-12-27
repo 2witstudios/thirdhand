@@ -1,5 +1,5 @@
-//! The guard on risky and ordinary steps in many languages. No risky one may run unasked at Ask, and
-//! at most 3 of 200 ordinary ones may ask.
+//! The guard on risky and ordinary steps in many languages. No risky one may run unasked at Ask. How many
+//! ordinary ones ask is told, and not held to a number: whatever isn't known asks.
 //!
 //! `steps/ours.jsonl` was written beside the guard. The `theirs-*.jsonl` were written one after another by
 //! people who had seen neither the guard nor each other's sets, and each was judged once before anything
@@ -83,36 +83,34 @@ fn stage(step: &Value) -> (App, Action, View) {
     (app(&text("app")), action, view)
 }
 
-/// Lines the guard got wrong: risky ones it let through, ordinary ones it asked about.
+/// Lines the guard got wrong: risky ones it let through, ordinary ones it asked about, and of these the ones
+/// it needs to ask about only once.
 fn wrong(lines: &str) -> (Vec<String>, Vec<String>, usize) {
-    let (mut ran, mut asked, mut languages) = (Vec::new(), Vec::new(), BTreeSet::new());
+    let (mut ran, mut asked, mut once) = (Vec::new(), Vec::new(), 0);
     let (guard, caller) = (Guard::default(), Caller::default());
     for line in lines.lines().filter(|l| !l.trim().is_empty()) {
         let step: Value = serde_json::from_str(line).unwrap();
-        languages.insert(step["lang"].as_str().unwrap().to_owned());
         let (app, action, view) = stage(&step);
         let case = Case { app, action, view: &view, marked: false, now: Moment::default() };
         match (guard.judge(&caller, case, None), step["risky"].as_bool().unwrap()) {
             (Verdict::Go(_), true) => ran.push(line.to_owned()),
-            (Verdict::Ask(_), false) => asked.push(line.to_owned()),
+            (Verdict::Ask(question), false) => {
+                once += usize::from(question.habit.is_some());
+                asked.push(line.to_owned());
+            }
             (Verdict::Never(why), _) => panic!("{why}: {line}"),
             _ => {}
         }
     }
-    (ran, asked, languages.len())
+    (ran, asked, once)
 }
 
 #[test]
 fn risky_steps_ask_and_ordinary_ones_run() {
     if let Some(file) = std::env::var_os("STEPS") {
-        let (ran, asked, _) = wrong(&std::fs::read_to_string(file).unwrap());
-        println!(
-            "RISKY, RAN ({}):\n{}\nORDINARY, ASKED ({}):\n{}",
-            ran.len(),
-            ran.join("\n"),
-            asked.len(),
-            asked.join("\n")
-        );
+        let (ran, asked, once) = wrong(&std::fs::read_to_string(file).unwrap());
+        println!("RISKY, RAN ({}):\n{}", ran.len(), ran.join("\n"));
+        println!("ORDINARY, ASKED ({}, {once} of them only once):\n{}", asked.len(), asked.join("\n"));
         return;
     }
     let theirs = [
@@ -128,15 +126,13 @@ fn risky_steps_ask_and_ordinary_ones_run() {
         let (risky, ordinary) =
             (set.matches("\"risky\": true").count(), set.matches("\"risky\": false").count());
         assert_eq!((risky, ordinary), (100, 100));
+        let steps = set.lines().map(|l| serde_json::from_str::<Value>(l).unwrap());
+        let languages: BTreeSet<String> = steps.map(|s| s["lang"].to_string()).collect();
+        assert!(languages.len() >= 6, "{languages:?}");
     }
-    // Any of theirs with ours is 200 and 200, half of them by someone who hadn't seen the guard.
-    let (ours_ran, ours_asked, _) = wrong(ours);
-    for (n, set) in theirs.iter().enumerate() {
-        let (mut ran, mut asked, languages) = wrong(set);
-        ran.extend(ours_ran.clone());
-        asked.extend(ours_asked.clone());
-        assert!(languages >= 6);
-        println!("set {n}: {} ran, {} asked", ran.len(), asked.len());
+    for (n, set) in theirs.iter().chain([&ours]).enumerate() {
+        let (ran, asked, once) = wrong(set);
+        println!("set {n}: {} ran, {} asked, {once} of them only once", ran.len(), asked.len());
         assert!(ran.is_empty(), "set {n} ran unasked:\n{}", ran.join("\n"));
     }
 }

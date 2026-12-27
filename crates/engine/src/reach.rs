@@ -172,8 +172,8 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
     }
     match on {
         Some(c) if writing => vec![Thing::Written(Cursor::In(c.clone()))],
-        // In a list it only finds a row.
-        Some(c) if c.role == Role::Row && !c.page && key.chars().count() == 1 => Vec::new(),
+        // Among files it only finds one. Elsewhere a letter can archive or delete.
+        Some(c) if c.role == Role::Row && files && key.chars().count() == 1 => Vec::new(),
         _ => vec![Thing::Dark("a key that nothing explains")],
     }
 }

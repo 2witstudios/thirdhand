@@ -272,7 +272,7 @@ steps: [{"do":"choose","target":"Plan","text":"Delete account"}]
 1. REFUSED: choose "Plan". The person was asked and didn't allow it. Don't look for another way.
 Along the way:
 <window app="Form">
-step 1: asked about “Delete account”
+step 1: asked about “Delete account” for “Plan”
 </window>
 Window now:
 <window app="Form">
@@ -319,9 +319,32 @@ A mistake in the list itself, such as an unknown `do`, says which step and what 
 | Level | |
 |---|---|
 | Off | no tools |
-| Ask | ordinary steps run; the person is asked about ones that send, delete, pay, publish or install, that open files or addresses, or whose meaning can't be seen, unless a job covers them |
+| Ask | what is known to be harmless runs; the person is asked about everything else, unless a job covers it or they said not to ask again |
 | Full | nothing asks |
 
-At every level: no off-limits apps, and no typing into password fields. An agent gets the lower of its own level and its parent's. No answer in time is a no: a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, didn't answer or couldn't be asked. [Questions to the person](questions.md) has the rest.
+At every level: no off-limits apps, and no typing or pasting into password fields, by any way, and none where it can't be told what field the cursor is in. An agent gets the lower of its own level and its parent's. No answer in time is a no: a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, didn't answer or couldn't be asked. [Questions to the person](questions.md) has the rest.
 
-What the person is asked, and what is judged, is what will happen: the full name of the option, button or menu command as the app gives it, not the agent's words for it. If that changes while the person thinks, their yes doesn't count for the new thing.
+### What runs unasked at Ask
+
+A step is judged by everything it can reach, as the app names it and not as the agent does: the control with its label, value and state; the button that Return would press; the menu item that keys stand for, with its whole path; the option; and, where a button only agrees or refuses, the words of its window. Two ways to the same thing get the same verdict.
+
+It runs if all of that is known to be harmless:
+
+- writing in a text field, moving the cursor, scrolling, showing a list of options;
+- choosing a row, tab, option, checkbox or radio button, unless its name or a "this counts immediately" beside it says that it does more;
+- menu items under View, Go, Window and Sort, unless their name says otherwise;
+- names on a short list, such as Save, Undo, Copy, Search, Settings and Back.
+
+Whatever is unnamed, unread, mixed or unknown asks. Words for risky things decide only what the question is called, and what no job and no "don't ask again" covers. So a word that thirdhand doesn't know costs a question and lets nothing through.
+
+### What a yes is for
+
+For one step, and for all that was judged: the control, the words of its window, what is filled in, ticked, chosen and selected. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count and nothing is done. The same goes for what a job covers.
+
+The question shows sums of money first, then the step, what its window says and what goes along with it. What doesn't fit is said not to fit. Nothing is cut out of the middle.
+
+### Don't ask again
+
+The person can say it of one button, link, switch or menu item in one app. It holds for that name only and, in a dialog or for a button that only agrees, for the same words around it. It can't be said of a step that is risky by name or that the agent called risky, of anything in a web page in a browser, where the window warns of something, where text is written beside it that might be sent, or where the window couldn't be read whole.
+
+[How the guard was tested](guard.md) has the numbers and what it can't do.
