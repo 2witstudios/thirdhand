@@ -32,6 +32,8 @@ jobs:
 
   # What Linux can't show: Xcode itself, as far as it goes without an account. Uploads nothing.
   archive:
+    # Hosted Macs are scarce: a pull request onto another one waits until that is merged.
+    if: github.event_name != 'pull_request' || github.base_ref == 'main'
     runs-on: macos-26
     timeout-minutes: 20
     steps:
