@@ -1,0 +1,22 @@
+# Only one picture in the asset library and in its slot. Everything else is left as Apple has it.
+leave = [
+  "build", "release", "phased", "copyright", "name", "subtitle", "privacy_policy_url", "description", "keywords",
+  "promotional_text", "whats_new", "support_url", "marketing_url", "previews", "categories", "age_rating",
+  "encryption", "testflight", "review", "other_languages", "other_slots",
+]
+
+[app]
+bundle_id = "%BUNDLE_ID%"
+platform = "IOS"
+
+[access]
+key_id = "%KEY_ID%"
+issuer_id = "%ISSUER_ID%"
+key_secret = "ASC_KEY"
+
+[release]
+version = "1.0"
+first = true
+
+[language.%LANGUAGE%.screenshots]
+IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE = ["picture.png"]

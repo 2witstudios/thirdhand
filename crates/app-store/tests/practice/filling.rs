@@ -199,6 +199,32 @@ fn compare_shows_before_the_version_exists_what_will_differ() {
     }
 }
 
+/// The owner's first test on a real account, run here first: an app with nothing but a fresh version.
+#[test]
+fn the_first_test_with_pictures_changes_only_pictures() {
+    let fake = apple();
+    fake.store
+        .borrow_mut()
+        .things
+        .retain(|t| t.app != OURS || !["appStoreVersions", "builds"].contains(&t.kind.as_str()));
+    let desk = Desk::new();
+    let mut brief = include_str!("../../first-tests/pictures.toml").to_owned();
+    for (name, value) in [
+        ("BUNDLE_ID", "com.example.notes"),
+        ("KEY_ID", "KEY1"),
+        ("ISSUER_ID", "issuer-1"),
+        ("LANGUAGE", "en-US"),
+    ] {
+        brief = brief.replace(&format!("%{name}%"), value);
+    }
+    fs::write(desk.dir.join("brief.toml"), brief.replace("picture.png", "one.png")).unwrap();
+    desk.run("fill", &fake).ends(0, "read back from Apple");
+    let kinds = ["/v1/appStoreVersions", "/v1/appStoreVersionLocalizations", "/v1/appAssetLibrary"];
+    let writes = fake.writes();
+    assert!(writes.iter().all(|w| kinds.iter().any(|k| w.contains(k))), "{writes:?}");
+    desk.run("fill", &fake).ends(0, "Nothing was changed");
+}
+
 #[test]
 fn an_emptied_slot() {
     let (desk, fake) = (Desk::new(), apple());

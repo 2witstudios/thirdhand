@@ -89,6 +89,11 @@ const KNOWN: &[(&[&str], &str, &str)] = &[
         "Make a new one, or use signing = \"cloud\"",
     ),
     (
+        &["no devices"],
+        "Apple makes the profile for archiving only for a team with a registered device",
+        "The person registers one iPhone or iPad on developer.apple.com, once",
+    ),
+    (
         &["No signing certificate"],
         "this Mac has no certificate to sign for the store",
         "The person installs the team's distribution certificate with its private key, or uses signing = \
@@ -183,6 +188,10 @@ mod tests {
             (
                 "error: exportArchive Cloud signing permission error",
                 "may not use the certificate Apple keeps",
+            ),
+            (
+                "error: Your team has no devices from which to generate a provisioning profile.",
+                "registered device",
             ),
             ("Notes.app: errSecInternalComponent", "locked for this session"),
         ] {
