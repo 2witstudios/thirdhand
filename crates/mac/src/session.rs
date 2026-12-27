@@ -142,7 +142,13 @@ impl Session {
     /// The control that was judged, if it still is what it was then.
     pub(crate) fn same(&mut self, c: &Control, until: Moment) -> Result<El, No> {
         let el = self.kept.el(c.id).ok_or(No::Gone)?;
-        let now = self.told(&el, until)?.ok_or(No::Gone)?;
+        let now = self.told(&el, until)?;
+        if self.kept.el(c.id).as_ref() != Some(&el) {
+            // It stands in another row of its table, or that says something else.
+            clock::trace("a control isn't used: its row is another by now");
+            return Err(No::Changed);
+        }
+        let now = now.ok_or(No::Gone)?;
         if now.disabled {
             return Err(No::Disabled);
         }
@@ -172,6 +178,11 @@ impl Session {
             }
         }
         Ok(false)
+    }
+
+    /// Something is about to be written into this field.
+    pub(crate) fn writes(&mut self, el: &El) {
+        self.kept.written = Some(el.clone());
     }
 
     /// Whose options are told from now on, and what these were while it was open.

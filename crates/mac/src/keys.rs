@@ -84,6 +84,9 @@ pub(crate) fn press(
             if s.same(c, until)? != *el {
                 return Err(No::Changed);
             }
+            if c.role.writes() {
+                s.writes(el);
+            }
         }
         (None, Some(_)) => return Err(No::Changed),
         // The permit was given knowing that nothing an agent can see has the cursor.

@@ -24,12 +24,28 @@ impl<T: Tree> Walk<'_, T> {
     /// What a row holds, which is kept too.
     pub(super) fn row(&mut self, row: &T::El, at: &Spot) -> Result<Vec<Control>, Lost> {
         let before = std::mem::take(&mut self.out);
+        self.words.clear();
         let done = self.go(row, at);
         let held = std::mem::replace(&mut self.out, before);
         done?;
         let held: Vec<Control> = held.iter().filter_map(Part::told).cloned().collect();
-        self.kept.rows.insert(row.clone(), held.clone());
-        Ok(held)
+        let words = std::mem::take(&mut self.words);
+        Ok(self.kept.keep(row, held, words))
+    }
+
+    /// Notes what this says, by which a row is told from another. What a button is called and whether something is ticked
+    /// changes as it is used, and options come and go; the row stays the same.
+    pub(super) fn says(&mut self, el: &T::El, c: &Control, at: &Spot, unread: bool) {
+        if c.role == Role::Button || at.parent == "AXButton" || c.of.is_some() {
+            return;
+        }
+        let states = c.role.acts() && !c.role.writes() && c.role != Role::Link;
+        let value = if states { "" } else { &c.value };
+        if unread {
+            self.words.push((el.clone(), None));
+        } else if !c.secure && !(c.label.is_empty() && value.is_empty()) {
+            self.words.push((el.clone(), Some(format!("{}\n{value}", c.label))));
+        }
     }
 
     /// Reads what was put off, as far as the time goes. Says too whether that was too short.
@@ -45,9 +61,9 @@ impl<T: Tree> Walk<'_, T> {
             };
             let (mut old, mut missing) = (0, 0);
             for row in &rows {
-                let was = self.kept.rows.get(row);
+                let was = self.kept.rows.get(row).filter(|was| self.kept.whole(was));
                 if let Some(was) = was.filter(|_| self.scope == Scope::Visible) {
-                    out.extend_from_slice(was);
+                    out.extend_from_slice(&was.controls);
                     continue;
                 }
                 if !late {
@@ -61,10 +77,10 @@ impl<T: Tree> Walk<'_, T> {
                         }
                     }
                 }
-                match self.kept.rows.get(row) {
+                match self.kept.rows.get(row).filter(|was| self.kept.whole(was)) {
                     Some(was) => {
                         old += 1;
-                        out.extend_from_slice(was);
+                        out.extend_from_slice(&was.controls);
                     }
                     None => missing += 1,
                 }
