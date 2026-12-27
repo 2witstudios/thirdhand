@@ -2,8 +2,8 @@
 use crate::story::{Did, Got, NOBODY, Seen, Story, THE_NOTES};
 use serde_json::{Value, json};
 
-/// The longest an agent may have the front, or the keyboard, in milliseconds. An open menu counts as the keyboard,
-/// which it has on the Mac. A key or click lost is never allowed.
+/// The longest an agent may have the front, or a menu open, in milliseconds: on the Mac a menu has the keyboard. A keyboard lost
+/// without one is held to what the front is. A key or click lost is never allowed.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     pub front: u64,
@@ -52,12 +52,13 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     if limits.opening > 0 {
         unseen(story, &mut borrowed);
     }
+    from_the_keyboard_on(&mut borrowed);
     let openings = openings(&borrowed, limits, &mut losses);
     for b in &borrowed {
         if matches!(b.what, "window" | "order") && openings.iter().any(|(o, _)| b.from + REST >= o.from && b.to <= o.to + BACK) {
             continue;
         }
-        let (ms, limit) = ((b.to - b.from) / 1000, if matches!(b.what, "front" | "window" | "order") { limits.front } else { limits.keyboard });
+        let (ms, limit) = ((b.to - b.from) / 1000, if matches!(b.what, "front" | "window" | "order" | "keyboard") { limits.front } else { limits.keyboard });
         if ms > limit {
             losses.push(Loss { at: b.from, what: format!("{} {} for {ms} ms; {limit} is allowed", b.by, held(b.what)) });
         }
@@ -141,6 +142,21 @@ fn unseen(story: &Story, all: &mut Vec<Borrowed>) {
         .collect();
     all.extend(more);
     all.sort_by_key(|b| b.from);
+}
+
+/// A list takes their keyboard before it can be seen, so it is open from then on. A lost keyboard that no list follows, or that isn't
+/// back in time after one, stands for itself.
+fn from_the_keyboard_on(all: &mut Vec<Borrowed>) {
+    let (mut away, mut rest): (Vec<_>, Vec<_>) = std::mem::take(all).into_iter().partition(|b| b.what == "keyboard");
+    away.retain_mut(|k| {
+        let Some(list) = rest.iter_mut().find(|m| m.what == "menu" && m.from <= k.from + SETTLE && k.from <= m.to + REST) else { return true };
+        list.from = list.from.min(k.from);
+        k.from = list.to;
+        k.to > list.to + BACK
+    });
+    rest.extend(away);
+    rest.sort_by_key(|b| b.from);
+    *all = rest;
 }
 
 /// Each opening of a list, with the keys it took. As many as one may take are no loss; a click always is.
@@ -250,7 +266,7 @@ fn disorder(story: &Story, all: &mut Vec<Borrowed>) {
 }
 
 fn note_away(all: &mut Vec<Borrowed>, from: u64, to: u64) {
-    if !all.iter().any(|b| b.what != "order" && b.from < to + REST && from < b.to + REST) {
+    if !all.iter().any(|b| b.what == "front" && b.from < to + REST && from < b.to + REST) {
         all.push(Borrowed { what: "keyboard", by: "something".into(), from, to: to.max(from), seen: true });
     }
 }

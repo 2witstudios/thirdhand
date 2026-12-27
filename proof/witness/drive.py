@@ -42,7 +42,7 @@ class Witness:
 def remarks(step, out):
     """What thirdhand itself said of an opening goes into the record, beside what the person noticed."""
     for l in out.splitlines():
-        if "was open for" in l or "not in the order" in l: step("thirdhand said: " + l.split(": ", 1)[-1][:200])
+        if "was open for" in l or "not in the order" in l: step("thirdhand said: " + l.split(": ", 1)[-1][:300])
 
 def fill_in_a_form(c, step):
     """One call for each step, so that a loss is put down to the right one."""
@@ -80,7 +80,7 @@ def show(report):
     for l in report["lost"][:12]: print(f"       LOST at {l['at_ms']} ms, during: {l['during']}: {l['what']}")
 
 def good(runs, first):
-    bad = 0; start(refuse_all=True); c = Client(); page = None if WINDOWS else App("web"); all = []
+    bad = short = 0; start(refuse_all=True); c = Client(); page = None if WINDOWS else App("web"); all = []
     seeds, held_up = iter(range(first, first + runs)), 0; seed = next(seeds)
     while seed is not None:
         report, forms, wrong = run(c, seed, page); ok = report["ok"] and not wrong
@@ -89,14 +89,14 @@ def good(runs, first):
             held_up += 1; print(f"again seed {seed}: the watcher was held up for {report['blind_ms']} ms, so this run counts neither way", flush=True); show(report)
             if held_up > HELD_UP_RUNS: print("FAIL too many: this machine can't be used to judge"); bad += 1; break
             continue
-        all += report["openings"]; bad += not ok
+        all += report["openings"]; short += sum("took a short one" in x[1] for x in report["said"]); bad += not ok
         print("ok  " if ok else "FAIL", f"seed {seed}: {forms} forms in {report['seconds']:.0f} s, {report['did']}, slowest {report['slowest_ms']} ms, blind for {report['blind_ms']} ms at most", *wrong, flush=True); show(report)
         if not ok: here.keep(f"seed-{seed}", report=report)
         if bad == 3: print("three have failed: no need to go on"); break
         seed = next(seeds, None)
     if page: page.close()
     keys, ms = sum(o["keys"] for o in all), [o["ms"] for o in all] or [0]; fine = keys <= KEYS_ON_AVERAGE * len(all)
-    print("ok  " if fine else "FAIL", f"lists were opened {len(all)} times, {max(ms)} ms at most, and took {keys} keys")
+    print("ok  " if fine else "FAIL", f"lists were opened {len(all)} times, {max(ms)} ms at most, and took {keys} keys; {short} times in a short gap, as no pause came within 10 s")
     print(f"{held_up} more runs counted neither way: the watcher was held up for over {HELD_UP_MS} ms"); return bad + (not fine)
 
 def broken():

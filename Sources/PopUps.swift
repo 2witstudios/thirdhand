@@ -74,14 +74,15 @@ final class PopUps {
 
     /// One opening. Nil if the person's hand began to move before the list was read: a click follows, and has to find their window.
     private func read(_ n: Node) throws -> [Item]? {
-        let still = try pause(), theirs = Screen.over(pid), hand = Front.pointer
+        let paused = try pause(), theirs = Screen.over(pid), hand = Front.pointer
         var brokenOff = false
         try PopUps.helper.about(pid, theirs); defer { PopUps.helper.over() }
         func items() -> [Item] { PopUps.menu(of: n).map { AX.elements($0, "AXChildren") }?.map(item) ?? [] }
-        var all: [Item] = [], began = Date()
+        var all: [Item] = [], began = Date(), closed = Date(), pressed: [(at: Date, still: Double)] = []
         keepingTheField {
             // It answers only once the list is shut. An app behind sometimes misses the first press.
             for seconds in [0.7, 1.5] where !Screen.menuOpen(pid) {
+                pressed.append((Date(), Front.still))
                 DispatchQueue.global().async { AXUIElementPerformAction(n.el.ax, "AXPress" as CFString) }
                 Screen.wait(seconds) { Screen.menuOpen(pid) }
             }
@@ -97,18 +98,22 @@ final class PopUps {
                 return all.contains { !$0.name.isEmpty } && (!n.page || all.count > 1 && all.count == size)
             }
             Screen.shut(PopUps.menu(of: n), pid)
+            closed = Date()
         }
         guard brokenOff || !all.isEmpty else { throw Fail("\(Session.describe(n)) opened no list") }
-        remarks.append("the list of \(Session.describe(n)) was open for \(Int(Date().timeIntervalSince(began) * 1000)) ms" + (still ? "" : ", though the person didn't stop typing"))
+        func ms(_ s: Double) -> String { "\(Int(s * 1000)) ms" }
+        remarks.append("the list of \(Session.describe(n)) was open for \(ms(closed.timeIntervalSince(began))). Waited \(ms(paused.waited)) for a pause"
+            + (paused.found ? "" : " and took a short one, as the person didn't stop typing")
+            + pressed.map { "; pressed \(ms($0.still)) into it, \(ms(began.timeIntervalSince($0.at))) before the list was there" }.joined())
         if !Screen.putBack(theirs, over: pid, hand: hand) { remarks.append("the person's windows are not in the order they were in before it") }
         if brokenOff { return nil }
         if !n.page { opened[n.el] = all.map(\.el) }
         return all
     }
 
-    /// Waits until the person's hands are still. If they never are, a shorter pause has to do: false.
-    private func pause() throws -> Bool {
-        let end = Date().addingTimeInterval(10)
+    /// Waits until the person's hands are still. If they never are, a shorter pause has to do: not found.
+    private func pause() throws -> (found: Bool, waited: Double) {
+        let start = Date(), end = start.addingTimeInterval(10)
         var hand = Front.pointer, moved = Date.distantPast
         func still() -> Double {
             if Front.pointer != hand { hand = Front.pointer; moved = Date() }
@@ -117,10 +122,10 @@ final class PopUps {
         while still() < 1 {
             try halt()
             let late = Date().timeIntervalSince(end)
-            if late > 0, still() > 0.15 || late > 1 { return false }
+            if late > 0, still() > 0.15 || late > 1 { return (false, Date().timeIntervalSince(start)) }
             usleep(5_000)
         }
-        return true
+        return (true, Date().timeIntervalSince(start))
     }
 
     /// Keys pressed while a list is open go to the app, which afterwards types them into its field in focus. That field is put right.
