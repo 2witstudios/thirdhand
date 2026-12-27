@@ -158,9 +158,10 @@ def set_going_on(program):
     here.sh("open", "-a", CHROME); time.sleep(4)
     here.sh("osascript", "-e", 'tell application "System Events"', "-e", 'keystroke "l" using command down', "-e", "delay 0.5", "-e", 'keystroke "chrome://settings/onStartup"', "-e", "delay 0.5", "-e", "key code 36", "-e", "end tell"); time.sleep(4)
     said = seen(program, "Continue where you left off"); time.sleep(2); quit_it()
+    if not any(l.startswith("on the page after it:") and "Some(On)" in l for l in said): sys.exit(f"the page doesn't show it as chosen: {said}")
     here.sh("open", "-g", "-a", CHROME); time.sleep(5); quit_it()  # what Chrome doesn't trust it drops as it starts, so it counts only after a restart
     have = [json.loads(f.read_text()).get("session", {}).get("restore_on_startup") for f in (OWN / "Default/Preferences", OWN / "Default/Secure Preferences") if f.exists()]
-    if 1 not in have: sys.exit(f"the setting wasn't taken: {have}; {said}")
+    if 1 not in have: sys.exit(f"the setting was gone after a restart: {have}; {said}")
 def used(at, kind="opens a new tab", program=None):
     """A profile someone has used: past its first run, and quit with two windows open, of two tabs each, the first of them pinned."""
     quit_it(); shutil.rmtree(OWN, ignore_errors=True); OWN.mkdir(parents=True)

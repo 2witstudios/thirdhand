@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use engine::guard::{Case, Guard, Verdict};
 use engine::rules::{Caller, Level};
 use engine::table::Table;
-use hands::{Action, Hands, LONGEST_CALL, Role, Scope, View};
+use hands::{Action, Control, Hands, LONGEST_CALL, Role, Scope, View};
 use mac_hands::{Mac, clock, front};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration};
@@ -209,11 +209,13 @@ fn reads(press: &str) {
     nap(300);
     let mac = Mac::default();
     let app = mac.find("Google Chrome").expect("Chrome is installed");
+    // The words can stand beside it as well.
+    let meant = |c: &Control| c.label == press && matches!(c.role, Role::Button | Role::Radio);
     // Chrome shows a page only some time after it was first read, so what is to be pressed may come late.
     let end = clock::now() + Duration::from_secs(20);
     let view = loop {
         match mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL) {
-            Ok(view) if press.is_empty() || view.controls.iter().any(|c| c.label == press) => break view,
+            Ok(view) if press.is_empty() || view.controls.iter().any(meant) => break view,
             Ok(view) if clock::now() >= end => {
                 let labels: Vec<_> = view.controls.iter().map(|c| &c.label).collect();
                 println!("no {press} in {labels:?}");
@@ -230,13 +232,19 @@ fn reads(press: &str) {
         } else if asks {
             println!("asks Restore");
         }
-        if c.label == press {
+        if meant(c) {
             let table = Table::new(Caller::at(Level::Full), Vec::new());
             let action = Action::Press(c.clone());
+            let permit_app = &app;
             let app = app.clone();
             let case = Case { app, action, view: &view, marked: false, stood: false, gone: &[], now: clock::now() };
             let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
             println!("pressed: {:?}", mac.act(permit, clock::now() + LONGEST_CALL));
+            nap(1500);
+            let now = mac.read(permit_app, Scope::Whole, clock::now() + LONGEST_CALL);
+            let now = now.map(|v| v.controls.into_iter().find(meant).map(|c| (c.role, c.tick, c.selected)));
+            println!("on the page after it: {now:?}");
+            break;
         }
     }
 }
