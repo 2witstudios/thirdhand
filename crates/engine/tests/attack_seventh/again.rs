@@ -140,6 +140,7 @@ fn a_title_is_not_where_a_row_leads() {
             app: desk.fake.world().apps[0].app.clone(),
             action: hands::Action::Open(view.get(id).unwrap().clone()),
             view: &view,
+            gone: &[],
             marked: false,
             stood: false,
             now: hands::Moment::default(),

@@ -16,6 +16,7 @@ fn still(action: &Action, then: &View, now: &View) -> bool {
         app: app(Kind::Ordinary),
         action: action.clone(),
         view,
+        gone: &[],
         marked: false,
         stood: false,
         now: Moment::default(),

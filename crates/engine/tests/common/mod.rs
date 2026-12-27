@@ -75,7 +75,7 @@ pub fn keeps(rules: impl IntoIterator<Item = Rule>) -> Caller {
 
 /// One action by what a window shows, and nothing known of what was before.
 pub fn case(app: App, action: Action, view: &View) -> Case<'_> {
-    Case { app, action, view, marked: false, stood: false, now: Moment::default() }
+    Case { app, action, view, gone: &[], marked: false, stood: false, now: Moment::default() }
 }
 
 pub fn table(caller: &Caller) -> Table {

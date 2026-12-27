@@ -199,7 +199,15 @@ fn press(label: &str) -> (App, Action, View) {
 
 fn judge(caller: &Caller, label: &str, marked: bool) -> Verdict {
     let (app, action, view) = press(label);
-    let case = Case { app, action, view: &view, marked, stood: false, now: Moment(Duration::from_secs(10)) };
+    let case = Case {
+        app,
+        action,
+        view: &view,
+        gone: &[],
+        marked,
+        stood: false,
+        now: Moment(Duration::from_secs(10)),
+    };
     Guard::default().judge(&common::table(caller), case, None)
 }
 
@@ -243,6 +251,7 @@ fn some_things_nobodys_trust_allows() {
             app: app("ordinary"),
             action,
             view: &View::default(),
+            gone: &[],
             marked: false,
             stood: false,
             now: Moment::default(),

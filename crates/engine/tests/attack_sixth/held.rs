@@ -87,6 +87,7 @@ fn held_two_agents_do_not_share_a_yes() {
         app: app(Kind::Ordinary),
         action: Action::Press(send.clone()),
         view: &all,
+        gone: &[],
         marked: false,
         stood: false,
         now: Moment::default(),

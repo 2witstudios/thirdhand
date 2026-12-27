@@ -78,9 +78,9 @@ impl<'a> Run<'a> {
             let (action, yes) = permit.unspent();
             let sound = !action.commits() || still_filled(filled, view);
             let stood = self.refs.borrow().stood(action.control());
-            let case = Case { app: app.clone(), action, view, marked, stood, now };
-            let verdict = self.guard.judge_with(self.table, case, &gone(filled, view), yes.as_ref());
-            let Verdict::Go(permit) = verdict else { return None };
+            let gone = gone(filled, view);
+            let case = Case { app: app.clone(), action, view, gone: &gone, marked, stood, now };
+            let Verdict::Go(permit) = self.guard.judge(self.table, case, yes.as_ref()) else { return None };
             // It may be other rules that let it through as it is now.
             self.table.take_back(came);
             self.table.note(self.at, permit.by(), true);

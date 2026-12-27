@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 
 use crate::draft::{Draft, along, along_to};
 use crate::found::Found;
+use crate::guard::Case;
 use crate::hands::{Action, App, Kind, Moment};
 use crate::known::{LEAVES, ON_PAGE};
 use crate::list::distinct;
@@ -113,8 +114,8 @@ pub(crate) struct Words {
 
 /// What the person reads: what is done, where, to whom and for how much, and what goes along. Whoever gets it and the
 /// sums are always in there. A long text is shortened, and said to be. The other buttons of the window aren't told.
-/// `gone`: what this call filled in and the window no longer shows.
-pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found, gone: &[String]) -> Words {
+pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
+    let Case { app, action, view, gone, .. } = case;
     let around = about(app, action, view);
     let Draft { under, sums, whom, names, set, mut untold, unread, secrets } =
         Draft::of(app, action, view, around, found);
@@ -251,14 +252,8 @@ pub(crate) struct Exactly {
 }
 
 impl Exactly {
-    pub(crate) fn of(
-        app: &App,
-        action: &Action,
-        view: &View,
-        found: &Found,
-        gone: &[String],
-        at: Moment,
-    ) -> Exactly {
+    pub(crate) fn of(case: &Case<'_>, found: &Found) -> Exactly {
+        let Case { app, action, view, gone, now: at, .. } = case;
         let mut all = KEYS.build_hasher();
         let mut clocks = Vec::new();
         (app.run, &app.key, &found.risks, &found.title, view.partial(), gone).hash(&mut all);
@@ -288,7 +283,7 @@ impl Exactly {
             let id = c.of.is_none().then_some(c.id);
             (id, &c.label, value, c.tick.map(|t| t as u8), c.selected, c.secure, &c.place).hash(&mut all);
         }
-        Exactly { all: all.finish(), clocks, at }
+        Exactly { all: all.finish(), clocks, at: *at }
     }
 
     /// For being somewhere, which is about nothing else.

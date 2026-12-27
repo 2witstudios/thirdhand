@@ -11,6 +11,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use crate::deed::No;
 use crate::hands::{App, Kind};
 use crate::jobs::Jobs;
 use crate::letters::readable;
@@ -42,7 +43,7 @@ pub(crate) struct Button {
 }
 
 /// What a step is, as far as rules go.
-#[derive(Clone, Debug)]
+#[derive(Clone, Default, Debug)]
 pub(crate) struct Deed {
     pub(crate) app: String,
     /// The websites it is on, a frame's own first.
@@ -287,6 +288,12 @@ impl Table {
         if !by.is_empty() && (step > 0 || !log.contains(&ruled)) {
             log.push(ruled);
         }
+    }
+
+    /// Notes which rules said no, and says why to the agent.
+    pub(crate) fn refuse(&self, step: usize, no: No) -> String {
+        self.note(step, &no.by, false);
+        no.why
     }
 
     /// How much is noted.

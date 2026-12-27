@@ -129,16 +129,14 @@ impl Filled {
     fn is_wrong(&self, view: &View) -> bool {
         self.goes() && holds(&self.action, view) == Some(false)
     }
-
-    /// As a draft says it.
-    pub(crate) fn said(&self) -> Option<String> {
-        along(&self.left)
-    }
 }
 
 /// What this call filled in and the window no longer shows, so that nobody can say whether it is still so.
 pub(crate) fn gone(set: &[Filled], view: &View) -> Vec<String> {
-    set.iter().filter(|f| f.goes() && holds(&f.action, view).is_none()).filter_map(Filled::said).collect()
+    set.iter()
+        .filter(|f| f.goes() && holds(&f.action, view).is_none())
+        .filter_map(|f| along(&f.left))
+        .collect()
 }
 
 /// Whether every field still shows what this call put there.

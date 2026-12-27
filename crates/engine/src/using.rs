@@ -57,19 +57,16 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
     used_in(app, c, view, scope(app, view, Some(c)))
 }
 
-/// The same for one that may be a command of the window without a button there: File > Save. Every source below is asked
-/// for what it knows, and none of them knows of another. All that they find counts; only [`Kind::lets_off`] leaves
-/// something out.
+/// The same for one that may be a command of the window without a button there: File > Save. Every one of [`SOURCES`] is
+/// asked for what it knows, and none of them knows of another. All that they find counts.
 pub(crate) fn used_in(app: &App, c: &Control, view: &View, around: &[Control]) -> Option<Found> {
     let step = Step::of(app, c, view, around);
     let mut all = Fact::default();
-    for (source, find) in SOURCES {
-        if !step.kind.lets_off(source) {
-            let fact = find(&step);
-            all.risks.extend(fact.risks);
-            all.says.extend(fact.says);
-            all.to.extend(fact.to);
-        }
+    for (_, find) in SOURCES.iter().filter(|(leaves_out, _)| !leaves_out(step.kind)) {
+        let fact = find(&step);
+        all.risks.extend(fact.risks);
+        all.says.extend(fact.says);
+        all.to.extend(fact.to);
     }
     let only_goes = !all.to.is_empty() && all.risks.iter().all(|r| matches!(r, Risk::Go | Risk::Unread));
     let title = match &all.to[..] {
@@ -112,22 +109,6 @@ enum Kind {
     Does,
 }
 
-/// Something that knows a part of what a step comes to.
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Source {
-    Address,
-    Name,
-    Unknown,
-    Warnings,
-    Agreed,
-    Filled,
-    Chosen,
-    Picture,
-    Refused,
-    Saved,
-    Unread,
-}
-
 /// What one of them found.
 #[derive(Default)]
 struct Fact<'v> {
@@ -138,43 +119,37 @@ struct Fact<'v> {
     to: Vec<Site>,
 }
 
+type Leaves = fn(Kind) -> bool;
 type Finds = for<'s, 'v> fn(&'s Step<'v>) -> Fact<'v>;
 
-const SOURCES: [(Source, Finds); 11] = [
-    (Source::Name, |s| Fact::from(s.named.clone())),
-    (Source::Agreed, |s| s.agreed()),
-    (Source::Filled, |s| s.filled()),
-    (Source::Chosen, |s| s.chosen()),
-    (Source::Picture, |s| s.picture()),
-    (Source::Refused, |s| s.refused()),
-    (Source::Saved, |s| s.saved()),
-    (Source::Warnings, |s| s.warnings()),
-    (Source::Unread, |s| Fact::from(s.unread())),
-    (Source::Unknown, |s| Fact::from(s.named.is_empty().then_some(Risk::Unclear))),
-    (Source::Address, |s| s.address()),
+/// All that know a part of what a step comes to, each with the kinds of step it is left out of, and why. Nothing else
+/// ever is, and where a step leads is always told.
+const SOURCES: [(Leaves, Finds); 11] = [
+    // What a topic speaks of is only read.
+    (|k| k == Kind::Looks, |s| Fact::from(s.named.clone())),
+    (|k| !matches!(k, Kind::Agrees | Kind::Makes | Kind::Keeps), |s| s.agreed()),
+    (|k| !matches!(k, Kind::Agrees | Kind::Makes), |s| s.filled()),
+    (Kind::is_harmless, |s| s.chosen()),
+    // Icons without a name are everywhere, and none of them changes what "Copy" or "Cancel" does.
+    (Kind::is_harmless, |s| s.picture()),
+    (|k| k != Kind::Refuses, |s| s.refused()),
+    (|k| k != Kind::Saves, |s| s.saved()),
+    // What its window says of an answer is all told by what it agrees to, or refuses.
+    (|k| !matches!(k, Kind::Makes | Kind::Does), |s| s.warnings()),
+    // Whatever wasn't read can be the question, or a warning. In a dialog nothing is one of these two then; no long page
+    // is ever read whole.
+    (|k| matches!(k, Kind::Known | Kind::Looks), |s| Fact::from(s.unread())),
+    (
+        |k| !matches!(k, Kind::Makes | Kind::Keeps | Kind::Does),
+        |s| Fact::from(s.named.is_empty().then_some(Risk::Unclear)),
+    ),
+    (|_| false, |s| s.address()),
 ];
 
 impl Kind {
-    /// All that is ever left out, and why. Where it leads never is.
-    fn lets_off(self, source: Source) -> bool {
-        match source {
-            Source::Address => false,
-            // What a topic speaks of is only read.
-            Source::Name => self == Kind::Looks,
-            // What its window says of an answer is all told by what it agrees to, or refuses.
-            Source::Warnings => !matches!(self, Kind::Makes | Kind::Does),
-            Source::Agreed => !matches!(self, Kind::Agrees | Kind::Makes | Kind::Keeps),
-            Source::Filled => !matches!(self, Kind::Agrees | Kind::Makes),
-            Source::Chosen => matches!(self, Kind::Refuses | Kind::Saves | Kind::Known | Kind::Looks),
-            // Icons without a name are everywhere, and none of them changes what "Copy" or "Cancel" does.
-            Source::Picture => matches!(self, Kind::Refuses | Kind::Saves | Kind::Known | Kind::Looks),
-            Source::Refused => self != Kind::Refuses,
-            Source::Saved => self != Kind::Saves,
-            Source::Unknown => !matches!(self, Kind::Makes | Kind::Keeps | Kind::Does),
-            // Whatever wasn't read can be the question, or a warning. In a dialog nothing is one of these two then; no
-            // long page is ever read whole.
-            Source::Unread => matches!(self, Kind::Known | Kind::Looks),
-        }
+    /// Whether it does nothing of its own there.
+    fn is_harmless(self) -> bool {
+        matches!(self, Kind::Refuses | Kind::Saves | Kind::Known | Kind::Looks)
     }
 }
 

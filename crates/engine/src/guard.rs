@@ -139,48 +139,38 @@ impl Guard {
     /// Judges one action by what the window shows now. `marked`: the agent itself calls it risky.
     /// `yes`: the person's answer, which counts for the very same question only.
     pub fn judge(&self, table: &Table, case: Case<'_>, yes: Option<&Yes>) -> Verdict {
-        self.judge_with(table, case, &[], yes)
-    }
-
-    /// The same, for a call that filled in what the window no longer shows (`gone`).
-    pub(crate) fn judge_with(
-        &self,
-        table: &Table,
-        case: Case<'_>,
-        gone: &[String],
-        yes: Option<&Yes>,
-    ) -> Verdict {
-        let Case { app, action, view, marked, stood, now } = case;
-        let go = |app, action, by, yes, goes| {
+        let Case { app, action, view, gone, marked, stood, .. } = &case;
+        let go = |by, yes, goes| {
             let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
+            let (app, action) = (app.clone(), action.clone());
             Verdict::Go(Permit(Box::new(Leave { app, action, ticket, by, yes, goes })))
         };
         // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
         if let Action::Fold(_) = action {
-            return go(app, action, vec![By::here(TIDIES)], None, String::new());
+            return go(vec![By::here(TIDIES)], None, String::new());
         }
-        if let Some(no) = barred(table, &app) {
+        if let Some(no) = barred(table, app) {
             return Verdict::Never(no);
         }
-        let looks = !marked && looks_into(&app, &action, view, stood);
-        let mut found = risk::of(&app, &action, view, marked).filter(|_| !looks);
+        let looks = !marked && looks_into(app, action, view, *stood);
+        let mut found = risk::of(app, action, view, *marked).filter(|_| !looks);
         let around = found.as_mut().and_then(|f| f.habit.as_mut()?.exactly.as_mut());
         around.into_iter().for_each(|all| all.extend(gone.iter().map(|one| format!("out of sight {one}"))));
-        let deed = deed(&app, &action, view, found.as_ref());
+        let deed = deed(app, action, view, found.as_ref());
         // Being there comes first, and is asked by itself: until then nothing of the place is told, not even why
         // something can't be done there. Where it goes is a part of the step, and told with the whole address.
         // Who may not read a place does nothing there: what it copied or found would tell.
         // A rule for one button says nothing of the place around it.
-        let button = Button::default();
-        let there = Deed { whats: vec![What::See], to: Vec::new(), button, ..deed.clone() };
-        if let Err(verdict) = arrives(table, &app, &there) {
+        let there =
+            Deed { whats: vec![What::See], to: Vec::new(), button: Button::default(), ..deed.clone() };
+        if let Err(verdict) = arrives(table, app, &there) {
             return verdict;
         }
-        if let Some(no) = forbidden(&app, &action, view) {
+        if let Some(no) = forbidden(app, action, view) {
             return Verdict::Never(no);
         }
         let mut ruling = table.rule(&deed);
-        let words = |found: &Found| asking::words(&app, &action, view, found, gone);
+        let words = |found: &Found| asking::words(&case, found);
         let (mut what, mut more) = (None, None);
         // A sum of money in the question is a risk, whatever the step is called, and part of what "always" was said to.
         if let Some(found) = found.as_ref().filter(|f| !f.sale && !deed.whats.contains(&What::Pay)) {
@@ -191,66 +181,51 @@ impl Guard {
             if !amounts(&words.text).is_empty() && (pays.answer == Answer::Never || !table.knows(&deed)) {
                 let button = |r: &Rule| r.control.is_some();
                 more = (ruling.open.len() == 1).then(|| {
-                    let Offer { always, never, .. } = offer(&ruling, &deed, marked, whole);
+                    let Offer { always, never, .. } = offer(&ruling, &deed, *marked, whole);
                     Offer { always: always.filter(button), never: never.filter(button), for_job: None }
                 });
                 ruling = pays;
             }
             what = Some(words);
         }
-        // What only might do something is told if the person was asked.
-        let named = found.as_ref().is_some_and(|f| f.risks[0] < Risk::Open);
-        let mut goes = String::new();
-        let mut said = None;
         match ruling.answer {
             Answer::Allow => {
-                if let Some(found) = found.as_ref().filter(|_| named) {
-                    goes = what.unwrap_or_else(|| words(found)).goes;
-                }
+                // What only might do something is told if the person was asked.
+                let found = found.as_ref().filter(|f| f.risks[0] < Risk::Open);
+                let goes = found.map(|found| what.unwrap_or_else(|| words(found)).goes);
+                go(ruling.by, None, goes.unwrap_or_default())
             }
-            Answer::Never => return Verdict::Never(never(&app, &ruling)),
+            Answer::Never => Verdict::Never(never(app, &ruling)),
             Answer::Ask => {
                 // Harmless by itself, and a rule wants it asked.
-                let found = found.unwrap_or_else(|| Found::new(Risk::Ruled, risk::called(&action)));
+                let found = found.unwrap_or_else(|| Found::new(Risk::Ruled, risk::called(action)));
                 // Being in front or on a website is so for the steps after it as well.
                 let stays = |need: &Need| match need.what {
                     None => !matches!(need.spot, Where::Site(Site::Untold) | Where::AnySite),
                     what => what == Some(What::Front),
                 };
-                let Words { text: mut what, first, goes: along, whole } =
-                    what.unwrap_or_else(|| words(&found));
-                let Offer { always, for_job, never } =
-                    more.unwrap_or_else(|| offer(&ruling, &deed, marked, whole));
-                let Caller { job, until_closed, .. } = table.caller();
-                let for_job = for_job.filter(|_| job.is_some());
-                if for_job.as_ref().is_some_and(|r| r.control.is_some()) {
-                    let lasts = if *until_closed { "until it closes" } else { "for this job" };
-                    what +=
+                let Words { text: what, first, goes: along, whole } = what.unwrap_or_else(|| words(&found));
+                let offer = more.unwrap_or_else(|| offer(&ruling, &deed, *marked, whole));
+                let exactly = Exactly::of(&case, &found);
+                let mut question = Question {
+                    window: title(app, action, view),
+                    hint: hint(&deed.button.names),
+                    first,
+                    now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
+                    ..question(table, app, found.risks[0], what, offer, exactly)
+                };
+                if question.for_job.as_ref().is_some_and(|r| r.control.is_some()) {
+                    let lasts = if question.until_closed { "until it closes" } else { "for this job" };
+                    question.what +=
                         &format!(". A yes {lasts} is one to this button also with other things filled in");
                 }
-                let question = Question {
-                    app: plainly(&app.name),
-                    window: title(&app, &action, view),
-                    risk: found.risks[0],
-                    hint: hint(&deed.button.names),
-                    what,
-                    first,
-                    caller: clip(&plainly(&table.caller().name), 40),
-                    now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
-                    always,
-                    for_job,
-                    until_closed: *until_closed,
-                    never,
-                    exactly: Exactly::of(&app, &action, view, &found, gone, now),
-                };
                 if !yes.is_some_and(|y| y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }
                 ruling.by = [ruling.lets, vec![By::here(PERSON)]].concat();
-                (said, goes) = (Some(Box::new(question)), along);
+                go(ruling.by, Some(Box::new(question)), along)
             }
         }
-        go(app, action, ruling.by, said, goes)
     }
 
     /// Asks the person, and goes on by the rules that came with their answer and what they said yes to. An error is what to
@@ -289,29 +264,41 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
         _ => return Ok(ruling.by),
     };
     let reads = need.what.is_some();
-    let (what, risk) = match &need.spot {
-        Where::Site(site) if reads => (format!("read {site}"), Risk::New),
-        Where::Site(site) => (format!("open and use {site}"), Risk::New),
+    let what = match &need.spot {
+        Where::Site(site) => format!("{} {site}", if reads { "read" } else { "open and use" }),
         // It gives itself that name.
-        _ => (format!("{} {}", if reads { "read" } else { "use" }, risk::quoted(&app.name)), Risk::New),
+        _ => format!("{} {}", if reads { "read" } else { "use" }, risk::quoted(&app.name)),
     };
     let one = Ruling { open: vec![need.clone()], ..ruling };
-    let Offer { always, for_job, never } = offer(&one, deed, false, true);
-    Err(Verdict::Ask(Box::new(Question {
+    let ask = question(
+        table,
+        app,
+        Risk::New,
+        what,
+        offer(&one, deed, false, true),
+        Exactly::place(app, &need.spot),
+    );
+    Err(Verdict::Ask(Box::new(Question { now: Some(yes_to(&need, None)), ..ask })))
+}
+
+/// What to ask the person, with what can be said of any step.
+fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, exactly: Exactly) -> Question {
+    let Caller { name, job, until_closed, .. } = table.caller();
+    Question {
         app: plainly(&app.name),
         window: String::new(),
         risk,
         hint: None,
         first: what.clone(),
         what,
-        caller: clip(&plainly(&table.caller().name), 40),
-        exactly: Exactly::place(app, &need.spot),
-        now: Some(yes_to(&need, None)),
-        always,
-        for_job: for_job.filter(|_| table.caller().job.is_some()),
-        until_closed: table.caller().until_closed,
-        never,
-    })))
+        caller: clip(&plainly(name), 40),
+        always: offer.always,
+        for_job: offer.for_job.filter(|_| job.is_some()),
+        until_closed: *until_closed,
+        never: offer.never,
+        now: None,
+        exactly,
+    }
 }
 
 /// What is about to be done, and what the guard may go by.
@@ -323,6 +310,8 @@ pub struct Case<'a> {
     pub action: Action,
     /// The window, as last read.
     pub view: &'a View,
+    /// What this call filled in and the window no longer shows, as a question says it.
+    pub gone: &'a [String],
     /// Whether the agent itself calls it risky.
     pub marked: bool,
     /// Whether what it is done to was there before anything was done in the app for an agent.

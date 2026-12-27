@@ -16,7 +16,7 @@ use engine::risk::Risk;
 use engine::rules::{Caller, Level, What};
 use engine::{Call, Outcome};
 use hands::fake::{Does, Fake, FakeApp, Mischief, Twist, w};
-use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Place, Role, View};
+use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Place, Role, View};
 use serde_json::json;
 
 fn app(kind: Kind) -> App {
@@ -357,14 +357,7 @@ fn what_the_agent_itself_calls_risky_is_not_covered_by_a_job() {
     let caller = common::may("test.app", &[What::Send]);
     let c = control(2, Role::Button, "Send", 1);
     let view = View { controls: vec![c.clone()], ..View::default() };
-    let case = Case {
-        app: app(Kind::Ordinary),
-        action: Action::Press(c),
-        view: &view,
-        marked: true,
-        stood: false,
-        now: Moment::default(),
-    };
+    let case = Case { marked: true, ..common::case(app(Kind::Ordinary), Action::Press(c), &view) };
     assert_eq!(question(Guard::default().judge(&common::table(&caller), case, None)).risk, Risk::Send);
 }
 

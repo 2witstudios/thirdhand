@@ -204,8 +204,7 @@ impl<'a> Run<'a> {
 
     /// A rule says no.
     pub(crate) fn refused(&mut self, no: No) -> Receipt {
-        self.table.note(self.at, &no.by, false);
-        Receipt::Refused(Reason::new(no.why))
+        Receipt::Refused(Reason::new(self.table.refuse(self.at, no)))
     }
 
     /// Asks for the website of the page in the window, if that is one to ask for. Whether it can be read now.
@@ -223,16 +222,18 @@ impl<'a> Run<'a> {
     }
 
     pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {
+        let gone = gone(&self.set, &self.seen);
         let case = Case {
             app: self.watch.app.clone(),
             view: &self.seen,
+            gone: &gone,
             // The agent's "risky" is about what is done there, and not about coming forward for it.
             marked: self.marked && !matches!(action, Action::Front),
             stood: self.refs.borrow().stood(action.control()),
             now: self.watch.now(),
             action,
         };
-        self.guard.judge_with(self.table, case, &gone(&self.set, &self.seen), yes)
+        self.guard.judge(self.table, case, yes)
     }
 
     /// Gets leave and does it, in front if it has to be.

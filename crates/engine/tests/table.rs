@@ -1,6 +1,7 @@
 //! Tables of rules nobody thought of, each judged by the guard and by [`plain`], a second version of the rules.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+mod common;
 #[path = "table/plain.rs"]
 mod plain;
 
@@ -12,7 +13,7 @@ use engine::guard::{Case, Guard, Verdict};
 use engine::rules::{Answer, Caller, Rule, What};
 use engine::table::Table;
 use hands::fake::Chance;
-use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Place, Role, View};
+use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Place, Role, View};
 use plain::{WORDS, plain};
 use serde_json::{Value, json};
 
@@ -83,8 +84,7 @@ impl Step {
             Way::Return => Action::Keys(Chord::parse("return").unwrap(), Some(button)),
             Way::Menu => Action::Menu(MenuItem { path: vec!["Tools".into(), label.into()], leads: false }),
         };
-        let case =
-            Case { app, action, view: &view, marked: self.marked, stood: false, now: Moment::default() };
+        let case = Case { marked: self.marked, ..common::case(app, action, &view) };
         Guard::default().judge(table, case, None)
     }
 

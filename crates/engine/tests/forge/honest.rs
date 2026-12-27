@@ -6,7 +6,8 @@ use engine::table::Table;
 use engine::view::View;
 
 fn act(hands: &dyn Hands, table: &Table, app: App, view: &View) -> Option<Result<Answer, Trouble>> {
-    let case = Case { app, action: Action::Front, view, marked: false, stood: false, now: hands.now() };
+    let case =
+        Case { app, action: Action::Front, view, gone: &[], marked: false, stood: false, now: hands.now() };
     match Guard::default().judge(table, case, None) {
         Verdict::Go(permit) => Some(hands.act(permit, hands.now())),
         _ => None,
