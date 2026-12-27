@@ -1,18 +1,17 @@
 //! The front: lent to an app for a moment, given back, and kept from apps that take it by themselves.
 
 use std::collections::HashMap;
-use std::sync::{Condvar, Mutex, Once, PoisonError};
+use std::sync::{Condvar, Mutex, PoisonError};
 
 use engine::hands::{Moment, Ticket};
 use engine::record::{Front, FrontRecord, Who};
 use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, BringWindowToTop, GWL_EXSTYLE, GetWindowLongPtrW, IsIconic, SW_RESTORE,
-    SetForegroundWindow, SetWindowLongPtrW, ShowWindowAsync, WS_EX_NOACTIVATE,
+    AllowSetForegroundWindow, BringWindowToTop, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindowAsync,
 };
 
 use crate::desk::{self, Win, at};
-use crate::{clicks, clock, ears, lock, order, quirks};
+use crate::{clicks, clock, ears, held, lock, order, quirks};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -147,7 +146,7 @@ pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
         return true;
     }
-    lift(|p| p == pid);
+    held::lift(pid);
     to_front(window)
 }
 
@@ -243,7 +242,7 @@ pub(crate) fn came(window: isize, when: Moment) {
     });
     CAME.notify_all();
     if went {
-        lift(|p| p == pid);
+        held::lift(pid);
         order::raise(window);
     }
     let back = back.or_else(|| ours.map(back_to));
@@ -294,7 +293,6 @@ pub(crate) fn no_more(pid: u32) {
 
 /// Keeps an app's windows from coming forward by themselves while something is done in them.
 pub(crate) fn hush(pid: u32, windows: &[Win]) {
-    let end = clock::now() + quirks::HUSH;
     let above: Vec<isize> = {
         let (front, all) = (theirs(), desk::windows());
         let first = all.iter().position(|w| Some(w.handle) == front).unwrap_or(0);
@@ -310,80 +308,15 @@ pub(crate) fn hush(pid: u32, windows: &[Win]) {
         s.last = front.unwrap_or(s.last);
         s.touched.insert(pid, (ears::tick(), clock::now() + quirks::LATE));
     });
-    let mut held = lock(&HELD);
-    for w in windows.iter().filter(|w| !desk::draws_itself(&w.class)) {
-        if let Some(old) = held.iter_mut().find(|h| h.window == w.handle) {
-            old.end = end;
-        } else if set(w.handle, true) {
-            held.push(Held { window: w.handle, pid, end });
-        }
-    }
-    drop(held);
-    static LIFTER: Once = Once::new();
-    LIFTER.call_once(|| drop(std::thread::spawn(lifter)));
-    MORE.notify_all();
+    held::hold(pid, windows);
 }
 
 /// The person has clicked in this window. If it is kept from coming forward, their click doesn't bring it
 /// either, so that is done here. On a thread of its own: a window that hangs would hold up what we hear.
 pub(crate) fn clicked(window: isize) {
     drop(std::thread::spawn(move || {
-        if lock(&HELD).iter().any(|h| h.window == window) {
+        if held::is_held(window) {
             ask_for(window);
         }
     }));
-}
-
-struct Held {
-    window: isize,
-    pid: u32,
-    end: Moment,
-}
-
-static HELD: Mutex<Vec<Held>> = Mutex::new(Vec::new());
-static MORE: Condvar = Condvar::new();
-
-/// Sets or takes away the mark that a window doesn't come forward. False if it already was so.
-fn set(window: isize, on: bool) -> bool {
-    let mark = WS_EX_NOACTIVATE.0 as isize;
-    // SAFETY: takes a handle and numbers; a window that is gone gives 0.
-    unsafe {
-        let was = GetWindowLongPtrW(at(window), GWL_EXSTYLE);
-        if (was & mark != 0) == on {
-            return false;
-        }
-        // What this gives back is the style before, which can be 0. So look whether it took.
-        SetWindowLongPtrW(at(window), GWL_EXSTYLE, was ^ mark);
-        (GetWindowLongPtrW(at(window), GWL_EXSTYLE) & mark != 0) == on
-    }
-}
-
-fn lift(which: impl Fn(u32) -> bool) {
-    lock(&HELD).retain(|h| {
-        let lifted = which(h.pid);
-        if lifted {
-            set(h.window, false);
-        }
-        !lifted
-    });
-}
-
-/// Lifts it when the time is up, whatever became of whoever asked for it.
-fn lifter() {
-    let mut held = lock(&HELD);
-    loop {
-        let now = clock::now();
-        held.retain(|h| {
-            let over = h.end <= now;
-            if over {
-                set(h.window, false);
-            }
-            !over
-        });
-        let next = held.iter().map(|h| h.end).min();
-        held = match next {
-            Some(end) => MORE.wait_timeout(held, clock::left(end)).unwrap_or_else(PoisonError::into_inner).0,
-            None => MORE.wait(held).unwrap_or_else(PoisonError::into_inner),
-        };
-    }
 }

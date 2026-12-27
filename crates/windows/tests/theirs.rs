@@ -214,7 +214,13 @@ fn after_it_the_person_goes_where_they_want() {
                 let args = ["--ignored", "--exact", "works_until_it_is_ended"];
                 let mut works = Command::new(me).args(args).env("WORKS", "1").spawn().unwrap();
                 wait(&form.hands, "the zero move", || last_input() != before);
+                // At the worst moment: with the window kept from coming forward, by a mark that stays on it.
+                wait(&form.hands, "the mark", || person::is_held(shown(other)));
                 works.kill().and_then(|()| works.wait()).unwrap();
+                assert!(person::is_held(shown(other)), "it was to be ended while the window is held");
+                // This is what `thirdhand mcp` does when the process that stays has gone.
+                windows_hands::let_go();
+                assert!(!person::is_held(shown(other)), "the mark is still there");
             } else {
                 act();
                 assert!(last_input() != before, "no zero move");

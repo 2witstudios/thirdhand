@@ -19,6 +19,7 @@ mod clock;
 mod desk;
 mod ears;
 mod front;
+mod held;
 mod keys;
 mod kinds;
 mod menus;
@@ -37,6 +38,7 @@ mod taken;
 mod turn;
 mod uia;
 
+pub use held::let_go;
 use session::Session;
 
 /// Why something wasn't done. As [`Trouble`], but without the permit, which stays with whoever has it.

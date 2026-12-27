@@ -67,6 +67,12 @@ pub(crate) fn close(title: &str) {
     }
 }
 
+/// Whether a window is kept from coming forward, as thirdhand does while it works in its app.
+pub(crate) fn is_held(window: HWND) -> bool {
+    // SAFETY: takes a handle and a number.
+    unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_NOACTIVATE.0 as isize != 0 }
+}
+
 /// Minimises the window in front if it isn't of an app of the tests, as the person does with its button.
 pub(crate) fn put_away() {
     if kind_in_front() != "ContractForm" {
