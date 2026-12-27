@@ -97,6 +97,8 @@ impl World {
         }
         self.front = Some(run);
         self.came = self.now;
+        // The report is as late as it is from now on, and not from when somebody next asks.
+        self.report();
     }
 
     pub(super) fn noticed_front(&self, run: u64) -> bool {
