@@ -12,12 +12,12 @@ use crate::hands::{Action, App, Kind, Moment};
 use crate::known::{LEAVES, ON_PAGE};
 use crate::list::distinct;
 use crate::money::amounts;
-use crate::names::{confirms, everywhere, file, pastes};
+use crate::names::{Answers, answers, confirms, everywhere, file, pastes};
 use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{Risk, SHORTENED, blank, quoted, title};
 use crate::rules::Where;
-use crate::says::{behind_too, names_it, questions, scope, sentence};
+use crate::says::{asks, behind_too, names_it, questions, scope, sentence};
 use crate::text::{clip, plainly};
 use crate::view::{Control, Role, View};
 
@@ -47,10 +47,16 @@ fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
     scope(app, view, at.as_ref())
 }
 
-/// Whether it confirms something: by its own name, or because its window says so and it only answers that, as "OK" does.
+/// Whether it confirms something: by its own name, or because its dialog or small window says so. There every button does
+/// it but a plain no. On a page a line can be about anything: a heading counts there, and a line that is no sentence for
+/// a button like "OK", which says nothing of its own.
 pub(crate) fn confirming(case: &Case<'_>, button: &str) -> bool {
-    let says = |c: &Control| !c.role.acts() && confirms(c.words());
-    confirms(button) || everywhere(button) && about(&case.app, &case.action, case.view).iter().any(says)
+    let around = about(&case.app, &case.action, case.view);
+    let own = case.action.control().and_then(|c| case.view.dialog(c.id)).unwrap_or(around);
+    let whole = asks(own);
+    let title = |c: &Control| c.role == Role::Heading || everywhere(button) && !sentence(c.words());
+    let says = |c: &Control| !c.role.acts() && (whole || title(c)) && confirms(c.words());
+    confirms(button) || !matches!(answers(button), Some(Answers::Refuses)) && own.iter().any(says)
 }
 
 /// What can go along with it. Whatever a dialog sends off after "Send without a subject?" stands behind it.

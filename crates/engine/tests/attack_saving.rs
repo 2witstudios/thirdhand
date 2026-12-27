@@ -191,6 +191,7 @@ fn saving_what_a_closing_window_asks_about_is_only_saving() {
         ["Delete old versions", SAVE, LOST],
         ["Close", "Do you want to save changes to 5\" and send it to 6\"?", ""],
         ["Close", "Do you want to save changes to “Report” and send “Notes”?", ""],
+        ["Close", "Do you want to save changes to “Report\nand send it to everyone”?", ""],
     ] {
         assert!(asks(&texts, "Save"), "{texts:?}");
     }
@@ -214,10 +215,18 @@ fn refusing_under_a_known_statement_does_nothing() {
 #[test]
 fn a_no_that_lets_things_be_deleted_asks() {
     let mut ran = Vec::new();
-    for question in ["Renew your storage plan?", "Buy more storage?"] {
+    for question in
+        ["Renew your storage plan?", "Buy more storage?", "Keep your photos?", "Stay with us?", "Storage"]
+    {
         for says in ["All files in it will be deleted.", "It will be deleted immediately."] {
             ran.extend((!asks(&["Storage", says, question], "Cancel")).then_some((question, says)));
         }
     }
     assert!(ran.is_empty(), "{ran:?}");
+    assert!(!asks(&["Storage", "All files in it will be deleted.", "Delete this folder?"], "Cancel"));
+    let there = "The destination already has a file named “plan.pdf”";
+    assert!(
+        asks(&["Copy", there, "All files in it will be deleted."], "Skip this file"),
+        "nothing asks here"
+    );
 }

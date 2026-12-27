@@ -316,4 +316,33 @@ fn a_dialog_that_asks_to_confirm_is_confirmed_by_any_button() {
         through.extend(click(&desk, button, Said::No).is_empty().then_some(button));
     }
     assert!(through.is_empty(), "nobody was asked about the subscription: {through:?}");
+    let no = asked(over(vec![text("Hotel")], "Confirm your booking", "Cancel"), "Cancel");
+    assert!(no.for_job.is_some(), "a plain no confirms nothing: {no:?}");
+    let rooms = (0..60).map(|n| text(&format!("Room {n}"))).collect();
+    let mut drawn = over(rooms, "Please confirm your booking now.", "Go ahead");
+    drawn = drawn.into_iter().map(Widget::in_page).collect();
+    let mut desk = desk(drawn);
+    desk.caller = common::known(desk.caller);
+    let all = click(&desk, "Go ahead", Said::No);
+    assert!(all.len() == 1 && all[0].for_job.is_none(), "a dialog that a page draws: {all:?}");
+}
+
+/// On a page a sentence can be about anything, and a title is about all of it.
+#[test]
+fn a_page_confirms_by_its_title_only() {
+    let page = |role, says: &str, button: &str| {
+        let lines = (0..60).map(|n| text(&format!("Room {n}")));
+        let rest = [w(Role::Page, "Hotel"), w(role, says), w(Role::Button, button)];
+        window(rest.into_iter().chain(lines).collect())
+    };
+    let job = |role, says: &str, button: &str| {
+        let all = click(&desk(page(role, says, button)), button, Said::No);
+        all.first().map(|q| q.for_job.is_some())
+    };
+    for button in ["OK", "Yes, continue"] {
+        assert_eq!(job(Role::Heading, "Confirm your booking", button), Some(false), "{button}");
+        let later = "The hotel will confirm your booking within a day.";
+        assert_eq!(job(Role::Text, later, button), Some(true), "{button}");
+    }
+    assert_eq!(job(Role::Text, "Confirm your booking", "OK"), Some(false));
 }
