@@ -7,7 +7,7 @@ use super::store::{Store, to};
 use super::{Fake, Refusal, page};
 
 /// Few countries and few prices, but one of everything that matters.
-pub(crate) const COUNTRIES: [&str; 5] = ["CHN", "DEU", "FRA", "JPN", "USA"];
+pub const COUNTRIES: [&str; 5] = ["CHN", "DEU", "FRA", "JPN", "USA"];
 const PRICES: [&str; 5] = ["0.0", "0.99", "1.99", "4.99", "9.99"];
 
 /// A free app from the USA, everywhere but in China.
@@ -17,14 +17,12 @@ pub(super) fn stock(s: &mut Store, app: &str) {
             s.name(country, "territories", json!({ "currency": "USD" }));
         }
     }
-    for country in COUNTRIES {
-        for price in PRICES {
-            let point =
-                s.add(app, "appPricePoints", json!({ "customerPrice": price, "proceeds": "0" }), Value::Null);
-            let links = json!({ "app": to("apps", app), "territory": to("territories", country) });
-            s.find("appPricePoints", &point).unwrap().links = links.as_object().cloned().unwrap();
-        }
-    }
+    points(s, app);
+    sell(s, app);
+}
+
+/// Free, meant for the USA, everywhere but in China.
+pub(crate) fn sell(s: &mut Store, app: &str) {
     let base = json!({ "app": to("apps", app), "baseTerritory": to("territories", "USA") });
     let schedule = s.add(app, "appPriceSchedules", json!({}), base);
     price(s, app, &schedule, "USA", "0.0", None);
@@ -37,14 +35,20 @@ pub(super) fn stock(s: &mut Store, app: &str) {
     }
 }
 
-pub(crate) fn price(
-    s: &mut Store,
-    app: &str,
-    schedule: &str,
-    country: &str,
-    amount: &str,
-    from: Option<&str>,
-) {
+/// Every price an app could have.
+pub(crate) fn points(s: &mut Store, app: &str) {
+    for country in COUNTRIES {
+        for price in PRICES {
+            let point =
+                s.add(app, "appPricePoints", json!({ "customerPrice": price, "proceeds": "0" }), Value::Null);
+            let links = json!({ "app": to("apps", app), "territory": to("territories", country) });
+            s.find("appPricePoints", &point).unwrap().links = links.as_object().cloned().unwrap();
+        }
+    }
+}
+
+/// Adds a price to a schedule, from a day on or from the beginning.
+pub fn price(s: &mut Store, app: &str, schedule: &str, country: &str, amount: &str, from: Option<&str>) {
     let point = s
         .all("appPricePoints")
         .find(|p| p.app == app && p.linked("territory") == country && p.text("customerPrice") == amount);
@@ -55,7 +59,7 @@ pub(crate) fn price(
 }
 
 /// Someone ends the sale in a country.
-pub(crate) fn take_out(s: &mut Store, app: &str, country: &str) {
+pub fn take_out(s: &mut Store, app: &str, country: &str) {
     let entry = s
         .things
         .iter_mut()

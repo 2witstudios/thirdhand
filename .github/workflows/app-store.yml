@@ -1,7 +1,7 @@
 # The App Store tool's own check; everything else about it is in engine.yml.
 name: App Store
 on:
-  pull_request: { paths: ["crates/app-store/**", "skills/app-store/**", ".github/workflows/app-store.yml"] }
+  pull_request: { paths: ["crates/app-store/**", "skills/app-store/**", "proof/apps/asc/**", ".github/workflows/app-store.yml"] }
   # Apple changes its API without asking.
   schedule: [{ cron: "17 5 * * 1" }]
   workflow_dispatch:
@@ -17,6 +17,18 @@ jobs:
       - run: rustup toolchain install
       - name: The practice copy, held against Apple's own API description
         run: crates/app-store/apple-file.sh
+
+  # The practice copy of the website, in a real Chrome without a window.
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - run: cargo build --locked -p asc
+      - name: Walk through every page
+        timeout-minutes: 3
+        run: proof/apps/asc/walk.py target/debug/asc
 
   # What Linux can't show: Xcode itself, as far as it goes without an account. Uploads nothing.
   archive:

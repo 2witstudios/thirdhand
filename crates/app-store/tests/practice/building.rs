@@ -6,8 +6,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
 use crate::bench::{Desk, Ran};
-use crate::fake::{Fake, key};
 use crate::secrets::clean;
+use asc::api::{Fake, key};
 
 const XCODEBUILD: &str = r#"#!/bin/sh
 d=$(dirname "$0")

@@ -2,10 +2,10 @@
 //! and loses connections when a test asks for it. It is ours, written from Apple's documentation, and checked
 //! against Apple's own file by `apple_file` when that is at hand.
 
-pub(crate) mod apple_file;
-mod rules;
-pub(crate) mod shop;
-pub(crate) mod store;
+pub mod apple_file;
+pub(crate) mod rules;
+pub mod shop;
+pub mod store;
 mod uploads;
 
 use std::cell::RefCell;
@@ -20,7 +20,7 @@ use store::{NEIGHBOUR, Store, Thing, account};
 
 /// What goes wrong with a request.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Fault {
+pub enum Fault {
     /// It arrives and is done, and the answer is lost.
     LostAfter,
     /// It is lost on its way.
@@ -48,23 +48,24 @@ struct Planned {
 
 /// The practice copy.
 #[derive(Debug)]
-pub(crate) struct Fake {
-    pub(crate) store: RefCell<Store>,
+pub struct Fake {
+    /// All it knows, which the pages show too.
+    pub store: RefCell<Store>,
     faults: RefCell<Vec<Planned>>,
     /// Every request that arrived, as `METHOD /path?query`.
-    pub(crate) log: RefCell<Vec<String>>,
+    pub log: RefCell<Vec<String>>,
     /// Requests that reached into the neighbour's app.
-    pub(crate) trespasses: RefCell<Vec<String>>,
+    pub trespasses: RefCell<Vec<String>>,
     /// Bytes put for each asset, by offset.
     parts: RefCell<Vec<(String, u64, u64)>>,
     /// How many looks Apple needs to finish a picture.
-    pub(crate) slow: u32,
+    pub slow: u32,
     /// How many times a new thing is missing from lists.
-    pub(crate) lag: u32,
+    pub lag: u32,
     /// Why Apple refuses the builds it gets.
-    pub(crate) refuses: Option<&'static str>,
+    pub refuses: Option<&'static str>,
     /// What Apple changes in a text it accepts.
-    pub(crate) mangle: Option<(&'static str, &'static str)>,
+    pub mangle: Option<(&'static str, &'static str)>,
     /// The last token that was good: checking a signature takes longer than all the rest.
     good: RefCell<String>,
 }
@@ -73,16 +74,23 @@ pub(crate) struct Fake {
 const SEED: [u8; 32] = [7; 32];
 
 /// The practice key as Apple's file would hold it.
-pub(crate) fn key() -> String {
+pub fn key() -> String {
     let secret = p256::SecretKey::from_slice(&SEED).unwrap();
     secret.to_pkcs8_pem(p256::pkcs8::LineEnding::LF).unwrap().to_string()
 }
 
 /// A refusal in Apple's words.
-pub(crate) type Refusal = (u16, &'static str, String);
+pub type Refusal = (u16, &'static str, String);
+
+impl Default for Fake {
+    fn default() -> Fake {
+        Fake::new()
+    }
+}
 
 impl Fake {
-    pub(crate) fn new() -> Fake {
+    /// Two apps, each with a released version.
+    pub fn new() -> Fake {
         Fake {
             store: RefCell::new(account()),
             faults: RefCell::default(),
@@ -97,12 +105,13 @@ impl Fake {
         }
     }
 
-    pub(crate) fn fault(&self, matches: &str, pass: u32, times: u32, fault: Fault) {
+    /// Plans something to go wrong at requests that hold this text, after `pass` of them, `times` times.
+    pub fn fault(&self, matches: &str, pass: u32, times: u32, fault: Fault) {
         self.faults.borrow_mut().push(Planned { matches: matches.to_owned(), pass, times, fault });
     }
 
     /// The requests that weren't reading, without uploads.
-    pub(crate) fn writes(&self) -> Vec<String> {
+    pub fn writes(&self) -> Vec<String> {
         let log = self.log.borrow();
         log.iter().filter(|l| !l.starts_with("GET ") && !l.starts_with("PUT ")).cloned().collect()
     }

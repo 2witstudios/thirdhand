@@ -14,8 +14,8 @@ use crate::moment::{full_hour, moment};
 use crate::picture::{self, Picture};
 use crate::shop;
 
-/// Apple's questions about age. Each takes one of `OFTEN` or yes or no.
-const AGE: &[(&str, bool)] = &[
+/// Apple's questions about age. Each takes one of `OFTEN` or, where it says false, yes or no.
+pub const AGE: &[(&str, bool)] = &[
     ("advertising", false),
     ("ageAssurance", false),
     ("alcoholTobaccoOrDrugUseOrReferences", true),
@@ -43,7 +43,8 @@ const AGE: &[(&str, bool)] = &[
     ("violenceRealistic", true),
     ("violenceRealisticProlongedGraphicOrSadistic", true),
 ];
-const OFTEN: [&str; 3] = ["NONE", "INFREQUENT", "FREQUENT"];
+/// How often something is in the app.
+pub const OFTEN: [&str; 3] = ["NONE", "INFREQUENT", "FREQUENT"];
 /// Not every app has these, so they are asked about only when Apple has one.
 pub(crate) const AGE_EXTRA: &[&str] =
     &["kidsAgeBand", "ageRatingOverrideV2", "koreaAgeRatingOverride", "developerAgeRatingInfoUrl"];

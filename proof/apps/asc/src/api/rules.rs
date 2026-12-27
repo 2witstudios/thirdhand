@@ -14,7 +14,7 @@ const LIMITS: [(&str, usize); 6] = [
     ("description", 4000),
     ("whatsNew", 4000),
 ];
-const SLOTS: [(&str, u32, u32); 3] = [
+pub(crate) const SLOTS: [(&str, u32, u32); 3] = [
     ("IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE", 1290, 2796),
     ("IPAD_13_PROFILE", 2064, 2752),
     ("MAC_PROFILE", 1280, 800),
@@ -44,13 +44,13 @@ pub(super) fn no<T>(code: &'static str, detail: impl Into<String>) -> Result<T, 
     Err((409, code, detail.into()))
 }
 
-fn open(state: &str) -> bool {
+pub(crate) fn open(state: &str) -> bool {
     ["PREPARE_FOR_SUBMISSION", "REJECTED", "METADATA_REJECTED", "DEVELOPER_REJECTED"].contains(&state)
 }
 
 impl Fake {
     /// Apple works on what it was sent: each look brings it nearer.
-    pub(crate) fn work(&self) {
+    pub fn work(&self) {
         for t in &mut self.store.borrow_mut().things {
             let left = t.links.get("left").and_then(Value::as_u64).unwrap_or(0);
             if t.text("state") != "UPLOAD_COMPLETE" {
@@ -64,7 +64,8 @@ impl Fake {
         }
     }
 
-    pub(crate) fn change(&self, method: &str, parts: &[&str], body: &Value) -> Result<(u16, Value), Refusal> {
+    /// Does a write of the API, or refuses it.
+    pub fn change(&self, method: &str, parts: &[&str], body: &Value) -> Result<(u16, Value), Refusal> {
         let mut store = self.store.borrow_mut();
         let data = &body["data"];
         let mut said = data["attributes"].as_object().cloned().unwrap_or_default();

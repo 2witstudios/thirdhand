@@ -3,10 +3,10 @@
 use serde_json::Value;
 
 use crate::bench::{Desk, Ran, apple};
-use crate::fake::shop::{COUNTRIES, price, take_out};
-use crate::fake::store::{NEIGHBOUR, OURS};
-use crate::fake::{Fake, Fault};
 use crate::secrets::clean;
+use asc::api::shop::{COUNTRIES, price, take_out};
+use asc::api::store::{NEIGHBOUR, OURS};
+use asc::api::{Fake, Fault};
 
 /// A brief that wants another price, one country less and one more, and the content of others.
 fn other() -> Desk {

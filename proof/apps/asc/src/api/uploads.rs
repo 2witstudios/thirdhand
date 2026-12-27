@@ -61,7 +61,7 @@ impl Fake {
     }
 
     /// Each look brings the work nearer: an upload becomes a build, and the build is processed.
-    pub(super) fn process(&self) {
+    pub(crate) fn process(&self) {
         let mut store = self.store.borrow_mut();
         for b in store.things.iter_mut().filter(|t| t.kind == "builds" && t.links.contains_key("left")) {
             b.links.remove("left");

@@ -11,8 +11,8 @@ use app_store::apple::Pace;
 use app_store::{Outside, run};
 use serde_json::{Value, json};
 
-use crate::fake::store::{OURS, to};
-use crate::fake::{Fake, key};
+use asc::api::store::{OURS, to};
+use asc::api::{Fake, key};
 
 pub(crate) const PASSWORD: &str = "correct-horse-battery";
 pub(crate) const FAST: Pace = Pace { look: Duration::ZERO, limited: Duration::ZERO, tries: 6 };

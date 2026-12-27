@@ -10,7 +10,7 @@ use std::thread::{self, JoinHandle};
 use app_store::wire::{Body, Curl, Request, Sent, Wire};
 
 use crate::bench::Desk;
-use crate::fake::key;
+use asc::api::key;
 
 /// Takes one request, answers with these bytes, and returns what it was sent.
 fn server(answer: &'static str) -> (String, JoinHandle<Vec<u8>>) {

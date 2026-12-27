@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Walks the practice copy in a real Chrome without a window, and checks each step by the site's own record.
+`walk.py <asc program>`. Needs Chrome and chromedriver, which GitHub's Linux machines have. This shows that the pages
+work as pages; that thirdhand can work them is the suite's part."""
+import base64, json, os, struct, subprocess, sys, tempfile, time, urllib.request, zlib
+
+DRIVER, folder = 'http://127.0.0.1:9515', tempfile.mkdtemp()
+log = os.path.join(folder, 'log.jsonl')
+
+def call(method, url, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data, method=method), timeout=30) as r: return json.load(r)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"{url}: {e.read().decode()[:600]}") from None
+
+site = subprocess.Popen([sys.argv[1], '0', log, '150'], stdout=subprocess.PIPE, text=True)
+home = site.stdout.readline().split()[1].removesuffix('/apps')
+driver = subprocess.Popen(['chromedriver', '--port=9515'], stdout=subprocess.DEVNULL)
+
+def until(what, seconds=10):
+    end, last = time.time() + seconds, None
+    while time.time() < end:
+        try:
+            if (got := what()): return got
+        except (RuntimeError, OSError) as e: last = e
+        time.sleep(0.05)
+    raise AssertionError(f"not within {seconds} s: {what.__doc__ or what} {last or ''}\n{rows()[-6:]}\n{screen()}")
+
+def rows(): return [json.loads(l) for l in open(log)]
+def person(action, **said): return call('POST', f'{home}/practice/{action}', said)
+def js(script, *args): return call('POST', f'{wd}/execute/sync', {'script': script, 'args': list(args)})['value']
+def screen(): return js("return (document.querySelector('dialog[open]') ?? document.getElementById('page')).innerText")[:1500]
+
+FIND = """const root = document.querySelector('dialog[open]') ?? document, [name, n] = arguments
+const all = [...root.querySelectorAll('button, a, input, textarea, select, [role=option], [role^=menuitem], [role=listbox]')]
+return all.filter(e => (nameOf(e) === name || nameOf(e).startsWith(name + ':')) && e.checkVisibility() && !e.disabled)[n]"""
+def control(name, n=0):
+    found = until(lambda: js(FIND, name, n), 10) if name else None
+    return f"{wd}/element/{next(iter(found.values()))}"
+def press(name, n=0): call('POST', control(name, n) + '/click', {})
+def write(name, text, n=0):
+    e = control(name, n); call('POST', e + '/clear', {}); call('POST', e + '/value', {'text': text})
+def files(name, paths): call('POST', control(name) + '/value', {'text': '\n'.join(paths)})
+def sees(text): until(lambda: text in screen())
+def told(what, control_, after=0):
+    return until(lambda: next((r for r in rows()[after:] if r['what'] == what and r['control'] == control_), None))
+
+def png(name, width, height):
+    chunk = lambda kind, body: struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
+    body = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 0, 0, 0, 0)) + \
+        chunk(b'IDAT', zlib.compress((b'\0' + b'\x80' * width) * height)) + chunk(b'IEND', b'')
+    path = os.path.join(folder, name); open(path, 'wb').write(body); return path
+
+def step(name): print(f"{time.time() - began:5.1f} s  {name}", flush=True)
+
+def walk():
+    call('POST', f'{wd}/url', {'url': home + '/apps'})
+    step('a new app, after every mistake was named')
+    press('Add'); press('New App'); press('Create')
+    sees('Enter a name'); sees('Choose the primary language'); sees('Enter a SKU')
+    press('iOS'); write('Name', 'Tasks')
+    drawn = js("return document.querySelectorAll('[role=option]').length")
+    assert drawn < 12, f'{drawn} rows are drawn, not only those in view'
+    js("document.querySelector('[role=listbox]').scrollTop = 600")
+    press('nl-NL')
+    call('POST', control('Bundle ID') + '/value', {'text': 'com.example.tasks'})
+    write('SKU', 'tasks-1'); press('Full Access'); press('Create')
+    said = told('done', 'new-app')['value']
+    assert (said['language'], said['bundle'], said['platforms']) == ('nl-NL', 'com.example.tasks', ['IOS']), said
+    sees('iOS App Version 1.0')
+    app = js('return location.pathname').split('/')[2]
+    version = lambda: call('GET', f'{home}/at/app/{app}')['versions'][0]
+
+    step('texts, and leaving without saving')
+    write('Description', 'Keeps your tasks.'); write('Keywords', 'tasks,lists'); write('Support URL', 'help')
+    press('App Privacy'); sees('Leave without saving?'); press('Stay')
+    press('Save'); sees('Enter a whole address'); assert version()['languages'][0]['description'] is None
+    write('Support URL', 'https://example.com/help'); write('Copyright', '2026 Example Ltd')
+    for name, text in [('First name', 'Ada'), ('Last name', 'Example'), ('Phone number', '+1 202 555 0100'), ('Email', 'ada at example')]: write(name, text)
+    press('Save'); until(lambda: version()['copyright'] == '2026 Example Ltd')
+
+    step('twelve screenshots, of which ten fit, in order')
+    pictures = [png(f'{n:02}.png', 1290, 2796) for n in range(12, 0, -1)]
+    until(lambda: 'of 10 screenshots' in screen())
+    files('iPhone 6.9" screenshots', pictures); sees('10 of 10 screenshots'); sees('10 screenshots at most')
+    there = call('GET', f"{home}/at/pictures/{version()['languages'][0]['id']}")[0]['pictures']
+    assert [p['name'] for p in there] == [os.path.basename(p) for p in pictures[:10]], there
+    press('Delete 12.png'); sees('9 of 10 screenshots')
+
+    step('a build and its encryption')
+    person('arrive', app=app, platform='IOS', version='1.0', build='7'); person('price', app=app)
+    press('App Information'); sees('Content Rights'); press('iOS 1.0 Prepare for Submission')
+    press('Add Build'); press('7 (ready)'); press('Done'); sees('Missing Compliance')
+    press('Manage'); press('None of the algorithms mentioned above'); press('Next'); told('done', 'encryption')
+    until(lambda: version()['build']['usesNonExemptEncryption'] is False)
+    until(lambda: 'Missing Compliance' not in screen())
+    press('Add for Review'); sees('Unable to Add for Review'); sees("age rating isn't set up"); press('Close')
+
+    step('app information, rights and age')
+    press('App Information'); call('POST', control('Primary Category') + '/value', {'text': 'Productivity'}); press('Save')
+    told('done', 'category')
+    press('Set Up Content Rights Information'); press('No'); press('Done'); sees('doesn’t contain')
+    press('Set Up Age Ratings'); press('Next'); sees('Answer this question')
+    for page in range(3):
+        sees(f'step {page + 1} of 4')
+        js("for (const e of document.querySelectorAll('dialog input')) if (/: (No|None)$/.test(nameOf(e))) e.click()"); press('Next')
+    sees('check your answers'); assert not any(r['control'] == 'age' and r['what'] == 'done' for r in rows()); press('Save')
+    assert told('done', 'age')['value']['answers']['contests'] == 'NONE'
+
+    step('privacy, published')
+    until(lambda: not js("return !!document.querySelector('dialog')")); press('App Privacy')
+    write('Privacy Policy URL (nl-NL)', 'https://example.com/privacy'); press('Save')
+    until(lambda: call('GET', f'{home}/at/app/{app}')['info']['names'][0]['privacyPolicyUrl'])
+    until(lambda: js("return document.querySelector('button.save')?.disabled"))
+    press('Get Started'); press('Yes, we collect data from this app'); press('Next'); press('Crash Data'); press('Save')
+    press('Publish'); press('Publish'); sees('Set up these types of data first: Crash Data'); press('Cancel')
+    press('Set Up Crash Data'); press('App Functionality'); press('Is Crash Data linked to the user’s identity? No')
+    press('Is Crash Data used for tracking? No'); press('Save'); sees('Not linked to the user')
+    press('Publish'); press('Publish'); sees('Your answers are published')
+
+    step('signed out in the middle, and back')
+    person('sign-out'); press('App Review'); sees('Signed out'); person('sign-in'); sees('In Progress')
+
+    step('submitted, rejected, answered, sent again')
+    press('iOS 1.0 Prepare for Submission'); press('Add for Review'); press('View'); press('Submit for Review')
+    told('done', 'submit'); sees('Waiting for Review'); person('reject')
+    press('App Review'); press('Resolve'); assert 'Guideline 2.3.3' not in screen(); press('Show More'); sees('Guideline 2.3.3')
+    press('Reply to App Review'); press('Reply', 1); sees('Enter a reply'); write('Reply', 'The account works again.')
+    files('Attach File', [pictures[0]]); sees('12.png'); press('Reply', 1); sees('Attachment: 12.png')
+    press('Resubmit to App Review'); sees('Waiting for Review')
+    person('approve'); assert version()['appVersionState'] == 'READY_FOR_DISTRIBUTION'
+
+    kinds = {r['what'] for r in rows()}
+    assert {'ready', 'key', 'mouse', 'pressed', 'changed', 'selected', 'files', 'dialog', 'refused', 'done', 'loaded', 'read'} <= kinds, kinds
+    # Chrome's own log: a script that failed quietly.
+    errors = [e for e in call('POST', f'{wd}/se/log', {'type': 'browser'})['value'] if e['source'] == 'javascript']
+    assert not errors, errors
+
+began, wd = time.time(), None
+try:
+    until(lambda: call('GET', DRIVER + '/status')['value']['ready'], 20)
+    wants = {'browserName': 'chrome', 'goog:chromeOptions': {'args': ['--headless=new', '--window-size=1100,900']}, 'goog:loggingPrefs': {'browser': 'ALL'}}
+    wd = f"{DRIVER}/session/{call('POST', DRIVER + '/session', {'capabilities': {'alwaysMatch': wants}})['value']['sessionId']}"
+    walk()
+    step(f'done. {len(rows())} lines written down')
+except BaseException:
+    if wd: open('walk.png', 'wb').write(base64.b64decode(call('GET', f'{wd}/screenshot')['value']))
+    raise
+finally:
+    if wd: call('DELETE', wd)
+    driver.kill(); site.kill()

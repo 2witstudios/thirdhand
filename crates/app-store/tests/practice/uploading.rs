@@ -6,8 +6,8 @@ use app_store::brief::Brief;
 use app_store::project::Place;
 
 use crate::bench::{Desk, Ran};
-use crate::fake::{Fake, Fault};
 use crate::secrets::clean;
+use asc::api::{Fake, Fault};
 
 /// A desk with a package that `build` has made.
 fn built() -> Desk {

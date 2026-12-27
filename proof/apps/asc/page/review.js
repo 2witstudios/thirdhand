@@ -1,0 +1,73 @@
+'use strict'
+// App Review: what is sent, what came back, and the answer to it.
+
+function reviewPage(about, which) {
+  const one = about.submissions.find(s => s.id === which)
+  if (one) return submissionPage(about, one)
+  const open = about.submissions.filter(s => s.state !== 'COMPLETE')
+  const row = s => h('li', {}, `${names(about, s)}: ${state(s.state)} `,
+    h('a', { href: `/apps/${about.app.id}/review/${s.id}` }, s.state === 'UNRESOLVED_ISSUES' ? 'Resolve' : 'View'))
+  return h('div', {}, top('App Review'),
+    h('section', { 'aria-label': 'In Progress' }, h('h2', {}, 'In Progress'), open.length ? h('ul', {}, open.map(row)) : h('p', {}, 'Nothing is in progress.')),
+    h('section', { 'aria-label': 'Completed' }, h('h2', {}, 'Completed'), h('ul', {}, about.submissions.filter(s => s.state === 'COMPLETE').map(row))))
+}
+
+const names = (about, s) => s.versions.map(id => about.versions.find(v => v.id === id)).map(v => `${platform(v.platform)} ${v.versionString}`).join(', ') || 'No items'
+
+function submissionPage(about, s) {
+  const act = (action, title, text, button) => dialog(title, h('p', {}, text), [cancel, [button, async box => {
+    const { errors } = await ask(action, { submission: s.id })
+    if (errors) { showErrors(box, errors); return false }
+    setTimeout(route)
+    return true
+  }, true]])
+  const send = { READY_FOR_REVIEW: 'Submit for Review', UNRESOLVED_ISSUES: 'Resubmit to App Review' }[s.state]
+  const canRemove = ['READY_FOR_REVIEW', 'WAITING_FOR_REVIEW', 'IN_REVIEW'].includes(s.state)
+  return h('div', {}, top(`Submission: ${names(about, s)}`, null,
+    canRemove && h('button', { type: 'button', onclick: () => act('remove-from-review', 'Remove from review?', 'If you submit it again, it waits from the beginning.', 'Remove') }, 'Remove'),
+    send && h('button', { type: 'button', class: 'main', onclick: async e => {
+      e.target.disabled = true
+      const { errors } = await ask('submit', { submission: s.id })
+      e.target.disabled = false
+      if (errors) showErrors(document.querySelector('main'), errors)
+      else route()
+    } }, send)),
+    h('p', { role: 'status' }, state(s.state)), h('section', { 'aria-label': 'Messages' }, h('h2', {}, 'Messages'), messages(s)))
+}
+
+/** The thread comes after the rest. A long message is cut until someone asks for all of it. */
+function messages(s) {
+  const place = h('div', {}, loading())
+  const load = async () => {
+    const all = await get(`messages/${s.id}`)
+    if (!all) return
+    const one = m => {
+      const long = m.text.length > 300
+      const text = h('div', {}, long ? `${m.text.slice(0, 300)}…` : m.text)
+      const more = long && h('button', { type: 'button', 'aria-expanded': 'false', onclick: () => { text.textContent = m.text; more.remove(); log('read', 'message', m.id) } }, 'Show More')
+      return h('article', { class: 'message', 'aria-label': `Message from ${m.from}` }, h('strong', {}, m.from), text, more, m.files.map(f => h('p', {}, `Attachment: ${f}`)))
+    }
+    place.replaceChildren(...(all.length ? all.map(one) : [h('p', {}, 'No messages')]),
+      s.state === 'UNRESOLVED_ISSUES' ? h('button', { type: 'button', onclick: () => reply(s, load) }, 'Reply to App Review') : '')
+    log('loaded', 'messages', all.length)
+  }
+  load()
+  return place
+}
+
+function reply(s, after) {
+  const said = { submission: s.id, text: '', files: [] }
+  const list = h('ul', { 'aria-label': 'Attached' })
+  const drop = well('Attach File', null, true, async file => {
+    const answer = await sendFile('attachment', file, { submission: s.id })
+    if (answer.done) { said.files.push(answer.done.id); list.append(h('li', {}, file.name)) }
+    return answer
+  })
+  const { box } = dialog('Reply to App Review', h('div', {}, field('Reply', 'text', '', { rows: 8, max: 4000, change: v => { said.text = v } }), drop.place, list), [cancel, ['Reply', async box => {
+    const { errors } = await ask('reply', said)
+    if (errors) { showErrors(box, errors); return false }
+    after()
+    return true
+  }, true]])
+  drop.listen(errors => showErrors(box, errors))
+}

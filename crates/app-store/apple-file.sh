@@ -8,4 +8,4 @@ dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
 curl -sSfL --retry 3 "$page" -o "$dir/a.zip"
 unzip -p "$dir/a.zip" '*.json' -x '__MACOSX/*' > "$dir/api.json"
 echo "Apple's API $(head -c 2000 "$dir/api.json" | tr -d ' \n' | sed -n 's/.*"version":"\([0-9.]*\)".*/\1/p')"
-APPLE_API_FILE="$dir/api.json" cargo test --quiet --locked --test practice
+APPLE_API_FILE="$dir/api.json" cargo test --quiet --locked -p asc -p app-store --lib --test practice

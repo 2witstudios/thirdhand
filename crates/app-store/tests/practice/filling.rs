@@ -8,8 +8,8 @@ use app_store::check::check;
 use serde_json::{Value, json};
 
 use crate::bench::{Desk, apple, build, png, result};
-use crate::fake::Fake;
-use crate::fake::store::{NEIGHBOUR, OURS, to};
+use asc::api::Fake;
+use asc::api::store::{NEIGHBOUR, OURS, to};
 
 /// The slot of most tests.
 const SLOT: &str = "IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE";
@@ -22,7 +22,7 @@ fn a_whole_brief_is_filled_in_and_read_back() {
         assert!(ran.said.contains(line), "{line} in\n{}", ran.said);
     }
     let store = fake.store.borrow();
-    let ours = |t: &&crate::fake::store::Thing| t.app == OURS;
+    let ours = |t: &&asc::api::store::Thing| t.app == OURS;
     let version =
         store.all("appStoreVersions").filter(ours).find(|v| v.text("versionString") == "1.1").unwrap();
     assert_eq!(version.text("releaseType"), "SCHEDULED");
@@ -354,7 +354,7 @@ fn a_whole_submission_is_possible_on_the_practice_copy() {
     let (desk, fake) = (Desk::new(), apple());
     desk.run("fill", &fake).ends(0, "");
     let secrets = std::cell::RefCell::new(Secrets::default());
-    let key = Key::read(&crate::fake::key(), "KEY1", Some("issuer-1")).unwrap();
+    let key = Key::read(&asc::api::key(), "KEY1", Some("issuer-1")).unwrap();
     let tool = Apple::new(&fake, APPLE, key, crate::bench::FAST, &secrets);
     tool.open("com.example.notes", None).unwrap();
     let body = json!({ "data": { "type": "reviewSubmissions", "relationships": { "app": { "data": to("apps", OURS) } } } });
