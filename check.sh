@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 fmt() { cargo fmt --all --check; }
 lint() { cargo clippy --workspace --all-targets --locked --quiet -- -D warnings; }
 rules() { cargo run --quiet --locked -p rules; }
-# The test programs side by side, each in its package's folder as cargo would. One that fails shows all it said. How long
+# The test programs side by side, each in its package's folder and told where that is, as cargo would. One that fails shows all it said. How long
 # each test took is only told with the variable that opens what isn't settled in Rust; nothing is compiled with it.
 tests() (
   export said=$(mktemp -d); trap 'rm -rf "$said"' EXIT
@@ -16,7 +16,7 @@ tests() (
     "$said/all.json" > "$said/programs"
   [ -s "$said/programs" ] || { echo "no tests" >&2; exit 1; }
   xargs -P 4 -I '{}' sh -c 'cd "${1%|*}" || exit 1; p=${1#*|}; log=$said/${p##*/}.log
-    if RUSTC_BOOTSTRAP=1 "$p" -Z unstable-options --report-time > "$log" 2>&1; then grep "^test result: ok" "$log"; else cat "$log"; exit 1; fi' - '{}' \
+    if RUSTC_BOOTSTRAP=1 CARGO_MANIFEST_DIR=$PWD "$p" -Z unstable-options --report-time > "$log" 2>&1; then grep "^test result: ok" "$log"; else cat "$log"; exit 1; fi' - '{}' \
     < "$said/programs" || exit 1
   # Each has to have said that it is done.
   [ "$(grep -l "^test result: ok" "$said"/*.log | wc -l)" -eq "$(wc -l < "$said/programs")" ] || exit 1
