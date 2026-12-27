@@ -104,10 +104,20 @@ impl Table {
     }
 
     /// The rules for a call that began after this many stops.
-    pub(crate) fn during(mut caller: Caller, jobs: &Arc<Jobs>, stops: u64) -> Table {
+    pub(crate) fn during(caller: Caller, jobs: &Arc<Jobs>, stops: u64) -> Table {
+        let jobs = Some((Arc::clone(jobs), stops));
+        let mut table = Table { jobs, ..Table::new(Caller::default(), Vec::new()) };
+        table.renew(caller);
+        table
+    }
+
+    /// From here on these rules hold, and none that came before. What the person said yes to in this call stays, and so
+    /// does what was noted: a rule that counts once has counted.
+    pub(crate) fn renew(&mut self, mut caller: Caller) {
         // Nobody could say when such a yes ends, so there is none.
-        caller.job = caller.job.filter(|_| !caller.until_closed || jobs.clocks().is_some());
-        Table { jobs: Some((Arc::clone(jobs), stops)), ..Table::new(caller, Vec::new()) }
+        let clocks = self.jobs.as_ref().is_some_and(|(jobs, _)| jobs.clocks().is_some());
+        caller.job = caller.job.filter(|_| !caller.until_closed || clocks);
+        self.caller = caller;
     }
 
     fn date(&self) -> u64 {

@@ -225,7 +225,7 @@ impl Program for Client<'_> {
         Ok(Calls { caller, speaks_for_person })
     }
 
-    fn run(&self, what: &Tool, caller: Calls, chat: &Chat<'_>) -> Done {
+    fn run(&self, what: &Tool, caller: Calls, chat: &Chat<'_, Calls>) -> Done {
         let through = Through { chat, in_chat: self.host.in_chat, window: self.host.window() };
         let asks = chat.says_it_asks() && caller.speaks_for_person;
         let person: &dyn Ask = if asks { &through } else { &through.window };
@@ -239,8 +239,8 @@ impl Program for Client<'_> {
 
 /// Who calls, with the rules for this one call.
 #[derive(Debug)]
-struct Calls {
-    caller: Caller,
+pub(crate) struct Calls {
+    pub(crate) caller: Caller,
     speaks_for_person: bool,
 }
 

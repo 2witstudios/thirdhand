@@ -263,9 +263,18 @@ fn a_yes_is_for_one_question_only() {
         let Verdict::Ask(question) = judge(&caller, label, false) else { panic!("{label} runs") };
         question
     };
-    assert!(guard.ask(&Person(Said::No), ask("Send"), &|| false).is_err());
-    assert!(guard.ask(&Person(Said::Once), ask("Send"), &|| true).is_err(), "the call was over");
-    let yes = guard.ask(&Person(Said::Once), ask("Send"), &|| false).unwrap();
+    assert!(
+        guard.ask(&Person(Said::No), &mut common::table(&Caller::default()), ask("Send"), &|| false).is_err()
+    );
+    assert!(
+        guard
+            .ask(&Person(Said::Once), &mut common::table(&Caller::default()), ask("Send"), &|| true)
+            .is_err(),
+        "the call was over"
+    );
+    let yes = guard
+        .ask(&Person(Said::Once), &mut common::table(&Caller::default()), ask("Send"), &|| false)
+        .unwrap();
     let again = |label: &str| {
         let (app, action, view) = press(label);
         let case = Case { app, action, view: &view, marked: false, now: Moment::default() };
