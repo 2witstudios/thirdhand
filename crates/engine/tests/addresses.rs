@@ -66,10 +66,18 @@ fn whose_it_cannot_be_told() {
         "javascript:https://github.com",
         "view-source:view-source:https://github.com/",
         "sch eme:x",
+        // A browser's own page, which can show a website's text: its reader's view, an error, an extension.
+        "net-error://web/",
+        "read://https_bank.example.org/?url=https%3A%2F%2Fbank.example.org%2F",
+        "reader://bank.example.org/",
+        "browser-extension://abcdefgh/viewer.html",
+        "resource://pdf.js/web/viewer.html",
+        "https://github.com:0/",
+        "https://github.com:65536/",
     ] {
         assert_eq!(Site::of(address), Site::Untold, "{address}");
     }
-    for address in ["file:///docs/https://github.com", "app://bundle/index.html", "net-error://web/"] {
+    for address in ["file:///docs/https://github.com", "app://bundle/index.html"] {
         assert_eq!(Site::of(address), Site::Local, "{address}");
     }
 }

@@ -63,7 +63,7 @@ fn a_yes_to_keys_is_for_what_was_selected() {
     };
     let steps = json!([{"do": "press", "target": "delete"}]);
     // Asked about the other one, they say no.
-    let said = "asked about Something changed since your yes, so once more: ";
+    let said = "asked: Something changed since your yes, so once more: ";
     let select = |fake: &Fake| {
         let mut world = fake.world();
         for (i, w) in world.apps[0].widgets.iter_mut().enumerate() {

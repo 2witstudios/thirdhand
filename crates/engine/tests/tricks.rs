@@ -189,10 +189,10 @@ fn the_question_shows_what_will_happen() {
     };
     // Nothing unseen, nothing turned around, no second line, and the end of a long name too.
     let long = format!("Delete {}{}", "\u{200b}".repeat(300), "everything\u{202e}\nnow");
-    assert_eq!(press(&long), "“Delete everything⏎now”");
+    assert_eq!(press(&long), "click “Delete everything⏎now”");
     // A long one is shortened, and says so. What it costs is told all the same.
     let what = press(&format!("Delete {} and pay $900", "x".repeat(900)));
-    assert!(what.starts_with("$900: “Delete xxx") && what.ends_with("x…” (shortened)"), "{what}");
+    assert!(what.starts_with("click “Delete xxx") && what.ends_with("x…” (shortened), for $900"), "{what}");
     // The plainest sentence, and that there is more.
     let text = |id, s: &str| Control { value: s.into(), ..control(id, Role::Text, "", 1) };
     let ok = control(4, Role::Button, "OK", 1);

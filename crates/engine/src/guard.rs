@@ -7,6 +7,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::asking::{self, Exactly, Words};
+pub use crate::deed::No;
 use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
 use crate::hands::{Action, App, Moment, Ticket};
 use crate::money::amounts;
@@ -47,6 +48,11 @@ impl Permit {
     /// The one thing it allows.
     pub fn action(&self) -> &Action {
         &self.0.action
+    }
+
+    /// Its controls, for where they are.
+    pub(crate) fn controls(&mut self) -> Vec<&mut Control> {
+        self.0.action.controls()
     }
 
     /// The number the app's answer comes back with.
@@ -112,21 +118,6 @@ pub enum Verdict {
     Never(No),
 }
 
-/// Why something isn't done, whoever says yes.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct No {
-    /// For the agent.
-    pub why: String,
-    /// The rules that say so.
-    pub by: Vec<String>,
-}
-
-impl No {
-    pub(crate) fn new(why: impl Into<String>, by: &str) -> No {
-        No { why: why.into(), by: vec![by.to_owned()] }
-    }
-}
-
 /// Judges every action there is.
 #[derive(Debug, Default)]
 pub struct Guard {
@@ -188,7 +179,7 @@ impl Guard {
         let words = |found: &Found| asking::words(&app, &action, view, found, gone);
         let (mut what, mut more) = (None, None);
         // A sum of money in the question is a risk, whatever the step is called, and part of what "always" was said to.
-        if let Some(found) = found.as_ref().filter(|_| !deed.whats.contains(&What::Pay)) {
+        if let Some(found) = found.as_ref().filter(|f| !f.sale && !deed.whats.contains(&What::Pay)) {
             let words = words(found);
             let whole = words.whole;
             let pays = Deed { whats: [&deed.whats[..], &[What::Pay]].concat(), ..deed.clone() };
@@ -284,7 +275,7 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<String>, Verdict
         Where::Site(site) if reads => (format!("read {site}"), Risk::New),
         Where::Site(site) => (format!("open and use {site}"), Risk::New),
         // It gives itself that name.
-        _ => (format!("{} {}", if reads { "read" } else { "use" }, risk::quoted(&app.name)), Risk::Ruled),
+        _ => (format!("{} {}", if reads { "read" } else { "use" }, risk::quoted(&app.name)), Risk::New),
     };
     let one = Ruling { open: vec![need.clone()], ..ruling };
     let Offer { always, for_job, never } = offer(&one, deed, false, true);

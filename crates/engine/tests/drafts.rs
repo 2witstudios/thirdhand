@@ -69,7 +69,7 @@ fn has(text: &str, all: &[&str]) {
 }
 
 const GOES: [&str; 6] = [
-    "“To”: “ana@example.org”",
+    "to ana@example.org",
     "“Message”: “The plan is ready.”",
     "“plan.pdf”",
     "“Ask for a receipt” off",
@@ -83,7 +83,7 @@ fn the_question_and_the_receipt_say_the_same() {
     let (out, asked) = act(&desk, vec![], &send());
     assert_eq!(asked.len(), 1);
     has(&asked[0], &GOES);
-    let line = out.text.lines().find(|l| l.contains("step 1: along with it went ")).unwrap();
+    let line = out.text.lines().find(|l| l.contains("step 1: what may have gone along: ")).unwrap();
     has(line, &GOES);
     assert_eq!(desk.record(), ["sent to ana@example.org"]);
     // Nobody has to be asked for it to be told.
@@ -103,8 +103,8 @@ fn what_changed_is_asked_about_again() {
     let (out, asked) = act(&desk, vec![other], &send());
     assert_eq!(asked.len(), 2, "{}", out.text);
     assert!(!asked[0].starts_with(ONCE_MORE) && asked[1].starts_with(ONCE_MORE));
-    has(&asked[1], &["“To”: “everyone@example.org”"]);
-    has(&out.text, &["along with it went “To”: “everyone@example.org”", "Sums: $2.50"]);
+    has(&asked[1], &["to everyone@example.org"]);
+    has(&out.text, &["what may have gone along: for $2.50, to everyone@example.org"]);
     assert_eq!(desk.record(), ["sent to everyone@example.org"]);
 }
 
@@ -156,7 +156,7 @@ fn a_receipt_does_not_tell_of_a_closed_page() {
     desk.fake.world().apps[0].app.kind = Kind::Browser;
     let (out, _) = act(&desk, vec![], &send());
     assert!(!out.text.contains("secret"), "{}", out.text);
-    has(&out.text, &["along with it went more than you may see"]);
+    has(&out.text, &["what may have gone along: more than you may see"]);
 }
 
 /// Generated windows, in which one thing changes while the person thinks. What they said yes to last is what goes, and

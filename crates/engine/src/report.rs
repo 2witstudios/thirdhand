@@ -240,6 +240,6 @@ pub(crate) fn look(app: &str, view: &Told, lines: &[String], filter: Option<&str
 }
 
 /// Which websites are there by name only.
-fn notice(out: &mut String, told: &Told) {
+pub(crate) fn notice(out: &mut String, told: &Told) {
     told.notice().iter().for_each(|n| push(out, n));
 }

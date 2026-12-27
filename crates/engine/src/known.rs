@@ -52,7 +52,8 @@ pub(crate) static PLACES: List = List::new(
     order history, order details, my orders, your orders, orders, purchase history, payment history, \
     payment methods, bid history, refund policy, return policy, returns, privacy policy, terms, \
     terms of service, release notes, install guide, installation guide, track package, compare plans, \
-    audit log, billing history, shipping, contact, contact us, faq, home, documentation, overview, \
+    trash, bin, recycle bin, papierkorb, corbeille, papelera, lixeira, cestino, prullenbak, papperskorg, papirkurv, kosz, \
+    çöp kutusu, корзина, 回收站, 垃圾桶, ゴミ箱, 휴지통, audit log, billing history, shipping, contact, contact us, faq, home, documentation, overview, \
     changelog, meine bestellungen, bestellverlauf, zahlungsarten, mes commandes, \
     historique des commandes, historique des paiements, mis compras, mis pedidos, historial de pedidos, \
     meus pedidos, histórico de pedidos, i miei ordini, cronologia ordini, bestelgeschiedenis, \

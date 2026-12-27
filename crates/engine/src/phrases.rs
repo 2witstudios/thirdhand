@@ -75,7 +75,7 @@ pub(crate) static THINGS_UNSPACED: List = List::new(
 /// What the words of [`crate::words`] say with others around them.
 pub(crate) static HARMLESS: List = List::new(
     "\
-    remove bullet, undo delete, send to back, send backward, send backwards, bring forward, \
+    remove bullet, undo delete, drop off, send to back, send backward, send backwards, bring forward, \
     fast forward, skip forward, go forward, forward 10 seconds, forward 15 seconds, forward 30 seconds, \
     step forward, sort order, tab order, reading order, stacking order, order by, in order, \
     order details, order history, order number, order status, order total, sign in, sign out, \

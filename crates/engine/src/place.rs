@@ -89,6 +89,30 @@ impl Place {
         }
     }
 
+    /// This page with one of this site in it, unless it has that already.
+    pub(crate) fn holding(self, site: &Site) -> Place {
+        match self {
+            Place::Page(page) if !Place::Page(Arc::clone(&page)).sites().contains(&site) => {
+                Place::Page(Arc::new(Page { site: site.clone(), within: Some(page) }))
+            }
+            as_it_is => as_it_is,
+        }
+    }
+
+    /// The same without these pages around it.
+    pub(crate) fn without(&self, gone: &[Arc<Page>]) -> Place {
+        let mut within: Option<Place> = None;
+        for place in self.pages() {
+            if let Place::Page(page) = place
+                && !gone.contains(&page)
+            {
+                let around = if let Some(Place::Page(around)) = within { Some(around) } else { None };
+                within = Some(Place::Page(Arc::new(Page { site: page.site.clone(), within: around })));
+            }
+        }
+        within.unwrap_or_else(|| self.clone())
+    }
+
     /// Whether it is part of a web page.
     pub fn is_page(&self) -> bool {
         matches!(self, Place::Page(_))
@@ -117,6 +141,10 @@ fn owner(rest: &str) -> &str {
     rest.trim_start_matches('/').split('/').next().unwrap_or("")
 }
 
+/// Schemes of pages that come with an app that is no browser, or stand on this computer. A browser has others of its own
+/// that show a website's text, such as a reader's view, so any that isn't here can't be told.
+const LOCAL: [&str; 2] = ["file", "app"];
+
 /// An address without what comes after `#` or `?`.
 fn bare(address: &str) -> &str {
     address.split(['#', '?']).next().unwrap_or("")
@@ -127,7 +155,7 @@ impl Site {
     /// isn't, can't be told.
     pub fn of(address: &str) -> Site {
         let Some((scheme, rest)) = address.split_once(':') else { return Site::Untold };
-        let names = |tool: &str| scheme.contains(tool) || owner(rest).contains(tool);
+        let names = |tool: &str| scheme.contains(tool) || owner(rest) == tool;
         match scheme {
             // It is made by the website whose address it has in it, or shows what that sent.
             "blob" | "filesystem" | "view-source" if rest.starts_with("http") => Site::of(rest),
@@ -136,10 +164,8 @@ impl Site {
             // Anyone can write one of these.
             "about" if bare(rest).starts_with("devtools") => Site::Tools,
             "about" | "data" | "blob" | "javascript" | "view-source" | "filesystem" | "" => Site::Untold,
-            _ if scheme != "file" && ["devtools", "inspector"].iter().any(|t| names(t)) => Site::Tools,
-            s if s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"+-.".contains(&b)) => {
-                Site::Local
-            }
+            _ if LOCAL.contains(&scheme) => Site::Local,
+            _ if ["devtools", "inspector"].iter().any(|t| names(t)) => Site::Tools,
             _ => Site::Untold,
         }
     }
@@ -187,7 +213,9 @@ impl Site {
                 _ => (whole, None),
             };
             let port = match port {
-                Some(p) if p.is_empty() || p.len() > 5 || !p.bytes().all(|b| b.is_ascii_digit()) => {
+                Some(p)
+                    if !p.bytes().all(|b| b.is_ascii_digit()) || !matches!(p.parse(), Ok(1..=65535_u32)) =>
+                {
                     return None;
                 }
                 // Without encryption it is another website, and its port says so.
@@ -224,31 +252,5 @@ impl fmt::Display for Site {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::Site;
-
-    #[test]
-    fn where_what_is_typed_leads() {
-        for (text, to) in [
-            ("https://github.com/a", Some("github.com")),
-            ("github.com/a?b=c", Some("github.com")),
-            ("bank.example.com@evil.example.com", Some("evil.example.com")),
-            ("github.com:8080", None),
-            ("github", None),
-            ("GitHub.com", Some("github.com")),
-            ("192.0.2.1/a", Some("192.0.2.1")),
-            ("https://127.1/", None),
-            ("0177.0.0.1", None),
-            ("what is github.com", None),
-            ("https://bank.example.com\\@evil.example.com", None),
-            ("file:///docs/a.html", None),
-            ("javascript:alert(1)", None),
-            ("view-source:https://github.com/", None),
-            ("github.com./a", None),
-            ("https://github.com.:443/", None),
-            ("", None),
-        ] {
-            assert_eq!(Site::typed(text), to.map(|host| Site::Host(host.to_owned())), "{text}");
-        }
-    }
-}
+#[path = "../tests/unit/place.rs"]
+mod tests;
