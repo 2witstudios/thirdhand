@@ -184,7 +184,12 @@ fn known() -> Vec<(App, Identity)> {
         let name = name.filter(|n| !n.is_empty()).or_else(file).unwrap_or_default();
         let key = id.path.as_deref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         let key = if id.package.is_empty() { key } else { id.package.clone() };
-        out.push((id.app(name, key, Some(w.pid)), id));
+        let mut app = id.app(name, key, Some(w.pid));
+        if w.pid == std::process::id() {
+            // Our own window asks the person, whatever this program's file is called.
+            app.kind = Kind::OffLimits;
+        }
+        out.push((app, id));
     }
     out
 }

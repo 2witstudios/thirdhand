@@ -21,6 +21,7 @@ mod kinds;
 mod menus;
 pub mod person;
 pub mod pipe;
+pub mod question;
 mod quirks;
 mod read;
 mod session;

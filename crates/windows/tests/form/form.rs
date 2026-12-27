@@ -30,7 +30,7 @@ fn told(line: &str) {
     let Some(book) = BOOK.get() else { return };
     let file = std::fs::OpenOptions::new().append(true).create(true).open(book);
     if let Ok(mut file) = file {
-        let _ = file.write_all(format!("{line}\n").as_bytes());
+        let _ = file.write_all((line.replace('\n', "⏎") + "\n").as_bytes());
     }
 }
 
@@ -87,6 +87,7 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
                 let _ = EnableMenuItem(HMENU(w.0 as _), SAVE as u32, MF_BYCOMMAND | on);
             }
         }
+        WM_CHAR => told(&format!("key {}", w.0)),
         // SAFETY: ends this program's own loop.
         WM_DESTROY => unsafe { PostQuitMessage(0) },
         // SAFETY: passed on as it came.
@@ -172,11 +173,19 @@ fn come_forward(window: HWND) {
     }
 }
 
-pub(crate) fn run(book: String) {
-    let front = book == "--front";
-    if !front {
-        let _ = BOOK.set(book);
-    }
+/// Puts a question to nobody in particular, and writes down what became of it.
+pub(crate) fn question() {
+    let from = std::time::Instant::now();
+    let over = || from.elapsed() > std::time::Duration::from_secs(20);
+    let words = "“Send”\nIt sends something.\nAsked by: tests";
+    told(&format!("{:?}", windows_hands::question::confirm("Let an agent do this in Mail?", words, &over)));
+}
+
+pub(crate) fn note_in(book: String) {
+    let _ = BOOK.set(book);
+}
+
+pub(crate) fn run(front: bool) {
     let bars =
         INITCOMMONCONTROLSEX { dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32, dwICC: ICC_BAR_CLASSES };
     // SAFETY: the window and its class are this thread's, and live until the loop ends.

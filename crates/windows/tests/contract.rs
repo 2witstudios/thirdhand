@@ -54,7 +54,8 @@ fn open(folder: &Path, n: usize) -> Form {
     let mut form = Form { hands: Windows::new(), book, apps: Vec::new() };
     form.apps.push(Command::new(copy("Contract.exe")).arg(&form.book).spawn().unwrap());
     wait(&form.hands, "the form", || form.hands.find("Contract").is_some_and(|a| a.running));
-    let theirs = Command::new(copy("Someone.exe")).arg("--front").spawn().unwrap();
+    let theirs =
+        Command::new(copy("Someone.exe")).arg(folder.join("someone.txt")).arg("front").spawn().unwrap();
     let pid = u64::from(theirs.id());
     form.apps.push(theirs);
     wait(&form.hands, "the app in front", || form.hands.person().front == Some(pid));

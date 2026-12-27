@@ -7,10 +7,11 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
-use engine::guard::Question;
+use engine::guard::{self, Question};
 use engine::{Engine, Limits};
 use server::link::{self, Want};
 use server::{Host, Peer, Served, Strangers, Window};
+use windows_hands::question::{Pressed, confirm};
 use windows_hands::{Windows, person, pipe};
 
 type Said = Result<String, String>;
@@ -21,13 +22,22 @@ struct Screen {
 }
 
 impl Window for Screen {
-    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> bool {
-        !self.refuse_all && person::confirm(&server::heading(question), &server::words(question), over)
+    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> guard::Said {
+        if self.refuse_all {
+            return guard::Said::No;
+        }
+        match confirm(&server::heading(question), &server::words(question), over) {
+            Pressed::Allow => guard::Said::Once,
+            Pressed::Dont => guard::Said::No,
+            Pressed::Nothing => guard::Said::Nothing,
+            Pressed::Unseen => guard::Said::Nobody,
+        }
     }
 
     fn resume(&self, over: &dyn Fn() -> bool) -> bool {
         let words = "You stopped it. Allow only if it was you who asked for this just now.";
-        !self.refuse_all && person::confirm("Let agents use this computer's apps again?", words, over)
+        let heading = "Let agents use this computer's apps again?";
+        !self.refuse_all && confirm(heading, words, over) == Pressed::Allow
     }
 }
 

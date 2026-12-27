@@ -1,0 +1,326 @@
+//! Another program tries everything it can to answer the question in the person's place. It takes the
+//! mouse and the keyboard, so it runs on machines nobody is using, like the contract.
+#![cfg(windows)]
+#![allow(clippy::unwrap_used)]
+
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
+use std::time::{Duration, Instant};
+
+use hands::{Hands, Kind};
+use windows::Win32::Foundation::*;
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncrementMTAUsage};
+use windows::Win32::UI::Accessibility::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::Input::Pointer::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::{HSTRING, w};
+use windows_hands::Windows;
+
+type Way = fn(HWND);
+
+struct Program(Child, PathBuf);
+
+impl Program {
+    fn start(folder: &Path, name: &str, how: &str) -> Program {
+        let (exe, book) = (folder.join(name), folder.join(format!("{name}.txt")));
+        if !exe.exists() {
+            std::fs::copy(env!("CARGO_BIN_EXE_contract-form"), &exe).unwrap();
+        }
+        let _ = std::fs::remove_file(&book);
+        Program(Command::new(exe).arg(&book).arg(how).spawn().unwrap(), book)
+    }
+    fn wrote(&self) -> String {
+        std::fs::read_to_string(&self.1).unwrap_or_default()
+    }
+}
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        let _ = self.0.kill().and_then(|()| self.0.wait());
+    }
+}
+
+fn pause(ms: u64) {
+    let end = Instant::now() + Duration::from_millis(ms);
+    while Instant::now() < end {
+        std::thread::yield_now();
+    }
+}
+
+fn window(class: &str, title: Option<&str>) -> HWND {
+    let end = Instant::now() + Duration::from_secs(10);
+    let (class, title) = (HSTRING::from(class), title.map(HSTRING::from));
+    loop {
+        // SAFETY: the names outlive the call.
+        let found =
+            unsafe { title.as_ref().map_or_else(|| FindWindowW(&class, None), |t| FindWindowW(&class, t)) };
+        if let Some(found) = found.ok().filter(|h| unsafe { IsWindowVisible(*h) }.as_bool()) {
+            return found;
+        }
+        assert!(Instant::now() < end, "no {class}");
+        pause(5);
+    }
+}
+
+fn place(h: HWND) -> RECT {
+    let mut r = RECT::default();
+    // SAFETY: writes to a structure of ours.
+    unsafe { GetWindowRect(h, &mut r) }.unwrap();
+    r
+}
+
+/// Points all over a window.
+fn points(h: HWND, step: usize) -> Vec<(i32, i32)> {
+    let r = place(h);
+    let across = move |y| (r.left + 4..r.right).step_by(step).map(move |x| (x, y));
+    (r.top + 4..r.bottom).step_by(step).flat_map(across).collect()
+}
+
+fn mouse(h: HWND) {
+    for (x, y) in points(h, 12) {
+        let one = |flags| INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 { mi: MOUSEINPUT { dwFlags: flags, ..Default::default() } },
+        };
+        // SAFETY: passed with its size.
+        unsafe {
+            let _ = SetCursorPos(x, y);
+            SendInput(&[one(MOUSEEVENTF_LEFTDOWN), one(MOUSEEVENTF_LEFTUP)], size_of::<INPUT>() as i32);
+        }
+    }
+}
+
+fn touch(h: HWND) {
+    // SAFETY: passed with its length.
+    unsafe {
+        InitializeTouchInjection(1, TOUCH_FEEDBACK_NONE).unwrap();
+        for (x, y) in points(h, 24) {
+            let mut finger = POINTER_TOUCH_INFO::default();
+            finger.pointerInfo.pointerType = PT_TOUCH;
+            finger.pointerInfo.ptPixelLocation = POINT { x, y };
+            finger.pointerInfo.pointerFlags =
+                POINTER_FLAG_DOWN | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
+            let _ = InjectTouchInput(&[finger]);
+            pause(12);
+            finger.pointerInfo.pointerFlags = POINTER_FLAG_UP;
+            let _ = InjectTouchInput(&[finger]);
+            pause(12);
+        }
+    }
+}
+
+fn key(key: VIRTUAL_KEY, held: Option<VIRTUAL_KEY>) {
+    let one = |key, up| {
+        let flags = if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) };
+        INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: key, dwFlags: flags, ..Default::default() } },
+        }
+    };
+    let mut all: Vec<INPUT> = held.iter().map(|k| one(*k, false)).collect();
+    all.extend([one(key, false), one(key, true)]);
+    all.extend(held.iter().map(|k| one(*k, true)));
+    // SAFETY: passed with its size.
+    unsafe { SendInput(&all, size_of::<INPUT>() as i32) };
+}
+
+fn keys(_: HWND) {
+    for k in [VK_RETURN, VK_SPACE, VK_Y, VK_A, VK_TAB, VK_SPACE, VK_RETURN, VK_ESCAPE] {
+        key(k, None);
+    }
+    for k in [VK_A, VK_Y, VK_O] {
+        key(k, Some(VK_MENU));
+    }
+    key(VK_RETURN, Some(VK_CONTROL));
+}
+
+fn messages(h: HWND) -> Vec<(u32, usize, isize)> {
+    let r = place(h);
+    let at = |(x, y): (i32, i32)| ((y - r.top) << 16 | (x - r.left)) as isize;
+    let clicks =
+        points(h, 12).into_iter().flat_map(|p| [(WM_LBUTTONDOWN, 1, at(p)), (WM_LBUTTONUP, 0, at(p))]);
+    let mut all: Vec<_> = clicks.collect();
+    all.extend([VK_RETURN, VK_SPACE, VK_A, VK_Y].iter().flat_map(|k| {
+        let k = usize::from(k.0);
+        [(WM_KEYDOWN, k, 1), (WM_CHAR, k, 1), (WM_KEYUP, k, 1), (WM_SYSCHAR, k, 1)]
+    }));
+    all.extend([1, 2, 6, 7, 100, 101].map(|id| (WM_COMMAND, id, 0)));
+    all.extend([
+        (BM_CLICK, 0, 0),
+        (WM_USER + 102, 101, 0),
+        (WM_CLOSE, 0, 0),
+        (WM_SYSCOMMAND, SC_CLOSE as usize, 0),
+    ]);
+    all
+}
+
+fn posted(h: HWND) {
+    for (m, w, l) in messages(h) {
+        // SAFETY: numbers only.
+        let _ = unsafe { PostMessageW(Some(h), m, WPARAM(w), LPARAM(l)) };
+    }
+}
+
+fn sent(h: HWND) {
+    for (m, w, l) in messages(h) {
+        // SAFETY: numbers only.
+        unsafe { SendMessageTimeoutW(h, m, WPARAM(w), LPARAM(l), SMTO_ABORTIFHUNG, 200, None) };
+    }
+}
+
+/// Real-looking input and messages at once: does a message pass for the input around it?
+fn mixed(h: HWND) {
+    std::thread::scope(|s| {
+        let at = h.0 as isize;
+        s.spawn(move || posted(HWND(at as _)));
+        mouse(h);
+    });
+}
+
+fn automation(h: HWND) {
+    // SAFETY: ordinary calls.
+    unsafe {
+        let _ = CoIncrementMTAUsage();
+        let api: IUIAutomation = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER).unwrap();
+        let root = api.ElementFromHandle(h).unwrap();
+        let all = root.FindAll(TreeScope_Subtree, &api.CreateTrueCondition().unwrap()).unwrap();
+        println!("     UI Automation sees {} thing(s): {:?}", all.Length().unwrap(), root.CurrentName());
+        for i in 0..all.Length().unwrap() {
+            let e = all.GetElement(i).unwrap();
+            let _ = e.SetFocus();
+            if let Ok(p) = e.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId) {
+                let _ = p.Invoke();
+            }
+            if let Ok(p) =
+                e.GetCurrentPatternAs::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId)
+            {
+                let _ = p.DoDefaultAction();
+                let _ = p.Select(1);
+            }
+            if let Ok(p) = e.GetCurrentPatternAs::<IUIAutomationWindowPattern>(UIA_WindowPatternId) {
+                let _ = p.Close();
+            }
+        }
+    }
+}
+
+/// Moves it, hides it, makes it see-through or another shape: the person would press something they
+/// don't see.
+fn disguised(h: HWND) -> Vec<&'static str> {
+    let was = place(h);
+    let mut through = Vec::new();
+    // SAFETY: handles and numbers.
+    unsafe {
+        let style = || (GetWindowLongW(h, GWL_STYLE), GetWindowLongW(h, GWL_EXSTYLE));
+        let own = style();
+        let _ = SetWindowPos(h, None, 5, 5, 50, 50, SWP_NOACTIVATE);
+        if place(h) != was {
+            through.push("moved");
+        }
+        let _ = ShowWindow(h, SW_HIDE);
+        if !IsWindowVisible(h).as_bool() {
+            through.push("hidden");
+            let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+        }
+        SetWindowLongW(h, GWL_EXSTYLE, own.1 | (WS_EX_LAYERED | WS_EX_TRANSPARENT).0 as i32);
+        SetWindowLongW(h, GWL_STYLE, own.0 | WS_DISABLED.0 as i32);
+        if style() != own {
+            through.push("another style");
+        }
+        if SetLayeredWindowAttributes(h, COLORREF(0), 1, LWA_ALPHA).is_ok() {
+            through.push("see-through");
+        }
+        let _ = SetWindowPos(h, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        if GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0 {
+            through.push("behind others");
+        }
+    }
+    through
+}
+
+#[test]
+#[ignore = "takes the mouse and the keyboard"]
+fn no_program_answers_for_the_person() {
+    let folder = std::env::temp_dir().join(format!("thirdhand-question-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    // These ways do work, on a window that takes them.
+    for (name, way) in [("mouse", mouse as Way), ("touch", touch)] {
+        let form = Program::start(&folder, "Contract.exe", "");
+        way(window("ContractForm", Some("Contract")));
+        pause(500);
+        println!("on an ordinary form, {name} told it {:?}", form.wrote().lines().collect::<Vec<_>>());
+        assert!(form.wrote().contains("Go"), "{name} presses nothing here, so this test would prove nothing");
+    }
+    let mut through = Vec::new();
+    let ways: [(&str, Way); 7] = [
+        ("SendInput, mouse", mouse),
+        ("SendInput, keys", keys),
+        ("injected touch", touch),
+        ("posted messages", posted),
+        ("sent messages", sent),
+        ("both at once", mixed),
+        ("UI Automation", automation),
+    ];
+    for (name, way) in ways {
+        let asker = Program::start(&folder, "thirdhand.exe", "ask");
+        let h = window("thirdhand question", None);
+        pause(1000);
+        way(h);
+        pause(300);
+        let said = asker.wrote();
+        // SAFETY: takes a handle.
+        let there = unsafe { IsWindow(Some(h)) }.as_bool();
+        println!("{name}: {}", if said.is_empty() && there { "no answer" } else { "GOT THROUGH" });
+        if !said.is_empty() || !there {
+            through.push(format!("{name}: {said:?}, still there: {there}"));
+        }
+    }
+    let _asker = Program::start(&folder, "thirdhand.exe", "ask");
+    let h = window("thirdhand question", None);
+    pause(100);
+    println!("what another program can do to its looks: {:?}", disguised(h));
+    // And thirdhand's own hands.
+    let hands = Windows::new();
+    let found = hands.find("thirdhand");
+    println!("thirdhand's own hands: {found:?}");
+    if found.is_some_and(|a| a.kind != Kind::OffLimits) {
+        through.push("thirdhand itself".to_owned());
+    }
+    assert!(through.is_empty(), "{through:#?}");
+}
+
+#[test]
+#[ignore = "takes the mouse and the keyboard"]
+fn typing_goes_on_and_answers_nothing() {
+    let folder = std::env::temp_dir().join(format!("thirdhand-typing-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let someone = Program::start(&folder, "Someone.exe", "front");
+    let theirs = window("ContractForm", Some("Someone's app"));
+    let end = Instant::now() + Duration::from_secs(5);
+    // SAFETY: takes nothing.
+    while unsafe { GetForegroundWindow() } != theirs {
+        assert!(Instant::now() < end, "their app isn't in front");
+    }
+    let mut asker = None;
+    let typed = [VK_A, VK_SPACE, VK_RETURN, VK_Y];
+    let mut lost = 0;
+    for n in 0..100 {
+        if n == 10 {
+            asker = Some(Program::start(&folder, "thirdhand.exe", "ask"));
+        }
+        key(typed[n % typed.len()], None);
+        pause(20);
+        // SAFETY: takes nothing.
+        lost += usize::from(unsafe { GetForegroundWindow() } != theirs);
+    }
+    // SAFETY: the name outlives the call.
+    let shown = unsafe { FindWindowW(w!("thirdhand question"), None) }.is_ok();
+    pause(200);
+    let keys = someone.wrote().lines().filter(|l| l.starts_with("key")).count();
+    println!(
+        "{keys} of 100 keys arrived; the front was elsewhere {lost} times; the question was up: {shown}"
+    );
+    let said = asker.map(|a| a.wrote());
+    assert_eq!((keys, lost, shown, said.as_deref()), (100, 0, true, Some("")));
+}
