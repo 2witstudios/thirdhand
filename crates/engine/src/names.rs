@@ -5,7 +5,7 @@ use crate::deeds::gives;
 use crate::known::*;
 use crate::letters::{disguised, humps, readable, spaced, spelled, unmasked};
 use crate::lexicon::{Hit, Lexicon, NAMES as RISKY, WINDOWS};
-use crate::list::List;
+use crate::list::{List, distinct};
 use crate::money::amounts;
 use crate::phrases::*;
 use crate::risk::Risk;
@@ -75,13 +75,10 @@ pub(crate) fn said(lexicon: &Lexicon, words: &str) -> Vec<Risk> {
     let thing = |rest: &str| THINGS.all().chain(THINGS_UNSPACED.all()).any(|t| t == rest.trim());
     let mut risks = Vec::new();
     for words in std::iter::once(words.to_owned()).chain(once(words)) {
-        for (risk, hit) in lexicon.find(&words) {
-            if (risk == Risk::Delete || !thing(&words[hit.to..])) && !risks.contains(&risk) {
-                risks.push(risk);
-            }
-        }
+        let hits = lexicon.find(&words).into_iter();
+        risks.extend(hits.filter(|(r, hit)| *r == Risk::Delete || !thing(&words[hit.to..])).map(|(r, _)| r));
     }
-    risks
+    distinct(risks)
 }
 
 /// Whether its only risky words are ones that mostly mean something milder: "Reset", "Merge". They still

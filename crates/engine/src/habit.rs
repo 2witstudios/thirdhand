@@ -6,7 +6,7 @@ use crate::choosing::called;
 use crate::draft::other;
 use crate::hands::App;
 use crate::letters::{readable, spaced};
-use crate::list::List;
+use crate::list::{List, distinct};
 use crate::names;
 use crate::risk::blank;
 use crate::view::{Control, Id, Role, Tick, View};
@@ -88,14 +88,9 @@ pub(crate) fn habit(
     let all = around.iter().chain(behind).filter(|c| c.of.is_none());
     let all = all.filter_map(|c| Some(format!("{}{}", stands(c, !marked(c).is_empty())?, marked(c))));
     // Whose pages it is about: the same button is another one on another site.
-    let mut sites: Vec<String> = Vec::new();
-    sites.extend(this.and_then(|c| c.place.told()).map(|on| format!("itself {on}")));
-    for site in around.iter().flat_map(|c| c.place.sites()) {
-        let on = format!("on {site}");
-        if !sites.contains(&on) {
-            sites.push(on);
-        }
-    }
+    let itself = this.and_then(|c| c.place.told()).map(|on| format!("itself {on}"));
+    let on = around.iter().flat_map(|c| c.place.sites()).map(|site| format!("on {site}"));
+    let sites = distinct(itself.into_iter().chain(on));
     let window = around.first().filter(|w| matches!(w.role, Role::Window | Role::Dialog));
     let window = window.map(|w| format!("in {}", w.label));
     let whatever = [app.key.clone(), "whatever is filled in".to_owned()];

@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::ops::Deref;
 
 use crate::hands::{App, Kind};
+use crate::list::distinct;
 use crate::own;
 use crate::place::{Place, Site};
 use crate::rules::{Answer, By, What};
@@ -72,11 +73,7 @@ impl Told {
             let hidden = place.pages().into_iter().find_map(|page| {
                 let ruling = table.rule(&reading(app, &page));
                 if ruling.answer == Answer::Allow {
-                    ruling.by.iter().for_each(|id| {
-                        if !by.contains(id) {
-                            by.push(id.clone())
-                        }
-                    });
+                    by.extend(ruling.by.iter().cloned());
                 }
                 (ruling.answer != Answer::Allow).then_some(Withheld { place: page, ruling })
             });
@@ -114,7 +111,7 @@ impl Told {
         let mut view = View { controls, ..View::clone(seen) };
         hush(&mut view, &withheld, app.kind == Kind::Browser, names_pages(app, table));
         let whole = view.controls == seen.controls;
-        Told { view, withheld, by, whole }
+        Told { view, withheld, by: distinct(by), whole }
     }
 
     /// The page to ask the person for: the one whose website is named, or the window's own if none is.
@@ -132,12 +129,9 @@ impl Told {
         for w in &self.withheld {
             let sites = w.place.sites();
             let name = sites.first().map(ToString::to_string).unwrap_or_default();
-            let names = &mut names[usize::from(w.ruling.answer == Answer::Never)];
-            if !names.contains(&name) {
-                names.push(name);
-            }
+            names[usize::from(w.ruling.answer == Answer::Never)].push(name);
         }
-        let [ask, never] = names.map(|n| n.join(", "));
+        let [ask, never] = names.map(|n| distinct(n).join(", "));
         let mut all = Vec::new();
         if !ask.is_empty() {
             all.push(format!(
@@ -156,12 +150,8 @@ impl Told {
 /// own is told, unless every page may be read; and in a window that shows a page that is withheld not even whether it
 /// is on, or that there is a dialog, which that page may have opened.
 fn hush(view: &mut View, withheld: &[Withheld], browser: bool, names: bool) {
-    let mut from = 0;
     let mut gone: HashSet<Id> = HashSet::new();
-    while from < view.controls.len() {
-        let next = view.controls[from + 1..].iter().position(|c| c.depth == 0);
-        let to = next.map_or(view.controls.len(), |n| from + 1 + n);
-        let window = &mut view.controls[from..to];
+    for window in view.controls.chunk_by_mut(|_, next| next.depth > 0) {
         // What it says is of the page itself, and not of a frame in it.
         let of = |c: &Control| c.place.pages().len() == 1 && withheld.iter().any(|w| w.place == c.place);
         let hidden = !withheld.is_empty() && (window.iter().any(of) || !window.iter().any(Control::in_page));
@@ -219,7 +209,6 @@ fn hush(view: &mut View, withheld: &[Withheld], browser: bool, names: bool) {
         if hidden {
             view.files.clear();
         }
-        from = to;
     }
     view.controls.retain(|c| !gone.contains(&c.id));
 }
