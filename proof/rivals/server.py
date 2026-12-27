@@ -8,7 +8,7 @@ ENV = {**{k: v for k, v in os.environ.items() if not k.upper().startswith(OURS)}
 class Server:
     def __init__(self, command, seconds=60):
         self.p = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=ENV)
-        self.seconds, self.id, self.calls, self.characters, self.pictures, self.picture = seconds, 0, 0, 0, 0, None
+        self.seconds, self.id, self.calls, self.characters, self.pictures, self.structured = seconds, 0, 0, 0, 0, {}
         self.answers, self.new = {}, threading.Condition(); threading.Thread(target=self._read, daemon=True).start()
         self.about = self._ask("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "client", "version": "1"}})["result"]
         self._send({"method": "notifications/initialized"})
@@ -32,7 +32,7 @@ class Server:
         if "error" in m: text, bad = m["error"]["message"], True
         else:
             content = m["result"].get("content", []); bad = m["result"].get("isError", False)
-            text = "\n".join(c["text"] for c in content if c["type"] == "text"); shown = [c["data"] for c in content if c["type"] == "image"]; self.pictures += len(shown); self.picture = shown[-1] if shown else self.picture
+            text = "\n".join(c["text"] for c in content if c["type"] == "text"); self.pictures += sum(c["type"] == "image" for c in content); self.structured = m["result"].get("structuredContent") or {}
         self.characters += len(text); return not bad, text
     def close(self):
         self.p.stdin.close()

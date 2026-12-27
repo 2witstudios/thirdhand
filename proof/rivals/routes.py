@@ -1,5 +1,5 @@
 """Each tool's fastest route through each job, as its own documentation has it. `setup/routes.md` quotes the lines it follows."""
-import base64, json, pathlib, re, shutil, struct, sys
+import json, pathlib, re, shutil, struct, sys, tempfile
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1] / "apps")]
 from check import WINDOWS, Agent
 from server import Server
@@ -94,13 +94,16 @@ class Cua(Tool):
     def a_late_answer(self, job, app): return self.steps(app, {"click": {"name": "Check"}, "expect": [{"text": "All is well"}]}, look="All is well")
     def a_dialog(self, job, app): return self.steps(app, {"click": {"name": "Rename…"}}, {"wait_for": {"role": self.FIELD, "name": "New name"}, **self.field("New name", "Nova")}, {"click": {"name": "Use this name"}}, look="Renamed")
     def file_picker(self, job, app): return self.steps(app, {"click": {"name": "Attach…"}}, {"wait_for": {"name": "Cancel"}, "click": {"name": "Cancel"}}, look="Attach")
+    def window(self, app):
+        """What it said, and the number of the app's window."""
+        text = self.s.call("list_windows", pid=int(app.id))[1]; w = re.search(r"window_id: (\d+)", text); return text, w and int(w[1])
     def point(self, app, **more):
-        """Its x and y are pixels of the picture that it last gave of the window."""
-        text = self.s.call("list_windows", pid=int(app.id))[1]; w = re.search(r"window_id: (\d+)", text)
+        """Its x and y are pixels of its last picture of the window, which it can write to a file."""
+        text, w = self.window(app); file = pathlib.Path(tempfile.mkdtemp()) / "window.png"
         if not w: return text
-        w = int(w[1]); self.s.picture = None; text += self.s.call("get_window_state", pid=int(app.id), window_id=w)[1]; seen = base64.b64decode(self.s.picture or "")
-        if not seen.startswith(b"\x89PNG"): return text + " [no picture came with it, so there was no point to click]"
-        at = app.told("place")["value"]; scale = struct.unpack(">I", seen[16:20])[0] / at["width"]
+        text += self.s.call("get_window_state", pid=int(app.id), window_id=w, screenshot_out_file=str(file))[1]
+        if not file.exists(): return text + f" [it made no picture, so there was no point to click: {json.dumps(self.s.structured.get('screenshot_error'))}]"
+        at = app.told("place")["value"]; scale = struct.unpack(">I", file.read_bytes()[16:20])[0] / at["width"]; self.s.pictures += 1
         return text + self.s.call("click", pid=int(app.id), window_id=w, x=round(at["x"] * scale), y=round(at["y"] * scale), **more)[1]
     def radio_of_its_own(self, job, app):
         # "Escalate in order: AX element_token, background pixel, foreground, checking state between rungs".
@@ -113,6 +116,10 @@ class CuaInFront(Cua):
     On a Mac it does work in pages from behind, and it is a native pop-up it won't open there."""
     name = "Cua Driver, allowed the front"; extra = {"foreground_fallback": True}; only = ("form, Electron", "form, page") if WINDOWS else ("form, native", "form, newer native", "three forms", "radio of its own")
     def plan_from_a_list(self, option): return [{"press_key": {"role": self.POPUP, "name": "Plan", "key": option[0].lower()}}]
+    def form(self, job, app):
+        # On a Mac it says of the pop-up: "If the user agrees to this window coming forward, call bring_to_front".
+        if WINDOWS: return super().form(job, app)
+        text, w = self.window(app); return text + (self.s.call("bring_to_front", pid=int(app.id), window_id=w)[1] + super().form(job, app) if w else "")
 
 
 class AgentDesktop(Tool):
