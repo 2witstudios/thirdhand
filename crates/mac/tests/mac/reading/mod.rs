@@ -129,7 +129,9 @@ pub(crate) fn hangs_in_list(form: &Form) {
 pub(crate) fn leaves_nothing(form: &Form) {
     let (mac, app, long) = (Mac::default(), found(form), listed(form));
     let read = |mac: &Mac, app: &App| drop(mac.read(app, Scope::Whole, soon()).unwrap());
-    heap::stays_flat("reads of the form", 4000, || read(&mac, &app));
-    heap::stays_flat("reads of the list of 60", 60, || read(&mac, &long));
-    heap::stays_flat("new hands and their first read", 500, || read(&Mac::default(), &app));
+    heap::stays_flat("reads of the form", 4000, 16, || read(&mac, &app));
+    // SwiftUI makes some of it anew for each read, and all of that gets numbers. They are forgotten when they are over
+    // 1000 too many, so their table doubles once, which takes 48 KB.
+    heap::stays_flat("reads of the list of 60", 60, 64, || read(&mac, &long));
+    heap::stays_flat("new hands and their first read", 500, 16, || read(&Mac::default(), &app));
 }
