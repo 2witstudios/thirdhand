@@ -32,6 +32,9 @@ struct People: View {
 /// A row of the table whose rows are used again for others, as AppKit does with them while it is scrolled.
 final class Row: NSStackView {
     let name = NSTextField(labelWithString: "")
+    /// In the list of files a name is a button, which opens it.
+    let open = NSButton(title: "", target: nil, action: nil)
+    func says(_ words: String) { (name.stringValue, open.title) = (words, words) }
 }
 
 final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuItemValidation, NSTableViewDataSource,
@@ -51,6 +54,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         contentRect: NSRect(x: 520, y: 200, width: 320, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
     let table = NSTableView()
     var names = ["Anna", "Bob"] + (3...60).map { "Guest \($0)" }
+    var files = false
     let ready = NSTextField(labelWithString: "Ready")
 
     func applicationDidFinishLaunching(_: Notification) {
@@ -125,7 +129,9 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         table.dataSource = self
         table.delegate = self
         scroll.documentView = table
-        let all = NSStackView(views: [button("Swap", #selector(swap)), button("Page", #selector(page)), scroll])
+        let all = NSStackView(views: [
+            button("Swap", #selector(swap)), button("Page", #selector(page)), button("Files", #selector(asFiles)), scroll,
+        ])
         all.orientation = .vertical
         people.title = "People"
         people.contentView = all
@@ -134,23 +140,30 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     }
     func numberOfRows(in _: NSTableView) -> Int { names.count }
     func tableView(_: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
-        let id = NSUserInterfaceItemIdentifier("row")
+        let id = NSUserInterfaceItemIdentifier(files ? "file" : "person")
         let view = table.makeView(withIdentifier: id, owner: nil) as? Row ?? {
             let new = Row()
             new.identifier = id
-            new.addArrangedSubview(new.name)
+            new.addArrangedSubview(files ? new.open : new.name)
             new.addArrangedSubview(button("Remove", #selector(remove)))
             return new
         }()
-        view.name.stringValue = names[row]
+        view.says(names[row])
         return view
     }
     @objc func remove(_ sender: NSButton) { told("Remove \(names[table.row(for: sender)])") }
     /// The first two change places, and their buttons stay the same ones.
     @objc func swap() {
         names.swapAt(0, 1)
-        for row in 0..<2 { (table.view(atColumn: 0, row: row, makeIfNecessary: true) as? Row)?.name.stringValue = names[row] }
+        for row in 0..<2 { (table.view(atColumn: 0, row: row, makeIfNecessary: true) as? Row)?.says(names[row]) }
         told("Swap")
+    }
+    /// The same rows from the top, each name a button now.
+    @objc func asFiles() {
+        files = true
+        table.reloadData()
+        table.scrollRowToVisible(0)
+        told("Files")
     }
     @objc func page() {
         table.scrollRowToVisible(40)

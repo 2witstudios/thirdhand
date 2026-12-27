@@ -71,7 +71,7 @@ fn note(app: Option<&NSRunningApplication>) {
     let expected = lock(&EXPECTED).take_if(|(app, _)| Some(*app) == run);
     let expected = expected.is_some_and(|(_, asked)| at.since(asked) < SETTLES);
     let called = match run {
-        Some(_) if !expected => called::since(now().app),
+        Some(run) if !expected => called::since(run),
         _ => touch::since_click(),
     };
     let back = {
@@ -304,11 +304,21 @@ fn ask(run: u64) {
 /// Lends an app the front by this permit, and says whether it was seen to have it in time. Either way
 /// [`give_back`] sets things right.
 pub fn lend(run: u64, ticket: Ticket, until: Moment) -> bool {
-    ASKED.store(false, SeqCst);
+    prepare(run);
+    lend_now(run, ticket, until)
+}
+
+/// What has to be known before this app comes forward.
+pub(crate) fn prepare(run: u64) {
     if let Ok(pid) = i32::try_from(run) {
         windows::remember(pid);
     }
     called::before();
+}
+
+/// The same as [`lend`], after [`prepare`].
+pub(crate) fn lend_now(run: u64, ticket: Ticket, until: Moment) -> bool {
+    ASKED.store(false, SeqCst);
     record().get_or_insert_default().borrowing(run, ticket);
     ask(run);
     let mut record = record();

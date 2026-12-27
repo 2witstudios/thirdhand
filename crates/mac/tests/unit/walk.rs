@@ -36,6 +36,9 @@ impl Tree for Fake {
     fn ahead(&self, el: &u32, _: bool) {
         self.whole.borrow_mut().push(*el);
     }
+    fn place(&self, row: &u32) -> Option<usize> {
+        self.rows.values().find_map(|r| r.all.iter().position(|e| e == row))
+    }
     fn parent(&self, el: &u32) -> Result<u32, Lost> {
         self.all.iter().find(|(_, f)| f.children.contains(el)).map(|(n, _)| *n).ok_or(Lost::Nothing)
     }

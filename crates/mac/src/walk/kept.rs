@@ -6,14 +6,39 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use engine::view::{Control, Id};
 
-/// What a row says, part by part. Nothing for a part that couldn't say.
-pub(super) type Words<E> = Vec<Said<E>>;
-type Said<E> = (E, Option<String>);
+/// What a part of a row says.
+#[derive(Clone, PartialEq, Debug)]
+pub(super) struct Said {
+    /// Whose words these are: a button's, if they stand in one.
+    pub(super) of: Id,
+    /// Its name and its value. Nothing if it couldn't say.
+    pub(super) words: Option<(String, String)>,
+}
+
+/// What a step of ours did to a control, by which its row says something else and is still the same row.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) enum Ours {
+    /// It was pressed, and may be called something else by that.
+    Pressed(Id),
+    /// It has these words from us.
+    Wrote(Id, String),
+}
+
+impl Ours {
+    fn excuses(&self, was: &Said, now: &Said) -> bool {
+        let (Some(before), Some(after)) = (&was.words, &now.words) else { return false };
+        was.of == now.of
+            && match self {
+                Ours::Pressed(id) => *id == now.of,
+                Ours::Wrote(id, text) => *id == now.of && before.0 == after.0 && after.1 == *text,
+            }
+    }
+}
 
 /// What a row held when it was last read.
-pub(super) struct Held<E> {
+pub(super) struct Held {
     pub(super) controls: Vec<Control>,
-    words: Words<E>,
+    words: Vec<Said>,
     /// Since which reading it says that. A row can be used again for something else.
     age: u64,
 }
@@ -23,7 +48,7 @@ pub(crate) struct Kept<E> {
     els: HashMap<Id, (E, bool)>,
     /// The row each of these stood in when it was told, and that row's age.
     stands: HashMap<Id, (E, u64)>,
-    pub(super) rows: HashMap<E, Held<E>>,
+    pub(super) rows: HashMap<E, Held>,
     /// Windows that were small when they were last read, with no rows out of view.
     pub(super) small: HashSet<E>,
     /// The control whose options were asked for. Apps go on listing them after they are closed.
@@ -31,8 +56,8 @@ pub(crate) struct Kept<E> {
     /// Its options as they were while it was open. AppKit's lists say of nothing inside them once they are shut, but the
     /// options themselves go on answering, and can be pressed.
     pub(crate) held: Vec<E>,
-    /// The field we wrote into. That its row says something else by that doesn't make it another row.
-    pub(crate) written: Option<E>,
+    /// What the last step did, until a read has seen what came of it or the next step begins.
+    pub(crate) ours: Option<Ours>,
 }
 
 /// Counts for the whole process, so that no number is ever used for a second thing, not even in another app.
@@ -51,7 +76,7 @@ impl<E: Clone + Eq + Hash> Kept<E> {
             small: HashSet::new(),
             unfolded: None,
             held: Vec::new(),
-            written: None,
+            ours: None,
         }
     }
 
@@ -77,31 +102,31 @@ impl<E: Clone + Eq + Hash> Kept<E> {
     }
 
     /// Whether what a row held is still to be told: a part of it may have been found in another row since.
-    pub(super) fn whole(&self, held: &Held<E>) -> bool {
+    pub(super) fn whole(&self, held: &Held) -> bool {
         held.controls.iter().all(|c| self.els.contains_key(&c.id))
     }
 
     /// Whether this was told as something in a table's row.
-    pub(super) fn in_row(&self, id: Id) -> bool {
+    pub(crate) fn in_row(&self, id: Id) -> bool {
         self.stands.contains_key(&id)
     }
 
     /// Keeps what a row holds now. Apps use a row's parts again for other rows: AppKit does as a table is scrolled. So
     /// a control that stood in another row, or in this one while that said something else, gets a new number, and
     /// whoever has the old one finds nothing.
-    pub(super) fn keep(&mut self, row: &E, mut controls: Vec<Control>, words: Words<E>) -> Vec<Control> {
-        let mut wrote = false;
-        let mut same = |(was, now): (&Said<E>, &Said<E>)| {
-            let ours = was.0 == now.0 && self.written.as_ref() == Some(&now.0);
-            wrote |= ours && was.1 != now.1;
-            now.1.is_some() && (was.1 == now.1 || ours)
+    pub(super) fn keep(&mut self, row: &E, mut controls: Vec<Control>, mut words: Vec<Said>) -> Vec<Control> {
+        let mut excused = false;
+        let mut same = |(was, now): (&Said, &Said)| {
+            let ours = was.words != now.words && self.ours.as_ref().is_some_and(|o| o.excuses(was, now));
+            excused |= ours;
+            now.words.is_some() && (was.words == now.words || ours)
         };
         let was = self.rows.get(row);
         let alike =
-            |was: &&Held<E>| was.words.len() == words.len() && was.words.iter().zip(&words).all(&mut same);
+            |was: &&Held| was.words.len() == words.len() && was.words.iter().zip(&words).all(&mut same);
         let age = was.filter(alike).map_or_else(next, |was| was.age);
-        if wrote {
-            self.written = None;
+        if excused {
+            self.ours = None;
         }
         let here = (row.clone(), age);
         let mut anew = HashMap::new();
@@ -121,6 +146,7 @@ impl<E: Clone + Eq + Hash> Kept<E> {
             now(&mut c.id);
             c.of.iter_mut().for_each(now);
         });
+        words.iter_mut().for_each(|w| now(&mut w.of));
         self.unfolded.iter_mut().for_each(now);
         self.rows.insert(row.clone(), Held { controls: controls.clone(), words, age });
         controls

@@ -38,6 +38,7 @@ pub(crate) fn again<T: Tree>(tree: &T, kept: &mut Kept<T::El>, el: &T::El) -> Re
         out: Vec::new(),
         rows: HashSet::new(),
         words: Vec::new(),
+        named: false,
     };
     let mut at = Spot::default();
     if walk.kept.in_row(id) {

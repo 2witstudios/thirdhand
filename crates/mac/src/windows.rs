@@ -5,14 +5,15 @@
 use std::sync::Mutex;
 
 use engine::hands::Moment;
-use objc2_app_kit::NSRunningApplication;
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSRunningApplication, NSScreen};
 use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect};
 use objc2_core_graphics::*;
 use objc2_foundation::NSString;
 
 use crate::allowed::may_use_pid;
 use crate::ax::El;
-use crate::{clock, ears, front, lock, quirks, touch};
+use crate::{called, clock, ears, front, lock, quirks, touch};
 
 /// A window on the screen, by the window server's number, and whose it is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -72,6 +73,21 @@ impl Lying {
         };
         self.all.iter().find(|(_, r)| holds(r)).map(|(pid, _)| *pid)
     }
+}
+
+/// Whether this is in the Dock or in the menu bar: the part of a screen that no window of an app's gets. A Dock that hides has
+/// none. Only on the main thread; elsewhere it isn't known, and the answer is no.
+pub(crate) fn in_the_margin(at: CGPoint) -> bool {
+    let Some(main) = MainThreadMarker::new() else { return false };
+    // AppKit counts from the bottom of the first screen.
+    let at = CGPoint::new(at.x, CGDisplayBounds(CGMainDisplayID()).size.height - at.y);
+    let holds = |r: &CGRect| {
+        at.x >= r.origin.x
+            && at.x < r.origin.x + r.size.width
+            && at.y >= r.origin.y
+            && at.y <= r.origin.y + r.size.height
+    };
+    NSScreen::screens(main).to_vec().iter().any(|s| holds(&s.frame()) && !holds(&s.visibleFrame()))
 }
 
 /// The windows there are now. Nothing if it can't be known.
@@ -207,6 +223,8 @@ pub(crate) fn put_back(theirs: i32) {
             clock::now().since(from)
         ));
         lock(&ORDER).take_if(|o| o.turn == turn);
+        // So they lie now, and the person may click there.
+        called::before();
     });
 }
 

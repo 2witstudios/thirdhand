@@ -217,14 +217,21 @@ AppKit takes the views of a row that is scrolled away for another row (`prepareF
 be Bob's by the time it is pressed. Whether it stays the same thing to Accessibility is measured by the contract test "a control
 used again for another row isn't pressed".
 
-- A control's number holds for one row, and for as long as that row says the same: its texts, names, links and fields. What a
-  button is called and whether something is ticked isn't part of that, nor what we wrote into a field of it ourselves.
+- A control's number holds for one row, and for as long as that row says the same: its texts, names, links, fields, and what its
+  buttons are called. Whether something is ticked or chosen isn't part of that.
+- What a step of ours did is excused, once and for 2 s: another name on the button we pressed, and in the field we wrote into
+  the very words we wrote. The next step takes that back.
+- A row that says nothing but what its buttons and fields are called also goes by its place in the table: "Delete" may be in
+  every row. So such a number is of no use once the table is sorted or a row above it is gone.
 - Right before a control in a row is used, its row is read afresh. Another row, other words, or words that can't be read, and
   it is `Changed`: nothing is done, and the old number is gone for everybody.
 - **What that costs:** in a row whose words change all the time, such as a download's progress, a number from an earlier look
   is of no use. The agent has to name it, or look again.
 - Outside tables nothing tells one row from another. A page that uses the parts of a list again without calling it a table
   isn't noticed [guess: Chrome gives such parts the same number].
+- Only `AXTable` and `AXOutline` count as tables. AppKit's collection views use their items again too, and aren't noticed either;
+  none was measured yet.
+- Two rows that say exactly the same, with something to read in each, can't be told apart.
 
 ## Browsers build their pages for accessibility only when asked
 
@@ -372,10 +379,11 @@ Measured by quitting, forcing and killing the app in front, 5 times each on both
 That is decided, so don't add one: no event tap, no global monitor for keys, not even one that throws away all but
 Command-Tab.
 
-A click shows in macOS's own counts, and counts as calling an app, but not if it was in a window of the app they had in front:
-they went on working there. For that the windows are noted before each step, and the click is taken to have been where the
-pointer is when the other app comes. So an app that a link in their own window opens goes back once, if we did something in
-it just before. The counts also say when the last key was pressed, but not
+A click shows in macOS's own counts. It counts as calling the app that comes only if it was in a window of that app, in the Dock or
+in the menu bar; anywhere else the person went on with something of their own. For that the windows are noted before each step,
+after the front went back, and as one opens, and the click is taken to have been where the pointer is when the app comes. What
+that gets wrong, each time by taking the front back once: a click on the Dock and away from it at once, a Dock that hides,
+and a link in their own window that opens the app. The counts also say when the last key was pressed, but not
 which. While Spotlight is open, the keyboard is said to be Spotlight's, though the app in front stays the same, and its
 keys count as any others (both systems, the same run).
 

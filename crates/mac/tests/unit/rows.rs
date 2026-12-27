@@ -74,13 +74,75 @@ fn a_row_stays_the_same_as_its_parts_are_used() {
     let first = w.read(&mut kept, Scope::Whole);
     let ids = |all: &[Control]| all.iter().map(|c| c.id).collect::<Vec<_>>();
     w.all.get_mut(&12).unwrap().value = "1".into();
+    assert_eq!(ids(&first), ids(&w.read(&mut kept, Scope::Whole)));
+    let (button, note) = (number(&mut kept, 21), number(&mut kept, 13));
+    kept.ours = Some(Ours::Pressed(button));
     w.all.get_mut(&21).unwrap().label = "Removing".into();
-    kept.written = Some(13);
+    assert_eq!(ids(&first), ids(&w.read(&mut kept, Scope::Whole)));
+    kept.ours = Some(Ours::Wrote(note, "called".into()));
     w.all.get_mut(&13).unwrap().value = "called".into();
     assert_eq!(ids(&first), ids(&w.read(&mut kept, Scope::Whole)));
-    // That holds for what we wrote, and once.
+    // That holds once, and for what we did.
     w.all.get_mut(&13).unwrap().value = "Carl's".into();
-    let note = number(&mut kept, 13);
+    w.all.get_mut(&21).unwrap().label = "Remove".into();
     w.read(&mut kept, Scope::Whole);
-    assert_eq!(kept.el(note), None);
+    assert_eq!((kept.el(note), kept.el(button)), (None, None));
+}
+
+/// A list of files, each a button with its name and one to delete it, as many lists of links are.
+#[test]
+fn a_row_known_only_by_a_buttons_name_is_another_when_that_changes() {
+    let mut w = Fake::default();
+    w.has(0, "AXTable", "Files", "", &[1]);
+    w.rows.insert(0, Rows { all: vec![1], in_view: vec![1] });
+    w.has(1, "AXRow", "", "", &[10, 11]);
+    w.has(10, "AXButton", "anna.pdf", "", &[]);
+    w.has(11, "AXButton", "Delete", "", &[]);
+    let mut kept = Kept::new();
+    w.read(&mut kept, Scope::Whole);
+    let annas = number(&mut kept, 11);
+    w.all.get_mut(&10).unwrap().label = "bob.pdf".into();
+    let now = again(&w, &mut kept, &11).unwrap();
+    assert_ne!(now.id, annas, "the number of Anna's Delete is Bob's now");
+}
+
+/// Nothing came of what was to be written: the app refused it, or a key changed nothing. Files are called by a field here,
+/// as Finder has them.
+#[test]
+fn a_field_that_nothing_was_written_in_excuses_no_other_row() {
+    let mut w = Fake::default();
+    w.has(0, "AXTable", "Files", "", &[1]);
+    w.rows.insert(0, Rows { all: vec![1], in_view: vec![1] });
+    w.has(1, "AXRow", "", "", &[10, 11]);
+    w.has(10, "AXTextField", "", "anna.pdf", &[]);
+    w.has(11, "AXButton", "Delete", "", &[]);
+    let mut kept = Kept::new();
+    w.read(&mut kept, Scope::Whole);
+    let annas = number(&mut kept, 11);
+    let field = number(&mut kept, 10);
+    kept.ours = Some(Ours::Wrote(field, "carl.pdf".into()));
+    // Read any number of times since, and nothing has changed.
+    for _ in 0..3 {
+        w.read(&mut kept, Scope::Whole);
+    }
+    w.all.get_mut(&10).unwrap().value = "bob.pdf".into();
+    let now = again(&w, &mut kept, &11).unwrap();
+    assert_ne!(now.id, annas, "the number of Anna's Delete is Bob's now");
+}
+
+/// Icons without a name, each with a button to delete it. Only the place in the table tells them apart.
+#[test]
+fn a_row_that_says_nothing_is_known_by_its_place() {
+    let mut w = Fake::default();
+    w.has(0, "AXTable", "Files", "", &[1, 2]);
+    w.rows.insert(0, Rows { all: vec![1, 2], in_view: vec![1, 2] });
+    w.has(1, "AXRow", "", "", &[10]);
+    w.has(10, "AXButton", "Delete", "", &[]);
+    w.has(2, "AXRow", "", "", &[]);
+    let mut kept = Kept::new();
+    w.read(&mut kept, Scope::Whole);
+    let was = number(&mut kept, 10);
+    assert_eq!(again(&w, &mut kept, &10).unwrap().id, was);
+    w.rows.insert(0, Rows { all: vec![2, 1], in_view: vec![1, 2] });
+    assert_ne!(again(&w, &mut kept, &10).unwrap().id, was);
 }
