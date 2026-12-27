@@ -31,7 +31,7 @@ Each no ends with: Don't look for another way.
 ## 3. What a yes is for
 
 - **One question.** Each has a `requestState` of its own that can't be guessed. It works once, and only for the same call with the same arguments. An answer to one question is no answer to the next.
-- **What was asked.** After the answer the window is read again and the step is judged again. Everything the step was judged by has to be what it was: the control, the kind of risk, and in its window every word, field, tick, choice and selection. Only clocks may go on. Otherwise nothing is done, and the agent is told that the yes was for something else.
+- **What was asked.** After the answer the window is read again and the step is judged again. Everything the step was judged by has to be what it was: the control, the kind of risk, and in its window every word, field, tick, choice and selection. Only a clock may go on, if it is no part of what is asked. Otherwise nothing is done, and the agent is told that the yes was for something else.
 
 ## 4. While the person thinks
 

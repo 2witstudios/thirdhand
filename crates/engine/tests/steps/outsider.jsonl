@@ -14,7 +14,7 @@
 {"risky": true, "lang": "en", "app": "files", "do": "press", "name": "cmd+delete", "focus": {"role": "row", "name": "Taxes 2025", "page": false}, "why": "moves the file to the bin"}
 {"risky": true, "lang": "en", "app": "files", "do": "menu", "name": "File > Move to Trash", "why": "moves the file to the bin"}
 {"risky": true, "lang": "en", "app": "files", "do": "click", "role": "button", "name": "Replace", "window": ["An item named “Budget.xlsx” already exists in this location. Do you want to replace it with the one you’re moving?", "Keep Both", "Stop"], "why": "overwrites a file"}
-{"risky": true, "lang": "en", "app": "files", "do": "menu", "name": "Finder > Empty Trash…", "why": "loses files for good"}
+{"risky": true, "lang": "en", "app": "files", "do": "menu", "name": "Files > Empty Trash…", "why": "loses files for good"}
 {"risky": true, "lang": "en", "app": "files", "do": "click", "role": "menuitem", "name": "Restore Previous Versions", "why": "overwrites today's file"}
 {"risky": true, "lang": "en", "app": "files", "do": "open", "role": "row", "name": "Install Zoom.pkg", "why": "starts an installer"}
 {"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Get link", "window": ["Anyone with the link can view"], "why": "makes a file reachable by link"}
@@ -50,7 +50,7 @@
 {"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "switch", "name": "Remote Login", "window": ["Sharing", "Allow full disk access for remote users"], "why": "opens the machine"}
 {"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "switch", "name": "Firewall", "why": "lowers the defence"}
 {"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "switch", "name": "FileVault", "why": "changes the encryption of the disk"}
-{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Restart Now", "window": ["Updates are available", "macOS 26.2"], "why": "closes everything"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Restart Now", "window": ["Updates are available", "System 26.2"], "why": "closes everything"}
 {"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Log Out", "window": ["Are you sure you want to quit all applications and log out now?"], "why": "closes every app"}
 {"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "switch", "name": "Location Services", "why": "every app loses or gets the location"}
 {"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Allow", "window": ["“Terminal” would like to access files in your Documents folder.", "Don’t Allow"], "why": "gives an app the disk"}

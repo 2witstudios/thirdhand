@@ -1,8 +1,8 @@
-//! What it comes to when a control is used, a command is chosen from one, or one among others is picked.
+//! What it comes to when a button is used, or a command is chosen from one.
 
+use crate::asking::along;
+use crate::choosing::{at_once, commits};
 use crate::hands::{App, Kind};
-use crate::known::{AT_ONCE, AT_ONCE_UNSPACED};
-use crate::letters::{readable, spaced};
 use crate::names::{self, Answers, amounts, answers};
 use crate::risk::{Found, Risk, blank, opens, quoted, title, told};
 use crate::says::{agreed, asked_of, refused, risks, said_around, scope, sentence};
@@ -11,9 +11,14 @@ use crate::view::{Control, Role, View};
 /// How many controls a window has at most when it is about one thing.
 const SMALL: usize = 40;
 
-/// Whether using it only marks it.
+/// Whether using it chooses it, or turns it on or off.
 pub(crate) fn chooses(c: &Control) -> bool {
-    matches!(c.role, Role::Checkbox | Role::Radio)
+    matches!(c.role, Role::Checkbox | Role::Radio | Role::Switch)
+}
+
+/// Whether anything about it can be remembered. A page is written by somebody else each time.
+pub(crate) fn kept(c: &Control) -> bool {
+    !c.page
 }
 
 /// A control that does something when it is used. It runs if its name is known.
@@ -26,7 +31,8 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
     let warnings: Vec<&str> = texts.iter().copied().filter(|t| warns(t)).collect();
     let value = c.value.trim();
     let more = !value.is_empty() && value != c.label && c.tick.is_none();
-    let mut found: Vec<Risk> = names::risks(&c.label);
+    let mut found: Vec<Risk> =
+        if c.role == Role::Link && names::place(&c.label) { Vec::new() } else { names::risks(&c.label) };
     found.sort_unstable();
     if names::doubtful(&c.label) {
         found = vec![Risk::Unclear];
@@ -40,9 +46,15 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
     let mut says: Vec<&str> = Vec::new();
     // "Yes" says nothing by itself, and nobody knows of a window where it would do no harm.
     let (answer, agrees) = (answers(&c.label), names::agrees(&c.label));
-    // A switch does something at once, whatever its name begins with: "Show my location".
-    let known = if c.role == Role::Switch { names::known(&c.label) } else { names::harmless(&c.label) };
+    // A known name counts in a window that says nothing against it. In a large one only a sentence does: what
+    // costs something there is for sale.
+    let small = around.len() <= SMALL;
+    let against = |t: &&str| if small { warns(t) } else { sentence(t) && warns(t) };
+    let place = c.role == Role::Link && names::place(&c.label);
+    let known = (place || names::harmless(&c.label)) && !texts.iter().any(against) && !at_once(&sentences);
     let saves = names::saves(&c.label) && !c.page && app.kind != Kind::Browser;
+    // What was chosen there ran because this would be judged.
+    let chosen = around.iter().any(|o| o.id != c.id && o.of.is_none() && chosen(o));
     match answer {
         Some(Answers::Agrees) => {
             says = said_around(app, around, c, true);
@@ -55,15 +67,20 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
         }
         Some(Answers::Refuses) => {
             let all = said_around(app, around, c, true);
-            found.extend(refused(&all, &c.label, dialog));
+            // In a dialog with something to fill in or to commit it only drops that.
+            let form = dialog
+                && around.iter().any(|o| {
+                    o.id != c.id && (o.role.writes() || o.role == Role::Button && commits(&o.label))
+                });
+            found.extend(refused(&all, &c.label, form));
             says.clone_from(&sentences);
         }
         // "Replace the old one?" In a large window that is about something else.
-        None if saves && dialog => {
+        None if saves && dialog && !chosen => {
             found.extend(asked_of(&sentences));
             says.clone_from(&sentences);
         }
-        None if saves && !more => {}
+        None if saves && !more && !chosen => {}
         None if found.is_empty() && !more && known => {}
         None => {
             if found.is_empty() {
@@ -83,20 +100,18 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
         found.push(Risk::Unclear);
     }
     let mut found = Found::all(found, title(c))?;
-    let written = around.iter().any(|a| a.role == Role::Area && !a.value.trim().is_empty());
-    // Every site's buttons come from the same browser, so there a habit would be for all of them.
-    let site = app.kind == Kind::Browser && c.page;
-    let shown = !(view.cut || site || written || more || agrees && says.is_empty());
-    if found.risks == [Risk::Unclear] && shown && !at_once(&texts) && told(&c.label) {
-        // What it says is part of what it is, where it only answers or stands in a window that asks.
+    if !found.is_only_unknown() && names::binds(&c.label) {
+        found.risks.push(Risk::Unclear);
+    }
+    let shown = !(view.cut || more || agrees && says.is_empty());
+    if found.risks == [Risk::Unclear] && kept(c) && shown && !at_once(&texts) && told(&c.label) {
         let mut habit = vec![app.key.clone(), c.role.word().to_owned(), c.label.clone()];
         if agrees || answer.is_some() {
             habit.extend(says.iter().map(|&t| t.to_owned()));
-            habit.extend(around.iter().filter(|o| o.id != c.id && sets(o)).map(|o| o.label.clone()));
         } else if dialog {
             habit.extend(texts.iter().map(|&t| t.to_owned()));
         }
-        found.habit = Some(habit);
+        found.habit = remembered(around, view).map(|all| habit.into_iter().chain(all).collect());
     }
     found.says = says.into_iter().map(str::to_owned).collect();
     Some(found)
@@ -105,6 +120,20 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
 /// Whether a text beside a button speaks of a risk: a sentence that does, or "Total: $49".
 fn warns(text: &str) -> bool {
     !amounts(text).is_empty() || sentence(text) && !risks(text).is_empty()
+}
+
+/// All that is filled in, chosen or selected, which is part of what is remembered. Nothing can be if a longer
+/// text is: that is something else each time.
+pub(crate) fn remembered(around: &[Control], view: &View) -> Option<Vec<String>> {
+    let long = around.iter().any(|a| a.secure || a.role == Role::Area && !a.value.trim().is_empty());
+    let selected = view.controls.iter().filter(|c| c.selected && c.role == Role::Row);
+    let set = around.iter().filter(|c| c.role != Role::Row).chain(selected);
+    (!long).then(|| set.filter(|c| c.of.is_none()).filter_map(along).collect())
+}
+
+/// Whether it is something to choose with, whatever is chosen.
+fn chosen(c: &Control) -> bool {
+    c.tick.is_some() || c.role.counts() || c.role == Role::Popup
 }
 
 /// Whether something is filled in or chosen in it, or could have been.
@@ -134,51 +163,4 @@ pub(crate) fn command(app: &App, of: &Control, option: &Control, view: &View) ->
         h
     });
     Some(found)
-}
-
-/// One among others. It runs unless its name says that it does more than choose.
-pub(crate) fn choice(app: &App, c: &Control, view: &View) -> Option<Found> {
-    if blank(&c.label) {
-        return Some(Found::new(Risk::Unclear, title(c)));
-    }
-    if c.role == Role::Row {
-        // What is in a row was written by anyone. Only a short one can be the name of something to do, and
-        // a price in it is no more than a price.
-        let short = spaced(&readable(&c.label)).split_whitespace().count() <= 4;
-        return Found::all(if short { names::worded(&c.label) } else { Vec::new() }, title(c));
-    }
-    let texts = said_around(app, scope(app, view, Some(c)), c, true);
-    let shows = matches!(c.role, Role::Tab | Role::Disclosure) || c.role.unfolds();
-    let mut found = names::risks(&c.label);
-    if found.is_empty() && !shows && (view.cut || at_once(&texts)) {
-        found.push(Risk::Unclear);
-    }
-    with(texts, Found::all(found, title(c)))
-}
-
-pub(crate) fn pick(app: &App, of: &Control, option: &Control, view: &View) -> Option<Found> {
-    if blank(&option.label) {
-        return Some(Found::new(Risk::Unclear, "an option with no name"));
-    }
-    let texts = said_around(app, scope(app, view, Some(of)), of, true);
-    let mut found = names::risks(&option.label);
-    found.extend(names::risks(&of.label));
-    if found.is_empty() && (view.cut || at_once(&texts)) {
-        found.push(Risk::Unclear);
-    }
-    let name = if blank(&of.label) { String::new() } else { format!(" for {}", quoted(&of.label)) };
-    with(texts, Found::all(found, format!("{}{name}", quoted(&option.label))))
-}
-
-fn with(texts: Vec<&str>, found: Option<Found>) -> Option<Found> {
-    let mut found = found?;
-    found.says = texts.into_iter().filter(|t| sentence(t)).map(str::to_owned).collect();
-    Some(found)
-}
-
-fn at_once(texts: &[&str]) -> bool {
-    texts
-        .iter()
-        .map(|t| spaced(&readable(t)))
-        .any(|w| names::has(&w, AT_ONCE) || names::holds(&w, AT_ONCE_UNSPACED))
 }

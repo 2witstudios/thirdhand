@@ -5,7 +5,7 @@ use crate::hands::{Action, Scope};
 use crate::receipt::{Reason, Receipt, failed};
 use crate::run::{Make, Run, still_filled};
 use crate::turns::{NoTurn, Turn, Turns};
-use crate::watch::{Acted, Lease, Seen, Undone};
+use crate::watch::{Acted, Judged, Lease, Seen, Undone};
 
 /// Held while the front is borrowed: one app at a time, or the wrong window would be given back.
 pub(crate) type OneFront = Turns<()>;
@@ -21,7 +21,9 @@ impl<'a> Run<'a> {
         if action.commits() && !self.still_filled() {
             return Err(Undone::Changed);
         }
+        let began = self.watch.now();
         let Verdict::Go(permit) = self.judge(action, yes.as_ref()) else { return Err(Undone::Changed) };
+        let judged = Judged { seen: self.seen.clone(), takes: self.watch.now().since(began) };
         let forward = self.forward().map_err(Undone::Over)?;
         let (app, marked, filled) = (self.watch.app.clone(), self.marked, &self.filled);
         let judge = |permit: Permit, view: &Seen, now| {
@@ -34,7 +36,8 @@ impl<'a> Run<'a> {
             }
         };
         let times = self.watch.borrowed.borrow().len();
-        let acted = self.watch.borrow(forward, &self.seen).and_then(|lease| lease.act(permit, &judge));
+        let acted =
+            self.watch.borrow(forward, &self.seen).and_then(|lease| lease.act(permit, judged, &judge));
         self.note_kept(times);
         acted
     }

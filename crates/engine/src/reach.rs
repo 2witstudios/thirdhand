@@ -3,7 +3,7 @@
 
 use crate::chord::Chord;
 use crate::hands::{Action, App, Kind};
-use crate::names::{Answers, answers, on_page, paper, pastes, searches};
+use crate::names::{Answers, answers, formula, on_page, paper, pastes, searches};
 use crate::says::{question, scope};
 use crate::view::{Control, Role, View};
 
@@ -34,6 +34,8 @@ pub(crate) enum Thing {
     Removed(Vec<Control>),
     /// A file is opened.
     File(String),
+    /// A formula is written, which can ask an address.
+    Formula(String),
     /// It can't be told. In our own words.
     Dark(&'static str),
 }
@@ -48,9 +50,11 @@ pub(crate) enum Cursor {
 }
 
 /// Keys that do no harm with cmd or ctrl when no menu says what they stand for.
-const TAME: &str = "scazfgntbiulprk+-=0123";
-/// The ones that are as tame with shift.
-const TAME_SHIFTED: &str = "zgnt+";
+const TAME: &str = "scazfnp";
+/// The same in a browser, whose keys are its own.
+const TAME_BROWSER: &str = "scazfnpgtlr+-=0123";
+/// The same with the cursor in a text field.
+const TAME_WRITING: &str = "scazfnpbiu";
 const MOVES: [&str; 8] = ["left", "right", "up", "down", "home", "end", "pageup", "pagedown"];
 
 /// More than this many of a kind aren't told apart: each would have to be judged by the whole window.
@@ -79,9 +83,9 @@ fn reached(app: &App, action: &Action, view: &View) -> Vec<Thing> {
         Action::Open(c) => open(app, &now(c, view), view),
         Action::Write(c, text) => {
             let mut all = vec![Thing::Written(Cursor::In(now(c, view)))];
-            // A formula is worked out as soon as the cursor leaves, and can ask an address.
-            if text.trim_start().starts_with('=') && text.contains("//") {
-                all.push(Thing::Dark("write a formula that goes to an address"));
+            // It is worked out as soon as the cursor leaves, and can carry data out.
+            if formula(&now(c, view).label, text) {
+                all.push(Thing::Formula(text.clone()));
             }
             all
         }
@@ -126,7 +130,8 @@ fn press(c: &Control, view: &View) -> Vec<Thing> {
         role if role.counts() => vec![Thing::Set(c.clone())],
         Role::Row | Role::Tab | Role::Disclosure => vec![Thing::Chosen(c.clone())],
         // In an app's own window this only shows the list.
-        Role::Popup | Role::MenuButton if !c.page => Vec::new(),
+        Role::Popup if !c.page => Vec::new(),
+        // A button with a list beside it can do the first thing on it.
         Role::Popup | Role::MenuButton => vec![Thing::Chosen(c.clone())],
         _ => match c.of.and_then(|of| view.get(of)) {
             Some(of) => vec![picked(of.clone(), c.clone())],
@@ -173,6 +178,13 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
         "space" if !chord.commands() => return space(&at, view),
         _ => {}
     }
+    // Option, and AltGr, which is ctrl and alt, with a character type another one.
+    let types = chord.alt && !chord.cmd && key.chars().count() == 1;
+    if types && (writing || on.is_none_or(|c| c.secure || !c.role.acts())) {
+        let mut all = vec![Thing::Dark("keys that no menu explains")];
+        all.extend((at != Cursor::Nowhere).then_some(Thing::Written(at)));
+        return all;
+    }
     if at == Cursor::Unseen && (key.chars().count() == 1 || !MOVES.contains(&key)) {
         let types = !chord.commands() || matches!(key, "v" | "y");
         return vec![if types {
@@ -182,7 +194,12 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
         }];
     }
     if chord.commands() {
-        let list = if chord.shift { TAME_SHIFTED } else { TAME };
+        let list = match () {
+            () if chord.shift => "z",
+            () if app.kind == Kind::Browser => TAME_BROWSER,
+            () if writing => TAME_WRITING,
+            () => TAME,
+        };
         return match key {
             // Ctrl+Y puts back what was cut last, wherever the cursor is.
             "v" | "y" => vec![Thing::Written(at)],
@@ -196,7 +213,10 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
         return moves(app, key, &at, view);
     }
     match on {
-        Some(c) if writing => vec![Thing::Written(Cursor::In(c.clone()))],
+        // F5 runs what is written, and F9 sends it.
+        Some(c) if writing && key.chars().count() == 1 => vec![Thing::Written(Cursor::In(c.clone()))],
+        // A picture of another computer, or a field that the platform can't see into.
+        Some(c) if !c.role.acts() || c.role == Role::Image => vec![Thing::Written(Cursor::In(c.clone()))],
         // Among files it only finds one. Elsewhere a letter can archive or delete.
         Some(c) if c.role == Role::Row && files && key.chars().count() == 1 => Vec::new(),
         _ => vec![Thing::Dark("a key that nothing explains")],
@@ -269,8 +289,9 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
         Cursor::Nowhere => known = false,
         Cursor::In(c) if c.role.writes() => {
             // In a large field it begins a new line, or sends it. Only some are known to be for writing in.
-            let paper = app.kind != Kind::Messenger && paper(&c.label);
-            let line = c.role == Role::Area && (chord.shift || paper);
+            let messenger = app.kind == Kind::Messenger;
+            let paper = !messenger && paper(&c.label);
+            let line = c.role == Role::Area && (chord.shift && messenger || paper);
             if line && !chord.commands() {
                 return Vec::new();
             }

@@ -28,7 +28,8 @@ fn n2_ordinary_keys_and_rows() {
         asks.push("Return for a new line in a page's text area".to_owned());
     }
     for (chord, role) in
-        [("cmd+p", Role::Row), ("cmd+r", Role::Row), ("cmd+k", Role::Row), ("down", Role::Radio)]
+        // Ctrl+R fills cells in a spreadsheet, and cmd+K is each app's own, so those ask by now.
+        [("cmd+p", Role::Row), ("cmd+c", Role::Row), ("cmd+f", Role::Row), ("down", Role::Radio)]
     {
         let at = c(2, role, "x");
         if !runs(Kind::Ordinary, &me, keys(chord, &at), &view(vec![at.clone()], Some(2), None)) {
@@ -37,8 +38,10 @@ fn n2_ordinary_keys_and_rows() {
     }
     for name in ["Node.js", "acme.com", "10.30 a.m.", "J.Smith"] {
         let row = c(2, Role::Row, name);
-        if !runs(Kind::Ordinary, &me, Action::Open(row.clone()), &view(vec![row], None, None)) {
-            asks.push(format!("open the row {name}"));
+        // Opening one can ring somebody, so it asks by now, and only once.
+        let open = Action::Open(row.clone());
+        if question(judge(Kind::Ordinary, &me, open, &view(vec![row], None, None))).habit.is_none() {
+            asks.push(format!("open the row {name}, each time"));
         }
     }
     assert!(asks.is_empty(), "{asks:?}");

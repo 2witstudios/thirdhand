@@ -247,7 +247,9 @@ impl Guard {
                 Basis::Person
             } else if question.habit.as_ref().is_some_and(|h| caller.habits.contains(h)) {
                 Basis::Habit
-            } else if let Some(covers) = caller.job.as_ref().filter(|j| j.covers(&app, &found.risks, now)) {
+            } else if let Some(covers) =
+                caller.job.as_ref().filter(|j| j.covers(&app, &costs(&found, &question), now))
+            {
                 job = Some(covers.clone());
                 Basis::Job
             } else {
@@ -290,6 +292,15 @@ pub struct Case<'a> {
     pub now: Moment,
 }
 
+/// The risks a job has to cover: a sum of money in the question is one, whatever the step is called.
+fn costs(found: &risk::Found, question: &Question) -> Vec<Risk> {
+    let mut risks = found.risks.clone();
+    if !names::amounts(&question.what).is_empty() && !risks.contains(&Risk::Pay) {
+        risks.push(Risk::Pay);
+    }
+    risks
+}
+
 /// The title of the window it is about.
 fn title(app: &App, action: &Action, view: &View) -> String {
     let around = scope(app, view, action.control());
@@ -318,6 +329,10 @@ fn forbidden(app: &App, action: &Action, view: &View) -> Option<&'static str> {
         Thing::Written(Cursor::In(c)) | Thing::Set(c) | Thing::Picked { of: c, .. } if secret(c) => {
             Some("thirdhand doesn't type passwords. Ask the person to.")
         }
+        // Another computer's screen, or a field in a frame: whatever has the cursor there, it isn't told.
+        Thing::Written(Cursor::In(c)) if !c.role.acts() || c.role == Role::Image => Some(
+            "The cursor is in something thirdhand can't see into, so nothing is typed. Click a field first.",
+        ),
         Thing::Written(Cursor::Unseen) => {
             Some("The cursor is somewhere that isn't shown, so nothing is typed. Click the field first.")
         }

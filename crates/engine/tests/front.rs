@@ -112,3 +112,26 @@ fn it_is_not_borrowed_from_nobody() {
     desk.fake.world().front = Some(ELSEWHERE);
     assert_eq!(confirmed(&desk.does(&[("press", "cmd+s", "")])), 1);
 }
+
+#[test]
+fn what_takes_long_to_judge_is_not_judged_in_front() {
+    // The window is as it was judged: no more to think about.
+    let desk = form();
+    desk.fake.world().thinks = 15;
+    let out = desk.does(&[("press", "cmd+s", "")]);
+    assert_eq!(confirmed(&out), 1, "{}", out.text);
+    // It says something new whenever it is looked at.
+    let desk = form();
+    desk.fake.world().thinks = 60;
+    for at in 0..400 {
+        desk.fake.world().by_itself(1, ms(at * 10), Does::Say(2, format!("New {at}")));
+    }
+    let before = desk.fake.world().journal.len();
+    let out = desk.does(&[("press", "cmd+s", "")]);
+    assert!(out.failed && out.text.contains("too large to be judged"), "{}", out.text);
+    let world = desk.fake.world();
+    let done = world.journal[before..].iter().filter(|e| !matches!(e.action, hands::Action::Front)).count();
+    assert_eq!(done, 0);
+    drop(world);
+    assert!(is_theirs(&desk) && !out.borrowed.is_empty() && out.borrowed.iter().all(|b| b.back));
+}

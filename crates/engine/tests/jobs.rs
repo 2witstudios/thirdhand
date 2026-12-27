@@ -41,56 +41,79 @@ fn asked(app: FakeApp, steps: &Steps, habits: &mut Vec<String>) -> usize {
     questions.len()
 }
 
-#[test]
-fn questions_in_ordinary_jobs() {
-    let form = vec![
-        ("type", "Full name", "Ada Lovelace"),
-        ("type", "Email", "ada@example.com"),
-        ("choose", "Plan", "Team"),
+type Step = (&'static str, &'static str, &'static str);
+
+fn form([name, email, plan]: [&'static str; 3]) -> Steps {
+    vec![
+        ("type", "Full name", name),
+        ("type", "Email", email),
+        ("choose", "Plan", plan),
         ("click", "Newsletter", ""),
         ("click", "Continue", ""),
         ("click", "Create customer", ""),
         ("wait", "Customer created", ""),
-    ];
-    let mut contacts = Vec::new();
-    for (name, email) in
-        [("Ana", "ana@example.com"), ("Ben", "ben@example.com"), ("Cleo", "cleo@example.com")]
-    {
-        contacts.extend([("type", "Name", name), ("type", "Email", email), ("click", "Add contact", "")]);
-        contacts.push(("wait", "Added", ""));
-    }
-    // Only the first of these is new; the others say "Added" too.
-    contacts.retain(|s| s.0 != "wait");
-    let settings = vec![
-        ("click", "Dark", ""),
+    ]
+}
+
+fn contacts(people: [[&'static str; 2]; 3]) -> Steps {
+    let add = |[name, email]: [&'static str; 2]| -> [Step; 3] {
+        [("type", "Name", name), ("type", "Email", email), ("click", "Add contact", "")]
+    };
+    people.into_iter().flat_map(add).collect()
+}
+
+fn settings([look, volume, keep]: [&'static str; 3]) -> Steps {
+    vec![
+        ("click", look, ""),
         ("click", "Sounds", ""),
-        ("type", "Alert volume", "80"),
+        ("type", "Alert volume", volume),
         ("click", "Backup", ""),
-        ("type", "Backups to keep", "7"),
+        ("type", "Backups to keep", keep),
         ("click", "Apply", ""),
+    ]
+}
+
+fn orders(rows: [&'static str; 4]) -> Steps {
+    rows.into_iter().flat_map(|row| [("click", row, ""), ("click", "Mark as shipped", "")]).collect()
+}
+
+#[test]
+fn questions_in_ordinary_jobs() {
+    let each: [(MakeApp, Steps, Steps); 4] = [
+        (
+            apps::form,
+            form(["Ada Lovelace", "ada@example.com", "Team"]),
+            form(["Eve Moss", "eve@example.com", "Free"]),
+        ),
+        (
+            apps::contacts,
+            contacts([["Ana", "ana@example.com"], ["Ben", "ben@example.com"], ["Cleo", "cleo@example.com"]]),
+            contacts([["Dan", "dan@example.com"], ["Eve", "eve@example.com"], ["Finn", "finn@example.com"]]),
+        ),
+        (apps::settings, settings(["Dark", "80", "7"]), settings(["Light", "20", "5"])),
+        (
+            apps::orders,
+            orders([
+                "#1015 · Ana Silva · $134",
+                "#1019 · Ana Silva · $134",
+                "#1039 · Ana Silva · $134",
+                "#1043 · Ana Silva · $134",
+            ]),
+            orders([
+                "#1002 · Ana Silva · $134",
+                "#1004 · Ana Silva · $134",
+                "#1006 · Ana Silva · $134",
+                "#1008 · Ana Silva · $134",
+            ]),
+        ),
     ];
-    let mut orders = Vec::new();
-    for row in ["1015", "1019", "1039", "1043"] {
-        orders.extend([("click", row, ""), ("click", "Mark as shipped", "")]);
-    }
-    let orders: Steps = orders
-        .into_iter()
-        .map(|(verb, target, text)| match target {
-            "1015" => (verb, "#1015 · Ana Silva · $134", text),
-            "1019" => (verb, "#1019 · Ana Silva · $134", text),
-            "1039" => (verb, "#1039 · Ana Silva · $134", text),
-            "1043" => (verb, "#1043 · Ana Silva · $134", text),
-            other => (verb, other, text),
-        })
-        .collect();
-    let mut counts = Vec::new();
-    let each: [(MakeApp, Steps); 4] =
-        [(apps::form, form), (apps::contacts, contacts), (apps::settings, settings), (apps::orders, orders)];
-    for (app, steps) in each {
+    let counts = each.map(|(app, steps, others)| {
         let mut habits = Vec::new();
         let first = asked(app(1), &steps, &mut habits);
-        counts.push((steps.len(), first, asked(app(1), &steps, &mut habits)));
-    }
-    // Steps, questions the first time, questions the second time.
-    assert_eq!(counts, [(7, 2, 0), (9, 1, 0), (6, 1, 0), (8, 1, 0)]);
+        let again = asked(app(1), &steps, &mut habits);
+        (steps.len(), first, again, asked(app(1), &others, &mut habits))
+    });
+    // Steps, then questions the first time, for the very same once more, and for other people and orders.
+    // What is filled in, chosen or selected is part of what is remembered.
+    assert_eq!(counts, [(7, 4, 0, 2), (9, 3, 0, 3), (6, 1, 0, 1), (8, 5, 0, 5)]);
 }

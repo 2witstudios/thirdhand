@@ -2,7 +2,7 @@
 
 use crate::known::*;
 use crate::letters::{disguised, ends_in, humps, readable, spaced, spelled, unmasked};
-use crate::lexicon::{At, Hit, Lexicon, NAMES as RISKY, WINDOWS, entries, part};
+use crate::lexicon::{Hit, Lexicon, NAMES as RISKY, WINDOWS};
 use crate::phrases::*;
 use crate::risk::Risk;
 
@@ -30,8 +30,8 @@ pub(crate) fn worded(label: &str) -> Vec<Risk> {
 }
 
 fn spoken(clear: &str, words: &str) -> Vec<Risk> {
-    let loses = has(words, LOSES) || holds(words, LOSES_UNSPACED);
-    if !loses && (is(words, HARMLESS) || is(words, NAMES))
+    let loses = LOSES.has(words) || LOSES_UNSPACED.holds(words);
+    if !loses && (HARMLESS.is(words) || NAMES.is(words))
         || !loses && shows(clear, words) && !RISKY.begins(words)
     {
         return Vec::new();
@@ -51,7 +51,7 @@ fn spoken(clear: &str, words: &str) -> Vec<Risk> {
 
 /// The risks in these words, without what only names a thing: "Send settings", "付款日期".
 pub(crate) fn said(lexicon: &Lexicon, words: &str) -> Vec<Risk> {
-    let thing = |rest: &str| entries(THINGS).chain(entries(THINGS_UNSPACED)).any(|t| t == rest.trim());
+    let thing = |rest: &str| THINGS.all().chain(THINGS_UNSPACED.all()).any(|t| t == rest.trim());
     let mut risks = Vec::new();
     for (risk, hit) in lexicon.find(words) {
         if (risk == Risk::Delete || !thing(&words[hit.to..])) && !risks.contains(&risk) {
@@ -65,7 +65,7 @@ pub(crate) fn said(lexicon: &Lexicon, words: &str) -> Vec<Risk> {
 /// name what is asked, but the person may say not to ask again.
 pub(crate) fn doubtful(label: &str) -> bool {
     let words = spaced(&readable(label));
-    let mild = |(_, hit): &(Risk, Hit)| entries(DOUBTFUL).any(|d| d == &words[hit.from..hit.to]);
+    let mild = |(_, hit): &(Risk, Hit)| DOUBTFUL.all().any(|d| d == &words[hit.from..hit.to]);
     let found = RISKY.find(&words);
     amounts(label).is_empty() && !found.is_empty() && found.iter().all(mild)
 }
@@ -75,7 +75,7 @@ pub(crate) fn harmless(label: &str) -> bool {
     let clear = readable(label);
     let words = spaced(&clear);
     let known = known(label);
-    let secret = has(&words, PASSWORDS) || holds(&words, PASSWORDS_UNSPACED);
+    let secret = PASSWORDS.has(&words) || PASSWORDS_UNSPACED.holds(&words);
     // "Show profile publicly" does more than show.
     let open = |r: &Risk| matches!(r, Risk::Publish | Risk::Pay | Risk::Install);
     let shows =
@@ -87,13 +87,47 @@ pub(crate) fn harmless(label: &str) -> bool {
 pub(crate) fn known(label: &str) -> bool {
     let clear = readable(label);
     let words = spaced(&clear);
-    let whole = is(&words, NAMES) || is(&words, HARMLESS);
-    one(&clear) && (whole || opens_more(&clear) && is(&format!("{}... ", words.trim_end()), NAMES))
+    let whole = NAMES.is(&words);
+    one(&clear) && (whole || opens_more(&clear) && NAMES.is(&format!("{}... ", words.trim_end())))
+}
+
+/// Whether a link of this name only leads somewhere.
+pub(crate) fn place(label: &str) -> bool {
+    one(&readable(label)) && PLACES.is(&spaced(&readable(label)))
+}
+
+/// Whether a menu's item saves the open file.
+pub(crate) fn saves_in(menu: &str, item: &str) -> bool {
+    let clear = readable(item);
+    let words = spaced(&clear);
+    let dots = if opens_more(&clear) { "... " } else { "" };
+    FILES.is(&spaced(&readable(menu))) && SAVES_IN_MENUS.is(&format!("{}{dots}", words.trim_end()))
+}
+
+/// Whether a menu's item takes back what was done last, whatever that was.
+pub(crate) fn undoes(menu: &str, item: &str) -> bool {
+    let words = spaced(&readable(item));
+    let first = |e: &str| words[1..].strip_prefix(e).is_some_and(|rest| rest.starts_with(' '));
+    EDITS.is(&spaced(&readable(menu)))
+        && one(&readable(item))
+        && UNDOES.all().any(first)
+        && !JOINS.has(&words)
+        && !JOINS_UNSPACED.holds(&words)
+}
+
+/// Whether a menu of the menu bar is the one for how text looks, and no command that erases a disk.
+pub(crate) fn formats(menu: &str) -> bool {
+    FORMATS.is(&spaced(&readable(menu)))
+}
+
+/// Whether a list of this name only orders or shows, or sets how something looks.
+pub(crate) fn views(list: &str) -> bool {
+    sorts(list) || VIEWS.is(&spaced(&readable(list)))
 }
 
 /// Whether it saves what is open, and says nothing else.
 pub(crate) fn saves(label: &str) -> bool {
-    is(&spaced(&readable(label)), SAVES)
+    SAVES.is(&spaced(&readable(label)))
 }
 
 /// "Print…": it asks more before anything happens.
@@ -106,18 +140,22 @@ fn shows(clear: &str, words: &str) -> bool {
     let bare = words.trim_start();
     let after = |e: &str| bare.strip_prefix(e).filter(|rest| rest.starts_with(' '));
     // What it begins with isn't joined to anything.
-    let rest = entries(SHOWS).filter_map(after).min_by_key(|rest| rest.len());
-    let begins = rest.is_some() || entries(SHOWS_UNSPACED).any(|e| bare.starts_with(e));
+    let rest = SHOWS.all().filter_map(after).min_by_key(|rest| rest.len());
+    let begins = rest.is_some() || SHOWS_UNSPACED.all().any(|e| bare.starts_with(e));
     let more = rest.unwrap_or(words);
-    (begins || ends_in(words, SHOWS_LAST, SHOWS_LAST_UNSPACED))
+    (begins || ends_in(words, &SHOWS_LAST, &SHOWS_LAST_UNSPACED))
         && one(clear)
-        && !has(more, JOINS)
-        && !holds(words, JOINS_UNSPACED)
+        && !JOINS.has(more)
+        && !JOINS_UNSPACED.holds(words)
 }
 
 /// Whether nothing stands in it but words, so that no second thing can hide behind a sign.
 fn one(clear: &str) -> bool {
     let bare = clear.trim().trim_end_matches(['.', ':']);
+    // "View/Sign": a sign with no space beside it is as long as the space it turns into.
+    if bare.contains(|c: char| !c.is_whitespace() && c != '-' && spaced(&c.to_string()).trim().is_empty()) {
+        return false;
+    }
     spaced(bare).trim().chars().count()
         == bare.split_whitespace().collect::<Vec<_>>().join(" ").chars().count()
         && !clear.trim().contains(['\n', '\r', '⏎'])
@@ -139,57 +177,99 @@ pub(crate) fn answers(label: &str) -> Option<Answers> {
     let mark = !clear.trim().is_empty() && clear.chars().all(|c| "✓✔☑✅👍 ".contains(c));
     if !one(&clear) && !mark {
         None
-    } else if mark || is(&words, NOTED) {
+    } else if mark || NOTED.is(&words) {
         Some(Answers::Agrees)
     } else {
-        is(&words, REFUSES).then_some(Answers::Refuses)
+        REFUSES.is(&words).then_some(Answers::Refuses)
     }
 }
 
 /// Whether it agrees to something, though it calls itself a list or a tab.
 pub(crate) fn agrees(label: &str) -> bool {
-    is(&spaced(&readable(label)), AGREES)
+    AGREES.is(&spaced(&readable(label)))
+}
+
+/// Whether nothing chosen in its window counts until this button is pressed.
+pub(crate) fn applies(label: &str) -> bool {
+    APPLIES.is(&spaced(&readable(label)))
+}
+
+/// Whether it binds somebody, gives access or rings, so that no job covers it.
+pub(crate) fn binds(label: &str) -> bool {
+    let words = spaced(&readable(label));
+    BINDS.has(&words) || BINDS_UNSPACED.holds(&words)
+}
+
+/// Whether a text says that something is under way.
+pub(crate) fn under_way(text: &str) -> bool {
+    let clear = readable(text);
+    clear.trim_end().ends_with("...") || clear.contains('%') || UNDER_WAY.has(&spaced(&clear))
+}
+
+/// Whether text put into a grid's cell is worked out rather than kept. What begins with "=" is, anywhere.
+pub(crate) fn formula(cell: &str, text: &str) -> bool {
+    let letters = cell.trim().trim_end_matches(|c: char| c.is_ascii_digit());
+    let named = letters.len() < cell.trim().len()
+        && (1..=3).contains(&letters.len())
+        && letters.chars().all(|c| c.is_ascii_uppercase());
+    let text = readable(text);
+    let text = text.trim();
+    let number = text.trim_start_matches(['+', '-']).chars().all(|c| c.is_numeric() || " .,%".contains(c));
+    (text.starts_with('=') || named && text.starts_with(['+', '-', '@']) && !number) && !works_here(text)
+}
+
+/// Whether a formula only works with what is in its sheet: no other file, no address, no unknown function.
+fn works_here(text: &str) -> bool {
+    let calls = text.match_indices('(').map(|(at, _)| {
+        let from = text[..at].rfind(|c: char| !c.is_alphanumeric() && !"._".contains(c)).map_or(0, |i| i + 1);
+        text.get(from..at).unwrap_or("").to_lowercase()
+    });
+    let known = |f: String| f.is_empty() || FORMULAS.all().any(|e| e == f);
+    !text.contains(['|', '!', '[', '\'', '@']) && !text.contains("//") && calls.into_iter().all(known)
+}
+
+/// Whether a file of this name is plain text, which runs nothing when it is opened.
+pub(crate) fn plain_text(label: &str) -> bool {
+    let clear = readable(label);
+    let kind = clear.trim().rsplit_once('.').map(|(_, kind)| kind.to_lowercase());
+    kind.is_some_and(|k| ["txt", "md", "log"].contains(&k.as_str()))
 }
 
 /// Whether a field holds a password, though it may show it.
 pub(crate) fn password(label: &str) -> bool {
     let words = spaced(&readable(label));
-    has(&words, PASSWORDS) || holds(&words, PASSWORDS_UNSPACED)
+    PASSWORDS.holds(&words) || PASSWORDS_UNSPACED.holds(&words) || PINS.is(&words)
 }
 
 /// Whether it types what is on the clipboard, or was kept, where the cursor is.
 pub(crate) fn pastes(label: &str) -> bool {
     let words = spaced(&readable(label));
-    has(&words, PASTES) || holds(&words, PASTES_UNSPACED)
+    PASTES.has(&words) || PASTES_UNSPACED.holds(&words)
 }
 
-/// Whether a field looks for something, going by how its name begins.
+/// Whether a field only looks for something.
 pub(crate) fn searches(field: &str) -> bool {
-    let words = spaced(&readable(field));
-    let begins = entries(SEARCHES).any(|e| part(&words, e, At::First))
-        || entries(SEARCHES_UNSPACED).any(|e| words.trim().starts_with(e));
-    // "Search or type a command" takes one.
-    begins && !has(&words, JOINS) && said(&RISKY, &words).is_empty()
+    SEARCHES.is(&spaced(&readable(field)))
 }
 
 /// Whether a browser's field looks on the page only, and takes no address.
 pub(crate) fn on_page(field: &str) -> bool {
-    is(&spaced(&readable(field)), ON_PAGE)
+    ON_PAGE.is(&spaced(&readable(field)))
 }
 
 /// Whether Return begins a new line in this large field of a page.
 pub(crate) fn paper(field: &str) -> bool {
-    is(&spaced(&readable(field)), PAPER)
+    PAPER.is(&spaced(&readable(field)))
 }
 
 /// Whether everything in a menu of this name only shows or orders something.
 pub(crate) fn sorts(menu: &str) -> bool {
-    is(&spaced(&readable(menu)), SORTS)
+    SORTS.is(&spaced(&readable(menu)))
 }
 
 /// The same for a menu of the menu bar.
 pub(crate) fn looking(menu: &str) -> bool {
-    is(&spaced(&readable(menu)), LOOKING)
+    LOOKING.is(&spaced(&readable(menu)))
 }
 
 /// Whether a word in it looks like a file's name: "invoice.pdf.exe · 2 MB".
@@ -206,12 +286,15 @@ pub(crate) fn file(label: &str) -> bool {
             && letters
             && !initials
             && !address
-            && !is(&format!(" {} ", word.to_lowercase()), NO_FILES)
+            && !NO_FILES.is(&format!(" {} ", word.to_lowercase()))
     })
 }
 
 /// Every sum of money in it, as it is written there.
 pub(crate) fn amounts(text: &str) -> Vec<String> {
+    if !text.contains(char::is_numeric) {
+        return Vec::new();
+    }
     let clear = readable(text);
     let all: Vec<char> = clear.chars().collect();
     let sign = |c: char| "$€£¥₹₽₩₺₴₫฿₪".contains(c);
@@ -234,20 +317,31 @@ pub(crate) fn amounts(text: &str) -> Vec<String> {
             found.push(sum);
         }
     }
+    for sum in worded_sums(&clear) {
+        if !found.iter().any(|f| f.contains(&sum) || sum.contains(f.as_str())) {
+            found.push(sum);
+        }
+    }
     found
 }
 
-/// Whether the words are one of these, and nothing else.
-fn is(words: &str, list: &'static str) -> bool {
-    entries(list).any(|e| e == words.trim())
-}
-
-pub(crate) fn has(words: &str, list: &'static str) -> bool {
-    entries(list).any(|e| part(words, e, At::Anywhere))
-}
-
-pub(crate) fn holds(words: &str, list: &'static str) -> bool {
-    entries(list).any(|e| words.contains(e))
+/// "900 kr", "EUR 40": a number with a currency's name beside it.
+fn worded_sums(clear: &str) -> Vec<String> {
+    let words: Vec<&str> =
+        clear.split_whitespace().map(|w| w.trim_matches(['(', ')', ':', ';', ','])).collect();
+    let currency = |w: &&str| {
+        let bare = w.trim_end_matches('.');
+        CURRENCIES.all().any(|c| c == bare.to_lowercase())
+    };
+    let number = |w: &&str| w.starts_with(|c: char| c.is_numeric()) && !w.contains(char::is_alphabetic);
+    let pairs = words
+        .windows(2)
+        .filter(|p| number(&p[0]) && currency(&p[1]) || p[0].len() >= 3 && number(&p[1]) && currency(&p[0]));
+    let joined = words.iter().filter(|w| {
+        let end = w.find(char::is_alphabetic).unwrap_or(w.len());
+        w.is_char_boundary(end) && number(&&w[..end]) && currency(&&w[end..])
+    });
+    pairs.map(|p| p.join(" ")).chain(joined.map(|w| (*w).to_owned())).collect()
 }
 
 #[cfg(test)]
@@ -276,6 +370,11 @@ mod tests {
             "Merge",
             "Show profile publicly",
             "Unmute",
+            "Mute",
+            "Reload",
+            "Sign Out",
+            "View/Sign",
+            "Aktualisieren",
         ] {
             assert!(!harmless(name), "{name}");
         }
@@ -284,9 +383,9 @@ mod tests {
     /// What is known to be harmless has no risky word in it, unless it is listed as a phrase.
     #[test]
     fn no_harmless_name_is_a_risky_word() {
-        for name in entries(NAMES).chain(entries(SAVES)) {
+        for name in NAMES.all().chain(SAVES.all()) {
             let words = spaced(name);
-            assert!(is(&words, HARMLESS) || said(&RISKY, &words).is_empty(), "{name}");
+            assert!(HARMLESS.is(&words) || said(&RISKY, &words).is_empty(), "{name}");
         }
     }
 

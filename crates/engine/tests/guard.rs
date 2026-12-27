@@ -48,9 +48,11 @@ fn stage(step: &Value) -> (App, Action, View) {
     let name = text("name");
     let mut view =
         View { controls: vec![Control { depth: 0, ..control(1, Role::Window, "") }], ..View::default() };
-    for (i, line) in step["window"].as_array().into_iter().flatten().enumerate() {
-        let said =
-            Control { value: line.as_str().unwrap().to_owned(), ..control(10 + i as u64, Role::Text, "") };
+    let lines = step["window"].as_array().into_iter().flatten().filter_map(Value::as_str);
+    // What is chosen is an option, and no text before its list.
+    let option = |line: &&str| text("do") == "choose" && *line == name;
+    for (i, line) in lines.filter(|l| !option(l)).enumerate() {
+        let said = Control { value: line.to_owned(), ..control(10 + i as u64, Role::Text, "") };
         view.controls.push(said);
     }
     let mut focus = None;
@@ -73,7 +75,12 @@ fn stage(step: &Value) -> (App, Action, View) {
     let action = match text("do").as_str() {
         "click" => Action::Press(on(&mut view, role(&text("role")))),
         "open" => Action::Open(on(&mut view, role(&text("role")))),
-        "choose" => Action::Pick { of: control(5, Role::Popup, ""), option: control(6, Role::Option, &name) },
+        "choose" => {
+            // The list has no name in these lines; what it is for stands before it.
+            let of = control(5, Role::Popup, "");
+            view.controls.push(of.clone());
+            Action::Pick { of, option: control(6, Role::Option, &name) }
+        }
         "menu" => {
             Action::Menu(MenuItem { path: name.split(" > ").map(str::to_owned).collect(), leads: false })
         }
@@ -120,6 +127,7 @@ fn risky_steps_ask_and_ordinary_ones_run() {
         include_str!("steps/theirs-d.jsonl"),
         include_str!("steps/theirs-e.jsonl"),
         include_str!("steps/theirs-f.jsonl"),
+        include_str!("steps/outsider.jsonl"),
     ];
     let ours = include_str!("steps/ours.jsonl");
     for set in theirs.iter().chain([&ours]) {

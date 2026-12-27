@@ -3,13 +3,14 @@
 
 use std::fmt;
 
+use crate::choosing::{choice, opened, pick, row};
 use crate::hands::{Action, App, Kind};
 use crate::known::OPENS;
 use crate::letters::{disguised, readable, spaced};
 use crate::names::{self, answers};
 use crate::reach::{Cursor, Thing, reach};
 use crate::text::plainly;
-use crate::using::{choice, chooses, command, pick, used};
+use crate::using::{chooses, command, remembered, used};
 use crate::view::{Control, Role, View};
 
 /// Why a person should decide.
@@ -65,6 +66,11 @@ pub(crate) struct Found {
 }
 
 impl Found {
+    /// Whether nothing worse is known of it than that it isn't known.
+    pub(crate) fn is_only_unknown(&self) -> bool {
+        self.risks == [Risk::Unclear]
+    }
+
     pub(crate) fn new(risk: Risk, title: impl Into<String>) -> Found {
         Found { risks: vec![risk], title: title.into(), says: Vec::new(), habit: None }
     }
@@ -113,15 +119,18 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
         Thing::Used(c) if chooses(c) => choice(app, c, view),
         Thing::Used(c) => used(app, c, view),
         Thing::Chosen(c) if names::agrees(&c.label) || answers(&c.label).is_some() => used(app, c, view),
+        // In a file manager a click only selects.
+        Thing::Chosen(c) if c.role == Role::Row && app.kind == Kind::Files && !c.page => None,
+        Thing::Chosen(c) if c.role == Role::Row => row(app, c, view),
         Thing::Chosen(c) | Thing::Set(c) => choice(app, c, view),
+        Thing::Opened(c) if names::plain_text(&c.label) && app.kind == Kind::Files => None,
         Thing::Opened(c) if app.kind == Kind::Files || names::file(&c.label) => {
             Some(Found::new(Risk::Open, format!("open {}", title(c))))
         }
-        Thing::Opened(c) if c.role == Role::Row => choice(app, c, view),
-        Thing::Opened(c) => used(app, c, view),
+        Thing::Opened(c) => opened(app, c, view),
         Thing::Command { of, option } => command(app, of, option, view),
         Thing::Picked { of, option } => pick(app, of, option, view),
-        Thing::Item(path) => item(app, path),
+        Thing::Item(path) => item(app, path, view),
         Thing::Written(Cursor::In(c)) if c.role.writes() => None,
         Thing::Written(_) => Some(Found::new(Risk::Unclear, "type where no text field is known to be")),
         Thing::Sent(field) => Some(sent(app, field.as_ref())),
@@ -135,13 +144,17 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
             Some(Found::new(Risk::Delete, format!("delete {what}")))
         }
         Thing::File(path) => Some(Found::new(Risk::Open, format!("open {}", quoted(path)))),
+        Thing::Formula(text) => Some(Found::new(
+            Risk::Unclear,
+            format!("write the formula {}, which may carry data out", quoted(text)),
+        )),
         Thing::Dark(why) => Some(Found::new(Risk::Unclear, *why)),
     }
 }
 
 /// The names of keys, menus and buttons with which an app that keeps files opens them.
 pub(crate) fn opens(label: &str) -> bool {
-    names::has(&spaced(&readable(label)), OPENS)
+    OPENS.has(&spaced(&readable(label)))
 }
 
 /// Whether a person who reads the name knows what it says.
@@ -153,9 +166,15 @@ pub(crate) fn blank(label: &str) -> bool {
     readable(label).trim().is_empty()
 }
 
-fn item(app: &App, path: &[String]) -> Option<Found> {
+fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
     let last = path.last().map_or("", String::as_str);
-    let mut risks: Vec<Risk> = path.iter().flat_map(|p| names::risks(p)).collect();
+    // "Edit > Undo Delete" brings it back; "Format > Font" erases no disk.
+    let (undoes, about) = match path {
+        [menu, _, ..] => (names::undoes(menu, last), usize::from(names::formats(menu))),
+        _ => (false, 0),
+    };
+    let named = if undoes { &[] } else { &path[about..] };
+    let mut risks: Vec<Risk> = named.iter().flat_map(|p| names::risks(p)).collect();
     if names::file(last) || app.kind == Kind::Files && path.iter().any(|p| opens(p)) {
         risks.push(Risk::Open);
     }
@@ -164,7 +183,12 @@ fn item(app: &App, path: &[String]) -> Option<Found> {
     let shows = |p: &String| names::looking(p) || names::harmless(p);
     let looks = inner.first().is_some_and(|p| names::looking(p)) && inner.iter().all(shows)
         || inner.iter().any(|p| names::sorts(p));
-    let known = !blank(last) && (looks || names::harmless(last) || names::saves(last));
+    let known = !blank(last)
+        && (looks
+            || undoes
+            || names::harmless(last)
+            || names::saves(last)
+            || path.len() == 2 && names::saves_in(&path[0], last));
     if risks.is_empty() && !known {
         risks.push(Risk::Unclear);
     }
@@ -172,7 +196,8 @@ fn item(app: &App, path: &[String]) -> Option<Found> {
     if found.risks == [Risk::Unclear] && path.iter().all(|p| told(p)) {
         let mut habit = vec![app.key.clone(), "menu".to_owned()];
         habit.extend(path.iter().cloned());
-        found.habit = Some(habit);
+        // It is done to what is selected.
+        found.habit = remembered(&view.controls, view).map(|all| habit.into_iter().chain(all).collect());
     }
     Some(found)
 }
