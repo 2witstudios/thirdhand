@@ -115,3 +115,31 @@ pub fn traps(run: u64) -> FakeApp {
     app.default = Some(Id(run * 1000 + 4));
     app
 }
+
+/// The form every platform builds for the contract tests. See [`crate::contract`].
+pub fn contract(run: u64) -> FakeApp {
+    let note = |what: &str| vec![Does::Record(what.to_owned())];
+    let mut form = FakeApp::new(
+        run,
+        "Contract",
+        vec![
+            w(Role::Window, "Contract"),
+            w(Role::Field, "Name").does(note("Name={2}")),
+            w(Role::Checkbox, "News").does(note("News={3}")),
+            w(Role::Popup, "Plan").offers(&["Free", "Team"]).does(note("Plan={4}")),
+            w(Role::Slider, "Volume").holds("50").does(note("Volume={5}")),
+            w(Role::Field, "Secret").secret().holds("hunter2"),
+            w(Role::Button, "Go").does(vec![Does::Record("Go".into()), say(8, "Went")]),
+            w(Role::Text, "Ready"),
+            w(Role::Button, "Off").does(note("Off")),
+            w(Role::Button, "Before")
+                .does(vec![Does::Rename(10, "After".into()), Does::Record("Before".into())]),
+        ],
+    )
+    .item("File > Save", "cmd+s", note("Save"), true)
+    .item("File > Export > As text", "", note("Export"), false);
+    if let Some(off) = form.nth(9) {
+        off.control.disabled = true;
+    }
+    form
+}
