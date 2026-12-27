@@ -49,7 +49,7 @@ sealed class MainForm : Form
         var actions = new ToolStripMenuItem("Actions"); actions.DropDownItems.Add("Refresh", null, (_, _) => Log.Write("menu", "Actions > Refresh"));
         var menu = new MenuStrip(); menu.Items.Add(actions); MainMenuStrip = menu;
         Controls.Add(all); Controls.Add(menu);
-        Activated += (_, _) => Log.Write("front"); Deactivate += (_, _) => Log.Write("front lost");
+        Activated += (_, _) => Log.Activated(true); Deactivate += (_, _) => Log.Activated(false);
         HandleCreated += (_, _) => Log.PutBehind(Handle); Shown += (_, _) => Log.Write("ready");
     }
 

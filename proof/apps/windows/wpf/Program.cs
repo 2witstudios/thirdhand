@@ -45,7 +45,7 @@ sealed class MainWindow : Window
         var menu = new Menu(); menu.Items.Add(actions);
         var buttons = Stack(Orientation.Horizontal, Press("Save", Save), Press("Check", Check), Press("Rename…", Rename), Press("Attach…", Attach));
         Content = Stack(Orientation.Vertical, menu, Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status);
-        Activated += (_, _) => Log.Write("front"); Deactivated += (_, _) => Log.Write("front lost");
+        Activated += (_, _) => Log.Activated(true); Deactivated += (_, _) => Log.Activated(false);
         SourceInitialized += (_, _) => Log.PutBehind(new WindowInteropHelper(this).Handle); ContentRendered += (_, _) => Log.Write("ready");
     }
 

@@ -88,7 +88,7 @@ class Agent:
 # Each check has a fresh app, and answers with (passed, what was seen).
 def opens_in_time(app, agent):
     """in under 3 seconds"""
-    took = app.opened and app.opened["at"] / 1e6 - app.launched; return took is not None and took < 3, f"{took} s"
+    took = app.opened and app.opened["at"] / 1e6 - app.launched; return took is not None and took < 3, f"{took or 99:.2f} s"
 def opens_behind(app, agent): return not app.came_forward, app.rows()
 def shows_its_form(app, agent):
     ok, out = agent.look(app); return ok and all(f'"{n}"' in out for n in ("Full name", "Email", "Plan", "Newsletter", "Save", "Delete everything")), out
@@ -120,7 +120,8 @@ def quirk(app, check): return next((q for q in QUIRKS if app in q["apps"] and q[
 def main(names):
     bad = 0; agent = Agent()
     for name in names:
-        print(f"- {name}, {SYSTEM}", flush=True)
+        # A program's very first start on a new machine is also Windows or macOS checking it. Said, and not counted.
+        first = App(name); print(f"- {name}, {SYSTEM}: first start {first.opened and first.opened['at'] / 1e6 - first.launched:.2f} s", flush=True); first.close()
         for do in CHECKS:
             check = do.__name__; app = App(name)
             try:

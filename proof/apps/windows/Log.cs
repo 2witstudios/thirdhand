@@ -17,6 +17,18 @@ static class Log
 
     /// Behind before it shows: a window that opens on top, even for a moment, can catch a click meant for the one below.
     public static void PutBehind(nint window) => SetWindowPos(window, 1, 0, 0, 0, 0, 0x13); // bottom; keep size, place and focus
+
+    static bool front;
+    /// Windows activates a window within its own app too, while another app stays in front. Only the front counts.
+    public static void Activated(bool on)
+    {
+        GetWindowThreadProcessId(GetForegroundWindow(), out var pid);
+        var now = on && pid == Environment.ProcessId;
+        if (now != front) Write(now ? "front" : "front lost");
+        front = now;
+    }
+    [DllImport("user32.dll")] static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint window, out int pid);
     [DllImport("user32.dll")] static extern bool SetWindowPos(nint window, nint after, int x, int y, int w, int h, uint flags);
 }
 

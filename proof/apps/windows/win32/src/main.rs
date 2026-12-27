@@ -48,6 +48,7 @@ struct App {
     plan: usize,
     news: bool,
     new_name: String,
+    front: bool,
 }
 thread_local!(static APP: RefCell<App> = RefCell::default());
 
@@ -172,6 +173,17 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
     }
 }
 
+/// Windows activates a window within its own app too, while another app stays in front. Only the front counts.
+fn activated(on: bool) {
+    let mut pid = 0;
+    // SAFETY: writes to the number passed.
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+    let now = on && pid == std::process::id();
+    if APP.with_borrow_mut(|a| std::mem::replace(&mut a.front, now)) != now {
+        log(if now { "front" } else { "front lost" }, "", Value::Null);
+    }
+}
+
 fn rename(main: HWND) {
     // SAFETY: a class registered at the start, and a live owner. Disabling the owner is what makes it modal.
     let dialog = unsafe { CreateWindowExW(WS_EX_DLGMODALFRAME, w!("Proof"), w!("Rename"), WS_POPUPWINDOW | WS_CAPTION, 140, 160, 320, 170, Some(main), None, None, None) }.unwrap_or_default();
@@ -216,7 +228,7 @@ unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM
             say("All is well");
             log("answered", "Check", Value::Null);
         }
-        WM_ACTIVATE => log(if w.0 & 0xFFFF == 0 { "front lost" } else { "front" }, "", Value::Null),
+        WM_ACTIVATE => activated(w.0 & 0xFFFF != 0),
         WM_CLOSE if APP.with_borrow(|a| a.dialog == window) => close_dialog(window),
         WM_DESTROY if APP.with_borrow(|a| a.main == window) => {
             // SAFETY: takes a number.

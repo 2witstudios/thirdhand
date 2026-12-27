@@ -56,7 +56,7 @@ sealed partial class MainWindow : Window
         all.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => Log.Write("mouse", "", new { kind = "up" })), true);
         all.Loaded += (_, _) => Log.Write("ready");
         Content = all;
-        Activated += (_, e) => Log.Write(e.WindowActivationState == WindowActivationState.Deactivated ? "front lost" : "front");
+        Activated += (_, e) => Log.Activated(e.WindowActivationState != WindowActivationState.Deactivated);
     }
 
     static StackPanel Stack(Orientation way, params UIElement[] all) { var s = new StackPanel { Orientation = way, Margin = new(6), Spacing = 4 }; foreach (var e in all) s.Children.Add(e); return s; }
