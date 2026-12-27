@@ -35,27 +35,30 @@ jobs:
       - name: The stage
         timeout-minutes: 4
         env: { THIRDHAND_TRACE: 1 }
-        run: cargo test -p mac-hands --locked --test stage -- --ignored
+        run: crates/mac/tests/hosted.sh stage
       - name: What every platform has to do
         if: "!cancelled()"
         timeout-minutes: 3
         env: { THIRDHAND_TRACE: 1 }
-        run: cargo test -p mac-hands --locked --test contract -- --ignored
+        run: crates/mac/tests/hosted.sh contract
       - name: The engine on these hands
         if: "!cancelled()"
         timeout-minutes: 3
         env: { THIRDHAND_TRACE: 1 }
-        run: cargo test -p mac-hands --locked --test engine -- --ignored
+        run: crates/mac/tests/hosted.sh engine
       - name: Websites in real browsers
         if: "!cancelled()"
         timeout-minutes: 4
         env: { THIRDHAND_TRACE: 1 }
-        run: cargo test -p mac-hands --locked --test web -- --ignored
+        run: crates/mac/tests/hosted.sh web
       - name: No program answers the question
         if: "!cancelled()"
         timeout-minutes: 3
         env: { THIRDHAND_PICTURES: "${{ runner.temp }}" }
-        run: cargo test -p mac-hands --locked --test question -- --ignored
+        run: crates/mac/tests/hosted.sh question
+      - name: Each of them ran
+        if: "!cancelled()"
+        run: crates/mac/tests/hosted.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: "!cancelled()"
         with: { name: "question-${{ matrix.os }}", path: "${{ runner.temp }}/*.png", retention-days: 30 }
