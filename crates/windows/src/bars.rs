@@ -2,16 +2,22 @@
 //! it is opened from behind, read, and closed again.
 
 use std::collections::HashSet;
+use std::sync::mpsc::channel;
 
 use hands::{Answer, Chord, Menu, MenuItem, Moment, Role};
+use windows::Win32::Foundation::E_FAIL;
+use windows::Win32::System::Com::IDispatch;
+use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
+use windows::Win32::UI::WindowsAndMessaging::{OBJID_CLIENT, WM_CANCELMODE};
+use windows::core::Interface;
 
 use crate::act::{Way, by};
 use crate::desk::Win;
 use crate::read::{Key, Node, Walk};
 use crate::rows::{Lists, Tables};
 use crate::session::walk;
-use crate::{No, clock, ears, menus};
+use crate::{No, clock, desk, ears, menus};
 
 /// Only what is in view, which menus are. Asking long lists for all their rows would take the time.
 fn look(windows: Vec<Win>, until: Moment) -> Result<Walk, No> {
@@ -36,7 +42,10 @@ impl Opened {
 impl Drop for Opened {
     fn drop(&mut self) {
         for menu in self.0.drain(..).rev() {
-            let _ = by(&menu, &[Way::Collapse], self.1);
+            if by(&menu, &[Way::Collapse], self.1).is_err() {
+                // The system's own word to a window for closing whatever it has open.
+                desk::post(menu.host, WM_CANCELMODE, 0, 0);
+            }
         }
     }
 }
@@ -47,6 +56,48 @@ fn leads(node: &Node) -> bool {
         // SAFETY: an ordinary call. An item that never opens says so.
         .and_then(|p| unsafe { p.CurrentExpandCollapseState() }.ok())
         .is_some_and(|s| s != ExpandCollapseState_LeafNode)
+}
+
+/// More things inside each other than any window has around its menu bar.
+const DEEPEST: usize = 50;
+
+/// Presses a menu's button in the older way for programs that help people. The menu bars that Chromium draws
+/// for Electron's apps know no other.
+fn press_there(menu: &Node, until: Moment) -> Result<Answer, No> {
+    // SAFETY: an ordinary call.
+    let place = unsafe { menu.element.0.CurrentBoundingRectangle() }.map_err(|_| No::Gone)?;
+    let (host, name) = (menu.host, menu.control.label.clone());
+    let (x, y) = ((place.left + place.right) / 2, (place.top + place.bottom) / 2);
+    let (tell, done) = channel();
+    std::thread::spawn(move || {
+        let _ = tell.send(press_at(host, x, y, &name).is_ok());
+    });
+    match done.recv_timeout(clock::left(until)) {
+        Ok(true) => Ok(Answer::Shown),
+        Ok(false) => Err(No::Cannot("its menu can't be opened from behind")),
+        Err(_) => Ok(Answer::Silent),
+    }
+}
+
+/// Finds what has this name at this place of a window, whatever lies over it, and presses it.
+fn press_at(host: isize, x: i32, y: i32, name: &str) -> windows::core::Result<()> {
+    let mut found = std::ptr::null_mut();
+    // SAFETY: the interface asked for is the one it is taken as, and the rest are ordinary calls on it.
+    unsafe {
+        let content = OBJID_CLIENT.0 as u32;
+        AccessibleObjectFromWindow(desk::at(host), content, &IAccessible::IID, &mut found)?;
+        let mut here = IAccessible::from_raw(found);
+        // Each answers with the one inside it, the last with itself.
+        for _ in 0..DEEPEST {
+            let Ok(inside) = IDispatch::try_from(&here.accHitTest(x, y)?) else { break };
+            here = inside.cast()?;
+        }
+        let itself = VARIANT::from(0);
+        if here.get_accName(&itself)? != *name {
+            return Err(E_FAIL.into());
+        }
+        here.accDoDefaultAction(&itself)
+    }
 }
 
 /// What is in the menu under this path, with the menus that had to be opened for it.
@@ -61,7 +112,10 @@ fn under(
     let mut before: HashSet<Key> = level.iter().map(|n| n.key.clone()).collect();
     for name in path {
         let menu = level.into_iter().find(|n| n.control.label == *name).ok_or(No::Gone)?;
-        let went = by(&menu, &[Way::Expand, Way::Invoke], until);
+        let mut went = by(&menu, &[Way::Expand, Way::Invoke], until);
+        if let Err(No::Cannot(_)) = went {
+            went = press_there(&menu, until);
+        }
         clock::trace(&format!("menu {name}: {went:?}"));
         went?;
         opened.0.push(menu);

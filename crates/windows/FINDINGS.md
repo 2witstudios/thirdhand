@@ -37,6 +37,8 @@ Since the evening of 2026-12-26, an idea is looked up before it is tested, and t
 - 2026-12-26 [M] The first menu of Windows 11's Notepad took longer than 1.5 s on the ARM machine, and nothing in it answered meanwhile. The next was quick.
 - 2026-12-26 [M] On a fresh machine OneDrive greets the person with a window that takes the front, some time after the start. Tests close it first.
 - 2026-12-26 [D] **Electron's menu bar is a menu bar with buttons in it,** not menu items: [its source](https://github.com/electron/electron/blob/main/shell/browser/ui/views/submenu_button.cc) makes each a pop-up button, which [Chromium](https://chromium.googlesource.com/chromium/src/+/main/ui/accessibility/platform/ax_platform_node_win.cc) tells UI Automation as a button.
+- 2026-12-26 [D] **Those buttons say they expand and only know how to be pressed.** UI Automation's Expand asks Chromium for an action of its own ([its code](https://chromium.googlesource.com/chromium/src/+/main/ui/accessibility/platform/ax_platform_node_win.cc)), which a [button it draws itself](https://chromium.googlesource.com/chromium/src/+/main/ui/views/view.cc) doesn't have, so it fails. They are now pressed when that happens.
+- 2026-12-26 [D] **WinUI closes its open menu when its window loses the front.** An opened menu takes the focus, which can bring the window forward, and [its source](https://github.com/microsoft/microsoft-ui-xaml/blob/main/dxaml/xcp/core/core/elements/Popup.cpp) says that being put back closes it. That fits what we measured: once we give the front back at once, the menu can't be read.
 
 ## Pages in Chrome
 

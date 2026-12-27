@@ -289,6 +289,8 @@ fn how_late_the_front_is_reported() {
         opened.push(form.hands.now().since(from));
     }
     told("an app that is opened, until it is in front", opened);
+    // Alt+Tab has an order of its own; with two windows there is only one to go to.
+    drop(more);
     for (window, _) in pair {
         // Asked again: just after an app has come forward, Windows sometimes refuses.
         wait(&form.hands, "the change", || {

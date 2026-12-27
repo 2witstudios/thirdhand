@@ -17,6 +17,12 @@ def closing(app):
     if stays: print("       in front:", ", ".join(stays))
     close(app)
 check.App.close = closing
+launch = check.App.__init__
+def launching(app, name):
+    """An app that was just started may take the front until the person's next key. On a real computer that comes soon."""
+    launch(app, name)
+    for up in (0, 2): ctypes.windll.user32.keybd_event(0x10, 0, up, None)
+check.App.__init__ = launching
 menu = check.menu
 def menu_or_look(app, agent):
     """Where the menu step fails, what there is instead."""
