@@ -37,7 +37,7 @@ def refresh(agent, app): return lambda: agent.act(app, ("menu", "Actions > Refre
 def ran(app): return sum(r["what"] == "menu" for r in app.rows())
 def whatever_the_mouse_does_stays_whole(app, agent):
     if app.name == "web": return True, ""  # its menu is part of the page
-    person, wrong, lost, seen, again = Person(), [], [], {}, 0; time.sleep(.5)
+    person, wrong, lost, seen, again, late = Person(), [], [], {}, 0, []; time.sleep(.5)
     try:
         for n in range(4 * len(HANDS)):
             name = list(HANDS)[n % len(HANDS)]; parts, key = HANDS[name]; time.sleep(.3)
@@ -47,10 +47,11 @@ def whatever_the_mouse_does_stays_whole(app, agent):
             got = mouse(person, hit["since"]); seen[name] = seen.get(name, 0) + 1; again += any(g[3] == OURS for g in got); bad = amiss(got, parts, name)
             if bad: wrong.append(f"{name}: {bad}: {got}")
             if ran(app) - before > 1: wrong.append(f"{name}: the command ran {ran(app) - before} times; {got}")
+            late += [round((next(r["at"] for r in person.said if r["what"] == "mouse" and r["at"] >= hit["since"]) - hit["since"]) * 1000)] if got else []
             missing = sum(p[2] == "down" for p in parts) - sum(g[0] == "down" for g in got)
             if missing: lost.append(f"{name}: {missing} of its presses; {hit}")
     finally: person.p.terminate()
-    print(f"       clicked: {seen}, sent again in {again} tries", flush=True)
+    print(f"       clicked: {seen}, sent again in {again} tries; the first press arrived after {sorted(late)[len(late) // 2] if late else 0} ms, {max(late, default=0)} at most", flush=True)
     # In Electron the menu always lies there for some milliseconds. None would mean that nothing was tested.
     if app.name == "electron" and not again: wrong.append("none was sent again")
     return clicks.told(app, lost, wrong)
