@@ -10,7 +10,7 @@ use crate::classic::{self, Sort};
 use crate::read::Node;
 use crate::session::Session;
 use crate::uia::Element;
-use crate::{No, clock, desk, front, keys, menus};
+use crate::{No, clock, desk, front, keys, menus, uia};
 
 pub(crate) fn act(s: &mut Session, action: &Action, until: Moment) -> Result<Answer, No> {
     let windows = s.windows();
@@ -37,11 +37,23 @@ pub(crate) fn act(s: &mut Session, action: &Action, until: Moment) -> Result<Ans
         Action::Unfold(c) => unfold(s, c, until),
         Action::Fold(c) => fold(s, c, until),
         Action::Pick { of, option } => pick(s, of, option, until),
+        // Its commands would work on what the field holds.
+        Action::Menu(_) if in_password(s, top) => Err(No::Cannot("the cursor is in a password field")),
         Action::Menu(item) => menus::choose(&windows, item, s.in_front(), until),
         Action::Keys(chord, at) => keys::press(s, &windows, chord, at.as_ref()),
         // Handled before: the first needs no running app.
         Action::Start(_) | Action::Front => Err(No::Gone),
     }
+}
+
+/// Whether the cursor is in a password field. Also if the control that has it doesn't say.
+fn in_password(s: &Session, top: isize) -> bool {
+    let focus = desk::focus_of(top);
+    if focus.is_some_and(desk::hides_text) {
+        return true;
+    }
+    // Behind other apps only classic windows have a cursor, and those were just asked.
+    s.in_front() && uia::focused().is_some_and(|e| e.secure())
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

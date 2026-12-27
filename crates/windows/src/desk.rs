@@ -9,8 +9,8 @@ use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, EnumWindows, GUITHREADINFO, GWL_STYLE, GetClassNameW, GetClientRect, GetDlgCtrlID,
-    GetForegroundWindow, GetGUIThreadInfo, GetParent, GetWindowLongW, GetWindowTextW,
+    ES_PASSWORD, EnumChildWindows, EnumWindows, GUITHREADINFO, GWL_STYLE, GetClassNameW, GetClientRect,
+    GetDlgCtrlID, GetForegroundWindow, GetGUIThreadInfo, GetParent, GetWindowLongW, GetWindowTextW,
     GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL,
 };
@@ -245,4 +245,9 @@ pub(crate) fn click(handle: isize, x: i32, y: i32) -> bool {
     }
     let place = (p.y << 16 | p.x & 0xFFFF) as isize;
     post(handle, WM_LBUTTONDOWN, 1, place) && post(handle, WM_LBUTTONUP, 0, place)
+}
+
+/// Whether it is a classic password field.
+pub(crate) fn hides_text(handle: isize) -> bool {
+    class(handle).to_lowercase().contains("edit") && style(handle) & ES_PASSWORD as u32 != 0
 }

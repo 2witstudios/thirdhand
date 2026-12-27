@@ -166,3 +166,10 @@ pub(crate) fn window(handle: isize) -> Result<Element> {
     // SAFETY: an ordinary call; a window that is gone gives an error.
     unsafe { uia.api.ElementFromHandleBuildCache(crate::desk::at(handle), &uia.whole) }.map(Element)
 }
+
+/// The control with the keyboard, whichever app it is in.
+pub(crate) fn focused() -> Option<Element> {
+    let uia = uia().ok()?;
+    // SAFETY: an ordinary call.
+    unsafe { uia.api.GetFocusedElementBuildCache(&uia.whole) }.ok().map(Element)
+}
