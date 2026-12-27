@@ -1,9 +1,10 @@
 //! The process that stays: the engine, the person's stop, and who is asking.
 
+use std::collections::HashSet;
 use std::io::{BufReader, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use asking::{About, Chat, Done, Program};
@@ -43,10 +44,11 @@ pub trait Who: Send + Sync {
 /// What is known of whoever is calling.
 #[derive(Clone, Debug, Default)]
 pub struct Known {
-    /// What the engine goes by.
+    /// What the engine goes by. For one that speaks for the person its layers are this computer's own, beside those
+    /// that come with each call.
     pub caller: Caller,
-    /// Whether an answer that comes through the client with the person's name on it is the person's. Any
-    /// program can write that, so this is never taken from what the client says. What it takes to know
+    /// Whether what comes through the client in the person's name is the person's: their answers, and the rules of its
+    /// agents. Any program can write either, so this is never taken from what the client says. What it takes to know
     /// is in `docs/questions.md`.
     pub speaks_for_person: bool,
 }
@@ -79,6 +81,8 @@ pub struct Host {
     /// There while the person has stopped everything, so that starting again doesn't undo it.
     note: PathBuf,
     stopped: AtomicBool,
+    /// How many have connected.
+    connections: AtomicU64,
     /// How long a question waits in our own window, and in a chat.
     patience: Duration,
     in_chat: Duration,
@@ -91,7 +95,8 @@ impl Host {
         let stopped = note.try_exists().unwrap_or(true);
         engine.stop(stopped);
         let stopped = AtomicBool::new(stopped);
-        Host { engine, window, who, note, stopped, patience: PATIENCE, in_chat: IN_CHAT }
+        let connections = AtomicU64::new(1);
+        Host { engine, window, who, note, stopped, connections, patience: PATIENCE, in_chat: IN_CHAT }
     }
 
     /// Has questions wait for less than [`PATIENCE`] in the window, and than [`IN_CHAT`] in a chat.
@@ -143,7 +148,8 @@ impl Host {
         let result = match want {
             Want::Mcp => {
                 if link::answer(&mut to, Ok("")).is_ok() {
-                    asking::serve(&Client { host: self, peer }, from, to);
+                    let number = self.connections.fetch_add(1, Ordering::Relaxed);
+                    asking::serve(&Client { host: self, peer, number }, from, to);
                 }
                 return Served::Done;
             }
@@ -184,11 +190,13 @@ impl Host {
 struct Client<'h> {
     host: &'h Host,
     peer: Peer,
+    /// Names this connection.
+    number: u64,
 }
 
 impl Program for Client<'_> {
     type Use = Tool;
-    type Caller = Known;
+    type Caller = Result<Calls, String>;
 
     /// The extension says that the tools use the person's apps, so that PurePoint holds them to the level the
     /// person chose, whatever the program that starts us is called.
@@ -207,18 +215,55 @@ impl Program for Client<'_> {
         Tool::read(tool, given)
     }
 
-    fn caller(&self, says: &str) -> Known {
-        self.host.who.is(&self.peer, says)
+    /// Rules are only taken from a client that speaks for the person. Of anyone else the connection is the job, since
+    /// nobody says when its job ends, or keeps an "always".
+    fn caller(&self, says: &str, given: Option<&Value>) -> Result<Calls, String> {
+        let Known { mut caller, speaks_for_person } = self.host.who.is(&self.peer, says);
+        let given = given.filter(|_| speaks_for_person);
+        let mut theirs = None;
+        if let Some(given) = given {
+            let own = std::mem::take(&mut caller.layers);
+            caller = Caller::read(given)?;
+            let rules = caller.layers.iter().flat_map(|l| &l.rules).chain(&caller.kept);
+            theirs = Some(rules.map(|r| r.id.clone()).collect());
+            caller.layers.extend(own);
+        } else if !speaks_for_person {
+            caller.job = Some(format!("connection {}", self.number));
+            caller.until_closed = true;
+        }
+        Ok(Calls { caller, speaks_for_person, theirs })
     }
 
-    fn run(&self, what: &Tool, caller: Known, chat: &Chat<'_>) -> Done {
+    fn run(&self, what: &Tool, caller: Result<Calls, String>, chat: &Chat<'_>) -> Done {
+        let caller = match caller {
+            Ok(caller) => caller,
+            // A rule that was left out could have been a "never".
+            Err(why) => {
+                let text = format!("The rules for this agent can't be read, so nothing was done. {why}");
+                return Done { text, failed: true, used: None };
+            }
+        };
         let through = Through { chat, in_chat: self.host.in_chat, window: self.host.window() };
         let asks = chat.says_it_asks() && caller.speaks_for_person;
         let person: &dyn Ask = if asks { &through } else { &through.window };
         let call = Call { caller: caller.caller, person, cancelled: &|| chat.ended() };
         let out = self.host.tool(what, &call);
-        Done { text: out.text, failed: out.failed }
+        let used = caller.theirs.map(|theirs| {
+            let mut used = out.used;
+            used.retain(|id, _| theirs.contains(id));
+            used
+        });
+        Done { text: out.text, failed: out.failed, used }
     }
+}
+
+/// Who calls, with the rules for this one call.
+#[derive(Debug)]
+struct Calls {
+    caller: Caller,
+    speaks_for_person: bool,
+    /// The names of those that came with the call, which hears how often each counted. This computer's own stay here.
+    theirs: Option<HashSet<String>>,
 }
 
 /// The platform's window, which no longer counts once the time is up.

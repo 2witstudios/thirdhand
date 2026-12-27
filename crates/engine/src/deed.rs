@@ -105,31 +105,43 @@ pub(crate) fn yes_to(need: &Need, button: Option<(&str, &str)>) -> Rule {
     }
 }
 
-/// What "always" and "for this job" would allow: being in one place, or one button there. Never a whole kind of step: it
-/// is by its words that we call it that, and a wrong word must not become a wide rule. One rule can't say two things, so
-/// a step that needs two is asked each time, and so is what the agent itself calls risky. `whole`: the question told
-/// all there is.
-pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool, whole: bool) -> (Option<Rule>, Option<Rule>) {
-    let [need] = &ruling.open[..] else { return (None, None) };
+/// The rules that a question can make.
+#[derive(Clone, Default, Debug)]
+pub(crate) struct Offer {
+    pub(crate) always: Option<Rule>,
+    pub(crate) for_job: Option<Rule>,
+    pub(crate) never: Option<Rule>,
+}
+
+/// What "always", "for this job" and "never" would say: of being in one place, or of one button there. Never of a whole
+/// kind of step: it is by its words that we call it that, and a wrong word must not become a wide rule. One rule can't
+/// say two things, so a step that needs two is asked each time, and so is what the agent itself calls risky. `whole`:
+/// the question told all there is.
+pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool, whole: bool) -> Offer {
+    let [need] = &ruling.open[..] else { return Offer::default() };
     if marked || matches!(need.spot, Where::Site(Site::Untold) | Where::AnySite) {
-        return (None, None);
+        return Offer::default();
     }
     let name = Some(&*deed.button.name).filter(|n| !named(n).is_empty() && n.chars().count() <= LONGEST);
     let button = |b: &Option<String>| Some(yes_to(need, Some((name?, b.as_ref()?))));
-    let (always, job) = match need.what {
+    let (always, for_job) = match need.what {
         None => (Some(yes_to(need, None)), Some(yes_to(need, None))),
         // Whatever is filled in. The other kinds are somebody else's too.
         Some(What::Unclear) => (button(&deed.button.exactly), button(&deed.button.anyhow)),
         Some(_) => (button(&deed.button.exactly), None),
     };
+    // Its name is enough, whatever stands around it.
+    let control = name.map(str::to_owned);
+    let never = (need.what.is_none() || control.is_some()).then(|| Rule {
+        answer: Answer::Never,
+        control: control.filter(|_| need.what.is_some()),
+        ..yes_to(need, None)
+    });
     // Which page that isn't a website's can't be said in a rule that is kept, and without encryption anyone on the way
     // can be that website.
-    let sure = match &need.spot {
-        Where::Site(Site::Host(host)) => !host.ends_with(":80") || loopback(host),
-        Where::Site(_) => false,
-        _ => true,
-    };
-    (always.filter(|_| whole && sure), job)
+    let told = !matches!(need.spot, Where::Site(Site::Local | Site::Tools));
+    let sure = !matches!(&need.spot, Where::Site(Site::Host(h)) if h.ends_with(":80") && !loopback(h));
+    Offer { always: always.filter(|_| whole && told && sure), for_job, never: never.filter(|_| told) }
 }
 
 /// Whether a website is on this computer, where nobody is on the way.

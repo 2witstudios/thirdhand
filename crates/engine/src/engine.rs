@@ -12,10 +12,11 @@ use crate::find::Refs;
 use crate::front::OneFront;
 use crate::guard::{Ask, Guard, Question, Said, Verdict};
 use crate::hands::{App, Hands, Scope};
+use crate::jobs::Jobs;
 use crate::place::Place;
 use crate::receipt::{Receipt, failed};
 use crate::report;
-use crate::rules::{Caller, Rule};
+use crate::rules::Caller;
 use crate::run::Run;
 use crate::step;
 use crate::table::{Ruled, Table};
@@ -144,12 +145,8 @@ pub struct Engine {
     chairs: Mutex<HashMap<u64, Arc<Chair>>>,
     one_front: OneFront,
     stopped: AtomicBool,
-    /// What the person allowed for a job, the latest job last.
-    jobs: Mutex<Vec<(String, Vec<Rule>)>>,
+    jobs: Jobs,
 }
-
-/// How many jobs are remembered. Past that the one that was allowed something longest ago asks again.
-const JOBS: usize = 100;
 
 /// What was asked about isn't what would be done now.
 pub(crate) const CHANGED: &str =
@@ -165,13 +162,14 @@ impl Engine {
             chairs: Mutex::default(),
             one_front: OneFront::default(),
             stopped: AtomicBool::new(false),
-            jobs: Mutex::default(),
+            jobs: Jobs::default(),
         }
     }
 
-    /// The person's stop: nothing more is done, in any app, until they resume.
+    /// The person's stop: nothing more is done, in any app, until they resume. What they allowed for a job ends with it.
     pub fn stop(&self, stopped: bool) {
         self.stopped.store(stopped, Ordering::SeqCst);
+        self.jobs.stop();
     }
 
     pub(crate) fn halted(&self, call: &Call<'_>) -> Option<&'static str> {
@@ -221,22 +219,11 @@ impl Engine {
 
     /// Does something by the rules that hold for this call, and keeps what was allowed for the whole job.
     fn ruled(&self, call: &Call<'_>, work: impl FnOnce(&mut Table) -> Result<Outcome, String>) -> Outcome {
-        let jobs = || self.jobs.lock().unwrap_or_else(PoisonError::into_inner);
-        let job = call.caller.job.as_ref();
-        let before =
-            job.and_then(|job| jobs().iter().find(|(j, _)| j == job).map(|(_, rules)| rules.clone()));
         let hands = Arc::clone(&self.hands);
-        let mut table = Table::new(call.caller.clone(), before.unwrap_or_default()).by(move || hands.date());
+        let (before, stops) = self.jobs.of(&call.caller, &*self.hands);
+        let mut table = Table::new(call.caller.clone(), before).by(move || hands.date());
         let outcome = work(&mut table).unwrap_or_else(Outcome::error);
-        if let Some(job) = job.filter(|_| !table.for_job().is_empty()) {
-            let mut jobs = jobs();
-            let at = jobs.iter().position(|(j, _)| j == job);
-            let mut rules = at.map_or_else(Vec::new, |at| jobs.remove(at).1);
-            rules.extend_from_slice(table.for_job());
-            jobs.push((job.clone(), rules));
-            let over = jobs.len().saturating_sub(JOBS);
-            jobs.drain(..over);
-        }
+        self.jobs.keep(&call.caller, table.for_job(), stops, &*self.hands);
         Outcome { used: table.used(), ruled: table.log, ..outcome }
     }
 

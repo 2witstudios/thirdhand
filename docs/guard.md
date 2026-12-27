@@ -121,7 +121,7 @@ One of its tests was changed: it took for granted that a checkbox runs beside a 
 | Return with ctrl or cmd was less than Return | It is that and more |
 | "Always" left out rows, pictures and links that the question had shown | Whatever the question tells belongs to it |
 
-Left as they are: a field on a page that is called "Search" is taken for one, whatever its page does with it. And the rules come as parsed JSON, so of two keys of the same name only the last is seen; who writes them has to write each once.
+Left as they are: a field on a page that is called "Search" is taken for one, whatever its page does with it.
 
 **The eighth**, by somebody new, with 50 tests, of which 41 failed. They are in `crates/engine/tests/attack_eighth.rs` and the folder beside it, and pass. Behind them:
 

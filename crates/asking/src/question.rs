@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use crate::Done;
 use crate::rpc::PERSON_ONLY;
 
 /// How long to wait in a chat. PurePoint gives the person ten minutes; the rest is for its word to get here.
@@ -63,7 +64,16 @@ pub enum Rule {
     /// Everything in this place.
     Place(Place),
     /// This kind of step in this place, and only with this button if one is named.
-    Both(String, Place, Option<String>),
+    Both(String, Place, Option<Button>),
+}
+
+/// One button.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Button {
+    /// Its name, as the app shows it.
+    pub control: String,
+    /// All that was filled in, chosen and standing around it, for an "always". It is never cut.
+    pub exactly: Option<String>,
 }
 
 /// Where a rule counts.
@@ -77,17 +87,21 @@ pub enum Place {
 
 impl Rule {
     fn shown(&self) -> Value {
-        let (what, place, control) = match self {
+        let (what, place, button) = match self {
             Rule::Step(what) => (Some(what), None, None),
             Rule::Place(place) => (None, Some(place), None),
-            Rule::Both(what, place, control) => (Some(what), Some(place), control.as_ref()),
+            Rule::Both(what, place, button) => (Some(what), Some(place), button.as_ref()),
         };
         let mut rule = match place {
             None => json!({}),
             Some(Place::App(id, name)) => json!({"app": id, "app_name": name}),
             Some(Place::Site(host)) => json!({"site": host}),
         };
-        for (name, value) in [("what", what), ("control", control)] {
+        for (name, value) in [
+            ("what", what),
+            ("control", button.map(|b| &b.control)),
+            ("exactly", button.and_then(|b| b.exactly.as_ref())),
+        ] {
             if let Some(value) = value {
                 rule[name] = json!(value);
             }
@@ -102,16 +116,18 @@ pub struct Question {
     message: String,
     app: String,
     job: bool,
+    always: bool,
     rule: Option<Rule>,
 }
 
 impl Question {
     /// On one line, about this app, if any. The chat says itself who asks and on which machine. Nothing if it doesn't
-    /// fit: nobody can agree to what they weren't shown. It offers a yes for this once.
+    /// fit: nobody can agree to what they weren't shown. Empty for a rule about a place alone, which the chat puts in
+    /// words itself. It offers a yes for this once.
     pub fn new(message: &str, app: &str) -> Option<Question> {
         let fits = message.chars().count() <= LONGEST.0;
         let (message, app) = (flat(message), flat(app));
-        fits.then_some(Question { message, app, job: false, rule: None })
+        fits.then_some(Question { message, app, job: false, always: false, rule: None })
     }
 
     /// Offers a yes for all of this job as well.
@@ -125,12 +141,19 @@ impl Question {
     /// what it says, and keeps it.
     #[must_use]
     pub fn for_good(mut self, rule: Rule) -> Question {
+        self.always = true;
+        self.never(rule)
+    }
+
+    /// Offers "never" as well, and not "always".
+    #[must_use]
+    pub fn never(mut self, rule: Rule) -> Question {
         self.rule = Some(rule);
         self
     }
 
     fn offers(&self) -> Vec<Word> {
-        let more = [(self.job, Word::Job), (self.rule.is_some(), Word::Always)];
+        let more = [(self.job, Word::Job), (self.always, Word::Always)];
         std::iter::once(Word::Once).chain(more.into_iter().filter(|w| w.0).map(|w| w.1)).collect()
     }
 
@@ -206,7 +229,7 @@ struct State {
     offers: Vec<Word>,
     answer: Option<Answer>,
     /// The answer to the tool, when nobody was there to be told.
-    kept: Option<(String, bool)>,
+    kept: Option<Done>,
     /// The client doesn't want it any more, or is gone.
     ended: bool,
 }
@@ -241,8 +264,8 @@ impl Talk {
     pub(crate) fn resume(&self, waiting: Waiting, responses: &Value) -> Option<Reply> {
         let mut state = self.state();
         state.token = None;
-        if let Some((text, failed)) = state.kept.take() {
-            return Some(Reply::Done { waiting, text, failed });
+        if let Some(done) = state.kept.take() {
+            return Some(Reply::Done { waiting, done });
         }
         state.answer = Some(said(responses, &state.offers));
         state.waiting = Some(waiting);
@@ -251,15 +274,15 @@ impl Talk {
     }
 
     /// The tool is done.
-    pub(crate) fn finish(&self, text: String, failed: bool) -> Option<Reply> {
+    pub(crate) fn finish(&self, done: Done) -> Option<Reply> {
         let mut state = self.state();
         if state.ended {
             return None;
         }
         match state.waiting.take() {
-            Some(waiting) => Some(Reply::Done { waiting, text, failed }),
+            Some(waiting) => Some(Reply::Done { waiting, done }),
             None => {
-                state.kept = Some((text, failed));
+                state.kept = Some(done);
                 None
             }
         }
@@ -305,7 +328,7 @@ impl Talk {
 
 /// Something to send for a tool.
 pub(crate) enum Reply {
-    Done { waiting: Waiting, text: String, failed: bool },
+    Done { waiting: Waiting, done: Done },
     Ask { waiting: Waiting, result: Value },
 }
 

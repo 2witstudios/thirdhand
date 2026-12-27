@@ -7,14 +7,15 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::asking::{self, Exactly, Words};
-use crate::deed::{PERSON, barred, deed, never, offer, yes_to};
+use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
 use crate::hands::{Action, App, Moment, Ticket};
 use crate::money::amounts;
 use crate::names;
 use crate::place::{Place, Site};
+pub use crate::question::{Ask, Question, Said};
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{self, Found, Risk};
-use crate::rules::{Answer, Rule, What, Where};
+use crate::rules::{Answer, Caller, Rule, What, Where};
 use crate::says::scope;
 use crate::table::{Button, Deed, Need, Ruling, Table};
 use crate::text::{clip, plainly};
@@ -62,76 +63,6 @@ impl Permit {
         let Leave { yes, action, .. } = *self.0;
         (action, yes.map(|question| Yes { question, said: Said::Once }))
     }
-}
-
-/// What the person is asked. The app's own words are in it: show them as text, never as anything else.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct Question {
-    /// The app it would happen in.
-    pub app: String,
-    /// The title of the window it is about.
-    pub window: String,
-    /// What sort of step it is.
-    pub risk: Risk,
-    /// All that is agreed to, in the app's words, sums of money first. It says so if something didn't fit.
-    pub what: String,
-    /// Who asks.
-    pub caller: String,
-    /// What "always" would allow, if it can be said. Whoever asks keeps it, and sends it with the next call.
-    pub always: Option<Rule>,
-    /// What "for this job" would allow, if it can be said.
-    pub for_job: Option<Rule>,
-    /// What a yes allows for the rest of this call: being on a website, in an app or in front.
-    now: Option<Rule>,
-    /// Stands for everything it is about: words, fields, ticks, what is chosen and selected.
-    exactly: Exactly,
-}
-
-impl Question {
-    /// Whether a yes to this is one to that, which would be asked now.
-    fn still(&self, now: &Question) -> bool {
-        // What is read is made of what was judged, and has the clocks in it.
-        let Question { exactly, what, always, for_job, .. } = now.clone();
-        let same = Question { exactly, what, always, for_job, ..self.clone() };
-        same == *now && self.exactly.still(&now.exactly)
-    }
-}
-
-/// What the person said to a question.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Said {
-    /// Yes, this once.
-    Once,
-    /// Yes, for as long as the agent is at this job. To a question that can't have it, a yes for this once.
-    Job,
-    /// Yes, and from now on: whoever asked keeps [`Question::always`]. The same.
-    Always,
-    /// No.
-    No,
-    /// Nothing, in the time they had.
-    Nothing,
-    /// They couldn't be asked.
-    Nobody,
-}
-
-impl Said {
-    /// Why nothing is done.
-    fn no(self) -> &'static str {
-        match self {
-            Said::No => "The person was asked and didn't allow it. Don't look for another way.",
-            Said::Once | Said::Job | Said::Always | Said::Nothing => {
-                "The person was asked and didn't answer, which counts as a no. Don't look for another way."
-            }
-            Said::Nobody => "The person couldn't be asked, which counts as a no. Don't look for another way.",
-        }
-    }
-}
-
-/// The person, as far as the engine can reach them.
-pub trait Ask: Sync {
-    /// Puts a question to the person, for as long as they have where it is asked. Gives up as soon as
-    /// `over` is true.
-    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said;
 }
 
 /// The person's leave to do what one question asks.
@@ -243,8 +174,10 @@ impl Guard {
             let pays = table.rule(&pays);
             if !amounts(&words.text).is_empty() && (pays.answer == Answer::Never || !table.knows(&deed)) {
                 let button = |r: &Rule| r.control.is_some();
-                more = (ruling.open.len() == 1)
-                    .then(|| (offer(&ruling, &deed, marked, whole).0.filter(button), None));
+                more = (ruling.open.len() == 1).then(|| {
+                    let Offer { always, never, .. } = offer(&ruling, &deed, marked, whole);
+                    Offer { always: always.filter(button), never: never.filter(button), for_job: None }
+                });
                 ruling = pays;
             }
             what = Some(words);
@@ -262,9 +195,14 @@ impl Guard {
                     what => what == Some(What::Front),
                 };
                 let Words { text: mut what, whole } = what.unwrap_or_else(|| words(&found));
-                let (always, for_job) = more.unwrap_or_else(|| offer(&ruling, &deed, marked, whole));
-                if table.caller().job.is_some() && for_job.as_ref().is_some_and(|r| r.control.is_some()) {
-                    what += ". A yes for this job is one to this button also with other things filled in";
+                let Offer { always, for_job, never } =
+                    more.unwrap_or_else(|| offer(&ruling, &deed, marked, whole));
+                let Caller { job, until_closed, .. } = table.caller();
+                let for_job = for_job.filter(|_| job.is_some());
+                if for_job.as_ref().is_some_and(|r| r.control.is_some()) {
+                    let lasts = if *until_closed { "until it closes" } else { "for this job" };
+                    what +=
+                        &format!(". A yes {lasts} is one to this button also with other things filled in");
                 }
                 let question = Question {
                     app: plainly(&app.name),
@@ -275,6 +213,8 @@ impl Guard {
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
                     always,
                     for_job,
+                    until_closed: *until_closed,
+                    never,
                     exactly: Exactly::of(&app, &action, view, &found, now),
                 };
                 if !yes.is_some_and(|y| y.question.still(&question)) {
@@ -319,7 +259,7 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<String>, Verdict
         _ => (format!("{} {}", if reads { "read" } else { "use" }, risk::quoted(&app.name)), Risk::Ruled),
     };
     let one = Ruling { open: vec![need.clone()], ..ruling };
-    let (always, for_job) = offer(&one, deed, false, true);
+    let Offer { always, for_job, never } = offer(&one, deed, false, true);
     Err(Verdict::Ask(Box::new(Question {
         app: plainly(&app.name),
         window: String::new(),
@@ -329,7 +269,9 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<String>, Verdict
         exactly: Exactly::place(app, &need.spot),
         now: Some(yes_to(&need, None)),
         always,
-        for_job,
+        for_job: for_job.filter(|_| table.caller().job.is_some()),
+        until_closed: table.caller().until_closed,
+        never,
     })))
 }
 

@@ -42,7 +42,7 @@ impl Program for Shop {
         (tool == "price").then(|| to.ok_or_else(|| "`price` needs `to`.".to_owned()))
     }
 
-    fn caller(&self, says: &str) -> String {
+    fn caller(&self, says: &str, _: Option<&Value>) -> String {
         says.to_owned()
     }
 
@@ -57,7 +57,7 @@ impl Program for Shop {
             None => "too long".to_owned(),
         };
         let _ = self.over.send(answer.clone());
-        Done { text: format!("{caller}: {answer}"), failed: false }
+        Done { text: format!("{caller}: {answer}"), ..Done::default() }
     }
 }
 

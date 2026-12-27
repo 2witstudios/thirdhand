@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::hands::{App, Kind};
 use crate::letters::readable;
 use crate::place::{Place, Site};
-use crate::rules::{Answer, Caller, Layer, Level, Rule, What, Where, today};
+use crate::rules::{AT_MOST, Answer, Caller, Layer, Level, NO_DATE, Rule, What, Where, today};
 use crate::text::plain;
 use crate::told::Told;
 
@@ -205,7 +205,12 @@ impl Table {
     }
 
     /// The person agreed to it, for this call or for the whole job.
-    pub(crate) fn agreed(&mut self, rule: Rule, for_job: bool) {
+    pub(crate) fn agreed(&mut self, mut rule: Rule, for_job: bool) {
+        if for_job && self.caller.until_closed {
+            // Without a date nobody could say when it ends.
+            let date = (self.clock)();
+            rule.until = Some(if date == NO_DATE { 0 } else { date + AT_MOST });
+        }
         if for_job {
             self.job.push(Rule { id: "job".into(), ..rule.clone() });
         }

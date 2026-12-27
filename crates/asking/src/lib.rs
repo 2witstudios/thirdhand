@@ -12,8 +12,10 @@ mod rpc;
 mod serve;
 
 pub use lines::{line, say};
-pub use question::{Answer, Chat, IN_CHAT, Place, Question, Rule, Word, flat};
+pub use question::{Answer, Button, Chat, IN_CHAT, Place, Question, Rule, Word, flat};
 pub use serve::serve;
+
+use std::collections::BTreeMap;
 
 use serde_json::Value;
 
@@ -47,8 +49,9 @@ pub trait Program: Sync {
     /// Reads the use of a tool. Nothing if there is no such tool. An error is one for the agent to put right.
     fn read(&self, tool: &str, given: &Value) -> Option<Result<Self::Use, String>>;
 
-    /// Who calls. `says` is what the client calls itself, which proves nothing.
-    fn caller(&self, says: &str) -> Self::Caller;
+    /// Who calls. `says` is what the client calls itself, and `given` what it says of the agent and its rules
+    /// (`dev.purepoint/caller`). Neither proves anything.
+    fn caller(&self, says: &str, given: Option<&Value>) -> Self::Caller;
 
     /// Carries out a tool, on a thread of its own. It has to end soon after [`Chat::ended`]. If it
     /// panics, the agent hears that it failed.
@@ -56,10 +59,12 @@ pub trait Program: Sync {
 }
 
 /// The answer to a tool.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Done {
     /// For the agent.
     pub text: String,
     /// Whether it failed.
     pub failed: bool,
+    /// For a client that sent rules: how often each of them counted.
+    pub used: Option<BTreeMap<String, u64>>,
 }
