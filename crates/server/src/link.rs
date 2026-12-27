@@ -35,18 +35,21 @@ pub enum Want {
     /// long as whoever wanted it keeps the connection, so if they come to grief everything goes on. What had just ended
     /// may still be on its way to its agent, so the platform serves each connection to its end before the process ends.
     Leave,
+    /// The same to go back to the version before, which the person is asked about: it is a way to a guard that knows less.
+    Back,
     /// To end.
     Quit,
 }
 
 impl Want {
-    const ALL: [(Want, &'static str); 7] = [
+    const ALL: [(Want, &'static str); 8] = [
         (Want::Mcp, "mcp"),
         (Want::Status, "status"),
         (Want::Version, "version"),
         (Want::Stop, "stop"),
         (Want::Resume, "resume"),
         (Want::Leave, "leave"),
+        (Want::Back, "back"),
         (Want::Quit, "quit"),
     ];
 
