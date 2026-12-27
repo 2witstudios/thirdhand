@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 use crate::draft::{Draft, along};
 use crate::hands::{Action, App, Moment};
 use crate::names::pastes;
+use crate::place::Place;
 use crate::reach::{Cursor, cursor};
 use crate::risk::{Found, quoted};
 use crate::says::scope;
@@ -31,12 +32,33 @@ fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
     scope(app, view, at.as_ref())
 }
 
+/// Where a step is done: where its control is, and for the menu and keys where the cursor is. Without a cursor it
+/// is done to the page that the window shows; with one that can't be seen, to one that can't be told.
+pub(crate) fn place(app: &App, action: &Action, view: &View) -> Place {
+    if let Some(c) = action.control() {
+        return c.place.clone();
+    }
+    let shown = || about(app, action, view).iter().map(|c| &c.place).find(|p| p.is_page());
+    match action {
+        Action::Menu(_) | Action::Keys(..) => match (cursor(view), shown()) {
+            (Cursor::In(c), _) => c.place,
+            (Cursor::Nowhere, Some(page)) => page.clone(),
+            (Cursor::Unseen, Some(_)) => Place::page("", None),
+            (_, None) => Place::App,
+        },
+        _ => Place::App,
+    }
+}
+
 /// What the person reads. Whatever doesn't fit is said not to; nothing is cut in the middle.
 pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> String {
     let around = about(app, action, view);
     let Draft { sums, listed, set, there, mut untold, picture } = Draft::of(app, action, view, around, found);
     let mut all = found.title.clone();
-    if !sums.is_empty() && all.trim_matches(['“', '”']) != sums[0] {
+    if let Some(on) = place(app, action, view).told() {
+        all += &format!(" {on}");
+    }
+    if !sums.is_empty() && found.title.trim_matches(['“', '”']) != sums[0] {
         all = format!("{}: {all}", sums.join(", "));
     }
     let mut room = FITS;
@@ -96,6 +118,7 @@ impl Exactly {
             _ => {}
         }
         let around = about(app, action, view);
+        place(app, action, view).hash(&mut all);
         let says: HashSet<&str> = found.says.iter().map(String::as_str).collect();
         for c in view.controls.iter().filter(|c| c.selected && c.role == Role::Row) {
             (c.id, &c.label).hash(&mut all);
@@ -108,7 +131,7 @@ impl Exactly {
             let value = if time.is_some() { "a clock" } else { &c.value };
             // An option can be another each time its list is shown, and says the same.
             let id = c.of.is_none().then_some(c.id);
-            (id, &c.label, value, c.tick.map(|t| t as u8), c.selected, c.secure).hash(&mut all);
+            (id, &c.label, value, c.tick.map(|t| t as u8), c.selected, c.secure, &c.place).hash(&mut all);
         }
         Exactly { all: all.finish(), clocks, at }
     }

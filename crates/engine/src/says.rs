@@ -15,7 +15,7 @@ use crate::view::{Control, Role, Tick, View};
 /// and say outside what it is about, so there it is everything.
 pub(crate) fn scope<'v>(app: &App, view: &'v View, c: Option<&Control>) -> &'v [Control] {
     match c {
-        Some(c) if app.kind != Kind::Browser && !c.page => view.around(c.id),
+        Some(c) if app.kind != Kind::Browser && !c.in_page() => view.around(c.id),
         _ => &view.controls,
     }
 }

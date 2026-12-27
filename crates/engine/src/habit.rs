@@ -42,5 +42,14 @@ pub(crate) fn habit(
         }
     }
     let says = says.into_iter().map(str::to_owned);
-    Some([app.key.clone()].into_iter().chain(what).chain(set).chain(says).collect())
+    // Whose pages it is about: the same button is another one on another site.
+    let mut sites: Vec<String> = Vec::new();
+    sites.extend(this.and_then(|c| c.place.told()).map(|on| format!("itself {on}")));
+    for site in around.iter().flat_map(|c| c.place.sites()) {
+        let on = format!("on {site}");
+        if !sites.contains(&on) {
+            sites.push(on);
+        }
+    }
+    Some([app.key.clone()].into_iter().chain(sites).chain(what).chain(set).chain(says).collect())
 }
