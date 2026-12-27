@@ -5,8 +5,10 @@
 use std::sync::Mutex;
 
 use engine::hands::Moment;
-use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};
+use objc2_app_kit::NSRunningApplication;
+use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGRect};
 use objc2_core_graphics::*;
+use objc2_foundation::NSString;
 
 use crate::allowed::may_use_pid;
 use crate::ax::El;
@@ -51,6 +53,28 @@ pub(crate) fn menu_is_open(pid: i32) -> bool {
     let all = shown();
     let level = i64::from(CGWindowLevelForKey(CGWindowLevelKey::PopUpMenuWindowLevelKey));
     all.is_empty() || all.iter().any(|(w, at)| w.pid == pid && *at == level)
+}
+
+/// How many windows as large as the screen the Dock has over the apps' own. Nothing if it can't be known.
+pub(crate) fn of_the_dock() -> Option<usize> {
+    let dock =
+        NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str("com.apple.dock"));
+    let dock = dock.firstObject()?.processIdentifier();
+    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0)?;
+    // SAFETY: it is a list of such dictionaries, as its documentation says.
+    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
+    // SAFETY: names that the system defines and never changes.
+    let (owner, layer, bounds) = unsafe { (kCGWindowOwnerPID, kCGWindowLayer, kCGWindowBounds) };
+    let screen = CGDisplayBounds(CGMainDisplayID()).size;
+    let is = |w: &CFDictionary<CFString, CFType>| {
+        let number = |key| w.get(key)?.downcast_ref::<CFNumber>()?.as_i64();
+        let mut at = CGRect::default();
+        let found = w.get(bounds)?;
+        // SAFETY: a dictionary that the system made of a rectangle, and a place of ours to write to.
+        let read = unsafe { CGRectMakeWithDictionaryRepresentation(found.downcast_ref(), &raw mut at) };
+        Some(read && number(owner)? == i64::from(dock) && number(layer)? > 0 && at.size == screen)
+    };
+    Some(all.iter().filter(|w| is(w) == Some(true)).count())
 }
 
 /// The ordinary windows over the app's own. None if it has none on the screen: then nothing was covered in order.

@@ -33,6 +33,7 @@ pub mod question;
 pub mod quirks;
 mod session;
 mod start;
+mod switcher;
 mod wake;
 mod walk;
 mod windows;
@@ -129,6 +130,7 @@ impl Hands for Mac {
 
     fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble> {
         pool(|| {
+            let until = quirks::sooner(until);
             let session = self.permitted(app)?;
             let view = lock(&session).read(scope, until);
             heard(app, view, |e| {
@@ -139,6 +141,7 @@ impl Hands for Mac {
 
     fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
         pool(|| {
+            let until = quirks::sooner(until);
             let session = self.permitted(app)?;
             let items = menus::read(&mut lock(&session), which, until);
             heard(app, items, |e| matches!(e, Lost::Late | Lost::Gone | Lost::Refused))

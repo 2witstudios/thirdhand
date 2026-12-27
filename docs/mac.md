@@ -362,5 +362,9 @@ wrote capitals, saved, copied or was in a launcher.
 | Command, Shift or the like changed within 100 ms, and none is held | 79 of 79 by Command-Tab | 4 of 15 while saving, 1 of 15 with capitals |
 | Spotlight's window went within 300 ms | 12 of 13 by Spotlight | 7 of 8 while somebody was in Spotlight |
 
-Only the first is good enough. It isn't built in yet: macOS 26 is still to be measured. So a switch by keys, soon after we did
-something in that app, can be taken back once.
+The first is good enough, and counts as calling an app, like a click. It is looked for only when an app comes within 10 s after
+we did something, and compared with how many such windows the Dock had before that. On macOS 26 it is still to be measured.
+
+A switch it misses, soon after we did something in that app, is taken back once. For the second try, a change of a modifier alone
+is too weak: within 0.3 s before the app came there was one in 7 of 15 tries with capitals and in 12 of 15 while saving. And it
+says nothing of Spotlight, where the last one is about 4 s old by then (13 of 13), or of another maker's launcher.

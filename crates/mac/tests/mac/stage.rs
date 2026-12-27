@@ -20,13 +20,14 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::NSRunningApplication;
 use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_core_graphics::{
+    CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation,
     CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID,
 };
 use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 16] = [
+const ALL: [(&str, Test); 17] = [
     // First, while Finder has no window: a later test opens one.
     ("Finder without a window gets the front back", to_finder),
     ("the other way of giving it back works too", other_way),
@@ -36,6 +37,7 @@ const ALL: [(&str, Test); 16] = [
     ("the front stays when an app hangs as soon as it is up", hangs_at_once),
     ("a hidden app comes forward", hidden),
     ("whoever the person chose since stays in front", chosen),
+    ("whoever they switch to with Command-Tab stays, though it was just ours", switched),
     ("a window of a third app is over the form again", in_order),
     ("an app that ends while it has the front", ends),
     ("the form is read, and its secret isn't", reading::reads),
@@ -207,6 +209,48 @@ fn chosen(form: &Form) {
     form::wait("the record to show Finder", || shows(finder).then_some(()));
     front::give_back();
     stays(finder);
+}
+
+/// Command-Tab as a person at the keyboard does it, Command held until the switcher is there to be seen.
+fn command_tab() {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    let send = |key, down, flags, then| {
+        let event = CGEvent::new_keyboard_event(source.as_deref(), key, down).unwrap();
+        CGEvent::set_flags(Some(&event), flags);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event));
+        std::thread::park_timeout(Duration::from_millis(then));
+    };
+    const COMMAND: u16 = 55;
+    const TAB: u16 = 48;
+    send(COMMAND, true, CGEventFlags::MaskCommand, 30);
+    send(TAB, true, CGEventFlags::MaskCommand, 50);
+    send(TAB, false, CGEventFlags::MaskCommand, 150);
+    send(COMMAND, false, CGEventFlags::empty(), 0);
+}
+
+fn switched(form: &Form) {
+    for _ in 0..5 {
+        // It had the front from us just before, so if it comes by itself now it goes back.
+        assert!(lend(form));
+        give_back(form.theirs);
+        assert!(quirks::bring_without_windows(form.run.into()));
+        form::wait("the form to come", || shows(form.run).then_some(()));
+        form::wait("it to go back", || shows(form.theirs).then_some(()));
+        stays(form.theirs);
+
+        assert!(lend(form));
+        give_back(form.theirs);
+        timed("switched", || {
+            command_tab();
+            form::wait("the form in front", || shows(form.run).then_some(()));
+        });
+        stays(form.run);
+        assert_eq!(front::now().theirs, Some(form.run.into()));
+
+        assert!(quirks::bring_without_windows(form.theirs.into()));
+        form::wait("the other app in front", || shows(form.theirs).then_some(()));
+        stays(form.theirs);
+    }
 }
 
 /// The ordinary windows on the screen, from the front to the back, and whose each is.

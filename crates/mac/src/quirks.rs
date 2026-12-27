@@ -6,6 +6,7 @@ use std::ptr::NonNull;
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use engine::hands::Moment;
 use objc2_application_services::AXUIElement;
 use objc2_core_foundation::{CFArray, CFBoolean, CFData, CFDictionary, CFRetained, CFString, CFType};
 
@@ -15,6 +16,13 @@ pub(crate) const MAIN_THREAD: Duration = Duration::from_millis(250);
 
 /// The longest that the call made on purpose waits for an app. The answer isn't needed, only that macOS sees the call.
 pub(crate) const KNOCK: Duration = Duration::from_millis(500);
+
+/// When a read has to be over inside, so that it is over in time outside. macOS is told how long each question may take
+/// and goes over that: an app that hung was given 250 ms, and the read took 350.2 (macOS 15, run 52125777032).
+pub(crate) fn sooner(until: Moment) -> Moment {
+    const EARLIER: Duration = Duration::from_millis(20);
+    Moment(until.0.saturating_sub(EARLIER))
+}
 
 /// How long an app may still take to answer a press once a window has opened. A button that opens an alert
 /// answers only when that is closed; one that opens a window answers a moment after.

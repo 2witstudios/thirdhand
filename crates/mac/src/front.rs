@@ -21,7 +21,7 @@ use objc2_core_graphics::{CGEvent, CGEventSource, CGEventSourceStateID, CGEventT
 use objc2_foundation::{NSNotification, NSNotificationName};
 
 use crate::ax::El;
-use crate::{clock, ears, lock, quirks, windows};
+use crate::{clock, ears, lock, quirks, switcher, windows};
 
 /// Programs that are in front while macOS itself asks the person something, or the screen is locked. No app
 /// is in front then.
@@ -111,8 +111,8 @@ fn seen_still(was: &mut Option<(CGPoint, Moment)>, is: CGPoint, now: Moment) -> 
     }
 }
 
-/// How long since the person last pressed a mouse button. No key counts as their calling
-/// an app: thirdhand listens to none, so it can't tell which one it was.
+/// How long since the person last pressed a mouse button. No key counts as their calling an app: thirdhand listens to
+/// none, so it can't tell which one it was. The app switcher does, by its window ([`switcher`]).
 pub(crate) fn since_click() -> Duration {
     since_any(&TOUCHES[2..])
 }
@@ -126,7 +126,8 @@ fn note(app: Option<&NSRunningApplication>) {
         // An app that has just ended has no number any more.
         u64::try_from(app.processIdentifier()).ok().filter(|run| *run > 0 && system.is_none())
     });
-    let (at, called) = (clock::now(), since_click());
+    let at = clock::now();
+    let called = if run.is_some() && switcher::is_up() { Duration::ZERO } else { since_click() };
     let back = {
         let mut record = record();
         let record = record.get_or_insert_default();
@@ -172,6 +173,7 @@ fn opened(key: &str) -> Option<(Ticket, Moment)> {
 /// This app is about to be started, or to open a file, behind the others. If it comes forward by that, the front goes
 /// back. One that isn't running has no number yet, so it is known by its name.
 pub(crate) fn opening(key: &str, run: u64, ticket: Ticket) {
+    switcher::before();
     let now = clock::now();
     if run > 0 {
         record().get_or_insert_default().behind(run, ticket, now + STARTS);
@@ -182,6 +184,7 @@ pub(crate) fn opening(key: &str, run: u64, ticket: Ticket) {
 
 /// Something is about to be done to this app from behind, which can make it come forward.
 pub(crate) fn behind(run: u64, ticket: Ticket) {
+    switcher::before();
     record().get_or_insert_default().behind(run, ticket, clock::now() + SETTLES);
 }
 
@@ -329,6 +332,7 @@ pub fn lend(run: u64, ticket: Ticket, until: Moment) -> bool {
     if let Ok(pid) = i32::try_from(run) {
         windows::remember(pid);
     }
+    switcher::before();
     record().get_or_insert_default().borrowing(run, ticket);
     ask(run);
     let mut record = record();
