@@ -137,6 +137,11 @@ else:
         path = ctypes.create_string_buffer(4096); _libproc.proc_pidpath(pid, path, len(path))
         return f"{path.value.decode()} {pid.value}"
 
+def close_thirdhand():
+    """End a thirdhand that no longer answers, and only the one built here."""
+    if WINDOWS: sh("powershell", "-NoProfile", "-Command", f"Get-Process thirdhand -ErrorAction SilentlyContinue | Where-Object Path -eq '{BIN}' | Stop-Process -Force")
+    else: sh("pkill", "-9", "-f", BIN)
+
 def quiet(seconds=5, patience=90):
     """Wait until nobody has touched the computer for a while. False if they keep using it."""
     end = time.time() + patience

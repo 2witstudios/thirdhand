@@ -1,0 +1,126 @@
+use super::*;
+
+const MS: u64 = 1000;
+const LIMITS: Limits = Limits { front: 0, keyboard: 300 };
+
+/// A person who types "ab", clicks, copies, pastes, and goes to their other window, with everything arriving 5 ms later.
+fn day() -> Story {
+    let did = |at: u64, desk, what: &str| Did { at: at * MS, desk, what: what.into() };
+    let mut s = Story {
+        began: MS,
+        ended: 9000 * MS,
+        did: vec![did(100, 0, "key a"), did(200, 0, "key b"), did(1000, 0, "down 5,5"), did(1050, 0, "up 5,5"), did(2000, 0, "copy left 1"), did(3000, 0, "paste left 1"), did(4000, 1, "down 9,9"), did(4040, 1, "up 9,9"), did(5000, 1, "key c")],
+        moving: vec![(900 * MS, 1000 * MS), (3900 * MS, 4000 * MS)],
+        switched: vec![(0, 0), (4000 * MS, 1)],
+        steps: vec![(0, "click Save".into()), (4500 * MS, "choose Plan".into())],
+        seen: vec![(MS, Seen::Front(Ok(0))), (950 * MS, Seen::Pointer(5, 5)), (2003 * MS, Seen::Clipboard), (3950 * MS, Seen::Pointer(9, 9)), (4010 * MS, Seen::Front(Ok(1)))],
+        ..Story::default()
+    };
+    s.got = s.did.iter().map(|d| Got { at: d.at + 5 * MS, desk: d.desk, what: d.what.clone() }).collect();
+    s.got.push(Got { at: 4012 * MS, desk: 0, what: "focus lost".into() });
+    s.got.push(Got { at: 4014 * MS, desk: 1, what: "focus".into() });
+    s
+}
+
+fn lost(s: &Story) -> Vec<(String, String)> {
+    let r = judge(s, LIMITS);
+    let all: Vec<_> = r["lost"].as_array().unwrap().iter().map(|l| (l["what"].as_str().unwrap().into(), l["during"].as_str().unwrap().into())).collect();
+    assert_eq!(r["ok"], all.is_empty());
+    all
+}
+
+fn one(s: &Story, what: &str, during: &str) {
+    let l = lost(s);
+    assert_eq!(l.len(), 1, "{l:?}");
+    assert!(l[0].0.contains(what) && l[0].1 == during, "{l:?}");
+}
+
+#[test]
+fn an_undisturbed_person_lost_nothing() {
+    let r = judge(&day(), LIMITS);
+    assert_eq!(r["lost"], json!([]));
+    assert_eq!(r["borrowed"], json!([]));
+    assert_eq!((&r["did"]["keys"], &r["did"]["switches"], &r["slowest_ms"]), (&json!(3), &json!(2), &json!(5)));
+}
+
+#[test]
+fn each_kind_of_input_is_missed_and_named_with_its_step() {
+    for (what, during) in [("key b", "click Save"), ("up 5,5", "click Save"), ("copy left 1", "click Save"), ("paste left 1", "click Save"), ("key c", "choose Plan")] {
+        let mut s = day();
+        s.got.retain(|g| g.what != what);
+        one(&s, &format!("“{what}” never arrived"), during);
+    }
+}
+
+#[test]
+fn text_from_elsewhere_and_swapped_keys_are_noticed() {
+    let mut s = day();
+    s.got.insert(2, Got { at: 300 * MS, desk: 0, what: "key z".into() });
+    one(&s, "key z”, which they didn't do", "click Save");
+    let mut s = day();
+    s.got.swap(0, 1);
+    assert_eq!(lost(&s).len(), 2);
+}
+
+#[test]
+fn a_paste_of_something_else_is_noticed() {
+    let mut s = day();
+    s.got[5].what = "paste agent's text".into();
+    assert!(lost(&s).iter().any(|l| l.0.contains("agent's text")));
+}
+
+#[test]
+fn borrowing_is_logged_and_held_to_its_limit() {
+    let mut s = day();
+    s.seen.extend([(5100 * MS, Seen::Menu(Some("Form".into()))), (5300 * MS, Seen::Menu(None))]);
+    let r = judge(&s, LIMITS);
+    assert_eq!(r["lost"], json!([]));
+    assert_eq!(r["borrowed"], json!([{ "what": "menu", "by": "Form", "at_ms": 5099, "ms": 200, "during": "choose Plan" }]));
+    s.seen.pop();
+    one(&s, "Form had a menu open for 3900 ms", "choose Plan");
+    let mut s = day();
+    s.seen.extend([(6000 * MS, Seen::Front(Err("Form".into()))), (6020 * MS, Seen::Front(Ok(1)))]);
+    one(&s, "Form had the front for 20 ms", "choose Plan");
+}
+
+#[test]
+fn a_window_that_lost_the_keyboard_counts_once() {
+    let mut s = day();
+    s.got.extend([Got { at: 6000 * MS, desk: 1, what: "focus lost".into() }, Got { at: 6400 * MS, desk: 1, what: "focus".into() }]);
+    one(&s, "something had the keyboard for 400 ms", "choose Plan");
+    s.seen.extend([(6001 * MS, Seen::Front(Err("Form".into()))), (6399 * MS, Seen::Front(Ok(1)))]);
+    one(&s, "Form had the front for 398 ms", "choose Plan");
+}
+
+#[test]
+fn the_wrong_window_of_theirs_in_front_is_noticed() {
+    let mut s = day();
+    s.seen.push((6000 * MS, Seen::Front(Ok(0))));
+    one(&s, "other window", "choose Plan");
+}
+
+#[test]
+fn a_moved_pointer_and_a_written_clipboard_are_noticed() {
+    let mut s = day();
+    s.seen.push((6000 * MS, Seen::Pointer(1, 1)));
+    one(&s, "the pointer went to 1,1", "choose Plan");
+    let mut s = day();
+    s.seen.push((2500 * MS, Seen::Clipboard));
+    one(&s, "clipboard was written", "click Save");
+}
+
+#[test]
+fn slow_arrival_is_a_loss_past_the_limit() {
+    let mut s = day();
+    s.got[8].at += 400 * MS;
+    assert!(lost(&s)[0].0.contains("took 405 ms to arrive"));
+}
+
+#[test]
+fn nobody_in_front_is_fine_only_while_they_change_windows() {
+    let mut s = day();
+    s.seen.insert(4, (4002 * MS, Seen::Front(Err(NOBODY.into()))));
+    assert_eq!(lost(&s), []);
+    s.seen.extend([(6000 * MS, Seen::Front(Err(NOBODY.into()))), (6005 * MS, Seen::Front(Ok(1)))]);
+    one(&s, "nobody had the front for 5 ms", "choose Plan");
+}
