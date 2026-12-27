@@ -2,6 +2,8 @@
 
 How we know thirdhand works, and that the person at the computer loses nothing. Everything here opens windows, types or clicks, so it runs on GitHub's hosted machines and refuses to start anywhere else unless given `--nobody-here`.
 
+A check that something is gone, or was left alone, counts only once the test has seen that thing there. A menu that never opened also looks closed.
+
 **`run.sh <name> <seconds> <command>`** runs a suite on a hosted Mac with a time limit. If it fails, `proof/out/<name>` has its log, thirdhand's own record, crash reports, and pictures of the screen; the workflow keeps them.
 
 **`witness/`** is a simulated person at work. It runs on Windows; the Mac side is written, and not proved yet. In two windows of its own it types with human pauses, clicks, drags, copies, pastes and changes windows, all sent as hardware sends them. It compares what it did with what its windows were told, and watches the front, the pointer, the clipboard and open menus.

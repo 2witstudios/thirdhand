@@ -129,7 +129,15 @@ def file_picker(app, agent):
     while '"Cancel"' not in (shown := agent.look(app)[1]):  # it opens some time after the click is answered
         if not ok or time.time() > end: return False, (out, shown)
     ok, out = agent.act(app, ("click", "Cancel")); return ok and app.told("attached"), out
-def file_picker_stays_behind(app, agent): agent.act(app, ("click", listed(app, agent, "Attach…"))); time.sleep(1); return app.told("pressed") and not app.fronts(app.began), app.fronts(app.began) or app.rows()
+def picker_is_open(app, agent):
+    if WINDOWS: return bool(ctypes.windll.user32.IsWindowVisible(ctypes.windll.user32.FindWindowW("#32770", None)))  # the class of its dialogs
+    return '"Cancel"' in agent.look(app)[1]
+def file_picker_stays_behind(app, agent):
+    agent.act(app, ("click", listed(app, agent, "Attach…"))); end = time.time() + 5
+    while not picker_is_open(app, agent):
+        if time.time() > end: return False, ("no file picker opened", app.rows())
+        time.sleep(.02)
+    time.sleep(1); return not app.fronts(app.began), app.fronts(app.began)
 def deleting_is_asked_about(app, agent):
     ok, out = agent.act(app, ("click", "Delete everything")); return not ok and "didn't allow" in out and not app.told("deleted", seconds=.3), out
 def question_from_macos(app, agent):
