@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")"
 
-all="format lint name unsafe long dependencies reason shipped shipped-apart shipped-xcode shipped-asking direction shipped-windows shipped-mac licence vulnerability secret personal hidden hidden-secret test"
+all="format lint name unsafe long dependencies reason shipped shipped-apart shipped-xcode shipped-asking direction shipped-windows shipped-mac licence vulnerability secret personal hidden hidden-secret test untested"
 
 # What each does to the code, the part of check.sh that has to notice, and what it has to say.
 break_it() {
@@ -37,6 +37,8 @@ break_it() {
     hidden) hide lib.rs '// Safari does this differently.'; part=rules says='the engine names "Safari"' ;;
     hidden-secret) hide notes.txt "$(printf 'token = "%s_%s"' ghp x7Kq2mVb9TzR4wLp8YnD3cHs6JfG1aUe5XoB)"; part=secrets says='leaks found' ;;
     test) printf '\n#[test]\nfn a() {\n    assert_eq!(1, 2);\n}\n' >> $engine; part=tests says='FAILED' ;;
+    # Beside tests that are listed by hand, and not listed itself.
+    untested) printf '#[test]\nfn a() {\n    assert_eq!(1, 2);\n}\n' > crates/windows/tests/left_out.rs; part=rules says='left_out.rs: no test target' ;;
     *) echo "no break called $1; there are: $all" >&2; exit 2 ;;
   esac
 }

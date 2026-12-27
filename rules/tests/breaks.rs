@@ -220,6 +220,44 @@ fn a_fake_desktop_in_what_ships() {
 }
 
 #[test]
+fn a_test_file_that_is_no_target() {
+    let head = "[package]\nautotests = false\n[lints]\nworkspace = true\n";
+    let form = "[[bin]]\nname = \"form\"\npath = \"tests/form/main.rs\"\n";
+    let sound = |name: &str| {
+        let tree = Tree::new(name);
+        tree.write(
+            "crates/desk/Cargo.toml",
+            &format!("{head}{form}[[test]]\nname = \"listed\"\n[[test]]\nname = \"wide\"\n"),
+        );
+        tree.write("crates/desk/tests/form/main.rs", "mod shown;\n");
+        tree.write("crates/desk/tests/form/shown.rs", "");
+        tree.write(
+            "crates/desk/tests/listed.rs",
+            "mod stage;\n#[path = \"odd/place.rs\"]\npub(crate) mod odd;\n",
+        );
+        tree.write("crates/desk/tests/stage/mod.rs", "mod lights;\n");
+        tree.write("crates/desk/tests/stage/lights.rs", "mod red;\n");
+        tree.write("crates/desk/tests/stage/lights/red.rs", "");
+        tree.write("crates/desk/tests/odd/place.rs", "");
+        tree.write("crates/desk/tests/wide/main.rs", "");
+        tree
+    };
+    says(&sound("left").breaks("crates/desk/tests/left.rs", ""), "tests/left.rs: no test target");
+    says(&sound("deep").breaks("crates/desk/tests/stage/dark.rs", ""), "stage/dark.rs: no test target");
+    let tree = sound("commented");
+    tree.write(
+        "crates/desk/Cargo.toml",
+        &format!("{head}{form}[[test]]\nname = \"listed\"\n# name = \"wide\"\n"),
+    );
+    says(&rules::check(&tree.0).join("\n"), "wide/main.rs: no test target");
+    // Where cargo finds them by itself, it needs no list.
+    let tree = Tree::new("by-itself");
+    tree.write("crates/desk/Cargo.toml", "[package]\n[lints]\nworkspace = true\n");
+    tree.write("crates/desk/tests/any.rs", "");
+    assert!(rules::check(&tree.0).is_empty());
+}
+
+#[test]
 fn something_personal() {
     let at = |who: &str, host: &str| format!("write to {who}@{host}\n");
     says(&Tree::new("mail").breaks("docs/a.md", &at("ada", "lovelace.dev")), "docs/a.md:1: an email address");

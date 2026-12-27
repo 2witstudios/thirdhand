@@ -5,6 +5,7 @@
 
 mod manifest;
 mod people;
+mod targets;
 
 use std::fs;
 use std::path::Path;
@@ -81,6 +82,7 @@ pub fn check(root: &Path) -> Vec<String> {
         }
         found.extend(personal(&f.path, &f.text));
     }
+    found.extend(targets::check(&files));
     if shipped > MOST_SHIPPED {
         found.push(format!("{shipped} shipped lines in the shared code, and {MOST_SHIPPED} is the most"));
     }
