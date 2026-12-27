@@ -6,22 +6,20 @@ on:
 permissions: { contents: read }
 concurrency: { group: "mac-${{ github.ref }}", cancel-in-progress: true }
 jobs:
-  test:
-    name: ${{ matrix.suite.name }} (${{ matrix.os }})
+  # One machine runs every suite, and macOS 15 has its turn once 26 is green: hosted Macs are scarcer than minutes on them.
+  suites:
+    name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 8
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-26]
-        suite:
-          - { name: apps, limit: 150, run: bench/test.py }
-          - { name: typing, limit: 150, run: bench/typing.py }
-          - { name: chrome, limit: 120, run: bench/web/test.py }
+    timeout-minutes: 9
+    strategy: { max-parallel: 1, fail-fast: true, matrix: { os: [macos-26, macos-15] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: ./.github/actions/mac
-      - run: proof/run.sh ${{ matrix.suite.name }} ${{ matrix.suite.limit }} python3 ${{ matrix.suite.run }}
+      - run: proof/run.sh apps 100 python3 bench/test.py
+      - if: "!cancelled()"
+        run: proof/run.sh typing 120 python3 bench/typing.py
+      - if: "!cancelled()"
+        run: proof/run.sh chrome 100 python3 bench/web/test.py
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: "${{ matrix.suite.name }}-${{ matrix.os }}", path: proof/out, retention-days: 7 }
+        with: { name: "${{ matrix.os }}", path: proof/out, retention-days: 7 }
