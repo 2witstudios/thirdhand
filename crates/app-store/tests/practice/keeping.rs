@@ -143,3 +143,28 @@ fn a_picture_added_meanwhile_stays() {
         .ends(2, "somebody else changed this meanwhile: en-US screenshots");
     assert_eq!(there(&client.apple.fake()), before + 1, "none is gone");
 }
+
+/// An order and an answer of "none" are somebody's work too.
+#[test]
+fn an_order_and_a_none_are_told_and_kept() {
+    let (desk, fake) = (Desk::new(), apple());
+    desk.run("fill", &fake).ends(0, "");
+    fake.store.borrow_mut().things.reverse();
+    let ages = |t: &&mut asc::api::store::Thing| t.kind == "ageRatingDeclarations" && t.app == OURS;
+    for t in fake.store.borrow_mut().things.iter_mut().filter(ages) {
+        t.attributes.insert("matureOrSuggestiveThemes".to_owned(), json!("NONE"));
+    }
+    let mut client = Client::new(fake);
+    let told = client.run(&desk, "fill", &mut yes).ends(0, "");
+    assert!(
+        told.asked[0].contains("Replace 1 text or setting and 2 orders of pictures."),
+        "{:?}",
+        told.asked
+    );
+    let lines = kept(&client.keeps.0);
+    let was = |what: &str| {
+        &lines.iter().find(|l| l["replaced"].as_str().unwrap().starts_with(what)).unwrap()["was"]
+    };
+    assert_eq!(was("age rating mature"), "NONE");
+    assert!(was("en-US screenshots")[0].as_str().unwrap().starts_with("two.png"), "{lines:?}");
+}

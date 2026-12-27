@@ -317,7 +317,11 @@ fn what_cant_be_kept_stays() {
         match how {
             "file" => fs::write(&folder, "").unwrap(),
             "nowhere" => symlink("/nowhere/at/all", &folder).unwrap(),
-            "elsewhere" => symlink(&desk.dir, &folder).unwrap(),
+            "elsewhere" => {
+                // The person's alone, so that only the link is wrong with it.
+                fs::set_permissions(&desk.dir, fs::Permissions::from_mode(0o700)).unwrap();
+                symlink(&desk.dir, &folder).unwrap();
+            }
             "closed" => may(0o500),
             _ => may(0o755),
         }

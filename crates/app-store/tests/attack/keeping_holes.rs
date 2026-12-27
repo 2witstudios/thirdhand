@@ -205,3 +205,14 @@ fn a_no_doesnt_forget_what_was_sent_and_lost() {
     let says = told.said.contains("Nothing was sent before that");
     assert!(writes.is_empty() || !says, "sent {writes:?}, asked {:?}\n{}", told.asked, told.said);
 }
+
+/// A file that is swapped while the plan is made isn't the one that was looked at. Nothing is asked and nothing sent.
+#[test]
+fn a_picture_swapped_while_the_plan_is_made_isnt_sent() {
+    let desk = quiet();
+    let file = desk.dir.join("one.png");
+    let mut client = Client::new(apple());
+    client.apple.before(move |_, _| fs::write(&file, png(1290, 2796, 9)).unwrap());
+    let told = client.run(&desk, "fill", &mut yes).ends(2, "was changed after it was looked at");
+    assert_eq!((told.asked.len(), client.apple.writes().len()), (0, 0));
+}
