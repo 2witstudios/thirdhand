@@ -13,6 +13,7 @@ jobs:
         with: { persist-credentials: false }
       - shell: bash
         run: |
+          cargo --version  # installs the Rust that the builds below would each install at once
           (cd proof/witness && cargo build --release) & a=$!; pwsh -File windows/build.ps1 & b=$!; pwsh -File proof/apps/windows/build.ps1 & c=$!
           (cd proof/apps/electron && npm install --no-audit --no-fund && npx install-electron) & d=$!
           wait $a && wait $b && wait $c && wait $d
