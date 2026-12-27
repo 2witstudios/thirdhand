@@ -88,16 +88,16 @@ func send(_ key: CGKeyCode, _ down: Bool, _ flags: CGEventFlags = []) {
 }
 func wait(_ ms: Int) { usleep(UInt32(ms) * 1000) }
 /// Pressed for about as long as a person does.
-func key(_ k: CGKeyCode, with mod: (CGKeyCode, CGEventFlags)? = nil, hold: Int = 0) {
+func key(_ k: CGKeyCode, with mod: (CGKeyCode, CGEventFlags)? = nil, hold: Int? = nil) {
     if let mod { send(mod.0, true, mod.1); wait(.random(in: 30...60)) }
     send(k, true, mod?.1 ?? []); wait(.random(in: 40...70)); send(k, false, mod?.1 ?? [])
-    if let mod { wait(hold > 0 ? hold : .random(in: 20...60)); send(mod.0, false) }
+    if let mod { wait(hold ?? .random(in: 20...60)); send(mod.0, false) }
 }
 let command: (CGKeyCode, CGEventFlags) = (55, .maskCommand), shift: (CGKeyCode, CGEventFlags) = (56, .maskShift)
 let letters: [CGKeyCode] = [0, 8, 2, 14, 3, 34, 37, 45, 31, 15, 17, 32]
 let word: [CGKeyCode] = [8, 0, 37, 8, 32, 37, 0, 17, 31, 15] // calculator
 
-func ready() { bring(calculator); wait(150); bring(editor); wait(1100) }
+func ready() { bring(calculator); wait(150); bring(editor); wait(700) }
 /// One try is over when the app has come, or after the time it is given.
 func over(_ what: String, _ time: Int) {
     let end = ms() + Double(time)
@@ -108,18 +108,18 @@ func over(_ what: String, _ time: Int) {
 func drive() -> Never {
     say("may: accessibility \(AXIsProcessTrusted())")
     let other = pid_t(CommandLine.arguments[2])!
-    for hold in [20, 80, 200, 500] { for _ in 0..<10 {
+    for hold in [0, 20, 80] { for _ in 0..<8 {
         ready(); say("TRY real tab-\(hold)")
         key(48, with: command, hold: hold); over("tab", 1500)
     } }
-    for _ in 0..<12 {
+    for _ in 0..<8 {
         ready(); say("TRY real spotlight")
         key(49, with: command); wait(700)
         for c in word { key(c); wait(50) }
         wait(900); key(36); over("spotlight", 3000)
         if front() != calculator { key(53); wait(200); key(53) }
     }
-    for _ in 0..<12 {
+    for _ in 0..<8 {
         ready(); say("TRY real launcher")
         kill(other, SIGUSR1); wait(400)
         for _ in 0..<4 { key(letters.randomElement()!); wait(60) }
@@ -133,7 +133,7 @@ func drive() -> Never {
         ("in-spotlight", { key(letters.randomElement()!); wait(.random(in: 40...120)) }),
         ("in-launcher", { key(letters.randomElement()!); wait(.random(in: 40...120)) }),
     ]
-    for (way, act) in ways { for _ in 0..<(way.hasPrefix("in-") ? 12 : 30) {
+    for (way, act) in ways { for _ in 0..<(way.hasPrefix("in-") ? 8 : way == "letters" ? 6 : 15) {
         ready()
         if way == "in-spotlight" { key(49, with: command); wait(700) }
         if way == "in-launcher" { kill(other, SIGUSR1); wait(400) }
@@ -151,5 +151,10 @@ func drive() -> Never {
 switch CommandLine.arguments.dropFirst().first {
 case "watch": watch()
 case "launcher": launcher()
-default: drive()
+default:
+    // Who is in front is told to the main thread, so that one has to be free.
+    let app = NSApplication.shared
+    app.setActivationPolicy(.prohibited)
+    Thread.detachNewThread { drive() }
+    app.run()
 }

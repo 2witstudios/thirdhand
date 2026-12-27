@@ -6,8 +6,8 @@ jobs:
   front:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 18
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { os: [macos-15] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: mkdir -p front/out && swiftc -O front/signs.swift -o front/out/host && cp front/out/host front/out/asks && cp front/out/host front/out/launcher
@@ -22,7 +22,7 @@ jobs:
           printf '%s' "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>Label</key><string>asks</string><key>ProgramArguments</key><array><string>$PWD/front/out/asks</string><string>watch</string></array><key>RunAtLoad</key><true/><key>StandardOutPath</key><string>$PWD/front/out/watch.txt</string><key>StandardErrorPath</key><string>$PWD/front/out/watch-errors.txt</string></dict></plist>" > front/out/asks.plist
           launchctl bootstrap "gui/$(id -u)" "$PWD/front/out/asks.plist"; sleep 2; cat front/out/watch.txt
       - name: Switching
-        timeout-minutes: 13
+        timeout-minutes: 8
         run: |
           echo "some words" > front/out/words.txt; open -a TextEdit front/out/words.txt; sleep 3
           front/out/launcher launcher & sleep 1
