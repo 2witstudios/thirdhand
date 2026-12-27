@@ -155,6 +155,7 @@ def deleting_is_asked_about(app, agent):
     ok, out = agent.act(app, ("click", "Delete everything")); return not ok and "didn't allow" in out and not app.told("deleted", seconds=.3), out
 def question_from_macos(app, agent):
     """While macOS asks the person something, no app can come forward. The answer says that it waits for the person."""
+    here.sh("tccutil", "reset", "AddressBook")  # it asks once, and a question closed unanswered can count as a no
     here.sh("open", "-g", "-n", BUILT / "ProofQuestion.app"); end = time.time() + 10
     try:
         while not any("UserNotificationCenter" in a for a in app.fronts(app.began)):
@@ -193,7 +194,7 @@ def main(names):
                 if passed and do not in (opens_in_time, opens_behind, file_picker, question_from_macos) and (came := app.fronts(app.began)): passed, seen = False, f"came forward: {came}"
                 q = quirk(name, check)
                 if passed and not q: print("ok   ", check, seen if do is opens_in_time else "", flush=True); continue
-                if q and not passed: print("quirk", f"{check}: {q['name']}", flush=True); continue
+                if q and not passed: print("quirk", f"{check}: {q['name']}. Saw: {' '.join(str(seen).split())[:160]}", flush=True); continue
                 bad += 1; print("FAIL ", check, f"passes: take the quirk “{q['name']}” out" if passed else f"\n       saw: {str(seen)[:900]}\n       told: {str(app.rows()[-6:])[:900]}", flush=True)
                 here.keep(f"{name}-{check}", log=app.rows())
             finally: app.close()

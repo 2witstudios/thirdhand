@@ -131,15 +131,19 @@ fn compare(story: &Story, desk: usize, losses: &mut Vec<Loss>) -> u64 {
     slowest
 }
 
-/// A list can open and shut while the watcher is held up. The app's window is then over theirs at the next look, and no list was
-/// seen. That is an opening too, and counts as long as nobody looked.
+/// A list can open and shut between two looks. The app's window is then over theirs at the next one, and no list was seen. That is an
+/// opening too, and counts as long as nobody looked. What an earlier opening left behind isn't one, unless the keyboard went again.
 fn unseen(story: &Story, all: &mut Vec<Borrowed>) {
-    let more: Vec<_> = all
-        .iter()
-        .filter(|b| b.what == "window" && story.since(b.from) < b.from)
-        .filter(|b| !all.iter().any(|o| o.what == "menu" && o.from <= b.from + REST && b.from <= o.to + BACK))
-        .map(|b| Borrowed { what: "menu", by: b.by.clone(), from: story.since(b.from), to: b.from, seen: false })
-        .collect();
+    let keyboard: Vec<u64> = all.iter().filter(|b| b.what == "keyboard").map(|b| b.from).collect();
+    let mut lists: Vec<(u64, u64)> = all.iter().filter(|b| b.what == "menu").map(|b| (b.from, b.to)).collect();
+    let mut more = Vec::new();
+    for b in all.iter().filter(|b| b.what == "window" && story.since(b.from) < b.from) {
+        let left_behind = |(from, to): &(u64, u64)| *from <= b.from + REST && b.from <= to + BACK && !keyboard.iter().any(|k| to < k && *k <= b.from);
+        if !lists.iter().any(left_behind) {
+            lists.push((story.since(b.from), b.from));
+            more.push(Borrowed { what: "menu", by: b.by.clone(), from: story.since(b.from), to: b.from, seen: false });
+        }
+    }
     all.extend(more);
     all.sort_by_key(|b| b.from);
 }
