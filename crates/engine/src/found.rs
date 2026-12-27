@@ -34,6 +34,16 @@ impl Found {
         Found { risks: vec![risk], title: title.into(), ..Found::default() }
     }
 
+    /// Whether something of what is there may reach others.
+    pub(crate) fn reaches(&self) -> bool {
+        self.risks.iter().any(|r| matches!(r, Risk::Send | Risk::Share | Risk::Pay | Risk::Publish))
+    }
+
+    /// Whether it is a deed that is done to something, which a person has to be told.
+    pub(crate) fn acts_on(&self) -> bool {
+        self.reaches() || self.risks.contains(&Risk::Delete)
+    }
+
     /// Adds what else it may come to.
     pub(crate) fn takes(&mut self, more: Vec<Found>) {
         for one in more {

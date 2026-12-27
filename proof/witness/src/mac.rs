@@ -1,13 +1,18 @@
-use super::{KEYS, Mouse};
-use core_foundation::{base::TCFType, dictionary::CFDictionary, number::CFNumber, string::CFString};
+use super::{KEYS, Lying, Mouse};
+use core_foundation::{
+    base::{CFType, TCFType},
+    dictionary::CFDictionary,
+    number::CFNumber,
+    string::{CFString, CFStringRef},
+};
 use core_graphics::{
     event::{CGEvent, CGEventFlags, CGEventTapLocation, CGEventType, CGMouseButton},
     event_source::{CGEventSource, CGEventSourceStateID},
-    geometry::CGPoint,
-    window::{copy_window_info, kCGNullWindowID, kCGWindowLayer, kCGWindowListOptionOnScreenOnly, kCGWindowOwnerName},
+    geometry::{CGPoint, CGRect},
+    window::{copy_window_info, kCGNullWindowID, kCGWindowBounds, kCGWindowLayer, kCGWindowListOptionOnScreenOnly, kCGWindowOwnerName, kCGWindowOwnerPID},
 };
-use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString, NSRunningApplication};
-use objc2_foundation::NSString;
+use objc2_app_kit::{NSApplication, NSPasteboard, NSPasteboardTypeString, NSRunningApplication};
+use objc2_foundation::{MainThreadMarker, NSString};
 
 const COMMAND: u16 = 55;
 /// The level macOS draws open menus at.
@@ -24,6 +29,17 @@ struct ProcessSerialNumber {
 unsafe extern "C" {
     fn GetFrontProcess(psn: *mut ProcessSerialNumber) -> i16;
     fn GetProcessPID(psn: *const ProcessSerialNumber, pid: *mut i32) -> i32;
+}
+
+unsafe extern "C" {
+    fn pthread_set_qos_class_self_np(class: u32, relative: i32) -> i32;
+}
+
+/// This thread goes before others when the machine is busy.
+pub fn first_in_line() {
+    const USER_INTERACTIVE: u32 = 0x21;
+    // SAFETY: only this thread's own class changes. Refused, it stays as it was.
+    unsafe { pthread_set_qos_class_self_np(USER_INTERACTIVE, 0) };
 }
 
 fn source() -> Option<CGEventSource> {
@@ -82,18 +98,45 @@ pub fn name(pid: u32) -> String {
     NSRunningApplication::runningApplicationWithProcessIdentifier(pid.cast_signed()).and_then(|a| a.localizedName()).map_or_else(|| format!("process {pid}"), |n| n.to_string())
 }
 
-/// The app with a menu open, if any.
-pub fn menu() -> Option<String> {
-    let all = copy_window_info(kCGWindowListOptionOnScreenOnly, kCGNullWindowID)?;
-    all.iter().find_map(|w| {
-        // SAFETY: the list holds dictionaries with string keys, and these two keys are constants of the system.
-        let (w, layer, owner) = unsafe {
-            let w = CFDictionary::<CFString, core_foundation::base::CFType>::wrap_under_get_rule(w.cast());
-            (w, CFString::wrap_under_get_rule(kCGWindowLayer), CFString::wrap_under_get_rule(kCGWindowOwnerName))
-        };
-        let level = w.find(&layer)?.downcast::<CFNumber>()?.to_i32()?;
-        (level == MENU_LEVEL).then(|| w.find(&owner).and_then(|o| o.downcast::<CFString>()).map_or_else(|| "an app".into(), |o| o.to_string()))
-    })
+pub fn windows(ours: [u32; 2]) -> Lying {
+    type Window = CFDictionary<CFString, CFType>;
+    let get = |w: &Window, key: CFStringRef| {
+        // SAFETY: the keys are constants of the system.
+        let key = unsafe { CFString::wrap_under_get_rule(key) };
+        w.find(&key).map(|v| (*v).clone())
+    };
+    let number = |w: &Window, key| get(w, key)?.downcast::<CFNumber>()?.to_i32();
+    // SAFETY: a constant of the system.
+    let owner = |w: &Window| get(w, unsafe { kCGWindowOwnerName }).and_then(|o| o.downcast::<CFString>()).map_or_else(|| "an app".into(), |o| o.to_string());
+    // SAFETY: a constant of the system.
+    let area = |w: &Window| CGRect::from_dict_representation(&get(w, unsafe { kCGWindowBounds })?.downcast::<CFDictionary>()?);
+    let mut all = Lying::default();
+    let mut above: Vec<(CGRect, String)> = Vec::new();
+    // Front to back.
+    for w in copy_window_info(kCGWindowListOptionOnScreenOnly, kCGNullWindowID).iter().flat_map(|all| all.iter()) {
+        // SAFETY: the list holds dictionaries with string keys.
+        let w = unsafe { Window::wrap_under_get_rule(w.cast()) };
+        // SAFETY: constants of the system.
+        let (level, pid) = unsafe { (number(&w, kCGWindowLayer), number(&w, kCGWindowOwnerPID)) };
+        match (level, area(&w)) {
+            (Some(MENU_LEVEL), _) => all.menu = all.menu.or_else(|| Some(owner(&w))),
+            (Some(0), Some(area)) if pid.is_some_and(|p| ours.contains(&p.cast_unsigned())) => {
+                all.own.push((pid.unwrap_or_default().cast_unsigned(), area.origin.y as i32));
+                all.cover = all.cover.or_else(|| above.iter().find(|(a, _)| a.is_intersects(&area)).map(|(_, by)| by.clone()));
+            }
+            (Some(0), Some(area)) => above.push((area, owner(&w))),
+            _ => {}
+        }
+    }
+    all
+}
+
+/// Puts this process's windows on top, without taking the front. macOS opens a new app's window beneath the app in front at times.
+/// Only those that show: AppKit keeps hidden ones of its own on the list, and this would bring them out.
+pub fn raise() {
+    if let Some(main) = MainThreadMarker::new() {
+        NSApplication::sharedApplication(main).windows().iter().filter(|w| w.isVisible()).for_each(|w| w.orderFrontRegardless());
+    }
 }
 
 pub fn clipboard_changes() -> i64 {

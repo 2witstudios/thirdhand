@@ -13,7 +13,7 @@ use crate::names::{self, answers};
 use crate::place::Site;
 use crate::price::owing;
 use crate::reach::{Thing, reach};
-use crate::risk::{Risk, blank, quoted, quoted_to};
+use crate::risk::{Risk, blank, quoted, quoted_to, title};
 use crate::says::scope;
 use crate::view::{Control, Id, Role, Tick, View};
 
@@ -44,6 +44,8 @@ static AROUND_IT: List = List::new(
 /// What a person has to know of a step beside its name.
 #[derive(Default)]
 pub(crate) struct Draft {
+    /// The heading it stands under: what is bought by "Add to cart".
+    pub(crate) under: Option<String>,
     /// Sums of money: those of the step first, then the nearest.
     pub(crate) sums: Vec<String>,
     /// Who gets it: every one, by the fields that say so.
@@ -56,11 +58,14 @@ pub(crate) struct Draft {
     pub(crate) untold: usize,
     /// Whether something beside it couldn't be read.
     pub(crate) unread: bool,
+    /// The fields whose text nobody may read: passwords.
+    pub(crate) secrets: Vec<String>,
 }
 
 impl Draft {
     pub(crate) fn of(app: &App, action: &Action, view: &View, around: &[Control], found: &Found) -> Draft {
-        let mut draft = Draft::default();
+        let secrets = around.iter().filter(|c| c.secure).map(|c| quoted(&c.label));
+        let mut draft = Draft { secrets: secrets.collect(), ..Draft::default() };
         let mut sums = Sums::default();
         // What it is done to and what goes along has its sums told, also where the rest of it is shortened.
         let things = reach(app, action, view);
@@ -71,11 +76,10 @@ impl Draft {
         }
         // Going somewhere or opening a file isn't about the window.
         if matches!(found.risks[..], [Risk::Go | Risk::Open] | [Risk::Open, Risk::Install]) {
-            return Draft { sums: sums.told(), ..draft };
+            return Draft { sums: sums.told(), ..Draft::default() };
         }
         // What is selected behind a dialog is what the dialog is about.
-        let behind =
-            view.controls.iter().filter(|c| c.selected && c.role == Role::Row && !around.contains(c));
+        let behind = selected_behind(view, around);
         // What keys come to is named by what they press, and the control they land on goes along.
         let keys = matches!(action, Action::Keys(..));
         let subject = action.control().filter(|_| !keys).map(|c| c.id);
@@ -91,29 +95,25 @@ impl Draft {
             .collect();
         let itself = on.iter().copied().filter(|c| !keys || !c.role.writes());
         for c in itself.chain(along_it.iter().copied()).filter(|c| !c.secure && !found.sale) {
-            [&c.label, &c.value].into_iter().for_each(|t| sums.add(t));
+            sums.of(c);
         }
         let at = action.control().and_then(|on| around.iter().position(|c| c.id == on.id));
         let at = at.unwrap_or(around.len());
-        let reaches = |r: &Risk| matches!(r, Risk::Send | Risk::Share | Risk::Pay | Risk::Publish);
-        let reaches = found.risks.iter().any(reaches);
+        let reaches = found.reaches();
         if !found.sale {
             let sends = found.risks.iter().any(|r| matches!(r, Risk::Send | Risk::Share));
-            for c in owing(around, at, sends) {
-                [&c.label, &c.value].into_iter().for_each(|t| sums.add(t));
-            }
+            owing(around, at, sends).into_iter().for_each(|i| sums.at(around, i));
         }
         if found.risks.contains(&Risk::Pay) {
-            let mut nearest: Vec<(usize, &Control)> = around.iter().enumerate().collect();
+            let mut nearest: Vec<_> = around.iter().enumerate().collect();
             nearest.sort_by_key(|(i, _)| i.abs_diff(at));
+            nearest.retain(|(_, c)| !c.role.writes() && !c.secure);
             // In a list a price can be of one of many things for sale. It counts where nothing else says how much.
-            let texts = |rows: bool| {
-                let all = nearest.iter().map(|(_, c)| *c);
-                all.filter(move |c| !c.role.writes() && !c.secure && (c.role == Role::Row) == rows)
-            };
-            texts(false).for_each(|c| [&c.label, &c.value].into_iter().for_each(|t| sums.add(t)));
+            let (rows, others): (Vec<_>, Vec<_>) =
+                nearest.into_iter().partition(|(_, c)| c.role == Role::Row);
+            others.iter().for_each(|(i, _)| sums.at(around, *i));
             if sums.0.is_empty() {
-                texts(true).for_each(|c| [&c.label, &c.value].into_iter().for_each(|t| sums.add(t)));
+                rows.iter().for_each(|(_, c)| sums.of(c));
             }
         }
         for c in along_it {
@@ -125,6 +125,14 @@ impl Draft {
         }
         let small = around.len() <= SMALL;
         let mut once = HashSet::new();
+        let inside = subject.map_or(&[][..], |id| view.dialog(id).unwrap_or(around));
+        let before = inside.iter().take_while(|c| Some(c.id) != subject);
+        let heading =
+            before.filter(|c| c.role == Role::Heading && !blank(c.words())).last().map(Control::words);
+        // It is told once.
+        draft.under = heading
+            .filter(|t| amounts(t).is_empty() && !found.says.iter().any(|s| s == t) && once.insert(*t))
+            .map(quoted);
         let texts = |c: &&Control| !c.role.writes() && Some(c.id) != subject && !c.secure;
         for (i, c) in around.iter().enumerate().filter(|(_, c)| texts(c) && c.of.is_none()) {
             // "To", and then whom, as two texts or as one.
@@ -132,14 +140,8 @@ impl Draft {
             if reaches && !c.role.acts() {
                 let (field, one) = c.words().split_once(':').unwrap_or(("", ""));
                 let named = before.is_some_and(|b| WHOM.names(b.words()));
-                let one = if WHOM.names(field) {
-                    one
-                } else if named {
-                    c.words()
-                } else {
-                    ""
-                };
-                if !blank(one) {
+                let one = if WHOM.names(field) { one } else { c.words() };
+                if (named || WHOM.names(field)) && !blank(one) {
                     draft.whom.push(one.trim().to_owned());
                     continue;
                 }
@@ -151,7 +153,9 @@ impl Draft {
                 }
                 // A link that leads on takes nothing along.
                 let leads = c.role == Role::Link && c.leads.is_some();
-                if carries(text) && !leads || reaches && a_name(text, i.abs_diff(at) <= NEAR) {
+                if carries(text) && !leads
+                    || reaches && (a_name(text, i.abs_diff(at) <= NEAR) || small && labelled(c))
+                {
                     draft.names.push(text.to_owned());
                 } else if !small {
                     draft.untold += 1;
@@ -165,6 +169,11 @@ impl Draft {
         });
         Draft { sums: sums.told(), ..draft }
     }
+}
+
+/// The rows that are selected in the window behind these.
+pub(crate) fn selected_behind<'v>(view: &'v View, these: &[Control]) -> impl Iterator<Item = &'v Control> {
+    view.controls.iter().filter(|c| c.selected && c.role == Role::Row && !these.contains(c))
 }
 
 /// Whether a field of this name says who gets it.
@@ -195,20 +204,43 @@ fn a_name(text: &str, near: bool) -> bool {
         && !acts(text)
 }
 
+/// Whether it is a text such as "Attachment: salaries 2026", which says of a thing what it is. A sum is told already.
+fn labelled(c: &Control) -> bool {
+    let words = c.words();
+    let both = words.split_once(": ").is_some_and(|(what, is)| !blank(what) && !blank(is));
+    both && !c.role.acts() && amounts(words).is_empty()
+}
+
 /// Sums of money, each once.
 #[derive(Default)]
 struct Sums(Vec<String>);
 
 impl Sums {
+    fn of(&mut self, c: &Control) {
+        [&c.label, &c.value].into_iter().for_each(|t| self.add(t));
+    }
+
+    /// The sums of one of these, and what a single one is for: the words beside it, or before it.
+    fn at(&mut self, around: &[Control], i: usize) {
+        let c = &around[i];
+        let [sum] = &amounts(c.words())[..] else { return self.of(c) };
+        let before = around[..i].last().filter(|o| !o.role.writes() && !o.secure).map_or("", Control::words);
+        let says = |t: &&str| t.contains(char::is_alphabetic) && amounts(t).is_empty();
+        let is_for = [c.words().replace(sum.as_str(), "").trim(), before]
+            .into_iter()
+            .find(says)
+            .map(|t| format!(" ({})", quoted_to(t.trim_end_matches([':', ',', ' ']), 50)));
+        self.one(sum, &is_for.unwrap_or_default());
+    }
+
     fn add(&mut self, text: &str) {
-        if self.0.len() > MANY {
-            return;
-        }
-        for sum in amounts(text) {
-            // One more than are told says that there are more.
-            if self.0.len() <= MANY && !self.0.contains(&sum) {
-                self.0.push(sum);
-            }
+        amounts(text).iter().for_each(|sum| self.one(sum, ""));
+    }
+
+    /// One more than are told says that there are more.
+    fn one(&mut self, sum: &str, is_for: &str) {
+        if self.0.len() <= MANY && !self.0.iter().any(|s| s.split(" (").next() == Some(sum)) {
+            self.0.push(format!("{sum}{is_for}"));
         }
     }
 
@@ -278,19 +310,24 @@ pub(crate) fn along(c: &Control) -> Option<String> {
 /// The same, with at most this much of a text.
 pub(crate) fn along_to(c: &Control, most: usize) -> Option<String> {
     let quoted = |s: &str| quoted_to(s, most);
-    let name = quoted(if c.label.trim().is_empty() { &c.value } else { &c.label });
+    let name = if blank(&c.label) && blank(&c.value) {
+        title(c)
+    } else {
+        quoted(if c.label.trim().is_empty() { &c.value } else { &c.label })
+    };
+    let more = !c.value.trim().is_empty() && !c.label.trim().is_empty() && c.value != c.label;
+    let whole = || if more { format!("{name}: {}", quoted(&c.value)) } else { name.clone() };
     if c.secure {
         None
     } else if c.selected && c.of.is_none() {
-        Some(name)
-    } else if c.tick == Some(Tick::On) {
-        Some(format!("{name} on"))
+        Some(whole())
     } else if c.tick == Some(Tick::Mixed) {
         Some(format!("{name} partly on"))
-    } else if c.tick.is_some() && c.role != Role::Radio {
-        Some(format!("{name} off"))
+    } else if c.tick.is_some_and(|t| t == Tick::On || c.role != Role::Radio) {
+        Some(name + c.state())
     } else {
-        let set = c.role.writes() || c.role.counts() || c.role.unfolds() && c.value != c.label;
-        (set && !c.value.trim().is_empty()).then(|| format!("{}: {}", quoted(&c.label), quoted(&c.value)))
+        let lists = c.role == Role::Popup || c.role.unfolds() && c.value != c.label;
+        let set = c.role.writes() || c.role.counts() || lists;
+        (set && !c.value.trim().is_empty()).then(whole)
     }
 }

@@ -28,6 +28,8 @@ impl Rng {
 
 /// The inside of each window, in points.
 pub const SIZE: (i32, i32) = (320, 200);
+/// Where the left app's notes lie: beneath both windows, and lower down, where a part of them shows.
+pub const NOTES: (i32, i32) = (240, 220);
 const WORDS: [&str; 12] = ["the", "quick", "brown", "fox", "jumps", "over", "a", "lazy", "dog", "while", "someone", "works"];
 
 /// A round has every kind of task at least once, typing in between, in an order of its own.

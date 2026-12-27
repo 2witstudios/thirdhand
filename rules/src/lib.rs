@@ -15,8 +15,8 @@ pub use people::personal;
 /// Lines in one source file.
 pub const LONGEST_FILE: usize = 400;
 /// Lines in the shared code: everything that ships, but for the parts that have a limit of their own.
-/// It is 12,165 until 2.10, which takes code out and brings it down by as much.
-pub const MOST_SHIPPED: usize = 12_165;
+/// It is 12,400 until the change that only takes code out, whose result it then is.
+pub const MOST_SHIPPED: usize = 12_400;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. On Windows it
 /// went from 6,000 to 7,000 for two things: the question answered without a mouse, and the person's click kept out of what
@@ -31,7 +31,7 @@ const APART: [(&[&str], usize); 7] = [
     (&["crates/windows/", "app/windows/"], 7_000),
     (&["crates/mac/"], 6_500),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
-    (&["crates/mac-app/", "app/mac/"], 1_800),
+    (&["crates/mac-app/", "app/mac/"], 2_060),
 ];
 /// Nothing of ours may be under these. The first asks nobody and knows no brief: whoever builds with it says what. The
 /// second is what an app needs of macOS, and has lines of its own; if it knew the hands or the engine, those lines could

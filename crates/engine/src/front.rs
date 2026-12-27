@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::filled::still_filled;
+use crate::filled::{gone, still_filled};
 use crate::guard::{Case, Permit, Verdict};
 use crate::hands::{Action, Scope, Ticket};
 use crate::receipt::{Reason, Receipt, failed};
@@ -63,14 +63,14 @@ impl<'a> Run<'a> {
         let _one = self.turn().map_err(Undone::Over)?;
         self.look(Scope::Visible).map_err(Undone::Over)?;
         let action = self.make(make).map_err(Undone::Over)?;
-        if action.commits() && !self.still_filled() {
+        if action.commits() && !still_filled(&self.set, &self.seen) {
             return Err(Undone::Changed);
         }
         let began = self.watch.now();
         let Verdict::Go(permit) = self.judge(action, yes.as_ref()) else { return Err(Undone::Changed) };
         let judged = Judged { seen: self.seen.clone(), takes: self.watch.now().since(began) };
         let forward = self.forward().map_err(Undone::Over)?;
-        let (app, marked, filled) = (self.watch.app.clone(), self.marked, &self.filled);
+        let (app, marked, filled) = (self.watch.app.clone(), self.marked, &self.set);
         let before = self.table.noted();
         self.table.note(self.at, &front, true);
         let came = self.table.noted();
@@ -78,7 +78,8 @@ impl<'a> Run<'a> {
             let (action, yes) = permit.unspent();
             let sound = !action.commits() || still_filled(filled, view);
             let stood = self.refs.borrow().stood(action.control());
-            let case = Case { app: app.clone(), action, view, marked, stood, now };
+            let gone = gone(filled, view);
+            let case = Case { app: app.clone(), action, view, gone: &gone, marked, stood, now };
             let Verdict::Go(permit) = self.guard.judge(self.table, case, yes.as_ref()) else { return None };
             // It may be other rules that let it through as it is now.
             self.table.take_back(came);

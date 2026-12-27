@@ -1,15 +1,15 @@
 //! What a window says around a button that only answers it. "OK" runs if every word there is known to ask
 //! for nothing, and "Cancel" if it is known what it refuses.
 
-use crate::deeds::gives;
-use crate::draft::NEAR;
+use crate::deeds::{gives, loses};
+use crate::draft::{NEAR, SMALL, carries};
 use crate::hands::{App, Kind};
 use crate::known::{ASKS, ASKS_LAST, CONDITIONS, CONDITIONS_UNSPACED, PREVENTS, SAYS, SAYS_UNSPACED};
 use crate::letters::{readable, spaced};
 use crate::lexicon::WINDOWS;
 use crate::money::amounts;
 use crate::names::{harmless, said, under_way};
-use crate::phrases::{LOSES, LOSES_UNSPACED, SAVING, SAVING_UNSPACED};
+use crate::phrases::{SAVING, SAVING_UNSPACED};
 use crate::price::Prices;
 use crate::risk::Risk;
 use crate::set::sets;
@@ -23,6 +23,43 @@ pub(crate) fn scope<'v>(app: &App, view: &'v View, c: Option<&Control>) -> &'v [
         _ => &view.controls,
     }
 }
+
+/// Whether these are a window that asks something about what is behind it: a dialog, or a small window that some systems
+/// put a question in.
+pub(crate) fn asks(around: &[Control]) -> bool {
+    let form = || around.iter().any(|c| c.role.writes()) && !around.iter().any(questions);
+    around.first().is_some_and(|w| match w.role {
+        Role::Dialog => true,
+        Role::Window => around.len() <= SMALL && !form(),
+        _ => false,
+    })
+}
+
+/// What such a window is about: all that stands behind it, too.
+pub(crate) fn behind_too<'v>(view: &'v View, around: &'v [Control]) -> &'v [Control] {
+    if asks(around) { &view.controls } else { around }
+}
+
+/// Whether a question is all it says.
+pub(crate) fn questions(c: &Control) -> bool {
+    !c.role.acts() && question(c.words())
+}
+
+/// Whether the question itself says what it is about, with a file, an address or a name in quotes: "Delete “Lunch”?".
+/// What is said beside it doesn't: "Delete this message? It moves to “Trash”."
+pub(crate) fn names_it(c: &Control) -> bool {
+    let clear = readable(c.words());
+    let names = |before: &str| {
+        let asked = before.rsplit(". ").next().unwrap_or(before);
+        carries(asked) || asked.contains(QUOTES) || asked.contains(" '")
+    };
+    let mut parts = clear.split(['?', '؟']);
+    // What comes after the last one is no question.
+    parts.next_back();
+    questions(c) && parts.any(names)
+}
+
+const QUOTES: [char; 8] = ['"', '“', '„', '‘', '«', '‹', '「', '『'];
 
 /// Everything said there that could be about this control, in whatever role it is said. What is in a list was
 /// written by anyone, and counts only if asked for.
@@ -50,7 +87,7 @@ pub(crate) fn risks(text: &str) -> Vec<Risk> {
     if gives(&words) || ASKS.all().any(|asks| words[1..].strip_prefix(asks).is_some_and(gives)) {
         risks.push(Risk::Share);
     }
-    if (LOSES.has(&words) || LOSES_UNSPACED.holds(&words)) && !risks.contains(&Risk::Delete) {
+    if loses(text, &words) && !risks.contains(&Risk::Delete) {
         risks.push(Risk::Delete);
     }
     risks
