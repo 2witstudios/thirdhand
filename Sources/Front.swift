@@ -12,6 +12,8 @@ final class Front {
     static var keys: UInt32 { CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown) }
     /// Keys typed now would land in the app that comes forward.
     static var typing: Bool { since(.keyDown) < 1 }
+    /// For how long the person has pressed no key and no button, in seconds.
+    static var still: Double { CGEventSource.buttonState(.combinedSessionState, button: .left) ? 0 : since(.keyDown, .leftMouseDown, .leftMouseUp) }
 
     /// Asked of macOS, never of the app: a busy one doesn't answer, and would seem to have gone back.
     static func has(_ s: Session) -> Bool { now?.processIdentifier == s.app.processIdentifier }
