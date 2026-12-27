@@ -167,10 +167,11 @@ fn over(
     let slipped = !more.is_empty() && apple.writes() > 0;
     if slipped {
         say(&format!("This went with it and wasn't named before: {}", more.join(", ")));
-    } else if !more.is_empty() {
-        say(&format!("In the same submission: {}", more.join(", ")));
     }
-    let proof = format!("Submitted: {is} Submission {}, sent {at}.", id(submission));
+    let mut proof = format!("Submitted: {is} Submission {}, sent {at}.", id(submission));
+    if !more.is_empty() {
+        proof += &format!(" In the same submission: {}.", more.join(", "));
+    }
     let plan = match compare(apple, app, ready) {
         Ok(plan) => plan,
         Err(e) if apple.writes() > 0 => {
@@ -226,6 +227,8 @@ fn go(
             Next::Step(Step::Mend(..)) => shown || gone(&sent),
             _ => false,
         };
+        // Whoever opened it may change it, and put it back.
+        compared &= !undone;
         old = match &now.next {
             Next::Submitted(s) if first.again && date(s) == first.date.as_deref() => old + 1,
             _ => 0,
@@ -233,7 +236,6 @@ fn go(
         // Perhaps Apple doesn't show the mark that it took. Then the submission is what comes next.
         if let Next::Step(Step::Mend(_, submission)) = &now.next
             && marked
-            && !shown
             && looks >= DOUBTS
         {
             now.next = Next::Step(Step::Submit(submission.clone()));
@@ -251,6 +253,9 @@ fn go(
                     "{did}, and the version or its submissions have changed: Apple shows it as {}",
                     state(&now.version)
                 )));
+            }
+            Next::Step(_) if undone && looks >= DOUBTS && gone(&sent) && refused.is_some() => {
+                return Err(Trouble::Refused(refused.unwrap_or_default()));
             }
             Next::Step(_) if undone => {
                 if looks == LOOKS && !gone(&sent) {

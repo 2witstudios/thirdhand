@@ -265,11 +265,14 @@ fn a_refusal_of_the_mark_or_the_submission_is_said() {
         [("/v1/reviewSubmissionItems", 1, false), ("PATCH /v1/reviewSubmissions/", 2, true)]
     {
         let fake = copy(&before);
-        fake.fault(at, 0, 0, Fault::NotSent);
         fake.fault(&format!("PATCH {}", at.trim_start_matches("PATCH ")), 0, 9, Fault::Status(409));
         let ran = desk.submit(&code, &fake).ends(1, "Apple refused it: ");
         assert_eq!((fake.writes().len(), ran.said.contains("presses Edit")), (writes, edit), "{}", ran.said);
         assert!(fake.submitted.borrow().is_empty());
+        // Also where Apple doesn't show the mark.
+        let fake = like(&before, APPLES[1]);
+        fake.fault(&format!("PATCH {}", at.trim_start_matches("PATCH ")), 0, 9, Fault::Status(409));
+        desk.submit(&code, &fake).ends(1, "Apple refused it: ");
     }
 }
 

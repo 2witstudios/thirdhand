@@ -37,7 +37,7 @@ The rejected version stays in its submission, and that same submission is sent a
 
 If something else in the submission was rejected, or was mended by the person and not sent, the tool does nothing. It names the thing; mending, removing and sending it is the person's. What App Review accepted beside a rejected version goes along when it is sent again, so it is one of the lines the person says yes to.
 
-**What must not be mixed up.** Before the rejection the submission was waiting too, so "waiting" with the old time is believed only after several looks. If Apple took the mark and doesn't show it, the submission is sent after a few more looks. But once Apple has shown the mark and it is gone, a person pressed Edit: then nothing is sent. The next run can't tell that from a mark that never arrived, so the skill says to ask first.
+**What must not be mixed up.** Before the rejection the submission was waiting too, so "waiting" with the old time is believed only after several looks. That holds within a run: its very first look is said as Apple shows it, with the time. If Apple took the mark and doesn't show it, the submission is sent after a few more looks. But once Apple has shown the mark and it is gone, a person pressed Edit: then nothing is sent. The next run can't tell that from a mark that never arrived, so the skill says to ask first.
 
 ## What the practice copy has
 

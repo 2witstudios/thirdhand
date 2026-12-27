@@ -52,7 +52,12 @@ fn a_version_that_someone_opens_again_isnt_sent() {
             let site = Site::new(copy(start), None);
             let done = Cell::new(false);
             let (seen, early) = (Cell::new(false), Cell::new(false));
+            // Whether a look came after it was opened, and whether it was sent even so.
+            let (looked, sent) = (Cell::new(false), Cell::new(false));
             let other = |n, url: &str| {
+                looked.set(looked.get() || (done.get() && url.contains("/reviewSubmissions?")));
+                let sends = url.contains("/reviewSubmissions/") && !url.contains("/items");
+                sent.set(sent.get() || (looked.get() && sends));
                 if n >= at
                     && !done.get()
                     && version(&site.apple).text("appVersionState") == "READY_FOR_REVIEW"
@@ -62,7 +67,8 @@ fn a_version_that_someone_opens_again_isnt_sent() {
                     early.set(!seen.get());
                 }
                 // The last thing a look reads.
-                seen.set(seen.get() || url.ends_with("/build"));
+                let ready = version(&site.apple).text("appVersionState") == "READY_FOR_REVIEW";
+                seen.set(seen.get() || (ready && !done.get() && url.ends_with("/build")));
             };
             let ran = desk.submit(&code, &Between::new(&site.apple, &other));
             let about = format!("{at}: {}", ran.said);
@@ -76,11 +82,54 @@ fn a_version_that_someone_opens_again_isnt_sent() {
                 continue;
             }
             opened += 1;
+            assert!(early.get() || !sent.get(), "{about}");
             assert!(site.apple.submitted.borrow().is_empty() && [1, 3].contains(&ran.code), "{about}");
             assert_eq!(version(&site.apple).text("appVersionState"), "REJECTED", "{about}");
         }
     }
     assert!(opened > requests, "{opened}");
+}
+
+/// Opened, changed and put back while the run looks: it is compared anew.
+#[test]
+fn what_was_changed_and_put_back_is_compared_again() {
+    let desk = Desk::new();
+    let (before, code) = sent_back(&desk, &json!({}));
+    let begun = begun(&desk, &before, &code);
+    let mut changed = 0;
+    for start in [&before, &begun] {
+        for at in 0..calm(&desk, &before, &code) {
+            let site = Site::new(copy(start), None);
+            let (looks, seen) = (Cell::new(None), Cell::new(false));
+            let other = |n, url: &str| {
+                let ready = version(&site.apple).text("appVersionState") == "READY_FOR_REVIEW";
+                if n == at && ready && seen.get() {
+                    post(&site, "/do/edit-item", &item(&site.apple, true));
+                    looks.set(Some(0));
+                }
+                if url.contains("/reviewSubmissions?") {
+                    looks.set(looks.get().map(|l| l + 1));
+                    if looks.get() == Some(3) {
+                        type_something(&site.apple);
+                        post(&site, "/do/add-for-review", &item(&site.apple, true));
+                    }
+                }
+                seen.set(seen.get() || (ready && url.ends_with("/build")));
+            };
+            let ran = desk.submit(&code, &Between::new(&site.apple, &other));
+            if looks.get().is_none() {
+                assert_eq!(ran.code, 0, "{at}: {}", ran.said);
+                continue;
+            }
+            changed += 1;
+            assert!(
+                site.apple.submitted.borrow().is_empty() && [1, 3].contains(&ran.code),
+                "{at}: {}",
+                ran.said
+            );
+        }
+    }
+    assert!(changed > 20, "{changed}");
 }
 
 /// Once Apple has shown the mark, its absence means something: not even the submission is tried.
