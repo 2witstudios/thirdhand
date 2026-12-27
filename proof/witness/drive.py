@@ -3,7 +3,7 @@
   drive.py good RUNS [FIRST_SEED]   every run must leave the person undisturbed
   drive.py broken                   each build broken on purpose must be caught, for what is wrong with it
 """
-import json, os, pathlib, subprocess, sys, threading, time
+import itertools, json, os, pathlib, subprocess, sys, threading, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path[:0] = [str(ROOT / "bench"), str(ROOT / "proof/apps")]
 import here, mcp
 from here import WINDOWS
@@ -14,14 +14,15 @@ WITNESS = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", HERE / "target")) / ("
 FORM = [("type", "Full name", "Ada Lovelace"), ("type", "Email", "ada@example.com"), ("choose", "Plan", "Enterprise"), ("click", "Plan"),
         ("click", "Newsletter"), ("click", "Check"), ("wait", "All is well"), ("click", "Save")]
 WANT = {"name": "Ada Lovelace", "email": "ada@example.com", "plan": "Enterprise", "newsletter": True}
-# What the prototype may do. The keyboard goes to an app while it has a pop-up open, and that is how the prototype chooses there.
-FRONT_MS, KEYBOARD_MS = 0, 100 if WINDOWS else 1000
+# What the prototype may do. On a Mac an app's own list has to be opened to be read, and has the keyboard meanwhile: how long, how many
+# keys one opening may take, and how many all of them together, for each opening. A page's list is never opened.
+FRONT_MS, KEYBOARD_MS, KEYS, KEYS_ON_AVERAGE = (0, 100, 0, 0) if WINDOWS else (0, 400, 2, .2)
 CAUGHT_BY = {"front": "had the front", "menu": "had a menu open", "clipboard": "the clipboard was written", "pointer": "the pointer went to"}
 
 
 class Witness:
     def __init__(self, seed):
-        self.p = subprocess.Popen([WITNESS, "--seed", str(seed), "--front", str(FRONT_MS), "--keyboard", str(KEYBOARD_MS)],
+        self.p = subprocess.Popen([WITNESS, "--seed", str(seed), "--front", str(FRONT_MS), "--keyboard", str(KEYBOARD_MS), "--opening", str(KEYS)],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", bufsize=1)
         if self.p.stdout.readline() != "ready\n": sys.exit("the witness couldn't begin")
         self.rounds, self.report = threading.Event(), None; self.t = threading.Thread(target=self.listen, daemon=True); self.t.start()
@@ -45,28 +46,39 @@ def fill_in_a_form(c, step):
         return None if app.told("saved", WANT) else f"the form was told {app.rows()[-8:]}"
     finally: step("close the form"); app.close()
 
-def run(c, seed):
+def fill_in_a_page(c, step, page, i):
+    """The same page again and again, with something else each time. Its answer is new each time too."""
+    want = {**WANT, "name": f"Ada {i}", "plan": ("Team", "Enterprise", "Free")[i % 3], "newsletter": bool(i % 2)}
+    for s in (("type", "Full name", want["name"]), ("type", "Email", want["email"]), ("choose", "Plan", want["plan"]), ("click", "Newsletter"), ("click", "Save")):
+        step("in the page, " + " ".join(s[:2])); ok, out, _ = c.act(page.id, s)
+        if not ok: return f"in the page, {s}: {out[:300]}"
+    return None if page.told("saved", want) else f"the page was told {page.rows()[-8:]}"
+
+def run(c, seed, page=None, times=itertools.count(1)):
     """The agent keeps at it until the person has done one of everything."""
     w = Witness(seed); forms, wrong = 0, []
     try:
         while not w.rounds.is_set():
             forms += 1
-            if x := fill_in_a_form(c, w.step): wrong.append(x)
+            if x := fill_in_a_page(c, w.step, page, next(times)) if page and forms % 2 else fill_in_a_form(c, w.step): wrong.append(x)
         w.step("nothing"); return w.end(), forms, wrong
     except BaseException: here.keep(f"stopped-seed-{seed}"); raise
     finally: w.p.kill()  # or it would go on typing, and keep whoever started us waiting
 
 def show(report):
+    for o in report["openings"]: print(f"       {o['by']} had a list open for {o['ms']} ms, and it took {o['keys']} keys, during: {o['during']}")
     for b in report["borrowed"]: print(f"       {b['by']} had { {'menu': 'a menu open', 'window': 'a window over theirs'}.get(b['what'], 'the ' + b['what']) } for {b['ms']} ms, during: {b['during']}")
     for l in report["lost"][:12]: print(f"       LOST at {l['at_ms']} ms, during: {l['during']}: {l['what']}")
 
 def good(runs, first):
-    bad = 0; start(refuse_all=True); c = Client()
+    bad = 0; start(refuse_all=True); c = Client(); page = None if WINDOWS else App("web"); all = []
     for seed in range(first, first + runs):
-        report, forms, wrong = run(c, seed); ok = report["ok"] and not wrong; bad += not ok
+        report, forms, wrong = run(c, seed, page); all += report["openings"]; ok = report["ok"] and not wrong; bad += not ok
         print("ok  " if ok else "FAIL", f"seed {seed}: {forms} forms in {report['seconds']:.0f} s, {report['did']}, slowest {report['slowest_ms']} ms, blind for {report['blind_ms']} ms at most", *wrong, flush=True); show(report)
         if not ok: here.keep(f"seed-{seed}", report=report)
-    return bad
+    if page: page.close()
+    keys, ms = sum(o["keys"] for o in all), [o["ms"] for o in all] or [0]; fine = keys <= KEYS_ON_AVERAGE * len(all)
+    print("ok  " if fine else "FAIL", f"lists were opened {len(all)} times, {max(ms)} ms at most, and took {keys} keys"); return bad + (not fine)
 
 def broken():
     bad = 0

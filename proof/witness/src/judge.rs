@@ -8,11 +8,16 @@ use serde_json::{Value, json};
 pub struct Limits {
     pub front: u64,
     pub keyboard: u64,
+    /// How many keys may be lost to one opening of a list, and with it the window that comes over theirs. macOS gives an open
+    /// list the keyboard, and an app's own list can be read no other way. 0 holds an opening to what everything else is held to.
+    pub opening: usize,
 }
 
 /// How long a change of window may take to show, and a pointer to come to rest.
 const SETTLE: u64 = 500_000;
 const REST: u64 = 60_000;
+/// How soon after a list has shut their windows have to be back over the app's.
+const BACK: u64 = 400_000;
 /// A longer time without a look could hide something.
 const BLIND: u64 = 500_000;
 
@@ -35,7 +40,11 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
         slowest = slowest.max(compare(story, desk, &mut losses));
     }
     let borrowed = borrowings(story, &mut losses);
+    let openings = openings(&borrowed, limits, &mut losses);
     for b in &borrowed {
+        if b.what == "window" && openings.iter().any(|(o, _)| b.from + REST >= o.from && b.from <= o.to && b.to <= o.to + BACK) {
+            continue;
+        }
         let (ms, limit) = ((b.to - b.from) / 1000, if matches!(b.what, "front" | "window") { limits.front } else { limits.keyboard });
         if ms > limit {
             losses.push(Loss { at: b.from, what: format!("{} {} for {ms} ms; {limit} is allowed", b.by, held(b.what)) });
@@ -60,6 +69,7 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
         "slowest_ms": slowest / 1000,
         "blind_ms": blind / 1000,
         "lost": losses.iter().map(|l| json!({ "at_ms": ms(l.at), "what": l.what, "during": story.step(l.at) })).collect::<Vec<_>>(),
+        "openings": openings.iter().map(|(o, keys)| json!({ "by": o.by, "at_ms": ms(o.from), "ms": (o.to - o.from) / 1000, "keys": keys, "during": story.step(o.from) })).collect::<Vec<_>>(),
         "borrowed": borrowed.iter().map(|b| json!({ "what": b.what, "by": b.by, "at_ms": ms(b.from), "ms": (b.to - b.from) / 1000, "during": story.step(b.from) })).collect::<Vec<_>>(),
     })
 }
@@ -89,6 +99,21 @@ fn compare(story: &Story, desk: usize, losses: &mut Vec<Loss>) -> u64 {
         }
     }
     slowest
+}
+
+/// Each opening of a list, with the keys it took. As many as one may take are no loss; a click always is.
+fn openings<'a>(borrowed: &'a [Borrowed], limits: Limits, losses: &mut Vec<Loss>) -> Vec<(&'a Borrowed, usize)> {
+    let mut all: Vec<_> = borrowed.iter().filter(|b| b.what == "menu" && limits.opening > 0).map(|b| (b, 0)).collect();
+    losses.retain(|l| {
+        let key = ["“key", "“copy", "“paste"].iter().any(|k| l.what.starts_with(k)) && l.what.ends_with("never arrived");
+        let by = all.iter_mut().find(|(o, keys)| key && *keys < limits.opening && l.at + REST >= o.from && l.at <= o.to + REST);
+        if let Some((_, keys)) = by {
+            *keys += 1;
+            return false;
+        }
+        true
+    });
+    all
 }
 
 fn held(what: &str) -> String {

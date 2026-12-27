@@ -1,7 +1,7 @@
 use super::*;
 
 const MS: u64 = 1000;
-const LIMITS: Limits = Limits { front: 0, keyboard: 300 };
+const LIMITS: Limits = Limits { front: 0, keyboard: 300, opening: 0 };
 
 /// A person who types "ab", clicks, copies, pastes, and goes to their other window, with everything arriving 5 ms later.
 fn day() -> Story {
@@ -88,6 +88,29 @@ fn a_window_over_theirs_is_a_loss() {
     let mut s = day();
     s.seen.extend([(5100 * MS, Seen::Cover(Some("Form".into()))), (5400 * MS, Seen::Cover(None))]);
     one(&s, "Form had a window over theirs for 300 ms; 0 is allowed", "choose Plan");
+}
+
+#[test]
+fn an_opening_of_a_list_is_counted_apart() {
+    let judged = |change: &dyn Fn(&mut Story)| {
+        let mut s = day();
+        s.seen.extend([(4980 * MS, Seen::Menu(Some("Form".into()))), (4985 * MS, Seen::Cover(Some("Form".into()))), (5010 * MS, Seen::Menu(None)), (5100 * MS, Seen::Cover(None))]);
+        change(&mut s);
+        judge(&s, Limits { opening: 1, ..LIMITS })
+    };
+    let r = judged(&|s| s.got.retain(|g| g.what != "key c"));
+    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 4979, "ms": 30, "keys": 1, "during": "choose Plan" }])));
+    // One key more than it may take, a key at another time, a click, a window that stays, and a list that does.
+    let bad: [&dyn Fn(&mut Story); 5] = [
+        &|s| s.did.extend(["key d", "key e"].map(|k| Did { at: 5001 * MS, desk: 1, what: k.into() })),
+        &|s| s.got.retain(|g| g.what != "key b"),
+        &|s| s.did.push(Did { at: 5001 * MS, desk: 1, what: "down 1,1".into() }),
+        &|s| s.seen.retain(|(_, w)| *w != Seen::Cover(None)),
+        &|s| s.seen.retain(|(_, w)| *w != Seen::Menu(None)),
+    ];
+    for (i, change) in bad.iter().enumerate() {
+        assert_eq!(judged(*change)["ok"], json!(false), "{i}");
+    }
 }
 
 #[test]
