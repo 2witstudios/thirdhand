@@ -45,6 +45,9 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
             let _ = clicks::watch(s.pid);
         }
     }
+    if let Some(c) = action.control() {
+        crate::session::trace(format!("act {:?} {:?} {:?}: {:?}", c.id, c.role, c.label, s.same(c).map(|n| n.open)));
+    }
     match action {
         Action::Press(c) => press(&s.same(c)?, until),
         Action::Open(c) => by(&s.same(c)?, &[Way::Invoke, Way::Default], until),
@@ -267,6 +270,7 @@ fn set(node: &Node, number: f64, until: Moment) -> Result<Answer, No> {
 }
 
 fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
+    crate::session::trace("unfold".into());
     let node = s.same(c)?;
     if node.open || s.unfolded.contains(&c.id) {
         return Ok(Answer::Shown);
