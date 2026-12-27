@@ -8,5 +8,5 @@ if [ "${2:-}" = build ]; then
   swiftc -O -swift-version 5 "proof/probe/$1.swift" -o "$app/Contents/MacOS/$1"; codesign --force --sign - "$app"; exit
 fi
 open -g -n "$app" --args "$out"; sleep 1
-for _ in $(seq 100); do pgrep -x "$1" > /dev/null || break; sleep 1; done
+for _ in $(seq 150); do pgrep -x "$1" > /dev/null || break; sleep 1; done
 cat "$out"
