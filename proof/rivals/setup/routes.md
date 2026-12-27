@@ -1,0 +1,11 @@
+# What each route follows
+
+Lines of the makers' own documentation, read on 2026-12-27. `../routes.py` does what they say.
+
+**Cua Driver** 0.86.0, the version its installer gave that day. Its server's own instructions: "Act through `run_steps({steps:[{tool,args}],observe:{}})`, even for one step, batching actions: stops at the first failure, returns what changed." The description of `run_steps`: "For controls revealed by earlier steps, use `role` and/or `name` for a fresh lookup"; "`wait_for` polls before the action and `expect` after it"; "With `app` alone the frontmost window is used." So each job is one call. `mcp --legacy-mcp`, because `run_steps` is only there: the default server has three tools, sends a picture with every look, and takes at most 12 actions. Menus: "For a known native menu path, use `invoke_menu`".
+
+**agent-desktop** 1.4.1. Its skill `desktop`: "Targeting: use `find` when the role or name is known"; "Fewer round trips: when you already know the next steps, send them in one `batch`". So each job is one batch of `find` and one of actions. Refs have to come from an observation, so it can't be one call.
+
+- It never opens a list, a menu or a dialog from behind unless it is told it may be seen: "Headless menu-opening and dialog-opening actions can refuse before delivery. A label ending in an ellipsis predicts a dialog"; "Stop on a headed-only refusal rather than changing mode"; and "Never add `--headed` on your own". Where a job ends in such a refusal, it is "not for this".
+
+**Playwright MCP**, the newest on npm. "Standard config works in most of the tools": `npx @playwright/mcp@latest`, which opens a browser that is seen. Its `browser_run_code_unsafe` is there by default and takes a whole job in one call, so that is its fastest route; `browser_fill_form` and `browser_click` would be two or more. Also run with its own option `--headless`. It works in a browser of its own, not the person's, and only in pages.
