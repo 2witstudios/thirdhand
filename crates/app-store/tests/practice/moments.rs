@@ -1,7 +1,7 @@
 //! Bad moments: a connection lost at every point there is, limits, a key that ends, an agreement.
 
 use crate::bench::{Desk, Ran, apple, result};
-use crate::fake::{Fake, Fault};
+use asc::api::{Fake, Fault};
 
 /// A run without trouble: what it leaves, and each write it made.
 fn calm(desk: &Desk) -> (Vec<String>, Vec<String>) {

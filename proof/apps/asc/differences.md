@@ -1,0 +1,34 @@
+# Differences from the real site
+
+Nobody has compared this copy with the real site yet: it is built from Apple's help pages, read on 2026-12-26. Whoever works on the real site adds what is different, with the date, and mends the copy or says why not. No account's data here, only behaviour.
+
+## Found on the real site
+
+None yet.
+
+## Known, from the documentation
+
+| Where | Here | There | Matters because |
+|---|---|---|---|
+| Signing in | A page that says so, and the work goes on when the person is back | Apple's sign-in, in a frame, with codes | The agent never works on it |
+| Pricing and Availability | No page: `app-store store` does it | A page with several dialogs | The API is the better route |
+| TestFlight, Analytics, Users, Business | Not there | There | Not part of the website route |
+| Adding a version or language | Not there: `app-store fill` does it | Buttons on the version's page | The API is the better route |
+| Age questions | Four steps with our own grouping | Seven or so, with Apple's words, and an age category at the end | The words have to be read, not known |
+| Encryption | France is asked for every answer but the last; a document waits until `/practice/document-accepted` | More questions, and Apple looks at the document for about two days | |
+| Screenshot sizes | One size for each device | Several sizes for a device, each taken | A picture refused here may be fine there |
+| Submissions | One version each | In-app events, product pages and more can go with a version | Not part of this route yet |
+| Media Manager | Sizes are tabs on the version's page | Its own page, for the sizes that aren't on the version's page | |
+| Data Types | A dialog for each type with all three questions | A dialog with a step for each question | |
+
+## Not known, so guessed
+
+- Every error's words. A suite may look for *that* something is refused, and where, but never for these words on the real site.
+- How each control says its name and role to a screen reader, on which thirdhand depends most. **The first thing to compare.**
+- Which lists the page draws itself, and whether rows out of view exist.
+- How late things come, and what the page shows until then.
+- Whether a dialog about something new comes up unasked.
+- Whether a reply's file is limited in kind and size.
+- Whether an unsaved change stops one from leaving.
+- What Apple's API says to a second submission, and to the same one sent twice. The copy refuses both. When a test asks for it (`lenient`), it takes a second draft with the same version: the tool has to end with one submission either way.
+- What of a version can still change while it is in a draft. Apple's help says that pictures can't, and nothing about texts. The copy locks both.

@@ -5,7 +5,7 @@ use crate::hands::{Action, Scope};
 use crate::receipt::{Reason, Receipt, failed};
 use crate::run::{Make, Run};
 use crate::turns::{NoTurn, Turn, Turns};
-use crate::watch::{Acted, Undone};
+use crate::watch::{Acted, Lease, Undone};
 
 /// Held while the front is borrowed: one app at a time, or the wrong window would be given back.
 pub(crate) type OneFront = Turns<()>;
@@ -23,7 +23,17 @@ impl<'a> Run<'a> {
         }
         let Verdict::Go(permit) = self.judge(action, leave.as_ref()) else { return Err(Undone::Changed) };
         let forward = self.forward().map_err(Undone::Over)?;
-        self.watch.borrow(forward, &self.seen)?.act(permit, &self.seen)
+        let times = self.watch.borrowed.borrow().len();
+        let acted = self.watch.borrow(forward, &self.seen).and_then(|lease| lease.act(permit, &self.seen));
+        self.note_kept(times);
+        acted
+    }
+
+    /// Notes for this step's receipt if the app was still in front after a borrowing since the first few.
+    fn note_kept(&mut self, times: usize) {
+        if self.watch.borrowed.borrow().iter().skip(times).any(|b| !b.back) {
+            self.kept_front.insert(self.at);
+        }
     }
 
     /// Waits until the person's hands are still and no other agent has the front. Never for the one
@@ -37,7 +47,7 @@ impl<'a> Run<'a> {
                 NoTurn::Halted(why) => failed(why),
                 NoTurn::Taken => failed("Another agent has the front. Try again in a moment."),
             })?;
-            if self.watch.still() {
+            if self.watch.unready().is_none() {
                 return Ok(one);
             }
         }
@@ -63,8 +73,11 @@ impl<'a> Run<'a> {
         for _ in 0..3 {
             let _one = self.turn()?;
             let forward = self.forward()?;
-            match self.watch.borrow(forward, &self.seen) {
-                Ok(lease) => return Ok(lease.seen()),
+            let times = self.watch.borrowed.borrow().len();
+            let seen = self.watch.borrow(forward, &self.seen).map(Lease::seen);
+            self.note_kept(times);
+            match seen {
+                Ok(seen) => return Ok(seen),
                 Err(Undone::Over(receipt)) => return Err(receipt),
                 Err(_) => {}
             }

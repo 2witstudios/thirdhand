@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use crate::chord::Chord;
 use crate::guard::Permit;
+use crate::record::Front;
 use crate::text::shown;
 use crate::view::{Control, Role, View};
 
@@ -44,11 +45,14 @@ pub trait Hands: Sync {
     /// when there is something.
     fn events(&self, app: &App, until: Moment) -> Vec<Event>;
 
-    /// What the person is doing.
+    /// What the person is doing. From the platform's record; no app is asked.
     fn person(&self) -> Person;
 
-    /// Gives the front back to the app that had it before [`Action::Front`], unless the person has
-    /// chosen another since. Does nothing when nothing is borrowed.
+    /// Asks the system to bring back the app that [`FrontRecord::giving_back`] names, and does nothing if
+    /// it names none. Waits for neither app nor system: the engine watches [`person`](Self::person) for the
+    /// report. If that doesn't come it calls this once more, so read the system afresh here before asking.
+    ///
+    /// [`FrontRecord::giving_back`]: crate::record::FrontRecord::giving_back
     fn give_back(&self);
 }
 
@@ -258,8 +262,8 @@ pub struct Ticket(pub u64);
 /// What the person at the computer is doing.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Person {
-    /// The app in front, by its run.
-    pub front: Option<u64>,
+    /// Who is in front, out of the platform's [`FrontRecord`](crate::record::FrontRecord).
+    pub front: Front,
     /// How long since they last touched the keyboard or pressed a mouse button.
     pub idle: Duration,
 }

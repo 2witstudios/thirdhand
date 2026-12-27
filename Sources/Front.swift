@@ -13,16 +13,23 @@ final class Front {
     /// Keys typed now would land in the app that comes forward.
     static var typing: Bool { since(.keyDown) < 1 }
 
+    /// Asked of macOS, never of the app: a busy one doesn't answer, and would seem to have gone back.
+    static func has(_ s: Session) -> Bool { now?.processIdentifier == s.app.processIdentifier }
+
     /// If the app came forward by itself, put it back. A click or a cmd+tab since the last look may have been the person choosing it: then it is theirs.
     func keep(from s: Session) {
         let gap = Date().timeIntervalSince(checked)
         checked = Date()
-        if AX.get(s.ax, "AXFrontmost") as? Bool != true || Front.since(.leftMouseDown, .flagsChanged) <= gap { theirs = Front.now } else { giveBack(from: s) }
+        if !Front.has(s) || Front.since(.leftMouseDown, .flagsChanged) <= gap { theirs = Front.now } else { giveBack(from: s) }
     }
 
+    /// Setting AXFrontmost on an app without a window, as Finder often is, answers that it worked and does nothing.
     func giveBack(from s: Session) {
-        guard let theirs, theirs.processIdentifier != s.app.processIdentifier, AX.get(s.ax, "AXFrontmost") as? Bool == true else { return }
-        AXUIElementSetAttributeValue(AXUIElementCreateApplication(theirs.processIdentifier), "AXFrontmost" as CFString, kCFBooleanTrue)
+        guard let theirs, theirs.processIdentifier != s.app.processIdentifier, Front.has(s) else { return }
+        theirs.activate(options: [])
         s.handedBack = Date()
+        // It takes some 60 ms. A call that began before then would take this app for the person's own.
+        let end = Date().addingTimeInterval(0.5)
+        while Front.has(s), Date() < end { usleep(5_000) }
     }
 }

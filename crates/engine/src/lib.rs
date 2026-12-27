@@ -18,6 +18,7 @@ pub mod guard;
 pub mod hands;
 pub mod job;
 pub mod receipt;
+pub mod record;
 mod report;
 pub mod risk;
 mod run;
