@@ -128,3 +128,18 @@ fn a_time_or_a_path_beside_the_word_format_is_no_drive() {
     let stopped: Vec<_> = titles.into_iter().filter(|t| stops(t, "Save", What::Delete)).collect();
     assert!(stopped.is_empty(), "{stopped:?}");
 }
+
+/// These stopped at 1b4a413, where the letter and its colon were enough.
+#[test]
+fn a_drive_is_known_wherever_the_word_stands() {
+    let titles = [
+        "Full format E:",
+        "Low level format E:",
+        "E: will be formatted",
+        "Drive E: is about to be formatted.",
+        "Really format E:?",
+        "Drive (E:) - Format",
+    ];
+    let missed: Vec<_> = titles.into_iter().filter(|t| !stops(t, "Start", What::Delete)).collect();
+    assert!(missed.is_empty(), "{missed:?}");
+}
