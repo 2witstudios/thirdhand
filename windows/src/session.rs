@@ -103,6 +103,13 @@ pub fn describe(n: &Node) -> String {
     s
 }
 
+/// Closes a classic pop-up's list. UI Automation goes on calling it open for a second or more. False if it isn't a classic one.
+fn shut(n: &Node) -> bool {
+    if n.hwnd == 0 || !sys::class(hwnd(n.hwnd)).to_lowercase().contains("combobox") { return false }
+    let ask = |m: u32| unsafe { let mut r = 0; SendMessageTimeoutW(hwnd(n.hwnd), m, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 1000, Some(&mut r)); r };
+    if ask(CB_GETDROPPEDSTATE) != 0 { ask(CB_SHOWDROPDOWN); }
+    ask(CB_GETDROPPEDSTATE) == 0
+}
 /// A classic slider moved this way never tells its app.
 fn tell_scroll(h: isize, at: i32) {
     unsafe {
@@ -135,6 +142,7 @@ impl Session {
         let Some(w) = self.web().map(|w| w.hwnd) else { return };
         // A minimised window takes what is done to it and shows none of it.
         let _quiet = (!self.app.in_front()).then(|| sys::Quiet::new(&self.app.windows));
+        sys::hold_front();
         let folded = sys::unfold(w);
         let new = sys::uncover(self.app.pid);
         if folded { sys::uncover_again(self.app.pid); nap(200) } else if !new { return }
@@ -397,9 +405,11 @@ impl Session {
         }
         // Nothing to choose from: it opened something else, which the click was for.
         if names.is_empty() { return Some(names) }
-        let _ = unsafe { expand.Collapse() };
-        let end = Instant::now() + Duration::from_secs(1);
-        while unsafe { expand.CurrentExpandCollapseState() } == Ok(ExpandCollapseState_Expanded) && Instant::now() < end { nap(10) }
+        if !shut(n) {
+            let _ = unsafe { expand.Collapse() };
+            let end = Instant::now() + Duration::from_secs(1);
+            while unsafe { expand.CurrentExpandCollapseState() } == Ok(ExpandCollapseState_Expanded) && Instant::now() < end { nap(10) }
+        }
         Some(names)
     }
 
@@ -421,6 +431,7 @@ impl Session {
         if !was_open { let _ = unsafe { expand.Expand() }; }
         // A list that is still closing could swallow the next choice.
         let close = |chosen: bool| {
+            if shut(n) { return }
             // A list the page draws is closed by the page, a moment later; closing it then would open it again.
             let end = Instant::now() + Duration::from_millis(if chosen { 400 } else { 0 });
             while state() == ExpandCollapseState_Expanded && Instant::now() < end { nap(10) }
@@ -488,7 +499,7 @@ impl Session {
 
     /// Until `quiet` is dropped, the app stays where it is. Most windows that draw everything themselves don't need it; Chrome does.
     pub fn hush(&mut self) {
-        if self.quiet.is_none() && !self.app.in_front() { self.quiet = Some(sys::Quiet::new(&self.app.windows.iter().filter(|w| !modern(&w.class) || w.class.starts_with("Chrome_WidgetWin")).cloned().collect::<Vec<_>>())) }
+        if self.quiet.is_none() && !self.app.in_front() { sys::hold_front(); self.quiet = Some(sys::Quiet::new(&self.app.windows.iter().filter(|w| !modern(&w.class) || w.class.starts_with("Chrome_WidgetWin")).cloned().collect::<Vec<_>>())) }
     }
 
     // MARK: menus

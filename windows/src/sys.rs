@@ -288,6 +288,8 @@ pub fn launch(what: &Launch, file: Option<&Path>) -> Res<()> {
                             let it: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(f.as_os_str()), None)?;
                             let list: IShellItemArray = SHCreateShellItemArrayFromShellItem(&it)?;
                             m.ActivateForFile(&id, &list, w!("open"))
+                                // Not every app takes files that way; most take a path.
+                                .or_else(|_| m.ActivateApplication(&id, &HSTRING::from(format!("\"{}\"", f.display())), AO_NONE))
                         }
                     }
                 };
@@ -451,6 +453,15 @@ impl Typist {
     }
 }
 fn tell(h: isize, m: u32, w: usize, l: isize) { unsafe { SendMessageTimeoutW(hwnd(h), m, WPARAM(w), LPARAM(l), SMTO_ABORTIFHUNG, 1000, None) }; }
+
+/// Windows lets any app come forward once nobody has touched the keyboard or mouse for a while, 200 s unless changed. Chrome
+/// does so when a control in its page gets the focus. A mouse move of no distance counts as a touch: nothing moves or is typed.
+pub fn hold_front() {
+    let mut l = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    if unsafe { GetLastInputInfo(&mut l) }.as_bool() && (now() as u32).wrapping_sub(l.dwTime) < 60_000 { return }
+    let still = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dwFlags: MOUSEEVENTF_MOVE, dwExtraInfo: OURS, ..Default::default() } } };
+    unsafe { SendInput(&[still], size_of::<INPUT>() as i32) };
+}
 
 /// The app a window belongs to.
 pub fn app_of(h: isize) -> u32 { owner(hwnd(h)) }

@@ -35,7 +35,7 @@ fixture(); a, b = c.look(APP)[1], c.look(APP)[1]; check("refs stay the same betw
 ok, out, _ = c.act(APP, ("click", "Contin")); check("a partial label is refused, with suggestions", not ok and "Close:" in out and state()["status"] == "open", out)
 ok, out, _ = c.act(APP, ("type", "Full name", "x"), ("clik", "Continue")); check("a typo stops the plan before it starts", not ok and '= "x"' not in c.look(APP)[1], out)
 ok, out, _ = c.act(APP, ("click", "Import")); check("a label matches without its …", ok and state()["status"] == "wrong:Import…", out)
-ok, out, _ = c.act(APP, ("click", "Plan")); check("an opened menu's items are listed", "Enterprise" in out, out); ok, out, ms = c.act(APP, ("choose", "Plan", "Team")); check(f"and can be chosen from ({ms} ms)", ok and '"Plan" = "Team"' in out, out)
+ok, out, _ = c.act(APP, ("click", "Plan")); check("an opened menu's items are listed", "Enterprise" in out, out); WINDOWS and check("and it is closed again", here.lists_open() == 0); ok, out, ms = c.act(APP, ("choose", "Plan", "Team")); check(f"and can be chosen from ({ms} ms)", ok and '"Plan" = "Team"' in out, out)
 lost = [o for o in ("Free", "Enterprise", "Team yearly", "Free", "Team", "Free") if not (r := c.act(APP, ("choose", "Plan", o)))[0] or f'"Plan" = "{o}"' not in r[1]]; check("choices in quick succession all take", not lost, lost)
 ok, out, _ = c.act(APP, ("choose", "Plan", "yearly")); check("a word found in one option chooses it", ok and '"Plan" = "Team yearly"' in out, out)
 ok, out, _ = c.act(APP, ("choose", "Plan", "Team")); check("an option's whole name wins", ok and '"Plan" = "Team"' in out, out)

@@ -33,6 +33,11 @@ if WINDOWS:
         what = {"Calculator": "calc.exe", "Notepad": "notepad.exe"}[name]; si = subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4)
         subprocess.Popen([what, *file], startupinfo=si)
     def load(): return 0
+    def lists_open():
+        """How many pop-ups' lists lie on the screen."""
+        u = ctypes.windll.user32; u.FindWindowExW.restype = ctypes.c_void_p; h, n = None, 0
+        while h := u.FindWindowExW(None, ctypes.c_void_p(h), "ComboLBox", None): n += bool(u.IsWindowVisible(ctypes.c_void_p(h)))
+        return n
     def picture(to):
         sh("powershell", "-NoProfile", "-Command", "Add-Type -A System.Windows.Forms,System.Drawing; $s=[Windows.Forms.SystemInformation]::VirtualScreen; $b=New-Object Drawing.Bitmap $s.Width,$s.Height; "
            f"[Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location,[Drawing.Point]::Empty,$s.Size); $b.Save('{to}')")
