@@ -117,7 +117,6 @@ try:
     if not NEW:
         opened("open -g, no file", run("open", "-g", "-a", "TextEdit"))
         opened("open -g, a file", run("open", "-g", "-a", "TextEdit", text))
-        subprocess.run(["osascript", "-e", ""], timeout=5)
         finder = subprocess.run(["pgrep", "-x", "Finder"], capture_output=True, text=True).stdout.split()[0]
         for way in ("front", "activate"):
             opened(f"Finder without a window, {way}", lambda: host.do(f"{way} {finder}"), "Finder")

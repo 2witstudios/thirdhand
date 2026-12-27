@@ -8,7 +8,7 @@ def scene(title, does, settle):
     since = now()
     does()
     time.sleep(settle)
-    seen = look(title.replace(" ", "-"))
+    seen = look(host, title.replace(" ", "-"))
     tell({"case": title, "heard": heard(since)[:40], "seen": seen})
 
 

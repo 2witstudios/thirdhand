@@ -48,6 +48,16 @@ def say(text):
     print(f"[{time.monotonic() - BEGAN:5.1f} s] {text}", flush=True)
 
 
+def look(host, why):
+    since = now()
+    host.do(f"look {why}")
+    wait("look", why, "windows=", since=since)
+    asn = subprocess.run(["lsappinfo", "front"], capture_output=True, text=True, timeout=5).stdout.strip()
+    front = subprocess.run(["lsappinfo", "info", "-only", "name", asn], capture_output=True, text=True, timeout=5).stdout.strip()
+    got = [l[3] for l in sorted(lines) if l[0] > since and l[1] == "look" and l[2] == why] + [f"lsappinfo={front}"]
+    return got
+
+
 def heard(since, skip=("look",)):
     return [f"+{(l[0] - since) / 1e6:.1f} {l[1]}: {l[2]} {l[3]}".strip() for l in sorted(lines) if l[0] > since and l[1] not in skip]
 
