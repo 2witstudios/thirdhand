@@ -99,7 +99,7 @@ fn an_opening_of_a_list_is_counted_apart() {
         judge(&s, Limits { opening: 1, ..LIMITS })
     };
     let r = judged(&|s| s.got.retain(|g| g.what != "key c"));
-    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 4979, "ms": 30, "keys": 1, "seen": true, "during": "choose Plan" }])));
+    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 4979, "ms": 30, "keys": 1, "copies": 0, "seen": true, "during": "choose Plan" }])));
     // One key more than it may take, a key at another time, a click, a window that stays, and a list that does.
     let bad: [&dyn Fn(&mut Story); 5] = [
         &|s| s.did.extend(["key d", "key e"].map(|k| Did { at: 5001 * MS, desk: 1, what: k.into() })),
@@ -131,7 +131,7 @@ fn a_list_that_came_and_went_unseen_is_an_opening() {
         judge(&s, Limits { opening, ..LIMITS })
     };
     let r = judged(Some(90), 1);
-    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 5109, "ms": 90, "keys": 0, "seen": false, "during": "choose Plan" }])));
+    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 5109, "ms": 90, "keys": 0, "copies": 0, "seen": false, "during": "choose Plan" }])));
     // The watcher looked all the while, the gap is longer than a list may be open, or no list may open at all.
     for (gap, opening) in [(None, 1), (Some(LIMITS.keyboard + 50), 1), (Some(90), 0)] {
         assert_eq!(judged(gap, opening)["ok"], json!(false), "{gap:?}, {opening}");
@@ -244,7 +244,7 @@ fn an_opening_begins_when_their_window_loses_the_keyboard() {
         judge(&s, Limits { opening: 1, ..LIMITS })
     };
     let r = judged(true, 5190);
-    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 4989, "ms": 210, "keys": 1, "seen": true, "during": "choose Plan" }])));
+    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 4989, "ms": 210, "keys": 1, "copies": 0, "seen": true, "during": "choose Plan" }])));
     // Not back in time after the list, or no list at all: a fault of its own.
     assert!(judged(true, 5900)["lost"][0]["what"].as_str().unwrap().contains("something had the keyboard for 700 ms"));
     assert!(judged(false, 5000)["lost"][0]["what"].as_str().unwrap().contains("something had the keyboard for 10 ms"));
@@ -269,4 +269,27 @@ fn a_second_list_that_nobody_saw_is_not_the_first_ones_doing() {
     let all: Vec<_> = r["openings"].as_array().unwrap().iter().map(|o| (&o["at_ms"], &o["ms"], &o["seen"])).collect();
     assert_eq!(all, [(&json!(5199), &json!(50), &json!(true)), (&json!(5575), &json!(36), &json!(false))]);
     assert_eq!(judged(false)["openings"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn a_paste_of_the_older_text_follows_from_a_copy_that_an_opening_took() {
+    let judged = |earlier: Option<&str>, pasted: &str, opened_at: u64| {
+        let mut s = day();
+        s.got.retain(|g| g.what != "copy left 1");
+        s.seen.retain(|(_, w)| *w != Seen::Clipboard);
+        s.got.iter_mut().filter(|g| g.what == "paste left 1").for_each(|g| g.what = format!("paste {pasted}"));
+        if let Some(text) = earlier {
+            s.did.insert(2, Did { at: 500 * MS, desk: 0, what: format!("copy {text}") });
+            s.got.insert(2, Got { at: 505 * MS, desk: 0, what: format!("copy {text}") });
+        }
+        s.seen.extend([(opened_at * MS, Seen::Menu(Some("Form".into()))), ((opened_at + 30) * MS, Seen::Menu(None))]);
+        judge(&s, Limits { opening: 1, ..LIMITS })
+    };
+    for earlier in [None, Some("right 1")] {
+        let r = judged(earlier, "right 1", 1990);
+        assert_eq!((&r["ok"], &r["openings"][0]["keys"], &r["openings"][0]["copies"]), (&json!(true), &json!(1), &json!(1)), "{r}");
+    }
+    // Text that isn't what they had copied before, and a copy that no opening took.
+    assert_eq!(judged(Some("right 1"), "agent's text", 1990)["ok"], json!(false));
+    assert_eq!(judged(Some("right 1"), "right 1", 2500)["ok"], json!(false));
 }

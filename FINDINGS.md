@@ -61,17 +61,18 @@ Measured on hosted macOS 26 on 2026-12-27, 30 choices for each way, while a simu
 - **macOS tells another process of a key within 13 ms** (40 keys, both ways to ask), so a pause is as long as it says.
 - **A pointer on its way is a click to come.** Counting only keys and buttons, one of 20 openings came just as the simulated person's hand moved to a click. The app's window was over theirs, and the click went into it and brought the app to the front. So movement counts as well, and an opening is broken off when the pointer moves before the list is read.
 - **If we die while a list is open, it stays open.** So a second process watches from before the opening, and shuts it. Killed at each moment, SwiftUI's list was shut, their windows were in order and all typing arrived.
-- **The keyboard goes before the list shows.** From their window losing it until the list was shut took 61 ms in the median, 90 at most, over 168 openings. The list was there 23 to 51 ms after the press. So an opening is counted from the lost keyboard.
-- **If no pause of 1.0 s comes within 10 s, a gap of 0.15 s has to do.** 50 runs in a row with a simulated person (macOS 26, [run 52110144413](https://github.com/2witstudios/thirdhand/actions/runs/52110144413)), and every opening in them:
+- **The keyboard goes before the list shows.** From their window losing it until the list was shut took 61 ms in the median, 90 at most, over 168 openings on macOS 26, and 105 at most over 166 on macOS 15. The list was there 23 to 51 ms after the press. So an opening is counted from the lost keyboard.
+- **If no pause of 1.0 s comes within 10 s, a gap of 0.15 s has to do.** That is the rule as measured: 50 runs in a row with a simulated person on macOS 26 ([run 52110144413](https://github.com/2witstudios/thirdhand/actions/runs/52110144413)) and on macOS 15 ([run 52120921756](https://github.com/2witstudios/thirdhand/actions/runs/52120921756)), and every opening in them:
 
-  | Pause at the press | Openings | Took a key |
-  |---|---|---|
-  | 1.0 s or more | 132 | 3 |
-  | 0.50 to 0.67 s | 3 | 0 |
-  | 0.17 to 0.44 s | 7 | 0 |
-  | 0.15 to 0.16 s | 26 | 5 |
+  | Pause at the press | macOS 26: openings | took a key | macOS 15: openings | took a key |
+  |---|---|---|---|---|
+  | 1.0 s or more | 132 | 3 | 132 | 4 |
+  | 0.17 to 0.96 s | 10 | 0 | 9 | 0 |
+  | 0.15 to 0.16 s | 26 | 5 | 25 | 11 |
 
-  None took two, no click was lost, and all together it is 0.05 keys for each opening. Waiting on for a gap of 0.5 s would save some of the 5: by the model above, 0.5 s loses 3.7 where 0.3 s loses 6.4. The runs themselves can't tell those two apart, since the simulated person never stops for more than 0.26 s inside a phrase. We don't wait: it would cost up to 10 s more each time, to save a key in about one opening of ten. If real people lose more, choose again.
+  None took two and no click was lost. All together it is 0.05 keys for each opening on macOS 26 and 0.09 on macOS 15; 0.2 is allowed.
+- **The rule that follows, not measured yet:** after 10 s without a pause of 1.0 s, take the first gap of 0.25 s, and only if none comes within 3 s more, one of 0.15 s. The shortest gaps took a key in 16 of 51 openings, the longer ones in 0 of 19. That is few: it still allows for up to 15% (95%). The simulated person never stops for more than 0.26 s inside a phrase, so the new rule has to be measured with one who also pauses between words as people do.
+- **An open list can take a Copy, and then they paste the older text without noticing.** That is worse than a lost letter, which they see. No length of pause rules it out: in seed 43 on macOS 15 the list was opened 2.2 s into a pause, and they pressed Copy 19 ms after it had taken the keyboard. It counts as one key, the wrong paste later as its consequence, and results name lost copies apart from other keys. (The simulated person copies and never cuts. The 50 runs on each system were made before copies were named, so only this one is known.)
 - **Everything slow comes before the wait for a pause,** the helper's start too, and the pause is looked at once more right before the press.
 - **Their windows go back in this order:** the front app's top one by `AXRaise`; then the other apps' that belong under all of the front app's, from the lowest up; then, only if the front app has a second window, `activate` with all windows, which keeps their order; then the other apps' that belong in between. Any other app's window lands just under the top one, whatever it is asked. The front app's second window must not be raised by itself: it has the keyboard until the top one is raised again. A window between two of the front app's lower ones ends up over both. In order counts only when it held for 0.1 s, and if it isn't, the answer says so.
 - **`NSApp.windows` lists windows AppKit keeps hidden.** Ordering all of them to the front brought out an empty one of 500 × 500, fully transparent, which Accessibility then listed like any other.
