@@ -3,8 +3,8 @@
 import json, os, pathlib, statistics, subprocess, sys, time
 ROOT = pathlib.Path(__file__).resolve().parents[2]; sys.path[:0] = [str(ROOT / "bench"), str(ROOT / "proof/apps"), str(ROOT / "proof/witness")]
 from here import KEPT, OUT, sh; from check import App; from drive import Witness
-TOOL = ROOT / "build/popup"; TIMES = 30
-def lines(*a, seconds=240):
+TOOL = ROOT / "build/popup"; TIMES = int(os.environ.get("TIMES", 30))
+def lines(*a):
     p = subprocess.Popen([str(x) for x in (TOOL, *a)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
     for l in p.stdout:
         yield json.loads(l)

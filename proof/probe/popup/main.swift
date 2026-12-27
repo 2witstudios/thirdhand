@@ -1,6 +1,6 @@
 // Chooses options in another app's pop-up, one way at a time, while someone else works in front. Prints a JSON line for each.
 //   popup facts <pid>                      what the closed pop-up offers, and what setting it does
-//   popup <way> <pid> <times>              ways: open, shut, typed, plain, page, front, ordered, once, glimpse, died; with 05 after it, in a pause of half a second
+//   popup <way> <pid> <times>              ways: open, shut, typed, plain, page, front, ordered, once, glimpse, died; with 05 after it, in a pause of half a second, 15 one and a half
 //   popup trial <pid>                     what choosing by typing needs, in front and behind
 //   popup lasting appkit|swiftui          how long a shut menu's items can be pressed, and after what changes
 //   popup risks appkit|swiftui|web|electron   everything that could make it choose wrong
@@ -76,7 +76,7 @@ func putRight(_ pid: pid_t) -> [String: Any] {
 
 // MARK: choosing
 func quietFor() -> Double { [CGEventType.keyDown, .leftMouseDown, .leftMouseUp, .leftMouseDragged].map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min()! }
-func pause(_ s: Double) { _ = until(3) { quietFor() >= s } }
+func pause(_ s: Double) { _ = until(10) { quietFor() >= s } }
 func menu(_ p: AXUIElement) -> AXUIElement? { kids(p).first { str($0, "AXRole") == "AXMenu" && !kids($0).isEmpty } }
 func onScreen() -> [(id: UInt32, pid: pid_t, layer: Int)] {
     (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]).map { ($0["kCGWindowNumber"] as! UInt32, $0["kCGWindowOwnerPID"] as! pid_t, $0["kCGWindowLayer"] as! Int) }
@@ -183,11 +183,12 @@ func trial(_ pid: pid_t, _ p: AXUIElement) {
     }
 }
 
-func choose(_ way: String, _ pid: pid_t, _ p: AXUIElement, _ option: String) -> [String: Any] {
+func choose(_ whole: String, _ pid: pid_t, _ p: AXUIElement, _ option: String) -> [String: Any] {
     let began = now(); var note = "", waited = 0, done = false
-    if way.hasSuffix("05") { pause(0.5); waited = ms(began) }
+    let way = way.trimmingCharacters(in: .decimalDigits), still = Double(whole.dropFirst(way.count)).map { $0 / 10 }
+    if let still { pause(still); waited = ms(began) }
     let cover = Covered(pid)
-    switch way.replacingOccurrences(of: "05", with: "") {
+    switch way {
     case "open": done = open(p, option)
     // The items an app still lists once its menu has been open. Pressed while it is shut.
     case "shut":
@@ -208,7 +209,7 @@ func choose(_ way: String, _ pid: pid_t, _ p: AXUIElement, _ option: String) -> 
     default: fatalError(way)
     }
     let took = ms(began); usleep(300_000)
-    return ["cover": cover.end(), "gap": gapMs, "did": way, "option": option, "ok": done && (["glimpse", "died"].contains { way.hasPrefix($0) } || str(p, "AXValue") == option), "shows": str(p, "AXValue"), "ms": took, "waited": waited, "note": note, "believes": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false]
+    return ["cover": cover.end(), "gap": gapMs, "did": whole, "option": option, "ok": done && (["glimpse", "died"].contains { way.hasPrefix($0) } || str(p, "AXValue") == option), "shows": str(p, "AXValue"), "ms": took, "waited": waited, "note": note, "believes": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false]
 }
 
 func facts(_ pid: pid_t, _ p: AXUIElement) {
