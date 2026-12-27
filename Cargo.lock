@@ -563,6 +563,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "thirdhand-windows"
+version = "0.2.0"
+dependencies = [
+ "engine",
+ "server",
+ "windows-hands",
+]
+
+[[package]]
 name = "tinyvec"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

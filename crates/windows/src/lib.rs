@@ -19,6 +19,8 @@ mod front;
 mod keys;
 mod kinds;
 mod menus;
+pub mod person;
+pub mod pipe;
 mod quirks;
 mod read;
 mod session;
