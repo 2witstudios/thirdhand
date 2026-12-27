@@ -3,8 +3,8 @@
 //!
 //!   witness [--seed N] [--front MS] [--keyboard MS]
 //!
-//! It prints `ready` when the person has begun and `round` each time they have done one of everything. Tell it on
-//! stdin what the agent is doing, a line for each step. When stdin ends, it finishes the round and prints a report.
+//! It prints `ready` when the person has begun and `round` when they have done one of everything. Then they go on typing. Tell it on
+//! stdin what the agent is doing, a line for each step. When stdin ends, after the round, it prints a report.
 //! It exits with 1 if anything was lost, and 2 if it couldn't watch.
 mod desk;
 mod hands;
@@ -240,12 +240,14 @@ fn work(seed: u64, limits: Limits) -> Result<bool, Error> {
     }
     tell("ready");
     let mut rng = Rng::new(seed);
+    for (task, think) in plan::round(&mut rng) {
+        person.act(task);
+        wait(think);
+    }
+    tell("round");
     while !told.load(Ordering::Relaxed) {
-        for (task, think) in plan::round(&mut rng) {
-            person.act(task);
-            wait(think);
-        }
-        tell("round");
+        person.act(plan::phrase(&mut rng));
+        wait(plan::think(&mut rng));
     }
     // What is still on its way.
     wait(700);

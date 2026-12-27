@@ -50,7 +50,7 @@ sealed class MainForm : Form
         var menu = new MenuStrip(); menu.Items.Add(actions); MainMenuStrip = menu;
         Controls.Add(all); Controls.Add(menu);
         Activated += (_, _) => Log.Write("front"); Deactivate += (_, _) => Log.Write("front lost");
-        Shown += (_, _) => { Log.PutBehind(Handle); Log.Write("ready"); };
+        HandleCreated += (_, _) => Log.PutBehind(Handle); Shown += (_, _) => Log.Write("ready");
     }
 
     static TextBox Field(string label) => new() { AccessibleName = label, Width = 240 };

@@ -49,7 +49,7 @@ pub fn round(rng: &mut Rng) -> Vec<(Task, u64)> {
     all
 }
 
-fn phrase(rng: &mut Rng) -> Task {
+pub fn phrase(rng: &mut Rng) -> Task {
     let mut keys = Vec::new();
     for _ in 0..rng.within(2, 4) {
         for c in WORDS[rng.within(0, WORDS.len() as u64 - 1) as usize].chars() {
@@ -61,7 +61,7 @@ fn phrase(rng: &mut Rng) -> Task {
 }
 
 /// Mostly a short breath, sometimes a real pause.
-fn think(rng: &mut Rng) -> u64 {
+pub fn think(rng: &mut Rng) -> u64 {
     if rng.within(0, 2) == 0 { rng.within(1200, 2600) } else { rng.within(200, 900) }
 }
 

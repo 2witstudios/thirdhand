@@ -13,6 +13,7 @@ jobs:
       - uses: actions/checkout@v5
       - run: cd proof/witness; cargo test --release; if (!$?) { exit 1 }; cargo clippy --release --all-targets -- -D warnings; if (!$?) { exit 1 }; cargo build --release
       - run: windows/build.ps1
+      - run: proof/apps/windows/build.ps1 win32
       - if: matrix.args == 'broken'
         run: python proof/witness/broken/build.py
       - run: python proof/witness/drive.py ${{ matrix.args }}
@@ -22,14 +23,14 @@ jobs:
         with: { name: "witness ${{ matrix.args }}", path: bench/out/kept, retention-days: 7 }
   apps:
     runs-on: windows-2025
-    timeout-minutes: 9
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
+      - run: windows/build.ps1
       - run: proof/apps/windows/build.ps1
-      - name: Each opens behind, in under 3 seconds
-        run: |
-          foreach ($a in @('win32', 'proof-win32.exe'), @('winforms', 'winforms\ProofWinForms.exe'), @('wpf', 'wpf\ProofWpf.exe'), @('winui', 'winui\ProofWinUI.exe')) {
-            $t = Get-Date; $p = Start-Process "build\proof\$($a[1])" -ArgumentList $a[0], "$PWD\$($a[0]).jsonl" -PassThru
-            while (!((Test-Path "$($a[0]).jsonl") -and (Select-String -Quiet '"ready"' "$($a[0]).jsonl")) -and ((Get-Date) - $t).TotalSeconds -lt 20) { Start-Sleep -Milliseconds 50 }
-            "$($a[0]): $(((Get-Date) - $t).TotalSeconds) s"; Start-Sleep 1; Get-Content "$($a[0]).jsonl"; if ($p.HasExited) { "exited $($p.ExitCode)" } else { $p.Kill() }
-          }
+      - run: cd proof/apps/electron; npm install --no-audit --no-fund
+      - run: python proof/apps/check.py win32 winforms wpf winui electron web
+        timeout-minutes: 6
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: apps, path: bench/out/kept, retention-days: 7 }

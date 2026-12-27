@@ -15,7 +15,7 @@ static class Log
         lock (To) To.WriteLine(JsonSerializer.Serialize(new { at, app = App, what, control, value }));
     }
 
-    /// Windows shows a new window above the others even when it isn't activated. Test apps belong behind.
+    /// Behind before it shows: a window that opens on top, even for a moment, can catch a click meant for the one below.
     public static void PutBehind(nint window) => SetWindowPos(window, 1, 0, 0, 0, 0, 0x13); // bottom; keep size, place and focus
     [DllImport("user32.dll")] static extern bool SetWindowPos(nint window, nint after, int x, int y, int w, int h, uint flags);
 }

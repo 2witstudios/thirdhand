@@ -46,7 +46,7 @@ sealed class MainWindow : Window
         var buttons = Stack(Orientation.Horizontal, Press("Save", Save), Press("Check", Check), Press("Rename…", Rename), Press("Attach…", Attach));
         Content = Stack(Orientation.Vertical, menu, Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status);
         Activated += (_, _) => Log.Write("front"); Deactivated += (_, _) => Log.Write("front lost");
-        ContentRendered += (_, _) => { Log.PutBehind(new WindowInteropHelper(this).Handle); Log.Write("ready"); };
+        SourceInitialized += (_, _) => Log.PutBehind(new WindowInteropHelper(this).Handle); ContentRendered += (_, _) => Log.Write("ready");
     }
 
     static StackPanel Stack(Orientation way, params UIElement[] all) { var s = new StackPanel { Orientation = way, Margin = new(6) }; foreach (var e in all) s.Children.Add(e); return s; }

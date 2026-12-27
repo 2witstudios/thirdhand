@@ -23,8 +23,8 @@ public sealed partial class App : Application
     public App() { UnhandledException += (_, e) => Log.Write("broke", "", e.Exception.ToString()); InitializeComponent(); }
     protected override void OnLaunched(LaunchActivatedEventArgs e)
     {
-        window = new(); window.AppWindow.MoveAndResize(new(80, 80, 520, 680)); window.AppWindow.Show(false);
-        Log.PutBehind(WinRT.Interop.WindowNative.GetWindowHandle(window));
+        window = new(); window.AppWindow.MoveAndResize(new(80, 80, 520, 680)); 
+        Log.PutBehind(WinRT.Interop.WindowNative.GetWindowHandle(window)); window.AppWindow.Show(false);
     }
 }
 

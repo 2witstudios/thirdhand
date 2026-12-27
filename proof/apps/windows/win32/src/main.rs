@@ -242,8 +242,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let main = CreateWindowExW(WINDOW_EX_STYLE(0), w!("Proof"), &title, WS_OVERLAPPEDWINDOW, 80, 80, 460, 520, None, Some(bar), None, None)?;
         APP.with_borrow_mut(|a| a.main = main);
         fill(main);
-        let _ = ShowWindow(main, SW_SHOWNOACTIVATE);
-        SetWindowPos(main, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)?;
+        // Behind before it shows: a window that opens on top, even for a moment, can catch a click meant for the one below.
+        SetWindowPos(main, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
         log("ready", "", Value::Null);
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {

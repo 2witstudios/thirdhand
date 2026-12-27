@@ -4,16 +4,16 @@
   drive.py broken                   each build broken on purpose must be caught, for what is wrong with it
 """
 import json, os, pathlib, subprocess, sys, threading, time
-HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path.insert(0, str(ROOT / "bench"))
+HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path[:0] = [str(ROOT / "bench"), str(ROOT / "proof/apps")]
 import here, mcp
-from here import APP, OUT, WINDOWS
+from here import WINDOWS
 from mcp import Client, start
+from check import App
 
 WITNESS = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", HERE / "target")) / ("release/witness" + ".exe" * WINDOWS)
-STATE = OUT / "witness-form.json"
-WANT = {"status": "created", "name": "Ada Lovelace", "email": "ada@example.com", "plan": "Team yearly", "newsletter": True}
-FORM = [("type", "Full name", "Ada Lovelace"), ("type", "Email", "ada@example.com"), ("choose", "Plan", "yearly"), ("click", "Plan"),
-        ("click", "Newsletter"), ("click", "Continue"), ("wait", "Create customer"), ("click", "Create customer")]
+FORM = [("type", "Full name", "Ada Lovelace"), ("type", "Email", "ada@example.com"), ("choose", "Plan", "Enterprise"), ("click", "Plan"),
+        ("click", "Newsletter"), ("click", "Check"), ("wait", "All is well"), ("click", "Save")]
+WANT = {"name": "Ada Lovelace", "email": "ada@example.com", "plan": "Enterprise", "newsletter": True}
 # What the prototype may do. The keyboard goes to an app while it has a pop-up open, and that is how the prototype chooses there.
 FRONT_MS, KEYBOARD_MS = 0, 100 if WINDOWS else 1000
 CAUGHT_BY = {"front": "had the front", "menu": "had a menu open", "clipboard": "the clipboard was written", "pointer": "the pointer went to"}
@@ -37,15 +37,13 @@ class Witness:
 
 def fill_in_a_form(c, step):
     """One call for each step, so that a loss is put down to the right one."""
-    step("open the form"); here.close(APP); STATE.unlink(missing_ok=True); here.app_up(APP, "form", STATE); end = time.time() + 15
-    while not STATE.exists() or "button" not in c.look(APP)[1]:
-        if time.time() > end: return "the form didn't open"
-        time.sleep(.05)
-    for s in FORM:
-        step(" ".join(s[:2])); ok, out, _ = c.act(APP, s)
-        if not ok: return f"{s}: {out[:300]}"
-    got = json.loads(STATE.read_text("utf-8")); return None if got == WANT else f"the form holds {got}"
-
+    step("open the form"); app = App("win32" if WINDOWS else "appkit")
+    try:
+        for s in FORM:
+            step(" ".join(s[:2])); ok, out, _ = c.act(app.id, s)
+            if not ok: return f"{s}: {out[:300]}"
+        return None if app.told("saved", WANT) else f"the form was told {app.rows()[-8:]}"
+    finally: step("close the form"); app.close()
 
 def run(c, seed):
     """The agent keeps at it until the person has done one of everything."""
@@ -80,4 +78,4 @@ def broken():
 
 if __name__ == "__main__":
     bad = broken() if sys.argv[1] == "broken" else good(int(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 1)
-    here.close(APP); print(f"{bad} failed"); sys.exit(bool(bad))
+    print(f"{bad} failed"); sys.exit(bool(bad))
