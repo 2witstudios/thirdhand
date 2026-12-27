@@ -12,6 +12,7 @@ use crate::names::{harmless, said, under_way};
 use crate::phrases::{SAVING, SAVING_UNSPACED};
 use crate::price::Prices;
 use crate::risk::Risk;
+use crate::sentences::as_it_is;
 use crate::set::sets;
 use crate::view::{Control, Role, Tick, View};
 
@@ -113,8 +114,10 @@ pub(crate) fn asked_of(texts: &[&str], prices: &Prices<'_>) -> Vec<Risk> {
 /// a form, it drops the form. Elsewhere it has to be known what is refused: an order, a backup, a booking.
 pub(crate) fn refused(texts: &[&str], label: &str, form: bool) -> Vec<Risk> {
     let button = spaced(&readable(label));
-    let sentences: Vec<&str> = texts.iter().copied().filter(|t| sentence(t) && !statement(t)).collect();
-    let asked = sentences.iter().any(|t| safe_to_refuse(t));
+    let sentences: Vec<&str> =
+        texts.iter().copied().filter(|t| sentence(t) && !statement(t) && !as_it_is(t)).collect();
+    // This one says itself what is refused.
+    let asked = button == " skip this file " || sentences.iter().any(|t| safe_to_refuse(t));
     let mut all = Vec::new();
     let named = |t: &&str| !sentence(t) && spaced(&readable(t)).contains(&button);
     if texts.iter().any(|t| under_way(t)) {
@@ -129,11 +132,9 @@ pub(crate) fn refused(texts: &[&str], label: &str, form: bool) -> Vec<Risk> {
         let itself = words.contains(&button);
         let unsaved =
             question(t) && (SAVING.has(&words) || SAVING_UNSPACED.holds(&words)) && !t.contains('%');
-        // "This can't be undone." under "Delete them?"
-        let part = asked && !question(t) && !risks(t).is_empty();
         if unsaved {
             all.push(Risk::Delete);
-        } else if itself || !safe_to_refuse(t) && !part {
+        } else if itself || !safe_to_refuse(t) {
             all.push(Risk::Unclear);
         }
     }

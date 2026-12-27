@@ -158,7 +158,7 @@ pub(crate) static NOTED: List = List::new(
 /// Buttons that refuse what the window asks.
 pub(crate) static REFUSES: List = List::new(
     "\
-    cancel, no, no thanks, not now, later, maybe later, skip, keep editing, abbrechen, nein, nein danke, \
+    cancel, no, no thanks, not now, later, maybe later, skip, skip this file, keep editing, abbrechen, nein, nein danke, \
     nicht jetzt, später, annuler, non, non merci, plus tard, pas maintenant, cancelar, no gracias, \
     ahora no, más tarde, não, agora não, mais tarde, annulla, no grazie, non ora, più tardi, annuleren, \
     annuleer, nee, niet nu, avbryt, nej, inte nu, senare, annuller, ikke nu, senere, nei, ikke nå, \

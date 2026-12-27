@@ -12,6 +12,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
+use crate::own;
+
 const NAME: usize = 1;
 const NEWS: usize = 2;
 const PLAN: usize = 3;
@@ -28,6 +30,7 @@ const TABS: usize = 13;
 const ROWS: usize = 14;
 const LINES: usize = 15;
 const RISE: usize = 16;
+const SHUT: usize = 17;
 
 static BOOK: OnceLock<String> = OnceLock::new();
 
@@ -84,6 +87,11 @@ fn command(window: HWND, id: usize, code: u32, control: HWND) {
             told("Rise");
             // SAFETY: a window of ours, which hears of it as WM_TIMER.
             unsafe { SetTimer(Some(window), RISE, 200, None) };
+        }
+        (SHUT, _) => {
+            told("Shut");
+            // SAFETY: a window of ours.
+            let _ = unsafe { DestroyWindow(window) };
         }
         (LINES, LBN_SELCHANGE) => told(&format!("Line={}", ask(control, LB_GETCURSEL, 0, 0))),
         (SAVE, _) => told("Save"),
@@ -211,6 +219,8 @@ fn add(window: HWND, class: PCWSTR, words: &str, style: i32, id: usize, y: i32) 
 fn fill(window: HWND) {
     let (label, tab) = (w!("Static"), WS_TABSTOP.0 as i32);
     let border = WS_BORDER.0 as i32;
+    // First, so that whoever goes through them from the last to the first does the others too.
+    add(window, own::CLASS, "Shut", 0, SHUT, 340);
     add(window, label, "Name", 0, 0, 10);
     add(window, w!("Edit"), "", tab | border | ES_AUTOHSCROLL, NAME, 10);
     add(window, w!("Button"), "News", tab | BS_AUTOCHECKBOX, NEWS, 40);
@@ -278,6 +288,7 @@ pub(crate) fn run(front: bool, lists_only: bool) {
             ..Default::default()
         };
         RegisterClassW(&class);
+        own::register();
         let title = if front { w!("Someone's app") } else { w!("Contract") };
         let (x, menu) = if front { (420, None) } else { (20, menu().ok()) };
         let (style, plain) = (WS_OVERLAPPEDWINDOW, WINDOW_EX_STYLE(0));
@@ -289,7 +300,7 @@ pub(crate) fn run(front: bool, lists_only: bool) {
             x,
             20,
             360,
-            400,
+            430,
             None,
             menu,
             None,

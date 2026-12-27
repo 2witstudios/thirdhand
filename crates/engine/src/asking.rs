@@ -12,7 +12,7 @@ use crate::hands::{Action, App, Kind, Moment};
 use crate::known::{LEAVES, ON_PAGE};
 use crate::list::distinct;
 use crate::money::amounts;
-use crate::names::{file, pastes};
+use crate::names::{confirms, everywhere, file, pastes};
 use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{Risk, SHORTENED, blank, quoted, title};
@@ -45,6 +45,12 @@ fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
         a => a.control().cloned(),
     };
     scope(app, view, at.as_ref())
+}
+
+/// Whether it confirms something: by its own name, or because its window says so and it only answers that, as "OK" does.
+pub(crate) fn confirming(case: &Case<'_>, button: &str) -> bool {
+    let says = |c: &Control| !c.role.acts() && confirms(c.words());
+    confirms(button) || everywhere(button) && about(&case.app, &case.action, case.view).iter().any(says)
 }
 
 /// What can go along with it. Whatever a dialog sends off after "Send without a subject?" stands behind it.
