@@ -118,6 +118,15 @@ def fresh():
             os.kill(pid, 9)
             if len(hashes) != 1: raise SystemExit("they read different things")
 
+def cost():
+    """What each question costs. The app slows down as it is asked, so each copy is asked once and in another order."""
+    d = {"cost": []}
+    try:
+        for i in rounds(100, 12, "copies of the app"):
+            pid, _ = app("HandOrders"); time.sleep(.5); t = Tool("rust", pid); t.send(f"cost {i + 1}")
+            d["cost"].append([l.split("\t") for l in t.until(".", 60)]); t.end(); os.kill(pid, 9)
+    finally: save("cost", d)
+
 def fields():
     rng = random.Random(13); d = {w: [] for w in TWO}
     with saving("set", d):
@@ -218,4 +227,4 @@ def memory():
         for t in apart: t.join()
     if bad: raise SystemExit("; ".join(bad))
 
-{"read": read, "act": act, "events": events, "memory": memory, "fresh": fresh, "set": fields, "chrome": only_chrome}[sys.argv[1]](); progress("finished")
+{"read": read, "act": act, "events": events, "memory": memory, "fresh": fresh, "set": fields, "chrome": only_chrome, "cost": cost}[sys.argv[1]](); progress("finished")

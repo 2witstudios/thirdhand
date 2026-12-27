@@ -26,10 +26,7 @@ jobs:
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
       # Each part keeps its own budget; the limit here is for when that fails. Every part runs even if one before it didn't work.
-      # Reading on, acting and the native events were measured in run 52047227839; here is what it left open.
-      - { name: Read, timeout-minutes: 7, run: python3 -u spike/measure.py fresh }
-      - { name: Set, if: "!cancelled()", timeout-minutes: 2, run: python3 -u spike/measure.py set }
-      - { name: Chrome, if: "!cancelled()", timeout-minutes: 3, run: python3 -u spike/measure.py chrome }
+      - { name: Cost, timeout-minutes: 4, run: python3 -u spike/measure.py cost }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "raw-${{ matrix.os }}", path: bench/out/ }

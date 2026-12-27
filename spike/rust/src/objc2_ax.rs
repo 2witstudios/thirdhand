@@ -56,6 +56,16 @@ impl El {
     pub fn element(&self, name: &'static str) -> Option<El> { self.get(name)?.downcast::<AXUIElement>().ok().map(El) }
     pub fn string(&self, name: &'static str) -> String { self.get(name).map(|v| text(&v)).unwrap_or_default() }
 
+    /// Asks for these and throws the answers away: only the time counts.
+    pub fn probe(&self, names: &Names) {
+        let mut out: *const CFArray = null();
+        // SAFETY: as in `get`.
+        unsafe {
+            self.0.copy_multiple_attribute_values(names.0.as_opaque(), AXCopyMultipleAttributeOptions(0), NonNull::from(&mut out));
+            drop(NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p)));
+        }
+    }
+
     pub fn read(&self, names: &Names) -> Option<Element> {
         let mut out: *const CFArray = null();
         // SAFETY: as in `get`; the array holds CF objects, one for each name.

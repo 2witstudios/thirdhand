@@ -57,6 +57,8 @@ fn main() {
                 let o = observer.get_or_insert_with(|| { let o = act::Observer::new(pid); assert!(o.add(&s.app, "AXValueChanged")); o });
                 println!("{}", act::contact(&mut s, o, words[1]));
             }
+            #[cfg(not(feature = "raw"))]
+            "cost" => cost(&s, words[1].parse().unwrap()),
             "set" => { s.read(); println!("{}", act::fill(&s, words[1])) }
             // listen <app|each> <busy|idle> <names>; the next line stops it.
             "listen" => {
@@ -70,4 +72,42 @@ fn main() {
             other => panic!("unknown command {other}"),
         });
     }
+}
+
+/// What each question costs, for each sort of thing in the window. Prints: set, role, how many, nanoseconds.
+#[cfg(not(feature = "raw"))]
+fn cost(s: &Session, seed: u64) {
+    use ax::{El, Names};
+    const ALL: [&str; 10] = ["AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue", "AXEnabled", "AXSelected", "AXPlaceholderValue", "AXHelp", "AXChildren"];
+    let (mut found, mut next): (Vec<(String, El)>, Vec<El>) = (Vec::new(), s.windows());
+    while let Some(el) = next.pop() {
+        let role = el.string("AXRole");
+        let rows = if role == "AXTable" || role == "AXOutline" { el.elements("AXRows") } else { Vec::new() };
+        next.extend(if rows.is_empty() { el.elements("AXChildren") } else { rows });
+        found.push((role, el));
+        if found.len() == 3000 { break }
+    }
+    let without = |gone: &[&str]| ALL.iter().copied().filter(|a| !gone.contains(a)).collect::<Vec<_>>();
+    let mut sets: Vec<(String, Vec<&'static str>)> = ALL.iter().map(|a| (a.to_string(), vec![*a])).collect();
+    sets.push(("all".into(), ALL.to_vec()));
+    sets.push(("all again".into(), ALL.to_vec()));
+    sets.push(("no children".into(), without(&["AXChildren"])));
+    sets.push(("no help".into(), without(&["AXHelp"])));
+    sets.push(("role value".into(), vec!["AXRole", "AXValue"]));
+    sets.push(("role children".into(), vec!["AXRole", "AXChildren"]));
+    sets.push(("role subrole value children".into(), vec!["AXRole", "AXSubrole", "AXValue", "AXChildren"]));
+    // Another order each time, since the app slows down as it is asked.
+    let mut r = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    for i in (1..sets.len()).rev() { r ^= r << 13; r ^= r >> 7; r ^= r << 17; sets.swap(i, (r % (i as u64 + 1)) as usize) }
+    for (name, set) in sets {
+        let (names, mut by) = (Names::new(&set), std::collections::BTreeMap::<&str, (u32, u64)>::new());
+        for (role, el) in &found {
+            let t = clock();
+            el.probe(&names);
+            let e = by.entry(role).or_default();
+            *e = (e.0 + 1, e.1 + clock() - t);
+        }
+        for (role, (n, ns)) in by { println!("{name}\t{role}\t{n}\t{ns}") }
+    }
+    println!(".");
 }
