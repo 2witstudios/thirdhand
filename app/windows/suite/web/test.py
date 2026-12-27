@@ -40,8 +40,8 @@ try:
     time.sleep(.3); behind.__exit__(); check("Chrome never came forward for those either", behind.stay(a) is None, behind.moves)
     late = Watch().__enter__(); minimise(w.pid); step("a minimised window", {"description": "Third"}, ("type", "Description", "Third"))
     time.sleep(.3); late.__exit__(); did.extend(late.moves); check("none of that left Chrome in front", not front_app().endswith(f" {w.pid}"), front_app())
-    c = start(); c.look(a)
-    ok, out, _ = c.act(a, ("click", "Add for Review")); check("sending for review is asked about", not ok and "didn't allow" in out and w.state["submitted"] == 0, out)
+    c = start(asks=True); c.look(a)
+    ok, out, _ = c.act(a, ("click", "Add for Review")); check("sending for review is asked about", not ok and "didn't allow" in out and "asked: click “Add for Review”" in out and w.state["submitted"] == 0, out)
     # A page that isn't there yet, or not all of it, is never passed off as the whole window.
     SAYS = "The page is still loading"; c = start(full=True)
     ok, out, _ = c.look(a); check("a page that has loaded isn't called loading", SAYS not in out, out)

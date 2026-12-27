@@ -167,12 +167,13 @@ pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
 
 /// The system reports that this window came to the front. Such a report can come some 15 ms before it is so,
 /// and one of a try that Windows refused comes too. Taking the front back before it is gone does nothing,
-/// and nobody would look again: so this waits until it is true.
+/// and nobody would look again: so this waits until it is true. Only that the person's own app is back is
+/// noted at once. If that were missed, an app coming forward right after would seem to have been there all along.
 pub(crate) fn reported(window: isize, when: Moment) {
-    if is_front(window) {
+    let pid = desk::app_of(window);
+    if is_front(window) || state(|s| s.record.front().theirs == Some(pid.into())) {
         return came(window, when);
     }
-    let pid = desk::app_of(window);
     let there = move || desk::front().filter(|w| pid != 0 && desk::app_of(*w) == pid);
     std::thread::spawn(move || {
         if ears::until(pid, quirks::FRONT, || there().is_some()) {

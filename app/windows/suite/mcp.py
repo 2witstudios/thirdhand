@@ -9,9 +9,9 @@ sent = collections.Counter()
 
 def stop():
     for exe in (BIN, FULL): subprocess.run([exe, "quit"], capture_output=True)
-def start(full=False):
+def start(full=False, asks=False):
     """Restarts the background app, and gives a client of it."""
-    global program; stop(); time.sleep(.3); program = FULL if full else BIN; serve(program, *([] if full else ["--refuse-all"]), *more); time.sleep(.5); return Client()
+    global program; stop(); time.sleep(.3); program = FULL if full or asks else BIN; serve(program, *(["--asks"] if asks else [] if full else ["--refuse-all"]), *more); time.sleep(.5); return Client()
 def not_confirmed():
     """What an agent was told isn't confirmed, for the list of where better evidence could come from."""
     for (step, why), n in sorted(sent.items()): print(f"sent  {n}x {step}: {why}")

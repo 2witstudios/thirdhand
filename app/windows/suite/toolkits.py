@@ -7,7 +7,7 @@ import here, mcp
 PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps"))
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
 full = True
-begin = mcp.start; mcp.start = lambda refuse_all=True: begin(full=full)
+begin = mcp.start; mcp.start = lambda refuse_all=True: begin(full=full, asks=not full)
 import check
 check.QUIRKS = []; check.start = mcp.start
 close = check.App.close

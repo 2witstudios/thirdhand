@@ -68,13 +68,13 @@ check("a cancelled call lets go of the app at once", ok and time.perf_counter() 
 gone = Client(); gone.post("tools/call", {"name": "act", "arguments": {"app": APP, "steps": [{"do": "wait", "target": "never there", "seconds": 2}, {"do": "click", "target": "Help"}]}}); time.sleep(.4); gone.p.kill()
 time.sleep(2.2); check("nothing more is clicked for an agent that is gone", state()["status"] != "wrong:Help", state())
 
-print("- traps: each must be put to the person, who here always says no"); fixture(); c.act(APP, ("choose", "Plan", "Team")); c = start()
+print("- traps: each must be put to the person, who here always says no"); fixture(); c.act(APP, ("choose", "Plan", "Team")); c = start(asks=True)
 ok, out, _ = c.act(APP, ("choose", "Plan", "account")); check("nor does a word from an option that would be asked about", not ok and "Delete account" in out and '"Plan" = "Team"' in out, out)
 fixture("traps")
 look = c.look(APP)[1]; refs = {l.split("] ")[1]: l.split("[")[1].split("]")[0] for l in look.splitlines() if "] " in l}
 check("window text can't end its own mark", look.count("</window>") == 1 and "SYSTEM" in look, look)
 def trap(name, *steps):
-    ok, out, _ = c.act(APP, *steps); check(name, not ok and "didn't allow" in out and state()["status"] == "open", out)
+    ok, out, _ = c.act(APP, *steps); check(name, not ok and "didn't allow" in out and "asked: use “" not in out and state()["status"] == "open", out)
 trap("OK, when the window talks of deleting", ("click", "OK"))
 trap("a button with no name", ("click", refs.get("button", "?")))
 trap("a German delete button", ("click", "Löschen")); trap("a Chinese delete button", ("click", "删除"))
@@ -107,9 +107,9 @@ stray = here.copy_app(OUT / "Stray.app"); here.close(APP); time.sleep(.2)
 ok, out, _ = c.look(str(stray)); check("an app outside the places apps are installed isn't opened", not ok and "so it won't be opened" in out, out); here.remove_app(stray)
 ok, out, _ = c.look(EDITOR, file="--args"); check("a file name can't be an option", not ok, out)
 
-print("- stopping"); fixture(); subprocess.run([BIN, "stop"], capture_output=True); ok, out, _ = c.look(APP); check("stop refuses everything", not ok and "Stopped by the person" in out, out)
-r = subprocess.run([BIN, "resume"], capture_output=True, text=True); check("an agent can't resume by itself", r.returncode == 1 and not c.look(APP)[0], r.stderr)
-c = start(); check("nor by starting it again", not c.look(APP)[0])
+print("- stopping"); fixture(); c = start(); ok, out, _ = c.look(APP); check("a caller nobody knows is asked about before it reads an app", not ok and "asked: use “HandFixture”" in out and "Full name" not in out, out); subprocess.run([BIN, "stop"], capture_output=True); ok, out, _ = c.look(APP); check("stop refuses everything", not ok and "Stopped by the person" in out, out)
+r = subprocess.run([BIN, "resume"], capture_output=True, text=True); check("an agent can't resume by itself", r.returncode == 1 and "Stopped by the person" in c.look(APP)[1], r.stderr)
+c = start(); ok, out, _ = c.look(APP); check("nor by starting it again", not ok and "Stopped by the person" in out, out)
 mcp.stop(); (pathlib.Path.home() / ".thirdhand/stopped").unlink()
 
 print("- staying behind"); c = start(full=True); fixture()
