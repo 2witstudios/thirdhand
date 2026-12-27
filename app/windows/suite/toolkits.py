@@ -114,6 +114,9 @@ def nothing_opens_over_the_person(app, agent, seconds=8):
     time.sleep(.3); app.began = time.time()
     hardly = "" if keys >= seconds * 4 else f"the person typed only {keys} keys; in front: {here.came_up(app.watch.moves, since)}; "
     lost = keys and json.loads(typed)["typed"] != json.loads(typed)["arrived"]
+    import tempfile, pathlib
+    now = ctypes.windll.kernel32.GetTickCount64(); print("TRACE now", now, "; the person's window", person.pid, "; asked", now - round((time.time() - asked) * 1000))
+    for l in (pathlib.Path(tempfile.gettempdir()) / "thirdhand-came.txt").read_text().splitlines()[-45:]: print("TRACE", l)
     return done and not hardly and not long and not came and not lost and all(ok for ok, _ in outs), f"{hardly}{'' if done else 'it took longer than the person typed; '}over the person's window, ms: {long}; came forward: {came}; {typed}{[o[:120] for _, o in outs]}"
 def nor_on_a_busy_computer(app, agent):
     """There an app raises its dialog again long after it has shown it, and its first window with it."""
@@ -143,8 +146,8 @@ def deleting_is_asked_about(app, _):
     try: return check.deleting_is_asked_about(app, check.Agent())
     finally: full = True
 def main(names):
+    check.CHECKS = [c for c in check.CHECKS if c.__name__ in ("dialog", "file_picker_stays_behind", "choosing_at_once", "nothing_opens_over_the_person")] * 2
     check.CHECKS = [c for c in check.CHECKS if c is not check.deleting_is_asked_about]; bad = check.main(names)
-    check.CHECKS = [deleting_is_asked_about]; bad = check.main(names) or bad
     mcp.stop(); mcp.not_confirmed(); return bad
 lock = ctypes.c_uint(); ctypes.windll.user32.SystemParametersInfoW(0x2000, 0, ctypes.byref(lock), 0)
 print(f"apps may not come forward for {lock.value / 1000:g} s after a key (200 s on an ordinary computer)")

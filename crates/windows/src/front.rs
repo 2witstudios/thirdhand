@@ -47,6 +47,14 @@ pub(crate) fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
     f(lock(&STATE).get_or_insert_default())
 }
 
+pub(crate) fn trace(words: String) {
+    use std::io::Write;
+    let path = std::env::temp_dir().join("thirdhand-came.txt");
+    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
+        let _ = f.write_all(format!("{} {words}\n", ears::tick()).as_bytes());
+    }
+}
+
 fn is_front(window: isize) -> bool {
     desk::front() == Some(window)
 }
@@ -61,6 +69,7 @@ pub(crate) fn theirs() -> Option<isize> {
 /// whoever joins it, so that is left to another thread.
 fn ask_for(window: isize) {
     held::let_go();
+    trace(format!("ASK for {} of {}", window, desk::app_of(window)));
     // SAFETY: calls that take handles and numbers.
     unsafe {
         if IsIconic(at(window)).as_bool() {
@@ -264,11 +273,14 @@ fn came(window: isize, when: Moment) -> bool {
             s.until.insert(before, ears::tick());
         }
         // One that has ended leaves the front to whoever the system puts there, not to the person's choice.
+        let was = s.record.front();
         if let Some(gone) = s.record.front().app.filter(|a| *a != u64::from(pid) && !ears::runs(*a as u32)) {
+            trace(format!("ENDED {gone}"));
             s.record.ended(gone, when);
         }
         let back = s.record.came(pid.into(), when, called);
         let front = s.record.front();
+        trace(format!("came {pid} called {called:?} back {back:?} was {was:?} is {front:?}"));
         if back.is_some() {
             // It may come once more, as when a dialog opens after a menu.
             if let Some((ticket, end)) = s.touched.get(&pid).filter(|t| t.1 > clock::now()) {

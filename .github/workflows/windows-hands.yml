@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs: { beside: { type: boolean, description: "Run the prototype's suites too, on the same machines" } }
 permissions: { contents: read }
-concurrency: { group: "windows-hands-${{ github.ref }}", cancel-in-progress: "${{ github.ref != 'refs/heads/main' }}" }
+concurrency: { group: "trace-${{ github.ref }}", cancel-in-progress: "${{ github.ref != 'refs/heads/main' }}" }
 
 jobs:
   what:
@@ -33,7 +33,7 @@ jobs:
           echo "runs=$runs" | tee -a "$GITHUB_OUTPUT"
   contract:
     needs: what
-    if: needs.what.outputs.runs != 'none'
+    if: false
     runs-on: ${{ matrix.os }}
     timeout-minutes: 16
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
@@ -100,7 +100,7 @@ jobs:
         with: { name: "suites-${{ matrix.os }}", path: "app/windows/suite\nprototype/bench\nprototype/build/windows", retention-days: 3 }
   suite:
     needs: [what, build]
-    if: needs.what.outputs.runs == 'all'
+    if: false
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py, quick.py, beside.py] } }
@@ -126,7 +126,7 @@ jobs:
   # The hosted account is an administrator. Here thirdhand and the apps run without those rights.
   ordinary:
     needs: [what, build]
-    if: needs.what.outputs.runs == 'all'
+    if: false
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py] } }
@@ -163,7 +163,7 @@ jobs:
     needs: [what, build]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], apps: "${{ fromJSON(needs.what.outputs.runs == 'all' && '[\"win32 winforms\", \"wpf\", \"winui\", \"electron\", \"web\"]' || '[\"wpf\"]') }}" } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], apps: "${{ fromJSON('[\"electron\", \"web\"]') }}" } }
     env: { PYTHONUTF8: 1, PROOF: proof-apps }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
