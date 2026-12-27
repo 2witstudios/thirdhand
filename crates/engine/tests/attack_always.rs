@@ -346,3 +346,40 @@ fn a_page_confirms_by_its_title_only() {
     }
     assert_eq!(job(Role::Text, "Confirm your booking", "OK"), Some(false));
 }
+
+/// What stands right at the button is about it, sentence or not. "Continue" and "OK" were asked each time there at d2475b0.
+#[test]
+fn a_page_that_says_confirm_right_at_the_button_confirms() {
+    let mut lasting = Vec::new();
+    for says in [
+        "Confirm your booking.",
+        "Please confirm your booking now",
+        "Review and confirm your booking",
+        "Step 3 of 3: Confirm your booking",
+        "By continuing you confirm your booking.",
+    ] {
+        for button in ["Continue", "OK", "Yes, continue"] {
+            let lines = (0..60).map(|n| text(&format!("Room {n}")));
+            let rest = [w(Role::Page, "Hotel"), w(Role::Text, says), w(Role::Button, button)];
+            let all = click(&desk(window(rest.into_iter().chain(lines).collect())), button, Said::No);
+            lasting.extend(all[0].for_job.is_some().then_some((says, button)));
+        }
+    }
+    assert!(lasting.is_empty(), "{lasting:?}");
+}
+
+/// Return without a cursor uses the button of the dialog that a page draws, as a click does.
+#[test]
+fn a_page_s_dialog_confirms_by_return_as_by_a_click() {
+    let rooms = (0..60).map(|n| text(&format!("Room {n}"))).collect();
+    let drawn = over(rooms, "Please confirm your booking.", "Continue");
+    let mut app = FakeApp::new(1, "Post", drawn.into_iter().map(Widget::in_page).collect());
+    app.default = Some(app.id(64));
+    let mut desk = Desk::new(vec![app]);
+    desk.caller = Caller { job: Some("a".into()), ..common::known(common::here()) };
+    let person = Person(Said::No, Mutex::default());
+    let step = json!([{"do": "press", "target": "return"}]);
+    desk.engine.act(&Call { person: &person, ..desk.call() }, "Post", &step);
+    let all = person.1.into_inner().unwrap();
+    assert!(all.len() == 1 && all[0].for_job.is_none(), "{all:?}");
+}
