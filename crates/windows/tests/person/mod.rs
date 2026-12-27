@@ -164,6 +164,11 @@ pub(crate) fn click_beside_the_apps() {
 
 /// A click on an app's button on the taskbar.
 pub(crate) fn click_on_the_taskbar(app: &str) {
+    click(on_the_taskbar(app));
+}
+
+/// Where the taskbar has the button of this name.
+pub(crate) fn on_the_taskbar(app: &str) -> (i32, i32) {
     // SAFETY: ordinary calls on this thread.
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -185,8 +190,20 @@ pub(crate) fn click_on_the_taskbar(app: &str) {
             same = if now == last { same + 1 } else { 0 };
             last = now;
         }
-        let place = last;
-        click(((place.left + place.right) / 2, (place.top + place.bottom) / 2));
+        ((last.left + last.right) / 2, (last.top + last.bottom) / 2)
+    }
+}
+
+pub(crate) fn minimised(window: HWND) -> bool {
+    // SAFETY: takes a handle.
+    unsafe { IsIconic(window) }.as_bool()
+}
+
+/// Back on the screen, behind whatever is in front.
+pub(crate) fn put_back(window: HWND) {
+    if minimised(window) {
+        // SAFETY: takes a handle and a number.
+        let _ = unsafe { ShowWindow(window, SW_SHOWNOACTIVATE) };
     }
 }
 

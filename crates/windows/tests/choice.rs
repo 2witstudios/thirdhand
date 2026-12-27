@@ -31,12 +31,19 @@ enum Round {
     Start,
     /// They click on the taskbar where it is empty, and type.
     Taskbar,
+    /// They open the start menu with a click and close it with another on the same button, and type then.
+    Twice,
+    /// They click on the button of the app that has the front.
+    Button,
 }
 use Round::*;
 
-/// The start menu, the search or the taskbar.
+/// The start menu and the search.
+const MENU: &str = "Windows.UI.Core.CoreWindow";
+
+/// Those, or the taskbar.
 fn opened(kind: &str) -> bool {
-    ["Windows.UI.Core.CoreWindow", "Shell_TrayWnd"].contains(&kind)
+    [MENU, "Shell_TrayWnd"].contains(&kind)
 }
 
 #[test]
@@ -66,7 +73,7 @@ fn a_choice_goes_before_giving_back() {
     // time, without thirdhand too, on 12 machines of 12.
     let rounds = [
         Alone, Alone, GivenBack, Alone, GivenBack, Long, Escape, Alone, GivenBack, Long, Escape, Alone,
-        GivenBack, Start, Taskbar, Start, Taskbar,
+        GivenBack, Start, Taskbar, Start, Taskbar, Twice, Button, Twice, Button,
     ];
     let (mut wrong, mut asked) = (Vec::new(), 0);
     for (n, round) in rounds.into_iter().enumerate() {
@@ -76,6 +83,11 @@ fn a_choice_goes_before_giving_back() {
         });
         pass(1000);
         let before = keys();
+        let spot = match round {
+            Twice => person::on_the_taskbar("Start"),
+            Button => person::on_the_taskbar("Contract"),
+            _ => (0, 0),
+        };
         let chooses = || {
             if [Start, Taskbar].contains(&round) {
                 if round == Start {
@@ -88,6 +100,18 @@ fn a_choice_goes_before_giving_back() {
                     pass(300);
                     tap(key);
                 }
+                return;
+            }
+            if [Twice, Button].contains(&round) {
+                person::click(spot);
+                if round == Twice {
+                    wait(&form.hands, "the start menu", || person::kind_in_front() == MENU);
+                    pass(700);
+                    person::click(spot);
+                    wait(&form.hands, "the end of the start menu", || person::kind_in_front() != MENU);
+                }
+                pass(700);
+                tap(VK_Q);
                 return;
             }
             press(VK_MENU, false);
@@ -114,7 +138,9 @@ fn a_choice_goes_before_giving_back() {
                 switch_to(shown(lent));
                 pass(1000);
             } else {
-                said = engine.act(&call, "Contract", if round == Long { &long } else { &short }).text;
+                said = engine
+                    .act(&call, "Contract", if [Long, Button].contains(&round) { &long } else { &short })
+                    .text;
             }
             over.store(true, SeqCst);
             assert!(chose.join().unwrap(), "it was never in front: {said}");
@@ -139,6 +165,21 @@ fn a_choice_goes_before_giving_back() {
                 "{n} {round:?}: {there:?} stayed, no app got a key {quiet}, then {last:?}; {theirs} is theirs, {lent} was lent. {said}"
             );
             if !opened(&there) || !quiet || last != Some(theirs) {
+                wrong.push((n, round));
+            }
+            continue;
+        }
+        if [Twice, Button].contains(&round) {
+            pass(500);
+            let (last, now) = (form.front(), keys());
+            let got = [0, 1, 2].map(|n| now[n].len() > before[n].len());
+            println!(
+                "{n} {round:?}: {last:?} is in front, minimised {}, who got the key (lent, theirs, third): {got:?}; \
+                 {theirs} is theirs, {lent} was lent. {said}",
+                person::minimised(shown(lent))
+            );
+            person::put_back(shown(lent));
+            if last != Some(theirs) || got != [false, true, false] {
                 wrong.push((n, round));
             }
             continue;
