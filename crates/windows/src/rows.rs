@@ -17,8 +17,9 @@ const ROWS: usize = 300;
 /// What the rows of each table held when all of them were last read, in order.
 pub(crate) type Tables = HashMap<Vec<i32>, Vec<(Vec<i32>, Vec<Node>)>>;
 
-/// For the rows a list keeps back, no longer than this. There may be a million.
-const PATIENCE: Duration = Duration::from_millis(400);
+/// For the rows a list keeps back, no longer than this. There may be a million, and each takes a
+/// millisecond or two.
+const PATIENCE: Duration = Duration::from_millis(900);
 
 /// The rows of each list that keeps some back, by the list's number, and whether these are all.
 pub(crate) type Lists = HashMap<Vec<i32>, (Vec<Element>, bool)>;
@@ -41,8 +42,9 @@ fn named(list: &Element) -> Option<(Vec<Element>, bool)> {
             // An app asked for the first time may take that long to begin.
             end = clock::now() + PATIENCE;
         }
-        last = Some(next.clone());
-        all.push(next);
+        // Read right away: what stands for a row that isn't made may be gone after the next search.
+        all.push(next.again().unwrap_or_else(|_| next.clone()));
+        last = Some(next);
     }
     Some((all, false))
 }
@@ -54,9 +56,8 @@ fn kept_back(
     kids: &mut Vec<Element>,
     was: Option<(Vec<Element>, bool)>,
 ) -> (Vec<Element>, bool) {
-    let known = was.is_some();
     let Some((all, mut complete)) = was.or_else(|| named(list)) else { return (Vec::new(), true) };
-    let end = clock::now() + PATIENCE;
+    let end = clock::now() + quirks::CLOSING;
     if all.len() <= kids.iter().filter(|k| is_row(k)).count() {
         return (all, complete);
     }
@@ -72,7 +73,7 @@ fn kept_back(
     let mut rows = Vec::new();
     for item in all {
         // One that isn't made yet says no more than it did, and asking each takes a millisecond or two.
-        let as_it_was = || (known && item.unmade()).then(|| item.clone());
+        let as_it_was = || item.unmade().then(|| item.clone());
         match made.remove(&item.number_in_system()).or_else(as_it_was).or_else(|| in_time(&item, end)) {
             Some(now) => rows.push(now),
             None => complete = false,

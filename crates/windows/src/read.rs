@@ -47,6 +47,8 @@ pub(crate) struct Around {
     pub(crate) page: bool,
     pub(crate) popup: Option<Key>,
     pub(crate) list: Option<Key>,
+    /// In a menu bar.
+    pub(crate) bar: bool,
     pub(crate) depth: u8,
 }
 
@@ -128,6 +130,7 @@ impl Walk {
             page: around.page || role == Role::Page,
             popup: if open { Some(node.key.clone()) } else { around.popup.clone() },
             list: if sort(e) == UIA_ListControlTypeId { Some(node.key.clone()) } else { around.list.clone() },
+            bar: sort(e) == UIA_MenuBarControlTypeId,
             depth: around.depth + u8::from(shown),
             label: around.label.clone(),
         };
@@ -273,6 +276,8 @@ fn role(e: &Element, window: isize, class: &str, c: &Control, around: &Around) -
     let holds = has(UIA_IsValuePatternAvailablePropertyId);
     let writable = holds && !has(UIA_ValueIsReadOnlyPropertyId);
     match sort(e) {
+        // Electron's own menu bar has buttons for its menus.
+        UIA_ButtonControlTypeId if around.bar => Role::MenuItem,
         UIA_ButtonControlTypeId => Role::Button,
         UIA_SplitButtonControlTypeId => Role::MenuButton,
         UIA_CheckBoxControlTypeId => Role::Checkbox,

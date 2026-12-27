@@ -2,7 +2,9 @@
 
 What was learned while building them, on GitHub's hosted machines (Windows Server 2025, and Windows 11 on ARM) unless it says otherwise. The prototype's own findings are in `windows/FINDINGS.md`.
 
-**[M]** measured, **[G]** a guess that nothing here has tested yet.
+Since the evening of 2026-12-26, an idea is looked up before it is tested, and the finding has the links.
+
+**[M]** measured, **[D]** documented or read in the source, **[G]** a guess that nothing here has tested yet.
 
 ## Reading
 
@@ -21,12 +23,17 @@ What was learned while building them, on GitHub's hosted machines (Windows Serve
 - 2026-12-26 [M] That Notepad saved with its menu and shortcut while it was in front for 0.05 s at most.
 - 2026-12-26 [M] **A list box row out of view was the one false `confirmed` found so far.** The Proof lane saw it in the prototype. Its row can't be clicked, the select that was used instead isn't told to the app, and the answer said it was. Now it is scrolled to and clicked.
 - 2026-12-26 [M] **Opening a Store app gives it the front,** and Notepad kept it for 8 s. We hold on to which window had it and give it back.
-- 2026-12-26 [M] **A row its list hasn't built yet (WPF, WinUI) says it is disabled.** It only can't say yet. It is asked again once it is built, which clicking it does.
+- 2026-12-26 [M, D] **A row its list hasn't built yet (WPF, WinUI) says it is disabled.** It only can't say yet: in WPF [`IsEnabledCore`](https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Automation/Peers/ItemAutomationPeer.cs) throws "not available" for it, and UI Automation then gives the property's default. Microsoft says the same of [such placeholders](https://learn.microsoft.com/windows/win32/winauto/uiauto-implementingvirtualizeditem). It is asked again once it is built, which clicking it does.
+- 2026-12-26 [D] **What stands for such a row can be gone after the next search** ([Microsoft](https://learn.microsoft.com/windows/win32/winauto/uiauto-implementingitemcontainer)), and WPF holds on to it [only weakly](https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Automation/Peers/ItemsControlAutomationPeer.cs). We collected them all and read them afterwards. That fits a drop-down that showed only its last option on the ARM machine [G]. Now each is read before the next is looked for.
 - 2026-12-26 [M] **Reading a menu can bring its app forward.** WinUI's window came to the front as its menu was opened to be read, and stayed there for 2 s.
 - 2026-12-26 [M] **A WinForms dialog comes forward for 5 to 11 ms, and a WPF file dialog once for 22 ms,** until we give the front back. A key pressed just then would go to it.
-- 2026-12-26 [M] **Windows can't be asked to keep apps back.** `LockSetForegroundWindow` was refused in 132 of 149 steps, also when joined to the thread in front: only the app in front may call it. It would hold back the person's own apps too. Tried and taken out.
+- 2026-12-26 [M, D] **Windows can't be asked to keep apps back.** Only the process in front may call [`LockSetForegroundWindow`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-locksetforegroundwindow). It was refused in 132 of 149 steps, also when joined to the thread in front. Reading that page first would have spared the test.
+- 2026-12-26 [D] **When an app may come forward by itself** is in the [rules of `SetForegroundWindow`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setforegroundwindow): among others, if the app in front started it, if it had the last input, or if [some time](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-systemparametersinfow) has passed since the person's last input. While a menu is open, nobody may. So on a machine nobody uses, apps come forward more easily than in front of a person.
+- 2026-12-26 [M, D] **Joining the thread in front to take the front from it hangs when that app does:** giving the front back took 1.9 to 2.0 s. It is a [known trap](https://devblogs.microsoft.com/oldnewthing/20080801-00/?p=21393), with the very code we had. An app that doesn't answer is now left to another thread. [PowerToys](https://github.com/microsoft/PowerToys/blob/main/src/modules/fancyzones/FancyZonesLib/WindowUtils.cpp) sends an empty mouse event instead, to count as the one with the last input. We don't: sending input is kept for when our window is known to be in front.
+- 2026-12-26 [M, D] **A front that we ask for counts as our own event, whoever's window it is.** With [`WINEVENT_SKIPOWNPROCESS`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setwineventhook) those never arrived, since it leaves out what our threads cause.
 - 2026-12-26 [M] The first menu of Windows 11's Notepad took longer than 1.5 s on the ARM machine, and nothing in it answered meanwhile. The next was quick.
 - 2026-12-26 [M] On a fresh machine OneDrive greets the person with a window that takes the front, some time after the start. Tests close it first.
+- 2026-12-26 [D] **Electron's menu bar is a menu bar with buttons in it,** not menu items: [its source](https://github.com/electron/electron/blob/main/shell/browser/ui/views/submenu_button.cc) makes each a pop-up button, which [Chromium](https://chromium.googlesource.com/chromium/src/+/main/ui/accessibility/platform/ax_platform_node_win.cc) tells UI Automation as a button.
 
 ## Pages in Chrome
 
