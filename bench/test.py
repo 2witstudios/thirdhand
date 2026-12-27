@@ -1,8 +1,8 @@
 """What an agent and its person rely on. No model involved, and nobody needed at the screen."""
 import json, subprocess, sys, time
-from mcp import BIN, Client, FIXTURE, OUT, ROOT, Watch, quiet, start
+from mcp import BIN, Client, FIXTURE, OUT, ROOT, Watch, picture, quiet, start
 STATE = OUT / "test-state.json"; APP = "HandFixture"; bad = []
-def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {saw}"), flush=True); ok or bad.append(name)
+def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {saw}"), flush=True); ok or (bad.append(name), picture(name))
 def state(): return json.loads(STATE.read_text())
 def fixture(mode="form"):
     subprocess.run(["pkill", "-x", APP]); time.sleep(.3); STATE.unlink(missing_ok=True)

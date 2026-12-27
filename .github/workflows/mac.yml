@@ -1,30 +1,27 @@
 name: Mac
-on: { push: { branches: ["**"] }, workflow_dispatch: }
+# Hosted Macs are few and shared, so only a change to something tested here takes one.
+on:
+  workflow_dispatch:
+  push: { paths: [Sources/**, bench/**, build.sh, proof/run.sh, .github/actions/mac/**, .github/workflows/mac.yml] }
 permissions: { contents: read }
 concurrency: { group: "mac-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   test:
+    name: ${{ matrix.suite.name }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+        suite:
+          - { name: apps, limit: 150, run: bench/test.py }
+          - { name: typing, limit: 150, run: bench/typing.py }
+          - { name: chrome, limit: 120, run: bench/web/test.py }
     steps:
-      - uses: actions/checkout@v5
-      - name: Build
-        run: SIGN_IDENTITY=- ./build.sh
-      # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
-      - name: Allow Accessibility
-        run: |
-          db="/Library/Application Support/com.apple.TCC/TCC.db"
-          for who in "dev.purepoint.thirdhand|0" "$PWD/build/witness|1"; do
-            sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '${who%|*}', ${who#*|}, 2, 4, 1, 0, 'UNUSED', 0);"
-          done
-          sudo pkill -x tccd || true; sleep 1
-          open -g -n build/thirdhand.app --args serve; sleep 2; build/thirdhand.app/Contents/MacOS/thirdhand status
-      - name: Apps
-        run: python3 bench/test.py
-      - name: Typing at the same time
-        if: always()
-        run: python3 bench/typing.py
-      - name: Pages in Chrome
-        if: always()
-        run: python3 bench/web/test.py
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: ./.github/actions/mac
+      - run: proof/run.sh ${{ matrix.suite.name }} ${{ matrix.suite.limit }} python3 ${{ matrix.suite.run }}
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: "${{ matrix.suite.name }}-${{ matrix.os }}", path: proof/out, retention-days: 7 }
