@@ -3,12 +3,15 @@
 //! against Apple's own file by `apple_file` when that is at hand.
 
 pub mod apple_file;
+mod late;
+pub(crate) mod review;
 pub(crate) mod rules;
 pub mod shop;
 pub mod store;
 mod uploads;
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 
 use app_store::wire::{Answer, Body, Request, Sent, Wire};
 use p256::ecdsa::signature::Verifier;
@@ -33,6 +36,8 @@ pub enum Fault {
     DoneBut500,
     /// An agreement is missing.
     Agreement,
+    /// The answer is lost, and it is done only when this many other requests have come.
+    Late(u32),
     /// Done, and right after it someone else takes our app out of France.
     Meanwhile,
 }
@@ -66,6 +71,17 @@ pub struct Fake {
     pub refuses: Option<&'static str>,
     /// What Apple changes in a text it accepts.
     pub mangle: Option<(&'static str, &'static str)>,
+    /// Takes a second draft, and a version that is in one already. Nobody knows how strict Apple is.
+    pub lenient: bool,
+    /// The field that a test fills with something Apple's file doesn't know.
+    pub invented: Option<&'static str>,
+    /// How many reads after a write still see everything as it was before.
+    pub stale: u32,
+    before: RefCell<Option<(u32, Store)>>,
+    /// Each time something was sent to App Review: the version and its build.
+    pub submitted: RefCell<Vec<String>>,
+    /// Requests that are still on their way, with how many others come before each.
+    late: RefCell<Vec<(u32, String, String, Value)>>,
     /// The last token that was good: checking a signature takes longer than all the rest.
     good: RefCell<String>,
 }
@@ -101,6 +117,12 @@ impl Fake {
             lag: 0,
             refuses: None,
             mangle: None,
+            lenient: false,
+            invented: None,
+            stale: 0,
+            before: RefCell::default(),
+            submitted: RefCell::default(),
+            late: RefCell::default(),
             good: RefCell::default(),
         }
     }
@@ -261,11 +283,10 @@ impl Fake {
     /// Notes every id of a request that is the neighbour's.
     fn trespass(&self, parts: &[&str], body: &Value, line: &str) {
         let text = format!("{} {body}", parts.join(" "));
+        let words: HashSet<&str> = text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')).collect();
         let store = self.store.borrow();
-        for t in store.things.iter().filter(|t| t.app == NEIGHBOUR) {
-            if text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')).any(|w| w == t.id) {
-                self.trespasses.borrow_mut().push(line.to_owned());
-            }
+        for _ in store.things.iter().filter(|t| t.app == NEIGHBOUR && words.contains(t.id.as_str())) {
+            self.trespasses.borrow_mut().push(line.to_owned());
         }
     }
 }
@@ -301,6 +322,7 @@ impl Wire for Fake {
         let rest = request.url.split_once("://").unwrap().1;
         let path = rest[rest.find('/').unwrap()..].replace("%5B", "[").replace("%5D", "]");
         let line = format!("{} {path}", request.method);
+        self.arrive();
         let fault = self.planned(&line);
         match fault {
             Some(Fault::NotSent) => return Sent::NotSent("no connection".to_owned()),
@@ -312,6 +334,10 @@ impl Wire for Fake {
             Body::Json(text) => serde_json::from_str(text).unwrap(),
             _ => Value::Null,
         };
+        if let Some(Fault::Late(after)) = fault {
+            self.late.borrow_mut().push((after, request.method.clone(), path, body));
+            return Sent::Unknown("the connection was lost".to_owned());
+        }
         let done = match fault {
             Some(Fault::Agreement) => Err((
                 403,
@@ -321,7 +347,8 @@ impl Wire for Fake {
             Some(Fault::Status(status)) => Err((status, "PLANNED", "as the test asked".to_owned())),
             _ if request.method == "PUT" => Ok(self.put(request)),
             _ if !self.signed_in(request) => Err((401, "NOT_AUTHORIZED", "the token".to_owned())),
-            _ => self.handle(&request.method, &path, &body),
+            _ if request.method == "GET" => self.read(&path),
+            _ => self.write(&request.method, &path, &body),
         };
         let (status, mut answer) = done.unwrap_or_else(|(status, code, detail)| {
             let error =
@@ -337,7 +364,7 @@ impl Wire for Fake {
             answer["links"] = json!({ "self": request.url });
         }
         if request.method != "PUT" {
-            apple_file::check(&request.method, &path, &body, status, &answer);
+            apple_file::check(&request.method, &path, &body, status, &answer, self.invented);
         }
         match fault {
             Some(Fault::Meanwhile) => shop::take_out(&mut self.store.borrow_mut(), store::OURS, "FRA"),

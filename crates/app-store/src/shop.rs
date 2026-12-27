@@ -2,7 +2,7 @@
 //! So they are compared with everything else, but written only by their own command, and only as it named them before.
 //!
 //! The code makes sure that what is changed is what was named. It doesn't show that a person agreed: whoever can
-//! run this tool can ask for the code and use it at once. The same goes for `fill` and `upload`, which need none.
+//! run this tool can ask for the code and use it at once. The same goes for `submit`, and for `fill` and `upload`, which need none.
 //! What would make it a real yes is planned in `asking.md`, beside this crate's `Cargo.toml`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -288,6 +288,14 @@ fn join(all: &BTreeSet<String>) -> String {
     all.iter().cloned().collect::<Vec<_>>().join(", ")
 }
 
+/// Stands for exactly these lines, in this order.
+pub(crate) fn code(lines: impl Iterator<Item = String>) -> String {
+    let mut hash = Sha256::new();
+    // Their lengths too, so that no two lists come to the same.
+    lines.for_each(|l| hash.update(format!("{} {l}\n", l.len())));
+    hash.finalize().iter().take(4).map(|b| format!("{b:02x}")).collect()
+}
+
 /// Names each change with a code for exactly these, which comes last. With that code, makes them.
 pub(crate) fn store(
     apple: &Apple<'_>,
@@ -302,10 +310,8 @@ pub(crate) fn store(
     }
     let named: BTreeSet<String> =
         plan.writes.iter().flat_map(|w| &w.changes).map(|c| c.to_string()).collect();
-    let mut hash = Sha256::new();
-    hash.update(format!("{} {}", brief.app.bundle_id, id(app)));
-    named.iter().for_each(|n| hash.update(format!("\n{n}")));
-    let ours: String = hash.finalize().iter().take(4).map(|b| format!("{b:02x}")).collect();
+    let whose = format!("{} {}", brief.app.bundle_id, id(app));
+    let ours = self::code([whose].into_iter().chain(named.iter().cloned()));
     if code != Some(&ours) {
         if code.is_some() {
             say(

@@ -242,6 +242,7 @@ final class Host: NSObject, NSApplicationDelegate {
                 if step.verb == "front" { held = true } else if step.verb == "wait" { held = false; front.keep(from: s) }
                 if let el = try run(step, s, call, before: unanswered) { touched = (i + 1, el) }
                 if !held { front.keep(from: s) }
+                if let o = s.offered { heard.append((i + 1, o)); s.offered = nil }
                 if acts, more {
                     // Before typing into what may be a new page or a cleared form, let the app finish with the last one.
                     if ["type", "choose"].contains(plan[i + 1].verb) { try s.settle(after: was) } else { try s.read(light: true) }
@@ -344,7 +345,7 @@ final class Host: NSObject, NSApplicationDelegate {
         var it = try item()
         func on() -> Bool { (AX.get(it, "AXEnabled") as? Bool) ?? true }
         // Just sent to the background, an app still calls its items enabled for about a second, and ignores them.
-        if !on() || Date().timeIntervalSince(s.handedBack) < 2, Front.now?.processIdentifier != s.app.processIdentifier {
+        if !on() || Date().timeIntervalSince(s.handedBack) < 2, !Front.has(s) {
             // Many apps enable Save and the like only in front.
             let front = try bringForward(s, call)
             defer { front.giveBack(from: s) }

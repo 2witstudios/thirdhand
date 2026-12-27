@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use crate::bench::{Desk, Ran, apple};
+use crate::bench::{Desk, apple};
 use crate::secrets::clean;
 use asc::api::shop::{COUNTRIES, price, take_out};
 use asc::api::store::{NEIGHBOUR, OURS};
@@ -12,11 +12,6 @@ use asc::api::{Fake, Fault};
 fn other() -> Desk {
     let desk = Desk::new().with("price = \"0\"", "price = \"4.99\"").with("[\"CHN\"]", "[\"DEU\"]");
     desk.with("third_party_content = false", "third_party_content = true")
-}
-
-fn code(ran: &Ran) -> String {
-    let line = ran.said.lines().find_map(|l| l.strip_prefix("code    ")).unwrap();
-    line.split_whitespace().next().unwrap().to_owned()
 }
 
 /// Price and countries, as `app` has them.
@@ -61,7 +56,7 @@ fn each_change_is_named_and_made_only_with_its_code() {
     let ran = desk.store("00000000", &fake).ends(1, "The code is for other changes");
     assert!(ran.said.contains("reach people at once"), "{}", ran.said);
     assert_eq!(fake.writes(), Vec::<String>::new());
-    clean(&desk.store(&code(&ran), &fake).ends(0, "read back from Apple. 4 writes"));
+    clean(&desk.store(&ran.code_said(), &fake).ends(0, "read back from Apple. 4 writes"));
     assert_eq!(state(&fake, OURS), after());
     assert_eq!(state(&fake, NEIGHBOUR), neighbour);
     assert_eq!(*fake.trespasses.borrow(), Vec::<String>::new());
@@ -74,7 +69,7 @@ fn a_code_is_good_for_what_was_shown_and_nothing_else() {
     let ran = desk.run("store", &fake).ends(1, "");
     // Someone else changes a country meanwhile.
     take_out(&mut fake.store.borrow_mut(), OURS, "FRA");
-    desk.store(&code(&ran), &fake).ends(1, "differs country FRA");
+    desk.store(&ran.code_said(), &fake).ends(1, "differs country FRA");
     assert_eq!(fake.writes(), Vec::<String>::new());
 }
 
@@ -83,7 +78,7 @@ fn a_change_that_comes_up_halfway_isnt_made() {
     let (desk, fake) = (other(), apple());
     let ran = desk.run("store", &fake);
     fake.fault("PATCH /v1/apps/", 0, 1, Fault::Meanwhile);
-    desk.store(&code(&ran), &fake).ends(2, "a change the person hasn't seen: country FRA");
+    desk.store(&ran.code_said(), &fake).ends(2, "a change the person hasn't seen: country FRA");
     assert!(!state(&fake, OURS).contains(&"FRA".to_owned()));
 }
 
@@ -117,7 +112,7 @@ fn a_new_app_gets_all_three() {
         .run("store", &fake)
         .ends(1, "countries: Apple has nothing, the brief says \"CHN\", \"FRA\", \"JPN\", \"USA\"");
     assert!(!ran.said.contains("reach people at once"), "it isn't on the store yet");
-    desk.store(&code(&ran), &fake).ends(0, "read back from Apple. 3 writes");
+    desk.store(&ran.code_said(), &fake).ends(0, "read back from Apple. 3 writes");
     assert_eq!(state(&fake, OURS), after());
 }
 
@@ -128,7 +123,7 @@ fn a_connection_lost_at_any_change() {
             let (desk, fake) = (other(), apple());
             let ran = desk.run("store", &fake);
             fake.fault(at, 0, 1, fault);
-            desk.store(&code(&ran), &fake).ends(0, "read back from Apple");
+            desk.store(&ran.code_said(), &fake).ends(0, "read back from Apple");
             assert_eq!(state(&fake, OURS), after(), "{at} {fault:?}");
             assert_eq!(fake.writes().len(), 4, "{at} {fault:?}");
         }
@@ -141,7 +136,7 @@ fn a_lost_change_stays_unknown_whatever_comes_after_it() {
     let ran = desk.run("store", &fake);
     fake.fault("PATCH /v1/apps/", 0, 1, Fault::LostAfter);
     fake.fault("GET /v1/apps/1001/appAvailabilityV2", 2, 99, Fault::Agreement);
-    let ran = desk.store(&code(&ran), &fake);
+    let ran = desk.store(&ran.code_said(), &fake);
     ran.ends(3, "content rights");
 }
 
@@ -153,7 +148,7 @@ fn what_shows_late_is_waited_for() {
     fake.store.borrow_mut().things.retain(|t| t.app != OURS || !shop.contains(&t.kind.as_str()));
     let desk = other();
     let ran = desk.run("store", &fake);
-    desk.store(&code(&ran), &fake).ends(0, "read back from Apple. 3 writes");
+    desk.store(&ran.code_said(), &fake).ends(0, "read back from Apple. 3 writes");
     assert_eq!(state(&fake, OURS), after());
 }
 
