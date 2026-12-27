@@ -3,7 +3,6 @@
 use std::cell::RefCell;
 
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::*;
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
@@ -11,7 +10,9 @@ use objc2_core_graphics::{CGEvent, CGEventField};
 use objc2_foundation::{NSDictionary, NSString};
 
 use super::sight::{covered, on_a_screen, place};
-use super::{Buttons, Key, Pressed, Shared, Stand, tell};
+use super::summon::{KEYS, Summons};
+use super::words::{head, measure, plain, write};
+use super::{Buttons, Key, Pressed, Shared, Stand, anew, tell};
 use crate::clock;
 
 const WIDTH: CGFloat = 480.0;
@@ -21,7 +22,7 @@ const HIGH: CGFloat = 30.0;
 const LEVEL: NSWindowLevel = NSScreenSaverWindowLevel;
 
 thread_local! {
-    static ASKING: RefCell<Option<Retained<Panel>>> = const { RefCell::new(None) };
+    static ASKING: RefCell<Option<(Retained<Panel>, Option<Summons>)>> = const { RefCell::new(None) };
 }
 
 struct Asking {
@@ -46,6 +47,20 @@ define_class!(
         #[unsafe(method(canBecomeKeyWindow))]
         fn can_become_key(&self) -> bool {
             true
+        }
+
+        #[unsafe(method(becomeKeyWindow))]
+        fn became_key(&self) {
+            // SAFETY: what a window does by itself.
+            let _: () = unsafe { msg_send![super(self), becomeKeyWindow] };
+            self.focused(true);
+        }
+
+        #[unsafe(method(resignKeyWindow))]
+        fn resigned_key(&self) {
+            // SAFETY: as above.
+            let _: () = unsafe { msg_send![super(self), resignKeyWindow] };
+            self.focused(false);
         }
     }
 );
@@ -196,6 +211,20 @@ impl View {
 }
 
 impl Panel {
+    fn view(&self) -> Option<Retained<View>> {
+        self.contentView().and_then(|v| v.downcast::<View>().ok())
+    }
+
+    fn focused(&self, has: bool) {
+        let Some(view) = self.view() else { return };
+        clock::trace(if has { "question: it has the focus" } else { "question: the focus left" });
+        view.ivars().buttons.borrow_mut().focus(has, clock::now());
+        if has {
+            anew(&view.ivars().shared);
+        }
+        view.setNeedsDisplay(true);
+    }
+
     /// Whether all of it is there to be read: where it was put, and under nothing.
     fn stands(&self) -> bool {
         self.isVisible() && self.frame() == self.ivars().get() && !covered(self)
@@ -219,48 +248,6 @@ fn read_out(text: &str) {
     }
 }
 
-fn head() -> Retained<NSFont> {
-    NSFont::boldSystemFontOfSize(15.0)
-}
-
-fn plain() -> Retained<NSFont> {
-    NSFont::systemFontOfSize(13.0)
-}
-
-fn style(font: &NSFont, color: &NSColor) -> Retained<NSDictionary<NSString, AnyObject>> {
-    // SAFETY: names that AppKit defines and never changes.
-    let names = unsafe { [NSFontAttributeName, NSForegroundColorAttributeName] };
-    NSDictionary::from_slices(&names, &[font.as_ref(), color.as_ref()])
-}
-
-fn write(text: &str, r: CGRect, font: &NSFont, color: &NSColor) {
-    let how = NSStringDrawingOptions::UsesLineFragmentOrigin;
-    // SAFETY: the style has a font and a color under the names for these.
-    unsafe {
-        NSString::from_str(text).drawWithRect_options_attributes_context(
-            r,
-            how,
-            Some(&style(font, color)),
-            None,
-        );
-    }
-}
-
-fn measure(text: &str, wide: CGFloat, font: &NSFont) -> CGSize {
-    let how = NSStringDrawingOptions::UsesLineFragmentOrigin;
-    let most = CGSize::new(wide, CGFloat::MAX);
-    // SAFETY: as in `write`.
-    let r = unsafe {
-        NSString::from_str(text).boundingRectWithSize_options_attributes_context(
-            most,
-            how,
-            Some(&style(font, &NSColor::labelColor())),
-            None,
-        )
-    };
-    CGSize::new(r.size.width.ceil(), r.size.height.ceil())
-}
-
 fn panel(
     main: MainThreadMarker,
     heading: &str,
@@ -268,6 +255,7 @@ fn panel(
     offered: &[(Pressed, &'static str)],
     shared: &Shared,
 ) -> Retained<Panel> {
+    let words = &format!("{words}\n\nTo answer, click here or press {KEYS}.");
     let wide = WIDTH - 2.0 * MARGIN;
     let below = MARGIN + measure(heading, wide, &head()).height + 10.0;
     let row = below + measure(words, wide, &plain()).height + MARGIN;
@@ -303,7 +291,9 @@ fn panel(
     // SAFETY: a name that AppKit defines and never changes.
     view.setAccessibilityRole(Some(unsafe { NSAccessibilityStaticTextRole }));
     let names = offered.iter().map(|(_, name)| *name).collect::<Vec<_>>().join(", ");
-    let all = format!("{heading}\n{words}\nTab goes from one answer to the next, Space gives it: {names}.");
+    let all = format!(
+        "{heading}\n{words}\nThen Tab goes from one answer to the next, and Space gives it: {names}."
+    );
     view.setAccessibilityLabel(Some(&NSString::from_str(&all)));
 
     let how = NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel;
@@ -330,30 +320,41 @@ fn panel(
     window
 }
 
-/// Puts a question up, over everything. It gets the keys, but no app loses the front.
+/// Puts a question up, over everything. Neither the front nor the focus moves.
 pub(super) fn show(heading: &str, words: &str, offered: &[(Pressed, &'static str)], shared: &Shared) {
     let Some(main) = MainThreadMarker::new() else { return };
-    if *crate::lock(&shared.0) != Stand::Waits {
+    if crate::lock(&shared.0).stand != Stand::Waits {
         return;
     }
     let window = panel(main, heading, words, offered, shared);
     window.orderFrontRegardless();
-    window.makeKeyWindow();
     NSBeep();
-    if let Some(all) = window.contentView().and_then(|v| v.accessibilityLabel()) {
+    let summons = Summons::new();
+    clock::trace(&format!("question: up, {KEYS} works: {}", summons.is_some()));
+    if let Some(all) = window.view().and_then(|v| v.accessibilityLabel()) {
         read_out(&all.to_string());
     }
-    clock::trace(&format!("question: up, with the keys: {}", window.isKeyWindow()));
-    ASKING.set(Some(window));
+    ASKING.set(Some((window, summons)));
     tell(shared, Stand::Up);
+}
+
+fn asking() -> Option<Retained<Panel>> {
+    ASKING.with_borrow(|a| a.as_ref().map(|(window, _)| window.clone()))
+}
+
+/// Gives it the focus. That is no answer.
+pub(super) fn focus() {
+    if let Some(window) = asking() {
+        window.makeKeyWindow();
+    }
 }
 
 /// Every now and then: whether it still stands, and whether it can be answered now.
 pub(super) fn look() {
-    let (Some(main), Some(window)) = (MainThreadMarker::new(), ASKING.with_borrow(Clone::clone)) else {
+    let (Some(main), Some(window)) = (MainThreadMarker::new(), asking()) else {
         return;
     };
-    let Some(view) = window.contentView().and_then(|v| v.downcast::<View>().ok()) else { return };
+    let Some(view) = window.view() else { return };
     if !window.isVisible() {
         // Something closed it, and that is a no.
         tell(&view.ivars().shared, Stand::Over(Pressed::Dont));
@@ -372,7 +373,7 @@ pub(super) fn look() {
 
 /// Takes it away.
 pub(super) fn close() {
-    if let Some(window) = ASKING.take() {
+    if let Some((window, _)) = ASKING.take() {
         window.close();
     }
 }

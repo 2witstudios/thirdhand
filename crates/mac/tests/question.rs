@@ -4,6 +4,8 @@
 #![cfg(target_os = "macos")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod system;
+
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::ptr::NonNull;
@@ -21,6 +23,7 @@ use objc2_application_services::{AXError, AXUIElement, AXValue, AXValueType};
 use objc2_core_foundation::CFDictionary;
 use objc2_core_foundation::{CFArray, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::*;
+use system::{combination_is_free, has_the_keys};
 
 const NAMES: [&str; 3] = ["Don’t allow", "Allow once", "Allow until it closes"];
 const RETURN: u16 = 36;
@@ -44,10 +47,10 @@ fn asks(book: &Path, how: &str) {
     front::watch(main);
     let (book, offer, short) = (book.to_owned(), how != "plain", how == "short");
     std::thread::spawn(move || {
-        let end = clock::now() + if short { Duration::from_secs(2) } else { Duration::from_secs(60) };
+        let patience = Duration::from_secs(if short { 2 } else { 60 });
         let words =
             "Click the button “Delete” in the window “Photos”.\nIt can't be undone.\nAsked by: an agent";
-        let said = confirm("Let an agent do this in Photos?", words, offer, &|| clock::now() > end);
+        let said = confirm("Let an agent do this in Photos?", words, offer, patience, &|| false);
         std::fs::write(book, format!("{said:?}")).unwrap();
         std::process::exit(0);
     });
@@ -90,9 +93,15 @@ impl Asker {
             .unwrap();
         let asker = Asker { child, book, log };
         wait("the window", || asker.window());
-        // It takes no answer at first, so this would prove nothing earlier.
-        pause(900);
+        wait("the keys", || asker.log().contains("Space works: true").then_some(()));
         asker
+    }
+    /// Gives it the focus by the keys the person is told, and waits until it would take an answer.
+    fn focus(&self) {
+        press(49, SUMMONS, self.pid(), at_hardware);
+        wait("the focus", || self.log().contains("it has the focus").then_some(()));
+        pause(900);
+        assert!(!self.log().contains("the focus left"), "{}", self.log());
     }
     fn pid(&self) -> i32 {
         i32::try_from(self.child.id()).unwrap()
@@ -197,10 +206,20 @@ fn clicks(asker: &Asker, post: Post) {
 /// Return, Escape, and Space on every button.
 fn keys(asker: &Asker, post: Post) {
     for key in [RETURN, ESCAPE, SPACE, TAB, SPACE, TAB, SPACE, TAB, SPACE] {
-        for down in [true, false] {
-            post(asker.pid(), &CGEvent::new_keyboard_event(source().as_deref(), key, down).unwrap());
-            pause(20);
-        }
+        press(key, CGEventFlags::empty(), asker.pid(), post);
+    }
+}
+
+/// What goes with Space to give the question the focus.
+const SUMMONS: CGEventFlags =
+    CGEventFlags::MaskCommand.union(CGEventFlags::MaskShift).union(CGEventFlags::MaskControl);
+
+fn press(key: u16, with: CGEventFlags, pid: i32, post: Post) {
+    for down in [true, false] {
+        let e = CGEvent::new_keyboard_event(source().as_deref(), key, down).unwrap();
+        CGEvent::set_flags(Some(&e), with);
+        post(pid, &e);
+        pause(20);
     }
 }
 
@@ -292,9 +311,12 @@ fn tries() {
     std::fs::create_dir_all(&folder).unwrap();
     let front = || Command::new("lsappinfo").arg("front").output().unwrap().stdout;
     let theirs = front();
+    combination_is_free();
     for (n, (name, way)) in WAYS.into_iter().enumerate() {
         let asker = Asker::start(&folder, &n.to_string(), "offer");
-        assert!(asker.log().contains("up, with the keys: true"), "{}", asker.log());
+        pause(300);
+        assert!(!asker.log().contains("it has the focus"), "it took the focus: {}", asker.log());
+        asker.focus();
         assert_eq!(front(), theirs, "it took the front");
         if n == 0 {
             picture(&asker, "three");
@@ -310,6 +332,7 @@ fn tries() {
     wait("the question to see the other window", || {
         asker.log().contains("a window lies over it, at level Some(1001.0)").then_some(())
     });
+    asker.focus();
     clicked(&asker, at_hardware);
     no_answer("clicks through another window", &asker);
     cover.kill().and_then(|()| cover.wait()).unwrap();
@@ -326,9 +349,13 @@ fn tries() {
     drop(asker);
     // Nobody answers.
     let asker = Asker::start(&folder, "short", "short");
+    let keys = has_the_keys();
+    press(49, SUMMONS, asker.pid(), at_hardware);
+    wait("the keyboard to be the question's", || (has_the_keys() == Some(asker.pid())).then_some(()));
     let said = wait("the question to be over", || asker.said().filter(|s| !s.is_empty()));
     assert_eq!(said, format!("{:?}", Pressed::Nothing));
     wait("the window to be gone", || asker.window().is_none().then_some(()));
+    wait("the keyboard to go back", || (has_the_keys() == keys).then_some(()));
     println!("ok     it goes away when it is over, with no answer");
     let _ = std::fs::remove_dir_all(&folder);
 }

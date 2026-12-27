@@ -132,8 +132,16 @@ menu bar.
 offered. Without that offer there are two, “Don’t allow” and “Allow”. The window decides nothing.
 
 - Return and Escape are a no whatever is chosen. So is a window that something closed. Tab chooses, Space presses.
-- It gets the keys, and the app in front stays in front.
-- It takes no answer until it has stood for 0.7 s where it was put, with no other window over it and nobody typing.
+- It comes up without the focus, so nothing that someone is typing ends up in it. A click into it gives it that, or
+  Control-Shift-Command-Space from anywhere. Neither is an answer, and the app in front stays in front.
+- It takes no answer until it has had the focus for 0.7 s, where it was put, with no other window over it and nobody
+  typing. So with a mouse it takes two clicks: one into the window, one on the answer.
+- The time starts anew when it gets the focus, five minutes at most in all.
+
+**The combination** writes no letter on any layout, as it has no Option in it. VoiceOver's all have Control and Option
+together. Space is in the same place under the same name everywhere. macOS lists its own combinations
+(`CopySymbolicHotKeys`), and the test on hosted Macs sees that this isn't one of them. Another app may have it for
+itself; then a click still gives the focus. It is taken only while a question is open.
 
 **Who made a click or a key.** macOS notes the process that made an event in `kCGEventSourceUnixProcessID`. Measured on
 15.8.3 and 26.7.3 (run 52070455613), with events that a program put in at the hardware, the session or straight at our
@@ -155,5 +163,5 @@ What it can't keep out:
   then ends as a no.
 
 **With a screen reader.** VoiceOver's own press comes from Accessibility, like an agent's, so it doesn't count. The keys do:
-the question is read out as it comes up, Tab says the answer it goes to, and Space gives it [not tested with VoiceOver
-on: that needs a real keyboard].
+the question is read out as it comes up, with the combination. Once the focus is in it, Tab says the answer it goes
+to, and Space gives it [not tested with VoiceOver on: that needs a real keyboard].
