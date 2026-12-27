@@ -87,6 +87,17 @@ fn swap(a: &Path, b: &Path) -> Said<()> {
     Err(format!("{} couldn't be exchanged: {}", a.display(), std::io::Error::last_os_error()))
 }
 
+/// Waits until all of an app is on the disk itself. Should the Mac go off right after the exchange, the disk could otherwise
+/// know that it happened, and not yet what is in the new app.
+fn settle(at: &Path) -> std::io::Result<()> {
+    if at.is_dir() {
+        for inside in std::fs::read_dir(at)? {
+            settle(&inside?.path())?;
+        }
+    }
+    File::open(at)?.sync_all()
+}
+
 /// Has the program that is in the app now do something, and gives what it said.
 fn has(app: &Path, what: &str) -> Said<String> {
     let done = Command::new(app.join(PROGRAM)).arg(what).stdin(Stdio::null()).output();
@@ -99,6 +110,7 @@ fn has(app: &Path, what: &str) -> Said<String> {
 /// itself, and the error says so.
 pub fn exchange(next: &Next, own: &str, _turn: &Turn) -> Said<()> {
     let (app, kept) = (place::app(), kept()?);
+    settle(&next.at).map_err(|e| format!("the new version couldn't be put on the disk: {e}"))?;
     agent::unregister()?;
     if let Err(why) = swap(&app, &next.at) {
         agent::register()?;
