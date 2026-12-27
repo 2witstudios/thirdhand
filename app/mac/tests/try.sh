@@ -91,7 +91,8 @@ is "after" "$("$hand" status)" stopped
 
 echo "== stopping one that can't be asked"
 process() { launchctl print "gui/$(id -u)/$id" | sed -n 's/^[[:space:]]*pid = //p'; }
-go_on() { rm -f "$HOME/.thirdhand/stopped"; "$hand" quit > /dev/null; is "it goes on" "$("$hand" running)" "$old"; rm -f "$HOME/.thirdhand/stopped"; "$hand" quit > /dev/null; "$hand" running > /dev/null; }
+# Quitting notes a stop again, so the note goes after that.
+go_on() { "$hand" quit > /dev/null; rm -f "$HOME/.thirdhand/stopped"; "$hand" running > /dev/null; is "it goes on" "$("$hand" status)" ready; }
 go_on; rm "$HOME/.thirdhand/$id.sock"
 is "its socket is gone" "$("$hand" stop)" stopped; is "and the next one knows" "$("$hand" status)" stopped
 go_on; kill -STOP "$(process)"
