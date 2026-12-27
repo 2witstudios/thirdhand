@@ -20,18 +20,17 @@ pub(super) fn slow(form: &Form) {
         println!("       brought after {:?}", clock::now().since(asked));
         // Sooner than that, it would be ours still from the first time.
         assert!(back.is_none_or(|at| clock::now().since(at) > SETTLES), "the second time says nothing");
-        comes_and_goes_back(slow, form.theirs);
+        comes_and_goes_back(slow.run, form.theirs);
         back = Some(clock::now());
         stays(form.theirs);
     }
     // Chrome came once more after that, and it was heard of 0.78 s after it had finished (run 52172861270).
-    let up = finished(slow);
+    let up = finished(slow.run);
     std::thread::park_timeout(clock::left(up + Duration::from_millis(770)));
     println!("       brought {:?} after it had finished", clock::now().since(up));
-    comes_and_goes_back(slow, form.theirs);
+    comes_and_goes_back(slow.run, form.theirs);
     (0..3).for_each(|_| stays(form.theirs));
     assert_eq!(front::now().theirs, Some(form.theirs.into()));
-    over(slow);
 }
 
 /// They click in its window, which is new and has never been in front.
@@ -39,35 +38,34 @@ pub(super) fn they_click(form: &Form) {
     let (slow, up) = up_behind(form);
     std::thread::park_timeout(clock::left(up + Duration::from_millis(400)));
     click(CGPoint::new(940.0, CGDisplayBounds(CGMainDisplayID()).size.height - 200.0));
-    is_theirs(slow, up);
+    is_theirs(&slow, up);
 }
 
 /// They switch to it with Command-Tab. It came by itself just before and went back, so it is the next in the switcher.
 pub(super) fn they_switch(form: &Form) {
     let (slow, up) = up_behind(form);
-    comes_and_goes_back(slow, form.theirs);
+    comes_and_goes_back(slow.run, form.theirs);
     std::thread::park_timeout(clock::left(up + Duration::from_millis(400)));
     command_tab();
-    is_theirs(slow, up);
+    is_theirs(&slow, up);
 }
 
 /// Has the hands start it, and waits until it has finished.
-fn up_behind(form: &Form) -> (u32, Moment) {
+fn up_behind(form: &Form) -> (Slow, Moment) {
     let (slow, _) = started();
-    let up = finished(slow);
+    let up = finished(slow.run);
     assert!(shows(form.theirs));
     (slow, up)
 }
 
 /// It came while that still counts as our doing, and stays: they chose it.
-fn is_theirs(slow: u32, up: Moment) {
-    form::wait("it in front", || shows(slow).then_some(()));
+fn is_theirs(slow: &Slow, up: Moment) {
+    form::wait("it in front", || shows(slow.run).then_some(()));
     let came = front::now().since.since(up);
     println!("       they called it, and it came {came:?} after it had finished");
     assert!(came < Duration::from_millis(1400), "too late to say anything");
-    (0..4).for_each(|_| stays(slow));
-    assert_eq!(front::now().theirs, Some(slow.into()));
-    over(slow);
+    (0..4).for_each(|_| stays(slow.run));
+    assert_eq!(front::now().theirs, Some(slow.run.into()));
 }
 
 /// Waits until macOS says that it has finished starting.
@@ -87,11 +85,23 @@ pub(super) fn after_theirs_ended(form: &Form) {
     // macOS 26 puts another app in front.
     let shown = if named.contains("loginwindow") { "" } else { ", so the login window is not shown here" };
     println!("       in front: {named}, by the record {:?}{shown}", front::now().app);
-    over(started().0);
+    drop(started());
 }
 
-/// Has the hands start `Slow`, and gives its process and when it was asked for.
-fn started() -> (u32, Moment) {
+/// `Slow`, installed for one test and gone after it, also if that fails.
+struct Slow {
+    run: u32,
+}
+
+impl Drop for Slow {
+    fn drop(&mut self) {
+        let _ = Command::new("kill").args(["-KILL", &self.run.to_string()]).status();
+        let _ = std::fs::remove_dir_all(THERE);
+    }
+}
+
+/// Has the hands start it, and says when it was asked for.
+fn started() -> (Slow, Moment) {
     let mac = Mac::default();
     let from = folder().join("Slow.app");
     assert!(
@@ -114,10 +124,5 @@ fn started() -> (u32, Moment) {
     println!("       started: {answer:?}");
     assert!(answer.is_ok());
     let slow = form::wait("Slow to run", || mac.find("Slow").filter(|a| a.running));
-    (u32::try_from(slow.run).unwrap(), asked)
-}
-
-fn over(slow: u32) {
-    signal("-KILL", slow);
-    std::fs::remove_dir_all(THERE).unwrap();
+    (Slow { run: u32::try_from(slow.run).unwrap() }, asked)
 }
