@@ -98,37 +98,70 @@ fn what_was_read_counts_from_anywhere() {
     }
 }
 
-/// What begins a title in one language is a deed in another. Whatever a button is stopped for by its name after such a
-/// word, a link and a tab are too, unless the word is one that only asks.
+/// All that may begin a title, "How to pay": words that ask, and "the". Whoever adds one has to add it here, and look
+/// whether it does something in another language: "come" and "comment" are "how" in Italian and French.
+const TITLED: &str = "the, how, where, when, what, why, who, which, can i, wie, wo, wann, was, warum, où, quand, pourquoi, \
+    cómo, dónde, cuándo, por qué, como, onde, quando, por que, dove, perché, hoe, waar, wanneer, waarom";
+
+/// What a button is stopped for by its name, and a link or a tab with the same one isn't.
+fn milder(role: Role, leads: Option<Site>, name: &str) -> Option<String> {
+    let came = |c: Control| click(&plain(&[], &c), &c);
+    let button = came(named(Role::Button, name));
+    let this = came(Control { leads, ..named(role, name) });
+    let less = button.stopped.iter().any(|w| !this.stopped.contains(w));
+    (less || !button.stopped.is_empty() && this.asked.is_none())
+        .then(|| format!("{role:?} {name:?}: {:?}, a button {:?}", this.stopped, button.stopped))
+}
+
+/// No other word makes a link or a tab milder than a button of the same name, before any risky word. After one of those
+/// in the list, what follows the first phrase is judged as on a button.
 #[test]
-fn a_deed_after_a_word_is_a_deed() {
-    let risky = entries(RISKY, None);
-    let stopped = |role, name: &str| {
-        let c = named(role, name);
-        click(&plain(&[], &c), &c).stopped
-    };
+fn no_word_but_these_begins_a_title() {
+    let own = |list| entries(include_str!("../src/deeds.rs"), Some(list));
+    let titled: Vec<String> = own("TITLED");
+    let allowed: BTreeSet<&str> = TITLED.split(',').map(str::trim).collect();
+    assert_eq!(titled.iter().map(String::as_str).collect::<BTreeSet<_>>(), allowed);
+    let first = |name: &String| name.split(' ').next().unwrap().to_owned();
+    let mut words: BTreeSet<String> =
+        NAMES.iter().map(first).chain(own("DEEDS")).chain(own("BEFORE")).collect();
+    words.retain(|w| !titled.iter().any(|t| first(t) == *w));
+    let words: Vec<String> = words.into_iter().collect();
+    // "Kill" and "lose" are titles on a link wherever they stand, by a list of their own.
+    let mut risky = entries(RISKY, None);
+    risky.retain(|n| !n.contains(['-', '.', '\'']) && !["kill", "lose"].contains(&n.as_str()));
     let mut free = BTreeSet::new();
-    let mut count = 0;
-    for (i, name) in risky.iter().enumerate().filter(|(_, n)| !n.contains(['-', '.', '\''])) {
-        {
-            let name = format!("{} {name}", ["Come", "Comment and"][i / 2 % 2]);
-            let button = stopped(Role::Button, &name);
-            let role = [Role::Link, Role::Tab][i % 2];
-            count += usize::from(!button.is_empty());
-            // "Kill" and "lose" are titles on a link, by a list of their own.
-            let title = name.ends_with(" kill") || name.ends_with(" lose");
-            if stopped(role, &name) != button && !title {
-                free.insert(format!("{role:?} {name:?}: a button {button:?}"));
-            }
+    for (i, name) in risky.iter().enumerate() {
+        let role = [Role::Link, Role::Tab][i % 2];
+        let before = ["Come", "Comment", "Comment and", &words[i * 7 % words.len()]][i / 2 % 4];
+        let after = format!("{} it works. {name}", titled[i % titled.len()]);
+        for name in [format!("{before} {name}"), after] {
+            free.extend(milder(role, named(role, "").leads, &name));
         }
     }
-    assert!(count > 1_000, "{count}");
-    fails("let off after such a word", &free);
-    for (name, what) in [("Come buy now", What::Pay), ("Comment and publish", What::Publish)] {
-        for role in [Role::Link, Role::Tab] {
-            assert!(stopped(role, name).contains(&what), "{role:?} {name}");
-        }
+    fails("a title that is none", &free);
+    for name in ["Come buy now", "Comment and publish"] {
+        assert!([Role::Link, Role::Tab].iter().all(|r| is_stopped(*r, name)), "{name}");
     }
+}
+
+/// Whether something stops it.
+fn is_stopped(role: Role, name: &str) -> bool {
+    let c = named(role, name);
+    !click(&plain(&[], &c), &c).stopped.is_empty()
+}
+
+/// Whatever a name says beside a sum, a link of that name is no milder than a button unless it is known to lead to its
+/// own website.
+#[test]
+fn a_sum_is_no_milder_on_a_link_that_may_lead_elsewhere() {
+    let mut free = BTreeSet::new();
+    for (i, name) in NAMES.iter().enumerate() {
+        let leads = [Some(Site::Host(BANK.into())), Some(Site::Untold), None][i % 3].clone();
+        let sum = ["$45", "45,00 €", "£4.99"][i / 3 % 3];
+        let name = [format!("{name} {sum}"), format!("{sum} {name}")][i / 9 % 2].clone();
+        free.extend(milder(Role::Link, leads, &name));
+    }
+    fails("a price that is none", &free);
 }
 
 /// A sum in a link's name is a price only on a link that is known to lead to its own website.
