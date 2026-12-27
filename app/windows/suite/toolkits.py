@@ -79,6 +79,8 @@ check.CHECKS = [lists_rows_out_of_view if c is rows else c for c in check.CHECKS
 def nothing_opens_over_the_person(app, agent, seconds=8):
     """Lists, menus and dialogs open on top of everything, also in an app behind others. There the person's next click lands in them.
     If the person could hardly type, as another program had the front, this shows nothing, and it fails."""
+    # Whoever starts a program has just pressed something. Without that, the lock of the step before may keep it behind.
+    u.keybd_event(16, 0, 0, 0); u.keybd_event(16, 0, 2, 0)
     person = subprocess.Popen([here.WITNESS, str(seconds), "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline()
     mine = u.GetForegroundWindow(); under = over(mine, app)[0]
     if under: print("       the person's window was under", under); u.SetWindowPos(wintypes.HWND(mine), None, 0, 0, 0, 0, 0x13); time.sleep(.1)

@@ -27,8 +27,17 @@ enum Round {
     Escape,
     /// They hold the list open for five seconds, and steps that need the front go on.
     Long,
+    /// They open the start menu instead, and type there.
+    Start,
+    /// They click on the taskbar where it is empty, and type.
+    Taskbar,
 }
 use Round::*;
+
+/// The start menu, the search or the taskbar.
+fn opened(kind: &str) -> bool {
+    ["Windows.UI.Core.CoreWindow", "Shell_TrayWnd"].contains(&kind)
+}
 
 #[test]
 #[ignore = "opens windows and takes the front"]
@@ -57,7 +66,7 @@ fn a_choice_goes_before_giving_back() {
     // time, without thirdhand too, on 12 machines of 12.
     let rounds = [
         Alone, Alone, GivenBack, Alone, GivenBack, Long, Escape, Alone, GivenBack, Long, Escape, Alone,
-        GivenBack,
+        GivenBack, Start, Taskbar, Start, Taskbar,
     ];
     let (mut wrong, mut asked) = (Vec::new(), 0);
     for (n, round) in rounds.into_iter().enumerate() {
@@ -66,7 +75,21 @@ fn a_choice_goes_before_giving_back() {
             form.front() == Some(theirs)
         });
         pass(1000);
+        let before = keys();
         let chooses = || {
+            if [Start, Taskbar].contains(&round) {
+                if round == Start {
+                    tap(VK_LWIN)
+                } else {
+                    person::click_beside_the_apps()
+                }
+                wait(&form.hands, "what they opened", || opened(&person::kind_in_front()));
+                for key in [VK_Z, VK_Q] {
+                    pass(300);
+                    tap(key);
+                }
+                return;
+            }
             press(VK_MENU, false);
             for _ in 0..2 + n % 2 {
                 tap(VK_TAB);
@@ -97,6 +120,29 @@ fn a_choice_goes_before_giving_back() {
             assert!(chose.join().unwrap(), "it was never in front: {said}");
         });
         pass(200);
+        if [Start, Taskbar].contains(&round) {
+            pass(1500);
+            let (there, quiet) = (person::kind_in_front(), keys() == before);
+            // The start menu goes with Escape, the search in two steps. From the taskbar they go to their app.
+            for _ in 0..3 {
+                if round == Start && opened(&person::kind_in_front()) {
+                    tap(VK_ESCAPE);
+                    pass(500);
+                }
+            }
+            if round == Taskbar {
+                person::click_in(shown(theirs));
+            }
+            pass(700);
+            let last = form.front();
+            println!(
+                "{n} {round:?}: {there:?} stayed, no app got a key {quiet}, then {last:?}; {theirs} is theirs, {lent} was lent. {said}"
+            );
+            if !opened(&there) || !quiet || last != Some(theirs) {
+                wrong.push((n, round));
+            }
+            continue;
+        }
         let listed = switching();
         if round == Long {
             let (before, end) = (keys(), form.hands.now() + Duration::from_secs(5));

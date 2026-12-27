@@ -174,7 +174,9 @@ pub(crate) fn give_back() {
 
 /// Asks for the person's window: at once, and if wanted sees that it came, or once they have chosen one.
 fn put_back(window: isize, sees: bool) {
-    if desk::choosing() {
+    // The start menu may be just coming up, and then nothing is in front.
+    let opening = || desk::front().is_none() && ears::since_called() < quirks::FRONT;
+    if desk::choosing() || desk::in_a_launcher() || opening() {
         let turn = state(|s| s.turns);
         drop(std::thread::spawn(move || after_the_choice(window, turn)));
     } else if sees {
@@ -186,22 +188,31 @@ fn put_back(window: isize, sees: bool) {
 
 /// The person is just choosing a window with Alt+Tab, and what they choose goes before what they had. To ask for
 /// the front while the list is up closes it, and they would be back where they were. If they choose the app
-/// that the front was lent to, it is theirs. If they chose nothing, the front is given back.
+/// that the front was lent to, it is theirs. If they chose nothing, the front is given back. The same goes for the
+/// start menu, the taskbar and all else of Windows' own that they open: what they type is for that. After those, the
+/// lent app is theirs if they clicked. A key may have started a program that is still to come.
 fn after_the_choice(window: isize, turn: u64) {
-    let (lent, mut listed, mut since) = (state(|s| s.record.front().app), false, clock::now());
+    let (lent, mut listed, mut own, mut since) =
+        (state(|s| s.record.front().app), false, false, clock::now());
+    let ours = || state(|s| s.turns) == turn;
     // Between the list and what they chose, the app before can be there once more.
-    while desk::choosing() || desk::front().is_none() || listed && clock::now().since(since) < quirks::CHOSEN
+    while ours()
+        && (desk::choosing()
+            || desk::in_a_launcher()
+            || desk::front().is_none()
+            || (listed || own) && clock::now().since(since) < quirks::CHOSEN)
     {
-        if desk::listed() {
-            (listed, since) = (true, clock::now());
+        if desk::listed() || desk::in_a_launcher() {
+            (listed, own, since) = (listed || desk::listed(), true, clock::now());
         }
         std::thread::park_timeout(quirks::UNANNOUNCED);
     }
     let there = desk::front().is_some_and(|w| Some(u64::from(desk::app_of(w))) == lent);
-    if !there || state(|s| s.turns) != turn {
+    if !there || !ours() {
         return;
     }
-    if listed && !ears::escaped() {
+    let clicked = !ears::clicked_last(0);
+    if if listed { !ears::escaped() } else { own && clicked } {
         // Read as if for the first time: whoever is there is the person's.
         missed();
     } else {

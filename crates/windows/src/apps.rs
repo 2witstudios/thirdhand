@@ -79,7 +79,8 @@ fn process<T>(pid: u32, f: impl FnOnce(HANDLE) -> Option<T>) -> Option<T> {
     }
 }
 
-fn image(pid: u32) -> Option<PathBuf> {
+/// The program a process runs.
+pub(crate) fn image(pid: u32) -> Option<PathBuf> {
     process(pid, |h| {
         let (mut b, mut n) = ([0u16; 2048], 2048);
         // SAFETY: the buffer is passed with its length.

@@ -1,5 +1,7 @@
 //! The windows on the desktop, and which app each belongs to.
 
+use std::path::PathBuf;
+
 use engine::hands::{LONGEST_CALL, Moment};
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
@@ -14,14 +16,15 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
-    ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GA_ROOTOWNER, GUITHREADINFO, GWL_STYLE,
-    GetAncestor, GetClassNameW, GetClientRect, GetDesktopWindow, GetDlgCtrlID, GetForegroundWindow,
-    GetGUIThreadInfo, GetParent, GetWindowLongW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
-    PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL,
+    ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GA_ROOTOWNER, GUITHREADINFO, GWL_EXSTYLE,
+    GWL_STYLE, GetAncestor, GetClassNameW, GetClientRect, GetDesktopWindow, GetDlgCtrlID,
+    GetForegroundWindow, GetGUIThreadInfo, GetParent, GetWindowLongW, GetWindowTextW,
+    GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL, WS_CAPTION, WS_EX_TOPMOST,
 };
 use windows::core::{BOOL, Interface, w};
 
-use crate::{clock, ears, quirks};
+use crate::{apps, clock, ears, quirks};
 
 /// A visible window that stands by itself.
 #[derive(Clone, Debug)]
@@ -69,7 +72,7 @@ pub(crate) fn process_of(handle: isize) -> u32 {
     pid
 }
 
-/// When a process was started, in the system's milliseconds. Now, if it can't be told.
+/// When a process was started, in the system's milliseconds. 0 if it can't be told, as if it had always been there.
 pub(crate) fn started(pid: u32) -> u64 {
     let units = |t: FILETIME| u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime);
     let mut at = [FILETIME::default(); 4];
@@ -77,13 +80,14 @@ pub(crate) fn started(pid: u32) -> u64 {
     // SAFETY: writes to times of ours, and the handle is closed again.
     let ago = unsafe {
         let now = GetSystemTimeAsFileTime();
-        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).map_or(0, |process| {
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok().and_then(|process| {
             let told = GetProcessTimes(process, made, over, inside, own);
             let _ = CloseHandle(process);
-            told.map_or(0, |()| units(now).saturating_sub(units(*made)) / 10_000)
+            // The clock may have been set back since.
+            told.ok().and_then(|()| units(now).checked_sub(units(*made)))
         })
     };
-    ears::tick().saturating_sub(ago)
+    ago.map_or(0, |ago| ears::tick().saturating_sub(ago / 10_000))
 }
 
 pub(crate) fn thread_of(handle: isize) -> u32 {
@@ -128,18 +132,32 @@ pub(crate) fn choosing() -> bool {
     listed() || held(VK_LWIN) || held(VK_RWIN) || held(VK_MENU) && !held(VK_CONTROL)
 }
 
-/// Whether the person is in one of Windows' own lists of apps: any key there can start one or bring one
-/// forward.
+/// Whether the person has something of Windows' own open: any key there can start an app or bring one forward.
 pub(crate) fn in_a_launcher() -> bool {
     // SAFETY: takes nothing.
     is_launcher(unsafe { GetForegroundWindow() }.0 as isize)
 }
 
-/// The list of Alt+Tab, the start menu, the search or the taskbar. The start menu and the search have the
-/// second class; an app's windows in front never do.
+/// Whether this is one of Windows' own surfaces: the start menu, the search, the taskbar, the lists of windows, the
+/// notifications, the quick settings and whatever comes next. All of them lie on top of everything, have no title
+/// bar, and belong to a program in Windows' own folder. Folders and the box of Win+R have one, and are windows
+/// like any other.
 pub(crate) fn is_launcher(window: isize) -> bool {
-    ["Shell_TrayWnd", "Shell_SecondaryTrayWnd", LIST, "Windows.UI.Core.CoreWindow"]
-        .contains(&class(window).as_str())
+    let titled = style(window) & WS_CAPTION.0 == WS_CAPTION.0;
+    let own = |program: PathBuf| {
+        std::env::var_os("SystemRoot").is_some_and(|root| {
+            let [program, root] =
+                [program.into_os_string(), root].map(|p| p.to_string_lossy().to_lowercase());
+            program.strip_prefix(&root).is_some_and(|rest| rest.starts_with('\\'))
+        })
+    };
+    always_on_top(window) && !titled && apps::image(process_of(window)).is_some_and(own)
+}
+
+/// What is laid behind such a window becomes one itself.
+pub(crate) fn always_on_top(window: isize) -> bool {
+    // SAFETY: takes a handle and a number.
+    unsafe { GetWindowLongW(at(window), GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 }
 }
 
 /// Who holds the right to come forward if it is given to the app of this window. A console's window is drawn by
