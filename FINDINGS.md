@@ -97,7 +97,19 @@ Tried on one page of our own, in a Chrome with an empty profile behind another a
   | new, with nothing of Chrome in memory | 5 | 2.82 to 3.96 s | 3.24 to 4.05 s |
 
   Each time it came before that notice. A limit of 3 s missed 4 of the 16, and Chrome kept the front. So the limit has to hang on the notice.
-- **The front goes back late.** The hands' record had Chrome in front within about 0.1 s. Yet the person's app had the front again only 0.05 to 1.05 s after Chrome came, in 11 of 12 cases within 0.15 s of the notice. So macOS seems to hold the change until Chrome has finished starting [guess].
+- **The hands now watch an app they start until 0.5 s after that notice,** for 3 s at least and 60 s at most, and give the front back each time it takes it. Chrome came forward in 16 of 16 openings and was sent back in all 16; with the fixed 3 s it was 12 of 16. Three came after more than 3 s. Longest in front: 1.27 s. One came a second time, 0.29 s after the notice (macOS 15, 9b5c00a, [run 52157364535](https://github.com/2witstudios/thirdhand/actions/runs/52157364535)).
+- **Asking for the front again and again brings it back no sooner.** Same run: somebody types while the hands start a Chrome with a used profile and nothing of it in memory, 5 openings each way. Seconds the person's app was without the front, and keys that never reached it, in all 5 together:
+
+  | How the front was asked back | Median | Longest | Keys lost |
+  |---|---|---|---|
+  | once | 0.61 s | 1.38 s | 6 |
+  | every 10 ms until it was back | 1.10 s | 1.91 s | 5 |
+  | once, and after 100 ms every 10 ms through SkyLight | 0.52 s | 1.18 s | 3 |
+  | every 10 ms through SkyLight | 1.39 s | 1.65 s | 2 |
+  | Chrome started with `--no-startup-window`, its window opened after the notice; asked once | 0.37 s | 0.56 s | 4 |
+
+  Five each is too few to rank the ways or the keys. What holds in all 20 of the first four: the person's app was never back before Chrome had finished starting. Without a first window Chrome still came forward, 5 of 5, when its window opened.
+- **The hands hear of the change late, and so do the apps.** In those 20, macOS told the hands 0.01 to 1.83 s (median 0.2 s) after `GetFrontProcess` first named Chrome, and the person's app at about the same time: in 19 of 20 within 0.05 s of the hands. Asking back at that earlier moment was not tried.
 - **With an empty profile, started hidden, Chrome stayed behind** in 90 of 90 starts, unhidden afterwards or not, with another Chrome running or not. Started in view, it came forward 10 of 10 times.
 - **A rich text box shows a value it is given and doesn't tell its page.** The window looked right and the saved draft was empty. Key presses sent to Chrome do tell it, also from behind. Chrome drops them for emoji, so then the value is set and a space typed and taken back. Editors that keep their own copy of the text may still miss that [guess].
 - **A page's drop-down lists only the chosen option until it is opened,** and its own lists call their options plain text.
