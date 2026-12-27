@@ -96,9 +96,6 @@ pub fn look(apple: &Apple<'_>, app: &Value, ready: &Ready) -> Result<Plan, Troub
     let from = ours.or(before.copied()).unwrap_or(&Value::Null);
     let words_at = format!("/v1/appStoreVersions/{}/appStoreVersionLocalizations", id(from));
     let there = if from.is_null() { Vec::new() } else { apple.list(&words_at)? };
-    if ours.is_none() && !from.is_null() {
-        next.before.push(Stood::all(Read::List(words_at.clone()), &there));
-    }
     let at = if ours.is_some() { &mut plan } else { &mut next };
     other_languages(brief, &there, "the version", at);
     languages(brief, (&there, &words_at), ("appStoreVersion", from), &VERSION_TEXTS, at);
@@ -107,6 +104,10 @@ pub fn look(apple: &Apple<'_>, app: &Value, ready: &Ready) -> Result<Plan, Troub
     parts::review(apple, ready, from, at)?;
     info(apple, &path, ready, ours.is_some(), &mut plan, &mut next)?;
     if ours.is_none() {
+        if !from.is_null() {
+            // Last, because texts are what people type: so the least time passes before the version is made.
+            next.before.push(Stood::all(Read::List(words_at), &there));
+        }
         next.of_the_next();
         // The new version gets what the one before has at that moment, so that is read once more right before.
         plan.before = std::mem::take(&mut next.before);

@@ -27,6 +27,8 @@ fn plain(c: char) -> bool {
             return c != '\u{dbc}';
         }
         '×' | '÷' | 'ǀ'..='ǃ' => false,
+        // Latin letters with an apostrophe in them.
+        '\u{149}' | '\u{1e9a}' => false,
         // Letters of Chinese that are only strokes, and can pass for a quote.
         '丶' | '丷' | '冫' | '巜' | 'ㄍ' => false,
         // Latin, Greek and Cyrillic.
@@ -295,7 +297,7 @@ mod tests {
     #[test]
     fn what_looks_like_a_quote_or_like_nothing_is_written_out() {
         for sign in "\"“”„‟«»＂″ʺ〃❞❝״˝〞ˮ`´ᐦ\u{3164}\u{200b}\u{2800}\u{a0}\u{202e}\u{301}<>[]{}…\\\
-                     「」『』〝〞〟＇丶丷冫巜ㄍ\u{309b}\u{ff9e}\u{200e}\u{200f}\u{202a}\u{2066}\u{2069}\u{61c}\u{2060}\
+                     「」『』〝〞〟＇丶丷冫巜ㄍ\u{149}\u{1e9a}\u{309b}\u{ff9e}\u{200e}\u{200f}\u{202a}\u{2066}\u{2069}\u{61c}\u{2060}\
                      \u{feff}\u{3000}\u{115f}\u{ffa0}\u{fe0f}\u{ad}".chars()
         {
             assert_eq!(shown(&format!("a{sign}b")), format!("\"a<U+{:04X}>b\"", u32::from(sign)));
