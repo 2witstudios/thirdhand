@@ -2,19 +2,22 @@
 
 use serde_json::json;
 
-use crate::asking;
+use crate::done_on::places;
 use crate::found::Found;
 use crate::hands::{Action, App, Kind};
-use crate::known::ON_PAGE;
+use crate::known::{LEAVES, ON_PAGE};
 use crate::list::distinct;
+use crate::names::file;
+use crate::own::address;
+use crate::phrases::RELOADS;
 use crate::place::Site;
 use crate::reach::{Thing, reach};
 use crate::reason::signs_in;
-use crate::risk::Risk;
+use crate::risk::{Risk, opens};
 use crate::rules::{Answer, By, LONGEST, OFF, Rule, What, Where};
 use crate::saving::save_button;
 use crate::table::{Button, Deed, Need, Ruling, Table, named, sites};
-use crate::view::View;
+use crate::view::{Control, Role, View};
 
 /// What the person said themselves, by this name in the log.
 pub(crate) const PERSON: &str = "person";
@@ -27,12 +30,15 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
         Action::Focus(_) | Action::Unfold(_) | Action::Fold(_) => What::See,
         _ => What::Change,
     };
-    let on = distinct(asking::places(app, action, view).iter().flat_map(|p| sites(app, p)));
+    let on = distinct(places(app, action, view).iter().flat_map(|p| sites(app, p)));
     let mut to: Vec<Where> = found.iter().flat_map(|f| f.to.iter().cloned().map(leads)).collect();
     let mut whats = found.map_or_else(|| vec![harmless], Found::whats);
     // The agent's mark adds to what it does.
     if found.is_some_and(|f| f.risks == [Risk::Marked]) {
         whats.push(harmless);
+    }
+    if starts(app, action, view) {
+        whats.push(What::Front);
     }
     if let Action::Press(c) = action
         && found.is_some()
@@ -70,6 +76,42 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
             anyhow: habit.filter(|h| !h.makes && !signs_in).map(|h| json!(h.anyhow).to_string()),
         },
     }
+}
+
+/// Whether it starts an app, which can be asked not to come in front and comes all the same: by itself, by a file that is
+/// opened where files are kept, or by an address that is for one, of a link or typed. What isn't called like a file can be
+/// a folder.
+fn starts(app: &App, action: &Action, view: &View) -> bool {
+    let files = app.kind == Kind::Files;
+    let one = |c: &Control| file(&c.label);
+    // Keys, menus and buttons open whatever is selected.
+    let selected = || view.controls.iter().any(|c| (c.selected || view.focus == Some(c.id)) && one(c));
+    let by_key = matches!(action, Action::Keys(chord, _) if chord.commands() || chord.key == "return");
+    // A path says what it is, and anything else could be the new name of a file.
+    let path = |f: &Control| f.value.contains(['/', '\\']) || address(&f.label);
+    let typed = |f: &Control| match app.kind {
+        _ if f.in_page() || !f.role.writes() || ON_PAGE.names(&f.label) => false,
+        Kind::Browser => Site::for_an_app(&f.value),
+        Kind::Files => path(f) && (file(&f.value) || Site::for_an_app(&f.value)),
+        _ => false,
+    };
+    let stays = |c: &Control| LEAVES.names(&c.label) || RELOADS.names(&c.label);
+    let beside = matches!(action, Action::Press(c) if c.role == Role::Button && !c.in_page() && !stays(c)
+        && view.around(c.id).iter().any(typed));
+    let opened = |thing: &Thing| match thing {
+        Thing::Opened(c) => one(c) || c.selected && selected(),
+        // Wherever the cursor is, Return opens what is selected.
+        Thing::Hidden(_) | Thing::Sent(None, _) => by_key && selected(),
+        Thing::Item(path) => path.iter().any(|p| opens(p)) && selected(),
+        _ => thing.controls().iter().any(|c| c.role != Role::Row && opens(&c.label)) && selected(),
+    };
+    let to_an_app = |thing: &Thing| match thing {
+        Thing::Address(c) | Thing::Sent(Some(c), _) if typed(c) => true,
+        _ => thing.controls().iter().any(|c| c.leads == Some(Site::App)),
+    };
+    matches!(action, Action::Start(_))
+        || beside
+        || reach(app, action, view).iter().any(|thing| to_an_app(thing) || files && opened(thing))
 }
 
 /// Where an address leads, as far as rules go.
@@ -115,8 +157,14 @@ pub(crate) struct Offer {
 /// What "always", "for this job" and "never" would say: of being in one place, or of one button there. Never of a whole
 /// kind of step: it is by its words that we call it that, and a wrong word must not become a wide rule. One rule can't
 /// say two things, so a step that needs two is asked each time, and so is what the agent itself calls risky and
-/// whatever costs money. `lacks`: why the question itself is none that a lasting yes can be given to.
-pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool, lacks: Option<&'static str>) -> Offer {
+/// whatever costs money or `confirms` something. `lacks`: why the question itself is none that a lasting yes can be given to.
+pub(crate) fn offer(
+    ruling: &Ruling,
+    deed: &Deed,
+    marked: bool,
+    confirms: bool,
+    lacks: Option<&'static str>,
+) -> Offer {
     let Some(need) = ruling.open.first() else { return Offer::default() };
     let name = Some(&*deed.button.name).filter(|n| !named(n).is_empty() && n.chars().count() <= LONGEST);
     let button = |b: &Option<String>| Some(yes_to(need, Some((name?, b.as_ref()?))));
@@ -137,6 +185,7 @@ pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool, lacks: Option<&'
     let once = match &need.spot {
         _ if pays => Some("it is about money"),
         _ if marked => Some("the agent itself calls it risky"),
+        _ if confirms => Some("what it confirms can be something else each time"),
         Where::Site(Site::Untold) | Where::AnySite => Some("it can't be told which website that is"),
         _ if ruling.open.len() > 1 => Some("it does more than one thing"),
         _ => None,
@@ -182,6 +231,9 @@ pub(crate) fn never(app: &App, ruling: &Ruling) -> No {
             "It can't be told which website that leads to, and this agent may use only some.".to_owned()
         }
         Some(Need { what: None, .. }) => format!("{app} isn't one of the apps this agent may use."),
+        Some(Need { what: Some(What::Front), .. }) => {
+            "This can bring an app in front, and the answer to “front” is never.".to_owned()
+        }
         Some(Need { what: Some(what), .. }) => {
             format!("This agent may not do that here: the answer to “{}” is never.", what.word())
         }

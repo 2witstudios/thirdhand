@@ -235,6 +235,10 @@ impl Tree for Asking<'_> {
         self.ahead.borrow_mut().extend(sure);
     }
 
+    fn place(&self, row: &El) -> Option<usize> {
+        row.get("AXIndex", self.until).ok()?.text().parse().ok()
+    }
+
     fn parent(&self, el: &El) -> Result<El, Lost> {
         el.get("AXParent", self.until)?.element().ok_or(Lost::Nothing)
     }

@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use crate::asking::places;
+use crate::done_on::{page_missing, places};
 use crate::engine::{CHANGED, Going};
 use crate::filled::{Filled, gone};
 use crate::find::Refs;
@@ -51,6 +51,8 @@ pub(crate) struct Run<'a> {
     pub(crate) stays_in_front: bool,
     /// The window before the last step that did something, so a `wait` knows what is new.
     pub(crate) before_last: Option<Told>,
+    /// How long an answer to it can take, if it has no state of its own to show.
+    pub(crate) due: Option<Moment>,
     /// What the app said on the way, with the step it came after.
     pub(crate) said: Vec<(usize, String)>,
     /// Options that were showing and are closed again, and what went along with a step.
@@ -87,6 +89,7 @@ impl<'a> Run<'a> {
             unfolded: None,
             stays_in_front: false,
             before_last: None,
+            due: None,
             said: Vec::new(),
             noted: Vec::new(),
         })
@@ -96,7 +99,7 @@ impl<'a> Run<'a> {
     pub(crate) fn all(&mut self, steps: &[Step]) -> Vec<Receipt> {
         let mut receipts: Vec<Receipt> = Vec::new();
         for (i, step) in steps.iter().enumerate() {
-            (self.at, self.marked, self.on) = (i + 1, step.risky, None);
+            (self.at, self.marked, self.on, self.due) = (i + 1, step.risky, None, None);
             self.table.step = self.at;
             let (was, heard) = (self.seen.clone(), self.told.clone());
             let receipt = self.step(step).unwrap_or_else(|r| r);
@@ -146,12 +149,36 @@ impl<'a> Run<'a> {
         }
     }
 
+    fn page_missing(&self, action: &Action) -> bool {
+        page_missing(&self.watch.app, action, &self.seen)
+    }
+
+    /// Waits for the page that a browser's own button or key is about. Not for ever: some windows never show one, and then
+    /// nobody can tell which website it is.
+    fn page_shown(&mut self, action: &Action) -> Result<(), Receipt> {
+        let (began, limits) = (self.watch.now(), &self.watch.limits);
+        let (soon, busy) = (began + limits.prove, began + limits.busy);
+        while self.page_missing(action) {
+            let end = if self.seen.loading { busy } else { soon };
+            if self.watch.now() >= end {
+                break;
+            }
+            self.watch.pause(end)?;
+            self.look(Scope::Visible)?;
+        }
+        Ok(())
+    }
+
     /// Leave to do what `make` comes to, which is asked again whenever time has passed: first for being where it is
     /// done, then for the step. What the person said, and whether they were asked again, holds for all its tries.
     fn permit(&mut self, make: &Make<'_, 'a>, said: &mut (Option<Yes>, bool)) -> Result<Permit, Receipt> {
         let (yes, again) = said;
         loop {
-            let action = self.ready(make)?;
+            let mut action = self.ready(make)?;
+            if yes.is_none() && self.page_missing(&action) {
+                self.page_shown(&action)?;
+                action = self.ready(make)?;
+            }
             let mut question = match self.judge(action, yes.as_ref()) {
                 Verdict::Go(permit) => return Ok(permit),
                 Verdict::Never(no) => return Err(self.refused(no)),
@@ -183,6 +210,10 @@ impl<'a> Run<'a> {
     /// on another, whoever would allow it there.
     pub(crate) fn make(&mut self, make: &Make<'_, 'a>) -> Result<Action, Receipt> {
         let action = make(self)?;
+        // Which website it is will be told by the page that comes, and the step is judged by it then.
+        if self.on.is_none() && self.page_missing(&action) {
+            return Ok(action);
+        }
         let places = places(&self.watch.app, &action, &self.seen);
         let now: Vec<Site> = places.iter().flat_map(Place::sites).cloned().collect();
         let first = self.on.get_or_insert_with(|| now.clone());
@@ -274,6 +305,7 @@ impl<'a> Run<'a> {
     pub(crate) fn do_and_see(&mut self, make: &Make<'_, 'a>) -> Result<Receipt, Receipt> {
         let acted = self.carry_out(make)?;
         self.before_last = Some(Told::of(&acted.before, &self.watch.app, self.table));
+        self.due = receipt::shows_elsewhere(&acted).then_some(acted.done + self.watch.limits.prove);
         if acted.action.commits() && !acted.goes.is_empty() {
             // It can be more than the agent may hear.
             let whole = self.before_last.as_ref().is_some_and(|told| told.whole);
@@ -303,8 +335,8 @@ impl<'a> Run<'a> {
                 return Receipt::Confirmed(evidence);
             }
             let hope = receipt::may_come(acted, &self.seen, &self.watch.heard);
-            // With no hope of proof, still see what comes of it.
-            let answered = !hope && changed;
+            // With no hope of proof, still see what comes of it. What has a state to show is as asked then.
+            let answered = !hope && (changed || !receipt::by_word(acted));
             if answered || self.watch.now() >= end {
                 return receipt::unconfirmed(acted, &self.seen, &self.watch.heard, changed);
             }
@@ -321,7 +353,8 @@ impl<'a> Run<'a> {
         self.said.extend(new.map(|t| (self.at, t.to_owned())));
     }
 
-    /// Waits until the window has stopped changing, and doesn't say it is busy.
+    /// Waits until the window has stopped changing, and doesn't say it is busy. If the step has no state to show, also for
+    /// something that can be its answer, as long as one can take.
     pub(crate) fn settle(&mut self, was: &View) -> Result<(), Receipt> {
         let began: Moment = self.watch.now();
         let (calm, busy) = (began + self.watch.limits.settle, began + self.watch.limits.busy);
@@ -335,7 +368,10 @@ impl<'a> Run<'a> {
             let loading = self.told.loading && !was.loading
                 || self.told.texts().any(|t| t.ends_with('…') && !old.contains(t));
             let now = self.watch.now();
-            if !loading && (now >= calm || !something && self.seen.same(&last)) || now >= busy {
+            let before = self.before_last.as_ref();
+            let due = self.due.is_some_and(|due| now < due)
+                && before.is_some_and(|before| !receipt::can_answer(before, &self.told));
+            if !loading && !due && (now >= calm || !something && self.seen.same(&last)) || now >= busy {
                 return Ok(());
             }
         }

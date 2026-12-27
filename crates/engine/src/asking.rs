@@ -5,19 +5,18 @@ use std::collections::HashSet;
 use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use std::sync::LazyLock;
 
-use crate::draft::{Draft, along, along_to};
+use crate::done_on::places;
+use crate::draft::{Draft, NEAR, along, along_to};
 use crate::found::Found;
 use crate::guard::Case;
-use crate::hands::{Action, App, Kind, Moment};
-use crate::known::{LEAVES, ON_PAGE};
-use crate::list::distinct;
+use crate::hands::{Action, App, Moment};
 use crate::money::amounts;
-use crate::names::{file, pastes};
-use crate::place::{Place, Site};
+use crate::names::{Answers, answers, confirms, everywhere, file, pastes};
+use crate::place::Place;
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{Risk, SHORTENED, blank, quoted, title};
 use crate::rules::Where;
-use crate::says::{behind_too, names_it, questions, scope};
+use crate::says::{asks, behind_too, names_it, questions, scope, sentence};
 use crate::text::{clip, plainly};
 use crate::view::{Control, Role, View};
 
@@ -32,80 +31,45 @@ const SHORT: usize = 50;
 /// How many are named of those who are too many to name.
 const FIRST: usize = 5;
 
-/// The controls that a step is about: those of its window.
-fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
-    let at = match action {
+/// The control that a step uses. A key without a cursor uses a button, if only one is there for it.
+fn used(app: &App, action: &Action, view: &View) -> Option<Control> {
+    match action {
         Action::Menu(_) | Action::Keys(..) => match cursor(view) {
             Cursor::In(c) => Some(c),
-            _ => None,
+            _ => match reach(app, action, view).iter().flat_map(Thing::controls).collect::<Vec<_>>()[..] {
+                [c] => Some(c.clone()),
+                _ => None,
+            },
         },
         a => a.control().cloned(),
-    };
-    scope(app, view, at.as_ref())
+    }
+}
+
+/// The controls that a step is about: those of its window.
+pub(crate) fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
+    scope(app, view, used(app, action, view).as_ref())
+}
+
+/// Whether it confirms something: by its own name, or because its dialog or small window says so. There every button does
+/// it but a plain no. On a page a line can be about anything: a heading counts there, and what stands close to the button.
+/// "OK" and its like say nothing of their own, so for them it is any line, also outside a dialog that the page draws.
+pub(crate) fn confirming(case: &Case<'_>, button: &str) -> bool {
+    let used = used(&case.app, &case.action, case.view);
+    let around = scope(&case.app, case.view, used.as_ref());
+    let own = used.as_ref().and_then(|c| case.view.dialog(c.id)).unwrap_or_default();
+    let says = |c: &Control| !c.role.acts() && confirms(c.words());
+    let any = asks(around) || everywhere(button);
+    let at = around.iter().position(|c| used.as_ref().is_some_and(|u| u.id == c.id));
+    let near = |i: usize| at.is_some_and(|at| i.abs_diff(at) <= NEAR);
+    let there = |(i, c): (usize, &Control)| says(c) && (any || c.role == Role::Heading || near(i));
+    let said = own.iter().any(says) || around.iter().enumerate().any(there);
+    confirms(button) || said && !matches!(answers(button), Some(Answers::Refuses))
 }
 
 /// What can go along with it. Whatever a dialog sends off after "Send without a subject?" stands behind it.
 fn draws_on<'v>(case: &Case<'v>, found: &Found) -> &'v [Control] {
     let around = about(&case.app, &case.action, case.view);
     if found.reaches() { behind_too(case.view, around) } else { around }
-}
-
-/// Where a step is done: wherever anything is that it reaches. What isn't a control is where the cursor is. Without
-/// a cursor it is the page that the window shows; with one that can't be seen, a page that can't be told.
-pub(crate) fn places(app: &App, action: &Action, view: &View) -> Vec<Place> {
-    let shown = || about(app, action, view).iter().map(|c| &c.place).find(|p| p.is_page());
-    let itself = || match (action, action.control()) {
-        (_, Some(c)) => view.get(c.id).unwrap_or(c).place.clone(),
-        (Action::Menu(_) | Action::Keys(..), None) => match (cursor(view), shown()) {
-            (Cursor::In(c), _) => c.place,
-            (Cursor::Nowhere, Some(page)) => page.clone(),
-            (Cursor::Unseen, Some(_)) => Place::page("", None),
-            (_, None) => Place::App,
-        },
-        _ => Place::App,
-    };
-    let things = reach(app, action, view);
-    let mut on: Vec<Place> = Vec::new();
-    for thing in &things {
-        let controls = thing.controls();
-        on.extend(controls.is_empty().then(itself));
-        on.extend(controls.into_iter().map(|c| c.place.clone()));
-    }
-    on.extend(things.is_empty().then(itself));
-    let own = |p: &Place| p.sites().first().is_none_or(|s| **s == Site::Untold);
-    if app.kind == Kind::Browser && on.iter().all(own) && !lets_be(action, &things, view) {
-        on.extend(pages(action, view));
-    }
-    distinct(on)
-}
-
-/// The pages that a browser's own buttons, menus and keys are about: those its window shows, or if it shows none
-/// those of the others.
-fn pages(action: &Action, view: &View) -> Vec<Place> {
-    let around = action.control().map_or(&view.controls[..], |c| view.around(c.id));
-    let shown = |controls: &[Control]| {
-        distinct(controls.iter().map(|c| &c.place).filter(|p| p.pages().len() == 1).cloned())
-    };
-    let here = shown(around);
-    if here.is_empty() { shown(&view.controls) } else { here }
-}
-
-/// Whether a browser's page has nothing to do with it: it goes somewhere else, or only moves the cursor.
-fn lets_be(action: &Action, things: &[Thing], view: &View) -> bool {
-    match action {
-        Action::Start(_) | Action::Front | Action::Focus(_) | Action::Fold(_) => true,
-        Action::Write(c, _) => !ON_PAGE.names(&c.label) && view.dialog(c.id).is_none(),
-        Action::Keys(chord, _) if chord.commands() && matches!(&*chord.key, "t" | "n" | "w" | "l") => true,
-        _ => {
-            let one = |thing: &Thing| match thing {
-                Thing::Address(c) => view.dialog(c.id).is_none(),
-                Thing::Used(c) | Thing::Chosen(c) => c.role == Role::Tab || LEAVES.names(&c.label),
-                Thing::Item(path) => path.last().is_some_and(|l| LEAVES.names(l)),
-                _ => false,
-            };
-            !things.is_empty() && things.iter().all(one)
-        }
-    }
 }
 
 /// What the person reads.
@@ -166,7 +130,8 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
         set.iter().any(|c| action.control().is_none_or(|itself| itself.id != c.id) && is(c))
     };
     let dialog = window.first().is_some_and(|w| w.role == Role::Dialog);
-    let of_what = if deed && dialog || window.iter().any(questions) {
+    let tells = |c: &Control| !c.role.acts() && sentence(c.words());
+    let of_what = if dialog && (deed || window.iter().any(tells)) || window.iter().any(questions) {
         !whom.is_empty() || beside(&|c| c.selected && c.role == Role::Row) || window.iter().any(names_it)
     } else {
         let told = !(whom.is_empty() && names.is_empty()) || under.is_some() || beside(&|_| true);

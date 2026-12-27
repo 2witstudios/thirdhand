@@ -200,13 +200,15 @@ fn look(app: &El, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Lost>
     }
 }
 
+const PASSWORD: &str = "the cursor is in a password field";
+
 /// Chooses an item. Its menu stays shut. A press works only if macOS was asked just before and says that the item is
 /// enabled; otherwise it does nothing and still answers "done".
 pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<Answer, No> {
     let Some((name, path)) = item.path.split_last() else { return Err(No::Gone) };
     if s.in_password(until)? {
         // Its commands would work on what the field holds.
-        return Err(No::Cannot("the cursor is in a password field"));
+        return Err(No::Cannot(PASSWORD));
     }
     let run = u64::try_from(s.pid).map_err(|_| No::Gone)?;
     let find = || {
@@ -219,6 +221,10 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
         // That could be from when its app was in front.
         ears::wait(until.min(end), || None::<()>);
         found = find()?;
+        // The cursor may have gone there meanwhile.
+        if s.in_password(until)? {
+            return Err(No::Cannot(PASSWORD));
+        }
     }
     if found.menu.is_some() {
         return Err(No::Changed);

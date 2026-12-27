@@ -79,8 +79,8 @@ impl Engine {
         };
         let app = permit.app().clone();
         let noted = table.noted();
-        let mut watch = Watch::new(&*self.hands, app, &self.limits, &halt, &doubts);
-        if let Err(why) = watch.until_still(self.limits.opening, FRONT) {
+        let mut watch = Watch::new(self, app, &halt, &doubts);
+        if let Err(why) = watch.until_still(self.limits.still, FRONT) {
             // Whoever types for minutes loses a key or two, and has the front back. That is better than no work at all.
             if watch.unready(self.limits.gap).is_some_and(|why| why != BUSY) {
                 return Err(words(why));

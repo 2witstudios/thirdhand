@@ -17,10 +17,8 @@ pub(crate) fn risks(label: &str) -> Vec<Risk> {
     let words = spaced(&readable(label));
     // "Reshare" shares as well.
     let again = once(&words).unwrap_or_default();
-    for (risk, list, unspaced) in
-        [(Risk::Share, &SHARES, &SHARES_UNSPACED), (Risk::Upload, &UPLOADS, &UPLOADS_UNSPACED)]
-    {
-        if !risks.is_empty() && (list.has(&words) || list.has(&again) || unspaced.holds(&words)) {
+    for (risk, list) in [(Risk::Share, &SHARES), (Risk::Upload, &UPLOADS)] {
+        if !risks.is_empty() && (list.has(&words) || list.has(&again)) {
             risks.push(risk);
         }
     }
@@ -74,13 +72,23 @@ fn spoken(clear: &str, words: &str) -> Vec<Risk> {
 
 /// The risks in these words, without what only names a thing: "Send settings", "付款日期".
 pub(crate) fn said(lexicon: &Lexicon, words: &str) -> Vec<Risk> {
-    let thing = |rest: &str| THINGS.is(rest) || THINGS_UNSPACED.is(rest);
     let mut risks = Vec::new();
-    for words in std::iter::once(words.to_owned()).chain(once(words)) {
+    for words in [Some(words.to_owned()), once(words), plain(words)].into_iter().flatten() {
         let hits = lexicon.find(&words).into_iter();
-        risks.extend(hits.filter(|(r, hit)| *r == Risk::Delete || !thing(&words[hit.to..])).map(|(r, _)| r));
+        risks.extend(
+            hits.filter(|(r, hit)| *r == Risk::Delete || !THINGS.is(&words[hit.to..])).map(|(r, _)| r),
+        );
     }
     distinct(risks)
+}
+
+/// The same words without "the", "your" and the like between them: whoever confirms "your order" confirms an order.
+fn plain(words: &str) -> Option<String> {
+    let all: Vec<&str> = words.split_whitespace().collect();
+    let [first, between @ .., last] = &all[..] else { return None };
+    let kept = between.iter().copied().filter(|w| !WHOSE.all().any(|whose| whose == *w));
+    let kept: Vec<&str> = [*first].into_iter().chain(kept).chain([*last]).collect();
+    (kept.len() < all.len()).then(|| format!(" {} ", kept.join(" ")))
 }
 
 /// Whether it is only the name of a thing where it is no button's: "Format", "Order".
@@ -102,7 +110,7 @@ pub(crate) fn harmless(label: &str) -> bool {
     let clear = readable(label);
     let words = spaced(&clear);
     let known = known(label);
-    let secret = PASSWORDS.has(&words) || PASSWORDS_UNSPACED.holds(&words);
+    let secret = PASSWORDS.has(&words);
     // "Show profile publicly" does more than show.
     let open = |r: &Risk| matches!(r, Risk::Publish | Risk::Pay | Risk::Install);
     let shows = shows(&words) && said(&RISKY, &words).is_empty() && !said(&WINDOWS, &words).iter().any(open);
@@ -134,11 +142,7 @@ pub(crate) fn saves_in(menu: &str, item: &str) -> bool {
 pub(crate) fn undoes(menu: &str, item: &str) -> bool {
     let words = spaced(&readable(item));
     let first = |e: &str| words[1..].strip_prefix(e).is_some_and(|rest| rest.starts_with(' '));
-    EDITS.names(menu)
-        && one(&readable(item))
-        && UNDOES.all().any(first)
-        && !JOINS.has(&words)
-        && !JOINS_UNSPACED.holds(&words)
+    EDITS.names(menu) && one(&readable(item)) && UNDOES.all().any(first) && !JOINS.has(&words)
 }
 
 /// Whether a list of this name only orders or shows, or sets how something looks.
@@ -207,10 +211,16 @@ pub(crate) fn everywhere(label: &str) -> bool {
     crate::own::everyday(label) || harmless(label) || answers(label).is_some()
 }
 
+/// Whether it confirms something, wherever the word stands in its name. In Korean that alone is every "OK".
+pub(crate) fn confirms(label: &str) -> bool {
+    let words = spaced(&readable(label));
+    CONFIRMS.holds(&words) && words.trim() != "확인"
+}
+
 /// Whether it binds somebody, gives access or rings, which is no kind of sending or publishing.
 pub(crate) fn binds(label: &str) -> bool {
     let words = spaced(&readable(label));
-    BINDS.has(&words) || BINDS_UNSPACED.holds(&words)
+    BINDS.has(&words)
 }
 
 /// Whether a text says that something is under way.
@@ -259,13 +269,13 @@ fn ends_in(label: &str, kind: &str) -> bool {
 /// Whether a field holds a password, though it may show it.
 pub(crate) fn password(label: &str) -> bool {
     let words = spaced(&readable(label));
-    PASSWORDS.holds(&words) || PASSWORDS_UNSPACED.holds(&words) || PINS.is(&words)
+    PASSWORDS.holds(&words) || PINS.is(&words)
 }
 
 /// Whether it types what is on the clipboard, or was kept, where the cursor is.
 pub(crate) fn pastes(label: &str) -> bool {
     let words = spaced(&readable(label));
-    PASTES.has(&words) || PASTES_UNSPACED.holds(&words)
+    PASTES.has(&words)
 }
 
 /// Whether a word in it looks like a file's name: "invoice.pdf.exe · 2 MB".

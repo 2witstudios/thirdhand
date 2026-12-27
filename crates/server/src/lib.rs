@@ -18,6 +18,6 @@ mod who;
 mod work;
 
 pub use host::{Host, Served, Window};
-pub use question::{IN_CHAT, PATIENCE, heading, longer, words};
+pub use question::{IN_CHAT, LONGEST, PATIENCE, heading, longer, words};
 pub use relay::relay;
 pub use who::{Known, Peer, Strangers, Who};

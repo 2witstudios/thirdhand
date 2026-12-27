@@ -5,6 +5,7 @@
 mod common;
 
 use common::Desk;
+use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use hands::Role;
 use hands::fake::{Does, FakeApp, Widget, w};
 
@@ -26,9 +27,19 @@ fn list(names: &[&str]) -> Vec<Widget> {
 
 /// How often a click on the row asks in a window with all this.
 fn click(all: Vec<Widget>, row: &str) -> usize {
-    let desk = Desk::new(vec![FakeApp::new(1, "App", all)]);
+    let desk = Desk::new(vec![FakeApp::new(1, "App", all.clone())]);
     desk.does(&[("click", row, "")]);
-    desk.person.asked.lock().unwrap().len()
+    let asked = desk.person.asked.lock().unwrap().len();
+    // At Full nobody is asked, and "delete: never" stops what is asked about here.
+    if row == "Trash" {
+        let mut desk = Desk::new(vec![FakeApp::new(1, "App", all)]);
+        desk.caller = Caller::at(Level::Full);
+        let never = Rule { answer: Answer::Never, ..common::allows("no", Some(What::Delete), Where::AnyApp) };
+        desk.caller.layers[0].rules.push(never);
+        let out = desk.does(&[("click", row, "")]);
+        assert_eq!(desk.fake.world().journal.is_empty(), asked > 0, "{}", out.text);
+    }
+    asked
 }
 
 fn asks(before: Vec<Widget>, row: &str) -> usize {

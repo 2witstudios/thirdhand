@@ -18,10 +18,9 @@ static CHOOSES: List = List::new(
     choose, select, pick, destination, to, into, move, label, labels, assign, wählen, auswählen, ziel, verschieben, bewegen, \
     choisir, choisissez, sélectionner, sélectionnez, déplacer, vers, elegir, elige, seleccionar, selecciona, destino, mover, \
     escolher, escolha, selecionar, scegli, seleziona, sposta, kies, selecteer, verplaatsen, verplaats, välj, flytta, vælg, flyt, \
-    velg, flytt, wybierz, przenieś, seç, taşı, выберите, переместить, اختر, نقل, 选择, 選択, 선택",
+    velg, flytt, wybierz, przenieś, seç, taşı, выберите, переместить, اختر, نقل, 选择, 選択, 선택, \
+    選擇, 移动, 移動, 移到, 이동, ย้าย, เลือก",
 );
-/// The same in languages without spaces.
-static CHOOSES_UNSPACED: List = List::new("选择, 選擇, 選択, 移动, 移動, 移到, 선택, 이동, ย้าย, เลือก");
 /// The folders that mail, notes, pictures and files are kept in, wherever one is.
 static FOLDERS: List = List::new(
     "\
@@ -54,7 +53,7 @@ fn folder(label: &str) -> bool {
 /// Whether it says that something is chosen, or goes somewhere.
 fn chooses(text: &str) -> bool {
     let words = spaced(&readable(text));
-    CHOOSES.has(&words) || CHOOSES_UNSPACED.holds(&words)
+    CHOOSES.has(&words)
 }
 
 /// Whether this step is a click on a folder that only shows what is in it. The list says which of its rows is chosen, as

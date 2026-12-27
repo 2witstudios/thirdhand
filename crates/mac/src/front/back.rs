@@ -1,0 +1,88 @@
+//! An app that came forward by our doing goes back, also when macOS lets the first request pass. As long as it stays, the
+//! person types into an app they didn't choose.
+
+use std::time::Duration;
+
+use engine::hands::Moment;
+use engine::record::{Front, TOUCHED};
+
+use super::*;
+
+/// After how long without a change it is asked for again, each time counted from the last request.
+const GAPS: [Duration; 5] = [
+    Duration::from_millis(100),
+    Duration::from_millis(300),
+    Duration::from_millis(600),
+    Duration::from_millis(1200),
+    Duration::from_millis(2400),
+];
+
+/// So long an app has to be there before a click or a key can be meant for it. Until then it is what they were doing before
+/// they saw it [guess].
+pub(crate) const SEEN: Duration = Duration::from_millis(400);
+
+/// The person's hands at one moment: how long ago the last click and the last key were. Never which key.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Hands {
+    pub(crate) at: Moment,
+    pub(crate) click: Duration,
+    pub(crate) key: Duration,
+}
+
+/// Whether they went on in the app that has been in front since `came`, so that it is theirs now. A click says so
+/// once they could see it. A key does only if they began to type then: whoever goes on typing still means their own app.
+fn chose(came: Moment, before: Hands, now: Hands) -> bool {
+    let clicked = now.click + SEEN <= now.at.since(came);
+    let paused = before.at.since(came) >= SEEN && before.key >= TOUCHED;
+    clicked || paused && now.key < now.at.since(before.at)
+}
+
+/// The app that came is theirs from here on: it isn't taken back any more, and the next lending goes back to it.
+fn kept(came: Front) {
+    if let Some(run) = came.app {
+        record().get_or_insert_default().kept(run);
+    }
+    if let Who::Us(ticket) = came.by {
+        lock(&OPENING).over(ticket);
+    }
+    windows::forget();
+}
+
+/// Asks again and again until this app is back, and stops for good once another has come, the front was lent anew or the
+/// person has gone on in the one that is there. The first request was passed over once (macOS 15, run 52157249970).
+pub fn see_it_back(to: u64, came: Front) {
+    let lent = LENT.load(SeqCst);
+    std::thread::spawn(move || {
+        let mut before = touch::hands();
+        for gap in GAPS {
+            let same = |r: &mut Option<FrontRecord>| r.get_or_insert_default().front() == came;
+            drop(CAME.wait_timeout_while(record(), gap, same));
+            // A report can be late, but not what is so now. If that isn't known, they may have gone elsewhere.
+            let known = look_from_anywhere();
+            let hands = touch::hands();
+            if now() != came || LENT.load(SeqCst) != lent {
+                return;
+            }
+            if chose(came.since, before, hands) {
+                clock::trace("the front: they went on in the app that came, so it stays");
+                return kept(came);
+            }
+            before = hands;
+            if !known {
+                continue;
+            }
+            let other_way = quirks::bring_without_windows(to);
+            if !other_way {
+                ask(to);
+            }
+            let after = hands.at.since(came.since);
+            clock::trace(&format!(
+                "the front: not back after {after:.0?}, asked again, SkyLight: {other_way}"
+            ));
+        }
+    });
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/back.rs"]
+mod tests;

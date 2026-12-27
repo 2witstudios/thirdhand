@@ -1,7 +1,7 @@
 //! What of an app's windows is worth telling, in reading order. Knows nothing of Accessibility: it is told
 //! what each thing says of itself, so its rules are tested on windows that aren't real.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::hash::Hash;
 use std::rc::Rc;
 
@@ -12,9 +12,13 @@ use engine::view::{Control, Id, Role};
 use crate::ax::Lost;
 
 mod again;
+mod kept;
 mod rows;
 mod told;
-pub(crate) use again::again;
+pub(crate) use again::{again, there};
+pub(crate) use kept::Kept;
+use kept::Said;
+pub(crate) use kept::Wrote;
 use told::control;
 
 /// The most things to look at in one read. Beyond that the view is cut.
@@ -70,66 +74,10 @@ pub(crate) trait Tree {
     fn rows(&self, el: &Self::El) -> Result<Rows<Self::El>, Lost>;
     /// All that is in this is about to be asked for its facts. It is a window, or a row that may be out of view.
     fn ahead(&self, el: &Self::El, window: bool);
+    /// Which row of its table this is.
+    fn place(&self, row: &Self::El) -> Option<usize>;
     /// What this is in.
     fn parent(&self, el: &Self::El) -> Result<Self::El, Lost>;
-}
-
-/// What is kept of an app between reads.
-pub(crate) struct Kept<E> {
-    ids: HashMap<(E, bool), Id>,
-    next: u64,
-    /// What the rows of its tables held when they were last read.
-    rows: HashMap<E, Vec<Control>>,
-    /// Windows that were small when they were last read, with no rows out of view.
-    small: HashSet<E>,
-    /// The control whose options were asked for. Apps go on listing them after they are closed.
-    pub(crate) unfolded: Option<Id>,
-    /// Its options as they were while it was open. AppKit's lists say of nothing inside them once they are shut, but the
-    /// options themselves go on answering, and can be pressed.
-    pub(crate) held: Vec<E>,
-}
-
-impl<E: Clone + Eq + Hash> Kept<E> {
-    pub(crate) fn new() -> Self {
-        Kept {
-            ids: HashMap::new(),
-            next: 1,
-            rows: HashMap::new(),
-            small: HashSet::new(),
-            unfolded: None,
-            held: Vec::new(),
-        }
-    }
-
-    /// Its number, for as long as it lives. `note` is for what we say about it ourselves.
-    pub(crate) fn id(&mut self, el: &E, note: bool) -> Id {
-        let next = &mut self.next;
-        *self.ids.entry((el.clone(), note)).or_insert_with(|| {
-            *next += 1;
-            Id(*next - 1)
-        })
-    }
-
-    /// What has this number.
-    pub(crate) fn el(&self, id: Id) -> Option<E> {
-        self.ids.iter().find(|((_, note), its)| **its == id && !note).map(|((el, _), _)| el.clone())
-    }
-
-    /// The window that will probably be asked about in one question at the next read, if it is only one.
-    pub(crate) fn next(&self) -> Option<E> {
-        let mut small = self.small.iter();
-        small.next().filter(|_| small.next().is_none()).cloned()
-    }
-
-    /// Forgets what wasn't in the last read, once that is more than twice what was: apps make and drop
-    /// things all day.
-    fn tidy(&mut self, controls: &[Control], rows: &HashSet<E>) {
-        self.rows.retain(|row, _| rows.contains(row));
-        if self.ids.len() > 2 * controls.len() + 1000 {
-            let there: HashSet<Id> = controls.iter().map(|c| c.id).collect();
-            self.ids.retain(|_, id| there.contains(id));
-        }
-    }
 }
 
 /// Reads these windows: first all that is in view, then the rows that aren't, since an app may have to
@@ -150,6 +98,8 @@ pub(crate) fn read<T: Tree>(
         loading: false,
         out: Vec::new(),
         rows: HashSet::new(),
+        words: Vec::new(),
+        named: false,
     };
     let small = std::mem::take(&mut walk.kept.small);
     for w in windows {
@@ -178,6 +128,10 @@ fn is_told(c: &Control, unread: bool) -> bool {
         || c.role.acts()
         || !c.label.is_empty()
         || speaks && (unread || !c.value.is_empty())
+}
+
+fn is_table<E>(f: &Facts<E>) -> bool {
+    matches!(f.role.as_str(), "AXTable" | "AXOutline")
 }
 
 /// A part of the view.
@@ -212,6 +166,8 @@ struct Spot {
     of: Option<Id>,
     /// In a page's list to choose from, which Chrome tells from others by leaving out its sort, or a group in it.
     options: bool,
+    /// The button this is in.
+    button: Option<Id>,
     /// In a table's row. Tables in there are read with it.
     row: bool,
 }
@@ -227,6 +183,10 @@ struct Walk<'a, T: Tree> {
     out: Vec<Part<T::El>>,
     /// Every row there is, so that those that are gone aren't kept.
     rows: HashSet<T::El>,
+    /// What the row that is being read says so far.
+    words: Vec<Said>,
+    /// Whether that has more in it than what buttons and fields say.
+    named: bool,
 }
 
 impl<T: Tree> Walk<'_, T> {
@@ -241,6 +201,8 @@ impl<T: Tree> Walk<'_, T> {
             Err(Lost::Gone) => return Ok(()),
             // One thing that won't answer doesn't keep the rest from being read. It could be a warning.
             Err(_) => {
+                let of = at.button.unwrap_or_else(|| self.kept.id(el, false));
+                self.words.push(Said { of, words: None });
                 self.unread(el, at, false);
                 return Ok(());
             }
@@ -249,11 +211,7 @@ impl<T: Tree> Walk<'_, T> {
         if matches!(f.subrole.as_str(), "AXMinimizeButton" | "AXZoomButton" | "AXFullScreenButton") {
             return Ok(());
         }
-        let table = if matches!(f.role.as_str(), "AXTable" | "AXOutline") {
-            self.rows(el, &mut f, at)?
-        } else {
-            None
-        };
+        let table = if is_table(&f) { self.rows(el, &mut f, at)? } else { None };
         self.loading |= f.loading && f.role == "AXWebArea";
         let (c, mut inside) = self.enter(el, &f, at);
         inside.row = at.row || table.is_some();
@@ -267,6 +225,7 @@ impl<T: Tree> Walk<'_, T> {
             return Ok(());
         }
         let unread = f.unread.name || f.unread.value;
+        self.says(&c, at, unread);
         if c.role == Role::Text && !unread && !at.under.is_empty() && at.under.contains(c.words()) {
             return Ok(());
         }
@@ -339,7 +298,8 @@ impl<T: Tree> Walk<'_, T> {
             options: f.role == "AXList" && f.subrole.is_empty() && !f.unclear
                 || f.role == "AXGroup" && at.options,
             of: if c.role.unfolds() { Some(c.id) } else { at.of },
-            row: at.row || matches!(f.role.as_str(), "AXTable" | "AXOutline"),
+            button: at.button.or_else(|| (c.role == Role::Button).then_some(c.id)),
+            row: at.row || is_table(f),
         };
         (c, inside)
     }

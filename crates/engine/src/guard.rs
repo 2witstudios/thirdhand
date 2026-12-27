@@ -14,6 +14,7 @@ use crate::found::Found;
 use crate::hands::{Action, App, Moment, Ticket};
 use crate::money::amounts;
 use crate::names;
+use crate::own::asks_with;
 use crate::place::{Place, Site};
 pub use crate::question::{Ask, Question, Said};
 use crate::reach::{Cursor, Thing, cursor, reach};
@@ -198,7 +199,8 @@ impl Guard {
                     what => what == Some(What::Front),
                 };
                 let Words { text: what, first, goes: along, lacks } = what.unwrap_or_else(|| words(&found));
-                let offer = offer(&ruling, &deed, *marked, lacks);
+                let confirms = asking::confirming(&case, &deed.button.name);
+                let offer = offer(&ruling, &deed, *marked, confirms, lacks);
                 let exactly = Exactly::of(&case, &found);
                 let mut question = Question {
                     window: title(app, action, view),
@@ -212,6 +214,13 @@ impl Guard {
                     question.what +=
                         &format!(". A yes {lasts} is one to this button also with other things filled in");
                 }
+                let comes = ruling.open.iter().any(|n| n.what == Some(What::Front));
+                question.what += match action {
+                    Action::Start(_) if comes => ". It can come in front of you",
+                    Action::Front => "",
+                    _ if comes => ". An app can come in front of you by it",
+                    _ => "",
+                };
                 if !yes.is_some_and(|y| y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }
@@ -268,7 +277,7 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
         app,
         Risk::New,
         what,
-        offer(&one, deed, false, None),
+        offer(&one, deed, false, false, None),
         Exactly::place(app, &need.spot),
     );
     Err(Verdict::Ask(Box::new(Question { now: Some(yes_to(&need, None)), ..ask })))
@@ -323,7 +332,12 @@ fn title(app: &App, action: &Action, view: &View) -> String {
 
 /// What no rule allows.
 fn forbidden(app: &App, action: &Action, view: &View) -> Option<No> {
-    let secret = |c: &Control| c.secure || c.role.writes() && names::password(&c.label);
+    // What a page asks for in the browser's own field stands beside it, and the field can be without a name.
+    let asks = |c: &Control| {
+        let around = asks_with(app, c, view).unwrap_or_default();
+        around.iter().any(|o| [&o.label, &o.value].iter().any(|t| names::password(t)))
+    };
+    let secret = |c: &Control| c.secure || c.role.writes() && (names::password(&c.label) || asks(c));
     if let Action::Start(_) = action
         && !app.running
         && !app.installed

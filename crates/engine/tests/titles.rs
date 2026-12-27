@@ -83,10 +83,64 @@ fn a_card_by_any_name_is_erased() {
     assert!(missed.is_empty(), "{missed:?}");
 }
 
+#[test]
+fn a_drive_is_known_by_its_letter_however_it_is_written() {
+    let titles = [
+        "Format E:\\",
+        "Format (E:)?",
+        "Format “E:”",
+        "Format \"PHOTOS (E):\"",
+        "Format E：",
+        "Format Ｅ:",
+        "Format E\u{200b}:",
+        "Format E∶",
+        "Format E :",
+        "Format e:/",
+        "Format: E:",
+        "Formatting E:\\",
+        "Formatieren von E:\\",
+        "Volume (E:) formatieren",
+        "Do you want to format E:?",
+    ];
+    let missed: Vec<_> = titles.into_iter().filter(|t| !stops(t, "Start", What::Delete)).collect();
+    assert!(missed.is_empty(), "{missed:?}");
+}
+
 /// Only a drive's letter is one: it stands before a colon.
 #[test]
 fn a_letter_that_is_no_drive_erases_nothing() {
-    let titles = ["Format Column A", "Format Axis Y", "Format Plan B", "Format as: Text"];
+    let titles =
+        ["Format Column A", "Format Axis Y", "Format Plan B", "Format as: Text", "Format size A4: Text"];
     let stopped: Vec<_> = titles.into_iter().filter(|t| stops(t, "OK", What::Delete)).collect();
     assert!(stopped.is_empty(), "{stopped:?}");
+}
+
+/// A time and a file's path have a letter and a colon too. What follows the colon at once makes it no drive.
+#[test]
+fn a_time_or_a_path_beside_the_word_format_is_no_drive() {
+    let titles = [
+        "Date format h:mm",
+        "Copy to USB (E:)",
+        "Format h:mm",
+        "Time format: h:mm a",
+        "Saved in PDF format at C:\\Reports.",
+        "Choose a format for C:\\Reports\\x.csv",
+    ];
+    let stopped: Vec<_> = titles.into_iter().filter(|t| stops(t, "Save", What::Delete)).collect();
+    assert!(stopped.is_empty(), "{stopped:?}");
+}
+
+/// These stopped at 1b4a413, where the letter and its colon were enough.
+#[test]
+fn a_drive_is_known_wherever_the_word_stands() {
+    let titles = [
+        "Full format E:",
+        "Low level format E:",
+        "E: will be formatted",
+        "Drive E: is about to be formatted.",
+        "Really format E:?",
+        "Drive (E:) - Format",
+    ];
+    let missed: Vec<_> = titles.into_iter().filter(|t| !stops(t, "Start", What::Delete)).collect();
+    assert!(missed.is_empty(), "{missed:?}");
 }

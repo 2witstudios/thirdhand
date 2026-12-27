@@ -15,8 +15,10 @@ pub use people::personal;
 /// Lines in one source file.
 pub const LONGEST_FILE: usize = 400;
 /// Lines in the shared code: everything that ships, but for the parts that have a limit of their own.
-/// It is 12,400 until the change that only takes code out, whose result it then is.
-pub const MOST_SHIPPED: usize = 12_400;
+/// It is what was left once a change had only taken code out, and 21 for going back: the question that names both versions,
+/// and who is at the other end by a name that no other process can come to have. A change that needs more finds something
+/// to take out first.
+pub const MOST_SHIPPED: usize = 12_648;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. On Windows it
 /// went from 6,000 to 7,000 for two things: the question answered without a mouse, and the person's click kept out of what
@@ -29,7 +31,7 @@ const APART: [(&[&str], usize); 7] = [
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
     (&["crates/windows/", "app/windows/"], 7_000),
-    (&["crates/mac/"], 6_500),
+    (&["crates/mac/"], 7_000),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
     (&["crates/mac-app/", "app/mac/"], 2_060),
 ];

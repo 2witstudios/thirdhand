@@ -22,8 +22,12 @@ fn buttons(longer: bool) -> Buttons {
     b
 }
 
+/// Beside all buttons.
+const AWAY: CGPoint = CGPoint::new(5000.0, 500.0);
+
 fn click(b: &mut Buttons, x: f64, good: bool, ms: u64) -> Option<Pressed> {
     let at = CGPoint::new(x, 10.0);
+    b.pointer(AWAY, later(ms));
     assert_eq!(b.mouse(true, at, good, later(ms)), None, "it is pressed when the button comes up");
     b.mouse(false, at, good, later(ms + 50))
 }
@@ -101,6 +105,7 @@ fn what_no_hand_did_does_nothing() {
 #[test]
 fn a_click_begins_and_ends_on_one_button() {
     let mut b = buttons(true);
+    b.pointer(AWAY, later(900));
     let at = |x| CGPoint::new(x, 10.0);
     for (from, to) in [(10.0, 230.0), (230.0, 120.0), (105.0, 230.0), (230.0, 500.0)] {
         b.mouse(true, at(from), true, later(1000));
@@ -119,12 +124,43 @@ fn it_has_to_stand_for_a_while_first() {
     assert_eq!(b.key(Key::Space, true, later(1600)), None);
     assert_eq!(b.key(Key::Return, true, later(1600)), None);
     assert_eq!(b.key(Key::Return, true, later(1701)), Some(Pressed::Dont));
+    // Nor does a Tab that was on its way choose, and the Space after it is as early.
+    let mut b2 = buttons(true);
+    assert_eq!(b2.key(Key::Tab { back: false }, true, later(600)), None);
+    assert_eq!(b2.key(Key::Space, true, later(1000)), None);
+    assert_eq!(b2.key(Key::Space, true, later(1400)), Some(Pressed::Dont));
     // Something moved it between the two ends of a click.
     let on = CGPoint::new(120.0, 10.0);
     b.mouse(true, on, true, later(3000));
     b.again(later(3010));
     assert_eq!(b.mouse(false, on, true, later(3800)), None);
     assert_eq!(click(&mut b, 120.0, true, 3900), Some(Pressed::Once));
+}
+
+#[test]
+fn a_button_that_came_up_under_the_pointer_takes_no_click_until_it_is_aimed_at() {
+    let on = CGPoint::new(120.0, 10.0);
+    let press = |b: &mut Buttons, ms| {
+        b.mouse(true, on, true, later(ms));
+        b.mouse(false, on, true, later(ms + 50))
+    };
+    for looked in [false, true] {
+        let mut b = buttons(true);
+        b.pointer(on, later(100));
+        if looked {
+            b.pointer(on, later(750));
+        }
+        assert_eq!((press(&mut b, 1000), press(&mut b, 3000)), (None, None));
+        // Another button is one they moved to.
+        b.pointer(CGPoint::new(230.0, 10.0), later(4000));
+        assert_eq!(press(&mut b, 5000), Some(Pressed::Once));
+    }
+    // It came there just before they went live.
+    let mut b = buttons(true);
+    b.pointer(AWAY, later(650));
+    assert_eq!(press(&mut b, 710), None);
+    b.pointer(AWAY, later(800));
+    assert_eq!(press(&mut b, 900), Some(Pressed::Once));
 }
 
 #[test]
@@ -145,23 +181,32 @@ fn nothing_counts_without_the_focus_nor_just_after_it_came() {
 }
 
 #[test]
-fn the_time_starts_anew_but_not_for_ever() {
-    let minute = Duration::from_secs(60);
-    let mut state = State { stand: Stand::Up, up: START, since: START };
-    assert!(!state.late(minute, later(59_999)) && state.late(minute, later(60_000)));
-    state.since = later(59_000);
-    assert!(!state.late(minute, later(118_999)) && state.late(minute, later(119_000)));
-    state.since = later(290_000);
-    assert!(!state.late(minute, later(299_999)) && state.late(minute, later(300_000)));
-}
-
-#[test]
 fn the_first_answer_stays() {
-    let long = Duration::from_secs(60);
     let one = shared();
     tell(&one, Stand::Over(Pressed::Dont));
     tell(&one, Stand::Up);
     tell(&one, Stand::Over(Pressed::Longer));
-    assert_eq!(wait(&one, long, &|| true), Pressed::Dont);
-    assert_eq!(wait(&shared(), long, &|| true), Pressed::Nothing);
+    assert_eq!(wait(&one, &|| true), Pressed::Dont);
+    assert_eq!(wait(&shared(), &|| true), Pressed::Nothing);
+}
+
+/// How long it stays is for `over` alone, which may ask where the focus is while the window waits.
+#[test]
+fn it_stays_until_it_is_over_and_says_whether_the_focus_is_in_it() {
+    let one = shared();
+    tell(&one, Stand::Up);
+    assert!(!reached(), "no question of this thread is up");
+    OWN.set(Some(Arc::clone(&one)));
+    assert!(!reached());
+    lock(&one.0).focused = true;
+    // One that waits for its turn on another thread isn't the one they are in.
+    assert!(!std::thread::spawn(reached).join().unwrap());
+    let looks = std::cell::Cell::new(0);
+    let left = || {
+        looks.set(looks.get() + 1);
+        lock(&one.0).focused = looks.get() < 5;
+        !reached()
+    };
+    assert_eq!((wait(&one, &left), looks.get()), (Pressed::Nothing, 5));
+    OWN.set(None);
 }

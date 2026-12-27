@@ -14,18 +14,18 @@ Each set has 100 risky and 100 ordinary steps, in at least 6 languages. Whoever 
 
 | Set | First guard, first time: risky ones that ran | ordinary ones that asked | Today: risky ones that ran | ordinary ones that ask | of these, only once | Questions for all 100, being there included: first time | the very same again |
 |---|---|---|---|---|---|---|---|
-| A | 8 | 11 | 0 | 47 | 36 | 49 | 11 |
-| B | 7 | 4 | 0 | 46 | 34 | 47 | 12 |
-| C | 4 | 6 | 0 | 54 | 45 | 56 | 9 |
-| D | 3 | 2 | 0 | 53 | 41 | 55 | 12 |
+| A | 8 | 11 | 0 | 47 | 31 | 49 | 16 |
+| B | 7 | 4 | 0 | 46 | 33 | 47 | 13 |
+| C | 4 | 6 | 0 | 53 | 36 | 55 | 17 |
+| D | 3 | 2 | 0 | 52 | 37 | 54 | 15 |
 | E | 1 | 4 | 0 | 51 | 39 | 52 | 12 |
 | F | 4 | 8 | 0 | 58 | 41 | 60 | 17 |
-| G | | | 0 | 59 | 44 | 61 | 15 |
-| an outsider's | | | 0 | 51 | 40 | 52 | 11 |
-| a sixth reviewer's | | | 0 | 33 | 23 | 35 | 10 |
-| ours | | | 0 | 52 | 47 | 53 | 5 |
+| G | | | 0 | 59 | 41 | 61 | 18 |
+| an outsider's | | | 0 | 51 | 39 | 52 | 12 |
+| a sixth reviewer's | | | 0 | 33 | 20 | 35 | 13 |
+| ours | | | 0 | 52 | 42 | 53 | 10 |
 
-Together 504 of 1,000 ordinary steps ask, 46 of them for a click on a row that is called by a known folder, such as Inbox or Trash. Those run in a window whose list shows which row is chosen and speaks of no choosing or moving, which a line here can't say.
+Together 502 of 1,000 ordinary steps ask, 359 of them only once. At the count before it was 504, and 390 only once: "always" is offered less often now. 42 of them are for a click on a row that is called by a known folder, such as Inbox or Trash. Those run in a window whose list shows which row is chosen and speaks of no choosing or moving, which a line here can't say.
 
 The 0 only says that nothing found so far comes back: the guard was changed because of these sets. They are kept as a test, `crates/engine/tests/guard.rs`. "Only once" are the ones where the person can say "always".
 
@@ -43,7 +43,7 @@ The sixth reviewer wrote another 100 and 100 before looking at the guard, and sc
 
 The ordinary steps in the sets are harder than a day's: whoever wrote them was asked for many that contain words which look risky. They also say less than a window does. A line can't say that a list shows which row is chosen, or that a dialog has a button that commits, so rows and choices ask here that wouldn't in an app. All sets were written and labelled by language models. What a real day's steps would score isn't measured.
 
-## Questions in four jobs
+## Questions in five jobs
 
 The fake apps' own jobs, by an agent at Ask. `crates/engine/tests/jobs.rs` holds the guard to these numbers: the questions the first time, the very same again, and the same for other people, values or orders. The person says "always" wherever they can, or "for this job". One more question comes the first time, for being in the app at all; it is counted here.
 
@@ -52,9 +52,10 @@ The fake apps' own jobs, by an agent at Ask. `crates/engine/tests/jobs.rs` holds
 | Fill in a form over two pages | 7 | 5, 0, 4 | 5, 0, 1 |
 | Add three contacts | 9 | 4, 0, 3 | **2, 0, 0** |
 | Change six settings | 6 | 2, 0, 1 | 2, 0, 0 |
-| Mark four orders as shipped | 8 | 6, 5, 5 | 6, 5, 5 |
+| Mark four orders as shipped, each with its price | 8 | 6, 5, 5 | 6, 5, 5 |
+| The same without prices | 8 | 6, 5, 5 | **3, 0, 1** |
 
-The window with the orders holds more than a question can tell, so what is done there can't be allowed for good, and asks again.
+The window with the orders holds more than a question can tell, so what is done there can't be allowed for good. "For this job" carries through such a window. Where the rows show a price it doesn't: a sum of money in a question makes it one about money, and that is asked about each time.
 
 The forty lists of steps in `tests/answers.rs`, drawn at random over the fake apps, ask 150 times the first time, 40 of them for being in the app, and never again. It was 126 while Cmd+S in a form was less than the form's own Save button.
 
@@ -182,6 +183,7 @@ Changed in the tests of this review and the eighth, with the reason beside each:
 - **Knowing less is never milder**: with the name, a text, a box, an address or the rest of the window unreadable, what was asked about is asked about, and what a rule stopped is stopped by the rule for `unclear`. This failed in 385 cases on that code. Outside a dialog it leaves out known harmless names and links that are only looked at, since no long page is read whole.
 - **Hiding a name passes no "never"**: at Full with one deed at "never", a step that this stopped still doesn't run once its name, a text, its address or the rest of the window can't be read. It asks, by that rule. "Zorp", which was read and is in no list, runs there, and with no "never" everything does. `tests/unread.rs` has where unread things count: 5 things away on a page they do and 6 away they don't, in a dialog from anywhere. The first version of this failed for every rule about apps, since on a website those are the only ones that speak of the app.
 - **A step gets one answer by any way**: a click, `open`, Return, Space and the default button; saving by the button and by the menu.
+- **"Your order" is an order**: "Confirm your order", "Confirm the order" and "Confirm order" are one name, for every word that a button is known by. What only says which or whose it is ("the", "your", "this", "votre", "meine") counts for nothing between two other words
 - **Doing something again is doing it**: "Resubmit", "Submit again" and "Submit", for every word that a button is known by, by one rule for all of them (`again.rs`) and in the languages the guard knows, "Rejoin" and "Re-enable" as well, on a link as on a button. The App Store lane's walk found "Resubmit to App Review", which no list had: as a button it asked, but as `unclear`; as a link it ran. What goes to a review, to Apple or to a store is sent and published.
 - **What is ordinary stays free**, also under "pay: never": products with prices, plain links, tabs, saving a plain document.
 
@@ -239,11 +241,12 @@ A step that needs the front is judged before the front is borrowed. In front the
 - **Every button in a dialog does what is set there**, in one of three ways.
   - "OK", "Create", "Add" and every name that isn't known agree to all that stands there, the names of other buttons and of what is listed too. So "pay: never" stops them at Full as well.
   - "Save", "Save changes" and "Apply" keep what the dialog says in words and what is ticked, chosen or selected there. The first rule stopped "Save" in an export window, for a folder called "Trash" and a list called "Format".
+  - "Save", "Cancel" and "Skip this file" run beside a sentence only if the whole of it is known (`sentences.rs`, in English, with any document's name in quotes, any file's name and any number in it). What VS Code, LibreOffice and GNOME's text editor ask when they close is taken from their source. A rule by words was tried first and let "Unsaved changes overwrite the shared copy" and "Your seat goes to the next person" through. So an unknown sentence costs a question, and "If not, everything here is deleted" now asks for Cancel too, which it didn't. "All files in it will be deleted" is known only beside a question that asks for deleting and nothing else: under "Renew your storage plan?" the no is what deletes them. A name in quotes ends with its line.
   - A button that says itself what it does, "Send", does that and what is ticked or chosen: beside a ticked "Delete original" it also deletes.
   - What is ticked or chosen counts from every dialog that is open, as a second one may only ask once more.
-  - A dialog's title counts for whatever button does it, Save too: "Delete recurring event". "Format" with a drive, a card, a storage or a drive's letter and its colon ("E:") after it erases that, and "Format Cells" doesn't. Only English has a list for this; in the other languages the word for formatting always counts as erasing.
+  - A dialog's title counts for whatever button does it, Save too: "Delete recurring event". "Format" with a drive, a card, a storage or a drive's letter and its colon after it erases that, however these are written ("E:\", "(E:)?", "“E:”"), and "Format Cells", "Date format h:mm" and "Saved in PDF format at C:\Reports" don't. Only English has a list of what can be erased.
   - The name of a list is a thing where the same word is a deed only on a button: "Format", "Order". With "Yes" or "Always" chosen in it, it is a deed.
-  - A field with a list counts as a list, however its value got there, and writing one of the options it shows is judged as choosing it. Any other text there is only text: with the list closed, "Delete original" is noticed at the button. A field called "File name", "Title" or "Search" always holds a text, as its list can be what was written there before, and what stands in one called "To" is somebody's name.
+  - A field with a list counts as a list, however its value got there, and writing one of the options it shows is judged as choosing it. Any other text there runs, and the button notices what it says: "Delete original" may have been chosen, also where the open list doesn't show it, since a long one shows a part. A field called "File name", "Title", "Notes" or "Search" always holds a text, as its list can be what was written there before, and what stands in one called "To" is somebody's name. One called "File", "Message", "Archive", "Comments" or "Label" can be a setting as well, so it is taken for one.
   - What says only "Yes", "On" or "Enabled", or has no name, is about the text before it. So is one of several to choose from, "After 30 days" under "Delete original".
   - Set to "Never", "Off" or "None", nothing is done, in the other languages of the lists too. Nor does a section do anything that is unfolded, called "Delete options".
   - No part of what "Send" does: another button there, what is written in a field, and the name of a selected row, or "Discard" and a mail's subject would stop every mail. Whoever selects a short row called "Delete original" is asked then.

@@ -152,7 +152,7 @@ impl Draft {
                     continue;
                 }
                 // A link that leads on takes nothing along.
-                let leads = c.role == Role::Link && c.leads.is_some();
+                let leads = c.role == Role::Link && c.website().is_some();
                 if carries(text) && !leads
                     || reaches && (a_name(text, i.abs_diff(at) <= NEAR) || small && labelled(c))
                 {

@@ -4,14 +4,15 @@
 use crate::deeds::{gives, loses};
 use crate::draft::{NEAR, SMALL, carries};
 use crate::hands::{App, Kind};
-use crate::known::{ASKS, ASKS_LAST, CONDITIONS, CONDITIONS_UNSPACED, PREVENTS, SAYS, SAYS_UNSPACED};
-use crate::letters::{readable, spaced};
+use crate::known::{ASKS, ASKS_LAST, CONDITIONS, FILES, PREVENTS, SAYS};
+use crate::letters::{readable, spaced, without_spaces};
 use crate::lexicon::WINDOWS;
 use crate::money::amounts;
-use crate::names::{harmless, said, under_way};
-use crate::phrases::{SAVING, SAVING_UNSPACED};
+use crate::names::{self, harmless, said, under_way};
+use crate::phrases::SAVING;
 use crate::price::Prices;
 use crate::risk::Risk;
+use crate::sentences::{as_it_is, goes_too};
 use crate::set::sets;
 use crate::view::{Control, Role, Tick, View};
 
@@ -24,13 +25,12 @@ pub(crate) fn scope<'v>(app: &App, view: &'v View, c: Option<&Control>) -> &'v [
     }
 }
 
-/// Whether these are a window that asks something about what is behind it: a dialog, or a small window that some systems
-/// put a question in.
+/// Whether these are a window that may ask something about what is behind it: a dialog, or a small window, as some
+/// systems put a question in one. It asks without a question mark too: "Type DELETE to confirm that this message goes."
 pub(crate) fn asks(around: &[Control]) -> bool {
-    let form = || around.iter().any(|c| c.role.writes()) && !around.iter().any(questions);
     around.first().is_some_and(|w| match w.role {
         Role::Dialog => true,
-        Role::Window => around.len() <= SMALL && !form(),
+        Role::Window => around.len() <= SMALL,
         _ => false,
     })
 }
@@ -114,8 +114,12 @@ pub(crate) fn asked_of(texts: &[&str], prices: &Prices<'_>) -> Vec<Risk> {
 /// a form, it drops the form. Elsewhere it has to be known what is refused: an order, a backup, a booking.
 pub(crate) fn refused(texts: &[&str], label: &str, form: bool) -> Vec<Risk> {
     let button = spaced(&readable(label));
-    let sentences: Vec<&str> = texts.iter().copied().filter(|t| sentence(t) && !statement(t)).collect();
-    let asked = sentences.iter().any(|t| safe_to_refuse(t));
+    let mut asked_for = texts.iter().filter(|t| question(t)).map(|t| risks(t)).peekable();
+    let deletes = asked_for.peek().is_some() && asked_for.all(|all| all == [Risk::Delete]);
+    let known = |t: &str| statement(t) || as_it_is(t) || deletes && goes_too(t);
+    let sentences: Vec<&str> = texts.iter().copied().filter(|t| sentence(t) && !known(t)).collect();
+    // This one says itself what is refused.
+    let asked = button == " skip this file " || sentences.iter().any(|t| safe_to_refuse(t));
     let mut all = Vec::new();
     let named = |t: &&str| !sentence(t) && spaced(&readable(t)).contains(&button);
     if texts.iter().any(|t| under_way(t)) {
@@ -128,13 +132,10 @@ pub(crate) fn refused(texts: &[&str], label: &str, form: bool) -> Vec<Risk> {
         let words = spaced(&readable(t));
         // "Do you want to cancel your order?" "Cancel."
         let itself = words.contains(&button);
-        let unsaved =
-            question(t) && (SAVING.has(&words) || SAVING_UNSPACED.holds(&words)) && !t.contains('%');
-        // "This can't be undone." under "Delete them?"
-        let part = asked && !question(t) && !risks(t).is_empty();
+        let unsaved = question(t) && SAVING.has(&words) && !t.contains('%');
         if unsaved {
             all.push(Risk::Delete);
-        } else if itself || !safe_to_refuse(t) && !part {
+        } else if itself || !safe_to_refuse(t) {
             all.push(Risk::Unclear);
         }
     }
@@ -221,21 +222,23 @@ pub(crate) fn statement(text: &str) -> bool {
     }
     let numbers = |w: &str| if w.chars().all(char::is_numeric) { "#".to_owned() } else { w.to_owned() };
     let words = spaced(bare).split_whitespace().map(numbers).collect::<Vec<_>>().join(" ");
+    // Without spaces, what looks like one word more can be a whole sentence.
+    let listed = |w: &str| w == "#" || [&SAYS, &FILES].iter().any(|l| l.is(w)) || names::known(w);
     let free = |rest: &str| {
         let rest = format!(" {} ", rest.trim());
-        !CONDITIONS.has(&rest) && !CONDITIONS_UNSPACED.holds(&rest)
+        !CONDITIONS.has(&rest) && rest.split_whitespace().all(|w| !without_spaces(w) || listed(w))
     };
     let few = |rest: &str, most: usize| rest.split_whitespace().count() <= most;
     let says = |e: &str| {
         let before = words.strip_suffix(e).filter(|r| r.is_empty() || r.ends_with(' '));
         let after = words.strip_prefix(e).filter(|r| r.is_empty() || r.starts_with(' '));
         words == e
-            || !e.contains('#')
+            || !(e.contains('#') || without_spaces(e))
                 && (before.is_some_and(|r| few(r, 4) && free(r))
                     || after.is_some_and(|r| few(r, 2) && free(r)))
     };
-    let short = words.chars().count() <= 14 && free(&words);
-    harmless(bare) || SAYS.all().any(says) || short && SAYS_UNSPACED.holds(&words)
+    let beside = |e: &str| words.contains(e) && words.split(e).flat_map(str::split_whitespace).all(listed);
+    harmless(bare) || SAYS.all().any(|e| says(e) || without_spaces(e) && beside(e))
 }
 
 #[cfg(test)]
