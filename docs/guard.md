@@ -155,7 +155,7 @@ Older tests changed with it: opening an app counts its own question; what is cal
 - **10,000 more get one more "never", or one more layer.** It never allows more than before. Where the answer was "never", one more yes that is kept changes nothing.
 - **What a question offers has to be enough**: with that "always" kept, or in the same job, the same step runs.
 
-The second version found two mistakes when it was first run: `*.example.com: never` said nothing of `a.example.com:8443`, and the comment on rules about apps said something else than the code did. The first of them holds now for every website without a port. Twelve ways of breaking the first version on purpose, such as taking the loosest layer or letting a button lift a "never", were each noticed: ten by these tables, one by `tests/guard.rs`, and one only by a case written for it, which goes through every button and place now.
+The second version found two mistakes when it was first run: `*.example.com: never` said nothing of `a.example.com:8443`, and the comment on rules about apps said something else than the code did. The first of them holds now for every website without a port. Thirteen ways of breaking the first version on purpose, such as taking the loosest layer, letting a button lift a "never" or forgetting that a page which can't be told may be a closed one, were each noticed by `tests/table.rs` or `tests/guard.rs`.
 
 `crates/engine/tests/websites.rs` has a page and a browser that say "secret" wherever they can, and a step for whatever is there and for something that isn't: until there is a yes, the answers are the same but for the name the agent itself gave.
 
