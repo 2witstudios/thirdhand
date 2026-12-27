@@ -8,7 +8,7 @@ use std::net::TcpListener;
 use std::process::Command;
 use std::time::Duration;
 
-use hands::{Scope, View};
+use hands::{Control, Place, Scope, View};
 use mac_hands::{Mac, clock, front};
 use objc2::MainThreadMarker;
 
@@ -121,5 +121,12 @@ fn sites(browser: &str, port: u16) {
 }
 
 fn lines(view: &View) -> Vec<String> {
-    view.controls.iter().map(|c| format!("       {}{}", " ".repeat(c.depth.into()), c.line())).collect()
+    // Every page around it, also one that has nothing to say but that it can't be told.
+    let around = |c: &Control| match &c.place {
+        Place::App => 0,
+        Place::Page(page) => std::iter::successors(Some(page), |p| p.within.as_ref()).count(),
+    };
+    let line =
+        |c: &Control| format!("       {}{} [{} deep]", " ".repeat(c.depth.into()), c.line(), around(c));
+    view.controls.iter().map(line).collect()
 }
