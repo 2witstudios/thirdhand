@@ -64,6 +64,11 @@ fn as_the_person() {
             });
             pass(&hands, 100);
         }
+        // An app comes forward by itself: whoever sent the last input may do that, and Shift calls no app.
+        "brings" => {
+            tap(VK_SHIFT);
+            person::to_front(shown(run(1)));
+        }
         "presses" => {
             let key = VIRTUAL_KEY(u16::try_from(run(1)).unwrap());
             tap(key);
@@ -276,6 +281,48 @@ fn whoever_comes_back_finds_nothing_held() {
         println!("they start a program, granted {granted}, thirdhand ended {ended}: it came forward: {came}");
         if !came {
             wrong.push(format!("granted {granted}, ended {ended}: {}", person::what_is_in_front()));
+        }
+        person::close("Started");
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// An app that came forward by our doing, went back and has ended since isn't in front any more, whether or not
+/// Windows reported all of that. What starts next is the person's, though they only pressed a key.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn what_they_start_after_an_app_has_ended_stays() {
+    let mut wrong = Vec::new();
+    for (round, pause) in [0, 100, 400, 1000, 5000, 5000].into_iter().enumerate() {
+        let folder = folder(&format!("ended{round}"));
+        let mut form = open(&folder, 0, "form");
+        let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+        person(&format!("scene {other} {theirs}"));
+        wait(&form.hands, "the record", || form.hands.person().front.theirs == Some(theirs));
+        // What they did for the scene is over.
+        pass(&form.hands, 1100);
+        let (engine, call) = at_full();
+        engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
+        let since = form.hands.person().front.since;
+        person(&format!("brings {other}"));
+        wait(&form.hands, "their app again", || {
+            form.hands.person().front.since != since && form.front() == Some(theirs)
+        });
+        pass(&form.hands, pause);
+        form.apps[0].kill().and_then(|()| form.apps[0].wait()).unwrap();
+        pass(&form.hands, pause);
+        person(&format!("presses {}", VK_F5.0));
+        let (began, mut moves) = (form.hands.now(), vec![(0, person::title_in_front())]);
+        while form.hands.now() < began + Duration::from_millis(3000) {
+            let (is, at) = (person::title_in_front(), form.hands.now().since(began).as_millis());
+            if moves.last().is_none_or(|m| m.1 != is) {
+                moves.push((at, is));
+            }
+        }
+        let told = std::fs::read_to_string(folder.join("someone.txt")).unwrap_or_default();
+        println!("{pause} ms after an app ended they start a program: {moves:?}, their app: {told:?}");
+        if moves.last().unwrap().1 != "Started" {
+            wrong.push(format!("{pause} ms: {moves:?}, {:?}", form.hands.person()));
         }
         person::close("Started");
     }

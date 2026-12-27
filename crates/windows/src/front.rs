@@ -11,7 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::desk::{self, at};
-use crate::{clicks, clock, ears, held, lock, order, quirks};
+use crate::{clock, ears, held, lock, look, order, quirks};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -20,8 +20,8 @@ pub(crate) struct State {
     /// The window last in front that nobody of ours put there.
     last: isize,
     /// The app in front, and until when each other one was.
-    now: u32,
-    until: HashMap<u32, u64>,
+    pub(crate) now: u32,
+    pub(crate) until: HashMap<u32, u64>,
     /// How often an app was sent back or lent the front so far.
     turns: u64,
     /// Apps something was done in, by whose permit, and until when they are kept back.
@@ -47,24 +47,6 @@ pub(crate) fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
     f(lock(&STATE).get_or_insert_default())
 }
 
-static TOLD: Mutex<Vec<String>> = Mutex::new(Vec::new());
-/// Kept in memory, and written by another thread only once an app that ended is found in the record.
-pub(crate) fn trace(words: String) {
-    let writes = words.starts_with("ENDED");
-    lock(&TOLD).push(format!("{} {words}\n", ears::tick()));
-    if writes {
-        drop(std::thread::spawn(|| {
-            use std::io::Write;
-            std::thread::park_timeout(quirks::MISSED);
-            let all: String = lock(&TOLD).drain(..).collect();
-            let path = std::env::temp_dir().join("thirdhand-came.txt");
-            if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
-                let _ = f.write_all(all.as_bytes());
-            }
-        }));
-    }
-}
-
 fn is_front(window: isize) -> bool {
     desk::front() == Some(window)
 }
@@ -79,7 +61,6 @@ pub(crate) fn theirs() -> Option<isize> {
 /// whoever joins it, so that is left to another thread.
 fn ask_for(window: isize) {
     held::let_go();
-    trace(format!("ASK for {} of {}", window, desk::app_of(window)));
     // SAFETY: calls that take handles and numbers.
     unsafe {
         if IsIconic(at(window)).as_bool() {
@@ -148,8 +129,14 @@ pub(crate) fn known() -> Front {
     state(|s| s.record.front())
 }
 
+/// The app in front, if the record has another.
+pub(crate) fn unnoted() -> Option<u32> {
+    let app = desk::app_of(desk::front()?);
+    (state(|s| s.record.front().app) != Some(app.into())).then_some(app)
+}
+
 /// Reads the system, in case a report is missing.
-fn afresh() {
+pub(crate) fn afresh() {
     while let Some(window) = desk::front() {
         if came(window, clock::now()) {
             return;
@@ -173,7 +160,12 @@ pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
         return true;
     }
-    to_front(window)
+    let came = to_front(window);
+    if !came {
+        // It may still come, once it wakes.
+        look::out(engine::record::WAKES);
+    }
+    came
 }
 
 /// An app has answered, so it isn't hanging.
@@ -282,10 +274,9 @@ fn came(window: isize, when: Moment) -> bool {
             let before = std::mem::replace(&mut s.now, pid);
             s.until.insert(before, ears::tick());
         }
-        // One that has ended leaves the front to whoever the system puts there, not to the person's choice.
-        let was = s.record.front();
+        // One that has ended leaves the front to whoever the system puts there, not to the person's choice. But if that
+        // was a while ago, their own app has been back since, reported or not.
         if let Some(gone) = s.record.front().app.filter(|a| *a != u64::from(pid) && !ears::runs(*a as u32)) {
-            trace(format!("ENDED {gone}, {} ms ago", ears::tick().saturating_sub(desk::ended(gone as u32))));
             let long = desk::ended(gone as u32) + (quirks::FRONT.as_millis() as u64) < ears::tick();
             if let Some(own) = s.record.front().theirs.filter(|own| long && *own != gone) {
                 let _ = s.record.came(own, Moment(when.0.saturating_sub(quirks::FRONT)), called);
@@ -294,7 +285,6 @@ fn came(window: isize, when: Moment) -> bool {
         }
         let back = s.record.came(pid.into(), when, called);
         let front = s.record.front();
-        trace(format!("came {pid} called {called:?} back {back:?} was {was:?} is {front:?}"));
         if back.is_some() {
             // It may come once more, as when a dialog opens after a menu.
             if let Some((ticket, end)) = s.touched.get(&pid).filter(|t| t.1 > clock::now()) {
@@ -315,9 +305,8 @@ fn came(window: isize, when: Moment) -> bool {
     if went {
         order::raise(window);
     }
-    let back = back.map(back_to);
     // What had it may be gone, and then nothing was in front but the desktop.
-    let back = back.map(|b| if desk::app_of(b) == 0 { desk::shell() } else { b });
+    let back = back.map(back_to).map(|b| if desk::app_of(b) == 0 { desk::shell() } else { b });
     if let Some(back) = back.filter(|b| desk::app_of(*b) != pid) {
         // Before anything else can be done with the front.
         let turn = state(|s| {
@@ -365,32 +354,9 @@ pub(crate) fn opened(pid: u32, theirs: Option<isize>, since: u64, ticket: Ticket
     }
 }
 
-/// Takes back the right to come forward from an app that has just been in front or was clicked in. It keeps
-/// that until the person next uses the keyboard, and Chrome comes forward by itself when its page is given
-/// the focus: if another window has taken the front meanwhile, what the person types next would go into the
-/// page. Only then, as this would also take the right from an app the person has just started.
-pub(crate) fn no_more(pid: u32) {
-    let may = state(|s| {
-        // Any app may have been in front before we began to listen.
-        let until = s.until.get(&pid).copied().unwrap_or_else(ears::began);
-        s.now != pid && (ears::clicked_last(pid) || !ears::touched_since(until))
-    });
-    let Some(front) = desk::front() else { return };
-    // With nobody there no key can go astray, and it would keep the screen from locking.
-    if !may || ears::since_touched() > quirks::THERE {
-        return;
-    }
-    // Windows grants the right to one program at a time, and the app in front and the desktop have it
-    // anyway: so nothing is left with us that would have to be given back.
-    // SAFETY: takes a number.
-    let theirs = || unsafe { AllowSetForegroundWindow(desk::holder(front)) }.is_ok();
-    // It may be granted only by who has it, or who gave the last input: a move of the mouse by nothing. Not
-    // noted as done: not every change of the front is reported, and the app may have been there again.
-    let _ = theirs() || clicks::moved_by_nothing() && theirs();
-}
-
 /// What an app does within this time is by our doing, unless the person calls it.
 fn keep_behind(s: &mut State, pid: u32, ticket: Ticket) {
+    look::out(quirks::LATE);
     let end = clock::now() + quirks::LATE;
     s.touched.insert(pid, (ticket, end));
     s.record.behind(pid.into(), ticket, end);

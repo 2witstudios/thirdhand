@@ -178,7 +178,8 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
             let _ = unsafe { KillTimer(Some(h), w.0) };
             if w.0 == usize::from(VK_F5.0) {
                 let me = std::env::current_exe().unwrap_or_default();
-                drop(std::process::Command::new(me).args(["none", "started"]).spawn());
+                let started = std::process::Command::new(me).args(["none", "started"]).spawn();
+                told(&format!("started {}", started.is_ok()));
             } else {
                 // SAFETY: the words outlive the call.
                 unsafe { MessageBoxW(Some(h), w!("Is it theirs?"), w!("Dialog"), MB_OK) };

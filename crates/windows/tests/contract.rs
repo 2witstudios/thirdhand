@@ -255,15 +255,22 @@ fn how_late_the_front_is_reported() {
     }
     // It has an order of its own, so any app will do: pressed right after a switch, it can choose the same.
     let tab = |_| {
+        // A person sees what came before they press again. In the very moment the front changes, Windows may leave the
+        // list standing for 10 s, without thirdhand too.
+        let seen = now() + Duration::from_millis(500);
+        while now() < seen {
+            std::thread::yield_now();
+        }
         press(VK_MENU, false);
         press(VK_TAB, false);
         press(VK_TAB, true);
         let from = now();
         press(VK_MENU, true);
         wait(&form.hands, "Alt+Tab to begin", person::choosing);
-        wait(&form.hands, "Alt+Tab", || form.front().is_some());
+        // The list itself may still be there. It is no app, and the record passes over it.
+        wait(&form.hands, "Alt+Tab", || person::chosen().is_some());
         let took = now().since(from);
-        wait(&form.hands, "Alt+Tab in the record", || form.front().is_some_and(says));
+        wait(&form.hands, "Alt+Tab in the record", || person::chosen().is_some_and(says));
         took
     };
     let took = (0..10).map(tab).collect();

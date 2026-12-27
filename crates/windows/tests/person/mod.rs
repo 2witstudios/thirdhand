@@ -218,6 +218,13 @@ pub(crate) fn switch_to(window: HWND) {
     }
 }
 
+/// As an app does by itself, if Windows lets it.
+#[allow(dead_code)]
+pub(crate) fn to_front(window: HWND) {
+    // SAFETY: takes a handle.
+    let _ = unsafe { SetForegroundWindow(window) };
+}
+
 pub(crate) fn press(key: VIRTUAL_KEY, up: bool) {
     let flags = if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) };
     let ki = KEYBDINPUT { wVk: key, dwFlags: flags, ..Default::default() };
