@@ -154,7 +154,7 @@ enum AX {
         if label.isEmpty { label = text(v[8]) }
         if label.isEmpty { label = bySubrole[subrole] ?? "" }
         // A page gives an option's words as its value.
-        if file && label.isEmpty || file && !icon || page && label.isEmpty && (role == "AXOption" || role == "AXMenuItem") { label = value; value = "" }
+        if file && !icon || page && label.isEmpty && (role == "AXOption" || role == "AXMenuItem") { label = value; value = "" }
         var kids = v[9] as? [AXUIElement] ?? [], table = false, shownRows: Set<El> = []
         if role == "AXTable" || role == "AXOutline" {
             // All rows, not just those scrolled into view: paging through a list costs an agent a turn a page.
