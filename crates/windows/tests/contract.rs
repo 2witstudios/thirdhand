@@ -142,6 +142,35 @@ fn tabs_tables_and_lists_tell_their_app() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// Windows lays a new window on top, and a click meant for the person's own would land in it.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn an_app_opened_for_an_agent_lies_behind() {
+    let folder = std::env::temp_dir().join(format!("thirdhand-behind-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let form = open(&folder, 0, "form");
+    let theirs = form.front();
+    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
+    let caller = Caller { trust: Trust::Full, ..Caller::default() };
+    let call = Call { caller, person: &Nobody, cancelled: &|| false };
+    let seen = engine.look(&call, Some("Character Map"), None, None);
+    let app = form.hands.find("Character Map").unwrap();
+    // The topmost first.
+    let (mut order, mut last) = (Vec::new(), None);
+    // SAFETY: takes handles.
+    while let Ok(next) = unsafe { FindWindowExW(None, last, None, None) } {
+        // SAFETY: takes a handle.
+        if unsafe { IsWindowVisible(next) }.as_bool() {
+            order.extend(run_of(next));
+        }
+        last = Some(next);
+    }
+    let _ = Command::new("taskkill").args(["/f", "/pid", &app.run.to_string()]).output();
+    let at = |run: Option<u64>| order.iter().position(|r| Some(*r) == run);
+    assert!(at(Some(app.run)).is_some(), "it has no window: {}", seen.text);
+    assert!(at(theirs) < at(Some(app.run)), "it lies on top: {theirs:?}, {app:?}, {order:?}");
+}
+
 /// Only prints: how long a read takes, which decides how long everything takes.
 #[test]
 #[ignore = "opens windows and takes the front"]
@@ -261,8 +290,11 @@ fn how_late_the_front_is_reported() {
     }
     told("an app that is opened, until it is in front", opened);
     for (window, _) in pair {
-        switch_to(window);
-        wait(&form.hands, "the change", || form.front() == run_of(window));
+        // Asked again: just after an app has come forward, Windows sometimes refuses.
+        wait(&form.hands, "the change", || {
+            switch_to(window);
+            form.front() == run_of(window)
+        });
     }
     let tab = |i: usize| {
         press(VK_MENU, false);

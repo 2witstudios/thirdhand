@@ -7,7 +7,8 @@ use hands::{Front, FrontRecord, Moment, Ticket, Who};
 use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, BringWindowToTop, GWL_EXSTYLE, GetWindowLongPtrW, IsIconic, SW_RESTORE,
-    SetForegroundWindow, SetWindowLongPtrW, ShowWindowAsync, WS_EX_NOACTIVATE,
+    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowLongPtrW,
+    SetWindowPos, ShowWindowAsync, WS_EX_NOACTIVATE, WS_EX_TOPMOST,
 };
 
 use crate::desk::{self, Win, at};
@@ -21,6 +22,8 @@ struct State {
     last: isize,
     /// Apps something was done in, and until when they are kept back.
     touched: HashMap<u32, (u64, Moment)>,
+    /// Apps opened for an agent, what was in front then, and since when.
+    opened: HashMap<u32, (isize, u64)>,
 }
 
 impl State {
@@ -188,9 +191,37 @@ pub(crate) fn opened(pid: u32, theirs: Option<isize>, since: u64) {
     state(|s| {
         s.touched.insert(pid, (since, clock::now() + quirks::LATE));
         s.last = theirs;
+        s.opened.insert(pid, (theirs, since));
     });
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) && !ears::switched_since(since) {
         to_front(theirs);
+    }
+}
+
+/// Puts the windows of an app that was opened for an agent behind the one in front then. Windows lays a new
+/// window on top even when it doesn't get the front, and a click meant for the person's own would land in it.
+pub(crate) fn lay_behind(pid: u32, windows: &[Win]) {
+    let Some((theirs, since)) = state(|s| s.opened.get(&pid).copied()) else { return };
+    if windows.is_empty() {
+        return;
+    }
+    let over = !state(|s| s.kept(pid));
+    if over || ears::switched_since(since) {
+        state(|s| s.opened.remove(&pid));
+        return;
+    }
+    // Not behind the desktop, and not among the windows that are always on top.
+    // SAFETY: takes a handle and a number.
+    let always = unsafe { GetWindowLongPtrW(at(theirs), GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0;
+    if always || desk::app_of(theirs) == pid || !desk::windows().iter().any(|w| w.handle == theirs) {
+        return;
+    }
+    for w in windows {
+        // SAFETY: handles and numbers. It waits for neither app.
+        let _ = unsafe {
+            let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+            SetWindowPos(at(w.handle), Some(at(theirs)), 0, 0, 0, 0, how)
+        };
     }
 }
 

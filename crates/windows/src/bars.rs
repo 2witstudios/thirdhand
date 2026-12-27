@@ -61,13 +61,17 @@ fn under(
     let mut before: HashSet<Key> = level.iter().map(|n| n.key.clone()).collect();
     for name in path {
         let menu = level.into_iter().find(|n| n.control.label == *name).ok_or(No::Gone)?;
-        by(&menu, &[Way::Expand, Way::Invoke], until)?;
+        let went = by(&menu, &[Way::Expand, Way::Invoke], until);
+        clock::trace(&format!("menu {name}: {went:?}"));
+        went?;
         opened.0.push(menu);
         let mut new = Vec::new();
         ears::until(pid, clock::left(until), || {
             // The menu may be a window of its own.
             let now = look(windows(), until).map(items).unwrap_or_default();
             new = now.into_iter().filter(|n| !before.contains(&n.key)).collect();
+            let seen: Vec<String> = windows().iter().map(|w| w.class.clone()).collect();
+            clock::trace(&format!("  menu: {} new items, windows {seen:?}", new.len()));
             !new.is_empty()
         });
         if new.is_empty() {

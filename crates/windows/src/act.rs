@@ -3,6 +3,7 @@
 use std::sync::mpsc::channel;
 
 use hands::{Action, Answer, Control, Moment, Permit, Role};
+use windows::Win32::Foundation::E_FAIL;
 use windows::Win32::UI::Accessibility::*;
 use windows::core::BSTR;
 
@@ -76,7 +77,11 @@ pub(crate) fn by(node: &Node, ways: &[Way], until: Moment) -> Result<Answer, No>
     let (tell, done) = channel();
     let (element, ways) = (node.element.clone(), ways.to_vec());
     std::thread::spawn(move || {
-        let done = ways.into_iter().find_map(|w| go(&element, w));
+        let done = ways.into_iter().find_map(|w| {
+            // Chromium's own menu buttons say they expand, and only know how to be pressed.
+            go(&element, w)
+                .filter(|r| w != Way::Expand || r.as_ref().err().is_none_or(|e| e.code() != E_FAIL))
+        });
         let _ = tell.send(done.map(|r| r.map_err(|e| e.code().0 as u32)));
     });
     match done.recv_timeout(clock::left(until)) {

@@ -1,7 +1,7 @@
 """The Proof lane's checks on its own test apps in the other toolkits, with this program. `PROOF` is a checkout of theirs
 with the apps built. Their list of quirks isn't used: here each of them is a failure.
 usage: toolkits.py win32|winforms|wpf|winui|electron|web ..."""
-import os, pathlib, sys, time
+import ctypes, os, pathlib, sys, time
 import here, mcp
 PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps"))
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
@@ -33,4 +33,6 @@ def main(names):
     check.CHECKS = [c for c in check.CHECKS if c is not check.deleting_is_asked_about]; bad = check.main(names)
     check.CHECKS = [deleting_is_asked_about]; bad = check.main(names) or bad
     mcp.stop(); mcp.not_confirmed(); return bad
+lock = ctypes.c_uint(); ctypes.windll.user32.SystemParametersInfoW(0x2000, 0, ctypes.byref(lock), 0)
+print(f"apps may not come forward for {lock.value / 1000:g} s after a key (200 s on an ordinary computer)")
 sys.exit(main(sys.argv[1:]))

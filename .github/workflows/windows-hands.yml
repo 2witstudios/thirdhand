@@ -31,7 +31,7 @@ jobs:
         timeout-minutes: 3
         env: { TRACE: "${{ github.workspace }}/trace.txt" }
         run: |
-          cargo test -p windows-hands --locked --test contract -- --ignored --nocapture --test-threads 1 lists reading how_late; $bad = $LASTEXITCODE
+          cargo test -p windows-hands --locked --test contract -- --ignored --nocapture --test-threads 1 lists reading behind how_late; $bad = $LASTEXITCODE
           Select-String -Path trace.txt -Pattern 'reported after (\d+) ms, and (.*)' | ForEach-Object { $_.Matches[0].Value } | Group-Object | Sort-Object Count -Descending | ForEach-Object { "$($_.Count) x $($_.Name)" }
           exit $bad
       - name: Nobody answers for the person
