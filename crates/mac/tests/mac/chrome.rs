@@ -87,12 +87,14 @@ fn start(mac: &Mac, file: Option<String>) {
     say(&format!("answered {:?}", mac.act(permit, clock::now() + LONGEST_CALL)));
 }
 
-/// Starts Chrome without a window. The hands can't: they give an app no arguments.
-fn start_without_window() {
+/// Starts Chrome with these arguments. The hands can't: they give an app none.
+fn start_with(arguments: &[&str], another: bool) {
     let app = NSURL::fileURLWithPath(&NSString::from_str("/Applications/Google Chrome.app"));
     let how = NSWorkspaceOpenConfiguration::configuration();
     how.setActivates(false);
-    how.setArguments(&NSArray::from_retained_slice(&[NSString::from_str("--no-startup-window")]));
+    how.setCreatesNewApplicationInstance(another);
+    let arguments: Vec<_> = arguments.iter().map(|a| NSString::from_str(a)).collect();
+    how.setArguments(&NSArray::from_retained_slice(&arguments));
     NSWorkspace::sharedWorkspace().openApplicationAtURL_configuration_completionHandler(&app, &how, None);
 }
 
@@ -164,7 +166,7 @@ fn typing(way: &str) {
     assert_eq!(last.app, Some(theirs), "the person's app is not in front");
     say("asked for a page");
     if way == "later" {
-        start_without_window();
+        start_with(&["--no-startup-window"], false);
         let done = || chrome(&mac).and_then(process).is_some_and(|p| p.isFinishedLaunching());
         while !done() {
             nap(2);
@@ -192,14 +194,20 @@ fn typing(way: &str) {
 fn comes_up(way: &str) {
     nap(300);
     let mac = Mac::default();
-    if way == "later" {
-        start_without_window();
+    if way != "today" {
+        start_with(&["--no-startup-window"], false);
         while !chrome(&mac).and_then(process).is_some_and(|p| p.isFinishedLaunching()) {
             nap(2);
         }
         nap(1000);
     }
-    start(&mac, std::env::var("PAGE").ok());
+    let page = std::env::var("PAGE").ok();
+    if way == "second" {
+        // A second Chrome hands what it was asked for to the one that runs, and ends.
+        start_with(&page.iter().map(String::as_str).collect::<Vec<_>>(), true);
+    } else {
+        start(&mac, page);
+    }
     nap(6000);
 }
 
