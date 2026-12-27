@@ -69,11 +69,11 @@ pub(crate) struct Walk {
     /// The rows of lists that keep some back, from the last read and from this one.
     pub(crate) lists: Lists,
     pub(crate) named: Lists,
-    /// When whoever asked stops waiting.
     pub(crate) until: Moment,
     /// The browser's page, and whether it or another one says that it is still loading.
     pub(crate) page: Option<Key>,
     pub(crate) busy: bool,
+    pub(crate) full: Vec<isize>,
     visited: usize,
     seen: HashSet<Vec<i32>>,
 }
