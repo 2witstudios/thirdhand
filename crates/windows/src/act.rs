@@ -133,15 +133,14 @@ fn done(
 
 /// What an error means that came once the app was told to do something. Only a few say that it did nothing:
 /// a button that closes its window is gone by the time it answers, and an app can fail after its work is
-/// done. After anything called an error here an agent does it another way.
+/// done. After anything called an error here an agent does it another way. Nor may the next step count on it:
+/// "Send" must not follow an "Attach" that failed.
 pub(crate) fn after(e: &Error) -> Result<Answer, No> {
     match e.code().0 as u32 {
         UIA_E_ELEMENTNOTENABLED => Err(No::Disabled),
         UIA_E_NOTSUPPORTED => Err(No::Cannot("it refused")),
         _ if e.code() == E_NOTIMPL => Err(No::Cannot("it refused")),
-        // It gave up waiting inside: the same as no answer.
-        UIA_E_TIMEOUT => Ok(Answer::Silent),
-        _ => Ok(Answer::Shown),
+        _ => Ok(Answer::Silent),
     }
 }
 
@@ -320,10 +319,10 @@ mod tests {
         assert_eq!(said(UIA_E_ELEMENTNOTENABLED), Err(No::Disabled));
         assert!(matches!(said(UIA_E_NOTSUPPORTED), Err(No::Cannot(_))));
         assert!(matches!(said(E_NOTIMPL.0 as u32), Err(No::Cannot(_))));
-        assert_eq!(said(UIA_E_TIMEOUT), Ok(Answer::Silent));
-        // The button is gone, its app has failed, or the app is gone: each can come after it was done.
-        for code in [UIA_E_ELEMENTNOTAVAILABLE, UIA_E_INVALIDOPERATION, E_FAIL.0 as u32, 0x8007_06BE] {
-            assert_eq!(said(code), Ok(Answer::Shown), "{code:x}");
+        // It gave up waiting, the button is gone, or its app has failed or is gone: each can come after it was done.
+        let gone = [UIA_E_TIMEOUT, UIA_E_ELEMENTNOTAVAILABLE];
+        for code in gone.into_iter().chain([UIA_E_INVALIDOPERATION, E_FAIL.0 as u32, 0x8007_06BE]) {
+            assert_eq!(said(code), Ok(Answer::Silent), "{code:x}");
         }
     }
 }

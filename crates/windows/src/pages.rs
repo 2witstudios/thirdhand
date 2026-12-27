@@ -187,6 +187,7 @@ pub(crate) fn write(pid: u32, browser: isize, node: &Node, text: &str, until: Mo
     }
     let text = text.replace("\r\n", "\n");
     let holds = || held(node) == text.trim_end_matches('\n');
+    let mut given = false;
     let value = node.element.can::<IUIAutomationValuePattern>(UIA_ValuePatternId);
     if let Some(value) = value.filter(|_| !in_parts(node)) {
         // SAFETY: an ordinary call.
@@ -199,11 +200,16 @@ pub(crate) fn write(pid: u32, browser: isize, node: &Node, text: &str, until: Mo
             to_the_end(pid, node, until);
             return Ok(if there { Answer::Shown } else { Answer::Silent });
         }
+        given = true;
     }
-    let all = all_text(node).ok_or(No::Cannot("it takes no text from behind"))?;
+    // It has the text already, so whatever fails from here on isn't "nothing was done".
+    let refused = |why| if given { Ok(Answer::Silent) } else { Err(No::Cannot(why)) };
+    let Some(all) = all_text(node) else { return refused("it takes no text from behind") };
     if !held(node).is_empty() {
         // SAFETY: an ordinary call. What is typed replaces what is selected.
-        unsafe { all.Select() }.map_err(|_| No::Cannot("its text can't be selected"))?;
+        if unsafe { all.Select() }.is_err() {
+            return refused("its text can't be selected");
+        }
         if !ears::until(pid, clock::left(until), || !selects_nothing(node)) {
             return Ok(Answer::Silent);
         }
