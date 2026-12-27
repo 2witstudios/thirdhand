@@ -5,6 +5,9 @@ pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_micros() as u64)
 }
 
+/// The name in front when no app is.
+pub const NOBODY: &str = "nobody";
+
 /// Something the person did, and which of their two windows it was meant for.
 #[derive(Clone, Debug)]
 pub struct Did {

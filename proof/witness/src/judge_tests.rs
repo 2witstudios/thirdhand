@@ -115,3 +115,12 @@ fn slow_arrival_is_a_loss_past_the_limit() {
     s.got[8].at += 400 * MS;
     assert!(lost(&s)[0].0.contains("took 405 ms to arrive"));
 }
+
+#[test]
+fn nobody_in_front_is_fine_only_while_they_change_windows() {
+    let mut s = day();
+    s.seen.insert(4, (4002 * MS, Seen::Front(Err(NOBODY.into()))));
+    assert_eq!(lost(&s), []);
+    s.seen.extend([(6000 * MS, Seen::Front(Err(NOBODY.into()))), (6005 * MS, Seen::Front(Ok(1)))]);
+    one(&s, "nobody had the front for 5 ms", "choose Plan");
+}

@@ -1,5 +1,5 @@
 //! Compares what the person did with what arrived, and says what an agent took from them.
-use crate::story::{Did, Got, Seen, Story};
+use crate::story::{Did, Got, NOBODY, Seen, Story};
 use serde_json::{Value, json};
 
 /// The longest an agent may have the front, or the keyboard, in milliseconds. A key or click lost is never allowed.
@@ -97,7 +97,10 @@ fn borrowings(story: &Story, losses: &mut Vec<Loss>) -> Vec<Borrowed> {
         match seen {
             Seen::Front(who) => {
                 end(&mut front, "front", *at);
+                let changing = story.switched.iter().any(|(t, _)| (*t..=t + SETTLE).contains(at));
                 match who {
+                    // Windows has nobody in front for some milliseconds while a person changes windows.
+                    Err(name) if name == NOBODY && changing => {}
                     Err(name) => front = Some((*at, name.clone())),
                     Ok(desk) => {
                         let theirs = story.switched.iter().rev().find(|(t, _)| t <= at);

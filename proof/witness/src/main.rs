@@ -22,7 +22,7 @@ use std::{
     thread::{sleep, spawn},
     time::Duration,
 };
-use story::{Did, Got, Seen, Story, now};
+use story::{Did, Got, NOBODY, Seen, Story, now};
 
 type Error = Box<dyn std::error::Error>;
 type Shared<T> = Arc<Mutex<T>>;
@@ -177,7 +177,7 @@ fn watch(ours: [u32; 2], story: &Mutex<Story>, over: &AtomicBool) {
         let f = hands::front();
         if f != front {
             front = f;
-            seen.push(Seen::Front(ours.iter().position(|p| *p == f).ok_or_else(|| hands::name(f))));
+            seen.push(Seen::Front(ours.iter().position(|p| *p == f).ok_or_else(|| if f == 0 { NOBODY.into() } else { hands::name(f) })));
         }
         let p = hands::pointer();
         if p != pointer {
