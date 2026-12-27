@@ -7,7 +7,6 @@ use crate::hands::{App, Kind};
 use crate::known::{ASKS, ASKS_LAST, CONDITIONS, CONDITIONS_UNSPACED, PREVENTS, SAYS, SAYS_UNSPACED};
 use crate::letters::{readable, spaced};
 use crate::lexicon::WINDOWS;
-use crate::list::List;
 use crate::money::amounts;
 use crate::names::{harmless, said, under_way};
 use crate::phrases::{SAVING, SAVING_UNSPACED};
@@ -15,16 +14,6 @@ use crate::price::Prices;
 use crate::risk::Risk;
 use crate::set::sets;
 use crate::view::{Control, Role, Tick, View};
-
-/// With one of these, a sentence says what comes of a no.
-static OTHERWISE: List = List::new(
-    "\
-    otherwise, unless, if you don't, if you do not, sonst, andernfalls, es sei denn, wenn sie nicht, sinon, à moins, \
-    si vous ne, de lo contrario, a menos que, si no, caso contrário, a menos, altrimenti, a meno che, se non, anders, tenzij, \
-    annars, ellers, medmindre, inaczej, chyba że, aksi halde, иначе, если вы не, وإلا, אחרת",
-);
-/// What isn't kept yet, where a window that closes asks about it.
-static UNSAVED: List = List::new("unsaved, not saved");
 
 /// The controls a step is judged with: those of its own window. A page can draw a window inside another
 /// and say outside what it is about, so there it is everything.
@@ -95,27 +84,6 @@ pub(crate) fn asked_of(texts: &[&str], prices: &Prices<'_>) -> Vec<Risk> {
     all
 }
 
-/// What is said beside "Save" that it doesn't do anyway. Where a closing window asks whether to save, that question is
-/// answered by it, and what is lost without it is kept: "Your changes will be lost if you don't save them."
-pub(crate) fn beside_saving(mut texts: Vec<&str>) -> Vec<&str> {
-    // A document can have any name.
-    let bare = |t: &str| t.split(['“', '”', '„', '"', '«', '»']).step_by(2).collect::<Vec<_>>().join(" ");
-    let asks = |t: &str| {
-        let words = spaced(&readable(&bare(t)));
-        question(t) && (SAVING.has(&words) || SAVING_UNSPACED.holds(&words)) && risks(&bare(t)).is_empty()
-    };
-    let one = |t: &str| {
-        let words = spaced(&readable(t));
-        (loses(&words) || UNSAVED.has(&words)) && risks(t).iter().all(|r| *r == Risk::Delete)
-    };
-    // Each of its sentences, or one could hide behind another.
-    let unsaved = |t: &str| !question(t) && bare(t).split(". ").all(one);
-    if texts.iter().any(|t| asks(t)) {
-        texts.retain(|t| !amounts(t).is_empty() || !asks(t) && !unsaved(t));
-    }
-    texts
-}
-
 /// What refusing all this comes to, by a button of this name: it is judged by what it ends. In a dialog that is
 /// a form, it drops the form. Elsewhere it has to be known what is refused: an order, a backup, a booking.
 pub(crate) fn refused(texts: &[&str], label: &str, form: bool) -> Vec<Risk> {
@@ -136,10 +104,8 @@ pub(crate) fn refused(texts: &[&str], label: &str, form: bool) -> Vec<Risk> {
         let itself = words.contains(&button);
         let unsaved =
             question(t) && (SAVING.has(&words) || SAVING_UNSPACED.holds(&words)) && !t.contains('%');
-        // "This can't be undone." under "Delete them?", or "It has no subject." under "Send it anyway?". One that says
-        // when something happens can speak of the refusal.
-        let depends = CONDITIONS.has(&words.replace(" this ", " ")) || CONDITIONS_UNSPACED.holds(&words);
-        let part = asked && !question(t) && !OTHERWISE.has(&words) && (!risks(t).is_empty() || !depends);
+        // "This can't be undone." under "Delete them?"
+        let part = asked && !question(t) && !risks(t).is_empty();
         if unsaved {
             all.push(Risk::Delete);
         } else if itself || !safe_to_refuse(t) && !part {

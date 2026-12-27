@@ -34,7 +34,7 @@ pub(crate) static NAMES: List = List::new(
     検索, ヘルプ, 環境設定, 戻る, 前へ, 今日, 실행 취소, 복사, 모두 선택, 찾기, 검색, 새로고침, 도움말, 설정, 뒤로, 이전, 오늘, remove bullet, \
     remove filter, remove filters, clear search, reset zoom, print preview, undo delete, page break, \
     rotate clockwise, rotate counterclockwise, save as draft, 拷贝, print..., open..., paste, \
-    paste and match style, save as..., skip this file, duplicate tab, zoom to fit, search..., find..., close",
+    paste and match style, save as..., duplicate tab, zoom to fit, search..., find..., close",
 );
 /// How a text or a view looks. Harmless also as something to tick, where a name of the others can mean
 /// anything: a plan called "Plus".

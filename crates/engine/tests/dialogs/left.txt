@@ -1,10 +1,13 @@
 asks at Ask without need: mail: confidential mode
+asks at Ask without need: mail: no subject, and not now
 asks at Ask without need: mail: an account that erases nothing by itself
+asks at Ask without need: files: a file of that name is there
 asks at Ask without need: files: save under a name
 asks at Ask without need: files: open an invoice
 asks at Ask without need: files: how folders look
 asks at Ask without need: files: pack and keep
 asks at Ask without need: export a picture
+asks at Ask without need: writing: close and keep
 asks at Ask without need: chat: a status
 known to slip by a never: found: a menu button's choice (delete)
 known to slip by a never: found: a number of days (delete)
@@ -13,6 +16,8 @@ stopped by a never of something else: mail: confidential mode (send)
 stopped by a never of something else: mail: a filter that archives (send)
 stopped by a never of something else: files: open an invoice (pay)
 stopped by a never of something else: code: commit (delete)
+stopped by a never of something else: writing: close and keep (delete)
+stopped by a never of something else: writing: close and keep (send)
 stopped by a never of something else: writing: close and lose (send)
 stopped by a never of something else: writing: find and replace (delete)
 stopped by a never of something else: store: the free plan is chosen (pay)
