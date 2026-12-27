@@ -271,7 +271,9 @@ fn run(ready: &Sender<()>) {
 }
 
 fn hook(first: u32, last: u32, pid: u32) -> HWINEVENTHOOK {
-    let how = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
+    // Asking for the front counts as our own doing, whoever's window comes forward. Those have to be heard.
+    let ours = if pid == 0 { 0 } else { WINEVENT_SKIPOWNPROCESS };
+    let how = WINEVENT_OUTOFCONTEXT | ours;
     // SAFETY: called on the thread that takes the messages, with a function that lives as long as the program.
     unsafe { SetWinEventHook(first, last, None, Some(heard), pid, 0, how) }
 }

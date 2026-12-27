@@ -39,3 +39,9 @@ pub(crate) const CLOSING: Duration = Duration::from_millis(500);
 /// Not a wait: nothing stands still for it. Test: the toolkit suite's file pickers. Goes if a window can
 /// be known to come from a step of ours.
 pub(crate) const LATE: Duration = Duration::from_secs(5);
+
+/// Windows, all versions. How long the app in front has to answer before we take it for one that hangs.
+/// Joining such an app to take the front from it takes as long as it hangs.
+/// Test: `the_contract`, giving the front back from an app that hangs. Goes if the front can be taken
+/// without joining.
+pub(crate) const HANGS: Duration = Duration::from_millis(20);

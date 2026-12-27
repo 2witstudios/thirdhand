@@ -67,8 +67,11 @@ pub(crate) fn uia() -> Result<&'static Uia> {
     UIA.get_or_init(make).as_ref().map_err(Clone::clone)
 }
 
+/// The first window read in a process takes long on a slow machine, whichever it is. The desktop's own is
+/// read right away, so that no app's is the first.
 pub(crate) fn start() {
     let _ = uia();
+    drop(std::thread::spawn(|| window(crate::desk::shell(), true).is_ok()));
 }
 
 fn make() -> Result<Uia> {

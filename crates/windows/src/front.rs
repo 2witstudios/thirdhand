@@ -4,10 +4,10 @@ use std::collections::HashMap;
 use std::sync::{Condvar, Mutex, Once, PoisonError};
 
 use hands::{Front, FrontRecord, Moment, Ticket, Who};
-use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, GWL_EXSTYLE, GetWindowLongPtrW, IsIconic, SW_RESTORE, SetForegroundWindow,
-    SetWindowLongPtrW, ShowWindow, WS_EX_NOACTIVATE,
+    AllowSetForegroundWindow, BringWindowToTop, GWL_EXSTYLE, GetWindowLongPtrW, IsIconic, SW_RESTORE,
+    SetForegroundWindow, SetWindowLongPtrW, ShowWindowAsync, WS_EX_NOACTIVATE,
 };
 
 use crate::desk::{self, Win, at};
@@ -42,22 +42,34 @@ fn is_front(window: isize) -> bool {
     desk::front() == Some(window)
 }
 
-/// Asks the system to bring a window forward. Windows lets only the thread in front hand the front on, so
-/// this one joins that one for the moment. Waits for nobody.
+/// Asks the system to bring a window forward. Waits for nobody: an app in front that hangs would hold
+/// whoever joins it, so that is left to another thread.
 fn ask_for(window: isize) {
-    // SAFETY: calls that take handles and numbers. The threads are parted again before this ends.
+    // SAFETY: calls that take handles and numbers.
     unsafe {
         if IsIconic(at(window)).as_bool() {
-            let _ = ShowWindow(at(window), SW_RESTORE);
+            let _ = ShowWindowAsync(at(window), SW_RESTORE);
         }
         let _ = SetForegroundWindow(at(window));
-        if !is_front(window) {
-            let me = GetCurrentThreadId();
-            let them = desk::front().map_or(0, desk::thread_of);
-            let _joined = desk::Joined::new(me, them);
-            let _ = BringWindowToTop(at(window));
-            let _ = SetForegroundWindow(at(window));
-        }
+    }
+    let Some(front) = desk::front().filter(|f| *f != window) else { return };
+    if desk::answers(front, clock::now() + quirks::HANGS) {
+        join_for(window, front);
+    } else {
+        clock::trace("the app in front hangs; joined apart");
+        drop(std::thread::spawn(move || join_for(window, front)));
+    }
+}
+
+/// Windows lets only the thread in front hand the front on, so this one joins that one for the moment. It
+/// also gives us leave to do it again without that, until the person's next key or click.
+fn join_for(window: isize, front: isize) {
+    // SAFETY: calls that take handles and numbers. The threads are parted again before this ends.
+    unsafe {
+        let _joined = desk::Joined::new(GetCurrentThreadId(), desk::thread_of(front));
+        let _ = AllowSetForegroundWindow(GetCurrentProcessId());
+        let _ = BringWindowToTop(at(window));
+        let _ = SetForegroundWindow(at(window));
     }
 }
 
