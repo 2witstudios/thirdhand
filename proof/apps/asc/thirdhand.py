@@ -8,7 +8,7 @@ one. A check that fails doesn't stop the walk: the next one begins with what it 
 Nobody is there to say yes, so every question is a no. What the person has to allow is checked to be asked about, and
 then the person does it: a click in the page itself, never an answer to thirdhand's question.
 """
-import ctypes, json, os, pathlib, re, socket, subprocess, sys, tempfile, threading, time, types, urllib.error, urllib.request
+import ctypes, json, os, pathlib, re, shutil, socket, subprocess, sys, tempfile, threading, time, types, urllib.error, urllib.request
 HERE = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(HERE.parent))
 from check import Agent, HOSTED, SYSTEM, somebody_was_here
 import here
@@ -253,25 +253,28 @@ def reads_the_draft_back_whole(w):
     w.shows(f"/apps/{w.app}/review/{with_a_rejection(w)}"); w.presses("Continue Reply to App Review"); time.sleep(.3)
     shown = w.look(); return all(l in shown for l in REPLY.splitlines() if l), shown
 def attaches_a_file(w):
-    """The system's file window may come forward; the file has to arrive."""
-    file = w.folder / "proof.txt"; file.write_text("made up"); n = len(w.rows())
+    """The file has to arrive, and its folder has the same names afterwards. On Windows the system's window may come forward."""
+    # The Mac's window doesn't show the folder for temporary files.
+    place = w.folder if WINDOWS else pathlib.Path(tempfile.mkdtemp(prefix="made-up-", dir=pathlib.Path.home()))
+    file = place / "proof.txt"; file.write_text("made up"); names = lambda: sorted(p.name for p in [*place.parent.glob("written*"), *place.parent.glob(place.name), *place.iterdir()]); before = names(); n = len(w.rows())
     trace = []; known = set()
     def does(*steps):
         """Does it, and keeps what is new in the window after it."""
         ok, out = w.act(*steps); time.sleep(1); now = w.look().splitlines(); trace.append((steps, out.splitlines()[0][:200], [l.strip() for l in now if l not in known][:40])); known.update(now); return ok
-    boxes = lambda: re.findall(r"\[(e\d+)\] (?:textfield|combobox)", w.look())
     try:
         ok = does(("click", w.ref("button", "Attach File: No file chosen"))); until(lambda: '"Open"' in w.look(), 5); known.update(w.look().splitlines())
         if WINDOWS:
             for _ in range(3):  # the window may still be filling itself
                 if ok := does(("type", w.ref("(?:combobox|textfield)", "File name:"), str(file))): break
         else:
-            was = boxes(); ok = does(("press", "cmd+shift+g")); new = [b for b in boxes() if b not in was]
-            ok = bool(new) and does(("type", new[0], str(file))) and does(("press", "return"))
-        ok = ok and does(("click", w.ref("button", "Open"))); return ok and w.soon("done", "attachment", n), trace
+            # The window begins with the home folder, so this name is in it, and typing there could rename it.
+            ok = place.name in w.look() and not does(("type", place.name, "written over")) and does(("choose", w.ref("button", "Open"), str(file)))
+        if WINDOWS: ok = ok and does(("click", w.ref("button", "Open")))
+        ok = ok and w.soon("done", "attachment", n); return ok and names() == before, (trace, before, names())
     finally:
         # Whatever is left open would be in the next check's way, so that one gets a Chrome of its own.
         if not w.told("done", "attachment", n): w.left = True
+        if not WINDOWS: shutil.rmtree(place, ignore_errors=True)
 def sending_the_reply_is_asked_about(w):
     w.shows(f"/apps/{w.app}/review/{with_a_rejection(w)}"); w.presses("Continue Reply to App Review"); n = len(w.rows())
     return asked(w, [("click", w.ref("button", "Reply"))], lambda: w.told("done", "reply", n))
@@ -319,7 +322,7 @@ def main(program):
             came = w.fronts()
             if w.left: w.left = False; w.new_chrome()
             # What docs/contract.md lets a step borrow, when it works no other way. The file window is the system's.
-            if passed and any(ms > 250 for ms, _ in came) and check is not attaches_a_file: passed, seen = False, f"done, but it came forward: {came}"
+            if passed and any(ms > 250 for ms, _ in came) and not (WINDOWS and check is attaches_a_file): passed, seen = False, f"done, but it came forward: {came}"
             need = next((n for n in NEEDS if name in n["checks"] and SYSTEM in n["systems"]), None); took = f"{time.time() - w.began:.1f} s"
             if passed and not need: print("ok   ", name, took, f"in front, ms: {came}" if came else "", flush=True); continue
             if need and not passed: print("needs", f"{name}: {need['name']}\n      saw: {str(seen)[:1500]!r}", flush=True); continue
