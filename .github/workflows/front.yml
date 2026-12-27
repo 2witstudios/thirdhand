@@ -6,19 +6,28 @@ jobs:
   front:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 8
+    timeout-minutes: 18
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: mkdir -p front/out && swiftc -O front/calls.swift -o front/out/host && swiftc -O front/lists.swift -o front/out/lists
+      - run: mkdir -p front/out && swiftc -O front/signs.swift -o front/out/host && cp front/out/host front/out/asks && cp front/out/host front/out/launcher
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
-      - name: Allow Accessibility
+      - name: Allow Accessibility, only to the one that acts as the person
         run: |
           sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$PWD/front/out/host', 1, 2, 4, 1, 0, 'UNUSED', 0);"
-          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$PWD/front/out/lists', 1, 2, 4, 1, 0, 'UNUSED', 0);"
           sudo pkill -x tccd || true; sleep 1
-      - { name: Lists that were open, timeout-minutes: 2, run: "$PWD/front/out/lists | tee front/out/lists.txt" }
-      - { name: Ending and calling an app, timeout-minutes: 4, if: always(), run: "front/out/host | tee front/out/calls.txt" }
+      # Started by launchd, so that no permission of the machine's own shell counts for it.
+      - name: The one that only asks
+        run: |
+          printf '%s' "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>Label</key><string>asks</string><key>ProgramArguments</key><array><string>$PWD/front/out/asks</string><string>watch</string></array><key>RunAtLoad</key><true/><key>StandardOutPath</key><string>$PWD/front/out/watch.txt</string><key>StandardErrorPath</key><string>$PWD/front/out/watch-errors.txt</string></dict></plist>" > front/out/asks.plist
+          launchctl bootstrap "gui/$(id -u)" "$PWD/front/out/asks.plist"; sleep 2; cat front/out/watch.txt
+      - name: Switching
+        timeout-minutes: 13
+        run: |
+          echo "some words" > front/out/words.txt; open -a TextEdit front/out/words.txt; sleep 3
+          front/out/launcher launcher & sleep 1
+          front/out/host drive $! > front/out/drive.txt || true
+          python3 front/signs.py front/out/drive.txt front/out/watch.txt | tee front/out/signs.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with: { name: "front-${{ matrix.os }}", path: "front/out/*.*", retention-days: 30 }
