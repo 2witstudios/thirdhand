@@ -242,3 +242,27 @@ fn ok_agrees_to_what_is_ticked() {
     }
     fails("not agreed to", &free);
 }
+
+/// Whoever presses "Send" sends with all that is chosen in its dialog. Another button there does something else, and what
+/// is written is only text.
+#[test]
+fn a_button_does_what_is_chosen_in_its_dialog() {
+    let send = named(Role::Button, "Send");
+    let ticked = |tick| Control { tick: Some(tick), ..at(5, 3, Role::Checkbox, "Delete original") };
+    let written = Control { value: "Delete all of it".into(), ..at(5, 3, Role::Field, "Subject") };
+    let chosen = Control { value: "Delete original".into(), ..at(5, 3, Role::Popup, "Afterwards") };
+    for (beside, deletes) in [
+        (ticked(Tick::On), true),
+        (ticked(Tick::Mixed), true),
+        (chosen, true),
+        (ticked(Tick::Off), false),
+        (at(5, 3, Role::Button, "Delete draft"), false),
+        (written, false),
+    ] {
+        let all = [text(4, "Up to date"), beside];
+        let stopped = |view: &View| click(view, &send).stopped;
+        assert_eq!(stopped(&dialog(&all, &send)).contains(&What::Delete), deletes, "{}", all[1].line());
+        // On a page it can be of another form.
+        assert_eq!(stopped(&plain(&all, &send)), [What::Send], "{}", all[1].line());
+    }
+}

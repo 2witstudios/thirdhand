@@ -175,7 +175,7 @@ pub(crate) fn statement(text: &str) -> bool {
     if bare.len() > 200 || !bare.chars().all(plain) {
         return false;
     }
-    if SAYS.all().any(|e| e == spaced(bare).trim()) {
+    if SAYS.is(&spaced(bare)) {
         return true;
     }
     if !risks(text).is_empty() {
