@@ -5,7 +5,7 @@
 A check that fails is allowed only if quirks.json has it for this app and system. A quirk whose check passes
 has had its day: that fails too, so the list stays true.
 """
-import http.server, json, pathlib, platform, re, shutil, subprocess, sys, tempfile, threading, time
+import ctypes, http.server, json, pathlib, platform, re, shutil, subprocess, sys, tempfile, threading, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path.insert(0, str(ROOT / "bench"))
 import here
 from here import OUT, WINDOWS, Watch
@@ -127,8 +127,14 @@ CHECKS = [opens_in_time, opens_behind, shows_its_form, lists_rows_out_of_view, f
 
 def quirk(app, check): return next((q for q in QUIRKS if app in q["apps"] and q["check"] == check and SYSTEM in q["systems"]), None)
 
+def somebody_was_here():
+    """Until the first key press or click on a new machine, Windows lets any app come forward. Every real one has had both."""
+    if WINDOWS and here.CI:
+        for up in (0, 2): ctypes.windll.user32.keybd_event(0x10, 0, up, 0)  # Shift
+        time.sleep(.2)
+
 def main(names):
-    bad = 0; agent = Agent()
+    bad = 0; somebody_was_here(); agent = Agent()
     for name in names:
         # A program's very first start on a new machine is also Windows or macOS checking it. Said, and not counted.
         first = App(name); print(f"- {name}, {SYSTEM}: first start {first.opened and first.opened['at'] / 1e6 - first.launched:.2f} s", flush=True); first.close()
