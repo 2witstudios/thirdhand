@@ -1,4 +1,4 @@
-use super::{KEYS, Mouse};
+use super::{KEYS, Lying, Mouse};
 use std::ptr;
 use windows::{
     Win32::{
@@ -115,9 +115,8 @@ fn shown() -> Vec<HWND> {
     all
 }
 
-/// The app with a menu open, and the app with a window over one of the person's own.
-pub fn windows(ours: [u32; 2]) -> (Option<String>, Option<String>) {
-    let (mut menu, mut cover) = (0, 0);
+pub fn windows(ours: [u32; 2]) -> Lying {
+    let (mut menu, mut cover, mut own) = (0, 0, Vec::new());
     let mut above: Vec<(RECT, u32)> = Vec::new();
     for window in shown() {
         let (mut class, mut area, pid) = ([0u16; 16], RECT::default(), owner(window));
@@ -130,6 +129,7 @@ pub fn windows(ours: [u32; 2]) -> (Option<String>, Option<String>) {
         if MENUS.contains(&class.as_str()) {
             menu = if menu == 0 { pid } else { menu };
         } else if ours.contains(&pid) {
+            own.push((pid, area.top));
             let over = above.iter().find(|(a, _)| a.left < area.right && area.left < a.right && a.top < area.bottom && area.top < a.bottom);
             cover = if cover == 0 { over.map_or(0, |o| o.1) } else { cover };
         } else if !always_on_top {
@@ -137,7 +137,7 @@ pub fn windows(ours: [u32; 2]) -> (Option<String>, Option<String>) {
         }
     }
     let named = |pid| (pid != 0).then(|| name(pid));
-    (named(menu), named(cover))
+    Lying { menu: named(menu), cover: named(cover), own }
 }
 
 /// Windows opens a new window on top.

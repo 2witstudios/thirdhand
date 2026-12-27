@@ -70,7 +70,7 @@ def run(c, seed, page=None, times=itertools.count(1)):
 
 def show(report):
     for o in report["openings"]: print(f"       {o['by']} had a list open for {o['ms']} ms{'' if o['seen'] else ' at most, while nobody looked'}, and it took {o['keys']} keys, during: {o['during']}")
-    for b in report["borrowed"]: print(f"       {b['by']} had { {'menu': 'a menu open', 'window': 'a window over theirs'}.get(b['what'], 'the ' + b['what']) } for {b['ms']} ms, during: {b['during']}")
+    for b in report["borrowed"]: print(f"       {b['by']} had { {'menu': 'a menu open', 'window': 'a window over theirs', 'order': 'their windows in another order'}.get(b['what'], 'the ' + b['what']) } for {b['ms']} ms, during: {b['during']}")
     for l in report["lost"][:12]: print(f"       LOST at {l['at_ms']} ms, during: {l['during']}: {l['what']}")
 
 def good(runs, first):

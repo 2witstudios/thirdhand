@@ -201,3 +201,31 @@ fn what_a_held_up_watcher_sees_late_is_still_theirs() {
     s.blind.push((6000 * MS, 6600 * MS));
     one(&s, "nobody looked for 600 ms", "choose Plan");
 }
+
+#[test]
+fn their_windows_in_another_order_are_noticed() {
+    let mut s = day();
+    // As they left them, before and after they changed windows, which itself may take a moment.
+    s.seen.extend([(2 * MS, Seen::Order(vec![0, 1, 2])), (4100 * MS, Seen::Order(vec![1, 0, 2]))]);
+    assert_eq!(lost(&s), []);
+    // The notes come up from beneath the other app's window, and go back.
+    let mut up = s.clone();
+    up.seen.extend([(2500 * MS, Seen::Order(vec![0, 2, 1])), (2700 * MS, Seen::Order(vec![0, 1, 2]))]);
+    up.seen.sort_by_key(|s| s.0);
+    one(&up, "had their windows in another order for 200 ms", "click Save");
+    // They never go back: one loss, however the person moves on.
+    up.seen = s.seen.clone();
+    up.seen.push((5000 * MS, Seen::Order(vec![1, 2, 0])));
+    one(&up, "for 4000 ms", "choose Plan");
+    // A window that is gone, too.
+    up.seen.pop();
+    up.seen.push((5000 * MS, Seen::Order(vec![1, 0])));
+    one(&up, "in another order", "choose Plan");
+    // Around the opening of a list it is that opening's, until the windows have to be back.
+    let around = |back: u64| {
+        let mut s = s.clone();
+        s.seen.extend([(5000 * MS, Seen::Menu(Some("Form".into()))), (5010 * MS, Seen::Order(vec![2, 1, 0])), (5040 * MS, Seen::Menu(None)), (back * MS, Seen::Order(vec![1, 0, 2]))]);
+        judge(&s, Limits { opening: 2, ..LIMITS })["ok"] == true
+    };
+    assert!(around(5500) && !around(5700));
+}
