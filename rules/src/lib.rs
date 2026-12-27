@@ -19,11 +19,14 @@ pub const MOST_SHIPPED: usize = 12_000;
 /// Parts that are counted by themselves, the folders of each, and their limits. A platform's crate and its
 /// app are one part, so moving lines from one to the other gains nothing. Theirs went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
-const APART: [(&[&str], usize); 3] = [
+const APART: [(&[&str], usize); 4] = [
     (&["crates/app-store/"], 8_000),
+    (&["crates/xcode-build/"], 1_500),
     (&["crates/windows/", "app/windows/"], 7_000),
     (&["crates/mac/", "app/mac/"], 7_000),
 ];
+/// Asks nobody and knows no brief: whoever builds with it says what. So nothing of ours may be under it.
+const ALONE: &str = "crates/xcode-build/";
 /// Direct dependencies of one crate.
 pub const MOST_DEPENDENCIES: usize = 10;
 

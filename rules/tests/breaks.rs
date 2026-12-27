@@ -127,21 +127,26 @@ fn more_lines_in_one_part_than_allowed() {
         // The tree has one line already.
         tree.write("app/rest.rs", &"// a\n".repeat(rules::LONGEST_FILE - 1));
         fill("crates/app-store/src", 20);
+        fill("crates/xcode-build/src", 3);
+        tree.write("crates/xcode-build/src/rest.rs", &"// a\n".repeat(300));
         // A platform's crate and its app are counted together.
-        fill("crates/windows/src", 10);
+        fill("crates/windows/src", 12);
+        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(200));
         fill("app/windows/src", 5);
-        fill("crates/mac/src", 10);
+        fill("crates/mac/src", 12);
+        tree.write("crates/mac/src/rest.rs", &"// a\n".repeat(200));
         fill("app/mac", 5);
         tree
     };
     let one_more = |name: &str, path: &str, what: &str| says(&all_full(name).breaks(path, "// a\n"), what);
     one_more("store", "crates/app-store/src/last.rs", "8001 shipped lines in crates/app-store/,");
+    one_more("xcode", "crates/xcode-build/src/last.rs", "1501 shipped lines in crates/xcode-build/,");
     one_more(
         "windows",
         "crates/windows/src/last.rs",
-        "6001 shipped lines in crates/windows/ and app/windows/,",
+        "7001 shipped lines in crates/windows/ and app/windows/,",
     );
-    one_more("mac", "app/mac/last.swift", "6001 shipped lines in crates/mac/ and app/mac/,");
+    one_more("mac", "app/mac/last.swift", "7001 shipped lines in crates/mac/ and app/mac/,");
     one_more("rest", "app/last.swift", "12001 shipped lines in the shared code,");
 }
 
@@ -158,6 +163,33 @@ fn dependencies_too_many_or_without_a_reason() {
     says(&Tree::new("lints").breaks(path, "[package]\n"), "no lints");
     let tree = Tree::new("sound");
     tree.write(path, &format!("{head}engine.workspace = true\n# reads what agents send\nserde = \"1\"\n"));
+    assert!(rules::check(&tree.0).is_empty());
+}
+
+/// What builds with Xcode is under the App Store tool, never the other way round.
+#[test]
+fn a_crate_of_ours_under_the_one_that_stands_alone() {
+    let path = "crates/xcode-build/Cargo.toml";
+    let head = "[package]\n[lints]\nworkspace = true\n[dependencies]\n";
+    for (i, line) in [
+        "app-store = { path = \"../app-store\" } # a reason",
+        "asking.workspace = true # a reason",
+        "engine = { workspace = true }",
+        "other = { package = \"app-store\", path = \"../app-store\" } # a reason",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let found = Tree::new(&format!("alone{i}")).breaks(path, &format!("{head}{line}\n"));
+        says(&found, "and on no crate of ours it may");
+    }
+    let tests = head.replace("[dependencies]", "[dev-dependencies]");
+    let found =
+        Tree::new("alone-tests").breaks(path, &format!("{tests}app-store.path = \"../app-store\" # a\n"));
+    says(&found, "depends on \"app-store\"");
+    let tree = Tree::new("alone-sound");
+    tree.write(path, &format!("{head}# reads\nserde = \"1\"\n"));
+    tree.write("crates/app-store/Cargo.toml", &format!("{head}# builds\nxcode-build.workspace = true\n"));
     assert!(rules::check(&tree.0).is_empty());
 }
 

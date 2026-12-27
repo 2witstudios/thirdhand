@@ -27,7 +27,7 @@ The person does this, and you tell them how:
    ASC_KEY="$(cat AuthKey_XXXX.p8)" pu tool add app-store --program --env ASC_KEY --time-limit 3600 -- "$PWD/target/release/app-store"
    ```
 
-   PurePoint keeps the key and gives it to the tool alone. For `signing = "cloud"` the tool has to pass it on to Xcode, as a file that is deleted when the build ends. The project's own build scripts run as the person and could read it meanwhile, so build only projects the person trusts. For an app that asks to sign in, add `--env DEMO_NAME --env DEMO_PASSWORD`; it asks for their values.
+   PurePoint keeps the key and gives it to the tool alone. For `signing = "cloud"` the tool has to pass it on to Xcode, as a file that is deleted when the build ends. The project's own build scripts run as the person and could read it meanwhile, so build only projects the person trusts. For an app that asks to sign in, add `--env DEMO_NAME --env DEMO_PASSWORD`; it asks for their values. A secret's name says its one use: `…KEY`, `…DEMO_NAME`, `…DEMO_PASSWORD`, with the app's name before it if there are several.
 
 3. The key's ID and the issuer ID go into the brief. They aren't secret.
 
@@ -41,7 +41,7 @@ Before they do it, tell the person this, in these words or plainer ones:
 2. **`app-store check <full path>/brief.toml`** sends nothing. It doesn't look at `[project]`, which `build` checks itself. It answers with every open question at once, except that a part begun without one of its required lines has to be mended first. Ask the person all of them together, write the answers, and check again.
 3. **`app-store compare …`** shows what Apple has beside the brief, and changes nothing. Lines with `then` come after the others: before the version exists, they are measured against the one before it. It may add questions that only Apple's side shows: a language the brief doesn't mention, a picture of the wrong size. Show the person what will change, and get a yes.
    TestFlight groups come last, and their testers get the build at once.
-4. **`app-store fill …`** writes what differs, waits for Apple, and reads all of it back.
+4. **`app-store fill …`** writes what differs, waits for Apple, and reads all of it back. It plans everything first and does only that: if somebody changes something at Apple meanwhile, it stops, and running it again makes a new plan. What it replaces is kept first, word for word, in the file it names. Only an old demo account isn't: say so before it goes; to put something back, copy it from there into the brief. If `compare` shows words there that aren't from an earlier brief, somebody typed them: name them to the person before you fill.
 5. **Report** what was written, what differs and what is open. Then what the tool can't see, below.
 
 | Ends with | Means | Do |
@@ -105,12 +105,24 @@ jobs:
 3. Get a yes before starting it: hosted Macs cost minutes in a private repository, and cloud signing can add to the account. In a public repository anyone can download the package.
 4. `gh run download <run> -n made -D <folder of the brief>/made`, then `app-store upload …` from here.
 
+## App Privacy
+
+No API takes or shows these answers, so the person enters them. They are legal statements in the person's name, and the store shows them for every version. Skip this when they are published and still true: ask, because the tool can't see it.
+
+1. Write `[privacy]` in the brief from what the person says. Read each type of data out; don't answer from the code alone.
+2. **`app-store declare …`** names every answer in `state` lines with a code, and sends nothing. Show the person all of them and get a yes to each. Then run it with the code.
+3. The person enters them on App Store Connect under App Privacy, and stops before **Publish**. Apple's own question there doesn't repeat the answers. Ask them to copy the whole page's text into a file beside the brief.
+4. **`app-store declared <full path>/brief.toml <file>`** compares that text with what they agreed to. Exit code 1 and "exactly what was agreed to": the person can publish. Exit code 2: the page says something else or can't be read whole, so don't publish. Exit code 4: nobody has agreed to these answers within the last day.
+5. After Publish, the person loads the page again and copies it once more. Only exit code 0, "Published: …", means that it is done.
+
+The tool finds a slip this way, not a page that somebody made up. The preview on Apple's page doesn't prove the answers either: it leaves out what the data is used for.
+
 ## Submitting
 
 Only when `fill` and `store` end with 0.
 
 1. **`app-store submit …`** changes nothing. It compares the whole brief with Apple once more, names the app, version, build and when it goes out, and ends with a code. If anything differs, there is no code.
-2. Ask the person whether the App Privacy answers are published and still true, because the tool can't see them. Then show them every `submit` line and get a yes to submitting. A yes to the brief isn't one.
+2. Ask the person whether the App Privacy answers are published and still true (above), because the tool can't see them by itself. Then show them every `submit` line and get a yes to submitting. A yes to the brief isn't one.
 3. **`app-store submit <full path>/brief.toml <code>`** submits exactly that, once. It makes a draft, puts the version in, compares everything again, and only then sends it. Then it waits for Apple's status and compares once more.
 4. Report the last line as it is: Apple's status, the build, the submission's ID, the time, and whatever else is in the same submission. Only exit code 0 means that App Review has what the brief says. "Submitted" with exit code 1 means that it has something else: say what differs or what went with it, and let the person decide whether to take it back.
 
@@ -184,6 +196,6 @@ If something else in the submission was rejected, or isn't dealt with yet, the t
 
 ## What it doesn't do
 
-- **Only on Apple's website, by the person:** the app record (Apps, +, New App), App Privacy answers (App Privacy, Publish), agreements, tax and bank, EU trader status, and App Review's messages. Ask the person to confirm that the privacy answers are published and still true; the API can't show it.
+- **Only on Apple's website, by the person:** the app record (Apps, +, New App, with what `[new_app]` in the brief says), App Privacy answers (above), agreements, tax and bank, EU trader status, whether the app is a regulated medical device (App Compliance), and App Review's messages.
 - **Not in this tool:** prices planned for later or for single countries, pre-orders, accessibility answers, in-app purchases, review attachments, creating TestFlight groups or removing a language. If a version needs one, say so.
 - **Not yet:** reading App Review's messages and sending the reply. The person does both.
