@@ -4,71 +4,20 @@ use std::collections::HashMap;
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::channel;
-use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, Once, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use engine::guard::{Question, Said};
 use engine::{Engine, Limits};
 use mac_app::ends::{Ear, News};
-use mac_app::{exchange, introduce, permission, place, socket};
+use mac_app::{introduce, place, reopened, socket};
 use mac_hands::person::{STOP, StopKey, stop_key};
-use mac_hands::question::{self, Pressed, confirm};
-use mac_hands::{Allowed, Mac, allowed, front};
+use mac_hands::{Mac, front};
 use objc2::MainThreadMarker;
-use server::{Host, Peer, Served, Window};
+use server::{Host, Peer, Served};
 
+use crate::allows::Allows;
 use crate::callers::Callers;
-
-/// The question window. With `refuse_all` nobody is asked, and the answer is no.
-struct Screen {
-    refuse_all: bool,
-}
-
-impl Window for Screen {
-    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
-        if self.refuse_all {
-            return Said::No;
-        }
-        let longer = server::longer(question).map(|(button, _)| button);
-        match confirm(&server::heading(question), &server::words(question), longer, over) {
-            Pressed::Once => Said::Once,
-            Pressed::Longer => Said::Job,
-            Pressed::Dont => Said::No,
-            Pressed::Nothing => Said::Nothing,
-            Pressed::Unseen => Said::Nobody,
-        }
-    }
-
-    fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {
-        !self.refuse_all && confirm(heading, words, None, over) == Pressed::Once
-    }
-
-    fn reached(&self) -> bool {
-        question::reached()
-    }
-
-    fn before(&self) -> Option<String> {
-        exchange::before().ok().map(|before| before.version)
-    }
-
-    fn missing(&self) -> Option<&'static str> {
-        static ASKED: Once = Once::new();
-        if allowed() != Allowed::Nothing {
-            return None;
-        }
-        // Only once, since an agent may try again and again.
-        ASKED.call_once(permission::ask);
-        Some(&NOT_ALLOWED)
-    }
-}
-
-static NOT_ALLOWED: LazyLock<String> = LazyLock::new(|| {
-    format!(
-        "Third Hand doesn't have macOS's permission to use other apps, so nothing was done. Only the person can give \
-         it: in System Settings, Privacy & Security, {}. Ask them to, and then try again.",
-        permission::to_do()
-    )
-});
+use crate::screen::{Real, Screen};
 
 /// The agents that are connected. Each is served on a thread of its own.
 #[derive(Default)]
@@ -106,6 +55,8 @@ struct Stays {
     host: Host,
     hands: Arc<Mac>,
     open: Open,
+    allows: Arc<Allows<Real>>,
+    refuse_all: bool,
 }
 
 impl Stays {
@@ -124,6 +75,14 @@ impl Stays {
         self.open.less.notify_all();
         if served == Served::Quit {
             self.end();
+        }
+    }
+
+    /// Somebody opened the app.
+    fn opened(self: &Arc<Self>) {
+        let stays = Arc::clone(self);
+        if !self.refuse_all {
+            std::thread::spawn(move || stays.allows.opened(stays.host.is_stopped()));
         }
     }
 
@@ -150,8 +109,10 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
     });
     let hands = Arc::new(Mac::default());
     let engine = Engine::new(Arc::clone(&hands) as _, Limits::default());
+    let allows = Arc::new(Allows::new(Real(Arc::clone(&hands)), folder.join("asked")));
+    let screen = Screen { refuse_all, allows: Arc::clone(&allows) };
     let who = Box::new(Callers::hear(&id));
-    let host = Host::new(engine, Box::new(Screen { refuse_all }), who, note).stopping_also(others);
+    let host = Host::new(engine, Box::new(screen), who, note).stopping_also(others);
     let news = place::news(&folder, &id);
     let went_back = std::fs::remove_file(&news).is_ok().then(|| {
         let own = env!("CARGO_PKG_VERSION");
@@ -165,7 +126,7 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
     });
     let news: Vec<String> = went_back.into_iter().chain(no_key).collect();
     let host = if news.is_empty() { host } else { host.tell_once(news.join("\n\n")) };
-    let stays = Arc::new(Stays { host, hands, open: Open::default() });
+    let stays = Arc::new(Stays { host, hands, open: Open::default(), allows, refuse_all });
     let stops = Arc::clone(&stays);
     std::thread::spawn(move || {
         for () in pressed {
@@ -173,6 +134,8 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
             let _ = stops.host.stop();
         }
     });
+    let shows = Arc::clone(&stays);
+    reopened::hear(main, move || shows.opened());
     let serves = Arc::clone(&stays);
     std::thread::spawn(move || {
         for (number, socket) in (0..).zip(taken.listener.incoming().flatten()) {
@@ -181,7 +144,12 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
         }
     });
     std::thread::spawn(move || {
+        let file = place::opened(&folder, &id);
         loop {
+            // Also before anything is heard: it can have been opened while this one started.
+            if std::fs::remove_file(&file).is_ok() {
+                stays.opened();
+            }
             match ear.next() {
                 News::End => {
                     // It ends all the same: the system won't wait.

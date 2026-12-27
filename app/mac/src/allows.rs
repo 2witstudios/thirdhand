@@ -1,9 +1,10 @@
 //! macOS's permission for one app, which it has from 27.3 on. An agent's first step in an app that isn't allowed brings up
 //! a window of ours, since macOS shows none by itself: which app, and what the person does in System Settings. We press
-//! nothing there for them.
+//! nothing there for them. The person gets the same window when they open Third Hand.
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use engine::hands::App;
@@ -16,6 +17,10 @@ const WAITS: Duration = Duration::from_secs(45);
 const THERE: Duration = Duration::from_secs(60);
 /// How long the window doesn't come back for the same permission. An agent may try again and again.
 const PAUSE: Duration = Duration::from_secs(600);
+/// How long it stays when the person opened Third Hand.
+const STAYS: Duration = Duration::from_secs(300);
+/// How long after a "Not Now" an opening shows nothing if nobody has touched the Mac since: then a program opened it.
+const NOT_NOW: Duration = Duration::from_secs(60);
 
 const PAGE: &str = "System & App Protection Override";
 
@@ -26,51 +31,99 @@ pub(crate) trait Macos: Sync {
     /// How long since the person last touched the Mac.
     fn idle(&self) -> Duration;
     fn may_use(&self, key: &str) -> bool;
+    fn allowed(&self) -> Allowed;
+    /// Whether the person can choose single apps. Before 27.3 they can't, and macOS has a window of its own.
+    fn by_app(&self) -> bool;
+    /// Shows that one.
+    fn asks(&self);
     /// Has macOS ask the person by itself if they set the app to "Ask First".
     fn knock(&self, key: &str);
-    /// Shows the window until the person says "Not Now" or `over` is true. Its other button leads to System Settings, and
-    /// leaves it open.
-    fn window(&self, heading: &str, words: &str, over: &dyn Fn() -> bool);
+    /// Shows the window until the person closes it or `over` is true, and says whether they did. If it `leads` on, its other
+    /// button opens System Settings, and leaves it open.
+    fn window(&self, heading: &str, words: &str, leads: bool, over: &dyn Fn() -> bool) -> bool;
+    /// Brings the window of ours that is up to the front, whichever it is. False if none is.
+    fn forward(&self) -> bool;
 }
 
 pub(crate) struct Allows<M> {
-    macos: M,
+    pub(crate) macos: M,
     /// A folder with a file for each permission that the window came up for, as old as that is. All copies share it, and it
     /// outlives them. Any program can change it: then the window comes once more, or an agent is only told.
     shown: PathBuf,
+    /// The app that was asked for last, at which level.
+    last: Mutex<Option<(App, Level)>>,
+    /// When they last said "Not Now".
+    not_now: Mutex<Option<Duration>>,
+}
+
+fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
+    what.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl<M: Macos> Allows<M> {
     pub(crate) fn new(macos: M, shown: PathBuf) -> Allows<M> {
-        Allows { macos, shown }
+        Allows { macos, shown, last: Mutex::default(), not_now: Mutex::default() }
     }
 
-    /// Asks the person for the permission to use this app. True once it is there: then the call may be tried once more.
-    /// False at once if nobody is there, or if they were asked about it just now.
-    pub(crate) fn ask(&self, app: &App, level: Level, gone: &dyn Fn() -> bool) -> bool {
-        let (macos, began) = (&self.macos, self.macos.now());
-        // It may have come since the call was refused. Only the window is held back, never this look.
-        if macos.may_use(&app.key) {
-            return true;
+    /// Shows what the person has to do until they have done it.
+    fn shows(&self, app: Option<&App>, level: Level, over: &dyn Fn() -> bool) {
+        if self.macos.window(&heading(app), &words(app, level), true, over) {
+            *lock(&self.not_now) = Some(self.macos.now());
         }
+    }
+
+    /// The person opened Third Hand. What is missing is shown whenever they do, and else that nothing is.
+    pub(crate) fn opened(&self, stopped: bool) {
+        let (macos, began) = (&self.macos, self.macos.now());
+        // Their last touch was the "Not Now" itself.
+        let untouched =
+            |at: Duration| began - at < NOT_NOW && macos.idle() + Duration::from_secs(1) >= began - at;
+        if macos.forward() || lock(&self.not_now).is_some_and(untouched) {
+            return;
+        }
+        let late = || macos.now() - began > STAYS;
+        let allowed = macos.allowed();
+        let last = lock(&self.last).clone().filter(|(app, _)| !macos.may_use(&app.key));
+        match last {
+            _ if allowed == Allowed::Nothing && !macos.by_app() => macos.asks(),
+            Some((app, level)) => self.shows(Some(&app), level, &|| late() || macos.may_use(&app.key)),
+            None if allowed == Allowed::Nothing => {
+                self.shows(None, Level::Ask, &|| late() || macos.allowed() != Allowed::Nothing);
+            }
+            None => {
+                let (heading, words) = ready(allowed, stopped);
+                macos.window(heading, &words, false, &late);
+            }
+        }
+    }
+
+    /// Whether macOS lets us use this app, or what the agent hears if not. If need be the person is asked for it: true once
+    /// they have allowed it. Not if nobody is there, or if they were asked about it just now.
+    pub(crate) fn ask(&self, app: &App, level: Level, gone: &dyn Fn() -> bool) -> Result<bool, String> {
+        let (macos, began) = (&self.macos, self.macos.now());
+        // Only the window is held back, never this look.
+        if macos.may_use(&app.key) {
+            return Ok(false);
+        }
+        *lock(&self.last) = Some((app.clone(), level));
         let shown = self.shown.join(asked_for(app, level));
         if macos.idle() > THERE || !first(&shown) {
-            return false;
+            return Err(refused(app, false));
         }
         std::thread::scope(|all| {
             // Once, now that the window says what for. It can take a while.
             all.spawn(|| macos.knock(&app.key));
-            macos.window(&heading(app), &words(app, level), &|| {
+            self.shows(Some(app), level, &|| {
                 let late = macos.now().saturating_sub(began) > WAITS;
                 late || gone() || macos.idle() > THERE || macos.may_use(&app.key)
             });
         });
-        let there = macos.may_use(&app.key);
-        if there {
-            // Should they take it away again, that is a new question.
-            let _ = std::fs::remove_file(&shown);
+        if !macos.may_use(&app.key) {
+            return Err(refused(app, true));
         }
-        there
+        // Should they take it away again, that is a new question.
+        let _ = std::fs::remove_file(&shown);
+        Ok(true)
     }
 }
 
@@ -95,41 +148,60 @@ fn first(shown: &Path) -> bool {
     File::create_new(shown).is_ok()
 }
 
-fn heading(app: &App) -> String {
-    format!("Third Hand needs your permission to use {app}")
+fn heading(app: Option<&App>) -> String {
+    let what = app.map_or("apps on this Mac".to_owned(), App::to_string);
+    format!("Third Hand needs your permission to use {what}")
 }
 
-/// What the person does, both ways, with the one first that fits the level they chose.
-fn words(app: &App, level: Level) -> String {
+/// What the person does, both ways, with the one first that fits the level they chose. Without an app nobody asked for one.
+fn words(app: Option<&App>, level: Level) -> String {
+    let why = match app {
+        Some(app) => format!("An agent wants to use {app}, and macOS doesn't allow that yet."),
+        None => "macOS doesn't let agents use any app through it yet.".to_owned(),
+    };
     let some = format!(
-        "Choose Apps: add {app} and set it to At Any Time. With Ask First, macOS asks you again every day. Add other apps \
-         that agents may use in the same place, if you already know them."
+        "Choose Apps: add {}, set to At Any Time. With Ask First, macOS asks you again every day. More can be added there \
+         whenever you like.",
+        app.map_or("the apps that agents may use, each".to_owned(), App::to_string)
     );
     let every = "Every app: macOS then asks about none of them again, and lets Third Hand read all data on this Mac and \
                  everything you type.";
     let (first, second) = if level == Level::Full { (every, &*some) } else { (&*some, every) };
     format!(
-        "An agent wants to use {app}, and macOS doesn't allow that yet. In System Settings, Privacy & Security, open \
-         {PAGE} and add Third Hand if it isn't there. Then choose one of these:\n\n{first}\n\nOr {second}\n\nThis closes \
-         by itself once it is allowed."
+        "{why} In System Settings, Privacy & Security, open {PAGE} and add Third Hand if it isn't there. Then choose one \
+         of these:\n\n{first}\n\nOr {second}\n\nThis closes by itself once it is allowed."
     )
 }
 
+/// What stands there if nothing is missing.
+fn ready(allowed: Allowed, stopped: bool) -> (&'static str, String) {
+    if stopped {
+        let words = "You stopped it, so it does nothing for any agent. In Terminal, `thirdhand resume` lets them go on.";
+        return ("Third Hand is stopped", words.to_owned());
+    }
+    let apps = if allowed == Allowed::Chosen { "the apps you chose" } else { "every app" };
+    let words = format!(
+        "macOS lets it use {apps}. Agents ask you before they do something, unless you set it differently in PurePoint."
+    );
+    ("Third Hand is ready", words)
+}
+
 /// What the agent hears of an app that isn't allowed. Nothing was done then.
-pub(crate) fn refused(app: &App) -> String {
+pub(crate) fn refused(app: &App, shown: bool) -> String {
+    let shown = if shown { " They were just shown where." } else { "" };
     format!(
         "macOS doesn't let Third Hand use {app} yet, so nothing was done. Only the person can allow it: in System Settings, \
-         Privacy & Security, {PAGE}, they add {app} for Third Hand and set it to At Any Time. Ask them to, and then try \
-         again."
+         Privacy & Security, {PAGE}, they add {app} for Third Hand and set it to At Any Time.{shown} Ask them to, and then \
+         try again."
     )
 }
 
 /// What `thirdhand status` says of it. `open` are the apps that run, each with whether it is allowed. macOS gives no list
 /// of those that were chosen.
-pub(crate) fn status(allowed: Allowed, open: &[(App, bool)], to_do: &str) -> String {
+pub(crate) fn status(allowed: Allowed, open: &[(bool, App)], to_do: &str) -> String {
     let names = |yes: bool| {
         let names: Vec<String> =
-            open.iter().filter(|(_, may)| *may == yes).map(|(app, _)| app.to_string()).collect();
+            open.iter().filter(|(may, _)| *may == yes).map(|(_, app)| app.to_string()).collect();
         if names.is_empty() { "none".to_owned() } else { names.join(", ") }
     };
     match allowed {
