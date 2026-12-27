@@ -113,7 +113,7 @@ jobs:
         continue-on-error: true
         run: python prototype/bench/${{ matrix.suite == 'beside.py' && 'typing.py' || matrix.suite }}
       - name: Test
-        timeout-minutes: 6
+        timeout-minutes: 9
         run: python app/windows/suite/${{ matrix.suite }}
       - uses: actions/upload-artifact@v4
         if: failure()

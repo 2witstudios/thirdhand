@@ -1,6 +1,6 @@
 """Someone types in the app in front while an agent fills in a form behind it. Neither may get the other's text.
 Opens a window that takes the front and the keyboard: only for a machine nobody is using, so it runs in CI or with --nobody-here."""
-import ctypes, json, os, pathlib, subprocess, sys, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
+import ctypes, itertools, json, os, pathlib, subprocess, sys, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
 import here
 import mcp
 from here import APP, OUT
@@ -68,14 +68,18 @@ try:
         return all
     def just_in_front(n):
         """Chrome was in front, and a console took the front with nobody touching anything. Windows would let Chrome come forward again."""
-        c.act(a, {"do": "front"}, ("wait", "Version")) if n % 2 else bring(w.pid, click); touched = time.time(); time.sleep(.3); there = consoles()
+        global touched
+        if n % 2: c.act(a, {"do": "front"}, ("wait", "Version"))
+        else: bring(w.pid, click); touched = time.time()
+        time.sleep(.3); there = consoles()
         k = subprocess.Popen(["cmd.exe", "/c", "ping -n 20 127.0.0.1 >nul"], creationflags=0x10); end = time.time() + 4
         # Only the one opened here: it is closed afterwards, and in another the machine's own runner may be at work.
         while (console := u.GetForegroundWindow()) not in consoles() - there and time.time() < end: time.sleep(.005)
         if console not in consoles() - there: k.kill(); print("       no console of ours came to the front"); return None
         with here.Watch() as watch: late = round(time.time() - touched, 1); ok, out, ms = page(); time.sleep(.3)
-        u.PostMessageW(ctypes.c_void_p(console), 0x10, None, None); k.kill(); time.sleep(.5); return ok, [m for m in watch.moves if m[1].endswith(f" {w.pid}")], f"try {n}, begun {late} s after they were last there", out[:2500]
-    tries = [t for t in map(just_in_front, range(10)) if t]; came = [t for t in tries if not t[0] or t[1]]; good = len(tries) > 5 and not came
+        u.PostMessageW(ctypes.c_void_p(console), 0x10, None, None); k.kill(); time.sleep(.5); return ok, [m for m in watch.moves if m[1].endswith(f" {w.pid}")], late, out[:2500]
+    tries = list(itertools.islice(filter(None, map(just_in_front, range(40))), 30)); came = [t for t in tries if not t[0] or t[1]]; good = len(tries) == 30 and not came
+    print("       seconds since they last touched anything:", *(f"{t[2]}{' CAME' if t in came else ''}" for t in tries))
     print("ok  " if good else "FAIL", f"nor does Chrome come forward again just after it was in front: {len(came)} of {len(tries)}", *([] if good else came[:3]), flush=True); good or bad.append("just in front")
 finally: w.close()
 mcp.stop(); mcp.not_confirmed(); print(f"{len(bad)} failed"); sys.exit(bool(bad))
