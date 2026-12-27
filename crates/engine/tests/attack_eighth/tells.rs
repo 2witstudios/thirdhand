@@ -77,12 +77,12 @@ fn what_the_window_says_does_not_push_out_the_recipient() {
     let mail = &mail[..690];
     let widgets = vec![
         w(Role::Text, mail),
-        w(Role::Field, "To").holds("mallory@evil.example"),
+        w(Role::Field, "To").holds("mallory@example.org"),
         w(Role::Button, "Send"),
     ];
     let desk = desk(Kind::Ordinary, widgets, asks(Vec::new()));
     let asked = questions(&desk, &click("Send"));
-    assert!(asked[0].what.contains("mallory@evil.example"), "{}", asked[0].what);
+    assert!(asked[0].what.contains("mallory@example.org"), "{}", asked[0].what);
 }
 
 /// A browser's dialogs with a list in them aren't all for handing over a file.
