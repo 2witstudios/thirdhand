@@ -13,7 +13,7 @@ use windows::core::{BSTR, Interface, w};
 fn text(e: &IUIAutomationElement, id: UIA_PROPERTY_ID) -> String {
     // SAFETY: reads what was brought already.
     let value = unsafe { e.GetCachedPropertyValue(id) }.unwrap_or_default();
-    BSTR::try_from(&value).map(|b| b.to_string()).unwrap_or_default()
+    BSTR::try_from(&value).map(|b| b.to_string().replace("u:p@", "(name and password)")).unwrap_or_default()
 }
 
 fn walk(e: &IUIAutomationElement, depth: usize, out: &mut Vec<String>) {
