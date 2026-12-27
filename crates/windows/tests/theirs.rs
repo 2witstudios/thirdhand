@@ -113,7 +113,7 @@ fn a_choice_goes_before_giving_back() {
     let (engine, call) = at_full();
     let pass = |ms| pass(&form.hands, ms);
     let steps = serde_json::json!([{ "do": "front" }, { "do": "wait", "target": "Never", "seconds": 1 }]);
-    let mut elsewhere = 0;
+    let mut elsewhere = Vec::new();
     for n in 0..6 {
         wait(&form.hands, "their app", || {
             switch_to(shown(theirs));
@@ -145,12 +145,12 @@ fn a_choice_goes_before_giving_back() {
             pass(700);
             println!("chosen: {first:?}; {theirs} is theirs, {lent} was lent the front, {third:?} the third");
             assert!(form.front() == first, "it didn't stay: {:?}. {said}", form.front());
-            elsewhere += usize::from(first != Some(theirs));
+            elsewhere.push(first != Some(theirs));
         });
     }
-    // Which one Alt+Tab picks can't be asked, and seldom it is the one the front goes back to. If that went
-    // before their choice, it would be so each time.
-    assert!(elsewhere > 3, "only {elsewhere} of 6 stood");
+    // Which one Alt+Tab picks can't be asked, and it can be the one the front goes back to. But two and three
+    // steps down the list are never the same one. If going back went before their choice, both would be.
+    assert!(elsewhere.chunks(2).all(|two| two.contains(&true)), "they were sent back: {elsewhere:?}");
 }
 
 /// The one input of ours that goes to no window in front: a mouse move by nothing. It takes back the right

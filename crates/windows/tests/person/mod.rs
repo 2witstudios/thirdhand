@@ -203,14 +203,18 @@ pub(crate) fn tap(key: VIRTUAL_KEY) {
 
 /// A form's window, by its process.
 pub(crate) fn shown(run: u64) -> HWND {
+    if_shown(run).unwrap()
+}
+
+pub(crate) fn if_shown(run: u64) -> Option<HWND> {
     let mut last = None;
     loop {
         // SAFETY: the name outlives the call.
-        let next = unsafe { FindWindowExW(None, last, w!("ContractForm"), None) }.unwrap();
+        let next = unsafe { FindWindowExW(None, last, w!("ContractForm"), None) }.ok()?;
         // SAFETY: takes a handle.
         let visible = unsafe { IsWindowVisible(next) }.as_bool();
         if visible && run_of(next) == Some(run) {
-            return next;
+            return Some(next);
         }
         last = Some(next);
     }

@@ -66,7 +66,16 @@ pub(crate) fn open(folder: &Path, n: usize, shows: &str) -> Form {
         Command::new(copy("Someone.exe")).arg(folder.join("someone.txt")).arg("front").spawn().unwrap();
     let pid = u64::from(theirs.id());
     form.apps.push(theirs);
-    wait(&form.hands, "the app in front", || form.hands.person().front.app == Some(pid));
+    // It asks for the front once, and is refused if the test before did a step just now: nobody touches
+    // anything here, so Windows lets no app come forward for a moment.
+    wait(&form.hands, "the app in front", || {
+        if in_front() != Some(pid)
+            && let Some(window) = person::if_shown(pid)
+        {
+            person::switch_to(window);
+        }
+        form.hands.person().front.app == Some(pid)
+    });
     form
 }
 
