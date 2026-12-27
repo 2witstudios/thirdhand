@@ -5,7 +5,7 @@
 A check that fails is allowed only if quirks.json has it for this app and system. A quirk whose check passes
 has had its day: that fails too, so the list stays true.
 """
-import ctypes, http.server, json, pathlib, platform, re, shutil, subprocess, sys, tempfile, threading, time
+import ctypes, http.server, itertools, json, pathlib, platform, re, shutil, subprocess, sys, tempfile, threading, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path.insert(0, str(ROOT / "bench"))
 import here
 from here import OUT, WINDOWS, Watch
@@ -96,8 +96,14 @@ class Agent:
 
 
 def listed(app, agent, label):
-    """The control as a look names it, the way an agent finds one, or else its label."""
-    return next((m[1] for l in agent.look(app)[1].splitlines() if label in l and (m := re.match(r"\s*\[?(e\d+)\b", l))), label)
+    """The control as a look names it, the way an agent finds one. A first look at a page may lack some of it: that is said, and `shows_its_form` judges it."""
+    end = time.time() + 3
+    for looks in itertools.count():
+        shown = agent.look(app)[1]
+        if found := next((m[1] for l in shown.splitlines() if label in l and (m := re.match(r"\s*\[?(e\d+)\b", l))), None):
+            if looks: print(f"note  {app.name}: the first look had no “{label}”, look {looks + 1} did", flush=True)
+            return found
+        if time.time() > end: return label
 
 # Each check has a fresh app, and answers with (passed, what was seen).
 def opens_in_time(app, agent):
