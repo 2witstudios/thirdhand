@@ -11,7 +11,8 @@ fn main() {
         let mut args = std::env::args().skip(1);
         form::note_in(args.next().unwrap_or_default());
         match args.next().as_deref() {
-            Some("ask") => form::question(),
+            Some("ask") => form::question(windows_hands::question::Offer::Once),
+            Some("ask-until") => form::question(windows_hands::question::Offer::UntilClosed),
             other => form::run(other == Some("front"), other == Some("lists")),
         }
     }

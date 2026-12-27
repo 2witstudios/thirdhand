@@ -238,11 +238,14 @@ fn come_forward(window: HWND) {
 }
 
 /// Puts a question to nobody in particular, and writes down what became of it.
-pub(crate) fn question() {
+pub(crate) fn question(offer: windows_hands::question::Offer) {
     let from = std::time::Instant::now();
     let over = || from.elapsed() > std::time::Duration::from_secs(20);
     let words = "“Send”\nIt sends something.\nAsked by: tests";
-    told(&format!("{:?}", windows_hands::question::confirm("Let an agent do this in Mail?", words, &over)));
+    told(&format!(
+        "{:?}",
+        windows_hands::question::confirm("Let an agent do this in Mail?", words, offer, &over)
+    ));
 }
 
 pub(crate) fn note_in(book: String) {

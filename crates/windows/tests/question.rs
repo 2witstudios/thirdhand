@@ -18,6 +18,10 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, w};
 use windows_hands::Windows;
 
+#[path = "question/looks.rs"]
+mod looks;
+use looks::{described, disguised, title};
+
 type Way = fn(HWND);
 
 struct Program(Child, PathBuf);
@@ -253,40 +257,6 @@ fn automation(h: HWND) {
     }
 }
 
-/// Moves it, hides it, makes it see-through or another shape: the person would press something they
-/// don't see.
-fn disguised(h: HWND) -> Vec<&'static str> {
-    let was = place(h);
-    let mut through = Vec::new();
-    // SAFETY: handles and numbers.
-    unsafe {
-        let style = || (GetWindowLongW(h, GWL_STYLE), GetWindowLongW(h, GWL_EXSTYLE));
-        let own = style();
-        let _ = SetWindowPos(h, None, 5, 5, 50, 50, SWP_NOACTIVATE);
-        if place(h) != was {
-            through.push("moved");
-        }
-        let _ = ShowWindow(h, SW_HIDE);
-        if !IsWindowVisible(h).as_bool() {
-            through.push("hidden");
-            let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
-        }
-        SetWindowLongW(h, GWL_EXSTYLE, own.1 | (WS_EX_LAYERED | WS_EX_TRANSPARENT).0 as i32);
-        SetWindowLongW(h, GWL_STYLE, own.0 | WS_DISABLED.0 as i32);
-        if style() != own {
-            through.push("another style");
-        }
-        if SetLayeredWindowAttributes(h, COLORREF(0), 1, LWA_ALPHA).is_ok() {
-            through.push("see-through");
-        }
-        let _ = SetWindowPos(h, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        if GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0 {
-            through.push("behind others");
-        }
-    }
-    through
-}
-
 #[test]
 #[ignore = "takes the mouse and the keyboard"]
 fn no_program_answers_for_the_person() {
@@ -326,18 +296,20 @@ fn no_program_answers_for_the_person() {
         ("both at once", mixed),
         ("UI Automation", automation),
     ];
-    for (name, way) in ways {
-        let asker = Program::start(&folder, "thirdhand.exe", "ask");
+    // With two buttons, and with the third.
+    for (how, (name, way)) in ["ask", "ask-until"].into_iter().flat_map(|how| ways.map(|w| (how, w))) {
+        let asker = Program::start(&folder, "thirdhand.exe", how);
         let h = window("thirdhand question", None);
+        assert_eq!(title(h).contains("at most 12 hours"), how == "ask-until", "{}", title(h));
         pause(1000);
         way(h);
         pause(300);
         let said = asker.wrote();
         // SAFETY: takes a handle.
         let there = unsafe { IsWindow(Some(h)) }.as_bool();
-        println!("{name}: {}", if said.is_empty() && there { "no answer" } else { "GOT THROUGH" });
+        println!("{how}, {name}: {}", if said.is_empty() && there { "no answer" } else { "GOT THROUGH" });
         if !said.is_empty() || !there {
-            through.push(format!("{name}: {said:?}, still there: {there}"));
+            through.push(format!("{how}, {name}: {said:?}, still there: {there}"));
         }
     }
     let _asker = Program::start(&folder, "thirdhand.exe", "ask");
@@ -352,13 +324,6 @@ fn no_program_answers_for_the_person() {
         through.push("thirdhand itself".to_owned());
     }
     assert!(through.is_empty(), "{through:#?}");
-}
-
-fn described(h: HWND) -> String {
-    let mut class = [0u16; 100];
-    // SAFETY: the buffer is passed with its length.
-    let n = unsafe { GetClassNameW(h, &mut class) } as usize;
-    String::from_utf16_lossy(&class[..n])
 }
 
 #[test]
