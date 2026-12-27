@@ -16,7 +16,7 @@ class Web:
         self.url = f"http://127.0.0.1:{self.server.server_port}/"; self.profile = tempfile.mkdtemp(prefix="thirdhand-chrome-")
         front = lambda: subprocess.run(["lsappinfo", "front"], capture_output=True, text=True).stdout.strip(); was = front(); name = info(was)
         if not quiet(): raise SystemExit("someone is using the Mac, and a new Chrome would come forward")
-        subprocess.run(["open", "-g", "-n", "-a", CHROME, "--args", f"--user-data-dir={self.profile}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--disable-sync", self.url])
+        subprocess.run(["open", "-g", "-n", "-a", CHROME, "--args", f"--user-data-dir={self.profile}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--disable-sync", self.url], timeout=30)
         end = time.time() + 20
         while not self.state and time.time() < end: time.sleep(.05)
         if not self.state: self.close(); raise SystemExit("the test Chrome didn't open")
