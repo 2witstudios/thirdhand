@@ -4,6 +4,11 @@
 //! A name is always somebody's: what `fill` wrote yesterday comes back today as Apple's. So each stands in quotes, and
 //! in them only signs that can't be taken for the end of the quotes, or for another sign.
 
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+
+use crate::secrets::Secrets;
+
 /// The longest beginning of a question. It stands before every part.
 const ABOUT: usize = 130;
 /// The longest sentence. With the beginning and "(10 of 99)" it fits into a part.
@@ -18,7 +23,7 @@ fn plain(c: char) -> bool {
         ' '..='~' => return c.is_ascii_alphanumeric() || " .,:;-+&!?()/#%@_'".contains(c),
         '’' | '–' | '•' | '·' => return true,
         // The marks that Arabic, the scripts of India and Thai write with their letters.
-        '\u{64b}'..='\u{652}' | '\u{e47}'..='\u{e4e}' => return true,
+        '\u{64c}'..='\u{652}' | '\u{e47}'..='\u{e4e}' => return true,
         '\u{900}'..='\u{dff}' if matches!(u32::from(c) & 0x7f, 0x3c | 0x4d) || c == '\u{dca}' => {
             return c != '\u{dbc}';
         }
@@ -35,13 +40,106 @@ fn plain(c: char) -> bool {
     letter && c.is_alphanumeric()
 }
 
-/// A name in quotes, in pieces if it is very long. Any sign that isn't plain is written out, and so are two
-/// apostrophes in a row.
-pub(crate) fn pieces(name: &str) -> Vec<String> {
-    let apostrophe = |c: Option<char>| matches!(c, Some('\'' | '’'));
-    let (mut all, mut last) = (vec![String::new()], None);
+/// Whose letter this is. Digits and signs of ASCII are everyone's. What Japanese, Chinese and Korean names mix
+/// counts as one.
+fn script(c: char) -> Option<u32> {
+    Some(match c {
+        'a'..='z' | 'A'..='Z' | 'À'..='ɏ' | 'Ḁ'..='ỿ' => 0,
+        'Ά'..='Ͽ' => 1,
+        'Ѐ'..='ԯ' => 2,
+        'א'..='ת' => 3,
+        '\u{620}'..='\u{6ff}' => 4,
+        '々'..='〇' | 'ぁ'..='ー' | '㐀'..='鿿' | '가'..='힣' => 5,
+        // India's scripts and Sinhala, of 128 signs each, and Thai.
+        '\u{900}'..='\u{e4e}' => u32::from(c) >> 7,
+        _ => return None,
+    })
+}
+
+/// The script that most letters of a name are in, and of two the one that comes first above.
+fn main_script(name: &str) -> Option<u32> {
+    let mut count = BTreeMap::new();
+    name.chars().filter_map(script).for_each(|s| *count.entry(s).or_insert(0) += 1);
+    count.into_iter().max_by_key(|(s, n)| (*n, Reverse(*s))).map(|(s, _)| s)
+}
+
+/// Whether it is written above, below or behind a letter, and means nothing without one.
+fn mark(c: char) -> bool {
+    let n = u32::from(c);
+    match n {
+        0x64b..=0x65f | 0x670 | 0xe31 | 0xe34..=0xe3a | 0xe47..=0xe4e => true,
+        // In every script of India the vowel signs stand after the letters, and so do the signs for the end of a word.
+        0x900..=0xdff => {
+            matches!(n & 0x7f, 0..=3 | 0x3c | 0x3e..=0x4f | 0x55..=0x57 | 0x62..=0x63 | 0x70..=0x71)
+        }
+        _ => false,
+    }
+}
+
+/// Looks like one half of a quote: an apostrophe, the Hebrew yod, and the Arabic high hamza.
+fn half(c: char) -> bool {
+    matches!(c, '\'' | '’' | 'י' | '\u{674}')
+}
+
+/// Names that go into a question. A secret in one is hidden here, before anything is made of the name. The tool's own
+/// words are never searched for one: a hole in "Give App Review the demo account" would say what the secret is.
+pub(crate) struct Quotes(Secrets);
+
+impl Quotes {
+    pub(crate) fn of(secrets: &Secrets) -> Quotes {
+        Quotes(secrets.clone())
+    }
+
+    /// A name in quotes, in pieces if it is very long.
+    pub(crate) fn pieces(&self, name: &str) -> Vec<String> {
+        pieces(&self.0.hide(name).replace("[hidden]", "(hidden)"))
+    }
+
+    /// The same as one text.
+    pub(crate) fn shown(&self, name: &str) -> String {
+        self.pieces(name).join(" ")
+    }
+
+    /// A sentence with a name in it, and the name after it when it is too long for one.
+    pub(crate) fn named(&self, name: &str, called: &str, sentence: impl Fn(&str) -> String) -> Vec<Say> {
+        let whole = sentence(&self.shown(name));
+        if whole.chars().count() <= SENTENCE {
+            return vec![line(whole)];
+        }
+        vec![line(sentence("whose name follows")), Say::List(called.to_owned(), self.pieces(name))]
+    }
+
+    /// The beginning of a question about an app, with its name and its bundle ID. When they are too long for that,
+    /// they come first in what is said.
+    pub(crate) fn about_app(
+        &self,
+        name: &str,
+        id: &str,
+        about: impl Fn(&str) -> String,
+    ) -> (String, Vec<Say>) {
+        let whole = about(&format!("{} ({})", self.shown(name), self.shown(id).trim_matches('"')));
+        if whole.chars().count() <= ABOUT {
+            return (whole, Vec::new());
+        }
+        let said = vec![
+            Say::List("The app's name:".to_owned(), self.pieces(name)),
+            Say::List("Its bundle ID:".to_owned(), self.pieces(id)),
+        ];
+        (about("the app that follows"), said)
+    }
+}
+
+/// A name in quotes, in pieces if it is very long. What isn't plain is written out, and so is what could pass for
+/// something else: a letter of another script than the rest, a mark without its letter, and the second of two signs
+/// that each look like half a quote.
+fn pieces(name: &str) -> Vec<String> {
+    let main = main_script(name);
+    let (mut all, mut last) = (vec![String::new()], None::<char>);
     for c in name.chars() {
-        let sign = if plain(c) && !(apostrophe(Some(c)) && apostrophe(last)) {
+        let theirs = script(c).is_some_and(|s| Some(s) != main);
+        let alone = mark(c) && last.and_then(script) != script(c);
+        let twice = half(c) && last.is_some_and(half);
+        let sign = if plain(c) && !theirs && !alone && !twice {
             c.to_string()
         } else {
             format!("<U+{:04X}>", u32::from(c))
@@ -62,11 +160,6 @@ pub(crate) fn pieces(name: &str) -> Vec<String> {
     all.iter().enumerate().map(quoted).collect()
 }
 
-/// The same as one text.
-pub(crate) fn shown(name: &str) -> String {
-    pieces(name).join(" ")
-}
-
 /// Something to say: a sentence, or the beginning of one that ends with a list.
 #[derive(Clone, Debug)]
 pub(crate) enum Say {
@@ -83,29 +176,6 @@ pub(crate) fn line(text: impl Into<String>) -> Say {
 /// A list, or nothing if it is empty.
 pub(crate) fn list(what: impl Into<String>, all: Vec<String>) -> Option<Say> {
     (!all.is_empty()).then(|| Say::List(what.into(), all))
-}
-
-/// A sentence with a name in it, and the name after it when it is too long for one.
-pub(crate) fn named(name: &str, called: &str, sentence: impl Fn(&str) -> String) -> Vec<Say> {
-    let whole = sentence(&shown(name));
-    if whole.chars().count() <= SENTENCE {
-        return vec![line(whole)];
-    }
-    vec![line(sentence("whose name follows")), Say::List(called.to_owned(), pieces(name))]
-}
-
-/// The beginning of a question about an app, with its name and its bundle ID. When they are too long for that, they
-/// come first in what is said.
-pub(crate) fn about_app(name: &str, id: &str, about: impl Fn(&str) -> String) -> (String, Vec<Say>) {
-    let whole = about(&format!("{} ({})", shown(name), shown(id).trim_matches('"')));
-    if whole.chars().count() <= ABOUT {
-        return (whole, Vec::new());
-    }
-    let said = vec![
-        Say::List("The app's name:".to_owned(), pieces(name)),
-        Say::List("Its bundle ID:".to_owned(), pieces(id)),
-    ];
-    (about("the app that follows"), said)
 }
 
 /// One question, or its parts: what it is about, then what there is to say. All parts are asked before anything is done.
@@ -174,6 +244,10 @@ pub(crate) fn words(name: &str) -> String {
 mod tests {
     use super::*;
 
+    fn shown(name: &str) -> String {
+        Quotes(Secrets::default()).shown(name)
+    }
+
     #[test]
     fn names_of_the_stores_languages_are_shown_as_they_are() {
         for name in [
@@ -206,11 +280,37 @@ mod tests {
     }
 
     #[test]
+    fn what_could_pass_for_something_else_is_written_out() {
+        for (name, is) in [
+            ("N\u{43e}tes", "N<U+043E>tes"),
+            ("Замеtки", "Заме<U+0074>ки"),
+            ("Notes メモ", "Notes <U+30E1><U+30E2>"),
+            ("メモ帳 A", "メモ帳 <U+0041>"),
+            ("יומן", "יומן"),
+            ("הערות\u{5d9}\u{5d9}", "הערות\u{5d9}<U+05D9>"),
+            ("Notes\u{64e}", "Notes<U+064E>"),
+            ("شكرا\u{64b}", "شكرا<U+064B>"),
+            ("โน้ต \u{e4a}", "โน้ต <U+0E4A>"),
+            ("Notes 2", "Notes 2"),
+        ] {
+            assert_eq!(shown(name), format!("\"{is}\""));
+        }
+    }
+
+    #[test]
+    fn a_secret_is_hidden_in_a_name() {
+        let mut secrets = Secrets::default();
+        secrets.add("de\u{301}mo");
+        assert_eq!(Quotes(secrets).shown("My de\u{301}mo app"), "\"My (hidden) app\"");
+    }
+
+    #[test]
     fn nothing_is_too_long_to_be_asked_and_nothing_is_left_out() {
         let odd = "″".repeat(300);
+        let quotes = Quotes(Secrets::default());
         let (about, mut said) =
-            about_app(&odd, &"x".repeat(155), |app| format!("Submit {app} to App Review?"));
-        said.extend(named(&odd, "The group:", |n| format!("Give build 57 to TestFlight group {n}.")));
+            quotes.about_app(&odd, &"x".repeat(155), |app| format!("Submit {app} to App Review?"));
+        said.extend(quotes.named(&odd, "The group:", |n| format!("Give build 57 to TestFlight group {n}.")));
         let many: Vec<String> = (0..200).map(|n| format!("item{n}")).collect();
         said.extend(list("Of these:", many.clone()));
         let asked = question(&about, &said);

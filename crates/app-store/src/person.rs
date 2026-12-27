@@ -11,7 +11,7 @@ use crate::brief::{Brief, Countries, Project};
 use crate::look::id;
 use crate::plan::{Change, Plan};
 use crate::trouble::Trouble;
-use crate::words::{Say, about_app, line, list, numbered, question, shown};
+use crate::words::{Quotes, Say, line, list, numbered, question};
 
 /// Someone who can put questions to the person.
 pub trait Person {
@@ -36,16 +36,21 @@ pub(crate) fn name(brief: &Brief) -> String {
 
 /// The beginning of a question, with the app as Apple names it: a brief can name any app that the key reaches, and the
 /// person knows theirs by name.
-pub(crate) fn about(app: &Value, begin: impl Fn(&str) -> String) -> (String, Vec<Say>) {
+pub(crate) fn about(app: &Value, quotes: &Quotes, begin: impl Fn(&str) -> String) -> (String, Vec<Say>) {
     let of = |name: &str| app["attributes"][name].as_str().unwrap_or("?");
-    about_app(of("name"), of("bundleId"), begin)
+    quotes.about_app(of("name"), of("bundleId"), begin)
 }
 
 /// The longest bundle ID that is shown without Apple knowing it.
 const UNKNOWN: usize = 60;
 
 /// What `build` asks. `app` is what Apple has under the brief's bundle ID.
-pub(crate) fn build(app: Option<&Value>, brief: &Brief, project: &Project) -> Result<Vec<String>, Trouble> {
+pub(crate) fn build(
+    app: Option<&Value>,
+    brief: &Brief,
+    project: &Project,
+    quotes: &Quotes,
+) -> Result<Vec<String>, Trouble> {
     let (with, but) = match project.signing.as_str() {
         "cloud" => (
             " and your App Store key",
@@ -60,7 +65,7 @@ pub(crate) fn build(app: Option<&Value>, brief: &Brief, project: &Project) -> Re
     let number = brief.release.build.as_deref().unwrap_or("");
     let begin = |app: &str| format!("Build {app} {} build {number} with Xcode{with}?", brief.release.version);
     if let Some(app) = app {
-        let (about, mut said) = about(app, begin);
+        let (about, mut said) = about(app, quotes, begin);
         said.push(line(but));
         return Ok(question(&about, &said));
     }
@@ -72,18 +77,21 @@ pub(crate) fn build(app: Option<&Value>, brief: &Brief, project: &Project) -> Re
         )));
     }
     // Nobody has confirmed the ID, so it stands by itself.
-    let itself = format!("The brief calls it {}.", shown(bundle));
+    let itself = format!("The brief calls it {}.", quotes.shown(bundle));
     Ok(numbered(&begin("an app that isn't at Apple yet,"), &[but.to_owned(), itself]))
 }
 
 /// What `store` asks: every change. Prices and countries are codes that passed their check.
-pub(crate) fn store(app: &Value, brief: &Brief, plan: &Plan, when: &str) -> Vec<String> {
+/// What reaches people comes first, then what they state.
+pub(crate) fn store(app: &Value, brief: &Brief, plan: &Plan, when: &str, quotes: &Quotes) -> Vec<String> {
     let changes: Vec<&Change> = plan.writes.iter().flat_map(|w| &w.changes).collect();
     let countries = |to: bool| -> Vec<String> {
         let to = changes.iter().filter(|c| c.want == Value::Bool(to));
         to.filter_map(|c| Some(c.what.strip_prefix("country ")?.to_owned())).collect()
     };
-    let (about, mut said) = about(app, |app| format!("Change the store page of {app}?"));
+    let (about, mut said) = about(app, quotes, |app| format!("Change the store page of {app}?"));
+    said.push(line(when));
+    let mut stated = Vec::new();
     for change in &changes {
         match change.what.as_str() {
             "price" => {
@@ -97,7 +105,7 @@ pub(crate) fn store(app: &Value, brief: &Brief, plan: &Plan, when: &str) -> Vec<
                     Some("DOES_NOT_USE_THIRD_PARTY_CONTENT") => no,
                     _ => neither,
                 };
-                said.push(line(format!(
+                stated.push(line(format!(
                     "You state that it {} content of others, until now {}.",
                     does(&change.want, "uses", "doesn't use", "?"),
                     does(&change.have, "that it does", "that it doesn't", "nothing")
@@ -123,7 +131,7 @@ pub(crate) fn store(app: &Value, brief: &Brief, plan: &Plan, when: &str) -> Vec<
     }
     said.extend(list("Newly offered in", countries(true)));
     said.extend(list("No longer offered in", countries(false)));
-    said.push(line(when));
+    said.extend(stated);
     question(&about, &said)
 }
 

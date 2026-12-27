@@ -13,6 +13,7 @@ use crate::apple::Apple;
 use crate::ask;
 use crate::check::Media;
 use crate::kept;
+use crate::live::{Live, live};
 use crate::look::{Ready, look};
 use crate::own::Own;
 use crate::person::Yes;
@@ -54,7 +55,7 @@ pub(crate) fn fill(
         own.take(media)?;
     }
     if let Yes::Person(person) = yes {
-        person.agrees(&ask::fill(app, &ready.brief, &plan))?;
+        person.agrees(&ask::fill(app, &ready.brief, &plan, &apple.quotes()))?;
     }
     let replaced = told::replaced(&plan);
     if !replaced.is_empty() {
@@ -66,8 +67,8 @@ pub(crate) fn fill(
 
 /// What may be written.
 pub(crate) enum Bound<'a> {
-    /// Only these changes, word for word.
-    Seen(&'a BTreeSet<String>),
+    /// Only these changes, word for word, and only while people can get the app or not, as it was said.
+    Seen(&'a BTreeSet<String>, &'a Value, Live),
     /// What was planned, with files only from here.
     Planned(&'a Told, &'a Own<'a>),
 }
@@ -117,9 +118,16 @@ pub(crate) fn until_same(
             continue;
         }
         let strange = match bound {
-            Bound::Seen(seen) => now.iter().flat_map(|w| &w.changes).find(|c| !seen.contains(&c.exact())),
+            Bound::Seen(seen, ..) => now.iter().flat_map(|w| &w.changes).find(|c| !seen.contains(&c.exact())),
             Bound::Planned(told, _) => now.iter().find_map(|w| told.lacks(w, &plan)),
         };
+        if told.is_some_and(|t| t.starts_from_another(&plan)) {
+            return Err(Trouble::OutOfBounds(
+                "the version before changed since this was planned, and Apple starts the new one with its texts and \
+                 pictures. No version was made. Run this again: it makes a new plan"
+                    .to_owned(),
+            ));
+        }
         if let Some(new) = strange {
             return Err(Trouble::OutOfBounds(format!(
                 "a change that wasn't planned, because somebody else changed this meanwhile: {new}. Stopped there. \
@@ -127,7 +135,19 @@ pub(crate) fn until_same(
             )));
         }
         for write in now {
-            let holds = write.stood.as_ref().map_or(Ok(true), |s| s.holds(apple, told))?;
+            let mut holds = true;
+            for stood in &write.stood {
+                holds = holds && stood.holds(apple, told)?;
+            }
+            if let Bound::Seen(_, app, was) = bound
+                && live(apple, app)? != *was
+            {
+                return Err(Trouble::Failed(
+                    "Whether the app is on the App Store changed since this was planned. Stopped there. Run this again: \
+                     it makes a new plan"
+                        .to_owned(),
+                ));
+            }
             if !holds {
                 // The next look tells what it is now, and whether that was planned.
                 moved += 1;
@@ -172,7 +192,7 @@ fn make(apple: &Apple<'_>, act: &Act, bound: &Bound<'_>) -> Result<(), Trouble> 
         (Act::Upload { media, library, reserved }, Bound::Planned(_, own)) => {
             upload(apple, (media, own), library, reserved.as_ref())
         }
-        (Act::Upload { .. }, Bound::Seen(_)) => {
+        (Act::Upload { .. }, Bound::Seen(..)) => {
             Err(Trouble::OutOfBounds("no file belongs to these changes".to_owned()))
         }
     }

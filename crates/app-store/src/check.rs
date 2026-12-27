@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::brief::{Brief, Language, PARTS, Release, Review};
+use crate::lists::{AGE_EXTRA, LANGUAGES, OFTEN};
 use crate::moment::{full_hour, moment};
 use crate::own::inside;
 use crate::picture::Picture;
@@ -40,11 +41,6 @@ pub const AGE: &[(&str, bool)] = &[
     ("violenceRealistic", true),
     ("violenceRealisticProlongedGraphicOrSadistic", true),
 ];
-/// How often something is in the app.
-pub const OFTEN: [&str; 3] = ["NONE", "INFREQUENT", "FREQUENT"];
-/// Not every app has these, so they are asked about only when Apple has one.
-pub(crate) const AGE_EXTRA: &[&str] =
-    &["kidsAgeBand", "ageRatingOverrideV2", "koreaAgeRatingOverride", "developerAgeRatingInfoUrl"];
 
 /// The most a text may have, and of what.
 const LIMITS: &[(&str, usize, &str)] = &[
@@ -90,11 +86,8 @@ pub fn check(brief: &Brief, dir: &Path) -> Result<Files, Vec<String>> {
     }
     let mut files = Files::new();
     for (code, language) in &brief.language {
-        // Apple's codes, such as en-US, ja and zh-Hans.
-        let (main, rest) = code.split_once('-').unwrap_or((code, "XX"));
-        let letters = |s: &str| (2..=4).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphabetic());
-        if !letters(main) || !letters(rest) {
-            found.push(format!("language.{code}: isn't one of Apple's codes, such as en-US"));
+        if !LANGUAGES.contains(&code.as_str()) {
+            found.push(format!("language.{code}: isn't one of Apple's codes: {}", LANGUAGES.join(", ")));
         }
         texts(brief, code, language, &mut found);
         for (part, slots) in [("screenshots", &language.screenshots), ("previews", &language.previews)] {
@@ -324,11 +317,24 @@ fn ages(brief: &Brief, found: &mut Vec<String>) {
             Some(other) => found.push(format!("age_rating.{question}: {other} isn't {choices}")),
         }
     }
-    for name in answers.keys() {
-        if !AGE.iter().any(|(q, _)| q == name) && !AGE_EXTRA.contains(&name.as_str()) {
-            found.push(format!("age_rating.{name}: Apple has no such question"));
+    for (name, said) in answers.iter().filter(|(name, _)| !AGE.iter().any(|(q, _)| q == name)) {
+        let said = said.as_str();
+        match AGE_EXTRA.iter().find(|(q, _)| q == name) {
+            None => found.push(format!("age_rating.{name}: Apple has no such question")),
+            // An empty one takes away what Apple has.
+            Some((_, [])) if said.is_some_and(|s| s.is_empty() || address(s)) => {}
+            Some((_, [])) => found.push(format!("age_rating.{name}: an address that begins with https://")),
+            Some((_, all))
+                if said.is_some_and(|s| all.contains(&s) || s.is_empty() && !all.contains(&"NONE")) => {}
+            Some((_, all)) => found.push(format!("age_rating.{name}: one of {}", all.join(", "))),
         }
     }
+}
+
+/// Whether this is an address and nothing beside it.
+fn address(text: &str) -> bool {
+    text.strip_prefix("https://")
+        .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| !c.is_whitespace() && !c.is_control()))
 }
 
 fn reviewer(review: &Review, found: &mut Vec<String>) {

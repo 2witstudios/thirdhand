@@ -1,5 +1,6 @@
-//! An outsider's attacks on `app-store mcp`. Everything in `holes`, `keeping_holes` and `again` was open once and is
-//! closed now. What is in `held` and `again_held` couldn't be broken. Each was seen to fail once with its protection
+//! An outsider's attacks on `app-store mcp`. Everything in `holes`, `keeping_holes`, `again` and `third` was open once and
+//! is closed now, and `everywhere` tries the same rules elsewhere. What is in `held`, `again_held` and `third_held`
+//! couldn't be broken. Each was seen to fail once with its protection
 //! taken out.
 #![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::panic, dead_code, unreachable_pub)]
@@ -8,6 +9,7 @@ mod again;
 mod again_held;
 #[path = "../practice/bench.rs"]
 mod bench;
+mod everywhere;
 mod harness;
 mod held;
 mod holes;

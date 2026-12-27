@@ -8,8 +8,10 @@ pub mod brief;
 mod build;
 pub mod check;
 pub mod fill;
+mod groups;
 pub mod kept;
 mod keyfile;
+pub mod lists;
 mod live;
 pub mod look;
 pub mod mcp;
@@ -51,6 +53,7 @@ use crate::project::Place;
 use crate::secrets::{Key, Secrets};
 use crate::trouble::Trouble;
 use crate::wire::{Curl, Wire};
+use crate::words::Quotes;
 
 /// What there is to do.
 pub const USAGE: &str = "\
@@ -188,7 +191,8 @@ fn command_of(
             // What the app is called, Apple says and not the brief.
             let apple = Apple::new(wire, APPLE, key()?.1, outside.pace, secrets);
             let app = apple.find(&brief.app.bundle_id)?;
-            person.agrees(&person::build(app.as_ref(), &brief, &project)?)?;
+            let quotes = Quotes::of(&secrets.borrow());
+            person.agrees(&person::build(app.as_ref(), &brief, &project, &quotes)?)?;
         }
         let key = (project.signing == "cloud").then(key).transpose()?.map(|k| k.0);
         build::build(&brief, &project, dir, (key.as_deref(), &outside.programs), say)?;

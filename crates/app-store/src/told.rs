@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use crate::parts::TESTERS;
 use crate::place::{Place, Placed};
 use crate::plan::{Act, Change, Plan, Write};
+use crate::stood::Stood;
 
 /// How the upload of a file is called, before the file's name in the brief.
 pub(crate) const UPLOAD: &str = "upload ";
@@ -70,6 +71,8 @@ pub(crate) struct Told {
     changes: BTreeMap<String, (Option<String>, Value)>,
     /// What a new version has from the one before, and gets from the brief if Apple doesn't copy it.
     copied: BTreeSet<String>,
+    /// What the version before had, when Apple is to make a new one from it.
+    before: Vec<Stood>,
     /// Every place for pictures, also those that were as the brief says.
     places: BTreeMap<String, Place>,
     /// The pictures that this run has sent to a place or taken out, by the ids of their files and of their being there.
@@ -82,9 +85,15 @@ impl Told {
         Told {
             changes: changes.map(|c| (c.what.clone(), (c.of.clone(), c.have.clone()))).collect(),
             copied: plan.copied.clone(),
+            before: plan.before.clone(),
             places: plan.places.iter().map(|p| (p.what.clone(), p.clone())).collect(),
             sent: RefCell::default(),
         }
+    }
+
+    /// Whether a version would be made from one that isn't any more what it was when the person was asked.
+    pub(crate) fn starts_from_another(&self, now: &Plan) -> bool {
+        now.writes.iter().any(Write::makes_the_version) && now.before != self.before
     }
 
     /// The first change of this write that wasn't in the plan, or that isn't any more what it was there.

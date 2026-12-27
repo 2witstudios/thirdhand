@@ -1,0 +1,71 @@
+// The WPF test app. usage: ProofWpf <name> <log file>
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+
+static class Program
+{
+    [STAThread]
+    static void Main()
+    {
+        InputManager.Current.PreProcessInput += (_, e) =>
+        {
+            switch (e.StagingItem.Input)
+            {
+                case KeyEventArgs { RoutedEvent.Name: "PreviewKeyDown" } k: Log.Write("key", "", k.Key.ToString()); break;
+                case MouseButtonEventArgs { RoutedEvent.Name: "PreviewMouseDown" or "PreviewMouseUp" } m: Log.Write("mouse", "", new { kind = m.ButtonState.ToString() }); break;
+                case MouseWheelEventArgs { RoutedEvent.Name: "PreviewMouseWheel" }: Log.Write("scroll"); break;
+            }
+        };
+        new Application().Run(new MainWindow());
+    }
+}
+
+sealed class MainWindow : Window
+{
+    readonly TextBox name = Field("Full name"), email = Field("Email");
+    readonly ComboBox plan = new() { ItemsSource = Shared.Plans, SelectedIndex = 0, Width = 200, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly CheckBox news = new() { Content = "Newsletter" };
+    readonly ListBox orders = new() { ItemsSource = Shared.Orders, Height = 120, Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly TextBlock status = Said("Ready");
+
+    public MainWindow()
+    {
+        Title = $"Proof {Log.App}"; Width = 500; Height = 600; Left = 80; Top = 80; ShowActivated = false;
+        AutomationProperties.SetName(plan, "Plan"); AutomationProperties.SetName(orders, "Parcels");
+        name.TextChanged += (_, _) => Log.Write("changed", "Full name", name.Text);
+        email.TextChanged += (_, _) => Log.Write("changed", "Email", email.Text);
+        plan.SelectionChanged += (_, _) => Log.Write("changed", "Plan", plan.SelectedItem);
+        news.Click += (_, _) => Log.Write("changed", "Newsletter", news.IsChecked);
+        orders.SelectionChanged += (_, _) => Log.Write("selected", "Parcels", orders.SelectedItem);
+        var refresh = new MenuItem { Header = "Refresh" }; refresh.Click += (_, _) => Log.Write("menu", "Actions > Refresh");
+        var actions = new MenuItem { Header = "Actions" }; actions.Items.Add(refresh);
+        var menu = new Menu(); menu.Items.Add(actions);
+        var buttons = Stack(Orientation.Horizontal, Press("Save", Save), Press("Check", Check), Press("Rename…", Rename), Press("Attach…", Attach));
+        Content = Stack(Orientation.Vertical, menu, Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status);
+        Activated += (_, _) => Log.Activated(true); Deactivated += (_, _) => Log.Activated(false);
+        SourceInitialized += (_, _) => Log.PutBehind(new WindowInteropHelper(this).Handle); ContentRendered += (_, _) => Log.Write("ready");
+    }
+
+    static StackPanel Stack(Orientation way, params UIElement[] all) { var s = new StackPanel { Orientation = way, Margin = new(6) }; foreach (var e in all) s.Children.Add(e); return s; }
+    static TextBox Field(string label) { var t = new TextBox { Width = 240, HorizontalAlignment = HorizontalAlignment.Left }; AutomationProperties.SetName(t, label); return t; }
+    static TextBlock Said(string text) => new() { Text = text };
+    static Button Press(string text, Action then) { var b = new Button { Content = text, Margin = new(2), HorizontalAlignment = HorizontalAlignment.Left }; b.Click += (_, _) => then(); return b; }
+
+    void Save() { Log.Write("saved", "Save", new { name = name.Text, email = email.Text, plan = plan.SelectedItem, newsletter = news.IsChecked }); status.Text = "Saved"; }
+    async void Check() { Log.Write("pressed", "Check"); status.Text = "Checking…"; await Task.Delay(Shared.Late); status.Text = "All is well"; Log.Write("answered", "Check"); }
+    void Rename()
+    {
+        Log.Write("pressed", "Rename…");
+        var text = Field("New name"); var dialog = new Window { Title = "Rename", Width = 300, Height = 160, Owner = this, ShowActivated = false };
+        dialog.Content = Stack(Orientation.Vertical, Said("New name"), text, Press("Use this name", () => { Log.Write("renamed", "New name", text.Text); status.Text = "Renamed"; dialog.Close(); }), Press("Cancel", () => { Log.Write("pressed", "Cancel"); dialog.Close(); }));
+        dialog.ShowDialog();
+    }
+    void Attach()
+    {
+        Log.Write("pressed", "Attach…"); var pick = new Microsoft.Win32.OpenFileDialog();
+        Log.Write("attached", "Attach…", pick.ShowDialog(this) == true ? pick.FileName : null);
+    }
+}

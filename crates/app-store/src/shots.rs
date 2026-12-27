@@ -201,6 +201,7 @@ fn place(
         kind.one
     );
     let (there, with) = apple.list_with(&path)?;
+    plan.before.push(Stood::all(Read::List(path.clone()), &there));
     let slot_of = |p: &Value| p["attributes"]["placementGroup"].as_str().unwrap_or("").to_owned();
     let others: BTreeSet<String> = there.iter().map(slot_of).filter(|s| !slots.contains_key(s)).collect();
     if !others.is_empty() && !ready.brief.leaves("other_slots") {

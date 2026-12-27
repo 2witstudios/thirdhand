@@ -1,4 +1,4 @@
-//! The third look, at the three rules only. Each says what ought to be so, and fails because it isn't.
+//! The third look, at the three rules only. Each says what ought to be so, and wasn't.
 
 use std::fs;
 

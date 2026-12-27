@@ -129,7 +129,7 @@ impl Program for Tools<'_> {
         let _alone = alone.filter(|_| works);
         let brief = what.brief.display().to_string();
         let command = format!("app-store {} {brief}", what.what);
-        let person = InChat { chat, command, hidden: &self.hidden };
+        let person = InChat { chat, command };
         let curl = Curl { programs: Programs::default(), keeps: self.keeps.clone() };
         let wire = Wanted { wire: self.wire.map_or(&curl as &dyn Wire, |w| w), chat };
         let secret = |name: &str| self.secrets.get(name).cloned();
@@ -169,7 +169,6 @@ impl Wire for Wanted<'_> {
 struct InChat<'a> {
     chat: &'a Chat<'a>,
     command: String,
-    hidden: &'a Secrets,
 }
 
 impl Person for InChat<'_> {
@@ -184,9 +183,9 @@ impl Person for InChat<'_> {
         if !self.chat.says_it_asks() {
             return Err(themselves("this needs the person's yes, and they can't be asked from here"));
         }
-        // All of them have to fit before the first is asked.
-        let all: Option<Vec<Question>> =
-            questions.iter().map(|q| Question::new(&self.hidden.hide(q), "App Store")).collect();
+        // Secrets were hidden in the names that stand in them, not here: in the tool's own words they would leave holes
+        // that give them away. All of them have to fit before the first is asked.
+        let all: Option<Vec<Question>> = questions.iter().map(|q| Question::new(q, "App Store")).collect();
         let all = all.ok_or_else(|| themselves("what to ask the person doesn't fit into a question"))?;
         for (question, text) in all.iter().zip(questions) {
             let how = match self.chat.ask(question, IN_CHAT, &|| false) {

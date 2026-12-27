@@ -31,6 +31,8 @@ pub struct Plan {
     pub(crate) languages: BTreeSet<String>,
     /// What a new version has from the one before, and already is as the brief says.
     pub(crate) copied: BTreeSet<String>,
+    /// All that was read of the version before, when Apple is to make a new one from it.
+    pub(crate) before: Vec<Stood>,
 }
 
 /// Something that isn't there yet.
@@ -49,8 +51,8 @@ pub struct Write {
     pub changes: Vec<Change>,
     /// How.
     pub act: Act,
-    /// What it goes by. None for a file that goes to the app's library, where nothing is replaced.
-    pub(crate) stood: Option<Stood>,
+    /// What it goes by. Nothing for a file that goes to the app's library, where nothing is replaced.
+    pub(crate) stood: Vec<Stood>,
 }
 
 /// How a change is made.
@@ -116,7 +118,12 @@ impl Change {
 impl Write {
     /// One request that makes one change.
     pub(crate) fn one(change: Change, act: Act, stood: Option<Stood>) -> Write {
-        Write { changes: vec![change], act, stood }
+        Write { changes: vec![change], act, stood: stood.into_iter().collect() }
+    }
+
+    /// Whether Apple makes a version by it.
+    pub(crate) fn makes_the_version(&self) -> bool {
+        self.changes.iter().any(|c| c.what == "version")
     }
 
     /// What it changes, to tell whether a write that Apple accepted had to be planned again.
@@ -153,7 +160,7 @@ impl Plan {
         if !changes.is_empty() {
             let (kind, id) = (&have["type"], &have["id"]);
             let path = format!("/v1/{}/{}", kind.as_str().unwrap_or(""), id.as_str().unwrap_or(""));
-            let stood = Some(Stood::thing(read, have, attributes.keys().map(String::as_str)));
+            let stood = vec![Stood::thing(read, have, attributes.keys().map(String::as_str))];
             let body = json!({ "data": { "type": kind, "id": id, "attributes": attributes } });
             self.writes.push(Write { changes, act: Act::Send { method: "PATCH", path, body }, stood });
         }
@@ -181,7 +188,7 @@ impl Plan {
             data["attributes"] = Value::Object(attributes);
         }
         let act = Act::Send { method: "POST", path: format!("/v1/{kind}"), body: json!({ "data": data }) };
-        self.writes.push(Write { changes, act, stood: Some(stood) });
+        self.writes.push(Write { changes, act, stood: vec![stood] });
     }
 
     /// All of this belongs to a version that isn't there yet. Apple makes it, with ids that nobody knows, and copies

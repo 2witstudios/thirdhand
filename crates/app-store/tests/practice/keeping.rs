@@ -34,9 +34,9 @@ fn description(fake: &Fake) -> String {
     store.under(&version.id, "appStoreVersionLocalizations")[0].text("description").to_owned()
 }
 
-const ASKED: &str = "Fill in \"Notes\" (com.example.notes) 1.1 for IOS? Replace 1 text or setting: \
-                     description (en-US). What goes is kept on this computer first. The old demo account can't be kept. \
-                     Give App Review the demo account.";
+const ASKED: &str = "Fill in \"Notes\" (com.example.notes) 1.1 for IOS? Give App Review the demo \
+                     account. Replace 1 text or setting: description (en-US). What goes is kept on this computer first. \
+                     The old demo account can't be kept.";
 
 #[test]
 fn what_is_there_is_replaced_only_with_a_yes_and_kept() {

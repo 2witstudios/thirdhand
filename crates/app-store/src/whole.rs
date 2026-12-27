@@ -10,7 +10,7 @@ use crate::look::{Ready, SLOTS, id};
 use crate::person;
 use crate::stand::{Stand, state};
 use crate::trouble::Trouble;
-use crate::words::{line, list, pieces, shown};
+use crate::words::{Quotes, line, list};
 
 /// Apple changes these itself while a version is submitted.
 const MOVES: [&str; 3] = ["appStoreState", "appVersionState", "state"];
@@ -73,14 +73,24 @@ fn plain(thing: &Value) -> String {
 
 /// What the person says yes to. Texts and pictures don't fit, so it says where they can be read as Apple has them. If
 /// they change after this, nothing is submitted.
-pub(crate) fn question(ready: &Ready, app: &Value, stand: &Stand, all: &Whole) -> Vec<String> {
+pub(crate) fn question(
+    ready: &Ready,
+    app: &Value,
+    stand: &Stand,
+    all: &Whole,
+    quotes: &Quotes,
+) -> Vec<String> {
     let (brief, version) = (&ready.brief, &ready.brief.release.version);
-    let (about, mut said) = person::about(app, |app| {
+    let (about, mut said) = person::about(app, quotes, |app| {
         format!("Submit {app} {version} build {} for {} to App Review?", stand.build, brief.app.platform)
     });
+    // What reaches people comes first.
+    said.push(line(format!("{}.", goes_out(&stand.version))));
+    said.push(line(reaches(all)));
     // The question names the app already.
     let known = app["attributes"]["name"].as_str().unwrap_or("");
-    let others: Vec<String> = all.names.iter().filter(|n| *n != known).flat_map(|n| pieces(n)).collect();
+    let others: Vec<String> =
+        all.names.iter().filter(|n| *n != known).flat_map(|n| quotes.pieces(n)).collect();
     let also = if all.names.contains(known) { "also " } else { "" };
     said.extend(list(format!("On the store it is {also}called"), others));
     if state(&stand.version) == "DEVELOPER_REJECTED" {
@@ -91,16 +101,14 @@ pub(crate) fn question(ready: &Ready, app: &Value, stand: &Stand, all: &Whole) -
             "App Review rejected it: this starts a new review and ends the conversation about the last one.",
         ));
     }
-    said.extend(list("With it goes:", stand.beside.iter().flat_map(|b| pieces(b)).collect()));
-    said.push(line(format!("{}.", goes_out(&stand.version))));
-    said.push(line(reaches(all)));
+    said.extend(list("With it goes:", stand.beside.iter().flat_map(|b| quotes.pieces(b)).collect()));
     said.push(line(format!("Texts and pictures: {}.", person::website(app))));
     crate::words::question(&about, &said)
 }
 
 /// What the store calls the app, in all its languages.
-pub(crate) fn names(all: &Whole) -> String {
-    all.names.iter().map(|n| shown(n)).collect::<Vec<_>>().join(", ")
+pub(crate) fn names(all: &Whole, quotes: &Quotes) -> String {
+    all.names.iter().map(|n| quotes.shown(n)).collect::<Vec<_>>().join(", ")
 }
 
 /// What "phased" means at Apple.
@@ -118,7 +126,7 @@ pub(crate) fn goes_out(version: &Value) -> String {
         Some("MANUAL") => "After approval it waits until the person releases it".to_owned(),
         Some("AFTER_APPROVAL") => "It goes out as soon as it is approved".to_owned(),
         Some("SCHEDULED") => format!("After approval it goes out{date}"),
-        Some(other) => format!("After approval it goes out: {other}{date}"),
+        Some(_) => format!("After approval it goes out in a way this tool doesn't know{date}"),
         None => "Apple doesn't say when it goes out".to_owned(),
     }
 }

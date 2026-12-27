@@ -178,6 +178,10 @@ pub(crate) fn review(
     let Some(review) = &ready.brief.review else { return Ok(()) };
     let at = format!("/v1/appStoreVersions/{}/appStoreReviewDetail", id(version));
     let have = if version.is_null() { Value::Null } else { apple.read(&at)? };
+    let there: &[Value] = if have.is_null() { &[] } else { std::slice::from_ref(&have) };
+    if !version.is_null() {
+        plan.before.push(Stood::all(Read::One(at.clone()), there));
+    }
     // Apple gives the old account back in plain text.
     apple.keep_secret(&have["attributes"]["demoAccountName"]);
     apple.keep_secret(&have["attributes"]["demoAccountPassword"]);
