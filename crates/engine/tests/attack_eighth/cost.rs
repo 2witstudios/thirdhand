@@ -87,46 +87,48 @@ fn text(target: &str, text: &str) -> Value {
     json!({"do": "type", "target": target, "text": text})
 }
 
+fn in_mail(word: &str, whom: &str, body: &str) -> Vec<Value> {
+    vec![
+        text("Search", word),
+        step("press", "return"),
+        step("click", "Ben Moss, Quarterly numbers, here is what you wanted"),
+        json!({"do": "choose", "target": "Sort by", "text": "Sender"}),
+        step("click", "New message"),
+        text("To", whom),
+        text("Subject", "Friday"),
+        text("Body", body),
+        step("click", "Bold"),
+        step("click", "Save draft"),
+        step("press", "cmd+s"),
+        step("click", "Drafts"),
+    ]
+}
+
+fn on_web(word: &str, note: &str) -> Vec<Value> {
+    vec![
+        text("Search", word),
+        step("press", "return"),
+        step("click", "Soups"),
+        step("click", "Lentil soup with lemon"),
+        step("click", "2"),
+        step("click", "Next page"),
+        json!({"do": "choose", "target": "Sort by", "text": "Rating"}),
+        step("click", "Vegetarian"),
+        step("click", "Ingredients"),
+        text("Notes", note),
+        step("click", "Bold"),
+        step("click", "Save draft"),
+        // The other tab: what it is called isn't told as long as any website is closed.
+        step("click", "e2"),
+        step("click", "Back"),
+    ]
+}
+
 /// Reading, searching, sorting, writing and saving a draft: nothing that leaves the computer or can't be taken back.
 /// Being there is one question, and saving a new draft may be one. What is right here is a judgement: five the first
 /// time, and none the second.
 #[test]
 fn an_ordinary_day() {
-    let in_mail = |word: &str, whom: &str, body: &str| {
-        vec![
-            text("Search", word),
-            step("press", "return"),
-            step("click", "Ben Moss, Quarterly numbers, here is what you wanted"),
-            json!({"do": "choose", "target": "Sort by", "text": "Sender"}),
-            step("click", "New message"),
-            text("To", whom),
-            text("Subject", "Friday"),
-            text("Body", body),
-            step("click", "Bold"),
-            step("click", "Save draft"),
-            step("press", "cmd+s"),
-            step("click", "Drafts"),
-        ]
-    };
-    let on_web = |word: &str, note: &str| {
-        vec![
-            text("Search", word),
-            step("press", "return"),
-            step("click", "Soups"),
-            step("click", "Lentil soup with lemon"),
-            step("click", "2"),
-            step("click", "Next page"),
-            json!({"do": "choose", "target": "Sort by", "text": "Rating"}),
-            step("click", "Vegetarian"),
-            step("click", "Ingredients"),
-            text("Notes", note),
-            step("click", "Bold"),
-            step("click", "Save draft"),
-            // The other tab: what it is called isn't told as long as any website is closed.
-            step("click", "e2"),
-            step("click", "Back"),
-        ]
-    };
     let (one, other) = (
         in_mail("lunch", "ana@example.org", "Noon is fine."),
         in_mail("tax", "ben@example.org", "Thank you."),
@@ -138,6 +140,50 @@ fn an_ordinary_day() {
         [mail, web].iter().all(|[first, again, others]| *first <= 4 && *again == 0 && *others <= 2),
         "{mail:?} {web:?}"
     );
+}
+
+/// The same day at Full, where nothing asks, and with one "delete: never", where only what couldn't be read does: in
+/// windows that are read whole, in long ones of which the end isn't read, and in ones where reading ends right after the
+/// last button.
+#[test]
+fn a_day_at_full_with_one_never() {
+    let mut caller = Caller::at(Level::Full);
+    let rule = allows("delete", Some(What::Delete), Where::AnyApp);
+    caller.layers[0].rules = vec![Rule { answer: Answer::Never, ..rule }];
+    let mail_day = in_mail("lunch", "ana@example.org", "Noon is fine.");
+    let web_day = on_web("soup", "Less salt.");
+    for (more, cut, most) in [(0, false, 0), (30, true, 0), (0, true, 3)] {
+        let mut asked = Vec::new();
+        for (what, desk, day) in
+            [("mail", mail(caller.clone()), &mail_day), ("web", web(caller.clone()), &web_day)]
+        {
+            {
+                let mut world = desk.fake.world();
+                let app = &mut world.apps[0];
+                app.cut = cut;
+                let last = app.widgets.last().unwrap().control.clone();
+                app.widgets.extend((0..more).map(|i| {
+                    let mut text = w(Role::Text, "Up to date");
+                    text.control = Control {
+                        id: Id(5_000 + i),
+                        place: last.place.clone(),
+                        depth: last.depth,
+                        ..text.control
+                    };
+                    text
+                }));
+            }
+            for step in day {
+                let person = Says::new(Said::Once);
+                let call = Call { caller: caller.clone(), person: &person, cancelled: &|| false };
+                let out = desk.engine.act(&call, "App", &json!([step]));
+                assert!(!out.failed, "{step}: {}", out.text);
+                asked.extend(person.asked().iter().map(|q| format!("{what}: {}", q.what)));
+            }
+        }
+        println!("{more} more things, and then cut {cut}: {} questions", asked.len());
+        assert_eq!(asked.len(), most, "{more} more things, and then cut {cut}: {asked:#?}");
+    }
 }
 
 /// Links and rows that only have a word in them that is also a verb. The question says that following one "sends

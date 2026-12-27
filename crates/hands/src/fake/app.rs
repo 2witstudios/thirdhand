@@ -102,6 +102,8 @@ pub struct FakeApp {
     /// The button that Return presses.
     pub default: Option<Id>,
     pub files: Vec<File>,
+    /// Whether it has more than is ever read.
+    pub cut: bool,
     pub manner: Manner,
     /// Milliseconds it takes to do anything.
     pub lag: u64,
@@ -211,6 +213,7 @@ impl FakeApp {
             focus: None,
             default: None,
             files: Vec::new(),
+            cut: false,
             manner: Manner::Promised,
             lag: 20,
             hangs: Moment::default(),

@@ -22,7 +22,7 @@ static OWED_UNSPACED: List =
 
 /// Where a control belongs: the innermost row, group or dialog around it that has more in it than buttons, or a small
 /// window of an app's own. Nothing for one that only stands on a page or in a large window.
-fn part<'v>(view: &'v View, around: &'v [Control], c: &Control) -> &'v [Control] {
+pub(crate) fn part<'v>(view: &'v View, around: &'v [Control], c: &Control) -> &'v [Control] {
     let Some(at) = view.controls.iter().position(|o| o.id == c.id) else {
         return if around.len() <= SMALL && !around.iter().any(Control::in_page) { around } else { &[] };
     };

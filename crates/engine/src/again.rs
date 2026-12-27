@@ -1,6 +1,7 @@
 //! Doing something again is doing it: "Resubmit", "Send once more", "erneut veröffentlichen". What a name says without
 //! the "again" is what it does, by one rule for every word that a button is known by.
 
+use crate::deeds::verb;
 use crate::lexicon::NAMES;
 use crate::list::List;
 
@@ -19,7 +20,9 @@ static AGAIN: List = List::new(
 /// The words without what says that it is done again. Nothing if nothing does. A word with an entry of its own, as
 /// "release" has, says itself what it does.
 pub(crate) fn once(words: &str) -> Option<String> {
-    let mut all: String = words.split_whitespace().fold(" ".to_owned(), |all, word| all + first(word) + " ");
+    // "Re-enable" is two words here.
+    let bare = words.strip_prefix(" re ").map_or(words, |_| &words[3..]);
+    let mut all: String = bare.split_whitespace().fold(" ".to_owned(), |all, word| all + first(word) + " ");
     if AGAIN.has(&all) {
         for again in AGAIN.all() {
             all = all.replace(&format!(" {again} "), " ");
@@ -28,9 +31,10 @@ pub(crate) fn once(words: &str) -> Option<String> {
     (all != words && !all.trim().is_empty()).then_some(all)
 }
 
-/// The word that this one does again: "submit" for "resubmit".
+/// The word that this one does again: "submit" for "resubmit", "join" for "rejoin".
 fn first(word: &str) -> &str {
     // A place to go back to, and not "turn in".
+    let known = |word: &str| NAMES.knows(word) || verb(word);
     if NAMES.knows(word) || word == "return" {
         return word;
     }
@@ -38,7 +42,7 @@ fn first(word: &str) -> &str {
         let rest = word.strip_prefix(*before)?;
         // French leaves out the vowel: "racheter".
         let fits = *before != "r" || rest.starts_with(['a', 'e', 'i', 'o', 'u', 'é', 'h']);
-        (fits && NAMES.knows(rest)).then_some(rest)
+        (fits && known(rest)).then_some(rest)
     };
     BEFORE.iter().find_map(rest).unwrap_or(word)
 }
