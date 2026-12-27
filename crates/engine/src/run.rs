@@ -51,6 +51,8 @@ pub(crate) struct Run<'a> {
     pub(crate) stays_in_front: bool,
     /// The window before the last step that did something, so a `wait` knows what is new.
     pub(crate) before_last: Option<Told>,
+    /// How long an answer to it can take, if it has no state of its own to show.
+    pub(crate) due: Option<Moment>,
     /// What the app said on the way, with the step it came after.
     pub(crate) said: Vec<(usize, String)>,
     /// Options that were showing and are closed again, and what went along with a step.
@@ -87,6 +89,7 @@ impl<'a> Run<'a> {
             unfolded: None,
             stays_in_front: false,
             before_last: None,
+            due: None,
             said: Vec::new(),
             noted: Vec::new(),
         })
@@ -96,7 +99,7 @@ impl<'a> Run<'a> {
     pub(crate) fn all(&mut self, steps: &[Step]) -> Vec<Receipt> {
         let mut receipts: Vec<Receipt> = Vec::new();
         for (i, step) in steps.iter().enumerate() {
-            (self.at, self.marked, self.on) = (i + 1, step.risky, None);
+            (self.at, self.marked, self.on, self.due) = (i + 1, step.risky, None, None);
             self.table.step = self.at;
             let (was, heard) = (self.seen.clone(), self.told.clone());
             let receipt = self.step(step).unwrap_or_else(|r| r);
@@ -274,6 +277,7 @@ impl<'a> Run<'a> {
     pub(crate) fn do_and_see(&mut self, make: &Make<'_, 'a>) -> Result<Receipt, Receipt> {
         let acted = self.carry_out(make)?;
         self.before_last = Some(Told::of(&acted.before, &self.watch.app, self.table));
+        self.due = receipt::by_word(&acted).then_some(acted.done + self.watch.limits.prove);
         if acted.action.commits() && !acted.goes.is_empty() {
             // It can be more than the agent may hear.
             let whole = self.before_last.as_ref().is_some_and(|told| told.whole);
@@ -321,7 +325,8 @@ impl<'a> Run<'a> {
         self.said.extend(new.map(|t| (self.at, t.to_owned())));
     }
 
-    /// Waits until the window has stopped changing, and doesn't say it is busy.
+    /// Waits until the window has stopped changing, and doesn't say it is busy. If the step has no state to show, also for
+    /// something that can be its answer, as long as one can take.
     pub(crate) fn settle(&mut self, was: &View) -> Result<(), Receipt> {
         let began: Moment = self.watch.now();
         let (calm, busy) = (began + self.watch.limits.settle, began + self.watch.limits.busy);
@@ -335,7 +340,10 @@ impl<'a> Run<'a> {
             let loading = self.told.loading && !was.loading
                 || self.told.texts().any(|t| t.ends_with('…') && !old.contains(t));
             let now = self.watch.now();
-            if !loading && (now >= calm || !something && self.seen.same(&last)) || now >= busy {
+            let before = self.before_last.as_ref();
+            let due = self.due.is_some_and(|due| now < due)
+                && before.is_some_and(|before| !receipt::can_answer(before, &self.told));
+            if !loading && !due && (now >= calm || !something && self.seen.same(&last)) || now >= busy {
                 return Ok(());
             }
         }

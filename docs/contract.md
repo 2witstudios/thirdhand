@@ -74,6 +74,8 @@ Two of these need explaining.
 
 **A button has no state to read.** "Customer created" appearing after a click may be its doing, or a message that arrived just then. Only the app's own word ties the two together. Where the platform can't get that word, the receipt is `sent` and lists what appeared. The agent can settle it with a `wait` for the text it expects.
 
+**What goes on by itself is no answer.** Before a step fills in a field, the engine waits for what the step before brings, up to 1 s. A number that is another one doesn't end that wait, since it can be a clock or a counter, and neither does a page that only now can be read. A line of words that changes by itself does: nothing tells it from an answer.
+
 ### What went along
 
 A step that commits takes along what stands around it: what is filled in, ticked, chosen and selected, whom and what else its window names, and the sums. **One draft says it**, read just before the step. The question to the person tells it, and if it is another one after their yes, they are asked once more, told that it changed. The receipt repeats it under "Along the way", for every step the person was asked about and every one that sends, pays, deletes, publishes, shares, uploads or installs.
