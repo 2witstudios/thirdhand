@@ -7,7 +7,7 @@ use asc::api::store::OURS;
 use serde_json::{Value, json};
 
 use crate::bench::{Desk, apple};
-use crate::harness::{Client, filled, no, package, quiet, set, yes};
+use crate::harness::{Client, filled, no, once, package, quiet, set, yes};
 
 /// Our texts of this kind in this language.
 fn words(fake: &Fake, kind: &str, code: &str, name: &str, value: &Value) {
@@ -126,9 +126,10 @@ fn a_text_taken_out_of_the_version_before_doesnt_come_back() {
     words(&fake, "appStoreVersionLocalizations", "de-DE", "promotionalText", &json!("Jetzt schneller"));
     let mut client = Client::new(fake);
     let apple = client.apple.clone();
+    let mut once = once();
     let told = client.run(&desk, "fill", &mut |q| {
         words(&apple.fake(), "appStoreVersionLocalizations", "de-DE", "promotionalText", &Value::Null);
-        yes(q)
+        once(q)
     });
     let fake = apple.fake();
     let store = fake.store.borrow();

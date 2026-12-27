@@ -231,6 +231,16 @@ pub fn yes(_: &str) -> Value {
     json!({"action": "accept", "content": {"allow": "once"}, "_meta": {"dev.purepoint/answered-by": "person"}})
 }
 
+/// Says yes to the first question, with all its parts, and no when they are asked again with a new plan.
+pub fn once() -> impl FnMut(&str) -> Value {
+    let mut asked = 0;
+    move |q| {
+        let part = q.split('(').find_map(|p| p.split_once(')')?.0.split_once(" of "));
+        asked += u32::from(part.is_none_or(|(n, _)| n == "1"));
+        if asked == 1 { yes(q) } else { no(q) }
+    }
+}
+
 pub fn no(_: &str) -> Value {
     json!({"action": "decline", "_meta": {"dev.purepoint/answered-by": "person"}})
 }

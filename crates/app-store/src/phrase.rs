@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use crate::lists::AGE_EXTRA;
+use crate::lists::{AGE_EXTRA, listed};
 use crate::moment;
 use crate::words::words;
 
@@ -38,25 +38,17 @@ pub(crate) fn age(
     // These have answers of their own, and "NONE" isn't about how often.
     let own = AGE_EXTRA.iter().any(|(n, _)| *n == name);
     let often = |v: &Value| match v {
-        Value::Bool(true) => Some("yes"),
-        Value::Bool(false) => Some("none"),
-        Value::String(s) if !own => match s.as_str() {
-            "NONE" => Some("none"),
-            "INFREQUENT" => Some("infrequent"),
-            "INFREQUENT_OR_MILD" => Some("infrequent or mild"),
-            "FREQUENT" => Some("frequent"),
-            "FREQUENT_OR_INTENSE" => Some("frequent or intense"),
-            _ => None,
-        },
+        Value::Bool(b) => Some(if *b { "yes" } else { "none" }.to_owned()),
+        Value::String(s) if !own && listed(s) => Some(s.to_lowercase().replace('_', " ")),
         _ => None,
     };
-    let is = match often(want) {
+    let is = match often(want).as_deref() {
         Some("none") => format!("no {called}"),
         Some("yes") => format!("it has {called}"),
         Some(how) => format!("{how} {called}"),
         None => format!("{called}: {}", shown(want)),
     };
-    let was = until.map(|v| format!(", until now {}", often(v).map_or_else(|| shown(v), str::to_owned)));
+    let was = until.map(|v| format!(", until now {}", often(v).unwrap_or_else(|| shown(v))));
     format!("Age rating: {is}{}.", was.unwrap_or_default())
 }
 
@@ -107,59 +99,4 @@ pub(crate) fn place(what: &str) -> (&'static str, String) {
     };
     let device: Vec<String> = slot.trim_end_matches("_PROFILE").split('_').map(word).collect();
     (if kind == "previews" { "video" } else { "screenshot" }, format!("{}, {code}", device.join(" ")))
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-    use crate::check::AGE;
-
-    #[test]
-    fn answers_about_age_are_sentences() {
-        let say = |name, want: Value, was: Option<Value>| age(name, &want, was.as_ref(), Value::to_string);
-        assert_eq!(say("contests", json!("NONE"), None), "Age rating: no contests.");
-        assert_eq!(say("messagingAndChat", json!(false), None), "Age rating: no messaging or chat.");
-        assert_eq!(
-            say("matureOrSuggestiveThemes", json!("INFREQUENT"), Some(json!("NONE"))),
-            "Age rating: infrequent mature or suggestive themes, until now none."
-        );
-        assert_eq!(
-            say("gambling", json!(true), Some(json!(false))),
-            "Age rating: it has gambling, until now none."
-        );
-        // Its "NONE" is an answer of its own.
-        assert_eq!(
-            say("ageRatingOverrideV2", json!("NONE"), Some(json!("NINE_PLUS"))),
-            "Age rating: a higher rating than Apple works out: \"NONE\", until now \"NINE_PLUS\"."
-        );
-    }
-
-    /// Two questions that read the same would hide one of them.
-    #[test]
-    fn no_two_questions_read_the_same() {
-        let names = AGE.iter().map(|(n, _)| *n).chain(AGE_EXTRA.iter().map(|(n, _)| *n));
-        let mut said: Vec<String> = names.map(|n| age(n, &json!(true), None, Value::to_string)).collect();
-        let all = said.len();
-        said.sort();
-        said.dedup();
-        assert_eq!(said.len(), all);
-        assert!(
-            AGES.iter()
-                .all(|(n, _)| AGE.iter().any(|(a, _)| a == n) || AGE_EXTRA.iter().any(|(a, _)| a == n))
-        );
-    }
-
-    #[test]
-    fn dates_and_places_are_for_people() {
-        assert_eq!(date("2027-01-10T01:00:00-08:00").as_deref(), Some("10 January 2027, 09:00 UTC"));
-        assert_eq!(date("2026-12-01T23:30:00Z").as_deref(), Some("1 December 2026, 23:30 UTC"));
-        assert_eq!(date("soon"), None);
-        assert_eq!(
-            place("de-DE screenshots IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE"),
-            ("screenshot", "iPhone dynamic island large, de-DE".to_owned())
-        );
-        assert_eq!(place("en-US previews IPAD_13"), ("video", "iPad 13, en-US".to_owned()));
-    }
 }

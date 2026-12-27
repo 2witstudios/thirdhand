@@ -8,7 +8,7 @@ use asc::api::store::{OURS, Thing};
 use serde_json::json;
 
 use crate::bench::{Desk, apple};
-use crate::harness::{Client, filled, no, package, quiet, set, yes};
+use crate::harness::{Client, filled, no, once, package, quiet, set, yes};
 
 fn paid() -> Desk {
     quiet()
@@ -28,7 +28,7 @@ fn at(
     let mut client = Client::new(fake);
     let apple = client.apple.clone();
     let before = Arc::new(Mutex::new(None::<Vec<String>>));
-    let mut open = false;
+    let (mut open, mut once) = (false, once());
     let told = client.run(desk, command, &mut |q| {
         if !open {
             open = true;
@@ -40,7 +40,7 @@ fn at(
                 }
             });
         }
-        yes(q)
+        once(q)
     });
     let before = before.lock().unwrap().take()?;
     Some((before, client.apple.writes(), told.said))

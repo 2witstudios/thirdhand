@@ -1,6 +1,8 @@
 //! A client that shows a whole plan on one card: a line for each change, and one yes for all of them.
 
+use std::cell::Cell;
 use std::collections::BTreeSet;
+use std::fs;
 
 use app_store::check::AGE;
 use asc::api::Fake;
@@ -40,7 +42,7 @@ fn a_whole_brief_is_one_card_with_a_line_for_each_change() {
         "Give App Review the demo account.",
         "Age rating: infrequent mature or suggestive themes.",
         "Age rating: no user-generated content.",
-        "Replace the description, en-US, with \"Notes keeps what you write.\" and so on, 74 characters in all.",
+        "Replace the keywords, en-US, with \"notes,write,paper\".",
         "Replace the primary category with \"PRODUCTIVITY\".",
         "A copy of what is replaced is saved on this computer first.",
         "Fill the empty subtitle, en-US, with \"Write it down\".",
@@ -99,6 +101,109 @@ fn a_change_says_what_was_there() {
             "Age rating: no advertising.",
         ]
     );
+}
+
+/// Nobody agrees to words they can't see: a text is there whole, or with both its ends, its length and its file.
+#[test]
+fn a_text_is_shown_whole_or_with_both_its_ends() {
+    let card = |text: &str| {
+        let desk = Desk::new().with("Notizen bewahrt, was du schreibst. Schöne Grüße!", text);
+        planner(apple()).run(&desk, "fill", &mut yes).ends(0, "").asked.remove(0)
+    };
+    let whole = card(&format!("One.\\n\\nTwo\\u23CE. {}", "x".repeat(480)));
+    assert!(whole.contains("Replace the description, de-DE, with \"One.⏎⏎Two<U+23CE>. xxx"), "{whole}");
+    assert!(whole.matches("xxxxxxxxxx").count() >= 45 && !whole.contains("characters from"), "{whole}");
+    let long = card(&format!("{}{}{}", "a".repeat(200), "b".repeat(101), "c".repeat(200)));
+    assert!(
+        long.contains("the description, de-DE, with 501 characters from \"brief.toml\", which begin \"aaa"),
+        "{long}"
+    );
+    assert!(long.contains("They end \"…ccc") && !long.contains("bbb"), "{long}");
+    assert!(long.contains("a…\"") && long.matches("aaaaaaaaaa").count() >= 18, "{long}");
+}
+
+/// What the person thought about for ten minutes, the plan has to rest on still. If not, none of it is done, and the
+/// new plan is asked about.
+#[test]
+fn nothing_is_begun_when_something_changed_before_the_yes() {
+    // In what can only be written late: after the version, the build and the pictures.
+    for (kind, name) in [("appInfoLocalizations", "subtitle"), ("ageRatingDeclarations", "contests")] {
+        let mut client = planner(apple());
+        let site = client.apple.clone();
+        let mut writes = Vec::new();
+        let mut person = |q: &str| {
+            writes.push(site.fake().writes().len());
+            if writes.len() == 1 {
+                for t in site.fake().store.borrow_mut().things.iter_mut().filter(|t| t.kind == kind) {
+                    t.attributes.insert(name.to_owned(), json!("FREQUENT"));
+                }
+            }
+            yes(q)
+        };
+        let told = client.run(&Desk::new(), "fill", &mut person).ends(0, "They are asked again");
+        assert!(told.said.contains("changed ") && told.said.contains("FREQUENT"), "{}", told.said);
+        assert_eq!((writes, told.asked.len()), (vec![0, 0], 2), "{name}");
+        let says = if name == "contests" {
+            "no contests, until now frequent"
+        } else {
+            "Replace the subtitle, de-DE"
+        };
+        assert!(!told.asked[0].contains(says) && told.asked[1].contains(says), "{}", told.asked[1]);
+    }
+}
+
+/// A change that comes while it writes can only stop it in the middle. Then it says what is done and what isn't, and a
+/// file that changed after the yes changes nothing.
+#[test]
+fn a_change_while_it_writes_ends_with_what_is_done_and_what_is_left() {
+    let (desk, fake) = (Desk::new(), apple());
+    let file = desk.dir.join("brief.toml");
+    let begun = Cell::new(false);
+    let then = |fake: &Fake| {
+        if fake.writes().is_empty() || begun.replace(true) {
+            return;
+        }
+        fs::write(&file, "nothing of it is left").unwrap();
+        for t in fake.store.borrow_mut().things.iter_mut().filter(|t| t.kind == "appInfoLocalizations") {
+            t.attributes.insert("subtitle".to_owned(), json!("Theirs"));
+        }
+    };
+    let said = crate::meanwhile::each(&desk, &fake, &then);
+    assert!(begun.get() && said.contains("wrote   version") && said.contains("Stopped there"), "{said}");
+    assert!(said.contains("left    de-DE subtitle") && !said.contains("left    version"), "{said}");
+    let store = fake.store.borrow();
+    assert!(store.all("appStoreVersions").any(|v| v.text("copyright") == "2026 Example Ltd"), "{said}");
+}
+
+#[test]
+fn what_changes_at_every_yes_is_given_up() {
+    let mut client = planner(apple());
+    let site = client.apple.clone();
+    let mut n = 0;
+    let mut person = |q: &str| {
+        n += 1;
+        for t in site.fake().store.borrow_mut().things.iter_mut().filter(|t| t.kind == "appInfoLocalizations")
+        {
+            t.attributes.insert("subtitle".to_owned(), json!(format!("Theirs {n}")));
+        }
+        yes(q)
+    };
+    let told = client.run(&Desk::new(), "fill", &mut person).ends(1, "Nothing was done");
+    assert_eq!((told.asked.len(), client.apple.fake().writes().len()), (3, 0));
+}
+
+/// A card can send the person to the brief. If that isn't what it was, they may have read something else.
+#[test]
+fn a_brief_that_changed_before_the_yes_is_not_carried_out() {
+    let (desk, mut client) = (Desk::new(), planner(apple()));
+    let file = desk.dir.join("brief.toml");
+    let other = fs::read_to_string(&file).unwrap().replace("2026 Example Ltd", "2026 Somebody Else");
+    let mut person = |q: &str| {
+        fs::write(&file, &other).unwrap();
+        yes(q)
+    };
+    let told = client.run(&desk, "fill", &mut person).ends(1, "Nothing was done");
+    assert_eq!((told.asked.len(), client.apple.fake().writes().len()), (1, 0));
 }
 
 #[test]

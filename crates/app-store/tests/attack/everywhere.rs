@@ -9,7 +9,7 @@ use asc::api::store::OURS;
 use serde_json::json;
 
 use crate::bench::{Desk, apple};
-use crate::harness::{Client, filled, no, package, quiet, set, yes};
+use crate::harness::{Client, filled, no, once, package, quiet, set, yes};
 
 /// Where these words stand, in this order.
 #[track_caller]
@@ -154,16 +154,17 @@ fn nothing_is_made_from_a_version_that_changed_meanwhile() {
         fake.store.borrow_mut().add(OURS, "appStoreVersionLocalizations", words, of);
         let mut client = Client::new(fake);
         let apple = client.apple.clone();
+        let (mut once, mut changed) = (once(), false);
         let told = client.run(&next(), "fill", &mut |q| {
-            // There are several parts, and it happens once.
-            if q.contains("(1 of ") {
+            // It happens once.
+            if !std::mem::replace(&mut changed, true) {
                 change(&apple.fake());
             }
-            yes(q)
+            once(q)
         });
         assert!(!told.asked.is_empty(), "{what}: {}", told.said);
         assert_eq!(client.apple.writes(), Vec::<String>::new(), "{what}: {}", told.said);
-        told.ends(2, "the version before changed");
+        told.ends(4, "changed the version before");
     }
 }
 

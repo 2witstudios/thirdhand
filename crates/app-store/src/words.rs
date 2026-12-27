@@ -15,6 +15,9 @@ const ABOUT: usize = 130;
 const SENTENCE: usize = 155;
 /// The longest piece of a name.
 const PIECE: usize = 90;
+/// The longest text that a card shows whole, and how much of a longer one it shows at each end.
+const WHOLE: usize = 500;
+const EACH: usize = 200;
 
 /// Whether a sign may stand in quotes as it is: letters and digits of the languages that the store has, and plain
 /// punctuation. Not every letter: some look like quotes, such as U+02BA, and some like nothing.
@@ -112,7 +115,7 @@ impl Quotes {
 
     /// A name in quotes, in pieces if it is very long.
     pub(crate) fn pieces(&self, name: &str) -> Vec<String> {
-        pieces(&self.0.hide(name).replace("[hidden]", "(hidden)"))
+        pieces(&self.0.hide(name).replace("[hidden]", "(hidden)"), (false, false), false)
     }
 
     /// The same as one text.
@@ -120,16 +123,23 @@ impl Quotes {
         self.pieces(name).join(" ")
     }
 
-    /// A text in quotes: whole when it is short. Otherwise how it begins, and how long all of it is.
-    pub(crate) fn begins(&self, text: &str) -> String {
-        let hidden = self.0.hide(text);
-        let first = hidden.lines().find(|l| !l.trim().is_empty()).unwrap_or_default().trim();
-        let mut pieces = self.pieces(first);
-        let begins = pieces.swap_remove(0);
-        if pieces.is_empty() && first == hidden {
-            return begins;
+    /// What a text will be, after `what`: all of it up to 500 characters. Of a longer one the beginning, the end, how
+    /// long it is, and where all of it is. A line break in it shows as `⏎`: the sign itself would be written out.
+    pub(crate) fn text(&self, what: &str, text: &str, file: &str) -> Vec<Say> {
+        let hidden: Vec<char> =
+            self.0.hide(text).replace("[hidden]", "(hidden)").replace("\r\n", "\n").chars().collect();
+        let piece = |part: &[char], more| pieces(&part.iter().collect::<String>(), more, true);
+        if hidden.len() <= WHOLE {
+            return vec![Say::List(format!("{what} with"), piece(&hidden, (false, false)))];
         }
-        format!("{begins} and so on, {} characters in all", text.chars().count())
+        let long = text.chars().count();
+        vec![
+            Say::List(
+                format!("{what} with {long} characters from {file}, which begin"),
+                piece(&hidden[..EACH], (false, true)),
+            ),
+            Say::List("They end".to_owned(), piece(&hidden[hidden.len() - EACH..], (true, false))),
+        ]
     }
 
     /// A sentence with a name in it, and the name after it when it is too long for one.
@@ -163,8 +173,9 @@ impl Quotes {
 
 /// A name in quotes, in pieces if it is very long. What isn't plain is written out, and so is what could pass for
 /// something else: a letter of another script than the rest, a mark without its letter, and the second of two signs
-/// that each look like half a quote.
-fn pieces(name: &str) -> Vec<String> {
+/// that each look like half a quote. `more` is whether something was before or comes after, and `lines` whether a line
+/// break is an ordinary thing in it.
+fn pieces(name: &str, more: (bool, bool), lines: bool) -> Vec<String> {
     let together = together(name);
     let (mut all, mut last) = (vec![String::new()], None::<char>);
     for c in name.chars() {
@@ -173,6 +184,8 @@ fn pieces(name: &str) -> Vec<String> {
         let twice = half(c) && last.is_some_and(half);
         let sign = if plain(c) && !theirs && !alone && !twice {
             c.to_string()
+        } else if c == '\n' && lines {
+            "⏎".to_owned()
         } else {
             format!("<U+{:04X}>", u32::from(c))
         };
@@ -186,7 +199,8 @@ fn pieces(name: &str) -> Vec<String> {
     }
     let end = all.len() - 1;
     let quoted = |(n, piece): (usize, &String)| {
-        let (before, after) = (if n > 0 { "…" } else { "" }, if n < end { "…" } else { "" });
+        let (before, after) =
+            (if n > 0 || more.0 { "…" } else { "" }, if n < end || more.1 { "…" } else { "" });
         format!("\"{before}{piece}{after}\"")
     };
     all.iter().enumerate().map(quoted).collect()
@@ -276,21 +290,6 @@ mod tests {
         let mut secrets = Secrets::default();
         secrets.add("de\u{301}mo");
         assert_eq!(Quotes(secrets).shown("My de\u{301}mo app"), "\"My (hidden) app\"");
-    }
-
-    /// A text can go on in many ways after its beginning. That it does is always said.
-    #[test]
-    fn a_long_text_shows_how_it_begins_and_how_long_it_is() {
-        let mut secrets = Secrets::default();
-        secrets.add("open\nsesame");
-        let quotes = Quotes(secrets);
-        assert_eq!(quotes.begins("Write it down"), "\"Write it down\"");
-        assert_eq!(quotes.begins("\n One.\nTwo."), "\"One.\" and so on, 11 characters in all");
-        let long = "x".repeat(500);
-        assert_eq!(quotes.begins(&long), format!("\"{}…\" and so on, 500 characters in all", "x".repeat(90)));
-        assert_eq!(quotes.begins("a\" for free"), "\"a<U+0022> for free\"");
-        assert!(!quotes.begins("Say open\nsesame to it").contains("open"));
-        assert_eq!(quotes.begins("\n\n"), "\"\" and so on, 2 characters in all");
     }
 
     #[test]

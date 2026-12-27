@@ -8,6 +8,7 @@ use serde_json::Value;
 use crate::asked::{Asked, Say, each, line, list};
 use crate::brief::Brief;
 use crate::lists::listed;
+use crate::look::Ready;
 use crate::moment::moment;
 use crate::parts::OPEN;
 use crate::person::about;
@@ -19,10 +20,13 @@ use crate::words::{Quotes, words};
 
 /// What reaches people comes first, then what the person states to Apple, then what is replaced or taken out, and last
 /// what only fills empty places: nobody reads the seventh part as they read the first.
-pub(crate) fn fill(app: &Value, brief: &Brief, plan: &Plan, quotes: &Quotes) -> Asked {
+pub(crate) fn fill(app: &Value, ready: &Ready, plan: &Plan, quotes: &Quotes) -> Asked {
+    let brief = &ready.brief;
+    let file = ready.source.0.file_name().unwrap_or_default().to_string_lossy();
+    let quoted = (quotes, quotes.shown(&file));
     let release = &brief.release;
     let build = release.build.as_deref().unwrap_or("");
-    let changes: Vec<&Change> = plan.writes.iter().flat_map(|w| &w.changes).chain(&plan.later).collect();
+    let changes: Vec<&Change> = plan.changes().collect();
     let of = |k: Kind| -> Vec<&Change> { changes.iter().copied().filter(|c| kind(c) == k).collect() };
     let new = !of(Kind::Version).is_empty();
     let (about, mut said) = about(app, quotes, |app| {
@@ -70,7 +74,7 @@ pub(crate) fn fill(app: &Value, brief: &Brief, plan: &Plan, quotes: &Quotes) -> 
     for change in put_instead {
         said.push(line(format!("Put build {build} in place of build {}.", coded(&change.have, quotes))));
     }
-    said.extend(texts("Replace", &replaced, brief, quotes));
+    said.extend(texts("Replace", &replaced, brief, &quoted));
     let sum = |count: fn(&crate::place::Place) -> usize| plan.places.iter().map(count).sum::<usize>();
     let (gone, added, mixed) = (sum(|p| p.gone()), sum(|p| p.come()), sum(|p| usize::from(p.mixed())));
     let by_place = |does: &str, count: fn(&crate::place::Place) -> usize| {
@@ -111,10 +115,14 @@ pub(crate) fn fill(app: &Value, brief: &Brief, plan: &Plan, quotes: &Quotes) -> 
         let theirs = of(Kind::Text)
             .into_iter()
             .filter(|c| covered(c))
-            .map(|c| (alone("Fill", c, brief), valued("Fill", c, brief, quotes)));
-        Say::Valued(vec![language], codes.map(|c| (c.clone(), c)).chain(theirs).collect())
+            .map(|c| (alone("Fill", c, brief), valued("Fill", c, brief, &quoted)));
+        Say::Valued(
+            vec![language],
+            codes.map(|c| (c.clone(), vec![line(c)])).chain(theirs).collect(),
+            quoted.1.clone(),
+        )
     }));
-    said.extend(texts("Fill", &empty, brief, quotes));
+    said.extend(texts("Fill", &empty, brief, &quoted));
     said.extend(count(added, "picture", "pictures").map(|n| {
         let lines = by_place("Add", |p| p.come());
         Say::Many(vec![line(format!("Add {n}."))], lines)
@@ -141,9 +149,9 @@ const NAMES: usize = 110;
 
 /// How many, and which: each by its name if that isn't too much to read. Otherwise texts are told by their language,
 /// and what belongs to no language still by its name.
-fn texts(does: &str, all: &[&Change], brief: &Brief, quotes: &Quotes) -> Option<Say> {
-    let lines = all.iter().map(|c| (alone(does, c, brief), valued(does, c, brief, quotes))).collect();
-    (!all.is_empty()).then(|| Say::Valued(counted(does, all, brief), lines))
+fn texts(does: &str, all: &[&Change], brief: &Brief, quoted: &(&Quotes, String)) -> Option<Say> {
+    let lines = all.iter().map(|c| (alone(does, c, brief), valued(does, c, brief, quoted))).collect();
+    (!all.is_empty()).then(|| Say::Valued(counted(does, all, brief), lines, quoted.1.clone()))
 }
 
 /// One of them, by itself.
@@ -156,15 +164,14 @@ fn alone(does: &str, change: &Change, brief: &Brief) -> String {
 }
 
 /// The same with what it will be. That is somebody's text, whoever wrote the brief, so it stands in quotes.
-fn valued(does: &str, change: &Change, brief: &Brief, quotes: &Quotes) -> String {
+fn valued(does: &str, change: &Change, brief: &Brief, (quotes, file): &(&Quotes, String)) -> Vec<Say> {
     let named = alone(does, change, brief);
-    let named = named.trim_end_matches('.');
-    let with = match &change.want {
-        Value::String(s) if !s.is_empty() => quotes.begins(s),
-        other => coded(other, quotes),
-    };
     let comma = if language(change, brief).is_some() { "," } else { "" };
-    format!("{named}{comma} with {with}.")
+    let named = format!("{}{comma}", named.trim_end_matches('.'));
+    match &change.want {
+        Value::String(s) if !s.is_empty() => quotes.text(&named, s, file),
+        other => vec![line(format!("{named} with {}.", coded(other, quotes)))],
+    }
 }
 
 fn counted(does: &str, all: &[&Change], brief: &Brief) -> Vec<Say> {
@@ -216,11 +223,7 @@ fn demo(changes: &[&Change], new: bool, brief: &Brief) -> Vec<Say> {
 /// One answer about age, by itself.
 fn age(change: &Change, quotes: &Quotes) -> String {
     let name = change.what.strip_prefix(AGE).unwrap_or(&change.what);
-    let shown = |v: &Value| match v {
-        Value::String(s) if !s.is_empty() && !listed(s) => quotes.begins(s),
-        other => coded(other, quotes),
-    };
-    phrase::age(name, &change.want, change.replaces().then_some(&change.have), shown)
+    phrase::age(name, &change.want, change.replaces().then_some(&change.have), |v| coded(v, quotes))
 }
 
 /// The answers about age, together with those that change in the same way.

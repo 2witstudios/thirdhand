@@ -287,11 +287,11 @@ fn one_at_a_time_and_nothing_after_a_cancel() {
 fn nothing_is_sent_for_a_client_that_is_gone() {
     let desk = Desk::new();
     let call = json!({"name": "run", "arguments": {"command": "fill", "brief": desk.dir.join("brief.toml")}});
-    for at in [3, 40] {
+    for at in [3, 90] {
         let apple = Client::new(apple()).gone_after(at, &call);
         // The request on its way still arrives.
         assert_eq!(apple.fake().log.borrow().len(), at + 1);
-        assert!(at < 40 || !apple.fake().writes().is_empty(), "it hadn't begun to write");
+        assert!(at < 90 || !apple.fake().writes().is_empty(), "it hadn't begun to write");
     }
 }
 

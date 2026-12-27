@@ -7,7 +7,7 @@ use asc::api::store::OURS;
 use serde_json::{Value, json};
 
 use crate::bench::{Desk, PASSWORD, apple, kept, png};
-use crate::client::{Client, answer, yes};
+use crate::client::{Client, answer, once, yes};
 use crate::racing::type_something;
 use crate::submitting::copy;
 
@@ -101,11 +101,12 @@ fn words_typed_while_the_person_thinks_arent_replaced() {
     set(&fake, &long);
     let mut client = Client::new(fake);
     let apple_ = client.apple.clone();
+    let mut once = once();
     let told = client.run(&desk, "fill", &mut |q| {
         set(&apple_.fake(), &format!("{long}And one more."));
-        yes(q)
+        once(q)
     });
-    assert_eq!(told.ends(2, "somebody else changed this meanwhile: en-US description").asked.len(), 1);
+    assert_eq!(told.ends(4, "changed en-US description").asked.len(), 2);
     assert_eq!(client.apple.fake().writes(), Vec::<String>::new());
     assert!(description(&client.apple.fake()).ends_with("And one more."));
 }
@@ -120,10 +121,13 @@ fn a_picture_added_meanwhile_stays() {
     let mut client = Client::new(fake);
     let apple_ = client.apple.clone();
     let there = |fake: &Fake| fake.store.borrow().all("appAssetLibraryPlacements").count();
-    let mut before = 0;
+    let (mut before, mut once) = (0, once());
     client
         .run(&desk, "fill", &mut |q| {
             let fake = apple_.fake();
+            if before > 0 {
+                return once(q);
+            }
             before = there(&fake);
             // The German picture, in the English place.
             let mut store = fake.store.borrow_mut();
@@ -139,9 +143,9 @@ fn a_picture_added_meanwhile_stays() {
             theirs.links.insert("appStoreVersionLocalization".to_owned(), words);
             store.add(OURS, "appAssetLibraryPlacements", json!(theirs.attributes), json!(theirs.links));
             drop(store);
-            yes(q)
+            once(q)
         })
-        .ends(2, "somebody else changed this meanwhile: en-US screenshots");
+        .ends(4, "changed en-US screenshots");
     assert_eq!(there(&client.apple.fake()), before + 1, "none is gone");
 }
 

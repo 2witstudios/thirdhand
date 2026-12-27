@@ -204,6 +204,20 @@ pub(crate) fn yes(_: &str) -> Value {
     answer("accept", &json!({"allow": "once"}), &json!({"dev.purepoint/answered-by": "person"}))
 }
 
+/// Says yes to the first question, with all its parts, and no when they are asked again with a new plan.
+pub(crate) fn once() -> impl FnMut(&str) -> Value {
+    let mut asked = 0;
+    move |q| {
+        let part = q.split('(').find_map(|p| p.split_once(')')?.0.split_once(" of "));
+        asked += u32::from(part.is_none_or(|(n, _)| n == "1"));
+        if asked == 1 {
+            yes(q)
+        } else {
+            answer("decline", &Value::Null, &json!({"dev.purepoint/answered-by": "person"}))
+        }
+    }
+}
+
 pub(crate) fn nobody(question: &str) -> Value {
     panic!("asked: {question}")
 }

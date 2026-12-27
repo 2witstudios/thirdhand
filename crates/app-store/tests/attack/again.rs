@@ -7,7 +7,7 @@ use asc::api::store::{OURS, to};
 use serde_json::{Value, json};
 
 use crate::bench::{Desk, PASSWORD, apple, png};
-use crate::harness::{Client, describe, filled, no, quiet, set, yes};
+use crate::harness::{Client, describe, filled, no, once, quiet, set, yes};
 
 /// The pictures in our places, by file name.
 fn pictures(fake: &Fake) -> Vec<String> {
@@ -109,7 +109,7 @@ fn the_build_goes_to_the_group_that_was_named() {
     let fake = apple();
     let mut client = Client::new(fake);
     let apple = client.apple.clone();
-    let mut other = String::new();
+    let (mut other, mut once) = (String::new(), once());
     let told = client.run(&desk, "fill", &mut |q| {
         if other.is_empty() {
             let fake = apple.fake();
@@ -119,7 +119,7 @@ fn the_build_goes_to_the_group_that_was_named() {
             let of = json!({"app": to("apps", OURS)});
             other = fake.store.borrow_mut().add(OURS, "betaGroups", group, of);
         }
-        yes(q)
+        once(q)
     });
     let writes = client.apple.writes();
     let got = writes.iter().any(|w| w.contains(&format!("/v1/betaGroups/{other}/")));

@@ -13,12 +13,10 @@ pub(crate) enum Say {
     Each(String, Vec<String>),
     /// Changes that are told together, and each of them in its own words for a plan.
     Many(Vec<Say>, Vec<String>),
-    /// The same with what each will be. The second text says that, and the first is for when all of them are too much.
-    Valued(Vec<Say>, Vec<(String, String)>),
+    /// The same with what each will be. The second says that, and the first is for when all of them are too much.
+    /// Last, where they can be read then.
+    Valued(Vec<Say>, Vec<(String, Vec<Say>)>, String),
 }
-
-/// Said once when a card has no room for what the texts will be.
-const ELSEWHERE: &str = "The new texts are too long to show here. Read them in the brief.";
 
 pub(crate) fn line(text: impl Into<String>) -> Say {
     Say::Line(text.into())
@@ -80,11 +78,16 @@ impl Asked {
             let each: Vec<String> = match one {
                 Say::Each(what, all) if !shared => all.iter().map(|item| format!("{what} {item}.")).collect(),
                 Say::Many(_, lines) => lines.clone(),
-                Say::Valued(_, lines) => {
+                Say::Valued(_, texts, _) if values => {
+                    let lines =
+                        |t: &(_, Vec<Say>)| packed(&t.1.iter().collect::<Vec<_>>(), asking::LONGEST_QUESTION);
+                    texts.iter().flat_map(lines).collect()
+                }
+                Say::Valued(_, texts, file) => {
                     if std::mem::take(&mut elsewhere) {
-                        all.push(ELSEWHERE.to_owned());
+                        all.push(format!("The new texts are too long to show here. Read them in {file}."));
                     }
-                    lines.iter().map(|(name, value)| if values { value } else { name }.clone()).collect()
+                    texts.iter().map(|(name, _)| name.clone()).collect()
                 }
                 other => packed(&[other], asking::LONGEST_QUESTION),
             };
@@ -103,7 +106,7 @@ impl Asked {
         let mut all = Vec::new();
         for one in &self.said {
             match one {
-                Say::Many(short, _) | Say::Valued(short, _) => all.extend(short),
+                Say::Many(short, _) | Say::Valued(short, ..) => all.extend(short),
                 other => all.push(other),
             }
         }
@@ -240,11 +243,15 @@ mod tests {
         let asked = |n: usize| {
             let text = |n: usize| {
                 let name = format!("Fill the empty text {n:03}");
-                (format!("{name}."), format!("{name} with \"{}\".", "x".repeat(90)))
+                (format!("{name}."), vec![line(format!("{name} with \"{}\".", "x".repeat(90)))])
             };
             Asked::new(
                 "Fill it in?".to_owned(),
-                vec![Say::Valued(vec![line("Fill texts.")], (0..n).map(text).collect())],
+                vec![Say::Valued(
+                    vec![line("Fill texts.")],
+                    (0..n).map(text).collect(),
+                    "\"brief.toml\"".to_owned(),
+                )],
             )
         };
         let few = asked(60);
@@ -253,7 +260,7 @@ mod tests {
         for n in [80, 200] {
             let many = asked(n);
             let (_, lines) = many.plan().unwrap();
-            assert_eq!(lines[0], ELSEWHERE);
+            assert_eq!(lines[0], "The new texts are too long to show here. Read them in \"brief.toml\".");
             let all = lines.concat();
             assert!(
                 (0..n).all(|n| all.contains(&format!("text {n:03}."))) && !all.contains("xxx"),
