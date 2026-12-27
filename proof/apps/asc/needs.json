@@ -1,1 +1,17 @@
-[]
+[
+  {"name": "a long text is cut and nothing shows the rest", "checks": ["reads_a_rejection_whole", "compares_answers_with_many_purposes", "reads_the_draft_back_whole"], "systems": ["Windows 26100"],
+   "why": "A look cuts every text at 160 characters. App Review's message here has 779, so 15 of its lines never reach the agent. A type of data with many purposes loses the end of its line, and `app-store declared` then rightly refuses to compare it. A reply can't be proofread in the form.",
+   "goes": "when a look can give one control's text whole"},
+  {"name": "the file window doesn't take a file's name", "checks": ["attaches_a_file"], "systems": ["Windows 26100"],
+   "why": "The window opens and is read, but what is typed in “File name” doesn't stay: the step says that the field holds nothing, also at the third try, seconds later. The window is in front of the person all the while.",
+   "goes": "when a file can be handed to a page's file button, or its name written in the system's window"},
+  {"name": "sending to App Review again isn't asked about", "checks": ["sending_again_is_asked_about"], "systems": ["Windows 26100"],
+   "why": "“Resubmit to App Review” is on no list of words (“submit” and “for review” are), so the click goes through and App Review has it.",
+   "goes": "when the word counts as sending"},
+  {"name": "a row that the page hasn't drawn can't be chosen", "checks": ["chooses_a_language_out_of_view"], "systems": ["Windows 26100"],
+   "why": "The page makes only the rows in view, the list itself has no line in a look, and no step scrolls. On this page there is a way round: a click on the last row in view brings the next ones (`chooses_a_language_row_by_row`), and chooses each on the way.",
+   "goes": "when a step scrolls a list, or looks for a row in it"},
+  {"name": "keys don't get to a list that the page draws", "checks": ["chooses_a_language_with_the_arrow_keys"], "systems": ["Windows 26100"],
+   "why": "After a click on a row the arrow keys reach the page and not the list, and Chrome comes in front for them. The step answers ok.",
+   "goes": "when a click on a row puts the focus where a person's click does"}
+]
