@@ -29,6 +29,7 @@ mod run;
 pub mod step;
 mod steps;
 mod text;
+mod turns;
 pub mod view;
 pub mod watch;
 mod words;

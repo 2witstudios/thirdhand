@@ -158,8 +158,15 @@ impl<'a> Run<'a> {
         if !action.commits() || self.filled.is_empty() {
             return Ok(action);
         }
-        self.recheck()?;
-        make(self)
+        // Coming to the action reads the window once more, and what was just checked may have changed.
+        for _ in 0..3 {
+            self.recheck()?;
+            let action = make(self)?;
+            if self.still_filled() {
+                return Ok(action);
+            }
+        }
+        Err(failed("What was filled in keeps changing, so this wasn't done."))
     }
 
     pub(crate) fn judge(&self, action: Action, yes: Option<&crate::guard::Yes>) -> Verdict {
@@ -218,7 +225,7 @@ impl<'a> Run<'a> {
             // It is done: whatever goes wrong now, it can't be called undone.
             if let Err(Receipt::Failed(why)) = self.look(Scope::Visible) {
                 let words = format!("It was done, but not seen: {}", why.words);
-                return Receipt::Sent(Reason::new(words).stopping());
+                return Receipt::Sent(Reason::new(words).done().stopping());
             }
             if let Some(evidence) = Evidence::find(acted, &self.seen, &self.watch.heard) {
                 return Receipt::Confirmed(evidence);
@@ -231,7 +238,7 @@ impl<'a> Run<'a> {
             }
             if let Err(Receipt::Failed(why)) = self.watch.pause(end) {
                 let words = format!("It was done, but not seen: {}", why.words);
-                return Receipt::Sent(Reason::new(words).stopping());
+                return Receipt::Sent(Reason::new(words).done().stopping());
             }
         }
     }

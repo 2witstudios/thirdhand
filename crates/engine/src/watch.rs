@@ -98,7 +98,12 @@ impl<'a> Watch<'a> {
 
     /// Fails when the person has stopped everything or the agent is gone.
     pub(crate) fn check(&self) -> Result<(), Receipt> {
-        (self.halt)().map_or(Ok(()), |why| Err(failed(why)))
+        self.halted().map_or(Ok(()), |why| Err(failed(why)))
+    }
+
+    /// Why to stop now, if there is a reason.
+    pub(crate) fn halted(&self) -> Option<&'static str> {
+        (self.halt)()
     }
 
     pub(crate) fn read(&self, scope: Scope) -> Result<Seen, Receipt> {

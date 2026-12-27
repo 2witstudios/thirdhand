@@ -1,15 +1,14 @@
 //! Borrowing the front from the person: whose turn it is, and what is judged again when it is ours.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
-
 use crate::guard::{Case, Permit, Verdict};
 use crate::hands::{Action, Scope};
-use crate::receipt::{Reason, Receipt};
+use crate::receipt::{Reason, Receipt, failed};
 use crate::run::{Make, Run};
+use crate::turns::{NoTurn, Turn, Turns};
 use crate::watch::{Acted, Undone};
 
 /// Held while the front is borrowed: one app at a time, or the wrong window would be given back.
-pub(crate) type OneFront = Mutex<()>;
+pub(crate) type OneFront = Turns<()>;
 
 impl<'a> Run<'a> {
     /// Does in front what won't work from behind. Our turn may take a while to come, so what was judged
@@ -27,12 +26,17 @@ impl<'a> Run<'a> {
         self.watch.borrow(forward, &self.seen)?.act(permit, &self.seen)
     }
 
-    /// Waits until the person's hands are still and no other agent has the front.
-    fn turn(&mut self) -> Result<MutexGuard<'a, ()>, Receipt> {
+    /// Waits until the person's hands are still and no other agent has the front. Never for the one
+    /// while having the other.
+    fn turn(&mut self) -> Result<Turn<'a, ()>, Receipt> {
         let patience = self.watch.now() + self.watch.limits.their_turn;
         loop {
             self.watch.until_still(patience)?;
-            let one = self.one_front.lock().unwrap_or_else(PoisonError::into_inner);
+            let one = self.one_front.take(self.watch.limits.their_turn, &|| self.watch.halted());
+            let one = one.map_err(|no| match no {
+                NoTurn::Halted(why) => failed(why),
+                NoTurn::Taken => failed("Another agent has the front. Try again in a moment."),
+            })?;
             if self.watch.still() {
                 return Ok(one);
             }
