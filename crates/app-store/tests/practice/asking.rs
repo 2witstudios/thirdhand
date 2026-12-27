@@ -15,7 +15,7 @@ use crate::racing::type_something;
 use crate::resubmitting::sent_back;
 use crate::secrets::clean;
 use crate::submitting::{once, post, ready, submission};
-use crate::{building, selling, uploading};
+use crate::{selling, uploading};
 
 /// Each command that needs a yes, on an account where it has something to do.
 fn all() -> Vec<(&'static str, Desk, Fake)> {
@@ -336,9 +336,10 @@ fn nothing_is_sent_for_a_client_that_is_gone() {
 }
 
 /// Signing in the cloud uses the key and can change the account.
+#[cfg(unix)]
 #[test]
 fn a_build_signed_in_the_cloud_is_asked_about_first() {
-    let desk = building::desk("cloud");
+    let desk = crate::building::desk("cloud");
     let mut client = Client::new(apple());
     let told = client.run(&desk, "build", &mut |_| answer("decline", &Value::Null, &Value::Null)).ends(4, "");
     assert!(
