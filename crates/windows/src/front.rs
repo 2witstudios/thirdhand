@@ -22,6 +22,8 @@ pub(crate) struct State {
     /// The app in front, and until when each other one was.
     now: u32,
     until: HashMap<u32, u64>,
+    /// The app that was last sent back, and to whom.
+    sent_back: Option<(u32, u64)>,
     /// Apps something was done in, by whose permit, and until when they are kept back.
     pub(crate) touched: HashMap<u32, (Ticket, Moment)>,
     /// Their windows that lay over the one in front before that, which is nobody's fault.
@@ -130,7 +132,7 @@ pub(crate) fn known() -> Front {
 /// Reads the system, in case a report is missing.
 fn afresh() {
     while let Some(window) = desk::front() {
-        if came(window, clock::now()) {
+        if came(window, clock::now(), false) {
             return;
         }
     }
@@ -145,7 +147,10 @@ pub(crate) fn missed() {
 /// Lends an app the front.
 pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     afresh();
-    state(|s| s.record.borrowing(pid.into(), ticket));
+    state(|s| {
+        s.sent_back = None;
+        s.record.borrowing(pid.into(), ticket);
+    });
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
         return true;
     }
@@ -201,7 +206,7 @@ pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
 /// noted at once. If that were missed, an app coming forward right after would seem to have been there all along.
 pub(crate) fn reported(window: isize, when: Moment) {
     let pid = desk::app_of(window);
-    if came(window, when) {
+    if came(window, when, true) {
         return;
     }
     let there = move || desk::front().filter(|w| pid != 0 && desk::app_of(*w) == pid);
@@ -215,7 +220,7 @@ pub(crate) fn reported(window: isize, when: Moment) {
 /// This window is in front. If it is there by our doing, and not because the person called it, the record says
 /// whom to bring back. False if it isn't there, or no more: noting that over a newer change would leave the app
 /// that came last in front, as nobody would look again.
-fn came(window: isize, when: Moment) -> bool {
+fn came(window: isize, when: Moment, told: bool) -> bool {
     let pid = desk::app_of(window);
     // From a list of apps, the taskbar or the start menu they go on to what they want, and that is what they
     // called.
@@ -236,7 +241,14 @@ fn came(window: isize, when: Moment) -> bool {
         if let Some(gone) = s.record.front().app.filter(|a| *a != u64::from(pid) && !ears::runs(*a as u32)) {
             s.record.ended(gone, when);
         }
-        let back = s.record.came(pid.into(), when, called);
+        let before = s.record.front();
+        let mut back = s.record.came(pid.into(), when, called);
+        // It was sent back, and is reported once more. So it came twice, and that the person's own was there in
+        // between wasn't reported, as happens when the two follow at once.
+        if told && back.is_none() && before.app == Some(pid.into()) && called > when.since(before.since) {
+            back = s.sent_back.filter(|b| b.0 == pid).map(|b| b.1);
+        }
+        s.sent_back = back.map(|to| (pid, to)).or(s.sent_back.filter(|b| b.0 == pid));
         let front = s.record.front();
         if back.is_some() {
             // It may come once more, as when a dialog opens after a menu.
@@ -317,6 +329,8 @@ pub(crate) const READING: Ticket = Ticket(u64::MAX);
 
 /// Something is about to be done in an app: if it comes forward by itself after that, it is sent back.
 pub(crate) fn watch(pid: u32, ticket: Ticket) {
+    // Whose the front is decides whether the app is sent back, and not every change was reported.
+    afresh();
     let above: Vec<isize> = {
         let (front, all) = (theirs(), desk::windows());
         let first = all.iter().position(|w| Some(w.handle) == front).unwrap_or(0);

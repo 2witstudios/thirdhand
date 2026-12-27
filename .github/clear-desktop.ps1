@@ -1,7 +1,9 @@
 # Clears the desktop of a hosted machine that is thrown away afterwards. Never run it on a person's.
 if (-not $env:GITHUB_ACTIONS) { throw 'only for hosted machines' }
 reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE /v DisablePrivacyExperience /t REG_DWORD /d 1 /f
-Stop-Process -Name WWAHost -Force -ErrorAction SilentlyContinue
+# The board of widgets opens itself when the pointer rests near its button, over half the screen, and starts Edge.
+reg add HKLM\SOFTWARE\Policies\Microsoft\Dsh /v AllowNewsAndInterests /t REG_DWORD /d 0 /f
+Stop-Process -Name Widgets, WidgetBoard, WidgetService, WWAHost -Force -ErrorAction SilentlyContinue
 # It greets new accounts with a window that takes the front, whenever it is ready.
 reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v OneDriveSetup /f 2>$null; reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v OneDrive /f 2>$null
 Stop-Process -Name OneDrive, OneDriveSetup, AzureArcSetup -Force -ErrorAction SilentlyContinue

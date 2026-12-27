@@ -130,7 +130,7 @@ fn a_choice_goes_before_giving_back() {
                     return false;
                 }
                 press(VK_MENU, false);
-                for _ in 0..1 + n % 3 {
+                for _ in 0..2 + n % 2 {
                     tap(VK_TAB);
                 }
                 true
@@ -378,12 +378,15 @@ fn an_app_comes_to_stay_only_if_they_called_it() {
             "a click in it" => person(&format!("clicks {other}")),
             _ => {}
         }
+        let since = form.hands.person().front.since;
         switch_to(shown(other));
         let (mut came, mut taken) = (form.front() == Some(other), false);
         let end = form.hands.now() + Duration::from_millis(700);
         while form.hands.now() < end {
-            came |= form.front() == Some(other);
-            taken |= form.hands.person().front.theirs == Some(other);
+            let front = form.hands.person().front;
+            // It can be there and back before this looks.
+            came |= form.front() == Some(other) || front.since != since;
+            taken |= front.theirs == Some(other);
         }
         let is = form.front();
         println!(

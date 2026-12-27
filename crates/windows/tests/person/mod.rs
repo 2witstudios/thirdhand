@@ -108,8 +108,8 @@ pub(crate) fn put_away() {
     while let Ok(next) = unsafe { FindWindowExW(None, last, None, None) } {
         // SAFETY: takes a handle and a number.
         unsafe {
-            let has_a_frame = GetWindowLongW(next, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0;
-            let open = has_a_frame && IsWindowVisible(next).as_bool() && !IsIconic(next).as_bool();
+            let named = GetWindowTextLengthW(next) > 0;
+            let open = named && IsWindowVisible(next).as_bool() && !IsIconic(next).as_bool();
             if open && !stays.contains(&kind_of(next).as_str()) {
                 let _ = ShowWindowAsync(next, SW_MINIMIZE);
             }
