@@ -10,9 +10,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
     ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GA_ROOTOWNER, GUITHREADINFO, GWL_STYLE,
-    GetAncestor, GetClassNameW, GetClientRect, GetDlgCtrlID, GetForegroundWindow, GetGUIThreadInfo,
-    GetParent, GetWindowLongW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW,
-    SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL,
+    GetAncestor, GetClassNameW, GetClientRect, GetDesktopWindow, GetDlgCtrlID, GetForegroundWindow,
+    GetGUIThreadInfo, GetParent, GetWindowLongW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
+    PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL,
 };
 use windows::core::{BOOL, Interface, w};
 
@@ -90,6 +90,12 @@ pub(crate) fn front() -> Option<isize> {
 pub(crate) fn shell() -> isize {
     // SAFETY: the name outlives the call.
     unsafe { FindWindowW(w!("Progman"), None) }.map_or(0, |h| h.0 as isize)
+}
+
+/// What holds the windows of all apps.
+pub(crate) fn all() -> HWND {
+    // SAFETY: takes nothing.
+    unsafe { GetDesktopWindow() }
 }
 
 /// Puts a message in a window's queue. The app takes it as if it came from the system.

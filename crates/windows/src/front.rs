@@ -23,6 +23,8 @@ struct State {
     last: isize,
     /// Apps something was done in, and until when they are kept back.
     touched: HashMap<u32, (u64, Moment)>,
+    /// Their windows that lay over the one in front before that, which is nobody's fault.
+    above: HashMap<u32, Vec<isize>>,
     /// Apps opened for an agent, what was in front then, and since when.
     opened: HashMap<u32, (isize, u64)>,
 }
@@ -210,17 +212,14 @@ pub(crate) fn lay_behind(pid: u32, windows: &[Win]) {
         return;
     }
     // Not behind the desktop, and not among the windows that are always on top.
-    // SAFETY: takes a handle and a number.
-    let always = unsafe { GetWindowLongPtrW(at(theirs), GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0;
-    if always || desk::app_of(theirs) == pid || !desk::windows().iter().any(|w| w.handle == theirs) {
+    if always_on_top(theirs)
+        || desk::app_of(theirs) == pid
+        || !desk::windows().iter().any(|w| w.handle == theirs)
+    {
         return;
     }
     for w in windows {
-        // SAFETY: handles and numbers. It waits for neither app.
-        let _ = unsafe {
-            let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
-            SetWindowPos(at(w.handle), Some(at(theirs)), 0, 0, 0, 0, how)
-        };
+        lay(w.handle, theirs);
     }
 }
 
@@ -247,16 +246,65 @@ pub(crate) fn lay_on_its_app(window: isize) {
     unsafe {
         let above = GetWindow(at(under.handle), GW_HWNDPREV).unwrap_or(HWND_TOP);
         if above != at(window) {
-            let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
-            let _ = SetWindowPos(at(window), Some(above), 0, 0, 0, 0, how);
+            lay(window, above.0 as isize);
         }
     }
+}
+
+/// An app has changed the order of its windows. It may raise a dialog again some time after showing it, the
+/// later the busier the computer is, and its first window comes up with it. What it raised over the window
+/// in front goes back: a list onto its app, and the app itself right behind the one in front.
+pub(crate) fn reordered() {
+    let Some(front) = desk::front().filter(|f| !always_on_top(*f)) else { return };
+    let theirs = desk::app_of(front);
+    let kept: Vec<(u32, Vec<isize>)> = state(|s| {
+        let mine = |(pid, t): &(&u32, &(u64, Moment))| {
+            **pid != theirs && t.1 > clock::now() && !ears::switched_since(t.0)
+        };
+        let kept = s.touched.iter().filter(mine);
+        kept.map(|(pid, _)| (*pid, s.above.get(pid).cloned().unwrap_or_default())).collect()
+    });
+    if kept.is_empty() {
+        return;
+    }
+    let all = desk::windows();
+    let Some(at) = all.iter().position(|w| w.handle == front) else { return };
+    let (over, below) = all.split_at(at);
+    for (pid, before) in kept {
+        let own = |w: &Win| desk::app_of(w.handle) == pid;
+        let first = below.iter().position(own).map_or(0, |n| n - 1);
+        // From the lowest up, so that they keep their order.
+        for w in over.iter().rev().filter(|w| own(w) && !before.contains(&w.handle)) {
+            lay(w.handle, below[first].handle);
+        }
+    }
+}
+
+/// What lies behind such a window becomes one itself.
+fn always_on_top(window: isize) -> bool {
+    // SAFETY: takes a handle and a number.
+    unsafe { GetWindowLongPtrW(at(window), GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 }
+}
+
+/// Lays a window right behind another. It waits for no app.
+fn lay(window: isize, behind: isize) {
+    let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
+    // SAFETY: handles and numbers.
+    let _ = unsafe { SetWindowPos(at(window), Some(at(behind)), 0, 0, 0, 0, how) };
 }
 
 /// Keeps an app's windows from coming forward by themselves while something is done in them.
 pub(crate) fn hush(pid: u32, windows: &[Win]) {
     let end = clock::now() + quirks::HUSH;
+    let above: Vec<isize> = {
+        let front = desk::front();
+        let before = desk::windows().into_iter().take_while(|w| Some(w.handle) != front);
+        before.filter(|w| desk::app_of(w.handle) == pid).map(|w| w.handle).collect()
+    };
     state(|s| {
+        if !s.kept(pid) {
+            s.above.insert(pid, above);
+        }
         // Not every change is announced: when the app in front quits, there may be none in front for a while.
         let lent = matches!(s.record.front().by, Who::Us(_));
         let front = desk::front().filter(|w| !lent && !s.kept(desk::app_of(*w)));

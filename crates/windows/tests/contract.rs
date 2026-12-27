@@ -196,6 +196,78 @@ fn how_long_reading_takes() {
     }
 }
 
+/// A form's window, by its process.
+fn shown(run: u64) -> HWND {
+    let mut last = None;
+    loop {
+        // SAFETY: the name outlives the call.
+        let next = unsafe { FindWindowExW(None, last, w!("ContractForm"), None) }.unwrap();
+        // SAFETY: takes a handle.
+        let visible = unsafe { IsWindowVisible(next) }.as_bool();
+        if visible && run_of(next) == Some(run) {
+            return next;
+        }
+        last = Some(next);
+    }
+}
+
+/// An app may raise a window again long after it has shown it, mostly on a busy computer. There the
+/// person's next click would land in it.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn what_an_app_raises_later_goes_back() {
+    let folder = std::env::temp_dir().join(format!("thirdhand-raised-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
+    let caller = Caller { trust: Trust::Full, ..Caller::default() };
+    let call = Call { caller, person: &Nobody, cancelled: &|| false };
+    let click = serde_json::json!([{ "do": "click", "target": "Before" }]);
+    for (n, over_before) in [true, false].into_iter().enumerate() {
+        let form = open(&folder, n, "form");
+        let theirs = shown(form.front().unwrap());
+        let other = shown(form.hands.find("Contract").unwrap().run);
+        let raise = || {
+            let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            // SAFETY: a handle and numbers.
+            unsafe { SetWindowPos(other, Some(HWND_TOP), 0, 0, 0, 0, how) }.unwrap();
+        };
+        let over = || {
+            // SAFETY: takes a handle.
+            let above = |h: &HWND| unsafe { GetWindow(*h, GW_HWNDPREV) }.ok();
+            std::iter::successors(Some(theirs), above).any(|h| h == other)
+        };
+        // For as long as this it has to stay so.
+        let stays = |ms| {
+            let end = form.hands.now() + Duration::from_millis(ms);
+            while form.hands.now() < end && over() {
+                std::thread::yield_now();
+            }
+            over()
+        };
+        if over_before {
+            // Raised before anything was done in it: that is how the person has it.
+            raise();
+            assert!(stays(300), "nobody works in it, and it was put back");
+            let done = engine.act(&call, "Contract", &click);
+            assert!(stays(500), "it lay there before: {}", done.text);
+            continue;
+        }
+        let done = engine.act(&call, "Contract", &click);
+        assert!(!over(), "{}", done.text);
+        let took = (0..20)
+            .map(|_| {
+                let from = form.hands.now();
+                raise();
+                wait(&form.hands, "its way back", || !over());
+                form.hands.now().since(from)
+            })
+            .collect::<Vec<_>>();
+        let longest = took.iter().max().copied().unwrap();
+        told("raised by its app, until it is behind the person's window again", took);
+        assert!(longest < Duration::from_millis(100) && form.front() == run_of(theirs));
+    }
+}
+
 fn switch_to(window: HWND) {
     // SAFETY: ordinary calls. The threads are parted again.
     unsafe {
@@ -228,19 +300,6 @@ fn how_late_the_front_is_reported() {
     let folder = std::env::temp_dir().join(format!("thirdhand-late-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let form = open(&folder, 0, "form");
-    let shown = |run: u64| {
-        let mut last = None;
-        loop {
-            // SAFETY: the name outlives the call.
-            let next = unsafe { FindWindowExW(None, last, w!("ContractForm"), None) }.unwrap();
-            // SAFETY: takes a handle.
-            let visible = unsafe { IsWindowVisible(next) }.as_bool();
-            if visible && run_of(next) == Some(run) {
-                return next;
-            }
-            last = Some(next);
-        }
-    };
     let theirs = shown(form.front().unwrap());
     let other = shown(form.hands.find("Contract").unwrap().run);
     let (now, says) = (|| form.hands.now(), |run| form.hands.person().front.app == Some(run));

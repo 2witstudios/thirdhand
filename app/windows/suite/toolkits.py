@@ -60,13 +60,12 @@ def over(window, app):
         if not cloaked.value and r.right - r.left > 2 and r.bottom - r.top > 2 and kind != "SysShadow": (below if passed else above).append(f"{h.value:x} {kind[:20]} “{name.value}”")
         return True
     passed = False; u.EnumWindows(each, 0); return above, below
-def nothing_opens_over_the_person(app, agent):
+def nothing_opens_over_the_person(app, agent, seconds=8):
     """Lists, menus and dialogs open on top of everything, also in an app behind others. There the person's next click lands in them."""
-    person = subprocess.Popen([here.WITNESS, "8", "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline()
+    person = subprocess.Popen([here.WITNESS, str(seconds), "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline()
     mine = u.GetForegroundWindow(); under = over(mine, app)[0]
-    # The witness can get the keyboard without coming to the top. A person's click brings their window there.
     if under: print("       the person's window was under", under); u.SetWindowPos(wintypes.HWND(mine), None, 0, 0, 0, 0, 0x13); time.sleep(.1)
-    going, began, seen, orders = True, time.perf_counter(), {}, []
+    going, done, began, seen, orders = True, False, time.perf_counter(), {}, []
     def watch():
         last = began
         while going:
@@ -78,14 +77,21 @@ def nothing_opens_over_the_person(app, agent):
     try:
         for do in (("choose", "Plan", "Team"),), [("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("menu", "Actions > Refresh")], (("click", "Rename…"),):
             orders.append((round((time.perf_counter() - began) * 1000), do)); outs.append(agent.act(app, *do))
-        time.sleep(.3)
-    finally: going = False; eyes.join(); typed = person.stdout.readline(); person.wait()
-    long = {w: round(ms) for w, ms in seen.items() if ms > 50}; came = [m for m in app.fronts(app.began) if "witness" not in m and "wsl" not in m.lower()]
+        time.sleep(.3); done = person.poll() is None
+    finally:
+        # Before the person's window closes: then Windows picks who is next in front, which may be the app.
+        going = False; eyes.join(); came = [m for m in app.fronts(app.began) if "witness" not in m and "wsl" not in m.lower()]; typed = person.stdout.readline(); person.wait()
+    long = {w: round(ms) for w, ms in seen.items() if ms > 50}
     if long: print("       above and below the person's window:", *orders[:40], sep="\n       ")
     # The person's window was in front, and now that it has closed Windows picks the next one. Neither is the app's doing.
     time.sleep(.3); app.began = time.time()
-    return not long and not came and all(ok for ok, _ in outs), f"over the person's window, ms: {long}; came forward: {came}; {typed}{[o[:120] for _, o in outs]}"
-check.CHECKS.append(nothing_opens_over_the_person)
+    return done and not long and not came and all(ok for ok, _ in outs), f"{'' if done else 'it took longer than the person typed; '}over the person's window, ms: {long}; came forward: {came}; {typed}{[o[:120] for _, o in outs]}"
+def nor_on_a_busy_computer(app, agent):
+    """There an app raises its dialog again long after it has shown it, and its first window with it."""
+    busy = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(os.cpu_count() - 1)]
+    try: return nothing_opens_over_the_person(app, agent, 16)
+    finally: [b.kill() for b in busy]
+check.CHECKS += [nothing_opens_over_the_person, nor_on_a_busy_computer]
 import clicks
 check.CHECKS += [clicks.a_click_just_then_chooses_nothing, clicks.a_menus_shadow_lets_clicks_through]
 def deleting_is_asked_about(app, _):

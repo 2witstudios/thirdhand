@@ -25,14 +25,14 @@ use windows::Win32::UI::Input::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY,
-    EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_FOREGROUND,
-    GetMessageW, HWND_MESSAGE, MSG, OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW, PostThreadMessageW,
-    RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP,
-    WM_INPUT, WNDCLASSW,
+    EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH,
+    EVENT_SYSTEM_FOREGROUND, GetMessageW, HWND_MESSAGE, MSG, OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW,
+    PostThreadMessageW, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT,
+    WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT, WNDCLASSW,
 };
 use windows::core::w;
 
-use crate::{clock, front};
+use crate::{clock, desk, front};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -300,13 +300,17 @@ unsafe extern "system" fn heard(
     if object == OBJID_WINDOW.0 && [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW].contains(&event) {
         front::lay_on_its_app(window.0 as isize);
     }
+    // It comes from the app's thread, and names the desktop: that is what holds an app's windows.
+    if event == EVENT_OBJECT_REORDER && window == desk::all() {
+        return front::reordered();
+    }
     // A blinking cursor or a window that moved shows nothing else.
     let blinks = object == OBJID_CARET.0 || object == OBJID_CURSOR.0;
     // Made or taken away isn't shown or hidden, which are said as well.
     if blinks || [EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY].contains(&event) {
         return;
     }
-    let pid = crate::desk::process_of(window.0 as isize);
+    let pid = desk::process_of(window.0 as isize);
     tell(pid, What::Changed);
 }
 

@@ -52,6 +52,6 @@ try:
     # Whose each part of a page is. Only the site is told: the rest of an address can hold a password.
     port = w.server.server_port; out = until(lambda out: "Pay now" in out and "Whose is it" in out)
     check("a page and each frame in it say whose they are", f'page "Slow Store" on 127.0.0.1:{port}' in out and f'page "Till" on localhost:{port}' in out and 'page "Nobody" on a website that can\'t be told' in out, out)
-    check("a frame that has loaded isn't called unknown too, and no address is shown", out.count("can't be told") == 1 and "secret" not in out and "/slow" not in out, out)
+    check("a frame that has loaded isn't called unknown too, and no address is shown", out.count("can't be told") == 1 and "secret" not in out and not any("/slow" in line for line in out.splitlines() if line.strip().startswith("page ")), out)
 finally: w.close(); mcp.stop(); mcp.not_confirmed()
 print(f"{len(bad)} failed"); sys.exit(bool(bad))

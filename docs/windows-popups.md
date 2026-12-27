@@ -1,0 +1,37 @@
+# Lists and menus on Windows, behind the person
+
+An agent opens a drop-down list or a menu in an app behind the window the person types in. Does the app take their keyboard, or their next click? Measured on GitHub's hosted machines on 2026-12-27. Windows 10 has none; Server 2022 is the nearest to it.
+
+Each cell has the list first, then the menu.
+
+**Plain UI Automation** (`Expand`, or `Invoke` where a menu has no `Expand`), once each. The app came to the front and stayed there. The cell says how many of the person's keys still arrived. Their next click landed in the app every time.
+
+| | Server 2022 | Server 2025 | Windows 11 on ARM |
+|---|---|---|---|
+| Win32 | 8 of 25, 8 of 29 | 3 of 20, 2 of 62 | 2 of 26, 2 of 63 |
+| WinForms | 3 of 21, 3 of 22 | 3 of 19, 3 of 21 | not measured |
+| WPF | 4 of 24, 2 of 21 | 3 of 22, 2 of 21 | 2 of 22, 2 of 20 |
+| WinUI | 1 of 19, 1 of 19 | 1 of 19, 1 of 18 | 1 of 18, 1 of 17 |
+| Electron | 1 of 19, 1 of 18 | 2 of 19, 1 of 18 | 1 of 18, 1 of 18 |
+| A page in Chrome | 1 of 19, 2 of 19 | 2 of 16, 2 of 16 | 1 of 15, 1 of 15 |
+
+**thirdhand**, five times each or more. The app never came to the front, and every key arrived. The cell is the longest time, in ms, that the list or menu lay over the person's window before it was put back on its own app. 0 means it was never seen there.
+
+| | Server 2022 | Server 2025 | Windows 11 on ARM |
+|---|---|---|---|
+| Win32 | 0, 0 | 0, 0 | 0, 0 |
+| WinForms | 0, 13 | 0, 10 | 0, 6 |
+| WPF | 5, 4 | 4, 4 | 21, 3 |
+| WinUI | 0, 0 | 0, 0 | 0, 0 |
+| Electron | 0, 7 | 0, 9 | 0, 9 |
+| A page in Chrome | 0, 0 | 0, 0 | 0, 0 |
+
+**A click in just that time.** A window of the person's was clicked as soon as a list or menu lay over it, 18 tries for each of the six on both Server 2025 and ARM. 69 of the 216 clicks came in time. In 23 of those a menu lay under the pointer. No click chose anything that wasn't asked for, and no menu command ran twice. After choosing, thirdhand reads the value again and says so if it isn't the one asked for.
+
+**A click on a menu's shadow** goes to the person's window below: 20 of 20 on Windows 11 on ARM, with WinForms. Server 2025 draws no shadows, so it isn't tested there. The shadow can lie over the person's window for about 110 ms.
+
+**On a busy computer** an app may raise a dialog again long after showing it, and its main window with it. With every core busy, WPF's lay over the person's window for 1.8 s, in 2 of 14 tries on Server 2025. Now that is noticed and put back. `what_an_app_raises_later_goes_back` forces it, and `nor_on_a_busy_computer` tries it under load.
+
+Tries in which a program of the hosted machine's own came to the front are left out: they say nothing about either way.
+
+Runs: [plain](https://github.com/2witstudios/thirdhand/actions/runs/52064709088); thirdhand [1](https://github.com/2witstudios/thirdhand/actions/runs/52065756952), [2](https://github.com/2witstudios/thirdhand/actions/runs/52067275427), [3](https://github.com/2witstudios/thirdhand/actions/runs/52068352867); clicks [4](https://github.com/2witstudios/thirdhand/actions/runs/52072886279); under load [5](https://github.com/2witstudios/thirdhand/actions/runs/52073207804). The code changed a little between them. `nothing_opens_over_the_person` in `app/windows/suite/toolkits.py` checks it with every change on Server 2025 and on ARM.

@@ -1,7 +1,7 @@
 """Lists and menus lie over the person's window for some milliseconds. A click of theirs in just that time must choose nothing in the
 agent's app, and one on a menu's shadow must be theirs. A window of the person's covers the app, and is clicked as soon as something
 of the app's lies over it. Used by toolkits.py; takes the mouse."""
-import ctypes, json, pathlib, subprocess, sys, threading, time
+import ctypes, json, pathlib, subprocess, sys, threading, time, winreg
 from ctypes import wintypes as t
 u, dwm = ctypes.WinDLL("user32"), ctypes.WinDLL("dwmapi")
 for f in ("GetForegroundWindow", "WindowFromPoint", "GetAncestor"): getattr(u, f).restype = t.HWND
@@ -67,7 +67,7 @@ def a_click_just_then_chooses_nothing(app, agent):
     time.sleep(.3); app.began = time.time(); return not wrong, "\n       ".join(wrong)
 def a_menus_shadow_lets_clicks_through(app, agent):
     if app.name != "winforms": return True, ""
-    was = t.BOOL(); u.SystemParametersInfoW(0x1024, 0, ctypes.byref(was), 0); u.SystemParametersInfoW(0x1025, 0, ctypes.c_void_p(1), 0)  # servers show none by themselves
+    was = t.BOOL(); u.SystemParametersInfoW(0x1024, 0, ctypes.byref(was), 0); u.SystemParametersInfoW(0x1025, 0, ctypes.c_void_p(1), 0)
     person, hits = Person(), []; time.sleep(.5)
     def beside(p, others):
         """In the shadow, and in nothing else of the app's."""
@@ -80,4 +80,7 @@ def a_menus_shadow_lets_clicks_through(app, agent):
             if person.front(): _, hit = during(person, app, lambda k: k == "SysShadow", beside, lambda: agent.act(app, ("menu", "Actions > Refresh"))); hit and hits.append(hit)
     finally: person.p.terminate(); u.SystemParametersInfoW(0x1025, 0, ctypes.c_void_p(was.value), 0)
     lost = [h for h in hits if not h["theirs"]]; print(f"       {len(hits)} clicks on a shadow, {len(hits) - len(lost)} of them the person's; {hits[:1]}", flush=True)
-    time.sleep(.3); app.began = time.time(); return bool(hits) and not lost, lost or "no shadow came"
+    time.sleep(.3); app.began = time.time()
+    # Servers draw none, asked to or not, so there is nothing to click. Elsewhere none means that nothing was tested.
+    server = "Server" in winreg.QueryValueEx(winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"), "InstallationType")[0]; server and not hits and print("       not tested here: this server shows no shadows", flush=True)
+    return (bool(hits) or server) and not lost, lost or "no shadow came"
