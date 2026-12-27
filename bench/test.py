@@ -115,6 +115,12 @@ else:
     s = w.stay(APP); check(f"the front is given back before a wait ({w.samples} samples, there for {s or 0:.2f} s)", s is not None and s < 1, w.longest)
     with Watch() as w: ok, out, _ = c.act(APP, ("click", "Show on top"), {"do": "wait", "target": "never there", "seconds": 2}); time.sleep(.5)
     s = w.stay(APP); check(f"an app that asks for the front does not stay there ({w.samples} samples, there for {s or 0:.2f} s)", state()["status"] == "came forward" and (s or 0) < .5, (out, w.longest))
+    if not WINDOWS:
+        was = here.front_app(); after = []
+        for _ in range(2):  # taken for the person's own app the first time, it would be left in front the second
+            with Watch() as w: ok, out, _ = c.act(APP, ("menu", "File > Save")); time.sleep(.3)
+            after.append((state()["status"], w.stay(APP), here.front_app())); time.sleep(4)
+        check(f"an app too busy to answer is sent back, twice ({[round(s or 0, 2) for _, s, _ in after]} s in front)", all(t == "saved" and s and s < 1.5 and front == was for t, s, front in after), (was, after, out))
 
 print("- saving")
 if not here.editor_free(): skip(f"{EDITOR} is in use, or holds tabs of the person's")

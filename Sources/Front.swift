@@ -13,16 +13,28 @@ final class Front {
     /// Keys typed now would land in the app that comes forward.
     static var typing: Bool { since(.keyDown) < 1 }
 
-    /// If the app came forward by itself, put it back. A click or a cmd+tab since the last look may have been the person choosing it: then it is theirs.
+    /// Asked of macOS first: an app busy saving doesn't answer for itself, and would seem to have gone back.
+    private static func has(_ s: Session) -> Bool {
+        now?.processIdentifier == s.app.processIdentifier || AX.get(s.ax, "AXFrontmost") as? Bool == true
+    }
+    /// A click or a cmd+tab since then may have been the person choosing an app.
+    private static func chosen(since: Date) -> Bool { Front.since(.leftMouseDown, .flagsChanged) <= Date().timeIntervalSince(since) }
+
+    /// If the app came forward by itself, put it back. If the person may have chosen it, it is theirs.
     func keep(from s: Session) {
-        let gap = Date().timeIntervalSince(checked)
+        let before = checked
         checked = Date()
-        if AX.get(s.ax, "AXFrontmost") as? Bool != true || Front.since(.leftMouseDown, .flagsChanged) <= gap { theirs = Front.now } else { giveBack(from: s) }
+        if !Front.has(s) || Front.chosen(since: before) { theirs = Front.now } else { giveBack(from: s) }
     }
 
+    /// Returns once the app is behind again, or the person has chosen one. macOS may take a moment over it.
     func giveBack(from s: Session) {
-        guard let theirs, theirs.processIdentifier != s.app.processIdentifier, AX.get(s.ax, "AXFrontmost") as? Bool == true else { return }
-        AXUIElementSetAttributeValue(AXUIElementCreateApplication(theirs.processIdentifier), "AXFrontmost" as CFString, kCFBooleanTrue)
-        s.handedBack = Date()
+        guard let theirs, theirs.processIdentifier != s.app.processIdentifier else { return }
+        let began = Date()
+        while Front.has(s), Date().timeIntervalSince(began) < 1, !Front.chosen(since: began) {
+            AXUIElementSetAttributeValue(AXUIElementCreateApplication(theirs.processIdentifier), "AXFrontmost" as CFString, kCFBooleanTrue)
+            s.handedBack = Date()
+            usleep(30_000)
+        }
     }
 }
