@@ -139,8 +139,8 @@ impl Hands for Slow {
     fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble> {
         self.0.read(app, scope, until)
     }
-    fn menu(&self, app: &App, which: Menu<'_>) -> Result<Vec<MenuItem>, Trouble> {
-        self.0.menu(app, which)
+    fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
+        self.0.menu(app, which, until)
     }
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
         self.0.act(permit, until)

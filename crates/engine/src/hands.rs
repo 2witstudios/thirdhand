@@ -30,8 +30,8 @@ pub trait Hands: Sync {
     /// app hasn't answered: the engine reads once more while it has the front, just before it acts.
     fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble>;
 
-    /// Items of the menu bar. A menu that has to be opened for this is closed again.
-    fn menu(&self, app: &App, which: Menu<'_>) -> Result<Vec<MenuItem>, Trouble>;
+    /// Items of the menu bar. A menu that has to be opened for this is closed again. Over by then, like a read.
+    fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble>;
 
     /// Does the one thing the permit allows, if its control still is what the permit says: the same id,
     /// role and label, not disabled, not a password field all of a sudden, and for keys the same focus. A menu
@@ -52,7 +52,7 @@ pub trait Hands: Sync {
     fn give_back(&self);
 }
 
-/// The longest an operation may take that isn't told until when.
+/// The longest an operation may take that isn't told until when, and the longest any is given.
 pub const LONGEST_CALL: Duration = Duration::from_millis(1500);
 
 /// A point on the platform's clock.

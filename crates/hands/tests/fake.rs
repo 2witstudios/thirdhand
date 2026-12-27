@@ -1,9 +1,13 @@
 //! The fake desktop is a platform like the others, and the contract tests can tell when one isn't.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use std::time::Duration;
+
 use hands::contract::{ALL, Stage};
-use hands::fake::{Chance, Fake, Manner, Mischief, Twist, apps};
-use hands::{Hands, Moment};
+use hands::fake::{Chance, Does, Fake, Manner, Mischief, Twist, apps};
+use hands::{
+    Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Permit, Person, Scope, Trouble, View,
+};
 
 struct Form(Fake);
 
@@ -61,7 +65,7 @@ fn a_platform_that_says_more_than_it_knows_is_caught() {
 fn waiting_takes_no_time_here() {
     let form = Form::new(Manner::Quiet);
     let app = form.0.find("Contract").unwrap();
-    let hour = Moment(std::time::Duration::from_secs(3600));
+    let hour = Moment(Duration::from_secs(3600));
     assert!(form.0.events(&app, hour).is_empty());
     assert_eq!(form.0.now(), hour);
 }
@@ -94,4 +98,74 @@ fn the_interface_is_small() {
     let (_, after) = text.split_once("pub trait Hands").unwrap();
     let (body, _) = after.split_once("\n}").unwrap();
     assert_eq!(body.matches("\n    fn ").count(), 9);
+}
+
+/// Reads and menus take as long as they like.
+struct Patient(Form);
+
+impl Stage for Patient {
+    fn hands(&self) -> &dyn Hands {
+        self
+    }
+    fn told(&self) -> Vec<String> {
+        self.0.told()
+    }
+}
+
+impl Hands for Patient {
+    fn now(&self) -> Moment {
+        self.0.0.now()
+    }
+    fn apps(&self) -> Vec<App> {
+        self.0.0.apps()
+    }
+    fn find(&self, name: &str) -> Option<App> {
+        self.0.0.find(name)
+    }
+    fn read(&self, app: &App, scope: Scope, _: Moment) -> Result<View, Trouble> {
+        self.0.0.read(app, scope, self.now() + LONGEST_CALL)
+    }
+    fn menu(&self, app: &App, which: Menu<'_>, _: Moment) -> Result<Vec<MenuItem>, Trouble> {
+        self.0.0.menu(app, which, self.now() + LONGEST_CALL)
+    }
+    fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
+        self.0.0.act(permit, until)
+    }
+    fn events(&self, app: &App, until: Moment) -> Vec<Event> {
+        self.0.0.events(app, until)
+    }
+    fn person(&self) -> Person {
+        self.0.0.person()
+    }
+    fn give_back(&self) {
+        self.0.0.give_back();
+    }
+}
+
+#[test]
+fn a_platform_that_waits_longer_than_it_is_told_is_caught() {
+    let caught: Vec<_> = ALL
+        .iter()
+        .filter_map(|(name, test)| {
+            test(&Patient(Form::new(Manner::Promised))).err().map(|why| format!("{name}: {why}"))
+        })
+        .collect();
+    assert_eq!(caught, ["reading an app that hangs is over when it has to be: reading: 250ms became 1.5s"]);
+}
+
+#[test]
+fn an_app_that_hangs_does_nothing_until_it_is_back() {
+    let form = Form::new(Manner::Promised);
+    let app = form.0.find("Contract").unwrap();
+    form.0.world().by_itself(1, Duration::from_millis(10), Does::Nap(1000));
+    form.0.world().by_itself(1, Duration::from_millis(20), Does::Record("first".into()));
+    form.0.world().by_itself(1, Duration::from_millis(30), Does::Record("second".into()));
+    form.0.pass(Duration::from_millis(50));
+    let read = |ms| form.0.read(&app, Scope::Whole, form.0.now() + Duration::from_millis(ms));
+    assert!(matches!(read(900), Err(Trouble::Hung)));
+    assert_eq!(form.0.now(), Moment(Duration::from_millis(950)));
+    assert!(form.told().is_empty());
+    // It comes back within the time given.
+    read(100).unwrap();
+    assert_eq!(form.told(), ["first", "second"]);
 }
