@@ -15,9 +15,9 @@ block2 = "0.6.2"
 # Talking to Apple's frameworks.
 objc2 = "0.6.3"
 # Which app is in front, and bringing one forward.
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSRunningApplication", "NSWorkspace"] }
-# Notifications, and the main thread's loop.
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSDictionary", "NSNotification", "NSObjCRuntime", "NSOperation", "NSPort", "NSRunLoop", "NSString"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSApplication", "NSResponder", "NSRunningApplication", "NSWorkspace"] }
+# Notifications.
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSDictionary", "NSNotification", "NSOperation", "NSString"] }
 
 # It has a `main` of its own: macOS tells the main thread who is in front, and the usual one is busy.
 [[test]]

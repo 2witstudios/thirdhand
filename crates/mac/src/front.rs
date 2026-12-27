@@ -10,11 +10,11 @@ use hands::Moment;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSApplicationActivationOptions, NSRunningApplication, NSWorkspace,
-    NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceApplicationKey,
+    NSApplication, NSApplicationActivationOptions, NSApplicationActivationPolicy, NSRunningApplication,
+    NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceApplicationKey,
     NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidWakeNotification,
 };
-use objc2_foundation::{NSDefaultRunLoopMode, NSNotification, NSNotificationName, NSPort, NSRunLoop};
+use objc2_foundation::{NSNotification, NSNotificationName};
 
 use crate::clock;
 
@@ -107,7 +107,9 @@ fn hear(name: &NSNotificationName, then: impl Fn(&NSNotification) + 'static) {
 }
 
 /// Starts the record. The main thread has to go on to [`turn`], or nothing more is heard.
-pub fn watch(_main: MainThreadMarker) {
+pub fn watch(main: MainThreadMarker) {
+    // An app without a place in the Dock, and never in front itself.
+    NSApplication::sharedApplication(main).setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
     // SAFETY: names that AppKit defines and never changes.
     let (activated, woke, space, key) = unsafe {
         (
@@ -129,13 +131,9 @@ pub fn watch(_main: MainThreadMarker) {
 
 /// Has the main thread hear what macOS says, for as long as the process lives. Nothing slow may run there:
 /// the record is as late as the main thread is busy.
-pub fn turn(_main: MainThreadMarker) -> ! {
-    let turns = NSRunLoop::mainRunLoop();
-    // A loop with nothing to listen to returns at once, and this would spin.
-    // SAFETY: this is the main thread, whose loop it is, and the name is one that Foundation defines.
-    unsafe { turns.addPort_forMode(&NSPort::port(), NSDefaultRunLoopMode) };
+pub fn turn(main: MainThreadMarker) -> ! {
     loop {
-        turns.run();
+        NSApplication::sharedApplication(main).run();
     }
 }
 
