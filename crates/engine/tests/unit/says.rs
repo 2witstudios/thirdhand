@@ -2,7 +2,9 @@ use super::*;
 
 #[test]
 fn what_asks_for_nothing() {
-    for known in ["Up to date", "12:04", "Welcome back!", "The file could not be found.", "Settings"] {
+    for known in
+        ["Up to date", "12:04", "Welcome back!", "The file could not be found.", "Settings", "文件已保存"]
+    {
         assert!(statement(known), "{known}");
     }
     for unknown in [
