@@ -153,21 +153,19 @@ impl<'a> Run<'a> {
         let mut again = false;
         loop {
             let action = self.ready(make)?;
-            let question = match self.judge(action, yes.as_ref()) {
+            let mut question = match self.judge(action, yes.as_ref()) {
                 Verdict::Go(permit) => return Ok(permit),
                 Verdict::Never(no) => return Err(self.refused(no)),
-                Verdict::Ask(mut question) => {
-                    // The person's yes was for something else, so they are asked once more, and told so.
-                    if yes.is_some_and(|y| !y.is_for_all_steps()) {
-                        if again {
-                            return Err(failed(CHANGED));
-                        }
-                        again = true;
-                        question.what.insert_str(0, AGAIN);
-                    }
-                    question
-                }
+                Verdict::Ask(question) => question,
             };
+            // The person's yes was for something else, so they are asked once more, and told so.
+            if yes.is_some_and(|y| !y.is_for_all_steps()) {
+                if again {
+                    return Err(failed(CHANGED));
+                }
+                again = true;
+                question.what.insert_str(0, AGAIN);
+            }
             // An open list would have the person's keys for as long as they think.
             let unfolded = self.unfolded.clone();
             self.fold()?;
@@ -201,8 +199,7 @@ impl<'a> Run<'a> {
         let seen = vec![format!("asked: {what}")];
         let yes = self.guard.ask(self.call.person, self.table, question, &|| self.watch.check().is_err());
         self.watch.check()?;
-        let yes = yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen)))?;
-        Ok(yes)
+        yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen)))
     }
 
     /// A rule says no.
@@ -291,11 +288,14 @@ impl<'a> Run<'a> {
         let end = acted.done + self.watch.limits.prove;
         // Whether anything changed is told of what the agent may see, and of nothing else.
         let before = Told::of(&acted.before, &self.watch.app, self.table);
+        // It is done: whatever goes wrong now, it can't be called undone.
+        let unseen = |why: Reason| {
+            let words = format!("It was done, but not seen: {}", why.words);
+            Receipt::Sent(Reason::new(words).done().stopping())
+        };
         loop {
-            // It is done: whatever goes wrong now, it can't be called undone.
             if let Err(Receipt::Failed(why)) = self.look(Scope::Visible) {
-                let words = format!("It was done, but not seen: {}", why.words);
-                return Receipt::Sent(Reason::new(words).done().stopping());
+                return unseen(why);
             }
             let changed = !self.told.same(&before);
             if let Some(evidence) = Evidence::find(acted, &self.seen, &self.watch.heard, changed) {
@@ -308,8 +308,7 @@ impl<'a> Run<'a> {
                 return receipt::unconfirmed(acted, &self.seen, &self.watch.heard, changed);
             }
             if let Err(Receipt::Failed(why)) = self.watch.pause(end) {
-                let words = format!("It was done, but not seen: {}", why.words);
-                return Receipt::Sent(Reason::new(words).done().stopping());
+                return unseen(why);
             }
         }
     }

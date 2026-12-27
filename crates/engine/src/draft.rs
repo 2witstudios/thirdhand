@@ -60,21 +60,12 @@ pub(crate) struct Draft {
     pub(crate) unread: bool,
     /// The fields whose text nobody may read: passwords.
     pub(crate) secrets: Vec<String>,
-    /// What this call filled in and the window no longer shows.
-    pub(crate) gone: Vec<String>,
 }
 
 impl Draft {
-    pub(crate) fn of(
-        app: &App,
-        action: &Action,
-        view: &View,
-        around: &[Control],
-        found: &Found,
-        gone: &[String],
-    ) -> Draft {
+    pub(crate) fn of(app: &App, action: &Action, view: &View, around: &[Control], found: &Found) -> Draft {
         let secrets = around.iter().filter(|c| c.secure).map(|c| quoted(&c.label));
-        let mut draft = Draft { secrets: secrets.collect(), gone: gone.to_vec(), ..Draft::default() };
+        let mut draft = Draft { secrets: secrets.collect(), ..Draft::default() };
         let mut sums = Sums::default();
         // What it is done to and what goes along has its sums told, also where the rest of it is shortened.
         let things = reach(app, action, view);
@@ -88,8 +79,7 @@ impl Draft {
             return Draft { sums: sums.told(), ..Draft::default() };
         }
         // What is selected behind a dialog is what the dialog is about.
-        let behind =
-            view.controls.iter().filter(|c| c.selected && c.role == Role::Row && !around.contains(c));
+        let behind = selected_behind(view, around);
         // What keys come to is named by what they press, and the control they land on goes along.
         let keys = matches!(action, Action::Keys(..));
         let subject = action.control().filter(|_| !keys).map(|c| c.id);
@@ -113,9 +103,7 @@ impl Draft {
         let reaches = found.risks.iter().any(reaches);
         if !found.sale {
             let sends = found.risks.iter().any(|r| matches!(r, Risk::Send | Risk::Share));
-            for c in owing(around, at, sends) {
-                sums.named(around, c);
-            }
+            owing(around, at, sends).into_iter().for_each(|i| sums.at(around, i));
         }
         if found.risks.contains(&Risk::Pay) {
             let mut nearest: Vec<_> = around.iter().enumerate().collect();
@@ -124,7 +112,7 @@ impl Draft {
             // In a list a price can be of one of many things for sale. It counts where nothing else says how much.
             let (rows, others): (Vec<_>, Vec<_>) =
                 nearest.into_iter().partition(|(_, c)| c.role == Role::Row);
-            others.iter().for_each(|(_, c)| sums.named(around, c));
+            others.iter().for_each(|(i, _)| sums.at(around, *i));
             if sums.0.is_empty() {
                 rows.iter().for_each(|(_, c)| sums.of(c));
             }
@@ -138,11 +126,10 @@ impl Draft {
         }
         let small = around.len() <= SMALL;
         let mut once = HashSet::new();
-        let heading = subject.and_then(|id| {
-            let all = view.dialog(id).unwrap_or(around);
-            let at = all.iter().position(|c| c.id == id)?;
-            all[..at].iter().rfind(|c| c.role == Role::Heading && !blank(c.words())).map(Control::words)
-        });
+        let inside = subject.map_or(&[][..], |id| view.dialog(id).unwrap_or(around));
+        let before = inside.iter().take_while(|c| Some(c.id) != subject);
+        let heading =
+            before.filter(|c| c.role == Role::Heading && !blank(c.words())).last().map(Control::words);
         // It is told once.
         draft.under = heading
             .filter(|t| amounts(t).is_empty() && !found.says.iter().any(|s| s == t) && once.insert(*t))
@@ -183,6 +170,11 @@ impl Draft {
     }
 }
 
+/// The rows that are selected in the window behind these.
+pub(crate) fn selected_behind<'v>(view: &'v View, these: &[Control]) -> impl Iterator<Item = &'v Control> {
+    view.controls.iter().filter(|c| c.selected && c.role == Role::Row && !these.contains(c))
+}
+
 /// Whether a field of this name says who gets it.
 fn whom(field: &str) -> bool {
     WHOM.has(&spaced(&readable(field)))
@@ -220,29 +212,27 @@ impl Sums {
         [&c.label, &c.value].into_iter().for_each(|t| self.add(t));
     }
 
-    /// A sum that stands there, with what it is for: the words beside it, or before it.
-    fn named(&mut self, around: &[Control], c: &Control) {
+    /// The sums of one of these, and what a single one is for: the words beside it, or before it.
+    fn at(&mut self, around: &[Control], i: usize) {
+        let c = &around[i];
         let [sum] = &amounts(c.words())[..] else { return self.of(c) };
-        let says = |t: &str| t.contains(char::is_alphabetic) && amounts(t).is_empty();
-        let beside = c.words().replace(sum.as_str(), "");
-        let at = around.iter().position(|o| o.id == c.id);
-        let before = at.and_then(|at| around[..at].last()).filter(|o| !o.role.writes() && !o.secure);
-        let name = [beside.trim(), before.map_or("", Control::words)].into_iter().find(|t| says(t));
-        let told = name.map(|t| format!("{sum} ({})", quoted_to(t.trim_end_matches([':', ',', ' ']), 50)));
-        if self.0.len() <= MANY && !self.0.iter().any(|s| s.split(" (").next() == Some(sum)) {
-            self.0.push(told.unwrap_or_else(|| sum.clone()));
-        }
+        let before = around[..i].last().filter(|o| !o.role.writes() && !o.secure).map_or("", Control::words);
+        let says = |t: &&str| t.contains(char::is_alphabetic) && amounts(t).is_empty();
+        let is_for = [c.words().replace(sum.as_str(), "").trim(), before]
+            .into_iter()
+            .find(says)
+            .map(|t| format!(" ({})", quoted_to(t.trim_end_matches([':', ',', ' ']), 50)));
+        self.one(sum, &is_for.unwrap_or_default());
     }
 
     fn add(&mut self, text: &str) {
-        if self.0.len() > MANY {
-            return;
-        }
-        for sum in amounts(text) {
-            // One more than are told says that there are more.
-            if self.0.len() <= MANY && !self.0.iter().any(|s| s.split(" (").next() == Some(&sum)) {
-                self.0.push(sum);
-            }
+        amounts(text).iter().for_each(|sum| self.one(sum, ""));
+    }
+
+    /// One more than are told says that there are more.
+    fn one(&mut self, sum: &str, is_for: &str) {
+        if self.0.len() <= MANY && !self.0.iter().any(|s| s.split(" (").next() == Some(sum)) {
+            self.0.push(format!("{sum}{is_for}"));
         }
     }
 
@@ -317,12 +307,10 @@ pub(crate) fn along_to(c: &Control, most: usize) -> Option<String> {
         None
     } else if c.selected && c.of.is_none() {
         Some(name)
-    } else if c.tick == Some(Tick::On) {
-        Some(format!("{name} on"))
     } else if c.tick == Some(Tick::Mixed) {
         Some(format!("{name} partly on"))
-    } else if c.tick.is_some() && c.role != Role::Radio {
-        Some(format!("{name} off"))
+    } else if c.tick.is_some_and(|t| t == Tick::On || c.role != Role::Radio) {
+        Some(name + c.state())
     } else {
         let set = c.role.writes() || c.role.counts() || c.role.unfolds() && c.value != c.label;
         (set && !c.value.trim().is_empty()).then(|| format!("{}: {}", quoted(&c.label), quoted(&c.value)))

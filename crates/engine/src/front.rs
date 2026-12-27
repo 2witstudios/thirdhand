@@ -63,7 +63,7 @@ impl<'a> Run<'a> {
         let _one = self.turn().map_err(Undone::Over)?;
         self.look(Scope::Visible).map_err(Undone::Over)?;
         let action = self.make(make).map_err(Undone::Over)?;
-        if action.commits() && !self.still_filled() {
+        if action.commits() && !still_filled(&self.set, &self.seen) {
             return Err(Undone::Changed);
         }
         let began = self.watch.now();

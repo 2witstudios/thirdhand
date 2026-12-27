@@ -40,16 +40,11 @@ impl<'a> Run<'a> {
         for _ in 0..3 {
             self.recheck()?;
             let action = self.make(make)?;
-            if self.still_filled() {
+            if still_filled(&self.set, &self.seen) {
                 return Ok(action);
             }
         }
         Err(failed("What was filled in keeps changing, so this wasn't done."))
-    }
-
-    /// Whether every field still shows what this call put there.
-    pub(crate) fn still_filled(&self) -> bool {
-        still_filled(&self.set, &self.seen)
     }
 
     /// Reads every field set in this call once more. One that changed is set right once.
@@ -146,6 +141,7 @@ pub(crate) fn gone(set: &[Filled], view: &View) -> Vec<String> {
     set.iter().filter(|f| f.goes() && holds(&f.action, view).is_none()).filter_map(Filled::said).collect()
 }
 
+/// Whether every field still shows what this call put there.
 pub(crate) fn still_filled(set: &[Filled], view: &View) -> bool {
     !set.iter().any(|f| f.is_wrong(view))
 }

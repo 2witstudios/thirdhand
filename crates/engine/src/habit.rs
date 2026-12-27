@@ -3,13 +3,13 @@
 //! filled in, in a window of the same name.
 
 use crate::choosing::called;
-use crate::draft::other;
+use crate::draft::{other, selected_behind};
 use crate::hands::App;
 use crate::letters::{readable, spaced};
 use crate::list::{List, distinct};
 use crate::names;
 use crate::risk::blank;
-use crate::view::{Control, Id, Role, Tick, View};
+use crate::view::{Control, Id, Role, View};
 
 /// Words in the name of what can hold a secret besides a password: the number of a card or an account, a code, a token.
 static SECRETS: List = List::new(
@@ -85,9 +85,8 @@ pub(crate) fn habit(
         _ => "",
     };
     // What is selected behind a dialog is what the dialog is about.
-    let behind = view.controls.iter().filter(|c| c.selected && c.role == Role::Row && !around.contains(c));
     // In the order it stands there, so that each thing is under its own heading and in its own list.
-    let all = around.iter().chain(behind).filter(|c| c.of.is_none());
+    let all = around.iter().chain(selected_behind(view, around)).filter(|c| c.of.is_none());
     let all = all.filter_map(|c| Some(format!("{}{}", stands(c, !marked(c).is_empty())?, marked(c))));
     // Whose pages it is about: the same button is another one on another site.
     let itself = this.and_then(|c| c.place.told()).map(|on| format!("itself {on}"));
@@ -121,12 +120,7 @@ fn stands(c: &Control, marked: bool) -> Option<String> {
         all = c.role.word().to_owned();
     }
     all.extend(value.map(|v| format!(" {}", quoted(v))));
-    all += match c.tick {
-        Some(Tick::On) => " on",
-        Some(Tick::Off) => " off",
-        Some(Tick::Mixed) => " partly on",
-        None => "",
-    };
+    all += c.state();
     all += if c.selected { " selected" } else { "" };
     Some(all)
 }
