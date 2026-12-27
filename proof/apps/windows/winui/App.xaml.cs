@@ -40,12 +40,12 @@ sealed partial class MainWindow : Window
     public MainWindow()
     {
         Title = $"Proof {Log.App}";
-        AutomationProperties.SetName(plan, "Plan"); AutomationProperties.SetName(orders, "Orders");
+        AutomationProperties.SetName(plan, "Plan"); AutomationProperties.SetName(orders, "Parcels");
         name.TextChanged += (_, _) => Log.Write("changed", "Full name", name.Text);
         email.TextChanged += (_, _) => Log.Write("changed", "Email", email.Text);
         plan.SelectionChanged += (_, _) => Log.Write("changed", "Plan", plan.SelectedItem);
         news.Click += (_, _) => Log.Write("changed", "Newsletter", news.IsChecked);
-        orders.SelectionChanged += (_, _) => Log.Write("selected", "Orders", orders.SelectedItem);
+        orders.SelectionChanged += (_, _) => Log.Write("selected", "Parcels", orders.SelectedItem);
         var refresh = new MenuFlyoutItem { Text = "Refresh" }; refresh.Click += (_, _) => Log.Write("menu", "Actions > Refresh");
         var actions = new MenuBarItem { Title = "Actions" }; actions.Items.Add(refresh);
         var menu = new MenuBar(); menu.Items.Add(actions);

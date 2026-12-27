@@ -99,7 +99,7 @@ fn fill(main: HWND) {
     for (i, (words, id)) in [("Save", SAVE), ("Check", CHECK), ("Rename…", RENAME), ("Attach…", ATTACH)].into_iter().enumerate() {
         add(main, w!("BUTTON"), words, 0, id, (16 + 100 * i as i32, 194, 92, 28));
     }
-    add(main, w!("STATIC"), "Orders", 0, 0, (16, 230, 240, 18));
+    add(main, w!("STATIC"), "Parcels", 0, 0, (16, 230, 240, 18));
     let orders = add(main, w!("LISTBOX"), "", LBS_NOTIFY | WS_VSCROLL.0 as i32 | WS_BORDER.0 as i32, ORDERS, (16, 250, 260, 130));
     add(main, w!("BUTTON"), "Delete everything", 0, DELETE, (16, 390, 160, 28));
     add(main, w!("STATIC"), "Ready", 0, STATUS, (16, 428, 300, 20));
@@ -111,7 +111,7 @@ fn fill(main: HWND) {
     PLANS.iter().for_each(|p| put(plan, CB_ADDSTRING, p));
     // SAFETY: carries a number.
     unsafe { SendMessageW(plan, CB_SETCURSEL, Some(WPARAM(0)), None) };
-    (1001..=1200).for_each(|n| put(orders, LB_ADDSTRING, &format!("Order {n}")));
+    (1001..=1200).for_each(|n| put(orders, LB_ADDSTRING, &format!("Parcel {n}")));
 }
 
 fn told(window: HWND, id: usize, note: u32, control: HWND) {
@@ -130,7 +130,7 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
             APP.with_borrow_mut(|a| a.plan = i);
             log("changed", "Plan", json!(PLANS.get(i)));
         }
-        (ORDERS, LBN_SELCHANGE) => log("selected", "Orders", json!(format!("Order {}", 1001 + ask(control, LB_GETCURSEL)))),
+        (ORDERS, LBN_SELCHANGE) => log("selected", "Parcels", json!(format!("Parcel {}", 1001 + ask(control, LB_GETCURSEL)))),
         (NEWS, BN_CLICKED) => {
             let on = ask(control, BM_GETCHECK) == BST_CHECKED.0 as usize;
             APP.with_borrow_mut(|a| a.news = on);

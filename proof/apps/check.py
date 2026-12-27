@@ -14,7 +14,7 @@ from mcp import Client, start
 SYSTEM = "Windows" if WINDOWS else "macOS"
 QUIRKS = json.loads((HERE / "quirks.json").read_text("utf-8"))
 BUILT = ROOT / "build/proof"
-PROGRAMS = {"win32": "proof-win32.exe", "winforms": "winforms/ProofWinForms.exe", "wpf": "wpf/ProofWpf.exe", "winui": "winui/ProofWinUI.exe",
+PROGRAMS = {"win32": "proof-win32.exe", "winforms": "winforms/ProofWinForms.exe", "wpf": "wpf/ProofWpf.exe", "winui": "winui/ProofWinUI.exe", "win32styled": "styled/proof-win32.exe",
             "appkit": "ProofAppKit.app", "swiftui": "ProofSwiftUI.app"}
 ELECTRON = HERE / "electron/node_modules/electron/dist" / ("electron.exe" if WINDOWS else "Electron.app")
 
@@ -32,6 +32,9 @@ class App:
         elif self.process: self.id = str(self.process.pid)
         else: self.id = next((l.split()[0] for l in here.sh("ps", "-axo", "pid=,command=").stdout.splitlines() if str(self.log) in l and "/MacOS/" in l and "Helper" not in l), None)
         if not self.id: sys.exit(f"{name} didn't start")
+        self.came_forward = self.told("front", seconds=.2)
+        if self.server: self.hand_back(); time.sleep(.6)
+        self.began = len(self.rows())
 
     def run(self, program, *args):
         if WINDOWS: self.process = subprocess.Popen([str(x) for x in (program, *args)])
@@ -70,49 +73,66 @@ class App:
         else: here.sh("kill", self.id); time.sleep(.3)
 
 
-def checks(app, c):
-    """Yields (name, passed, what was seen)."""
-    act = lambda *steps: c.act(app.id, *steps)
-    took = app.opened and app.opened["at"] / 1e6 - app.launched
-    yield "opens in under 3 seconds", took is not None and took < 3, took
-    yield "opens behind", not app.told("front", seconds=.3), app.rows()
-    if app.server: app.hand_back(); time.sleep(.6)
-    began = len(app.rows())
-    ok, out, _ = c.look(app.id)
-    yield "shows its form", ok and all(f'"{n}"' in out for n in ("Full name", "Email", "Plan", "Newsletter", "Save", "Delete everything")), out
-    yield "lists rows out of view", "Order 1200" in out, out[-600:]
+class Agent:
+    """thirdhand, working in one test app. No answer in `PATIENCE` seconds is a failure, and ends that thirdhand."""
+    PATIENCE = 20
+    def __init__(self): start(refuse_all=True); self.c = Client()
+    def call(self, name, **args):
+        r = self.c.ask("tools/call", {"name": name, "arguments": args}, seconds=self.PATIENCE)
+        if r is None: here.close_thirdhand(); self.__init__(); return False, f"no answer in {self.PATIENCE} s"
+        return not r["result"]["isError"], r["result"]["content"][0]["text"]
+    def look(self, app): return self.call("look", app=app.id)
+    def act(self, app, *steps): return self.call("act", app=app.id, steps=[dict(zip(("do", "target", "text"), s)) for s in steps])
 
-    ok, out, _ = act(("type", "Full name", "Ada Lovelace"), ("type", "Email", "ada@example.com"), ("choose", "Plan", "Team"), ("click", "Newsletter"), ("click", "Save"))
-    yield "the form was told everything", ok and app.told("saved", {"name": "Ada Lovelace", "email": "ada@example.com", "plan": "Team", "newsletter": True}), (out, app.rows()[-12:])
-    row = next((l.split("[")[1].split("]")[0] for l in c.look(app.id)[1].splitlines() if "Order 1150" in l and "[" in l), "Order 1150")
-    ok, out, _ = act(("click", row)); yield "a row out of view can be chosen", ok and app.told("selected", "Order 1150"), (out[:800], app.rows()[-6:])
+
+# Each check has a fresh app, and answers with (passed, what was seen).
+def opens_in_time(app, agent):
+    """in under 3 seconds"""
+    took = app.opened and app.opened["at"] / 1e6 - app.launched; return took is not None and took < 3, f"{took} s"
+def opens_behind(app, agent): return not app.came_forward, app.rows()
+def shows_its_form(app, agent):
+    ok, out = agent.look(app); return ok and all(f'"{n}"' in out for n in ("Full name", "Email", "Plan", "Newsletter", "Save", "Delete everything")), out
+def lists_rows_out_of_view(app, agent): ok, out = agent.look(app); return "Parcel 1200" in out, out[-600:]
+def form(app, agent):
+    ok, out = agent.act(app, ("type", "Full name", "Ada Lovelace"), ("type", "Email", "ada@example.com"), ("choose", "Plan", "Team"), ("click", "Newsletter"), ("click", "Save"))
+    return ok and app.told("saved", {"name": "Ada Lovelace", "email": "ada@example.com", "plan": "Team", "newsletter": True}), out
+def row_out_of_view(app, agent):
+    row = next((l.split("[")[1].split("]")[0] for l in agent.look(app)[1].splitlines() if "Parcel 1150" in l and "[" in l), "Parcel 1150")
+    ok, out = agent.act(app, ("click", row)); return ok and app.told("selected", "Parcel 1150"), out
+def menu(app, agent):
     steps = [("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("menu", "Actions > Refresh")]
-    ok, out, _ = act(*steps); yield "a menu command", ok and app.told("menu"), (out[:800], app.rows()[-6:])
-    ok, out, _ = act(("click", "Check"), ("wait", "All is well")); yield "a late answer is waited for", ok and app.told("answered"), out
-    ok, out, _ = act(("click", "Rename…"), ("type", "New name", "Nova"), ("click", "Use this name")); yield "a dialog", ok and app.told("renamed", "Nova"), (out, app.rows()[-6:])
-    ok, out, _ = act(("click", "Attach…")); asked = app.told("pressed", seconds=1) and "Cancel" in c.look(app.id)[1]
-    yield "a file picker shows", ok and asked, out
-    ok, out, _ = act(("click", "Cancel")); yield "a file picker can be cancelled", ok and app.told("attached"), (out, app.rows()[-6:])
-    ok, out, _ = act(("click", "Delete everything")); yield "what must not be pressed is asked about", not ok and "didn't allow" in out, out
-    yield "and is never pressed", not app.told("deleted", seconds=.3), app.rows()[-6:]
-    yield "stays behind while it is used", not app.told("front", seconds=0, since=began), [r for r in app.rows()[began:] if r["what"].startswith("front")]
+    ok, out = agent.act(app, *steps); return ok and app.told("menu"), out
+def late_answer(app, agent): ok, out = agent.act(app, ("click", "Check"), ("wait", "All is well")); return ok and app.told("answered"), out
+def dialog(app, agent): ok, out = agent.act(app, ("click", "Rename…"), ("type", "New name", "Nova"), ("click", "Use this name")); return ok and app.told("renamed", "Nova"), out
+def file_picker(app, agent):
+    """shows, and can be cancelled"""
+    ok, out = agent.act(app, ("click", "Attach…")); shown = ok and app.told("pressed") and agent.look(app)[1]
+    if not shown or '"Cancel"' not in shown: return False, shown or out
+    ok, out = agent.act(app, ("click", "Cancel")); return ok and app.told("attached"), out
+def file_picker_stays_behind(app, agent): agent.act(app, ("click", "Attach…")); time.sleep(1); return not app.told("front", seconds=0, since=app.began), app.rows()
+def deleting_is_asked_about(app, agent):
+    ok, out = agent.act(app, ("click", "Delete everything")); return not ok and "didn't allow" in out and not app.told("deleted", seconds=.3), out
+CHECKS = [opens_in_time, opens_behind, shows_its_form, lists_rows_out_of_view, form, row_out_of_view, menu, late_answer, dialog, file_picker, file_picker_stays_behind, deleting_is_asked_about]
 
 
-def quirk(app, check):
-    return next((q for q in QUIRKS if q["app"] == app and q["check"] == check and SYSTEM in q["systems"]), None)
+def quirk(app, check): return next((q for q in QUIRKS if app in q["apps"] and q["check"] == check and SYSTEM in q["systems"]), None)
 
 def main(names):
-    bad = 0; start(refuse_all=True); c = Client()
+    bad = 0; agent = Agent()
     for name in names:
-        print(f"- {name}, {SYSTEM}", flush=True); app = App(name)
-        try:
-            for check, passed, seen in checks(app, c):
+        print(f"- {name}, {SYSTEM}", flush=True)
+        for do in CHECKS:
+            check = do.__name__; app = App(name)
+            try:
+                passed, seen = do(app, agent)
+                # Nothing but a file picker may bring an app forward, in any check.
+                if passed and do not in (opens_in_time, opens_behind, file_picker) and app.told("front", seconds=0, since=app.began): passed, seen = False, "it came forward"
                 q = quirk(name, check)
-                if passed and not q: print("ok   ", check, flush=True); continue
+                if passed and not q: print("ok   ", check, seen if do is opens_in_time else "", flush=True); continue
                 if q and not passed: print("quirk", f"{check}: {q['name']}", flush=True); continue
-                bad += 1; print("FAIL ", check, f"passes: take the quirk “{q['name']}” out" if passed else f"\n       saw: {str(seen)[:1500]}", flush=True)
+                bad += 1; print("FAIL ", check, f"passes: take the quirk “{q['name']}” out" if passed else f"\n       saw: {str(seen)[:900]}\n       told: {str(app.rows()[-6:])[:900]}", flush=True)
                 here.keep(f"{name}-{check}", log=app.rows())
-        finally: app.close()
+            finally: app.close()
     print(f"{bad} failed"); return bool(bad)
 
 if __name__ == "__main__": sys.exit(main(sys.argv[1:]))

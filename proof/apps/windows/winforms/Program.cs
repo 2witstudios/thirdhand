@@ -28,7 +28,7 @@ sealed class MainForm : Form
     readonly TextBox name = Field("Full name"), email = Field("Email");
     readonly ComboBox plan = new() { AccessibleName = "Plan", DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
     readonly CheckBox news = new() { Text = "Newsletter", AutoSize = true };
-    readonly ListBox orders = new() { AccessibleName = "Orders", Width = 260, Height = 120 };
+    readonly ListBox orders = new() { AccessibleName = "Parcels", Width = 260, Height = 120 };
     readonly Label status = Said("Ready");
 
     protected override bool ShowWithoutActivation => true;
@@ -41,7 +41,7 @@ sealed class MainForm : Form
         email.TextChanged += (_, _) => Log.Write("changed", "Email", email.Text);
         plan.SelectedIndexChanged += (_, _) => Log.Write("changed", "Plan", plan.Text);
         news.CheckedChanged += (_, _) => Log.Write("changed", "Newsletter", news.Checked);
-        orders.SelectedIndexChanged += (_, _) => Log.Write("selected", "Orders", orders.Text);
+        orders.SelectedIndexChanged += (_, _) => Log.Write("selected", "Parcels", orders.Text);
         var buttons = new FlowLayoutPanel { AutoSize = true };
         buttons.Controls.AddRange([Press("Save", Save), Press("Check", Check), Press("Rename…", Rename), Press("Attach…", Attach)]);
         var all = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(12) };

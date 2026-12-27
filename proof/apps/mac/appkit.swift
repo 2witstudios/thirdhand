@@ -15,7 +15,7 @@ final class App: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSTableVi
             field.setAccessibilityLabel(label); field.delegate = self
             field.widthAnchor.constraint(equalToConstant: 240).isActive = true
         }
-        let column = NSTableColumn(identifier: .init("order")); column.title = "Orders"; column.width = 220
+        let column = NSTableColumn(identifier: .init("order")); column.title = "Parcels"; column.width = 220
         list.addTableColumn(column); list.dataSource = self; list.delegate = self
         let scroll = NSScrollView(); scroll.documentView = list; scroll.hasVerticalScroller = true
         scroll.widthAnchor.constraint(equalToConstant: 260).isActive = true; scroll.heightAnchor.constraint(equalToConstant: 120).isActive = true
@@ -60,7 +60,7 @@ final class App: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSTableVi
 
     func numberOfRows(in _: NSTableView) -> Int { Content.orders.count }
     func tableView(_: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? { NSTextField(labelWithString: Content.orders[row]) }
-    func tableViewSelectionDidChange(_: Notification) { Log.write("selected", "Orders", list.selectedRow < 0 ? NSNull() : Content.orders[list.selectedRow]) }
+    func tableViewSelectionDidChange(_: Notification) { Log.write("selected", "Parcels", list.selectedRow < 0 ? NSNull() : Content.orders[list.selectedRow]) }
 }
 
 @main enum Main {

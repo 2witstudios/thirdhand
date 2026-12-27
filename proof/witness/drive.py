@@ -37,7 +37,7 @@ class Witness:
 
 def fill_in_a_form(c, step):
     """One call for each step, so that a loss is put down to the right one."""
-    step("open the form"); app = App("win32" if WINDOWS else "appkit")
+    step("open the form"); app = App("winforms" if WINDOWS else "appkit")
     try:
         for s in FORM:
             step(" ".join(s[:2])); ok, out, _ = c.act(app.id, s)

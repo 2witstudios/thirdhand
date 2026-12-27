@@ -27,7 +27,7 @@ struct Page: View {
                 Button("Attach…") { Log.write("pressed", "Attach…"); Content.attach() }
             }
             List(Content.orders, id: \.self, selection: $order) { Text($0) }.frame(height: 120)
-                .onChange(of: order) { _, v in Log.write("selected", "Orders", v ?? NSNull()) }
+                .onChange(of: order) { _, v in Log.write("selected", "Parcels", v ?? NSNull()) }
             Button("Delete everything") { Log.write("deleted", "Delete everything") }
             Text(status)
         }

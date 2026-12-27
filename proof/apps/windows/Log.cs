@@ -24,7 +24,7 @@ static class Log
 static class Shared
 {
     public static readonly string[] Plans = ["Free", "Team", "Enterprise"];
-    public static readonly string[] Orders = [.. Enumerable.Range(1001, 200).Select(n => $"Order {n}")];
+    public static readonly string[] Orders = [.. Enumerable.Range(1001, 200).Select(n => $"Parcel {n}")];
     /// How long an answer takes, in milliseconds.
     public const int Late = 800;
 }

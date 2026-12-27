@@ -34,7 +34,7 @@ enum Log {
 /// The same in every app.
 enum Content {
     static let plans = ["Free", "Team", "Enterprise"]
-    static let orders = (1001...1200).map { "Order \($0)" }
+    static let orders = (1001...1200).map { "Parcel \($0)" }
     /// How long an answer takes.
     static let late = 0.8
 

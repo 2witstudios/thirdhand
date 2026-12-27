@@ -34,12 +34,12 @@ sealed class MainWindow : Window
     public MainWindow()
     {
         Title = $"Proof {Log.App}"; Width = 500; Height = 600; Left = 80; Top = 80; ShowActivated = false;
-        AutomationProperties.SetName(plan, "Plan"); AutomationProperties.SetName(orders, "Orders");
+        AutomationProperties.SetName(plan, "Plan"); AutomationProperties.SetName(orders, "Parcels");
         name.TextChanged += (_, _) => Log.Write("changed", "Full name", name.Text);
         email.TextChanged += (_, _) => Log.Write("changed", "Email", email.Text);
         plan.SelectionChanged += (_, _) => Log.Write("changed", "Plan", plan.SelectedItem);
         news.Click += (_, _) => Log.Write("changed", "Newsletter", news.IsChecked);
-        orders.SelectionChanged += (_, _) => Log.Write("selected", "Orders", orders.SelectedItem);
+        orders.SelectionChanged += (_, _) => Log.Write("selected", "Parcels", orders.SelectedItem);
         var refresh = new MenuItem { Header = "Refresh" }; refresh.Click += (_, _) => Log.Write("menu", "Actions > Refresh");
         var actions = new MenuItem { Header = "Actions" }; actions.Items.Add(refresh);
         var menu = new Menu(); menu.Items.Add(actions);
