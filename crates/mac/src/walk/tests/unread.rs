@@ -76,3 +76,17 @@ fn what_is_too_deep_to_be_read_is_said() {
         assert_eq!(read(&w, &mut Kept::new(), &[0], Scope::Whole).unwrap().1, deep == deepest);
     }
 }
+
+#[test]
+fn a_page_or_a_frame_that_is_not_done_makes_the_view_loading() {
+    for (n, loading) in [(1, true), (2, true), (3, false)] {
+        let mut w = Fake::default();
+        w.has(0, "AXWindow", "Shop", "", &[1]);
+        w.has(1, "AXWebArea", "", "", &[2, 3]);
+        w.has(2, "AXWebArea", "", "", &[]);
+        w.has(3, "AXButton", "Buy", "", &[]);
+        w.all.get_mut(&n).unwrap().loading = true;
+        let (_, cut, says) = read(&w, &mut Kept::new(), &[0], Scope::Whole).unwrap();
+        assert_eq!((cut, says), (false, loading), "{n}");
+    }
+}

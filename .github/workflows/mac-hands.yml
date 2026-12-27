@@ -39,7 +39,7 @@ jobs:
         run: cargo test -p mac-hands --locked --test contract -- --ignored
       - name: Websites in real browsers
         if: "!cancelled()"
-        timeout-minutes: 3
+        timeout-minutes: 4
         env: { THIRDHAND_TRACE: 1 }
         run: cargo test -p mac-hands --locked --test web -- --ignored
       - name: No program answers the question

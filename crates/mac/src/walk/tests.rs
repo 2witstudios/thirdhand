@@ -162,7 +162,7 @@ fn what_is_in_view_comes_first_and_the_rest_as_far_as_the_time_goes() {
     let mut read = |w: &Fake, time| {
         w.asked.set(0);
         w.time.set(time);
-        let (all, cut) = super::read(w, &mut kept, &[0], Scope::Whole).unwrap();
+        let (all, cut, _) = super::read(w, &mut kept, &[0], Scope::Whole).unwrap();
         (all.iter().skip(1).map(|c| c.words().to_owned()).collect::<Vec<_>>(), cut)
     };
     // The window, the table, the row in view and the button; then one more row.

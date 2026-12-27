@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod heap;
+mod slow;
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
@@ -75,18 +76,23 @@ fn serve() -> u16 {
     port
 }
 
-fn sites(browser: &str, port: u16) {
-    let address = format!("http://127.0.0.1:{port}/?key=secret");
+/// Opens this address in it. Chrome gets a profile of its own, and once it is running, another tab.
+fn show(browser: &str, port: u16, address: &str) {
     let mut open = Command::new("open");
     open.args(["-a", browser]);
     if browser == "Safari" {
-        open.arg(&address);
+        open.arg(address);
     } else {
         let home = std::env::temp_dir().join(format!("thirdhand-web-{port}"));
         open.args(["-n", "--args", "--no-first-run", "--no-default-browser-check"]);
-        open.arg(format!("--user-data-dir={}", home.display())).arg(&address);
+        open.arg(format!("--user-data-dir={}", home.display())).arg(address);
     }
     assert!(open.status().unwrap().success());
+}
+
+fn sites(browser: &str, port: u16) {
+    let address = format!("http://127.0.0.1:{port}/?key=secret");
+    show(browser, port, &address);
 
     let own = format!("127.0.0.1:{port}");
     let untold = format!("on a website that can't be told, in {own}");
@@ -97,15 +103,15 @@ fn sites(browser: &str, port: u16) {
         ("Data", untold.clone()),
         ("Empty", untold),
     ];
+    let has = |v: &View| want.iter().all(|(name, _)| v.controls.iter().any(|c| c.label == *name));
     let mac = Mac::default();
     let end = clock::now() + Duration::from_secs(20);
     let view = loop {
         let now = clock::now();
         let view =
             mac.find(browser).map(|app| mac.read(&app, Scope::Whole, now + Duration::from_millis(1500)));
-        let has = |v: &View| want.iter().all(|(name, _)| v.controls.iter().any(|c| c.label == *name));
         match view {
-            Some(Ok(view)) if has(&view) => break view,
+            Some(Ok(view)) if !view.loading && has(&view) => break view,
             _ if now < end => std::thread::park_timeout(Duration::from_millis(100)),
             Some(Ok(view)) => panic!("not all there: {:#?}", lines(&view)),
             other => panic!("not read: {:?}", other.map(|v| v.err())),
@@ -140,6 +146,10 @@ fn sites(browser: &str, port: u16) {
     heap::stays_flat("reads of the page", 1500, || {
         mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).unwrap();
     });
+    slow::loads(&mac, &app, |address| show(browser, port, address));
+    // Back to the first page.
+    show(browser, port, &address);
+    let again = until(&mac, &app, "the page again", |v| !v.loading && has(v));
     chooses(&mac, &app, &again);
 }
 

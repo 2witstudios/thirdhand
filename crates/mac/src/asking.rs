@@ -12,7 +12,7 @@ use crate::clock;
 use crate::walk::{Facts, Rows, Tree, Unread};
 
 /// Asked of everything in a window, in the order of [`facts`].
-pub(crate) const FACTS: [&str; 10] = [
+pub(crate) const FACTS: [&str; 11] = [
     "AXRole",
     "AXSubrole",
     "AXTitle",
@@ -23,6 +23,9 @@ pub(crate) const FACTS: [&str; 10] = [
     "AXSelected",
     "AXChildren",
     "AXURL",
+    // Whether a page is there whole. Asked together with what is in it: asked later, one that was only half read could
+    // be done by then.
+    "AXLoaded",
 ];
 /// Asked after those where something left out without a word that it is of no special sort, as pages do.
 const NAME_OF_SORT: &str = "AXRoleDescription";
@@ -33,6 +36,7 @@ const HINT: &str = "AXPlaceholderValue";
 const TITLE: std::ops::Range<usize> = 2..4;
 const VALUE: usize = 5;
 const ADDRESS: usize = 9;
+const LOADED: usize = 10;
 
 /// The questions about one thing.
 pub(crate) struct Questions {
@@ -89,7 +93,8 @@ pub(crate) const SECRET: &str = "AXSecureTextField";
 
 /// Makes sense of the answers to [`FACTS`].
 pub(crate) fn facts(all: &[Value]) -> Option<Facts<El>> {
-    let [role, subrole, names @ .., value, enabled, selected, children, address] = all.get(..FACTS.len())?
+    let [role, subrole, names @ .., value, enabled, selected, children, address, loaded] =
+        all.get(..FACTS.len())?
     else {
         return None;
     };
@@ -101,6 +106,7 @@ pub(crate) fn facts(all: &[Value]) -> Option<Facts<El>> {
         address: address.text(),
         disabled: enabled.flag() == Some(false),
         selected: selected.flag() == Some(true),
+        loading: loaded.unclear() || loaded.flag() == Some(false),
         unclear: role.unclear() || subrole.unclear(),
         unread: Unread {
             // A worse name than the one it couldn't tell would be taken for it.
@@ -113,14 +119,15 @@ pub(crate) fn facts(all: &[Value]) -> Option<Facts<El>> {
     })
 }
 
-/// Whether it left out, without a word, what counts for this one: the words of something that has none otherwise, or
-/// the address of a page or a link. It may have none, or it couldn't tell. Asked by itself, it says which.
+/// Whether it left out, without a word, what counts for this one: the words of something that has none otherwise, the
+/// address of a page or a link, or whether a page is there whole. It may have none, or it couldn't tell. Asked by itself, it says which.
 fn silent(all: &[Value], about: &Facts<El>) -> bool {
     let missing = |range: std::ops::Range<usize>| all.get(range).is_none_or(|v| v.iter().any(Value::missing));
     let speaks = matches!(about.role.as_str(), "AXStaticText" | "AXHeading");
     let wordless = speaks && about.label.is_empty() && about.value.is_empty();
     wordless && missing(TITLE.start..VALUE + 1)
         || matches!(about.role.as_str(), "AXWebArea" | "AXLink") && missing(ADDRESS..ADDRESS + 1)
+        || about.role == "AXWebArea" && missing(LOADED..LOADED + 1)
 }
 
 /// What an app calls its fields, in the language it speaks, and whether every one of that name was plain.

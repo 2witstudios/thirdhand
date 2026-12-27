@@ -40,6 +40,8 @@ pub(crate) struct Facts<E> {
     pub(crate) selected: bool,
     /// It couldn't say what sort it is, so it may hold a secret.
     pub(crate) unclear: bool,
+    /// For a page: whether some of it is still to come.
+    pub(crate) loading: bool,
     pub(crate) unread: Unread,
     pub(crate) children: Vec<E>,
 }
@@ -122,14 +124,23 @@ impl<E: Clone + Eq + Hash> Kept<E> {
 
 /// Reads these windows: first all that is in view, then the rows that aren't, since an app may have to
 /// build each of those anew for every question. Without the time for them they are told as they were, or
-/// counted. Says too whether some of it was left out.
+/// counted. Says too whether some of it was left out, and whether a page isn't there whole.
 pub(crate) fn read<T: Tree>(
     tree: &T,
     kept: &mut Kept<T::El>,
     windows: &[T::El],
     scope: Scope,
-) -> Result<(Vec<Control>, bool), Lost> {
-    let mut walk = Walk { tree, kept, scope, seen: 0, cut: false, out: Vec::new(), rows: HashSet::new() };
+) -> Result<(Vec<Control>, bool, bool), Lost> {
+    let mut walk = Walk {
+        tree,
+        kept,
+        scope,
+        seen: 0,
+        cut: false,
+        loading: false,
+        out: Vec::new(),
+        rows: HashSet::new(),
+    };
     let small = std::mem::take(&mut walk.kept.small);
     for w in windows {
         if small.contains(w) {
@@ -144,9 +155,9 @@ pub(crate) fn read<T: Tree>(
     }
     let (out, late) = walk.fill()?;
     let cut = late || walk.cut;
-    let rows = walk.rows;
+    let (loading, rows) = (walk.loading, walk.rows);
     kept.tidy(&out, &rows);
-    Ok((out, cut))
+    Ok((out, cut, loading))
 }
 
 /// Whether an agent hears of it at all: of what it can use, and of what says something or couldn't say it.
@@ -198,6 +209,7 @@ struct Walk<'a, T: Tree> {
     seen: usize,
     /// Whether something was left out because there is too much, or it is too deep.
     cut: bool,
+    loading: bool,
     out: Vec<Part<T::El>>,
     /// Every row there is, so that those that are gone aren't kept.
     rows: HashSet<T::El>,
@@ -228,6 +240,7 @@ impl<T: Tree> Walk<'_, T> {
         } else {
             None
         };
+        self.loading |= f.loading && f.role == "AXWebArea";
         let (c, mut inside) = self.enter(el, &f, at);
         inside.row = at.row || table.is_some();
         let unfolded = at.of.is_some() && at.of == self.kept.unfolded;

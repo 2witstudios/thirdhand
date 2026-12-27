@@ -97,13 +97,14 @@ impl Session {
             ahead: RefCell::new(ahead),
             early: RefCell::new(early),
         };
-        let (controls, cut) = walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
+        let (controls, cut, loading) = walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
         let focus = self.focus(focus);
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace_read(|| "read".to_owned());
         self.listen(until);
-        let view = View { at, controls, focus, default, files, cut };
-        if self.wake.waits(&view) { Err(Trouble::Hung) } else { Ok(view) }
+        let mut view = View { at, controls, focus, default, files, cut, loading };
+        view.loading |= self.wake.waits(&view);
+        Ok(view)
     }
 
     /// Has the app say what happens in it from now on.

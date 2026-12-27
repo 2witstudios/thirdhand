@@ -31,7 +31,7 @@ pub(crate) const MENU_KNOWN: Duration = Duration::from_secs(25);
 pub(crate) const MENU_CLOSES: Duration = Duration::from_millis(400);
 
 /// How long a browser that was just asked for its pages may take to bring them. Usually 2.3 s; one just started on
-/// a slow machine took more than 4 (`FINDINGS.md`). Until then it counts as not answering.
+/// a slow machine took more than 4 (`FINDINGS.md`). Until then its page counts as loading.
 pub(crate) const PAGES: Duration = Duration::from_secs(10);
 
 /// How late macOS counts what the person does with the mouse: about every half second (`FINDINGS.md`).

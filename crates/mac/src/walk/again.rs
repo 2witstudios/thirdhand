@@ -30,6 +30,7 @@ pub(crate) fn again<T: Tree>(tree: &T, kept: &mut Kept<T::El>, el: &T::El) -> Re
         scope: Scope::Visible,
         seen: 0,
         cut: false,
+        loading: false,
         out: Vec::new(),
         rows: HashSet::new(),
     };
