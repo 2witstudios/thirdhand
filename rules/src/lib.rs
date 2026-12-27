@@ -104,7 +104,8 @@ pub fn check(root: &Path) -> Vec<String> {
 
 /// The fake desktop is counted too, though nobody gets it, and has a limit of its own. Tests aren't.
 fn ships(path: &str) -> bool {
-    path.starts_with("app/") && !path.contains("/tests/") || path.starts_with("crates/") && path.contains("/src/")
+    path.starts_with("app/") && !path.contains("/tests/")
+        || path.starts_with("crates/") && path.contains("/src/")
 }
 
 /// What git tracks, and what it would if it were added. Going by a folder's name would let anything hide

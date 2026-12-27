@@ -95,13 +95,6 @@ fn show(browser: &str, port: u16, address: &str) {
     assert!(open.status().unwrap().success());
 }
 
-fn probe(run: u64) -> std::process::Child {
-    let to = std::env::temp_dir().join("thirdhand-probe");
-    let from = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mac/probe.swift");
-    assert!(Command::new("swiftc").arg(from).arg("-o").arg(&to).status().unwrap().success());
-    Command::new(to).arg(run.to_string()).spawn().unwrap()
-}
-
 fn sites(browser: &str, port: u16) {
     let address = format!("http://127.0.0.1:{port}/?key=secret");
     show(browser, port, &address);
@@ -166,9 +159,7 @@ fn sites(browser: &str, port: u16) {
             "all could be read"
         );
     }
-    let probe = (browser == "Safari").then(|| probe(app.run));
     slow::loads(&mac, &app, |address| show(browser, port, address));
-    probe.into_iter().for_each(|mut p| drop(p.wait()));
     // Back to the first page.
     show(browser, port, &address);
     // WebKit makes some of a page's things anew just after it is loaded (run 52108948710), so two reads have to agree.

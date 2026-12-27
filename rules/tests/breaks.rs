@@ -111,7 +111,7 @@ fn more_shipped_lines_than_allowed() {
     for i in 0..30 {
         tree.write(&format!("crates/server/src/m{i}.rs"), &full);
     }
-    says(&tree.breaks("app/last.swift", &"// a\n".repeat(150)), "12151 shipped lines in the shared code,");
+    says(&tree.breaks("app/last.swift", &"// a\n".repeat(165)), "12166 shipped lines in the shared code,");
 }
 
 /// The App Store tools and each platform have a limit of their own. All of them can be full at once.
@@ -125,7 +125,7 @@ fn more_lines_in_one_part_than_allowed() {
         };
         fill("crates/server/src", 30);
         // The tree has one line already.
-        tree.write("app/rest.rs", &"// a\n".repeat(149));
+        tree.write("app/rest.rs", &"// a\n".repeat(164));
         fill("crates/app-store/src", 20);
         fill("crates/hands/src", 6);
         tree.write("crates/hands/src/rest.rs", &"// a\n".repeat(100));
@@ -142,7 +142,9 @@ fn more_lines_in_one_part_than_allowed() {
         // On the Mac being an app is a part of its own.
         fill("crates/mac-app/src", 3);
         tree.write("app/mac/rest.rs", &full);
-        tree.write("app/mac/more.rs", &"// a\n".repeat(100));
+        tree.write("app/mac/more.rs", &"// a\n".repeat(200));
+        // Tests aren't counted.
+        tree.write("app/mac/tests/try.sh", &full);
         tree
     };
     let one_more = |name: &str, path: &str, what: &str| says(&all_full(name).breaks(path, "// a\n"), what);
@@ -156,8 +158,8 @@ fn more_lines_in_one_part_than_allowed() {
         "7001 shipped lines in crates/windows/ and app/windows/,",
     );
     one_more("mac", "crates/mac/src/last.rs", "6501 shipped lines in crates/mac/,");
-    one_more("mac-app", "app/mac/last.swift", "1701 shipped lines in crates/mac-app/ and app/mac/,");
-    one_more("rest", "app/last.swift", "12151 shipped lines in the shared code,");
+    one_more("mac-app", "app/mac/last.swift", "1801 shipped lines in crates/mac-app/ and app/mac/,");
+    one_more("rest", "app/last.swift", "12166 shipped lines in the shared code,");
 }
 
 #[test]

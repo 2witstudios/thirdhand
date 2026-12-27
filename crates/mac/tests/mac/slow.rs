@@ -50,6 +50,9 @@ pub(crate) fn loads(mac: &Mac, app: &App, show: impl FnOnce(&str)) {
                 if has("First") && !has("Last") && !view.loading {
                     wrong.push(clock::now().since(from));
                 }
+                if state(view, &ours) == "no page" && !view.loading {
+                    wrong.push(clock::now().since(from));
+                }
                 format!("{}, {}", state(view, &ours), if view.loading { "loading" } else { "done" })
             }
             Err(why) => format!("{why:?}"),
@@ -60,7 +63,7 @@ pub(crate) fn loads(mac: &Mac, app: &App, show: impl FnOnce(&str)) {
         }
         pause(10);
     }
-    assert!(wrong.is_empty(), "half of it was passed off as the whole page: {wrong:?}");
+    assert!(wrong.is_empty(), "none or half of it was passed off as the whole page: {wrong:?}");
     assert_eq!(last, "First Last, done");
 }
 

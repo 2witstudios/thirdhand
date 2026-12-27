@@ -144,7 +144,9 @@ came back to the same 1404 KB each time on macOS 26, and to 1452 to 1472 KB on 1
   all, then the first half and "loading", the second at 4.4 s and still "loading", and done at 7.4 s, when a picture had failed.
 - **A new tab:** so a window of Chrome's or Electron's that shows no page is still loading too, for 10 s at most: the page of a
   tab may have crashed. Not yet tried on a hosted Mac.
-- **Safari** isn't measured yet. A window of Safari's without a page isn't said to be loading, since its start page may be one.
+- **Safari** has no page either for a moment before a new one comes: 0.6 s after it was asked for one, on macOS 26 (run
+  52125777032). Its window has the button `ReloadButton` then, and none on the start page. So a window without a page counts as
+  loading only if it has that button, whatever language Safari speaks. After 10 s without a page it is told as it is.
 
 ## Dialogs
 
@@ -327,3 +329,38 @@ thirdhand runs, where both hear of it. Not measured: the key while VoiceOver is 
 Measured by the lane that builds the app, on macOS 26 with a program that launchd started through `SMAppService` (run
 52120092898): the front was borrowed and given back five times, 3 to 38 ms each way by macOS's reports. The second process
 that shuts an open list counts as thirdhand for macOS and has its permission.
+
+## When the app in front ends
+
+Measured by quitting, forcing and killing the app in front, 5 times each on both systems (run 52121756823). They differ:
+
+- **macOS 15:** 15 of 15 times the login window was reported in front first, and 0.2 to 2 ms later that the app had ended.
+  No other app was put in front for 0.9 s, when the trial brought one itself. A locked screen begins with the same report.
+  So the record is told that the system has the front, then that the app has ended, and if the front was only lent to that
+  app, the person's is asked for at once.
+- **macOS 26:** 15 of 15 times the app that had been in front before was reported in front, and 0.3 to 5 ms later that the
+  other had ended. Until then macOS often still says that it runs. If a third app came instead of the person's, it would be
+  taken for theirs [not seen].
+
+## What shows that a person called an app
+
+**thirdhand has no keyboard listener. It doesn't receive what a person types, and Accessibility stays the only permission.**
+That is decided, so don't add one: no event tap, no global monitor for keys, not even one that throws away all but
+Command-Tab.
+
+A click shows in macOS's own counts, and counts as calling an app. The counts also say when the last key was pressed, but not
+which. While Spotlight is open, the keyboard is said to be Spotlight's, though the app in front stays the same, and its
+keys count as any others (both systems, the same run).
+
+What macOS tells anyone who asks, without any permission, on macOS 15 (runs 52126161534, 52132010935 and 52133581778). Real
+switches were made with keys as from the hardware; in the 77 other tries an app was brought forward while somebody typed,
+wrote capitals, saved, copied or was in a launcher.
+
+| Sign as the app comes forward | Real switches | Our own doing |
+|---|---|---|
+| The Dock has a second window over the whole screen: the app switcher | 54 of 79 by Command-Tab, fewer of the quick ones | 0 of 77 |
+| Command, Shift or the like changed within 100 ms, and none is held | 79 of 79 by Command-Tab | 4 of 15 while saving, 1 of 15 with capitals |
+| Spotlight's window went within 300 ms | 12 of 13 by Spotlight | 7 of 8 while somebody was in Spotlight |
+
+Only the first is good enough. It isn't built in yet: macOS 26 is still to be measured. So a switch by keys, soon after we did
+something in that app, can be taken back once.

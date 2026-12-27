@@ -298,13 +298,12 @@ fn other_way(form: &Form) {
 fn ends(form: &Form) {
     assert!(lend(form));
     signal("-KILL", form.run);
-    // macOS chooses who comes next. With the login window in front, no app is.
-    let next = form::wait("another app in front", || form::front().filter(|f| *f != form.run));
-    let nobody = form::in_front().contains("loginwindow");
-    println!("       next: {}", form::in_front().replace('\n', " "));
+    // macOS puts the login window there, and nobody has the front until the person's app is asked for.
+    form::wait("the person's app in front", || (form::front() == Some(form.theirs)).then_some(()));
+    let theirs = Some(form.theirs.into());
     form::wait("the record to show it", || {
-        let says = front::now().app;
-        (says == if nobody { None } else { Some(next.into()) }).then_some(())
+        let says = front::now();
+        (says.app == theirs && says.theirs == theirs).then_some(())
     });
 }
 
