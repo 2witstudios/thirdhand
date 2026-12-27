@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::place::Place;
 use crate::receipt::{Reason, Receipt};
 use crate::text::plain;
 use crate::view::{Control, Id, Role, View};
@@ -19,9 +20,9 @@ struct Known {
     looks: Looks,
 }
 
-/// What makes a control the same to a person: its sort, its name, and what stands before and after it.
-/// Two buttons called "Archive" are told apart by what they stand beside.
-type Looks = (Role, String, [String; 2]);
+/// What makes a control the same to a person: its sort, its name, and what stands before and after it, and
+/// whose page it is on. Two buttons called "Archive" are told apart by what they stand beside.
+type Looks = (Role, String, [String; 2], Place);
 
 /// How everything in a window that can be used looks.
 fn looks(view: &View) -> Vec<(Id, Looks)> {
@@ -33,8 +34,10 @@ fn looks(view: &View) -> Vec<(Id, Looks)> {
         })
     };
     let acts = all.iter().enumerate().filter(|(_, c)| c.role.acts());
-    acts.map(|(i, c)| (c.id, (c.role, c.label.clone(), [beside(i.checked_sub(1)), beside(Some(i + 1))])))
-        .collect()
+    acts.map(|(i, c)| {
+        (c.id, (c.role, c.label.clone(), [beside(i.checked_sub(1)), beside(Some(i + 1))], c.place.clone()))
+    })
+    .collect()
 }
 
 impl Refs {
@@ -63,6 +66,10 @@ impl Refs {
             }
         }
         for (id, looks) in now {
+            // A page that went to another site has nothing in it that the agent has seen.
+            if self.known.get(&id).is_some_and(|k| k.looks.3 != looks.3) {
+                self.known.remove(&id);
+            }
             let k = self.known.entry(id).or_insert_with(|| {
                 self.last += 1;
                 Known { number: self.last, looks: looks.clone() }

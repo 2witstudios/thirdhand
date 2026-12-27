@@ -67,8 +67,8 @@ pub(crate) fn reach(app: &App, action: &Action, view: &View) -> Vec<Thing> {
     if app.kind == Kind::Browser {
         for thing in &mut all {
             let leads = match thing {
-                Thing::Chosen(c) | Thing::Opened(c) if c.role == Role::Row && !c.page => c.clone(),
-                Thing::Picked { of, option } if of.role.writes() && !of.page => option.clone(),
+                Thing::Chosen(c) | Thing::Opened(c) if c.role == Role::Row && !c.in_page() => c.clone(),
+                Thing::Picked { of, option } if of.role.writes() && !of.in_page() => option.clone(),
                 _ => continue,
             };
             *thing = Thing::Address(leads);
@@ -89,7 +89,7 @@ fn reached(app: &App, action: &Action, view: &View) -> Vec<Thing> {
         }
         Action::Set(c, to) => vec![Thing::Set(now(c, view), Some(*to))],
         // In a page anything can call itself a list, and showing it presses it.
-        Action::Unfold(c) if now(c, view).page => vec![Thing::Chosen(now(c, view))],
+        Action::Unfold(c) if now(c, view).in_page() => vec![Thing::Chosen(now(c, view))],
         Action::Pick { of, option } => vec![picked(now(of, view), now(option, view))],
         Action::Menu(item) => {
             let mut all = vec![Thing::Item(item.path.clone())];
@@ -128,7 +128,7 @@ fn press(c: &Control, view: &View) -> Vec<Thing> {
         role if role.counts() => vec![Thing::Set(c.clone(), None)],
         Role::Row | Role::Tab | Role::Disclosure => vec![Thing::Chosen(c.clone())],
         // In an app's own window this only shows the list.
-        Role::Popup if !c.page => Vec::new(),
+        Role::Popup if !c.in_page() => Vec::new(),
         // A button with a list beside it can do the first thing on it.
         Role::Popup | Role::MenuButton => vec![Thing::Chosen(c.clone())],
         _ => match c.of.and_then(|of| view.get(of)) {
@@ -309,7 +309,7 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
             all.extend(worked_out(c, ""));
             match () {
                 () if line => {}
-                () if field && app.kind == Kind::Browser && !c.page && !on_page(&c.label) => {
+                () if field && app.kind == Kind::Browser && !c.in_page() && !on_page(&c.label) => {
                     all.push(Thing::Address(c.clone()));
                 }
                 () if field && (searches(&c.label) || on_page(&c.label)) => {}
@@ -325,7 +325,9 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
         Cursor::In(c) => {
             all.extend(by_key(c, view));
             // In a page Return sends the form that a box or a number is in.
-            if c.page && (c.role.counts() || matches!(c.role, Role::Checkbox | Role::Radio | Role::Switch)) {
+            if c.in_page()
+                && (c.role.counts() || matches!(c.role, Role::Checkbox | Role::Radio | Role::Switch))
+            {
                 all.push(Thing::Sent(None));
             }
         }

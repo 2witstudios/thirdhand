@@ -71,7 +71,7 @@ It sets one price in one country, and Apple works out the others. If Apple has p
 Skip this when Apple already has the build. The brief needs `[project]` and a build number for it.
 
 1. **Where.** On a Mac with Xcode, and never on one where the app itself is running: a build can replace it. PurePoint's own Mac app is therefore built in CI or on another Mac, never where its daemon runs. The tool refuses when it sees the app running; you make sure of the rest.
-2. **`app-store build …`** archives, checks that the archive holds the brief's app, version and build number, and exports it signed for the store. It changes nothing in the project: version and number are given to Xcode for this build only. The result is in `made/` beside the brief.
+2. **`app-store build …`** archives, checks that the archive holds the brief's app, version and build number, and exports it signed for the store. It changes nothing in the project: version and number are given to Xcode for this build only. It uses the Xcode that `xcode-select` names, whatever `DEVELOPER_DIR` says, and the project's build scripts get only the system's `PATH`, so a script that uses a program from elsewhere has to name it by its full path. The result is in `made/` beside the brief.
 3. **When it fails**, lines with `problem` name what is wrong with the signing and who can mend it. Lines with `xcode` are Xcode's own errors: mend the code and build again.
    - `signing = "cloud"` mends most of it: Xcode makes the profiles, and Apple keeps the certificate. Say to the person first that it can add a certificate, a bundle ID and profiles to their account. If Apple says the key may not, the Account Holder or an Admin has to allow it.
    - Never revoke a certificate or delete a profile to make room. The person decides that.
@@ -81,6 +81,29 @@ Skip this when Apple already has the build. The brief needs `[project]` and a bu
    - "Another package than the one here": Apple has an older build of this number. Ask for a higher number; don't fill in the old one.
    - A build made on another Mac: bring its `made/` folder next to the brief, and upload from here. The tool checks that it is the brief's and unchanged.
 5. Then fill in the version, as above. `fill` attaches the build.
+
+### On a hosted Mac
+
+For an app that runs on this Mac, or when there is no Mac. The app's repository gets this workflow, started by hand only. Uploading and everything after it stays here.
+
+```yaml
+name: Build for the App Store
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: macos-26
+    environment: app-store
+    steps:
+      - uses: actions/checkout@<commit>
+      - uses: 2witstudios/thirdhand/skills/app-store/on-github@<commit>
+        with: { brief: store/build.toml, key: "${{ secrets.ASC_KEY }}" }
+```
+
+1. `store/build.toml` is a brief with `[app]`, `[access]`, `[release]` and `[project]` only. The rest, such as the contact for App Review, isn't needed there and doesn't belong in a repository. App, platform, version and build are the same as in the brief here.
+2. The person puts the key into an environment named `app-store` that needs their approval for each run, and only if signing is `cloud`. Whoever can change the workflow or the project's build scripts on an approved branch can read it: say so before they decide. Write whole commit numbers for `<commit>`, never a branch.
+3. Get a yes before starting it: hosted Macs cost minutes in a private repository, and cloud signing can add to the account. In a public repository anyone can download the package.
+4. `gh run download <run> -n made -D <folder of the brief>/made`, then `app-store upload …` from here.
 
 ## Submitting
 

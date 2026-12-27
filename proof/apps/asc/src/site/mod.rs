@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use app_store::Outside;
 use app_store::apple::Pace;
+use app_store::programs::Programs;
 use serde_json::{Value, json};
 
 use crate::api::store::{Store, Thing, to};
@@ -190,7 +191,8 @@ impl Site {
         let env = |name: &str| (name == "ASC_KEY").then(key).or_else(|| std::env::var(name).ok());
         let look = Duration::from_millis(5);
         let pace = Pace { look, limited: look, tries: 6 };
-        let outside = Outside { env: &env, wire: Some(&self.apple), pace, now: &app_store::moment::now };
+        let (now, programs) = (&app_store::moment::now, Programs::default());
+        let outside = Outside { env: &env, wire: Some(&self.apple), pace, now, programs };
         let mut lines = Vec::new();
         let code = app_store::run(&args, &outside, &mut |line| lines.push(line.to_owned()));
         json!({ "code": code, "said": lines })
