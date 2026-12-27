@@ -53,8 +53,12 @@ fn a_choice_goes_before_giving_back() {
     let key = json!({ "do": "press", "target": "space" });
     let short = json!([{ "do": "front" }, { "do": "wait", "target": "Never", "seconds": 1 }]);
     let long = json!([{ "do": "front" }, key, key, key, key, key, key]);
-    let rounds =
-        [Alone, GivenBack, Alone, GivenBack, Long, Escape, Alone, GivenBack, Long, Escape, Alone, GivenBack];
+    // The first one doesn't count: when the keys come just as the front changes, Windows brings no list the first
+    // time, without thirdhand too, on 12 machines of 12.
+    let rounds = [
+        Alone, Alone, GivenBack, Alone, GivenBack, Long, Escape, Alone, GivenBack, Long, Escape, Alone,
+        GivenBack,
+    ];
     let (mut wrong, mut asked) = (Vec::new(), 0);
     for (n, round) in rounds.into_iter().enumerate() {
         wait(&form.hands, "their app", || {
@@ -131,7 +135,7 @@ fn a_choice_goes_before_giving_back() {
         );
         let right =
             if round == Escape { last == Some(theirs) } else { first != Some(theirs) && last == first };
-        if !listed || !stayed || !right {
+        if n > 0 && (!listed || !stayed || !right) {
             wrong.push((n, round));
         }
     }
