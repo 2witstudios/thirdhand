@@ -144,7 +144,7 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     }
     // From here on it is what goes along, which the receipt repeats.
     let mut whole = secrets.is_empty() && !unread && !set.iter().any(|c| blank(c.words()));
-    let mut to = under.map_or(String::new(), |heading| format!(", under {heading}"));
+    let mut to = under.as_ref().map_or(String::new(), |heading| format!(", under {heading}"));
     if !sums.is_empty() && found.title.trim_matches(['“', '”']) != sums[0] {
         // What it stands under needn't be told once more as what the sum is for.
         to += &format!(", for {}", sums.join(", "))
@@ -158,8 +158,11 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
         to += ", and it isn't shown to whom";
         whole = false;
     }
-    let about = [&sums, &whom, &names].iter().any(|some| !some.is_empty())
-        || !(set.is_empty() && to.is_empty())
+    // What a dialog has as its heading is what it asks.
+    let asks = about(app, action, view).first().is_some_and(|c| c.role == Role::Dialog);
+    let of_what = !(whom.is_empty() && names.is_empty())
+        || !(asks || under.is_none())
+        || set.iter().any(|c| action.control().is_none_or(|itself| itself.id != c.id))
         || on != Cursor::Nowhere
         || found.names_it();
     let along = |selected: bool, most| {
@@ -219,7 +222,7 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     let goes = goes.strip_prefix("With ").or_else(|| goes.strip_prefix("On the screen: ")).unwrap_or(goes);
     let lacks = match () {
         () if !whole => Some("not all of it is told here"),
-        () if !about => Some("it doesn't say what it is done to"),
+        () if !of_what => Some("it doesn't say what it is done to"),
         () => None,
     };
     Words { goes: goes.to_owned(), text, first, lacks }

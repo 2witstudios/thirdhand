@@ -51,7 +51,9 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
     let habit = found.and_then(|f| f.habit.as_ref());
     let names = names(app, action, view);
     let signs_in = names.iter().any(|name| signs_in(name));
-    let called = habit.and_then(|h| h.anyhow.iter().rev().find(|w| names.contains(&named(w))));
+    // For a "never" its name is enough, also where nothing else can be kept.
+    let itself = action.control().map(|c| &c.label).filter(|label| names[..] == [named(label)]);
+    let called = habit.and_then(|h| h.anyhow.iter().rev().find(|w| names.contains(&named(w)))).or(itself);
     Deed {
         app: app.key.clone(),
         sites: on,
@@ -131,8 +133,9 @@ pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool, lacks: Option<&'
         control: control.filter(|_| need.what.is_some()),
         ..yes_to(need, None)
     });
+    let pays = ruling.open.iter().any(|n| n.what == Some(What::Pay));
     let once = match &need.spot {
-        _ if ruling.open.iter().any(|n| n.what == Some(What::Pay)) => Some("it is about money"),
+        _ if pays => Some("it is about money"),
         _ if marked => Some("the agent itself calls it risky"),
         Where::Site(Site::Untold) | Where::AnySite => Some("it can't be told which website that is"),
         _ if ruling.open.len() > 1 => Some("it does more than one thing"),
@@ -145,14 +148,13 @@ pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool, lacks: Option<&'
         Where::Site(Site::Host(h)) if ported(h) && !loopback(h) => {
             Some("a yes to this address would also hold without encryption")
         }
-        _ if always.is_none() => Some("a rule can't say exactly what it is for"),
-        _ => lacks,
+        _ => lacks.or(always.is_none().then_some("a rule can't say exactly what it is for")),
     });
     let told = !matches!(need.spot, Where::Site(Site::Local | Site::Tools | Site::Untold) | Where::AnySite);
     Offer {
         always: always.filter(|_| each_time.is_none()),
         for_job: for_job.filter(|_| once.is_none()),
-        never: never.filter(|_| told && !marked),
+        never: never.filter(|_| told && (pays || !marked)),
         each_time,
     }
 }

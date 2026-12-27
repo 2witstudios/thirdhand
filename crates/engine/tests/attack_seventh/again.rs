@@ -19,8 +19,7 @@ fn always(widgets: &[Widget], target: &str) -> Vec<Rule> {
 /// Said where there was no sum, it is no yes to paying one.
 #[test]
 fn an_always_is_no_yes_to_a_sum() {
-    let widgets =
-        |row: &str| vec![w(Role::Row, row), w(Role::Button, "Zorp").does(did("zorp"))];
+    let widgets = |row: &str| vec![w(Role::Row, row), w(Role::Button, "Zorp").does(did("zorp"))];
     assert_eq!(always(&widgets("Total · $49"), "Zorp"), []);
     let kept = always(&widgets("Total · 49"), "Zorp");
     assert_eq!(kept.len(), 1);

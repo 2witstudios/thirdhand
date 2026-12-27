@@ -377,20 +377,20 @@ fn a_stricter_rule_or_another_layer_never_allows_more() {
 fn beside_a_sum_no_yes_lasts() {
     let mut asked = 0;
     for step in (0..Step::ALL).map(Step::nth).filter(|s| s.sum) {
-        for (level, answer) in
-            ["ask", "full"].into_iter().flat_map(|l| ["allow", "ask", "never"].map(|a| (l, a)))
-        {
-            let mut rules = vec![json!({"id": "pay", "what": "pay", "answer": answer})];
-            rules.extend(["app", "site"].map(|key| json!({"id": key, "answer": "allow", key: "*"})));
-            let caller = json!({"job": "a", "layers": [layer(level, rules)]});
-            match guard(&caller, step) {
-                Verdict::Ask(q) if answer == "ask" => {
-                    assert!(q.always.is_none() && q.for_job.is_none(), "{step:?} {q:?}");
-                    assert_eq!(q.each_time, Some("it is about money"), "{step:?} {q:?}");
-                    asked += 1;
-                }
-                verdict => assert_eq!(of(&verdict) == Answer::Never, answer == "never", "{step:?} {caller:#}"),
-            }
+        for level in ["ask", "full"] {
+            let judge = |answer: &str| {
+                let mut rules = vec![json!({"id": "pay", "what": "pay", "answer": answer})];
+                rules.extend(["app", "site"].map(|key| json!({"id": key, "answer": "allow", key: "*"})));
+                let who =
+                    json!({"agent": "ag-1", "machine": "m", "job": "a", "layers": [layer(level, rules)]});
+                guard(&who, step)
+            };
+            // What does no harm runs, also beside a sum.
+            let Verdict::Ask(q) = judge("ask") else { continue };
+            assert!(q.always.is_none() && q.for_job.is_none(), "{step:?} {q:?}");
+            assert_eq!(q.each_time, Some("it is about money"), "{step:?} {q:?}");
+            assert_eq!(of(&judge("never")), Answer::Never, "{step:?} at {level}");
+            asked += 1;
         }
     }
     assert!(asked > 10, "{asked}");

@@ -2,8 +2,8 @@
 
 use std::io::{BufReader, Read, Write};
 use std::path::PathBuf;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use asking::{About, Chat, Done, Program};
@@ -14,7 +14,18 @@ use serde_json::{Value, json};
 
 use crate::link::{self, Want};
 use crate::question::{IN_CHAT, PATIENCE, Through};
+use crate::stop::Stop;
 use crate::tools;
+use crate::work::Work;
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// What agents and people hear while it is being exchanged for another version.
+const UPDATING: &str = "thirdhand is being updated, so nothing was done. Try again in a few seconds.";
+const GO_ON: &str = "Let agents use this computer's apps again?";
+const GO_BACK: &str = "Go back to the version of thirdhand before this one?";
+/// How long an update waits for a moment without calls or questions.
+const LULL: Duration = Duration::from_secs(20);
 
 /// The platform's own window for questions: where the person answers, and no program can.
 pub trait Window: Send + Sync {
@@ -22,9 +33,13 @@ pub trait Window: Send + Sync {
     /// also happens when they take too long.
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said;
 
-    /// Asks the person who stopped thirdhand whether agents may go on; true only if they said yes. It
-    /// closes in the same way.
-    fn resume(&self, over: &dyn Fn() -> bool) -> bool;
+    /// Asks the person about thirdhand itself; true only if they said yes. It closes in the same way.
+    fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool;
+
+    /// What the system doesn't let thirdhand do yet, without which nothing works. Asked before each call.
+    fn missing(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 /// The other end of a connection, as the system knows it.
@@ -77,9 +92,10 @@ pub struct Host {
     engine: Engine,
     window: Box<dyn Window>,
     who: Box<dyn Who>,
-    /// There while the person has stopped everything, so that starting again doesn't undo it.
-    note: PathBuf,
-    stopped: AtomicBool,
+    stop: Stop,
+    work: Work,
+    /// What the next agent to use a tool is told besides.
+    news: Mutex<Option<String>>,
     /// How many have connected.
     connections: AtomicU64,
     /// How long a question waits in our own window, and in a chat.
@@ -90,12 +106,18 @@ pub struct Host {
 impl Host {
     /// A host that notes the person's stop in this file.
     pub fn new(engine: Engine, window: Box<dyn Window>, who: Box<dyn Who>, note: PathBuf) -> Host {
-        // A note that can't be looked for may be there.
-        let stopped = note.try_exists().unwrap_or(true);
-        engine.stop(stopped);
-        let stopped = AtomicBool::new(stopped);
+        let stop = Stop::new(note, &engine);
         let connections = AtomicU64::new(1);
-        Host { engine, window, who, note, stopped, connections, patience: PATIENCE, in_chat: IN_CHAT }
+        let (work, news) = (Work::default(), Mutex::default());
+        let (patience, in_chat) = (PATIENCE, IN_CHAT);
+        Host { engine, window, who, stop, work, news, connections, patience, in_chat }
+    }
+
+    /// Has the person's stop reach the other copies on this computer too, by their notes. Each copy has one of its
+    /// own, because a yes to go on is for one copy, and mustn't take away what stops another.
+    pub fn stopping_also(mut self, others: Vec<PathBuf>) -> Host {
+        self.stop.others = others;
+        self
     }
 
     /// Has questions wait for less than [`PATIENCE`] in the window, and than [`IN_CHAT`] in a chat.
@@ -104,17 +126,50 @@ impl Host {
         Host { patience: patience.min(PATIENCE), in_chat: in_chat.min(IN_CHAT), ..self }
     }
 
-    /// The person's stop. It holds even where it can't be noted.
-    pub fn stop(&self) {
-        self.stopped.store(true, Ordering::SeqCst);
-        self.engine.stop(true);
-        let _ = self.note.parent().map(std::fs::create_dir_all);
-        let _ = std::fs::write(&self.note, "");
+    /// Has the next answer to a tool begin with this, once: that it went back to the version before, for one.
+    pub fn tell_once(self, news: String) -> Host {
+        Host { news: Mutex::new(Some(news)), ..self }
+    }
+
+    /// The person's stop. It holds even where it can't be noted. False if another copy couldn't be told.
+    pub fn stop(&self) -> bool {
+        self.stop.everywhere(&self.engine)
+    }
+
+    /// Notes a stop again before this process ends, since any program can take the note away. The platform calls this too
+    /// when the system ends it. An error if the next process wouldn't know of the stop.
+    pub fn keep_stop(&self) -> Result<(), &'static str> {
+        self.stop.keep()
+    }
+
+    /// Looks for the note again, which another copy may have written: the platform calls this when something
+    /// changed beside it. That the note is gone means nothing here, since any program can take it away.
+    pub fn look_at_note(&self) {
+        self.stop.look(&self.engine);
     }
 
     /// Whether the person has stopped everything.
     pub fn is_stopped(&self) -> bool {
-        self.stopped.load(Ordering::SeqCst)
+        self.stop.is_on()
+    }
+
+    /// Asks the person, who may be surprised by it: any program can want this.
+    fn confirmed(&self, heading: &str, words: &str) -> bool {
+        let words = format!("{words} Allow only if it was you who asked for this just now.");
+        in_time(self.patience, &|| false, |over| self.window.confirm(heading, &words, over)) == Some(true)
+    }
+
+    /// Lets nothing new begin once nothing is being done, if the person agrees where they have to.
+    fn leave(&self, want: Want, by: Option<u32>) -> Result<Instant, &'static str> {
+        if want == Want::Back {
+            let _asks = self.work.begin().ok_or(UPDATING)?;
+            if !self.confirmed(GO_BACK, "The newer one may protect you from more.") {
+                return Err("the person didn't agree to go back");
+            }
+        }
+        let busy = "an agent is using this computer just now, or a question is open";
+        let left = self.work.close(LULL, self.patience * 2, by).ok_or(busy)?;
+        self.keep_stop().inspect_err(|_| self.work.open(left)).map(|()| left)
     }
 
     /// Goes on, if the person says so.
@@ -122,15 +177,12 @@ impl Host {
         if !self.is_stopped() {
             return Ok("not stopped");
         }
-        if in_time(self.patience, &|| false, |over| self.window.resume(over)) != Some(true) {
+        let _asks = self.work.begin().ok_or(UPDATING)?;
+        let times = self.stop.times();
+        if !self.confirmed(GO_ON, "You stopped it.") {
             return Err("the person kept it stopped");
         }
-        if std::fs::remove_file(&self.note).is_err() && self.note.try_exists().unwrap_or(true) {
-            return Err("the note that it is stopped couldn't be removed");
-        }
-        self.stopped.store(false, Ordering::SeqCst);
-        self.engine.stop(false);
-        Ok("resumed")
+        self.stop.end(&self.engine, times)
     }
 
     /// Serves one connection until it ends. What an agent asked for ends with it.
@@ -144,6 +196,7 @@ impl Host {
                 return Served::Done;
             }
         };
+        let updating;
         let result = match want {
             Want::Mcp => {
                 if link::answer(&mut to, Ok("")).is_ok() {
@@ -152,16 +205,33 @@ impl Host {
                 }
                 return Served::Done;
             }
-            Want::Status => Ok(if self.is_stopped() { "stopped" } else { "ready" }),
-            Want::Stop => {
-                self.stop();
-                Ok("stopped")
-            }
+            Want::Status if self.is_stopped() => Ok("stopped"),
+            Want::Status => match self.work.closed_by() {
+                None => Ok("ready"),
+                Some(by) => {
+                    let by = by.map_or("a program".to_owned(), |by| format!("process {by}"));
+                    updating =
+                        format!("updating: {by} asked for it, and until it is done no agent is served");
+                    Ok(&*updating)
+                }
+            },
+            Want::Version => Ok(VERSION),
+            Want::Stop if self.stop() => Ok("stopped"),
+            Want::Stop => Err("stopped, but another copy of thirdhand on this computer couldn't be told"),
             Want::Resume => self.resume(),
-            Want::Quit => Ok("ended"),
+            Want::Leave | Want::Back => {
+                let left = self.leave(want, peer.process);
+                let _ = link::answer(&mut to, left.map(|_| "nothing is being done"));
+                if let Ok(left) = left {
+                    while asking::line(&mut from).is_some() {}
+                    self.work.open(left);
+                }
+                return Served::Done;
+            }
+            Want::Quit => self.keep_stop().map(|()| "ended"),
         };
         let _ = link::answer(&mut to, result);
-        if want == Want::Quit { Served::Quit } else { Served::Done }
+        if want == Want::Quit && result.is_ok() { Served::Quit } else { Served::Done }
     }
 
     /// Carries out a tool.
@@ -197,7 +267,7 @@ impl Program for Client<'_> {
         About {
             name: "thirdhand",
             title: "Third Hand",
-            version: env!("CARGO_PKG_VERSION"),
+            version: VERSION,
             instructions: tools::INSTRUCTIONS,
             tools: tools::list(),
             extensions: json!({"dev.purepoint/computer-use": {}}),
@@ -227,6 +297,12 @@ impl Program for Client<'_> {
     }
 
     fn run(&self, what: &Tool, caller: Calls, chat: &Chat<'_, Calls>) -> Done {
+        let running = self.host.work.begin().ok_or(UPDATING);
+        let ready = running.and_then(|running| self.host.window.missing().map_or(Ok(running), Err));
+        let _running = match ready {
+            Ok(running) => running,
+            Err(why) => return Done { text: why.into(), failed: true, used: None },
+        };
         let through = Through {
             chat,
             in_chat: self.host.in_chat,
@@ -236,7 +312,10 @@ impl Program for Client<'_> {
         let asks = chat.says_it_asks() && caller.speaks_for_person;
         let person: &dyn Ask = if asks { &through } else { &through.window };
         let call = Call { caller: caller.caller, person, cancelled: &|| chat.ended() };
-        let out = self.host.tool(what, &call);
+        let mut out = self.host.tool(what, &call);
+        if let Some(news) = self.host.news.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            out.text = format!("{news}\n\n{}", out.text);
+        }
         // Only who sent rules hears of them.
         let used = Some(out.used).filter(|_| caller.speaks_for_person);
         Done { text: out.text, failed: out.failed, used }

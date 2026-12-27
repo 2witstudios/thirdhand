@@ -44,7 +44,7 @@ impl Found {
     /// message?".
     pub(crate) fn names_it(&self) -> bool {
         let deed = self.reaches() || self.risks.iter().any(|r| matches!(r, Risk::Delete | Risk::Upload));
-        let thing = |t: &str| carries(t) || t.contains(['"', '«', '「']) || t.contains(char::is_numeric);
+        let thing = |t: &str| carries(t) || t.contains(['"', '«', '「']);
         // Its own name is the first in quotes, and what it says or holds is the next.
         let named = self.title.starts_with("delete “") || self.title.matches('“').count() > 1;
         !deed || named || self.says.iter().chain([&self.title]).any(|t| thing(t))

@@ -18,7 +18,7 @@ fn a_client_that_speaks_for_the_person_is_asked_in_its_own_answer() {
     let r = begin(&mut c);
     let asked = json!({"allow": {"method": "elicitation/create", "params": {
         "mode": "form",
-        "message": "An agent wants to do this in Form: Click “Import…”, in the window “New customer”. It is risky, the agent says. With “Plan”: “Free”, “Newsletter” off.",
+        "message": "An agent wants to do this in Form: Click “Import…”, in the window “New customer”. It is risky, the agent says. With “Plan”: “Free”, “Newsletter” off. No “Always”: the agent itself calls it risky.",
         "requestedSchema": {"type": "object", "properties": {"allow": {"type": "string", "enum": ["once"]}}, "required": ["allow"]},
         "_meta": {"dev.purepoint/person-only": {"app": "Form"}},
     }}});

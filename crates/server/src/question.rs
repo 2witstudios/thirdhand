@@ -79,12 +79,7 @@ fn line(question: &Question) -> Option<asking::Question> {
     let place = if window.is_empty() { String::new() } else { format!(", in the window “{window}”") };
     let (deed, along) = step(question);
     let along = Some(along).filter(|t| !t.is_empty()).map(|t| format!("{t}."));
-    let line = [
-        Some(heading(question)),
-        Some(format!("{deed}{place}.")),
-        reason(question),
-        along,
-    ];
+    let line = [Some(heading(question)), Some(format!("{deed}{place}.")), reason(question), along];
     let line = line.into_iter().flatten().collect::<Vec<_>>().join(" ");
     let new = |line: &str| asking::Question::new(line, &question.app);
     // Why there is no "Always" gives way to all that is agreed to.
