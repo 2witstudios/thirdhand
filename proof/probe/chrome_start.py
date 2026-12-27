@@ -21,14 +21,16 @@ def until(s, f):
         time.sleep(.05)
     return False
 def end(how):
-    if how == "quit": sh("osascript", "-e", f'tell application id "{ID}" to quit')
+    if how == "quit": tool("quit", ID)
     else: sh("pkill", "-9", "-x", "Google Chrome")
     if not until(8, lambda: not running()): sh("pkill", "-9", "-x", "Google Chrome"); until(5, lambda: not running()); print("   it had to be killed", flush=True)
     time.sleep(.5)
+windows = 0
 def used():
     """Two windows with pages, as after some work."""
+    global windows
     sh("open", "-a", CHROME, at + "one"); until(15, lambda: "/drawn/one" in seen); sh("open", "-a", CHROME, at + "two"); time.sleep(1)
-    sh("osascript", "-e", f'tell application id "{ID}" to make new window'); time.sleep(1.5)
+    sh("open", "-n", "-a", CHROME, "--args", "--new-window", at + "three"); time.sleep(1.5); windows = tool("shown", ID).get("windows on screen")
 def come_back(yes):
     p = json.loads(PREFS.read_text()); p.setdefault("session", {})["restore_on_startup"] = 1 if yes else 5; PREFS.write_text(json.dumps(p))
 WAYS = {"open -g": lambda *u: sh("open", "-g", "-a", CHROME, *u), "open -g -j": lambda *u: sh("open", "-g", "-j", "-a", CHROME, *u),
@@ -49,6 +51,6 @@ def main():
                     after = tool("shown", ID); mid = time.time()
                     if any(after.get("hidden", [])): sh("osascript", "-l", "JavaScript", "-e", f"ObjC.import('AppKit'); $.NSRunningApplication.runningApplicationsWithBundleIdentifier('{ID}').objectAtIndex(0).unhide"); time.sleep(1.5)
                     then = tool("shown", ID); came = [(round(t - t0, 2), "shown again" if t > mid else "started", a.split("/")[-1]) for t, a in list(w.moves) if t > t0 and a != was]
-                print(f"{case} | {way} | {'a page' if url else 'nothing asked'} | came forward: {came} | before {state.get('windows on screen')} hidden {state.get('hidden')} | started {after.get('windows on screen')} hidden {after.get('hidden')} | shown {then.get('windows on screen')} hidden {then.get('hidden')} front {then.get('in front')} | {seen}", flush=True)
+                print(f"{case}{'' if case == 'never used' else f' ({windows} windows)'} | {way} | {'a page' if url else 'nothing asked'} | came forward: {came} | before {state.get('windows on screen')} hidden {state.get('hidden')} | started {after.get('windows on screen')} hidden {after.get('hidden')} | shown {then.get('windows on screen')} hidden {then.get('hidden')} front {then.get('in front')} | {seen}", flush=True)
                 if running(): end("quit")
 main()
