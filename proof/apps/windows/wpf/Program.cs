@@ -25,7 +25,7 @@ static class Program
 
 sealed class MainWindow : Window
 {
-    readonly TextBox name = Field("Full name"), email = Field("Email");
+    readonly TextBox name = Field("Full name"), email = Field("Email"), note = Field("Note", 100);
     readonly ComboBox plan = new() { ItemsSource = Shared.Plans, SelectedIndex = 0, Width = 200, HorizontalAlignment = HorizontalAlignment.Left };
     readonly CheckBox news = new() { Content = "Newsletter" };
     readonly ListBox orders = new() { ItemsSource = Shared.Orders, Height = 120, Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
@@ -33,10 +33,11 @@ sealed class MainWindow : Window
 
     public MainWindow()
     {
-        Title = $"Proof {Log.App}"; Width = 500; Height = 600; Left = 80; Top = 80; ShowActivated = false;
+        Title = $"Proof {Log.App}"; Width = 500; Height = 640; Left = 80; Top = 80; ShowActivated = false;
         AutomationProperties.SetName(plan, "Plan"); AutomationProperties.SetName(orders, "Parcels");
         name.TextChanged += (_, _) => Log.Write("changed", "Full name", name.Text);
         email.TextChanged += (_, _) => Log.Write("changed", "Email", email.Text);
+        note.TextChanged += (_, _) => Log.Write("changed", "Note", note.Text);
         plan.SelectionChanged += (_, _) => Log.Write("changed", "Plan", plan.SelectedItem);
         news.Click += (_, _) => Log.Write("changed", "Newsletter", news.IsChecked);
         orders.SelectionChanged += (_, _) => Log.Write("selected", "Parcels", orders.SelectedItem);
@@ -44,17 +45,19 @@ sealed class MainWindow : Window
         var actions = new MenuItem { Header = "Actions" }; actions.Items.Add(refresh);
         var menu = new Menu(); menu.Items.Add(actions);
         var buttons = Stack(Orientation.Horizontal, Press("Save", Save), Press("Check", Check), Press("Rename…", Rename), Press("Attach…", Attach));
-        Content = Stack(Orientation.Vertical, menu, Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status);
+        var clears = Stack(Orientation.Horizontal, [note, .. Shared.Clears.Select(ms => Press($"Clear after {ms} ms", () => Clear(ms)))]);
+        Content = Stack(Orientation.Vertical, menu, Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status, clears);
         Activated += (_, _) => Log.Activated(true); Deactivated += (_, _) => Log.Activated(false);
         SourceInitialized += (_, _) => Log.PutBehind(new WindowInteropHelper(this).Handle); ContentRendered += (_, _) => Log.Write("ready");
     }
 
     static StackPanel Stack(Orientation way, params UIElement[] all) { var s = new StackPanel { Orientation = way, Margin = new(6) }; foreach (var e in all) s.Children.Add(e); return s; }
-    static TextBox Field(string label) { var t = new TextBox { Width = 240, HorizontalAlignment = HorizontalAlignment.Left }; AutomationProperties.SetName(t, label); return t; }
+    static TextBox Field(string label, int width = 240) { var t = new TextBox { Width = width, HorizontalAlignment = HorizontalAlignment.Left }; AutomationProperties.SetName(t, label); return t; }
     static TextBlock Said(string text) => new() { Text = text };
     static Button Press(string text, Action then) { var b = new Button { Content = text, Margin = new(2), HorizontalAlignment = HorizontalAlignment.Left }; b.Click += (_, _) => then(); return b; }
 
     void Save() { Log.Write("saved", "Save", new { name = name.Text, email = email.Text, plan = plan.SelectedItem, newsletter = news.IsChecked }); status.Text = "Saved"; }
+    async void Clear(int ms) { status.Text = "Clearing…"; await Task.Delay(ms); Log.Write("cleared", "Note", note.Text); note.Text = ""; status.Text = "Cleared"; }
     async void Check() { Log.Write("pressed", "Check"); status.Text = "Checking…"; await Task.Delay(Shared.Late); status.Text = "All is well"; Log.Write("answered", "Check"); }
     void Rename()
     {
