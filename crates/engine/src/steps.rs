@@ -5,8 +5,8 @@ use std::time::Duration;
 use crate::chord::Chord;
 use crate::find;
 use crate::hands::{Action, Menu, MenuItem, Scope};
+use crate::names;
 use crate::receipt::{Evidence, Reason, Receipt, failed, number};
-use crate::risk;
 use crate::run::Run;
 use crate::step::{Step, Verb};
 use crate::text::plain;
@@ -83,7 +83,7 @@ impl<'a> Run<'a> {
             let showing: Vec<Control> = run.seen.options(of.id).cloned().collect();
             let options: Vec<&Control> = showing.iter().collect();
             let trusted = run.trusted();
-            match find::option(asked, &options, |name| !trusted && risk::name(name).is_some()) {
+            match find::option(asked, &options, |name| !trusted && !names::risks(name).is_empty()) {
                 Some(option) => Ok(Action::Pick { of: of.clone(), option: usable(option.clone())? }),
                 None => {
                     let names = options.iter().filter(|o| !o.label.is_empty()).map(|o| o.line()).collect();

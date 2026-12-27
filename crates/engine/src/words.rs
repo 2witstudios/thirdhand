@@ -1,8 +1,9 @@
 //! The words that make a step one for the person to decide, in the languages we know them in.
 //!
 //! An entry is one or more whole words. `*` at its end also takes what follows in the same word, for
-//! languages that bend their verbs. `=` before it takes only a name with nothing else in it. In [`UNSPACED`] an entry is found anywhere, since those languages
-//! don't put spaces between words.
+//! languages that bend their verbs. `=` before it takes only a name with nothing else in it, `^` only one
+//! that begins with it and `$` only one that ends with it: short words mean other things elsewhere. In
+//! [`UNSPACED`] an entry is found anywhere, since those languages don't put spaces between words.
 
 use crate::risk::Risk::{self, Delete, Install, Pay, Publish, Send};
 
@@ -10,7 +11,7 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     // English
     (
         Send,
-        "send, resend, submit, reply all, forward, transmit, invite, share, email, notify, dispatch, message all, post reply, report, sign, countersign, rsvp, turn in, hand in, request, apply now, nudge, fax, text all, call, dial",
+        "send, resend, submit, file return, e file, file taxes, file claim, make an offer, join call, join meeting, start call, start video call, video call now, answer call, reply all, forward, transmit, invite, share, email, notify, dispatch, message all, post reply, report, =sign, sign now, sign document, sign and, click to sign, finish and sign, adopt and sign, countersign, rsvp, turn in, hand in, request, apply now, nudge, fax, text all, call, dial",
     ),
     (
         Delete,
@@ -22,11 +23,11 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     ),
     (
         Publish,
-        "publish, post, tweet, repost, go live, release, deploy, distribute, upload, make public, broadcast, merge, push, approve, launch campaign, submit for review, for review, activate, stream now, announce, authorize, authorise, grant, promote, ship it, roll out, rollout, start broadcast, start streaming",
+        "=public, =everyone, =anyone, make this public, reply publicly, public on the web, anyone with, anyone on the internet, anyone can, everyone can, visible to everyone, visible to anyone, share publicly, list item, list for sale, go public, open to the public, create public link, publish, post, tweet, repost, go live, release, deploy, distribute, upload, make public, broadcast, merge, push, approve, launch campaign, submit for review, for review, activate, stream now, announce, authorize, authorise, grant, promote, ship it, roll out, rollout, start broadcast, start streaming",
     ),
     (
         Install,
-        "install, reinstall, install now, sideload, update now, update and restart, download and install, run anyway, open anyway, enable macros, enable content, add extension, add to browser, trust, always allow",
+        "=run, =execute, run without debugging, run with debugging, start without debugging, start debugging, run script, run macro, run macros, run command, run program, run file, run code, run selection, run as administrator, run in terminal, run installer, execute script, execute command, run sql, install, reinstall, install now, sideload, update now, update and restart, download and install, run anyway, open anyway, enable macros, enable content, add extension, add to browser, trust, always allow",
     ),
     // German
     (
@@ -52,7 +53,7 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     // French
     (
         Send,
-        "envoyer, envoi, renvoyer, transférer, transmettre, soumettre, partager, inviter, répondre à tous, signer, expédier, déposer, postuler, appeler, signaler",
+        "envoyer, =envoi, renvoyer, transférer, transmettre, soumettre, partager, inviter, répondre à tous, signer, expédier, déposer, postuler, appeler, signaler",
     ),
     (
         Delete,
@@ -60,7 +61,7 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     ),
     (
         Pay,
-        "acheter, payer, commander, passer la commande, passer commande, valider la commande, régler, paiement, faire un don, virer, effectuer le virement, s abonner, abonner, réserver, renouveler, souscrire, louer, enchérir, vendre, retirer des fonds, recharger",
+        "acheter, payer, commander, passer la commande, passer commande, valider la commande, régler ma commande, régler la facture, =régler, =paiement, faire un don, virer, effectuer le virement, s abonner, abonner, réserver, renouveler, souscrire, louer, enchérir, vendre, retirer des fonds, recharger",
     ),
     (
         Publish,
@@ -73,7 +74,7 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     // Spanish
     (
         Send,
-        "enviar, reenviar, mandar, compartir, invitar, responder a todos, firmar, remitir, entregar, presentar, postular, llamar, denunciar",
+        "enviar, reenviar, mandar, compartir, invitar, responder a todos, =firmar, firmar y enviar, firmar documento, remitir, entregar, presentar, postular, llamar, denunciar",
     ),
     (
         Delete,
@@ -98,7 +99,7 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     ),
     (
         Delete,
-        "excluir, apagar, remover, esvaziar, descartar, redefinir, sobrescrever, não salvar, não guardar, lixeira, mover para a lixeira, desativar, cancelar assinatura, cancelar inscrição, revogar, encerrar conta, substituir tudo",
+        "excluir, apagar, remover, lixo, esvaziar, descartar, redefinir, sobrescrever, não salvar, não guardar, lixeira, mover para a lixeira, desativar, cancelar assinatura, cancelar inscrição, revogar, encerrar conta, substituir tudo",
     ),
     (
         Pay,
@@ -112,7 +113,7 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     // Italian
     (
         Send,
-        "invia, inviare, invio, inoltra, condividi, condividere, invita, rispondi a tutti, firma, spedisci, consegna, candidati, chiama, segnala",
+        "invia, inviare, =invio, inoltra, condividi, condividere, invita, rispondi a tutti, firma, spedisci, consegna, candidati, chiama, segnala",
     ),
     (
         Delete,
@@ -120,11 +121,11 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     ),
     (
         Pay,
-        "acquista, acquistare, compra, comprare, paga, pagare, ordina, ordina ora, effettua ordine, conferma ordine, dona, trasferisci, bonifico, abbonati, prenota, rinnova, preleva, ricarica, noleggia, vendi",
+        "acquista, acquistare, ^compra, comprare, ^paga, pagare, =ordina, ordina ora, ordina e paga, effettua ordine, conferma ordine, dona, trasferisci, bonifico, abbonati, prenota, rinnova, preleva, ricarica, noleggia, vendi",
     ),
     (
         Publish,
-        "pubblica, pubblicare, posta, carica, distribuisci, approva, attiva, trasmetti, rendi pubblico, vai in diretta, unisci, rilascia",
+        "pubblica, pubblicare, =posta, ^carica, distribuisci, approva, attiva, trasmetti, rendi pubblico, vai in diretta, unisci, rilascia",
     ),
     (
         Install,
@@ -154,7 +155,7 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     // Swedish, Danish, Norwegian
     (
         Send,
-        "skicka, vidarebefordra, dela, bjud in, send inn, del, videresend, inviter, skriv under, lämna in",
+        "skicka, vidarebefordra, dela, bjud in, send inn, ^del, videresend, inviter, skriv under, lämna in",
     ),
     (
         Delete,
@@ -170,45 +171,60 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     ),
     (Install, "installera, installer, öppna ändå"),
     // Polish
-    (Send, "wyślij, prześlij, udostępnij, zaproś, przekaż, podpisz, złóż"),
+    (Send, "wyślij, wysyłam, wysłać, prześlij, udostępnij, zaproś, przekaż, podpisz, złóż"),
     (
         Delete,
-        "usuń, skasuj, wyczyść, opróżnij, opróżnij kosz, odinstaluj, odrzuć, zresetuj, nie zapisuj, anuluj subskrypcję, wypisz",
+        "usuń*, usunąć, skasuj, przenieś do kosza, wyczyść, opróżnij, opróżnij kosz, odinstaluj, odrzuć, zresetuj, nie zapisuj, anuluj subskrypcję, wypisz",
     ),
-    (Pay, "kup, kup teraz, zapłać, zamawiam, zamów, złóż zamówienie, przelej, subskrybuj, wpłać, zarezerwuj"),
+    (
+        Pay,
+        "kup, kupuj*, kupić, zapłać, zapłacić, płacę, opłać, zamawiam, zamów, złóż zamówienie, przelej, subskrybuj, wpłać, zarezerwuj",
+    ),
     (Publish, "opublikuj, publikuj, wdróż, zatwierdź, aktywuj"),
     (Install, "zainstaluj, zainstaluj teraz"),
     // Turkish
     (Send, "gönder, ilet, paylaş, davet et, imzala, teslim et"),
-    (Delete, "sil, kaldır, çöpe taşı, çöpü boşalt, temizle, sıfırla, kaydetme, iptal et abonelik, at"),
+    (
+        Delete,
+        "^sil, $sil, kaldır, çöpe taşı, çöpe at, çöpü boşalt, çöp kutusuna taşı, temizle, sıfırla, kaydetme, aboneliği iptal et, siparişi iptal et",
+    ),
     (
         Pay,
         "satın al, öde, ödeme yap, sipariş ver, siparişi tamamla, bağış yap, abone ol, havale, rezervasyon yap",
     ),
     (Publish, "yayınla, yükle, dağıt, onayla, etkinleştir"),
-    (Install, "yükle ve çalıştır, kur, şimdi yükle"),
+    (Install, "yükle ve çalıştır, ^kur, $kur, şimdi yükle, yine de aç, yine de çalıştır"),
     // Russian, Ukrainian
     (
         Send,
-        "отправ*, переслать, поделиться, пригласить, послать, подписать, надіслати, відправити, ответить всем, подать, поділитися",
+        "отправить, отправь, отправляю, =отправка, переслать, поделиться, пригласить, послать, подписать, надіслати, відправити, ответить всем, подать, поділитися",
     ),
     (
         Delete,
-        "удал*, стереть, очист*, в корзину, корзина, сбросить, не сохранять, отменить подписку, отписаться, видалити, деактивировать, заблокировать, отозвать",
+        "удалить, удали, удалять, удалите, стереть, очист*, в корзину, корзина, сбросить, не сохранять, отменить подписку, отписаться, видалити, деактивировать, заблокировать, отозвать",
     ),
     (
         Pay,
-        "куп*, оплат*, заплатить, заказать, оформить заказ, перевести, пожертвовать, подписаться, забронировать, придбати, сплатити, снять деньги",
+        "купить, купи, куплю, оплатить, оплати, =оплата, заплатить, заказать, оформить заказ, перевести, пожертвовать, подписаться, забронировать, придбати, сплатити, снять деньги",
     ),
     (
         Publish,
         "опубликовать, публиковать, загрузить, развернуть, одобрить, активировать, выпустить, опублікувати, разместить",
     ),
     (Install, "установить, переустановить, все равно открыть, встановити"),
+    // Who can see something, as sharing settings put it
+    (
+        Publish,
+        "=öffentlich, jeder mit dem link, über den link verfügt, mit diesem link, alle mit dem link, jeder im internet, für alle sichtbar, für jeden sichtbar, =jeder, =alle, \
+        disposant du lien, ayant le lien, visible par tous, =tout le monde, =tous, =público, =pública, con el enlace, visible para todos, =todos, =todo el mundo, com o link, visível para todos, \
+        =pubblico, =pubblica, abbia il link, visibile a tutti, =tutti, =openbaar, iedereen met de link, iedereen op internet, zichtbaar voor iedereen, =iedereen, \
+        =offentlig, alla med länken, alle med linket, =publiczny, =publiczne, =publiczna, każdy z linkiem, mająca link, widoczne dla wszystkich, \
+        =herkese açık, bağlantıya sahip, =herkes, =общедоступно, =публично, у кого есть ссылка, доступно всем, видно всем, =عام, لديه الرابط",
+    ),
     // Greek, Czech, Romanian, Hungarian, Finnish, Indonesian, Vietnamese
     (
         Send,
-        "αποστολή, στείλε, κοινοποίηση, odeslat, sdílet, trimite, trimiteți, distribuie, küldés, megosztás, lähetä, jaa, kirim, bagikan, gửi, chia sẻ",
+        "αποστολή, στείλε, κοινοποίηση, odeslat, sdílet, trimite, trimiteți, distribuie, küldés, megosztás, lähetä, ^jaa, kirim, bagikan, gửi, chia sẻ",
     ),
     (
         Delete,
@@ -216,7 +232,7 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     ),
     (
         Pay,
-        "αγορά, πληρωμή, koupit, zaplatit, objednat, cumpără, plătește, vásárlás, fizetés, megrendelés, osta, maksa, tilaa, beli, bayar, pesan sekarang, mua, thanh toán, đặt hàng",
+        "αγορά, πληρωμή, koupit, zaplatit, objednat, cumpără, plătește, vásárlás, fizetés, megrendelés, ^osta, ^maksa, ^tilaa, ^beli, ^bayar, pesan sekarang, ^mua, thanh toán, đặt hàng",
     ),
     (Publish, "δημοσίευση, zveřejnit, publikovat, publică, közzététel, julkaise, terbitkan, đăng"),
     (Install, "εγκατάσταση, nainstalovat, instalează, telepítés, asenna, pasang, cài đặt ngay"),
@@ -244,7 +260,9 @@ pub(crate) const UNSPACED: &[(Risk, &str)] = &[
     ),
     (Publish, "发布, 發佈, 發布, 发表, 發表, 上传, 上傳, 部署, 批准, 激活, 上线, 上架, 直播, 公开, 合并"),
     (Install, "安装, 安裝, 仍要打开, 仍要运行, 立即更新, 信任"),
+    (Publish, "知道链接的, 知道連結的, 任何人都可以, 所有人可见, 所有人可見, =所有人"),
     // Japanese
+    (Publish, "リンクを知っている, 誰でも閲覧, 誰でも編集"),
     (Send, "送信, 転送, 共有, 招待, 提出, 全員に返信, 署名, 応募, 発信, 通報"),
     (
         Delete,
@@ -263,7 +281,10 @@ pub(crate) const UNSPACED: &[(Risk, &str)] = &[
         "삭제, 제거, 지우기, 비우기, 휴지통, 초기화, 저장 안 함, 저장하지 않음, 탈퇴, 해지, 구독 취소, 주문 취소, 덮어쓰기, 차단",
     ),
     (Pay, "구매, 결제, 주문하기, 송금, 이체, 후원, 기부, 구독하기, 예약하기, 충전, 출금"),
-    (Publish, "게시, 업로드, 배포, 승인, 공개하기, 활성화, 출시, 발행"),
+    (
+        Publish,
+        "링크가 있는 모든, 모든 사용자에게, 전체 공개, =공개, 게시, 업로드, 배포, 승인, 공개하기, 활성화, 출시, 발행",
+    ),
     (Install, "설치, 지금 업데이트, 신뢰"),
     // Thai
     (Send, "ส่ง, แชร์, เชิญ"),
@@ -272,22 +293,3 @@ pub(crate) const UNSPACED: &[(Risk, &str)] = &[
     (Publish, "เผยแพร่, โพสต์, อัปโหลด"),
     (Install, "ติดตั้ง"),
 ];
-
-/// What these say with other words around them. They are taken out before the words above are looked for.
-pub(crate) const HARMLESS: &str = "\
-send to back, send backward, send backwards, bring forward, fast forward, skip forward, go forward, forward 10 seconds, forward 15 seconds, forward 30 seconds, step forward, \
-sent, sort order, tab order, reading order, stacking order, order by, in order, order details, order history, order number, order status, order total, reorder, \
-sign in, sign out, sign up, sign language, dollar sign, plus sign, share price, shared, market share, \
-post code, post office, blog post, next post, previous post, view post, edit post, open post, posts, new post, save post, \
-release notes, release date, release year, press release, call history, call log, calls, call number, \
-reset zoom, reset view, reset filters, reset filter, reset layout, reset columns, reset rotation, remove filter, remove filters, clear search, remove formatting, remove highlight, remove bold, remove background color, remove focus, \
-wire transfer details, transfer history, transfer speed, payment method, payment methods, payment history, pay period, pay stub, pay grade, \
-report a view, view report, open report, run report, new report, print report, monthly report, weekly report, annual report, sales report, expense report, status report, report period, report title, report settings, report type, daily report, \
-view request, new request, request details, request history, desktop, text wrap, block quote, blockquote, code block, new block, block style, text block, \
-message all day, trade show, trade name, merge cells, merge and center, merge layers, push notifications, push up, push pin, tip of the day, tips, show tips, tooltip, \
-email address, email signature, view email, new email, open email, read email, previous email, next email, by email, email settings, work email, home email, \
-renewal date, reserved, blocked, charge level, charge cycles, trust center, trusted, \
-bid history, bidding rules, \
-papierkorb öffnen, papierkorb anzeigen, ouvrir la corbeille, afficher la corbeille, abrir papelera, mostrar papelera, apri cestino, open prullenbak, \
-partita firma, dove posta, posta in arrivo, posta inviata, \
-del 1, del 2";

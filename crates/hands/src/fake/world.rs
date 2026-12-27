@@ -91,6 +91,8 @@ pub struct World {
     pub late: HashMap<usize, u64>,
     /// Milliseconds an app takes to come forward.
     pub sluggish: u64,
+    /// Milliseconds the engine thinks before it asks what time it is.
+    pub thinks: u64,
     pub acts: usize,
     pub reads: usize,
     /// What was done, by whose leave.
