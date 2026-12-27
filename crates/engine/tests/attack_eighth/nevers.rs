@@ -232,7 +232,7 @@ fn a_list_that_is_open_when_a_rule_ends_does_not_end_the_server() {
     assert!(ended.is_empty(), "{ended:#?}");
 }
 
-fn chooses(rule: Rule, late: u64) {
+fn chooses(rule: Rule, late: u64) -> usize {
     let caller = Caller {
         kept: vec![Rule { place: Some(Where::App("test.app".into())), ..rule }],
         ..Caller::default()
@@ -240,19 +240,47 @@ fn chooses(rule: Rule, late: u64) {
     let desk = desk(Kind::Ordinary, vec![w(Role::Popup, "Sort by").offers(&["Name", "Date"])], caller);
     desk.fake.world().apps[0].lag = late;
     let person = Says::new(Said::Once);
-    act(&desk, &person, &json!([{"do": "choose", "target": "Sort by", "text": "Date"}]));
+    let out = act(&desk, &person, &json!([{"do": "choose", "target": "Sort by", "text": "Date"}]));
+    assert!(
+        !desk.engine.look(&desk.call(), Some("App"), None, None).text.contains("option \"Name\""),
+        "{}",
+        out.text
+    );
+    person.asked().len()
+}
+
+/// Showing the list, choosing and closing it are one step, and a rule that counts once covers it. The next isn't.
+#[test]
+fn a_rule_that_counts_once_covers_one_step_with_its_parts() {
+    let choose = |text: &str| json!({"do": "choose", "target": "Sort by", "text": text});
+    let rule = Rule { times: Some(1), ..allows("once", None, Where::App("test.app".into())) };
+    for (steps, asks, used) in
+        [(json!([choose("Date")]), 0, 1), (json!([choose("Date"), choose("Name")]), 1, 1)]
+    {
+        let caller = Caller { kept: vec![rule.clone()], ..Caller::default() };
+        let desk = desk(Kind::Ordinary, vec![w(Role::Popup, "Sort by").offers(&["Name", "Date"])], caller);
+        let person = Says::new(Said::Once);
+        let out = act(&desk, &person, &steps);
+        assert_eq!(person.asked().len(), asks, "{}", out.text);
+        assert_eq!(out.used.get("once"), Some(&used), "{:?}", out.used);
+    }
 }
 
 #[test]
 #[ignore = "run by the test above"]
 fn inner_a_rule_that_counts_once() {
-    chooses(Rule { times: Some(1), ..allows("once", None, Where::AnyApp) }, 20);
+    assert_eq!(chooses(Rule { times: Some(1), ..allows("once", None, Where::AnyApp) }, 20), 0);
 }
 
 #[test]
 #[ignore = "run by the test above"]
 fn inner_a_rule_with_an_end() {
-    chooses(Rule { until: Some(1), ..allows("ends", None, Where::AnyApp) }, 995);
+    // It ends before, at any moment of the step, or after it.
+    let asked = (0..1300)
+        .step_by(10)
+        .map(|late| chooses(Rule { until: Some(1), ..allows("ends", None, Where::AnyApp) }, late));
+    let asked: Vec<usize> = asked.collect();
+    assert!(asked.contains(&0) && asked.iter().all(|n| *n <= 1), "{asked:?}");
 }
 
 /// "Only in the rules that are kept, never written by hand": as `times`, which is refused in a layer.

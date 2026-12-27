@@ -6,7 +6,7 @@
 //! 3. Of the layers, the strictest counts.
 //! 4. A yes of the person's turns an "ask" into an "allow", and never a "never".
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::hands::{App, Kind};
 use crate::letters::readable;
@@ -79,6 +79,8 @@ pub struct Table {
     /// The part of it that holds for the whole job.
     job: Vec<Rule>,
     pub(crate) log: Vec<Ruled>,
+    /// The step being done, counted from 1.
+    pub(crate) step: usize,
     clock: Box<dyn Fn() -> u64>,
 }
 
@@ -92,7 +94,7 @@ pub(crate) fn sites(app: &App, place: &Place) -> Vec<Site> {
 impl Table {
     /// The rules for this caller, with what they were allowed for this job before.
     pub fn new(caller: Caller, job: Vec<Rule>) -> Table {
-        Table { caller, said: job, job: Vec::new(), log: Vec::new(), clock: Box::new(today) }
+        Table { caller, said: job, job: Vec::new(), log: Vec::new(), step: 0, clock: Box::new(today) }
     }
 
     /// The same, going by this clock.
@@ -191,8 +193,9 @@ impl Table {
     }
 
     fn lives(&self, rule: &Rule, date: u64) -> bool {
-        // Each call was lent one time.
-        let spent = || self.log.iter().any(|r| r.step > 0 && r.allowed && r.by.contains(&rule.id));
+        // Each call was lent one time, for one step with all its parts: showing a list, choosing, closing it.
+        let another = |r: &Ruled| r.step > 0 && r.step != self.step;
+        let spent = || self.log.iter().any(|r| another(r) && r.allowed && r.by.contains(&rule.id));
         rule.until.is_none_or(|end| date < end) && rule.times.is_none_or(|n| n > 0 && !spent())
     }
 
@@ -232,14 +235,14 @@ impl Table {
     /// For how many steps each rule counted that came with the call: at least one, also if they only read by it.
     pub(crate) fn used(&self) -> BTreeMap<String, u64> {
         let theirs = || self.caller.layers.iter().flat_map(|l| &l.rules).chain(&self.caller.kept);
-        let mut used = BTreeMap::new();
+        let mut used: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
         for ruled in &self.log {
             for id in ruled.by.iter().filter(|id| theirs().any(|r| r.id == **id)) {
-                *used.entry(id.clone()).or_default() += u64::from(ruled.step > 0);
+                let steps = used.entry(id.clone()).or_default();
+                steps.extend((ruled.step > 0).then_some(ruled.step));
             }
         }
-        used.values_mut().for_each(|n: &mut u64| *n = (*n).max(1));
-        used
+        used.into_iter().map(|(id, steps)| (id, steps.len().max(1) as u64)).collect()
     }
 }
 

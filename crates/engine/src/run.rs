@@ -103,6 +103,7 @@ impl<'a> Run<'a> {
         let mut receipts: Vec<Receipt> = Vec::new();
         for (i, step) in steps.iter().enumerate() {
             (self.at, self.marked, self.on) = (i + 1, step.risky, None);
+            self.table.step = self.at;
             let (was, heard) = (self.seen.clone(), self.told.clone());
             let receipt = self.step(step).unwrap_or_else(|r| r);
             let over = receipt.stops();

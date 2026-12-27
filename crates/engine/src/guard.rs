@@ -206,6 +206,14 @@ impl Guard {
     /// `yes`: the person's answer, which counts for the very same question only.
     pub fn judge(&self, table: &Table, case: Case<'_>, yes: Option<&Yes>) -> Verdict {
         let Case { app, action, view, marked, now } = case;
+        let go = |app, action, by, yes| {
+            let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
+            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, by, yes })))
+        };
+        // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
+        if let Action::Fold(_) = action {
+            return go(app, action, vec![TIDIES.to_owned()], None);
+        }
         if let Some(no) = barred(table, &app) {
             return Verdict::Never(no);
         }
@@ -268,8 +276,7 @@ impl Guard {
                 said = Some(Box::new(question));
             }
         }
-        let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
-        Verdict::Go(Permit(Box::new(Leave { app, action, ticket, by: ruling.by, yes: said })))
+        go(app, action, ruling.by, said)
     }
 
     /// Asks the person. An error is what to tell the agent.
@@ -373,5 +380,7 @@ fn forbidden(app: &App, action: &Action, view: &View) -> Option<No> {
     why.map(|why| No::new(why, PASSWORDS))
 }
 
+/// No list of options that we opened stays open.
+const TIDIES: &str = "always/tidies";
 /// Nothing is typed into a password field, nor where it can't be told whether it is one.
 const PASSWORDS: &str = "always/passwords";
