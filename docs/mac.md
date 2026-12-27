@@ -329,3 +329,25 @@ thirdhand runs, where both hear of it. Not measured: the key while VoiceOver is 
 Measured by the lane that builds the app, on macOS 26 with a program that launchd started through `SMAppService` (run
 52120092898): the front was borrowed and given back five times, 3 to 38 ms each way by macOS's reports. The second process
 that shuts an open list counts as thirdhand for macOS and has its permission.
+
+## When the app in front ends
+
+Measured by quitting, forcing and killing the app in front, 5 times each on both systems (run 52121756823). They differ:
+
+- **macOS 15:** 15 of 15 times the login window was reported in front first, and 0.2 to 2 ms later that the app had ended.
+  No other app was put in front for 0.9 s, when the trial brought one itself. A locked screen begins with the same report.
+  So the record is told that the system has the front, then that the app has ended, and if the front was only lent to that
+  app, the person's is asked for at once.
+- **macOS 26:** 15 of 15 times the app that had been in front before was reported in front, and 0.3 to 5 ms later that the
+  other had ended. Until then macOS often still says that it runs. If a third app came instead of the person's, it would be
+  taken for theirs [not seen].
+
+## What shows that a person called an app
+
+**thirdhand has no keyboard listener. It doesn't receive what a person types, and Accessibility stays the only permission.**
+That is decided, so don't add one: no event tap, no global monitor for keys, not even one that throws away all but
+Command-Tab.
+
+A click shows in macOS's own counts, and counts as calling an app. The counts also say when the last key was pressed, but not
+which. While Spotlight is open, the keyboard is said to be Spotlight's, though the app in front stays the same, and its
+keys count as any others (both systems, the same run).

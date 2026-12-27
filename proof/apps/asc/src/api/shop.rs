@@ -77,8 +77,7 @@ impl Fake {
             *left = left.saturating_sub(1);
             p.unseen == 0
         });
-        let (status, mut out) =
-            page(prices.iter().map(|p| p.show("appPricePoint,territory")).collect(), query);
+        let (status, mut out) = page(&prices, |p| p.show("appPricePoint,territory"), query);
         let points = prices.iter().map(|p| p.linked("appPricePoint"));
         let points = points.filter_map(|id| store.all("appPricePoints").find(|t| t.id == id));
         out["included"] = points.map(|p| p.show("")).collect();

@@ -83,6 +83,10 @@ impl Mac {
         if !may_use(&app.key) {
             return Err(No::NotAllowed);
         }
+        // Before the app is asked anything, since it can come forward by that at once.
+        if !matches!(permit.action(), Action::Front | Action::Start(_)) {
+            front::behind(app.run, permit.ticket());
+        }
         if let Action::Start(file) = permit.action() {
             return start::start(app, file.as_deref(), permit.ticket(), until);
         }

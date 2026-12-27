@@ -26,16 +26,6 @@ pub(crate) fn uploads(label: &str) -> bool {
     UPLOADS.has(&words) || UPLOADS_UNSPACED.holds(&words)
 }
 
-/// Whether a field takes the name of a file.
-pub(crate) fn file_name(field: &str) -> bool {
-    FILE_NAMES.is(&spaced(&readable(field)))
-}
-
-/// Whether a button prints.
-pub(crate) fn prints(label: &str) -> bool {
-    PRINTS.is(&spaced(&readable(label)))
-}
-
 /// Whether it is in a browser's own dialog for opening a file, which is chosen there for the website that asked. It is
 /// one if something in it is a file, takes the name of one or speaks of handing one over; if there is a list or there are
 /// pictures to open or choose from; or if it is called by its button, "Open", and says nothing else. A button alone
@@ -49,12 +39,12 @@ pub(crate) fn hands_over(app: &App, c: &Control, view: &View) -> bool {
     if buttons().any(|b| uploads(&b.label)) {
         return true;
     }
-    if buttons().any(|b| names::saves(&b.label) || prints(&b.label)) {
+    if buttons().any(|b| SAVES.names(&b.label) || PRINTS.names(&b.label)) {
         return false;
     }
     let holds = |o: &Control| match o.role {
         Role::Dialog => uploads(&o.label),
-        Role::Field | Role::Combo => file_name(&o.label),
+        Role::Field | Role::Combo => FILE_NAMES.names(&o.label),
         Role::Text | Role::Heading => false,
         _ => names::file(&o.label),
     };
@@ -67,7 +57,7 @@ pub(crate) fn hands_over(app: &App, c: &Control, view: &View) -> bool {
     let choice = dialog.iter().any(|o| matches!(o.role, Role::Row | Role::Image));
     let named = dialog.first().is_some_and(|d| takes(&d.label));
     let else_ = dialog.iter().any(|o| {
-        matches!(o.role, Role::Text | Role::Checkbox) || o.role.writes() && !names::searches(&o.label)
+        matches!(o.role, Role::Text | Role::Checkbox) || o.role.writes() && !SEARCHES.names(&o.label)
     });
     choice && buttons().any(|b| takes(&b.label) || other(&b.label))
         || buttons().any(|b| takes(&b.label)) && (named || !else_)

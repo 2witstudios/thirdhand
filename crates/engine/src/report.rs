@@ -33,7 +33,7 @@ pub(crate) fn act(run: &Run<'_>, steps: &[Step], receipts: &[Receipt], first: &T
     if !along.is_empty() {
         let _ = write!(out, "\nAlong the way:\n{}", fence(&run.watch.app.name, &along));
     }
-    let refs = &run.seat.borrow().refs;
+    let refs = run.refs.borrow();
     let mut now = refs.lines(&run.told);
     let mut heading = "Window now:";
     if now.len() > SMALL {
@@ -45,15 +45,18 @@ pub(crate) fn act(run: &Run<'_>, steps: &[Step], receipts: &[Receipt], first: &T
         out.push_str("\nNothing in the window is new.");
     } else {
         let _ = write!(out, "\n{heading}\n");
-        window(&mut out, &run.watch.app.name, &now);
+        window(&mut out, &run.watch.app.name, &now, &run.told);
     }
     notice(&mut out, &run.told);
     out
 }
 
-/// A window's lines, as many as fit, and how to get the rest.
-pub(crate) fn window(out: &mut String, app: &str, lines: &[String]) {
-    let room = LONGEST.saturating_sub(out.chars().count() + SPARE + app.chars().count());
+/// A window's lines, as many as fit with what is said below them, and how to get the rest.
+pub(crate) fn window(out: &mut String, app: &str, lines: &[String], told: &Told) {
+    let mut below = String::new();
+    notice(&mut below, told);
+    let others = [out.as_str(), app, &below].map(|t| t.chars().count()).iter().sum::<usize>();
+    let room = LONGEST.saturating_sub(others + SPARE);
     let shown = fitting(lines.iter(), room);
     out.push_str(&fence(app, &lines[..shown]));
     if shown < lines.len() {
@@ -62,7 +65,7 @@ pub(crate) fn window(out: &mut String, app: &str, lines: &[String]) {
 }
 
 /// How many of these lines there is room for.
-fn fitting<'l>(lines: impl Iterator<Item = &'l String>, mut room: usize) -> usize {
+pub(crate) fn fitting<'l>(lines: impl Iterator<Item = &'l String>, mut room: usize) -> usize {
     lines.map_while(|l| room.checked_sub(l.chars().count() + 1).map(|left| room = left)).count()
 }
 
@@ -125,11 +128,7 @@ fn lines(run: &Run<'_>, steps: &[Step], receipts: &[Receipt]) -> Vec<(End, Strin
         if matches!(receipt, Some(Receipt::Confirmed(_))) && run.changed_since(n) {
             line.push_str(" Since then it has changed.");
         }
-        if run.kept_front.contains(&n) {
-            line.push_str(
-                " The front couldn't be given back: the app may still be in front of the person's.",
-            );
-        }
+        line.extend(run.kept_front.get(&n).and_then(|b| b.words()));
         (end(receipt), line)
     };
     steps.iter().enumerate().map(line).collect()
@@ -209,7 +208,7 @@ pub(crate) fn look(app: &str, view: &Told, lines: &[String], filter: Option<&str
         return out;
     }
     match filter.map(str::to_lowercase).filter(|f| !f.is_empty()) {
-        None => window(&mut out, app, lines),
+        None => window(&mut out, app, lines, view),
         Some(want) => {
             let some: Vec<String> =
                 lines.iter().filter(|l| l.to_lowercase().contains(&want)).cloned().collect();
@@ -217,7 +216,7 @@ pub(crate) fn look(app: &str, view: &Told, lines: &[String], filter: Option<&str
                 let want = harmless(&clip(&one_line(&want), 80));
                 out = format!("Nothing matches \"{want}\" in {} lines.", lines.len());
             } else {
-                window(&mut out, app, &some);
+                window(&mut out, app, &some, view);
             }
         }
     }
@@ -226,7 +225,7 @@ pub(crate) fn look(app: &str, view: &Told, lines: &[String], filter: Option<&str
 }
 
 /// What isn't in the lines: a page that is still to come, what wasn't read, and which websites are there by name only.
-fn notice(out: &mut String, told: &Told) {
+pub(crate) fn notice(out: &mut String, told: &Told) {
     if told.loading {
         push(out, "(The page is still loading, so not all of it is there. Look again in a moment.)");
     }
