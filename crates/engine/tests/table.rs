@@ -1,6 +1,7 @@
 //! Tables of rules nobody thought of, each judged by the guard and by [`plain`], a second version of the rules.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+mod common;
 #[path = "table/plain.rs"]
 mod plain;
 
@@ -12,7 +13,7 @@ use engine::guard::{Case, Guard, Verdict};
 use engine::rules::{Answer, Caller, Rule, What};
 use engine::table::Table;
 use hands::fake::Chance;
-use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Place, Role, View};
+use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Place, Role, View};
 use plain::{WORDS, plain};
 use serde_json::{Value, json};
 
@@ -83,8 +84,7 @@ impl Step {
             Way::Return => Action::Keys(Chord::parse("return").unwrap(), Some(button)),
             Way::Menu => Action::Menu(MenuItem { path: vec!["Tools".into(), label.into()], leads: false }),
         };
-        let case =
-            Case { app, action, view: &view, marked: self.marked, stood: false, now: Moment::default() };
+        let case = Case { marked: self.marked, ..common::case(app, action, &view) };
         Guard::default().judge(table, case, None)
     }
 
@@ -372,27 +372,26 @@ fn a_stricter_rule_or_another_layer_never_allows_more() {
     });
 }
 
-/// An "always" to this very button, beside a sum, with every answer for paying. By chance they hardly ever meet.
+/// Whatever is paid is asked about each time, unless a rule for paying says otherwise, whatever else a yes was kept for.
 #[test]
-fn an_always_beside_a_sum_never_lifts_a_never() {
-    let mut never = 0;
-    for step in (0..Step::ALL).map(Step::nth).filter(|s| s.sum && !s.marked) {
-        let Some(exactly) = step.exactly() else { continue };
-        let site = PLACES[step.place].1.first().filter(|s| **s != "?");
-        let (key, place) = site.map_or(("app", "test.app"), |s| ("site", *s));
-        let always = json!({"id": "always", "answer": "allow", "what": "unclear", key: place,
-            "control": BUTTONS[step.button].0, "exactly": exactly});
-        for (level, answer) in
-            ["ask", "full"].into_iter().flat_map(|l| ["allow", "ask", "never"].map(|a| (l, a)))
-        {
-            let mut rules = vec![json!({"id": "pay", "what": "pay", "answer": answer})];
-            rules.extend(["app", "site"].map(|key| json!({"id": key, "answer": "allow", key: "*"})));
-            let caller = json!({"layers": [layer(level, rules)], "kept": [always]});
-            assert_eq!(wrong(&caller, step), None, "{step:?} {caller:#}");
-            let stopped = of(&guard(&caller, step)) == Answer::Never;
-            assert_eq!(stopped, answer == "never", "{step:?} {caller:#}");
-            never += usize::from(stopped);
+fn beside_a_sum_no_yes_lasts() {
+    let mut asked = 0;
+    for step in (0..Step::ALL).map(Step::nth).filter(|s| s.sum) {
+        for level in ["ask", "full"] {
+            let judge = |answer: &str| {
+                let mut rules = vec![json!({"id": "pay", "what": "pay", "answer": answer})];
+                rules.extend(["app", "site"].map(|key| json!({"id": key, "answer": "allow", key: "*"})));
+                let who =
+                    json!({"agent": "ag-1", "machine": "m", "job": "a", "layers": [layer(level, rules)]});
+                guard(&who, step)
+            };
+            // What does no harm runs, also beside a sum.
+            let Verdict::Ask(q) = judge("ask") else { continue };
+            assert!(q.always.is_none() && q.for_job.is_none(), "{step:?} {q:?}");
+            assert_eq!(q.each_time, Some("it is about money"), "{step:?} {q:?}");
+            assert_eq!(of(&judge("never")), Answer::Never, "{step:?} at {level}");
+            asked += 1;
         }
     }
-    assert!(never > 10, "{never}");
+    assert!(asked > 10, "{asked}");
 }

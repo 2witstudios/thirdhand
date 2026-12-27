@@ -64,7 +64,8 @@ fn at(id: u64, view: View) -> View {
     View { focus: Some(Id(id)), ..view }
 }
 fn judge(kind: Kind, caller: &Caller, action: Action, view: &View) -> Verdict {
-    let case = Case { app: app(kind), action, view, marked: false, stood: false, now: Moment::default() };
+    let case =
+        Case { app: app(kind), action, view, gone: &[], marked: false, stood: false, now: Moment::default() };
     Guard::default().judge(&common::table(caller), case, None)
 }
 fn runs(kind: Kind, action: Action, view: &View) -> bool {

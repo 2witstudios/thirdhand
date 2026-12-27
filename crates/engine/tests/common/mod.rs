@@ -29,6 +29,14 @@ impl Ask for Person {
     }
 }
 
+/// How a question begins that is asked once more, since what the first yes was for has changed.
+pub const ONCE_MORE: &str = "Something changed since your yes, so once more: ";
+
+/// Somebody who says yes to what they are shown, and no once it is something else.
+pub fn only_this(question: &Question) -> Said {
+    if question.what.starts_with(ONCE_MORE) { Said::No } else { Said::Once }
+}
+
 /// The website that most tests are on.
 pub const SITE: &str = "example.com";
 
@@ -67,7 +75,7 @@ pub fn keeps(rules: impl IntoIterator<Item = Rule>) -> Caller {
 
 /// One action by what a window shows, and nothing known of what was before.
 pub fn case(app: App, action: Action, view: &View) -> Case<'_> {
-    Case { app, action, view, marked: false, stood: false, now: Moment::default() }
+    Case { app, action, view, gone: &[], marked: false, stood: false, now: Moment::default() }
 }
 
 pub fn table(caller: &Caller) -> Table {

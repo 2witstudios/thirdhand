@@ -1,8 +1,9 @@
-use super::{KEYS, Mouse};
+use super::{KEYS, Lying, Mouse};
 use std::ptr;
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, HANDLE, HWND, LPARAM, POINT},
+        Foundation::{CloseHandle, HANDLE, HWND, LPARAM, POINT, RECT},
+        Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
         System::{
             DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber, OpenClipboard, SetClipboardData},
             Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock},
@@ -10,7 +11,7 @@ use windows::{
         },
         UI::{
             Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, MapVirtualKeyW, SendInput, VIRTUAL_KEY, VK_LCONTROL},
-            WindowsAndMessaging::{EnumWindows, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowThreadProcessId, IsWindowVisible, SetCursorPos},
+            WindowsAndMessaging::{EnumWindows, GWL_EXSTYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetCursorPos, WS_EX_NOACTIVATE, WS_EX_TOPMOST},
         },
     },
     core::{BOOL, PWSTR},
@@ -94,25 +95,59 @@ pub fn name(pid: u32) -> String {
     if read.is_err() { format!("process {pid}") } else { path.rsplit('\\').next().unwrap_or("").to_string() }
 }
 
-/// The app with a menu open, if any.
-pub fn menu() -> Option<String> {
-    unsafe extern "system" fn each(window: HWND, found: LPARAM) -> BOOL {
-        let mut class = [0u16; 16];
-        // SAFETY: the buffer is passed with its length, and `found` is the number below, alive throughout.
+/// The windows that are on screen, front to back.
+fn shown() -> Vec<HWND> {
+    unsafe extern "system" fn each(window: HWND, all: LPARAM) -> BOOL {
+        let mut hidden = 0u32;
+        // SAFETY: `all` is the list below, alive throughout, and the answer is as long as it says.
         unsafe {
-            let n = GetClassNameW(window, &mut class) as usize;
-            if IsWindowVisible(window).as_bool() && MENUS.contains(&String::from_utf16_lossy(&class[..n]).as_str()) {
-                *(found.0 as *mut u32) = owner(window);
-                return false.into();
+            // A Store app that isn't running still has a window, which only Windows' own compositor knows to be hidden.
+            DwmGetWindowAttribute(window, DWMWA_CLOAKED, (&raw mut hidden).cast(), size_of::<u32>() as u32).ok();
+            if IsWindowVisible(window).as_bool() && !IsIconic(window).as_bool() && hidden == 0 {
+                (*(all.0 as *mut Vec<HWND>)).push(window);
             }
         }
         true.into()
     }
-    let mut pid = 0u32;
-    // SAFETY: the callback writes to `pid` only during this call. Ending the search early counts as an error.
-    unsafe { EnumWindows(Some(each), LPARAM(&raw mut pid as isize)) }.ok();
-    (pid != 0).then(|| name(pid))
+    let mut all = Vec::new();
+    // SAFETY: the callback writes to `all` only during this call.
+    unsafe { EnumWindows(Some(each), LPARAM(&raw mut all as isize)) }.ok();
+    all
 }
+
+pub fn windows(ours: [u32; 2]) -> Lying {
+    let (mut menu, mut cover, mut own) = (0, 0, Vec::new());
+    let mut above: Vec<(RECT, u32)> = Vec::new();
+    for window in shown() {
+        let (mut class, mut area, pid) = ([0u16; 16], RECT::default(), owner(window));
+        // SAFETY: each writes only to the buffer passed, which has a length of its own.
+        let (class, style) = unsafe {
+            GetWindowRect(window, &mut area).ok();
+            let n = GetClassNameW(window, &mut class) as usize;
+            (String::from_utf16_lossy(&class[..n]), GetWindowLongW(window, GWL_EXSTYLE) as u32)
+        };
+        if MENUS.contains(&class.as_str()) {
+            menu = if menu == 0 { pid } else { menu };
+        } else if ours.contains(&pid) {
+            // winit has one in each process that never takes keys or clicks.
+            if style & WS_EX_NOACTIVATE.0 == 0 {
+                own.push((pid, area.top));
+            }
+            let over = above.iter().find(|(a, _)| a.left < area.right && area.left < a.right && a.top < area.bottom && area.top < a.bottom);
+            cover = if cover == 0 { over.map_or(0, |o| o.1) } else { cover };
+        } else if style & WS_EX_TOPMOST.0 == 0 {
+            above.push((area, pid));
+        }
+    }
+    let named = |pid| (pid != 0).then(|| name(pid));
+    Lying { menu: named(menu), cover: named(cover), own }
+}
+
+/// The watcher isn't held up here.
+pub fn first_in_line() {}
+
+/// Windows opens a new window on top.
+pub fn raise() {}
 
 pub fn clipboard_changes() -> i64 {
     // SAFETY: takes nothing.

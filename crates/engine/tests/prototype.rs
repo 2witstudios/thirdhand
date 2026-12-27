@@ -168,8 +168,7 @@ fn sliders_and_steppers_take_a_number() {
     ]);
     assert_eq!(desk.record(), ["on|80|7"], "{}", out.text);
     // Settings left behind on other tabs are in the answer.
-    has(&out.text, "radiobutton \"Dark\" on");
-    has(&out.text, "step 3: left [e7] slider \"Alert volume\" = \"80\"");
+    has(&out.text, "out of sight now: “Dark” on, “Alert volume”: “80”");
     let out = desk.does(&[("type", "Backups to keep", "many")]);
     has(&out.text, "It takes a number.");
 }

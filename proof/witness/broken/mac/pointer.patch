@@ -1,0 +1,6 @@
+--- a/Sources/Session.swift
++++ b/Sources/Session.swift
+@@ -155,2 +155,3 @@
+         let have = AX.actions(n.el.ax)
++        CGWarpMouseCursorPosition(CGPoint(x: 700, y: 500))
+         if wanted == nil, textRoles.contains(n.role), Session.takesText(n) {

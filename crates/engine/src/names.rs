@@ -1,7 +1,7 @@
 //! What one name means: whether it is known to do no harm, and what it is called if it isn't.
 
 use crate::again::once;
-use crate::deeds::gives;
+use crate::deeds::{gives, loses};
 use crate::known::*;
 use crate::letters::{disguised, humps, readable, spaced, spelled, unmasked};
 use crate::lexicon::{Hit, Lexicon, NAMES as RISKY, WINDOWS};
@@ -49,7 +49,7 @@ pub(crate) fn worded(label: &str) -> Vec<Risk> {
 }
 
 fn spoken(clear: &str, words: &str) -> Vec<Risk> {
-    let loses = LOSES.has(words) || LOSES_UNSPACED.holds(words);
+    let loses = loses(clear, words);
     if !loses && (HARMLESS.is(words) || NAMES.is(words) || STYLES.is(words))
         || !loses && one(clear) && shows(words) && !RISKY.begins(words)
     {
@@ -76,11 +76,20 @@ fn spoken(clear: &str, words: &str) -> Vec<Risk> {
 pub(crate) fn said(lexicon: &Lexicon, words: &str) -> Vec<Risk> {
     let thing = |rest: &str| THINGS.is(rest) || THINGS_UNSPACED.is(rest);
     let mut risks = Vec::new();
-    for words in std::iter::once(words.to_owned()).chain(once(words)) {
+    for words in [Some(words.to_owned()), once(words), plain(words)].into_iter().flatten() {
         let hits = lexicon.find(&words).into_iter();
         risks.extend(hits.filter(|(r, hit)| *r == Risk::Delete || !thing(&words[hit.to..])).map(|(r, _)| r));
     }
     distinct(risks)
+}
+
+/// The same words without "the", "your" and the like between them: whoever confirms "your order" confirms an order.
+fn plain(words: &str) -> Option<String> {
+    let all: Vec<&str> = words.split_whitespace().collect();
+    let [first, between @ .., last] = &all[..] else { return None };
+    let kept = between.iter().copied().filter(|w| !WHOSE.all().any(|whose| whose == *w));
+    let kept: Vec<&str> = [*first].into_iter().chain(kept).chain([*last]).collect();
+    (kept.len() < all.len()).then(|| format!(" {} ", kept.join(" ")))
 }
 
 /// Whether it is only the name of a thing where it is no button's: "Format", "Order".
@@ -207,6 +216,12 @@ pub(crate) fn everywhere(label: &str) -> bool {
     crate::own::everyday(label) || harmless(label) || answers(label).is_some()
 }
 
+/// Whether it confirms something, wherever the word stands in its name. In Korean that alone is every "OK".
+pub(crate) fn confirms(label: &str) -> bool {
+    let words = spaced(&readable(label));
+    CONFIRMS.holds(&words) && words.trim() != "확인"
+}
+
 /// Whether it binds somebody, gives access or rings, which is no kind of sending or publishing.
 pub(crate) fn binds(label: &str) -> bool {
     let words = spaced(&readable(label));
@@ -244,16 +259,16 @@ fn works_here(text: &str) -> bool {
 
 /// Whether a file of this name is plain text, which runs nothing when it is opened.
 pub(crate) fn plain_text(label: &str) -> bool {
-    let clear = readable(label);
-    let kind = clear.trim().rsplit_once('.').map(|(_, kind)| kind.to_lowercase());
-    kind.is_some_and(|k| ["txt", "md", "log"].contains(&k.as_str()))
+    ["txt", "md", "log"].iter().any(|kind| ends_in(label, kind))
 }
 
 /// Whether a file of this name is only read when it is opened.
 pub(crate) fn document(label: &str) -> bool {
-    let clear = readable(label);
-    let kind = clear.trim().rsplit_once('.').map(|(_, kind)| kind.to_lowercase());
-    kind.is_some_and(|k| DOCUMENTS.all().any(|d| d == k))
+    DOCUMENTS.all().any(|kind| ends_in(label, kind))
+}
+
+fn ends_in(label: &str, kind: &str) -> bool {
+    readable(label).trim().rsplit_once('.').is_some_and(|(_, last)| last.to_lowercase() == kind)
 }
 
 /// Whether a field holds a password, though it may show it.

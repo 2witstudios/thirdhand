@@ -16,6 +16,7 @@ fn still(action: &Action, then: &View, now: &View) -> bool {
         app: app(Kind::Ordinary),
         action: action.clone(),
         view,
+        gone: &[],
         marked: false,
         stood: false,
         now: Moment::default(),
@@ -81,7 +82,7 @@ fn what_cannot_be_told_again_is_not_remembered() {
     let of = c(3, Role::Popup, "Colour");
     let option = Control { of: Some(Id(3)), ..c(4, Role::Option, "Green") };
     let row = c(5, Role::Row, "Ana");
-    let tick = c(6, Role::Checkbox, "Reply to all");
+    let tick = c(6, Role::Checkbox, "Frobnicate all");
     let plain = view(vec![of.clone(), option.clone(), row.clone(), tick.clone()]);
     let mut written = plain.clone();
     written.controls.push(holds(c(7, Role::Area, "Message"), &"Dear all, ".repeat(30)));

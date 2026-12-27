@@ -283,10 +283,7 @@ impl Engine {
                     table.note(0, &by, true);
                     return Ok(());
                 }
-                Err(Verdict::Never(no)) => {
-                    table.note(0, &no.by, false);
-                    return Err(no.why);
-                }
+                Err(Verdict::Never(no)) => return Err(table.refuse(0, no)),
                 Err(Verdict::Ask(question)) => {
                     let what = question.what.clone();
                     let yes = self.guard.ask(call.person, table, question, &|| self.halted(call).is_some());
