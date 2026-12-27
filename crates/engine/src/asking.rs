@@ -114,6 +114,8 @@ fn lets_be(action: &Action, things: &[Thing], view: &View) -> bool {
 /// What the person reads.
 pub(crate) struct Words {
     pub(crate) text: String,
+    /// How it begins: what is done, where, for how much and to whom.
+    pub(crate) first: String,
     /// Whether that is all there is: nothing only counted, shortened or unread.
     pub(crate) whole: bool,
 }
@@ -148,6 +150,7 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
         all += &format!(", to {some}");
         whole &= everyone;
     }
+    let first = all.clone();
     let says: Vec<String> = found.says.iter().map(|t| quoted(t)).collect();
     let length = |all: &[String]| all.iter().map(|t| t.chars().count() + 2).sum::<usize>();
     let full: Vec<String> = set.iter().map(|a| a.told(LONG)).collect();
@@ -192,11 +195,14 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
     if untold > 0 {
         all += &format!(". {untold} more in the window not told here: look there before you say yes");
     }
+    if view.loading {
+        all += ". Its page is still loading, so not all of it is there yet";
+    }
     if view.cut {
         all += ". The window has more in it than could be read";
     }
-    whole &= !unread && untold == 0 && !view.cut && on != Cursor::Unseen && !all.contains(SHORTENED);
-    Words { text: all, whole }
+    whole &= !unread && untold == 0 && !view.partial() && on != Cursor::Unseen && !all.contains(SHORTENED);
+    Words { text: all, first, whole }
 }
 
 /// What is done, with a verb: "click “Send”".
@@ -245,7 +251,7 @@ impl Exactly {
     pub(crate) fn of(app: &App, action: &Action, view: &View, found: &Found, at: Moment) -> Exactly {
         let mut all = KEYS.build_hasher();
         let mut clocks = Vec::new();
-        (app.run, &app.key, &found.risks, &found.title, view.cut).hash(&mut all);
+        (app.run, &app.key, &found.risks, &found.title, view.partial()).hash(&mut all);
         found.says.iter().for_each(|text| text.hash(&mut all));
         action.control().map(|c| c.id).hash(&mut all);
         match action {

@@ -159,7 +159,7 @@ impl World {
         let focus = app.focus.map(|f| if shows(&f) { f } else { Id(u64::MAX) });
         let default = app.default.filter(shows);
         let knows = app.widgets.iter().map(|w| (w.control.id, w.knows.clone())).collect();
-        let (files, cut) = (app.files.clone(), app.cut);
+        let (files, cut, loading) = (app.files.clone(), app.cut, now < app.loads);
         self.history.push(Snapshot {
             at: now,
             run,
@@ -171,7 +171,7 @@ impl World {
         let mut shown = controls;
         // Even the platform never sees what a password field holds.
         shown.iter_mut().filter(|c| c.secure).for_each(|c| c.value.clear());
-        Some(View { at: now, controls: shown, focus, default, files, cut })
+        Some(View { at: now, controls: shown, focus, default, files, cut, loading })
     }
 
     fn put(&mut self, after: Duration, run: u64, work: Work) {

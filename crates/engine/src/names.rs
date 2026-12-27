@@ -5,6 +5,7 @@ use crate::deeds::gives;
 use crate::known::*;
 use crate::letters::{disguised, humps, readable, spaced, spelled, unmasked};
 use crate::lexicon::{Hit, Lexicon, NAMES as RISKY, WINDOWS};
+use crate::list::List;
 use crate::money::amounts;
 use crate::phrases::*;
 use crate::risk::Risk;
@@ -159,6 +160,35 @@ pub(crate) fn drafts(label: &str) -> bool {
 /// "Print…": it asks more before anything happens.
 fn opens_more(clear: &str) -> bool {
     clear.trim_end().ends_with("...")
+}
+
+/// The folders that mail, notes, pictures and files are kept in, wherever one is.
+static FOLDERS: List = List::new(
+    "\
+    inbox, all inboxes, sent, sent items, sent mail, sent messages, drafts, archive, archived, all mail, outbox, junk, \
+    junk email, junk mail, spam, trash, bin, recycle bin, deleted items, deleted messages, recently deleted, snoozed, starred, \
+    flagged, downloads, documents, desktop, pictures, movies, music, posteingang, gesendet, entwürfe, archiv, werbung, \
+    papierkorb, zuletzt gelöscht, dokumente, schreibtisch, bilder, boîte de réception, envoyés, messages envoyés, brouillons, \
+    archives, indésirables, corbeille, suppressions récentes, téléchargements, bureau, images, bandeja de entrada, \
+    entrada, enviados, borradores, archivo, correo no deseado, papelera, eliminado, descargas, documentos, escritorio, \
+    imágenes, caixa de entrada, rascunhos, arquivo, lixo eletrônico, lixeira, itens apagados, transferências, imagens, \
+    in arrivo, posta in arrivo, inviati, posta inviata, bozze, archivio, posta indesiderata, cestino, eliminati di recente, \
+    download, documenti, scrivania, immagini, postvak in, verzonden, concepten, ongewenst, prullenbak, onlangs verwijderd, \
+    documenten, bureaublad, afbeeldingen, inkorg, skickat, utkast, skräppost, papperskorg, dokument, indbakke, sendt, \
+    kladder, papirkurv, innboks, utkast, søppelpost, odebrane, wysłane, szkice, archiwum, kosz, pobrane, dokumenty, \
+    gelen kutusu, gönderilenler, taslaklar, arşiv, çöp kutusu, belgeler, indirilenler, входящие, отправленные, черновики, \
+    архив, спам, корзина, недавно удаленные, загрузки, документы, صندوق الوارد, المرسلة, المسودات, الأرشيف, سلة المهملات, \
+    التنزيلات, المستندات, 收件箱, 已发送, 草稿, 草稿箱, 归档, 垃圾邮件, 废纸篓, 最近删除, 下载, 文稿, 文档, 桌面, 受信, 受信トレイ, 送信済み, \
+    下書き, アーカイブ, 迷惑メール, ゴミ箱, 最近削除した項目, ダウンロード, 書類, デスクトップ, 받은 편지함, 보낸 편지함, 임시 보관함, \
+    보관함, 스팸, 휴지통, 최근 삭제된 항목, 다운로드, 문서, 데스크탑",
+);
+
+/// Whether all it says is which folder this is, and how much there is in it.
+pub(crate) fn folder(label: &str) -> bool {
+    let clear = readable(label);
+    let bare =
+        clear.trim_end_matches(|c: char| c.is_numeric() || c.is_whitespace() || matches!(c, '(' | ')'));
+    one(bare) && !disguised(&spaced(bare)) && FOLDERS.is(&spaced(bare))
 }
 
 /// Whether nothing stands in it but words, so that no second thing can hide behind a sign.

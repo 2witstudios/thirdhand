@@ -63,6 +63,8 @@ pub enum Does {
     ComeForward,
     /// Answers nothing and does nothing for this many milliseconds.
     Nap(u64),
+    /// Its page says that it is loading for this many milliseconds.
+    Load(u64),
     /// Takes the page that a control is on to another address, and changes nothing else about it.
     Lead(u64, String),
     Quit,
@@ -104,6 +106,8 @@ pub struct FakeApp {
     pub files: Vec<File>,
     /// Whether it has more than is ever read.
     pub cut: bool,
+    /// Until when its page says that it is still loading.
+    pub loads: Moment,
     pub manner: Manner,
     /// Milliseconds it takes to do anything.
     pub lag: u64,
@@ -214,6 +218,7 @@ impl FakeApp {
             default: None,
             files: Vec::new(),
             cut: false,
+            loads: Moment::default(),
             manner: Manner::Promised,
             lag: 20,
             hangs: Moment::default(),
@@ -317,6 +322,7 @@ impl FakeApp {
                 return if holds { yes.clone() } else { no.clone() };
             }
             Does::Nap(ms) => self.hangs = now + Duration::from_millis(*ms),
+            Does::Load(ms) => self.loads = now + Duration::from_millis(*ms),
             Does::Lead(n, address) => self.lead(self.id(*n), address),
             Does::Quit => self.app.running = false,
             Does::Later(..) | Does::ComeForward => return vec![does.clone()],
