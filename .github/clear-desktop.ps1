@@ -4,7 +4,7 @@ reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE /v DisablePrivacyExperienc
 Stop-Process -Name WWAHost -Force -ErrorAction SilentlyContinue
 # It greets new accounts with a window that takes the front, whenever it is ready.
 reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v OneDriveSetup /f 2>$null; reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v OneDrive /f 2>$null
-Stop-Process -Name OneDrive, OneDriveSetup -Force -ErrorAction SilentlyContinue
+Stop-Process -Name OneDrive, OneDriveSetup, AzureArcSetup -Force -ErrorAction SilentlyContinue
 # GitHub's own agent on these machines asks wsl.exe something every 30 s. Where WSL isn't installed, that opens a console to
 # offer it, over whatever is in front. So wsl.exe starts nothing here.
 reg add 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe' /v Debugger /t REG_SZ /d 'cmd.exe /d /c exit 1 &' /f

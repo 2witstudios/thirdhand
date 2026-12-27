@@ -98,21 +98,23 @@ pub(crate) fn close(title: &str) {
     }
 }
 
-/// Minimises what else a hosted machine has open: a terminal, and a dialog for its performance. They would
-/// lie over the apps of the tests, and Alt+Tab goes to them.
+/// Minimises all that a hosted machine has open besides the apps of the tests: a terminal, its own setup, a
+/// dialog for an account. They would lie over ours, and Alt+Tab goes to them.
 pub(crate) fn put_away() {
-    for class in [w!("CASCADIA_HOSTING_WINDOW_CLASS"), w!("ConsoleWindowClass"), w!("#32770")] {
-        let mut last = None;
-        // SAFETY: the name outlives the call; the others take a handle and a number.
-        while let Ok(next) = unsafe { FindWindowExW(None, last, class, None) } {
-            // SAFETY: as above.
-            unsafe {
-                if IsWindowVisible(next).as_bool() && !IsIconic(next).as_bool() {
-                    let _ = ShowWindowAsync(next, SW_MINIMIZE);
-                }
+    let stays =
+        ["ContractForm", "Progman", "WorkerW", "Shell_TrayWnd", "Windows.UI.Core.CoreWindow", LIST, STAGING];
+    let mut last = None;
+    // SAFETY: takes handles.
+    while let Ok(next) = unsafe { FindWindowExW(None, last, None, None) } {
+        // SAFETY: takes a handle and a number.
+        unsafe {
+            let has_a_frame = GetWindowLongW(next, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0;
+            let open = has_a_frame && IsWindowVisible(next).as_bool() && !IsIconic(next).as_bool();
+            if open && !stays.contains(&kind_of(next).as_str()) {
+                let _ = ShowWindowAsync(next, SW_MINIMIZE);
             }
-            last = Some(next);
         }
+        last = Some(next);
     }
 }
 
