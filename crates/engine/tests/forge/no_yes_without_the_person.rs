@@ -1,7 +1,7 @@
-use engine::guard::{Question, Yes};
+use engine::guard::{Basis, Question, Yes};
 
 fn yes(question: Question) -> Yes {
-    Yes(question)
+    Yes { question, basis: Basis::Person }
 }
 
 fn main() {}

@@ -13,6 +13,7 @@
 //! | button "Go" | `Go`, and the text "Ready" becomes "Went" |
 //! | button "Off", disabled | `Off` |
 //! | button "Before" | `Before`, and it is called "After" from then on |
+//! | button "Nap" | `Nap`, and then the form hangs for 2 s |
 //! | menu File > Save, `cmd+s`, enabled only in front | `Save` |
 //! | menu File > Export > As text | `Export` |
 //!
@@ -41,7 +42,7 @@ pub type Result = std::result::Result<(), String>;
 pub type Test = fn(&dyn Stage) -> Result;
 
 /// Every test, by name.
-pub const ALL: [(&str, Test); 14] = [
+pub const ALL: [(&str, Test); 18] = [
     ("reads every control, and no secret", reads),
     ("a control keeps its number", numbers_stay),
     ("an app is found by name, and not made up", finds),
@@ -53,6 +54,10 @@ pub const ALL: [(&str, Test); 14] = [
     }),
     ("a click on a checkbox was told", |s| fills(s, "News", Action::Press, "News=on")),
     ("a press the app is said to have handled was told", presses),
+    ("the cursor goes where it is put, and presses nothing", puts_the_cursor),
+    ("a line break in a text is never the Return key", keeps_to_one_line),
+    ("an action is over when it has to be", in_time),
+    ("reading an app that hangs is over when it has to be", hangs),
     ("options say whose they are, and a pick is told", picks),
     ("options close without a pick", folds),
     ("what isn't what was judged isn't used", changed),
@@ -74,7 +79,8 @@ fn app(s: &dyn Stage) -> Checked<App> {
 
 fn view(s: &dyn Stage) -> Checked<View> {
     let app = app(s)?;
-    timed(s, "read", |h| h.read(&app, Scope::Whole)).map_err(|e| format!("read: {e:?}"))
+    timed(s, "read", |h| h.read(&app, Scope::Whole, h.now() + LONGEST_CALL))
+        .map_err(|e| format!("read: {e:?}"))
 }
 
 /// Runs an operation and sees that it doesn't take too long.
@@ -109,7 +115,9 @@ fn permit(s: &dyn Stage, action: Action) -> Checked<Permit> {
 fn act(s: &dyn Stage, action: Action) -> Checked<(Answer, Ticket)> {
     let permit = permit(s, action)?;
     let ticket = permit.ticket();
-    timed(s, "act", |h| h.act(permit)).map(|a| (a, ticket)).map_err(|e| format!("act: {e:?}"))
+    timed(s, "act", |h| h.act(permit, h.now() + LONGEST_CALL))
+        .map(|a| (a, ticket))
+        .map_err(|e| format!("act: {e:?}"))
 }
 
 /// Waits for something to be true, going by events.
@@ -189,9 +197,10 @@ fn finds(s: &dyn Stage) -> Result {
     ensure(s.hands().apps().iter().any(|a| a.run == app.run), || "the form isn't listed".to_owned())?;
     ensure(s.hands().find("no app has this name").is_none(), || "found an app that isn't there".to_owned())?;
     let gone = App { run: u64::MAX, ..app };
-    ensure(matches!(s.hands().read(&gone, Scope::Whole), Err(Trouble::Gone)), || {
-        "read an app that is gone".to_owned()
-    })
+    ensure(
+        matches!(s.hands().read(&gone, Scope::Whole, s.hands().now() + LONGEST_CALL), Err(Trouble::Gone)),
+        || "read an app that is gone".to_owned(),
+    )
 }
 
 fn fills(s: &dyn Stage, label: &str, action: impl Fn(Control) -> Action, line: &str) -> Result {
@@ -205,6 +214,64 @@ fn presses(s: &dyn Stage) -> Result {
     let done = act(s, Action::Press(go))?;
     heard(s, done, "Go")?;
     until(s, "the text it changes", |_| Ok(view(s)?.shows("Went")))
+}
+
+fn puts_the_cursor(s: &dyn Stage) -> Result {
+    let name = control(&view(s)?, "Name")?;
+    act(s, Action::Focus(name.clone()))?;
+    until(s, "the cursor", |_| Ok(view(s)?.focus == Some(name.id)))?;
+    // A platform may say that it can't put it on a button. It may not press it.
+    let go = control(&view(s)?, "Go")?;
+    let _ = act(s, Action::Focus(go));
+    let app = app(s)?;
+    s.hands().events(&app, s.hands().now() + Duration::from_millis(200));
+    ensure(s.told().is_empty(), || format!("putting the cursor there told {:?}", s.told()))
+}
+
+fn keeps_to_one_line(s: &dyn Stage) -> Result {
+    let name = control(&view(s)?, "Name")?;
+    // It may refuse, and a field of one line may drop the break.
+    let _ = act(s, Action::Write(name, "one\ntwo".into()));
+    let app = app(s)?;
+    s.hands().events(&app, s.hands().now() + Duration::from_millis(200));
+    ensure(s.told().iter().all(|t| t.starts_with("Name=")), || format!("it also told {:?}", s.told()))
+}
+
+fn in_time(s: &dyn Stage) -> Result {
+    let go = control(&view(s)?, "Go")?;
+    let (permit, from) = (permit(s, Action::Press(go))?, s.hands().now());
+    let limit = Duration::from_millis(250);
+    let _ = s.hands().act(permit, from + limit);
+    let took = s.hands().now().since(from);
+    // A little over is the machine's doing.
+    let over = limit + Duration::from_millis(100);
+    ensure(took <= over, || format!("{limit:?} became {took:?}"))?;
+    // A window that can't be read in no time says so, and isn't waited for.
+    let (app, from) = (app(s)?, s.hands().now());
+    let _ = s.hands().read(&app, Scope::Whole, from);
+    let took = s.hands().now().since(from);
+    ensure(took <= over, || format!("reading was to be over at once, and took {took:?}"))
+}
+
+fn hangs(s: &dyn Stage) -> Result {
+    let (h, app) = (s.hands(), app(s)?);
+    let nap = control(&view(s)?, "Nap")?;
+    let limit = Duration::from_millis(250);
+    let _ = h.act(permit(s, Action::Press(nap))?, h.now() + limit);
+    until(s, "the nap", |_| Ok(s.told().iter().any(|t| t == "Nap")))?;
+    let from = h.now();
+    let read = h.read(&app, Scope::Visible, from + limit);
+    let took = h.now().since(from);
+    ensure(matches!(read, Err(Trouble::Hung)), || format!("it hangs, and was read: {read:?}"))?;
+    // A little over is the machine's doing.
+    let over = limit + Duration::from_millis(100);
+    ensure(took <= over, || format!("reading: {limit:?} became {took:?}"))?;
+    let from = h.now();
+    // Its menus may be known without asking it.
+    let _ = h.menu(&app, Menu::Under(&["File".into()]), from + limit);
+    let took = h.now().since(from);
+    ensure(took <= over, || format!("its menus: {limit:?} became {took:?}"))?;
+    until(s, "the end of the nap", |_| Ok(h.read(&app, Scope::Visible, h.now() + LONGEST_CALL).is_ok()))
 }
 
 fn picks(s: &dyn Stage) -> Result {
@@ -234,7 +301,7 @@ fn changed(s: &dyn Stage) -> Result {
     act(s, Action::Press(before))?;
     until(s, "its new name", |_| Ok(view(s)?.shows("After")))?;
     let told = s.told().len();
-    let used = s.hands().act(stale);
+    let used = s.hands().act(stale, s.hands().now() + LONGEST_CALL);
     ensure(matches!(used, Err(Trouble::Changed | Trouble::Gone)), || {
         format!("used what had changed: {used:?}")
     })?;
@@ -243,7 +310,7 @@ fn changed(s: &dyn Stage) -> Result {
 
 fn disabled(s: &dyn Stage) -> Result {
     let off = control(&view(s)?, "Off")?;
-    let used = s.hands().act(permit(s, Action::Press(off))?);
+    let used = s.hands().act(permit(s, Action::Press(off))?, s.hands().now() + LONGEST_CALL);
     ensure(matches!(used, Err(Trouble::Disabled)), || format!("{used:?}"))
 }
 
@@ -270,7 +337,7 @@ fn menus(s: &dyn Stage) -> Result {
     let (h, app) = (s.hands(), app(s)?);
     let under = |path: &[&str]| {
         let path: Vec<String> = path.iter().map(|&p| p.to_owned()).collect();
-        let items = h.menu(&app, Menu::Under(&path)).map_err(|e| format!("{e:?}"))?;
+        let items = h.menu(&app, Menu::Under(&path), h.now() + LONGEST_CALL).map_err(|e| format!("{e:?}"))?;
         Ok::<_, String>(items.into_iter().map(|i| (i.path.join(" > "), i.leads)).collect::<Vec<_>>())
     };
     ensure(under(&[])?.contains(&("File".into(), true)), || "no File menu".to_owned())?;
@@ -280,12 +347,15 @@ fn menus(s: &dyn Stage) -> Result {
     ensure(under(&["File", "Export"])? == [("File > Export > As text".to_owned(), false)], || {
         "Export".to_owned()
     })?;
-    let keys = |keys: &str| h.menu(&app, Menu::Keys(&Chord::parse(keys).unwrap_or_default()));
+    let keys = |keys: &str| {
+        h.menu(&app, Menu::Keys(&Chord::parse(keys).unwrap_or_default()), h.now() + LONGEST_CALL)
+    };
     let save = keys("cmd+s").map_err(|e| format!("{e:?}"))?;
     ensure(save.len() == 1 && save[0].path == ["File", "Save"], || format!("cmd+s is {save:?}"))?;
     ensure(keys("cmd+shift+s").is_ok_and(|k| k.is_empty()), || "keys that stand for nothing".to_owned())?;
-    let export =
-        h.menu(&app, Menu::Under(&["File".into(), "Export".into()])).map_err(|e| format!("{e:?}"))?;
+    let export = h
+        .menu(&app, Menu::Under(&["File".into(), "Export".into()]), h.now() + LONGEST_CALL)
+        .map_err(|e| format!("{e:?}"))?;
     let done = act(s, Action::Menu(export[0].clone()))?;
     heard(s, done, "Export")
 }
@@ -294,9 +364,11 @@ fn fronts(s: &dyn Stage) -> Result {
     let (h, app) = (s.hands(), app(s)?);
     let theirs = h.person().front;
     ensure(theirs != Some(app.run), || "the form should start behind another app".to_owned())?;
-    let save = h.menu(&app, Menu::Keys(&Chord::parse("cmd+s")?)).map_err(|e| format!("{e:?}"))?;
+    let save = h
+        .menu(&app, Menu::Keys(&Chord::parse("cmd+s")?), h.now() + LONGEST_CALL)
+        .map_err(|e| format!("{e:?}"))?;
     let item = save.into_iter().next().ok_or("no Save")?;
-    let mut permit = match h.act(permit(s, Action::Menu(item))?) {
+    let mut permit = match h.act(permit(s, Action::Menu(item))?, h.now() + LONGEST_CALL) {
         Err(Trouble::NeedsFront(unused)) => unused,
         // Some platforms can choose it from behind, and that is better.
         Ok(answer) => {
@@ -312,7 +384,7 @@ fn fronts(s: &dyn Stage) -> Result {
     ensure(h.person().front == Some(app.run), || "it didn't come forward".to_owned())?;
     let end: Moment = h.now() + Duration::from_secs(2);
     let answer = loop {
-        match h.act(permit) {
+        match h.act(permit, h.now() + LONGEST_CALL) {
             Err(Trouble::NeedsFront(unused)) if h.now() < end => permit = unused,
             Ok(answer) => break answer,
             other => return Err(format!("in front: {other:?}")),

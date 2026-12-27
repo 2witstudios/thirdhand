@@ -1,0 +1,20 @@
+[package]
+name = "server"
+description = "Speaks MCP with agents, and carries the person's questions, stop and resume, on every platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+engine.workspace = true
+# MCP is JSON
+serde_json = "1"
+
+[dev-dependencies]
+# the desktop that isn't real
+hands.workspace = true
+
+[lints]
+workspace = true

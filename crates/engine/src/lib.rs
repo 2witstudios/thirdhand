@@ -13,6 +13,7 @@
 pub mod chord;
 pub mod engine;
 mod find;
+mod front;
 pub mod guard;
 pub mod hands;
 pub mod job;
@@ -23,6 +24,7 @@ mod run;
 pub mod step;
 mod steps;
 mod text;
+mod turns;
 pub mod view;
 pub mod watch;
 mod words;

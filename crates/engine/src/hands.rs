@@ -9,11 +9,13 @@ use std::time::Duration;
 
 use crate::chord::Chord;
 use crate::guard::Permit;
+use crate::text::shown;
 use crate::view::{Control, Role, View};
 
 /// A computer's apps, as something to read, act on and listen to.
 ///
-/// No operation may take longer than [`LONGEST_CALL`]: an app that hangs is `Hung` or `Silent`.
+/// No operation takes longer than [`LONGEST_CALL`], or than it is told: an app that hangs is `Hung` or
+/// `Silent`.
 pub trait Hands: Sync {
     /// The platform's clock. Everything it reports is stamped with this.
     fn now(&self) -> Moment;
@@ -24,16 +26,19 @@ pub trait Hands: Sync {
     /// The app an agent means by a name, running or installed. Reads only; starts nothing.
     fn find(&self, name: &str) -> Option<App>;
 
-    /// What the app's windows show, the one in use first.
-    fn read(&self, app: &App, scope: Scope) -> Result<View, Trouble>;
+    /// What the app's windows show, the one in use first. Returns by then at the latest, with `Hung` if the
+    /// app hasn't answered: the engine reads once more while it has the front, just before it acts.
+    fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble>;
 
-    /// Items of the menu bar. A menu that has to be opened for this is closed again.
-    fn menu(&self, app: &App, which: Menu<'_>) -> Result<Vec<MenuItem>, Trouble>;
+    /// Items of the menu bar. A menu that has to be opened for this is closed again. Over by then, like a read.
+    fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble>;
 
-    /// Does the one thing the permit allows, if its control still is what the permit says: the same
-    /// role and label, and for keys the same focus. Returns once the app has it, so that the front can
-    /// be given back at once.
-    fn act(&self, permit: Permit) -> Result<Answer, Trouble>;
+    /// Does the one thing the permit allows, if its control still is what the permit says: the same id,
+    /// role and label, not disabled, not a password field all of a sudden, and for keys the same focus. A menu
+    /// item isn't chosen while the cursor is in a password field. Returns once the app has it, so that the front can
+    /// be given back at once, and until then at the latest: an app that hasn't answered by then is
+    /// `Silent`. That is how the person gets the front back from an app that hangs.
+    fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble>;
 
     /// What happened in the app since the last call. Waits for something until then; returns at once
     /// when there is something.
@@ -47,7 +52,7 @@ pub trait Hands: Sync {
     fn give_back(&self);
 }
 
-/// The longest any operation may take.
+/// The longest an operation may take that isn't told until when, and the longest any is given.
 pub const LONGEST_CALL: Duration = Duration::from_millis(1500);
 
 /// A point on the platform's clock.
@@ -134,13 +139,14 @@ pub struct MenuItem {
 /// One thing done to an app. It holds what was judged, so the platform can see that it still is so.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Action {
-    /// Press it: a button, a link, a checkbox, a row.
+    /// Press it: a button, a link, a checkbox. A row is only selected, even where a click would open it.
     Press(Control),
     /// Open it, as a double click does.
     Open(Control),
-    /// Put the cursor in it.
+    /// Put the cursor in it. Like showing and closing options this never presses anything: where there is
+    /// no other way, it is `Cannot`.
     Focus(Control),
-    /// Replace everything in it.
+    /// Replace everything in it. A line break in the text is a character and never the Return key.
     Write(Control, String),
     /// Set its number.
     Set(Control, f64),
@@ -157,9 +163,10 @@ pub enum Action {
     },
     /// Choose from the menu bar.
     Menu(MenuItem),
-    /// Press keys. They land on this control, if any has the focus.
+    /// Press keys. They go to this app and never to the system, and land on this control, if any has the
+    /// focus.
     Keys(Chord, Option<Control>),
-    /// Start the app, or open this file in it, behind whatever is in front.
+    /// Start the app, or open the file with this path in it, behind whatever is in front. Never an address.
     Start(Option<String>),
     /// Bring the app forward, remembering what was there.
     Front,
@@ -259,6 +266,7 @@ pub struct Person {
 
 impl fmt::Display for App {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.name)
+        // An app names itself, and can put anything in there.
+        f.write_str(&shown(&self.name))
     }
 }

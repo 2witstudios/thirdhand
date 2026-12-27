@@ -101,8 +101,9 @@ pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Optio
     found.or_else(|| marked.then(|| (Risk::Marked, called(action))))
 }
 
+/// All of it, since a yes is for what it says to the last letter. It can't end its own quotes.
 fn quoted(s: &str) -> String {
-    format!("“{}”", clip(s, 200))
+    format!("“{}”", s.replace(['“', '”'], "\""))
 }
 
 fn called(action: &Action) -> String {
@@ -150,7 +151,9 @@ fn press(app: &App, c: &Control, view: &View) -> Option<(Risk, String)> {
         let around = view.around(c.id).iter().filter(|t| t.speaks() || t.role == Role::Window);
         let mut said = around.flat_map(|t| [&t.label, &t.value]);
         return said.find_map(|t| {
-            name(t).map(|(r, _)| (r, format!("{}, where the window says {}", quoted(&c.label), quoted(t))))
+            name(t).map(|(r, _)| {
+                (r, format!("{}, where the window says {}", quoted(&c.label), quoted(&clip(t, 200))))
+            })
         });
     }
     None

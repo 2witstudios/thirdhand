@@ -1,7 +1,7 @@
 error[E0308]: mismatched types
  --> tests/forge/no_action_without_a_permit.rs:4:23
   |
-4 |     let _ = hands.act(action);
+4 |     let _ = hands.act(action, hands.now());
   |                   --- ^^^^^^ expected `Permit`, found `Action`
   |                   |
   |                   arguments to this method are incorrect
@@ -9,5 +9,5 @@ error[E0308]: mismatched types
 note: method defined here
  --> src/hands.rs
   |
-  |     fn act(&self, permit: Permit) -> Result<Answer, Trouble>;
+  |     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble>;
   |        ^^^

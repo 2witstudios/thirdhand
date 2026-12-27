@@ -14,6 +14,7 @@ repository = "https://github.com/2witstudios/thirdhand"
 [workspace.dependencies]
 engine = { path = "crates/engine" }
 hands = { path = "crates/hands" }
+server = { path = "crates/server" }
 
 # A platform crate can't inherit these, since it needs `unsafe`. It lists its own.
 [workspace.lints.rust]

@@ -18,7 +18,7 @@ pub enum Receipt {
     Sent(Reason),
     /// Not done: the person or the rules said no.
     Refused(Reason),
-    /// Not done, or the app was seen to be otherwise.
+    /// Not done, or done and seen to have come out otherwise. The reason says which.
     Failed(Reason),
 }
 
@@ -39,16 +39,25 @@ pub struct Reason {
     pub seen: Vec<String>,
     /// Whether the steps after it are left out.
     pub stops: bool,
+    /// Whether it was done all the same: always for a `Sent`, and for a `Failed` that was seen to have
+    /// come out otherwise. Such a step isn't simply done again.
+    pub done: bool,
 }
 
 impl Reason {
     /// In our words only. The list goes on after a `Sent` and stops after the others.
     pub(crate) fn new(words: impl Into<String>) -> Reason {
-        Reason { words: words.into(), seen: Vec::new(), stops: false }
+        Reason { words: words.into(), seen: Vec::new(), stops: false, done: false }
     }
 
     pub(crate) fn seeing(mut self, seen: Vec<String>) -> Reason {
         self.seen = seen;
+        self
+    }
+
+    /// It was done, whatever came of it.
+    pub(crate) fn done(mut self) -> Reason {
+        self.done = true;
         self
     }
 
@@ -81,6 +90,9 @@ impl Receipt {
                 format!("SENT, NOT CONFIRMED: {step}. {} Check before you call it done.", r.words)
             }
             Receipt::Refused(r) => format!("REFUSED: {step}. {}", r.words),
+            Receipt::Failed(r) if r.done => {
+                format!("FAILED: {step}. It was done, and didn't come out as asked. {}", r.words)
+            }
             Receipt::Failed(r) => format!("FAILED: {step}. {}", r.words),
         }
     }
@@ -231,10 +243,12 @@ pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard) -> Receipt 
     let said = match (look(&aim(&acted.action), seen), acted.answer) {
         (_, Answer::Silent) => {
             return Receipt::Sent(
-                Reason::new("The app stopped answering, so it may or may not have happened.").stopping(),
+                Reason::new("The app stopped answering, so it may or may not have happened.")
+                    .done()
+                    .stopping(),
             );
         }
-        (Look::Otherwise(words), _) => return failed(words),
+        (Look::Otherwise(words), _) => return Receipt::Failed(Reason::new(words).done()),
         (Look::AsAsked(_), _) if matches!(acted.action, Action::Write(..)) => {
             "The field shows the text, but its app may not have been told."
         }
@@ -245,5 +259,5 @@ pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard) -> Receipt 
         _ if seen.same(&acted.before) => "The app didn't say it took it, and nothing visible changed.",
         _ => "The app didn't say it took it. The window changed afterwards, which may have another cause.",
     };
-    Receipt::Sent(Reason::new(said))
+    Receipt::Sent(Reason::new(said).done())
 }
