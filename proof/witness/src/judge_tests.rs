@@ -229,3 +229,23 @@ fn their_windows_in_another_order_are_noticed() {
     };
     assert!(around(5500) && !around(5700));
 }
+
+#[test]
+fn an_opening_begins_when_their_window_loses_the_keyboard() {
+    // The list is seen 160 ms after that, and shut 50 ms later. Key c is lost in between, or none is.
+    let judged = |list: bool, back: u64| {
+        let mut s = day();
+        s.got.retain(|g| g.what != "key c" || !list);
+        s.got.push(Got { at: 4990 * MS, desk: 1, what: "focus lost".into() });
+        s.got.push(Got { at: back * MS, desk: 1, what: "focus".into() });
+        if list {
+            s.seen.extend([(5150 * MS, Seen::Menu(Some("Form".into()))), (5200 * MS, Seen::Menu(None))]);
+        }
+        judge(&s, Limits { opening: 1, ..LIMITS })
+    };
+    let r = judged(true, 5190);
+    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 4989, "ms": 210, "keys": 1, "seen": true, "during": "choose Plan" }])));
+    // Not back in time after the list, or no list at all: a fault of its own.
+    assert!(judged(true, 5900)["lost"][0]["what"].as_str().unwrap().contains("something had the keyboard for 700 ms"));
+    assert!(judged(false, 5000)["lost"][0]["what"].as_str().unwrap().contains("something had the keyboard for 10 ms"));
+}
