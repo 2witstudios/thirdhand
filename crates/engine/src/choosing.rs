@@ -3,11 +3,14 @@
 //! and is like a button: known, or asked.
 
 use crate::close;
+use crate::deeds::acts;
+use crate::draft::{NEAR, SMALL};
 use crate::found::Found;
 use crate::habit::{Habit, habit};
 use crate::hands::App;
 use crate::known::{AT_ONCE, AT_ONCE_UNSPACED};
 use crate::letters::{readable, spaced};
+use crate::list::List;
 use crate::money::amounts;
 use crate::names::{self, Answers, answers};
 use crate::risk::{Risk, blank, legible, quoted, title, told};
@@ -27,6 +30,14 @@ fn waits(c: &Control, view: &View) -> bool {
     let cancels = || button(&|l| answers(l) == Some(Answers::Refuses));
     whole && button(&names::commits) && cancels() || whole && !dialog && button(&names::applies)
 }
+
+/// Words of a list that is there to choose from.
+static CHOOSES: List = List::new(
+    "\
+    choose, select, pick, destination, to, into, wählen, auswählen, ziel, choisir, choisissez, sélectionner, sélectionnez, \
+    destination, elegir, elige, seleccionar, selecciona, destino, escolher, escolha, selecionar, scegli, seleziona, kies, \
+    selecteer, välj, vælg, velg, wybierz, seç, выберите, اختر, 选择, 選択, 선택",
+);
 
 /// One among others, or a number: this one, if it is known.
 pub(crate) fn choice(app: &App, c: &Control, to: Option<f64>, view: &View) -> Option<Found> {
@@ -70,6 +81,9 @@ pub(crate) fn row(app: &App, c: &Control, view: &View) -> Option<Found> {
     if !blank(&c.label) && !few(&c.label) {
         return None;
     }
+    if names::folder(&c.label) && c.value.trim().chars().all(char::is_numeric) && lists(app, c, view) {
+        return None;
+    }
     let mut found = names::worded(&c.label);
     let list = view.list(c.id).iter().any(|r| r.role == Role::Row && r.selected);
     let typing = view.focus.and_then(|f| view.get(f)).is_some_and(|f| f.role.writes());
@@ -82,6 +96,26 @@ pub(crate) fn row(app: &App, c: &Control, view: &View) -> Option<Found> {
         found.habit = remember(app, c, view, ["row", &c.label].into_iter());
     }
     Some(found)
+}
+
+/// Whether the list this one is in is there to look into: not one that asks where something goes, as "Move to" does. What
+/// it is for stands in the window if that is a small one, and else in its title or right before it.
+fn lists(app: &App, c: &Control, view: &View) -> bool {
+    let around = scope(app, view, Some(c));
+    let first = view.list(c.id).first().map_or(c.id, |r| r.id);
+    let at = around.iter().position(|o| o.id == first).unwrap_or(0);
+    let near = if around.len() <= SMALL { around } else { &around[at.saturating_sub(NEAR)..at] };
+    let asks = |t: &str| {
+        question(t)
+            || t.trim_end().ends_with(':')
+            || acts(t)
+            || !risks(t).is_empty()
+            || CHOOSES.has(&spaced(&readable(t)))
+    };
+    let texts = around.first().into_iter().chain(near).filter(|o| !o.role.acts());
+    !close::unread(view, around, c)
+        && view.dialog(c.id).is_none()
+        && !texts.flat_map(|o| [&o.label, &o.value]).any(|t| asks(t))
 }
 
 /// Opening something in a list or a picture of it: that can ring somebody, or run it.

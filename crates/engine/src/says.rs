@@ -28,17 +28,7 @@ pub(crate) fn scope<'v>(app: &App, view: &'v View, c: Option<&Control>) -> &'v [
 pub(crate) fn said_around<'v>(app: &App, around: &'v [Control], c: &Control, rows: bool) -> Vec<&'v str> {
     let mut all: Vec<&str> = Vec::new();
     for t in around.iter().filter(|t| t.id != c.id && !t.secure && (rows || t.role != Role::Row)) {
-        let tells = matches!(
-            t.role,
-            Role::Window
-                | Role::Dialog
-                | Role::Group
-                | Role::Text
-                | Role::Heading
-                | Role::Page
-                | Role::Row
-                | Role::Image
-        );
+        let tells = !t.role.acts() || matches!(t.role, Role::Row | Role::Image);
         // What stands on another control is its own affair, unless it is a sentence or it is ticked.
         let on = matches!(t.tick, Some(Tick::On | Tick::Mixed)) && !risks(&t.label).is_empty();
         if (tells || on || sentence(&t.label)) && t.label != app.name {

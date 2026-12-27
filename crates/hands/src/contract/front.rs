@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use super::{Checked, Result, Stage, act, app, control, ensure, heard, permit, until, view};
-use crate::{Action, Answer, Chord, LONGEST_CALL, Menu, Moment, Scope, Trouble, Who};
+use crate::{Action, Answer, Chord, LONGEST_CALL, Menu, Moment, SETTLES, Scope, Trouble, Who};
 
 /// How long the front may take to go back. Our own limit, and a little that is the machine's doing.
 const RETURN: Duration = Duration::from_millis(350);
@@ -101,4 +101,20 @@ pub(super) fn gives_back(s: &dyn Stage) -> Result {
     // It may still do then what it was told before, such as come forward.
     front_is(s, theirs, "keeping the front once it is awake", RETURN)?;
     named("once it is awake")
+}
+
+/// The form comes forward though nobody asked it to. A system may not let it, and that is as good.
+pub(super) fn rises(s: &dyn Stage) -> Result {
+    let theirs = behind_another(s)?;
+    let rise = control(&view(s)?, "Rise")?;
+    act(s, Action::Press(rise))?;
+    until(s, "the press", |_| Ok(s.told().iter().any(|t| t == "Rise")))?;
+    let form = app(s)?;
+    let end = s.hands().now() + SETTLES;
+    while s.hands().now() < end {
+        s.hands().events(&form, end.min(s.hands().now() + Duration::from_millis(10)));
+        let front = s.hands().person().front;
+        ensure(front.theirs == Some(theirs), || format!("the person's app is {theirs}, not {front:?}"))?;
+    }
+    front_is(s, theirs, "giving the front back from an app that came by itself", RETURN)
 }

@@ -5,9 +5,10 @@ use std::collections::HashSet;
 use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use std::sync::LazyLock;
 
-use crate::draft::{Draft, along};
+use crate::draft::{Draft, along, along_to};
 use crate::found::Found;
 use crate::hands::{Action, App, Kind, Moment};
+use crate::list::distinct;
 use crate::names::{leaves, on_page, pastes};
 use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
@@ -66,13 +67,7 @@ pub(crate) fn places(app: &App, action: &Action, view: &View) -> Vec<Place> {
     if app.kind == Kind::Browser && on.iter().all(own) && !lets_be(action, &things, view) {
         on.extend(pages(action, view));
     }
-    let mut all = Vec::new();
-    for place in on {
-        if !all.contains(&place) {
-            all.push(place);
-        }
-    }
-    all
+    distinct(on)
 }
 
 /// The pages that a browser's own buttons, menus and keys are about: those its window shows, or if it shows none
@@ -80,14 +75,7 @@ pub(crate) fn places(app: &App, action: &Action, view: &View) -> Vec<Place> {
 fn pages(action: &Action, view: &View) -> Vec<Place> {
     let around = action.control().map_or(&view.controls[..], |c| view.around(c.id));
     let shown = |controls: &[Control]| {
-        let mut all: Vec<Place> = Vec::new();
-        for c in controls.iter().filter(|c| c.in_page()) {
-            if !all.contains(&c.place) {
-                all.push(c.place.clone());
-            }
-        }
-        all.retain(|p| p.pages().len() == 1);
-        all
+        distinct(controls.iter().map(|c| &c.place).filter(|p| p.pages().len() == 1).cloned())
     };
     let here = shown(around);
     if here.is_empty() { shown(&view.controls) } else { here }
@@ -114,6 +102,8 @@ fn lets_be(action: &Action, things: &[Thing], view: &View) -> bool {
 /// What the person reads.
 pub(crate) struct Words {
     pub(crate) text: String,
+    /// How it begins: what is done, where, for how much and to whom.
+    pub(crate) first: String,
     /// Whether that is all there is: nothing only counted, shortened or unread.
     pub(crate) whole: bool,
 }
@@ -148,12 +138,13 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
         all += &format!(", to {some}");
         whole &= everyone;
     }
+    let first = all.clone();
     let says: Vec<String> = found.says.iter().map(|t| quoted(t)).collect();
     let length = |all: &[String]| all.iter().map(|t| t.chars().count() + 2).sum::<usize>();
-    let full: Vec<String> = set.iter().map(|a| a.told(LONG)).collect();
+    let full: Vec<String> = set.iter().filter_map(|c| along_to(c, LONG)).collect();
     let most = if length(&full) <= FITS { LONG } else { SHORT };
     let along = |selected: bool| {
-        set.iter().filter(|a| a.is_selected() == selected).map(|a| a.told(most)).collect::<Vec<_>>()
+        set.iter().filter(|c| c.selected == selected).filter_map(|c| along_to(c, most)).collect::<Vec<_>>()
     };
     let (chosen, set) = (along(true), along(false));
     let mut room = FITS;
@@ -199,7 +190,7 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
         all += ". The window has more in it than could be read";
     }
     whole &= !unread && untold == 0 && !view.partial() && on != Cursor::Unseen && !all.contains(SHORTENED);
-    Words { text: all, whole }
+    Words { text: all, first, whole }
 }
 
 /// What is done, with a verb: "click “Send”".

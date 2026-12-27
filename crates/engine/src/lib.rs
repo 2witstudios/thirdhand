@@ -23,7 +23,7 @@ pub mod engine;
 mod filled;
 mod find;
 mod found;
-mod front;
+pub mod front;
 pub mod guard;
 mod habit;
 pub mod hands;
@@ -60,6 +60,7 @@ mod turns;
 mod using;
 pub mod view;
 pub mod watch;
+mod whole;
 mod wire;
 mod words;
 

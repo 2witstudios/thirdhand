@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use crate::hands::Moment;
 use crate::place::{Page, Place, Site};
-use crate::text::one_line;
+use crate::text::{begun, long};
 
 /// What was read of an app's windows at one time.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -187,17 +187,22 @@ impl Control {
         !self.secure && matches!(self.role, Role::Text | Role::Heading | Role::Dialog)
     }
 
+    /// Whether its line has only the beginning of what it says.
+    pub(crate) fn is_cut(&self) -> bool {
+        long(&self.label) || !self.secure && long(&self.value)
+    }
+
     /// Its line, without the ref: `checkbox "Newsletter" on`.
     pub fn line(&self) -> String {
         let mut s = self.role.word().to_owned();
         if !self.label.is_empty() {
-            let _ = write!(s, " \"{}\"", one_line(&self.label));
+            let _ = write!(s, " {}", begun(&self.label));
         }
         if self.secure {
             s.push_str(" (password)");
         } else if !self.value.is_empty() && self.value != self.label {
             let equals = if self.role == Role::Text && self.label.is_empty() { "" } else { "= " };
-            let _ = write!(s, " {equals}\"{}\"", one_line(&self.value));
+            let _ = write!(s, " {equals}{}", begun(&self.value));
         }
         if self.role == Role::Page
             && let Some(site) = self.place.sites().first()
@@ -344,38 +349,38 @@ impl View {
         own
     }
 
+    /// Whatever encloses the control that stands there, the innermost first, each with all that is in it.
+    pub(crate) fn enclosing(&self, at: usize) -> impl Iterator<Item = &[Control]> {
+        let mut depth = self.controls[at].depth;
+        (0..at).rev().filter_map(move |from| {
+            // What isn't further out than the last one stands beside it.
+            let outer = self.controls[from].depth;
+            if outer >= depth {
+                return None;
+            }
+            depth = outer;
+            let inner = self.controls[from + 1..].iter().take_while(|c| c.depth > outer).count();
+            Some(&self.controls[from..=from + inner])
+        })
+    }
+
     /// The dialog it is in, if the innermost window around it is one, also if that says nothing.
     pub(crate) fn dialog(&self, id: Id) -> Option<&[Control]> {
         let at = self.controls.iter().position(|c| c.id == id)?;
-        let window =
-            |c: &Control| matches!(c.role, Role::Window | Role::Dialog) && c.depth < self.controls[at].depth;
-        let from = self.controls[..at].iter().rposition(window)?;
-        let inner = |c: &&Control| c.depth > self.controls[from].depth;
-        let more = self.controls[from + 1..].iter().take_while(inner).count();
-        (self.controls[from].role == Role::Dialog).then(|| &self.controls[from..=from + more])
+        let window = self.enclosing(at).find(|all| matches!(all[0].role, Role::Window | Role::Dialog));
+        window.filter(|all| all[0].role == Role::Dialog)
     }
 
     /// The controls of the window this one is in, itself included. A dialog that says nothing belongs to
     /// what is around it.
     pub fn around(&self, id: Id) -> &[Control] {
-        let Some(at) = self.controls.iter().position(|c| c.id == id) else { return &self.controls };
-        let mut depth = self.controls[at].depth;
-        let mut from = at;
-        while from > 0 {
-            from -= 1;
-            let c = &self.controls[from];
-            if !matches!(c.role, Role::Window | Role::Dialog) || c.depth >= depth {
-                continue;
-            }
-            depth = c.depth;
-            let end = self.controls[from + 1..].iter().position(|c| c.depth <= depth);
-            let all = &self.controls[from..end.map_or(self.controls.len(), |n| from + 1 + n)];
-            let says = !c.label.is_empty() || all[1..].iter().any(Control::speaks);
-            if says || c.role == Role::Window {
-                return all;
-            }
-        }
-        &self.controls
+        let window = |all: &&[Control]| match all[0].role {
+            Role::Window => true,
+            Role::Dialog => !all[0].label.is_empty() || all[1..].iter().any(Control::speaks),
+            _ => false,
+        };
+        let at = self.controls.iter().position(|c| c.id == id);
+        at.and_then(|at| self.enclosing(at).find(window)).unwrap_or(&self.controls)
     }
 }
 
