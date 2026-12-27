@@ -1,0 +1,32 @@
+[package]
+name = "mac-app"
+description = "What thirdhand.app needs of macOS besides the hands: launchd, its socket, and who is at the other end"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+# Elsewhere this crate is empty, and Apple's don't build there.
+[target.'cfg(target_os = "macos")'.dependencies]
+# The home from the account, files being watched, and one copy at a time.
+libc = "0.2"
+# Which app this is.
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSBundle", "NSString"] }
+
+# The workspace's lints, except that this crate may use `unsafe`, with a reason beside each block.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "deny"
+unreachable_pub = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+disallowed_methods = "deny"

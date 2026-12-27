@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "proof/apps/asc", "rules"]
+members = ["crates/*", "app/mac", "proof/apps/asc", "rules"]
 # Prototypes and experiments, each with its own rules.
 exclude = ["windows", "spike"]
 
@@ -15,6 +15,8 @@ repository = "https://github.com/2witstudios/thirdhand"
 asking = { path = "crates/asking" }
 engine = { path = "crates/engine" }
 hands = { path = "crates/hands" }
+mac-app = { path = "crates/mac-app" }
+mac-hands = { path = "crates/mac" }
 server = { path = "crates/server" }
 xcode-build = { path = "crates/xcode-build" }
 
