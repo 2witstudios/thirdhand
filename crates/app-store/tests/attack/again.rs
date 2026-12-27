@@ -7,7 +7,7 @@ use asc::api::store::{OURS, to};
 use serde_json::{Value, json};
 
 use crate::bench::{Desk, PASSWORD, apple, png};
-use crate::harness::{Client, describe, filled, no, quiet, set, yes};
+use crate::harness::{Client, describe, filled, no, once, quiet, set, yes};
 
 /// The pictures in our places, by file name.
 fn pictures(fake: &Fake) -> Vec<String> {
@@ -109,7 +109,7 @@ fn the_build_goes_to_the_group_that_was_named() {
     let fake = apple();
     let mut client = Client::new(fake);
     let apple = client.apple.clone();
-    let mut other = String::new();
+    let (mut other, mut once) = (String::new(), once());
     let told = client.run(&desk, "fill", &mut |q| {
         if other.is_empty() {
             let fake = apple.fake();
@@ -119,7 +119,7 @@ fn the_build_goes_to_the_group_that_was_named() {
             let of = json!({"app": to("apps", OURS)});
             other = fake.store.borrow_mut().add(OURS, "betaGroups", group, of);
         }
-        yes(q)
+        once(q)
     });
     let writes = client.apple.writes();
     let got = writes.iter().any(|w| w.contains(&format!("/v1/betaGroups/{other}/")));
@@ -213,7 +213,7 @@ fn an_order_made_meanwhile_isnt_replaced() {
     );
 }
 
-/// "What goes is kept on this computer first." A secret in it is cut out, so a text that mentions the demo account's
+/// "A copy of what is replaced is saved on this computer first." A secret in it is cut out, so a text that mentions the demo account's
 /// name can't be put back.
 #[test]
 fn what_is_said_to_be_kept_is_kept_whole() {
@@ -223,7 +223,7 @@ fn what_is_said_to_be_kept_is_kept_whole() {
     describe(&fake, text);
     let mut client = Client::new(fake);
     let told = client.run(&desk, "fill", &mut yes);
-    assert!(told.asked.concat().contains("What goes is kept"), "{:?}", told.asked);
+    assert!(told.asked.concat().contains("A copy of what is replaced is saved"), "{:?}", told.asked);
     assert!(client.kept().contains(text) || told.said.contains("couldn't be kept"), "{}", client.kept());
 }
 
@@ -265,7 +265,7 @@ fn a_phased_update_isnt_said_to_reach_only_some() {
     let desk = quiet();
     let told = Client::new(filled(&desk)).run(&desk, "submit", &mut no);
     let asked = told.asked.concat();
-    assert!(asked.contains("Phased: automatic updates in steps, by hand at once for anyone."), "{asked}");
+    assert!(asked.contains("In steps over several days; anyone can update by hand at once."), "{asked}");
 }
 
 /// With a public link, whoever has it gets the build, not only "its testers".

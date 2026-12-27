@@ -91,6 +91,21 @@ fn the_page_has_to_show_just_what_was_agreed_to() {
             "Edit Name Analytics. Linked to the user. Used for tracking. Product Page",
             "about Name",
         ),
+        (
+            "Edit Email",
+            "Edit Sleep Data Analytics. Linked to the user. Used for tracking. Edit Email",
+            "isn't known here",
+        ),
+        (
+            "Product Page",
+            "Edit Sleep Data Analytics. Linked to the user. Used for tracking. Product Page",
+            "isn't known here",
+        ),
+        (
+            PAGE,
+            "Notes. Edit Sleep Data Analytics. Linked to the user. Used for tracking.",
+            "isn't known here",
+        ),
         ("Not used for tracking.", "Not used for track…", "can't be read whole"),
         ("Notes App Store", "Other App Store", "doesn't name the app"),
         (PAGE, "Notes. Loading", "shows no answers"),

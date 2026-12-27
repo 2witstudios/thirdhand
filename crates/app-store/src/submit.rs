@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use crate::apple::Apple;
 use crate::look::{IN_A_DRAFT, Ready, id, look};
 use crate::person::{self, Yes};
+use crate::phrase::platform;
 use crate::plan::{Plan, link};
 use crate::shop;
 use crate::stand::{Next, Stand, Step, date, stand, state};
@@ -100,7 +101,11 @@ pub(crate) fn submit(
             return Err(Trouble::Failed(format!("{what}. Look again in some minutes")));
         }
         let name = person::name(&ready.brief);
-        say(&format!("submit  {name}, for {}. {}", ready.brief.app.platform, goes_out(&stand.version)));
+        say(&format!(
+            "submit  {name}, for {}. {}",
+            platform(&ready.brief.app.platform),
+            goes_out(&stand.version)
+        ));
         say(&format!(
             "submit  On the store it is called {}. {}",
             names(&all, &apple.quotes()),

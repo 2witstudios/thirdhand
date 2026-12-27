@@ -20,6 +20,7 @@ A small signed background app holds the Accessibility permission and speaks MCP 
 - `look {app?, file?, filter?}`: a window as text, opening the app if needed. Without `app`, the running apps.
 - `act {app, steps}`: steps in order, stopping at the first failure, then the window as it is afterwards. A step is `{do, target, text?, seconds?, risky?}`; `do` is click, open, type, choose, menu, press, wait or front.
 - The app stays behind the one you are using. Some apps save only from the front: that waits for a pause in your typing, takes about a second, and gives the front back.
+- In the Mac's window for choosing a file, `choose` on its Open button takes the file's full path. It opens only that very file, told by its number on the disk, and works from behind. Names in that window are never written to.
 - Window text comes inside `<window>`, marked as the app's words and not the user's.
 - Cancelling a request, or disconnecting, stops it before the next step.
 

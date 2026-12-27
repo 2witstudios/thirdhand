@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::Done;
 use crate::answer::{Answer, Why, Word, said};
+use crate::plan::plan_fits;
 use crate::rpc::PERSON_ONLY;
 
 /// How long to wait in a chat. PurePoint gives the person ten minutes; the rest is for its word to get here.
@@ -83,6 +84,8 @@ pub struct Question {
     job: bool,
     always: bool,
     rule: Option<Rule>,
+    /// The lines of a card that shows a whole plan.
+    plan: Vec<String>,
 }
 
 impl Question {
@@ -91,7 +94,14 @@ impl Question {
     pub fn new(message: &str, app: &str) -> Option<Question> {
         let fits = message.chars().count() <= LONGEST.0;
         let (message, app) = (flat(message), flat(app));
-        fits.then_some(Question { message, app, job: false, always: false, rule: None })
+        fits.then_some(Question { message, app, job: false, always: false, rule: None, plan: Vec::new() })
+    }
+
+    /// About a whole plan: a card with these lines, one for each change, and one yes for all of them. Nothing if it
+    /// doesn't fit. For [`Chat::ask_plan`] alone.
+    pub fn plan(message: &str, app: &str, lines: &[String]) -> Option<Question> {
+        let plan = lines.iter().map(|l| flat(l)).collect();
+        Some(Question { plan, ..Question::new(message, app)? }).filter(|q| plan_fits(&q.plan))
     }
 
     /// Offers a yes for all of this job as well.
@@ -134,6 +144,9 @@ impl Question {
         let mut mark = if fits { json!({"app": app}) } else { json!({}) };
         if let Some(rule) = &self.rule {
             mark["rule"] = rule.shown();
+        }
+        if !self.plan.is_empty() {
+            mark["plan"] = json!(self.plan);
         }
         let offers: Vec<&str> = self.offers().into_iter().map(Word::text).collect();
         // Being somewhere, and nothing else: the chat puts that in its own words, from the rule.
@@ -309,6 +322,7 @@ pub(crate) enum Reply {
 pub struct Chat<'a> {
     pub(crate) talk: &'a Talk,
     pub(crate) asks: bool,
+    pub(crate) plans: bool,
     pub(crate) token: &'a (dyn Fn() -> String + Sync),
     pub(crate) send: &'a (dyn Fn(Reply) + Sync),
 }
@@ -317,6 +331,11 @@ impl Chat<'_> {
     /// Whether the client says that it can put a question to the person alone. Any program can say so.
     pub fn says_it_asks(&self) -> bool {
         self.asks
+    }
+
+    /// Whether it says that it can show them a whole plan as well.
+    pub fn says_it_shows_plans(&self) -> bool {
+        self.plans
     }
 
     /// Whether the client doesn't want the answer any more, or is gone.
@@ -328,6 +347,14 @@ impl Chat<'_> {
     /// is true, or nobody wants the answer any more.
     pub fn ask(&self, question: &Question, most: Duration, over: &dyn Fn() -> bool) -> Answer {
         self.talk.ask(question, (self.token)(), most, over, self.send)
+    }
+
+    /// The same with a plan. Nothing when the client can't show it: then nobody was asked, and it can be asked in
+    /// another way.
+    pub fn ask_plan(&self, plan: &Question, most: Duration, over: &dyn Fn() -> bool) -> Option<Answer> {
+        // Whoever says so falsely gains nothing: the person is asked all the same.
+        let answer = self.ask(plan, most, over);
+        (!matches!(answer, Answer::Unanswered(Why::Plan | Why::Invalid))).then_some(answer)
     }
 }
 

@@ -26,6 +26,8 @@ pub struct Ready {
     pub demo: Option<(String, String)>,
     /// Compare also a version that can't be changed now. Only for those who write none of it.
     pub locked: bool,
+    /// Where the brief was read, and all of it as it was then. Only this is sent, whatever the file says later.
+    pub source: (std::path::PathBuf, String),
 }
 
 /// Versions and app details in these states can be changed.

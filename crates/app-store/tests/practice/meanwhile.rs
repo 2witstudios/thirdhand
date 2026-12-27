@@ -10,7 +10,7 @@ use asc::api::store::{OURS, Thing};
 use serde_json::{Value, json};
 
 use crate::bench::{Desk, FAST, apple, png, secret, turn};
-use crate::client::{Client, yes};
+use crate::client::{Client, once};
 use crate::submitting::copy;
 
 /// Does something right before one request, and remembers which request that was.
@@ -22,11 +22,13 @@ struct At<'a> {
     /// Where the tool keeps what it replaces. Something in it means that the plan is made and agreed to.
     keeps: PathBuf,
     planned: Cell<bool>,
+    /// Whether it happens before every request.
+    each: bool,
 }
 
 impl Wire for At<'_> {
     fn send(&self, request: &Request) -> Sent {
-        if self.left.get() == 0 {
+        if self.each || self.left.get() == 0 {
             (self.then)(self.fake);
             self.planned.set(fs::read_dir(&self.keeps).is_ok_and(|mut d| d.next().is_some()));
             self.was.set(format!("{} {}", request.method, request.url));
@@ -39,8 +41,23 @@ impl Wire for At<'_> {
 /// `fill` with something that happens before the request of this number. Gives that request, whether the plan was made by
 /// then, and what was said. Nothing when there were fewer.
 fn fill(desk: &Desk, fake: &Fake, at: u32, then: &dyn Fn(&Fake)) -> Option<(String, bool, String)> {
+    filled(desk, fake, at, then, false)
+}
+
+/// `fill` with something that is tried before every request.
+pub(crate) fn each(desk: &Desk, fake: &Fake, then: &dyn Fn(&Fake)) -> String {
+    filled(desk, fake, 0, then, true).unwrap().2
+}
+
+fn filled(
+    desk: &Desk,
+    fake: &Fake,
+    at: u32,
+    then: &dyn Fn(&Fake),
+    each: bool,
+) -> Option<(String, bool, String)> {
     let (keeps, left) = (desk.keeps(), Cell::new(at));
-    let wire = At { fake, left, then, was: Cell::default(), keeps, planned: Cell::default() };
+    let wire = At { fake, left, then, was: Cell::default(), keeps, planned: Cell::default(), each };
     let outside = app_store::Outside {
         env: &secret,
         wire: Some(&wire),
@@ -159,12 +176,13 @@ fn what_is_done_to_pictures_before_a_write_stays() {
 fn a_group_that_is_opened_meanwhile_gets_nothing() {
     let mut client = Client::new(apple());
     let apple_ = client.apple.clone();
+    let mut once = once();
     let told = client.run(&Desk::new(), "fill", &mut |q| {
         for t in apple_.fake().store.borrow_mut().things.iter_mut().filter(|t| t.kind == "betaGroups") {
             t.attributes.insert("publicLinkEnabled".to_owned(), json!(true));
         }
-        yes(q)
+        once(q)
     });
-    told.ends(2, "somebody else changed this meanwhile: TestFlight group Friends");
+    told.ends(4, "changed TestFlight group Friends");
     assert!(!client.apple.fake().writes().iter().any(|w| w.contains("/v1/betaGroups/")));
 }
