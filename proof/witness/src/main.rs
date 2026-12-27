@@ -172,6 +172,7 @@ impl Person {
 /// Notes each change of the front, the pointer, the clipboard and open menus, about every 5 ms.
 fn watch(ours: [u32; 2], story: &Mutex<Story>, over: &AtomicBool) {
     let (mut front, mut pointer, mut copies, mut menu) = (0, hands::pointer(), hands::clipboard_changes(), None);
+    let mut cover = None;
     let mut last = now();
     while !over.load(Ordering::Relaxed) {
         let (before, mut seen) = (std::mem::replace(&mut last, now()), Vec::new());
@@ -190,10 +191,14 @@ fn watch(ours: [u32; 2], story: &Mutex<Story>, over: &AtomicBool) {
             copies = c;
             seen.push(Seen::Clipboard);
         }
-        let m = hands::menu();
+        let (m, over_theirs) = hands::windows(ours);
         if m != menu {
             menu.clone_from(&m);
             seen.push(Seen::Menu(m));
+        }
+        if over_theirs != cover {
+            cover.clone_from(&over_theirs);
+            seen.push(Seen::Cover(over_theirs));
         }
         let at = now();
         let mut story = lock(story);

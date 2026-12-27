@@ -1,0 +1,11 @@
+--- a/Sources/Host.swift
++++ b/Sources/Host.swift
+@@ -290,7 +290,7 @@
+         if step.verb == "press" { try s.read(light: true) }
+         if let why = Guard.reason(step, s, node: node) { try ask(s, why, call) }
+         switch step.verb {
+-        case "click", "open": try s.click(node!, action: step.verb == "open" ? "AXOpen" : nil)
++        case "click", "open": try s.bringForward(); try s.click(node!, action: step.verb == "open" ? "AXOpen" : nil)
+         case "type": try s.type(node!, step.text)
+         case "choose": try s.choose(node!, step.text)
+         case "front": try bringForward(s, call)

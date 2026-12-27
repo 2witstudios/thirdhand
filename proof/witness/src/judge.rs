@@ -36,9 +36,9 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     }
     let borrowed = borrowings(story, &mut losses);
     for b in &borrowed {
-        let (ms, limit) = ((b.to - b.from) / 1000, if b.what == "front" { limits.front } else { limits.keyboard });
+        let (ms, limit) = ((b.to - b.from) / 1000, if matches!(b.what, "front" | "window") { limits.front } else { limits.keyboard });
         if ms > limit {
-            losses.push(Loss { at: b.from, what: format!("{} {} for {ms} ms; {limit} is allowed", b.by, if b.what == "menu" { "had a menu open".into() } else { format!("had the {}", b.what) }) });
+            losses.push(Loss { at: b.from, what: format!("{} {} for {ms} ms; {limit} is allowed", b.by, held(b.what)) });
         }
     }
     if slowest / 1000 > limits.keyboard.max(250) {
@@ -91,11 +91,20 @@ fn compare(story: &Story, desk: usize, losses: &mut Vec<Loss>) -> u64 {
     slowest
 }
 
-/// Every time another app had the front, or a menu that took the keyboard, or their window lost the keyboard.
+fn held(what: &str) -> String {
+    match what {
+        "menu" => "had a menu open".into(),
+        "window" => "had a window over theirs".into(),
+        _ => format!("had the {what}"),
+    }
+}
+
+/// Every time another app had the front, a window over theirs, or a menu that took the keyboard, or their window lost the keyboard.
 fn borrowings(story: &Story, losses: &mut Vec<Loss>) -> Vec<Borrowed> {
     let mut all = Vec::new();
     let mut front: Option<(u64, String)> = None;
     let mut menu: Option<(u64, String)> = None;
+    let mut cover: Option<(u64, String)> = None;
     let mut end = |open: &mut Option<(u64, String)>, what, to| {
         if let Some((from, by)) = open.take() {
             all.push(Borrowed { what, by, from, to });
@@ -122,11 +131,16 @@ fn borrowings(story: &Story, losses: &mut Vec<Loss>) -> Vec<Borrowed> {
                 end(&mut menu, "menu", *at);
                 menu = open.clone().map(|by| (*at, by));
             }
+            Seen::Cover(by) => {
+                end(&mut cover, "window", *at);
+                cover = by.clone().map(|by| (*at, by));
+            }
             _ => {}
         }
     }
     end(&mut front, "front", story.ended);
     end(&mut menu, "menu", story.ended);
+    end(&mut cover, "window", story.ended);
     // A window that says it lost the keyboard, though the person didn't leave it. With the front gone too, that is the same event.
     let mut away: [Option<u64>; 2] = [None, None];
     for g in story.got.iter().filter(|g| g.at >= story.began) {

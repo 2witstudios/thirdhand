@@ -57,7 +57,7 @@ def run(c, seed):
     finally: w.p.kill()  # or it would go on typing, and keep whoever started us waiting
 
 def show(report):
-    for b in report["borrowed"]: print(f"       {b['by']} had {'a menu open' if b['what'] == 'menu' else 'the ' + b['what']} for {b['ms']} ms, during: {b['during']}")
+    for b in report["borrowed"]: print(f"       {b['by']} had { {'menu': 'a menu open', 'window': 'a window over theirs'}.get(b['what'], 'the ' + b['what']) } for {b['ms']} ms, during: {b['during']}")
     for l in report["lost"][:12]: print(f"       LOST at {l['at_ms']} ms, during: {l['during']}: {l['what']}")
 
 def good(runs, first):
