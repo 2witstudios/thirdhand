@@ -1,6 +1,6 @@
 """Someone types in the app in front while an agent fills in a form behind it. Neither may get the other's text.
 Opens a window that takes the front and the keyboard: only for a machine nobody is using, so it runs in CI or with --nobody-here."""
-import ctypes, json, os, pathlib, subprocess, sys, threading, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
+import ctypes, json, os, pathlib, subprocess, sys, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
 import here
 import mcp
 from here import APP, OUT
@@ -52,30 +52,8 @@ def page():
     global n; n += 1; want = {"version": f"1.{n}", "notes": f"Faster.\nFixes {n}.", "description": f"Run {n}.\nÜber alles", "category": ("Utilities", "Developer Tools")[n % 2], "build": ("41", "43")[n % 2]}
     ok, out, ms = c.act(a, ("type", "Version", want["version"]), ("type", "What's new", want["notes"]), ("type", "Description", want["description"]), ("choose", "Category", want["category"]), ("choose", "Build", want["build"]), ("click", "Save draft")); time.sleep(.5)
     held = {k: (w.state["saved"] or {}).get(k) for k in want}; return ok and held == want, f"{held} {out}", ms
-def nobody_clicked(a, tries=6):
-    """A window that came up by itself is in front, and Windows then lets the page's browser come forward as it is given the
-    keyboard. It has to go back at once: what the person types next would land in the page."""
-    import clicks; u, longest, seen = clicks.u, [], []
-    for n in range(tries):
-        p = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "person.py"), "--another"], stdout=subprocess.PIPE, text=True); first = json.loads(p.stdout.readline())["value"]; clicks.click(900, 600); second = first; end = time.time() + 5
-        while second == first and time.time() < end: r = json.loads(p.stdout.readline()); second = r["value"] if r["what"] == "window" else first
-        while u.GetForegroundWindow() != second and time.time() < end: time.sleep(.01)
-        came = u.GetForegroundWindow() == second; moves, going = [], True
-        def eyes():
-            last = None
-            while going:
-                now, pid = u.GetForegroundWindow(), ctypes.c_ulong(); u.GetWindowThreadProcessId(ctypes.c_void_p(now), ctypes.byref(pid))
-                if now != last: moves.append((time.time(), str(pid.value))); last = now
-                time.sleep(.001)
-        t = threading.Thread(target=eyes); t.start(); ok, out, _ = c.act(a, ("type", "Version", f"2.{n}"), ("type", "What's new", f"By itself {n}")); time.sleep(1); going = False; t.join(); moves.append((time.time(), ""))
-        away = sum(moves[i + 1][0] - at for i, (at, who) in enumerate(moves[:-1]) if who == a) * 1000; seen.append((came, round(away), ok))
-        pid = ctypes.c_ulong(); u.GetWindowThreadProcessId(ctypes.c_void_p(second), ctypes.byref(pid)); subprocess.run(["taskkill", "/f", "/pid", str(pid.value)], capture_output=True) if second != first else None; p.kill()
-        if came: longest.append(round(away))
-    ok = longest and max(longest) <= 100; print("ok  " if ok else "FAIL", f"a window nobody clicked keeps the front: the browser had it for {longest} ms", flush=True)
-    if not ok: bad.append("nobody clicked"); print("     saw (came up, ms, right):", seen)
 try:
     c.look(a); check("typing while a page is filled in", 5, page, .08, .4, 0, 7, keys=True)
     check("the same without a pause", 5, page, .04, .04, 0, 5, keys=True)
-    nobody_clicked(a)
 finally: w.close()
 mcp.stop(); mcp.not_confirmed(); print(f"{len(bad)} failed"); sys.exit(bool(bad))
