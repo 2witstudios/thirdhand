@@ -31,9 +31,12 @@ enum Round {
     Start,
     /// They click on the taskbar where it is empty, and type.
     Taskbar,
-    /// They open the start menu with a click and close it with another on the same button, and type then.
+    /// They open the start menu with a click and close it with another on the same button, and type then. On Windows
+    /// 11 they are back in their app. On Server 2025 the taskbar keeps the front, and no app gets the key. Both are
+    /// so without thirdhand too.
     Twice,
-    /// They click on the button of the app that has the front.
+    /// They click on the taskbar's button of the app that has the front. Windows puts that app away, or brings it
+    /// forward if the front was given back before the taskbar came to the click.
     Button,
 }
 use Round::*;
@@ -52,7 +55,7 @@ fn a_choice_goes_before_giving_back() {
     let folder = folder("choice");
     let mut form = open(&folder, 0, "form");
     let (theirs, lent) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
-    let books = [form.book.clone(), folder.join("someone.txt"), folder.join("third.txt")];
+    let books = [form.book.with_extension("txt.keys"), folder.join("someone.txt"), folder.join("third.txt")];
     let third = Command::new(folder.join("Someone.exe")).arg(&books[2]).arg("front").spawn();
     form.apps.push(third.unwrap());
     let third = Some(u64::from(form.apps.last().unwrap().id()));
@@ -172,14 +175,21 @@ fn a_choice_goes_before_giving_back() {
         if [Twice, Button].contains(&round) {
             pass(500);
             let (last, now) = (form.front(), keys());
-            let got = [0, 1, 2].map(|n| now[n].len() > before[n].len());
+            // Q as the key and as the letter. The agent's own keys are others.
+            let count = |all: &String| all.lines().filter(|l| ["key 81", "key 113"].contains(l)).count();
+            let got = [0, 1, 2].map(|n| count(&now[n]) > count(&before[n]));
+            let away = person::minimised(shown(lent));
             println!(
-                "{n} {round:?}: {last:?} is in front, minimised {}, who got the key (lent, theirs, third): {got:?}; \
-                 {theirs} is theirs, {lent} was lent. {said}",
-                person::minimised(shown(lent))
+                "{n} {round:?}: {last:?} is in front, minimised {away}, who got the key (lent, theirs, third): {got:?}; \
+                 {theirs} is theirs, {lent} was lent. {said}"
             );
             person::put_back(shown(lent));
-            if last != Some(theirs) || got != [false, true, false] {
+            let right = match (round, last) {
+                (Button, Some(app)) if app == lent => !away && got == [true, false, false],
+                (Twice, _) if person::kind_in_front() == "Shell_TrayWnd" => got == [false; 3],
+                (_, app) => app == Some(theirs) && got == [false, true, false] && away == (round == Button),
+            };
+            if !right {
                 wrong.push((n, round));
             }
             continue;

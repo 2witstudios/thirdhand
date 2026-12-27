@@ -35,7 +35,12 @@ const SHUT: usize = 17;
 static BOOK: OnceLock<String> = OnceLock::new();
 
 fn told(line: &str) {
-    let Some(book) = BOOK.get() else { return };
+    if let Some(book) = BOOK.get() {
+        write_to(book, line);
+    }
+}
+
+fn write_to(book: &str, line: &str) {
     let file = std::fs::OpenOptions::new().append(true).create(true).open(book);
     if let Ok(mut file) = file {
         let _ = file.write_all((line.replace('\n', "⏎") + "\n").as_bytes());
@@ -355,6 +360,10 @@ pub(crate) fn run(shows: &str) {
         }
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+            // Whatever control has the focus, and apart from what the controls say.
+            if let Some(book) = BOOK.get().filter(|_| !front && m.message == WM_KEYDOWN) {
+                write_to(&format!("{book}.keys"), &format!("key {}", m.wParam.0));
+            }
             // The other app has nothing to go to with Tab, and notes every key.
             if front || !IsDialogMessageW(window, &m).as_bool() {
                 let _ = TranslateMessage(&m);
