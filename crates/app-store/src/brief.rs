@@ -37,6 +37,49 @@ pub struct Brief {
     pub store: Option<Store>,
     /// How the app is built. Only `build` needs it.
     pub project: Option<Project>,
+    /// The App Privacy answers. Only `declare` asks for them.
+    pub privacy: Option<Privacy>,
+    /// What App Store Connect asks for a new app.
+    pub new_app: Option<NewApp>,
+}
+
+/// What the app and its partners collect, in Apple's words. For the whole app, all versions and platforms.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Privacy {
+    /// Whether anything is.
+    pub collects: Option<bool>,
+    /// Each type of data, by Apple's name.
+    #[serde(default)]
+    pub types: BTreeMap<String, Collected>,
+}
+
+/// One type of data.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Collected {
+    /// What for, by Apple's names.
+    pub purposes: Option<Vec<String>>,
+    /// Whether it is linked to the user's identity.
+    pub linked: Option<bool>,
+    /// Whether it is used for tracking.
+    pub tracking: Option<bool>,
+}
+
+/// A new app's record, which no API makes. The bundle ID and the platform are the brief's.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewApp {
+    /// Its name on the store.
+    pub name: Option<String>,
+    /// The primary language, by Apple's code.
+    pub language: Option<String>,
+    /// The person's own name for it, which nobody else sees and nothing changes later.
+    pub sku: Option<String>,
+    /// `FULL` or `LIMITED`: who of the team can see it.
+    pub access: Option<String>,
+    /// For `LIMITED`: who.
+    pub people: Option<Vec<String>>,
 }
 
 /// What belongs to the app and changes the store at once.

@@ -104,8 +104,9 @@ fn not_even_when_an_error_quotes_the_request() {
             now: &|| 0,
             person: None,
             hidden: app_store::secrets::Secrets::default(),
-            programs: app_store::programs::Programs::default(),
+            programs: app_store::programs::Programs::only_from(desk.dir.clone()),
             keeps: Some(desk.keeps()),
+            page: None,
         },
         &mut |l| said += &format!("{l}\n"),
     );

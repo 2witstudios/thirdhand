@@ -44,9 +44,17 @@ opt-level = 1
 # The App Store tests sign in and read answers many thousands of times.
 [profile.dev.package.app-store]
 opt-level = 1
+[profile.dev.package.xcode-build]
+opt-level = 1
 [profile.dev.package.asc]
 opt-level = 2
 [profile.dev.package.serde_json]
+opt-level = 2
+[profile.dev.package.toml]
+opt-level = 2
+[profile.dev.package.toml_parser]
+opt-level = 2
+[profile.dev.package.winnow]
 opt-level = 2
 [profile.dev.package.crypto-bigint]
 opt-level = 2

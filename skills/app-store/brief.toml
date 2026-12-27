@@ -119,3 +119,21 @@ version = ""             # what people see, such as 1.10
 #: demo_needed = false
 # When the app asks to sign in: demo_needed = true, and the variables that hold the demo account.
 # demo_secrets = { name = "DEMO_NAME", password = "DEMO_PASSWORD" }
+
+# What the app and its partners collect. No API takes these: the person enters them on App Store Connect. Legal answers,
+# read out one by one; don't answer from the code alone. For an update: leave the block out if nothing has changed.
+#: [privacy]
+#: collects = true                     # false: no data at all, and no types below
+# One block for each type of data, by Apple's name. `app-store declare` lists the types and purposes when one is wrong.
+#: [privacy.types."Crash Data"]
+#: purposes = ["App Functionality"]    # Third-Party Advertising, Developer's Advertising or Marketing, Analytics, Product Personalization, App Functionality, Other Purposes
+#: linked = false                      # to the user's identity
+#: tracking = false                    # used for tracking, as Apple defines it
+
+# Only for an app that isn't at Apple yet. The person makes it on App Store Connect: Apps, +, New App.
+#: [new_app]
+#: name = "Notes"
+#: language = "en-US"                  # the primary one
+#: sku = "notes-1"                     # the person's own name for it. It can't be changed later
+#: access = "FULL"                     # who of the team sees it: FULL or LIMITED
+#: people = []                         # with LIMITED: who

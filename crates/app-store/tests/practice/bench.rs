@@ -83,7 +83,12 @@ impl Desk {
         self.dir.join("own").join("kept")
     }
 
-    fn run_args(&self, args: &[&str], wire: &dyn Wire, env: &dyn Fn(&str) -> Option<String>) -> Ran {
+    pub(crate) fn run_args(
+        &self,
+        args: &[&str],
+        wire: &dyn Wire,
+        env: &dyn Fn(&str) -> Option<String>,
+    ) -> Ran {
         let outside = Outside {
             env,
             wire: Some(wire),
@@ -91,8 +96,9 @@ impl Desk {
             now: &|| self.now.get(),
             person: None,
             hidden: app_store::secrets::Secrets::default(),
-            programs: app_store::programs::Programs::default(),
+            programs: app_store::programs::Programs::only_from(self.dir.clone()),
             keeps: Some(self.keeps()),
+            page: None,
         };
         let mut said = String::new();
         let mut args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
