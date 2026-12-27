@@ -1,0 +1,97 @@
+//! The fake desktop is a platform like the others, and the contract tests can tell when one isn't.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use hands::contract::{ALL, Stage};
+use hands::fake::{Chance, Fake, Manner, Mischief, Twist, apps};
+use hands::{Hands, Moment};
+
+struct Form(Fake);
+
+impl Form {
+    fn new(manner: Manner) -> Form {
+        let mut form = apps::contract(1);
+        form.manner = manner;
+        let fake = Fake::new(vec![form]);
+        fake.world().front = Some(99);
+        Form(fake)
+    }
+}
+
+impl Stage for Form {
+    fn hands(&self) -> &dyn Hands {
+        &self.0
+    }
+    fn told(&self) -> Vec<String> {
+        self.0.world().apps[0].record.clone()
+    }
+}
+
+fn failing(stage: impl Fn() -> Form) -> Vec<&'static str> {
+    ALL.iter().filter_map(|(name, test)| test(&stage()).err().map(|_| *name)).collect()
+}
+
+#[test]
+fn the_fake_desktop_keeps_the_contract() {
+    for manner in [Manner::Handled, Manner::Promised, Manner::Quiet] {
+        for (name, test) in ALL {
+            if let Err(why) = test(&Form::new(manner)) {
+                panic!("{name} ({manner:?}): {why}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_platform_that_says_more_than_it_knows_is_caught() {
+    let losing = || {
+        let form = Form::new(Manner::Promised);
+        form.0.world().twists.extend((1..20).map(|n| (n, Twist::Drop)));
+        form
+    };
+    assert!(failing(losing).len() >= 6, "{:?}", failing(losing));
+    let swapping = || {
+        let form = Form::new(Manner::Handled);
+        form.0.world().twists.insert(1, Twist::Swap("Something else".into()));
+        form
+    };
+    assert!(!failing(swapping).is_empty());
+}
+
+#[test]
+fn waiting_takes_no_time_here() {
+    let form = Form::new(Manner::Quiet);
+    let app = form.0.find("Contract").unwrap();
+    let hour = Moment(std::time::Duration::from_secs(3600));
+    assert!(form.0.events(&app, hour).is_empty());
+    assert_eq!(form.0.now(), hour);
+}
+
+#[test]
+fn mischief_is_drawn_at_random_and_the_same_again() {
+    let app = apps::form(1);
+    let draw = |seed| {
+        let mut chance = Chance(seed);
+        (0..2000).map(|_| Mischief::any(&mut chance, &app)).collect::<Vec<_>>()
+    };
+    let all = draw(1);
+    assert_eq!(all, draw(1));
+    assert_ne!(all, draw(2));
+    // It lies, hangs, drops, delays and reorders.
+    let some = |is: fn(&Mischief) -> bool| assert!(all.iter().filter(|m| is(m)).count() > 10);
+    some(|m| matches!(m, Mischief::Echo(_)));
+    some(|m| matches!(m, Mischief::Act(_, Twist::Swap(_))));
+    some(|m| matches!(m, Mischief::Act(_, Twist::Hang { .. })));
+    some(|m| matches!(m, Mischief::HungRead(_)));
+    some(|m| matches!(m, Mischief::Act(_, Twist::Drop)));
+    some(|m| matches!(m, Mischief::Act(_, Twist::Delay(_))));
+    some(|m| matches!(m, Mischief::LateEvent(..)));
+}
+
+/// Fifteen is the most; every one more is work for every platform.
+#[test]
+fn the_interface_is_small() {
+    let text = include_str!("../../engine/src/hands.rs");
+    let (_, after) = text.split_once("pub trait Hands").unwrap();
+    let (body, _) = after.split_once("\n}").unwrap();
+    assert_eq!(body.matches("\n    fn ").count(), 9);
+}

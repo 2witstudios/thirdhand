@@ -1,0 +1,11 @@
+error[E0423]: cannot initialize a tuple struct which contains private fields
+ --> tests/forge/no_yes_without_the_person.rs:4:5
+  |
+4 |     Yes(question)
+  |     ^^^
+  |
+note: constructor is not visible here due to private fields
+ --> src/guard.rs
+  |
+  | pub struct Yes(Question);
+  |                ^^^^^^^^ private field

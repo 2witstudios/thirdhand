@@ -1,0 +1,5 @@
+error[E0599]: no function or associated item named `default` found for struct `Evidence` in the current scope
+ --> tests/forge/no_evidence_by_default.rs:4:42
+  |
+4 |     let _ = Receipt::Confirmed(Evidence::default());
+  |                                          ^^^^^^^ function or associated item not found in `Evidence`

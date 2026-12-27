@@ -1,0 +1,255 @@
+//! The only code that touches the platform. What it hands out can't be made anywhere else: a [`Seen`]
+//! was read from the app, an [`Acted`] was done with a permit, a [`Lease`] is the front, borrowed.
+
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::ops::Deref;
+use std::time::Duration;
+
+use crate::engine::Limits;
+use crate::guard::Permit;
+use crate::hands::{
+    Action, Answer, App, Hands, Menu, MenuItem, Moment, Person, Scope, Ticket, Trouble, What,
+};
+use crate::receipt::{Evidence, Reason, Receipt, failed};
+use crate::view::{Id, View};
+
+/// How long a cancelled call can go unnoticed.
+const NOTICE: Duration = Duration::from_millis(50);
+/// When nothing is heard, look anyway: apps don't announce everything.
+const LOOK_ANYWAY: Duration = Duration::from_millis(200);
+
+/// What the window showed. Read from the app, and from nowhere else.
+#[derive(Clone, Debug)]
+pub struct Seen(View);
+
+impl Deref for Seen {
+    type Target = View;
+    fn deref(&self) -> &View {
+        &self.0
+    }
+}
+
+/// An action that was done, and the window as it was before.
+#[derive(Debug)]
+pub struct Acted {
+    pub(crate) action: Action,
+    pub(crate) answer: Answer,
+    pub(crate) ticket: Ticket,
+    /// When the platform was done with it. Evidence is newer.
+    pub(crate) done: Moment,
+    pub(crate) before: Seen,
+    /// Its control already showed something its app may not know of, so what it shows proves less.
+    pub(crate) doubted: bool,
+}
+
+/// The actions the app has said it handled.
+#[derive(Debug, Default)]
+pub struct Heard(HashSet<Ticket>);
+
+impl Heard {
+    pub(crate) fn handled(&self, ticket: Ticket) -> bool {
+        self.0.contains(&ticket)
+    }
+}
+
+/// One time the front was borrowed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Borrowed {
+    /// From when the app came forward to when the front was given back.
+    pub took: Duration,
+}
+
+/// One app, watched for the length of one call.
+pub(crate) struct Watch<'a> {
+    hands: &'a dyn Hands,
+    pub(crate) app: App,
+    pub(crate) limits: &'a Limits,
+    /// Why to stop now, if there is a reason.
+    halt: &'a dyn Fn() -> Option<&'static str>,
+    pub(crate) heard: Heard,
+    pub(crate) borrowed: RefCell<Vec<Borrowed>>,
+    /// Controls that were given something their app may not have heard of. Kept between calls.
+    doubts: &'a Doubts,
+}
+
+/// Controls whose app may not know what they show.
+#[derive(Debug, Default)]
+pub(crate) struct Doubts(RefCell<HashSet<Id>>);
+
+impl<'a> Watch<'a> {
+    pub(crate) fn new(
+        hands: &'a dyn Hands,
+        app: App,
+        limits: &'a Limits,
+        halt: &'a dyn Fn() -> Option<&'static str>,
+        doubts: &'a Doubts,
+    ) -> Watch<'a> {
+        Watch { hands, app, limits, halt, heard: Heard::default(), borrowed: RefCell::default(), doubts }
+    }
+
+    pub(crate) fn now(&self) -> Moment {
+        self.hands.now()
+    }
+
+    pub(crate) fn person(&self) -> Person {
+        self.hands.person()
+    }
+
+    /// Fails when the person has stopped everything or the agent is gone.
+    pub(crate) fn check(&self) -> Result<(), Receipt> {
+        (self.halt)().map_or(Ok(()), |why| Err(failed(why)))
+    }
+
+    pub(crate) fn read(&self, scope: Scope) -> Result<Seen, Receipt> {
+        self.check()?;
+        match self.hands.read(&self.app, scope) {
+            Ok(view) => Ok(Seen(view)),
+            Err(Trouble::Gone) => Err(failed("The app is no longer running.")),
+            Err(_) => Err(failed("The app doesn't answer.")),
+        }
+    }
+
+    pub(crate) fn menu(&self, which: Menu<'_>) -> Result<Vec<MenuItem>, Receipt> {
+        self.check()?;
+        self.hands.menu(&self.app, which).map_err(|_| failed("The app's menus couldn't be read."))
+    }
+
+    /// Waits for something to happen in the app, until then at most. Never longer than it is wise to go
+    /// without looking.
+    pub(crate) fn pause(&mut self, until: Moment) -> Result<bool, Receipt> {
+        let until = until.min(self.now() + LOOK_ANYWAY);
+        loop {
+            self.check()?;
+            let something = self.listen(until.min(self.now() + NOTICE))?;
+            if something || self.now() >= until {
+                return Ok(something);
+            }
+        }
+    }
+
+    fn listen(&mut self, until: Moment) -> Result<bool, Receipt> {
+        let events = self.hands.events(&self.app, until);
+        for e in &events {
+            match e.what {
+                What::Handled(ticket) => drop(self.heard.0.insert(ticket)),
+                What::Quit => return Err(failed("The app is no longer running.")),
+                What::Changed => {}
+            }
+        }
+        Ok(!events.is_empty())
+    }
+
+    /// Spends a permit. The one place in the engine where something is done to an app.
+    pub(crate) fn act(&self, permit: Permit, before: &Seen) -> Result<Acted, Undone> {
+        self.check().map_err(Undone::Over)?;
+        let (ticket, action) = (permit.ticket(), permit.action().clone());
+        let app = permit.app().run;
+        debug_assert_eq!(app, self.app.run, "a permit for another app");
+        match self.hands.act(permit) {
+            Ok(answer) => {
+                let mut doubts = self.doubts.0.borrow_mut();
+                let control = action.control().map(|c| c.id);
+                let doubted = control.is_some_and(|c| doubts.contains(&c));
+                if let (Some(c), Answer::Shown | Answer::Silent) = (control, answer) {
+                    doubts.insert(c);
+                }
+                Ok(Acted { action, answer, ticket, done: self.now(), before: before.clone(), doubted })
+            }
+            Err(Trouble::NeedsFront(permit)) => Err(Undone::NeedsFront(permit)),
+            Err(Trouble::Changed) => Err(Undone::Changed),
+            Err(Trouble::Gone) => Err(Undone::Over(failed("It went away as it was being used."))),
+            Err(Trouble::Disabled) => Err(Undone::Over(failed("It is disabled."))),
+            Err(Trouble::Hung) => Err(Undone::Over(failed("The app doesn't answer."))),
+            Err(Trouble::Cannot(why)) => Err(Undone::Over(failed(why))),
+        }
+    }
+
+    /// Starts the app. There is no window yet that could have been read before.
+    pub(crate) fn start(&self, permit: Permit) -> Result<(), Receipt> {
+        match self.act(permit, &Seen(View::default())) {
+            Ok(_) => Ok(()),
+            Err(Undone::Over(receipt)) => Err(receipt),
+            Err(_) => Err(failed("It couldn't be opened.")),
+        }
+    }
+
+    /// Borrows the front, once the person's hands are still.
+    ///
+    /// The lease holds on to the watch, and [`Watch::pause`] and everything built on it needs the watch
+    /// too: waiting with the front borrowed doesn't compile.
+    pub(crate) fn borrow<'w>(&'w mut self, forward: Permit, before: &Seen) -> Result<Lease<'w, 'a>, Receipt> {
+        let patience = self.now() + self.limits.their_turn;
+        loop {
+            let still = self.person().idle;
+            if still >= self.limits.still {
+                break;
+            }
+            if self.now() >= patience {
+                let why = "It works only in front, and the person is busy at the computer. Try again in a few seconds.";
+                return Err(failed(why));
+            }
+            self.pause(self.now() + (self.limits.still - still))?;
+        }
+        let began = self.now();
+        let lease = Lease { watch: self, began };
+        match lease.watch.act(forward, before) {
+            Ok(_) => Ok(lease),
+            Err(Undone::Over(receipt)) => Err(receipt),
+            Err(_) => Err(failed("The app couldn't be brought forward.")),
+        }
+    }
+}
+
+/// Why nothing was done.
+#[derive(Debug)]
+pub(crate) enum Undone {
+    /// It isn't what was judged any more.
+    Changed,
+    /// It works only in front.
+    NeedsFront(Permit),
+    /// It won't work.
+    Over(Receipt),
+}
+
+/// The front, borrowed from the person for one action. Dropping it gives the front back.
+pub(crate) struct Lease<'w, 'a> {
+    watch: &'w mut Watch<'a>,
+    began: Moment,
+}
+
+impl Lease<'_, '_> {
+    /// Does one thing in front. An app takes a moment to notice that it is there; past the limit on
+    /// borrowing, it is given up.
+    pub(crate) fn act(self, mut permit: Permit, before: &Seen) -> Result<Acted, Undone> {
+        let end = self.began + self.watch.limits.borrow;
+        loop {
+            match self.watch.act(permit, before) {
+                Err(Undone::NeedsFront(unused)) if self.watch.now() < end => permit = unused,
+                Err(Undone::NeedsFront(_)) => {
+                    return Err(Undone::Over(failed("It stayed disabled, even with the app in front.")));
+                }
+                done => return done,
+            }
+            // Not `pause`, which could outlast the lease.
+            let soon = self.watch.now() + Duration::from_millis(10);
+            self.watch.listen(soon.min(end)).map_err(Undone::Over)?;
+        }
+    }
+
+    /// Whether the app is where a `front` step wanted it.
+    pub(crate) fn seen(&self) -> Receipt {
+        match Evidence::front(&self.watch.person(), &self.watch.app, self.watch.now()) {
+            Some(e) => Receipt::Confirmed(e),
+            None => Receipt::Failed(Reason::new("The app didn't come forward.")),
+        }
+    }
+}
+
+impl Drop for Lease<'_, '_> {
+    fn drop(&mut self) {
+        self.watch.hands.give_back();
+        let took = self.watch.now().since(self.began);
+        self.watch.borrowed.borrow_mut().push(Borrowed { took });
+    }
+}

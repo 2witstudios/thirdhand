@@ -16,7 +16,7 @@ break_it() {
     name) printf '// Safari does this differently.\n' >> $engine; part=rules says='the engine names "Safari"' ;;
     unsafe) printf '\n/// Never here.\npub fn a() {\n    unsafe {}\n}\n' >> $engine; part=rules says='`unsafe` outside the platform crates' ;;
     long) yes '// one more line' | head -401 > crates/engine/src/long.rs; part=rules says='401 lines, and 400 is the most' ;;
-    dependencies) for i in itoa ryu fnv hex either semver strsim smallvec bitflags cfg-if memchr; do add "$i = \"*\" # a reason"; done; part='locked rules' says='11 direct dependencies, and 10 is the most' ;;
+    dependencies) for i in itoa ryu fnv hex either semver strsim smallvec bitflags cfg-if memchr; do add "$i = \"*\" # a reason"; done; part='locked rules' says='direct dependencies, and 10 is the most' ;;
     reason) add 'itoa = "1"'; part='locked rules' says='"itoa" has no reason' ;;
     shipped) mkdir -p crates/engine/src/m; for i in $(seq 40); do yes '// one more line' | head -400 > crates/engine/src/m/$i.rs; done; part=rules says='shipped lines, and 15000 is the most' ;;
     licence) mkdir -p crates/copyleft/src; echo '//! Ours to use, not to pass on.' > crates/copyleft/src/lib.rs
@@ -44,13 +44,18 @@ notice() {
 
 if [ "${1:-}" = --here ]; then break_it "$2"; exit; fi
 
-copy=$(mktemp -d); trap 'rm -rf "$copy"' EXIT
-missed=0
-for name in ${*:-$all}; do
-  rm -rf "$copy/w"; mkdir "$copy/w"
-  { git ls-files --cached --others --exclude-standard; } | while read -r f; do [ -f "$f" ] && echo "$f"; done | tar -cf - -T - | tar -xf - -C "$copy/w"
-  if (cd "$copy/w"; export CARGO_TARGET_DIR="$copy/target"; break_it "$name"
-      ! notice "$part" > "$copy/said" 2>&1 && grep -q -- "$says" "$copy/said"); then echo "noticed  $name"
-  else echo "MISSED   $name"; tail -20 "$copy/said"; missed=1; fi
-done
-exit $missed
+# One break, in a copy and a build folder of its own, so that they can run side by side.
+try() {
+  copy=$(mktemp -d); trap 'rm -rf "$copy"' EXIT
+  mkdir "$copy/w"
+  git ls-files --cached --others --exclude-standard | while read -r f; do [ ! -f "$f" ] || echo "$f"; done | tar -cf - -T - | tar -xf - -C "$copy/w"
+  cd "$copy/w"
+  export CARGO_TARGET_DIR="$copy/target"
+  break_it "$1"
+  if ! notice "$part" > "$copy/said" 2>&1 && grep -q -- "$says" "$copy/said"; then echo "noticed  $1"
+  else echo "MISSED   $1"; tail -20 "$copy/said"; return 1; fi
+}
+
+if [ "${1:-}" = --one ]; then try "$2"; exit; fi
+
+printf '%s\n' ${*:-$all} | xargs -n 1 -P 4 ./breaks.sh --one

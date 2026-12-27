@@ -1,0 +1,365 @@
+//! Time, the front, and what apps do with what they were told.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::time::Duration;
+
+use super::app::{Does, FakeApp, Known};
+use crate::{Action, Basis, Chord, Control, Event, Id, Moment, Role, Ticket, View, What};
+
+/// One way for an app to misbehave when something is done to it.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Twist {
+    /// It is lost, and nobody says so.
+    Drop,
+    /// It happens this many milliseconds later.
+    Delay(u64),
+    /// No answer comes; it may have happened.
+    #[allow(missing_docs)]
+    Hang { happens: bool },
+    /// It happens, and the app announces nothing.
+    Mute,
+    /// The app takes it, and puts back what was there after this many milliseconds.
+    Revert(u64),
+    /// The control turns into this just before it is used.
+    Swap(String),
+}
+
+/// Something that was done to an app, by whose leave.
+#[derive(Clone, PartialEq, Debug)]
+#[allow(missing_docs)]
+pub struct Entry {
+    pub at: Moment,
+    pub run: u64,
+    pub ticket: Ticket,
+    pub basis: Basis,
+    pub action: Action,
+}
+
+/// What an app showed and what it knew at a time when it was read.
+#[derive(Clone, PartialEq, Debug)]
+#[allow(missing_docs)]
+pub struct Snapshot {
+    pub at: Moment,
+    pub run: u64,
+    pub controls: Vec<Control>,
+    pub knows: HashMap<Id, Known>,
+    pub focus: Option<Id>,
+}
+
+/// What an app says aloud when it does something.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Says {
+    Nothing,
+    Changed,
+    Handled,
+}
+
+/// Work an app has yet to do.
+#[derive(Clone, Debug)]
+enum Work {
+    Told(Action, Ticket, Says),
+    Does(Does),
+    PutBack(Id, Known),
+    Close(Id),
+}
+
+/// Everything there is.
+#[derive(Debug, Default)]
+#[allow(missing_docs)]
+pub struct World {
+    pub now: Moment,
+    pub apps: Vec<FakeApp>,
+    pub front: Option<u64>,
+    /// When the person has their hands on the keyboard, from and to.
+    pub busy: Vec<(Moment, Moment)>,
+    /// How the nth action goes wrong, counted from 1.
+    pub twists: HashMap<usize, Twist>,
+    /// Which reads get no answer, counted from 1.
+    pub hung_reads: HashSet<usize>,
+    /// Milliseconds by which the nth event comes late, so that they arrive out of order.
+    pub late: HashMap<usize, u64>,
+    pub acts: usize,
+    pub reads: usize,
+    /// What was done, by whose leave.
+    pub journal: Vec<Entry>,
+    /// What was true whenever a window was read.
+    pub history: Vec<Snapshot>,
+    /// What apps said they handled, and when they did.
+    pub handled: Vec<(Moment, Ticket)>,
+    /// Every borrowing of the front: when, and for how long.
+    pub borrowed: Vec<(Moment, Duration)>,
+    /// Since when the front is borrowed, and from whom.
+    lent: Option<(Moment, Option<u64>)>,
+    came: Moment,
+    pub(super) outbox: Vec<(u64, Event)>,
+    events: usize,
+    work: BTreeMap<(Moment, usize), (u64, Work)>,
+    works: usize,
+}
+
+/// How long an app takes to notice that it is in front.
+const NOTICES: Duration = Duration::from_millis(40);
+/// A pop-up shows its new value this long before its list has closed.
+const CLOSES: Duration = Duration::from_millis(180);
+
+impl World {
+    /// The app with this run, if it is running.
+    pub fn app(&mut self, run: u64) -> Option<&mut FakeApp> {
+        self.apps.iter_mut().find(|a| a.app.run == run && a.app.running)
+    }
+
+    /// Has an app do something by itself, this long from now.
+    pub fn by_itself(&mut self, run: u64, after: Duration, does: Does) {
+        self.put(after, run, Work::Does(does));
+    }
+
+    /// Whether the front is borrowed now.
+    pub fn is_lent(&self) -> bool {
+        self.lent.is_some()
+    }
+
+    pub(super) fn idle(&self) -> Duration {
+        let begun = self.busy.iter().filter(|(from, _)| *from <= self.now);
+        begun.map(|(_, to)| self.now.since(*to)).min().unwrap_or(Duration::from_secs(60))
+    }
+
+    pub(super) fn view(&mut self, run: u64) -> Option<View> {
+        let now = self.now;
+        let app = self.app(run)?;
+        let controls = app.controls();
+        let shows = |id: &Id| controls.iter().any(|c| c.id == *id);
+        let (focus, default) = (app.focus.filter(shows), app.default.filter(shows));
+        let knows = app.widgets.iter().map(|w| (w.control.id, w.knows.clone())).collect();
+        let files = app.files.clone();
+        self.history.push(Snapshot { at: now, run, controls: controls.clone(), knows, focus });
+        let mut shown = controls;
+        // Even the platform never sees what a password field holds.
+        shown.iter_mut().filter(|c| c.secure).for_each(|c| c.value.clear());
+        Some(View { at: now, controls: shown, focus, default, files, cut: false })
+    }
+
+    fn put(&mut self, after: Duration, run: u64, work: Work) {
+        self.works += 1;
+        self.work.insert((self.now + after, self.works), (run, work));
+    }
+
+    pub(super) fn later(&mut self, after: Duration, run: u64, action: Action, ticket: Ticket, says: Says) {
+        self.put(after, run, Work::Told(action, ticket, says));
+    }
+
+    pub(super) fn revert(&mut self, after: Duration, run: u64, action: &Action) {
+        let id = action.control().map(|c| c.id);
+        let was = id.and_then(|id| self.app(run)?.find(id).map(|w| (id, w.knows.clone())));
+        if let Some((id, knows)) = was {
+            self.put(after, run, Work::PutBack(id, knows));
+        }
+    }
+
+    pub(super) fn has_handled(&self, ticket: Ticket) -> bool {
+        self.handled.iter().any(|(_, t)| *t == ticket)
+    }
+
+    /// Lets time go by, with everything that happens in it.
+    pub(super) fn pass(&mut self, time: Duration) {
+        let until = self.now + time;
+        while self.now < until {
+            self.step_towards(until);
+        }
+        self.work_off();
+    }
+
+    /// Goes on to the next thing that happens, or until then.
+    pub(super) fn step_towards(&mut self, until: Moment) {
+        let work = self.work.keys().next().map(|(at, _)| *at);
+        let event = self.outbox.iter().map(|(_, e)| e.at).filter(|at| *at > self.now).min();
+        let next = [work, event].into_iter().flatten().min().unwrap_or(until);
+        self.now = next.clamp(self.now, until);
+        self.work_off();
+    }
+
+    fn work_off(&mut self) {
+        while let Some(first) = self.work.first_entry().filter(|w| w.key().0 <= self.now) {
+            let (run, work) = first.remove();
+            self.carry_out(run, work);
+        }
+    }
+
+    pub(super) fn tell(&mut self, run: u64, what: What) {
+        self.events += 1;
+        let late = Duration::from_millis(self.late.get(&self.events).copied().unwrap_or(0));
+        self.outbox.push((run, Event { at: self.now + late, what }));
+    }
+
+    fn carry_out(&mut self, run: u64, work: Work) {
+        if self.app(run).is_none() {
+            return;
+        }
+        match work {
+            Work::Does(does) => {
+                self.does(run, &does);
+                self.tell(run, What::Changed);
+            }
+            Work::PutBack(id, knows) => {
+                if let Some(w) = self.app(run).and_then(|a| a.find(id)) {
+                    (w.control.value, w.control.tick, w.control.selected) =
+                        (knows.value.clone(), knows.tick, knows.selected);
+                    w.knows = knows;
+                }
+                self.tell(run, What::Changed);
+            }
+            Work::Close(id) => {
+                if let Some(w) = self.app(run).and_then(|a| a.find(id)) {
+                    w.open = false;
+                }
+                self.tell(run, What::Changed);
+            }
+            Work::Told(action, ticket, says) => {
+                if self.told(run, &action) {
+                    self.handled.push((self.now, ticket));
+                    if says == Says::Handled {
+                        self.tell(run, What::Handled(ticket));
+                    }
+                }
+                if says != Says::Nothing {
+                    self.tell(run, What::Changed);
+                }
+            }
+        }
+    }
+
+    /// The app hears of an action. False if it has no use for it, such as a button that has gone.
+    fn told(&mut self, run: u64, action: &Action) -> bool {
+        let Some(app) = self.app(run) else { return false };
+        let id = action.control().map(|c| c.id);
+        let shows = |app: &FakeApp, id: Id| app.controls().iter().any(|c| c.id == id && !c.disabled);
+        if let Some(id) = id.filter(|_| !matches!(action, Action::Keys(..)))
+            && !shows(app, id)
+        {
+            return false;
+        }
+        match action {
+            Action::Press(c) | Action::Open(c) => {
+                app.flip(c.id);
+                self.use_it(run, c.id);
+            }
+            Action::Focus(c) => app.focus = Some(c.id),
+            Action::Write(c, text) => {
+                app.focus = Some(c.id);
+                app.hear(c.id, text);
+                self.use_it(run, c.id);
+            }
+            Action::Set(c, n) => {
+                app.hear(c.id, &n.to_string());
+                self.use_it(run, c.id);
+            }
+            Action::Unfold(c) => {
+                if let Some(w) = app.find(c.id) {
+                    w.open = true;
+                }
+            }
+            Action::Fold(c) => {
+                if let Some(w) = app.find(c.id) {
+                    w.open = false;
+                }
+            }
+            Action::Pick { of, option } => {
+                // Swallowed by a list that is closing.
+                let closing = self.work.values().any(|(_, w)| matches!(w, Work::Close(id) if *id == of.id));
+                let Some(app) = self.app(run) else { return false };
+                if closing || !app.find(of.id).is_some_and(|w| w.open && w.options.contains(&option.label)) {
+                    return false;
+                }
+                if of.role != Role::MenuButton {
+                    app.hear(of.id, &option.label);
+                }
+                self.put(CLOSES, run, Work::Close(of.id));
+                self.use_it(run, of.id);
+            }
+            Action::Menu(item) => {
+                let does = app.items.iter().find(|i| i.path == item.path).map(|i| i.does.clone());
+                does.into_iter().flatten().for_each(|d| self.does(run, &d));
+            }
+            Action::Keys(chord, _) => return self.key(run, chord),
+            Action::Start(_) | Action::Front => {}
+        }
+        true
+    }
+
+    fn key(&mut self, run: u64, chord: &Chord) -> bool {
+        let Some(app) = self.app(run) else { return false };
+        let focus = app
+            .focus
+            .and_then(|f| app.find(f))
+            .map(|w| (w.control.id, w.control.role, w.knows.value.clone()));
+        let default = app.default;
+        match (chord.key.as_str(), focus) {
+            ("return" | "space", Some((id, Role::Button, _))) => self.use_it(run, id),
+            ("return", _) => match default {
+                Some(id) => self.use_it(run, id),
+                None => return false,
+            },
+            ("backspace" | "delete", Some((id, role, value))) if role.writes() => {
+                let mut value = value;
+                value.pop();
+                app.hear(id, &value);
+            }
+            (key, Some((id, role, value)))
+                if role.writes() && key.chars().count() == 1 && !chord.commands() =>
+            {
+                app.hear(id, &(value + key));
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn use_it(&mut self, run: u64, id: Id) {
+        let does = self.app(run).and_then(|a| a.find(id)).map(|w| w.does.clone());
+        does.into_iter().flatten().for_each(|d| self.does(run, &d));
+    }
+
+    fn does(&mut self, run: u64, does: &Does) {
+        let now = self.now;
+        let Some(app) = self.app(run) else { return };
+        for rest in app.effect(does, now) {
+            match rest {
+                Does::Later(ms, what) => self.put(Duration::from_millis(ms), run, Work::Does(*what)),
+                Does::ComeForward => self.front = Some(run),
+                other => self.does(run, &other),
+            }
+        }
+        if matches!(does, Does::Quit) {
+            self.tell(run, What::Quit);
+        }
+    }
+
+    pub(super) fn start(&mut self, run: u64, file: Option<String>) {
+        if let Some(app) = self.apps.iter_mut().find(|a| a.app.run == run) {
+            app.app.running = true;
+            if let Some(path) = file {
+                app.files.push(crate::File { path, written: Moment::default() });
+            }
+        }
+        self.tell(run, What::Changed);
+    }
+
+    pub(super) fn take_front(&mut self, run: u64) {
+        if self.lent.is_none() {
+            self.lent = Some((self.now, self.front));
+        }
+        self.front = Some(run);
+        self.came = self.now;
+        self.pass(Duration::from_millis(5));
+    }
+
+    pub(super) fn noticed_front(&self, run: u64) -> bool {
+        self.front == Some(run) && self.now.since(self.came) >= NOTICES
+    }
+
+    pub(super) fn give_back(&mut self) {
+        if let Some((since, whose)) = self.lent.take() {
+            self.borrowed.push((since, self.now.since(since)));
+            self.front = whose;
+        }
+    }
+}
