@@ -12,7 +12,7 @@ use crate::known::{FORMATS, LOOKING, OPENS, SORTS};
 use crate::letters::{disguised, readable, spaced};
 use crate::list::distinct;
 use crate::names::{self, answers};
-use crate::own::hands_over;
+use crate::own::{asked, hands_over};
 use crate::place::Site;
 use crate::reach::{Cursor, Thing, reach};
 use crate::rules::What;
@@ -255,7 +255,9 @@ fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
 fn sent(app: &App, field: Option<&Control>, buttons: &[Control], view: &View) -> Found {
     match field {
         Some(c) => {
-            let sends = app.kind == Kind::Messenger || c.in_page() || c.role == Role::Area;
+            // What a page asks in the browser's own field is answered by it.
+            let answers = asked(app, c, view);
+            let sends = app.kind == Kind::Messenger || c.in_page() || c.role == Role::Area || answers;
             let risk = if sends { Risk::Send } else { Risk::Unclear };
             let mut found = Found::new(risk, format!("press Return in {}, which can send it off", title(c)));
             // It does what one of the page's buttons does, and nothing says which.

@@ -2,13 +2,14 @@
 
 use serde_json::json;
 
-use crate::asking;
+use crate::done_on::places;
 use crate::found::Found;
 use crate::hands::{Action, App, Kind};
-use crate::known::ON_PAGE;
+use crate::known::{LEAVES, ON_PAGE};
 use crate::list::distinct;
 use crate::names::file;
 use crate::own::address;
+use crate::phrases::RELOADS;
 use crate::place::Site;
 use crate::reach::{Thing, reach};
 use crate::reason::signs_in;
@@ -29,7 +30,7 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
         Action::Focus(_) | Action::Unfold(_) | Action::Fold(_) => What::See,
         _ => What::Change,
     };
-    let on = distinct(asking::places(app, action, view).iter().flat_map(|p| sites(app, p)));
+    let on = distinct(places(app, action, view).iter().flat_map(|p| sites(app, p)));
     let mut to: Vec<Where> = found.iter().flat_map(|f| f.to.iter().cloned().map(leads)).collect();
     let mut whats = found.map_or_else(|| vec![harmless], Found::whats);
     // The agent's mark adds to what it does.
@@ -94,7 +95,8 @@ fn starts(app: &App, action: &Action, view: &View) -> bool {
         Kind::Files => path(f) && (file(&f.value) || Site::for_an_app(&f.value)),
         _ => false,
     };
-    let beside = matches!(action, Action::Press(c) if c.role == Role::Button && !c.in_page()
+    let stays = |c: &Control| LEAVES.names(&c.label) || RELOADS.names(&c.label);
+    let beside = matches!(action, Action::Press(c) if c.role == Role::Button && !c.in_page() && !stays(c)
         && view.around(c.id).iter().any(typed));
     let opened = |thing: &Thing| match thing {
         Thing::Opened(c) => one(c) || c.selected && selected(),
