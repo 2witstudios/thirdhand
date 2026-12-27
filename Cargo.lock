@@ -785,6 +785,7 @@ dependencies = [
  "hands",
  "serde_json",
  "windows",
+ "windows-core",
 ]
 
 [[package]]

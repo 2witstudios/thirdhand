@@ -16,6 +16,7 @@ use crate::reach::MANY;
 use crate::risk::{Risk, blank, legible, opens, title, told};
 use crate::saving::saves_more;
 use crate::says::{agreed, asked_beside, asked_of, refused, risks, said_around, scope, sentence};
+use crate::sentences::unsaved;
 use crate::set::{about, does, idle, in_dialogs, sets, writes_only};
 use crate::view::{Control, Role, View};
 
@@ -300,7 +301,7 @@ impl<'v> Step<'v> {
         let mut found = Vec::new();
         for set in self.around.iter().filter(|o| o.id != self.c.id && (sets(o) || other(o))) {
             found.push(Risk::Unclear);
-            found.extend(does(set, None, &self.prices, self.view));
+            found.extend(does(set, None, &self.prices));
         }
         Fact::from(found)
     }
@@ -310,17 +311,17 @@ impl<'v> Step<'v> {
     /// field, or the name of a row.
     fn chosen(&self) -> Fact<'v> {
         let all = &self.view.controls;
-        let is = |o: &Control| sets(o) && !writes_only(o, self.view) && o.id != self.c.id;
+        let is = |o: &Control| sets(o) && !writes_only(o) && o.id != self.c.id;
         let is = |o: &Control| is(o) && (o.role != Role::Row || self.kind == Kind::Keeps);
         let open = in_dialogs(all).filter(|(_, o)| is(o) && self.view.dialog(self.c.id).is_some());
         Fact::from(open.flat_map(|(at, set)| {
-            let unread = set.tick.is_some() && blank(&set.label) && !idle(set, self.view);
+            let unread = set.tick.is_some() && blank(&set.label) && !idle(set);
             // An answer has every text around it already.
             let told = || {
                 matches!(self.kind, Kind::Agrees | Kind::Makes) && self.around.iter().any(|o| o.id == set.id)
             };
             let about = about(all, at).filter(|_| !told());
-            does(set, about, &self.prices, self.view).into_iter().chain(unread.then_some(Risk::Unread))
+            does(set, about, &self.prices).into_iter().chain(unread.then_some(Risk::Unread))
         }))
     }
 
@@ -361,7 +362,8 @@ impl<'v> Step<'v> {
         if !self.dialog {
             return Fact::default();
         }
-        let says = self.sentences();
+        let mut says = self.sentences();
+        says.retain(|t| !unsaved(t));
         let title = self.around.first().map_or_else(Vec::new, |dialog| risks(&dialog.label));
         Fact { risks: [asked_of(&says, &self.prices), title].concat(), says, ..Fact::default() }
     }

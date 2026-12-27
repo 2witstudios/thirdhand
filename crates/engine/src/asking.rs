@@ -12,12 +12,12 @@ use crate::hands::{Action, App, Kind, Moment};
 use crate::known::{LEAVES, ON_PAGE};
 use crate::list::distinct;
 use crate::money::amounts;
-use crate::names::{file, pastes};
+use crate::names::{confirms, everywhere, file, pastes};
 use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{Risk, SHORTENED, blank, quoted, title};
 use crate::rules::Where;
-use crate::says::{behind_too, names_it, questions, scope};
+use crate::says::{behind_too, names_it, questions, scope, sentence};
 use crate::text::{clip, plainly};
 use crate::view::{Control, Role, View};
 
@@ -32,16 +32,25 @@ const SHORT: usize = 50;
 /// How many are named of those who are too many to name.
 const FIRST: usize = 5;
 
-/// The controls that a step is about: those of its window.
+/// The controls that a step is about: those of its window. A key without a cursor is about the button that it uses.
 fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
     let at = match action {
         Action::Menu(_) | Action::Keys(..) => match cursor(view) {
             Cursor::In(c) => Some(c),
-            _ => None,
+            _ => match reach(app, action, view).iter().flat_map(Thing::controls).collect::<Vec<_>>()[..] {
+                [c] => Some(c.clone()),
+                _ => None,
+            },
         },
         a => a.control().cloned(),
     };
     scope(app, view, at.as_ref())
+}
+
+/// Whether it confirms something: by its own name, or because its window says so and it only answers that, as "OK" does.
+pub(crate) fn confirming(case: &Case<'_>, button: &str) -> bool {
+    let says = |c: &Control| !c.role.acts() && confirms(c.words());
+    confirms(button) || everywhere(button) && about(&case.app, &case.action, case.view).iter().any(says)
 }
 
 /// What can go along with it. Whatever a dialog sends off after "Send without a subject?" stands behind it.
@@ -166,7 +175,8 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
         set.iter().any(|c| action.control().is_none_or(|itself| itself.id != c.id) && is(c))
     };
     let dialog = window.first().is_some_and(|w| w.role == Role::Dialog);
-    let of_what = if deed && dialog || window.iter().any(questions) {
+    let tells = |c: &Control| !c.role.acts() && sentence(c.words());
+    let of_what = if dialog && (deed || window.iter().any(tells)) || window.iter().any(questions) {
         !whom.is_empty() || beside(&|c| c.selected && c.role == Role::Row) || window.iter().any(names_it)
     } else {
         let told = !(whom.is_empty() && names.is_empty()) || under.is_some() || beside(&|_| true);

@@ -12,6 +12,7 @@ use crate::names::{harmless, said, under_way};
 use crate::phrases::{SAVING, SAVING_UNSPACED};
 use crate::price::Prices;
 use crate::risk::Risk;
+use crate::sentences::as_it_is;
 use crate::set::sets;
 use crate::view::{Control, Role, Tick, View};
 
@@ -24,13 +25,12 @@ pub(crate) fn scope<'v>(app: &App, view: &'v View, c: Option<&Control>) -> &'v [
     }
 }
 
-/// Whether these are a window that asks something about what is behind it: a dialog, or a small window that some systems
-/// put a question in.
+/// Whether these are a window that may ask something about what is behind it: a dialog, or a small window, as some
+/// systems put a question in one. It asks without a question mark too: "Type DELETE to confirm that this message goes."
 pub(crate) fn asks(around: &[Control]) -> bool {
-    let form = || around.iter().any(|c| c.role.writes()) && !around.iter().any(questions);
     around.first().is_some_and(|w| match w.role {
         Role::Dialog => true,
-        Role::Window => around.len() <= SMALL && !form(),
+        Role::Window => around.len() <= SMALL,
         _ => false,
     })
 }
@@ -114,8 +114,10 @@ pub(crate) fn asked_of(texts: &[&str], prices: &Prices<'_>) -> Vec<Risk> {
 /// a form, it drops the form. Elsewhere it has to be known what is refused: an order, a backup, a booking.
 pub(crate) fn refused(texts: &[&str], label: &str, form: bool) -> Vec<Risk> {
     let button = spaced(&readable(label));
-    let sentences: Vec<&str> = texts.iter().copied().filter(|t| sentence(t) && !statement(t)).collect();
-    let asked = sentences.iter().any(|t| safe_to_refuse(t));
+    let sentences: Vec<&str> =
+        texts.iter().copied().filter(|t| sentence(t) && !statement(t) && !as_it_is(t)).collect();
+    // This one says itself what is refused.
+    let asked = button == " skip this file " || sentences.iter().any(|t| safe_to_refuse(t));
     let mut all = Vec::new();
     let named = |t: &&str| !sentence(t) && spaced(&readable(t)).contains(&button);
     if texts.iter().any(|t| under_way(t)) {
@@ -130,11 +132,9 @@ pub(crate) fn refused(texts: &[&str], label: &str, form: bool) -> Vec<Risk> {
         let itself = words.contains(&button);
         let unsaved =
             question(t) && (SAVING.has(&words) || SAVING_UNSPACED.holds(&words)) && !t.contains('%');
-        // "This can't be undone." under "Delete them?"
-        let part = asked && !question(t) && !risks(t).is_empty();
         if unsaved {
             all.push(Risk::Delete);
-        } else if itself || !safe_to_refuse(t) && !part {
+        } else if itself || !safe_to_refuse(t) {
             all.push(Risk::Unclear);
         }
     }

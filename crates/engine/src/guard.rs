@@ -198,7 +198,8 @@ impl Guard {
                     what => what == Some(What::Front),
                 };
                 let Words { text: what, first, goes: along, lacks } = what.unwrap_or_else(|| words(&found));
-                let offer = offer(&ruling, &deed, *marked, lacks);
+                let confirms = asking::confirming(&case, &deed.button.name);
+                let offer = offer(&ruling, &deed, *marked, confirms, lacks);
                 let exactly = Exactly::of(&case, &found);
                 let mut question = Question {
                     window: title(app, action, view),
@@ -268,7 +269,7 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
         app,
         Risk::New,
         what,
-        offer(&one, deed, false, None),
+        offer(&one, deed, false, false, None),
         Exactly::place(app, &need.spot),
     );
     Err(Verdict::Ask(Box::new(Question { now: Some(yes_to(&need, None)), ..ask })))

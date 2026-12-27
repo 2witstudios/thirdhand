@@ -115,8 +115,14 @@ pub(crate) struct Offer {
 /// What "always", "for this job" and "never" would say: of being in one place, or of one button there. Never of a whole
 /// kind of step: it is by its words that we call it that, and a wrong word must not become a wide rule. One rule can't
 /// say two things, so a step that needs two is asked each time, and so is what the agent itself calls risky and
-/// whatever costs money. `lacks`: why the question itself is none that a lasting yes can be given to.
-pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool, lacks: Option<&'static str>) -> Offer {
+/// whatever costs money or `confirms` something. `lacks`: why the question itself is none that a lasting yes can be given to.
+pub(crate) fn offer(
+    ruling: &Ruling,
+    deed: &Deed,
+    marked: bool,
+    confirms: bool,
+    lacks: Option<&'static str>,
+) -> Offer {
     let Some(need) = ruling.open.first() else { return Offer::default() };
     let name = Some(&*deed.button.name).filter(|n| !named(n).is_empty() && n.chars().count() <= LONGEST);
     let button = |b: &Option<String>| Some(yes_to(need, Some((name?, b.as_ref()?))));
@@ -137,6 +143,7 @@ pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool, lacks: Option<&'
     let once = match &need.spot {
         _ if pays => Some("it is about money"),
         _ if marked => Some("the agent itself calls it risky"),
+        _ if confirms => Some("what it confirms can be something else each time"),
         Where::Site(Site::Untold) | Where::AnySite => Some("it can't be told which website that is"),
         _ if ruling.open.len() > 1 => Some("it does more than one thing"),
         _ => None,

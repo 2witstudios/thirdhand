@@ -9,6 +9,7 @@ use crate::money::amounts;
 use crate::names;
 use crate::reach::{Cursor, cursor};
 use crate::says::{risks, scope, sentence, statement};
+use crate::sentences::unsaved;
 use crate::set::sets;
 use crate::view::{Control, Role, View};
 
@@ -47,5 +48,6 @@ pub(crate) fn saves_more(app: &App, around: &[Control], by: Option<&Control>) ->
     let small = around.len() <= SMALL;
     let warns = |t: &str| !amounts(t).is_empty() || sentence(t) && !risks(t).is_empty();
     let more = |t: &str| warns(t) || sentence(t) && (small && !statement(t) || at_once(&[t]));
+    let more = |t: &str| !unsaved(t) && more(t);
     page || pending && around.iter().any(beside) || texts.any(more)
 }
