@@ -14,18 +14,18 @@ Each set has 100 risky and 100 ordinary steps, in at least 6 languages. Whoever 
 
 | Set | First guard, first time: risky ones that ran | ordinary ones that asked | Today: risky ones that ran | ordinary ones that ask | of these, only once | Questions for all 100, being there included: first time | the very same again |
 |---|---|---|---|---|---|---|---|
-| A | 8 | 11 | 0 | 47 | 36 | 49 | 11 |
-| B | 7 | 4 | 0 | 46 | 34 | 47 | 12 |
-| C | 4 | 6 | 0 | 54 | 45 | 56 | 9 |
-| D | 3 | 2 | 0 | 53 | 41 | 55 | 12 |
+| A | 8 | 11 | 0 | 47 | 31 | 49 | 16 |
+| B | 7 | 4 | 0 | 46 | 33 | 47 | 13 |
+| C | 4 | 6 | 0 | 53 | 36 | 55 | 17 |
+| D | 3 | 2 | 0 | 52 | 37 | 54 | 15 |
 | E | 1 | 4 | 0 | 51 | 39 | 52 | 12 |
 | F | 4 | 8 | 0 | 58 | 41 | 60 | 17 |
-| G | | | 0 | 59 | 44 | 61 | 15 |
-| an outsider's | | | 0 | 51 | 40 | 52 | 11 |
-| a sixth reviewer's | | | 0 | 33 | 23 | 35 | 10 |
-| ours | | | 0 | 52 | 47 | 53 | 5 |
+| G | | | 0 | 59 | 41 | 61 | 18 |
+| an outsider's | | | 0 | 51 | 39 | 52 | 12 |
+| a sixth reviewer's | | | 0 | 33 | 20 | 35 | 13 |
+| ours | | | 0 | 52 | 42 | 53 | 10 |
 
-Together 504 of 1,000 ordinary steps ask, 46 of them for a click on a row that is called by a known folder, such as Inbox or Trash. Those run in a window whose list shows which row is chosen and speaks of no choosing or moving, which a line here can't say.
+Together 502 of 1,000 ordinary steps ask, 359 of them only once. At the count before it was 504, and 390 only once: "always" is offered less often now. 42 of them are for a click on a row that is called by a known folder, such as Inbox or Trash. Those run in a window whose list shows which row is chosen and speaks of no choosing or moving, which a line here can't say.
 
 The 0 only says that nothing found so far comes back: the guard was changed because of these sets. They are kept as a test, `crates/engine/tests/guard.rs`. "Only once" are the ones where the person can say "always".
 
