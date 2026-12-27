@@ -58,7 +58,7 @@ def dies(c, lists):
         sh("open", "-g", "-n", BUNDLE, "--args", "app", file)
         while not file.exists(): time.sleep(.05)
         c.look("ProofLists"); us = int(sh("pgrep", "-f", "thirdhand serve").stdout.split()[0]); began = time.time()
-        threading.Thread(target=lambda: c.ask("tools/call", {"name": "act", "arguments": {"app": "ProofLists", "steps": [{"do": "click", "target": "Plan"}]}}, seconds=5), daemon=True).start()
+        c.post("tools/call", {"name": "act", "arguments": {"app": "ProofLists", "steps": [{"do": "click", "target": "Plan"}]}})
         opened = lists.first(began, "open", 12); os.kill(us, signal.SIGKILL); killed = time.time(); shut = lists.first(began, "shut", 3)
         if opened and shut and shut[0] < killed + .001: continue  # it had shut it itself by then, so this says nothing
         check(f"a list is shut {(shut[0] - killed) * 1000 if shut else 0:.0f} ms after ours was killed with it open", opened and shut and shut[0] - killed < 1, lists.all[-4:]); return
