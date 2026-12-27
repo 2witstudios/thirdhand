@@ -5,10 +5,11 @@ use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::LazyLock;
 
+use crate::letters::without_spaces;
 use crate::list::{Starts, entries};
-use crate::phrases::{AROUND, HARMLESS, HARMLESS_UNSPACED};
+use crate::phrases::{AROUND, HARMLESS};
 use crate::risk::Risk;
-use crate::words::{SPACED, UNSPACED};
+use crate::words::{WORDS, risky};
 
 /// Where in a name an entry has to be.
 #[derive(Clone, Copy, PartialEq)]
@@ -47,9 +48,9 @@ pub(crate) struct Lexicon {
 type Risky = &'static [(Risk, &'static str)];
 
 /// For a control's name.
-pub(crate) static NAMES: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[SPACED]));
+pub(crate) static NAMES: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[]));
 /// For what a window says around it.
-pub(crate) static WINDOWS: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[SPACED, AROUND]));
+pub(crate) static WINDOWS: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(AROUND));
 
 fn places(words: &str, entry: &str, at: At) -> impl Iterator<Item = usize> {
     let end = words.trim_end().len();
@@ -67,23 +68,17 @@ fn places(words: &str, entry: &str, at: At) -> impl Iterator<Item = usize> {
 }
 
 impl Lexicon {
-    fn new(lists: &[Risky]) -> Lexicon {
+    fn new(besides: Risky) -> Lexicon {
         let mut l = Lexicon { whole: HashMap::new(), stems: Starts::default(), inside: Starts::default() };
-        for (risk, list) in lists.iter().copied().flatten() {
+        for (risk, list) in risky(WORDS).chain(besides.iter().copied()) {
             for entry in entries(list) {
                 match entry.strip_suffix('*') {
-                    Some(stem) => l.stems.add(stem, *risk),
-                    None => l.add(entry, Some(*risk)),
+                    Some(stem) => l.stems.add(stem, risk),
+                    None => l.add(entry, Some(risk)),
                 }
             }
         }
         HARMLESS.all().for_each(|e| l.add(e, None));
-        let risky = UNSPACED.iter().flat_map(|(risk, list)| entries(list).map(move |e| (Some(*risk), e)));
-        for (risk, entry) in risky.chain(HARMLESS_UNSPACED.all().map(|e| (None, e))) {
-            let at = if entry.starts_with('=') { At::Alone } else { At::Anywhere };
-            let words = entry.trim_start_matches('=');
-            l.inside.add(words, Entry { words, at, risk });
-        }
         l
     }
 
@@ -95,11 +90,12 @@ impl Lexicon {
             _ => At::Anywhere,
         };
         let words = entry.trim_start_matches(['=', '^', '$']);
-        self.whole.entry(words.split(' ').next().unwrap_or(words)).or_default().push(Entry {
-            words,
-            at,
-            risk,
-        });
+        let one = Entry { words, at, risk };
+        if without_spaces(words) {
+            self.inside.add(words, one);
+        } else {
+            self.whole.entry(words.split(' ').next().unwrap_or(words)).or_default().push(one);
+        }
     }
 
     /// Everything in these words that speaks of a risk, in the order it stands there.

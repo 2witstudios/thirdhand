@@ -48,7 +48,8 @@ fn sorts() -> HashMap<String, i64> {
 /// five by a quarter of the smallest block there is for each time, so one block lost every time is found. The largest
 /// step from one look to the next is left out: what is lost each time shows in every step, and macOS takes 16 KB for
 /// itself once in a while and goes on with that (run 52107151201). Few times need some room.
-pub(crate) fn stays_flat(what: &str, times: usize, mut does: impl FnMut()) {
+/// If it is `known` to lose something, it may be that many bytes each time.
+pub(crate) fn stays_flat(what: &str, times: usize, known: Option<usize>, mut does: impl FnMut()) {
     const SMALLEST: usize = 16;
     const ROOM: usize = 16 * 1024;
     (0..times / 5).for_each(|_| does());
@@ -64,14 +65,25 @@ pub(crate) fn stays_flat(what: &str, times: usize, mut does: impl FnMut()) {
     let step = seen.windows(2).map(|two| two[1].saturating_sub(two[0])).max().unwrap_or_default();
     let more = least(&seen[5..]).saturating_sub(least(&seen[..5])).saturating_sub(step);
     let limit = ROOM.max(times * SMALLEST / 4);
+    let each = more / (times / 2);
+    println!(
+        "       {what}: {each} bytes lost each time{}",
+        known.map_or(String::new(), |k| format!(", up to {k} are known"))
+    );
     if more >= limit {
-        let mut grown: Vec<_> =
-            sorts().into_iter().map(|(n, c)| (c - before.get(&n).copied().unwrap_or(0), n)).collect();
-        grown.sort_by_key(|(more, _)| -more);
-        grown.iter().take(12).for_each(|(more, name)| println!("       {more} more of {name}"));
-        // Whether nothing points to them any more, or we keep them.
-        let lost = tool("leaks", &[]);
-        lost.lines().filter(|l| l.contains("leak")).take(12).for_each(|l| println!("       {}", l.trim()));
+        // By how much they take: the names in `before` were made after that look, so by number they come first themselves.
+        let size =
+            |name: &str| name.split(' ').next().and_then(|n| n.parse::<f64>().ok()).unwrap_or_default();
+        let grown = sorts().into_iter().map(|(n, c)| (c - before.get(&n).copied().unwrap_or(0), n));
+        let mut grown: Vec<_> = grown.map(|(more, n)| ((more as f64 * size(&n)) as i64, more, n)).collect();
+        grown.sort_by_key(|(bytes, ..)| -bytes);
+        println!(
+            "       {} bytes more in all, by `heap`",
+            grown.iter().map(|(bytes, ..)| bytes).sum::<i64>()
+        );
+        let most = grown.iter().take(25);
+        most.for_each(|(bytes, more, name)| println!("       {bytes} bytes more in {more} of {name}"));
     }
-    assert!(more < limit, "{what}: {more} bytes more, {} for each time", more / (times / 2));
+    let fine = known.map_or(more < limit, |known| each <= known);
+    assert!(fine, "{what}: {more} bytes more, {each} for each time");
 }

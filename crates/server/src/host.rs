@@ -13,7 +13,7 @@ use engine::{Call, Engine, Outcome};
 use serde_json::{Value, json};
 
 use crate::link::{self, Want};
-use crate::question::{IN_CHAT, PATIENCE, Through};
+use crate::question::{IN_CHAT, OwnWindow, PATIENCE, Through, in_time};
 use crate::stop::Stop;
 use crate::tools;
 use crate::who::{Known, Peer, Who};
@@ -30,11 +30,17 @@ const LULL: Duration = Duration::from_secs(20);
 /// The platform's own window for questions: where the person answers, and no program can.
 pub trait Window: Send + Sync {
     /// Puts a question to the person, and gives what they said. Closes it when `over` is true, which
-    /// also happens when they take too long.
+    /// also happens when they take too long. The window counts no time itself, but asks `over` every now and then.
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said;
 
     /// Asks the person about thirdhand itself; true only if they said yes. It closes in the same way.
     fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool;
+
+    /// Whether the person's focus is in the question that stands there. As long as it is, the time for an answer doesn't
+    /// run out: whoever answers with keys, or has it read out, needs longer.
+    fn reached(&self) -> bool {
+        false
+    }
 
     /// What the system doesn't let thirdhand do yet, without which nothing works. Asked before each call.
     fn missing(&self) -> Option<&'static str> {
@@ -125,7 +131,8 @@ impl Host {
     /// Asks the person, who may be surprised by it: any program can want this.
     fn confirmed(&self, heading: &str, words: &str) -> bool {
         let words = format!("{words} Allow only if it was you who asked for this just now.");
-        in_time(self.patience, &|| false, |over| self.window.confirm(heading, &words, over)) == Some(true)
+        in_time(&*self.window, self.patience, &|| false, |over| self.window.confirm(heading, &words, over))
+            == Some(true)
     }
 
     /// Lets nothing new begin once nothing is being done, if the person agrees where they have to. Says to what.
@@ -303,27 +310,6 @@ impl Program for Client<'_> {
 pub(crate) struct Calls {
     pub(crate) caller: Caller,
     pub(crate) speaks_for_person: bool,
-}
-
-/// The platform's window, which no longer counts once the time is up.
-pub(crate) struct OwnWindow<'a>(&'a dyn Window, Duration);
-
-impl Ask for OwnWindow<'_> {
-    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
-        in_time(self.1, over, |over| self.0.ask(question, over)).unwrap_or(Said::Nothing)
-    }
-}
-
-/// Asks, and takes only what came before the time was up.
-fn in_time<T>(
-    most: Duration,
-    over: &dyn Fn() -> bool,
-    ask: impl FnOnce(&dyn Fn() -> bool) -> T,
-) -> Option<T> {
-    let began = Instant::now();
-    let late = || began.elapsed() >= most;
-    let said = ask(&|| over() || late());
-    (!late()).then_some(said)
 }
 
 /// A tool with what it was given.

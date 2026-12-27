@@ -33,9 +33,8 @@ static YES: List = List::new(
 /// Fields that hold a text in whatever words, though they may have a list of what was written there before.
 static TEXTS: List = List::new(
     "\
-    name, title, subject, summary, caption, comment, comments, message, question, label, tag, tags, keywords, archive, \
-    archive name, document name, folder name, betreff, titel, kommentar, nachricht, stichwörter, ordnername, archivname, \
-    nom, titre, objet, commentaire, nombre, título, asunto, comentario, nome, assunto, titolo, oggetto, commento, naam, \
+    name, title, subject, summary, caption, archive name, document name, folder name, betreff, titel, ordnername, \
+    archivname, nom, titre, objet, nombre, título, asunto, nome, assunto, titolo, oggetto, naam, \
     onderwerp, namn, ämne, navn, emne, nazwa, tytuł, temat, ad, başlık, konu, имя, название, тема, الاسم, العنوان, שם, \
     כותרת, नाम, 名称, 名稱, 标题, 標題, 名前, 件名, 이름, 제목",
 );
@@ -53,12 +52,11 @@ pub(crate) fn sets(c: &Control) -> bool {
     c.of.is_none() && (chosen || c.secure || holds && !c.value.trim().is_empty())
 }
 
-/// Whether it is only text that is written there. One with a list holds a text where it is called by one, "File name", or
-/// where the list is open and has nothing like it. With the list closed it may have been chosen.
-pub(crate) fn writes_only(c: &Control, view: &View) -> bool {
+/// Whether it is only text that is written there. One with a list may have been chosen there, unless it is called by a text:
+/// "File name". An open list needn't show what was chosen.
+pub(crate) fn writes_only(c: &Control) -> bool {
     let holds = |l: &str| [&WHOM, &SEARCHES, &FILE_NAMES, &PAPER, &TEXTS].iter().any(|list| list.names(l));
-    let other = || view.options(c.id).next().is_some() && option(c, &c.value, view).is_none();
-    matches!(c.role, Role::Field | Role::Area) || c.role == Role::Combo && (holds(&c.label) || other())
+    matches!(c.role, Role::Field | Role::Area) || c.role == Role::Combo && holds(&c.label)
 }
 
 /// The option of its open list that this text is, all of it.
@@ -68,9 +66,9 @@ fn option<'v>(c: &Control, text: &str, view: &'v View) -> Option<&'v Control> {
 }
 
 /// Whether it is set so that nothing is done: a box that isn't ticked, and “Delete original” with “Never”.
-pub(crate) fn idle(c: &Control, view: &View) -> bool {
+pub(crate) fn idle(c: &Control) -> bool {
     c.tick == Some(Tick::Off)
-        || !writes_only(c, view) && (NOTHING.names(&c.value) || c.tick.is_some() && NOTHING.names(&c.label))
+        || !writes_only(c) && (NOTHING.names(&c.value) || c.tick.is_some() && NOTHING.names(&c.label))
 }
 
 /// What the one that stands there is about, if its own name doesn't say it all: one without a name, one that only says
@@ -91,8 +89,8 @@ pub(crate) fn listed<'a>(name: &'a str, chosen: &str) -> &'a str {
 }
 
 /// What it comes to that this is set, under a text that says what it is about. Nobody agrees to what is off.
-pub(crate) fn does(set: &Control, about: Option<&str>, prices: &Prices<'_>, view: &View) -> Vec<Risk> {
-    if idle(set, view) {
+pub(crate) fn does(set: &Control, about: Option<&str>, prices: &Prices<'_>) -> Vec<Risk> {
+    if idle(set) {
         return Vec::new();
     }
     let label = if set.role.writes() && DETAILS.names(&set.label) { "" } else { &set.label };
@@ -104,7 +102,7 @@ pub(crate) fn does(set: &Control, about: Option<&str>, prices: &Prices<'_>, view
         found.extend(says::risks(text));
         found.extend(prices.cost(text).then_some(Risk::Pay));
         // A choice also does what making it would. What is written in a field is only text.
-        found.extend(names::risks(text).into_iter().filter(|_| !writes_only(set, view)));
+        found.extend(names::risks(text).into_iter().filter(|_| !writes_only(set)));
     }
     found
 }
@@ -125,6 +123,6 @@ pub(crate) fn in_dialogs(all: &[Control]) -> impl Iterator<Item = (usize, &Contr
 /// and what comes of it is up to the button. A browser's own field takes an address.
 pub(crate) fn chosen_by(app: &App, c: &Control, text: &str, view: &View) -> Option<Control> {
     let c = Control { value: text.to_owned(), ..c.clone() };
-    let lists = c.role == Role::Combo && !writes_only(&c, view) && (app.kind != Kind::Browser || c.in_page());
+    let lists = c.role == Role::Combo && !writes_only(&c) && (app.kind != Kind::Browser || c.in_page());
     option(&c, text, view).filter(|o| lists && !risks(o.words()).is_empty()).cloned()
 }

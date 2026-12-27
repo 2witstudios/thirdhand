@@ -16,8 +16,8 @@ use crate::ax::{El, Lost, Names, Value};
 use crate::ears::Ears;
 use crate::menus::Known;
 use crate::wake::Wake;
-use crate::walk::{self, Kept};
-use crate::{clock, quirks};
+use crate::walk::{self, Kept, Wrote};
+use crate::{apps, clock, quirks};
 
 /// Asked of a window as well, in the same question.
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
@@ -33,6 +33,10 @@ pub(crate) struct Session {
     pub(crate) menus: Known,
     wake: Wake,
     kept: Kept<El>,
+    /// When a step last wrote something.
+    wrote: Moment,
+    /// When its process began.
+    began: apps::Began,
     questions: Arc<Questions>,
     rows: Names,
     top: Names,
@@ -50,6 +54,8 @@ impl Session {
             menus: Known::default(),
             wake: Wake::default(),
             kept: Kept::new(),
+            wrote: Moment::default(),
+            began: apps::started(pid),
             questions: Arc::new(Questions::new()),
             rows: Names::new(&["AXRows", "AXVisibleRows"]),
             top: Names::new(&["AXFocusedWindow", "AXWindows", "AXFocusedUIElement"]),
@@ -60,6 +66,7 @@ impl Session {
 
     pub(crate) fn read(&mut self, scope: Scope, until: Moment) -> Result<View, Trouble> {
         clock::trace_read(|| "to read".to_owned());
+        self.forget_wrote();
         self.wake.ask(&self.app, &self.key, until);
         let at = clock::now();
         let sorts = &self.sorts;
@@ -77,8 +84,7 @@ impl Session {
         let top = top.map_err(trouble)?;
         clock::trace_read(|| "told which windows".to_owned());
         let [in_use, windows, focus] = &top[..] else { return Err(Trouble::Hung) };
-        let mut roots: Vec<El> = in_use.element().into_iter().collect();
-        roots.extend(windows.elements().into_iter().filter(|w| Some(w) != in_use.element().as_ref()));
+        let roots = roots(in_use, windows);
 
         let (mut default, mut files) = (None, Vec::new());
         let (mut real, mut ahead) = (Vec::new(), HashMap::new());
@@ -129,10 +135,24 @@ impl Session {
 
     /// What a read would tell of this, if anything.
     pub(crate) fn told(&mut self, el: &El, until: Moment) -> Result<Option<Control>, No> {
+        self.look(el, false, until)
+    }
+
+    /// The same, and if it is to be used, nothing once its window is closed.
+    fn look(&mut self, el: &El, used: bool, until: Moment) -> Result<Option<Control>, No> {
+        self.forget_wrote();
         let (questions, rows, sorts) = (&self.questions, &self.rows, &self.sorts);
         let asking =
             Asking { questions, rows, sorts, until, ahead: RefCell::default(), early: RefCell::default() };
-        match walk::again(&asking, &mut self.kept, el) {
+        let now = if used {
+            walk::there(&asking, &mut self.kept, el, || match &self.app.ask(&self.top, until)?[..] {
+                [in_use, windows, _] => Ok(roots(in_use, windows)),
+                _ => Err(Lost::Late),
+            })
+        } else {
+            walk::again(&asking, &mut self.kept, el)
+        };
+        match now {
             Ok(now) => Ok(Some(now)),
             Err(lost @ (Lost::Late | Lost::Refused)) => Err(lost.into()),
             Err(_) => Ok(None),
@@ -142,7 +162,13 @@ impl Session {
     /// The control that was judged, if it still is what it was then.
     pub(crate) fn same(&mut self, c: &Control, until: Moment) -> Result<El, No> {
         let el = self.kept.el(c.id).ok_or(No::Gone)?;
-        let now = self.told(&el, until)?.ok_or(No::Gone)?;
+        let now = self.look(&el, true, until)?;
+        if self.kept.el(c.id).as_ref() != Some(&el) {
+            // It stands in another row of its table, or that says something else.
+            clock::trace("a control isn't used: its row is another by now");
+            return Err(No::Changed);
+        }
+        let now = now.ok_or(No::Gone)?;
         if now.disabled {
             return Err(No::Disabled);
         }
@@ -151,12 +177,6 @@ impl Session {
             return Err(No::Changed);
         }
         Ok(el)
-    }
-
-    /// The menu of its own that this has, as a list has.
-    pub(crate) fn menu_of(&self, el: &El, until: Moment) -> Option<El> {
-        let inside = el.get("AXChildren", until).ok()?.elements();
-        inside.into_iter().find(|c| c.get("AXRole", until).is_ok_and(|r| r.text() == "AXMenu"))
     }
 
     /// Whether this is a list of the browser's own, which a page's other pop-ups aren't. Shut, one in Chrome has
@@ -172,6 +192,18 @@ impl Session {
             }
         }
         Ok(false)
+    }
+
+    /// What the step that is being done wrote, if anything yet.
+    pub(crate) fn wrote(&mut self, wrote: Option<Wrote>) {
+        (self.kept.wrote, self.wrote) = (wrote, clock::now());
+    }
+
+    /// Lets go of that once it is too long ago for the app still to be showing it.
+    fn forget_wrote(&mut self) {
+        if clock::now().since(self.wrote) > quirks::COMES_OF_IT {
+            self.kept.wrote = None;
+        }
     }
 
     /// Whose options are told from now on, and what these were while it was open.
@@ -233,8 +265,18 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        self.wake.rest(&self.app, clock::now() + quirks::LAST_WORD);
+        // Its number may be another app's by now, which was asked for nothing.
+        if self.began == apps::started(self.pid) {
+            self.wake.rest(&self.app, clock::now() + quirks::LAST_WORD);
+        }
     }
+}
+
+/// An app's windows, the one in use first.
+fn roots(in_use: &Value, windows: &Value) -> Vec<El> {
+    let first = in_use.element();
+    let others = windows.elements().into_iter().filter(|w| Some(w) != first.as_ref());
+    first.iter().cloned().chain(others).collect()
 }
 
 /// Whether Safari's window has the button to stop or reload a page. It has none on the start page and in an empty tab, and

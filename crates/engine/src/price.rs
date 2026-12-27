@@ -15,10 +15,9 @@ static OWED: List = List::new(
     summe, gesamt, gesamtsumme, gesamtbetrag, betrag, zu zahlen, fällig, montant, à payer, total général, importe, \
     a pagar, valor, totale, importo, da pagare, totaal, bedrag, te betalen, totalt, att betala, summa, i alt, at betale, \
     beløp, å betale, razem, suma, do zapłaty, kwota, toplam, tutar, ödenecek, итого, всего, к оплате, сумма, \
-    المجموع, الإجمالي, المبلغ, סך הכל",
+    المجموع, الإجمالي, المبلغ, סך הכל, \
+    合计, 合計, 总计, 總計, 总额, 應付, 应付, 实付, お支払い, 합계, 총액, 결제 금액, รวม",
 );
-static OWED_UNSPACED: List =
-    List::new("合计, 合計, 总计, 總計, 总额, 應付, 应付, 实付, お支払い, 합계, 총액, 결제 금액, รวม");
 
 /// Where a control belongs: the innermost row, group or dialog around it that has more in it than buttons, or a small
 /// window of an app's own. Nothing for one that only stands on a page or in a large window.
@@ -65,12 +64,12 @@ impl<'v> Prices<'v> {
 /// Whether a text speaks of a sum that is to be paid.
 pub(crate) fn owed(text: &str) -> bool {
     let words = spaced(&readable(text));
-    OWED.has(&words) || OWED_UNSPACED.holds(&words)
+    OWED.has(&words)
 }
 
-/// The sums in a window that a step may be about, though they don't stand on what it uses: what is owed there, also in a
+/// Where the sums stand in a window that a step may be about, though they don't stand on what it uses: what is owed there, also in a
 /// table, and beside a button that sends something whatever stands close to it.
-pub(crate) fn owing(around: &[Control], at: usize, sends: bool) -> Vec<&Control> {
+pub(crate) fn owing(around: &[Control], at: usize, sends: bool) -> Vec<usize> {
     let has = |c: &Control| {
         !c.secure && !c.role.writes() && [&c.label, &c.value].iter().any(|t| !amounts(t).is_empty())
     };
@@ -83,5 +82,5 @@ pub(crate) fn owing(around: &[Control], at: usize, sends: bool) -> Vec<&Control>
             .is_some_and(|b| !b.role.acts() && !has(b) && says(b));
         has(c) && (says(c) || named || sends && c.role != Role::Row && i.abs_diff(at) <= NEAR)
     };
-    around.iter().enumerate().filter(one).map(|(_, c)| c).collect()
+    around.iter().enumerate().filter(one).map(|(i, _)| i).collect()
 }

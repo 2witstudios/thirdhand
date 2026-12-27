@@ -3,12 +3,16 @@
 //! `cargo test -p mac-hands --test stage -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod asked_back;
+mod ends;
 mod form;
 mod heap;
+mod order;
 mod reading;
+mod starts;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -18,15 +22,16 @@ use hands::{App, Hands, LONGEST_CALL, Moment, Role, Scope, Ticket, Trouble, View
 use mac_hands::{Mac, clock, front, quirks};
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSRunningApplication;
-use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};
+use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::{
-    CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID,
+    CGDisplayBounds, CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation,
+    CGEventType, CGMainDisplayID, CGMouseButton,
 };
 use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 16] = [
+const ALL: [(&str, Test); 28] = [
     // First, while Finder has no window: a later test opens one.
     ("Finder without a window gets the front back", to_finder),
     ("the other way of giving it back works too", other_way),
@@ -36,8 +41,20 @@ const ALL: [(&str, Test); 16] = [
     ("the front stays when an app hangs as soon as it is up", hangs_at_once),
     ("a hidden app comes forward", hidden),
     ("whoever the person chose since stays in front", chosen),
-    ("a window of a third app is over the form again", in_order),
-    ("an app that ends while it has the front", ends),
+    ("whoever they switch to with Command-Tab stays, though it was just ours", switched),
+    ("an app that comes by itself goes back, though they just clicked in their own", clicked_in_their_own),
+    ("an app that macOS leaves in front is asked back again", asked_back::alone),
+    ("it stays once they click in it", asked_back::they_click),
+    ("another app they go to meanwhile stays", asked_back::they_switch),
+    ("a window of a third app is over the form again", order::back),
+    ("what they put in another order after a lending that was called off stays so", order::called_off),
+    ("an app that is killed while it has the front", ends::killed),
+    ("an app that quits while it has the front, and takes long to", ends::quits),
+    ("an app that takes longer than 3 s to start doesn't keep the front", starts::slow),
+    ("an app that starts stays once they click in it", starts::they_click),
+    ("an app that starts goes back if its window came up under their click", starts::it_comes_under_a_click),
+    ("an app that starts stays once they switch to it", starts::they_switch),
+    ("an app is started after the one in front was quit", starts::after_theirs_ended),
     ("the form is read, and its secret isn't", reading::reads),
     ("the form is found by its names, and by its process", reading::finds),
     ("a long list is read, rows out of view included", reading::list),
@@ -60,9 +77,14 @@ pub(crate) fn main() {
     front::turn(main);
 }
 
+/// Where the apps for the tests are built.
+fn folder() -> PathBuf {
+    std::env::temp_dir().join(format!("thirdhand-stage-{}", std::process::id()))
+}
+
 /// Runs every test on a form of its own, and says whether all passed.
 fn all() -> bool {
-    let folder = std::env::temp_dir().join(format!("thirdhand-stage-{}", std::process::id()));
+    let folder = folder();
     std::fs::create_dir_all(&folder).unwrap();
     form::build(&folder);
     let failed = ALL.iter().enumerate().filter(|(n, (name, test))| {
@@ -99,18 +121,27 @@ fn lend(form: &Form) -> bool {
 /// has to be back within what the contract gives it.
 fn give_back(to: u32) {
     let from = clock::now();
-    let mut again = false;
     front::give_back();
+    let asked = clock::now().since(from);
+    let mut again = None;
     while !shows(to) {
         let took = clock::now().since(from);
-        assert!(took < Duration::from_millis(350), "after {took:?} in front: {:?}", front::now());
-        if !again && took > Duration::from_millis(100) {
-            again = true;
+        assert!(
+            took < Duration::from_millis(350),
+            "after {took:?} in front: {:?}; the first request took {asked:?}, the second began and ended {again:?}",
+            front::now()
+        );
+        if again.is_none() && took > Duration::from_millis(100) {
             front::give_back();
+            again = Some((took, clock::now().since(from)));
         }
         std::thread::park_timeout(Duration::from_millis(1));
     }
-    println!("       back: {:?}{}", clock::now().since(from), if again { ", asked again" } else { "" });
+    println!(
+        "       back: {:?}{}",
+        clock::now().since(from),
+        if again.is_some() { ", asked again" } else { "" }
+    );
 }
 
 fn soon() -> Moment {
@@ -129,6 +160,16 @@ fn stays(pid: u32) {
         std::thread::park_timeout(Duration::from_millis(5));
     }
     assert_eq!(form::front(), Some(pid));
+}
+
+/// Has it come forward by itself, and waits until they have the front again. It can be there for less time than lies between
+/// two looks (run 52157249970), so what counts is that theirs came anew.
+fn comes_and_goes_back(run: u32, theirs: u32) {
+    let from = clock::now();
+    assert!(quirks::bring_without_windows(run.into()));
+    let back = || Some(front::now()).filter(|f| f.app == Some(theirs.into()) && f.since > from);
+    let back = form::wait("it to come and go back", back);
+    println!("       it came and was back after {:?}", back.since.since(from));
 }
 
 /// Does it, and says how long it took.
@@ -209,55 +250,76 @@ fn chosen(form: &Form) {
     stays(finder);
 }
 
-/// The ordinary windows on the screen, from the front to the back, and whose each is.
-fn lying() -> Vec<(u32, u32)> {
-    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0).unwrap();
-    // SAFETY: it is a list of such dictionaries, as its documentation says.
-    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
-    let number = |w: &CFDictionary<CFString, CFType>, key| {
-        w.get(key).unwrap().downcast_ref::<CFNumber>().unwrap().as_i64().unwrap() as u32
+/// Command-Tab as a person at the keyboard does it, Command held until the switcher is there to be seen.
+fn command_tab() {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    let send = |key, down, flags, then| {
+        let event = CGEvent::new_keyboard_event(source.as_deref(), key, down).unwrap();
+        CGEvent::set_flags(Some(&event), flags);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event));
+        std::thread::park_timeout(Duration::from_millis(then));
     };
-    // SAFETY: names that the system defines and never changes.
-    let (layer, id, owner) = unsafe { (kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID) };
-    all.iter().filter(|w| number(w, layer) == 0).map(|w| (number(&w, id), number(&w, owner))).collect()
+    const COMMAND: u16 = 55;
+    const TAB: u16 = 48;
+    send(COMMAND, true, CGEventFlags::MaskCommand, 30);
+    send(TAB, true, CGEventFlags::MaskCommand, 50);
+    send(TAB, false, CGEventFlags::MaskCommand, 150);
+    send(COMMAND, false, CGEventFlags::empty(), 0);
 }
 
-/// Someone has two windows, and Finder one over the second or under it. All three are over the form.
-fn in_order(form: &Form) {
-    assert!(Command::new("open").arg(std::env::temp_dir()).status().unwrap().success());
-    let finder = form::wait("Finder in front", || form::front().filter(|f| *f != form.theirs));
-    assert!(quirks::bring_without_windows(form.theirs.into()));
-    form::wait("the other app in front", || shows(form.theirs).then_some(()));
-    signal("-USR1", form.theirs);
-    let before = form::wait("four windows", || {
-        let all = lying();
-        let of = |pid| all.iter().filter(|w| w.1 == pid).count();
-        let ready = all[0].1 == form.theirs && of(form.theirs) == 2 && of(finder) > 0;
-        (ready && all.last().is_some_and(|w| w.1 == form.run)).then_some(all)
-    });
-    // Finder may open another one meanwhile.
-    let order = || lying().into_iter().filter(|w| before.contains(w)).collect::<Vec<_>>();
-    for _ in 0..5 {
+/// A click as a person at the mouse does it.
+fn click(at: CGPoint) {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    for what in [CGEventType::MouseMoved, CGEventType::LeftMouseDown, CGEventType::LeftMouseUp] {
+        let event = CGEvent::new_mouse_event(source.as_deref(), what, at, CGMouseButton::Left);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+        std::thread::park_timeout(Duration::from_millis(20));
+    }
+}
+
+/// They go on working in their own window, and our app comes forward by itself just then: that click didn't call it.
+fn clicked_in_their_own(form: &Form) {
+    let high = CGDisplayBounds(CGMainDisplayID()).size.height;
+    // In the middle of it. The form lies just behind, at the same place.
+    let at = CGPoint::new(300.0, high - 330.0);
+    for n in 1..=5 {
         assert!(lend(form));
         give_back(form.theirs);
-        let mut last = before.clone();
-        timed("windows as they were", || {
-            form::wait("the old order", || {
-                let now = order();
-                if now != last {
-                    println!("       {now:?}, before {before:?}");
-                    last.clone_from(&now);
-                }
-                (now == before).then_some(())
-            })
-        });
-        // The next lending is another one only once this is over.
-        std::thread::park_timeout(Duration::from_millis(250));
-        assert_eq!(order(), before, "and it lasts");
+        // Whoever has the front again can still lie under the form for a moment.
+        form.theirs_over_it("the front was back");
+        click(at);
+        // Written down before it comes, so that a click that went to the form is known as one.
+        let clicks = |which| form.told_by(which).iter().filter(|t| *t == "click").count();
+        form::wait("the click", || (clicks(0) + clicks(1) == n).then_some(()));
+        assert_eq!([clicks(0), clicks(1)], [0, n], "the form, and their window, were clicked so often");
+        comes_and_goes_back(form.run, form.theirs);
+        stays(form.theirs);
+        assert_eq!(front::now().theirs, Some(form.theirs.into()));
+        std::thread::park_timeout(Duration::from_millis(600));
     }
-    let told = form.told_by(1);
-    assert!(!told.iter().any(|t| t == "keys to Second"), "{told:?}");
-    stays(form.theirs);
+}
+
+fn switched(form: &Form) {
+    for _ in 0..5 {
+        // It had the front from us just before, so if it comes by itself now it goes back.
+        assert!(lend(form));
+        give_back(form.theirs);
+        comes_and_goes_back(form.run, form.theirs);
+        stays(form.theirs);
+
+        assert!(lend(form));
+        give_back(form.theirs);
+        timed("switched", || {
+            command_tab();
+            form::wait("the form in front", || shows(form.run).then_some(()));
+        });
+        stays(form.run);
+        assert_eq!(front::now().theirs, Some(form.run.into()));
+
+        assert!(quirks::bring_without_windows(form.theirs.into()));
+        form::wait("the other app in front", || shows(form.theirs).then_some(()));
+        stays(form.theirs);
+    }
 }
 
 /// Finder, brought forward without a window of its own.
@@ -293,18 +355,6 @@ fn other_way(form: &Form) {
         }
         stays(to);
     }
-}
-
-fn ends(form: &Form) {
-    assert!(lend(form));
-    signal("-KILL", form.run);
-    // macOS puts the login window there, and nobody has the front until the person's app is asked for.
-    form::wait("the person's app in front", || (form::front() == Some(form.theirs)).then_some(()));
-    let theirs = Some(form.theirs.into());
-    form::wait("the record to show it", || {
-        let says = front::now();
-        (says.app == theirs && says.theirs == theirs).then_some(())
-    });
 }
 
 fn idles(form: &Form) {

@@ -1,11 +1,18 @@
 """A small MCP client for thirdhand, for tests and benchmarks."""
 import itertools, json, subprocess, threading, time
-from here import BIN, OUT, Watch, quiet, serve
+from here import BIN, OUT, Watch, listening, quiet, serve
 
 def start(refuse_all=False):
     """Restart the background app. With refuse_all, every question to the person is answered no."""
-    subprocess.run([BIN, "quit"], capture_output=True); time.sleep(.5)
-    serve(*(["--refuse-all"] if refuse_all else [])); time.sleep(.7)
+    subprocess.run([BIN, "quit"], capture_output=True); wait_for(lambda: not listening(), "the background app didn't quit")
+    # A client that comes before it listens would start one of its own, and that one asks the person.
+    serve(*(["--refuse-all"] if refuse_all else [])); wait_for(listening, "the background app didn't start")
+
+def wait_for(so, otherwise, seconds=15):
+    end = time.monotonic() + seconds
+    while not so():
+        if time.monotonic() > end: raise SystemExit(otherwise)
+        time.sleep(.05)
 
 class Client:
     def __init__(self, modern=True):

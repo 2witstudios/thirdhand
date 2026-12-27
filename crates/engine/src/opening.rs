@@ -60,6 +60,7 @@ impl Engine {
             app: app.clone(),
             action: action.clone(),
             view: &nothing,
+            gone: &[],
             marked: false,
             stood: false,
             now: self.hands.now(),
@@ -73,16 +74,13 @@ impl Engine {
         }
         let permit = match verdict {
             Verdict::Go(permit) if permit.app().key == app.key => permit,
-            Verdict::Never(no) => {
-                table.note(0, &no.by, false);
-                return Err(no.why);
-            }
+            Verdict::Never(no) => return Err(table.refuse(0, no)),
             _ => return Err(CHANGED.to_owned()),
         };
         let app = permit.app().clone();
         let noted = table.noted();
-        let mut watch = Watch::new(&*self.hands, app, &self.limits, &halt, &doubts);
-        if let Err(why) = watch.until_still(self.limits.opening, FRONT) {
+        let mut watch = Watch::new(self, app, &halt, &doubts);
+        if let Err(why) = watch.until_still(self.limits.still, FRONT) {
             // Whoever types for minutes loses a key or two, and has the front back. That is better than no work at all.
             if watch.unready(self.limits.gap).is_some_and(|why| why != BUSY) {
                 return Err(words(why));

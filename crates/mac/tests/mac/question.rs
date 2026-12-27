@@ -78,7 +78,7 @@ fn covers(place: &[String]) {
     let window = unsafe {
         NSWindow::initWithContentRect_styleMask_backing_defer(NSWindow::alloc(main), r, how, kept, false)
     };
-    window.setLevel(NSScreenSaverWindowLevel + 1);
+    window.setLevel(n[4] as isize);
     window.setAlphaValue(0.05);
     window.setIgnoresMouseEvents(true);
     window.orderFrontRegardless();
@@ -333,19 +333,24 @@ fn tries() {
         way(name, &asker);
         no_answer(name, &asker);
     }
-    // What a click under another window comes to, whoever made it, is in the unit tests.
-    let asker = Asker::start(&folder, "covered", "offer");
-    let r = asker.window().unwrap().1;
-    let place = [r.origin.x, r.origin.y, r.size.width, r.size.height].map(|n| n.to_string());
-    let mut cover = Command::new(std::env::current_exe().unwrap()).arg("cover").args(place).spawn().unwrap();
-    wait("the question to see the other window", || {
-        asker.log().contains("a window lies over it, at level Some(1001.0)").then_some(())
-    });
-    asker.focus();
-    clicked(&asker, at_hardware);
-    no_answer("clicks through another window", &asker);
-    cover.kill().and_then(|()| cover.wait()).unwrap();
-    drop(asker);
+    // What a click under another window comes to, whoever made it, is in the unit tests. The pointer is a window too, and any
+    // program can put one at its level.
+    let pointer = CGWindowLevelForKey(CGWindowLevelKey::CursorWindowLevelKey) as isize;
+    for level in [NSScreenSaverWindowLevel + 1, pointer] {
+        let asker = Asker::start(&folder, &format!("covered{level}"), "offer");
+        let r = asker.window().unwrap().1;
+        let place =
+            [r.origin.x, r.origin.y, r.size.width, r.size.height, level as f64].map(|n| n.to_string());
+        let mut cover =
+            Command::new(std::env::current_exe().unwrap()).arg("cover").args(place).spawn().unwrap();
+        wait("the question to see the other window", || {
+            asker.log().contains(&format!("a window lies over it, at level Some({level}.0)")).then_some(())
+        });
+        asker.focus();
+        clicked(&asker, at_hardware);
+        no_answer(&format!("clicks through another window at level {level}"), &asker);
+        cover.kill().and_then(|()| cover.wait()).unwrap();
+    }
     // Without the offer there is no such button, wherever one clicks.
     let asker = Asker::start(&folder, "plain", "plain");
     picture(&asker, "two");

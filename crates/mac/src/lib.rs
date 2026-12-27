@@ -19,6 +19,7 @@ mod allowed;
 mod apps;
 mod asking;
 mod ax;
+mod called;
 pub mod clock;
 mod ears;
 pub mod front;
@@ -27,12 +28,14 @@ mod hotkeys;
 mod keys;
 mod kinds;
 mod menus;
+mod opening;
 pub mod person;
 mod popups;
 pub mod question;
 pub mod quirks;
 mod session;
 mod start;
+mod touch;
 mod wake;
 mod walk;
 mod windows;
@@ -49,22 +52,34 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// This computer's desktop. [`front::watch`] comes first.
 #[derive(Default)]
 pub struct Mac {
-    sessions: Mutex<HashMap<i32, Arc<Mutex<Session>>>>,
+    sessions: Mutex<HashMap<i32, Known>>,
 }
+
+/// What is known of the app with a process number, when that process began and the system's name for it.
+type Known = (apps::Began, String, Arc<Mutex<Session>>);
 
 impl Mac {
     /// What is known of a running app.
     fn session(&self, app: &App) -> Result<Arc<Mutex<Session>>, Trouble> {
         let pid = i32::try_from(app.run).ok().filter(|p| *p > 0).ok_or(Trouble::Gone)?;
         let mut all = lock(&self.sessions);
-        if !front::runs(pid) {
+        // macOS uses a process number again. What was known of the one before is nothing to this one, and what is to be done
+        // was meant for that.
+        let started = apps::started(pid);
+        let same = match all.get(&pid) {
+            // One that is known by when it began stays so if AppKit can't name it now.
+            Some((when, key, _)) => *when == started && *key == app.key && apps::is(pid, key) != Some(false),
+            None => apps::is_surely(pid, &app.key),
+        };
+        if !same || !apps::runs(pid) {
             all.remove(&pid);
             return Err(Trouble::Gone);
         }
         if !all.contains_key(&pid) {
-            all.retain(|pid, _| front::runs(*pid));
+            all.retain(|pid, _| apps::runs(*pid));
         }
-        Ok(Arc::clone(all.entry(pid).or_insert_with(|| Arc::new(Mutex::new(Session::new(pid, &app.key))))))
+        let new = || (started, app.key.clone(), Arc::new(Mutex::new(Session::new(pid, &app.key))));
+        Ok(Arc::clone(&all.entry(pid).or_insert_with(new).2))
     }
 
     /// The same, if macOS lets us use the app. Asked before each call into it: one that it refuses can bring up a question of
@@ -79,6 +94,9 @@ impl Mac {
     }
 
     fn carry_out(&self, permit: &Permit, until: Moment) -> Result<Answer, No> {
+        // Where the pointer is now is what it is compared with.
+        let _ = touch::still();
+        let began = clock::now();
         let app = permit.app();
         if !may_use(&app.key) {
             return Err(No::NotAllowed);
@@ -91,6 +109,10 @@ impl Mac {
             return start::start(app, file.as_deref(), permit.ticket(), until);
         }
         let session = self.session(app).map_err(|_| No::Gone)?;
+        if *permit.action() == Action::Front {
+            // Nor is it waited for until another agent has read the app.
+            return act::lend(i32::try_from(app.run).map_err(|_| No::Gone)?, permit, began, until);
+        }
         let mut session = lock(&session);
         act::act(&mut session, permit, until)
     }
@@ -129,6 +151,7 @@ impl Hands for Mac {
 
     fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble> {
         pool(|| {
+            let until = quirks::sooner(until);
             let session = self.permitted(app)?;
             let view = lock(&session).read(scope, until);
             heard(app, view, |e| {
@@ -139,6 +162,7 @@ impl Hands for Mac {
 
     fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
         pool(|| {
+            let until = quirks::sooner(until);
             let session = self.permitted(app)?;
             let items = menus::read(&mut lock(&session), which, until);
             heard(app, items, |e| matches!(e, Lost::Late | Lost::Gone | Lost::Refused))
@@ -181,7 +205,7 @@ impl Hands for Mac {
     }
 
     fn person(&self) -> Person {
-        pool(|| Person { front: front::now(), idle: front::still() })
+        pool(|| Person { front: front::now(), idle: touch::still() })
     }
 
     fn give_back(&self) {

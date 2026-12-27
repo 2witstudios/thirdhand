@@ -1,7 +1,10 @@
 use std::cell::Cell;
+use std::collections::HashMap;
 
 use super::*;
 
+#[path = "rows.rs"]
+mod rows_again;
 #[path = "unread.rs"]
 mod unread;
 
@@ -32,6 +35,9 @@ impl Tree for Fake {
     }
     fn ahead(&self, el: &u32, _: bool) {
         self.whole.borrow_mut().push(*el);
+    }
+    fn place(&self, row: &u32) -> Option<usize> {
+        self.rows.values().find_map(|r| r.all.iter().position(|e| e == row))
     }
     fn parent(&self, el: &u32) -> Result<u32, Lost> {
         self.all.iter().find(|(_, f)| f.children.contains(el)).map(|(n, _)| *n).ok_or(Lost::Nothing)
@@ -166,8 +172,10 @@ fn rows_out_of_view_stay_as_they_were_between_steps() {
     let third = w.read(&mut kept, Scope::Whole);
     assert_eq!(words(&third), ["New 1", "New 2", "New 3"]);
     let ids = |all: &[Control]| all.iter().map(|c| c.id).collect::<Vec<_>>();
-    assert_eq!(ids(&first), ids(&second));
-    assert_eq!(ids(&first), ids(&third));
+    assert_eq!(ids(&first)[2..], ids(&second)[2..], "those that weren't looked at");
+    // A row that says something else is another row, and an old number means nothing any more.
+    assert!(ids(&first)[1..].iter().all(|id| !ids(&third).contains(id) && kept.el(*id).is_none()));
+    assert_eq!(ids(&third), ids(&w.read(&mut kept, Scope::Whole)));
 }
 
 #[test]
@@ -317,7 +325,7 @@ fn numbers_of_what_is_gone_are_not_kept_for_ever() {
             w.has(n, "AXButton", "Go", "", &[]);
         }
         w.read(&mut kept, Scope::Whole);
-        assert!(kept.ids.len() <= 1400, "{} after {round}", kept.ids.len());
+        assert!(kept.known() <= 1400, "{} after {round}", kept.known());
     }
 }
 
@@ -352,4 +360,24 @@ fn a_shut_list_on_a_page_shows_no_options() {
     assert!(!roles(w.read(&mut kept, Scope::Whole)).contains(&Role::Option));
     kept.unfolded = Some(kept.id(&2, false));
     assert!(roles(w.read(&mut kept, Scope::Whole)).contains(&Role::Option));
+}
+
+/// The window of 0 is closed, and its app keeps it. All that is in it goes on answering.
+#[test]
+fn what_is_in_a_closed_window_is_gone_though_it_answers() {
+    let mut w = Fake::default();
+    w.has(0, "AXWindow", "Shop", "", &[1, 2]);
+    w.has(1, "AXButton", "Pay", "", &[]);
+    w.has(2, "AXTable", "", "", &[3]);
+    w.has(3, "AXRow", "", "", &[4]);
+    w.has(4, "AXButton", "Remove", "", &[]);
+    w.rows.insert(2, Rows { all: vec![3], in_view: vec![3] });
+    w.has(5, "AXWindow", "Other", "", &[]);
+    let mut kept = Kept::new();
+    w.read(&mut kept, Scope::Whole);
+    for el in [1, 4] {
+        assert!(there(&w, &mut kept, &el, || Ok(vec![5, 0])).is_ok());
+        assert_eq!(there(&w, &mut kept, &el, || Ok(vec![5])), Err(Lost::Gone));
+        assert_eq!(there(&w, &mut kept, &el, || Err(Lost::Late)), Err(Lost::Late));
+    }
 }

@@ -3,14 +3,19 @@
 //! waits for it.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::time::Duration;
 
 use engine::hands::Moment;
-use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSRunningApplication, NSScreen};
+use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect};
 use objc2_core_graphics::*;
+use objc2_foundation::NSString;
 
 use crate::allowed::may_use_pid;
 use crate::ax::El;
-use crate::{clock, ears, front, lock, quirks};
+use crate::{called, clock, ears, front, lock, quirks, touch};
 
 /// A window on the screen, by the window server's number, and whose it is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -23,6 +28,8 @@ struct Window {
 struct Order {
     pid: i32,
     over: Vec<Window>,
+    /// When it was so.
+    at: Moment,
     /// Which lending it is, so that putting back stops when the next begins.
     turn: usize,
 }
@@ -51,6 +58,74 @@ pub(crate) fn menu_is_open(pid: i32) -> bool {
     let all = shown();
     let level = i64::from(CGWindowLevelForKey(CGWindowLevelKey::PopUpMenuWindowLevelKey));
     all.is_empty() || all.iter().any(|(w, at)| w.pid == pid && *at == level)
+}
+
+/// Which windows there are, as far as it matters for whether the person called an app.
+pub(crate) struct Lying {
+    /// How many windows as large as the screen the Dock has over the apps' own.
+    pub(crate) of_the_dock: usize,
+    /// The others that can be seen, the front one first: whose each is, and where.
+    all: Vec<(i32, CGRect)>,
+}
+
+impl Lying {
+    /// Whose window is the first at this place.
+    pub(crate) fn whose(&self, at: CGPoint) -> Option<i32> {
+        let holds = |r: &CGRect| {
+            let (x, y) = (at.x - r.origin.x, at.y - r.origin.y);
+            x >= 0.0 && y >= 0.0 && x < r.size.width && y < r.size.height
+        };
+        self.all.iter().find(|(_, r)| holds(r)).map(|(pid, _)| *pid)
+    }
+}
+
+/// Whether this is in the Dock or in the menu bar: the part of a screen that no window of an app's gets. A Dock that hides has
+/// none. Only on the main thread; elsewhere it isn't known, and the answer is no.
+pub(crate) fn in_the_margin(at: CGPoint) -> bool {
+    let Some(main) = MainThreadMarker::new() else { return false };
+    // AppKit counts from the bottom of the first screen.
+    let at = CGPoint::new(at.x, CGDisplayBounds(CGMainDisplayID()).size.height - at.y);
+    let holds = |r: &CGRect| {
+        at.x >= r.origin.x
+            && at.x < r.origin.x + r.size.width
+            && at.y >= r.origin.y
+            && at.y <= r.origin.y + r.size.height
+    };
+    NSScreen::screens(main).to_vec().iter().any(|s| holds(&s.frame()) && !holds(&s.visibleFrame()))
+}
+
+/// The windows there are now. Nothing if it can't be known.
+pub(crate) fn lying() -> Option<Lying> {
+    let dock =
+        NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str("com.apple.dock"));
+    let dock = dock.firstObject()?.processIdentifier();
+    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0)?;
+    // SAFETY: it is a list of such dictionaries, as its documentation says.
+    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
+    // SAFETY: names that the system defines and never changes.
+    let (owner, layer, alpha, bounds) =
+        unsafe { (kCGWindowOwnerPID, kCGWindowLayer, kCGWindowAlpha, kCGWindowBounds) };
+    let screen = CGDisplayBounds(CGMainDisplayID()).size;
+    let pointer = i64::from(CGWindowLevelForKey(CGWindowLevelKey::CursorWindowLevelKey));
+    let mut lying = Lying { of_the_dock: 0, all: Vec::new() };
+    for w in all.iter() {
+        let number = |key| w.get(key).and_then(|v| v.downcast_ref::<CFNumber>().and_then(CFNumber::as_f64));
+        let mut at = CGRect::default();
+        let found = w.get(bounds);
+        let found = found.as_ref().and_then(|b| b.downcast_ref());
+        // SAFETY: a dictionary that the system made of a rectangle, and a place of ours to write to.
+        let known = unsafe { CGRectMakeWithDictionaryRepresentation(found, &raw mut at) };
+        let (Some(pid), Some(level)) = (number(owner), number(layer)) else { continue };
+        if !known || number(alpha) == Some(0.0) || level == pointer as f64 {
+            continue;
+        }
+        if pid == f64::from(dock) && at.size == screen {
+            lying.of_the_dock += usize::from(level > 0.0);
+        } else {
+            lying.all.push((pid as i32, at));
+        }
+    }
+    Some(lying)
 }
 
 /// The ordinary windows over the app's own. None if it has none on the screen: then nothing was covered in order.
@@ -104,17 +179,30 @@ fn steps(lay: &[Window], in_front: i32) -> Vec<(Step, Vec<Window>)> {
     steps
 }
 
-/// Remembers what lies over this app's windows, which is about to come forward. If they weren't all put back since
-/// the last time, that order still holds.
+/// Remembers what lies over this app's windows, which is about to come forward.
 pub(crate) fn remember(pid: i32) {
-    let mut order = lock(&ORDER);
-    match &mut *order {
-        Some(order) if order.pid == pid => order.turn += 1,
-        _ => {
-            let turn = order.as_ref().map_or(0, |o| o.turn + 1);
-            *order = Some(Order { pid, over: over(pid), turn });
-        }
+    noted(&mut lock(&ORDER), pid, clock::now(), touch::since_click(), || over(pid));
+}
+
+/// If they weren't all put back since the last time, that order still holds, unless the person has clicked since.
+fn noted(
+    order: &mut Option<Order>,
+    pid: i32,
+    now: Moment,
+    since_click: Duration,
+    lies: impl FnOnce() -> Vec<Window>,
+) {
+    static TURN: AtomicUsize = AtomicUsize::new(0);
+    let turn = TURN.fetch_add(1, Relaxed);
+    match order {
+        Some(order) if order.pid == pid && since_click > now.since(order.at) => order.turn = turn,
+        _ => *order = Some(Order { pid, over: lies(), at: now, turn }),
     }
+}
+
+/// Lets go of that order: the app doesn't come forward after all, or the person has chosen what is in front.
+pub(crate) fn forget() {
+    *lock(&ORDER) = None;
 }
 
 /// The front is back with this app. Puts the windows back that lay over the other's, in a thread of its own.
@@ -127,7 +215,7 @@ pub(crate) fn put_back(theirs: i32) {
         // Someone who has clicked since may have put them in this order. So may the next lending.
         let ours = || {
             let turned = lock(&ORDER).as_ref().is_none_or(|o| o.turn != turn);
-            !turned && front::has(theirs) && front::since_click() > clock::now().since(from)
+            !turned && front::has(theirs) && touch::since_click() > clock::now().since(from)
         };
         let end = from + quirks::PUTTING_BACK;
         let mut raised = 0;
@@ -140,7 +228,7 @@ pub(crate) fn put_back(theirs: i32) {
                 if !ours() || clock::left(end).is_zero() || is_as_it_was(pid, &lay).is_ok() {
                     break;
                 }
-                raised += usize::from(take(step, theirs, pid, &placed, end));
+                raised += usize::from(take(step, theirs, pid, &placed, end, &ours));
             }
         }
         let how = match is_as_it_was(pid, &lay) {
@@ -152,6 +240,8 @@ pub(crate) fn put_back(theirs: i32) {
             clock::now().since(from)
         ));
         lock(&ORDER).take_if(|o| o.turn == turn);
+        // So they lie now, and the person may click there.
+        called::before();
     });
 }
 
@@ -168,14 +258,21 @@ fn stays(pid: i32, lay: &[Window]) -> bool {
 
 /// Does it, and waits until those done so far lie like this over this app's. That the app says it is done means nothing:
 /// it says so too when the window stayed where it was.
-fn take(step: Step, in_front: i32, pid: i32, placed: &[Window], end: Moment) -> bool {
+fn take(
+    step: Step,
+    in_front: i32,
+    pid: i32,
+    placed: &[Window],
+    end: Moment,
+    ours: &dyn Fn() -> bool,
+) -> bool {
     if is_as_it_was(pid, placed).is_ok() {
         return false;
     }
     let until = end.min(clock::now() + quirks::RAISING);
     match step {
         Step::All => front::raise_all(in_front),
-        Step::Raise(w) if raise(w, until) => {}
+        Step::Raise(w) if raise(w, until, ours) => {}
         Step::Raise(_) => return false,
     }
     while let Err(now) = is_as_it_was(pid, placed) {
@@ -188,8 +285,9 @@ fn take(step: Step, in_front: i32, pid: i32, placed: &[Window], end: Moment) -> 
     true
 }
 
-/// Has its app raise a window. False if it couldn't be asked, or says no.
-fn raise(w: Window, until: Moment) -> bool {
+/// Has its app raise a window. False if it couldn't be asked, or says no, or it isn't ours to do any more by the time it
+/// has said which windows it has: if the person has switched to it, that would change which of them gets their keys.
+fn raise(w: Window, until: Moment, ours: &dyn Fn() -> bool) -> bool {
     // It is another app than the one that was used, and macOS would ask the person about it.
     if !may_use_pid(w.pid) {
         clock::trace(&format!("{w:?} is of an app that macOS doesn't allow"));
@@ -201,6 +299,9 @@ fn raise(w: Window, until: Moment) -> bool {
         clock::trace(&format!("{w:?} isn't among its app's windows: {known:?}"));
         return false;
     };
+    if !ours() {
+        return false;
+    }
     let done = el.perform("AXRaise", until);
     if done.is_err() {
         clock::trace(&format!("{w:?} wasn't raised: {done:?}"));
@@ -211,6 +312,14 @@ fn raise(w: Window, until: Moment) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_click_is_in_the_first_window_at_its_place() {
+        let r = |x, wide| CGRect::new(CGPoint::new(x, 0.0), objc2_core_foundation::CGSize::new(wide, 100.0));
+        let lying = Lying { of_the_dock: 1, all: vec![(7, r(100.0, 50.0)), (8, r(0.0, 200.0))] };
+        let whose = [99.0, 100.0, 149.0, 150.0, 200.0].map(|x| lying.whose(CGPoint::new(x, 50.0)));
+        assert_eq!(whose, [Some(8), Some(7), Some(7), Some(8), None]);
+    }
 
     /// The borrowed app, and the one in front.
     const LENT: i32 = 1;
@@ -261,6 +370,21 @@ mod tests {
             let together = whose.iter().skip_while(|own| !**own).skip_while(|own| **own).all(|own| !*own);
             assert_eq!(now[..5] == lay[..], together, "{lay:?}");
         }
+    }
+
+    #[test]
+    fn an_order_holds_for_the_next_lending_only_if_the_person_did_nothing_since() {
+        let at = |s| Moment(Duration::from_secs(s));
+        let [a, b] = [1, 2].map(|id| Window { id, pid: 8 });
+        let lies = |o: &Option<Order>| o.as_ref().map(|o| o.over.clone());
+        let mut order = None;
+        noted(&mut order, 3, at(100), Duration::from_secs(50), || vec![a, b]);
+        // Lent again before all were back.
+        noted(&mut order, 3, at(101), Duration::from_secs(51), || vec![b, a]);
+        assert_eq!(lies(&order), Some(vec![a, b]));
+        // They clicked half a second ago, so it may be they who put them so.
+        noted(&mut order, 3, at(102), Duration::from_millis(500), || vec![b, a]);
+        assert_eq!(lies(&order), Some(vec![b, a]));
     }
 
     #[test]

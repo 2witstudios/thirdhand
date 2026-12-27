@@ -5,6 +5,9 @@ pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_micros() as u64)
 }
 
+/// The number of the notes among the person's windows.
+pub const THE_NOTES: usize = 2;
+
 /// The name in front when no app is.
 pub const NOBODY: &str = "nobody";
 
@@ -30,12 +33,16 @@ pub enum Seen {
     Front(Result<usize, String>),
     /// An open menu that isn't the person's, by its app. It has the keyboard.
     Menu(Option<String>),
+    /// A window over one of the person's, by its app. Clicks would land in it.
+    Cover(Option<String>),
+    /// The person's windows, front to back: 0 and 1 as elsewhere, and the notes.
+    Order(Vec<usize>),
     Pointer(i32, i32),
     /// Someone wrote to the clipboard.
     Clipboard,
 }
 
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub struct Story {
     pub began: u64,
     pub ended: u64,

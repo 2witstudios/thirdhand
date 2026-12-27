@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use engine::hands::Scope;
 use engine::view::{Control, Role};
 
+use super::kept::Said;
 use super::told::slow;
 use super::{Facts, Part, Rows, Spot, Tree, Walk};
 use crate::ax::Lost;
@@ -24,12 +25,36 @@ impl<T: Tree> Walk<'_, T> {
     /// What a row holds, which is kept too.
     pub(super) fn row(&mut self, row: &T::El, at: &Spot) -> Result<Vec<Control>, Lost> {
         let before = std::mem::take(&mut self.out);
+        (self.words, self.named) = (Vec::new(), false);
         let done = self.go(row, at);
         let held = std::mem::replace(&mut self.out, before);
         done?;
         let held: Vec<Control> = held.iter().filter_map(Part::told).cloned().collect();
-        self.kept.rows.insert(row.clone(), held.clone());
-        Ok(held)
+        let mut words = std::mem::take(&mut self.words);
+        if !self.named {
+            // Nothing in it says whose row it is but what its buttons and fields are called, which may be the same in all.
+            let place = self.tree.place(row).map(|n| (String::new(), n.to_string()));
+            words.push(Said { of: self.kept.id(row, false), words: place });
+        }
+        Ok(self.kept.keep(row, held, words))
+    }
+
+    /// Notes what this says, by which a row is told from another. Whether something is ticked or chosen changes as it is
+    /// used, and options come and go; the row stays the same.
+    pub(super) fn says(&mut self, c: &Control, at: &Spot, unread: bool) {
+        if c.of.is_some() {
+            return;
+        }
+        let of = at.button.unwrap_or(c.id);
+        let states = c.role.acts() && !c.role.writes() && c.role != Role::Link;
+        let names = !c.role.acts() || matches!(c.role, Role::Link | Role::Image | Role::Row);
+        let value = if states { "" } else { &c.value };
+        if unread {
+            self.words.push(Said { of, words: None });
+        } else if !(c.secure || c.label.is_empty() && value.is_empty()) {
+            self.named |= names && at.button.is_none() && c.role != Role::Button;
+            self.words.push(Said { of, words: Some((c.label.clone(), value.to_owned())) });
+        }
     }
 
     /// Reads what was put off, as far as the time goes. Says too whether that was too short.
@@ -45,9 +70,9 @@ impl<T: Tree> Walk<'_, T> {
             };
             let (mut old, mut missing) = (0, 0);
             for row in &rows {
-                let was = self.kept.rows.get(row);
+                let was = self.kept.rows.get(row).filter(|was| self.kept.whole(was));
                 if let Some(was) = was.filter(|_| self.scope == Scope::Visible) {
-                    out.extend_from_slice(was);
+                    out.extend_from_slice(&was.controls);
                     continue;
                 }
                 if !late {
@@ -61,10 +86,10 @@ impl<T: Tree> Walk<'_, T> {
                         }
                     }
                 }
-                match self.kept.rows.get(row) {
+                match self.kept.rows.get(row).filter(|was| self.kept.whole(was)) {
                     Some(was) => {
                         old += 1;
-                        out.extend_from_slice(was);
+                        out.extend_from_slice(&was.controls);
                     }
                     None => missing += 1,
                 }

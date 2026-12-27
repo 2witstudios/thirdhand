@@ -54,6 +54,16 @@ const OFF_LIMITS: &[&str] = &[
     "com.exafunction.windsurf",
     "dev.zed.zed",
     "com.jetbrains",
+    "com.google.android.studio",
+    "org.gnu.emacs",
+    "org.vim.macvim",
+    "com.panic.nova",
+    "com.rstudio.desktop",
+    "org.jupyter.jupyterlab",
+    "com.electron.jupyterlab",
+    "com.termius",
+    "com.raycast",
+    "com.runningwithcrayons.alfred",
 ];
 
 /// Return sends what is in the field.

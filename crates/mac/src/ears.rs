@@ -12,7 +12,7 @@ use objc2_application_services::{AXError, AXObserver, AXUIElement};
 use objc2_core_foundation::{CFRetained, CFRunLoop, CFString, kCFRunLoopCommonModes};
 
 use crate::ax::El;
-use crate::{clock, front, lock};
+use crate::{apps, called, clock, lock};
 
 /// Asked of the app itself, which then tells it of everything in it.
 const NAMES: [&str; 26] = [
@@ -92,6 +92,10 @@ unsafe extern "C-unwind" fn hear(
         heard.note(What::Changed);
     }
     ring();
+    if opens {
+        // The person may click in it. Not here: the main thread mustn't be slow.
+        std::thread::spawn(called::before);
+    }
 }
 
 impl Heard {
@@ -207,7 +211,7 @@ pub(crate) fn wait<T>(until: Moment, mut look: impl FnMut() -> Option<T>) -> Opt
 /// What was heard under this number since the last call. Waits for something until then.
 pub(crate) fn take(key: usize, until: Moment) -> Vec<Event> {
     let pid = lock(&BOOK).apps.get(&key).map(|h| h.pid);
-    if let Some(pid) = pid.filter(|pid| !front::runs(*pid)) {
+    if let Some(pid) = pid.filter(|pid| !apps::runs(*pid)) {
         quit(pid);
     }
     let heard = wait(until, || {
@@ -225,8 +229,10 @@ mod tests {
 
     #[test]
     fn a_wait_ends_with_the_bell_or_on_time() {
-        // This process runs, though macOS counts it among no apps, so it is said to have ended.
-        let ears = Ears::new(std::process::id().cast_signed());
+        // This process runs, though AppKit counts it among no apps. No process has the other number.
+        let own = Ears::new(std::process::id().cast_signed());
+        assert!(take(own.key(), clock::now()).is_empty());
+        let ears = Ears::new(i32::MAX);
         let from = clock::now();
         let heard = take(ears.key(), from + Duration::from_secs(5));
         assert_eq!(heard.iter().map(|e| e.what).collect::<Vec<_>>(), [What::Quit]);

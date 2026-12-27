@@ -17,6 +17,8 @@ fn rule() -> Rule {
 struct Shop {
     job: bool,
     always: bool,
+    /// Whatever asks is stopped as soon as it has asked.
+    stopped: bool,
     most: Duration,
     /// Hears how each question ended.
     over: Sender<String>,
@@ -53,7 +55,7 @@ impl Program for Shop {
         let question = question.map(|q| if self.job { q.for_the_job() } else { q });
         let question = question.map(|q| if self.always { q.for_good(rule()) } else { q });
         let answer = match question {
-            Some(q) if chat.says_it_asks() => format!("{:?}", chat.ask(&q, self.most, &|| false)),
+            Some(q) if chat.says_it_asks() => format!("{:?}", chat.ask(&q, self.most, &|| self.stopped)),
             Some(_) => "can't ask".to_owned(),
             None => "too long".to_owned(),
         };
@@ -114,7 +116,7 @@ fn yes(word: &str) -> Value {
 }
 
 fn shop() -> Shop {
-    Shop { job: false, always: false, most: Duration::from_secs(60), over: channel().0 }
+    Shop { job: false, always: false, stopped: false, most: Duration::from_secs(60), over: channel().0 }
 }
 
 #[test]
@@ -218,7 +220,17 @@ fn a_question_ends_with_its_client() {
     let asked = c.ask("tools/call", json!({"name": "price", "arguments": {"to": "4.99"}}));
     assert_eq!(asked["resultType"], "input_required");
     drop(c);
-    assert_eq!(ended.recv_timeout(Duration::from_secs(10)).unwrap(), "Unanswered(Timeout)");
+    assert_eq!(ended.recv_timeout(Duration::from_secs(10)).unwrap(), "Unanswered(Withdrawn)");
+}
+
+/// Nobody hears that the person let the time run out when something else ended it.
+#[test]
+fn a_question_that_a_stop_ends_is_withdrawn() {
+    let (over, ended) = channel();
+    let mut c = Client::new(Shop { stopped: true, over, ..shop() }, true);
+    let asked = c.ask("tools/call", json!({"name": "price", "arguments": {"to": "4.99"}}));
+    assert_eq!(asked["resultType"], "input_required");
+    assert_eq!(ended.recv_timeout(Duration::from_secs(10)).unwrap(), "Unanswered(Withdrawn)");
 }
 
 /// More often than there are places for calls: none is kept by one that broke.

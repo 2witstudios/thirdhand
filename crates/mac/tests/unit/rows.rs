@@ -1,0 +1,165 @@
+//! Rows whose parts are used again for other rows.
+
+use super::*;
+
+/// Two people, each with a button to remove them, a mark and a field. Which row the parts of the second stand in is for
+/// the test to change, as AppKit does when a table is scrolled.
+fn two_people(second: &str) -> Fake {
+    let mut w = Fake::default();
+    w.has(0, "AXTable", "People", "", &[1, 2]);
+    w.rows.insert(0, Rows { all: vec![1, 2], in_view: vec![2] });
+    for (row, name) in [(1, "Anna"), (2, second)] {
+        let n = row * 10;
+        w.has(row, "AXRow", "", "", &[n, n + 1, n + 2, n + 3]);
+        w.has(n, "AXStaticText", "", name, &[]);
+        w.has(n + 1, "AXButton", "Remove", "", &[]);
+        w.has(n + 2, "AXCheckBox", "Marked", "0", &[]);
+        w.has(n + 3, "AXTextField", "Note", "", &[]);
+    }
+    w
+}
+
+fn number(kept: &mut Kept<u32>, el: u32) -> Id {
+    kept.id(&el, false)
+}
+
+#[test]
+fn a_button_that_now_stands_in_another_row_has_another_number() {
+    let (mut w, mut kept) = (two_people("Bob"), Kept::new());
+    w.read(&mut kept, Scope::Whole);
+    let annas = number(&mut kept, 11);
+    // Anna's row is out of view now, and its button was used again for Bob's.
+    w.all.get_mut(&2).unwrap().children = vec![20, 11, 22, 23];
+    w.all.get_mut(&1).unwrap().children = vec![10, 21, 12, 13];
+    let all = w.read(&mut kept, Scope::Visible);
+    assert_eq!(kept.el(annas), None, "whoever was told of Anna's button doesn't get Bob's");
+    let ids: HashSet<Id> = all.iter().map(|c| c.id).collect();
+    assert_eq!(ids.len(), all.len(), "no two have one number");
+    // Anna's row was read afresh, so that its button now can be used.
+    let anna = all.iter().position(|c| c.label.starts_with("Anna")).unwrap();
+    assert_eq!((all[anna + 1].label.as_str(), all[anna + 1].id), ("Remove", number(&mut kept, 21)));
+}
+
+#[test]
+fn just_before_it_is_used_a_button_has_to_stand_where_it_was_told() {
+    for change in 0..4 {
+        let (mut w, mut kept) = (two_people("Bob"), Kept::new());
+        w.read(&mut kept, Scope::Whole);
+        let was = number(&mut kept, 11);
+        let now = |w: &Fake, kept: &mut Kept<u32>| again(w, kept, &11).map(|c| c.id);
+        assert_eq!(now(&w, &mut kept), Ok(was), "nothing has changed");
+        match change {
+            // Another row has it now.
+            0 => {
+                w.all.get_mut(&2).unwrap().children = vec![20, 11, 22, 23];
+                w.all.get_mut(&1).unwrap().children = vec![10];
+            }
+            // Its own row is somebody else's.
+            1 => w.all.get_mut(&10).unwrap().value = "Carl".into(),
+            // The row doesn't say whose it is any more.
+            2 => w.all.get_mut(&10).unwrap().unread.value = true,
+            _ => drop(w.lost.insert(10, Lost::Unclear)),
+        }
+        // Somebody else may read it first, and the old number is still nothing.
+        for _ in 0..2 {
+            assert_ne!(now(&w, &mut kept), Ok(was), "{change}");
+            assert_eq!(kept.el(was), None, "{change}");
+        }
+    }
+}
+
+#[test]
+fn a_row_stays_the_same_as_its_parts_are_used() {
+    let (mut w, mut kept) = (two_people("Bob"), Kept::new());
+    let first = w.read(&mut kept, Scope::Whole);
+    let ids = |all: &[Control]| all.iter().map(|c| c.id).collect::<Vec<_>>();
+    w.all.get_mut(&12).unwrap().value = "1".into();
+    assert_eq!(ids(&first), ids(&w.read(&mut kept, Scope::Whole)));
+    let (button, note) = (number(&mut kept, 21), number(&mut kept, 13));
+    kept.wrote = Some(Wrote { field: note, text: "called".into() });
+    w.all.get_mut(&13).unwrap().value = "called".into();
+    assert_eq!(ids(&first), ids(&w.read(&mut kept, Scope::Whole)));
+    // That holds once, and for what we did.
+    w.all.get_mut(&13).unwrap().value = "Carl's".into();
+    w.all.get_mut(&21).unwrap().label = "Removing".into();
+    w.read(&mut kept, Scope::Whole);
+    assert_eq!((kept.el(note), kept.el(button)), (None, None));
+}
+
+/// A list of files, each a button with its name and one to delete it, as many lists of links are.
+#[test]
+fn a_row_known_only_by_a_buttons_name_is_another_when_that_changes() {
+    let mut w = Fake::default();
+    w.has(0, "AXTable", "Files", "", &[1]);
+    w.rows.insert(0, Rows { all: vec![1], in_view: vec![1] });
+    w.has(1, "AXRow", "", "", &[10, 11]);
+    w.has(10, "AXButton", "anna.pdf", "", &[]);
+    w.has(11, "AXButton", "Delete", "", &[]);
+    let mut kept = Kept::new();
+    w.read(&mut kept, Scope::Whole);
+    let annas = number(&mut kept, 11);
+    w.all.get_mut(&10).unwrap().label = "bob.pdf".into();
+    let now = again(&w, &mut kept, &11).unwrap();
+    assert_ne!(now.id, annas, "the number of Anna's Delete is Bob's now");
+}
+
+/// Nothing came of what was to be written: the app refused it, or a key changed nothing. Files are called by a field here,
+/// as Finder has them.
+#[test]
+fn a_field_that_nothing_was_written_in_excuses_no_other_row() {
+    let mut w = Fake::default();
+    w.has(0, "AXTable", "Files", "", &[1]);
+    w.rows.insert(0, Rows { all: vec![1], in_view: vec![1] });
+    w.has(1, "AXRow", "", "", &[10, 11]);
+    w.has(10, "AXTextField", "", "anna.pdf", &[]);
+    w.has(11, "AXButton", "Delete", "", &[]);
+    let mut kept = Kept::new();
+    w.read(&mut kept, Scope::Whole);
+    let annas = number(&mut kept, 11);
+    let field = number(&mut kept, 10);
+    kept.wrote = Some(Wrote { field, text: "carl.pdf".into() });
+    // Read any number of times since, and nothing has changed.
+    for _ in 0..3 {
+        w.read(&mut kept, Scope::Whole);
+    }
+    w.all.get_mut(&10).unwrap().value = "bob.pdf".into();
+    let now = again(&w, &mut kept, &11).unwrap();
+    assert_ne!(now.id, annas, "the number of Anna's Delete is Bob's now");
+}
+
+/// Icons without a name, each with a button to delete it. Only the place in the table tells them apart.
+#[test]
+fn a_row_that_says_nothing_is_known_by_its_place() {
+    let mut w = Fake::default();
+    w.has(0, "AXTable", "Files", "", &[1, 2]);
+    w.rows.insert(0, Rows { all: vec![1, 2], in_view: vec![1, 2] });
+    w.has(1, "AXRow", "", "", &[10]);
+    w.has(10, "AXButton", "Delete", "", &[]);
+    w.has(2, "AXRow", "", "", &[]);
+    let mut kept = Kept::new();
+    w.read(&mut kept, Scope::Whole);
+    let was = number(&mut kept, 10);
+    assert_eq!(again(&w, &mut kept, &10).unwrap().id, was);
+    w.rows.insert(0, Rows { all: vec![2, 1], in_view: vec![1, 2] });
+    assert_ne!(again(&w, &mut kept, &10).unwrap().id, was);
+}
+
+/// A folder is a button that opens it. The same rows then show what is in it, the first where the folder was.
+#[test]
+fn a_pressed_name_excuses_no_other_file_in_its_place() {
+    for kind in ["", "PDF"] {
+        let mut w = Fake::default();
+        w.has(0, "AXTable", "Files", "", &[1]);
+        w.rows.insert(0, Rows { all: vec![1], in_view: vec![1] });
+        w.has(1, "AXRow", "", "", &[10, 11, 12]);
+        w.has(10, "AXButton", "Old", "", &[]);
+        w.has(11, "AXButton", "Delete", "", &[]);
+        w.has(12, "AXStaticText", "", kind, &[]);
+        let mut kept = Kept::new();
+        w.read(&mut kept, Scope::Whole);
+        let olds = number(&mut kept, 11);
+        w.all.get_mut(&10).unwrap().label = "Contract".into();
+        let now = again(&w, &mut kept, &11).unwrap();
+        assert_ne!(now.id, olds, "{kind:?}: the number of the old folder's Delete is the contract's now");
+    }
+}

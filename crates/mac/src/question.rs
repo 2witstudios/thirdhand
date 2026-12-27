@@ -70,6 +70,9 @@ struct Buttons {
     /// The one that Space presses.
     chosen: usize,
     down: Option<usize>,
+    /// The button the pointer lay on as they went live. Nobody has aimed at it, so it takes no click until the pointer has
+    /// left it. Nothing if that hasn't been looked at yet.
+    under: Option<Option<usize>>,
     focused: bool,
     /// Since when it has had the focus and stood as it should, with nobody typing.
     since: Moment,
@@ -84,7 +87,7 @@ fn inside(r: &CGRect, at: CGPoint) -> bool {
 
 impl Buttons {
     fn new(all: Vec<(Pressed, &'static str, CGRect)>, now: Moment) -> Buttons {
-        Buttons { all, chosen: 0, down: None, focused: false, since: now }
+        Buttons { all, chosen: 0, down: None, under: None, focused: false, since: now }
     }
 
     fn at(&self, at: CGPoint) -> Option<usize> {
@@ -95,6 +98,11 @@ impl Buttons {
         self.focused && now.since(self.since) > NOT_YET
     }
 
+    /// Whether this one would take a click now.
+    fn takes(&self, n: usize, now: Moment) -> bool {
+        self.ready(now) && self.under != Some(Some(n))
+    }
+
     /// The focus came or went. It begins at the no again.
     fn focus(&mut self, has: bool, now: Moment) {
         (self.focused, self.chosen) = (has, 0);
@@ -103,12 +111,22 @@ impl Buttons {
 
     /// It has to stand for a while again.
     fn again(&mut self, now: Moment) {
-        (self.since, self.down) = (now, None);
+        (self.since, self.down, self.under) = (now, None, None);
+    }
+
+    /// Where the pointer is now.
+    fn pointer(&mut self, at: CGPoint, now: Moment) {
+        let on = self.at(at);
+        if self.ready(now) && self.under.is_none_or(|under| under.is_some() && under != on) {
+            self.under = Some(if self.under.is_none() { on } else { None });
+        }
     }
 
     /// A mouse button went down or up here. `good` is whether the person did it, in plain sight.
     fn mouse(&mut self, down: bool, at: CGPoint, good: bool, now: Moment) -> Option<Pressed> {
-        let on = self.at(at).filter(|_| good && self.ready(now));
+        self.pointer(at, now);
+        let aimed = |on: &usize| self.under.is_some_and(|under| under != Some(*on));
+        let on = self.at(at).filter(|on| good && self.ready(now) && aimed(on));
         if down {
             self.down = on;
             return None;
@@ -128,6 +146,11 @@ impl Buttons {
             Key::Return | Key::Escape => ready.then_some(Pressed::Dont),
             Key::Space => ready.then(|| self.all[self.chosen].0),
             Key::Tab { .. } if !self.focused => None,
+            // Nor is a Tab that was meant for where they were typing, or the Space after it would say yes.
+            Key::Tab { .. } if !ready => {
+                self.again(now);
+                None
+            }
             Key::Tab { back } => {
                 let next = if back { self.chosen.checked_sub(1) } else { Some(self.chosen + 1) };
                 self.chosen = next.map_or(last, |n| if n > last { 0 } else { n });

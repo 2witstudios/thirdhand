@@ -3,6 +3,8 @@
 use std::collections::HashSet;
 use std::fmt::Write;
 
+use crate::draft;
+use crate::filled::Filled;
 use crate::receipt::Receipt;
 use crate::run::Run;
 use crate::step::Step;
@@ -20,7 +22,13 @@ const SPARE: usize = 600;
 const SMALL: usize = 40;
 
 /// The answer to `act`.
-pub(crate) fn act(run: &Run<'_>, steps: &[Step], receipts: &[Receipt], first: &Told) -> String {
+pub(crate) fn act(
+    run: &Run<'_>,
+    steps: &[Step],
+    receipts: &[Receipt],
+    clicks: &[&str],
+    first: &Told,
+) -> String {
     let mut out = summary(steps.len(), receipts);
     let lines = lines(run, steps, receipts);
     let size: usize = lines.iter().map(|(_, l)| l.chars().count() + 1).sum();
@@ -29,6 +37,7 @@ pub(crate) fn act(run: &Run<'_>, steps: &[Step], receipts: &[Receipt], first: &T
     } else {
         short(&mut out, &lines)
     }
+    clicks.iter().for_each(|said| push(&mut out, said));
     let along = along(run, receipts, first);
     if !along.is_empty() {
         let _ = write!(out, "\nAlong the way:\n{}", fence(&run.watch.app.name, &along));
@@ -74,50 +83,33 @@ fn push(out: &mut String, line: &str) {
     out.push_str(line);
 }
 
-/// The endings, in the order an agent should worry about them.
-#[derive(Clone, Copy, PartialEq)]
-enum End {
-    Confirmed,
-    Sent,
-    Refused,
-    Failed,
-    NotRun,
-}
+/// How a step can end, in the order an agent should worry about it: the first and the last need no look.
+const ENDS: [&str; 5] = ["confirmed", "sent but NOT confirmed", "refused", "failed", "not run"];
+const CONFIRMED: usize = 0;
+const NOT_RUN: usize = 4;
 
-const ENDS: [(End, &str); 5] = [
-    (End::Confirmed, "confirmed"),
-    (End::Sent, "sent but NOT confirmed"),
-    (End::Refused, "refused"),
-    (End::Failed, "failed"),
-    (End::NotRun, "not run"),
-];
-
-fn end(receipt: Option<&Receipt>) -> End {
+fn end(receipt: Option<&Receipt>) -> usize {
     match receipt {
-        Some(Receipt::Confirmed(_)) => End::Confirmed,
-        Some(Receipt::Sent(_)) => End::Sent,
-        Some(Receipt::Refused(_)) => End::Refused,
-        Some(Receipt::Failed(_)) => End::Failed,
-        None => End::NotRun,
+        Some(Receipt::Confirmed(_)) => CONFIRMED,
+        Some(Receipt::Sent(_)) => 1,
+        Some(Receipt::Refused(_)) => 2,
+        Some(Receipt::Failed(_)) => 3,
+        None => NOT_RUN,
     }
 }
 
 fn summary(steps: usize, receipts: &[Receipt]) -> String {
     let s = if steps == 1 { "" } else { "s" };
-    let count = |e: End| (0..steps).filter(|i| end(receipts.get(*i)) == e).count();
-    let parts: Vec<String> = ENDS
-        .iter()
-        .map(|(e, word)| (count(*e), word))
-        .filter(|(n, _)| *n > 0)
-        .map(|(n, w)| format!("{n} {w}"))
-        .collect();
-    if count(End::Confirmed) == steps && steps > 1 {
+    let count = |e: usize| (0..steps).filter(|i| end(receipts.get(*i)) == e).count();
+    let some = ENDS.iter().enumerate().map(|(e, word)| (count(e), word)).filter(|(n, _)| *n > 0);
+    let parts: Vec<String> = some.map(|(n, word)| format!("{n} {word}")).collect();
+    if count(CONFIRMED) == steps && steps > 1 {
         return format!("{steps} steps, all confirmed.");
     }
     format!("{steps} step{s}: {}.", parts.join(", "))
 }
 
-fn lines(run: &Run<'_>, steps: &[Step], receipts: &[Receipt]) -> Vec<(End, String)> {
+fn lines(run: &Run<'_>, steps: &[Step], receipts: &[Receipt]) -> Vec<(usize, String)> {
     let line = |(i, step): (usize, &Step)| {
         let n = i + 1;
         let receipt = receipts.get(i);
@@ -135,13 +127,13 @@ fn lines(run: &Run<'_>, steps: &[Step], receipts: &[Receipt]) -> Vec<(End, Strin
 }
 
 /// For a very long list: the steps that need a look in full, as far as they fit, and the rest by number.
-fn short(out: &mut String, lines: &[(End, String)]) {
+fn short(out: &mut String, lines: &[(usize, String)]) {
     let mut room = RECEIPTS;
-    for (kind, name) in ENDS {
+    for (kind, name) in ENDS.iter().enumerate() {
         let mut left = Vec::new();
         for (i, (_, line)) in lines.iter().enumerate().filter(|(_, (e, _))| *e == kind) {
             let size = line.chars().count() + 1;
-            if matches!(kind, End::Confirmed | End::NotRun) && !line.ends_with("changed.") || size > room {
+            if matches!(kind, CONFIRMED | NOT_RUN) && !line.ends_with("changed.") || size > room {
                 left.push(i + 1);
             } else {
                 room -= size;
@@ -178,19 +170,19 @@ fn along(run: &Run<'_>, receipts: &[Receipt], first: &Told) -> Vec<String> {
     }
     let gone = run.said.iter().filter(|(_, t)| !shown.contains(t.as_str()));
     all.extend(gone.map(|(n, t)| (*n, format!("it said \"{}\"", one_line(t)))));
-    let elsewhere = run.left.iter().filter(|l| run.told.get(l.id).is_none());
-    all.extend(run.offered.iter().cloned());
-    all.extend(elsewhere.map(|l| (l.step, format!("left {}", l.line))));
+    // What went along with a later step is told there.
+    let went = |f: &Filled| {
+        draft::along(&f.left).is_some_and(|s| run.noted.iter().any(|(n, t)| *n > f.step && t.contains(&s)))
+    };
+    let elsewhere = run.set.iter().filter(|f| run.told.get(f.left.id).is_none() && !went(f));
+    all.extend(run.noted.iter().cloned());
+    all.extend(elsewhere.map(|f| (f.step, format!("left {}", f.line))));
     all.sort_by_key(|(n, _)| *n);
     let mut lines: Vec<String> =
-        all.into_iter().map(|(n, t)| format!("step {n}: {}", one_line_long(&t))).collect();
+        all.into_iter().map(|(n, t)| format!("step {n}: {}", clip(&flat(&t), 1_000))).collect();
     lines.extend(run.told.files.iter().map(|f| file(f, first)));
     // The latest matter most.
     lines.split_off(lines.len() - fitting(lines.iter().rev(), ALONG))
-}
-
-fn one_line_long(s: &str) -> String {
-    clip(&flat(s), 300)
 }
 
 /// Apps don't reliably say whether a document is saved. The file does.

@@ -68,7 +68,8 @@ pub(crate) fn write(node: &Node, text: &str, own: bool, until: Moment) -> Result
     let text = if lines { text.replace('\n', "\r\n") } else { text };
     let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
     if ask(node.window, EM_SETSEL, 0, -1, until).is_none() {
-        return Err(No::Hung);
+        // It may still select its text when it wakes.
+        return Ok(Answer::Silent);
     }
     let done = ask(node.window, EM_REPLACESEL, 1, wide.as_ptr() as isize, until);
     Ok(if done.is_some() { told(own) } else { Answer::Silent })
@@ -171,7 +172,8 @@ pub(crate) fn pick(option: &Node, own: bool, until: Moment) -> Result<Answer, No
     let at = place(option).ok_or(No::Gone)?;
     match ask(option.window, CB_SETCURSEL, at, 0, until) {
         None => return Ok(Answer::Silent),
-        Some(now) if now != at => return Err(No::Gone),
+        // Its options have changed since. It may show none now, and that is for whoever looks to say.
+        Some(now) if now != at => return Ok(Answer::Shown),
         Some(_) => {}
     }
     let told_all = [CBN_SELENDOK, CBN_SELCHANGE, CBN_CLOSEUP].map(|c| say(option.window, c, until, false));

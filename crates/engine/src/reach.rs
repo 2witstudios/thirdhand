@@ -5,6 +5,7 @@ use crate::chord::Chord;
 use crate::hands::{Action, App, Kind};
 use crate::known::{ON_PAGE, PAPER, SEARCHES};
 use crate::names::{Answers, answers, file, formula, pastes};
+use crate::own::asked;
 use crate::says::{question, scope};
 use crate::set::chosen_by;
 use crate::view::{Control, Role, View};
@@ -344,8 +345,7 @@ fn by_key(c: &Control, view: &View) -> Vec<Thing> {
 }
 
 fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
-    let mut all = Vec::new();
-    let mut known = true;
+    let (mut all, mut known) = (Vec::new(), true);
     match at {
         Cursor::Unseen => all.push(Thing::Hidden("press Return for something that isn't shown")),
         Cursor::Nowhere => known = false,
@@ -357,6 +357,7 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
             let field = !area && alone;
             all.extend(worked_out(c, c.value.clone()));
             match () {
+                () if asked(app, c, view) => all.push(sends(c, view)),
                 () if line => {}
                 () if field
                     && app.kind == Kind::Browser
@@ -378,9 +379,8 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
         Cursor::In(c) => {
             all.extend(by_key(c, view));
             // In a page Return sends the form that a box or a number is in.
-            if c.in_page()
-                && (c.role.counts() || matches!(c.role, Role::Checkbox | Role::Radio | Role::Switch))
-            {
+            let boxed = c.role.counts() || matches!(c.role, Role::Checkbox | Role::Radio | Role::Switch);
+            if c.in_page() && boxed {
                 all.push(sends(c, view));
             }
         }
