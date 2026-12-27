@@ -42,6 +42,13 @@ struct Borrowed {
     seen: bool,
 }
 
+struct Opening<'a> {
+    list: &'a Borrowed,
+    keys: usize,
+    /// When those of them were pressed that should have copied something.
+    copies: Vec<u64>,
+}
+
 pub fn judge(story: &Story, limits: Limits) -> Value {
     let mut losses = Vec::new();
     let mut slowest = 0;
@@ -54,8 +61,9 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     }
     from_the_keyboard_on(&mut borrowed);
     let openings = openings(&borrowed, limits, &mut losses);
+    older_text(story, &openings, &mut losses);
     for b in &borrowed {
-        if matches!(b.what, "window" | "order") && openings.iter().any(|(o, _)| b.from + REST >= o.from && b.to <= o.to + BACK) {
+        if matches!(b.what, "window" | "order") && openings.iter().any(|Opening { list: o, .. }| b.from + REST >= o.from && b.to <= o.to + BACK) {
             continue;
         }
         let (ms, limit) = ((b.to - b.from) / 1000, if matches!(b.what, "front" | "window" | "order" | "keyboard") { limits.front } else { limits.keyboard });
@@ -84,7 +92,7 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
         "gaps": story.blind.iter().map(|(from, to)| json!([ms(*from), (to - from) / 1000])).collect::<Vec<_>>(),
         "lost": losses.iter().map(|l| json!({ "at_ms": ms(l.at), "what": l.what, "during": story.step(l.at) })).collect::<Vec<_>>(),
         "said": story.steps.iter().filter(|(_, s)| s.starts_with(SAID)).map(|(at, s)| json!([ms(*at), s])).collect::<Vec<_>>(),
-        "openings": openings.iter().map(|(o, keys)| json!({ "by": o.by, "at_ms": ms(o.from), "ms": (o.to - o.from) / 1000, "keys": keys, "seen": o.seen, "during": story.step(o.from) })).collect::<Vec<_>>(),
+        "openings": openings.iter().map(|Opening { list: o, keys, copies }| json!({ "by": o.by, "at_ms": ms(o.from), "ms": (o.to - o.from) / 1000, "keys": keys, "copies": copies.len(), "seen": o.seen, "during": story.step(o.from) })).collect::<Vec<_>>(),
         "borrowed": borrowed.iter().map(|b| json!({ "what": b.what, "by": b.by, "at_ms": ms(b.from), "ms": (b.to - b.from) / 1000, "during": story.step(b.from) })).collect::<Vec<_>>(),
     });
     if !losses.is_empty() {
@@ -164,18 +172,37 @@ fn from_the_keyboard_on(all: &mut Vec<Borrowed>) {
 }
 
 /// Each opening of a list, with the keys it took. As many as one may take are no loss; a click always is.
-fn openings<'a>(borrowed: &'a [Borrowed], limits: Limits, losses: &mut Vec<Loss>) -> Vec<(&'a Borrowed, usize)> {
-    let mut all: Vec<_> = borrowed.iter().filter(|b| b.what == "menu" && limits.opening > 0).map(|b| (b, 0)).collect();
+fn openings<'a>(borrowed: &'a [Borrowed], limits: Limits, losses: &mut Vec<Loss>) -> Vec<Opening<'a>> {
+    let mut all: Vec<_> = borrowed.iter().filter(|b| b.what == "menu" && limits.opening > 0).map(|list| Opening { list, keys: 0, copies: Vec::new() }).collect();
     losses.retain(|l| {
         let key = ["“key", "“copy", "“paste"].iter().any(|k| l.what.starts_with(k)) && l.what.ends_with("never arrived");
-        let by = all.iter_mut().find(|(o, keys)| key && *keys < limits.opening && l.at + ON_ITS_WAY >= o.from && l.at <= o.to + REST);
-        if let Some((_, keys)) = by {
-            *keys += 1;
-            return false;
+        let by = all.iter_mut().find(|o| key && o.keys < limits.opening && l.at + ON_ITS_WAY >= o.list.from && l.at <= o.list.to + REST);
+        let Some(o) = by else { return true };
+        o.keys += 1;
+        if l.what.starts_with("“copy") {
+            o.copies.push(l.at);
         }
-        true
+        false
     });
     all
+}
+
+/// After a copy that an opening took, a paste gives the text copied before. That follows from the one key already counted, and is no
+/// second loss. Any other text is. If they had copied nothing yet, it is whatever they had: writing over that is noticed by itself.
+fn older_text(story: &Story, openings: &[Opening], losses: &mut Vec<Loss>) {
+    let taken = |at: &u64| openings.iter().any(|o| o.copies.contains(at));
+    let copied = |before: u64| story.did.iter().filter(move |d| d.at < before).filter_map(|d| d.what.strip_prefix("copy ").map(|text| (d.at, text)));
+    for d in story.did.iter().filter(|d| d.what.starts_with("paste ")) {
+        if !copied(d.at).next_back().is_some_and(|(at, _)| taken(&at)) {
+            continue;
+        }
+        let older = copied(d.at).filter(|(at, _)| !taken(at)).next_back().map(|(_, text)| text);
+        let got = story.got.iter().find(|g| g.desk == d.desk && g.at >= d.at && g.what.starts_with("paste "));
+        if let Some(g) = got.filter(|g| older.is_none_or(|text| g.what[6..] == *text)) {
+            let (never, instead) = (format!("“{}” never arrived", d.what), format!("the person's window got “{}”", g.what));
+            losses.retain(|l| !(l.at == d.at && l.what == never || l.at == g.at && l.what.starts_with(&instead)));
+        }
+    }
 }
 
 fn held(what: &str) -> String {

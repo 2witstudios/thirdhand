@@ -48,6 +48,8 @@ pub(crate) struct Habit {
     pub(crate) exactly: Option<Vec<String>>,
     /// Whatever is filled in.
     pub(crate) anyhow: Vec<String>,
+    /// Whether it makes what is filled in there, so that anything else would be another thing.
+    pub(crate) makes: bool,
 }
 
 impl Habit {
@@ -97,7 +99,7 @@ pub(crate) fn habit(
     let anyhow = whatever.into_iter().chain(window).chain(what.iter().cloned()).collect();
     let exactly = [app.key.clone()].into_iter().chain(sites).chain(what).chain(all).collect();
     let exactly = Some(exactly).filter(|_| !around.iter().any(|c| secret(c, view)));
-    Some(Habit { exactly, anyhow })
+    Some(Habit { exactly, anyhow, makes: false })
 }
 
 /// One thing in the window with its role, its name, what it holds and its state. Nothing for what every window has.
