@@ -56,6 +56,27 @@ impl El {
     pub fn element(&self, name: &'static str) -> Option<El> { self.get(name)?.downcast::<AXUIElement>().ok().map(El) }
     pub fn string(&self, name: &'static str) -> String { self.get(name).map(|v| text(&v)).unwrap_or_default() }
 
+    /// Every attribute it has, and what is in it if that is short.
+    pub fn about(&self) -> Vec<(String, String)> {
+        let mut out: *const CFArray = null();
+        // SAFETY: as in `get`; the array holds names.
+        let names: Vec<String> = unsafe {
+            self.0.copy_attribute_names(NonNull::from(&mut out));
+            let Some(p) = NonNull::new(out.cast_mut()) else { return Vec::new() };
+            CFRetained::cast_unchecked::<CFArray<CFString>>(CFRetained::from_raw(p)).iter().map(|n| n.to_string()).collect()
+        };
+        names.into_iter().map(|n| {
+            let mut out: *const CFType = null();
+            // SAFETY: as in `get`.
+            let v = unsafe {
+                self.0.copy_attribute_value(&CFString::from_str(&n), NonNull::from(&mut out));
+                NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p))
+            };
+            let words = v.map(|v| { let t = text(&v); if t.is_empty() { format!("{} things", elements(&v).len()) } else { t.chars().take(60).collect() } });
+            (n, words.unwrap_or_default().replace(['\t', '\n'], " "))
+        }).collect()
+    }
+
     /// Asks for these and throws the answers away: only the time counts.
     pub fn probe(&self, names: &Names) {
         let mut out: *const CFArray = null();

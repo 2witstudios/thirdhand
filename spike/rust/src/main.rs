@@ -74,34 +74,41 @@ fn main() {
     }
 }
 
-/// What each question costs, for each sort of thing in the window. Prints: set, role, how many, nanoseconds.
+/// What each question costs, for each sort of thing in the window, and whether its row is in view.
+/// Prints: set, place and role, how many, nanoseconds.
 #[cfg(not(feature = "raw"))]
 fn cost(s: &Session, seed: u64) {
     use ax::{El, Names};
     const ALL: [&str; 10] = ["AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue", "AXEnabled", "AXSelected", "AXPlaceholderValue", "AXHelp", "AXChildren"];
-    let (mut found, mut next): (Vec<(String, El)>, Vec<El>) = (Vec::new(), s.windows());
-    while let Some(el) = next.pop() {
+    let mut next: Vec<(&str, El)> = s.windows().into_iter().map(|w| ("", w)).collect();
+    let mut found: Vec<(String, El)> = Vec::new();
+    while let Some((place, el)) = next.pop() {
         let role = el.string("AXRole");
-        let rows = if role == "AXTable" || role == "AXOutline" { el.elements("AXRows") } else { Vec::new() };
-        next.extend(if rows.is_empty() { el.elements("AXChildren") } else { rows });
-        found.push((role, el));
+        if role == "AXTable" || role == "AXOutline" {
+            let view: std::collections::HashSet<El> = el.elements("AXVisibleRows").into_iter().collect();
+            next.extend(el.elements("AXRows").into_iter().map(|r| (if view.contains(&r) { "in view " } else { "hidden " }, r)));
+        } else {
+            next.extend(el.elements("AXChildren").into_iter().map(|c| (place, c)));
+        }
+        found.push((format!("{place}{role}"), el));
         if found.len() == 3000 { break }
     }
-    let without = |gone: &[&str]| ALL.iter().copied().filter(|a| !gone.contains(a)).collect::<Vec<_>>();
-    let mut sets: Vec<(String, Vec<&'static str>)> = ALL.iter().map(|a| (a.to_string(), vec![*a])).collect();
-    sets.push(("all".into(), ALL.to_vec()));
-    sets.push(("all again".into(), ALL.to_vec()));
-    sets.push(("no children".into(), without(&["AXChildren"])));
-    sets.push(("no help".into(), without(&["AXHelp"])));
-    sets.push(("role value".into(), vec!["AXRole", "AXValue"]));
-    sets.push(("role children".into(), vec!["AXRole", "AXChildren"]));
-    sets.push(("role subrole value children".into(), vec!["AXRole", "AXSubrole", "AXValue", "AXChildren"]));
+    // What else such a row could be asked, once.
+    if seed == 1 {
+        let mut told = std::collections::HashSet::new();
+        for (role, el) in &found { if told.insert(role) { for (n, v) in el.about() { println!("about\t{role}\t{n}\t{v}") } } }
+    }
+    let mut sets: Vec<(&str, Vec<&'static str>)> = vec![
+        ("role", vec!["AXRole"]), ("all", ALL.to_vec()), ("role value", vec!["AXRole", "AXValue"]), ("children", vec!["AXChildren"]),
+        ("role value children", vec!["AXRole", "AXValue", "AXChildren"]), ("role twice, the second", vec!["AXRole"]),
+    ];
     // Another order each time, since the app slows down as it is asked.
     let mut r = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
     for i in (1..sets.len()).rev() { r ^= r << 13; r ^= r >> 7; r ^= r << 17; sets.swap(i, (r % (i as u64 + 1)) as usize) }
     for (name, set) in sets {
         let (names, mut by) = (Names::new(&set), std::collections::BTreeMap::<&str, (u32, u64)>::new());
         for (role, el) in &found {
+            if name.contains("twice") { el.probe(&names) }
             let t = clock();
             el.probe(&names);
             let e = by.entry(role).or_default();
