@@ -66,9 +66,9 @@ Tried on macOS 15.8.3 and 26.7.3 (ARM), first with a small app in thirdhand's sh
 
 **A running version that hangs** can be updated, quit and stopped all the same: launchd ends it, after 7 s by force. An update takes one for hanging that says nothing for 40 s, since it waits up to 20 s for a moment without calls.
 
-**`thirdhand stop` needs neither the socket nor a turn.** It writes the notes of all copies first, and each as a new file, so that a running copy looks. Then it asks the process that stays. If that can't be reached but holds its lock, or doesn't answer, it is ended.
+**`thirdhand stop` needs neither the socket nor a turn.** It writes the notes of all copies first, and each as a new file, so that a running copy looks. Then it asks the process that stays. If that can't be reached but holds the lock beside its socket, or doesn't answer, it is ended.
 
-**No links.** An app that is a link, has one in it, or shares a file with another place isn't taken, and nothing registers or is exchanged but in `/Applications` itself. Both are looked at again right after the exchange, before anything of the new version runs. Otherwise what is behind a signed app could be somebody else's to exchange.
+**No links.** An app that is a link, has one in it, or shares a file with another place isn't taken, and nothing registers or is exchanged but in `/Applications` itself. So whoever may not write there, on most Macs anyone who isn't an administrator, can't install or update it by themselves. Links and the place are looked at again right after the exchange, before anything of the new version runs. Otherwise what is behind a signed app could be somebody else's to exchange.
 
 **After a kill in between** there is one whole version, but it can be a new one that doesn't start. The one before is kept right after the exchange, so `thirdhand back` leads to it. In the moment between the two it isn't kept yet; `thirdhand back` then says that there is none, or leads to the one before that.
 
@@ -80,6 +80,7 @@ Tried on macOS 15.8.3 and 26.7.3 (ARM), first with a small app in thirdhand's sh
 
 - **An older release that somebody has.** The question for going back names both versions, and `back` exchanges only for the one that was agreed to. That guards against an accident, not against a program that brings an older release along: it is signed by us too. It can be put where the version before is kept, or be opened by itself. By its signature macOS's permission should hold for it as well; that wasn't tried. Remembering the lowest version somewhere safe would help only against releases that already look there.
 - **A program that takes the socket's name** while thirdhand isn't running, and plays thirdhand to an agent. It can tell the agent anything, and use no app by it: the permission isn't its own. The token of the other end would allow a check.
+- **A program that removes the socket and the lock beside it.** Then a thirdhand that runs counts as gone: `thirdhand quit` says that it wasn't running. `thirdhand stop` still reaches it, by the note.
 - **A program that ends thirdhand.** Every program of the same person can. A stop is noted for the next start, and any program can take the note away while thirdhand isn't running.
 
 ## Still to try, with the real signature

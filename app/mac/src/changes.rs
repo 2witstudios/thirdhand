@@ -77,6 +77,11 @@ fn back() -> Said {
 fn with(next: &Next, want: Want, turn: &exchange::Turn) -> Said {
     place::placed(&place::app())?;
     exchange::settle(next)?;
+    if socket::connect()?.is_none() && socket::serves() {
+        return Err(
+            "thirdhand runs and can't be reached; end it with `thirdhand quit` and try again".to_owned()
+        );
+    }
     // Going back is asked about, so then it has to run.
     let runs = if want == Want::Back { Some(socket::started()?) } else { socket::connect()? };
     // The connection is kept until the exchange is over. One that hangs is ended by launchd.

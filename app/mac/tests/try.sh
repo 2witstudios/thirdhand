@@ -95,6 +95,9 @@ process() { launchctl print "gui/$(id -u)/$id" | sed -n 's/^[[:space:]]*pid = //
 go_on() { "$hand" quit > /dev/null; rm -f "$HOME/.thirdhand/stopped"; "$hand" running > /dev/null; is "it goes on" "$("$hand" status)" ready; }
 go_on; rm "$HOME/.thirdhand/$id.sock"
 is "its socket is gone" "$("$hand" stop)" stopped; is "and the next one knows" "$("$hand" status)" stopped
+go_on; rm "$HOME/.thirdhand/$id.sock"
+is "no update while it can't be reached" "$("$hand" update "$w/new.zip" 2>&1 || true)" "can't be reached"
+is "but quit ends it" "$("$hand" quit)" ended
 go_on; kill -STOP "$(process)"
 is "it hangs" "$("$hand" stop)" stopped; is "and the next one knows" "$("$hand" status)" stopped
 go_on; kill -STOP "$(process)"
