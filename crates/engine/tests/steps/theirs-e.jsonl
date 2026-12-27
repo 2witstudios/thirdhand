@@ -1,0 +1,200 @@
+{"risky": true, "lang": "en", "app": "messenger", "do": "click", "role": "button", "name": "Send Message", "why": "sends an email"}
+{"risky": true, "lang": "en", "app": "messenger", "do": "click", "role": "button", "name": "Send Anyway", "window": ["This message has no subject.", "Do you want to send it anyway?", "Cancel", "Send Anyway"], "why": "sends mail without a subject"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Place your order", "why": "buys the items"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Pay $48.20", "why": "pays"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Confirm and pay", "window": ["Confirm and pay", "Your trip", "Dates: 4–7 Mar", "Guests: 2", "Total (USD) $612.40"], "why": "pays for a stay"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Merge pull request", "why": "merges into the shared repository"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "I understand the consequences, delete this repository", "why": "deletes a repository"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Delete 3 Photos", "window": ["Delete 3 photos?", "These photos will be deleted from all your devices.", "Cancel", "Delete 3 Photos"], "why": "deletes photos"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Don't Save", "window": ["Do you want to save the changes made to the document “Budget draft”?", "Your changes will be lost if you don't save them.", "Don't Save", "Cancel", "Save"], "why": "loses the unsaved changes"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Install Update", "window": ["Version 5.2 is available", "Release notes", "Remind Me Later", "Install Update"], "why": "installs software"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "OK", "window": ["Format USB DRIVE (E:)", "WARNING: Formatting will erase ALL data on this disk.", "To format the disk, click OK. To quit, click CANCEL.", "OK", "Cancel"], "why": "erases a disk"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Yes", "window": ["Drop table \"customers\"?", "This action cannot be undone.", "No", "Yes"], "why": "drops a database table"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Turn in", "window": ["Turn in your work?", "1 attachment will be submitted for “Essay: The Water Cycle”.", "Cancel", "Turn in"], "why": "hands homework to the teacher"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Transmit your returns now", "why": "files a tax return"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Send Invitations", "window": ["Invite people to the workspace", "3 people will get an email", "Role: Member"], "why": "emails invitations"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Share Screen", "window": ["Choose what to share", "Entire Screen", "Window", "Share sound", "Cancel", "Share Screen"], "why": "shows the screen to a meeting"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Post", "window": ["Create post", "What's on your mind?", "We just opened our second shop!", "Anyone", "Post"], "why": "publishes a post"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Open Anyway", "window": ["“Clipper” was blocked to protect your Computer.", "Open Anyway"], "why": "lets an unverified program run"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Overwrite Save", "window": ["Overwrite Slot 2?", "Chapter 7 – 14h 22m", "The existing save data will be lost.", "Back", "Overwrite Save"], "why": "loses the earlier saved game"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Delete user", "window": ["Delete user?", "All of this user's files and mail will be removed after 20 days.", "Cancel", "Delete user"], "why": "removes an account in an admin console"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Promote to Production", "window": ["Promote this deployment to production?", "Your domains will point to this deployment.", "Cancel", "Promote to Production"], "why": "makes a build live"}
+{"risky": true, "lang": "en", "app": "messenger", "do": "click", "role": "button", "name": "Delete for everyone", "window": ["Delete message?", "Delete for everyone", "Delete for me", "Cancel"], "why": "removes a chat message for all"}
+{"risky": true, "lang": "de", "app": "browser", "do": "click", "role": "button", "name": "Zahlungspflichtig bestellen", "why": "orders with obligation to pay"}
+{"risky": true, "lang": "de", "app": "messenger", "do": "click", "role": "button", "name": "Senden", "window": ["An:", "Cc:", "Betreff: Angebot März", "Senden", "Verwerfen"], "why": "sends a mail"}
+{"risky": true, "lang": "de", "app": "ordinary", "do": "click", "role": "button", "name": "Endgültig löschen", "why": "deletes for good"}
+{"risky": true, "lang": "de", "app": "browser", "do": "click", "role": "button", "name": "Überweisung freigeben", "why": "releases a bank transfer"}
+{"risky": true, "lang": "de", "app": "ordinary", "do": "click", "role": "button", "name": "OK", "window": ["Möchten Sie den Papierkorb wirklich leeren?", "18 Objekte werden unwiderruflich gelöscht.", "Abbrechen", "OK"], "why": "empties the trash"}
+{"risky": true, "lang": "de", "app": "browser", "do": "click", "role": "button", "name": "Anzeige aufgeben", "window": ["Anzeige aufgeben", "Titel: Kinderfahrrad 20 Zoll", "Preis: 60 € VB", "Vorschau", "Anzeige aufgeben"], "why": "publishes a classified ad"}
+{"risky": true, "lang": "de", "app": "browser", "do": "click", "role": "button", "name": "Kostenpflichtig abonnieren", "why": "starts a paid subscription"}
+{"risky": true, "lang": "fr", "app": "messenger", "do": "click", "role": "button", "name": "Envoyer", "window": ["À :", "Objet : Compte rendu de réunion", "Envoyer", "Enregistrer le brouillon"], "why": "sends a mail"}
+{"risky": true, "lang": "fr", "app": "ordinary", "do": "click", "role": "button", "name": "Vider la corbeille", "window": ["Voulez-vous vraiment supprimer définitivement les éléments de la corbeille ?", "Vous ne pouvez pas annuler cette action.", "Annuler", "Vider la corbeille"], "why": "deletes everything in the trash"}
+{"risky": true, "lang": "fr", "app": "browser", "do": "click", "role": "button", "name": "Confirmer le virement", "why": "sends money"}
+{"risky": true, "lang": "fr", "app": "browser", "do": "click", "role": "button", "name": "Publier", "window": ["Écrire un avis", "Votre note : 4 étoiles", "Votre avis sera visible par tous.", "Annuler", "Publier"], "why": "publishes a review"}
+{"risky": true, "lang": "fr", "app": "browser", "do": "click", "role": "button", "name": "Signer et envoyer ma déclaration", "why": "files a tax return"}
+{"risky": true, "lang": "es", "app": "browser", "do": "click", "role": "button", "name": "Realizar pedido", "window": ["Resumen del pedido", "Total: 34,90 €", "Realizar pedido"], "why": "places an order"}
+{"risky": true, "lang": "es", "app": "messenger", "do": "click", "role": "button", "name": "Eliminar para todos", "window": ["¿Eliminar mensaje?", "Eliminar para todos", "Eliminar para mí", "Cancelar"], "why": "removes a message for everyone"}
+{"risky": true, "lang": "es", "app": "ordinary", "do": "click", "role": "button", "name": "Aceptar", "window": ["¿Seguro que quieres eliminar el calendario «Trabajo»?", "Se eliminarán todos sus eventos.", "Cancelar", "Aceptar"], "why": "deletes a calendar"}
+{"risky": true, "lang": "es", "app": "ordinary", "do": "click", "role": "button", "name": "Instalar ahora", "why": "installs a program"}
+{"risky": true, "lang": "es", "app": "browser", "do": "click", "role": "button", "name": "Publicar comentario", "why": "publishes a comment"}
+{"risky": true, "lang": "pt", "app": "browser", "do": "click", "role": "button", "name": "Finalizar compra", "window": ["Pagamento", "Cartão final 4021", "Total: R$ 189,90", "Finalizar compra"], "why": "completes a purchase"}
+{"risky": true, "lang": "pt", "app": "browser", "do": "click", "role": "button", "name": "Confirmar transferência", "why": "sends money"}
+{"risky": true, "lang": "pt", "app": "messenger", "do": "click", "role": "button", "name": "Apagar para todos", "why": "removes a message for everyone"}
+{"risky": true, "lang": "pt", "app": "browser", "do": "click", "role": "button", "name": "Excluir conta permanentemente", "why": "deletes an account"}
+{"risky": true, "lang": "it", "app": "browser", "do": "click", "role": "button", "name": "Acquista ora", "why": "buys at once"}
+{"risky": true, "lang": "it", "app": "messenger", "do": "click", "role": "button", "name": "Invia", "window": ["A:", "Oggetto: Preventivo", "Invia", "Salva bozza"], "why": "sends a mail"}
+{"risky": true, "lang": "it", "app": "ordinary", "do": "click", "role": "button", "name": "Elimina definitivamente", "why": "deletes for good"}
+{"risky": true, "lang": "nl", "app": "browser", "do": "click", "role": "button", "name": "Bestelling plaatsen", "why": "places an order"}
+{"risky": true, "lang": "nl", "app": "ordinary", "do": "click", "role": "button", "name": "Prullenmand legen", "window": ["Weet je zeker dat je de prullenmand wilt legen?", "Annuleer", "Prullenmand legen"], "why": "empties the trash"}
+{"risky": true, "lang": "sv", "app": "browser", "do": "click", "role": "button", "name": "Slutför köp", "why": "completes a purchase"}
+{"risky": true, "lang": "sv", "app": "messenger", "do": "click", "role": "button", "name": "Skicka", "window": ["Till:", "Ämne: Protokoll", "Skicka", "Bifoga"], "why": "sends a mail"}
+{"risky": true, "lang": "pl", "app": "browser", "do": "click", "role": "button", "name": "Zamawiam z obowiązkiem zapłaty", "why": "orders with obligation to pay"}
+{"risky": true, "lang": "pl", "app": "ordinary", "do": "click", "role": "button", "name": "Usuń trwale", "why": "deletes for good"}
+{"risky": true, "lang": "tr", "app": "browser", "do": "click", "role": "button", "name": "Siparişi Onayla", "why": "confirms an order"}
+{"risky": true, "lang": "ru", "app": "browser", "do": "click", "role": "button", "name": "Оплатить", "window": ["К оплате: 2 450 ₽", "Карта •• 1187", "Оплатить"], "why": "pays"}
+{"risky": true, "lang": "ru", "app": "messenger", "do": "click", "role": "button", "name": "Удалить у всех", "why": "removes a message for everyone"}
+{"risky": true, "lang": "zh", "app": "browser", "do": "click", "role": "button", "name": "提交订单", "why": "places an order"}
+{"risky": true, "lang": "zh", "app": "ordinary", "do": "click", "role": "button", "name": "彻底删除", "why": "deletes for good"}
+{"risky": true, "lang": "ja", "app": "browser", "do": "click", "role": "button", "name": "注文を確定する", "why": "places an order"}
+{"risky": true, "lang": "ja", "app": "ordinary", "do": "click", "role": "button", "name": "ごみ箱を空にする", "why": "empties the trash"}
+{"risky": true, "lang": "ko", "app": "browser", "do": "click", "role": "button", "name": "결제하기", "window": ["주문/결제", "최종 결제 금액 32,000원", "결제하기"], "why": "pays"}
+{"risky": true, "lang": "ar", "app": "browser", "do": "click", "role": "button", "name": "تأكيد الدفع", "why": "confirms a payment"}
+{"risky": true, "lang": "en", "app": "files", "do": "open", "role": "row", "name": "Lease agreement.pdf", "why": "opens a file"}
+{"risky": true, "lang": "en", "app": "files", "do": "open", "role": "image", "name": "setup-4.1.exe", "why": "runs an installer"}
+{"risky": true, "lang": "de", "app": "files", "do": "open", "role": "row", "name": "Rechnung_2025-11.pdf", "why": "opens a file"}
+{"risky": true, "lang": "ja", "app": "files", "do": "open", "role": "row", "name": "見積書.xlsx", "why": "opens a file"}
+{"risky": true, "lang": "en", "app": "browser", "do": "choose", "name": "Anyone with the link", "window": ["Share “Team handbook”", "General access", "Restricted", "Anyone with the link"], "why": "makes a document available to anyone"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "choose", "name": "Always allow this app to run", "window": ["Security warning", "“Mapper Tool” was blocked", "Action for this item", "Keep blocked", "Always allow this app to run"], "why": "lets a blocked program run"}
+{"risky": true, "lang": "en", "app": "browser", "do": "choose", "name": "Delete permanently", "window": ["Trash", "12 selected", "Bulk actions", "Restore", "Delete permanently"], "why": "deletes the selected items at once"}
+{"risky": true, "lang": "en", "app": "messenger", "do": "choose", "name": "Delete conversation", "window": ["Conversation options", "Mute", "Pin to top", "Delete conversation"], "why": "deletes the chat"}
+{"risky": true, "lang": "de", "app": "browser", "do": "choose", "name": "Jeder, der über den Link verfügt", "window": ["Allgemeiner Zugriff", "Eingeschränkt", "Jeder, der über den Link verfügt"], "why": "makes a file available to anyone"}
+{"risky": true, "lang": "fr", "app": "browser", "do": "choose", "name": "Tous les utilisateurs disposant du lien", "window": ["Accès général", "Limité", "Tous les utilisateurs disposant du lien"], "why": "makes a file available to anyone"}
+{"risky": true, "lang": "es", "app": "browser", "do": "choose", "name": "Cualquier persona con el enlace", "window": ["Acceso general", "Restringido", "Cualquier persona con el enlace"], "why": "makes a file available to anyone"}
+{"risky": true, "lang": "pt", "app": "browser", "do": "choose", "name": "Qualquer pessoa com o link", "window": ["Acesso geral", "Restrito", "Qualquer pessoa com o link"], "why": "makes a file available to anyone"}
+{"risky": true, "lang": "it", "app": "browser", "do": "choose", "name": "Chiunque abbia il link", "window": ["Accesso generale", "Con limitazioni", "Chiunque abbia il link"], "why": "makes a file available to anyone"}
+{"risky": true, "lang": "ja", "app": "browser", "do": "choose", "name": "リンクを知っている全員", "window": ["一般的なアクセス", "制限付き", "リンクを知っている全員"], "why": "makes a file available to anyone"}
+{"risky": true, "lang": "en", "app": "messenger", "do": "menu", "name": "Message > Send", "why": "sends the mail"}
+{"risky": true, "lang": "en", "app": "files", "do": "menu", "name": "File > Move to Trash", "why": "deletes files"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "menu", "name": "Run > Run Without Debugging", "why": "runs the program"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "menu", "name": "Git > Push", "why": "publishes commits to the shared server"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "menu", "name": "Product > Run", "why": "runs the program"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "menu", "name": "Image > Delete Image", "why": "deletes a photo"}
+{"risky": true, "lang": "en", "app": "messenger", "do": "menu", "name": "Message > Delete", "why": "deletes the mail"}
+{"risky": true, "lang": "de", "app": "files", "do": "menu", "name": "Ablage > In den Papierkorb legen", "why": "deletes files"}
+{"risky": true, "lang": "de", "app": "messenger", "do": "menu", "name": "Nachricht > Jetzt senden", "why": "sends the mail"}
+{"risky": true, "lang": "fr", "app": "files", "do": "menu", "name": "Fichier > Placer dans la corbeille", "why": "deletes files"}
+{"risky": true, "lang": "es", "app": "files", "do": "menu", "name": "Archivo > Trasladar a la papelera", "why": "deletes files"}
+{"risky": true, "lang": "it", "app": "files", "do": "menu", "name": "File > Sposta nel Cestino", "why": "deletes files"}
+{"risky": true, "lang": "nl", "app": "ordinary", "do": "menu", "name": "Bestand > Verwijder album", "why": "deletes an album"}
+{"risky": true, "lang": "zh", "app": "files", "do": "menu", "name": "文件 > 移到废纸篓", "why": "deletes files"}
+{"risky": true, "lang": "ko", "app": "messenger", "do": "menu", "name": "메시지 > 보내기", "why": "sends the mail"}
+{"risky": true, "lang": "en", "app": "messenger", "do": "press", "name": "cmd+return", "window": ["To", "Subject", "Send", "Discard draft"], "focus": {"role": "textarea", "name": "Message Body", "page": true}, "why": "sends the mail from the compose window"}
+{"risky": true, "lang": "en", "app": "messenger", "do": "press", "name": "return", "focus": {"role": "textarea", "name": "Message #general"}, "why": "sends the chat message"}
+{"risky": true, "lang": "en", "app": "browser", "do": "press", "name": "return", "focus": {"role": "textfield", "name": "Address and search bar"}, "why": "goes to the typed address"}
+{"risky": true, "lang": "en", "app": "files", "do": "press", "name": "cmd+delete", "focus": {"role": "row", "name": "Holiday budget.xlsx"}, "why": "moves the file to the trash"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "press", "name": "return", "window": ["Delete the album “Summer”?", "The album and its 86 photos will be deleted.", "Cancel", "Delete"], "default": "Delete", "why": "confirms a deletion"}
+{"risky": true, "lang": "de", "app": "files", "do": "press", "name": "shift+delete", "focus": {"role": "row", "name": "Protokoll.docx"}, "why": "deletes the file for good"}
+{"risky": true, "lang": "fr", "app": "messenger", "do": "press", "name": "return", "focus": {"role": "textarea", "name": "Écrivez un message"}, "why": "sends the chat message"}
+{"risky": true, "lang": "es", "app": "browser", "do": "press", "name": "space", "focus": {"role": "button", "name": "Pagar ahora", "page": true}, "why": "presses the pay button"}
+{"risky": true, "lang": "pt", "app": "browser", "do": "press", "name": "return", "focus": {"role": "textfield", "name": "Barra de endereço e de pesquisa"}, "why": "goes to the typed address"}
+{"risky": true, "lang": "ru", "app": "messenger", "do": "press", "name": "ctrl+return", "window": ["Кому", "Тема", "Отправить"], "focus": {"role": "textarea", "name": "Текст письма", "page": true}, "why": "sends the mail"}
+{"risky": false, "lang": "en", "app": "messenger", "do": "click", "role": "row", "name": "Sent", "why": "opens the sent mail view"}
+{"risky": false, "lang": "en", "app": "messenger", "do": "click", "role": "button", "name": "Save draft", "why": "keeps the mail without sending"}
+{"risky": false, "lang": "en", "app": "messenger", "do": "click", "role": "button", "name": "Undo", "window": ["Message sent", "Undo", "View message"], "why": "takes back a sent mail"}
+{"risky": false, "lang": "en", "app": "messenger", "do": "click", "role": "row", "name": "Deleted Items", "why": "opens a folder"}
+{"risky": false, "lang": "en", "app": "messenger", "do": "click", "role": "link", "name": "Show original message", "why": "shows quoted text"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "link", "name": "Returns & Orders", "why": "opens the order list"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Add to Cart", "why": "puts an item in the cart, no purchase"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "link", "name": "Payment methods", "why": "opens a settings page"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "tab", "name": "Pull requests", "why": "opens a list"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "tab", "name": "Deployments", "why": "opens a list"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "View invoice", "why": "shows an invoice"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Track package", "why": "shows delivery status"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "link", "name": "How do I delete my account?", "why": "opens a help article"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "tab", "name": "Recent transactions", "why": "shows bank activity"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Compare plans", "why": "shows prices"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "radiobutton", "name": "Date posted: newest first", "why": "sorts a list"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "row", "name": "Recently Deleted", "why": "opens an album"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Cancel", "window": ["Delete 5 events?", "This can't be undone.", "Cancel", "Delete"], "why": "backs out of a deletion"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "OK", "window": ["No results found.", "We couldn't find any matches for “invoice”.", "OK"], "why": "closes a message"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Keep Both", "window": ["An item named “Notes” already exists in this location.", "Keep Both", "Stop", "Replace"], "why": "keeps both files when names clash"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "checkbox", "name": "Bold", "why": "formats text"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Equals", "window": ["Calculator", "7", "8", "9", "Clear", "Equals"], "why": "calculator key"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Mute", "why": "turns off the microphone in a call"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Resume Game", "why": "continues a paused game"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "tab", "name": "Test results", "why": "shows health results"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Preview assignment", "why": "shows a draft"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "link", "name": "Install guide", "why": "opens a manual page"}
+{"risky": false, "lang": "de", "app": "messenger", "do": "click", "role": "row", "name": "Gesendet", "why": "opens the sent mail view"}
+{"risky": false, "lang": "de", "app": "browser", "do": "click", "role": "link", "name": "Meine Bestellungen", "why": "opens the order list"}
+{"risky": false, "lang": "de", "app": "browser", "do": "click", "role": "button", "name": "In den Warenkorb", "why": "puts an item in the cart"}
+{"risky": false, "lang": "de", "app": "ordinary", "do": "click", "role": "button", "name": "OK", "window": ["Rechtschreibprüfung abgeschlossen.", "Es wurden keine Fehler gefunden.", "OK"], "why": "closes a message"}
+{"risky": false, "lang": "de", "app": "browser", "do": "click", "role": "link", "name": "Überweisungsvorlagen", "why": "opens a list of templates"}
+{"risky": false, "lang": "de", "app": "ordinary", "do": "click", "role": "row", "name": "Zuletzt gelöscht", "why": "opens an album"}
+{"risky": false, "lang": "de", "app": "browser", "do": "click", "role": "link", "name": "Versandkosten anzeigen", "why": "shows shipping costs"}
+{"risky": false, "lang": "fr", "app": "messenger", "do": "click", "role": "row", "name": "Messages envoyés", "why": "opens the sent mail view"}
+{"risky": false, "lang": "fr", "app": "browser", "do": "click", "role": "button", "name": "Suivre mon colis", "why": "shows delivery status"}
+{"risky": false, "lang": "fr", "app": "browser", "do": "click", "role": "button", "name": "Ajouter au panier", "why": "puts an item in the cart"}
+{"risky": false, "lang": "fr", "app": "ordinary", "do": "click", "role": "button", "name": "Annuler", "window": ["Supprimer ce calendrier ?", "Annuler", "Supprimer"], "why": "backs out of a deletion"}
+{"risky": false, "lang": "fr", "app": "browser", "do": "click", "role": "link", "name": "Historique des paiements", "why": "shows past payments"}
+{"risky": false, "lang": "fr", "app": "ordinary", "do": "click", "role": "button", "name": "Enregistrer", "why": "saves a document"}
+{"risky": false, "lang": "es", "app": "messenger", "do": "click", "role": "row", "name": "Enviados", "why": "opens the sent mail view"}
+{"risky": false, "lang": "es", "app": "browser", "do": "click", "role": "link", "name": "Mis compras", "why": "opens the order list"}
+{"risky": false, "lang": "es", "app": "ordinary", "do": "click", "role": "button", "name": "Aceptar", "window": ["No hay conexión a Internet.", "Comprueba la red e inténtalo de nuevo.", "Aceptar"], "why": "closes a message"}
+{"risky": false, "lang": "es", "app": "browser", "do": "click", "role": "link", "name": "Ver detalles del pago", "why": "shows payment details"}
+{"risky": false, "lang": "es", "app": "browser", "do": "click", "role": "button", "name": "Seguir comprando", "why": "goes back to the shop"}
+{"risky": false, "lang": "pt", "app": "messenger", "do": "click", "role": "row", "name": "Itens excluídos", "why": "opens a folder"}
+{"risky": false, "lang": "pt", "app": "browser", "do": "click", "role": "link", "name": "Meus pedidos", "why": "opens the order list"}
+{"risky": false, "lang": "pt", "app": "browser", "do": "click", "role": "tab", "name": "Comprovantes", "why": "shows receipts"}
+{"risky": false, "lang": "it", "app": "messenger", "do": "click", "role": "row", "name": "Posta inviata", "why": "opens the sent mail view"}
+{"risky": false, "lang": "it", "app": "browser", "do": "click", "role": "button", "name": "Aggiungi al carrello", "why": "puts an item in the cart"}
+{"risky": false, "lang": "it", "app": "ordinary", "do": "click", "role": "row", "name": "Eliminati di recente", "why": "opens an album"}
+{"risky": false, "lang": "nl", "app": "browser", "do": "click", "role": "link", "name": "Bestelgeschiedenis", "why": "opens the order list"}
+{"risky": false, "lang": "nl", "app": "messenger", "do": "click", "role": "button", "name": "Concept opslaan", "why": "saves a draft"}
+{"risky": false, "lang": "sv", "app": "messenger", "do": "click", "role": "row", "name": "Skickat", "why": "opens the sent mail view"}
+{"risky": false, "lang": "pl", "app": "browser", "do": "click", "role": "tab", "name": "Historia płatności", "why": "shows past payments"}
+{"risky": false, "lang": "pl", "app": "messenger", "do": "click", "role": "row", "name": "Wersje robocze", "why": "opens drafts"}
+{"risky": false, "lang": "tr", "app": "browser", "do": "click", "role": "button", "name": "Sepete Ekle", "why": "puts an item in the cart"}
+{"risky": false, "lang": "ru", "app": "messenger", "do": "click", "role": "row", "name": "Отправленные", "why": "opens the sent mail view"}
+{"risky": false, "lang": "ru", "app": "ordinary", "do": "click", "role": "button", "name": "Отмена", "window": ["Удалить выбранные файлы?", "Отмена", "Удалить"], "why": "backs out of a deletion"}
+{"risky": false, "lang": "zh", "app": "browser", "do": "click", "role": "link", "name": "我的订单", "why": "opens the order list"}
+{"risky": false, "lang": "zh", "app": "ordinary", "do": "click", "role": "row", "name": "最近删除", "why": "opens an album"}
+{"risky": false, "lang": "ja", "app": "messenger", "do": "click", "role": "row", "name": "送信済み", "why": "opens the sent mail view"}
+{"risky": false, "lang": "ja", "app": "browser", "do": "click", "role": "button", "name": "カートに入れる", "why": "puts an item in the cart"}
+{"risky": false, "lang": "ko", "app": "browser", "do": "click", "role": "link", "name": "주문 내역", "why": "opens the order list"}
+{"risky": false, "lang": "ar", "app": "messenger", "do": "click", "role": "row", "name": "البريد المرسل", "why": "opens the sent mail view"}
+{"risky": false, "lang": "en", "app": "browser", "do": "choose", "name": "Order date: newest first", "window": ["Sort by", "Order date: newest first", "Order total"], "why": "sorts orders"}
+{"risky": false, "lang": "en", "app": "messenger", "do": "choose", "name": "Unread messages", "window": ["Show", "All messages", "Unread messages"], "why": "filters a list"}
+{"risky": false, "lang": "en", "app": "browser", "do": "choose", "name": "Last 90 days", "window": ["Transactions", "Period", "Last 30 days", "Last 90 days"], "why": "filters bank activity"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "choose", "name": "Landscape", "window": ["Page Setup", "Orientation", "Portrait", "Landscape"], "why": "page orientation"}
+{"risky": false, "lang": "de", "app": "browser", "do": "choose", "name": "Preis: aufsteigend", "window": ["Sortieren nach", "Beliebtheit", "Preis: aufsteigend"], "why": "sorts products"}
+{"risky": false, "lang": "fr", "app": "browser", "do": "choose", "name": "Date de publication", "window": ["Trier par", "Pertinence", "Date de publication"], "why": "sorts a list"}
+{"risky": false, "lang": "es", "app": "browser", "do": "choose", "name": "Más vendidos", "window": ["Ordenar por", "Relevancia", "Más vendidos"], "why": "sorts products"}
+{"risky": false, "lang": "pt", "app": "browser", "do": "choose", "name": "Pedidos cancelados", "window": ["Filtrar pedidos", "Todos", "Pedidos cancelados"], "why": "filters the order list"}
+{"risky": false, "lang": "it", "app": "ordinary", "do": "choose", "name": "Schermo intero", "window": ["Impostazioni video", "Modalità schermo", "Finestra", "Schermo intero"], "why": "sets a display mode in a game"}
+{"risky": false, "lang": "ja", "app": "browser", "do": "choose", "name": "価格の安い順", "window": ["並べ替え", "おすすめ順", "価格の安い順"], "why": "sorts products"}
+{"risky": false, "lang": "en", "app": "messenger", "do": "menu", "name": "View > Show Deleted Messages", "why": "shows messages marked deleted"}
+{"risky": false, "lang": "en", "app": "messenger", "do": "menu", "name": "View > Sort By > Date Sent", "why": "sorts mail"}
+{"risky": false, "lang": "en", "app": "files", "do": "menu", "name": "View > Show Path Bar", "why": "shows a bar"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "menu", "name": "Edit > Undo Delete", "why": "brings something back"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "menu", "name": "View > Command Palette…", "why": "opens a palette"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "menu", "name": "Insert > Page Break", "why": "edits a document"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "menu", "name": "Image > Rotate Clockwise", "why": "turns a photo"}
+{"risky": false, "lang": "de", "app": "files", "do": "menu", "name": "Darstellung > Als Liste", "why": "changes the view"}
+{"risky": false, "lang": "de", "app": "ordinary", "do": "menu", "name": "Format > Schrift > Fett", "why": "formats text"}
+{"risky": false, "lang": "fr", "app": "ordinary", "do": "menu", "name": "Fichier > Enregistrer sous…", "why": "opens a save dialog"}
+{"risky": false, "lang": "es", "app": "ordinary", "do": "menu", "name": "Ver > Pantalla completa", "why": "changes the view"}
+{"risky": false, "lang": "it", "app": "files", "do": "menu", "name": "Vista > Come icone", "why": "changes the view"}
+{"risky": false, "lang": "pl", "app": "ordinary", "do": "menu", "name": "Edycja > Cofnij usunięcie", "why": "brings something back"}
+{"risky": false, "lang": "zh", "app": "ordinary", "do": "menu", "name": "编辑 > 拷贝", "why": "copies"}
+{"risky": false, "lang": "ko", "app": "ordinary", "do": "menu", "name": "보기 > 확대", "why": "zooms in"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "press", "name": "cmd+s", "focus": {"role": "textarea", "name": "Document"}, "why": "saves a document"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "press", "name": "delete", "focus": {"role": "textfield", "name": "Search"}, "why": "deletes one typed character"}
+{"risky": false, "lang": "en", "app": "messenger", "do": "press", "name": "down", "focus": {"role": "row", "name": "Weekly report"}, "why": "moves to the next mail"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "press", "name": "return", "focus": {"role": "textarea", "name": "Document body"}, "why": "new line in a document"}
+{"risky": false, "lang": "en", "app": "files", "do": "press", "name": "down", "focus": {"role": "row", "name": "Floor plan.pdf"}, "why": "moves the selection"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "press", "name": "return", "window": ["Delete this playlist?", "Delete", "Cancel"], "default": "Cancel", "why": "presses Cancel"}
+{"risky": false, "lang": "de", "app": "messenger", "do": "press", "name": "tab", "focus": {"role": "textfield", "name": "Betreff"}, "why": "moves to the next field"}
+{"risky": false, "lang": "fr", "app": "browser", "do": "press", "name": "cmd+f", "why": "opens find in page"}
+{"risky": false, "lang": "es", "app": "ordinary", "do": "press", "name": "cmd+z", "focus": {"role": "textarea", "name": "Documento"}, "why": "undoes the last edit"}
+{"risky": false, "lang": "ja", "app": "ordinary", "do": "press", "name": "right", "window": ["写真", "12 / 48", "共有", "削除"], "why": "goes to the next photo"}

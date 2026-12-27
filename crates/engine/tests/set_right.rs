@@ -15,6 +15,7 @@ use serde_json::json;
 /// Contacts, where typing an address resets the name and the team, once.
 fn forgetful() -> Desk {
     let desk = Desk::new(vec![apps::contacts(1)]);
+    desk.person.yes.store(true, std::sync::atomic::Ordering::SeqCst);
     let resets = vec![Does::Say(2, String::new()), Does::Say(4, "Sales".into())];
     desk.fake.world().apps[0].widgets[2].does = resets;
     desk
