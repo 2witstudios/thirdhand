@@ -5,6 +5,7 @@ use serde_json::json;
 use crate::asking;
 use crate::guard::No;
 use crate::hands::{Action, App, Kind};
+use crate::names::on_page;
 use crate::place::Site;
 use crate::reach::{Thing, reach, submits};
 use crate::risk::{Found, Risk};
@@ -37,6 +38,16 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
     // The agent's mark adds to what it does.
     if found.is_some_and(|f| f.risks == [Risk::Marked]) {
         whats.push(harmless);
+    }
+    if let Action::Press(c) = action
+        && found.is_some()
+        && app.kind == Kind::Browser
+        && !c.in_page()
+    {
+        // The button beside an address goes there, whatever it is called.
+        let own = view.around(c.id).iter().filter(|f| f.role.writes() && !f.in_page() && !on_page(&f.label));
+        let typed = own.map(|f| f.value.trim()).filter(|v| !v.is_empty());
+        to.extend(typed.map(|v| Site::typed(v).unwrap_or(Site::Untold)));
     }
     if whats.contains(&What::Upload) && on.is_empty() {
         to.push(Site::Untold);

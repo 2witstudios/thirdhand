@@ -354,7 +354,15 @@ Whoever has a say is a layer: this computer, the agent's role, each role above i
 3. **Of the layers, the strictest counts.** So another layer, or another "never", can only ever take away.
 4. **The person's yes turns an ask into an allow**, whichever layer asked: once, for this job, or always. **Nothing turns a "never" into anything else**, at Full neither.
 
+**Being there is asked first**, by itself: the app, then each website. Only then the step. So each question is about one thing, and until the first yes nothing is told, not even why something can't be done there.
+
 What is done on a website is answered for that website, and for the app only by a rule about apps: "pay, in any app: never" holds in a browser too. `*.example.com` means those under it, on any port, and not `example.com` itself; it can't be said of an ending that strangers share, such as `github.io`. A page in an app that is no browser and no website's is the app's own.
+
+**A browser's own buttons, menus and keys act on the page it shows**, and need its website: to share it, save it, search in it, copy its address or hand it a file. Only what leaves the page or lets it be doesn't: the address field, tabs, a new window, Back. **Where an address leads is a website too.** One that can't be told, by its spelling or because it is only words to search for, is a new website.
+
+**Return in a page's form does what one of its buttons does**, and nothing says which. So it needs what all buttons on that page would: with "pay: never" and a "Pay now" on the page it isn't pressed.
+
+What the agent itself calls risky is `unclear` as well as what it was. A mark only ever adds.
 
 A rule for a button by its name alone, such as `Send`, counts to ask and for a "never", by whatever way the button is reached: a click, Return, a menu. To allow, it needs all that a question says of it, since a name alone would allow whatever is filled in.
 
@@ -374,7 +382,9 @@ Until a website is allowed the agent hears its name and nothing else: not what i
 
     Not shown, since the person hasn't allowed it yet: pay.example.net. To ask them, look with the name as the `filter`.
 
-The names of a browser's other tabs, its history and its menus of pages are left out as long as new websites aren't allowed, since each is a page of some website. The person's question always shows all there is; what the agent is told of it is then only that it was asked.
+In the window around such a page only text fields and names known to be the app's own keep their label. A browser's window that shows no page at all counts as a page that can't be told, since it can speak of any.
+
+The names of a browser's other tabs, its history and its menus are left out as long as any website is closed to the agent, since each is a page of some website. The person's question always shows all there is; what the agent is told of it is then only that it was asked.
 
 This is about what agents do through thirdhand. An agent with a shell can open connections of its own.
 
@@ -405,8 +415,8 @@ The question shows sums of money first, then the step, and for a switch or check
 
 A yes can hold for longer. Each is a rule in the same table, and the question carries the rule it would make.
 
-- **Always** goes to whoever keeps the rules, and comes back with the next call. For a website, or for sending and the like, it is that place and that kind: "send, in Mail". For what is unclear it is one button, link, choice or menu item, together with all that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. The window's title and headings belong to it too, and in a dialog or a small window all it says.
-- **For this job** ends when the agent's job does. For what is unclear it is one button in a window of that name **whatever is filled in**: "Add contact" asks once for ten contacts. It never covers sending, deleting, paying, publishing, installing, sharing or uploading by that: these are asked by what they are.
+- **Always** goes to whoever keeps the rules, and comes back with the next call. For a website, or for sending and the like, it is that place and that kind: "send, in Mail". For what is unclear it is one button, link, choice or menu item, together with all that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. The window's title and headings belong to it too, every sum of money, and in a dialog or a small window all it says, names on other buttons included.
+- **For this job** ends when the agent's job does. It is for a website, an app, or what is harmless by itself. For what is unclear it is one button in a window of that name **whatever is filled in**: "Add contact" asks once for ten contacts. It is never offered for sending, deleting, paying, publishing, installing, sharing, uploading or signing in.
 
 Neither is offered where one rule couldn't say it: where two things have to be allowed at once, what the agent itself called risky, a website that can't be told. "Always" isn't either where the page is no website's, a longer text or a password is filled in, the window couldn't be read whole, something else in it has the same name, or the text for the button is longer than 1,000 characters. It is never cut to fit.
 

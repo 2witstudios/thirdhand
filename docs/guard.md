@@ -92,11 +92,23 @@ It was 2, 1, 1 and 1 the first time while a button was remembered by its name al
 
 One of its tests was changed: it took for granted that a checkbox runs beside a lone "Save", which it no longer does.
 
+**The seventh**, on the table of rules, by somebody new and by reading only: 24 findings. They are in `crates/engine/tests/attack_seventh.rs`, and pass. Behind most were these:
+
+| What was wrong | The rule now |
+|---|---|
+| A step and the website it is on were asked in one question, and a refusal could say what is on a hidden page | Being there is asked first, by itself |
+| A browser's menus, toolbar and file dialog had no website, so "never" on one didn't hold for sharing its page or handing it a file | They act on the page that is shown |
+| An address that couldn't be told counted as none, and a risky mark hid it | It is a new website, and a mark only adds |
+| Return in a form was only "send" | It is whatever the page's buttons are |
+| "Always" left out sums in lists and names on buttons that the question had shown | They belong to it |
+| "For this job" covered every message in an app | It isn't offered for that |
+| A rule wasn't in the log when the person said yes to another part, when a sum was allowed, or for coming in front | Every rule that counted is named |
+
 ## The table of rules
 
 [`contract.md`](contract.md) §6 has the rules and how they combine. `crates/engine/tests/table.rs` checks them on tables nobody thought of:
 
-- **20,000 tables against a second version of the rules**, `tests/table/plain.rs`, written from the page that says them and as plainly as possible: one to three layers, up to five rules in each, up to four yeses that were kept, eight buttons in seven places. The guard has to come to the same answer, and to name exactly the rules that made it. If it doesn't, the test prints the table without every rule that it doesn't take.
+- **20,000 tables against a second version of the rules**, `tests/table/plain.rs`, written from the page that says them and as plainly as possible: one to three layers, up to five rules in each, up to four yeses that were kept, eight buttons in seven places, pressed, by Return or as a menu's item, with and without a risky mark and a sum of money beside them. The guard has to come to the same answer, and to name exactly the rules that made it. If it doesn't, the test prints the table without every rule that it doesn't take.
 - **10,000 more get one more "never", or one more layer.** It never allows more than before. Where the answer was "never", one more yes that is kept changes nothing.
 - **What a question offers has to be enough**: with that "always" kept, or in the same job, the same step runs.
 
@@ -116,6 +128,8 @@ A step that needs the front is judged before the front is borrowed. In front the
 
 ## What was decided
 
+- **At Full an address that can't be told is gone to**, also when one website is closed: no list knows every spelling of it. What is there is then neither read nor used. With "only these" it is refused.
+- **A menu's item that exists asks the person, and one that doesn't fails.** So an agent that knows the exact title of a page can tell whether it is in a browser's history, at the price of a question.
 - **What the guard knows by its name decides which rule is asked.** "delete: never" stops a button called Delete, and not one that deletes and is called "Clean up": that one is `unclear`. Whoever wants none of it says never to `unclear` too.
 - **Opening a file is `unclear`, and `install` as well** unless it is a kind that is only read, such as a PDF.
 - **Going to an address is being on that website**, if the address can be told. The rest of it can carry data out, which a rule for the website allows with it.
