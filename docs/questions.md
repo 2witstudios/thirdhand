@@ -33,9 +33,7 @@ PurePoint shows the same question only once after a no or after no answer: asked
 ## 3. What a yes is for
 
 - **One question.** Each has a `requestState` of its own that can't be guessed. It works once, and only for the same call with the same arguments. An answer to one question is no answer to the next.
-- **What was asked.** After the answer the window is read again and the step is judged again. The app, the window's title, the kind of risk and the whole name of the control have to be what they were. For keys, so do the control they go to and what is selected. Otherwise nothing is done, and the agent is told that the yes was for something else.
-
-It isn't for the rest of the window. If a message's text changes while its Send button stays, that isn't noticed, unless the same call filled it in: those fields are read again first.
+- **What was asked.** After the answer the window is read again and the step is judged again. Everything the step was judged by has to be what it was: the control, the kind of risk, and in its window every word, field, tick, choice and selection. Only a clock may go on, if it is no part of what is asked. Otherwise nothing is done, and the agent is told that the yes was for something else.
 
 ## 4. While the person thinks
 

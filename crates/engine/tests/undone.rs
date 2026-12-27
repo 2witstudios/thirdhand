@@ -11,8 +11,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::Desk;
-use engine::guard::Permit;
+use engine::guard::{Basis, Permit};
+use engine::job::Job;
 use engine::receipt::Receipt;
+use engine::risk::Risk;
 use engine::{Call, Engine, Limits, Outcome};
 use hands::fake::{Does, Fake, FakeApp, Mischief, Twist, apps, w};
 use hands::{Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Role, Scope, Trouble, View};
@@ -25,6 +27,7 @@ fn desk(trouble: Option<Mischief>) -> Desk {
     app = FakeApp::new(1, "Form", app.widgets.into_iter().chain([menu]).collect());
     let desk = Desk::new(vec![app]);
     trouble.iter().for_each(|t| desk.fake.world().suffer(1, t));
+    desk.person.yes.store(true, Ordering::Relaxed);
     desk
 }
 
@@ -193,4 +196,30 @@ fn waiting_for_another_agent_to_give_the_front_back_ends_when_cancelled() {
         let out = second.join().unwrap();
         assert!(out.text.contains("Cancelled."), "{}", out.text);
     });
+}
+
+/// A job counts what was sent, whatever became of it: a mail that seems not to have gone may have.
+#[test]
+fn a_job_for_one_step_covers_one_whatever_goes_wrong() {
+    let twists = [
+        None,
+        Some(Twist::Drop),
+        Some(Twist::Delay(900)),
+        Some(Twist::Hang { happens: true }),
+        Some(Twist::Hang { happens: false }),
+        Some(Twist::Mute),
+        Some(Twist::Revert(50)),
+    ];
+    for twist in twists {
+        let mut desk = Desk::new(vec![FakeApp::new(1, "Mail", vec![w(Role::Button, "Send")])]);
+        desk.fake.world().suffer(1, &Mischief::Act(1, twist.clone().unwrap_or(Twist::Mute)));
+        let until = Moment(Duration::from_secs(600));
+        desk.caller.job = Some(Job::new("One mail", &["test.mail"], &[Risk::Send], until, 1));
+        for _ in 0..2 {
+            desk.act("Mail", &json!([{"do": "click", "target": "Send"}]));
+        }
+        let sent = desk.fake.world().journal.iter().filter(|e| e.basis == Basis::Job).count();
+        assert!(sent <= 1, "{twist:?}: sent {sent} times");
+        assert_eq!(desk.person.asked.lock().unwrap().len(), 1, "{twist:?}: the second one asks");
+    }
 }

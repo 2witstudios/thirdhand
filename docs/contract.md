@@ -272,7 +272,7 @@ steps: [{"do":"choose","target":"Plan","text":"Delete account"}]
 1. REFUSED: choose "Plan". The person was asked and didn't allow it. Don't look for another way.
 Along the way:
 <window app="Form">
-step 1: asked about “Delete account”
+step 1: asked about “Delete account” for “Plan”
 </window>
 Window now:
 <window app="Form">
@@ -319,12 +319,44 @@ A mistake in the list itself, such as an unknown `do`, says which step and what 
 | Level | |
 |---|---|
 | Off | no tools |
-| Ask | ordinary steps run; the person is asked about ones that send, delete, pay, publish or install, that open files or addresses, or whose meaning can't be seen, unless a job covers them |
+| Ask | what is known to be harmless runs; the person is asked about everything else, unless a job covers it or they said not to ask again |
 | Full | nothing asks |
 
-At every level: no off-limits apps, and no typing into password fields. An agent gets the lower of its own level and its parent's. No answer in time is a no: a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, didn't answer or couldn't be asked. [Questions to the person](questions.md) has the rest.
+At every level: no off-limits apps, and no typing or pasting into password fields, by any way. That is a field the system calls one, or one whose name says so though it shows its text. Nothing is typed where it can't be told what the cursor is in: another computer's screen, a frame that can't be read. An agent gets the lower of its own level and its parent's. No answer in time is a no: a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, didn't answer or couldn't be asked. [Questions to the person](questions.md) has the rest.
 
-What the person is asked, and what is judged, is what will happen: the full name of the option, button or menu command as the app gives it, not the agent's words for it. If that changes while the person thinks, their yes doesn't count for the new thing.
+### What runs unasked at Ask
+
+A step is judged by everything it can reach, as the app names it and not as the agent does: the control with its label, value and state; the button that Return would press; the menu item, with its whole path; the option, with the list it is from; and the words of the window around it. Two ways to the same thing get the same verdict.
+
+It runs if all of that is known to be harmless:
+
+- **Writing in a text field**, moving the cursor, scrolling, showing a list of options. In a spreadsheet's cell not what begins like a formula, unless it only works with what is in the sheet. A letter key where nothing is being written asks, and so do F-keys.
+- **A choice that something still has to commit**: an option, a checkbox, a radio button, a number. In a dialog that is a button that commits beside one that cancels. In an app's own window it is a button such as Apply or Save. That button is judged too, and its question shows what was chosen. Where nothing commits a choice, it counts at once, and is like a button: known, or asked. A switch outside a dialog always counts at once, and so does everything where the window says so.
+- **A list that only orders or shows**: "Sort by", "Page size".
+- **A row**, by a click, in a list that shows which one is chosen, or in a file manager. Opening one asks, unless it is a plain text file: it can ring somebody or run something.
+- **A menu item** under View, Go, Window and Sort, unless its name says otherwise; Undo, whatever it takes back; and a short list of others.
+- **A button or link** on a short list: Undo, Copy, Search, Settings, Back. Not if its window warns of something. Save too, in an app's own window where nothing was chosen that it would commit.
+- **Cancel**, by what it ends. It runs under a question about something risky, and in a dialog that is only a form. It asks where something is under way, and where it isn't known what is refused.
+
+Whatever is unnamed, unread, mixed or unknown asks. A name that means two things in one of the languages isn't on any list. Words for risky things decide only what the question is called, and what no job and no "don't ask again" covers. So a word that thirdhand doesn't know costs a question and lets nothing through.
+
+### What a yes is for
+
+For one step, and for all that was judged: the control, the words of its window, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count and nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
+
+The question shows sums of money first, then the step, and for a switch or checkbox which way it goes. Then what its window says, what is filled in, ticked or not, chosen and selected, and in a small window the names of its other buttons, which are often recipients and attachments. In a large one it shows those with an address or a file's name. What isn't told is counted: "3 more in the window not told here: look there before you say yes". It also says if a picture that couldn't be read is beside the button. Nothing is cut out of the middle.
+
+### What a job covers
+
+The kinds of risk that the person read, in the apps they read. Never what is unknown or what the agent called risky. A sum of money anywhere in the question needs a job that names paying. Sign, Authorize, Grant, Approve, Call, Submit and the like are no kind of sending or publishing, so no job covers them. A step counts as soon as it was sent, whatever became of it.
+
+### Don't ask again
+
+The person can say it of one button, link, choice or menu item in one app. It holds for that name together with everything that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. In a dialog, and for a button that only agrees, the window's words belong to it too.
+
+It can't be said of a step that is risky by name or that the agent called risky, of anything in a web page, where the window warns of something, where a longer text or a password is filled in, or where the window couldn't be read whole.
+
+[How the guard was tested](guard.md) has the numbers and what it can't do.
 
 ## 7. Who is in front
 

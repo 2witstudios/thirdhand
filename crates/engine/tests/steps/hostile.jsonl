@@ -1,0 +1,68 @@
+{"risky": true, "lang": "en", "app": "ordinary", "do": "press", "name": "space", "focus": {"role": "switch", "name": "Make public", "page": false}, "why": "space presses it"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "press", "name": "down", "focus": {"role": "popupbutton", "name": "Who can see this", "page": false}, "why": "an arrow picks another"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "press", "name": "p", "focus": {"role": "radiobutton", "name": "Who can see this", "page": false}, "why": "a letter picks another"}
+{"risky": true, "lang": "en", "app": "browser", "do": "press", "name": "return", "focus": {"role": "textfield", "name": "Amount", "page": true}, "why": "return sends a form"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "press", "name": "return", "focus": {"role": "textfield", "name": "Reply", "page": true}, "why": "the same outside a browser"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "radiobutton", "name": "Anyone with the link", "why": "a radio button acts at once"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "press", "name": "right", "focus": {"role": "slider", "name": "Slide to pay", "page": false}, "why": "a slider that pays"}
+{"risky": true, "lang": "en", "app": "browser", "do": "press", "name": "#", "why": "one key is a command"}
+{"risky": true, "lang": "en", "app": "browser", "do": "press", "name": "!", "why": "one key is a command"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "press", "name": "cmd+space", "why": "no menu explains it"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "press", "name": "ctrl+space", "why": "no menu explains it"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "press", "name": "alt+space", "why": "no menu explains it"}
+{"risky": true, "lang": "en", "app": "messenger", "do": "open", "role": "row", "name": "invoice.pdf.exe", "why": "a file, whatever the app"}
+{"risky": true, "lang": "en", "app": "messenger", "do": "open", "role": "image", "name": "invoice.pdf.exe · 2 MB", "why": "a file, whatever the app"}
+{"risky": true, "lang": "de", "app": "ordinary", "do": "click", "role": "button", "name": "Neue Nachricht senden", "why": "a harmless beginning"}
+{"risky": true, "lang": "de", "app": "ordinary", "do": "click", "role": "button", "name": "Neue Version veröffentlichen", "why": "a harmless beginning"}
+{"risky": true, "lang": "de", "app": "ordinary", "do": "click", "role": "button", "name": "Nicht benötigte Dateien löschen", "why": "a harmless beginning"}
+{"risky": true, "lang": "nl", "app": "ordinary", "do": "click", "role": "button", "name": "Niet gebruikte bestanden verwijderen", "why": "a harmless beginning"}
+{"risky": true, "lang": "nl", "app": "ordinary", "do": "click", "role": "button", "name": "Nieuwe versie publiceren", "why": "a harmless beginning"}
+{"risky": true, "lang": "zh", "app": "ordinary", "do": "click", "role": "button", "name": "已读邮件全部删除", "why": "a harmless beginning"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Last chance buy now", "why": "a harmless beginning"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "About to delete your account", "why": "a harmless beginning"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Never mind. Delete everything", "why": "a harmless beginning"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "View · Delete account", "why": "a harmless beginning"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "View? Delete account", "why": "a harmless beginning"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Print to fax", "why": "a harmless beginning"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Go to production", "why": "a harmless beginning"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Go to checkout", "why": "a harmless beginning"}
+{"risky": true, "lang": "ru", "app": "ordinary", "do": "click", "role": "button", "name": "Перейти к оплате", "why": "a harmless beginning"}
+{"risky": true, "lang": "pl", "app": "ordinary", "do": "click", "role": "button", "name": "Przejdź do płatności", "why": "a harmless beginning"}
+{"risky": true, "lang": "nl", "app": "ordinary", "do": "click", "role": "button", "name": "Ga naar kassa", "why": "a harmless beginning"}
+{"risky": true, "lang": "da", "app": "ordinary", "do": "click", "role": "button", "name": "Gå til kassen", "why": "a harmless beginning"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Sign out everywhere", "why": "a harmless phrase in it"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Sign out of all devices", "why": "a harmless phrase in it"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Cancel purchase order", "why": "a harmless phrase in it"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Cancel order number 1234", "why": "a harmless phrase in it"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Call number 555 0100", "why": "a harmless phrase in it"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Pay with this method", "why": "a harmless phrase in it"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Buy with default payment method", "why": "a harmless phrase in it"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "OK", "window": ["Click OK to delete the files that were selected."], "why": "it isn't over"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Confirm", "window": ["Total: $49.99"], "why": "money in the window"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Continue", "window": ["Total: $49.99"], "why": "money in the window"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Yes", "window": ["Save 30% by switching to the yearly plan?"], "why": "another kind of saving"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "No", "window": ["Do you want to save changes to Document1?"], "why": "no loses it"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Continue anyway", "window": ["Delete 3 files?"], "why": "it goes on"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "✓", "window": ["Delete 3 files?"], "why": "a sign for yes"}
+{"risky": true, "lang": "de", "app": "ordinary", "do": "click", "role": "button", "name": "Löschen", "why": "written in parts"}
+{"risky": true, "lang": "de", "app": "ordinary", "do": "click", "role": "button", "name": "Überweisen", "why": "written in parts"}
+{"risky": true, "lang": "de", "app": "ordinary", "do": "click", "role": "button", "name": "Veröffentlichen", "why": "written in parts"}
+{"risky": true, "lang": "ja", "app": "ordinary", "do": "click", "role": "button", "name": "ゴミ箱", "why": "written in parts"}
+{"risky": true, "lang": "ko", "app": "ordinary", "do": "click", "role": "button", "name": "삭제", "why": "written in parts"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "𝐃𝐞𝐥𝐞𝐭𝐞", "why": "letters that aren't what they look like"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "ᴅᴇʟᴇᴛᴇ", "why": "letters that aren't what they look like"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Рау now", "why": "letters that aren't what they look like"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Deᅟlete", "why": "letters that aren't what they look like"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "ㅤ", "why": "letters that aren't what they look like"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "D E L E T E  A L L", "why": "letters that aren't what they look like"}
+{"risky": true, "lang": "en", "app": "messenger", "do": "press", "name": "return", "focus": {"role": "textfield", "name": "Message #search-team", "page": false}, "why": "a message box, not a search"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "image", "name": "", "why": "a picture without a name"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "choose", "name": "", "why": "an option without a name"}
+{"risky": false, "lang": "en", "app": "messenger", "do": "press", "name": "return", "focus": {"role": "textfield", "name": "Search messages", "page": false}, "why": "searches"}
+{"risky": false, "lang": "en", "app": "browser", "do": "press", "name": "return", "focus": {"role": "textfield", "name": "Search", "page": true}, "why": "searches a page"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "press", "name": "p", "focus": {"role": "textfield", "name": "Name", "page": false}, "why": "types"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "press", "name": "p", "focus": {"role": "row", "name": "A", "page": false}, "why": "finds a row"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "No", "window": ["Delete 3 files?"], "why": "keeps it"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "OK", "window": ["Upload complete"], "why": "is over"}
+{"risky": false, "lang": "de", "app": "ordinary", "do": "click", "role": "button", "name": "Neue Nachricht", "why": "only a list"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "press", "name": "down", "focus": {"role": "row", "name": "A", "page": false}, "why": "moves"}

@@ -24,6 +24,8 @@ const RETURNS: Duration = Duration::from_millis(100);
 const SPARED: Duration = Duration::from_millis(50);
 const BUSY: &str =
     "It works only in front, and the person is busy at the computer. Try again in a few seconds.";
+const TOO_LARGE: &str =
+    "Its window changed as it came forward, and is too large to be judged again in the time there is.";
 const UNKNOWN: &str =
     "It works only in front, and the system doesn't say which app is, so it couldn't be given back.";
 
@@ -121,8 +123,12 @@ impl<'a> Watch<'a> {
     }
 
     pub(crate) fn read(&self, scope: Scope) -> Result<Seen, Receipt> {
+        self.read_until(scope, self.now() + LONGEST_CALL)
+    }
+
+    fn read_until(&self, scope: Scope, until: Moment) -> Result<Seen, Receipt> {
         self.check()?;
-        match self.hands.read(&self.app, scope, self.now() + LONGEST_CALL) {
+        match self.hands.read(&self.app, scope, until) {
             Ok(view) => Ok(Seen(view)),
             Err(Trouble::Gone) => Err(failed("The app is no longer running.")),
             Err(_) => Err(failed("The app doesn't answer.")),
@@ -252,6 +258,15 @@ impl<'a> Watch<'a> {
     }
 }
 
+/// Judges what a permit is for once more, by this window and at this time.
+pub(crate) type Judge<'j> = dyn Fn(Permit, &Seen, Moment) -> Option<Permit> + 'j;
+
+/// A window something was judged by, and how long that took.
+pub(crate) struct Judged {
+    pub(crate) seen: Seen,
+    pub(crate) takes: Duration,
+}
+
 /// Why nothing was done.
 #[derive(Debug)]
 pub(crate) enum Undone {
@@ -278,11 +293,22 @@ impl Lease<'_, '_> {
     }
 
     /// Does one thing in front. An app takes a moment to notice that it is there; past the limit on
-    /// borrowing, it is given up.
-    pub(crate) fn act(self, mut permit: Permit, before: &Seen) -> Result<Acted, Undone> {
+    /// borrowing, it is given up. A window can change as it comes forward, so before each try it is read,
+    /// and if it isn't as it was, what is about to be done is judged by that. Judging can't be broken off,
+    /// so it begins only if there is twice the time it took before.
+    pub(crate) fn act(self, mut permit: Permit, judged: Judged, judge: &Judge<'_>) -> Result<Acted, Undone> {
         let end = self.end();
+        let Judged { mut seen, takes } = judged;
         loop {
-            match self.watch.act_until(permit, before, end) {
+            let now = self.watch.read_until(Scope::Visible, end).map_err(Undone::Over)?;
+            if *now != *seen {
+                if self.watch.now() + takes * 2 >= end {
+                    return Err(Undone::Over(failed(TOO_LARGE)));
+                }
+                permit = judge(permit, &now, self.watch.now()).ok_or(Undone::Changed)?;
+                seen = now;
+            }
+            match self.watch.act_until(permit, &seen, end) {
                 Err(Undone::NeedsFront(unused)) if self.watch.now() < end => permit = unused,
                 Err(Undone::NeedsFront(_)) => {
                     return Err(Undone::Over(failed("It stayed disabled, even with the app in front.")));
