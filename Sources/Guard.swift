@@ -79,6 +79,8 @@ enum Guard {
             // Unnamed rows and images are common and harmless; an unnamed button may be anything.
             if ["AXButton", "AXLink", "AXMenuItem"].contains(node.role), commits(node.label) { return "“\(node.label)”" }
             return node.label.isEmpty && node.role != "AXButton" ? nil : judge(node.label)
+        // What is picked there is a file, and the button says what becomes of it.
+        case "choose" where node.map { Files.takes($0, s.ax) } == true: return commits(node!.label) ? "“\(node!.label)” \(step.text)" : judge(node!.label)
         case "choose": return node?.role == "AXMenuButton" && commits(step.text) ? "“\(step.text)”" : judge(step.text)
         case "menu":
             if id == "com.apple.finder", step.target.lowercased().contains("open") { return "“\(step.target)”" }

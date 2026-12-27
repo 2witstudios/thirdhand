@@ -1,5 +1,5 @@
 """The Mac's windows for opening and saving a file, over a page in Chrome. A file's name in them is a text field, and typing there could rename it."""
-import pathlib, re, subprocess, sys, time; sys.path[:0] = [str(pathlib.Path(__file__).parent.parent), str(pathlib.Path(__file__).parent)]
+import pathlib, re, shutil, subprocess, sys, time; sys.path[:0] = [str(pathlib.Path(__file__).parent.parent), str(pathlib.Path(__file__).parent)]
 from mcp import *; from web import Web, front_app
 bad = []; SETTING = "NSNavPanelFileListModeForOpenMode2"
 def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:3000]}"), flush=True); ok or bad.append(name)
@@ -9,6 +9,9 @@ def until(what, seconds=5):
     return got
 start(refuse_all=True); c = Client(); w = None; home = pathlib.Path.home()
 file, folder = home / "a-made-up-file.txt", home / "a-made-up-folder"; file.write_text("made up"); folder.mkdir(exist_ok=True)
+# The same name twice, a long list, and a place that isn't under the home folder.
+far = pathlib.Path("/Users/Shared/a-made-up-place"); right, other, far_one = folder / "deep/er/proof.txt", folder / "deep/other/proof.txt", far / "proof.txt"; many = [folder / f"many/file {n}.txt" for n in range(100, 400)]
+for n, f in enumerate([right, other, far_one, *many]): f.parent.mkdir(parents=True, exist_ok=True); f.write_text("." * (n + 1))
 there = lambda: (file.exists() and file.read_text() == "made up", folder.is_dir(), [p.name for p in home.iterdir() if "written over" in p.name])
 def refs(name): return re.findall(rf'\[(e\d+)\] (\w+) "{re.escape(name)}', c.look(a)[1])
 def window(button): return until(lambda: f'button "{button}"' in c.look(a)[1])
@@ -28,12 +31,22 @@ def opened():
     c.act(a, ("click", (re.search(r'\[(e\d+)\] button "Screenshots', c.look(a)[1]) or [0, "Screenshots"])[1])); check("the window for a file opens", window("Cancel"), c.look(a)[1])
 def cancelled():
     ok, out, _ = c.act(a, ("click", "Cancel")); check("the window closes", until(lambda: 'button "Cancel"' not in c.look(a)[1]), out)
+def chosen(at, f):
+    """The page says which one it got, by its size: a wrong one can have the right name."""
+    opened(); began = time.time(); ok, out, _ = c.act(a, ("choose", "Open", str(f))); took = time.time() - began; size = f.stat().st_size
+    got = until(lambda: w.state["files"] == [f.name] and w.state["sizes"] == [size]); check(f"{at}: by its full path, {f.parent.name}/{f.name} ({took:.1f} s)", ok and got, (out[:600], w.state["files"], w.state["sizes"], size, inside()))
+    if not ok: c.act(a, ("click", "Cancel"))
 try:
     for name, number in (("icons", 3), ("a list", 2), ("columns", 1)):
         view(number); w = Web(); a = str(w.pid); opened(); print(f"...  {name}: " + inside()[:150].replace("\n", " /"), flush=True)
         ok, out, _ = c.act(a, ("press", "cmd+shift+g")); check("a key isn't given to the app's menu instead", not ok and "Nothing was pressed" in out and "Find in page" not in out, out)
         never_written(name); ok, out, _ = c.act(a, ("click", file.name)); check(f"{name}: a file is selected by a click, and read back", ok and re.search(r'button "Open"(?! disabled)', c.look(a)[1]), out[:400] + inside())
-        check("Chrome never came forward", not front_app().endswith(f" {w.pid}"), front_app()); cancelled()
+        check("Chrome never came forward", not front_app().endswith(f" {w.pid}"), front_app())
+        ok, out, _ = c.act(a, ("click", "Open")); check(f"{name}: Open alone is refused, whatever is selected", not ok and "nothing was pressed" in out and w.state["files"] == [], out[:400])
+        for path in ("/private/tmp", str(file) + "x"): ok, out, _ = c.act(a, ("choose", "Open", path)); check(f"{name}: a file it can't show is refused, and the window stays", not ok and w.state["files"] == [] and 'button "Cancel"' in out, out[:400])
+        cancelled()
+        for f in {3: (right, other), 2: (right, far_one), 1: (far_one, many[250], other)}[number]: chosen(name, f)
+        check("Chrome never came forward by that", not front_app().endswith(f" {w.pid}"), front_app())
         if number > 1: w.close(); w = None
     ok, out, _ = c.act(a, ("menu", "File > Save Page As…")); check("the window for saving opens", ok and window("Save"), out)
     shown = c.look(a)[1].partition('\nwindow "')[0]; field = re.search(r'\[(e\d+)\] textfield(?! "search")(.*)', shown); check("it has a field for the new name", field, shown)
@@ -43,5 +56,5 @@ try:
     cancelled(); check("the names on disk at the end", there() == (True, True, []), there())
 finally:
     if w: w.close()
-    view(None); start(); file.unlink(missing_ok=True); folder.rmdir() if folder.is_dir() else None
+    view(None); start(); file.unlink(missing_ok=True); shutil.rmtree(folder, ignore_errors=True); shutil.rmtree(far, ignore_errors=True)
 print(f"{len(bad)} failed"); sys.exit(bool(bad))
