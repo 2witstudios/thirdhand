@@ -1,6 +1,6 @@
 """Someone types in the app in front while an agent fills in a form behind it. Neither may get the other's text.
 Opens a window that takes the front and the keyboard: only for a machine nobody is using, so it runs in CI or with --nobody-here."""
-import json, os, pathlib, subprocess, sys, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
+import ctypes, json, os, pathlib, subprocess, sys, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
 import here
 import mcp
 from here import APP, OUT
@@ -13,16 +13,20 @@ def fixture():
     while not STATE.exists() or "button" not in c.look(APP)[1]:
         if time.time() > end: sys.exit("the fixture didn't open: " + c.look(APP)[1])
         time.sleep(.05)
+def front():
+    """The kind of window in front."""
+    name = ctypes.create_unicode_buffer(200); u = ctypes.windll.user32; u.GetForegroundWindow.restype = ctypes.c_void_p
+    u.GetClassNameW(ctypes.c_void_p(u.GetForegroundWindow()), name, 200); return name.value
 def beside(how, work):
     """The witness types (gap, pause, lead, seconds) while `work` goes on; gives (right, said, ms, out)."""
     gap, pause, lead, seconds = how
-    w = subprocess.Popen([here.WITNESS, *map(str, (seconds, gap, pause))], stdout=subprocess.PIPE, text=True); w.stdout.readline(); time.sleep(lead)
-    ok, out, ms = work(); said = json.loads(w.stdout.readline()); w.wait(); return ok, said, ms, out
+    w = subprocess.Popen([here.WITNESS, *map(str, (seconds, gap, pause))], stdout=subprocess.PIPE, text=True); w.stdout.readline(); had = front(); time.sleep(lead)
+    ok, out, ms = work(); said = json.loads(w.stdout.readline()) | {"front": had}; w.wait(); return ok, said, ms, out
 def check(name, runs, work, *how, keys):
     got = [beside(how, work) for _ in range(runs)]; typed = [g[1] for g in got]
     wrong, lost = [g for g in got if not g[0]], [t for t in typed if t["typed"] != t["arrived"]]; ok = not wrong and all(t["typed"] for t in typed) and (not keys or not lost)
     print("ok  " if ok else "FAIL", f"{name}: {runs - len(wrong)} of {runs} forms right, {runs - len(lost)} of {runs} times every key arrived ({sorted(g[2] for g in got)} ms)", flush=True)
-    if not ok: bad.append(name); here.keep(name, seen=got); print("     saw:", [(g[1], g[3][:300]) for g in wrong[:2]] or lost[:2] or typed[:1])
+    if not ok: bad.append(name); here.keep(name, seen=got); print("     saw:", [(g[1], g[3][:300]) for g in wrong[:2]] or lost[:2] or [f"typed nothing; in front when it began: {t['front']}" for t in typed if not t["typed"]])
 def form(*first):
     fixture()
     ok, out, ms = c.act(APP, *first, ("type", "Full name", "Ada Lovelace"), ("type", "Email", "ada@example.com"), ("choose", "Plan", "yearly"), ("click", "Newsletter"), ("click", "Continue"), ("wait", "Create customer"), ("click", "Create customer"))

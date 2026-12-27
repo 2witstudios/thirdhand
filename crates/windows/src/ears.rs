@@ -271,7 +271,7 @@ fn run(ready: &Sender<()>) {
 }
 
 fn hook(first: u32, last: u32, pid: u32) -> HWINEVENTHOOK {
-    // Asking for the front counts as our own doing, whoever's window comes forward. Those have to be heard.
+    // Nothing is left out of who is in front, whoever caused it.
     let ours = if pid == 0 { 0 } else { WINEVENT_SKIPOWNPROCESS };
     let how = WINEVENT_OUTOFCONTEXT | ours;
     // SAFETY: called on the thread that takes the messages, with a function that lives as long as the program.
@@ -292,9 +292,10 @@ unsafe extern "system" fn heard(
         return front::missed();
     }
     if event == EVENT_SYSTEM_FOREGROUND {
-        // Reports come one after the other, and an old one must not undo what was read since.
-        let window = crate::desk::front().unwrap_or(window.0 as isize);
+        let window = window.0 as isize;
         let ago = Duration::from_millis((tick() as u32).wrapping_sub(at).into());
+        let is = if crate::desk::front() == Some(window) { "is" } else { "is not yet, or no longer," };
+        clock::trace(&format!("reported after {} ms, and {is} in front", ago.as_millis()));
         return front::came(window, Moment(clock::now().0.saturating_sub(ago)));
     }
     // A blinking cursor or a window that moved shows nothing else.

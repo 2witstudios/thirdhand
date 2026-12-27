@@ -9,10 +9,10 @@ use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
-    ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GUITHREADINFO, GWL_STYLE, GetClassNameW,
-    GetClientRect, GetDlgCtrlID, GetForegroundWindow, GetGUIThreadInfo, GetParent, GetWindowLongW,
-    GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG,
-    SendMessageTimeoutW, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL,
+    ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GA_ROOTOWNER, GUITHREADINFO, GWL_STYLE,
+    GetAncestor, GetClassNameW, GetClientRect, GetDlgCtrlID, GetForegroundWindow, GetGUIThreadInfo,
+    GetParent, GetWindowLongW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW,
+    SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL,
 };
 use windows::core::{BOOL, Interface, w};
 
@@ -145,6 +145,13 @@ pub(crate) fn owner(handle: isize) -> u32 {
     }
     let app = |w: &isize| process_of(*w) != pid && class(*w) == "Windows.UI.Core.CoreWindow";
     inside(handle).into_iter().find(app).map_or(pid, process_of)
+}
+
+/// The process of the app that a window is there for. Another process may show it: Chrome's file dialogs
+/// come from a helper, and are owned by Chrome's window.
+pub(crate) fn app_of(handle: isize) -> u32 {
+    // SAFETY: an ordinary call.
+    owner(unsafe { GetAncestor(at(handle), GA_ROOTOWNER) }.0 as isize)
 }
 
 /// Every app's visible windows, the topmost first.

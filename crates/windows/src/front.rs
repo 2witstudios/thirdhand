@@ -95,18 +95,15 @@ fn to_front(window: isize) -> bool {
 fn window_of(run: u64) -> Option<isize> {
     let pid = u32::try_from(run).ok()?;
     let last = state(|s| s.last);
-    if last != 0 && desk::owner(last) == pid {
+    if last != 0 && desk::app_of(last) == pid {
         return Some(last);
     }
     desk::windows_of(pid, false).first().map(|w| w.handle)
 }
 
-/// Who is in front. The system is asked only while it hasn't said.
+/// Who is in front. The system's word now goes before its reports, which come late or not at all. That asks
+/// no app.
 pub(crate) fn known() -> Front {
-    let front = state(|s| s.record.front());
-    if front.app.is_some() {
-        return front;
-    }
     afresh();
     state(|s| s.record.front())
 }
@@ -128,7 +125,7 @@ pub(crate) fn missed() {
 pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     afresh();
     state(|s| s.record.borrowing(pid.into(), ticket));
-    if desk::front().is_some_and(|w| desk::owner(w) == pid) {
+    if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
         return true;
     }
     lift(|p| p == pid);
@@ -147,7 +144,7 @@ pub(crate) fn give_back() {
 /// Sees that a window that was just put back on the screen stays behind. Its app may bring it forward a
 /// moment later.
 pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
-    let Some(theirs) = theirs.filter(|w| desk::owner(*w) != pid) else { return };
+    let Some(theirs) = theirs.filter(|w| desk::app_of(*w) != pid) else { return };
     if ears::until(pid, quirks::RESTORED, || is_front(window)) {
         to_front(theirs);
     }
@@ -156,7 +153,7 @@ pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
 /// The system says that this window is in front. An app that something was done in, and that neither we nor
 /// the person brought forward, is sent back to where it was.
 pub(crate) fn came(window: isize, when: Moment) {
-    let pid = desk::owner(window);
+    let pid = desk::app_of(window);
     if pid == 0 {
         return;
     }
@@ -177,8 +174,8 @@ pub(crate) fn came(window: isize, when: Moment) {
     CAME.notify_all();
     let back = back.or_else(|| ours.and_then(window_of));
     // What had it may be gone, and then nothing was in front but the desktop.
-    let back = back.map(|b| if desk::owner(b) == 0 { desk::shell() } else { b });
-    if let Some(back) = back.filter(|b| desk::owner(*b) != pid) {
+    let back = back.map(|b| if desk::app_of(b) == 0 { desk::shell() } else { b });
+    if let Some(back) = back.filter(|b| desk::app_of(*b) != pid) {
         clock::trace(&format!("{} came, back to {}", desk::class(window), desk::class(back)));
         ask_for(back);
     }
@@ -187,12 +184,12 @@ pub(crate) fn came(window: isize, when: Moment) {
 /// An app was opened for an agent, and Windows gives a new one the front. It goes back to the window that
 /// had it, now or when the app's own comes up.
 pub(crate) fn opened(pid: u32, theirs: Option<isize>, since: u64) {
-    let Some(theirs) = theirs.filter(|w| desk::owner(*w) != pid) else { return };
+    let Some(theirs) = theirs.filter(|w| desk::app_of(*w) != pid) else { return };
     state(|s| {
         s.touched.insert(pid, (since, clock::now() + quirks::LATE));
         s.last = theirs;
     });
-    if desk::front().is_some_and(|w| desk::owner(w) == pid) && !ears::switched_since(since) {
+    if desk::front().is_some_and(|w| desk::app_of(w) == pid) && !ears::switched_since(since) {
         to_front(theirs);
     }
 }
@@ -203,7 +200,7 @@ pub(crate) fn hush(pid: u32, windows: &[Win]) {
     state(|s| {
         // Not every change is announced: when the app in front quits, there may be none in front for a while.
         let lent = matches!(s.record.front().by, Who::Us(_));
-        let front = desk::front().filter(|w| !lent && !s.kept(desk::owner(*w)));
+        let front = desk::front().filter(|w| !lent && !s.kept(desk::app_of(*w)));
         s.last = front.unwrap_or(s.last);
         s.touched.insert(pid, (ears::tick(), clock::now() + quirks::LATE));
     });

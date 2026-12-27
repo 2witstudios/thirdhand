@@ -16,7 +16,7 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{HSTRING, w};
+use windows::core::w;
 use windows_hands::Windows;
 
 struct Form {
@@ -172,6 +172,7 @@ fn switch_to(window: HWND) {
     unsafe {
         let (me, them) = (GetCurrentThreadId(), GetWindowThreadProcessId(GetForegroundWindow(), None));
         let _ = AttachThreadInput(me, them, true);
+        let _ = BringWindowToTop(window);
         let _ = SetForegroundWindow(window);
         let _ = AttachThreadInput(me, them, false);
     }
@@ -198,18 +199,21 @@ fn how_late_the_front_is_reported() {
     let folder = std::env::temp_dir().join(format!("thirdhand-late-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let form = open(&folder, 0, "form");
-    let find = |title: &str| {
-        // SAFETY: the names outlive the call.
-        unsafe { FindWindowW(w!("ContractForm"), &HSTRING::from(title)) }.unwrap()
+    let shown = |run: u64| {
+        let mut last = None;
+        loop {
+            // SAFETY: the name outlives the call.
+            let next = unsafe { FindWindowExW(None, last, w!("ContractForm"), None) }.unwrap();
+            // SAFETY: takes a handle.
+            let visible = unsafe { IsWindowVisible(next) }.as_bool();
+            if visible && run_of(next) == Some(run) {
+                return next;
+            }
+            last = Some(next);
+        }
     };
-    let theirs = find("Someone's app");
-    let mut next = theirs;
-    // SAFETY: the name outlives the calls.
-    while let Ok(found) = unsafe { FindWindowExW(None, Some(next), w!("ContractForm"), None) } {
-        next = found;
-    }
-    // SAFETY: as above.
-    let other = if next == theirs { unsafe { FindWindowW(w!("ContractForm"), None) }.unwrap() } else { next };
+    let theirs = shown(form.front().unwrap());
+    let other = shown(form.hands.find("Contract").unwrap().run);
     let (now, says) = (|| form.hands.now(), |run| form.hands.person().front.app == Some(run));
     // From when it was asked for until it is so, and from then until the record has it.
     let change = |begin: &dyn Fn(), run: u64| {

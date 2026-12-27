@@ -211,6 +211,8 @@ impl Session {
             }
             size > 0 && size == was
         });
+        // A page that isn't told in time is missing, and an answer without it says so.
+        all.cut |= size == 0;
     }
 
     /// Some apps show a pop-up's options somewhere else: in a window of their own, or further down the
