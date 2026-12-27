@@ -297,7 +297,8 @@ impl Host {
                 return fail(format!("{}step {} ({}) failed: {}\n{i} of {} steps done. Window now:\n{}", recap(s, &heard, &set), i + 1, step.described(), f.0, plan.len(), fence(s, &s.lines, "look with a `filter`")));
             }
         }
-        let after = (last == Some(plan.len() - 1)).then_some(old);
+        // What a pop-up offers changes nothing to wait for.
+        let after = (last == Some(plan.len() - 1) && heard.last().is_none_or(|h| h.0 != plan.len())).then_some(old);
         s.settle(0.4, after.as_deref());
         s.quiet = None;
         front.keep();
