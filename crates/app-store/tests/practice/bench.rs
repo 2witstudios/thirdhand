@@ -11,8 +11,8 @@ use app_store::apple::Pace;
 use app_store::{Outside, run};
 use serde_json::{Value, json};
 
-use crate::fake::store::{OURS, to};
-use crate::fake::{Fake, key};
+use asc::api::store::{OURS, to};
+use asc::api::{Fake, key};
 
 pub(crate) const PASSWORD: &str = "correct-horse-battery";
 pub(crate) const FAST: Pace = Pace { look: Duration::ZERO, limited: Duration::ZERO, tries: 6 };
@@ -20,6 +20,16 @@ pub(crate) const FAST: Pace = Pace { look: Duration::ZERO, limited: Duration::ZE
 /// A folder with a brief and its pictures, gone afterwards.
 pub(crate) struct Desk {
     pub(crate) dir: PathBuf,
+}
+
+/// Every secret the brief names.
+fn secret(name: &str) -> Option<String> {
+    match name {
+        "ASC_KEY" => Some(key()),
+        "DEMO_NAME" => Some("reviewer-1".to_owned()),
+        "DEMO_PASSWORD" => Some(PASSWORD.to_owned()),
+        _ => None,
+    }
 }
 
 impl Desk {
@@ -48,18 +58,23 @@ impl Desk {
     }
 
     pub(crate) fn run(&self, command: &str, fake: &Fake) -> Ran {
-        self.run_with(command, fake, &|name| match name {
-            "ASC_KEY" => Some(key()),
-            "DEMO_NAME" => Some("reviewer-1".to_owned()),
-            "DEMO_PASSWORD" => Some(PASSWORD.to_owned()),
-            _ => None,
-        })
+        self.run_with(command, fake, &secret)
+    }
+
+    /// `store` with the code of an earlier run.
+    pub(crate) fn store(&self, code: &str, fake: &Fake) -> Ran {
+        self.run_args(&["store", code], fake, &secret)
     }
 
     pub(crate) fn run_with(&self, command: &str, fake: &Fake, env: &dyn Fn(&str) -> Option<String>) -> Ran {
+        self.run_args(&[command], fake, env)
+    }
+
+    fn run_args(&self, args: &[&str], fake: &Fake, env: &dyn Fn(&str) -> Option<String>) -> Ran {
         let outside = Outside { env, wire: Some(fake), pace: FAST };
         let mut said = String::new();
-        let args = [command.to_owned(), self.dir.join("brief.toml").display().to_string()];
+        let mut args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        args.insert(1, self.dir.join("brief.toml").display().to_string());
         let code = run(&args, &outside, &mut |line| said += &format!("{line}\n"));
         Ran { code, said }
     }

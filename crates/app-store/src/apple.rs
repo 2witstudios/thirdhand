@@ -85,6 +85,11 @@ impl<'a> Apple<'a> {
         Ok(app)
     }
 
+    /// From now on price, countries and content rights can be written too. Only `store` says this.
+    pub(crate) fn may_change_store(&self) {
+        self.bounds.borrow_mut().open_store();
+    }
+
     /// Something Apple said that may not be shown.
     pub fn keep_secret(&self, value: &Value) {
         self.secrets.borrow_mut().add(value.as_str().unwrap_or(""));
@@ -102,19 +107,27 @@ impl<'a> Apple<'a> {
 
     /// All of a list, page by page.
     pub fn list(&self, path: &str) -> Result<Vec<Value>, Trouble> {
-        let mut all = Vec::new();
+        Ok(self.list_with(path)?.0)
+    }
+
+    /// All of a list, and what came with it because the path asked to include it.
+    pub fn list_with(&self, path: &str) -> Result<(Vec<Value>, Vec<Value>), Trouble> {
+        let (mut all, mut with) = (Vec::new(), Vec::new());
         let mut next = format!("{path}{}limit=200", if path.contains('?') { "&" } else { "?" });
         loop {
             let mut page = self.call("GET", &next, &Value::Null, false)?;
             if let Value::Array(items) = page["data"].take() {
                 all.extend(items);
             }
+            if let Value::Array(items) = page["included"].take() {
+                with.extend(items);
+            }
             match page["links"]["next"].as_str() {
                 Some(url) => match url.strip_prefix(self.base.as_str()) {
                     Some(path) => next = decode(path),
                     None => return Err(Trouble::OutOfBounds("a next page at another address".to_owned())),
                 },
-                None => return Ok(all),
+                None => return Ok((all, with)),
             }
         }
     }

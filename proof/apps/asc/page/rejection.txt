@@ -1,0 +1,29 @@
+Hello,
+
+Thank you for submitting your app for review. We found two issues that need your attention.
+
+Guideline 2.1 - Performance - App Completeness
+
+The app showed an error when we tried to sign in.
+
+Steps to reproduce:
+1. Launch the app.
+2. Tap "Sign in".
+3. Enter the demo account from App Review Information.
+
+Review device details:
+- Device type: iPhone 17 Pro
+- Internet connection: active
+
+Next steps: check the demo account, then resubmit. The same build can be used if only the account was wrong.
+
+Guideline 2.3.3 - Performance - Accurate Metadata
+
+The iPad screenshots show an iPhone in a frame that was made larger.
+
+Next steps: upload screenshots that show the app in use on an iPad.
+
+If you have questions, reply to this message.
+
+Best regards,
+App Review (practice)
