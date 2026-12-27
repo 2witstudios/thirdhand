@@ -169,3 +169,24 @@ to 10 s, answer reads with "not ready" until there is a page, and take it back w
 
 Coming forward raises the app's windows over others. The order the person had is remembered before and put back after,
 and that stops as soon as they click or the front is lent again.
+
+- **Coming forward without the windows is no way out.** SkyLight's call with "no windows" put the app's window on top
+  at once, just as `activate` did, 6 of 6 each, and afterwards it was still over other apps' windows (run 52101824251,
+  macOS 26, a test app).
+- **A raise answers "success" even when the window stays under.** So only the window server's list counts, read after
+  each raise. If the order isn't right after one round, there is a second.
+- **A window of an app that isn't in front goes no higher than under the windows of the app that is.** So that app's
+  windows are raised first, and the others after them. The other way round, the order was wrong 6 of 6 times (proof
+  lane, run 52101372255).
+- **Not solved:** if the app in front has no window, such as Finder on a bare desktop, the windows of other apps stay
+  under the borrowed app's. That is only written to the trace so far; the receipt doesn't say it.
+
+## Keys that a window for files would take
+
+While a window for files, a sheet or a modal dialog is open, command keys are refused, except select all, copy, cut,
+paste and undo. Command-Shift-G in such a window opens a field that takes any path, past the rules about files.
+
+## Options in a page's own list
+
+Some pages build a list from plain text, with nothing to press. Such a text counts as an option, and can be clicked,
+only if it lies in what the page itself calls a list, directly or in a group. Other plain text can't be clicked.

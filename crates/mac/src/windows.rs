@@ -70,9 +70,8 @@ fn is_as_it_was(pid: i32, lay: &[Window]) -> Result<(), Vec<Window>> {
 
 /// The order to raise them in, so that each ends up over the next. A window of an app that isn't in front goes no
 /// higher than under those of the app that is, so that app's come first.
-fn to_raise(over: &[Window]) -> Vec<Window> {
-    let Some(first) = over.first() else { return Vec::new() };
-    let (theirs, others): (Vec<Window>, Vec<Window>) = over.iter().rev().partition(|w| w.pid == first.pid);
+fn to_raise(over: &[Window], in_front: i32) -> Vec<Window> {
+    let (theirs, others): (Vec<Window>, Vec<Window>) = over.iter().rev().partition(|w| w.pid == in_front);
     [theirs, others].concat()
 }
 
@@ -108,7 +107,7 @@ pub(crate) fn put_back(theirs: i32) {
             if is_as_it_was(pid, &lay).is_ok() {
                 break;
             }
-            for w in to_raise(&lay) {
+            for w in to_raise(&lay, theirs) {
                 if !ours() || clock::left(end).is_zero() {
                     break;
                 }
@@ -155,8 +154,11 @@ mod tests {
     #[test]
     fn the_app_in_front_goes_first_and_the_lowest_window_before_those_above_it() {
         let w = |id, pid| Window { id, pid };
-        let raised = to_raise(&[w(1, 7), w(2, 8), w(3, 7), w(4, 9)]);
-        assert_eq!(raised.iter().map(|w| w.id).collect::<Vec<_>>(), [3, 1, 4, 2]);
-        assert!(to_raise(&[]).is_empty());
+        let raised = |in_front| {
+            to_raise(&[w(1, 7), w(2, 8), w(3, 7), w(4, 9)], in_front).iter().map(|w| w.id).collect::<Vec<_>>()
+        };
+        assert_eq!(raised(7), [3, 1, 4, 2]);
+        assert_eq!(raised(8), [2, 4, 3, 1], "the app in front needn't have the topmost window");
+        assert_eq!(raised(5), [4, 3, 2, 1], "nor any window");
     }
 }
