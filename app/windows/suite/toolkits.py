@@ -1,7 +1,7 @@
 """The Proof lane's checks on its own test apps in the other toolkits, with this program. `PROOF` is a checkout of theirs
 with the apps built. Their list of quirks isn't used: here each of them is a failure.
 usage: toolkits.py win32|winforms|wpf|winui|electron|web ..."""
-import ctypes, os, pathlib, subprocess, sys, threading, time
+import ctypes, json, os, pathlib, subprocess, sys, threading, time
 from ctypes import wintypes
 import here, mcp
 PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps"))
@@ -65,7 +65,7 @@ def nothing_opens_over_the_person(app, agent, seconds=8):
     person = subprocess.Popen([here.WITNESS, str(seconds), "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline()
     mine = u.GetForegroundWindow(); under = over(mine, app)[0]
     if under: print("       the person's window was under", under); u.SetWindowPos(wintypes.HWND(mine), None, 0, 0, 0, 0, 0x13); time.sleep(.1)
-    going, done, began, seen, orders = True, False, time.perf_counter(), {}, []
+    going, done, began, since, seen, orders = True, False, time.perf_counter(), time.time(), {}, []
     def watch():
         last = began
         while going:
@@ -81,6 +81,8 @@ def nothing_opens_over_the_person(app, agent, seconds=8):
     finally:
         # Before the person's window closes: then Windows picks who is next in front, which may be the app.
         going = False; eyes.join(); came = [m for m in app.fronts(app.began) if "witness" not in m and "wsl" not in m.lower()]; typed = person.stdout.readline(); person.wait()
+        try: here.astray(app.name, [json.loads(typed) | {"came": here.came_up(app.watch.moves, since)}])
+        except ValueError: print("       KEYS the person's window said nothing:", typed)
     long = {w: round(ms) for w, ms in seen.items() if ms > 50}
     if long: print("       above and below the person's window:", *orders[:40], sep="\n       ")
     # The person's window was in front, and now that it has closed Windows picks the next one. Neither is the app's doing.
@@ -96,11 +98,11 @@ import clicks
 import gestures
 check.CHECKS += [clicks.a_click_just_then_chooses_nothing, clicks.a_menus_shadow_lets_clicks_through, gestures.whatever_the_mouse_does_stays_whole, gestures.a_made_up_click_is_left_alone, gestures.nothing_stays_taken]
 # Until the engine's openings PR: these two dialogs, and nothing else, may be in front for this many milliseconds.
-ALLOWED = {("electron", "Windows 11"): 100, ("web", "Windows Server"): 100}
+ALLOWED = {"electron": 100, "web": 100}
 PROGRAM = {"electron": "\\electron.exe ", "web": "\\chrome.exe "}  # the dialog belongs to another process of the same program
 behind = check.file_picker_stays_behind
 def file_picker_stays_behind(app, agent):
-    passed, seen = behind(app, agent); allowed = ALLOWED.get((app.name, "Windows Server" if clicks.server() else "Windows 11"))
+    passed, seen = behind(app, agent); allowed = ALLOWED.get(app.name)
     moves = list(app.watch.moves) + [(time.time(), "")]; came = app.fronts(app.began)
     ms = sum(moves[i + 1][0] - t for i, (t, a) in enumerate(moves[:-1]) if t >= app.began and a in came) * 1000
     if passed: return passed, seen

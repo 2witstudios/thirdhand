@@ -47,6 +47,8 @@ For the pointer the asking costs up to 0.05 ms a move. With every core busy, the
 
 After choosing, thirdhand reads the value again and says so if it isn't the one asked for.
 
+**Open fault, to be fixed before any release: the person's typing can go into the agent's page.** Seen in Chrome on ARM. While an agent fills in a page there and a third program's window comes up by itself, Chrome can get the front for a moment, and the keys the person types then go into the page. It was 21 keys once in 352 tries; since thirdhand waits until a reported change is true, it was 2 and 3 keys in two of about 150 tries ([run](https://github.com/2witstudios/thirdhand/actions/runs/52107953847)). Each time a console of the hosted machine's own had just come up. Why Windows lets Chrome through then isn't known, and we couldn't force it. Every run now counts it: the lines that begin with `KEYS` say how many keys went astray, what came up, and when.
+
 **A click on a menu's shadow** goes to the person's window below: 20 of 20 on Windows 11 on ARM, with WinForms. Server 2025 draws no shadows, so it isn't tested there. The shadow can lie over the person's window for about 110 ms.
 
 **On a busy computer** an app may raise a dialog again long after showing it, and its main window with it. With every core busy, WPF's lay over the person's window for 1.8 s, in 2 of 14 tries on Server 2025. Now that is noticed and put back. `what_an_app_raises_later_goes_back` forces it, and `nor_on_a_busy_computer` tries it under load.

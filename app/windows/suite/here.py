@@ -57,6 +57,18 @@ def close(name):
         return True
     top = [None]
     if mine: u.EnumWindows(each, None); u.EnumWindows(frames, None); time.sleep(.6)
+def came_up(moves, since):
+    """What was in front from `since` on: when it came, in ms, for how long, and what. The first is whoever had it then."""
+    moves = list(moves) + [(time.time(), "")]
+    return [(round((t - since) * 1000), round((moves[i + 1][0] - t) * 1000), pathlib.PureWindowsPath(a).name or a) for i, (t, a) in enumerate(moves[:-1]) if moves[i + 1][0] > since]
+def astray(name, tries):
+    """One line in every run, to count by: how many of the person's keys didn't reach their window. And for each such try, and each in
+    which something came up, what came up and when. It happens in Chrome on ARM, and what makes it happen isn't known."""
+    lost = [0 if t["typed"] == t["arrived"] else max(1, len(t["typed"]) - len(t["arrived"])) for t in tries]
+    print(f"       KEYS {name}: {sum(n > 0 for n in lost)} of {len(tries)} tries lost any, {sum(lost)} of {sum(len(t['typed']) for t in tries)} keys", flush=True)
+    for t, n in zip(tries, lost):
+        if n or len(t["came"]) > 1: print(f"       KEYS {name}: {n} lost; in front (from ms, for ms, what): {t['came']}; the agent worked: {t.get('worked')}", flush=True)
+
 class _Last(ctypes.Structure): _fields_ = [("size", ctypes.c_uint), ("at", ctypes.c_uint)]
 def idle():
     l = _Last(8, 0); ctypes.windll.user32.GetLastInputInfo(ctypes.byref(l)); return ((ctypes.windll.kernel32.GetTickCount() - l.at) & 0xFFFFFFFF) / 1000

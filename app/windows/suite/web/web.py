@@ -20,7 +20,7 @@ class Web:
                 self.wfile.write(b"<!doctype html><title>Slow Store</title>"); self.wfile.flush(); web.rest.wait(30)
                 self.wfile.write(b'<h1>Here at last</h1><button>Buy nothing</button><img src="/picture" alt="A picture">'
                                  + f'<iframe src="http://localhost:{web.server.server_port}/till?key=secret"></iframe><iframe src="data:text/html,<title>Nobody</title><button>Whose is it</button>"></iframe>'.encode())
-            def do_POST(self): web.state = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); self.send_response(204); self.end_headers()
+            def do_POST(self): web.asked.append((round(time.time(), 1), "its state")); web.state = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); self.send_response(204); self.end_headers()
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_port}/"; self.profile = tempfile.mkdtemp(prefix="thirdhand-chrome-")
         if not quiet(): raise SystemExit("someone is using the computer, and a new Chrome would come forward")
@@ -34,7 +34,7 @@ class Web:
     def why(self, pid):
         """What there was instead of the page. On a hosted machine a picture is kept too."""
         front, runs = front_app(), here.ours[self.profile].poll() is None
-        here.keep("the test Chrome didn't open", asked=self.asked, front=front)
+        here.keep("the test Chrome didn't open", asked=self.asked, front=front, programs={n: sorted(p) for n, p in here.names().items()}, **{log: (here.sh("wevtutil", "qe", log, "/c:60", "/rd:true", "/f:text").stdout or "").splitlines() for log in ("Application", "System")})
         return f"the test Chrome didn't open in 20 s. It {'is' if runs else 'is not'} running, it asked for {[a for _, a in self.asked] or 'nothing'}, and in front was: {front}"
     def close(self):
         self.server.shutdown(); chrome_down(self.profile); time.sleep(1); shutil.rmtree(self.profile, ignore_errors=True)
