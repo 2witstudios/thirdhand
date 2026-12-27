@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "What a build leaves behind"
+paths = ['''(^|/)target/''', '''(^|/)build/''']

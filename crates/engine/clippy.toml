@@ -1,0 +1,9 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+# The engine waits for something to happen, with a limit, and asks the platform for the time.
+disallowed-methods = [
+    { path = "std::thread::sleep", reason = "wait for an event instead" },
+    { path = "std::time::Instant::now", reason = "ask the hands, so a test can own the clock" },
+    { path = "std::time::SystemTime::now", reason = "ask the hands, so a test can own the clock" },
+]

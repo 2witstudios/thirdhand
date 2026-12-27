@@ -1,0 +1,142 @@
+//! The rules of this repository that no ready-made tool checks. Each finding says where, what and why.
+//!
+//! Formatting and lints are `cargo fmt` and `cargo clippy`; licences and known vulnerabilities are
+//! `cargo deny`; secrets are `gitleaks`. `check.sh` runs them all.
+
+mod manifest;
+mod people;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub use people::personal;
+
+/// Lines in one source file.
+pub const LONGEST_FILE: usize = 400;
+/// Lines in everything that ships.
+pub const MOST_SHIPPED: usize = 15_000;
+/// Direct dependencies of one crate.
+pub const MOST_DEPENDENCIES: usize = 10;
+
+/// The new code. The prototypes beside it are kept to be read, and go away.
+const OURS: [&str; 4] = ["crates/", "app/", "rules/", "proof/"];
+/// They call the system, which can't be done without `unsafe`.
+const PLATFORMS: [&str; 2] = ["crates/mac/", "crates/windows/"];
+const SOURCE: [&str; 5] = ["rs", "swift", "py", "sh", "ps1"];
+/// Made by a build or a run, or not ours.
+const SKIPPED: [&str; 7] = ["target", "build", "out", ".git", ".pu", ".claude", "node_modules"];
+/// Holds the names that `names` looks for.
+const NAMES: &str = include_str!("../names.txt");
+
+/// A text file: where it is, written with `/`, and what it says.
+struct File {
+    path: String,
+    text: String,
+}
+
+/// Every rule that something under `root` breaks.
+pub fn check(root: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    collect(root, root, &mut files);
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    let mut found = Vec::new();
+    let mut shipped = 0;
+    for f in &files {
+        let lines = f.text.lines().count();
+        let source = SOURCE.iter().any(|e| f.path.ends_with(&format!(".{e}")));
+        let ours = OURS.iter().any(|o| f.path.starts_with(o));
+        if ships(&f.path) && source {
+            shipped += lines;
+        }
+        if source && ours && lines > LONGEST_FILE {
+            found.push(format!("{}: {lines} lines, and {LONGEST_FILE} is the most", f.path));
+        }
+        if f.path.starts_with("crates/engine/") {
+            found.extend(names(f));
+        }
+        if f.path.ends_with(".rs") {
+            found.extend(unsafety(f));
+        }
+        if f.path.ends_with("Cargo.toml") && ours {
+            found.extend(manifest::check(&f.path, &f.text));
+        }
+        found.extend(personal(&f.path, &f.text));
+    }
+    if shipped > MOST_SHIPPED {
+        found.push(format!("{shipped} shipped lines, and {MOST_SHIPPED} is the most"));
+    }
+    found
+}
+
+/// The fake desktop is counted too, though nobody gets it: a count that is easy to check beats a flattering one.
+fn ships(path: &str) -> bool {
+    path.starts_with("app/") || path.starts_with("crates/") && path.contains("/src/")
+}
+
+fn collect(root: &Path, dir: &Path, into: &mut Vec<File>) {
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path: PathBuf = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        // Not through links, which can lead out of the repository or in circles.
+        let Ok(kind) = entry.file_type() else { continue };
+        // In a worktree `.git` is a file.
+        if SKIPPED.contains(&name.as_str()) {
+            continue;
+        }
+        if kind.is_dir() {
+            collect(root, &path, into);
+        } else if kind.is_file()
+            && let Ok(text) = fs::read_to_string(&path)
+        {
+            let path = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+            into.push(File { path, text });
+        }
+    }
+}
+
+/// A platform or an app named in the engine, in code, words or a file's own name.
+fn names(f: &File) -> Vec<String> {
+    let banned: Vec<&str> = NAMES.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+    let is_banned = |word: &str| {
+        banned.iter().any(|b| {
+            if b.starts_with(char::is_uppercase) { word == *b } else { word.eq_ignore_ascii_case(b) }
+        })
+    };
+    let lines = std::iter::once((0, f.path.as_str())).chain((1..).zip(f.text.lines()));
+    let mut found = Vec::new();
+    for (n, line) in lines {
+        for word in line.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()) {
+            if is_banned(word) || humps(word).iter().any(|w| is_banned(w)) {
+                found.push(format!("{}:{n}: the engine names \"{word}\"", f.path));
+            }
+        }
+    }
+    found
+}
+
+/// The parts of a name such as `MacHands`.
+fn humps(word: &str) -> Vec<&str> {
+    let mut cuts: Vec<usize> =
+        word.char_indices().filter(|(_, c)| c.is_uppercase()).map(|(i, _)| i).collect();
+    cuts.push(word.len());
+    let mut from = 0;
+    let mut parts = Vec::new();
+    for cut in cuts {
+        parts.push(&word[from..cut]);
+        from = cut;
+    }
+    parts
+}
+
+/// The compiler forbids it as well, but a crate could forget to ask.
+fn unsafety(f: &File) -> Vec<String> {
+    let shipped = f.path.starts_with("crates/") || f.path.starts_with("app/");
+    if !shipped || PLATFORMS.iter().any(|p| f.path.starts_with(p)) {
+        return Vec::new();
+    }
+    let code = |line: &str| line.split("//").next().unwrap_or("").to_owned();
+    let named =
+        |line: &str| code(line).split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == "unsafe");
+    let hits = (1..).zip(f.text.lines()).filter(|(_, l)| named(l));
+    hits.map(|(n, _): (usize, _)| format!("{}:{n}: `unsafe` outside the platform crates", f.path)).collect()
+}

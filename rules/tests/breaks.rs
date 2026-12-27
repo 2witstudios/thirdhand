@@ -1,0 +1,117 @@
+//! Each rule, broken on purpose in a small copy of the layout. `breaks.sh` does the same to the real one.
+#![allow(clippy::unwrap_used)]
+
+use std::fs;
+use std::path::PathBuf;
+
+/// A folder that is gone afterwards.
+struct Tree(PathBuf);
+
+impl Tree {
+    fn new(name: &str) -> Tree {
+        let root = std::env::temp_dir().join(format!("rules-{}-{name}", std::process::id()));
+        let tree = Tree(root);
+        tree.write("crates/engine/Cargo.toml", "[package]\n[lints]\nworkspace = true\n[dependencies]\n");
+        tree.write(
+            "crates/engine/src/lib.rs",
+            "//! Apps have windows, and a machine has an edgeless screen.\n",
+        );
+        tree
+    }
+
+    fn write(&self, path: &str, text: &str) {
+        let path = self.0.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    /// The one finding there is after writing this file.
+    fn breaks(&self, path: &str, text: &str) -> String {
+        assert_eq!(rules::check(&self.0), Vec::<String>::new(), "sound before");
+        self.write(path, text);
+        let found = rules::check(&self.0);
+        assert_eq!(found.len(), 1, "{found:?}");
+        found[0].clone()
+    }
+}
+
+impl Drop for Tree {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[track_caller]
+fn says(found: &str, words: &str) {
+    assert!(found.contains(words), "{found}");
+}
+
+#[test]
+fn a_platform_or_app_named_in_the_engine() {
+    for (i, line) in
+        ["fn on_mac() {}", "struct WindowsHands;", "// as in Safari", "const X: &str = \"slack\";"]
+            .into_iter()
+            .enumerate()
+    {
+        let found = Tree::new(&format!("name{i}")).breaks("crates/engine/src/a.rs", line);
+        says(&found, "crates/engine/src/a.rs:1: the engine names");
+    }
+    says(&Tree::new("name-file").breaks("crates/engine/src/uia.rs", ""), "names \"uia\"");
+}
+
+#[test]
+fn unsafe_outside_the_platform_crates() {
+    let bad = "fn a() {\n    unsafe { b() }\n}\n";
+    says(&Tree::new("unsafe").breaks("crates/server/src/lib.rs", bad), "lib.rs:2: `unsafe`");
+    let tree = Tree::new("safe");
+    tree.write("crates/mac/src/lib.rs", bad);
+    tree.write("crates/server/src/lib.rs", "// unsafe is a word here\n");
+    assert!(rules::check(&tree.0).is_empty());
+}
+
+#[test]
+fn a_file_over_400_lines() {
+    let long = "// a\n".repeat(rules::LONGEST_FILE + 1);
+    says(&Tree::new("long").breaks("proof/a.swift", &long), "401 lines");
+    let tree = Tree::new("just");
+    tree.write("proof/a.swift", &"// a\n".repeat(rules::LONGEST_FILE));
+    assert!(rules::check(&tree.0).is_empty());
+}
+
+#[test]
+fn more_shipped_lines_than_allowed() {
+    let tree = Tree::new("shipped");
+    let full = "// a\n".repeat(rules::LONGEST_FILE);
+    for i in 0..rules::MOST_SHIPPED / rules::LONGEST_FILE {
+        tree.write(&format!("crates/server/src/m{i}.rs"), &full);
+    }
+    let rest = rules::MOST_SHIPPED % rules::LONGEST_FILE;
+    says(&tree.breaks("app/last.swift", &"// a\n".repeat(rest)), "15001 shipped lines");
+}
+
+#[test]
+fn dependencies_too_many_or_without_a_reason() {
+    let head = "[package]\n[lints]\nworkspace = true\n[dependencies]\n";
+    let path = "crates/server/Cargo.toml";
+    let bare = format!("{head}serde = \"1\"\n");
+    says(&Tree::new("bare").breaks(path, &bare), "\"serde\" has no reason");
+    let eleven: String = (0..11).map(|i| format!("a{i} = \"1\" # needed\n")).collect();
+    says(&Tree::new("eleven").breaks(path, &format!("{head}{eleven}")), "11 direct dependencies");
+    let table = "[package]\n[lints]\nworkspace = true\n[dependencies.serde]\nversion = \"1\"\n";
+    says(&Tree::new("table").breaks(path, table), "on one line");
+    says(&Tree::new("lints").breaks(path, "[package]\n"), "no lints");
+    let tree = Tree::new("sound");
+    tree.write(path, &format!("{head}engine.workspace = true\n# reads what agents send\nserde = \"1\"\n"));
+    assert!(rules::check(&tree.0).is_empty());
+}
+
+#[test]
+fn something_personal() {
+    let at = |who: &str, host: &str| format!("write to {who}@{host}\n");
+    says(&Tree::new("mail").breaks("docs/a.md", &at("ada", "lovelace.dev")), "docs/a.md:1: an email address");
+    says(&Tree::new("home").breaks("docs/a.md", concat!("in /Us", "ers/ada/notes")), "home folder");
+    says(&Tree::new("home2").breaks("docs/a.md", concat!("in C:\\Us", "ers\\ada\\notes")), "home folder");
+    let tree = Tree::new("nobody");
+    tree.write("docs/a.md", &at("ada", "example.com"));
+    assert!(rules::check(&tree.0).is_empty());
+}
