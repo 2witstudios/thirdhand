@@ -356,7 +356,7 @@ pub(crate) fn opened(pid: u32, theirs: Option<isize>, since: u64, ticket: Ticket
 
 /// What an app does within this time is by our doing, unless the person calls it.
 fn keep_behind(s: &mut State, pid: u32, ticket: Ticket) {
-    look::out(quirks::LATE);
+
     let end = clock::now() + quirks::LATE;
     s.touched.insert(pid, (ticket, end));
     s.record.behind(pid.into(), ticket, end);
