@@ -148,7 +148,7 @@ unsafe extern "system" fn clicked(code: i32, what: WPARAM, l: LPARAM) -> LRESULT
     let mouse = unsafe { &*(l.0 as *const MSLLHOOKSTRUCT) };
     // A made-up click of any program goes on as it came, ours too.
     let real =
-        mouse.flags & LLMHF_INJECTED == 0 || mouse.dwExtraInfo != ears::OURS && MADE_UP_TOO.load(SeqCst);
+        mouse.flags & LLMHF_INJECTED == 0 || mouse.dwExtraInfo != touch::OURS && MADE_UP_TOO.load(SeqCst);
     if code >= 0
         && real
         && let Some((what, how, data)) = read(what.0 as u32, mouse.mouseData)
@@ -165,7 +165,7 @@ unsafe extern "system" fn clicked(code: i32, what: WPARAM, l: LPARAM) -> LRESULT
             }
         }
     }
-    if code >= 0 && mouse.dwExtraInfo == ears::OURS && too_late(what.0 as u32, mouse.pt) {
+    if code >= 0 && mouse.dwExtraInfo == touch::OURS && too_late(what.0 as u32, mouse.pt) {
         return LRESULT(1);
     }
     // SAFETY: passed on as it came.
@@ -260,7 +260,7 @@ fn settled(all: &[(What, Part)], end: Moment) -> Option<u64> {
 }
 
 fn input(flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32, data: u32, time: u32) -> INPUT {
-    let mi = MOUSEINPUT { dx, dy, mouseData: data, dwFlags: flags, time, dwExtraInfo: ears::OURS };
+    let mi = MOUSEINPUT { dx, dy, mouseData: data, dwFlags: flags, time, dwExtraInfo: touch::OURS };
     INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }
 }
 

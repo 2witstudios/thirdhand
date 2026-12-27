@@ -201,7 +201,7 @@ fn after_the_choice(window: isize, turn: u64) {
     if !there || state(|s| s.turns) != turn {
         return;
     }
-    if listed && !ears::escaped() {
+    if listed && !touch::escaped() {
         // Read as if for the first time: whoever is there is the person's.
         missed();
     } else {
@@ -245,7 +245,7 @@ fn came(window: isize, when: Moment) -> bool {
     if pid == 0 || desk::is_launcher(window) {
         return true;
     }
-    let called = ears::since_called();
+    let called = touch::since_called();
     let noted = state(|s| {
         // Asked while nobody else can note anything. That the person's own app was back counts even if it is over.
         if !is_front(window) && s.record.front().theirs != Some(pid.into()) {
@@ -303,7 +303,7 @@ fn see_it_back(pid: u32, to: isize, turn: u64) {
     let (since, end) = (ears::tick(), clock::now() + quirks::FRONT);
     while !clock::left(end).is_zero() {
         std::thread::park_timeout(quirks::UNANNOUNCED);
-        if ears::switched_since(since) || state(|s| s.turns) != turn {
+        if touch::switched_since(since) || state(|s| s.turns) != turn {
             return;
         }
         if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
@@ -324,7 +324,7 @@ pub(crate) fn opened(pid: u32, theirs: Option<isize>, since: u64, ticket: Ticket
         s.last = theirs;
         s.opened.insert(pid, (theirs, since));
     });
-    if desk::front().is_some_and(|w| desk::app_of(w) == pid) && !ears::switched_since(since) {
+    if desk::front().is_some_and(|w| desk::app_of(w) == pid) && !touch::switched_since(since) {
         put_back(theirs, true);
     }
 }
@@ -337,11 +337,11 @@ pub(crate) fn no_more(pid: u32) {
     let may = state(|s| {
         // Any app may have been in front before we began to listen.
         let until = s.until.get(&pid).copied().unwrap_or_else(ears::began);
-        s.now != pid && (ears::clicked_last(pid) || !ears::touched_since(until))
+        s.now != pid && (touch::clicked_last(pid) || !touch::touched_since(until))
     });
     let Some(front) = desk::front() else { return };
     // With nobody there no key can go astray, and it would keep the screen from locking.
-    if !may || ears::since_touched() > quirks::THERE {
+    if !may || touch::since_touched() > quirks::THERE {
         return;
     }
     // Windows grants the right to one program at a time, and the app in front and the desktop have it

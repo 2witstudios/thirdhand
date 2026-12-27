@@ -176,7 +176,7 @@ impl Hands for Windows {
     }
 
     fn person(&self) -> Person {
-        Person { front: front::known(), idle: ears::idle() }
+        Person { front: front::known(), idle: touch::idle() }
     }
 
     fn give_back(&self) {

@@ -140,7 +140,7 @@ fn send(keys: &Keys) -> Result<Answer, No> {
             wScan: scan(key) as u16,
             dwFlags: flags,
             time: 0,
-            dwExtraInfo: ears::OURS,
+            dwExtraInfo: touch::OURS,
         };
         INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } }
     };

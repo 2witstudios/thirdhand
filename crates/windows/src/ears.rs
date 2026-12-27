@@ -1,7 +1,7 @@
-//! What apps announce and what the person's hands do, heard on one thread of its own.
+//! What apps announce, heard on one thread of its own. The person's hands are heard there too: see `touch`.
 //!
 //! Apps announce changes through accessibility events, which the system hands to a thread that asked
-//! for them. The person's keys and clicks come as raw input. Which one is asked only for changing windows.
+//! for them.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::SeqCst};
@@ -10,33 +10,21 @@ use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use engine::hands::{Event, Moment, What};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::{
     GetCurrentThreadId, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
 };
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_ESCAPE, VK_LWIN, VK_MENU, VK_RWIN,
-    VK_SHIFT,
-};
-use windows::Win32::UI::Input::{
-    GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK,
-    RIM_TYPEKEYBOARD, RIM_TYPEMOUSE, RegisterRawInputDevices,
-};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY,
-    EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH,
-    EVENT_SYSTEM_FOREGROUND, GetMessageW, HWND_MESSAGE, MSG, OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW,
-    PostThreadMessageW, RI_KEY_BREAK, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT,
-    WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT, WNDCLASSW,
+    DispatchMessageW, EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE,
+    EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_FOREGROUND, GetMessageW,
+    MSG, OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW, PostThreadMessageW, WINEVENT_OUTOFCONTEXT,
+    WINEVENT_SKIPOWNPROCESS, WM_APP,
 };
-use windows::core::w;
 
-use crate::{clicks, clock, desk, front, held, order};
+use crate::{clock, desk, front, order, touch};
 
-/// Marks keys sent from here, so they don't count as the person's.
-pub(crate) const OURS: usize = 0x3368_6E64;
 /// A request to listen to the process in `wParam`, or to stop doing so when `lParam` is 1.
 const LISTEN: u32 = WM_APP + 1;
 /// From the first event of UI Automation to the last of accessibility.
@@ -78,14 +66,6 @@ struct Ears {
     lines: Mutex<HashMap<u32, Line>>,
     bell: Condvar,
     thread: AtomicU32,
-    /// When the person last pressed a key or a button, in the system's milliseconds.
-    touched: AtomicU64,
-    /// When they last clicked, or pressed a key that can bring an app forward.
-    switched: AtomicU64,
-    /// The app they last clicked in, unless they have pressed a key since.
-    clicked: AtomicU32,
-    /// Whether the last key they pressed was Escape, which leaves a list of windows without a choice.
-    escaped: AtomicBool,
     /// Since when we listen.
     began: AtomicU64,
     started: AtomicBool,
@@ -95,7 +75,7 @@ fn ears() -> &'static Ears {
     static EARS: OnceLock<Ears> = OnceLock::new();
     let ears = EARS.get_or_init(Ears::default);
     if !ears.started.swap(true, SeqCst) {
-        ears.touched.store(last_input(), SeqCst);
+        touch::begin();
         ears.began.store(tick(), SeqCst);
         let (ready, is_ready) = channel();
         std::thread::spawn(move || run(&ready));
@@ -113,15 +93,6 @@ fn lines() -> MutexGuard<'static, HashMap<u32, Line>> {
 pub(crate) fn tick() -> u64 {
     // SAFETY: takes nothing.
     unsafe { GetTickCount64() }
-}
-
-/// Before we listened, the system's own note has to do. It counts the pointer's moves too.
-fn last_input() -> u64 {
-    let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
-    // SAFETY: the structure says its own size.
-    let known = unsafe { GetLastInputInfo(&mut last) }.as_bool();
-    let now = tick();
-    if known { now - u64::from((now as u32).wrapping_sub(last.dwTime)) } else { now }
 }
 
 /// Begins to listen, before anything else touches an app.
@@ -223,74 +194,13 @@ fn hear(line: &mut Line, what: What) {
     }
 }
 
-/// How long ago the person last used the keyboard or a mouse button. Nothing while they hold a key that
-/// would change ours.
-pub(crate) fn idle() -> Duration {
-    if holding() { Duration::ZERO } else { since_touched() }
-}
-
-/// Whether the person holds such a key.
-pub(crate) fn holding() -> bool {
-    // SAFETY: takes a key's number.
-    let held = |k: u16| unsafe { GetAsyncKeyState(i32::from(k)) } < 0;
-    [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN].iter().any(|k| held(k.0))
-}
-
-/// Whether the person used the keyboard or a mouse button after that.
-pub(crate) fn touched_since(tick: u64) -> bool {
-    ears().touched.load(SeqCst) > tick
-}
-
-/// How long ago the person last touched something, whatever they hold now.
-pub(crate) fn since_touched() -> Duration {
-    Duration::from_millis(tick().saturating_sub(ears().touched.load(SeqCst)))
-}
-
 /// Since when we know what the person touches.
 pub(crate) fn began() -> u64 {
     ears().began.load(SeqCst)
 }
 
-/// Whether an app got the last of what the person did.
-pub(crate) fn clicked_last(pid: u32) -> bool {
-    ears().clicked.load(SeqCst) == pid
-}
-
-/// How long ago the person last did something that can bring an app forward. Typing isn't that.
-pub(crate) fn since_called() -> Duration {
-    Duration::from_millis(tick().saturating_sub(ears().switched.load(SeqCst)))
-}
-
-/// Whether they left it at that: Escape was the last key.
-pub(crate) fn escaped() -> bool {
-    ears().escaped.load(SeqCst)
-}
-
-/// Whether the person may have chosen a window since then.
-pub(crate) fn switched_since(tick: u64) -> bool {
-    ears().switched.load(SeqCst) >= tick
-}
-
 fn run(ready: &Sender<()>) {
-    // SAFETY: the class and its name live as long as the program, and the window belongs to this thread.
-    let window = unsafe {
-        let class =
-            WNDCLASSW { lpfnWndProc: Some(hands), lpszClassName: w!("thirdhand ears"), ..Default::default() };
-        RegisterClassW(&class);
-        let (ex, style, parent) = (WINDOW_EX_STYLE(0), WINDOW_STYLE(0), Some(HWND_MESSAGE));
-        CreateWindowExW(ex, class.lpszClassName, None, style, 0, 0, 0, 0, parent, None, None, None)
-    };
-    if let Ok(window) = window {
-        // 6 is a keyboard, 2 a mouse.
-        let device = |usage| RAWINPUTDEVICE {
-            usUsagePage: 1,
-            usUsage: usage,
-            dwFlags: RIDEV_INPUTSINK,
-            hwndTarget: window,
-        };
-        // SAFETY: the devices are passed with their size, and the window is ours.
-        let _ = unsafe { RegisterRawInputDevices(&[6, 2].map(device), size_of::<RAWINPUTDEVICE>() as u32) };
-    }
+    touch::listen();
     // SAFETY: takes nothing.
     ears().thread.store(unsafe { GetCurrentThreadId() }, SeqCst);
     let all = hook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0);
@@ -358,43 +268,4 @@ unsafe extern "system" fn heard(
     }
     let pid = desk::process_of(window.0 as isize);
     tell(pid, What::Changed);
-}
-
-/// The person's hands. Only that a key or button was pressed, and whether it is one that changes windows.
-unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    if message == WM_INPUT {
-        let (mut raw, mut size) = (RAWINPUT::default(), size_of::<RAWINPUT>() as u32);
-        let (header, into) = (size_of::<RAWINPUTHEADER>() as u32, (&raw mut raw).cast());
-        // SAFETY: the buffer is as big as it is said to be, and the handle came with this message.
-        let got = unsafe { GetRawInputData(HRAWINPUT(l.0 as _), RID_INPUT, Some(into), &mut size, header) };
-        if got != u32::MAX && raw.header.dwType == RIM_TYPEKEYBOARD.0 {
-            // SAFETY: the type says which of the union it is.
-            let key = unsafe { raw.data.keyboard };
-            if key.ExtraInformation as usize != OURS {
-                touched([VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher());
-                ears().clicked.store(0, SeqCst);
-                let was = ears().escaped.load(SeqCst) && u32::from(key.Flags) & RI_KEY_BREAK != 0;
-                ears().escaped.store(was || key.VKey == VK_ESCAPE.0, SeqCst);
-            }
-        } else if got != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE.0 {
-            // SAFETY: the type says which of the union it is.
-            let buttons = unsafe { raw.data.mouse.Anonymous.Anonymous.usButtonFlags };
-            // 1, 4 and 16: the left, right and middle button went down.
-            if buttons & 21 != 0 {
-                let window = clicks::under_the_pointer();
-                touched(true);
-                ears().clicked.store(desk::app_of(window), SeqCst);
-            }
-        }
-    }
-    // SAFETY: passed on as it came.
-    unsafe { DefWindowProcW(window, message, w, l) }
-}
-
-fn touched(switches: bool) {
-    ears().touched.store(tick(), SeqCst);
-    held::let_go();
-    if switches {
-        ears().switched.store(tick(), SeqCst)
-    }
 }

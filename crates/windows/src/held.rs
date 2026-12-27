@@ -24,8 +24,8 @@ fn ask(for_what: FOREGROUND_WINDOW_LOCK_CODE) -> bool {
 /// Something is about to be done in an app. Whatever the person calls comes forward as ever: nothing is held if
 /// they have done anything since the app was started, and in the last while.
 pub(crate) fn hold(pid: u32) {
-    let (now, there) = (ears::tick(), ears::since_touched() <= quirks::THERE);
-    if there && ears::touched_since(desk::started(pid)) {
+    let (now, there) = (ears::tick(), touch::since_touched() <= quirks::THERE);
+    if there && touch::touched_since(desk::started(pid)) {
         return;
     }
     // Only who has the front or gave the last input may ask for it.
@@ -33,7 +33,7 @@ pub(crate) fn hold(pid: u32) {
         return;
     }
     let first = lock(&HELD).replace(now + quirks::HUSH.as_millis() as u64).is_none();
-    if ears::touched_since(now) {
+    if touch::touched_since(now) {
         return let_go();
     }
     if first {
