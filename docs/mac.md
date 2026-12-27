@@ -190,3 +190,43 @@ paste and undo. Command-Shift-G in such a window opens a field that takes any pa
 
 Some pages build a list from plain text, with nothing to press. Such a text counts as an option, and can be clicked,
 only if it lies in what the page itself calls a list, directly or in a group. Other plain text can't be clicked.
+
+## The window that asks the person
+
+`mac_hands::question::confirm`. From left to right: “Don’t allow”, “Allow once”, and “Allow until it closes” if that is
+offered. Without that offer there are two, “Don’t allow” and “Allow”. The window decides nothing.
+
+- Return and Escape are a no whatever is chosen. So is a window that something closed. Tab chooses, Space presses.
+- It comes up without the focus, so nothing that someone is typing ends up in it. A click into it gives it that, or
+  Control-Shift-Command-Space from anywhere. Neither is an answer, and the app in front stays in front.
+- It takes no answer until it has had the focus for 0.7 s, where it was put, with no other window over it and nobody
+  typing. So with a mouse it takes two clicks: one into the window, one on the answer.
+- The time starts anew when it gets the focus, five minutes at most in all.
+
+**The combination** writes no letter on any layout, as it has no Option in it. VoiceOver's all have Control and Option
+together. Space is in the same place under the same name everywhere. macOS lists its own combinations
+(`CopySymbolicHotKeys`), and the test on hosted Macs sees that this isn't one of them. Another app may have it for
+itself; then a click still gives the focus. It is taken only while a question is open.
+
+**Who made a click or a key.** macOS notes the process that made an event in `kCGEventSourceUnixProcessID`. Measured on
+15.8.3 and 26.7.3 (run 52070455613), with events that a program put in at the hardware, the session or straight at our
+process, by the older calls, by `IOHIDPostEvent` and by System Events: all that arrived had the program's number, also
+when the program had written 0 there first. Accessibility's press comes with no event at all, and there is nothing
+here that takes one. An own mouse or keyboard made in software was refused, to root as well.
+
+**That a real device gives 0 is not measured.** Hosted machines have none. A real press of each button is on the
+list of checks by hand.
+
+What it can't keep out:
+
+- A program with the Accessibility permission may change the person's own click on its way, or move the pointer under
+  their finger. It could as well work the other app itself.
+- A program may show a window that looks like this one, or write into thirdhand's memory if it can.
+- Clicks through screen sharing, and those that a mouse tool or an aid makes for the person, come from a program. They
+  shouldn't count [not tested]: such a person can't say yes here yet.
+- A see-through window of another tool over the whole screen, at a higher level, keeps every answer away. The question
+  then ends as a no.
+
+**With a screen reader.** VoiceOver's own press comes from Accessibility, like an agent's, so it doesn't count. The keys do:
+the question is read out as it comes up, with the combination. Once the focus is in it, Tab says the answer it goes
+to, and Space gives it [not tested with VoiceOver on: that needs a real keyboard].

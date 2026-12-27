@@ -21,6 +21,7 @@ mod keys;
 mod kinds;
 mod menus;
 mod popups;
+pub mod question;
 pub mod quirks;
 mod session;
 mod start;
