@@ -11,7 +11,7 @@ use engine::guard::{self, Question};
 use engine::{Engine, Limits};
 use server::link::{self, Want};
 use server::{Host, Peer, Served, Who, Window};
-use windows_hands::question::{Offer, Pressed, confirm};
+use windows_hands::question::{Combination, Offer, Pressed, confirm};
 use windows_hands::{Windows, person, pipe};
 
 type Said = Result<String, String>;
@@ -26,7 +26,13 @@ impl Window for Screen {
         if self.refuse_all {
             return guard::Said::No;
         }
-        match confirm(&server::heading(question), &server::words(question), Offer::Once, over) {
+        match confirm(
+            &server::heading(question),
+            &server::words(question),
+            Offer::Once,
+            chosen().as_ref(),
+            over,
+        ) {
             Pressed::Allow => guard::Said::Once,
             // Not offered: the engine has no answer for it yet.
             Pressed::UntilClosed => guard::Said::Nobody,
@@ -39,14 +45,24 @@ impl Window for Screen {
     fn resume(&self, over: &dyn Fn() -> bool) -> bool {
         let words = "You stopped it. Allow only if it was you who asked for this just now.";
         let heading = "Let agents use this computer's apps again?";
-        !self.refuse_all && confirm(heading, words, Offer::Allow, over) == Pressed::Allow
+        !self.refuse_all && confirm(heading, words, Offer::Allow, chosen().as_ref(), over) == Pressed::Allow
     }
+}
+
+/// A file of ours in the person's own folder.
+pub(crate) fn kept(name: &str) -> Result<PathBuf, String> {
+    let home = std::env::home_dir().ok_or("this account has no folder of its own")?;
+    Ok(home.join(".thirdhand").join(name))
 }
 
 /// There while the person has stopped everything.
 fn note() -> Result<PathBuf, String> {
-    let home = std::env::home_dir().ok_or("this account has no folder of its own")?;
-    Ok(home.join(".thirdhand").join("stopped"))
+    kept("stopped")
+}
+
+/// The keys the person chose to get to a question. Read each time, so that a new choice holds at once.
+fn chosen() -> Option<Combination> {
+    Combination::read(&std::fs::read_to_string(kept("question-keys").ok()?).ok()?)
 }
 
 pub(crate) fn serve(refuse_all: bool, who: Box<dyn Who>) -> Said {

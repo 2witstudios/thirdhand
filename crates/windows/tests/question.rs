@@ -21,6 +21,8 @@ use windows_hands::Windows;
 #[path = "question/looks.rs"]
 mod looks;
 use looks::{described, disguised, title};
+#[path = "question/without_mouse.rs"]
+mod without_mouse;
 
 type Way = fn(HWND);
 
@@ -44,6 +46,12 @@ impl Drop for Program {
     fn drop(&mut self) {
         let _ = self.0.kill().and_then(|()| self.0.wait());
     }
+}
+
+fn folder(name: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("thirdhand-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    folder
 }
 
 fn pause(ms: u64) {
@@ -260,8 +268,7 @@ fn automation(h: HWND) {
 #[test]
 #[ignore = "takes the mouse and the keyboard"]
 fn no_program_answers_for_the_person() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-question-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder("question");
     // These ways do work, on a window that takes them.
     let ordinary: [(&str, Way); 7] = [
         ("SendInput, mouse", mouse),
@@ -287,7 +294,7 @@ fn no_program_answers_for_the_person() {
         assert!(form.wrote().contains("Go"), "{name} presses nothing here, so this test would prove nothing");
     }
     let mut through = Vec::new();
-    let ways: [(&str, Way); 7] = [
+    let ways: [(&str, Way); 8] = [
         ("SendInput, mouse", mouse),
         ("SendInput, keys", keys),
         ("injected touch", touch),
@@ -295,6 +302,7 @@ fn no_program_answers_for_the_person() {
         ("sent messages", sent),
         ("both at once", mixed),
         ("UI Automation", automation),
+        ("the keys that lead there", without_mouse::led_there),
     ];
     // With two buttons, and with the third.
     for (how, (name, way)) in ["ask", "ask-until"].into_iter().flat_map(|how| ways.map(|w| (how, w))) {
@@ -329,8 +337,7 @@ fn no_program_answers_for_the_person() {
 #[test]
 #[ignore = "takes the mouse and the keyboard"]
 fn typing_goes_on_and_answers_nothing() {
-    let folder = std::env::temp_dir().join(format!("thirdhand-typing-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder("typing");
     let someone = Program::start(&folder, "Someone.exe", "front");
     let theirs = window("ContractForm", Some("Someone's app"));
     in_front(theirs);
