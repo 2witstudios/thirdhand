@@ -30,8 +30,9 @@ fn is_theirs(desk: &Desk) -> bool {
 #[test]
 fn an_app_that_hangs_in_front_does_not_keep_it() {
     // At any moment of the borrowing, and before it.
-    for hangs in (0..400).step_by(5) {
+    for (hangs, late) in (0..400).step_by(5).flat_map(|ms| [(ms, 0), (ms, 40)]) {
         let desk = form();
+        desk.fake.world().late_reports = late;
         desk.fake.world().by_itself(1, ms(hangs), Does::Nap(5000));
         let out = desk.does(&[("press", "cmd+s", "")]);
         assert!(is_theirs(&desk), "hung after {hangs} ms: {}", out.text);
@@ -95,6 +96,9 @@ fn a_system_that_reports_late_is_waited_for() {
     assert_eq!(confirmed(&out), 1, "{}", out.text);
     assert!(out.borrowed[0].back && out.borrowed[0].took >= ms(30), "{:?}", out.borrowed);
     assert!(is_theirs(&desk));
+    // Coming forward, too, is what the system says.
+    let out = desk.does(&[("front", "", "")]);
+    assert_eq!(confirmed(&out), 1, "{}", out.text);
 }
 
 #[test]
