@@ -10,8 +10,8 @@ use crate::ax::{El, Lost, Names, Value};
 use crate::clock;
 use crate::walk::{self, Facts, Kept, Rows, Tree};
 
-/// Asked of everything in a window, in the order of [`Asking::facts`].
-const FACTS: [&str; 10] = [
+/// Asked of everything in a window, in the order of [`facts`].
+const FACTS: [&str; 11] = [
     "AXRole",
     "AXSubrole",
     "AXTitle",
@@ -22,7 +22,10 @@ const FACTS: [&str; 10] = [
     "AXEnabled",
     "AXSelected",
     "AXChildren",
+    "AXRoleDescription",
 ];
+/// Asked of a window as well, in the same question.
+const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
 
 pub(crate) struct Session {
     app: El,
@@ -31,6 +34,7 @@ pub(crate) struct Session {
     rows: Names,
     top: Names,
     window: Names,
+    sorts: RefCell<Sorts>,
 }
 
 impl Session {
@@ -41,11 +45,13 @@ impl Session {
             facts: Names::new(&FACTS),
             rows: Names::new(&["AXRows", "AXVisibleRows"]),
             top: Names::new(&["AXFocusedWindow", "AXWindows", "AXFocusedUIElement"]),
-            window: Names::new(&["AXRole", "AXDefaultButton", "AXDocument"]),
+            window: Names::new(&[&FACTS[..], &WINDOW].concat()),
+            sorts: RefCell::default(),
         }
     }
 
     pub(crate) fn read(&mut self, scope: Scope, until: Moment) -> Result<View, Trouble> {
+        clock::trace("to read");
         let at = clock::now();
         let top = self.app.ask(&self.top, until).map_err(trouble)?;
         let [in_use, windows, focus] = &top[..] else { return Err(Trouble::Hung) };
@@ -53,29 +59,34 @@ impl Session {
         roots.extend(windows.elements().into_iter().filter(|w| Some(w) != in_use.element().as_ref()));
 
         let (mut default, mut files) = (None, Vec::new());
-        let mut real = Vec::new();
+        let (mut real, mut ahead) = (Vec::new(), HashMap::new());
         for w in roots {
             let about = match w.ask(&self.window, until) {
                 Err(Lost::Late) => return Err(Trouble::Hung),
                 Err(_) => continue,
                 Ok(about) => about,
             };
-            let [role, button, document] = &about[..] else { continue };
+            let Some((of_all, [button, document])) = about.split_last_chunk() else { continue };
+            let Some(about) = facts(of_all) else { continue };
             // Finder counts its desktop among its windows.
-            if !matches!(role.text().as_str(), "AXWindow" | "AXSheet") {
+            if !matches!(about.role.as_str(), "AXWindow" | "AXSheet") {
                 continue;
             }
             if real.is_empty() {
                 default = button.element();
             }
             files.extend(file(&document.text()));
+            ahead.insert(w.clone(), about);
             real.push(w);
         }
 
-        let asking = Asking { facts: &self.facts, rows: &self.rows, until, ahead: RefCell::default() };
+        clock::trace(&format!("{} windows known", real.len()));
+        let (ahead, sorts) = (RefCell::new(ahead), &self.sorts);
+        let asking = Asking { facts: &self.facts, rows: &self.rows, sorts, until, ahead };
         let (controls, cut) = walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
         let focus = self.focus(focus);
         let default = default.map(|b| self.kept.id(&b, false));
+        clock::trace("read");
         Ok(View { at, controls, focus, default, files, cut })
     }
 
@@ -109,6 +120,7 @@ fn file(document: &str) -> Option<File> {
 struct Asking<'a> {
     facts: &'a Names,
     rows: &'a Names,
+    sorts: &'a RefCell<Sorts>,
     until: Moment,
     /// What was told ahead of being asked.
     ahead: RefCell<HashMap<El, Facts<El>>>,
@@ -117,9 +129,11 @@ struct Asking<'a> {
 /// These may hold a secret.
 const FIELDS: [&str; 3] = ["AXTextField", "AXTextArea", "AXComboBox"];
 
+const SECRET: &str = "AXSecureTextField";
+
 /// Makes sense of the answers to [`FACTS`].
 fn facts(all: &[Value]) -> Option<Facts<El>> {
-    let [role, subrole, names @ .., value, enabled, selected, children] = all else { return None };
+    let [role, subrole, names @ .., value, enabled, selected, children, _] = all else { return None };
     Some(Facts {
         role: role.text(),
         subrole: subrole.text(),
@@ -132,12 +146,36 @@ fn facts(all: &[Value]) -> Option<Facts<El>> {
     })
 }
 
-/// The same from an answer about many things. That leaves out, without a word, that a field is of no special sort
-/// (Chrome does so for every one), and it could as well be leaving out that it is for a password.
-fn sure(all: &[Value]) -> Option<Facts<El>> {
-    let sortless = all.get(1).is_none_or(Value::missing);
-    let secret = |role: &str| sortless && FIELDS.contains(&role);
-    facts(all).filter(|f| !f.role.is_empty() && !secret(&f.role))
+/// What an app calls its fields, in the language it speaks, and whether every one of that name was plain.
+#[derive(Default)]
+struct Sorts(HashMap<String, bool>);
+
+impl Sorts {
+    /// Learns from a field that was asked by itself. Only what it said clearly makes its name one for plain
+    /// fields, and one for a password with the same name undoes that for good.
+    fn learn(&mut self, all: &[Value]) {
+        let [role, subrole, .., name] = all else { return };
+        let name = name.text();
+        if name.is_empty() || !FIELDS.contains(&role.text().as_str()) {
+            return;
+        }
+        let plain = !role.unclear() && !subrole.unclear() && subrole.text() != SECRET;
+        *self.0.entry(name).or_insert(plain) &= plain;
+    }
+
+    fn plain(&self, name: &str) -> bool {
+        self.0.get(name) == Some(&true)
+    }
+
+    /// Makes sense of an answer about many things. That leaves out, without a word, that a field is of no special
+    /// sort (Chrome does so for every one), and it could as well be leaving out that it is for a password. So such a
+    /// field counts only if the app calls it what it calls its plain ones.
+    fn sure(&self, all: &[Value]) -> Option<Facts<El>> {
+        let sortless = all.get(1).is_none_or(Value::missing);
+        let named = || all.last().is_some_and(|name| self.plain(&name.text()));
+        let doubtful = |role: &str| sortless && FIELDS.contains(&role) && !named();
+        facts(all).filter(|f| !f.role.is_empty() && !doubtful(&f.role))
+    }
 }
 
 impl Tree for Asking<'_> {
@@ -147,13 +185,22 @@ impl Tree for Asking<'_> {
         if let Some(told) = self.ahead.borrow_mut().remove(el) {
             return Ok(told);
         }
-        facts(&el.ask(self.facts, self.until)?).ok_or(Lost::Unclear)
+        let all = el.ask(self.facts, self.until)?;
+        self.sorts.borrow_mut().learn(&all);
+        facts(&all).ok_or(Lost::Unclear)
     }
 
     fn ahead(&self, el: &El) {
         let told = el.ask_whole(self.facts, self.until);
-        clock::trace(&format!("{} things told at once", told.len()));
-        *self.ahead.borrow_mut() = told.into_iter().filter_map(|(el, all)| Some((el, sure(&all)?))).collect();
+        // One for a password is always told as one, so a name it shares with plain fields is found out here too.
+        for (_, about) in told.iter().filter(|(_, about)| about.get(1).is_some_and(|sort| !sort.missing())) {
+            self.sorts.borrow_mut().learn(about);
+        }
+        let (all, sorts) = (told.len(), self.sorts.borrow());
+        let sure: HashMap<_, _> =
+            told.into_iter().filter_map(|(el, about)| Some((el, sorts.sure(&about)?))).collect();
+        clock::trace(&format!("{all} things told at once, {} to be asked again", all - sure.len()));
+        self.ahead.borrow_mut().extend(sure);
     }
 
     fn rows(&self, el: &El) -> Result<Rows<El>, Lost> {
@@ -162,5 +209,41 @@ impl Tree for Asking<'_> {
         let rows = Rows { all: all.elements(), in_view: view.elements() };
         clock::trace(&format!("a table: {} rows, {} of them in view", rows.all.len(), rows.in_view.len()));
         Ok(rows)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use objc2_application_services::AXError;
+
+    use super::*;
+
+    /// What a field of this name says, with this for its sort and "words" in it.
+    fn field(sort: Value, name: &str) -> Vec<Value> {
+        let mut all = vec![Value::of(Some("AXTextField")), sort];
+        all.extend((2..FACTS.len() - 1).map(|n| Value::of((FACTS[n] == "AXValue").then_some("words"))));
+        all.push(Value::of(Some(name)));
+        all
+    }
+
+    #[test]
+    fn a_field_that_leaves_out_its_sort_counts_only_by_a_plain_fields_name() {
+        let mut sorts = Sorts::default();
+        let silent = |name| field(Value::of(None), name);
+        assert!(sorts.sure(&silent("text field")).is_none(), "nothing is known yet");
+        // It couldn't say, so nothing is learnt from it.
+        sorts.learn(&field(Value::why(AXError::CannotComplete), "odd"));
+        assert!(sorts.sure(&silent("odd")).is_none());
+        sorts.learn(&field(Value::why(AXError::AttributeUnsupported), "text field"));
+        assert_eq!(sorts.sure(&silent("text field")).map(|f| f.value), Some("words".into()));
+        sorts.learn(&field(Value::of(Some(SECRET)), "secure text field"));
+        assert!(sorts.sure(&silent("secure text field")).is_none());
+        assert!(sorts.sure(&silent("")).is_none());
+        // One for a password goes by the same name: no longer to be trusted, whatever comes after.
+        sorts.learn(&field(Value::of(Some(SECRET)), "text field"));
+        sorts.learn(&field(Value::why(AXError::AttributeUnsupported), "text field"));
+        assert!(sorts.sure(&silent("text field")).is_none());
+        // One that says its sort is known by that.
+        assert!(sorts.sure(&field(Value::of(Some(SECRET)), "text field")).is_some());
     }
 }

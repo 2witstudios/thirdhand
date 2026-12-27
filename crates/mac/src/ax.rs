@@ -52,6 +52,21 @@ impl Hash for El {
 /// An answer to one of several questions asked at once.
 pub(crate) struct Value(Option<CFRetained<CFType>>);
 
+#[cfg(test)]
+impl Value {
+    /// These words, or no answer at all.
+    pub(crate) fn of(words: Option<&str>) -> Value {
+        Value(words.map(|w| CFString::from_str(w).into()))
+    }
+
+    /// The reason why there is none.
+    pub(crate) fn why(mut error: AXError) -> Value {
+        // SAFETY: an AXError is what a value of this type holds, and it is copied.
+        let v = unsafe { AXValue::new(AXValueType::AXError, NonNull::from(&mut error).cast()) };
+        Value(v.map(Into::into))
+    }
+}
+
 impl Value {
     /// Words, or a number or a yes or no written out.
     pub(crate) fn text(&self) -> String {
