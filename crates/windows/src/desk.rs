@@ -74,6 +74,15 @@ pub(crate) fn process_of(handle: isize) -> u32 {
 
 /// When a process was started, in the system's milliseconds. 0 if it can't be told, as if it had always been there.
 pub(crate) fn started(pid: u32) -> u64 {
+    when(pid, false)
+}
+
+/// When it ended, likewise. For one that has.
+pub(crate) fn ended(pid: u32) -> u64 {
+    when(pid, true)
+}
+
+fn when(pid: u32, end: bool) -> u64 {
     let units = |t: FILETIME| u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime);
     let mut at = [FILETIME::default(); 4];
     let [made, over, inside, own] = &mut at;
@@ -84,7 +93,7 @@ pub(crate) fn started(pid: u32) -> u64 {
             let told = GetProcessTimes(process, made, over, inside, own);
             let _ = CloseHandle(process);
             // The clock may have been set back since.
-            told.ok().and_then(|()| units(now).checked_sub(units(*made)))
+            told.ok().and_then(|()| units(now).checked_sub(units(if end { *over } else { *made })))
         })
     };
     ago.map_or(0, |ago| ears::tick().saturating_sub(ago / 10_000))

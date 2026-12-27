@@ -282,6 +282,43 @@ fn whoever_comes_back_finds_nothing_held() {
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
+/// An app that came forward by our doing, went back and has ended since isn't in front any more, whether or not
+/// Windows reported all of that. What starts next is the person's, though they only pressed a key.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn what_they_start_after_an_app_has_ended_stays() {
+    let mut wrong = Vec::new();
+    for (round, pause) in [0, 100, 400, 1000, 5000, 5000].into_iter().enumerate() {
+        let folder = folder(&format!("ended{round}"));
+        let mut form = open(&folder, 0, "form");
+        let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+        person(&format!("scene {other} {theirs}"));
+        wait(&form.hands, "the record", || form.hands.person().front.theirs == Some(theirs));
+        // What they did for the scene is over.
+        pass(&form.hands, 1100);
+        let (engine, call) = at_full();
+        engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
+        let since = form.hands.person().front.since;
+        switch_to(shown(other));
+        wait(&form.hands, "their app again", || {
+            form.hands.person().front.since != since && form.front() == Some(theirs)
+        });
+        pass(&form.hands, pause);
+        form.apps[0].kill().and_then(|()| form.apps[0].wait()).unwrap();
+        pass(&form.hands, pause);
+        person(&format!("presses {}", VK_F5.0));
+        wait(&form.hands, "what they started", || person::title_in_front() == "Started");
+        pass(&form.hands, 1000);
+        let is = person::title_in_front();
+        println!("{pause} ms after an app ended they start a program: in front is {is}");
+        if is != "Started" {
+            wrong.push(format!("{pause} ms: {}", person::what_is_in_front()));
+        }
+        person::close("Started");
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
 /// Only what can bring an app forward says that they wanted it: a click or a key that changes windows, just
 /// before. Their typing doesn't, nor does a click in their own window a while ago, though both show that they
 /// are there. The record never takes the app for theirs meanwhile.
