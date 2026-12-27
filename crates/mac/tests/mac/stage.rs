@@ -269,17 +269,12 @@ fn command_tab() {
 
 /// A click as a person at the mouse does it.
 fn click(at: CGPoint) {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
     for what in [CGEventType::MouseMoved, CGEventType::LeftMouseDown, CGEventType::LeftMouseUp] {
-        post(what, at);
+        let event = CGEvent::new_mouse_event(source.as_deref(), what, at, CGMouseButton::Left);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
         std::thread::park_timeout(Duration::from_millis(20));
     }
-}
-
-/// The mouse does this there, as from the hardware.
-fn post(what: CGEventType, at: CGPoint) {
-    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
-    let event = CGEvent::new_mouse_event(source.as_deref(), what, at, CGMouseButton::Left);
-    CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
 }
 
 /// They go on working in their own window, and our app comes forward by itself just then: that click didn't call it.
