@@ -26,4 +26,5 @@ jobs:
           sudo pkill -x tccd || true
       - name: The stage
         timeout-minutes: 3
+        env: { THIRDHAND_TRACE: 1 }
         run: cargo test -p mac-hands --locked --test stage -- --ignored

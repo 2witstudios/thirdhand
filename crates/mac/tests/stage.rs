@@ -334,11 +334,16 @@ fn list(form: &Form) {
     let secret: Vec<_> = first.controls.iter().filter(|c| c.role == Role::Field).collect();
     assert!(matches!(&secret[..], [c] if c.secure), "{secret:?}");
     assert!(!format!("{first:?}").contains("hunter2") && !first.cut);
-    let again = read(&mac, &app);
-    assert_eq!(first.controls, again.controls, "the same list, with the same numbers");
+    // SwiftUI makes a field out of view anew for each read, so it can't keep its number. All else does.
+    let lasting = |view: &View| {
+        let mut all = view.controls.clone();
+        all.iter_mut().filter(|c| c.secure).for_each(|c| c.id = first.controls[0].id);
+        all
+    };
+    assert_eq!(lasting(&first), lasting(&read(&mac, &app)), "the same list, with the same numbers");
     timed("read of what is in view", || {
         let view = mac.read(&app, Scope::Visible, soon()).unwrap();
-        assert_eq!(view.controls, first.controls);
+        assert_eq!(lasting(&view), lasting(&first));
     });
 }
 
@@ -346,7 +351,7 @@ fn hangs_in_list(form: &Form) {
     let app = listed(form);
     let limit = Duration::from_millis(600);
     let mut cut = 0;
-    for after in [60, 90, 120, 150] {
+    for after in [60, 100, 150, 200, 250] {
         // Nothing is known of it yet, so every row has to be read.
         let mac = Mac::default();
         let read = std::thread::scope(|s| {
@@ -369,7 +374,8 @@ fn hangs_in_list(form: &Form) {
                 let said = view.texts().find(|t| t.contains("too slow")).expect("it says what is missing");
                 println!("       {said}");
             }
-            Ok(_) | Err(Trouble::Hung) => {}
+            Ok(view) => println!("       whole, {} controls", view.controls.len()),
+            Err(Trouble::Hung) => println!("       hung before all that is in view was read"),
             other => panic!("{other:?}"),
         }
         form::wait("it to answer again", || Mac::default().read(&app, Scope::Visible, soon()).ok());

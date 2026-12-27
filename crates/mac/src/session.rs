@@ -152,12 +152,15 @@ impl Tree for Asking<'_> {
 
     fn ahead(&self, el: &El) {
         let told = el.ask_whole(self.facts, self.until);
+        clock::trace(&format!("a row out of view: {} things told at once", told.len()));
         *self.ahead.borrow_mut() = told.into_iter().filter_map(|(el, all)| Some((el, sure(&all)?))).collect();
     }
 
     fn rows(&self, el: &El) -> Result<Rows<El>, Lost> {
         let both = el.ask(self.rows, self.until)?;
         let [all, view] = &both[..] else { return Err(Lost::Unclear) };
-        Ok(Rows { all: all.elements(), in_view: view.elements() })
+        let rows = Rows { all: all.elements(), in_view: view.elements() };
+        clock::trace(&format!("a table: {} rows, {} of them in view", rows.all.len(), rows.in_view.len()));
+        Ok(rows)
     }
 }
