@@ -33,7 +33,7 @@ pub(crate) fn act(run: &Run<'_>, steps: &[Step], receipts: &[Receipt], first: &T
     if !along.is_empty() {
         let _ = write!(out, "\nAlong the way:\n{}", fence(&run.watch.app.name, &along));
     }
-    let refs = &run.seat.borrow().refs;
+    let refs = run.refs.borrow();
     let mut now = refs.lines(&run.told);
     let mut heading = "Window now:";
     if now.len() > SMALL {
@@ -128,11 +128,7 @@ fn lines(run: &Run<'_>, steps: &[Step], receipts: &[Receipt]) -> Vec<(End, Strin
         if matches!(receipt, Some(Receipt::Confirmed(_))) && run.changed_since(n) {
             line.push_str(" Since then it has changed.");
         }
-        if run.kept_front.contains(&n) {
-            line.push_str(
-                " The front couldn't be given back: the app may still be in front of the person's.",
-            );
-        }
+        line.extend(run.kept_front.get(&n).and_then(|b| b.words()));
         (end(receipt), line)
     };
     steps.iter().enumerate().map(line).collect()

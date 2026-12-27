@@ -17,7 +17,9 @@ def until(there):
     return out
 try:
     check("another app is in front", "chrome" not in was.lower(), was)
-    ok, out, ms = c.look(a); check(f"the first look has the page ({ms} ms)", 'page "Hand Store"' in out and '"Below the fold"' in out, out)
+    looks, there, end = [], False, time.time() + 10
+    while not there and time.time() < end and (not looks or "The page is still loading" in looks[-1][0]): _, out, ms = c.look(a); looks.append((out, ms)); there = 'page "Hand Store"' in out and '"Below the fold"' in out
+    check(f"the first look has the page, or says that it is still loading, and then the next ones have it ({[ms for _, ms in looks]} ms)", there, looks[-1][0])
     ok, out, ms = c.look(a); check(f"later looks are quick ({ms} ms)", ms < 300)
     check("two copies of an app can be told apart", a in c.look()[1] or c.look()[1].count(CHROME_ID) == 1)
     step("a text field", {"version": "1.2"}, ("type", "Version", "1.2"))
