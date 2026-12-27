@@ -131,3 +131,14 @@ fn nobody_in_front_is_fine_only_while_they_change_windows() {
     s.seen.extend([(6000 * MS, Seen::Front(Err(NOBODY.into()))), (6005 * MS, Seen::Front(Ok(1)))]);
     one(&s, "nobody had the front for 5 ms", "choose Plan");
 }
+
+#[test]
+fn what_a_held_up_watcher_sees_late_is_still_theirs() {
+    let mut s = day();
+    s.seen.push((1200 * MS, Seen::Pointer(5, 5)));
+    one(&s, "the pointer went to 5,5", "click Save");
+    s.blind.push((990 * MS, 1200 * MS));
+    assert_eq!(lost(&s), []);
+    s.blind.push((6000 * MS, 6600 * MS));
+    one(&s, "nobody looked for 600 ms", "choose Plan");
+}

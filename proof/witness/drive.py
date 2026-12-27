@@ -61,7 +61,7 @@ def good(runs, first):
     bad = 0; start(refuse_all=True); c = Client()
     for seed in range(first, first + runs):
         report, forms, wrong = run(c, seed); ok = report["ok"] and not wrong; bad += not ok
-        print("ok  " if ok else "FAIL", f"seed {seed}: {forms} forms in {report['seconds']:.0f} s, {report['did']}, slowest {report['slowest_ms']} ms", *wrong, flush=True); show(report)
+        print("ok  " if ok else "FAIL", f"seed {seed}: {forms} forms in {report['seconds']:.0f} s, {report['did']}, slowest {report['slowest_ms']} ms, blind for {report['blind_ms']} ms at most", *wrong, flush=True); show(report)
         if not ok: here.keep(f"seed-{seed}", report=report)
     return bad
 

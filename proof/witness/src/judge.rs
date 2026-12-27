@@ -13,6 +13,8 @@ pub struct Limits {
 /// How long a change of window may take to show, and a pointer to come to rest.
 const SETTLE: u64 = 500_000;
 const REST: u64 = 60_000;
+/// A longer time without a look could hide something.
+const BLIND: u64 = 500_000;
 
 struct Loss {
     at: u64,
@@ -42,6 +44,10 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     if slowest / 1000 > limits.keyboard.max(250) {
         losses.push(Loss { at: story.began, what: format!("something the person did took {} ms to arrive", slowest / 1000) });
     }
+    let (blind, from) = story.blind.iter().map(|(from, to)| (to - from, *from)).max().unwrap_or_default();
+    if blind > BLIND {
+        losses.push(Loss { at: from, what: format!("nobody looked for {} ms, so something may have been missed", blind / 1000) });
+    }
     pointer(story, &mut losses);
     clipboard(story, &mut losses);
     losses.sort_by_key(|l| l.at);
@@ -52,6 +58,7 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
         "seconds": ms(story.ended) as f64 / 1000.0,
         "did": { "keys": count("key"), "clicks and drags": count("down"), "copies": count("copy"), "pastes": count("paste"), "switches": story.switched.len() },
         "slowest_ms": slowest / 1000,
+        "blind_ms": blind / 1000,
         "lost": losses.iter().map(|l| json!({ "at_ms": ms(l.at), "what": l.what, "during": story.step(l.at) })).collect::<Vec<_>>(),
         "borrowed": borrowed.iter().map(|b| json!({ "what": b.what, "by": b.by, "at_ms": ms(b.from), "ms": (b.to - b.from) / 1000, "during": story.step(b.from) })).collect::<Vec<_>>(),
     })
@@ -162,7 +169,7 @@ fn pointer(story: &Story, losses: &mut Vec<Loss>) {
     for (at, seen) in &story.seen {
         if let Seen::Pointer(x, y) = seen
             && (story.began..=story.ended).contains(at)
-            && !story.moving.iter().any(|(from, to)| (*from..=to + REST).contains(at))
+            && !story.moving.iter().any(|(from, to)| from <= at && story.since(*at) <= to + REST)
         {
             losses.push(Loss { at: *at, what: format!("the pointer went to {x},{y}, and the person didn't move it") });
         }
@@ -174,7 +181,7 @@ fn clipboard(story: &Story, losses: &mut Vec<Loss>) {
         // Theirs from the moment they copy until their window says it is done.
         let theirs = story.did.iter().filter(|d| d.what.starts_with("copy")).any(|d| {
             let done = story.got.iter().find(|g| g.desk == d.desk && g.what == d.what).map_or(d.at + SETTLE, |g| g.at + REST);
-            (d.at..=done).contains(at)
+            d.at <= *at && story.since(*at) <= done
         });
         if !theirs {
             losses.push(Loss { at: *at, what: "the clipboard was written, and the person didn't copy".into() });
