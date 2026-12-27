@@ -4,9 +4,9 @@ use crate::engine::{CHANGED, Engine, Going, Outcome, words};
 use crate::guard::{Case, Verdict};
 use crate::hands::{Action, App, Kind, LONGEST_CALL, Scope};
 use crate::place::Place;
-use crate::rules::OFF;
+use crate::rules::{Level, OFF};
 use crate::table::Table;
-use crate::text::{clip, harmless, one_line};
+use crate::text::{clip, harmless, one_line, shown};
 use crate::view::View;
 use crate::watch::{BUSY, Doubts, Watch};
 
@@ -20,7 +20,7 @@ impl Engine {
         if let Some(why) = self.halted(call) {
             return Err(why.to_owned());
         }
-        if table.caller().is_off() {
+        if table.caller().level() == Level::Off {
             return Err(OFF.to_owned());
         }
         let front = self.hands.person().front.app;
@@ -41,6 +41,17 @@ impl Engine {
         }
         lines.sort();
         Ok(Outcome { text: clip(&lines.join("\n"), 15_000), ..Outcome::default() })
+    }
+
+    /// The app a name means, if this agent may use it and the system lets us.
+    pub(crate) fn admitted(&self, call: &Going<'_>, table: &mut Table, name: &str) -> Result<App, String> {
+        let halt = || self.halted(call).map(str::to_owned);
+        halt().map_or(Ok(()), Err)?;
+        let app = self.hands.find(name).ok_or_else(|| format!("There is no app called {}.", shown(name)))?;
+        self.enter(call, table, &app, &Place::App)?;
+        let missing = call.person.missing(&app, table.caller().level(), &|| halt().is_some());
+        // They may have stopped it meanwhile.
+        halt().or(missing).map_or(Ok(app), Err)
     }
 
     /// Starts an app, or opens a file in it, and waits for the window. `note` is what the agent has to know of how.

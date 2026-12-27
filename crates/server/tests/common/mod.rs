@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use engine::guard::{Question, Said};
-use engine::rules::Caller;
+use engine::rules::{Caller, Level};
 use engine::{Engine, Limits};
 use hands::fake::{Fake, FakeApp};
 use hands::*;
@@ -84,6 +84,8 @@ pub struct Person {
     pub confirms: Mutex<Vec<String>>,
     /// Hasn't let it use the apps yet.
     pub forbids: AtomicBool,
+    /// Each time it was asked for that: for which app, and at which level.
+    pub lacked: Mutex<Vec<(String, Level)>>,
     /// A version from before is there.
     pub kept: AtomicBool,
     pub pace: Arc<Pace>,
@@ -127,8 +129,16 @@ impl Window for TheirWindow {
     fn reached(&self) -> bool {
         self.0.reached.load(Ordering::SeqCst)
     }
-    fn missing(&self) -> Option<&'static str> {
-        self.0.forbids.load(Ordering::SeqCst).then_some("The person has to allow it.")
+    fn missing(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Option<String> {
+        if !self.0.forbids.load(Ordering::SeqCst) {
+            return None;
+        }
+        self.0.lacked.lock().unwrap().push((app.name.clone(), level));
+        self.0.waits(over);
+        self.0.forbids.load(Ordering::SeqCst).then(|| "The person has to allow it.".to_owned())
+    }
+    fn lets(&self) -> Option<String> {
+        self.0.forbids.load(Ordering::SeqCst).then(|| "It may use no app.".to_owned())
     }
 }
 
