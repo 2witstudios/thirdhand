@@ -371,3 +371,29 @@ fn a_stricter_rule_or_another_layer_never_allows_more() {
         }
     });
 }
+
+/// An "always" to this very button, beside a sum of money, with every answer there can be for paying. By chance alone
+/// the three hardly ever come together.
+#[test]
+fn an_always_beside_a_sum_never_lifts_a_never() {
+    let mut never = 0;
+    for step in (0..Step::ALL).map(Step::nth).filter(|s| s.sum && !s.marked) {
+        let Some(exactly) = step.exactly() else { continue };
+        let site = PLACES[step.place].1.first().filter(|s| **s != "?");
+        let (key, place) = site.map_or(("app", "test.app"), |s| ("site", *s));
+        let always = json!({"id": "always", "answer": "allow", "what": "unclear", key: place,
+            "control": BUTTONS[step.button].0, "exactly": exactly});
+        for (level, answer) in
+            ["ask", "full"].into_iter().flat_map(|l| ["allow", "ask", "never"].map(|a| (l, a)))
+        {
+            let mut rules = vec![json!({"id": "pay", "what": "pay", "answer": answer})];
+            rules.extend(["app", "site"].map(|key| json!({"id": key, "answer": "allow", key: "*"})));
+            let caller = json!({"layers": [layer(level, rules)], "kept": [always]});
+            assert_eq!(wrong(&caller, step), None, "{step:?} {caller:#}");
+            let stopped = of(&guard(&caller, step)) == Answer::Never;
+            assert_eq!(stopped, answer == "never", "{step:?} {caller:#}");
+            never += usize::from(stopped);
+        }
+    }
+    assert!(never > 10, "{never}");
+}
