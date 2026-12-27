@@ -6,28 +6,29 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use crate::engine::Limits;
+use crate::front::{Back, Borrowed};
 use crate::guard::Permit;
 use crate::hands::{
     Action, Answer, App, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Person, Scope, Ticket, Trouble, What,
 };
 use crate::receipt::{Evidence, Reason, Receipt, failed};
-use crate::record::Front;
+use crate::record::{Front, Who};
 use crate::view::{Id, View};
 
 /// How long a cancelled call can go unnoticed.
 const NOTICE: Duration = Duration::from_millis(50);
 /// When nothing is heard, look anyway: apps don't announce everything.
 const LOOK_ANYWAY: Duration = Duration::from_millis(200);
-/// How long to wait for the system to say that the front is back, before asking once more.
-const RETURNS: Duration = Duration::from_millis(100);
+/// How long to wait for the system to say that the front is back: before asking once more, and after that.
+const RETURNS: [Duration; 2] = [Duration::from_millis(100), Duration::from_millis(300)];
 /// What is kept of the time to borrow the front, for giving it back.
-const SPARED: Duration = Duration::from_millis(50);
-const BUSY: &str =
-    "It works only in front, and the person is busy at the computer. Try again in a few seconds.";
+const SPARED: Duration = Duration::from_millis(80);
+pub(crate) const BUSY: &str = "the person is busy at the computer. Try again in a few seconds.";
 const TOO_LARGE: &str =
     "Its window changed as it came forward, and is too large to be judged again in the time there is.";
-const UNKNOWN: &str =
-    "It works only in front, and the system doesn't say which app is, so it couldn't be given back.";
+const UNKNOWN: &str = "the system doesn't say which app is, so it couldn't be given back.";
+const SYSTEM: &str =
+    "the system is asking the person something, and nothing can come in front until they answer.";
 
 pub use crate::seen::Seen;
 
@@ -42,6 +43,8 @@ pub struct Acted {
     pub(crate) before: Seen,
     /// Its control already showed something its app may not know of, so what it shows proves less.
     pub(crate) doubted: bool,
+    /// What went along with it, if somebody should know.
+    pub(crate) goes: String,
 }
 
 /// The actions the app has said it handled.
@@ -52,19 +55,6 @@ impl Heard {
     pub(crate) fn handled(&self, ticket: Ticket) -> bool {
         self.0.contains(&ticket)
     }
-}
-
-/// One time the front was borrowed.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Borrowed {
-    /// By which permit. The platform's record names the same.
-    pub ticket: Ticket,
-    /// The person's app at the time, by its run.
-    pub from: Option<u64>,
-    /// From when the app was called forward to when the system said it no longer is in front.
-    pub took: Duration,
-    /// Whether the system said so. If not, the app may still be in front.
-    pub back: bool,
 }
 
 /// One app, watched for the length of one call.
@@ -122,7 +112,12 @@ impl<'a> Watch<'a> {
     }
 
     pub(crate) fn read(&mut self, scope: Scope) -> Result<Seen, Receipt> {
-        self.patiently(unread, |watch, until| watch.hands.read(&watch.app, scope, until)).map(Seen::of)
+        self.read_by(scope, self.now() + self.limits.answer)
+    }
+
+    /// Asks again until then, if it doesn't answer.
+    pub(crate) fn read_by(&mut self, scope: Scope, end: Moment) -> Result<Seen, Receipt> {
+        self.patiently(end, unread, |watch, until| watch.hands.read(&watch.app, scope, until)).map(Seen::of)
     }
 
     /// Once, and no later than this: while the front is borrowed there is no time for more.
@@ -133,17 +128,18 @@ impl<'a> Watch<'a> {
 
     pub(crate) fn menu(&mut self, which: Menu<'_>) -> Result<Vec<MenuItem>, Receipt> {
         let unread = |_| failed("The app's menus couldn't be read.");
-        self.patiently(unread, |watch, until| watch.hands.menu(&watch.app, which, until))
+        let end = self.now() + self.limits.answer;
+        self.patiently(end, unread, |watch, until| watch.hands.menu(&watch.app, which, until))
     }
 
     /// Asks again while the app doesn't answer: many are slow the first time they are read. Only for what
     /// changes nothing, since an app that didn't answer may still have done what it was asked.
     fn patiently<T>(
         &mut self,
+        end: Moment,
         unread: impl Fn(Trouble) -> Receipt,
         ask: impl Fn(&Watch<'a>, Moment) -> Result<T, Trouble>,
     ) -> Result<T, Receipt> {
-        let end = self.now() + self.limits.answer;
         loop {
             self.check()?;
             match ask(self, end.min(self.now() + LONGEST_CALL)) {
@@ -187,7 +183,7 @@ impl<'a> Watch<'a> {
 
     fn act_until(&self, mut permit: Permit, before: &Seen, until: Moment) -> Result<Acted, Undone> {
         self.check().map_err(Undone::Over)?;
-        let (ticket, action) = (permit.ticket(), permit.action().clone());
+        let (ticket, action, goes) = (permit.ticket(), permit.action().clone(), permit.goes().to_owned());
         let app = permit.app().run;
         debug_assert_eq!(app, self.app.run, "a permit for another app");
         before.as_read(&mut permit);
@@ -199,7 +195,7 @@ impl<'a> Watch<'a> {
                 if let (Some(c), Answer::Shown | Answer::Silent) = (control, answer) {
                     doubts.insert(c);
                 }
-                Ok(Acted { action, answer, ticket, done: self.now(), before: before.clone(), doubted })
+                Ok(Acted { action, answer, ticket, done: self.now(), before: before.clone(), doubted, goes })
             }
             Err(Trouble::NeedsFront(mut permit)) => {
                 before.as_judged(&mut permit);
@@ -222,23 +218,25 @@ impl<'a> Watch<'a> {
         }
     }
 
-    /// Why the front can't be borrowed now, if it can't: the person's hands have to be still, and it has to
-    /// be known whom to give it back to.
-    pub(crate) fn unready(&self) -> Option<&'static str> {
+    /// Why no app can come in front now, if none can: the person's hands have to be still for so long, and it has to be
+    /// known whom to give the front back to.
+    pub(crate) fn unready(&self, still: Duration) -> Option<&'static str> {
         let Person { front, idle } = self.person();
-        if front.theirs.is_none() {
-            return Some(UNKNOWN);
+        match (front.theirs, front.app) {
+            (None, _) => Some(UNKNOWN),
+            (_, None) => Some(SYSTEM),
+            _ => (idle < still).then_some(BUSY),
         }
-        (idle < self.limits.still).then_some(BUSY)
     }
 
-    /// Waits until it can, until then at most.
-    pub(crate) fn until_still(&mut self, patience: Moment) -> Result<(), Receipt> {
-        while let Some(why) = self.unready() {
+    /// Waits until one can, as long as it is worth it. `what` says why that is needed.
+    pub(crate) fn until_still(&mut self, still: Duration, what: &str) -> Result<(), Receipt> {
+        let patience = self.now() + self.limits.their_turn;
+        while let Some(why) = self.unready(still) {
             if self.now() >= patience {
-                return Err(failed(why));
+                return Err(failed(format!("{what}, and {why}")));
             }
-            let rest = self.limits.still.saturating_sub(self.person().idle);
+            let rest = still.saturating_sub(self.person().idle);
             let rest = if why == BUSY { rest.max(Duration::from_millis(1)) } else { NOTICE };
             self.pause(self.now() + rest)?;
         }
@@ -250,7 +248,7 @@ impl<'a> Watch<'a> {
     /// The lease holds on to the watch, and [`Watch::pause`] and everything built on it needs the watch
     /// too: waiting with the front borrowed doesn't compile.
     pub(crate) fn borrow<'w>(&'w mut self, forward: Permit, before: &Seen) -> Result<Lease<'w, 'a>, Undone> {
-        if self.unready().is_some() {
+        if self.unready(self.limits.still).is_some() {
             return Err(Undone::Changed);
         }
         let (began, from, ticket) = (self.now(), self.person().front.theirs, forward.ticket());
@@ -358,15 +356,22 @@ impl Drop for Lease<'_, '_> {
         }
         let began = self.began;
         let (app, mine) = (self.watch.app.run, self.from != Some(self.watch.app.run));
-        let gone = |watch: &mut Watch<'_>| {
-            let until = watch.now() + RETURNS;
-            // If it hasn't said yet that ours came, what it says is from before that.
-            let back = |f: Front| f.since > began && f.app.is_some_and(|a| a != app);
-            !mine || watch.front_is(back, until)
+        let gone = |watch: &mut Watch<'_>, wait| {
+            let until = watch.now() + wait;
+            // If it hasn't said yet that ours came, what it says is from before that. The person may have called ours.
+            let theirs = |f: Front| f.app.is_some_and(|a| a != app || f.by == Who::Person);
+            !mine || watch.front_is(|f| f.since > began && theirs(f), until)
         };
-        let back = gone(self.watch) || {
+        let back = gone(self.watch, RETURNS[0]) || {
             self.watch.hands.give_back();
-            gone(self.watch)
+            gone(self.watch, RETURNS[1])
+        };
+        let front = self.watch.person().front;
+        let came = front.since > began || front.app.is_none_or(|a| a == app);
+        let back = match (back, came) {
+            (true, _) => Back::Returned,
+            (false, true) => Back::Kept,
+            (false, false) => Back::NeverCame,
         };
         let took = self.watch.now().since(self.began);
         let Lease { from, ticket, .. } = *self;

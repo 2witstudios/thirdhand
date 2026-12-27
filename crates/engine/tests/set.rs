@@ -199,7 +199,7 @@ fn writing_what_a_list_has_is_choosing_it() {
     assert!(key("De", &both) && key("Delete origina", &[]));
 }
 
-/// The button goes by the same: a file's name is a text, and so is what an open list doesn't have.
+/// The button goes by the same: a file's name is a text. What an open list doesn't show can still be chosen there.
 #[test]
 fn what_is_written_beside_a_list_is_only_text() {
     let send = named(Role::Button, "Send");
@@ -209,7 +209,7 @@ fn what_is_written_beside_a_list_is_only_text() {
         ("Title", "Delete the old plan", vec![], false),
         ("After sending", "Delete original", vec![], true),
         ("After sending", "Delete original", vec![option("Delete original")], true),
-        ("After sending", "Delete original", vec![option("Keep original")], false),
+        ("After sending", "Delete original", vec![option("Keep original")], true),
     ] {
         for button in ["Save", "Send"] {
             let mut beside = vec![set(Role::Combo, name, value)];

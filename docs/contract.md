@@ -74,6 +74,17 @@ Two of these need explaining.
 
 **A button has no state to read.** "Customer created" appearing after a click may be its doing, or a message that arrived just then. Only the app's own word ties the two together. Where the platform can't get that word, the receipt is `sent` and lists what appeared. The agent can settle it with a `wait` for the text it expects.
 
+### What went along
+
+A step that commits takes along what stands around it: what is filled in, ticked, chosen and selected, whom and what else its window names, and the sums. **One draft says it**, read just before the step. The question to the person tells it, and if it is another one after their yes, they are asked once more, told that it changed. The receipt repeats it under "Along the way", for every step the person was asked about and every one that sends, pays, deletes, publishes, shares, uploads or installs.
+
+- What couldn't be read is said to be: a password by the name of its field, a picture, a window that was too large.
+- In a dialog it is also all that stands in the window behind it, if the step may send, share, publish or pay: "Send without a subject?" sends that.
+- What this call filled in and the window no longer shows, behind another tab or on a page before "Next" or "Continue", is told as "Filled in before and out of sight now". Nobody can say whether it is still so.
+- A field that is empty isn't told.
+- No app says what it really takes, so it is what *may* have gone. Whoever gets it and the sums stand first: `what may have gone along: for $2.50, to ana@example.org. With …`. The words of the app that the question quotes to explain the step ("The app says …") are not something that goes along, and are not repeated.
+- If anything in it is on a website that is closed to the agent, it hears only `what may have gone along: more than you may see`.
+
 ### Later is later
 
 A receipt speaks of the moment it was made. If a field or checkbox a step set shows something else at the end of the call, the receipt says so: `confirmed … Since then it has changed.`
@@ -103,9 +114,7 @@ steps: [{"do":"type","target":"Full name","text":"Ada Lovelace"},{"do":"choose",
 4. confirmed: click "Continue". The app took it, and the window changed.
 Along the way:
 <window app="Form">
-step 1: left [e1] textfield "Full name" = "Ada Lovelace"
-step 2: left [e3] popupbutton "Plan" = "Team"
-step 3: left [e4] checkbox "Newsletter" on
+step 4: what may have gone along: “Full name”: “Ada Lovelace”, “Plan”: “Team”, “Newsletter” on
 </window>
 Window now:
 <window app="Form">
@@ -137,6 +146,8 @@ steps: [{"do":"type","target":"Name","text":"Ivo"},{"do":"type","target":"Email"
 Along the way:
 <window app="Contacts">
 step 3: it said "Added Ivo"
+step 3: what may have gone along: “Name”: “Ivo”, “Email”: “ivo@example.com”, “Team”: “Sales”
+step 7: what may have gone along: “Name”: “Sam”, “Email”: “sam@example.com”, “Team”: “Sales”
 </window>
 Window now:
 <window app="Contacts">
@@ -183,7 +194,7 @@ steps: [{"do":"type","target":"Full name","text":"Ada Lovelace"},{"do":"click","
 2. confirmed: click "Continue". The app took it, and the window changed.
 Along the way:
 <window app="Form">
-step 1: left [e1] textfield "Full name" = "Ada Lovelace"
+step 2: what may have gone along: “Full name”: “Ada Lovelace”, “Plan”: “Free”, “Newsletter” off
 </window>
 Window now:
 <window app="Form">
@@ -206,7 +217,7 @@ steps: [{"do":"type","target":"Full name","text":"Ada Lovelace"},{"do":"click","
 2. SENT, NOT CONFIRMED: click "Continue". The app didn't say it took it. The window changed afterwards, which may have another cause. Check before you call it done.
 Along the way:
 <window app="Form">
-step 1: left [e1] textfield "Full name" = "Ada Lovelace"
+step 2: what may have gone along: “Full name”: “Ada Lovelace”, “Plan”: “Free”, “Newsletter” off
 </window>
 Window now:
 <window app="Form">
@@ -272,7 +283,7 @@ steps: [{"do":"choose","target":"Plan","text":"Delete account"}]
 1. REFUSED: choose "Plan". The person was asked and didn't allow it. Don't look for another way.
 Along the way:
 <window app="Form">
-step 1: asked to choose “Delete account” for “Plan”. With “Newsletter” off
+step 1: asked: choose “Delete account” for “Plan”. With “Newsletter” off
 </window>
 Window now:
 <window app="Form">
@@ -345,7 +356,7 @@ These end a call before any step. The answer is one line, marked as an error.
 | `Another agent is using X, and waits for the person to answer a question, which can take minutes. Try again later.` | the same, while a question is open |
 | `Stopped by the person. Don't retry until they resume.` | the stop key. Checked before every action and at least every 50 ms of a wait |
 | `Cancelled.` | the agent cancelled, or went away |
-| `X doesn't answer.` | its window couldn't be read. An app that is slow to answer is asked again for 5 seconds, for its window and its menus. Doing something is never tried twice |
+| `X doesn't answer.` | its window couldn't be read. An app that is slow to answer is asked again for 5 seconds, for its window and its menus; one that was just opened for 10. Doing something is never tried twice |
 
 A mistake in the list itself, such as an unknown `do`, says which step and what is wrong.
 
@@ -443,24 +454,25 @@ It runs if all of that is known to be harmless:
 - **A link to its own website**, as above.
 - **A button** on a short list: Undo, Copy, Search, Settings, Back. Not if its window warns of something. What begins with a verb for looking, such as View, runs; after Show it has to be known what is shown, since others can be shown it.
 - **Nothing else in a dialog.** A button there whose name isn't known, such as Create, agrees to what the dialog says, as OK does: a sum makes it `pay`, "This can't be undone" `delete` and a ticked “Send invitations” `send`. Save and Apply go by what the dialog says in words and by what is ticked, chosen or selected in it, and not by its other buttons.
-- **Saving**, where all it keeps is the open document. Cmd+S, Save in the File menu and the window's Save button are one thing, judged by one function, and "always" for one is for all three. It asks in a page, where the window has a sum of money or a sentence that isn't known to be harmless, and where a button saves what is filled in, chosen or selected beside the document. "Save draft" binds nobody to what is filled in.
-- **Cancel**, by what it ends. It runs under a question that asks for one risky thing, but not for one that would prevent something ("Block this payment?"), and in a dialog that is only a form. It asks where something is under way, and where it isn't known what is refused.
+- **Saving**, where all it keeps is the open document. Cmd+S, Save in the File menu and the window's Save button are one thing, judged by one function, and "always" for one is for all three. It asks in a page, where the window has a sum of money or a sentence that isn't known to be harmless, and where a button saves what is filled in, chosen or selected beside the document. "Save draft" binds nobody to what is filled in. Where an app's window closes and asks whether to save, Save runs if each sentence there is known as a whole ("Your changes will be lost if you don't save them"). One that isn't known asks. A dialog's title counts for Save as it does for OK: "Delete recurring event".
+- **Cancel**, by what it ends. It runs under a question that asks for one risky thing, but not for one that would prevent something ("Block this payment?"), and in a dialog that is only a form. A sentence beside that question counts for nothing only if it is known as a whole: "This message has no subject". "Skip this file" is a no to that file. It asks where something is under way, and where it isn't known what is refused.
 
 Whatever is unnamed, unread, mixed or unknown asks. **Knowing less never makes the answer milder.** A text or a ticked box beside a button that couldn't be read, or a window that wasn't read whole, makes a step `unclear` besides whatever else it is; so a platform leaves an empty text out, and tells one that it couldn't read without its words. What stands far from the button on a page still asks at Ask, and passes a "never" at Full (rule 6 above). Outside a dialog this doesn't count for a name that is known to be harmless and for a link that is only looked at: no long page is ever read whole. A picture without a name counts only for what agrees or does something, since icons without a name are everywhere. A name that means two things in one of the languages isn't on any list. Words for risky things decide which rule is asked, and what the question is called. So at Ask a word that thirdhand doesn't know costs a question and lets nothing through. A rule such as "delete: never" goes by these words too: a button that deletes and is called "Clean up" is `unclear`. One whose name can't be read asks where such a rule holds.
 
 ### What a yes is for
 
-For one step, and for all that was judged: the control, the words of its window, the website, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count and nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
+For one step, and for all that was judged: the control, the words of its window, the website, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count, and the person is asked once more about what is there now. If it changes again, nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
 
 The question says in this order what is done, where, for how much and to whom:
 
-    click “Send”, to ana@example.org. Selected: “Ana Silva, Lunch on Friday”. With “Subject”: “Lunch on Friday”, “Body”: “Noon is fine.”. Also in the window: “Menu.pdf”
+    click “Send”, to ana@example.org. With “Subject”: “Lunch on Friday”, “Body”: “Noon is fine.”. Selected: “Ana Silva, Lunch on Friday”. Files shown there, which may go along: “Menu.pdf”
+    click “Add to cart”, under “Red tulips”, for $12.50
 
-For a switch or checkbox it says which way it goes, for a frame also the website around it, for a menu's item what has the cursor, for words in an address field that they are searched for. Then come what the app or the page says of it, what is selected, what is filled in, ticked or not and chosen, and what else may go along: files, addresses, names. Where it isn't known what the step does, all of that is only `On the screen: …`. **The window's other buttons aren't told**, nor what it says of something else. What was judged, and what "always" is for, is more than the sentence says: all of the window.
+For a switch or checkbox it says which way it goes, for a frame also the website around it, for a menu's item what has the cursor, for words in an address field that they are searched for. The nearest heading above a button says what it is about: what is bought, or which mail is deleted. A sum says what it is for, if a text beside it does: `for $2.50 (“Postage”)`. Then come what the app or the page says of it, what is filled in, ticked or not and chosen, what is selected, and what else may go along: files, addresses, names; what this call filled in and is out of sight now, and which fields couldn't be read. Where it isn't known what the step does, all of that is only `On the screen: …`. **The window's other buttons aren't told**, nor what it says of something else. What was judged, and what "always" is for, is more than the sentence says: all of the window.
 
 Why it is asked comes right after that and before all that goes along, if something in it was recognised: “Click “Send”, to ana@example.org. It may send something. With …”. Those go by words, so most of them only say *may*. Three of them are for steps that stay `unclear`, by the button's name alone: “It may agree to something”, “It may attach a file”, “It may sign you in”. They change no rule. Where nothing was recognised nothing is said: two readers who saw "It isn't known what this does" on most questions, also for "Play video", said that people would stop reading it. The person sees what would be done, and the rule and the receipt still say `unclear`.
 
-- **Whoever gets it is told, all of them.** If they don't fit, it says how many there are and the first names, `to 60 people: ana@example.org, …`, and there is no "always".
+- **Whoever gets it is told, all of them**, and if nobody is named: “click “Reply all”, and it isn't shown to whom”. If they don't fit, it says how many there are and the first names, `to 60 people: ana@example.org, …`, and there is no "always".
 - **Which button, to whom and for how much always fit.** What is filled in comes before what the window says.
 - **A text over 200 characters is shortened, and said to be**: `…” (shortened)`. A sum in the part that was left out is still told.
 - **What isn't told is counted**: "3 more in the window not told here: look there before you say yes". It also says if something beside the button couldn't be read: a picture, a text or a ticked box without a name.
@@ -472,20 +484,27 @@ A yes can hold for longer. Each is a rule in the same table, and the question ca
 
 **It is for a place, or for one button. Never for a whole kind of step**: that something sends is known by its words, and a wrong word must not become a wide rule. A person can write such a rule themselves.
 
-- **Always** goes to whoever keeps the rules, and comes back with the next call. For an app or a website it is that place. Else it is one button, link, choice or menu item by its name, together with all that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. Each thing is kept with its role, its field or list, its value and its state, times of day too. The window's title and headings belong to it, every sum of money, and whatever else the question tells.
+- **Always** goes to whoever keeps the rules, and comes back with the next call. For an app or a website it is that place. Else it is one button, link, choice or menu item by its name, together with all that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. For a button in a dialog or in a small window, as either may ask about it, that is also everything behind it: "Send" under "Send without a subject?" is for that mail, to that person. Each thing is kept with its role, its field or list, its value and its state, times of day too. The window's title and headings belong to it, every sum of money, and whatever else the question tells.
 - **For this job** ends when the agent's job does. For a program whose job nobody can name it is "until it closes", and 12 hours from the yes at most ([Questions to the person](questions.md) §2). It is for a place too, or for one button that is `unclear`, in a window of that name, **whatever is filled in**: "Add contact" asks once for ten contacts. The question says so: "A yes for this job is one to this button also with other things filled in". It is never offered for a button that sends, deletes, pays, publishes, installs, shares, uploads or signs in. Nor for one in a dialog where something is filled in or chosen, if its name isn't known: Create makes what stands there, and with another name that is another thing. Save, OK and Apply are known, and keep it.
+
+**Paying, ordering and subscribing offer neither: only once, or never.** So does every step with a sum of money in its question, whatever it is called. Whoever wants them without a question writes a rule for `pay`, or chooses Full.
 
 Neither is offered where one rule couldn't say it: where two things have to be allowed at once, what the agent itself called risky, a website that can't be told. For a button also where something else in the window has the same name, or the window couldn't be read whole.
 
 "Always" isn't either:
 
-- where the question itself says that it doesn't tell all: something was only counted, shortened, or a picture;
+- where the question itself says that it doesn't tell all: something was only counted, shortened, or a picture, somebody it goes to isn't shown, or something chosen has no name;
+- for a button that confirms something ("Confirm booking", "Yes, confirm", "Buchung bestätigen"), wherever the word stands in its name and by whatever way it is reached, and for "OK" or "Continue" in a window that says "Confirm your booking": what it confirms can be something else each time. That alone doesn't make it paying;
+- where a question doesn't say what it is about: any button under "Are you sure?" or "Delete this message?", and in a dialog also under a sentence that asks nothing ("This will move all messages."). The question itself has to have a file, an address or words in quotes ("Delete “Lunch”?"), or it is told who gets it or which row is selected behind it. What else stands there says it for no question: "It moves to “Trash”", a ticked "Don't ask again", a word that has to be typed;
+- where a button outside any question deletes, sends, shares or publishes, and neither a file, a heading, a selected row nor anything filled in says what;
 - for a page that is no website's, or one with a port (`example.com:80`, `example.com:8080`), unless it is on this computer (`localhost`): a rule with a port holds without encryption too, and then anyone on the way can be that website;
 - where the window has a password field, or a field that is named like a card or account number, a code, a key or a token, though it shows what is in it: a rule is stored and shown in a list. A field without a name goes by the words right before it. Nor where the text for the button is longer than 1,000 characters. It is never cut to fit.
 
+Where there is no "always", the question carries why (`each_time`), and in a chat it is said as far as there is room: “No “Always”: it is about money.”
+
 **Never** can be kept wherever a rule can say it, also where "always" can't: for a place, or for one button by its name, whatever stands around it.
 
-A sum of money anywhere in the question needs `pay` as well, whatever the step is called, unless "always" was said to that very button with that sum. A "never" for `pay` stays one then too. A step that was sent has used up a rule that counts, whatever became of it. So has one that broke off because thirdhand itself failed, since it may have been done. If it can't be told which rules counted, `used` is left out of the answer and is never empty instead: empty says that none did. A rule is known by where it came from and its id, so one of this computer's own with the same id as one that was sent isn't told of.
+A sum of money anywhere in the question needs `pay` as well, whatever the step is called and whatever a yes was kept for. A step that was sent has used up a rule that counts, whatever became of it. So has one that broke off because thirdhand itself failed, since it may have been done. If it can't be told which rules counted, `used` is left out of the answer and is never empty instead: empty says that none did. A rule is known by where it came from and its id, so one of this computer's own with the same id as one that was sent isn't told of.
 
 ### The log
 
@@ -499,9 +518,9 @@ thirdhand always knows which app is in front, since when, who brought it there a
 
 | Who brought it | When |
 |---|---|
-| us | we asked for this app, or for the person's to come back. With the permit that borrowed the front |
-| the person | they touched the keyboard or the mouse within the second before |
-| the app itself | nobody had touched anything |
+| us | we asked for this app, or for the person's to come back, or we did something to this app from behind. With the permit |
+| the person | they called an app within the second before: with a click, with keys that switch apps (Command and Tab, Alt and Tab, Command and Space and the like), or with a key in a launcher |
+| the app itself | nobody had called one |
 | not known | it was there when we first looked, or looked again |
 
 No system says who it was, so only the first is certain. Nothing that needs the person's leave rests on the second.
@@ -509,12 +528,17 @@ No system says who it was, so only the first is certain. Nothing that needs the 
 - **It says what the system said, never what we hope for.** Asking for the front to go back doesn't change the record. The system's report does.
 - **An app we borrow the front for isn't the person's**, however late its report comes: up to half a second after we gave the front back, it is still our doing.
 - **Asking an app to come forward can't be taken back.** One that hangs does it when it wakes, long after we gave up. That is still our doing, and it goes back at once, even if the person was typing or another app was borrowed since. This ends half a second after the app has answered anything again, or a minute after we gave up. If the person themselves goes to that app before then, it goes back once.
-- **If it comes forward again later** by itself, it goes back once. If the person touched something just before, it is theirs.
-- **If the person goes to another app meanwhile**, that one gets the front.
+- **If it comes forward again later** by itself, it goes back once. If the person called an app just before, it is theirs.
+- **An app that comes forward because of something we did from behind** goes back as well: up to half a second after it, or 3 s after the app was started or a file opened. Not if the person called an app in that time. No other key is a call, also none with Command: whoever types or saves is the one to give the front back to. A platform that can't tell what a key was leaves it out.
+- **If the person goes to another app meanwhile**, that one gets the front. If they then come back to the app we borrowed it for, it is theirs. One click is for one app: what they did before the last change isn't counted again.
+- **While the system itself asks the person something**, no app is in front, and nothing is borrowed or opened. Whose the front is stays known. Once they have answered, the app that was there before is what it was, whatever they pressed.
+- **If the app we borrowed the front for ends**, the app that the system puts in its place isn't the person's, and the person's comes back.
 - **What isn't known counts as the person's.** After the start, sleep, a locked screen or a change of desktop, nothing is known until the system has been read afresh. Until then the front isn't borrowed, since it couldn't be given back; a step that needs it waits up to 10 seconds and then fails, saying so.
 
-Borrowing takes 250 ms at most, of which the last 50 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. As long as it hasn't reported that our app came forward, what it says is from before that, and doesn't count. If that doesn't help within another 100 ms, 400 ms after the borrowing began at the latest, the step's receipt says `The front couldn't be given back: the app may still be in front of the person's.` The log has the same for every borrowing: the permit, whose app it was, how long, and whether the front went back.
+An app is started, or a file opened, when the person's hands have been still for a second: it can come in front though it is asked not to. If they aren't in 10 seconds, the next pause of 350 ms will do, and the answer says so: a key or two of theirs may be lost, and they have the front back. Only without any such pause in another 10 seconds it isn't opened. Between two keys people take 239 ms on average, and one person's average differs from another's by 112 ([136 million keystrokes](https://userinterfaces.aalto.fi/136Mkeystrokes/resources/chi-18-analysis.pdf)), so 350 is longer than most take while they type.
+
+Borrowing takes 250 ms at most, of which the last 80 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. As long as it hasn't reported that our app came forward, what it says is from before that, and doesn't count. If that doesn't help within another 300 ms, some 600 ms after the borrowing began at the latest, the step's receipt says `The front couldn't be given back: the app may still be in front of the person's.` If the system never said that our app came forward, it says that instead: `The app was asked to come forward, and the system didn't say that it did.` An app can refuse to, and then the front was the person's all along; or the report is late, and then the app goes back as soon as it is there. The log has the same for every borrowing: the permit, whose app it was, how long, and which of the three it was.
 
 The app in front may not be the one with the keyboard: a panel can have the keys while another app is in front. The record says nothing about the keyboard, and no system reports it. So the platform asks who has the keyboard just before it sends keys. If that is another app, or the system can't say, no keys are sent.
 
-Measured in one run on a hosted Mac (macOS 26): the report comes after 5 ms, at most 11 (39 changes). An app that hung took the front about 1.4 s after it was asked, 8 times of 8, though the call had given up after 0.3 s. The half second, the second, the minute, the 50 and the 100 ms are chosen.
+Measured in one run on a hosted Mac (macOS 26): the report comes after 5 ms, at most 11 (39 changes). An app that hung took the front about 1.4 s after it was asked, 8 times of 8, though the call had given up after 0.3 s. Later runs: giving back took 20 to 70 ms on macOS and up to 40 on Windows, once 299; the report was once 183 ms late. A file opened in TextEdit brought it forward after 330 to 780 ms, 12 times of 12. The half second, the 3 seconds, the second, the minute, the 80, the 100 and the 300 ms are chosen by that.

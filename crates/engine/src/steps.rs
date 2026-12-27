@@ -136,7 +136,7 @@ impl<'a> Run<'a> {
         let Some(of) = &self.unfolded else { return Ok(()) };
         let uses = match &step.verb {
             Verb::Click | Verb::Choose(_) => {
-                let refs = &self.seat.borrow().refs;
+                let refs = self.refs.borrow();
                 refs.find(&step.target, &self.told).is_ok_and(|c| c.of == Some(of.id) || c.id == of.id)
             }
             Verb::Wait(_) => true,
@@ -149,7 +149,7 @@ impl<'a> Run<'a> {
     pub(crate) fn let_go(&mut self) -> Result<(), Receipt> {
         if let Some(of) = &self.unfolded {
             let at = self.at;
-            self.offered.extend(self.told.options(of.id).map(|o| (at, o.line())));
+            self.noted.extend(self.told.options(of.id).map(|o| (at, o.line())));
         }
         self.fold()
     }

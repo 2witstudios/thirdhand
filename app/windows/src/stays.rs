@@ -34,9 +34,7 @@ impl Window for Screen {
         }
     }
 
-    fn resume(&self, over: &dyn Fn() -> bool) -> bool {
-        let words = "You stopped it. Allow only if it was you who asked for this just now.";
-        let heading = "Let agents use this computer's apps again?";
+    fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {
         !self.refuse_all && confirm(heading, words, over) == Pressed::Allow
     }
 }
@@ -69,7 +67,10 @@ pub(crate) fn serve(refuse_all: bool, who: Box<dyn Who>) -> Said {
         drop(taken);
         person::end();
     });
-    person::stop_key(|| host.stop());
+    person::stop_key(|| {
+        // It says whether every other copy could be told, and here it knows of none: docs/updating.md.
+        let _ = host.stop();
+    });
     Err("Windows ended its messages".to_owned())
 }
 
@@ -115,13 +116,14 @@ pub(crate) fn ask(want: &str) -> Option<Said> {
         let Some(pipe) = pipe::connect() else { return Some(Ok("it wasn't running".to_owned())) };
         return Some(link::ask(want, &mut BufReader::new(pipe.clone()), &mut pipe.clone()));
     }
+    if want == Want::Mcp {
+        // Again whenever the process that stays has ended and the agent asks for something.
+        let join = || join().map(|pipe| (pipe.clone(), pipe));
+        return Some(server::relay((std::io::stdin(), std::io::stdout()), join).map(|()| String::new()));
+    }
     let pipe = match join() {
         Ok(pipe) => pipe,
         Err(why) => return Some(Err(why)),
     };
-    if want == Want::Mcp {
-        let done = link::relay((std::io::stdin(), std::io::stdout()), (pipe.clone(), pipe));
-        return Some(done.map(|()| String::new()));
-    }
     Some(link::ask(want, &mut BufReader::new(pipe.clone()), &mut pipe.clone()))
 }

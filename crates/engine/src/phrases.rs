@@ -134,8 +134,8 @@ pub(crate) static PICKS: List = List::new(
 /// What a field for a file's name is called.
 pub(crate) static FILE_NAMES: List = List::new(
     "\
-    file name, filename, file, path, go to the folder, dateiname, datei, pfad, nom du fichier, fichier, chemin, \
-    nombre de archivo, nombre del archivo, archivo, ruta, nome do arquivo, nome do ficheiro, arquivo, ficheiro, nome file, \
+    file name, filename, path, go to the folder, dateiname, pfad, nom du fichier, chemin, \
+    nombre de archivo, nombre del archivo, ruta, nome do arquivo, nome do ficheiro, nome file, \
     percorso, bestandsnaam, pad, filnamn, filnavn, sökväg, sti, nazwa pliku, ścieżka, dosya adı, yol, имя файла, путь, \
     اسم الملف, 文件名, 檔案名稱, ファイル名, 파일 이름",
 );
@@ -163,4 +163,18 @@ pub(crate) static ADDRESSES: List = List::new(
     address, url, location, website name, web address, enter address, adresse, adressleiste, adresszeile, dirección, \
     direcciones, endereço, endereços, indirizzo, indirizzi, adres, adresbalk, adress, adresfält, adresi, adresowy, \
     адрес, адресная, العنوان, כתובת, 地址, 地址栏, 網址, アドレス, 주소",
+);
+/// What stands before a thing and says no more than which or whose it is.
+pub(crate) static WHOSE: List = List::new(
+    "\
+    the, a, an, my, your, our, this, der, die, das, den, dem, diese, diesen, meine, meinen, deine, deinen, ihre, ihren, \
+    unsere, le, la, l, les, mon, ma, mes, ton, ta, votre, vos, notre, ce, cette, el, los, las, mi, tu, su, este, esta, \
+    o, os, as, meu, minha, seu, sua, il, lo, i, mio, mia, tuo, tua, suo, questo, questa, het, de, mijn, je, jouw, uw, \
+    deze, dit, min, mitt, din, ditt, moje, swoje, twoje",
+);
+/// How the words for confirming begin.
+pub(crate) static CONFIRMS: List = List::new(
+    "\
+    confirm, bestätig, bestaetig, valider, vahvist, potvr, confirmați, επιβεβαί, підтвер, megerősít, אישור, أكّد, conferm, bevestig, bekräft, bekræft, bekreft, potwierd, onayla, подтвер, تأكيد, أكد, אשר, \
+    xác nhận, konfirmasi, ยืนยัน, पुष्टि, 确认, 確認, 확인",
 );

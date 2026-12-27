@@ -1,5 +1,10 @@
-//! One of the person's two windows, in a process of its own. It prints what it is told, a JSON line each.
-use crate::{hands, plan::SIZE, story::now};
+//! One of the person's two apps, in a process of its own. It prints what its window is told, a JSON line each. The left one has a second
+//! window, for notes, that lies beneath and that they never use: whatever it is told, someone else brought about.
+use crate::{
+    NAMES, hands,
+    plan::{NOTES, SIZE},
+    story::now,
+};
 use serde_json::json;
 use winit::{
     application::ApplicationHandler,
@@ -14,6 +19,7 @@ struct Desk {
     name: String,
     at: (i32, i32),
     window: Option<Window>,
+    notes: Option<Window>,
     pointer: (i32, i32),
     keys: ModifiersState,
     copies: u32,
@@ -24,14 +30,18 @@ fn say(what: &str) {
 }
 
 pub fn run(name: &str, x: i32, y: i32) -> Result<(), Box<dyn std::error::Error>> {
-    // Whoever opened it holds the other end, and nothing comes through. If they are killed it must go too: a window that
-    // stays behind lies over the next test, and keeps their output open, so that a job waiting for its end never ends.
-    std::thread::spawn(|| {
-        std::io::copy(&mut std::io::stdin(), &mut std::io::sink()).ok();
+    let events = EventLoop::new()?;
+    let raise = events.create_proxy();
+    // Whoever opened it holds the other end, and a line from them puts the window on top. If they are killed it must go too: a window
+    // that stays behind lies over the next test, and keeps their output open, so that a job waiting for its end never ends.
+    std::thread::spawn(move || {
+        for _ in std::io::stdin().lines().map_while(Result::ok) {
+            raise.send_event(()).ok();
+        }
         std::process::exit(0)
     });
-    let mut desk = Desk { name: name.into(), at: (x, y), window: None, pointer: (0, 0), keys: ModifiersState::empty(), copies: 0 };
-    Ok(EventLoop::new()?.run_app(&mut desk)?)
+    let mut desk = Desk { name: name.into(), at: (x, y), window: None, notes: None, pointer: (0, 0), keys: ModifiersState::empty(), copies: 0 };
+    Ok(events.run_app(&mut desk)?)
 }
 
 impl Desk {
@@ -62,24 +72,41 @@ impl Desk {
 
 impl ApplicationHandler for Desk {
     fn resumed(&mut self, on: &ActiveEventLoop) {
-        let look = Window::default_attributes()
-            .with_title(format!("The person's {} window", self.name))
-            .with_inner_size(LogicalSize::new(SIZE.0, SIZE.1))
-            .with_position(LogicalPosition::new(self.at.0, self.at.1))
-            .with_resizable(false);
-        match on.create_window(look) {
-            Ok(w) => self.window = Some(w),
-            Err(e) => {
-                say(&format!("no window: {e}"));
+        let open = |what: &str, (x, y): (i32, i32), size: (i32, i32)| {
+            let look = Window::default_attributes()
+                .with_title(format!("The person's {} {what}", self.name))
+                .with_inner_size(LogicalSize::new(size.0, size.1))
+                .with_position(LogicalPosition::new(x, y))
+                .with_resizable(false);
+            on.create_window(look).map_err(|e| {
+                say(&format!("no {what}: {e}"));
                 on.exit();
-            }
+            })
+        };
+        // The one opened last is on top.
+        if self.name == NAMES[0] {
+            self.notes = open("notes", NOTES, SIZE).ok();
         }
+        self.window = open("window", self.at, SIZE).ok();
         if let Some((x, y)) = self.inside() {
             println!("{}", json!({ "at": now(), "inside": [x, y] }));
         }
     }
 
-    fn window_event(&mut self, on: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+    fn user_event(&mut self, _: &ActiveEventLoop, (): ()) {
+        hands::raise();
+    }
+
+    fn window_event(&mut self, on: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        if self.notes.as_ref().is_some_and(|n| n.id() == id) {
+            match event {
+                WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => say(&format!("in the notes: {:?}", event.physical_key)),
+                WindowEvent::MouseInput { state: ElementState::Pressed, .. } => say("in the notes: a click"),
+                WindowEvent::CloseRequested => say("in the notes: a request to close"),
+                _ => {}
+            }
+            return;
+        }
         match event {
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
                 if let PhysicalKey::Code(code) = event.physical_key

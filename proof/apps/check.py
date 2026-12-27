@@ -17,26 +17,29 @@ BUILT = ROOT / "build/proof"
 PROGRAMS = {"win32": "proof-win32.exe", "winforms": "winforms/ProofWinForms.exe", "wpf": "wpf/ProofWpf.exe", "winui": "winui/ProofWinUI.exe",
             "appkit": "ProofAppKit.app", "swiftui": "ProofSwiftUI.app"}
 HOSTED = ("WindowsTerminal", "hosted-compute-agent")
+# macOS takes arguments it does not know for files to open, and a SwiftUI app that opens files makes no window.
+AS_ARGUMENTS = [] if WINDOWS else ["-NSTreatUnknownArgumentsAsOpen", "NO"]
 ELECTRON = HERE / "electron/node_modules/electron/dist" / ("electron.exe" if WINDOWS else "Electron.app")
 
 
 class App:
     """A running test app: how thirdhand finds it, and what it wrote down. With the witness at work, the keys are its own."""
-    def __init__(self, name, witnessed=False):
+    def __init__(self, name, witnessed=False, patience=20):
         self.name, self.log = name, OUT / f"proof-{name}.jsonl"; self.log.unlink(missing_ok=True)
         self.server = self.process = self.profile = None; self.watch = Watch().__enter__()
         while not self.watch.moves: time.sleep(.001)
         self.launched = time.time()
         if name == "web": self.browse()
         elif name == "electron": self.run(ELECTRON, HERE / "electron", name, self.log)
-        else: self.run(BUILT / PROGRAMS[name], name, self.log)
-        self.opened = self.told("ready", seconds=20)
+        else: self.run(BUILT / PROGRAMS[name], name, self.log, *AS_ARGUMENTS)
+        self.opened = self.told("ready", seconds=patience)
         if self.server: self.id = str(self.pid())
         elif self.process: self.id = str(self.process.pid)
         else: self.id = next((l.split()[0] for l in here.sh("ps", "-axo", "pid=,command=").stdout.splitlines() if str(self.log) in l and "/MacOS/" in l and "Helper" not in l), None)
         if not self.id: sys.exit(f"{name} didn't start")
-        time.sleep(.2); self.opening = self.fronts(self.launched)
+        time.sleep(.2)
         if self.server: self.hand_back(); time.sleep(.6)
+        self.opening = self.fronts(self.launched)
         if not witnessed: somebody_was_here()
         self.began = time.time()
 
@@ -80,7 +83,11 @@ class App:
         self.watch.__exit__()
         if self.process: self.process.terminate(); self.process.wait()
         elif self.server: here.chrome_down(self.profile); self.server.shutdown(); time.sleep(.5); shutil.rmtree(self.profile, ignore_errors=True)
-        else: here.sh("kill", self.id); time.sleep(.3)
+        else:
+            here.sh("kill", self.id); end = time.time() + 5
+            while not here.sh("kill", "-0", self.id).returncode:  # one still there would lie over the next one's windows
+                if time.time() > end: here.sh("kill", "-9", self.id)
+                time.sleep(.05)
 
 
 class Agent:
@@ -148,6 +155,7 @@ def deleting_is_asked_about(app, agent):
     ok, out = agent.act(app, ("click", "Delete everything")); return not ok and "didn't allow" in out and not app.told("deleted", seconds=.3), out
 def question_from_macos(app, agent):
     """While macOS asks the person something, no app can come forward. The answer says that it waits for the person."""
+    here.sh("tccutil", "reset", "AddressBook")  # it asks once, and a question closed unanswered can count as a no
     here.sh("open", "-g", "-n", BUILT / "ProofQuestion.app"); end = time.time() + 10
     try:
         while not any("UserNotificationCenter" in a for a in app.fronts(app.began)):
@@ -171,17 +179,22 @@ def somebody_was_here():
 def main(names):
     bad = 0; somebody_was_here(); agent = Agent()
     for name in names:
-        # A program's very first start on a new machine is also Windows or macOS checking it. Said, and not counted.
-        first = App(name); print(f"- {name}, {SYSTEM}: first start {first.opened['at'] / 1e6 - first.launched if first.opened else 99:.2f} s", flush=True); first.close()
+        # A program's very first start on a new machine is also Windows or macOS checking it. Said, and not counted, but waited
+        # for to its end: Chrome's took over 20 s twice, and ended before that it goes on in the next start.
+        first = App(name, patience=90)
+        if not first.opened: sys.exit(f"{name} wasn't ready 90 s after its first start")
+        print(f"- {name}, {SYSTEM}: first start {first.opened['at'] / 1e6 - first.launched:.2f} s", flush=True); first.close()
         for do in CHECKS:
             check = do.__name__; app = App(name)
             try:
+                # One quirk is judged once: where a first look lacks the page, the other checks begin when it is there.
+                if do not in (opens_in_time, opens_behind, shows_its_form) and quirk(name, "shows_its_form"): listed(app, agent, "Save")
                 passed, seen = do(app, agent)
                 # Nothing but a file picker may bring an app forward, in any check.
                 if passed and do not in (opens_in_time, opens_behind, file_picker, question_from_macos) and (came := app.fronts(app.began)): passed, seen = False, f"came forward: {came}"
                 q = quirk(name, check)
                 if passed and not q: print("ok   ", check, seen if do is opens_in_time else "", flush=True); continue
-                if q and not passed: print("quirk", f"{check}: {q['name']}", flush=True); continue
+                if q and not passed: print("quirk", f"{check}: {q['name']}. Saw: {' '.join(str(seen).split())[:160]}", flush=True); continue
                 bad += 1; print("FAIL ", check, f"passes: take the quirk “{q['name']}” out" if passed else f"\n       saw: {str(seen)[:900]}\n       told: {str(app.rows()[-6:])[:900]}", flush=True)
                 here.keep(f"{name}-{check}", log=app.rows())
             finally: app.close()
