@@ -295,6 +295,7 @@ final class Host: NSObject, NSApplicationDelegate {
         switch step.verb {
         case "click", "open": try s.click(node!, action: step.verb == "open" ? "AXOpen" : nil) { try self.halt(call) }
         case "type": try s.type(node!, step.text)
+        case "choose" where Files.takes(node!, s.ax): try Files.choose(step.text, with: node!, s.ax) { try self.halt(call) }
         case "choose": try s.popUps.choose(node!, step.text) { try self.halt(call) }
         case "front": try bringForward(s, call)
         case "press":

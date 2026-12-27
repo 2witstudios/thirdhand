@@ -81,7 +81,7 @@ pub(crate) struct Told {
 
 impl Told {
     pub(crate) fn of(plan: &Plan) -> Told {
-        let changes = plan.writes.iter().flat_map(|w| &w.changes).chain(&plan.later);
+        let changes = plan.changes();
         Told {
             changes: changes.map(|c| (c.what.clone(), (c.of.clone(), c.have.clone()))).collect(),
             copied: plan.copied.clone(),
@@ -161,7 +161,7 @@ fn same(was: &Value, now: &Value) -> bool {
 
 /// Everything that isn't empty at Apple and will be different, by its name, word for word.
 pub(crate) fn replaced(plan: &Plan) -> Vec<(String, Value)> {
-    let changes = plan.writes.iter().flat_map(|w| &w.changes).chain(&plan.later);
+    let changes = plan.changes();
     let values = changes.filter(|c| c.replaces() && ![Kind::Testers, Kind::Picture].contains(&kind(c)));
     // A secret has one use, and a file isn't it.
     let was = |c: &Change| if c.is_secret() { json!("not kept") } else { c.have.clone() };
