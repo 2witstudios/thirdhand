@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use hands::{Control, Role, Tick};
+use hands::{Chord, Control, Role, Tick};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::{BS_DEFPUSHBUTTON, ES_MULTILINE};
 
@@ -247,6 +247,14 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
     {
         // Chrome adds how much memory a tab uses, which changes all the time.
         c.label.truncate(at);
+    }
+    if class == "MenuItemView"
+        && let Some((name, keys)) = c.label.rsplit_once(' ')
+        && (keys.contains('+') || keys.starts_with('F'))
+        && Chord::parse(&keys.to_lowercase()).is_ok()
+    {
+        // Chromium's own menus add an item's keys to its name.
+        c.label.truncate(name.len());
     }
     let repeats = !around.label.is_empty() && !around.row && around.label.contains(&c.value);
     if sort(e) == UIA_TextControlTypeId && repeats {

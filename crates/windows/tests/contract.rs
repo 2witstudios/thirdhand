@@ -289,7 +289,6 @@ fn how_late_the_front_is_reported() {
         opened.push(form.hands.now().since(from));
     }
     told("an app that is opened, until it is in front", opened);
-    // Alt+Tab has an order of its own; with two windows there is only one to go to.
     drop(more);
     for (window, _) in pair {
         // Asked again: just after an app has come forward, Windows sometimes refuses.
@@ -298,12 +297,17 @@ fn how_late_the_front_is_reported() {
             form.front() == run_of(window)
         });
     }
-    let tab = |i: usize| {
+    // It has an order of its own, so any other app will do.
+    let tab = |_| {
+        let was = form.front();
         press(VK_MENU, false);
         press(VK_TAB, false);
         press(VK_TAB, true);
-        change(&|| press(VK_MENU, true), pair[i % 2].1)
+        let from = now();
+        press(VK_MENU, true);
+        wait(&form.hands, "Alt+Tab", || form.front().is_some_and(|f| Some(f) != was));
+        now().since(from)
     };
-    let (took, _): (Vec<_>, Vec<_>) = (0..10).map(tab).unzip();
+    let took = (0..10).map(tab).collect();
     told("Alt+Tab, from letting go until it is in front", took);
 }

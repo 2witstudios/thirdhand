@@ -29,6 +29,20 @@ def menu_or_look(app, agent):
     ok, out = menu(app, agent); return ok, out if ok else out + "\n" + agent.look(app)[1][:900]
 menu_or_look.__name__ = "menu"; check.CHECKS = [menu_or_look if c is menu else c for c in check.CHECKS]
 
+def choosing_at_once(app, agent):
+    """A list that is only just being built must not be taken for a short one. A fresh app each time, and seldom wrong."""
+    if app.name not in ("wpf", "winui"): return True, ""
+    wrong, kept = [], check.OUT; check.OUT = kept / "again"; check.OUT.mkdir(exist_ok=True)  # the app that is open has its log open
+    try:
+        for n in range(15):
+            one, plan = check.App(app.name), ("Team", "Enterprise")[n % 2]
+            try:
+                ok, out = agent.act(one, ("choose", "Plan", plan))
+                if not ok or not one.told("changed", plan): wrong.append(f"try {n}: {out}")
+            finally: one.close()
+    finally: check.OUT = kept
+    return not wrong, f"{len(wrong)} of 15 wrong\n" + "\n".join(wrong[:2])
+check.CHECKS.append(choosing_at_once)
 def deleting_is_asked_about(app, _):
     """The one check that needs a caller who is asked."""
     global full

@@ -58,6 +58,7 @@ fn kept_back(
 ) -> (Vec<Element>, bool) {
     let Some((all, mut complete)) = was.or_else(|| named(list)) else { return (Vec::new(), true) };
     let end = clock::now() + quirks::CLOSING;
+    clock::trace(&format!("  a list names {} rows and has {}", all.len(), kids.len()));
     if all.len() <= kids.iter().filter(|k| is_row(k)).count() {
         return (all, complete);
     }
@@ -79,6 +80,12 @@ fn kept_back(
             None => complete = false,
         }
     }
+    clock::trace(&format!(
+        "  so {} of its rows are read, {} without a name, and {} others",
+        rows.len(),
+        rows.iter().filter(|r| r.text(UIA_NamePropertyId).is_empty()).count(),
+        made.len()
+    ));
     rows.extend(made.into_values());
     kids.extend(rows.iter().cloned());
     kids.extend(rest);
