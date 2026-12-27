@@ -13,6 +13,7 @@
 <ul id="orders" role="listbox" aria-label="Parcels" tabindex="0"></ul>
 <button id="delete">Delete everything</button>
 <p id="status" role="status">Ready</p>
+<input id="note" aria-label="Note" size="6"> <button data-clears="50">Clear after 50 ms</button> <button data-clears="200">Clear after 200 ms</button> <button data-clears="700">Clear after 700 ms</button>
 <dialog><label>New name <input id="new"></label><button id="use">Use this name</button> <button id="cancel">Cancel</button></dialog>
 <script>
 // The same page in a browser and in Electron. Electron's preload gives `proof`; in a browser the page's server keeps the log.
@@ -21,10 +22,12 @@ const log = (what, control = '', value = null) => send({ at: Math.round((perform
 const $ = id => document.getElementById(id), say = s => { $('status').textContent = s }
 for (const kind of ['keydown', 'mousedown', 'mouseup', 'wheel']) addEventListener(kind, e =>
   log(kind === 'keydown' ? 'key' : kind === 'wheel' ? 'scroll' : 'mouse', '', e.key ?? { kind, x: e.clientX, y: e.clientY, trusted: e.isTrusted }), true)
-for (const [id, name] of [['name', 'Full name'], ['email', 'Email'], ['plan', 'Plan'], ['new', 'New name']]) $(id).oninput = e => log('changed', name, e.target.value)
+for (const [id, name] of [['name', 'Full name'], ['email', 'Email'], ['plan', 'Plan'], ['new', 'New name'], ['note', 'Note']]) $(id).oninput = e => log('changed', name, e.target.value)
 $('newsletter').onchange = e => log('changed', 'Newsletter', e.target.checked)
 $('save').onclick = () => { log('saved', 'Save', { name: $('name').value, email: $('email').value, plan: $('plan').value, newsletter: $('newsletter').checked }); say('Saved') }
 $('check').onclick = () => { log('pressed', 'Check'); say('Checking…'); setTimeout(() => { say('All is well'); log('answered', 'Check') }, 800) }
+// What was in the note is written down as it goes: a next step that doesn't wait for this is wiped out.
+for (const b of document.querySelectorAll('[data-clears]')) b.onclick = () => { setTimeout(() => { log('cleared', 'Note', $('note').value); $('note').value = ''; say('Cleared') }, Number(b.dataset.clears)) }
 $('rename').onclick = () => { log('pressed', 'Rename…'); document.querySelector('dialog').showModal() }
 $('use').onclick = () => { log('renamed', 'New name', $('new').value); say('Renamed'); document.querySelector('dialog').close() }
 $('cancel').onclick = () => { log('pressed', 'Cancel'); document.querySelector('dialog').close() }

@@ -31,7 +31,7 @@ fn the_tool() {
     let Ok(command) = std::env::var("TOOL_COMMAND") else { return };
     let brief = std::env::var("TOOL_BRIEF").unwrap();
     let folder = Path::new(&brief).parent().unwrap();
-    let programs = Programs::or_from(folder.to_owned());
+    let programs = Programs::only_from(folder.to_owned());
     let env = |name: &str| std::env::var(name).ok();
     let now = &app_store::moment::now;
     let outside = Outside {
@@ -43,6 +43,7 @@ fn the_tool() {
         hidden: app_store::secrets::Secrets::default(),
         programs,
         keeps: Some(folder.join("own").join("kept")),
+        page: None,
     };
     exit(run(&[command, brief], &outside, &mut |line| println!("{line}")).into());
 }

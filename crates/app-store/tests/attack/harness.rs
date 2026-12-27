@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use app_store::brief::Brief;
 use app_store::mcp::Tools;
+use app_store::programs::Programs;
 use app_store::project::{Place, wanted};
 use app_store::wire::{Body, Request, Sent, Wire};
 use asc::api::store::{OURS, Thing};
@@ -165,8 +166,14 @@ impl Client {
         more.iter().for_each(|(name, value)| secrets[*name] = json!(value));
         let folder = keeps.clone();
         std::thread::spawn(move || {
-            let tools =
-                Tools::new(&secrets.to_string(), Some(&wire), FAST, &|| 1_000_000_000, Some(folder)).unwrap();
+            let tools = Tools::new(
+                &secrets.to_string(),
+                (Some(&wire), Programs::only_from(folder.clone())),
+                FAST,
+                &|| 1_000_000_000,
+                Some(folder),
+            )
+            .unwrap();
             tools.serve(BufReader::new(theirs), out);
         });
         Client { apple, to, from: BufReader::new(from), keeps }
@@ -198,7 +205,10 @@ impl Client {
         loop {
             let result = self.hear()["result"].take();
             if result["resultType"] == "complete" {
-                return Told { asked, said: result["content"][0]["text"].as_str().unwrap().to_owned() };
+                let said = result["content"][0]["text"].as_str().unwrap().to_owned();
+                // Such as a program without a stand-in.
+                assert!(!said.contains("Something went wrong in here"), "it broke: {said}");
+                return Told { asked, said };
             }
             let text = message(&result);
             let answer = person(&text);

@@ -39,4 +39,6 @@ static class Shared
     public static readonly string[] Orders = [.. Enumerable.Range(1001, 200).Select(n => $"Parcel {n}")];
     /// How long an answer takes, in milliseconds.
     public const int Late = 800;
+    /// How long after its button is pressed a note is cleared. A next step that doesn't wait for it is wiped out.
+    public static readonly int[] Clears = [50, 200, 700];
 }

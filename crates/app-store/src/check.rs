@@ -10,6 +10,8 @@ use crate::lists::{AGE_EXTRA, LANGUAGES, OFTEN};
 use crate::moment::{full_hour, moment};
 use crate::own::inside;
 use crate::picture::Picture;
+use crate::privacy;
+use crate::record;
 use crate::shop;
 
 /// Apple's questions about age. Each takes one of `OFTEN` or, where it says false, yes or no.
@@ -104,6 +106,12 @@ pub fn check(brief: &Brief, dir: &Path) -> Result<Files, Vec<String>> {
     }
     ages(brief, &mut found);
     shop::check(brief, &mut found);
+    if let Some(privacy) = &brief.privacy {
+        privacy::check(privacy, &mut found);
+    }
+    if let Some(new) = &brief.new_app {
+        record::check(brief, new, &mut found);
+    }
     for (part, said) in [
         ("categories", brief.categories.is_some()),
         ("encryption", brief.encryption.is_some()),
