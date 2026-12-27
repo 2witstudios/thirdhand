@@ -1,0 +1,263 @@
+//! How a step ended, and what counts as having seen it.
+//!
+//! [`Evidence`] has no way to be made but [`Evidence::find`] and its two neighbours. They take what
+//! only `watch` can make: a [`Seen`], which was read from the app, and an [`Acted`], which a permit was
+//! spent on. So nothing but an observation makes a `Confirmed`.
+
+use crate::hands::{Action, Answer, App, Moment, Person, Ticket};
+use crate::text::same_text;
+use crate::view::{Control, Role, Tick, View};
+use crate::watch::{Acted, Heard, Seen};
+
+/// The four ways a step ends.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Receipt {
+    /// The app was seen to be as asked, after the step.
+    Confirmed(Evidence),
+    /// Done, and nothing showed whether the app took it.
+    Sent(Reason),
+    /// Not done: the person or the rules said no.
+    Refused(Reason),
+    /// Not done, or done and seen to have come out otherwise. The reason says which.
+    Failed(Reason),
+}
+
+/// What was seen. Only the code that observed the app can make one.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Evidence {
+    words: &'static str,
+    at: Moment,
+    proves: Option<Ticket>,
+}
+
+/// Why a step isn't confirmed.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Reason {
+    /// Our own words.
+    pub words: String,
+    /// The app's words, which are shown apart from ours.
+    pub seen: Vec<String>,
+    /// Whether the steps after it are left out.
+    pub stops: bool,
+    /// Whether it was done all the same: always for a `Sent`, and for a `Failed` that was seen to have
+    /// come out otherwise. Such a step isn't simply done again.
+    pub done: bool,
+}
+
+impl Reason {
+    /// In our words only. The list goes on after a `Sent` and stops after the others.
+    pub(crate) fn new(words: impl Into<String>) -> Reason {
+        Reason { words: words.into(), seen: Vec::new(), stops: false, done: false }
+    }
+
+    pub(crate) fn seeing(mut self, seen: Vec<String>) -> Reason {
+        self.seen = seen;
+        self
+    }
+
+    /// It was done, whatever came of it.
+    pub(crate) fn done(mut self) -> Reason {
+        self.done = true;
+        self
+    }
+
+    pub(crate) fn stopping(mut self) -> Reason {
+        self.stops = true;
+        self
+    }
+}
+
+/// A step that ends here, as failed.
+pub(crate) fn failed(words: impl Into<String>) -> Receipt {
+    Receipt::Failed(Reason::new(words))
+}
+
+impl Receipt {
+    /// Whether the steps after it are left out.
+    pub fn stops(&self) -> bool {
+        match self {
+            Receipt::Confirmed(_) => false,
+            Receipt::Sent(r) => r.stops,
+            Receipt::Refused(_) | Receipt::Failed(_) => true,
+        }
+    }
+
+    /// What an agent reads. `sent` can't be taken for done.
+    pub(crate) fn line(&self, step: &str) -> String {
+        match self {
+            Receipt::Confirmed(e) => format!("confirmed: {step}. {}", e.words),
+            Receipt::Sent(r) => {
+                format!("SENT, NOT CONFIRMED: {step}. {} Check before you call it done.", r.words)
+            }
+            Receipt::Refused(r) => format!("REFUSED: {step}. {}", r.words),
+            Receipt::Failed(r) if r.done => {
+                format!("FAILED: {step}. It was done, and didn't come out as asked. {}", r.words)
+            }
+            Receipt::Failed(r) => format!("FAILED: {step}. {}", r.words),
+        }
+    }
+
+    /// The app's words that belong to it.
+    pub(crate) fn seen(&self) -> &[String] {
+        match self {
+            Receipt::Confirmed(_) => &[],
+            Receipt::Sent(r) | Receipt::Refused(r) | Receipt::Failed(r) => &r.seen,
+        }
+    }
+}
+
+/// What an action should lead to, which decides what can confirm it.
+enum Aim<'a> {
+    Text(&'a Control, &'a str),
+    Number(&'a Control, f64),
+    Tick(&'a Control, Tick),
+    Selected(&'a Control),
+    Cursor(&'a Control),
+    Options(&'a Control),
+    Option(&'a Control, &'a Control),
+    /// Nothing to look at: only the app can say that it took it.
+    Word,
+}
+
+fn aim(action: &Action) -> Aim<'_> {
+    match action {
+        Action::Write(c, text) => Aim::Text(c, text),
+        Action::Set(c, n) => Aim::Number(c, *n),
+        Action::Focus(c) => Aim::Cursor(c),
+        Action::Unfold(c) => Aim::Options(c),
+        // A button that opens a list of commands shows none of them afterwards.
+        Action::Pick { of, option } if of.role != Role::MenuButton => Aim::Option(of, option),
+        Action::Press(c) => match (c.role, c.tick) {
+            (Role::Checkbox | Role::Switch, Some(Tick::On)) => Aim::Tick(c, Tick::Off),
+            (Role::Checkbox | Role::Switch, Some(_)) => Aim::Tick(c, Tick::On),
+            (Role::Radio, Some(_)) => Aim::Tick(c, Tick::On),
+            (Role::Radio | Role::Tab | Role::Row, _) => Aim::Selected(c),
+            _ => Aim::Word,
+        },
+        _ => Aim::Word,
+    }
+}
+
+/// What the window says about an aim.
+#[derive(PartialEq)]
+enum Look {
+    AsAsked(&'static str),
+    Otherwise(&'static str),
+    Unclear,
+}
+
+fn look(aim: &Aim<'_>, view: &View) -> Look {
+    let now = |c: &Control| view.get(c.id).filter(|n| n.role == c.role);
+    match aim {
+        Aim::Text(c, text) => match now(c) {
+            Some(n) if same_text(&n.value, text) => Look::AsAsked("It holds that text."),
+            Some(_) => Look::Otherwise("The field holds something else."),
+            None => Look::Unclear,
+        },
+        Aim::Number(c, want) => match now(c).and_then(|n| number(&n.value)) {
+            Some(n) if (n - want).abs() < 1e-6 => Look::AsAsked("It is at that number."),
+            Some(_) => Look::Otherwise("It is at another number."),
+            None => Look::Unclear,
+        },
+        Aim::Tick(c, want) => match now(c).and_then(|n| n.tick) {
+            Some(t) if t == *want => Look::AsAsked(if t == Tick::On { "It is on." } else { "It is off." }),
+            Some(_) => Look::Otherwise("It didn't change."),
+            None => Look::Unclear,
+        },
+        Aim::Selected(c) if now(c).is_some_and(|n| n.selected) => Look::AsAsked("It is selected."),
+        Aim::Cursor(c) if view.focus == Some(c.id) => Look::AsAsked("It has the cursor."),
+        Aim::Options(c) if view.options(c.id).next().is_some() => Look::AsAsked("Its options are showing."),
+        Aim::Option(of, option) => match now(of) {
+            // A list that is still closing swallows the next choice.
+            Some(_) if view.options(of.id).next().is_some() => Look::Unclear,
+            Some(n) if n.value == option.label => Look::AsAsked("It shows that option."),
+            Some(_) => Look::Otherwise("It shows another option."),
+            None => Look::Unclear,
+        },
+        Aim::Selected(_) | Aim::Cursor(_) | Aim::Options(_) | Aim::Word => Look::Unclear,
+    }
+}
+
+pub(crate) fn number(text: &str) -> Option<f64> {
+    text.trim().trim_end_matches('%').trim_end().parse().ok()
+}
+
+impl Evidence {
+    /// What the app shows or said since an action that proves it, if anything does.
+    pub(crate) fn find(acted: &Acted, seen: &Seen, heard: &Heard) -> Option<Evidence> {
+        if seen.at < acted.done {
+            return None;
+        }
+        let took = acted.answer == Answer::Handled || heard.handled(acted.ticket);
+        let aim = aim(&acted.action);
+        // It may show this only because something earlier was put there behind its app's back.
+        let old_news = acted.doubted && matches!(look(&aim, &acted.before), Look::AsAsked(_));
+        let reached = took || matches!(acted.answer, Answer::Told | Answer::Promised) && !old_news;
+        let proves = |words| Some(Evidence { words, at: seen.at, proves: Some(acted.ticket) });
+        if reached && let Look::AsAsked(words) = look(&aim, seen) {
+            return proves(words);
+        }
+        // What has a state to show is judged by that alone.
+        let by_word = matches!(aim, Aim::Word | Aim::Selected(_));
+        let changed = by_word && took && !seen.same(&acted.before);
+        changed.then(|| proves("The app took it, and the window changed.")).flatten()
+    }
+
+    /// The text a `wait` is for, in a window read since the wait began.
+    pub(crate) fn text(seen: &Seen, began: Moment, text: &str, already: bool) -> Option<Evidence> {
+        let words =
+            if already { "It is there, and already was before the last action." } else { "It appeared." };
+        (seen.at >= began && seen.shows(text)).then_some(Evidence { words, at: seen.at, proves: None })
+    }
+
+    /// The app in front, as the system says while it is there.
+    pub(crate) fn front(person: &Person, app: &App, at: Moment) -> Option<Evidence> {
+        let words = "It came forward, and the steps up to the next wait may too.";
+        (person.front == Some(app.run)).then_some(Evidence { words, at, proves: None })
+    }
+
+    /// When it was seen.
+    pub fn at(&self) -> Moment {
+        self.at
+    }
+
+    /// The action it proves. A `wait` proves none.
+    pub fn proves(&self) -> Option<Ticket> {
+        self.proves
+    }
+}
+
+/// Whether evidence could still come if we wait.
+pub(crate) fn may_come(acted: &Acted, seen: &Seen, heard: &Heard) -> bool {
+    let by_word = matches!(aim(&acted.action), Aim::Word);
+    match acted.answer {
+        Answer::Handled | Answer::Promised | Answer::Silent => true,
+        Answer::Told => !by_word || heard.handled(acted.ticket),
+        // Only that it isn't even shown can still change.
+        Answer::Shown => !by_word && !matches!(look(&aim(&acted.action), seen), Look::AsAsked(_)),
+    }
+}
+
+/// The receipt when no evidence came.
+pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard) -> Receipt {
+    let said = match (look(&aim(&acted.action), seen), acted.answer) {
+        (_, Answer::Silent) => {
+            return Receipt::Sent(
+                Reason::new("The app stopped answering, so it may or may not have happened.")
+                    .done()
+                    .stopping(),
+            );
+        }
+        (Look::Otherwise(words), _) => return Receipt::Failed(Reason::new(words).done()),
+        (Look::AsAsked(_), _) if matches!(acted.action, Action::Write(..)) => {
+            "The field shows the text, but its app may not have been told."
+        }
+        (Look::AsAsked(_), _) => "It shows that, but its app may not have been told.",
+        _ if heard.handled(acted.ticket) || acted.answer == Answer::Handled => {
+            "The app took it, and nothing visible changed."
+        }
+        _ if seen.same(&acted.before) => "The app didn't say it took it, and nothing visible changed.",
+        _ => "The app didn't say it took it. The window changed afterwards, which may have another cause.",
+    };
+    Receipt::Sent(Reason::new(said).done())
+}

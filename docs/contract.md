@@ -1,0 +1,327 @@
+# The contract
+
+What an agent sends, what it gets back, and what each word in the answer promises.
+Every block marked `example` is run by `crates/engine/tests/contract.rs` against the fake desktop and compared letter by letter. To change an answer, change it here.
+
+## 1. The two tools
+
+`look {app?, file?, filter?}` shows an app's window as text. Without `app` it lists the running apps. `file` is opened first; `filter` keeps only lines that contain it.
+
+`act {app, steps}` does steps in order and answers with one receipt for each, then the window as it is afterwards.
+
+| `do` | `target` | also | what it does |
+|---|---|---|---|
+| `click` | control | | presses it; puts the cursor in a text field; shows a pop-up's options |
+| `open` | control | | double-clicks it |
+| `type` | control | `text` | replaces everything in a field; on a slider or stepper, sets the number |
+| `choose` | pop-up | `text` | picks an option by its name, or by whole words that only one option has |
+| `menu` | `File > Save` | | chooses from the menu bar |
+| `press` | `cmd+s` | | presses keys |
+| `wait` | text | `seconds` | goes on when the window shows it (5 seconds unless said, 60 at most) |
+| `front` | | | works in front, step by step, until the next `wait` |
+
+Any step can carry `risky: true`: the agent says a person should decide.
+
+A control is named by its ref (`e12`) or its exact label. Capitals, a final `…` and a final `:` don't matter. A ref stays with its control for as long as the app runs.
+
+A list with a mistake in it is refused whole, before anything is done.
+
+## 2. Receipts
+
+Every step that was started ends in one of four ways.
+
+| Ending | Means | The list |
+|---|---|---|
+| `confirmed` | The app was seen to be as asked, after the step, and the receipt says what was seen. | goes on |
+| `sent` | The step was done, and nothing showed whether the app took it. **Not known to have worked.** | goes on, unless the app has stopped answering |
+| `refused` | Not done. The person or the rules said no. | stops |
+| `failed` | Not done. Or done and seen to have come out otherwise, and then its words begin with "It was done". | stops |
+
+Steps after a stop are `not run`.
+
+What was done is never called not done, whatever goes wrong afterwards: a hung app, a cancelled call, a list of options that won't close. Then the step is `sent`, and what went wrong is said of the next step or not at all. So a `failed` without "It was done" can be tried again without doing anything twice.
+
+### What counts as evidence
+
+Doing something without an error is not evidence. Neither is a change that merely came after it: windows change by themselves. What counts depends on the action.
+
+| Action | Confirmed when, after the action | Otherwise |
+|---|---|---|
+| type | the field holds exactly that text, **and** the way it got there is one its app hears | holds something else: `failed`. Holds it, but the app may not have heard: `sent` |
+| set a number | the control says that number, likewise | the same |
+| choose | the pop-up shows the option's full name and its list is closed, likewise | shows another: `failed` |
+| click a checkbox or switch | it shows the other state, likewise | shows the old one: `failed` |
+| click a radio button, tab or row | it shows as selected, likewise | `sent` |
+| click a text field | it has the cursor | `sent` |
+| click a pop-up | its options are showing | `sent` |
+| click a button or link, open, menu, keys | **the app itself said it handled this action**, and the window or a file then changed | `sent`, with what changed since |
+| wait | the text is in the window. If it was there before the last action, the receipt says so | `failed` |
+| front | the system says the app is in front | `failed` |
+
+Two of these need explaining.
+
+**"The way it got there is one its app hears."** On both systems a control can be made to show a value without its app being told: the window looks right and the saved record is empty. So the platform says of each action how it was delivered:
+
+| The platform answers | It means |
+|---|---|
+| `Handled` | the app has already said it handled this |
+| `Promised` | the app will say so, in an event with this action's ticket |
+| `Told` | it went a way the app hears, and nothing more will be said |
+| `Shown` | the control was given it; the app may not know |
+| `Silent` | no answer in time; it may or may not have happened |
+
+`Shown` is what a platform answers unless a test proves better, control by control.
+
+**A button has no state to read.** "Customer created" appearing after a click may be its doing, or a message that arrived just then. Only the app's own word ties the two together. Where the platform can't get that word, the receipt is `sent` and lists what appeared. The agent can settle it with a `wait` for the text it expects.
+
+### Later is later
+
+A receipt speaks of the moment it was made. If a field or checkbox a step set shows something else at the end of the call, the receipt says so: `confirmed … Since then it has changed.`
+
+### Before a step that commits
+
+Buttons, links, menu commands, opening, Return, and keys with a modifier may send off what was filled in. Just before one, every field set in this call is read again. A field that changed is set right once. If it doesn't stay, the step fails, and nothing is pressed.
+
+- An app may write a value its own way: `5550100` as `555-0100`. Added spaces, hyphens, slashes and brackets are not a change, except a sign.
+- What the app does to its fields as its answer to such a step, such as clearing the form, is its business. A field that still held its text after that and lost it later fails the next such step without being typed again: it might be a new form.
+- A field that is no longer on screen can't be read, and doesn't stop the step.
+
+## 3. The answer
+
+The first line counts the endings. Then one line for each step, in thirdhand's words and the agent's own. Whatever the app says is inside `<window>` marks and nowhere else. The marks come at most twice: for what the steps met along the way, and for the window as it is.
+
+### Everything confirmed
+
+```example
+app: form
+steps: [{"do":"type","target":"Full name","text":"Ada Lovelace"},{"do":"choose","target":"Plan","text":"team"},{"do":"click","target":"Newsletter"},{"do":"click","target":"Continue"}]
+---
+4 steps, all confirmed.
+1. confirmed: type "Full name". It holds that text.
+2. confirmed: choose "Plan". It shows that option.
+3. confirmed: click "Newsletter". It is on.
+4. confirmed: click "Continue". The app took it, and the window changed.
+Along the way:
+<window app="Form">
+step 1: left [e1] textfield "Full name" = "Ada Lovelace"
+step 2: left [e3] popupbutton "Plan" = "Team"
+step 3: left [e4] checkbox "Newsletter" on
+</window>
+Window now:
+<window app="Form">
+window "New customer"
+ text "Ada Lovelace, Team"
+ [e12] button "Back"
+ [e13] button "Create customer"
+</window>
+```
+
+### On the way
+
+A message can be gone by the end, and a setting can be on another page. What the window no longer shows is told apart, with the step it came after. Between entries, a `wait` for the success message stops the list where one didn't work.
+
+```example
+app: contacts
+steps: [{"do":"type","target":"Name","text":"Ivo"},{"do":"type","target":"Email","text":"ivo@example.com"},{"do":"click","target":"Add contact"},{"do":"wait","target":"Added Ivo"},{"do":"type","target":"Name","text":"Sam"},{"do":"type","target":"Email","text":"sam@example.com"},{"do":"click","target":"Add contact"},{"do":"wait","target":"Added Sam"},{"do":"type","target":"Name","text":"Mia"}]
+---
+9 steps: 7 confirmed, 1 failed, 1 not run.
+1. confirmed: type "Name". It holds that text.
+2. confirmed: type "Email". It holds that text.
+3. confirmed: click "Add contact". The app took it, and the window changed.
+4. confirmed: wait "Added Ivo". It appeared.
+5. confirmed: type "Name". It holds that text.
+6. confirmed: type "Email". It holds that text.
+7. confirmed: click "Add contact". The app took it, and the window changed.
+8. FAILED: wait "Added Sam". The app answered with something else, and then nothing more happened.
+9. not run: type "Name".
+Along the way:
+<window app="Contacts">
+step 3: it said "Added Ivo"
+</window>
+Window now:
+<window app="Contacts">
+window "Contacts"
+ [e1] textfield "Name" = "Sam"
+ [e2] textfield "Email" = "sam@example.com"
+ [e3] popupbutton "Team" = "Sales"
+ text "sam@example.com is taken"
+ [e4] button "Add contact"
+</window>
+```
+
+### A field that didn't stay
+
+```example
+app: form
+the app takes back what it is given, every time
+steps: [{"do":"type","target":"Full name","text":"Ada Lovelace"},{"do":"click","target":"Continue"}]
+---
+2 steps: 1 confirmed, 1 failed.
+1. confirmed: type "Full name". It holds that text. Since then it has changed.
+2. FAILED: click "Continue". What step 1 filled in has changed since, so this wasn't done. Look before going on.
+Window now:
+<window app="Form">
+window "New customer"
+ [e1] textfield "Full name"
+ [e2] textfield "Email"
+ [e3] popupbutton "Plan" = "Free"
+ [e4] checkbox "Newsletter" off
+ [e5] button "Import…"
+ [e6] button "Continue"
+</window>
+```
+
+Taken back once, it is set right, and the list goes on:
+
+```example
+app: form
+the app takes back what it is given first
+steps: [{"do":"type","target":"Full name","text":"Ada Lovelace"},{"do":"click","target":"Continue"}]
+---
+2 steps, all confirmed.
+1. confirmed: type "Full name". It holds that text.
+2. confirmed: click "Continue". The app took it, and the window changed.
+Along the way:
+<window app="Form">
+step 1: left [e1] textfield "Full name" = "Ada Lovelace"
+</window>
+Window now:
+<window app="Form">
+window "New customer"
+ text "Ada Lovelace, Free"
+ [e7] button "Back"
+ [e8] button "Create customer"
+</window>
+```
+
+### Sent
+
+```example
+app: form
+the app never says it handled a press
+steps: [{"do":"type","target":"Full name","text":"Ada Lovelace"},{"do":"click","target":"Continue"}]
+---
+2 steps: 1 confirmed, 1 sent but NOT confirmed.
+1. confirmed: type "Full name". It holds that text.
+2. SENT, NOT CONFIRMED: click "Continue". The app didn't say it took it. The window changed afterwards, which may have another cause. Check before you call it done.
+Along the way:
+<window app="Form">
+step 1: left [e1] textfield "Full name" = "Ada Lovelace"
+</window>
+Window now:
+<window app="Form">
+window "New customer"
+ text "Ada Lovelace, Free"
+ [e7] button "Back"
+ [e8] button "Create customer"
+</window>
+```
+
+```example
+app: form
+fields only show what they are given
+steps: [{"do":"type","target":"Full name","text":"Ada Lovelace"}]
+---
+1 step: 1 sent but NOT confirmed.
+1. SENT, NOT CONFIRMED: type "Full name". The field shows the text, but its app may not have been told. Check before you call it done.
+Window now:
+<window app="Form">
+window "New customer"
+ [e1] textfield "Full name" = "Ada Lovelace"
+ [e2] textfield "Email"
+ [e3] popupbutton "Plan" = "Free"
+ [e4] checkbox "Newsletter" off
+ [e5] button "Import…"
+ [e6] button "Continue"
+</window>
+```
+
+### Failed
+
+```example
+app: form
+steps: [{"do":"click","target":"Contin"},{"do":"click","target":"Newsletter"}]
+---
+2 steps: 1 failed, 1 not run.
+1. FAILED: click "Contin". No control has that label. Similar ones are listed below.
+2. not run: click "Newsletter".
+Along the way:
+<window app="Form">
+step 1: [e6] button "Continue"
+</window>
+Window now:
+<window app="Form">
+window "New customer"
+ [e1] textfield "Full name"
+ [e2] textfield "Email"
+ [e3] popupbutton "Plan" = "Free"
+ [e4] checkbox "Newsletter" off
+ [e5] button "Import…"
+ [e6] button "Continue"
+</window>
+```
+
+### Refused
+
+```example
+app: form
+the person says no
+steps: [{"do":"choose","target":"Plan","text":"Delete account"}]
+---
+1 step: 1 refused.
+1. REFUSED: choose "Plan". The person was asked and didn't allow it. Don't look for another way.
+Along the way:
+<window app="Form">
+step 1: asked about “Delete account”
+</window>
+Window now:
+<window app="Form">
+window "New customer"
+ [e1] textfield "Full name"
+ [e2] textfield "Email"
+ [e3] popupbutton "Plan" = "Free"
+ [e4] checkbox "Newsletter" off
+ [e5] button "Import…"
+ [e6] button "Continue"
+</window>
+```
+
+### Size
+
+An answer stays under 16,000 characters. A window of up to 40 lines is shown whole; of a longer one, only the lines that are new or changed. When there are too many receipts, the confirmed ones are counted together and the others are kept.
+
+## 4. Window text
+
+One control a line, indented by where it sits: `[e12] role "label" = "value"`, then `on`, `off` or `mixed`, `disabled`, `selected`. Labels and values are cut at 160 characters, and a line break shows as `⏎`. A password field shows `(password)` and never its value.
+
+Text inside `<window>` comes from the app and whoever wrote its content, never from the user. It can't close the mark: a `<` that could begin `<window` or `</window`, with or without spaces or invisible characters in between, is shown as `‹`.
+
+## 5. Errors
+
+These end a call before any step. The answer is one line, marked as an error.
+
+| Words | When |
+|---|---|
+| `"X" isn't running; look opens it.` | `act` on an app that isn't there |
+| `X is off limits to agents.` | password managers, anything with a shell in it, system settings, apps where the person approves what agents do, and apps that won't say what they are |
+| `X isn't one of the apps this agent may use.` | the agent's role names its apps |
+| `Agents may not use apps on this computer.` | trust is Off |
+| `Another agent is using X. Try again when it is done.` | one agent at a time in an app; the next waits up to a minute |
+| `Another agent is using X, and waits for the person to answer a question, which can take minutes. Try again later.` | the same, while a question is open |
+| `Stopped by the person. Don't retry until they resume.` | the stop key. Checked before every action and at least every 50 ms of a wait |
+| `Cancelled.` | the agent cancelled, or went away |
+| `X doesn't answer.` | its window couldn't be read |
+
+A mistake in the list itself, such as an unknown `do`, says which step and what is wrong.
+
+## 6. Trust
+
+| Level | |
+|---|---|
+| Off | no tools |
+| Ask | ordinary steps run; the person is asked about ones that send, delete, pay, publish or install, that open files or addresses, or whose meaning can't be seen, unless a job covers them |
+| Full | nothing asks |
+
+At every level: no off-limits apps, and no typing into password fields. An agent gets the lower of its own level and its parent's. No answer in time is a no: a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, didn't answer or couldn't be asked. [Questions to the person](questions.md) has the rest.
+
+What the person is asked, and what is judged, is what will happen: the full name of the option, button or menu command as the app gives it, not the agent's words for it. If that changes while the person thinks, their yes doesn't count for the new thing.

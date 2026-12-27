@@ -1,0 +1,140 @@
+//! A brief with its files, and a run of the tool on the practice copy.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+use app_store::apple::Pace;
+use app_store::{Outside, run};
+use serde_json::{Value, json};
+
+use crate::fake::store::{OURS, to};
+use crate::fake::{Fake, key};
+
+pub(crate) const PASSWORD: &str = "correct-horse-battery";
+pub(crate) const FAST: Pace = Pace { look: Duration::ZERO, limited: Duration::ZERO, tries: 6 };
+
+/// A folder with a brief and its pictures, gone afterwards.
+pub(crate) struct Desk {
+    pub(crate) dir: PathBuf,
+}
+
+impl Desk {
+    /// Every part said, in two languages.
+    pub(crate) fn new() -> Desk {
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let n = COUNT.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("app-store-test-{}-{n}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let desk = Desk { dir };
+        for (name, side) in [("one", 1), ("two", 2), ("eins", 3)] {
+            fs::write(desk.dir.join(format!("{name}.png")), png(1290, 2796, side)).unwrap();
+        }
+        fs::write(desk.dir.join("tour.mp4"), "not really a film").unwrap();
+        fs::write(desk.dir.join("brief.toml"), include_str!("brief.toml")).unwrap();
+        desk
+    }
+
+    /// The same with one text in the brief changed.
+    pub(crate) fn with(self, from: &str, to: &str) -> Desk {
+        let path = self.dir.join("brief.toml");
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains(from), "the brief has no {from}");
+        fs::write(path, text.replacen(from, to, 1)).unwrap();
+        self
+    }
+
+    pub(crate) fn run(&self, command: &str, fake: &Fake) -> Ran {
+        self.run_with(command, fake, &|name| match name {
+            "ASC_KEY" => Some(key()),
+            "DEMO_NAME" => Some("reviewer-1".to_owned()),
+            "DEMO_PASSWORD" => Some(PASSWORD.to_owned()),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn run_with(&self, command: &str, fake: &Fake, env: &dyn Fn(&str) -> Option<String>) -> Ran {
+        let outside = Outside { env, wire: Some(fake), pace: FAST };
+        let mut said = String::new();
+        let args = [command.to_owned(), self.dir.join("brief.toml").display().to_string()];
+        let code = run(&args, &outside, &mut |line| said += &format!("{line}\n"));
+        Ran { code, said }
+    }
+}
+
+impl Drop for Desk {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+pub(crate) struct Ran {
+    pub(crate) code: u8,
+    pub(crate) said: String,
+}
+
+impl Ran {
+    #[track_caller]
+    pub(crate) fn ends(self, code: u8, says: &str) -> Ran {
+        assert_eq!(self.code, code, "{}", self.said);
+        assert!(self.said.contains(says), "no \"{says}\" in:\n{}", self.said);
+        self
+    }
+}
+
+/// The practice copy with build 57 of 1.1 uploaded and processed.
+pub(crate) fn apple() -> Fake {
+    let fake = Fake::new();
+    build(&fake, "VALID", Value::Null);
+    fake
+}
+
+pub(crate) fn build(fake: &Fake, state: &str, encryption: Value) {
+    let about = json!({ "version": "57", "processingState": state, "expired": false,
+        "usesNonExemptEncryption": encryption, "buildAudienceType": "APP_STORE_ELIGIBLE" });
+    let links = json!({ "app": to("apps", OURS), "preReleaseVersion": to("preReleaseVersions", "IOS 1.1") });
+    fake.store.borrow_mut().add(OURS, "builds", about, links);
+}
+
+/// What the account holds in the end, without ids, for comparing two runs.
+pub(crate) fn result(fake: &Fake) -> Vec<String> {
+    let store = fake.store.borrow();
+    let name = |id: &str| {
+        let t = store.things.iter().find(|t| t.id == id);
+        t.map(|t| format!("{} {}{}", t.kind, t.text("locale"), t.text("referenceName"))).unwrap_or_default()
+    };
+    let count = RefCell::new(BTreeMap::<String, u32>::new());
+    let shown =
+        store.things.iter().filter(|t| t.kind != "appAssetLibraryPlacementOrderingRequests").map(|t| {
+            // Only the order of placements means something, within their slot.
+            let slot = ["placementType", "placementGroup"].map(|n| t.text(n)).join(" ");
+            let slot = format!("{slot} {}", t.linked("appStoreVersionLocalization"));
+            let mut count = count.borrow_mut();
+            let place = count.entry(slot).and_modify(|n| *n += 1).or_insert(1);
+            let place = if t.kind == "appAssetLibraryPlacements" { *place } else { 0 };
+            let links: Vec<String> = t
+                .links
+                .iter()
+                .filter(|(n, _)| *n != "left")
+                .map(|(n, l)| {
+                    format!(
+                        "{n}={}",
+                        if l.is_array() { l.to_string() } else { name(l["id"].as_str().unwrap_or("")) }
+                    )
+                })
+                .collect();
+            format!("{place} {} {} {links:?}", t.kind, Value::Object(t.attributes.clone()))
+        });
+    let mut all: Vec<String> = shown.collect();
+    all.sort();
+    all
+}
+
+/// A PNG's head, which is all the tool reads. `side` makes one different from another.
+pub(crate) fn png(width: u32, height: u32, side: u8) -> Vec<u8> {
+    let head = [&width.to_be_bytes()[..], &height.to_be_bytes(), &[8, 2, 0, 0, 0]].concat();
+    [b"\x89PNG\r\n\x1a\n", &13_u32.to_be_bytes()[..], b"IHDR", &head, &[0; 4], &[side; 40]].concat()
+}

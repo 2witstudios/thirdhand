@@ -1,0 +1,238 @@
+//! The process that stays: the engine, the person's stop, and who is asking.
+
+use std::io::{BufReader, Read, Write};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use engine::guard::{Ask, Caller, Question, Said, Trust};
+use engine::{Call, Engine, Outcome};
+use serde_json::Value;
+
+use crate::link::{self, Want};
+use crate::mcp::Connection;
+use crate::question::{IN_CHAT, PATIENCE};
+
+/// The platform's own window for questions: where the person answers, and no program can.
+pub trait Window: Send + Sync {
+    /// Puts a question to the person, and gives what they said. Closes it when `over` is true, which
+    /// also happens when they take too long.
+    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said;
+
+    /// Asks the person who stopped thirdhand whether agents may go on; true only if they said yes. It
+    /// closes in the same way.
+    fn resume(&self, over: &dyn Fn() -> bool) -> bool;
+}
+
+/// The other end of a connection, as the system knows it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Peer {
+    /// Its process, if the platform could tell.
+    pub process: Option<u32>,
+}
+
+/// Says who an agent is.
+pub trait Who: Send + Sync {
+    /// Who is at the other end. `says` is what it calls itself, which proves nothing.
+    fn is(&self, peer: &Peer, says: &str) -> Known;
+}
+
+/// What is known of whoever is calling.
+#[derive(Clone, Debug, Default)]
+pub struct Known {
+    /// What the engine goes by.
+    pub caller: Caller,
+    /// Whether an answer that comes through the client with the person's name on it is the person's. Any
+    /// program can write that, so this is never taken from what the client says. What it takes to know
+    /// is in `docs/questions.md`.
+    pub speaks_for_person: bool,
+}
+
+/// Nobody is known: everyone is asked about, in the platform's own window.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Strangers;
+
+impl Who for Strangers {
+    fn is(&self, _: &Peer, says: &str) -> Known {
+        let caller = Caller { name: says.to_owned(), trust: Trust::Ask, ..Caller::default() };
+        Known { caller, speaks_for_person: false }
+    }
+}
+
+/// How serving a connection ended.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Served {
+    /// The other end is gone, or has its answer.
+    Done,
+    /// The person wants the whole process to end.
+    Quit,
+}
+
+/// Everything the process that stays has.
+pub struct Host {
+    engine: Engine,
+    window: Box<dyn Window>,
+    pub(crate) who: Box<dyn Who>,
+    /// There while the person has stopped everything, so that starting again doesn't undo it.
+    note: PathBuf,
+    stopped: AtomicBool,
+    /// How long a question waits in our own window, and in a chat.
+    patience: Duration,
+    pub(crate) in_chat: Duration,
+}
+
+impl Host {
+    /// A host that notes the person's stop in this file.
+    pub fn new(engine: Engine, window: Box<dyn Window>, who: Box<dyn Who>, note: PathBuf) -> Host {
+        // A note that can't be looked for may be there.
+        let stopped = note.try_exists().unwrap_or(true);
+        engine.stop(stopped);
+        let stopped = AtomicBool::new(stopped);
+        Host { engine, window, who, note, stopped, patience: PATIENCE, in_chat: IN_CHAT }
+    }
+
+    /// Has questions wait for less than [`PATIENCE`] in the window, and than [`IN_CHAT`] in a chat.
+    /// Never for more.
+    pub fn waiting_at_most(self, patience: Duration, in_chat: Duration) -> Host {
+        Host { patience: patience.min(PATIENCE), in_chat: in_chat.min(IN_CHAT), ..self }
+    }
+
+    /// The person's stop. It holds even where it can't be noted.
+    pub fn stop(&self) {
+        self.stopped.store(true, Ordering::SeqCst);
+        self.engine.stop(true);
+        let _ = self.note.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(&self.note, "");
+    }
+
+    /// Whether the person has stopped everything.
+    pub fn is_stopped(&self) -> bool {
+        self.stopped.load(Ordering::SeqCst)
+    }
+
+    /// Goes on, if the person says so.
+    fn resume(&self) -> Result<&'static str, &'static str> {
+        if !self.is_stopped() {
+            return Ok("not stopped");
+        }
+        if in_time(self.patience, &|| false, |over| self.window.resume(over)) != Some(true) {
+            return Err("the person kept it stopped");
+        }
+        if std::fs::remove_file(&self.note).is_err() && self.note.try_exists().unwrap_or(true) {
+            return Err("the note that it is stopped couldn't be removed");
+        }
+        self.stopped.store(false, Ordering::SeqCst);
+        self.engine.stop(false);
+        Ok("resumed")
+    }
+
+    /// Serves one connection until it ends. What an agent asked for ends with it.
+    pub fn serve(&self, from: impl Read, to: impl Write + Send + 'static, peer: Peer) -> Served {
+        let (mut from, mut to) = (BufReader::new(from), to);
+        let Some(first) = link::line(&mut from) else { return Served::Done };
+        let want = match link::wanted(&first) {
+            Ok(want) => want,
+            Err(why) => {
+                let _ = link::answer(&mut to, Err(why));
+                return Served::Done;
+            }
+        };
+        let result = match want {
+            Want::Mcp => {
+                if link::answer(&mut to, Ok("")).is_ok() {
+                    Connection::new(self, Box::new(to), peer).serve(from);
+                }
+                return Served::Done;
+            }
+            Want::Status => Ok(if self.is_stopped() { "stopped" } else { "ready" }),
+            Want::Stop => {
+                self.stop();
+                Ok("stopped")
+            }
+            Want::Resume => self.resume(),
+            Want::Quit => Ok("ended"),
+        };
+        let _ = link::answer(&mut to, result);
+        if want == Want::Quit { Served::Quit } else { Served::Done }
+    }
+
+    /// Carries out a tool. Whatever happens, there is an answer.
+    pub(crate) fn tool(&self, tool: &Tool, call: &Call<'_>) -> Outcome {
+        let run = || match tool {
+            Tool::Look { app, file, filter } => {
+                self.engine.look(call, app.as_deref(), file.as_deref(), filter.as_deref())
+            }
+            Tool::Act { app, steps } => self.engine.act(call, app, steps),
+        };
+        catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|_| Outcome {
+            text: "thirdhand itself failed at this, and may have done part of it. Look before going on."
+                .into(),
+            failed: true,
+            ..Outcome::default()
+        })
+    }
+
+    pub(crate) fn window(&self) -> OwnWindow<'_> {
+        OwnWindow(&*self.window, self.patience)
+    }
+}
+
+/// The platform's window, which no longer counts once the time is up.
+pub(crate) struct OwnWindow<'a>(&'a dyn Window, Duration);
+
+impl Ask for OwnWindow<'_> {
+    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
+        in_time(self.1, over, |over| self.0.ask(question, over)).unwrap_or(Said::Nothing)
+    }
+}
+
+/// Asks, and takes only what came before the time was up.
+fn in_time<T>(
+    most: Duration,
+    over: &dyn Fn() -> bool,
+    ask: impl FnOnce(&dyn Fn() -> bool) -> T,
+) -> Option<T> {
+    let began = Instant::now();
+    let late = || began.elapsed() >= most;
+    let said = ask(&|| over() || late());
+    (!late()).then_some(said)
+}
+
+/// A tool with what it was given.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) enum Tool {
+    Look { app: Option<String>, file: Option<String>, filter: Option<String> },
+    Act { app: String, steps: Value },
+}
+
+impl Tool {
+    /// Nothing if there is no such tool. An error is one for the agent to put right.
+    pub(crate) fn read(name: &str, given: &Value) -> Option<Result<Tool, String>> {
+        let known: &[&str] = match name {
+            "look" => &["app", "file", "filter"],
+            "act" => &["app", "steps"],
+            _ => return None,
+        };
+        let text = |key: &str| match given.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(s)) => Ok(Some(s.clone())),
+            Some(_) => Err(format!("`{key}` has to be text. Nothing was done.")),
+        };
+        let read = || {
+            let empty = serde_json::Map::new();
+            let given_keys = given.as_object().unwrap_or(&empty).keys();
+            if let Some(odd) = given_keys.into_iter().find(|k| !known.contains(&k.as_str())) {
+                let odd: String = odd.chars().filter(|c| !c.is_control()).take(40).collect();
+                return Err(format!("`{name}` has no `{odd}`. Nothing was done."));
+            }
+            if name == "look" {
+                return Ok(Tool::Look { app: text("app")?, file: text("file")?, filter: text("filter")? });
+            }
+            let app = text("app")?.filter(|a| !a.trim().is_empty());
+            let app = app.ok_or("`act` needs `app`. Nothing was done.")?;
+            Ok(Tool::Act { app, steps: given["steps"].clone() })
+        };
+        Some(read())
+    }
+}

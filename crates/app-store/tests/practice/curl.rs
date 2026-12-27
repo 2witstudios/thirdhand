@@ -1,0 +1,119 @@
+//! The real `curl`, against a server on this machine: what arrives, and what a cut connection is called.
+
+use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::path::PathBuf;
+use std::process::Command;
+use std::thread::{self, JoinHandle};
+
+use app_store::wire::{Body, Curl, Request, Sent, Wire};
+
+use crate::bench::Desk;
+use crate::fake::key;
+
+/// Takes one request, answers with these bytes, and returns what it was sent.
+fn server(answer: &'static str) -> (String, JoinHandle<Vec<u8>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/v1/things?a=%5B1%5D", listener.local_addr().unwrap());
+    let heard = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let (mut all, mut some) = (Vec::new(), [0; 4096]);
+        loop {
+            let n = stream.read(&mut some).unwrap();
+            all.extend_from_slice(&some[..n]);
+            let text = String::from_utf8_lossy(&all).into_owned();
+            let Some((head, _)) = text.split_once("\r\n\r\n") else { continue };
+            let length =
+                head.lines().find_map(|l| l.to_lowercase().strip_prefix("content-length: ")?.parse().ok());
+            if all.len() >= head.len() + 4 + length.unwrap_or(0) {
+                break;
+            }
+        }
+        stream.write_all(answer.as_bytes()).unwrap();
+        all
+    });
+    (url, heard)
+}
+
+fn send(url: &str, method: &str, body: Body) -> Sent {
+    let headers = vec![("Authorization".to_owned(), "Bearer t.o-k_en".to_owned())];
+    let request = Request { method: method.to_owned(), url: url.to_owned(), headers, body };
+    Curl { keep_from: vec![] }.send(&request)
+}
+
+#[test]
+fn a_body_arrives_as_it_was() {
+    let (url, heard) = server("HTTP/1.1 201 Created\r\nContent-Length: 11\r\n\r\n{\"a\":\"\\n\"}\n");
+    let text = r#"{"a":"\"quoted\" \\ back\nslash, ü, 100% @file"}"#;
+    let Sent::Answered(answer) = send(&url, "POST", Body::Json(text.to_owned())) else { panic!("no answer") };
+    assert_eq!((answer.status, answer.body.as_str()), (201, "{\"a\":\"\\n\"}\n"));
+    let heard = String::from_utf8(heard.join().unwrap()).unwrap();
+    assert!(heard.starts_with("POST /v1/things?a=%5B1%5D HTTP"), "{heard}");
+    assert!(heard.contains("Authorization: Bearer t.o-k_en\r\n"), "{heard}");
+    assert!(heard.ends_with(text), "{heard}");
+}
+
+#[test]
+fn part_of_a_file_arrives_byte_for_byte() {
+    let desk = Desk::new();
+    let (file, bytes) = (desk.dir.join("film"), (0..=255).cycle().take(100_000).collect::<Vec<u8>>());
+    fs::write(&file, &bytes).unwrap();
+    let (url, heard) = server("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    let sent = send(&url, "PUT", Body::Part { file: file.clone(), offset: 1000, length: 70_000 });
+    assert!(matches!(sent, Sent::Answered(a) if a.status == 200));
+    assert!(heard.join().unwrap().ends_with(&bytes[1000..71_000]));
+    let short = send(&url, "PUT", Body::Part { file, offset: 99_000, length: 2000 });
+    assert!(matches!(short, Sent::NotSent(_)), "{short:?}");
+}
+
+#[test]
+fn a_limit_says_how_long() {
+    let (url, _heard) = server("HTTP/1.1 429 Too Many\r\nRetry-After: 7\r\nContent-Length: 0\r\n\r\n");
+    let Sent::Answered(answer) = send(&url, "GET", Body::None) else { panic!("no answer") };
+    assert_eq!((answer.status, answer.retry_after), (429, Some(7)));
+}
+
+#[test]
+fn a_cut_connection_is_unknown_and_a_closed_door_is_not_sent() {
+    for answer in ["", "HTTP/1.1 201 Created\r\nContent-Length: 50\r\n\r\n{\"data\":"] {
+        let (url, _heard) = server(answer);
+        let sent = send(&url, "POST", Body::Json("{}".to_owned()));
+        assert!(matches!(sent, Sent::Unknown(_)), "{sent:?}");
+    }
+    let nobody = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    assert!(matches!(send(&format!("http://{nobody}/"), "POST", Body::None), Sent::NotSent(_)));
+    assert!(matches!(send("http://example.com/", "GET", Body::None), Sent::NotSent(_)));
+}
+
+/// The program itself, with something in place of `curl` that writes down how it was started.
+#[cfg(unix)]
+#[test]
+fn curl_never_gets_the_key_and_shows_no_token() {
+    use std::os::unix::fs::PermissionsExt;
+    let desk = Desk::new();
+    let curl: PathBuf = desk.dir.join("curl");
+    let script = "#!/bin/sh\nd=$(dirname \"$0\")\necho \"$@\" >> \"$d/args\"; env >> \"$d/env\"; cat >> \"$d/told\"\nprintf '\\n401 '\n";
+    fs::write(&curl, script).unwrap();
+    fs::set_permissions(&curl, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", desk.dir.display(), std::env::var("PATH").unwrap());
+    let ran = Command::new(env!("CARGO_BIN_EXE_app-store"))
+        .args(["compare", desk.dir.join("brief.toml").to_str().unwrap()])
+        .env("PATH", path)
+        .env("ASC_KEY", key())
+        .env("DEMO_NAME", "reviewer-1")
+        .env("DEMO_PASSWORD", "correct-horse")
+        .output()
+        .unwrap();
+    assert_eq!(ran.status.code(), Some(4), "{ran:?}");
+    let read = |name: &str| fs::read_to_string(desk.dir.join(name)).unwrap();
+    // The token does go to curl, but where no other program can see it.
+    assert_eq!(read("told").matches("Authorization: Bearer eyJ").count(), 2);
+    let line = key().lines().nth(1).unwrap().to_owned();
+    for place in [read("args"), read("env"), format!("{ran:?}")] {
+        for secret in ["eyJ", "correct-horse", "reviewer-1", &line] {
+            assert!(!place.contains(secret), "{secret} in {place}");
+        }
+    }
+    assert!(!read("told").contains(&line));
+}

@@ -1,0 +1,248 @@
+//! What a window shows: its controls, in reading order, and the text an agent sees of them.
+
+use std::fmt::Write;
+
+use crate::hands::Moment;
+use crate::text::one_line;
+
+/// What was read of an app's windows at one time.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct View {
+    /// When reading began. Everything here is at least this fresh.
+    pub at: Moment,
+    /// Every control worth telling, the window in use first.
+    pub controls: Vec<Control>,
+    /// The control with the cursor. If one has it that isn't among `controls`, or it can't be told, an id
+    /// that isn't there: then keys count as risky. Nothing only if nothing has it.
+    pub focus: Option<Id>,
+    /// The button that Return presses.
+    pub default: Option<Id>,
+    /// The files open in its windows.
+    pub files: Vec<File>,
+    /// Whether some controls were left out because there were too many.
+    pub cut: bool,
+}
+
+/// A control for as long as it lives, whatever it shows. The platform's own number.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, PartialOrd, Ord)]
+pub struct Id(pub u64);
+
+/// A file open in a window.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct File {
+    /// Where it is.
+    pub path: String,
+    /// When it was last written.
+    pub written: Moment,
+}
+
+/// A control, or a piece of text.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Control {
+    /// Which one it is.
+    pub id: Id,
+    /// What sort it is.
+    pub role: Role,
+    /// Its name. For a row without one, the words in it.
+    pub label: String,
+    /// What it holds. Empty for a password field.
+    pub value: String,
+    /// On or off, for controls that are. [`Tick::Mixed`] is neither.
+    pub tick: Option<Tick>,
+    /// Whether it is the chosen one among others.
+    pub selected: bool,
+    /// Whether the app has switched it off.
+    pub disabled: bool,
+    /// Whether it holds a secret. Also when the platform couldn't ask.
+    pub secure: bool,
+    /// Whether it is part of a web page. Also when that can't be told.
+    pub page: bool,
+    /// The control whose list this option belongs to.
+    pub of: Option<Id>,
+    /// How far inside other controls it is.
+    pub depth: u8,
+}
+
+/// The state of a checkbox, switch or radio button.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[allow(missing_docs)]
+pub enum Tick {
+    On,
+    Off,
+    Mixed,
+}
+
+/// The sorts of control. A platform puts each of its own under the nearest of these.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+#[allow(missing_docs)]
+pub enum Role {
+    Window,
+    Dialog,
+    #[default]
+    Group,
+    Text,
+    Heading,
+    Page,
+    Button,
+    Link,
+    Checkbox,
+    Switch,
+    Radio,
+    Tab,
+    Row,
+    Popup,
+    MenuButton,
+    MenuItem,
+    Option,
+    Field,
+    Area,
+    Combo,
+    Slider,
+    Stepper,
+    Disclosure,
+    Image,
+}
+
+impl Role {
+    /// The word an agent sees.
+    pub fn word(self) -> &'static str {
+        use Role::*;
+        match self {
+            Window => "window",
+            Dialog => "dialog",
+            Group => "group",
+            Text => "text",
+            Heading => "heading",
+            Page => "page",
+            Button => "button",
+            Link => "link",
+            Checkbox => "checkbox",
+            Switch => "switch",
+            Radio => "radiobutton",
+            Tab => "tab",
+            Row => "row",
+            Popup => "popupbutton",
+            MenuButton => "menubutton",
+            MenuItem => "menuitem",
+            Option => "option",
+            Field => "textfield",
+            Area => "textarea",
+            Combo => "combobox",
+            Slider => "slider",
+            Stepper => "stepper",
+            Disclosure => "disclosure",
+            Image => "image",
+        }
+    }
+
+    /// Whether a step can name it.
+    pub fn acts(self) -> bool {
+        !matches!(self, Role::Window | Role::Dialog | Role::Group | Role::Text | Role::Heading | Role::Page)
+    }
+
+    /// Whether it takes text.
+    pub fn writes(self) -> bool {
+        matches!(self, Role::Field | Role::Area | Role::Combo)
+    }
+
+    /// Whether it takes a number.
+    pub fn counts(self) -> bool {
+        matches!(self, Role::Slider | Role::Stepper)
+    }
+
+    /// Whether it has options to choose from.
+    pub fn unfolds(self) -> bool {
+        matches!(self, Role::Popup | Role::MenuButton)
+    }
+}
+
+impl Control {
+    /// What it says: a piece of text has its words in either place.
+    pub fn words(&self) -> &str {
+        if self.value.is_empty() { &self.label } else { &self.value }
+    }
+
+    /// Whether it says something, rather than being something to use.
+    pub fn speaks(&self) -> bool {
+        !self.secure && matches!(self.role, Role::Text | Role::Heading | Role::Dialog)
+    }
+
+    /// Its line, without the ref: `checkbox "Newsletter" on`.
+    pub fn line(&self) -> String {
+        let mut s = self.role.word().to_owned();
+        if !self.label.is_empty() {
+            let _ = write!(s, " \"{}\"", one_line(&self.label));
+        }
+        if self.secure {
+            s.push_str(" (password)");
+        } else if !self.value.is_empty() && self.value != self.label {
+            let equals = if self.role == Role::Text && self.label.is_empty() { "" } else { "= " };
+            let _ = write!(s, " {equals}\"{}\"", one_line(&self.value));
+        }
+        match self.tick {
+            Some(Tick::On) => s.push_str(" on"),
+            Some(Tick::Off) => s.push_str(" off"),
+            Some(Tick::Mixed) => s.push_str(" mixed"),
+            None => {}
+        }
+        if self.disabled {
+            s.push_str(" disabled");
+        }
+        if self.selected {
+            s.push_str(" selected");
+        }
+        s
+    }
+}
+
+impl View {
+    /// The control with this number.
+    pub fn get(&self, id: Id) -> Option<&Control> {
+        self.controls.iter().find(|c| c.id == id)
+    }
+
+    /// The options showing for a control.
+    pub fn options(&self, of: Id) -> impl Iterator<Item = &Control> {
+        self.controls.iter().filter(move |c| c.of == Some(of))
+    }
+
+    /// Everything the window says in words.
+    pub fn texts(&self) -> impl Iterator<Item = &str> {
+        self.controls.iter().filter(|c| c.speaks()).map(Control::words).filter(|t| !t.is_empty())
+    }
+
+    /// Whether some control shows this text, in capitals or not. Never says what a password field holds.
+    pub fn shows(&self, text: &str) -> bool {
+        let want = text.to_lowercase();
+        let has = |s: &str| s.to_lowercase().contains(&want);
+        self.controls.iter().any(|c| !c.secure && (has(&c.label) || has(&c.value)))
+    }
+
+    /// Whether the two would look the same to an agent.
+    pub fn same(&self, other: &View) -> bool {
+        self.files == other.files && self.controls == other.controls
+    }
+
+    /// The controls of the window this one is in, itself included. A dialog that says nothing belongs to
+    /// what is around it.
+    pub fn around(&self, id: Id) -> &[Control] {
+        let Some(at) = self.controls.iter().position(|c| c.id == id) else { return &self.controls };
+        let mut depth = self.controls[at].depth;
+        let mut from = at;
+        while from > 0 {
+            from -= 1;
+            let c = &self.controls[from];
+            if !matches!(c.role, Role::Window | Role::Dialog) || c.depth >= depth {
+                continue;
+            }
+            depth = c.depth;
+            let end = self.controls[from + 1..].iter().position(|c| c.depth <= depth);
+            let all = &self.controls[from..end.map_or(self.controls.len(), |n| from + 1 + n)];
+            let says = !c.label.is_empty() || all[1..].iter().any(Control::speaks);
+            if says || c.role == Role::Window {
+                return all;
+            }
+        }
+        &self.controls
+    }
+}

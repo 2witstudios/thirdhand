@@ -1,0 +1,27 @@
+error[E0603]: tuple struct constructor `Seen` is private
+ --> tests/forge/no_evidence_from_an_unwatched_view.rs:6:31
+  |
+6 |     let seen = engine::watch::Seen(View::default());
+  |                               ^^^^ private tuple struct constructor
+  |
+ ::: src/watch.rs
+  |
+  | pub struct Seen(View);
+  |                 ---- a constructor is private if any of the fields is private
+  |
+note: the tuple struct constructor `Seen` is defined here
+ --> src/watch.rs
+  |
+  | pub struct Seen(View);
+  | ^^^^^^^^^^^^^^^
+
+error[E0624]: associated function `text` is private
+ --> tests/forge/no_evidence_from_an_unwatched_view.rs:7:23
+  |
+7 |     let _ = Evidence::text(&seen, Default::default(), "Saved", false);
+  |                       ^^^^ private associated function
+  |
+ ::: src/receipt.rs
+  |
+  |     pub(crate) fn text(seen: &Seen, began: Moment, text: &str, already: bool) -> Option<Evidence> {
+  |     --------------------------------------------------------------------------------------------- private associated function defined here

@@ -121,7 +121,7 @@ else:
     def remove_app(at): import shutil; shutil.rmtree(at)
     CHROME_ID = "com.google.Chrome"
     def chrome_up(profile, url):
-        name = front_app().split(".app/")[0] + ".app"
+        app = front_app(); name = app[:app.index(".app/") + 4] if ".app/" in app else ""
         sh("open", "-g", "-n", "-a", "/Applications/Google Chrome.app", "--args", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--disable-sync", url)
         return (lambda: next(int(l.split()[0]) for l in sh("ps", "-axo", "pid=,command=").stdout.splitlines() if profile in l and "/MacOS/Google Chrome " in l),
                 lambda: sh("open", name if name.endswith(".app") and "Chrome" not in name else "/System/Library/CoreServices/Finder.app"))

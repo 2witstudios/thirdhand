@@ -38,8 +38,8 @@ final class Session {
         if AX.get(ax, "AXEnhancedUserInterface") as? Bool == true { return }
         AXUIElementSetAttributeValue(ax, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) // reports an error and works
         woke = true
-        // The page comes a second or two later, in pieces.
-        let end = Date().addingTimeInterval(4)
+        // The page comes a second or two later, in pieces. Just started on a slow machine, it takes more than four.
+        let end = Date().addingTimeInterval(10)
         var size = 0
         while Date() < end {
             usleep(100_000); try read()

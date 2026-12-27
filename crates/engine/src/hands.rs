@@ -1,0 +1,272 @@
+//! What the engine needs from a platform: nine operations. Everything else is decided in this crate.
+//!
+//! The interface stands here and not with the platforms because `act` takes a [`Permit`], which only
+//! the guard can make. The `hands` crate passes it on to them, with the tests that say what each
+//! operation has to do.
+
+use std::fmt;
+use std::time::Duration;
+
+use crate::chord::Chord;
+use crate::guard::Permit;
+use crate::text::shown;
+use crate::view::{Control, Role, View};
+
+/// A computer's apps, as something to read, act on and listen to.
+///
+/// No operation takes longer than [`LONGEST_CALL`], or than it is told: an app that hangs is `Hung` or
+/// `Silent`.
+pub trait Hands: Sync {
+    /// The platform's clock. Everything it reports is stamped with this.
+    fn now(&self) -> Moment;
+
+    /// The running apps that have windows.
+    fn apps(&self) -> Vec<App>;
+
+    /// The app an agent means by a name, running or installed. Reads only; starts nothing.
+    fn find(&self, name: &str) -> Option<App>;
+
+    /// What the app's windows show, the one in use first. Returns by then at the latest, with `Hung` if the
+    /// app hasn't answered: the engine reads once more while it has the front, just before it acts.
+    fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble>;
+
+    /// Items of the menu bar. A menu that has to be opened for this is closed again. Over by then, like a read.
+    fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble>;
+
+    /// Does the one thing the permit allows, if its control still is what the permit says: the same id,
+    /// role and label, not disabled, not a password field all of a sudden, and for keys the same focus. A menu
+    /// item isn't chosen while the cursor is in a password field. Returns once the app has it, so that the front can
+    /// be given back at once, and until then at the latest: an app that hasn't answered by then is
+    /// `Silent`. That is how the person gets the front back from an app that hangs.
+    fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble>;
+
+    /// What happened in the app since the last call. Waits for something until then; returns at once
+    /// when there is something.
+    fn events(&self, app: &App, until: Moment) -> Vec<Event>;
+
+    /// What the person is doing.
+    fn person(&self) -> Person;
+
+    /// Gives the front back to the app that had it before [`Action::Front`], unless the person has
+    /// chosen another since. Does nothing when nothing is borrowed.
+    fn give_back(&self);
+}
+
+/// The longest an operation may take that isn't told until when, and the longest any is given.
+pub const LONGEST_CALL: Duration = Duration::from_millis(1500);
+
+/// A point on the platform's clock.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
+pub struct Moment(pub Duration);
+
+impl std::ops::Add<Duration> for Moment {
+    type Output = Moment;
+    fn add(self, later: Duration) -> Moment {
+        Moment(self.0 + later)
+    }
+}
+
+impl Moment {
+    /// How long ago that was, or nothing if it is still to come.
+    pub fn since(self, earlier: Moment) -> Duration {
+        self.0.saturating_sub(earlier.0)
+    }
+}
+
+/// An app, running or not.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct App {
+    /// This run of the app: two copies differ.
+    pub run: u64,
+    /// The name a person knows it by.
+    pub name: String,
+    /// The name the system knows it by.
+    pub key: String,
+    /// What the guard has to know about it.
+    pub kind: Kind,
+    /// Whether it is running.
+    pub running: bool,
+    /// Whether it stands where apps get installed. Anything else may be a program an agent wrote.
+    pub installed: bool,
+}
+
+/// What sort of app it is, as far as the guard cares. The platform keeps the lists, since only it can
+/// tell who an app really is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Kind {
+    /// It won't say what it is. Off limits.
+    #[default]
+    Unknown,
+    /// It holds secrets, runs code, or is where the person decides what agents may do.
+    OffLimits,
+    /// Return sends what is in the field.
+    Messenger,
+    /// It has an address field, and shows pages other people wrote.
+    Browser,
+    /// It runs what it opens.
+    Files,
+    /// None of these.
+    Ordinary,
+}
+
+/// How much of the window to read.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Scope {
+    /// Everything, rows out of view included.
+    Whole,
+    /// Rows out of view may be as they were when last read. For the reads between steps.
+    Visible,
+}
+
+/// Which items of the menu bar.
+#[derive(Clone, Copy, Debug)]
+pub enum Menu<'a> {
+    /// What stands under this path; the menus themselves when it is empty.
+    Under(&'a [String]),
+    /// The item these keys stand for.
+    Keys(&'a Chord),
+}
+
+/// An item of the menu bar.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct MenuItem {
+    /// From the menu's name to the item's.
+    pub path: Vec<String>,
+    /// Whether it leads to more items.
+    pub leads: bool,
+}
+
+/// One thing done to an app. It holds what was judged, so the platform can see that it still is so.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Action {
+    /// Press it: a button, a link, a checkbox. A row is only selected, even where a click would open it.
+    Press(Control),
+    /// Open it, as a double click does.
+    Open(Control),
+    /// Put the cursor in it. Like showing and closing options this never presses anything: where there is
+    /// no other way, it is `Cannot`.
+    Focus(Control),
+    /// Replace everything in it. A line break in the text is a character and never the Return key.
+    Write(Control, String),
+    /// Set its number.
+    Set(Control, f64),
+    /// Show its options, if they aren't showing.
+    Unfold(Control),
+    /// Close its options without picking one, if they are showing.
+    Fold(Control),
+    /// Pick one of its options.
+    Pick {
+        /// The control whose options are showing.
+        of: Control,
+        /// The option.
+        option: Control,
+    },
+    /// Choose from the menu bar.
+    Menu(MenuItem),
+    /// Press keys. They go to this app and never to the system, and land on this control, if any has the
+    /// focus.
+    Keys(Chord, Option<Control>),
+    /// Start the app, or open the file with this path in it, behind whatever is in front. Never an address.
+    Start(Option<String>),
+    /// Bring the app forward, remembering what was there.
+    Front,
+}
+
+impl Action {
+    /// The control that will show what became of it.
+    pub fn control(&self) -> Option<&Control> {
+        match self {
+            Action::Press(c)
+            | Action::Open(c)
+            | Action::Focus(c)
+            | Action::Write(c, _)
+            | Action::Set(c, _) => Some(c),
+            Action::Unfold(c) | Action::Fold(c) | Action::Pick { of: c, .. } => Some(c),
+            Action::Keys(_, at) => at.as_ref(),
+            Action::Menu(_) | Action::Start(_) | Action::Front => None,
+        }
+    }
+
+    /// Whether it may send off what was filled in before it.
+    pub fn commits(&self) -> bool {
+        match self {
+            Action::Press(c) => matches!(c.role, Role::Button | Role::Link | Role::MenuItem | Role::Image),
+            Action::Pick { of, .. } => of.role == Role::MenuButton,
+            Action::Keys(chord, _) => chord.commands() || chord.is("return") || chord.is("space"),
+            Action::Open(_) | Action::Menu(_) => true,
+            _ => false,
+        }
+    }
+}
+
+/// How an action reached the app. Only `Handled`, `Promised` and `Told` say that it did.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Answer {
+    /// The app itself has said it handled this.
+    Handled,
+    /// The app will say so, with [`What::Handled`].
+    Promised,
+    /// It went a way the app hears. Nothing more will be said.
+    Told,
+    /// The control was given it, and its app may not know. The answer when in doubt.
+    Shown,
+    /// No answer in time. It may or may not have happened.
+    Silent,
+}
+
+/// Why an operation didn't happen. Nothing was done, in every case.
+#[derive(Debug)]
+pub enum Trouble {
+    /// The control or the app is no longer there.
+    Gone,
+    /// The control isn't what the permit says it is, or the keys would land elsewhere.
+    Changed,
+    /// The app has switched it off.
+    Disabled,
+    /// It works only in front. The permit wasn't used.
+    NeedsFront(Permit),
+    /// The app doesn't answer.
+    Hung,
+    /// The app offers no way to do it. In our own words, never the app's.
+    Cannot(&'static str),
+}
+
+/// Something the platform heard.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Event {
+    /// When it happened.
+    pub at: Moment,
+    /// What it was.
+    pub what: What,
+}
+
+/// What an event says.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum What {
+    /// Something in the app looks different.
+    Changed,
+    /// The app said it handled the action with this ticket. Never a guess from what changed.
+    Handled(Ticket),
+    /// The app is gone.
+    Quit,
+}
+
+/// The number of a permit, by which the app's answer is known to belong to it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+pub struct Ticket(pub u64);
+
+/// What the person at the computer is doing.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Person {
+    /// The app in front, by its run.
+    pub front: Option<u64>,
+    /// How long since they last touched the keyboard or pressed a mouse button.
+    pub idle: Duration,
+}
+
+impl fmt::Display for App {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // An app names itself, and can put anything in there.
+        f.write_str(&shown(&self.name))
+    }
+}
