@@ -116,8 +116,9 @@ def late_answer(app, agent): ok, out = agent.act(app, ("click", "Check"), ("wait
 def dialog(app, agent): ok, out = agent.act(app, ("click", "Rename…"), ("type", "New name", "Nova"), ("click", "Use this name")); return ok and app.told("renamed", "Nova"), out
 def file_picker(app, agent):
     """shows, and can be cancelled"""
-    ok, out = agent.act(app, ("click", listed(app, agent, "Attach…"))); shown = ok and app.told("pressed") and agent.look(app)[1]
-    if not shown or '"Cancel"' not in shown: return False, shown or out
+    ok, out = agent.act(app, ("click", listed(app, agent, "Attach…"))); end = time.time() + 5
+    while '"Cancel"' not in (shown := agent.look(app)[1]):  # it opens some time after the click is answered
+        if not ok or time.time() > end: return False, (out, shown)
     ok, out = agent.act(app, ("click", "Cancel")); return ok and app.told("attached"), out
 def file_picker_stays_behind(app, agent): agent.act(app, ("click", listed(app, agent, "Attach…"))); time.sleep(1); return app.told("pressed") and not app.fronts(app.began), app.fronts(app.began) or app.rows()
 def deleting_is_asked_about(app, agent):
