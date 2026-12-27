@@ -47,7 +47,7 @@ pub(crate) fn asked(app: &App, c: &Control, view: &View) -> bool {
 /// Whether it speaks of handing over a file.
 pub(crate) fn uploads(label: &str) -> bool {
     let words = spaced(&readable(label));
-    UPLOADS.has(&words) || UPLOADS_UNSPACED.holds(&words)
+    UPLOADS.has(&words)
 }
 
 /// Whether it is in a browser's own dialog for opening a file, which is chosen there for the website that asked. It is

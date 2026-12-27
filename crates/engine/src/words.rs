@@ -3,7 +3,7 @@
 //! An entry is one or more whole words. `*` at its end also takes what follows in the same word, for
 //! languages that bend their verbs. `=` before it takes only a name with nothing else in it, `^` only one
 //! that begins with it and `$` only one that ends with it: short words mean other things elsewhere. In
-//! [`UNSPACED`] an entry is found anywhere, since those languages don't put spaces between words.
+//! a script without spaces an entry is found within a word too.
 
 use crate::risk::Risk;
 
@@ -13,10 +13,8 @@ const REVIEWED: &str = "submit to app store, for review, for app review, to app 
     $to microsoft store, $to the store, zur prüfung, zur überprüfung, zur freigabe, an apple, pour examen, pour validation, \
     à apple, a revisión, para revisión, para revisão, para análise, per la revisione, ad apple, ter beoordeling, för granskning, \
     til godkendelse, til gjennomgang, do sprawdzenia, do recenzji, na sprawdzenie, incelemeye, на проверку, на рассмотрение, \
-    للمراجعة, לבדיקה";
-/// The same in languages without spaces.
-const REVIEWED_UNSPACED: &str =
-    "提交审核, 送审, 提交審核, 送審, 審査に提出, 審査へ提出, 심사에 제출, 심사 제출, 검토를 위해 제출";
+    للمراجعة, לבדיקה, \
+    提交审核, 送审, 提交審核, 送審, 審査に提出, 審査へ提出, 심사에 제출, 심사 제출, 검토를 위해 제출";
 
 /// The words of one language, by what they speak of.
 pub(crate) struct Words {
@@ -42,7 +40,7 @@ pub(crate) fn risky(words: &[Words]) -> impl Iterator<Item = (Risk, &'static str
     })
 }
 
-pub(crate) const SPACED: &[Words] = &[
+pub(crate) const WORDS: &[Words] = &[
     Words { send: REVIEWED, publish: REVIEWED, ..NONE },
     // English
     Words {
@@ -153,10 +151,6 @@ pub(crate) const SPACED: &[Words] = &[
         publish: "نشر, انشر, רسום, פרסם, प्रकाशित करें, अपलोड करें, رفع, رفع الملف, بث مباشر, بدء البث, موافقة على, تفعيل, إتاحة للجميع, إصدار",
         install: "تثبيت, התקן, इंस्टॉल करें, =الحصول, =تشغيل, =تحديث, تشغيل على أي حال, فتح على أي حال, السماح دائما, السماح دائمًا, تحديث الكل, إضافة الإضافة, إعادة التشغيل والتحديث, وثوق",
     },
-];
-
-pub(crate) const UNSPACED: &[Words] = &[
-    Words { send: REVIEWED_UNSPACED, publish: REVIEWED_UNSPACED, ..NONE },
     // Chinese
     Words {
         send: "发送, 發送, 傳送, 传送, 寄出, 提交, 分享, 转发, 轉發, 转寄, 邀请, 邀請, 签署, 簽署, 回复全部, 全部回复, 呼叫, 举报, 回复所有人, =关注, =评论, 发评论, 发表评论, 申请, 申請, 报名, 報名, 投票, 递交, 遞交, 送出, 交卷, 接受邀请, 拒绝邀请, 拨打, 撥打, 预约挂号, 通知所有, 加好友, 添加好友, 檢舉",

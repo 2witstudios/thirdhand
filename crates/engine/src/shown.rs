@@ -2,7 +2,8 @@
 //! since others may be shown it as well: "Show interest", "Show me as online". With it, what is shown has to be
 //! known too.
 
-use crate::known::{JOINS, JOINS_UNSPACED};
+use crate::known::JOINS;
+use crate::letters::without_spaces;
 use crate::list::List;
 
 /// What begins with one of these only looks: whatever follows is what is looked at.
@@ -15,30 +16,29 @@ static LOOKS: List = List::new(
     filtra, cerca, anteprima, bekijk, sorteren op, sorteer op, groeperen op, filteren op, zoeken, zoek, \
     sortera efter, sorter efter, zobacz, sortuj, filtruj, szukaj, podgląd, посмотреть, просмотреть, \
     просмотр, сортировать, найти, поиск, فرز حسب, ترتيب حسب, بحث, מיין, חפש, देखें, खोजें, zoom in on, \
-    learn more about",
+    learn more about, \
+    查看, 檢視, 排序, 搜索, 搜尋, 筛选, 篩選, ค้นหา",
 );
-/// The same in languages without spaces.
-static LOOKS_UNSPACED: List = List::new("查看, 檢視, 排序, 搜索, 搜尋, 筛选, 篩選, ค้นหา");
 /// The same at the end, where some languages have their verbs.
 static LOOKS_LAST: List = List::new(
     "\
-    ansehen, suchen, sortieren, filtern, bekijken, görüntüle, देखें, 보기, 검색, 정렬",
+    ansehen, suchen, sortieren, filtern, bekijken, görüntüle, देखें, 보기, 검색, 정렬, \
+    排序, 検索, 並べ替え, を見る",
 );
-/// The same without spaces.
-static LOOKS_LAST_UNSPACED: List = List::new("排序, 検索, 並べ替え, を見る");
 
 /// What begins with one of these shows something, to the person or to others.
 static SHOWS: List = List::new(
     "\
     show, zeige, zeigen, afficher, mostrar, exibir, mostra, toon, vis, visa, pokaż, wyświetl, показать, \
-    показывать, عرض, إظهار, הצג",
+    показывать, عرض, إظهار, הצג, \
+    显示, 顯示, แสดง",
 );
-/// The same without spaces.
-static SHOWS_UNSPACED: List = List::new("显示, 顯示, แสดง");
 /// The same at the end.
-static SHOWS_LAST: List = List::new("anzeigen, einblenden, ausblenden, weergeven, tonen, göster, 표시");
-/// The same without spaces.
-static SHOWS_LAST_UNSPACED: List = List::new("を表示, の表示");
+static SHOWS_LAST: List = List::new(
+    "\
+    anzeigen, einblenden, ausblenden, weergeven, tonen, göster, 표시, \
+    を表示, の表示",
+);
 
 /// What nobody else is shown: parts of a window, and more of what is there already.
 static SHOWN: List = List::new(
@@ -75,20 +75,23 @@ static SHOWN: List = List::new(
 pub(crate) fn shows(words: &str) -> bool {
     let bare = words.trim();
     // Without the longest entry it begins with, or ends in.
-    let first = |spaced: &List, unspaced: &List| {
-        let one = |e| bare.strip_prefix(e).filter(|rest: &&str| rest.is_empty() || rest.starts_with(' '));
-        let many = |e| bare.strip_prefix(e);
-        spaced.all().filter_map(one).chain(unspaced.all().filter_map(many)).min_by_key(|r| r.len())
+    // Korean does put a space there: "미리 보기" looks, and "체험해보기" is to try something.
+    let korean = |c: char| ('\u{ac00}'..='\u{d7af}').contains(&c);
+    let ends = |e: &str, rest: &str, apart: bool| {
+        rest.is_empty() || apart || without_spaces(e) && !e.contains(korean)
     };
-    let last = |spaced: &List, unspaced: &List| {
-        let one = |e| bare.strip_suffix(e).filter(|rest: &&str| rest.is_empty() || rest.ends_with(' '));
-        let many = |e| bare.strip_suffix(e);
-        spaced.all().filter_map(one).chain(unspaced.all().filter_map(many)).min_by_key(|r| r.len())
+    let first = |list: &List| {
+        let rest = |e| bare.strip_prefix(e).filter(|rest| ends(e, rest, rest.starts_with(' ')));
+        list.all().filter_map(rest).min_by_key(|r| r.len())
     };
-    let looked = || first(&LOOKS, &LOOKS_UNSPACED).or_else(|| last(&LOOKS_LAST, &LOOKS_LAST_UNSPACED));
+    let last = |list: &List| {
+        let rest = |e| bare.strip_suffix(e).filter(|rest| ends(e, rest, rest.ends_with(' ')));
+        list.all().filter_map(rest).min_by_key(|r| r.len())
+    };
+    let looked = || first(&LOOKS).or_else(|| last(&LOOKS_LAST));
     // What it begins with isn't joined to anything.
-    let alone = |rest: &str| !JOINS.has(&format!(" {} ", rest.trim())) && !JOINS_UNSPACED.holds(rest);
-    let shown = [first(&SHOWS, &SHOWS_UNSPACED), last(&SHOWS_LAST, &SHOWS_LAST_UNSPACED)];
+    let alone = |rest: &str| !JOINS.has(&format!(" {} ", rest.trim()));
+    let shown = [first(&SHOWS), last(&SHOWS_LAST)];
     let known = |rest: &str| rest.is_empty() || SHOWN.is(rest);
     looked().is_some_and(alone) || shown.into_iter().flatten().any(known)
 }

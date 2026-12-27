@@ -4,12 +4,12 @@
 //! off on a link or a tab are in the lists here, and in [`place`].
 
 use crate::again::once;
-use crate::letters::{disguised, humps, readable, spaced, unmasked};
+use crate::letters::{disguised, humps, readable, spaced, unmasked, without_spaces};
 use crate::lexicon::{Hit, NAMES as RISKY};
 use crate::list::{List, distinct};
 use crate::money::amounts;
 use crate::names::{agrees, answers, one, place, worded};
-use crate::phrases::{LOSES, LOSES_UNSPACED, THINGS_UNSPACED};
+use crate::phrases::{LOSES, THINGS};
 use crate::risk::Risk;
 
 /// Verbs that do something and speak of no risk by themselves: what they come to isn't known. Only as the first word.
@@ -26,11 +26,7 @@ static DEEDS: List = List::new(
     annuleer, annuleren, toestaan, bekräfta, acceptera, gå med, lämna, avböj, avbryt, bekræft, accepter, deltag, forlad, \
     afvis, annuller, bekreft, godta, bli med, forlat, avslå, avbryt, potwierdź, akceptuj, dołącz, opuść, odrzuć, anuluj, \
     onayla, kabul et, katıl, ayrıl, reddet, iptal et, подтвердить, принять, присоединиться, покинуть, отклонить, отменить, \
-    получить, تأكيد, قبول, انضمام, مغادرة, رفض, إلغاء",
-);
-/// The same in languages without spaces, wherever it stands.
-static DEEDS_UNSPACED: List = List::new(
-    "\
+    получить, تأكيد, قبول, انضمام, مغادرة, رفض, إلغاء, \
     确认, 確認, 接受, 同意, 加入, 退出, 拒绝, 拒絕, 取消, 領取, 领取, 承諾, 参加, 退会, 辞退, 拒否, 확인하기, 수락, 참여하기, 탈퇴, 거절, ยืนยัน, ยอมรับ, เข้าร่วม",
 );
 /// What stands before a deed and says nothing of its own: "Permanently delete", "Yes, delete everything".
@@ -121,10 +117,7 @@ pub(crate) fn loses(text: &str, words: &str) -> bool {
     let words_of_it = bare(words);
     let what = [" format ", " quick format "].iter().find_map(|formats| words_of_it.strip_prefix(formats));
     let drive = what.is_some_and(|what| DRIVES.has(&format!(" {what}")));
-    drive
-        || words.contains(" format") && letter(&readable(text))
-        || LOSES.has(words)
-        || LOSES_UNSPACED.holds(words)
+    drive || words.contains(" format") && letter(&readable(text)) || LOSES.has(words)
 }
 
 /// Whether a drive's letter is in it: one that stands alone, with a colon after it or after the marks around it, and no
@@ -154,9 +147,9 @@ pub(crate) fn verb(word: &str) -> bool {
 fn begins(words: &str) -> bool {
     let words = bare(words);
     let first = |e: &str| words[1..].strip_prefix(e).is_some_and(|rest| rest.starts_with(' '));
-    let verb =
-        |h: &Hit| h.from == 1 && !TITLES.is(&words[h.from..h.to]) && !THINGS_UNSPACED.is(&words[h.to..]);
-    DEEDS.all().any(first) || DEEDS_UNSPACED.holds(words) || RISKY.find(words).iter().any(|(_, h)| verb(h))
+    let thing = |rest: &str| without_spaces(rest) && THINGS.is(rest);
+    let verb = |h: &Hit| h.from == 1 && !TITLES.is(&words[h.from..h.to]) && !thing(&words[h.to..]);
+    DEEDS.all().any(first) || DEEDS.within(words) || RISKY.find(words).iter().any(|(_, h)| verb(h))
 }
 
 /// Whether what a button of this name is known by is only spoken of on a link.

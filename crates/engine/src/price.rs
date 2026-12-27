@@ -15,10 +15,9 @@ static OWED: List = List::new(
     summe, gesamt, gesamtsumme, gesamtbetrag, betrag, zu zahlen, fällig, montant, à payer, total général, importe, \
     a pagar, valor, totale, importo, da pagare, totaal, bedrag, te betalen, totalt, att betala, summa, i alt, at betale, \
     beløp, å betale, razem, suma, do zapłaty, kwota, toplam, tutar, ödenecek, итого, всего, к оплате, сумма, \
-    المجموع, الإجمالي, المبلغ, סך הכל",
+    المجموع, الإجمالي, المبلغ, סך הכל, \
+    合计, 合計, 总计, 總計, 总额, 應付, 应付, 实付, お支払い, 합계, 총액, 결제 금액, รวม",
 );
-static OWED_UNSPACED: List =
-    List::new("合计, 合計, 总计, 總計, 总额, 應付, 应付, 实付, お支払い, 합계, 총액, 결제 금액, รวม");
 
 /// Where a control belongs: the innermost row, group or dialog around it that has more in it than buttons, or a small
 /// window of an app's own. Nothing for one that only stands on a page or in a large window.
@@ -65,7 +64,7 @@ impl<'v> Prices<'v> {
 /// Whether a text speaks of a sum that is to be paid.
 pub(crate) fn owed(text: &str) -> bool {
     let words = spaced(&readable(text));
-    OWED.has(&words) || OWED_UNSPACED.holds(&words)
+    OWED.has(&words)
 }
 
 /// Where the sums stand in a window that a step may be about, though they don't stand on what it uses: what is owed there, also in a

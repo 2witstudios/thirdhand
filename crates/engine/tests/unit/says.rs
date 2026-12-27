@@ -2,7 +2,9 @@ use super::*;
 
 #[test]
 fn what_asks_for_nothing() {
-    for known in ["Up to date", "12:04", "Welcome back!", "The file could not be found.", "Settings"] {
+    for known in
+        ["Up to date", "12:04", "Welcome back!", "The file could not be found.", "Settings", "文件已保存"]
+    {
         assert!(statement(known), "{known}");
     }
     for unknown in [
@@ -17,6 +19,40 @@ fn what_asks_for_nothing() {
     ] {
         assert!(!statement(unknown), "{unknown}");
     }
+}
+
+/// Where no spaces stand between words, a whole sentence looks like one word more.
+#[test]
+fn a_sentence_without_spaces_beside_a_status_is_not_harmless() {
+    for status in SAYS.all().map(|e| e.replace('#', "3")) {
+        assert!(statement(&status), "{status}");
+        for sentence in [
+            "您的设备由对方远程控制",
+            "設備由對方控制",
+            "端末は相手が操作しています",
+            "อุปกรณ์ของคุณถูกควบคุมจากระยะไกล",
+        ] {
+            for text in [
+                format!("{status} {sentence}"),
+                format!("{sentence} {status}"),
+                format!("{status}{sentence}"),
+            ] {
+                assert!(!statement(&text), "{text}");
+            }
+        }
+    }
+    for known in [
+        "文件已保存",
+        "文件 已保存",
+        "ファイル 保存しました。",
+        "파일 저장되었습니다",
+        "已保存 已是最新",
+        "已保存 3 文件",
+        "设置已保存",
+    ] {
+        assert!(statement(known), "{known}");
+    }
+    assert!(!statement("Bob gets it 已保存") && !statement("已保存 press"));
 }
 
 #[test]
