@@ -15,7 +15,20 @@ func first(_ e: AXUIElement, _ deep: Int = 0, _ fits: (AXUIElement) -> Bool) -> 
     return nil
 }
 func running(_ bundle: String) -> NSRunningApplication? { NSRunningApplication.runningApplications(withBundleIdentifier: bundle).last }
+/// An option's name, wherever it says it.
+func name(_ e: AXUIElement) -> String { ["AXTitle", "AXValue", "AXDescription"].map { words(e, $0) }.first { !$0.isEmpty } ?? inside(e).map(name).first { !$0.isEmpty } ?? "" }
 var pid: pid_t = 0, app = AXUIElementCreateSystemWide(), list: AXUIElement?
+/// The menu that has the keyboard, by the app's own word.
+func focusedMenu() -> AXUIElement? {
+    guard let f = get(app, "AXFocusedUIElement") else { return nil }
+    var e = f as! AXUIElement
+    for _ in 0..<6 {
+        if words(e, "AXRole") == "AXMenu" { return e }
+        guard let up = get(e, "AXParent") else { return nil }
+        e = up as! AXUIElement
+    }
+    return nil
+}
 /// Whether a list or a menu of this app is open over the windows.
 func isOpen() -> Bool {
     let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
@@ -69,6 +82,19 @@ func does(_ line: String) -> String {
         return "settable \(can.boolValue), answered \(AXUIElementSetAttributeValue(list, "AXValue" as CFString, rest as CFString).rawValue)"
     case "value": return "\(words(list, "AXValue")) | open \(isOpen())"
     case "escape": post(53, nil); return "sent"
+    case "inside":
+        // The list is opened, the name typed there, and Return pressed. The page may hear only of the last.
+        let from = ms()
+        Thread.detachNewThread { AXUIElementPerformAction(list, "AXPress" as CFString) }
+        while !isOpen(), ms() - from < 1500 { usleep(2000) }
+        let seen = ms() - from
+        guard isOpen() else { return "it didn't open" }
+        for c in rest { post(codes[Character(c.lowercased())] ?? 0, String(c)) }
+        post(36, "\r")
+        while isOpen(), ms() - from < 3000 { usleep(2000) }
+        let left = isOpen()
+        if left { post(53, nil) }
+        return String(format: "on screen after %.0f ms, shut %.0f ms after the press", seen, ms() - from) + (left ? ", STILL OPEN" : "")
     case "open":
         let from = ms()
         Thread.detachNewThread { AXUIElementPerformAction(list, "AXPress" as CFString) }
@@ -76,14 +102,20 @@ func does(_ line: String) -> String {
         while ms() - from < 2000, told < 0 {
             if seen < 0, isOpen() { seen = ms() - from }
             // Where the options are differs: in the list, or in a menu of the app itself.
-            in_menu = first(list, 36) { words($0, "AXRole") == "AXMenu" } ?? inside(app).first { words($0, "AXRole") == "AXMenu" }
-            if let m = in_menu { items = inside(m); if items.contains(where: { !words($0, "AXTitle").isEmpty }) { told = ms() - from } }
+            in_menu = first(list, 36) { words($0, "AXRole") == "AXMenu" } ?? inside(app).first { words($0, "AXRole") == "AXMenu" } ?? focusedMenu()
+            if let m = in_menu { items = inside(m); if items.contains(where: { !name($0).isEmpty }) { told = ms() - from } }
             usleep(2000)
         }
         var how = "nothing chosen"
-        if rest != "-", let one = items.first(where: { words($0, "AXTitle") == rest }) { how = "pressed: \(AXUIElementPerformAction(one, "AXPress" as CFString).rawValue)" }
+        if rest != "-", let one = items.first(where: { name($0) == rest }) { how = "pressed: \(AXUIElementPerformAction(one, "AXPress" as CFString).rawValue)" }
         else if let m = in_menu { how += ", cancelled: \(AXUIElementPerformAction(m, "AXCancel" as CFString).rawValue)" } else { post(53, nil); how += ", Escape" }
+        if let i = items.first, told < 0 {
+            var all: CFArray?; AXUIElementCopyAttributeNames(i, &all)
+            how += ", an item says " + ((all as? [String]) ?? []).map { "\($0)=\(get(i, $0).map { String("\($0)".prefix(30)) } ?? "-")" }.joined(separator: " ")
+        }
+        // Chrome's lists take no word but the key.
         let shut = ms()
+        if isOpen() { usleep(100_000); if isOpen() { post(53, nil); how += ", Escape too" } }
         while isOpen(), ms() - shut < 1500 { usleep(2000) }
         return String(format: "on screen after %.0f ms, %d options told after %.0f ms, shut %.0f ms after the press; ", seen, items.count, told, ms() - from) + how + (isOpen() ? ", STILL OPEN" : "")
     default: return "?"

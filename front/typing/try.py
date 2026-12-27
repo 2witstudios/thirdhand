@@ -104,9 +104,9 @@ def once(name, option, way):
     if not found.startswith("found"): return {"way": way, "option": option, "error": found}
     focus = do("focus") if way != "set" else "-"
     hear(0.15)
-    if way.startswith("open"):
+    if way in ("open", "inside", "front type"):
         do(f"front {BUNDLES[browser]}"); time.sleep(0.4)
-        said = do(f"open {option}")
+        said = do(f"type 0 {option}" if way == "front type" else f"{way} {option}")
         do("front com.apple.TextEdit")
     else: said = do(f"{way} {option}")
     heard = hear(0.7)
@@ -119,17 +119,15 @@ def once(name, option, way):
 for browser in sys.argv[1:]:
     if not start(browser): continue
     rows = []
-    # Typing twice, since it can go one way or the other.
-    for ways in (WAYS, WAYS[:2]):
-        for way in ways:
+    for way in ("open", "inside", "front type"):
+        for _ in range(2):
             for name, option in TARGETS: rows.append(once(name, option, way)); print(json.dumps(rows[-1], ensure_ascii=False), flush=True)
-    for option in ("Freelance", "Team yearly", "-"):
-        for _ in range(3): rows.append(once("Plan", option, "open")); print(json.dumps(rows[-1], ensure_ascii=False), flush=True)
+    for _ in range(3): rows.append(once("Plan", "-", "open")); print(json.dumps(rows[-1], ensure_ascii=False), flush=True)
     print(f"\n== {browser}, in short: which options the page heard of (input / change), and what the list shows at the end")
     for r in rows:
         if "error" in r: print(f"{r['way']:8} {r['option']:12} {r['error']}"); continue
         names = lambda all: " > ".join(v for v, _ in all) or "nothing"
         right = r["shows"].split(" | ")[0] == r["option"]
-        print(f"{r['way']:8} {r['option']:12} {'right' if right else 'WRONG'} | {names(r['input'])} / {names(r['change'])} | {r['shows']}" + (f" | {r['said']}" if r["way"] in ("set", "open") else ""))
+        print(f"{r['way']:8} {r['option']:12} {'right' if right else 'WRONG'} | {names(r['input'])} / {names(r['change'])} | {r['shows']}" + (f" | {r['said']}" if r["way"] in ("open", "inside") else ""))
     subprocess.run(["pkill", "-x", {"chrome": "Google Chrome", "safari": "Safari", "electron": "Electron"}[browser]])
     time.sleep(1)
