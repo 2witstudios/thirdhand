@@ -88,8 +88,9 @@ def hands(program):
         else: here.sh("open", "-g", "-j", "-a", CHROME, "--args", *FLAGS, "about:blank"); time.sleep(5); quit()
         if "cold" in kind: here.sh("sudo", "purge")
         finder_first(); watch = here.Watch().__enter__(); time.sleep(.3)
-        out = subprocess.run([program, "--ignored"], capture_output=True, text=True, timeout=60); watch.__exit__()
+        out = subprocess.run([program, "--ignored"], capture_output=True, text=True, timeout=60, env={**os.environ, "THIRDHAND_TRACE": "1"}); watch.__exit__()
         if out.returncode: print(out.stdout[-1500:], out.stderr[-1500:]); sys.exit("the hands' program failed")
+        [print(f"  TRACE  {l}", flush=True) for l in out.stderr.splitlines() if "started app" in l]
         ours = [(float(l.split(" ", 1)[0]), "hands: " + l.split(" ", 1)[1]) for l in out.stdout.splitlines() if l[:1].isdigit()]; began = ours[0][0]
         moves = [(t, "in front: " + short(a)) for t, a in watch.moves if t >= began]; end = ours[-1][0]
         stays = [(t, min(end, next((u for u, _ in moves if u > t), end)) - t) for t, a in moves if "Google Chrome" in a]
@@ -141,9 +142,10 @@ def typing(program):
             quit(); log.unlink(missing_ok=True); here.sh("open", "-n", ROOT / "build/proof/ProofAppKit.app", "--args", "appkit", log); time.sleep(1.2)
             form = here.sh("pgrep", "-x", "ProofAppKit").stdout.split()[-1]; here.sh("sudo", "purge"); here.bring(form); time.sleep(.5)
             watch = here.Watch().__enter__(); time.sleep(.2)
-            out = subprocess.run([program, "--ignored"], capture_output=True, text=True, timeout=60, env={**os.environ, "WAY": way, "THEIRS": form, "PAGE": str(page)}); time.sleep(.3); watch.__exit__()
+            out = subprocess.run([program, "--ignored"], capture_output=True, text=True, timeout=60, env={**os.environ, "THIRDHAND_TRACE": "1", "WAY": way, "THEIRS": form, "PAGE": str(page)}); time.sleep(.3); watch.__exit__()
             rows = [json.loads(l) for l in log.read_text().splitlines()]; here.sh("kill", form)
             if out.returncode: print(out.stdout[-1500:], out.stderr[-1500:]); sys.exit("the hands' program failed")
+            [print(f"  TRACE  {l}", flush=True) for l in out.stderr.splitlines() if "started app" in l]
             ours = [(float(l.split(" ", 1)[0]), "hands: " + l.split(" ", 1)[1]) for l in out.stdout.splitlines() if l[:1].isdigit()]; began, end = ours[0][0], ours[-1][0]
             sent = int(re.search(r"keys sent: (\d+)", ours[-1][1])[1]); got = max([len(r["value"]) for r in rows if r["what"] == "changed" and r["control"] == "Full name"], default=0)
             moves = [(t, "in front: " + short(a)) for t, a in watch.moves if t >= began]
@@ -151,6 +153,8 @@ def typing(program):
             says = [(r["at"], f"macOS: {r['app']} {r['pid']} {r['what']}, {r['age']:.2f} s old") for r in list(said.rows) if began <= r["at"] <= end]
             done = next((t - began for t, w in says if "Google Chrome" in w and " launched" in w), None); came = next((t - began for t, w in moves if "Google Chrome" in w), None)
             back = next((t - began for t, w in moves if came is not None and t - began > came and w.endswith(f" {form}")), None); kept = not watch.moves[-1][1].endswith(f" {form}")
+            late = [t - began for t, w in moves if "Google Chrome" in w and done is not None and t - began > done]
+            if late: print(f"  AFTER THE NOTICE: Chrome came at {', '.join(f'{t:.2f}' for t in late)} s, the notice at {done:.2f} s", flush=True)
             row = (way, came, done, back, without, sent - got, kept); table.append(row)
             print(f"{'KEPT' if kept else 'back'} {way} {turn + 1}: " + words(row), flush=True)
             for t, w in sorted(ours + moves + says): print(f"         {t - began:6.3f}  {w}", flush=True)

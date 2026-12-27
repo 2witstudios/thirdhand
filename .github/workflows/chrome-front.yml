@@ -21,7 +21,9 @@ jobs:
           [ "$RUNNER_ENVIRONMENT" = github-hosted ]
           sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$(cat build/front/program)', 1, 2, 4, 1, 0, 'UNUSED', 0);"; sudo pkill -x tccd || true
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
-      - run: proof/run.sh nobody 1200 python3 proof/front/probe.py nobody
+      - run: proof/run.sh hands 780 python3 proof/front/probe.py hands "$(cat build/front/program)"
+      - if: "!cancelled()"
+        run: proof/run.sh typing 1200 python3 proof/front/probe.py typing "$(cat build/front/program)"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
