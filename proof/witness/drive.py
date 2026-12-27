@@ -80,6 +80,6 @@ def broken():
     return bad
 
 if __name__ == "__main__":
-    if WINDOWS and here.CI: here.put_away(*HOSTED)  # the machine's own console, which would stop with the job in it
+    if WINDOWS and here.CI: here.put_away(*HOSTED)  # a “copy” that reached its console, Ctrl+C there, would stop GitHub's agent, and the job could never end
     bad = broken() if sys.argv[1] == "broken" else good(int(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 1)
     print(f"{bad} failed"); sys.exit(bool(bad))
