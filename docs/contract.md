@@ -484,20 +484,25 @@ A yes can hold for longer. Each is a rule in the same table, and the question ca
 
 **It is for a place, or for one button. Never for a whole kind of step**: that something sends is known by its words, and a wrong word must not become a wide rule. A person can write such a rule themselves.
 
-- **Always** goes to whoever keeps the rules, and comes back with the next call. For an app or a website it is that place. Else it is one button, link, choice or menu item by its name, together with all that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. Each thing is kept with its role, its field or list, its value and its state, times of day too. The window's title and headings belong to it, every sum of money, and whatever else the question tells.
+- **Always** goes to whoever keeps the rules, and comes back with the next call. For an app or a website it is that place. Else it is one button, link, choice or menu item by its name, together with all that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. For a button in a dialog, or in a small window without a field of its own, that is also everything behind it: "Send" under "Send without a subject?" is for that mail, to that person. Each thing is kept with its role, its field or list, its value and its state, times of day too. The window's title and headings belong to it, every sum of money, and whatever else the question tells.
 - **For this job** ends when the agent's job does. For a program whose job nobody can name it is "until it closes", and 12 hours from the yes at most ([Questions to the person](questions.md) §2). It is for a place too, or for one button that is `unclear`, in a window of that name, **whatever is filled in**: "Add contact" asks once for ten contacts. The question says so: "A yes for this job is one to this button also with other things filled in". It is never offered for a button that sends, deletes, pays, publishes, installs, shares, uploads or signs in. Nor for one in a dialog where something is filled in or chosen, if its name isn't known: Create makes what stands there, and with another name that is another thing. Save, OK and Apply are known, and keep it.
+
+**Paying, ordering and subscribing offer neither: only once, or never.** So does every step with a sum of money in its question, whatever it is called. Whoever wants them without a question writes a rule for `pay`, or chooses Full.
 
 Neither is offered where one rule couldn't say it: where two things have to be allowed at once, what the agent itself called risky, a website that can't be told. For a button also where something else in the window has the same name, or the window couldn't be read whole.
 
 "Always" isn't either:
 
-- where the question itself says that it doesn't tell all: something was only counted, shortened, or a picture;
+- where the question itself says that it doesn't tell all: something was only counted, shortened, or a picture, somebody it goes to isn't shown, or something chosen has no name;
+- where a deed is done to something and nothing says to what: "Delete" under "Delete this message?". A name, a file, words in quotes, what is filled in or selected, or a heading above the button says it;
 - for a page that is no website's, or one with a port (`example.com:80`, `example.com:8080`), unless it is on this computer (`localhost`): a rule with a port holds without encryption too, and then anyone on the way can be that website;
 - where the window has a password field, or a field that is named like a card or account number, a code, a key or a token, though it shows what is in it: a rule is stored and shown in a list. A field without a name goes by the words right before it. Nor where the text for the button is longer than 1,000 characters. It is never cut to fit.
 
+Where there is no "always", the question carries why (`each_time`), and in a chat it is said as far as there is room: “No “Always”: it is about money.”
+
 **Never** can be kept wherever a rule can say it, also where "always" can't: for a place, or for one button by its name, whatever stands around it.
 
-A sum of money anywhere in the question needs `pay` as well, whatever the step is called, unless "always" was said to that very button with that sum. A "never" for `pay` stays one then too. A step that was sent has used up a rule that counts, whatever became of it. So has one that broke off because thirdhand itself failed, since it may have been done. If it can't be told which rules counted, `used` is left out of the answer and is never empty instead: empty says that none did. A rule is known by where it came from and its id, so one of this computer's own with the same id as one that was sent isn't told of.
+A sum of money anywhere in the question needs `pay` as well, whatever the step is called and whatever a yes was kept for. A step that was sent has used up a rule that counts, whatever became of it. So has one that broke off because thirdhand itself failed, since it may have been done. If it can't be told which rules counted, `used` is left out of the answer and is never empty instead: empty says that none did. A rule is known by where it came from and its id, so one of this computer's own with the same id as one that was sent isn't told of.
 
 ### The log
 

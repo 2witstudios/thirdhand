@@ -163,7 +163,6 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     let of_what = !(whom.is_empty() && names.is_empty())
         || !(asks || under.is_none())
         || set.iter().any(|c| action.control().is_none_or(|itself| itself.id != c.id))
-        || on != Cursor::Nowhere
         || found.names_it();
     let along = |selected: bool, most| {
         set.iter().filter(|c| c.selected == selected).filter_map(|c| along_to(c, most)).collect::<Vec<_>>()

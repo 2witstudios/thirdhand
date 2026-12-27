@@ -88,11 +88,18 @@ fn paying_is_asked_each_time() {
         assert_eq!(q.each_time, Some(MONEY), "{button}");
     }
     // Also if the agent calls it risky itself.
-    let desk = desk(window(vec![w(Role::Button, "Pay now")]));
+    let desk = self::desk(window(vec![w(Role::Button, "Pay now")]));
     let person = Person(Said::No, Mutex::default());
     let steps = json!([{"do": "click", "target": "Pay now", "risky": true}]);
     desk.engine.act(&Call { person: &person, ..desk.call() }, "Post", &steps);
     assert!(person.1.lock().unwrap()[0].never.is_some());
+    // Where that is an option, "never" isn't for its whole list.
+    let desk = self::desk(window(vec![w(Role::Popup, "Plan").holds("Free").offers(&["Free", "Pay $49.00"])]));
+    let person = Person(Said::No, Mutex::default());
+    let steps = json!([{"do": "choose", "target": "Plan", "text": "Pay $49.00", "risky": true}]);
+    desk.engine.act(&Call { person: &person, ..desk.call() }, "Post", &steps);
+    let never = person.1.lock().unwrap()[0].never.clone();
+    assert!(never.as_ref().is_none_or(|rule| rule.control.as_deref() != Some("Plan")), "{never:?}");
     // Whatever it is called, and whatever else it does.
     for button in ["Zorp", "Send", "Pay and send"] {
         let rest = vec![w(Role::Text, "Total: $49.00"), w(Role::Button, button)];
@@ -146,6 +153,11 @@ fn always_in_a_question_is_for_all_that_stands_behind_it() {
     }
     let own = |rest: Vec<Widget>| [window(mail()), vec![w(Role::Window, "Question")], rest].concat();
     assert!(!covers(own(vec![w(Role::Button, "Zorp")]), "Zorp", "The contract"));
+    // One that shows much isn't a question.
+    let rows = (0..45).map(|i| w(Role::Text, &format!("Line {i}"))).collect::<Vec<_>>();
+    let list = own([rows, vec![w(Role::Button, "Zorp")]].concat());
+    let q = asked(list, "Zorp");
+    assert!(!q.always.is_some_and(|rule| rule.exactly.unwrap().contains("Lunch")));
     // A window with a field of its own is about that.
     let form = own(vec![w(Role::Field, "Name").holds("Ana"), w(Role::Button, "Zorp")]);
     assert!(covers(form, "Zorp", "The contract"));
