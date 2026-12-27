@@ -19,7 +19,7 @@ static WORDS: List = List::new(
 /// Those that stand before a number too. "Won 3 of 5" is no money.
 static BEFORE: List = List::new(
     "kr, kč, zł, zl, ft, lei, tl, rm, rp, rs, s/, руб, грн, лв, ريال, ریال, rmb, btc, eth, usdt, usdc, euro, ksh, kshs, tsh, \
-    ush, dh, dhs, bs, ر.س, د.إ",
+    ush, dh, dhs, bs, sfr, ر.س, د.إ",
 );
 /// The codes of ISO 4217. Many are words too, so only in capitals.
 static CODES: List = List::new(
@@ -147,6 +147,10 @@ fn before(all: &[char], at: usize, to: usize) -> Option<usize> {
     if end > 0 && sign(all[end - 1]) {
         // "US$ 45", "GH₵45": the letters say whose, and the sign is enough.
         return Some(end - 1);
+    }
+    // "$.99"
+    if end == at && end > 1 && all[end - 1] == '.' && sign(all[end - 2]) {
+        return Some(end - 2);
     }
     if end > 1 && all[end - 1] == '.' {
         end -= 1;

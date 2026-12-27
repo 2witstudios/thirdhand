@@ -94,10 +94,13 @@ fn what_an_unknown_name_on_a_link_lets_through() {
         "Yes, delete",
         "Click here to pay",
         "Get yours for $45",
+        "Tickets: buy yours today",
+        "Quick transfer",
+        "Move to trash",
     ] {
         assert!(asks(name), "{name}");
     }
-    for name in ["Yours for $45", "Season ticket $45", "Summer offer", "Tickets: buy yours today"] {
+    for name in ["Yours for $45", "Season ticket $45", "Summer offer", "How to pay", "The history of trade"] {
         assert!(!asks(name), "{name}");
     }
 }

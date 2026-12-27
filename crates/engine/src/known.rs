@@ -271,6 +271,12 @@ pub(crate) static UNDER_WAY: List = List::new(
     remaining, left, in progress, please wait, verbleibend, bitte warten, restantes, restante, \
     veuillez patienter, resterend, återstår, tilbage, pozostało, kalan, осталось",
 );
+/// Fields for somebody's own address, called by a word that is a deed on a button.
+pub(crate) static DETAILS: List = List::new(
+    "\
+    email, e-mail, email address, e-mail address, your email, work email, e-mail-adresse, courriel, adresse e-mail, \
+    correo, correo electrónico, endereço de e-mail, indirizzo email, e-mailadres, e-post, e-mailová adresa, почта",
+);
 /// A browser's own field for looking on the page.
 pub(crate) static ON_PAGE: List = List::new(
     "\

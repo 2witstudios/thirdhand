@@ -104,9 +104,10 @@ pub(crate) struct Found {
 }
 
 impl Found {
-    /// Whether nothing worse is known of it than that it isn't known.
+    /// Whether nothing worse is known of it than where it leads, and that the rest isn't known.
     pub(crate) fn is_only_unknown(&self) -> bool {
-        self.risks == [Risk::Unclear]
+        self.risks.contains(&Risk::Unclear)
+            && self.risks.iter().all(|r| matches!(r, Risk::Unclear | Risk::Go))
     }
 
     pub(crate) fn new(risk: Risk, title: impl Into<String>) -> Found {
@@ -201,7 +202,9 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
         // In a file manager a click only selects.
         Thing::Chosen(c) if c.role == Role::Row && app.kind == Kind::Files && !c.in_page() => None,
         Thing::Chosen(c) if c.role == Role::Row => row(app, c, view),
-        Thing::Chosen(c) if c.role == Role::MenuButton => used(app, c, view),
+        Thing::Chosen(c) if matches!(c.role, Role::MenuButton | Role::Tab | Role::Disclosure) => {
+            used(app, c, view)
+        }
         Thing::Chosen(c) => choice(app, c, None, view),
         Thing::Set(c, to) => choice(app, c, *to, view),
         Thing::Opened(c) if names::plain_text(&c.label) && app.kind == Kind::Files => None,

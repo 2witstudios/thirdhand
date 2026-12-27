@@ -1,18 +1,21 @@
-//! What a name does, wherever it stands: on a button, a link, a tab, in a menu or behind a key. Only a name that says
-//! nothing of it is treated by where it stands: on a tab, or on a link to its own website, using it is looking.
+//! What a name does, wherever it stands: on a button, a link, a tab, in a menu or behind a key. Every word that a button is
+//! known by counts, wherever it is in the name. Only a name that says nothing of it is treated by where it stands: on a
+//! tab, or on a link to its own website, using it is looking. The few names that do something on a button and are let
+//! off on a link or a tab are in the lists here, and in [`place`].
 
 use crate::letters::{disguised, humps, readable, spaced, unmasked};
 use crate::lexicon::{Hit, NAMES as RISKY};
 use crate::list::List;
 use crate::money::amounts;
-use crate::names::{Answers, agrees, answers, place, risks};
-use crate::phrases::{LOSES, LOSES_UNSPACED, NOUNS, THINGS_UNSPACED};
+use crate::names::{agrees, answers, one, place, worded};
+use crate::phrases::THINGS_UNSPACED;
 use crate::risk::Risk;
 
 /// Verbs that do something and speak of no risk by themselves: what they come to isn't known. Only as the first word.
 static DEEDS: List = List::new(
     "\
-    confirm, accept, agree, approve, consent, join, resign, quit, leave, cancel, reject, decline, withdraw, get, claim, \
+    confirm, accept, agree, approve, consent, join, resign, quit, leave, cancel, reject, decline, withdraw, get, claim, move, \
+    finalise, finalize, \
     submit, enroll, enrol, register, vote, apply, activate, deactivate, enable, disable, allow, permit, grant, deny, \
     donate, hire, assign, kick, ban, take offline, take down, sign up, opt in, opt out, \
     bestätigen, bestätige, annehmen, zustimmen, ablehnen, beitreten, austreten, verlassen, abbrechen, erlauben, holen, \
@@ -54,12 +57,22 @@ const GIVES: [(&str, &str); 14] = [
     ("set", "owner"),
     ("set", "admin"),
 ];
-/// Before a verb these say that it is only spoken of: "How to pay", "Ways to donate".
-static SPOKEN_OF: List = List::new(
-    "to, for, a, an, the, of, you, we, they, can, how, where, when, what, why, not, wie, comment, cómo, como, come, hoe",
+/// A name that begins with one of these and says one thing is a title: "How to pay", "How do I delete my account?", "The
+/// history of trade". Nothing that a control does is called so.
+static TITLED: List = List::new(
+    "the, how, where, when, what, why, who, which, can i, wie, wo, wann, was, warum, comment, où, quand, pourquoi, cómo, dónde, \
+    cuándo, por qué, como, onde, quando, por que, come, dove, perché, hoe, waar, wanneer, waarom",
 );
 /// Verbs that a link has in titles far more often than as what it does.
 static TITLES: List = List::new("kill, lose");
+/// The same beside a sum, where they are goods: "Felt tip pens, £4.99".
+static GOODS: List = List::new("book, books, tip, tips");
+/// Beside a sum these are words for paying, wherever they stand.
+static PAYS: List = List::new(
+    "donate, upgrade, subscribe, bid, renew, top up, checkout, check out, buy, order now, place order, spenden, upgraden, \
+    abonnieren, verlängern, aufladen, bieten, faire un don, s'abonner, renouveler, recharger, donar, suscribirse, renovar, \
+    recargar, doar, assinar, dona, abbonati, rinnova, ricarica, doneren, abonneren, verlengen, opwaarderen",
+);
 /// Answers that on a link only turn a page.
 static TURNS: List = List::new(
     "\
@@ -88,31 +101,29 @@ pub(crate) fn gives(words: &str) -> bool {
     })
 }
 
-/// Whether the first word is a verb that does something, of whatever kind.
+/// Whether the first word is a verb that does something, whatever follows it.
 fn begins(words: &str) -> bool {
     let words = bare(words);
     let first = |e: &str| words[1..].strip_prefix(e).is_some_and(|rest| rest.starts_with(' '));
-    DEEDS.all().any(first)
-        || DEEDS_UNSPACED.holds(words)
-        || gives(words)
-        || RISKY.find(words).iter().any(|(_, h)| {
-            h.from == 1 && !TITLES.is(&words[h.from..h.to]) && !THINGS_UNSPACED.is(&words[h.to..])
-        })
+    let verb =
+        |h: &Hit| h.from == 1 && !TITLES.is(&words[h.from..h.to]) && !THINGS_UNSPACED.is(&words[h.to..]);
+    DEEDS.all().any(first) || DEEDS_UNSPACED.holds(words) || RISKY.find(words).iter().any(|(_, h)| verb(h))
 }
 
-/// Whether the last word is one, as in "Jetzt kaufen", or it stands in a language without spaces.
-fn ends(words: &str) -> bool {
-    let end = words.trim_end().len();
-    let thing = |h: &Hit| THINGS_UNSPACED.is(&words[h.to..]);
-    RISKY.find(words).iter().filter(|(_, h)| !thing(h)).any(|(_, h): &(Risk, Hit)| {
-        let verb = &words[h.from..h.to];
-        let before = words[..h.from].split_whitespace().next_back();
-        let unspaced = verb.starts_with(|c: char| c > '\u{2e80}' || ('\u{e00}'..='\u{e7f}').contains(&c));
-        !NOUNS.is(verb) && (unspaced || h.to == end && !before.is_some_and(|w| SPOKEN_OF.is(w)))
-    })
+/// Whether what a button of this name is known by is only spoken of on a link.
+fn spoken_of(clear: &str, sum: bool) -> bool {
+    let words = spaced(clear);
+    let asked = |e: &str| words[1..].strip_prefix(e).is_some_and(|rest| rest.starts_with(' '));
+    let title = |(_, h): &(Risk, Hit)| {
+        let word = &words[h.from..h.to];
+        TITLES.is(word) || sum && GOODS.is(word)
+    };
+    let hits = RISKY.find(&words);
+    TITLED.all().any(asked) && one(clear.trim_end().trim_end_matches(['?', '？']))
+        || !hits.is_empty() && hits.iter().all(title)
 }
 
-/// Whether the name says that something is done, whatever has it and wherever that leads: it begins with a deed, is an
+/// Whether the name says that something is done, whatever has it and wherever that leads: it speaks of a deed, is an
 /// answer, or is nothing but a sum of money.
 pub(crate) fn acts(label: &str) -> bool {
     let clear = readable(label);
@@ -123,27 +134,18 @@ pub(crate) fn acts(label: &str) -> bool {
     if place(label) {
         return false;
     }
-    let sum = amounts(label).iter().any(|sum| spaced(sum) == words);
+    let sums = amounts(label);
     // "Yes, continue" is one as much as "Yes".
     let first = clear.split([',', '.', '!', ':', ';', '–', '—']).next().unwrap_or("");
     let answer = [&clear, first, bare(&words)]
         .into_iter()
-        .any(|name| (answers(name) == Some(Answers::Agrees) || agrees(name)) && !TURNS.is(&spaced(name)));
+        .any(|name| (answers(name).is_some() || agrees(name)) && !TURNS.is(&spaced(name)));
     let ways = [clear.clone(), humps(&clear), unmasked(&clear)].map(|way| spaced(&way));
     answer
-        || sum
-        || LOSES.has(&words)
-        || LOSES_UNSPACED.holds(&words)
-        || ways.iter().any(|words| begins(words) || ends(words))
-}
-
-/// The risks of a name on something that is there to be looked at: all it speaks of if it does something, and else none.
-pub(crate) fn done(label: &str) -> Vec<Risk> {
-    if !acts(label) {
-        return Vec::new();
-    }
-    let risks = risks(label);
-    if risks.is_empty() { vec![Risk::Unclear] } else { risks }
+        || sums.iter().any(|sum| spaced(sum) == words)
+        || !sums.is_empty() && PAYS.has(&words)
+        || ways.iter().any(|words| begins(words))
+        || !worded(label).is_empty() && !spoken_of(&clear, !sums.is_empty())
 }
 
 #[cfg(test)]

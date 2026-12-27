@@ -128,6 +128,9 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
     if !here.is_empty() && found.risks != [Risk::Go] {
         all += &format!(" {}", here.join(" and "));
     }
+    for site in found.to.iter().filter(|site| !found.title.contains(&format!("open and use {site}"))) {
+        all += &format!(", which opens and uses {site}");
+    }
     // A menu's item is done to whatever has the cursor.
     let on = if let Action::Menu(_) = action { cursor(view) } else { Cursor::Nowhere };
     if let Cursor::In(c) = &on {

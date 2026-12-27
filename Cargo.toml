@@ -37,6 +37,9 @@ disallowed_methods = "deny"
 [profile.dev]
 debug = "line-tables-only"
 
+# Its tests judge some hundred thousand steps.
+[profile.dev.package.engine]
+opt-level = 1
 # The App Store tests sign in and read answers many thousands of times.
 [profile.dev.package.app-store]
 opt-level = 1
