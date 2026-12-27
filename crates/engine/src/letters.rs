@@ -44,6 +44,14 @@ pub(crate) fn spaced(label: &str) -> String {
     format!(" {} ", words.join(" "))
 }
 
+/// Whether this is in a script that puts no spaces between words, or in Korean, which puts endings on them: Thai, Chinese,
+/// Japanese. A word of these is found wherever it stands.
+pub(crate) fn without_spaces(text: &str) -> bool {
+    text.contains(
+        |c: char| matches!(c, '\u{e00}'..='\u{e7f}' | '\u{2e80}'..='\u{9fff}' | '\u{ac00}'..='\u{d7af}'),
+    )
+}
+
 /// Vowel signs of Indic scripts and Thai, which Rust doesn't count as letters.
 fn joins(c: char) -> bool {
     matches!(c, '\u{900}'..='\u{903}' | '\u{93a}'..='\u{94f}' | '\u{e31}'..='\u{e4e}')

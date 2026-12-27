@@ -14,6 +14,8 @@ fn what_a_name_does() {
         "payNow",
         "Pаy now",
         "立即购买",
+        "立即加入会员",
+        "立即参加",
         "Confirm booking",
         "Get yours for $45",
         "Remove watermark tutorial",
