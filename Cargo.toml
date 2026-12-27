@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "app/windows", "rules"]
+members = ["crates/*", "app/windows", "proof/apps/asc", "rules"]
 # Prototypes and experiments, each with its own rules.
 exclude = ["windows", "spike"]
 

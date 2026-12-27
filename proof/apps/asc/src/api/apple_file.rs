@@ -1,7 +1,7 @@
 //! Holds every request and answer of the practice copy against Apple's own description of its API.
 //!
 //! Apple's file has no licence that lets us pass it on, so it isn't here. `APPLE_API_FILE=<openapi.oas.json>`
-//! turns the check on; without it nothing is checked. `../apple-file.sh` fetches the file and runs the tests.
+//! turns the check on; without it nothing is checked. `crates/app-store/apple-file.sh` fetches the file and runs the tests.
 
 use std::sync::OnceLock;
 
@@ -10,7 +10,7 @@ use serde_json::Value;
 static FILE: OnceLock<Option<Value>> = OnceLock::new();
 
 /// Apple's file, if it is at hand.
-pub(crate) fn file() -> Option<&'static Value> {
+pub fn file() -> Option<&'static Value> {
     let read = || {
         let path = std::env::var("APPLE_API_FILE").ok()?;
         Some(serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap())
@@ -19,7 +19,7 @@ pub(crate) fn file() -> Option<&'static Value> {
 }
 
 /// Fails the test when a request or its answer isn't as Apple describes it.
-pub(crate) fn check(method: &str, path: &str, body: &Value, status: u16, answer: &Value) {
+pub fn check(method: &str, path: &str, body: &Value, status: u16, answer: &Value) {
     let Some(api) = file() else { return };
     // A server in trouble answers as it likes.
     if status >= 500 {
