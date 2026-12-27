@@ -8,6 +8,7 @@ struct Page: View {
     @State private var news = false
     @State private var order: String?
     @State private var newName = ""
+    @State private var note = ""
     @State private var renaming = false
     @State private var status = "Ready"
 
@@ -30,8 +31,12 @@ struct Page: View {
                 .onChange(of: order) { _, v in Log.write("selected", "Parcels", v ?? NSNull()) }
             Button("Delete everything") { Log.write("deleted", "Delete everything") }
             Text(status)
+            HStack {
+                TextField("Note", text: $note).onChange(of: note) { _, v in Log.write("changed", "Note", v) }
+                ForEach(Content.clears, id: \.self) { ms in Button("Clear after \(ms) ms") { clear(after: ms) } }
+            }
         }
-        .padding().frame(width: 460)
+        .padding().frame(width: 500)
         .sheet(isPresented: $renaming) {
             VStack {
                 TextField("New name", text: $newName)
@@ -40,6 +45,10 @@ struct Page: View {
             }.padding().frame(width: 300)
         }
         .onAppear { Log.listen(); Content.ready() }
+    }
+
+    func clear(after ms: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms)) { Log.write("cleared", "Note", note); note = ""; status = "Cleared" }
     }
 }
 
