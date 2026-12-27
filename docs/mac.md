@@ -351,3 +351,16 @@ Command-Tab.
 A click shows in macOS's own counts, and counts as calling an app. The counts also say when the last key was pressed, but not
 which. While Spotlight is open, the keyboard is said to be Spotlight's, though the app in front stays the same, and its
 keys count as any others (both systems, the same run).
+
+What macOS tells anyone who asks, without any permission, on macOS 15 (runs 52126161534, 52132010935 and 52133581778). Real
+switches were made with keys as from the hardware; in the 77 other tries an app was brought forward while somebody typed,
+wrote capitals, saved, copied or was in a launcher.
+
+| Sign as the app comes forward | Real switches | Our own doing |
+|---|---|---|
+| The Dock has a second window over the whole screen: the app switcher | 54 of 79 by Command-Tab, fewer of the quick ones | 0 of 77 |
+| Command, Shift or the like changed within 100 ms, and none is held | 79 of 79 by Command-Tab | 4 of 15 while saving, 1 of 15 with capitals |
+| Spotlight's window went within 300 ms | 12 of 13 by Spotlight | 7 of 8 while somebody was in Spotlight |
+
+Only the first is good enough. It isn't built in yet: macOS 26 is still to be measured. So a switch by keys, soon after we did
+something in that app, can be taken back once.
