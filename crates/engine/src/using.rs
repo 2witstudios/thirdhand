@@ -16,6 +16,7 @@ use crate::reach::MANY;
 use crate::risk::{Risk, blank, legible, opens, title, told};
 use crate::saving::saves_more;
 use crate::says::{agreed, asked_beside, asked_of, refused, risks, said_around, scope, sentence};
+use crate::sentences::unsaved;
 use crate::set::{about, does, idle, in_dialogs, sets, writes_only};
 use crate::view::{Control, Role, View};
 
@@ -361,7 +362,8 @@ impl<'v> Step<'v> {
         if !self.dialog {
             return Fact::default();
         }
-        let says = self.sentences();
+        let mut says = self.sentences();
+        says.retain(|t| !unsaved(t));
         let title = self.around.first().map_or_else(Vec::new, |dialog| risks(&dialog.label));
         Fact { risks: [asked_of(&says, &self.prices), title].concat(), says, ..Fact::default() }
     }

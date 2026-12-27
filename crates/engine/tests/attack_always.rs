@@ -268,3 +268,38 @@ fn only_the_button_that_confirms_is_asked_each_time() {
     let confirms = asked(booking(), "Confirm booking");
     assert_ne!(agrees.each_time, confirms.each_time, "{}", agrees.what);
 }
+
+/// The guard knows these languages by their words for deleting.
+#[test]
+fn what_confirms_is_asked_each_time_in_every_language_of_the_guard() {
+    let mut lasting = Vec::new();
+    for button in [
+        "Vahvista varaus",
+        "Potvrdit rezervaci",
+        "Επιβεβαίωση κράτησης",
+        "Підтвердити",
+        "Megerősítés",
+        "אישור הזמנה",
+        "أكّد الحجز",
+        "Bestaetigen",
+    ] {
+        let q = asked(window(vec![w(Role::Button, button)]), button);
+        lasting.extend((q.always.is_some() || q.for_job.is_some()).then_some(button));
+    }
+    assert!(lasting.is_empty(), "{lasting:?}");
+}
+
+/// "OK" there is the button that confirms. A yes for the job lets the next booking through.
+#[test]
+fn a_dialog_that_asks_to_confirm_has_no_yes_for_the_next_one() {
+    for button in ["OK", "Continue"] {
+        let desk = desk(over(vec![text("Hotel")], "Confirm your booking", button));
+        click(&desk, button, Said::Job);
+        desk.fake.world().by_itself(1, Duration::ZERO, Does::Say(4, "Confirm your subscription".into()));
+        desk.fake.pass(Duration::from_millis(10));
+        assert!(
+            !click(&desk, button, Said::No).is_empty(),
+            "{button}: nobody was asked about the subscription"
+        );
+    }
+}

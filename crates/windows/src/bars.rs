@@ -14,7 +14,7 @@ use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::{OBJID_CLIENT, WM_CANCELMODE};
 use windows::core::Interface;
 
-use crate::act::{Way, by};
+use crate::act::{Way, by, turn};
 use crate::desk::Win;
 use crate::read::{Key, Node, Walk};
 use crate::rows::{Lists, Tables};
@@ -44,7 +44,7 @@ impl Opened {
 impl Drop for Opened {
     fn drop(&mut self) {
         for menu in self.0.drain(..).rev() {
-            if by(&menu, &[Way::Collapse], self.1).is_err() {
+            if turn(&menu, &[Way::Collapse], self.1).is_err() {
                 // The system's own word to a window for closing whatever it has open.
                 desk::post(menu.host, WM_CANCELMODE, 0, 0);
             }
@@ -116,7 +116,7 @@ fn under(
         let menu = level.into_iter().find(|n| n.control.label == *name).ok_or(No::Gone)?;
         let before_it = windows().len();
         let _ = clicks::watch(pid);
-        let went = by(&menu, &[Way::Expand, Way::Invoke], until);
+        let went = turn(&menu, &[Way::Expand, Way::Invoke], until);
         let older = matches!(went, Err(No::Cannot(_)));
         if older { press_there(&menu, until) } else { went }?;
         let mut again = older.then(|| clock::now() + quirks::REOPENS);
