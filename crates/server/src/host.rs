@@ -2,8 +2,8 @@
 
 use std::io::{BufReader, Read, Write};
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use asking::{About, Chat, Done, Program};
@@ -91,6 +91,8 @@ pub struct Host {
     others: Vec<PathBuf>,
     stopped: AtomicBool,
     work: Work,
+    /// What the next agent to use a tool is told besides.
+    news: Mutex<Option<String>>,
     /// How many have connected.
     connections: AtomicU64,
     /// How long a question waits in our own window, and in a chat.
@@ -106,9 +108,9 @@ impl Host {
         engine.stop(stopped);
         let stopped = AtomicBool::new(stopped);
         let connections = AtomicU64::new(1);
-        let (others, work) = (Vec::new(), Work::default());
+        let (others, work, news) = (Vec::new(), Work::default(), Mutex::default());
         let (patience, in_chat) = (PATIENCE, IN_CHAT);
-        Host { engine, window, who, note, others, stopped, work, connections, patience, in_chat }
+        Host { engine, window, who, note, others, stopped, work, news, connections, patience, in_chat }
     }
 
     /// Has the person's stop reach the other copies on this computer too, by their notes. Each copy has one of its
@@ -121,6 +123,11 @@ impl Host {
     /// Never for more.
     pub fn waiting_at_most(self, patience: Duration, in_chat: Duration) -> Host {
         Host { patience: patience.min(PATIENCE), in_chat: in_chat.min(IN_CHAT), ..self }
+    }
+
+    /// Has the next answer to a tool begin with this, once: that it went back to the version before, for one.
+    pub fn tell_once(self, news: String) -> Host {
+        Host { news: Mutex::new(Some(news)), ..self }
     }
 
     /// The person's stop. It holds even where it can't be noted.
@@ -284,7 +291,10 @@ impl Program for Client<'_> {
         let asks = chat.says_it_asks() && caller.speaks_for_person;
         let person: &dyn Ask = if asks { &through } else { &through.window };
         let call = Call { caller: caller.caller, person, cancelled: &|| chat.ended() };
-        let out = self.host.tool(what, &call);
+        let mut out = self.host.tool(what, &call);
+        if let Some(news) = self.host.news.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            out.text = format!("{news}\n\n{}", out.text);
+        }
         // Only who sent rules hears of them.
         let used = Some(out.used).filter(|_| caller.speaks_for_person);
         Done { text: out.text, failed: out.failed, used }

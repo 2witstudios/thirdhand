@@ -4,6 +4,7 @@
 mod common;
 
 use std::io::{BufReader, PipeReader, PipeWriter};
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
@@ -85,4 +86,15 @@ fn nor_one_that_is_open_in_a_chat() {
     assert!(says.recv_timeout(soon()).is_err());
     assert!(read(&back(&mut c, &r["requestState"], answers("once"))).0);
     assert!(says.recv_timeout(LONG).unwrap().0.is_ok());
+}
+
+#[test]
+fn what_became_of_an_update_is_told_once() {
+    let mut desk = Desk::new(vec![apps::form(1)]);
+    let host = Desk::host(&desk.fake, &desk.person, &desk.note);
+    desk.host = Arc::new(host.tell_once("It went back to 0.2.0.".into()));
+    let mut c = desk.client();
+    let first = c.look("Form").1;
+    assert!(first.starts_with("It went back to 0.2.0.\n\n"), "{first}");
+    assert!(!c.look("Form").1.contains("went back"));
 }
