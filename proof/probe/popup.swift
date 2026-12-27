@@ -1,7 +1,8 @@
 // Chooses options in another app's pop-up, one way at a time, while someone else works in front. Prints a JSON line for each.
 //   popup facts <pid>                      what the closed pop-up offers, and what setting it does
-//   popup <way> <pid> <times>              ways: open, shut, pause1, pause05, hold, pass, typed, plain, page
-//   popup killed-hold|killed-pass|slow-hold|slow-pass <pid>     what happens when a tap goes wrong
+//   popup <way> <pid> <times>              ways: open, shut, typed, plain, page, front, ordered; with 05 after it, in a pause of half a second
+//   popup leave-menu|leave-misled|leave-asked <pid> [guard]     ends in the middle, with a helper that notices or without
+//   popup right|state <pid>                what a later process finds and can mend
 //   popup believe|active <pid>                    says it is active and ends without taking that back
 //   popup reports <file>                   macOS's reports of apps that come forward, with times
 //   popup field plain|secure <file>        a window in front with one field, which writes down its text
@@ -48,32 +49,21 @@ func key(_ c: Character, _ down: Bool, to pid: pid_t? = nil) {
 }
 func type(_ text: String, to pid: pid_t? = nil, gap: UInt32 = 60_000) { for c in text { key(c, true, to: pid); usleep(8000); key(c, false, to: pid); usleep(gap) } }
 
-// MARK: a tap that keeps the person's input from the menu
-final class Tap {
-    static let kinds: [CGEventType] = [.keyDown, .keyUp, .flagsChanged, .leftMouseDown, .leftMouseUp, .leftMouseDragged]
-    var held: [CGEvent] = [], tap: CFMachPort?, loop: CFRunLoop?, seen = 0, off = 0
-    let pass: Bool, slow: Bool, theirs = front(), ready = DispatchSemaphore(value: 0), done = DispatchSemaphore(value: 0)
-    init(pass: Bool, slow: Bool = false) {
-        self.pass = pass; self.slow = slow
-        let mask = Tap.kinds.reduce(CGEventMask(0)) { $0 | 1 << $1.rawValue }
-        tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask, callback: { _, kind, e, me in
-            let t = Unmanaged<Tap>.fromOpaque(me!).takeUnretainedValue()
-            guard Tap.kinds.contains(kind) else { t.off += 1; return Unmanaged.passUnretained(e) }
-            t.seen += 1
-            if t.slow { usleep(2_500_000) }
-            // A click goes where the pointer is, so it can only be held.
-            if t.pass, [.keyDown, .keyUp, .flagsChanged].contains(kind) { e.postToPid(t.theirs) } else { t.held.append(e.copy()!) }
-            return nil
-        }, userInfo: Unmanaged.passUnretained(self).toOpaque())
-        guard let tap else { say(["error": "no tap"]); return }
-        Thread { [self] in loop = CFRunLoopGetCurrent(); CFRunLoopAddSource(loop, CFMachPortCreateRunLoopSource(nil, tap, 0), .commonModes); ready.signal(); CFRunLoopRun(); done.signal() }.start()
-        ready.wait()
-    }
-    func end() {
-        guard let tap else { return }
-        CGEvent.tapEnable(tap: tap, enable: false); CFRunLoopStop(loop); done.wait(); CFMachPortInvalidate(tap)
-        held.forEach { $0.post(tap: .cgSessionEventTap) }
-    }
+// MARK: when we are killed
+/// A process that waits for this one to end, however it ends, and then puts the app right.
+func guardian(_ pid: pid_t) {
+    let p = Process(), pipe = Pipe(); p.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]); p.arguments = ["guard", "\(pid)"]; p.standardInput = pipe
+    try! p.run(); alive = pipe; close(pipe.fileHandleForReading.fileDescriptor); usleep(400_000)
+}
+var alive: Pipe?
+/// What any later process can do for an app that was left behind.
+func putRight(_ pid: pid_t) -> [String: Any] {
+    let began = now(), p = popup(pid), open = menu(p)
+    if let open { _ = press(open, "AXCancel"); _ = until(1) { menu(p) == nil } }
+    let wrong = get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool == true && front() != pid
+    if wrong { believe(pid, window(pid), active: false) }
+    let good = until(1, 10_000) { menu(p) == nil && (front() == pid || get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool != true) }
+    return ["found a menu open": open != nil, "found it misled": wrong, "right again": good, "ms": ms(began)]
 }
 
 // MARK: choosing
@@ -124,22 +114,36 @@ func remember(_ p: AXUIElement) {
     _ = until(1) { menu(p) == nil }; usleep(400_000)
 }
 
+/// Takes the front for it, and gives it back. `ordered` also puts back the windows that were over the app's own.
+func inFront(_ pid: pid_t, _ p: AXUIElement, _ option: String, ordered: Bool) -> (Bool, String) {
+    let theirs = front(), all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+    var above: [pid_t] = []
+    for w in all where w["kCGWindowLayer"] as? Int == 0 { let o = w["kCGWindowOwnerPID"] as! pid_t; if o == pid { break }; above.append(o) }
+    AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), "AXFrontmost" as CFString, kCFBooleanTrue)
+    guard until(1, 2000, { front() == pid }) else { return (false, "it didn't come forward") }
+    let began = now(), done = open(p, option)
+    var how = "activate"; NSRunningApplication(processIdentifier: theirs)?.activate(options: [])
+    if !until(0.3, 2000, { front() == theirs }) { how = "AXFrontmost"; AXUIElementSetAttributeValue(AXUIElementCreateApplication(theirs), "AXFrontmost" as CFString, kCFBooleanTrue); _ = until(0.5, 2000) { front() == theirs } }
+    let gone = ms(began)
+    if ordered { for o in above.reversed() { if let w = (get(AXUIElementCreateApplication(o), "AXWindows") as? [AXUIElement])?.first { _ = press(w, "AXRaise") } } }
+    return (done, "front for \(gone) ms, back by \(how): \(front() == theirs)")
+}
+
 func choose(_ way: String, _ pid: pid_t, _ p: AXUIElement, _ option: String) -> [String: Any] {
     let began = now(); var note = "", waited = 0, done = false
-    switch way {
+    if way.hasSuffix("05") { pause(0.5); waited = ms(began) }
+    switch way.replacingOccurrences(of: "05", with: "") {
     case "open": done = open(p, option)
     // The items an app still lists once its menu has been open. Pressed while it is shut.
     case "shut":
         guard let item = remembered[option] else { note = "no item was remembered"; break }
         let r = press(item); note = "answer \(r), menu open: \(menu(p) != nil)"; done = until(1) { str(p, "AXValue") == option }
-    case "pause1", "pause05": pause(way == "pause1" ? 1 : 0.5); waited = ms(began); done = open(p, option)
-    case "hold", "pass":
-        let t = Tap(pass: way == "pass"); done = open(p, option); usleep(50_000); t.end(); note = "\(t.seen) taken in, \(t.held.count) held, off \(t.off)"
-    case "typed", "plain", "page": (done, note) = byTyping(pid, p, option, activate: way == "typed")
+    case "front", "ordered": (done, note) = inFront(pid, p, option, ordered: way.hasPrefix("ordered"))
+    case "typed", "plain", "page": (done, note) = byTyping(pid, p, option, activate: way.hasPrefix("typed"))
     default: fatalError(way)
     }
     let took = ms(began); usleep(100_000)
-    return ["did": way, "option": option, "ok": done && str(p, "AXValue") == option, "shows": str(p, "AXValue"), "ms": took, "waited": waited, "note": note]
+    return ["did": way, "option": option, "ok": done && str(p, "AXValue") == option, "shows": str(p, "AXValue"), "ms": took, "waited": waited, "note": note, "believes": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false]
 }
 
 func facts(_ p: AXUIElement) {
@@ -205,12 +209,17 @@ case "down": key(Character(a[2]), true)
 case "up": key(Character(a[2]), false)
 case "flags": say(["shift down": CGEventSource.flagsState(.combinedSessionState).contains(.maskShift), "secure input": IsSecureEventInputEnabled()])
 case "facts": facts(popup(pid_t(a[2])!))
-case "killed-hold", "killed-pass", "slow-hold", "slow-pass":
-    let pid = pid_t(a[2])!, p = popup(pid), slow = a[1].hasPrefix("slow"); say(["ready": a[1]])
-    let t = Tap(pass: a[1].hasSuffix("pass"), slow: slow)
-    if !slow { DispatchQueue.global().asyncAfter(deadline: .now() + 0.8) { kill(getpid(), SIGKILL) } }
-    let ok = open(p, "Team", stay: slow ? 4 : 5); t.end(); say(["ok": ok, "taken in": t.seen, "held": t.held.count, "switched off": t.off])
-    usleep(200_000)
+case "guard": _ = readLine(); _ = putRight(pid_t(a[2])!)
+case "right": say(putRight(pid_t(a[2])!))
+// Ends in the middle: killed, or asked to (SIGTERM) with a handler that closes the menu.
+case "leave-menu", "leave-misled", "leave-asked":
+    let pid = pid_t(a[2])!, p = popup(pid); if a.count > 3 { guardian(pid) }
+    signal(SIGTERM, SIG_IGN); let asked = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
+    asked.setEventHandler { if let m = menu(p) { _ = press(m, "AXCancel") }; exit(0) }; if a[1] == "leave-asked" { asked.resume() }
+    if a[1] == "leave-misled" { believe(pid, window(pid), active: true) } else { DispatchQueue.global().async { _ = press(p) }; _ = until(2) { menu(p) != nil } }
+    say(["menu open": menu(p) != nil, "misled": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false])
+    kill(getpid(), a[1] == "leave-asked" ? SIGTERM : SIGKILL); sleep(3)
+case "state": let pid = pid_t(a[2])!; say(["menu open": menu(popup(pid)) != nil, "believes it is active": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false, "in front": front() == pid])
 default:
     let pid = pid_t(a[2])!, p = popup(pid); if a[1] == "shut" { remember(p) }; say(["ready": a[1]]); _ = readLine()
     for i in 0..<Int(a[3])! {
