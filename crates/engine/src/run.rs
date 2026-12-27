@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use crate::asking::places;
+use crate::done_on::{page_missing, places};
 use crate::engine::{CHANGED, Going};
 use crate::filled::{Filled, gone};
 use crate::find::Refs;
@@ -149,12 +149,38 @@ impl<'a> Run<'a> {
         }
     }
 
+    fn page_missing(&self, action: &Action) -> bool {
+        page_missing(&self.watch.app, action, &self.seen)
+    }
+
+    /// Waits for the page that a browser's own button or key is about. Not for ever: some windows never show one, and then
+    /// nobody can tell which website it is.
+    fn page_shown(&mut self, action: &Action) -> Result<(), Receipt> {
+        let (began, limits) = (self.watch.now(), &self.watch.limits);
+        let (soon, busy) = (began + limits.prove, began + limits.busy);
+        while self.page_missing(action) {
+            let end = if self.seen.loading { busy } else { soon };
+            if self.watch.now() >= end {
+                break;
+            }
+            self.watch.pause(end)?;
+            self.look(Scope::Visible)?;
+        }
+        // Where the step is done is told by the page that came.
+        self.on = None;
+        Ok(())
+    }
+
     /// Leave to do what `make` comes to, which is asked again whenever time has passed: first for being where it is
     /// done, then for the step. What the person said, and whether they were asked again, holds for all its tries.
     fn permit(&mut self, make: &Make<'_, 'a>, said: &mut (Option<Yes>, bool)) -> Result<Permit, Receipt> {
         let (yes, again) = said;
         loop {
-            let action = self.ready(make)?;
+            let mut action = self.ready(make)?;
+            if yes.is_none() && self.page_missing(&action) {
+                self.page_shown(&action)?;
+                action = self.ready(make)?;
+            }
             let mut question = match self.judge(action, yes.as_ref()) {
                 Verdict::Go(permit) => return Ok(permit),
                 Verdict::Never(no) => return Err(self.refused(no)),

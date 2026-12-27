@@ -2,7 +2,7 @@
 
 use serde_json::json;
 
-use crate::asking;
+use crate::done_on::places;
 use crate::found::Found;
 use crate::hands::{Action, App, Kind};
 use crate::known::ON_PAGE;
@@ -29,7 +29,7 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
         Action::Focus(_) | Action::Unfold(_) | Action::Fold(_) => What::See,
         _ => What::Change,
     };
-    let on = distinct(asking::places(app, action, view).iter().flat_map(|p| sites(app, p)));
+    let on = distinct(places(app, action, view).iter().flat_map(|p| sites(app, p)));
     let mut to: Vec<Where> = found.iter().flat_map(|f| f.to.iter().cloned().map(leads)).collect();
     let mut whats = found.map_or_else(|| vec![harmless], Found::whats);
     // The agent's mark adds to what it does.

@@ -47,7 +47,7 @@ pub(crate) fn whats(step: Step) -> Vec<&'static str> {
 pub(crate) fn plain(caller: &Value, step: Step) -> (Answer, Vec<BTreeSet<String>>) {
     // "A frame from another site has its own site. Acting in it needs both."
     let mut places = vec![Place::App];
-    places.extend(PLACES[step.place].1.iter().map(|site| Place::Site(site)));
+    places.extend(step.whose().iter().map(|site| Place::Site(site)));
 
     // "Where and what are answered separately, and the stricter one counts."
     // "Until there is a yes, the agent hears only the site's name."
@@ -155,7 +155,7 @@ fn layer_says(layer: &Value, step: Step, name: &str, place: Place, thing: Thing)
     // What a step does at a website is the website's to answer: there the app's side has only the
     // rules that name an app, and neither the rules without a place nor the level.
     let being_there = matches!(thing, Thing::BeingThere | Thing::What("see"));
-    let app_names_only = place == Place::App && !PLACES[step.place].1.is_empty() && !being_there;
+    let app_names_only = place == Place::App && !step.whose().is_empty() && !being_there;
 
     let mut general = Vec::new();
     let mut button = Vec::new();
