@@ -61,7 +61,7 @@ sealed class MainForm : Form
     static Button Press(string text, Action then) { var b = new Button { Text = text, AutoSize = true }; b.Click += (_, _) => then(); return b; }
 
     void Save() { Log.Write("saved", "Save", new { name = name.Text, email = email.Text, plan = plan.Text, newsletter = news.Checked }); status.Text = "Saved"; }
-    async void Clear(int ms) { status.Text = "Clearing…"; await Task.Delay(ms); Log.Write("cleared", "Note", note.Text); note.Text = ""; status.Text = "Cleared"; }
+    async void Clear(int ms) { await Task.Delay(ms); Log.Write("cleared", "Note", note.Text); note.Text = ""; status.Text = "Cleared"; }
     async void Check() { Log.Write("pressed", "Check"); status.Text = "Checking…"; await Task.Delay(Shared.Late); status.Text = "All is well"; Log.Write("answered", "Check"); }
     void Rename()
     {

@@ -67,7 +67,7 @@ sealed partial class MainWindow : Window
     static Button Press(string text, Action then) { var b = new Button { Content = text }; b.Click += (_, _) => then(); return b; }
 
     void Save() { Log.Write("saved", "Save", new { name = name.Text, email = email.Text, plan = plan.SelectedItem, newsletter = news.IsChecked }); status.Text = "Saved"; }
-    async void Clear(int ms) { status.Text = "Clearing…"; await Task.Delay(ms); Log.Write("cleared", "Note", note.Text); note.Text = ""; status.Text = "Cleared"; }
+    async void Clear(int ms) { await Task.Delay(ms); Log.Write("cleared", "Note", note.Text); note.Text = ""; status.Text = "Cleared"; }
     async void Check() { Log.Write("pressed", "Check"); status.Text = "Checking…"; await Task.Delay(Shared.Late); status.Text = "All is well"; Log.Write("answered", "Check"); }
     async void Rename()
     {
