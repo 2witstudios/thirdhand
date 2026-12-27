@@ -33,7 +33,9 @@ func readList(_ p: AXUIElement) -> [Seen] { menu(p).map(kids)?.map { Seen(item: 
 func candidate(_ pid: pid_t, _ p: AXUIElement, _ option: String, at: (String) -> Void = { _ in }) -> (chosen: Bool, says: String) {
     let page = isPage(p), theirs = above(pid)
     DispatchQueue.global().async { _ = press(p) }
-    guard until(2, 1000, { menuShown(pid) }) else { return (false, "it opened no list") }
+    // An app behind sometimes misses the first press.
+    if !until(0.7, 1000, { menuShown(pid) }) { DispatchQueue.global().async { _ = press(p) } }
+    guard until(1.5, 1000, { menuShown(pid) }) else { return (false, "it opened no list") }
     at("open")
     var list: [Seen] = []; _ = until(0.5, 1000) { list = readList(p); return list.contains { !$0.name.isEmpty } }
     at("read")

@@ -30,13 +30,13 @@ def dies(name):
     """We are killed as each phase begins, with two windows of theirs over the app's. What isn't right without the helper shows what it is for."""
     for phase in ("open", "read", "shut", "raised", "pressed"):
         for helped in ("", "helped"):
-            app = App(name, witnessed=True); one("tidy"); q, _ = field("secure"); p, at = field("plain"); before = one("state", app.id)
+            app = App(name, witnessed=True); one("tidy"); q, _ = field("plain", "-other"); p, at = field("plain"); before = one("state", app.id); sh(TOOL, "keys", "a"); time.sleep(.3); reached = at.read_text() == "a"
             try:
                 end = one("die", app.id, phase, *filter(None, [helped])); time.sleep(.5); after = one("state", app.id)
                 sh(TOOL, "keys", "bcd"); time.sleep(.4); typed = at.read_text()
-                valid = bool(end and end.get("menu seen") and len(before["over it"]) >= 2)
+                valid = bool(reached and end and end.get("menu seen") and len(before["over it"]) >= 2)
                 print(f"- {name}, killed as “{phase}” begins, {helped or 'no helper'}: " + (f"menu {'STILL OPEN' if after['menu open'] else 'shut'}; their windows {'in order' if after['over it'] == before['over it'] else 'NOT in order'}; "
-                      f"of bcd they got {typed!r}; it shows {after['shows']}, was {before['shows']}" if valid else f"DOESN'T COUNT: {end}, {before}"), flush=True)
+                      f"typed abcd, a before and bcd after, and they got {typed!r}; it shows {after['shows']}, was {before['shows']}" if valid else f"DOESN'T COUNT: a key arrived before {reached}, {end}, {before}"), flush=True)
             finally: p.kill(); q.kill(); app.close()
 
 def lasting(*kinds):
@@ -84,8 +84,8 @@ def ways(name, *which):
         for l in lost[:6]: print("     lost:", l["at_ms"], l["during"], l["what"])
         (OUT / f"kept-{name}-{way}.json").write_text(json.dumps(r)); app.close()
 
-def field(kind):
-    at = OUT / f"field-{kind}.txt"; at.unlink(missing_ok=True); p = subprocess.Popen([str(TOOL), "field", kind, str(at)])
+def field(kind, which=""):
+    at = OUT / f"field-{kind}{which}.txt"; at.unlink(missing_ok=True); p = subprocess.Popen([str(TOOL), "field", kind, str(at)])
     while not at.exists(): time.sleep(.05)
     time.sleep(.6); return p, at
 
