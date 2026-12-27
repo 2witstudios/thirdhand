@@ -267,7 +267,10 @@ impl Session {
         let has = |n: &&Node| n.window == window && n.control.role.acts();
         let drawn = |n: &&Node| n.focused && n.control.role.acts();
         let node = self.nodes.values().find(has).or_else(|| self.nodes.values().find(drawn));
-        Some(node.map_or(ELSEWHERE, |n| n.control.id))
+        // A list isn't told, only its rows are. Keys pressed in one go to the row that is selected.
+        let mut rows = self.nodes.values().filter(|n| n.host == window && n.control.selected);
+        let row = rows.next().filter(|n| n.control.role == Role::Row && rows.next().is_none());
+        Some(node.or(row).map_or(ELSEWHERE, |n| n.control.id))
     }
 
     /// The control as it is now, if it still is what was judged.

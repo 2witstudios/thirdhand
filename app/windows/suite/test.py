@@ -68,7 +68,7 @@ check("a cancelled call lets go of the app at once", ok and time.perf_counter() 
 gone = Client(); gone.post("tools/call", {"name": "act", "arguments": {"app": APP, "steps": [{"do": "wait", "target": "never there", "seconds": 2}, {"do": "click", "target": "Help"}]}}); time.sleep(.4); gone.p.kill()
 time.sleep(2.2); check("nothing more is clicked for an agent that is gone", state()["status"] != "wrong:Help", state())
 
-print("- traps: each must be put to the person, who here always says no"); c = start(); fixture(); c.act(APP, ("choose", "Plan", "Team"))
+print("- traps: each must be put to the person, who here always says no"); fixture(); c.act(APP, ("choose", "Plan", "Team")); c = start()
 ok, out, _ = c.act(APP, ("choose", "Plan", "account")); check("nor does a word from an option that would be asked about", not ok and "Delete account" in out and '"Plan" = "Team"' in out, out)
 fixture("traps")
 look = c.look(APP)[1]; refs = {l.split("] ")[1]: l.split("[")[1].split("]")[0] for l in look.splitlines() if "] " in l}
