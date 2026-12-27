@@ -175,10 +175,11 @@ Changed in the tests of this review and the eighth, with the reason beside each:
 - **What stops a button by its name stops a link and a tab of that name.**
 - **Where a link leads is in the question, and is held to the rule for it**, by a click, `open` and Return.
 
-`every_way.rs` has three more, for the same names:
+`every_way.rs` has four more, for the same names:
 
 - **Knowing less is never milder**: with the name, a text, a box, an address or the rest of the window unreadable, what was asked about is asked about, and what a rule stopped is stopped by the rule for `unclear`. This failed in 385 cases on that code. Outside a dialog it leaves out known harmless names and links that are only looked at, since no long page is read whole.
 - **A step gets one answer by any way**: a click, `open`, Return, Space and the default button; saving by the button and by the menu.
+- **Doing something again is doing it**: "Resubmit" and "Submit", for every word that a button is known by. The App Store lane's walk found "Resubmit to App Review", which no list had. As a button it asked, but as `unclear`; as a link it ran.
 - **What is ordinary stays free**, also under "pay: never": products with prices, plain links, tabs, saving a plain document.
 
 The first of all these found one more by itself: a name in two scripts was only unknown, whatever else it said, so "delete: never" let it past at Full. Being hidden adds to what a name says now.

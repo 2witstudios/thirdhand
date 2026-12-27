@@ -13,10 +13,13 @@ use crate::shown::shows;
 pub(crate) fn risks(label: &str) -> Vec<Risk> {
     let mut risks = worded(label);
     let words = spaced(&readable(label));
+    // "Reshare" shares as well.
+    let once: Vec<&str> = words.split_whitespace().map(|w| RISKY.once(w).unwrap_or(w)).collect();
+    let once = spaced(&once.join(" "));
     for (risk, list, unspaced) in
         [(Risk::Share, &SHARES, &SHARES_UNSPACED), (Risk::Upload, &UPLOADS, &UPLOADS_UNSPACED)]
     {
-        if !risks.is_empty() && (list.has(&words) || unspaced.holds(&words)) {
+        if !risks.is_empty() && (list.has(&words) || list.has(&once) || unspaced.holds(&words)) {
             risks.push(risk);
         }
     }

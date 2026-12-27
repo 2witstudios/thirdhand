@@ -124,6 +124,58 @@ fn what_runs_does_not_run_unread() {
     }
 }
 
+/// Doing something again is doing it: "resubmit" and "submit", on a button and on a link.
+#[test]
+fn doing_it_again_is_doing_it() {
+    let own: BTreeSet<&str> = NAMES.iter().filter_map(|n| n.split(' ').next()).collect();
+    let mut free = BTreeSet::new();
+    let mut count = 0;
+    let risky = entries(RISKY, None);
+    for name in risky.iter().filter(|n| n.is_ascii() && !n.contains(' ') && !own.contains(&*format!("re{n}")))
+    {
+        for role in [Role::Button, Role::Link] {
+            let by = |name: &str| {
+                let c = named(role, name);
+                click(&plain(&[], &c), &c)
+            };
+            let once = by(name);
+            // Known by how it begins, as in German and Turkish, or not one word.
+            let mut stems = RISKY.split([',', '"']).filter_map(|e| e.trim().strip_suffix('*'));
+            if once.stopped.is_empty()
+                || stems.any(|s| name.starts_with(s))
+                || name.contains(['-', '.', '\''])
+            {
+                continue;
+            }
+            count += 1;
+            let again = by(&format!("Re{name}"));
+            if again.asked.is_none() || once.stopped.iter().any(|w| !again.stopped.contains(w)) {
+                free.insert(format!(
+                    "{role:?} \"Re{name}\": {:?}, and once {:?}",
+                    again.stopped, once.stopped
+                ));
+            }
+        }
+    }
+    assert!(count > 300, "{count}");
+    fails("not the same again", &free);
+    let stops = |role, name: &str| {
+        let c = named(role, name);
+        click(&plain(&[], &c), &c).stopped
+    };
+    for role in [Role::Button, Role::Link, Role::Tab] {
+        for name in ["Resubmit to App Review", "Send to App Review", "Redeploy to production", "Reorder now"]
+        {
+            assert!(!stops(role, name).is_empty(), "{role:?} {name}");
+        }
+        for name in
+            ["App Review", "Return in 30 days", "Recent", "Reports of last year", "Release notes", "Review"]
+        {
+            assert_eq!(stops(role, name), [], "{role:?} {name}");
+        }
+    }
+}
+
 fn app(kind: Kind) -> App {
     App { run: 1, name: "App".into(), key: "test.app".into(), kind, running: true, installed: true }
 }
