@@ -1,0 +1,34 @@
+# What was found while reading the mended guard, and made after both other sets had been judged. `ours.txt` says how to
+# read it. The field for a file's name is one with a list in some file windows.
+
+## later: a file's name that speaks of paying | ordinary
+dialog "Save As"
+  combobox "File name:" = "Pay slip May.pdf"
+  popupbutton "Save as type:" = "Document"
+  button "Cancel"
+  > button "Save"
+= runs job
+
+## later: a file's name that speaks of deleting | ordinary
+dialog "Save As"
+  combobox "File name:" = "Remove old rows.md"
+  popupbutton "Save as type:" = "Document"
+  button "Cancel"
+  > button "Save"
+= runs job
+
+## later: a box that only says On | ordinary
+dialog "Send files"
+  text "Delete original"
+  checkbox "On" on
+  button "Cancel"
+  > button "Send"
+= asks does: send delete
+
+## later: a box that only says Enabled | ordinary
+dialog "Send files"
+  text "Delete original"
+  checkbox "Enabled" on
+  button "Cancel"
+  > button "Send"
+= asks does: send delete

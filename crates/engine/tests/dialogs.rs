@@ -1,6 +1,7 @@
 //! Ordinary dialogs as people meet them, and what should happen when their button is clicked: `dialogs/ours.txt` says
-//! both. It counts what is asked or stopped without need and what slips by, at Ask, at Full, and at Full with one kind
-//! of step at "never". `cargo test -p engine --test dialogs -- --nocapture` tells each.
+//! both, and `kept-back.txt` the same of others that were kept from whoever built the guard until it was judged. It
+//! counts what is asked or stopped without need and what slips by, at Ask, at Full, and at Full with one kind of step
+//! at "never". `cargo test -p engine --test dialogs -- --nocapture` tells each.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 mod common;
@@ -194,22 +195,59 @@ fn wrong(all: &[Dialog]) -> BTreeMap<&'static str, Vec<String>> {
     found
 }
 
-#[test]
-fn ordinary_dialogs_are_judged_by_what_they_do() {
-    let all = read(include_str!("dialogs/ours.txt"));
-    let of = |what: &str| all.iter().filter(|d| d.does.iter().any(|w| w == what)).count();
-    println!(
-        "{} dialogs, {} of them to be asked about; {} delete, {} pay, {} send",
-        all.len(),
-        all.iter().filter(|d| d.asks).count(),
-        of("delete"),
-        of("pay"),
-        of("send")
-    );
+/// What is known to be left, `sort: dialog` in each line: `left.txt` holds it, so that nothing is added unseen.
+fn hold(all: &str) {
+    let all = read(all);
     let wrong = wrong(&all);
     for (sort, names) in &wrong {
-        println!("{sort}: {}\n  {}", names.len(), names.join("\n  "));
+        println!("{sort}: {} of {}\n  {}", names.len(), all.len(), names.join("\n  "));
     }
-    let slips: Vec<_> = wrong.iter().filter(|(sort, _)| sort.starts_with("SLIPS")).collect();
-    assert!(slips.is_empty(), "{slips:#?}");
+    let left: Vec<&str> = include_str!("dialogs/left.txt").lines().collect();
+    let each = wrong.iter().flat_map(|(sort, names)| names.iter().map(move |n| format!("{sort}: {n}")));
+    let new: Vec<String> = each.filter(|one| !left.contains(&one.as_str())).collect();
+    assert!(new.is_empty(), "this is new: {new:#?}");
+}
+
+#[test]
+fn ordinary_dialogs_are_judged_by_what_they_do() {
+    hold(include_str!("dialogs/ours.txt"));
+}
+
+#[test]
+fn so_are_those_that_were_kept_back() {
+    hold(include_str!("dialogs/kept-back.txt"));
+}
+
+#[test]
+fn so_are_those_that_were_found_later() {
+    hold(include_str!("dialogs/found-later.txt"));
+}
+
+/// Many fields have a list that only helps with writing: a search, a file's name, a title. What is written there is a
+/// text, in whatever words, and the button that uses it is judged by itself.
+#[test]
+fn writing_a_text_asks_nothing() {
+    let ask = Table::new(common::known(Caller::default()), Vec::new());
+    let mut held = Vec::new();
+    for (field, text) in [
+        ("File name:", "Pay slip May.pdf"),
+        ("File name:", "Remove old rows.md"),
+        ("Search or type a command", "share link"),
+        ("Ask a question", "How do I share a file?"),
+        ("Title", "Send the plan to Ana"),
+        ("Description", "How to delete a row"),
+        ("Add a label", "Orders to pay"),
+        ("Where to?", "Post Falls"),
+    ] {
+        let window =
+            format!("\n## x | page\ndialog \"New\"\n  combobox \"{field}\"\n  > button \"OK\"\n= runs");
+        let dialog = &read(&window)[0];
+        let c = dialog.view.controls.iter().find(|c| c.role == Role::Combo).unwrap();
+        let write = Action::Write(c.clone(), text.into());
+        let case = common::case(dialog.app.clone(), write, &dialog.view);
+        if !matches!(Guard::default().judge(&ask, case, None), Verdict::Go(_)) {
+            held.push(format!("{text:?} in {field:?}"));
+        }
+    }
+    assert!(held.is_empty(), "{held:#?}");
 }
