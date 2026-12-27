@@ -3,19 +3,21 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::Value;
 
 use crate::find::Refs;
-use crate::guard::{Ask, Caller, Case, Guard, Question, Said, Verdict};
+use crate::front::OneFront;
+use crate::guard::{Ask, Caller, Case, Guard, OFF, Question, Said, Trust, Verdict};
 use crate::hands::{Action, App, Hands, Kind, Scope};
-use crate::receipt::Receipt;
+use crate::receipt::{Receipt, failed};
 use crate::report;
 use crate::run::Run;
 use crate::step;
-use crate::text::{clip, harmless, one_line};
+use crate::text::{clip, harmless, one_line, shown};
+use crate::turns::{NoTurn, Turns};
 use crate::view::View;
 use crate::watch::{Borrowed, Doubts, Seen, Watch};
 
@@ -80,7 +82,7 @@ pub struct Call<'a> {
 pub struct Outcome {
     /// What the agent reads.
     pub text: String,
-    /// Whether it is marked as an error.
+    /// Whether it is marked as an error: something failed or was refused, or the list ended early.
     pub failed: bool,
     /// How each step ended that was started.
     pub receipts: Vec<Receipt>,
@@ -100,11 +102,10 @@ pub(crate) struct Seat {
     pub(crate) refs: Refs,
 }
 
-/// An app's seat. Whoever has taken it out is the one using the app.
+/// An app's seat, and what its controls hold that it may not know of.
 #[derive(Default)]
 struct Chair {
-    seat: Mutex<Option<(RefCell<Seat>, Doubts)>>,
-    free: Condvar,
+    turns: Turns<(RefCell<Seat>, Doubts)>,
     /// Whether whoever has it waits for the person's answer.
     asking: AtomicBool,
 }
@@ -130,17 +131,13 @@ pub struct Engine {
     guard: Guard,
     limits: Limits,
     chairs: Mutex<HashMap<u64, Arc<Chair>>>,
-    one_front: Mutex<()>,
+    one_front: OneFront,
     stopped: AtomicBool,
 }
 
 /// What was asked about isn't what would be done now.
 pub(crate) const CHANGED: &str =
     "The window changed while the person was asked, so their yes was for something else.";
-
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 impl Engine {
     /// An engine for a platform.
@@ -150,7 +147,7 @@ impl Engine {
             guard: Guard::default(),
             limits,
             chairs: Mutex::default(),
-            one_front: Mutex::default(),
+            one_front: OneFront::default(),
             stopped: AtomicBool::new(false),
         }
     }
@@ -176,9 +173,18 @@ impl Engine {
         filter: Option<&str>,
     ) -> Outcome {
         let Some(name) = app.filter(|a| !a.trim().is_empty()) else { return self.apps(call) };
+        if file.is_some_and(|f| !full_path(f)) {
+            return Outcome::error("`file` has to be a full path. An address isn't one. Nothing was done.");
+        }
         let result = self.admitted(call, name).and_then(|app| {
-            let app = if app.running && file.is_none() { app } else { self.open(call, name, app, file)? };
-            self.seated(call, app, |_, watch, seat| {
+            let running = app.running;
+            let app = if running { app } else { self.open(call, name, app, file)? };
+            self.seated(call, app, |call, mut watch, seat| {
+                // Not while another agent is at work in it.
+                if let Some(file) = file.filter(|_| running) {
+                    let app = watch.app.clone();
+                    watch.app = self.open(call, name, app, Some(file)).map_err(failed)?;
+                }
                 let view = watch.read(Scope::Whole)?;
                 let mut seat = seat.borrow_mut();
                 seat.refs.learn(&view);
@@ -204,7 +210,10 @@ impl Engine {
                 // Cancelled or gone: what was last seen has to do.
                 let _ = run.settle(&was).and_then(|()| run.look(Scope::Whole));
                 let text = report::act(&run, &steps, &receipts, &first);
-                let failed = receipts.iter().any(|r| matches!(r, Receipt::Failed(_) | Receipt::Refused(_)));
+                // Also when what was done last only couldn't be seen: the rest was asked for, and isn't done.
+                let early = receipts.len() < steps.len();
+                let failed =
+                    early || receipts.iter().any(|r| matches!(r, Receipt::Failed(_) | Receipt::Refused(_)));
                 let borrowed = run.watch.borrowed.take();
                 Ok(Outcome { text, failed, receipts, borrowed })
             })
@@ -215,6 +224,9 @@ impl Engine {
     fn apps(&self, call: &Call<'_>) -> Outcome {
         if let Some(why) = self.halted(call) {
             return Outcome::error(why);
+        }
+        if call.caller.trust == Trust::Off {
+            return Outcome::error(OFF);
         }
         let front = self.hands.person().front;
         let all = self.hands.apps();
@@ -272,6 +284,7 @@ impl Engine {
                 }
             }
         };
+        let app = permit.app().clone();
         let mut watch = Watch::new(&*self.hands, app, &self.limits, &halt, &doubts);
         watch.start(permit).map_err(words)?;
         let end = watch.now() + self.limits.open;
@@ -292,7 +305,7 @@ impl Engine {
             if late {
                 return Err("It was opened, and has no window yet. Look again in a moment.".to_owned());
             }
-            watch.pause(end).map_err(words)?;
+            watch.pause(end).map_err(|why| format!("It was opened, but not seen: {}", words(why)))?;
         }
     }
 
@@ -304,67 +317,40 @@ impl Engine {
         work: impl FnOnce(&Call<'_>, Watch<'_>, &RefCell<Seat>) -> Result<T, Receipt>,
     ) -> Result<T, String> {
         let chair = {
-            let mut chairs = lock(&self.chairs);
+            let mut chairs = self.chairs.lock().unwrap_or_else(PoisonError::into_inner);
             if chairs.len() > 50 {
                 let running: Vec<u64> = self.hands.apps().iter().map(|a| a.run).collect();
                 chairs.retain(|run, _| running.contains(run));
             }
-            let seat = || Mutex::new(Some(Default::default()));
-            let new = || Arc::new(Chair { seat: seat(), ..Chair::default() });
-            Arc::clone(chairs.entry(app.run).or_insert_with(new))
+            Arc::clone(chairs.entry(app.run).or_default())
         };
-        let taken = self.sit(call, &chair, &app)?;
         let halt = || self.halted(call);
-        let Some((seat, doubts)) = &taken.seat else {
+        let taken = chair.turns.take(self.limits.turn, &halt).map_err(|no| match no {
+            NoTurn::Halted(why) => why.to_owned(),
+            NoTurn::Taken => {
+                let (app, asking) = (shown(&app.name), chair.asking.load(Ordering::SeqCst));
+                let (more, when) = if asking {
+                    (", and waits for the person to answer a question, which can take minutes", "later")
+                } else {
+                    ("", "when it is done")
+                };
+                format!("Another agent is using {app}{more}. Try again {when}.")
+            }
+        })?;
+        chair.asking.store(false, Ordering::SeqCst);
+        let Some((seat, doubts)) = taken.it() else {
             return Err("thirdhand lost its place. Try again.".to_owned());
         };
         let person = Asking { person: call.person, note: &chair.asking };
         let call = Call { caller: call.caller.clone(), person: &person, cancelled: call.cancelled };
         work(&call, Watch::new(&*self.hands, app, &self.limits, &halt, doubts), seat).map_err(words)
     }
-
-    fn sit<'c>(&self, call: &Call<'_>, chair: &'c Chair, app: &App) -> Result<Taken<'c>, String> {
-        let slice = Duration::from_millis(50);
-        let mut waited = Duration::ZERO;
-        let mut seat = lock(&chair.seat);
-        loop {
-            if let Some(taken) = seat.take() {
-                return Ok(Taken { chair, seat: Some(taken) });
-            }
-            if let Some(why) = self.halted(call) {
-                return Err(why.to_owned());
-            }
-            if waited >= self.limits.turn {
-                let app = shown(&app.name);
-                return Err(if chair.asking.load(Ordering::SeqCst) {
-                    format!(
-                        "Another agent is using {app}, and waits for the person to answer a question, which can take minutes. Try again later."
-                    )
-                } else {
-                    format!("Another agent is using {app}. Try again when it is done.")
-                });
-            }
-            let (back, late) = chair.free.wait_timeout(seat, slice).unwrap_or_else(PoisonError::into_inner);
-            seat = back;
-            if late.timed_out() {
-                waited += slice;
-            }
-        }
-    }
 }
 
-/// The seat, while someone has it. It goes back however the work ends.
-struct Taken<'c> {
-    chair: &'c Chair,
-    seat: Option<(RefCell<Seat>, Doubts)>,
-}
-
-impl Drop for Taken<'_> {
-    fn drop(&mut self) {
-        self.chair.asking.store(false, Ordering::SeqCst);
-        *lock(&self.chair.seat) = self.seat.take();
-        self.chair.free.notify_one();
-    }
+/// `/a/b.txt`, or `C:\\a\\b.txt`.
+fn full_path(file: &str) -> bool {
+    let drive = file.as_bytes().get(1..3).is_some_and(|b| b[0] == b':' && (b[1] == b'\\' || b[1] == b'/'));
+    file.starts_with(['/', '\\']) || drive
 }
 
 fn words(receipt: Receipt) -> String {
@@ -372,8 +358,4 @@ fn words(receipt: Receipt) -> String {
         Receipt::Refused(r) | Receipt::Failed(r) | Receipt::Sent(r) => r.words,
         Receipt::Confirmed(_) => String::new(),
     }
-}
-
-fn shown(name: &str) -> String {
-    harmless(&clip(&one_line(name), 60))
 }

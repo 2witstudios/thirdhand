@@ -3,9 +3,9 @@
 //! find → judge → do → see. `steps` says what each kind of step does on that way.
 
 use std::cell::RefCell;
-use std::sync::Mutex;
 
 use crate::engine::{CHANGED, Call, Seat};
+use crate::front::OneFront;
 use crate::guard::{Case, Guard, Permit, Trust, Verdict};
 use crate::hands::{Action, Moment, Scope};
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
@@ -36,8 +36,7 @@ pub(crate) struct Run<'a> {
     pub(crate) seat: &'a RefCell<Seat>,
     pub(crate) call: &'a Call<'a>,
     pub(crate) guard: &'a Guard,
-    /// Held while the front is borrowed: one app at a time, or the wrong window would be given back.
-    pub(crate) one_front: &'a Mutex<()>,
+    pub(crate) one_front: &'a OneFront,
     /// The window as last read.
     pub(crate) seen: Seen,
     /// The step being done, counted from 1.
@@ -48,7 +47,7 @@ pub(crate) struct Run<'a> {
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
     /// Since a `front` step, until a `wait`.
-    pub(crate) in_front: bool,
+    pub(crate) stays_in_front: bool,
     /// The window before the last step that did something, so a `wait` knows what is new.
     pub(crate) before_last: Option<Seen>,
     /// What the app said on the way, with the step it came after.
@@ -63,7 +62,7 @@ impl<'a> Run<'a> {
         seat: &'a RefCell<Seat>,
         call: &'a Call<'a>,
         guard: &'a Guard,
-        one_front: &'a Mutex<()>,
+        one_front: &'a OneFront,
     ) -> Result<Run<'a>, Receipt> {
         let seen = watch.read(Scope::Whole)?;
         seat.borrow_mut().refs.learn(&seen);
@@ -79,7 +78,7 @@ impl<'a> Run<'a> {
             filled: Vec::new(),
             left: Vec::new(),
             unfolded: None,
-            in_front: false,
+            stays_in_front: false,
             before_last: None,
             said: Vec::new(),
             offered: Vec::new(),
@@ -162,11 +161,18 @@ impl<'a> Run<'a> {
         if !action.commits() || self.filled.is_empty() {
             return Ok(action);
         }
-        self.recheck()?;
-        make(self)
+        // Coming to the action reads the window once more, and what was just checked may have changed.
+        for _ in 0..3 {
+            self.recheck()?;
+            let action = make(self)?;
+            if self.still_filled() {
+                return Ok(action);
+            }
+        }
+        Err(failed("What was filled in keeps changing, so this wasn't done."))
     }
 
-    fn judge(&self, action: Action, yes: Option<&crate::guard::Yes>) -> Verdict {
+    pub(crate) fn judge(&self, action: Action, yes: Option<&crate::guard::Yes>) -> Verdict {
         let case = Case {
             app: self.watch.app.clone(),
             action,
@@ -183,7 +189,7 @@ impl<'a> Run<'a> {
         loop {
             tries += 1;
             let permit = self.permit(make)?;
-            let undone = if self.in_front {
+            let undone = if self.stays_in_front {
                 Undone::NeedsFront(permit)
             } else {
                 match self.watch.act(permit, &self.seen) {
@@ -192,7 +198,7 @@ impl<'a> Run<'a> {
                 }
             };
             let undone = match undone {
-                Undone::NeedsFront(permit) => match self.borrowing(permit) {
+                Undone::NeedsFront(permit) => match self.in_front(permit, make) {
                     Ok(acted) => return Ok(acted),
                     Err(undone) => undone,
                 },
@@ -200,30 +206,10 @@ impl<'a> Run<'a> {
             };
             match undone {
                 Undone::Over(receipt) => return Err(receipt),
-                // It isn't what was judged: judge what it is now, once.
-                _ if tries < 2 => self.look(Scope::Visible)?,
+                // It isn't what was judged: judge what it is now.
+                _ if tries < 3 => self.look(Scope::Visible)?,
                 _ => return Err(failed("It keeps changing, so it wasn't used.")),
             }
-        }
-    }
-
-    fn borrowing(&mut self, permit: Permit) -> Result<Acted, Undone> {
-        let forward = self.forward().map_err(Undone::Over)?;
-        let _one = self.one_front.lock().unwrap_or_else(|broken| broken.into_inner());
-        self.watch.borrow(forward, &self.seen).map_err(Undone::Over)?.act(permit, &self.seen)
-    }
-
-    pub(crate) fn forward(&self) -> Result<Permit, Receipt> {
-        let case = Case {
-            app: self.watch.app.clone(),
-            action: Action::Front,
-            view: &self.seen,
-            marked: false,
-            now: self.watch.now(),
-        };
-        match self.guard.judge(&self.call.caller, case, None) {
-            Verdict::Go(permit) => Ok(permit),
-            _ => Err(Receipt::Refused(Reason::new("The app may not be brought forward."))),
         }
     }
 
@@ -242,7 +228,7 @@ impl<'a> Run<'a> {
             // It is done: whatever goes wrong now, it can't be called undone.
             if let Err(Receipt::Failed(why)) = self.look(Scope::Visible) {
                 let words = format!("It was done, but not seen: {}", why.words);
-                return Receipt::Sent(Reason::new(words).stopping());
+                return Receipt::Sent(Reason::new(words).done().stopping());
             }
             if let Some(evidence) = Evidence::find(acted, &self.seen, &self.watch.heard) {
                 return Receipt::Confirmed(evidence);
@@ -255,7 +241,7 @@ impl<'a> Run<'a> {
             }
             if let Err(Receipt::Failed(why)) = self.watch.pause(end) {
                 let words = format!("It was done, but not seen: {}", why.words);
-                return Receipt::Sent(Reason::new(words).stopping());
+                return Receipt::Sent(Reason::new(words).done().stopping());
             }
         }
     }
@@ -288,6 +274,11 @@ impl<'a> Run<'a> {
                 value,
             });
         }
+    }
+
+    /// Whether every field still shows what this call put there.
+    pub(crate) fn still_filled(&self) -> bool {
+        self.filled.iter().all(|f| holds(&f.action, &self.seen) != Some(false))
     }
 
     /// Reads every field set in this call once more. One that changed is set right once.

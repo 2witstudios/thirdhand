@@ -6,7 +6,7 @@ use std::fmt::Write;
 use crate::receipt::Receipt;
 use crate::run::Run;
 use crate::step::Step;
-use crate::text::{clip, fence, harmless, one_line};
+use crate::text::{clip, fence, flat, harmless, one_line};
 use crate::view::{File, View};
 
 /// Characters in a whole answer, and in its parts. The window gets what the others leave.
@@ -196,7 +196,7 @@ fn along(run: &Run<'_>, receipts: &[Receipt], first: &View) -> Vec<String> {
 }
 
 fn one_line_long(s: &str) -> String {
-    clip(&s.replace(['\n', '\r'], "⏎"), 300)
+    clip(&flat(s), 300)
 }
 
 /// Apps don't reliably say whether a document is saved. The file does.

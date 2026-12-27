@@ -37,6 +37,9 @@ pub struct Caller {
     pub job: Option<Job>,
 }
 
+/// What an agent without any trust hears.
+pub(crate) const OFF: &str = "Agents may not use apps on this computer.";
+
 /// Leave to do one thing, once. Only [`Guard`] makes them, and doing the thing uses them up.
 #[derive(Debug)]
 pub struct Permit(Box<Leave>);
@@ -47,6 +50,8 @@ struct Leave {
     action: Action,
     ticket: Ticket,
     basis: Basis,
+    /// What it answers, if it was more than an ordinary step.
+    question: Option<Question>,
 }
 
 /// Why something was allowed.
@@ -81,6 +86,12 @@ impl Permit {
     /// Why it was given.
     pub fn basis(&self) -> Basis {
         self.0.basis
+    }
+
+    /// The leave in a permit that wasn't used, for the same question once more.
+    pub(crate) fn unspent(self) -> Option<Yes> {
+        let Leave { question, basis, .. } = *self.0;
+        question.map(|question| Yes { question, basis })
     }
 }
 
@@ -135,9 +146,12 @@ pub trait Ask: Sync {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said;
 }
 
-/// The person's yes to one question. Only an answer makes one.
+/// Leave to do what one question asks, from the person or from a permit that wasn't used.
 #[derive(Debug)]
-pub struct Yes(Question);
+pub struct Yes {
+    question: Question,
+    basis: Basis,
+}
 
 /// What the guard says.
 #[derive(Debug)]
@@ -161,7 +175,7 @@ impl Guard {
     pub fn admits(&self, caller: &Caller, app: &App) -> Result<(), String> {
         let named = |only: &Vec<String>| only.iter().any(|k| k.eq_ignore_ascii_case(&app.key));
         if caller.trust == Trust::Off {
-            Err("Agents may not use apps on this computer.".to_owned())
+            Err(OFF.to_owned())
         } else if matches!(app.kind, Kind::Unknown | Kind::OffLimits) {
             Err(format!("{app} is off limits to agents."))
         } else if !caller.only.as_ref().is_none_or(named) {
@@ -181,9 +195,10 @@ impl Guard {
         if let Some(why) = forbidden(&app, &action) {
             return Verdict::Never(why.to_owned());
         }
-        let basis = match risk::of(&app, &action, view, marked) {
-            None => Basis::Ordinary,
-            Some(_) if caller.trust == Trust::Full => Basis::Full,
+        let (mut basis, mut asked) = (Basis::Ordinary, None);
+        match risk::of(&app, &action, view, marked) {
+            None => {}
+            Some(_) if caller.trust == Trust::Full => basis = Basis::Full,
             Some((risk, what)) => {
                 let window = view.controls.iter().find(|c| matches!(c.role, Role::Window | Role::Dialog));
                 let question = Question {
@@ -194,17 +209,18 @@ impl Guard {
                     caller: clip(&caller.name, 40),
                     on: under(&action, view),
                 };
-                if yes.is_some_and(|y| y.0 == question) {
-                    Basis::Person
+                basis = if let Some(yes) = yes.filter(|y| y.question == question) {
+                    yes.basis
                 } else if caller.job.as_ref().is_some_and(|j| j.covers(&app, risk, now)) {
                     Basis::Job
                 } else {
                     return Verdict::Ask(question);
-                }
+                };
+                asked = Some(question);
             }
-        };
+        }
         let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
-        Verdict::Go(Permit(Box::new(Leave { app, action, ticket, basis })))
+        Verdict::Go(Permit(Box::new(Leave { app, action, ticket, basis, question: asked })))
     }
 
     /// Asks the person. An error is what to tell the agent.
@@ -215,7 +231,7 @@ impl Guard {
         over: &dyn Fn() -> bool,
     ) -> Result<Yes, &'static str> {
         match person.ask(&question, over) {
-            Said::Once if !over() => Ok(Yes(question)),
+            Said::Once if !over() => Ok(Yes { question, basis: Basis::Person }),
             said => Err(said.no()),
         }
     }

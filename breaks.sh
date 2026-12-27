@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")"
 
-all="format lint name unsafe long dependencies reason shipped licence vulnerability secret personal test"
+all="format lint name unsafe long dependencies reason shipped licence vulnerability secret personal hidden hidden-secret test"
 
 # What each does to the code, the part of check.sh that has to notice, and what it has to say.
 break_it() {
@@ -25,9 +25,16 @@ break_it() {
     vulnerability) add 'time = "=0.1.43" # an old one'; part='locked supply' says='RUSTSEC' ;;
     secret) printf 'token = "%s_%s"\n' ghp x7Kq2mVb9TzR4wLp8YnD3cHs6JfG1aUe5XoB > notes.txt; part=secrets says='leaks found' ;;
     personal) printf 'Ask ada@%s.dev\n' lovelace > notes.txt; part=rules says='an email address' ;;
+    # Tracked, in a folder that git would ignore otherwise.
+    hidden) hide lib.rs '// Safari does this differently.'; part=rules says='the engine names "Safari"' ;;
+    hidden-secret) hide notes.txt "$(printf 'token = "%s_%s"' ghp x7Kq2mVb9TzR4wLp8YnD3cHs6JfG1aUe5XoB)"; part=secrets says='leaks found' ;;
     test) printf '\n#[test]\nfn a() {\n    assert_eq!(1, 2);\n}\n' >> $engine; part=tests says='FAILED' ;;
     *) echo "no break called $1; there are: $all" >&2; exit 2 ;;
   esac
+}
+hide() {
+  mkdir -p crates/engine/src/build; printf '%s\n' "$2" > crates/engine/src/build/$1
+  git add -f crates/engine/src/build/$1
 }
 # Puts lines under [dependencies] of the engine.
 add() {
@@ -50,6 +57,7 @@ try() {
   mkdir "$copy/w"
   git ls-files --cached --others --exclude-standard | while read -r f; do [ ! -f "$f" ] || echo "$f"; done | tar -cf - -T - | tar -xf - -C "$copy/w"
   cd "$copy/w"
+  git init -q
   export CARGO_TARGET_DIR="$copy/target"
   break_it "$1"
   if ! notice "$part" > "$copy/said" 2>&1 && grep -q -- "$says" "$copy/said"; then echo "noticed  $1"

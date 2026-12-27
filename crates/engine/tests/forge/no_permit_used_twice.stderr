@@ -3,7 +3,7 @@ error[E0382]: use of moved value: `permit`
   |
 4 | fn twice(hands: &dyn Hands, permit: Permit) {
   |                             ------ move occurs because `permit` has type `Permit`, which does not implement the `Copy` trait
-5 |     let _ = hands.act(permit);
+5 |     let _ = hands.act(permit, hands.now());
   |                       ------ value moved here
-6 |     let _ = hands.act(permit);
+6 |     let _ = hands.act(permit, hands.now());
   |                       ^^^^^^ value used here after move

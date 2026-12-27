@@ -104,3 +104,26 @@ fn the_agent_hears_why_it_was_no_yes() {
     }
     assert!(desk.record().is_empty());
 }
+
+#[test]
+fn a_yes_to_opening_a_file_is_for_that_app() {
+    for (becomes, opens) in [("test.other", false), ("", true)] {
+        let mut app = apps::form(1);
+        app.app.kind = Kind::Files;
+        let name = app.app.name.clone();
+        let desk = Desk::new(vec![app]);
+        let person = Slow(
+            &desk.fake,
+            |fake: &Fake| {
+                if !becomes.is_empty() {
+                    fake.world().apps[0].app.key = becomes.to_owned();
+                }
+            },
+            Said::Once,
+        );
+        let call = Call { caller: desk.caller.clone(), person: &person, cancelled: &|| false };
+        let out = desk.engine.look(&call, Some(&name), Some("/tmp/a.txt"), None);
+        assert_eq!(!out.failed, opens, "{}", out.text);
+        assert_eq!(out.text.contains("so their yes was for something else"), !opens, "{}", out.text);
+    }
+}

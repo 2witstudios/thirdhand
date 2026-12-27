@@ -35,9 +35,11 @@ Every step that was started ends in one of four ways.
 | `confirmed` | The app was seen to be as asked, after the step, and the receipt says what was seen. | goes on |
 | `sent` | The step was done, and nothing showed whether the app took it. **Not known to have worked.** | goes on, unless the app has stopped answering |
 | `refused` | Not done. The person or the rules said no. | stops |
-| `failed` | Not done, or the app was seen to be otherwise. | stops |
+| `failed` | Not done. Or done and seen to have come out otherwise, and then its words begin with "It was done". | stops |
 
 Steps after a stop are `not run`.
+
+What was done is never called not done, whatever goes wrong afterwards: a hung app, a cancelled call, a list of options that won't close. Then the step is `sent`, and what went wrong is said of the next step or not at all. So a `failed` without "It was done" can be tried again without doing anything twice.
 
 ### What counts as evidence
 

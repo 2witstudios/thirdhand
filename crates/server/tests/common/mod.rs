@@ -46,10 +46,10 @@ impl Hands for Paced {
     fn menu(&self, app: &App, which: Menu<'_>) -> Result<Vec<MenuItem>, Trouble> {
         self.0.menu(app, which)
     }
-    fn act(&self, permit: Permit) -> Result<Answer, Trouble> {
+    fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
         self.1.begun.fetch_add(1, Ordering::SeqCst);
         std::thread::sleep(Duration::from_millis(self.1.slow.load(Ordering::SeqCst)));
-        self.0.act(permit)
+        self.0.act(permit, until)
     }
     fn events(&self, app: &App, until: Moment) -> Vec<Event> {
         std::thread::sleep(until.since(self.0.now()));
