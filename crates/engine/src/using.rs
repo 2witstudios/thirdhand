@@ -6,6 +6,7 @@ use crate::habit::habit;
 use crate::hands::{App, Kind};
 use crate::money::amounts;
 use crate::names::{self, Answers, answers};
+use crate::place::Site;
 use crate::risk::{Found, Risk, blank, opens, quoted, title, told};
 use crate::says::{agreed, asked_of, refused, risks, said_around, scope, sentence, statement};
 use crate::view::{Control, Role, View};
@@ -15,9 +16,10 @@ pub(crate) fn chooses(c: &Control) -> bool {
     matches!(c.role, Role::Checkbox | Role::Radio | Role::Switch)
 }
 
-/// Whether anything about it can be remembered. A page is written by somebody else each time.
+/// Whether anything about it can be remembered. On a website only if it can be told
+/// whose it is.
 pub(crate) fn kept(c: &Control) -> bool {
-    !c.page
+    c.place.sites().iter().all(|site| matches!(site, Site::Host(_)))
 }
 
 /// A control that does something when it is used. It runs if its name is known.
@@ -132,7 +134,7 @@ fn sets(c: &Control) -> bool {
 /// button that commits it would be judged; and the window can say what else comes of it.
 pub(crate) fn saves_more(app: &App, view: &View, by: Option<&Control>) -> bool {
     let around = scope(app, view, by);
-    let page = by.is_some_and(|c| c.page) || app.kind == Kind::Browser;
+    let page = by.is_some_and(|c| c.in_page()) || app.kind == Kind::Browser;
     let itself = |c: &Control| by.is_some_and(|b| b.id == c.id && !b.role.writes());
     let beside = |c: &Control| sets(c) && c.role != Role::Area && !itself(c);
     let tells = |c: &&Control| c.role != Role::Row && !c.role.writes();
@@ -146,7 +148,10 @@ pub(crate) fn saves_more(app: &App, view: &View, by: Option<&Control>) -> bool {
 /// A command from a button that opens a list of them: Share, then Mail. It is a button like any other, with
 /// a name in two parts.
 pub(crate) fn command(app: &App, of: &Control, option: &Control, view: &View) -> Option<Found> {
-    let c = Control { page: of.page || option.page, ..option.clone() };
+    let c = Control {
+        place: if option.in_page() { option.place.clone() } else { of.place.clone() },
+        ..option.clone()
+    };
     let mut found = names::risks(&of.label);
     if found.is_empty() && names::sorts(&of.label) && names::risks(&option.label).is_empty() && told(&c.label)
     {

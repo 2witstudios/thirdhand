@@ -16,7 +16,7 @@ use engine::guard::{Ask, Basis, Caller, Case, Guard, Question, Said, Trust, Verd
 use engine::job::Job;
 use engine::risk::Risk;
 use hands::fake::apps;
-use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Role, View};
+use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Place, Role, View};
 use serde_json::Value;
 
 fn role(word: &str) -> Role {
@@ -58,7 +58,9 @@ fn stage(step: &Value) -> (App, Action, View) {
     let mut focus = None;
     if let Some(on) = step.get("focus").filter(|f| f.is_object()) {
         let mut on_it = control(2, role(on["role"].as_str().unwrap()), on["name"].as_str().unwrap_or(""));
-        on_it.page = on["page"].as_bool().unwrap_or(false);
+        if on["page"].as_bool() == Some(true) {
+            on_it.place = Place::page("https://example.com/", None);
+        }
         view.focus = Some(on_it.id);
         view.controls.push(on_it.clone());
         focus = Some(on_it);

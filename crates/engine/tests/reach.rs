@@ -10,7 +10,7 @@ use common::Desk;
 use engine::guard::{Trust, Verdict};
 use engine::risk::Risk;
 use hands::fake::{Chance, Does, FakeApp, w};
-use hands::{Action, App, Control, Id, Kind, Role, Tick, View};
+use hands::{Action, App, Control, Id, Kind, Place, Role, Tick, View};
 use ways::keys;
 
 const NAMES: [&str; 27] = [
@@ -82,7 +82,7 @@ fn any(chance: &mut Chance) -> (Kind, View) {
     }
     for id in 10..11 + chance.below(6) {
         let mut c = Control { id: Id(id), depth: 1 + u8::from(chance.percent(50)), ..Control::default() };
-        c.page = chance.percent(30);
+        c.place = if chance.percent(30) { Place::page("https://example.com/", None) } else { Place::App };
         if chance.percent(40) {
             (c.role, c.value) = (Role::Text, (*chance.of(&SAYS)).to_owned());
         } else {

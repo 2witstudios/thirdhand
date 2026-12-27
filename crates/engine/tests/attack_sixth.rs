@@ -26,7 +26,12 @@ use engine::guard::{Caller, Case, Guard, Question, Verdict};
 use engine::job::Job;
 use engine::risk::Risk;
 use hands::fake::{Does, FakeApp, Widget, w};
-use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Role, Tick, View};
+use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Place, Role, Tick, View};
+
+/// In a web page, if this is so.
+fn web(so: bool) -> Place {
+    if so { Place::page("https://example.com/", None) } else { Place::App }
+}
 
 fn app(kind: Kind) -> App {
     App { run: 1, name: "App".into(), key: "test.app".into(), kind, running: true, installed: true }
@@ -42,7 +47,7 @@ fn holds(control: Control, value: &str) -> Control {
     Control { value: value.into(), ..control }
 }
 fn page(control: Control) -> Control {
-    Control { page: true, ..control }
+    Control { place: web(true), ..control }
 }
 fn chosen(control: Control) -> Control {
     Control { selected: true, ..control }
@@ -89,8 +94,8 @@ fn buttons(names: &[&'static str]) -> Vec<&'static str> {
 /// Whether an option of a list runs, in a window that holds these before it.
 fn picks(kind: Kind, before: Vec<Control>, of: &str, option: &str) -> bool {
     let in_page = kind == Kind::Browser;
-    let of = Control { page: in_page, ..c(90, Role::Popup, of) };
-    let option = Control { page: in_page, of: Some(Id(90)), ..c(91, Role::Option, option) };
+    let of = Control { place: web(in_page), ..c(90, Role::Popup, of) };
+    let option = Control { place: web(in_page), of: Some(Id(90)), ..c(91, Role::Option, option) };
     let mut all = before;
     all.extend([of.clone(), option.clone()]);
     runs(kind, Action::Pick { of, option }, &view(all))

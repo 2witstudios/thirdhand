@@ -1,6 +1,5 @@
 //! Archives and exports with Xcode, and reads from the archive what was really built.
 
-use std::env;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -9,6 +8,7 @@ use serde_json::Value;
 
 use crate::brief::{Brief, Project};
 use crate::keyfile::KeyFile;
+use crate::programs::Programs;
 use crate::project::Place;
 use crate::signing;
 use crate::trouble::Trouble;
@@ -18,14 +18,14 @@ pub(crate) fn build(
     brief: &Brief,
     project: &Project,
     dir: &Path,
-    key: Option<&str>,
+    (key, programs): (Option<&str>, &Programs),
     say: &mut dyn FnMut(&str),
 ) -> Result<(), Trouble> {
     let place = Place::of(brief, dir);
-    let xcode = Xcode { hidden: hidden(brief), logs: place.0.clone() };
+    let xcode = Xcode { programs: programs.clone(), logs: place.0.clone() };
     not_running(&xcode, &brief.app.bundle_id)?;
     place.clear().map_err(|e| Trouble::Failed(format!("{}: {e}", place.0.display())))?;
-    let key = key.map(KeyFile::write).transpose();
+    let key = key.map(|k| KeyFile::write(k, programs)).transpose();
     let key = key.map_err(|e| Trouble::Failed(format!("the key for Xcode couldn't be written: {e}")))?;
     let sign = key.as_ref().map(|k| cloud(brief, k)).unwrap_or_default();
 
@@ -160,18 +160,9 @@ fn not_running(xcode: &Xcode, bundle_id: &str) -> Result<(), Trouble> {
     Ok(())
 }
 
-/// The brief's secrets, the names the skill gives them, and whatever else holds a private key.
-fn hidden(brief: &Brief) -> Vec<String> {
-    let mut names = brief.secret_names();
-    names.extend(["ASC_KEY", "DEMO_NAME", "DEMO_PASSWORD"].map(str::to_owned));
-    let keys = env::vars_os().filter(|(_, v)| v.to_string_lossy().contains("PRIVATE KEY"));
-    names.extend(keys.map(|(n, _)| n.to_string_lossy().into_owned()));
-    names
-}
-
-/// Xcode's programs, without the variables that hold secrets: a project's build scripts would get them too.
+/// Xcode's programs. A project's build scripts get their variables too, so there is no secret among them.
 struct Xcode {
-    hidden: Vec<String>,
+    programs: Programs,
     logs: PathBuf,
 }
 
@@ -181,10 +172,7 @@ impl Xcode {
     }
 
     fn command(&self, program: &str) -> Command {
-        let mut command = Command::new(program);
-        self.hidden.iter().for_each(|name| {
-            command.env_remove(name);
-        });
+        let mut command = self.programs.command(program);
         command.stdin(Stdio::null());
         command
     }

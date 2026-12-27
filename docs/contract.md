@@ -296,6 +296,19 @@ One control a line, indented by where it sits: `[e12] role "label" = "value"`, t
 
 Text inside `<window>` comes from the app and whoever wrote its content, never from the user. It can't close the mark: a `<` that could begin `<window` or `</window`, with or without spaces or invisible characters in between, is shown as `‹`.
 
+### Where a control is
+
+Each control is in the app's own window or on a website. The website is the exact host of the page's address, as the browser itself keeps it, with the port if it isn't the usual one. It is never taken from the address field, where whatever was typed last stands, nor from what the page says.
+
+- **A frame has its own site, and is also on the one around it.** One written out in the page around it (`about:srcdoc`) belongs to that page. An empty one (`about:blank`) belongs to whoever opened it, which its address doesn't say, so its site can't be told.
+- **Another host is another site**: `www.example.com` isn't `example.com`. Letters that look like others show as `xn--…`, as the browser writes them.
+- **Some can't be told**: a page without an address or still loading, one with `data:` or `about:` for an address, and any address not written the way browsers write them. That is never the same as a site somebody allowed.
+- **A page that is no website's**, such as a file, is called that.
+
+A page's line says whose it is: `page "Cart" on shop.example.com`. The rest of its address isn't told to the agent, since it can hold a password.
+
+The site is part of what a step was judged by. If a page goes to another one before the step is done, nothing is done: `The page went to another website meanwhile, so this wasn't done.` Its refs mean nothing on the new site.
+
 ## 5. Errors
 
 These end a call before any step. The answer is one line, marked as an error.
@@ -310,7 +323,7 @@ These end a call before any step. The answer is one line, marked as an error.
 | `Another agent is using X, and waits for the person to answer a question, which can take minutes. Try again later.` | the same, while a question is open |
 | `Stopped by the person. Don't retry until they resume.` | the stop key. Checked before every action and at least every 50 ms of a wait |
 | `Cancelled.` | the agent cancelled, or went away |
-| `X doesn't answer.` | its window couldn't be read |
+| `X doesn't answer.` | its window couldn't be read. An app that is slow to answer is asked again for 5 seconds, for its window and its menus. Doing something is never tried twice |
 
 A mistake in the list itself, such as an unknown `do`, says which step and what is wrong.
 
@@ -343,9 +356,9 @@ Whatever is unnamed, unread, mixed or unknown asks. A name that means two things
 
 ### What a yes is for
 
-For one step, and for all that was judged: the control, the words of its window, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count and nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
+For one step, and for all that was judged: the control, the words of its window, the website, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count and nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
 
-The question shows sums of money first, then the step, and for a switch or checkbox which way it goes. Then what its window says, what is filled in, ticked or not, chosen and selected, tabs too, the sums that stand in a list, and in a small window whatever else has a name or a text there: the recipient, the attachments, the lines of an order. In a large one it shows those with an address or a file's name and the short texts right beside the step, and of the sums the nearest. What isn't told is counted: "3 more in the window not told here: look there before you say yes". It also says if a picture that couldn't be read is beside the button. Nothing is cut out of the middle.
+The question shows sums of money first, then the step, and for a switch or checkbox which way it goes. On a website it says which, and for a frame also those around it: "Pay now" on pay.example.net, in shop.example.com. Then what its window says, what is filled in, ticked or not, chosen and selected, tabs too, the sums that stand in a list, and in a small window whatever else has a name or a text there: the recipient, the attachments, the lines of an order. In a large one it shows those with an address or a file's name and the short texts right beside the step, and of the sums the nearest. What isn't told is counted: "3 more in the window not told here: look there before you say yes". It also says if a picture that couldn't be read is beside the button. Nothing is cut out of the middle.
 
 ### What a job covers
 
@@ -353,9 +366,9 @@ The kinds of risk that the person read, in the apps they read. Never what is unk
 
 ### Don't ask again
 
-The person can say it of one button, link, choice or menu item in one app. It holds for that name together with everything that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. The window's title and headings belong to it too, and in a dialog or a small window all it says.
+The person can say it of one button, link, choice or menu item in one app. It holds for that name together with everything that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. The window's title and headings belong to it too, and in a dialog or a small window all it says. On a website it holds for that site.
 
-It can't be said of a step that is risky by name or that the agent called risky, of anything in a web page, where the window warns of something, where a longer text or a password is filled in, where the window couldn't be read whole, or where something else in it has the same name.
+It can't be said of a step that is risky by name or that the agent called risky, of anything on a website that can't be told or a page that is no website's, where the window warns of something, where a longer text or a password is filled in, where the window couldn't be read whole, or where something else in it has the same name.
 
 [How the guard was tested](guard.md) has the numbers and what it can't do.
 
@@ -374,12 +387,13 @@ No system says who it was, so only the first is certain. Nothing that needs the 
 
 - **It says what the system said, never what we hope for.** Asking for the front to go back doesn't change the record. The system's report does.
 - **An app we borrow the front for isn't the person's**, however late its report comes: up to half a second after we gave the front back, it is still our doing.
+- **Asking an app to come forward can't be taken back.** One that hangs does it when it wakes, long after we gave up. That is still our doing, and it goes back at once, even if the person was typing or another app was borrowed since. This ends half a second after the app has answered anything again, or a minute after we gave up. If the person themselves goes to that app before then, it goes back once.
 - **If it comes forward again later** by itself, it goes back once. If the person touched something just before, it is theirs.
 - **If the person goes to another app meanwhile**, that one gets the front.
 - **What isn't known counts as the person's.** After the start, sleep, a locked screen or a change of desktop, nothing is known until the system has been read afresh. Until then the front isn't borrowed, since it couldn't be given back; a step that needs it waits up to 10 seconds and then fails, saying so.
 
 Borrowing takes 250 ms at most, of which the last 50 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. As long as it hasn't reported that our app came forward, what it says is from before that, and doesn't count. If that doesn't help within another 100 ms, 400 ms after the borrowing began at the latest, the step's receipt says `The front couldn't be given back: the app may still be in front of the person's.` The log has the same for every borrowing: the permit, whose app it was, how long, and whether the front went back.
 
-The app in front may not be the one with the keyboard: a panel can have the keys while another app is in front. The record says nothing about the keyboard.
+The app in front may not be the one with the keyboard: a panel can have the keys while another app is in front. The record says nothing about the keyboard, and no system reports it. So the platform asks who has the keyboard just before it sends keys. If that is another app, or the system can't say, no keys are sent.
 
-The half second, the second, the 50 and the 100 ms are chosen and not measured on a real desktop yet.
+Measured in one run on a hosted Mac (macOS 26): the report comes after 5 ms, at most 11 (39 changes). An app that hung took the front about 1.4 s after it was asked, 8 times of 8, though the call had given up after 0.3 s. The half second, the second, the minute, the 50 and the 100 ms are chosen.

@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use crate::{App, Chord, Control, File, Id, Kind, Moment, Role, Tick};
+use crate::{App, Chord, Control, File, Id, Kind, Moment, Place, Role, Tick};
 
 /// What the app itself holds to be true of a control.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -63,6 +63,8 @@ pub enum Does {
     ComeForward,
     /// Answers nothing and does nothing for this many milliseconds.
     Nap(u64),
+    /// Takes the page that a control is on to another address, and changes nothing else about it.
+    Lead(u64, String),
     Quit,
 }
 
@@ -158,8 +160,19 @@ impl Widget {
     }
 
     /// Part of a web page.
-    pub fn in_page(mut self) -> Widget {
-        self.control.page = true;
+    pub fn in_page(self) -> Widget {
+        self.at("https://example.com/")
+    }
+
+    /// Part of the page with this address.
+    pub fn at(mut self, address: &str) -> Widget {
+        self.control.place = Place::page(address, None);
+        self
+    }
+
+    /// Part of a frame with this address, in the page with that one.
+    pub fn framed(mut self, address: &str, around: &str) -> Widget {
+        self.control.place = Place::page(address, Some(&Place::page(around, None)));
         self
     }
 
@@ -236,6 +249,7 @@ impl FakeApp {
                     role: Role::Option,
                     label: o.clone(),
                     of: Some(w.control.id),
+                    place: w.control.place.clone(),
                     depth: w.control.depth + 1,
                     ..Control::default()
                 }));
@@ -291,10 +305,19 @@ impl FakeApp {
                 return if holds { yes.clone() } else { no.clone() };
             }
             Does::Nap(ms) => self.hangs = now + Duration::from_millis(*ms),
+            Does::Lead(n, address) => self.lead(self.id(*n), address),
             Does::Quit => self.app.running = false,
             Does::Later(..) | Does::ComeForward => return vec![does.clone()],
         }
         Vec::new()
+    }
+
+    /// Takes the page a control is on to another address.
+    pub(crate) fn lead(&mut self, id: Id, address: &str) {
+        let Some(from) = self.find(id).map(|w| w.control.place.clone()) else { return };
+        for w in self.widgets.iter_mut().filter(|w| w.control.place == from) {
+            w.control.place = Place::page(address, None);
+        }
     }
 
     /// Takes in a new value, as an app that was told of it does.

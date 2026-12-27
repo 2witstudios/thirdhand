@@ -104,7 +104,7 @@ A step that needs the front is judged before the front is borrowed. In front the
 
 ## What was decided
 
-- **A link asks unless it is known**, like a button. In a page nothing can be remembered, because every site's buttons come from the same browser.
+- **A link asks unless it is known**, like a button. On a website it can be remembered for that site, and not where the site can't be told.
 - **"OK" where the window says nothing asks each time.** Nobody can tell what it agrees to.
 - **Return in an ordinary field asks**, except in a search field and where it begins a new line. It may send the form.
 - **In an app's own window "Apply" is enough** for a choice to run, without a Cancel beside it. "Save" isn't. A page needs a dialog with both, since a button elsewhere on it can be about anything.
@@ -112,8 +112,11 @@ A step that needs the front is judged before the front is borrowed. In front the
 - **What is remembered holds for the same window only**: with the same title and headings, and in a small one the same words. Allowed for one invoice, a button asks for the next.
 - **A sum of money in a list row is no warning.** It is what is for sale. In a question it is told, and a job needs to cover it.
 
+- **What was meant for one website is never done on another**, also when it would run there unasked. A step keeps the site it was first judged for. `crates/engine/tests/places.rs` has redirects just before a click and while the person is asked.
+
 ## What it can't do
 
+- **The browser is believed about its page's address.** One that keeps a wrong one, as a browser with a hostile extension could, is taken at its word.
 - **An app can lie.** A harmful button called "Settings" runs, and so does a choice beside an "Apply" that does nothing.
 - **A terminal in an editor is a text field to thirdhand.** Typing in it runs. Return asks.
 - **What is only a picture can't be read.** The question says that there is one beside the button.

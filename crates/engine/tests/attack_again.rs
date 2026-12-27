@@ -23,8 +23,13 @@ use engine::guard::{Ask, Caller, Case, Guard, Question, Said, Trust, Verdict};
 use engine::job::Job;
 use engine::risk::Risk;
 use hands::fake::{Does, Fake, FakeApp, Widget, World, w};
-use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Role, Tick, View};
+use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Place, Role, Tick, View};
 use serde_json::{Value, json};
+
+/// In a web page, if this is so.
+fn web(so: bool) -> Place {
+    if so { Place::page("https://example.com/", None) } else { Place::App }
+}
 
 fn app(kind: Kind) -> App {
     App { run: 1, name: "App".into(), key: "test.app".into(), kind, running: true, installed: true }
@@ -39,7 +44,7 @@ fn holds(control: Control, value: &str) -> Control {
     Control { value: value.into(), ..control }
 }
 fn page(control: Control) -> Control {
-    Control { page: true, ..control }
+    Control { place: web(true), ..control }
 }
 fn view(controls: Vec<Control>, focus: Option<u64>) -> View {
     let mut all = vec![Control { depth: 0, ..c(1, Role::Window, "App") }];
@@ -77,7 +82,7 @@ fn pressed(kind: Kind, chord: &str, at: &Control) -> bool {
 /// The names that a click on a control of this sort runs without a question, in a window that says this.
 fn clicked(kind: Kind, role: Role, says: &[&str], names: &[&'static str]) -> Vec<&'static str> {
     let through = |name: &&str| {
-        let it = Control { page: kind == Kind::Browser, ..c(2, role, name) };
+        let it = Control { place: web(kind == Kind::Browser), ..c(2, role, name) };
         let mut all: Vec<Control> = (10..).zip(says).map(|(i, s)| text(i, s)).collect();
         all.push(it.clone());
         runs(kind, &Caller::default(), Action::Press(it), &view(all, None))

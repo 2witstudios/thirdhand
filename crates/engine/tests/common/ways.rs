@@ -28,7 +28,7 @@ pub fn same(app: &App, view: &View, c: &Control) -> Result<String, String> {
     let mut ways = vec![("open", Action::Open(c.clone()))];
     // In a page Return also sends the form that these are in.
     let in_form = c.role.counts() || matches!(c.role, Role::Checkbox | Role::Radio | Role::Switch);
-    if !(c.page && in_form) {
+    if !(c.in_page() && in_form) {
         ways.push(("return", keys("return", Some(c))));
     }
     // Among files, and on a row, those open what is there, and a click only chooses it.
