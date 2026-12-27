@@ -247,9 +247,18 @@ fn joining_again_is_joining() {
         let c = Control { id: Id(IT), ..named(role, name) };
         click(&plain(&[], &c), &c).asked.is_some()
     };
-    for name in
-        ["Rejoin", "Reactivate", "Reapply", "Rejoin the meeting", "Re-enable", "Join again", "Resubmit"]
-    {
+    for name in [
+        "Rejoin",
+        "Reactivate",
+        "Reapply",
+        "Rejoin the meeting",
+        "Re-enable",
+        "Join again",
+        "Resubmit",
+        "Reconfirm",
+        "Re-join",
+        "Re-confirm",
+    ] {
         for role in [Role::Button, Role::Link, Role::Tab] {
             assert!(asked(role, name), "{role:?} {name}");
         }
