@@ -172,7 +172,7 @@ fn along(run: &Run<'_>, receipts: &[Receipt], first: &Told) -> Vec<String> {
     all.extend(elsewhere.map(|f| (f.step, format!("left {}", f.line))));
     all.sort_by_key(|(n, _)| *n);
     let mut lines: Vec<String> =
-        all.into_iter().map(|(n, t)| format!("step {n}: {}", clip(&flat(&t), 300))).collect();
+        all.into_iter().map(|(n, t)| format!("step {n}: {}", clip(&flat(&t), 1_000))).collect();
     lines.extend(run.told.files.iter().map(|f| file(f, first)));
     // The latest matter most.
     lines.split_off(lines.len() - fitting(lines.iter().rev(), ALONG))

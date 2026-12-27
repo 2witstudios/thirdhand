@@ -252,6 +252,7 @@ A step that needs the front is judged before the front is borrowed. In front the
 - **"Yes" is judged like "OK"**, so it runs too where all that the window says is known to ask for nothing. Until the tenth look it always asked.
 - **A box that isn't ticked is agreed to by nobody.** "OK" beside it asks, but not because of what the box is called.
 - **A page that can't be told and shows nothing counts for nothing**, since browsers keep such pages beside the others. One that hides from the system that it shows something is taken for empty; what is told and used is then still only what belongs to the other page.
+- **A change in the last moment isn't noticed.** The window is read and judged right before the step, also in front. What the app changes between that and taking the click goes along unasked: in the tests, with an app that takes no time, that is a thousandth of a second. The receipt tells what was read, so it doesn't know of it either.
 - **What was meant for one website is never done on another**, also when it would run there unasked. A step keeps the site it was first judged for. `crates/engine/tests/places.rs` has redirects just before a click and while the person is asked.
 
 ## What it can't do

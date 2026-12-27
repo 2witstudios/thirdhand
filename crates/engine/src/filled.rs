@@ -1,5 +1,6 @@
 //! What a call has filled in, read again before anything could send it off.
 
+use crate::deeds::turns;
 use crate::draft::along;
 use crate::hands::{Action, Scope};
 use crate::receipt::{self, Receipt, failed};
@@ -78,8 +79,8 @@ impl<'a> Run<'a> {
     pub(crate) fn remember(&mut self, acted: &Acted, receipt: &Receipt) {
         let commits = acted.action.commits();
         if commits {
-            // Behind another tab it is still there. What else the app did to its fields just now is its answer.
-            let tab = acted.action.control().is_some_and(|c| c.role == Role::Tab);
+            // Behind another tab, or on a page before this, it is still there. What else the app did to its fields just now is its answer.
+            let tab = acted.action.control().is_some_and(|c| c.role == Role::Tab || turns(&c.label));
             for f in self.set.iter_mut().filter(|f| f.goes()) {
                 let there = holds(&f.action, &self.seen).unwrap_or(tab);
                 f.stage = if there { Stage::Sent } else { Stage::Over };

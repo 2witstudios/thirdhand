@@ -79,7 +79,8 @@ Two of these need explaining.
 A step that commits takes along what stands around it: what is filled in, ticked, chosen and selected, whom and what else its window names, and the sums. **One draft says it**, read just before the step. The question to the person tells it, and if it is another one after their yes, they are asked once more, told that it changed. The receipt repeats it under "Along the way", for every step the person was asked about and every one that sends, pays, deletes, publishes, shares, uploads or installs.
 
 - What couldn't be read is said to be: a password by the name of its field, a picture, a window that was too large.
-- What this call filled in and the window no longer shows, such as behind another tab, is told as "Filled in before and out of sight now". Nobody can say whether it is still so.
+- In a dialog it is also all that stands in the window behind it, if the step may send, share, publish or pay: "Send without a subject?" sends that.
+- What this call filled in and the window no longer shows, behind another tab or on a page before "Next" or "Continue", is told as "Filled in before and out of sight now". Nobody can say whether it is still so.
 - A field that is empty isn't told.
 - No app says what it really takes, so it is what *may* have gone. Whoever gets it and the sums stand first: `what may have gone along: for $2.50, to ana@example.org. With …`. The words of the app that the question quotes to explain the step ("The app says …") are not something that goes along, and are not repeated.
 - If anything in it is on a website that is closed to the agent, it hears only `what may have gone along: more than you may see`.

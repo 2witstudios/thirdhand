@@ -99,8 +99,7 @@ impl Draft {
         }
         let at = action.control().and_then(|on| around.iter().position(|c| c.id == on.id));
         let at = at.unwrap_or(around.len());
-        let reaches = |r: &Risk| matches!(r, Risk::Send | Risk::Share | Risk::Pay | Risk::Publish);
-        let reaches = found.risks.iter().any(reaches);
+        let reaches = found.reaches();
         if !found.sale {
             let sends = found.risks.iter().any(|r| matches!(r, Risk::Send | Risk::Share));
             owing(around, at, sends).into_iter().for_each(|i| sums.at(around, i));
@@ -154,7 +153,9 @@ impl Draft {
                 }
                 // A link that leads on takes nothing along.
                 let leads = c.role == Role::Link && c.leads.is_some();
-                if carries(text) && !leads || reaches && a_name(text, i.abs_diff(at) <= NEAR) {
+                if carries(text) && !leads
+                    || reaches && (a_name(text, i.abs_diff(at) <= NEAR) || small && labelled(c))
+                {
                     draft.names.push(text.to_owned());
                 } else if !small {
                     draft.untold += 1;
@@ -201,6 +202,13 @@ fn a_name(text: &str, near: bool) -> bool {
         && !WHOM.names(text)
         && names::worded(text).is_empty()
         && !acts(text)
+}
+
+/// Whether it is a text such as "Attachment: salaries 2026", which says of a thing what it is. A sum is told already.
+fn labelled(c: &Control) -> bool {
+    let words = c.words();
+    let both = words.split_once(": ").is_some_and(|(what, is)| !blank(what) && !blank(is));
+    both && !c.role.acts() && amounts(words).is_empty()
 }
 
 /// Sums of money, each once.
@@ -303,16 +311,19 @@ pub(crate) fn along(c: &Control) -> Option<String> {
 pub(crate) fn along_to(c: &Control, most: usize) -> Option<String> {
     let quoted = |s: &str| quoted_to(s, most);
     let name = quoted(if c.label.trim().is_empty() { &c.value } else { &c.label });
+    let more = !c.value.trim().is_empty() && !c.label.trim().is_empty() && c.value != c.label;
+    let whole = || if more { format!("{name}: {}", quoted(&c.value)) } else { name.clone() };
     if c.secure {
         None
     } else if c.selected && c.of.is_none() {
-        Some(name)
+        Some(whole())
     } else if c.tick == Some(Tick::Mixed) {
         Some(format!("{name} partly on"))
     } else if c.tick.is_some_and(|t| t == Tick::On || c.role != Role::Radio) {
         Some(name + c.state())
     } else {
-        let set = c.role.writes() || c.role.counts() || c.role.unfolds() && c.value != c.label;
-        (set && !c.value.trim().is_empty()).then(|| format!("{}: {}", quoted(&c.label), quoted(&c.value)))
+        let lists = c.role == Role::Popup || c.role.unfolds() && c.value != c.label;
+        let set = c.role.writes() || c.role.counts() || lists;
+        (set && !c.value.trim().is_empty()).then(whole)
     }
 }

@@ -11,6 +11,7 @@ use crate::guard::Case;
 use crate::hands::{Action, App, Kind, Moment};
 use crate::known::{LEAVES, ON_PAGE};
 use crate::list::distinct;
+use crate::money::amounts;
 use crate::names::{file, pastes};
 use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
@@ -41,6 +42,13 @@ fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
         a => a.control().cloned(),
     };
     scope(app, view, at.as_ref())
+}
+
+/// What can go along with it. Whatever a dialog sends off after "Send without a subject?" stands behind it.
+fn draws_on<'v>(case: &Case<'v>, found: &Found) -> &'v [Control] {
+    let around = about(&case.app, &case.action, case.view);
+    let asks = around.first().is_some_and(|c| c.role == Role::Dialog);
+    if asks && found.reaches() { &case.view.controls } else { around }
 }
 
 /// Where a step is done: wherever anything is that it reaches. What isn't a control is where the cursor is. Without
@@ -116,7 +124,7 @@ pub(crate) struct Words {
 /// sums are always in there. A long text is shortened, and said to be. The other buttons of the window aren't told.
 pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     let Case { app, action, view, gone, .. } = case;
-    let around = about(app, action, view);
+    let around = draws_on(case, found);
     let Draft { under, sums, whom, names, set, mut untold, unread, secrets } =
         Draft::of(app, action, view, around, found);
     let mut done = done(action, &found.title);
@@ -139,7 +147,9 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     let mut whole = secrets.is_empty() && !unread;
     let mut to = under.map_or(String::new(), |heading| format!(", under {heading}"));
     if !sums.is_empty() && found.title.trim_matches(['“', '”']) != sums[0] {
-        to += &format!(", for {}", sums.join(", "));
+        // What it stands under needn't be told once more as what the sum is for.
+        to += &format!(", for {}", sums.join(", "))
+            .replace(&format!(" ({})", to.trim_start_matches(", under ")), "");
     }
     if !whom.is_empty() {
         let (some, everyone) = people(&whom);
@@ -166,7 +176,8 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     // What was filled in and chosen comes before what the window says, which can be anyone's.
     let (files, names, set, chosen) =
         (fit(files), fit(names), fit(along(false, most)), fit(along(true, most)));
-    let says = fit(found.says.iter().map(|t| quoted(t)).collect());
+    let says = found.says.iter().filter(|t| amounts(t)[..] != [t.trim()]);
+    let says = fit(says.map(|t| quoted(t)).collect());
     let who = if here.is_empty() { "The app says" } else { "The page says" };
     // Where nobody knows what it does, nor does anybody know whether these have to do with it.
     let mut along = if found.is_only_unknown() {
@@ -267,7 +278,7 @@ impl Exactly {
             Action::Keys(chord, _) => (chord.to_string(), view.focus, view.default).hash(&mut all),
             _ => {}
         }
-        let around = about(app, action, view);
+        let around = draws_on(case, found);
         places(app, action, view).hash(&mut all);
         let says: HashSet<&str> = found.says.iter().map(String::as_str).collect();
         for c in view.controls.iter().filter(|c| c.selected && c.role == Role::Row) {

@@ -147,10 +147,9 @@ impl<'a> Run<'a> {
     }
 
     /// Leave to do what `make` comes to, which is asked again whenever time has passed: first for being where it is
-    /// done, then for the step.
-    fn permit(&mut self, make: &Make<'_, 'a>) -> Result<Permit, Receipt> {
-        let mut yes: Option<Yes> = None;
-        let mut again = false;
+    /// done, then for the step. What the person said, and whether they were asked again, holds for all its tries.
+    fn permit(&mut self, make: &Make<'_, 'a>, said: &mut (Option<Yes>, bool)) -> Result<Permit, Receipt> {
+        let (yes, again) = said;
         loop {
             let action = self.ready(make)?;
             let mut question = match self.judge(action, yes.as_ref()) {
@@ -159,17 +158,17 @@ impl<'a> Run<'a> {
                 Verdict::Ask(question) => question,
             };
             // The person's yes was for something else, so they are asked once more, and told so.
-            if yes.is_some_and(|y| !y.is_for_all_steps()) {
-                if again {
+            if yes.as_ref().is_some_and(|y| !y.is_for_all_steps()) {
+                if *again {
                     return Err(failed(CHANGED));
                 }
-                again = true;
+                *again = true;
                 question.what.insert_str(0, AGAIN);
             }
             // An open list would have the person's keys for as long as they think.
             let unfolded = self.unfolded.clone();
             self.fold()?;
-            yes = Some(self.ask(question)?);
+            *yes = Some(self.ask(question)?);
             // People take their time, and windows change.
             self.look(Scope::Visible)?;
             if let Some(of) = unfolded {
@@ -238,10 +237,10 @@ impl<'a> Run<'a> {
 
     /// Gets leave and does it, in front if it has to be.
     pub(crate) fn carry_out(&mut self, make: &Make<'_, 'a>) -> Result<Acted, Receipt> {
-        let mut tries = 0;
+        let (mut tries, mut said) = (0, (None, false));
         loop {
             tries += 1;
-            let permit = self.permit(make)?;
+            let permit = self.permit(make, &mut said)?;
             self.refs.borrow_mut().acts();
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
