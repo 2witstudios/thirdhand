@@ -34,8 +34,8 @@ final class Session {
     func wake() throws {
         guard pageless else { return }
         // The page comes about two seconds after Chrome has heard, in pieces, and later on a slow machine.
-        // One that didn't come then may never: later calls wait less, and without a window not at all.
-        let end = Date().addingTimeInterval(!waited ? 10 : lines.isEmpty ? 0 : 4)
+        // One that didn't come then may be empty: while the window shows the same, later calls hardly wait, and without a window not at all.
+        let end = Date().addingTimeInterval(!waited ? 10 : lines.isEmpty ? 0 : lines == without ? 0.8 : 4)
         waited = true
         func told() -> Bool { AX.get(ax, "AXEnhancedUserInterface") as? Bool == true }
         var size = 0
@@ -51,8 +51,11 @@ final class Session {
             if now > 0, now == size { return }
             size = now
         }
+        if pageless { without = lines }
     }
     private var waited = false, woke = false
+    /// What the window showed when its page was last waited for in vain.
+    private var without: [String]?
     func rest() { if woke { AXUIElementSetAttributeValue(ax, "AXEnhancedUserInterface" as CFString, kCFBooleanFalse) } }
     private lazy var browser = Guard.chromium.contains { (app.bundleIdentifier ?? "").lowercased().hasPrefix($0) }
     private var pageless: Bool { browser && !nodes.contains { $0.page && $0.role != "AXWebArea" } }

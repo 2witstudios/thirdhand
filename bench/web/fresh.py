@@ -9,7 +9,8 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/late": time.sleep(LATE)
         if self.path == "/never": time.sleep(300)
-        self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(PAGE))); self.end_headers(); self.wfile.write(PAGE)
+        page = b"" if self.path == "/empty" else PAGE
+        self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(page))); self.end_headers(); self.wfile.write(page)
 server = Pages(("127.0.0.1", 0), H); threading.Thread(target=server.serve_forever, daemon=True).start(); bad = []
 def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:1500]}"), flush=True); ok or (bad.append(name), keep(name))
 class Fresh:
@@ -40,10 +41,10 @@ try:
         while UNREADY in out and time.time() < f.born + 40: out, ms = c.look(f.name)[1:]
         check(f"and then it is there ({time.time() - f.born:.1f} s from the start)", whole(out), out)
     # On the Mac also a Chrome that has the page and doesn't tell it. On Windows it tells it with this switch too.
-    for what, *how in [("a page that never comes", "never")] + [("a page that Chrome never tells", "", "--disable-renderer-accessibility")] * (not WINDOWS):
+    for what, *how in [("a page that never comes", "never"), ("an empty page", "empty")] + [("a page that Chrome never tells", "", "--disable-renderer-accessibility")] * (not WINDOWS):
         with Fresh(0, *how) as f:
             out, ms = f.look(); check(f"{what}: the answer says so ({ms} ms)", UNREADY in out and not whole(out), out)
-            ok, out, ms = c.look(f.name); check(f"every time, and sooner ({ms} ms)", UNREADY in out and ms < 7000, out)
+            ok, out, ms = c.look(f.name); check(f"every time, and within about a second ({ms} ms)", UNREADY in out and ms < 1500, out)
             ok, out, ms = c.look(f.name, filter="no such words"); check("also when nothing matches a filter", UNREADY in out, out)
             ok, out, ms = c.act(f.name, ("click", "Save")); check("also when a step finds nothing", not ok and UNREADY in out, out)
 finally: start()

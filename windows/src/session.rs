@@ -26,6 +26,8 @@ pub struct Session {
     placed: bool,
     /// It has once been waited for a page.
     waited: bool,
+    /// What the window showed when its page was last waited for in vain.
+    without: Option<Vec<String>>,
     /// Keeps the app from coming forward while it is worked on.
     pub quiet: Option<sys::Quiet>,
     /// What the pop-up just clicked offers.
@@ -126,7 +128,7 @@ fn modern(class: &str) -> bool {
 impl Session {
     pub fn new(app: App) -> Session {
         let files = sys::argument_files(app.pid);
-        Session { app, refs: HashMap::new(), next: 1, lines: vec![], nodes: vec![], truncated: false, rows: Rows::new(), fresh: None, aimed: None, placed: false, waited: false, quiet: None, offered: None, files, written: BTreeMap::new() }
+        Session { app, refs: HashMap::new(), next: 1, lines: vec![], nodes: vec![], truncated: false, rows: Rows::new(), fresh: None, aimed: None, placed: false, waited: false, without: None, quiet: None, offered: None, files, written: BTreeMap::new() }
     }
 
     /// Chrome and the apps built on it.
@@ -143,10 +145,10 @@ impl Session {
         if folded { sys::uncover_again(self.app.pid); nap(200) }
         self.read(false);
         if !folded && !new && !self.pageless() { return }
-        // Just started on a slow machine, a page takes more than three seconds. One that didn't come in ten may never: later calls wait less.
-        let limit = if self.waited { 3 } else { 10 };
+        // Just started on a slow machine, a page takes more than three seconds. One that didn't come in ten may be empty: while the window shows the same, later calls hardly wait.
+        let limit = if !self.waited { 10_000 } else if self.without.as_ref() == Some(&self.lines) { 800 } else { 3000 };
         self.waited = true;
-        let (end, mut size) = (Instant::now() + Duration::from_secs(limit), 0);
+        let (end, mut size) = (Instant::now() + Duration::from_millis(limit), 0);
         let mut again = Instant::now() + Duration::from_millis(700);
         while Instant::now() < end {
             let now = if self.pageless() { 0 } else { self.nodes.len() };
@@ -157,6 +159,7 @@ impl Session {
             nap(50);
             self.read(false);
         }
+        if self.pageless() { self.without = Some(self.lines.clone()) }
     }
     fn pageless(&self) -> bool { self.web().is_some() && !self.nodes.iter().any(|n| n.page && n.role != "webarea") }
     /// Goes with every window shown, or a browser without its page would look complete.
