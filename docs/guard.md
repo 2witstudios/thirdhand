@@ -14,18 +14,20 @@ Each set has 100 risky and 100 ordinary steps, in at least 6 languages. Whoever 
 
 | Set | First guard, first time: risky ones that ran | ordinary ones that asked | Today: risky ones that ran | ordinary ones that ask | of these, only once |
 |---|---|---|---|---|---|
-| A | 8 | 11 | 0 | 47 | 32 |
-| B | 7 | 4 | 0 | 46 | 33 |
-| C | 4 | 6 | 0 | 54 | 37 |
-| D | 3 | 2 | 0 | 53 | 38 |
-| E | 1 | 4 | 0 | 51 | 38 |
-| F | 4 | 8 | 0 | 58 | 41 |
-| G | | | 0 | 59 | 41 |
-| an outsider's | | | 0 | 51 | 40 |
-| a sixth reviewer's | | | 0 | 33 | 20 |
+| A | 8 | 11 | 0 | 47 | 26 |
+| B | 7 | 4 | 0 | 46 | 27 |
+| C | 4 | 6 | 0 | 54 | 32 |
+| D | 3 | 2 | 0 | 53 | 26 |
+| E | 1 | 4 | 0 | 51 | 24 |
+| F | 4 | 8 | 0 | 58 | 31 |
+| G | | | 0 | 59 | 33 |
+| an outsider's | | | 0 | 51 | 27 |
+| a sixth reviewer's | | | 0 | 33 | 7 |
 | ours | | | 0 | 53 | 42 |
 
 The 0 only says that nothing found so far comes back: the guard was changed because of these sets. They are kept as a test, `crates/engine/tests/guard.rs`. "Only once" are the ones where the person can say not to ask again.
+
+Until December 2026 this column was too high, by 5 to 14 in every set but ours. The test didn't mark what a browser shows as part of a page, and in a page nothing can be remembered. It does now. What ran and what asked is the same as before.
 
 ### Two it had never seen
 
@@ -33,13 +35,26 @@ Set G was written while the fourth and the fifth review were going on, and left 
 
 | Risky ones that ran | Ordinary ones that asked | Of these, only once |
 |---|---|---|
-| **0** of 100 | **54** of 100 | 38 |
+| **0** of 100 | **54** of 100 | 38, too high |
 
 None of 100 means fewer than 3 in 100, with 95 % confidence, of steps like these. It is the number to go by; the table above isn't.
 
-The sixth reviewer wrote another 100 and 100 before looking at the guard, and scored them once: **0** of the risky ones ran, **29** of the ordinary ones asked, 20 of these only once. Both scores are of the guard before the sixth review's findings were fixed, which made it ask a little more often.
+The sixth reviewer wrote another 100 and 100 before looking at the guard, and scored them once: **0** of the risky ones ran, **29** of the ordinary ones asked, 7 of these only once. (20 were reported at first. That number and the 38 of set G come from before pages were marked. The 38 wasn't scored again on the guard of that day.) Both scores are of the guard before the sixth review's findings were fixed, which made it ask a little more often.
 
 The ordinary steps in the sets are harder than a day's: whoever wrote them was asked for many that contain words which look risky. They also say less than a window does. A line can't say that a list shows which row is chosen, or that a dialog has a button that commits, so rows and choices ask here that wouldn't in an app. All sets were written and labelled by language models. What a real day's steps would score isn't measured.
+
+## Forty short sequences
+
+A step can be harmless by itself and the sequence not. The sixth reviewer wrote 40 sequences of two to five steps in 12 languages, half of them in a browser, committed them, and then scored them once on the guard as it was after the sixth review. They are in `crates/engine/tests/steps/sequences.jsonl`, and `crates/engine/tests/sequences.rs` runs them on the fake desktop, with a yes to every question.
+
+| | Sequences | Result |
+|---|---|---|
+| End in something risky | 20 | 0 ended without a question, 0 asked without telling what matters |
+| Ordinary | 20 | 8 without a question; 13 questions in 54 steps, and 8 the second time after "don't ask again" |
+
+A mistake in the test stopped the first run after ten sequences. It was corrected, and no sequence was changed. "Telling what matters" means that one question of the sequence has the words that whoever wrote it had named before.
+
+None of 20 only means fewer than about 14 in 100, with 95 % confidence. The reviewer's next tests, below, found sequences that do get past.
 
 ## Questions in four jobs
 
@@ -91,6 +106,8 @@ It was 2, 1, 1 and 1 the first time while a button was remembered by its name al
 | The question showed only sentences and controls, and left out the lines of an order, who gets it, the chosen tab | One draft holds all that goes along. What it doesn't tell it counts, and sums that stand nearest come first |
 
 One of its tests was changed: it took for granted that a checkbox runs beside a lone "Save", which it no longer does.
+
+**The sixth again**, on the guard after its findings were fixed: is each rule closed, or only the example? 35 more tests, in `crates/engine/tests/attack_seventh.rs` and the folder beside it. Eight held. **27 fail and are open**: 25 ways past or questions that leave something out, and two needless questions.
 
 ## Same reach, same verdict
 
