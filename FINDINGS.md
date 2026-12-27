@@ -49,4 +49,29 @@ Tried on one page of our own, in a Chrome with an empty profile behind another a
 - **"Add for Review" wasn't asked about.** Now it is, as are buttons that upload, distribute, release, approve or activate.
 - A model filled in the page and saved it, right 3 of 3: 10.4, 15.7 and 26.5 s, 5 to 8 turns. The three ran side by side.
 
+## What browsers say a page's address is
+
+Measured on 2026-12-27 on hosted machines, on pages of our own at `localhost` (site A) and `127.0.0.1` (site B): Chrome, Edge and Firefox on Windows Server 2025, Chrome on macOS 26. MACS-PENDING. The address is what the browser itself keeps for accessibility: the document's value on Windows, the web area's `AXURL` on a Mac. `proof/addresses` asks again.
+
+| What is shown | Chrome and Edge | Firefox (Windows) |
+|---|---|---|
+| a host with a dot at its end | kept: `http://localhost.:…/plain` | the same |
+| a page's source (view-source) | **the page's plain `http://` address**; only the address bar says `view-source:` | `view-source:http://…` |
+| a blob page | `blob:http://localhost:…/…` | **empty** |
+| a page of `data:` | `data:text/html,…` | not opened when handed over at the start |
+| a frame of `data:` | `data:text/html,…` | empty |
+| a `filesystem:` page or frame | never there: the browser refuses to show it | not tried |
+| reader view | Edge: `read://http_localhost_…/?url=…`, twice, one in the other. Chrome: not tried | `about:reader?url=…` |
+| developer tools beside the page | a second document, `devtools://devtools/…`, listed before the page's own. Neither is inside the other | two more documents with an empty address |
+| a frame at `about:blank`: empty from the start, written by A, or sent there and written by B | `about:blank` for all three | the same |
+| `about:srcdoc` | `about:srcdoc` | the same |
+| a frame of another site | that site's address | the same |
+| `prompt()` | a field outside every page, in a window named "localhost:… says". **Its name is the page's own text** | a field outside every page, with the same name |
+
+- **On Windows, Chrome and Edge have every frame twice:** a document with an empty address and the frame's title, and in it the document with the address. On a Mac there is only the second. Taken as a page of its own, the empty one would make any page with a frame one that can't be told.
+- **`about:blank` doesn't say whose it is.** B's text and field in a frame that B had sent there looked just like A's.
+- **While a `prompt()` is open on Windows, Chrome and Edge show no page at all;** it was there until then. Firefox, and Chrome on a Mac, still show it.
+- **While a page redirects from A to B, the record keeps A's address together with A's content** until B's page is there, and then changes both. In Chrome on Windows the title and the address bar were already B's 76 ms before the record; in Edge the record had no page for 119 ms. So the address and the control have to come from the same read.
+- **Firefox keeps a second document, `about:newtab`, beside the page,** though no such tab is shown.
+
 Open: file uploads, frames, real sites, apps that show nothing to accessibility, real third-party apps, other models on the hard jobs, hostile text, and the same jobs with other tools.
