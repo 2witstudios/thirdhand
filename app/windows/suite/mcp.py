@@ -1,7 +1,7 @@
 """A small MCP client for thirdhand. Two programs answer it: thirdhand itself, where whoever calls is a stranger and every
 question is answered no, and the same for a caller at Full, whom nothing is asked about."""
 import collections, itertools, json, re, subprocess, threading, time
-from here import BIN, FULL, OUT, Watch, quiet, serve
+from here import BIN, FULL, OUT, Watch, picture, quiet, serve
 program = BIN
 # Steps that were done and not confirmed: (what, why), and how often.
 sent = collections.Counter()

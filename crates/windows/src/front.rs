@@ -95,6 +95,15 @@ pub(crate) fn give_back() {
     }
 }
 
+/// Sees that a window that was just put back on the screen stays behind. Its app may bring it forward a
+/// moment later.
+pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
+    let Some(theirs) = theirs.filter(|w| desk::owner(*w) != pid) else { return };
+    if ears::until(pid, quirks::RESTORED, || is_front(window)) {
+        to_front(theirs);
+    }
+}
+
 /// A window came forward. If it is one we did something in, and neither we nor the person brought it, the
 /// front goes back to where it was.
 pub(crate) fn came(window: isize) {

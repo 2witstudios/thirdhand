@@ -10,10 +10,10 @@ use crate::classic::{self, Sort};
 use crate::read::Node;
 use crate::session::Session;
 use crate::uia::Element;
-use crate::{No, clock, desk, front, keys, menus, pages, uia};
+use crate::{No, bars, clock, desk, ears, front, keys, menus, pages, quirks, uia};
 
 pub(crate) fn act(s: &mut Session, action: &Action, until: Moment) -> Result<Answer, No> {
-    s.touch();
+    s.touch(action.control().map(|c| c.id));
     let windows = s.windows();
     let top = windows.first().ok_or(No::Gone)?.handle;
     if matches!(action, Action::Front) {
@@ -23,7 +23,8 @@ pub(crate) fn act(s: &mut Session, action: &Action, until: Moment) -> Result<Ans
             Err(No::Cannot("it didn't come forward"))
         };
     }
-    if !desk::answers(top, until) {
+    let most = quirks::CLOSING.min(clock::left(until));
+    if !ears::until(s.pid, most, || desk::answers(top, until) || !desk::shown(top)) {
         return Err(No::Hung);
     }
     if !s.in_front() {
@@ -40,7 +41,8 @@ pub(crate) fn act(s: &mut Session, action: &Action, until: Moment) -> Result<Ans
         Action::Pick { of, option } => pick(s, of, option, until),
         // Its commands would work on what the field holds.
         Action::Menu(_) if in_password(s, top) => Err(No::Cannot("the cursor is in a password field")),
-        Action::Menu(item) => menus::choose(&windows, item, s.in_front(), until),
+        Action::Menu(item) if menus::has_bar(&windows) => menus::choose(&windows, item, s.in_front(), until),
+        Action::Menu(item) => bars::choose(s.pid, &|| s.windows(), item, s.in_front(), until),
         Action::Keys(chord, at) => keys::press(s, &windows, chord, at.as_ref(), until),
         // Handled before: the first needs no running app.
         Action::Start(_) | Action::Front => Err(No::Gone),
@@ -58,7 +60,7 @@ fn in_password(s: &Session, top: isize) -> bool {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Way {
+pub(crate) enum Way {
     Invoke,
     Toggle,
     Select,
@@ -69,7 +71,7 @@ enum Way {
 
 /// Uses the first of these ways the control has. An app that opens a dialog may answer only when that
 /// closes, so another thread does it and this one goes on in time.
-fn by(node: &Node, ways: &[Way], until: Moment) -> Result<Answer, No> {
+pub(crate) fn by(node: &Node, ways: &[Way], until: Moment) -> Result<Answer, No> {
     let (tell, done) = channel();
     let (element, ways) = (node.element.clone(), ways.to_vec());
     std::thread::spawn(move || {

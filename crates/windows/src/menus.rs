@@ -27,6 +27,11 @@ fn bar(windows: &[Win]) -> Option<Bar> {
     })
 }
 
+/// Whether one of the windows has a menu bar of the system's.
+pub(crate) fn has_bar(windows: &[Win]) -> bool {
+    bar(windows).is_some()
+}
+
 fn count(menu: HMENU) -> u32 {
     if menu.is_invalid() {
         return 0;
@@ -104,7 +109,7 @@ fn search(menu: HMENU, path: &mut Vec<String>, chord: &Chord, found: &mut Vec<Me
 }
 
 /// Whether the keys an item shows are these. Command is Control here.
-fn stands_for(shown: &str, chord: &Chord) -> bool {
+pub(crate) fn stands_for(shown: &str, chord: &Chord) -> bool {
     let shown = shown.to_lowercase().replace("strg", "ctrl").replace("umschalt", "shift");
     let held = |c: &Chord| (c.cmd || c.ctrl, c.alt, c.shift);
     !shown.is_empty() && Chord::parse(&shown).is_ok_and(|c| held(&c) == held(chord) && c.key == chord.key)

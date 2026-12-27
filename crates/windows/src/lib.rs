@@ -3,6 +3,7 @@
 #![cfg(windows)]
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use hands::{
@@ -11,6 +12,7 @@ use hands::{
 
 mod act;
 mod apps;
+mod bars;
 mod classic;
 mod clock;
 mod desk;
@@ -26,6 +28,7 @@ mod preview;
 pub mod question;
 mod quirks;
 mod read;
+mod rows;
 mod session;
 mod start_menu;
 mod uia;
@@ -69,6 +72,8 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Default)]
 pub struct Windows {
     sessions: Mutex<HashMap<u32, Arc<Mutex<Session>>>>,
+    /// The files opened through here, each with its app. Not every app shows them on its command line.
+    opened: Mutex<Vec<(String, PathBuf)>>,
 }
 
 impl Windows {
@@ -91,7 +96,12 @@ impl Windows {
 
     fn carry_out(&self, permit: &Permit, until: Moment) -> Result<Answer, No> {
         if let Action::Start(file) = permit.action() {
-            return apps::start(permit.app(), file.as_deref());
+            let app = permit.app();
+            let answer = apps::start(app, file.as_deref())?;
+            if let Some(file) = file {
+                lock(&self.opened).push((app.key.clone(), PathBuf::from(file)));
+            }
+            return Ok(answer);
         }
         let session = self.session(permit.app())?;
         let mut session = lock(&session);
@@ -114,13 +124,21 @@ impl Hands for Windows {
 
     fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble> {
         let session = self.session(app).map_err(No::reading)?;
-        lock(&session).read(scope, until).map_err(No::reading)
+        let mut session = lock(&session);
+        session.knows(lock(&self.opened).iter().filter(|o| o.0 == app.key).map(|o| &o.1));
+        session.read(scope, until).map_err(No::reading)
     }
 
     fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
         let session = self.session(app).map_err(No::reading)?;
-        let windows = lock(&session).windows();
-        menus::list(&windows, which, until).map_err(No::reading)
+        let session = lock(&session);
+        let windows = session.windows();
+        let list = if menus::has_bar(&windows) {
+            menus::list(&windows, which, until)
+        } else {
+            bars::list(session.pid, &|| session.windows(), which, until)
+        };
+        list.map_err(No::reading)
     }
 
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {

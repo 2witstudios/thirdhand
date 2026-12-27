@@ -29,6 +29,7 @@ jobs:
       - name: Lists tell their app, and how long reading takes
         if: success() || failure()
         timeout-minutes: 3
+        env: { TIMES: 1 }
         run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture --test-threads 1 lists reading
       - name: Nobody answers for the person
         if: success() || failure()
@@ -87,3 +88,28 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: "seen-${{ matrix.os }}-${{ strategy.job-index }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }
+
+  # The Proof lane's apps in the other toolkits.
+  toolkits:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PYTHONUTF8: 1, PROOF: proof-apps }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: pu/proof-apps, path: proof-apps }
+      - id: apps
+        uses: actions/cache@v4
+        with: { path: proof-apps/build/proof, key: "proof-apps-${{ matrix.os }}-${{ hashFiles('proof-apps/proof/apps/windows/**') }}" }
+      - name: Their test apps
+        if: steps.apps.outputs.cache-hit != 'true'
+        run: proof-apps/proof/apps/windows/build.ps1
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}" }
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: Test
+        timeout-minutes: 5
+        run: python app/windows/suite/toolkits.py winforms wpf winui

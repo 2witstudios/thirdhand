@@ -111,6 +111,12 @@ pub(crate) fn answers(handle: isize, until: Moment) -> bool {
     ask(handle, WM_NULL, 0, 0, until).is_some()
 }
 
+/// Whether a window is on the screen, minimised ones included.
+pub(crate) fn shown(handle: isize) -> bool {
+    // SAFETY: takes a handle; for a window that is gone it says no.
+    unsafe { IsWindowVisible(at(handle)) }.as_bool()
+}
+
 extern "system" fn collect(h: HWND, into: LPARAM) -> BOOL {
     // SAFETY: `into` is the list the enumeration was begun with, and nobody else uses it meanwhile.
     unsafe { (*(into.0 as *mut Vec<isize>)).push(h.0 as isize) };

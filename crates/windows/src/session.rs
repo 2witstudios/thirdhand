@@ -9,7 +9,8 @@ use std::time::Duration;
 use hands::{Control, File, Id, Moment, Role, Scope, View};
 
 use crate::desk::Win;
-use crate::read::{self, Key, Node, Tables, Walk};
+use crate::read::{self, Key, Node, Walk};
+use crate::rows::Tables;
 use crate::{No, apps, classic, clock, desk, ears, pages, preview, quirks, uia};
 
 /// Two reads in a row, with nothing done or heard between, are one read.
@@ -42,6 +43,10 @@ pub(crate) struct Session {
     /// The rows of long tables, if reading only what is in view loses nothing else.
     tables: Option<Tables>,
     last: Option<Last>,
+    /// The button Return presses, found out just before it would have.
+    default: Option<Id>,
+    /// What was last acted on.
+    used: Option<Key>,
 }
 
 /// Numbers are never used twice, so an old one can't mean another control.
@@ -52,26 +57,41 @@ fn fresh() -> Id {
 
 /// Reads the windows on another thread and waits for it no longer than until then: an app can stop
 /// answering halfway, and UI Automation then holds its caller for more than a second.
-fn walk(windows: Vec<Win>, held: Option<Tables>, until: Moment) -> Result<Walk, No> {
+pub(crate) fn walk(
+    windows: Vec<Win>,
+    held: Option<Tables>,
+    used: Option<Key>,
+    until: Moment,
+) -> Result<Walk, No> {
     let (tell, done) = channel();
     std::thread::spawn(move || {
         let near = held.is_some();
-        let mut walk = Walk::new(held);
+        let mut walk = Walk::new(held, used);
         let read = windows.iter().try_for_each(|w| {
-            if !desk::answers(w.handle, until) {
-                return Err(No::Hung);
-            }
-            match uia::window(w.handle, near) {
-                Ok(root) => read::everything(&mut walk, &root),
-                // Closed since they were listed.
-                Err(_) if desk::class(w.handle).is_empty() => {}
-                Err(_) => return Err(No::Hung),
+            let t0 = std::time::Instant::now();
+            // None of a window that closed since they were listed.
+            let Some(root) = root(w, near, until)? else { return Ok(()) };
+            let t1 = t0.elapsed();
+            read::everything(&mut walk, &root);
+            if std::env::var_os("TIMES").is_some() {
+                eprintln!("root {t1:?}, walk {:?} for {}", t0.elapsed() - t1, walk.nodes.len());
             }
             Ok(())
         });
         let _ = tell.send(read.map(|()| walk));
     });
     done.recv_timeout(clock::left(until)).unwrap_or(Err(No::Hung))
+}
+
+/// Where reading a window begins. Nothing if it closed.
+fn root(w: &Win, near: bool, until: Moment) -> Result<Option<uia::Element>, No> {
+    let mut root = None;
+    let most = quirks::CLOSING.min(clock::left(until));
+    let known = ears::until(w.pid, most, || {
+        root = desk::answers(w.handle, until).then(|| uia::window(w.handle, near).ok()).flatten();
+        root.is_some() || !desk::shown(w.handle)
+    });
+    if known { Ok(root) } else { Err(No::Hung) }
 }
 
 impl Session {
@@ -86,12 +106,25 @@ impl Session {
             opened: None,
             tables: None,
             last: None,
+            default: None,
+            used: None,
         }
     }
 
     /// Something is about to be done here.
-    pub(crate) fn touch(&mut self) {
+    pub(crate) fn touch(&mut self, control: Option<Id>) {
         self.last = None;
+        self.used = control.and_then(|id| self.nodes.get(&id)).map(|n| n.key.clone());
+    }
+
+    /// Files that were opened in this app.
+    pub(crate) fn knows<'a>(&mut self, files: impl Iterator<Item = &'a PathBuf>) {
+        for file in files {
+            if !self.files.contains(file) {
+                self.files.push(file.clone());
+                self.last = None;
+            }
+        }
     }
 
     pub(crate) fn windows(&self) -> Vec<Win> {
@@ -115,7 +148,7 @@ impl Session {
         let waking = pages::wake(self.pid, &windows);
         let held = (scope == Scope::Visible).then(|| self.tables.take()).flatten();
         let whole = held.is_none();
-        let mut all = walk(windows.clone(), held, until)?;
+        let mut all = walk(windows.clone(), held, self.used.clone(), until)?;
         if waking {
             self.await_page(&windows, &mut all, until);
         }
@@ -152,7 +185,7 @@ impl Session {
         self.unfolded.retain(|id| self.nodes.contains_key(id));
         self.ids = ids;
         let default = controls.iter().find(|c| c.role == Role::Button && self.presses_with_return(c.id));
-        let default = default.map(|c| c.id);
+        let default = default.map(|c| c.id).or(self.default).filter(|id| self.nodes.contains_key(id));
         let (focus, files) = (self.focus(&windows), self.open_files(&windows));
         let view = View { at, focus, default, files, cut, controls };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });
@@ -164,7 +197,7 @@ impl Session {
         let mut size = pages::size(all);
         let mut again = clock::now() + quirks::MISSED;
         ears::until(self.pid, clock::left(until), || {
-            let Ok(now) = walk(windows.to_vec(), None, until) else { return true };
+            let Ok(now) = walk(windows.to_vec(), None, None, until) else { return true };
             *all = now;
             let was = std::mem::replace(&mut size, pages::size(all));
             if size == 0 && clock::left(again).is_zero() {
@@ -205,6 +238,20 @@ impl Session {
         self.nodes.get(&id).is_some_and(read::is_default)
     }
 
+    /// Sees that the button Return would press is the one the last view named. Asking for it with every
+    /// read would add a quarter to each.
+    pub(crate) fn sure_of_default(&mut self) -> Result<(), No> {
+        if self.nodes.values().any(read::is_default) {
+            return Ok(());
+        }
+        let buttons = self.nodes.values().filter(|n| n.control.role == Role::Button && !n.control.page);
+        let found = buttons.filter(|n| read::says_default(n)).map(|n| n.control.id).next();
+        if found.is_none() && self.nodes.values().any(|n| n.control.role == Role::Dialog) {
+            return Err(No::Cannot("that dialog doesn't say which button Return presses; click it instead"));
+        }
+        if std::mem::replace(&mut self.default, found) == found { Ok(()) } else { Err(No::Changed) }
+    }
+
     /// Which control has the app's focus. An app behind others has one too.
     pub(crate) fn focus(&self, windows: &[Win]) -> Option<Id> {
         let page = |n: &&Node| n.focused && n.control.page && n.control.role.acts();
@@ -231,7 +278,7 @@ impl Session {
     }
 
     /// The files known to be open here. The system doesn't say which file a window shows, so only those
-    /// the app was started with are known.
+    /// the app was started with, or that were opened through here, are known.
     fn open_files(&self, windows: &[Win]) -> Vec<File> {
         let titles: Vec<String> = windows.iter().map(|w| desk::title(w.handle).to_lowercase()).collect();
         let shown = |p: &&PathBuf| {

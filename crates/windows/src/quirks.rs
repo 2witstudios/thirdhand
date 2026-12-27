@@ -24,3 +24,12 @@ pub(crate) const MISSED: Duration = Duration::from_millis(700);
 /// Windows, all versions. The front changes hands within a few milliseconds, or not at all.
 /// Not a wait by itself: it ends with the event.
 pub(crate) const FRONT: Duration = Duration::from_millis(300);
+
+/// Chrome 159. A minimised window that is put back may come forward by itself a moment later.
+/// Test: the web suite's minimised window. Ends when it does. Goes when Chrome stays behind.
+pub(crate) const RESTORED: Duration = Duration::from_millis(150);
+
+/// Windows, all versions. While an app closes one of its windows, asking for it fails for a moment,
+/// just as if the app hung. This long it is asked again. Ends when the window answers or is gone.
+/// Test: the suites' drop-downs. Goes if the two can be told apart.
+pub(crate) const CLOSING: Duration = Duration::from_millis(100);

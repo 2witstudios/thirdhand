@@ -1,6 +1,6 @@
 //! Keys, to this app and never to the system.
 
-use hands::{Answer, Chord, Control, Moment};
+use hands::{Answer, Chord, Control, Moment, Role};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP};
 
@@ -63,7 +63,7 @@ fn scan(key: VIRTUAL_KEY) -> u32 {
 }
 
 pub(crate) fn press(
-    s: &Session,
+    s: &mut Session,
     windows: &[Win],
     chord: &Chord,
     at: Option<&Control>,
@@ -81,6 +81,9 @@ pub(crate) fn press(
     }
     if s.focus(windows) != at.map(|c| c.id) {
         return Err(No::Changed);
+    }
+    if keys.key == VK_RETURN && !at.is_some_and(|c| c.page || c.role == Role::Button) {
+        s.sure_of_default()?;
     }
     if s.in_front() {
         return send(&keys);

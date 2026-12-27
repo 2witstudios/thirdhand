@@ -4,6 +4,8 @@
 //! set the old way: UI Automation's own brings the browser forward. And a rich text box shows a text it is
 //! given without telling its page, which would then save nothing, so there the text is typed.
 
+use std::sync::Mutex;
+
 use hands::{Answer, LONGEST_CALL, Moment, Role};
 use windows::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute};
 use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -20,7 +22,7 @@ use windows::core::{BOOL, BSTR};
 use crate::desk::{self, Win, at};
 use crate::read::{Node, Walk};
 use crate::uia::Element;
-use crate::{No, clock, ears, front, preview};
+use crate::{No, clock, ears, front, lock, preview};
 
 /// The browser window that takes the keys.
 pub(crate) fn browser(windows: &[Win]) -> Option<isize> {
@@ -38,6 +40,10 @@ pub(crate) fn wake(pid: u32, windows: &[Win]) -> bool {
     folded || new
 }
 
+/// Browsers whose window was minimised until now. Their page still says what has its focus, and takes no
+/// keys before it is given that again.
+static UNFOLDED: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+
 /// Puts a minimised window back, behind all others: it takes what is done to it and shows none of it.
 fn unfold(pid: u32, windows: &[Win], window: isize) -> bool {
     // SAFETY: takes a handle.
@@ -52,6 +58,7 @@ fn unfold(pid: u32, windows: &[Win], window: isize) -> bool {
             DwmSetWindowAttribute(at(window), DWMWA_TRANSITIONS_FORCEDISABLED, (&raw const on).cast(), 4)
         };
     };
+    let theirs = desk::front();
     still(true);
     let mut place = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
     // SAFETY: the structure says its own size; the rest are numbers.
@@ -59,10 +66,15 @@ fn unfold(pid: u32, windows: &[Win], window: isize) -> bool {
         let _ = GetWindowPlacement(at(window), &mut place);
         place.showCmd = SW_SHOWNOACTIVATE.0 as u32;
         let _ = SetWindowPlacement(at(window), &place);
+    }
+    front::keep_back(pid, window, theirs);
+    // SAFETY: a handle and numbers.
+    unsafe {
         let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
         let _ = SetWindowPos(at(window), Some(HWND_BOTTOM), 0, 0, 0, 0, how);
     }
     still(false);
+    lock(&UNFOLDED).push(pid);
     true
 }
 
@@ -85,14 +97,23 @@ fn has_focus(node: &Node) -> bool {
 
 /// Puts the page's focus on a control. The browser stays behind.
 pub(crate) fn focus(pid: u32, node: &Node, until: Moment) -> Result<Answer, No> {
-    if has_focus(node) {
+    let unfolded = std::mem::take(&mut *lock(&UNFOLDED));
+    let anew = unfolded.contains(&pid);
+    lock(&UNFOLDED).extend(unfolded.into_iter().filter(|p| *p != pid));
+    if !anew && has_focus(node) {
         return Ok(Answer::Shown);
     }
     let old = node.element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
     let refused = No::Cannot("it doesn't take the cursor");
     // SAFETY: an ordinary call. 1 is "take the focus".
     unsafe { old.ok_or(refused)?.Select(1) }.map_err(|_| refused)?;
-    if ears::until(pid, clock::left(until), || has_focus(node)) { Ok(Answer::Shown) } else { Err(refused) }
+    if !ears::until(pid, clock::left(until), || has_focus(node)) {
+        return Err(refused);
+    }
+    if anew {
+        to_the_end(pid, node, until);
+    }
+    Ok(Answer::Shown)
 }
 
 fn all_text(node: &Node) -> Option<IUIAutomationTextRange> {

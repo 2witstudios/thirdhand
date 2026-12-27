@@ -1,18 +1,17 @@
 //! From the system's controls to ours: which are worth telling, what sort they are and what they hold.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use hands::{Control, Role, Tick};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::{BS_DEFPUSHBUTTON, ES_MULTILINE};
 
+use crate::rows::{Tables, is_row};
 use crate::uia::Element;
 use crate::{desk, pages};
 
 /// More than any agent can use at once.
 const MOST: usize = 4000;
-/// Of a very long table, this many rows.
-const ROWS: usize = 300;
 const DEEPEST: u8 = 60;
 
 /// A control for as long as it lives: the system's number, and its sort, since some numbers are used twice.
@@ -40,19 +39,16 @@ pub(crate) struct Node {
 }
 
 #[derive(Clone, Default)]
-struct Around {
+pub(crate) struct Around {
     /// The label of the control this is inside, so that its own text isn't told twice.
-    label: String,
-    host: isize,
-    row: bool,
-    page: bool,
-    popup: Option<Key>,
-    list: Option<Key>,
-    depth: u8,
+    pub(crate) label: String,
+    pub(crate) host: isize,
+    pub(crate) row: bool,
+    pub(crate) page: bool,
+    pub(crate) popup: Option<Key>,
+    pub(crate) list: Option<Key>,
+    pub(crate) depth: u8,
 }
-
-/// What the rows of each table held when all of them were last read, in order.
-pub(crate) type Tables = HashMap<Vec<i32>, Vec<(Vec<i32>, Vec<Node>)>>;
 
 #[derive(Default)]
 pub(crate) struct Walk {
@@ -62,7 +58,9 @@ pub(crate) struct Walk {
     /// Something out of view that isn't in a table: reading only what is in view would lose it.
     pub(crate) hidden: bool,
     /// The tables as they were, if only what is in view was asked for.
-    held: Option<Tables>,
+    pub(crate) held: Option<Tables>,
+    /// What was last acted on.
+    pub(crate) used: Option<Key>,
     visited: usize,
     seen: HashSet<Vec<i32>>,
 }
@@ -91,21 +89,17 @@ pub(crate) fn again(node: &Node) -> Option<Node> {
     walk.nodes.into_iter().next().filter(|n| n.key == node.key)
 }
 
-fn sort(e: &Element) -> UIA_CONTROLTYPE_ID {
+pub(crate) fn sort(e: &Element) -> UIA_CONTROLTYPE_ID {
     UIA_CONTROLTYPE_ID(e.int(UIA_ControlTypePropertyId))
-}
-
-fn is_row(e: &Element) -> bool {
-    [UIA_ListItemControlTypeId, UIA_DataItemControlTypeId, UIA_TreeItemControlTypeId].contains(&sort(e))
 }
 
 impl Walk {
     /// With the tables as they were, it takes from there the rows that are out of view.
-    pub(crate) fn new(held: Option<Tables>) -> Walk {
-        Walk { held, ..Walk::default() }
+    pub(crate) fn new(held: Option<Tables>, used: Option<Key>) -> Walk {
+        Walk { held, used, ..Walk::default() }
     }
 
-    fn go(&mut self, e: &Element, around: &Around) {
+    pub(crate) fn go(&mut self, e: &Element, around: &Around) {
         if self.visited >= MOST || around.depth > DEEPEST {
             self.cut = true;
             return;
@@ -156,60 +150,6 @@ impl Walk {
         }
     }
 
-    /// A table's rows. Those out of view are taken as they were if only what is in view was asked for.
-    fn table(&mut self, table: Vec<i32>, kids: Vec<Element>, inside: &Around) {
-        let (rows, rest): (Vec<_>, Vec<_>) = kids.into_iter().partition(is_row);
-        rest.iter().for_each(|kid| self.go(kid, inside));
-        let mut here: Vec<(Vec<i32>, Option<Element>)> =
-            rows.into_iter().map(|r| (r.number_in_system(), Some(r))).collect();
-        let was = self.held.as_mut().and_then(|h| h.remove(&table)).unwrap_or_default();
-        let place: HashMap<Vec<i32>, usize> =
-            here.iter().enumerate().map(|(i, (n, _))| (n.clone(), i)).collect();
-        let mut now = Vec::new();
-        for (row, held) in was {
-            let there = place.get(&row).and_then(|i| here[*i].1.take());
-            now.push(match there {
-                Some(e) => (row, self.row(&e, inside)),
-                None => {
-                    self.nodes.extend(held.iter().cloned());
-                    (row, held)
-                }
-            });
-        }
-        for (row, e) in here {
-            if let Some(e) = e {
-                now.push((row, self.row(&e, inside)));
-            }
-        }
-        self.tables.insert(table, now);
-    }
-
-    fn row(&mut self, e: &Element, inside: &Around) -> Vec<Node> {
-        let from = self.nodes.len();
-        self.go(e, inside);
-        self.nodes[from..].to_vec()
-    }
-
-    /// What is inside. All rows of a table, not only those in view, but of a very long one a part.
-    fn kids(&mut self, e: &Element, inside: &Around) -> Vec<Element> {
-        let kids = e.kids();
-        if kids.len() <= ROWS {
-            return kids;
-        }
-        let (rows, mut rest): (Vec<_>, Vec<_>) = kids.into_iter().partition(is_row);
-        let first = rows.iter().position(|r| !r.yes(UIA_IsOffscreenPropertyId)).unwrap_or(0);
-        if rows.len() > ROWS {
-            self.cut = true;
-            let to = (first + ROWS).min(rows.len());
-            let value = format!("table of {} rows; these are {} to {to}", rows.len(), first + 1);
-            let control = Control { role: Role::Text, value, depth: inside.depth, ..Control::default() };
-            let key = (e.number_in_system(), -1);
-            self.nodes.push(Node { key, ..bare(e, control, inside.host) });
-        }
-        rest.extend(rows.into_iter().skip(if rest.is_empty() { first } else { 0 }).take(ROWS));
-        rest
-    }
-
     /// A row or button without a name of its own is called by the words in it.
     fn name_by_words(&mut self, at: usize) {
         let control = &self.nodes[at].control;
@@ -237,7 +177,7 @@ impl Walk {
     }
 }
 
-fn bare(e: &Element, control: Control, host: isize) -> Node {
+pub(crate) fn bare(e: &Element, control: Control, host: isize) -> Node {
     Node {
         element: e.clone(),
         key: (Vec::new(), 0),
@@ -261,8 +201,9 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
     if !secure && e.yes(UIA_IsValuePatternAvailablePropertyId) {
         c.value = e.text(UIA_ValueValuePropertyId);
     }
-    if around.page && c.value.ends_with('\n') && !e.kids().is_empty() {
-        // A rich text box keeps a line break at its end that isn't part of its text.
+    if around.page && c.value.ends_with('\n') && (c.value == "\n" || !e.kids().is_empty()) {
+        // A rich text box keeps a line break at its end that isn't part of its text. An emptied
+        // one holds only that.
         c.value.pop();
     }
     c.disabled = !e.yes(UIA_IsEnabledPropertyId);
@@ -373,6 +314,13 @@ fn document(e: &Element) -> String {
     unsafe { text.DocumentRange().and_then(|all| all.GetText(100_000)) }
         .map(|t| t.to_string())
         .unwrap_or_default()
+}
+
+/// Whether a button says itself that Return presses it. Asks the app.
+pub(crate) fn says_default(node: &Node) -> bool {
+    let old = node.element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
+    // SAFETY: an ordinary call. The bit is the system's for a default button.
+    old.and_then(|o| unsafe { o.CurrentState() }.ok()).is_some_and(|s| s & 0x100 != 0)
 }
 
 /// Whether it is the button Return presses, as far as a classic one says.

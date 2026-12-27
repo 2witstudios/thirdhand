@@ -316,11 +316,13 @@ fn typing_goes_on_and_answers_nothing() {
     let someone = Program::start(&folder, "Someone.exe", "front");
     let theirs = window("ContractForm", Some("Someone's app"));
     // As the person would.
-    click(points(theirs, 100)[0]);
-    let end = Instant::now() + Duration::from_secs(5);
+    let end = Instant::now() + Duration::from_secs(10);
     // SAFETY: takes nothing.
     while unsafe { GetForegroundWindow() } != theirs {
         assert!(Instant::now() < end, "their app isn't in front");
+        // A window that has only just come up may miss a click.
+        click(points(theirs, 100)[0]);
+        pause(200);
     }
     let mut asker = None;
     let typed = [VK_A, VK_SPACE, VK_RETURN, VK_Y];
