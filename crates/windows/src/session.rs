@@ -178,6 +178,14 @@ impl Session {
                 (id, n)
             })
             .collect();
+        {
+            static GONE: std::sync::Mutex<Vec<Key>> = std::sync::Mutex::new(Vec::new());
+            let mut gone = crate::lock(&GONE);
+            let lost: Vec<String> = self.nodes.values().filter(|n| !ids.contains_key(&n.key)).map(|n| { gone.push(n.key.clone()); format!("{:?} {:?} {:?} {:?}", n.control.role, n.control.label, n.key.0, n.key.1) }).collect();
+            let new: Vec<String> = numbered.iter().filter(|(_, n)| !self.ids.contains_key(&n.key)).map(|(id, n)| format!("{}{id:?} {:?} {:?} {:?} {:?} of {:?}", if gone.contains(&n.key) { "BACK " } else { "" }, n.control.role, n.control.label, n.key.0, n.key.1, n.of.as_ref().map(|k| &k.0))).collect();
+            let open: Vec<String> = numbered.iter().filter(|(_, n)| n.open).map(|(id, n)| format!("{id:?} {:?}", n.control.label)).collect();
+            trace(format!("read {scope:?} began {at:?} heard {heard} now {} n {} open {open:?} opened {:?} LOST {lost:?} NEW {new:?}", ears::count(self.pid), numbered.len(), self.opened.as_ref().map(|o| (&o.0.0, o.1.len()))));
+        }
         let mut controls = Vec::new();
         self.nodes.clear();
         for (id, mut node) in numbered {
@@ -320,5 +328,13 @@ impl Session {
             Some(File { path: p.to_string_lossy().into_owned(), written })
         };
         self.files.iter().filter(shown).filter_map(file).collect()
+    }
+}
+
+/// Throwaway.
+pub(crate) fn trace(line: String) {
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open("C:/thirdhand-trace.txt") {
+        let _ = writeln!(f, "{:?} {line}", clock::now());
     }
 }
