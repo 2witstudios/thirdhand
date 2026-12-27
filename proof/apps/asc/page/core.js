@@ -166,7 +166,7 @@ function well(label, accept, many, send) {
   }
   const input = h('input', { type: 'file', accept, multiple: many, 'aria-label': label })
   const place = h('div', { class: 'well', role: 'group', 'aria-label': label }, h('p', {}, many ? 'Drag files here, or choose them.' : 'Drag a file here, or choose it.'), input, status)
-  return { place, listen: after => {
+  return { place, busy: () => status.textContent !== '', listen: after => {
     input.addEventListener('change', async () => { const all = [...input.files]; if (all.length) after(await take(all)); input.value = '' })
     place.addEventListener('dragover', e => { e.preventDefault(); place.classList.add('over') })
     place.addEventListener('dragleave', () => place.classList.remove('over'))

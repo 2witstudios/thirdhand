@@ -140,7 +140,8 @@ def walk():
     told('done', 'submit'); sees('Waiting for Review'); person('reject')
     press('App Review'); press('Resolve'); assert 'Guideline 2.3.3' not in screen(); press('Show More'); sees('Guideline 2.3.3')
     press('Reply to App Review'); press('Reply', 1); sees('Enter a reply'); write('Reply', 'The account works again.')
-    files('Attach File', [pictures[0]]); sees('12.png'); press('Reply', 1); sees('Attachment: 12.png')
+    files('Attach File', [pictures[0]]); press('Reply', 1); sees('Wait until the files are uploaded')
+    told('done', 'attachment'); until(lambda: 'Uploading' not in screen()); press('Reply', 1); sees('Attachment: 12.png')
     press('Resubmit to App Review'); sees('Waiting for Review')
     person('approve'); assert version()['appVersionState'] == 'READY_FOR_DISTRIBUTION'
 

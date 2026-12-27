@@ -64,6 +64,7 @@ function reply(s, after) {
     return answer
   })
   const { box } = dialog('Reply to App Review', h('div', {}, field('Reply', 'text', '', { rows: 8, max: 4000, change: v => { said.text = v } }), drop.place, list), [cancel, ['Reply', async box => {
+    if (drop.busy()) { showErrors(box, [{ field: '', text: 'Wait until the files are uploaded' }]); return false }
     const { errors } = await ask('reply', said)
     if (errors) { showErrors(box, errors); return false }
     after()
