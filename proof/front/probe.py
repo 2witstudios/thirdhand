@@ -104,4 +104,30 @@ def hands(program):
     print("kind | finished starting | came forward | after it had finished | given back at the end; all from the moment the hands were asked")
     for kind, done, at, given in table: print(f"{kind} | {f'{done:.2f}' if done else '-'} | {', '.join(f'{t:.2f}' for t in at) or '-'} | {', '.join(f'{t - done:+.2f}' for t in at) if done and at else '-'} | {'yes' if given else 'NO'}{'  <- later than 3 s' * any(t > 3 for t in at)}")
 
-if __name__ == "__main__": opening() if sys.argv[1] == "opening" else hands(sys.argv[2])
+def nobody():
+    """The failed check came after one in which an app had the front and was ended there. So: the same, and then Chrome three times,
+    by the checks' own helper as it is. Beside it the same with Finder brought forward first, and an app that was ended behind."""
+    said, came, n = Said(), collections.Counter(), collections.Counter(); usual = here.chrome_up
+    for turn in range(8):
+        for ended, how in (("electron", "in front"), ("appkit", "in front"), ("electron", "in front, then Finder"), ("electron", "behind")):
+            finder_first(); a = check.App(ended); moment = time.time()
+            if how != "behind": here.bring(a.id); time.sleep(.5)
+            had = short(here.front_app()); a.close(); time.sleep(.3)
+            if "Finder" in how: finder_first()
+            for k in (1, 2, 3):
+                calls = []
+                def chrome_up(profile, url):
+                    calls.append((time.time(), "we open it")); pid, back = usual(profile, url)
+                    def then(): calls.append((time.time(), "we unhide it and give the front back")); back(); calls.append((time.time(), "both have answered"))
+                    return pid, then
+                here.chrome_up = chrome_up; before = here.front_app(); c = check.App("web", patience=60); time.sleep(.5); began = calls[0][0]; key = f"{ended} ended {how}"
+                n[key, k] += 1; came[key, k] += bool(c.opening)
+                says = [(r["at"], f"macOS: {r['app']} {r['pid']} {r['what']}{', hidden' * r['hidden']}, {r['age']:.2f} s old") for r in list(said.rows) if r["at"] >= began]
+                rows = sorted(calls + says + [(t, "in front: " + short(x)) for t, x in c.watch.moves if t >= began] + [(r["at"] / 1e6, "the page: " + r["what"]) for r in c.rows()])
+                print(f"{'CAME ' if c.opening else 'stays'} {key} (it had been: {had}), opening {k}: in front before: {before or 'nobody'}", flush=True)
+                if c.opening or not turn: [print(f"         {t - began:6.3f}  {w}", flush=True) for t, w in rows]
+                c.close()
+    print()
+    for key in dict.fromkeys(k for k, _ in n): print(f"{key}: Chrome came forward " + ", ".join(f"opening {k}: {came[key, k]} of {n[key, k]}" for k in (1, 2, 3)))
+
+if __name__ == "__main__": {"opening": opening, "nobody": nobody}[sys.argv[1]]() if len(sys.argv) == 2 else hands(sys.argv[2])
