@@ -84,6 +84,13 @@ fn borrowing_is_logged_and_held_to_its_limit() {
 }
 
 #[test]
+fn a_window_over_theirs_is_a_loss() {
+    let mut s = day();
+    s.seen.extend([(5100 * MS, Seen::Cover(Some("Form".into()))), (5400 * MS, Seen::Cover(None))]);
+    one(&s, "Form had a window over theirs for 300 ms; 0 is allowed", "choose Plan");
+}
+
+#[test]
 fn a_window_that_lost_the_keyboard_counts_once() {
     let mut s = day();
     s.got.extend([Got { at: 6000 * MS, desk: 1, what: "focus lost".into() }, Got { at: 6400 * MS, desk: 1, what: "focus".into() }]);

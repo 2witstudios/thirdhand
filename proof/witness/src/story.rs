@@ -30,6 +30,8 @@ pub enum Seen {
     Front(Result<usize, String>),
     /// An open menu that isn't the person's, by its app. It has the keyboard.
     Menu(Option<String>),
+    /// A window over one of the person's, by its app. Clicks would land in it.
+    Cover(Option<String>),
     Pointer(i32, i32),
     /// Someone wrote to the clipboard.
     Clipboard,

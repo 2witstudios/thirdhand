@@ -17,6 +17,8 @@ BUILT = ROOT / "build/proof"
 PROGRAMS = {"win32": "proof-win32.exe", "winforms": "winforms/ProofWinForms.exe", "wpf": "wpf/ProofWpf.exe", "winui": "winui/ProofWinUI.exe",
             "appkit": "ProofAppKit.app", "swiftui": "ProofSwiftUI.app"}
 HOSTED = ("WindowsTerminal", "hosted-compute-agent")
+# macOS takes arguments it does not know for files to open, and a SwiftUI app that opens files makes no window.
+AS_ARGUMENTS = [] if WINDOWS else ["-NSTreatUnknownArgumentsAsOpen", "NO"]
 ELECTRON = HERE / "electron/node_modules/electron/dist" / ("electron.exe" if WINDOWS else "Electron.app")
 
 
@@ -29,7 +31,7 @@ class App:
         self.launched = time.time()
         if name == "web": self.browse()
         elif name == "electron": self.run(ELECTRON, HERE / "electron", name, self.log)
-        else: self.run(BUILT / PROGRAMS[name], name, self.log)
+        else: self.run(BUILT / PROGRAMS[name], name, self.log, *AS_ARGUMENTS)
         self.opened = self.told("ready", seconds=20)
         if self.server: self.id = str(self.pid())
         elif self.process: self.id = str(self.process.pid)
