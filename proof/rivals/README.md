@@ -58,6 +58,8 @@ Hosted Windows Server 2025, [run 52091419132](https://github.com/2witstudios/thi
 - **agent-desktop** did 6 of 10 right every time and declined the other 4, because they would take the front. The person lost nothing.
 - **Playwright MCP** did its two jobs right every time, in a browser of its own.
 
+On a Mac a tool may have to open an app's own list to choose from it, and an open list has the keyboard. The witness allows that a key or two. This table doesn't: it says "keys, to a list it opened", for every tool.
+
 "Its own pointer" is the second pointer Cua Driver draws on the screen as it works. It is on as the tool comes, and it can be switched off. It takes no key or click, so it is counted apart.
 
 | Job | Tool | Right | Time, median (longest) | Calls | Characters | The person lost, in how many runs |
