@@ -5,6 +5,7 @@ mod mcp;
 mod pipe;
 mod session;
 mod sys;
+mod timing;
 mod uia;
 
 use std::io::{Read, Write};

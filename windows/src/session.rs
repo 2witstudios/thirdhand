@@ -59,7 +59,7 @@ impl Item {
 enum Way { Invoke, Toggle, Select, Expand, Default }
 
 /// Act by the first pattern the control has. A button that opens a modal may answer only when that closes: don't wait for it.
-fn press(e: &El, ways: &[Way]) -> Result<Way, Option<String>> {
+fn press(e: &El, ways: &[Way]) -> Result<Way, Option<String>> { let _t = crate::timing::span("app answers a press");
     for way in ways.iter().copied() {
         let (tx, rx) = std::sync::mpsc::channel();
         let e = e.clone();
@@ -114,7 +114,7 @@ fn tell_scroll(h: isize, at: i32) {
 }
 /// Pages keep a space at the end as one that doesn't break.
 fn newlines(s: &str) -> String { s.replace("\r\n", "\n").replace('\r', "\n").replace('\u{a0}', " ") }
-fn nap(ms: u64) { std::thread::sleep(Duration::from_millis(ms)) }
+#[track_caller] fn nap(ms: u64) { let at = std::panic::Location::caller(); let _t = crate::timing::span(format!("nap {ms} at {}:{}", at.file().rsplit(['/', '\\']).next().unwrap_or(""), at.line())); std::thread::sleep(Duration::from_millis(ms)) }
 
 /// Windows whose app draws everything itself: a key posted to them from outside is mostly ignored.
 fn modern(class: &str) -> bool {
@@ -131,7 +131,7 @@ impl Session {
     fn web(&self) -> Option<&sys::Win> { self.app.windows.iter().find(|w| w.class.starts_with("Chrome_WidgetWin")) }
 
     /// Chrome leaves a page out until something reads its window, and draws none in a window that is covered.
-    pub fn wake(&mut self) {
+    pub fn wake(&mut self) { let _t = crate::timing::span("wake");
         let Some(w) = self.web().map(|w| w.hwnd) else { return };
         // A minimised window takes what is done to it and shows none of it.
         let _quiet = (!self.app.in_front()).then(|| sys::Quiet::new(&self.app.windows));
@@ -157,7 +157,7 @@ impl Session {
     pub fn read_if_stale(&mut self) { if self.fresh.is_none_or(|t| t.elapsed() > Duration::from_millis(100)) { self.read(true) } }
 
     /// `light`: in a window with a long table, rows out of view are taken as they were.
-    pub fn read(&mut self, light: bool) {
+    pub fn read(&mut self, light: bool) { let _t = crate::timing::span("read");
         let light = light && self.rows.values().any(|r| r.len() > 25);
         let mut w = Walk::new(4000, light, std::mem::take(&mut self.rows));
         self.app.windows = self.app.windows_now();
@@ -211,7 +211,7 @@ impl Session {
 
     /// Re-read until two reads agree, so the answer isn't a half-drawn window. Given what the window showed before the last
     /// step, first wait for that step to show: another look costs an agent a second or more.
-    pub fn settle(&mut self, seconds: f64, after: Option<&[String]>) {
+    pub fn settle(&mut self, seconds: f64, after: Option<&[String]>) { let _t = crate::timing::span(if after.is_some() { "settle, for a change" } else { "settle" });
         self.read(true);
         let patience = Instant::now() + Duration::from_millis(800);
         if let Some(old) = after {
@@ -230,7 +230,7 @@ impl Session {
         }
     }
 
-    pub fn click(&mut self, n: &Node, open: bool) -> Res<()> {
+    pub fn click(&mut self, n: &Node, open: bool) -> Res<()> { let _t = crate::timing::span("click");
         if !n.enabled { return fail(format!("{} is disabled", describe(n))) }
         if !open && is_text(n.role) {
             self.aimed = Some(n.id.clone());
@@ -268,7 +268,7 @@ impl Session {
         }
     }
 
-    pub fn type_text(&mut self, n: &Node, text: &str) -> Res<()> {
+    pub fn type_text(&mut self, n: &Node, text: &str) -> Res<()> { let _t = crate::timing::span("type");
         if n.secure { return fail("thirdhand doesn't type passwords; ask the person") }
         if ["slider", "incrementor"].contains(&n.role) { return self.set_number(n, text) }
         if !is_text(n.role) { return fail(format!("{} isn't a text field", describe(n))) }
@@ -403,7 +403,7 @@ impl Session {
         Some(names)
     }
 
-    pub fn choose(&mut self, n: &Node, option: &str) -> Res<()> {
+    pub fn choose(&mut self, n: &Node, option: &str) -> Res<()> { let _t = crate::timing::span("choose");
         if !n.enabled { return fail(format!("{} is disabled", describe(n))) }
         let u = &uia().api;
         let list = Self::items;
@@ -487,7 +487,7 @@ impl Session {
     }
 
     /// Until `quiet` is dropped, the app stays where it is. Most windows that draw everything themselves don't need it; Chrome does.
-    pub fn hush(&mut self) {
+    pub fn hush(&mut self) { let _t = crate::timing::span("hush");
         if self.quiet.is_none() && !self.app.in_front() { self.quiet = Some(sys::Quiet::new(&self.app.windows.iter().filter(|w| !modern(&w.class) || w.class.starts_with("Chrome_WidgetWin")).cloned().collect::<Vec<_>>())) }
     }
 

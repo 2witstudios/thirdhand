@@ -27,7 +27,7 @@ fn halt(call: &Call) -> Res<()> {
     if call.cancelled() { return fail("cancelled") }
     Ok(())
 }
-fn nap(ms: u64) { std::thread::sleep(Duration::from_millis(ms)) }
+#[track_caller] fn nap(ms: u64) { let at = std::panic::Location::caller(); let _t = crate::timing::span(format!("nap {ms} at {}:{}", at.file().rsplit(['/', '\\']).next().unwrap_or(""), at.line())); std::thread::sleep(Duration::from_millis(ms)) }
 
 /// Whose window is in front, and giving it back. An agent has the front only while a step needs it, one agent at a time.
 struct Front { one: Option<MutexGuard<'static, ()>>, theirs: isize, pid: u32, checked: u64 }
@@ -55,7 +55,7 @@ impl Front {
         self.checked = sys::now();
         Ok(())
     }
-    fn bring(&mut self, s: &mut Session, call: &Call) -> Res<()> {
+    fn bring(&mut self, s: &mut Session, call: &Call) -> Res<()> { let _t = crate::timing::span("take the front");
         if self.one.is_some() && s.app.in_front() { return Ok(()) }
         self.claim(call, 10.0)?;
         s.quiet = None;
@@ -67,7 +67,7 @@ impl Front {
     }
     /// If the app is in front and the person didn't put it there, put their window back. A click or an Alt+Tab since the
     /// last look may have been them choosing it: then it is theirs.
-    fn give_back(&mut self) {
+    fn give_back(&mut self) { let _t = crate::timing::span("give the front back");
         let (now, since) = (sys::front_window(), std::mem::replace(&mut self.checked, sys::now()));
         if now == 0 { return }
         if sys::app_of(now) != self.pid || sys::switched_since(since) { self.theirs = now }
@@ -242,7 +242,7 @@ impl Host {
         Ok(fence(&s, &shown, "look with a `filter`") + if s.truncated { "\n(cut short: the window is very large; use `filter`)" } else { "" })
     }
 
-    fn act(&self, s: &mut Session, plan: &[Step], call: &Call) -> Res<String> {
+    fn act(&self, s: &mut Session, plan: &[Step], call: &Call) -> Res<String> { let _t = crate::timing::span("act");
         s.app.windows = s.app.windows_now();
         s.wake();
         s.read(false);
@@ -316,7 +316,7 @@ impl Host {
         Ok(if changed.is_empty() { head } else { head + "New or changed:\n" + &fence(s, &changed, "look with a `filter` for the rest") })
     }
 
-    fn run(&self, step: &Step, s: &mut Session, call: &Call, front: &mut Front, before: &HashSet<String>) -> Res<Option<Key>> {
+    fn run(&self, step: &Step, s: &mut Session, call: &Call, front: &mut Front, before: &HashSet<String>) -> Res<Option<Key>> { let _t = crate::timing::span(format!("step {} {}", step.verb, step.target));
         let node = if ["click", "open", "type", "choose"].contains(&step.verb.as_str()) { Some(Self::find(&step.target, s, call)?) } else { None };
         let chord = if step.verb == "press" { s.read_if_stale(); Some(sys::Chord::new(&step.target)?) } else { None };
         let mut allowed = guard::reason(step, s, node.as_ref());
@@ -374,7 +374,7 @@ impl Host {
     }
 
     /// A step may name a control that the one before it is still bringing up.
-    fn find(target: &str, s: &mut Session, call: &Call) -> Res<crate::uia::Node> {
+    fn find(target: &str, s: &mut Session, call: &Call) -> Res<crate::uia::Node> { let _t = crate::timing::span("find");
         let end = Instant::now() + Duration::from_millis(600);
         loop {
             match s.find(target) {
