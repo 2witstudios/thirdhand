@@ -1,13 +1,13 @@
 name: Who is in front
 on: { push: { branches: [pu/mac-front-spike], paths: ["front/**", ".github/workflows/front.yml"] } }
 permissions: { contents: read }
-concurrency: { group: mac-front, cancel-in-progress: true }
+concurrency: { group: mac-front-menus, cancel-in-progress: true }
 jobs:
   front:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 8
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: bash front/build.sh
@@ -16,9 +16,7 @@ jobs:
         run: |
           sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$PWD/front/out/host', 1, 2, 4, 1, 0, 'UNUSED', 0);"
           sudo pkill -x tccd || true; sleep 1
-      - { name: A menu's word, if: "!cancelled()", timeout-minutes: 3, run: python3 -u front/menus.py }
-      - { name: Asked by an app, if: "!cancelled()", timeout-minutes: 3, run: python3 -u front/late.py app }
-      - { name: Asked by a bare program, if: "!cancelled()", timeout-minutes: 3, run: python3 -u front/late.py bare }
+      - { name: A menu's word, if: "!cancelled()", timeout-minutes: 5, run: python3 -u front/menus.py }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with: { name: "front-${{ matrix.os }}", path: "front/out/*.*", retention-days: 30 }

@@ -112,6 +112,14 @@ final class Host: NSObject {
                 DispatchQueue.main.async { say("host", "main thread busy"); usleep(ms * 1000); say("host", "main thread free") }
             case "find": save = item(pid_t(w[1])!); say("host", "found", "\(save != nil)")
             case "enabled": say("host", "enabled", "\(enabled())")
+            case "touch":
+                var v: CFTypeRef?
+                if w[1] == "AXChildren" {
+                    var up: CFTypeRef?
+                    AXUIElementCopyAttributeValue(save!, "AXParent" as CFString, &up)
+                    AXUIElementCopyAttributeValue(up as! AXUIElement, "AXChildren" as CFString, &v)
+                } else { AXUIElementCopyAttributeValue(save!, w[1] as CFString, &v) }
+                say("host", "touched", "\(v != nil)")
             case "poll":
                 let end = Date().addingTimeInterval(2.5)
                 while !enabled(), Date() < end { usleep(5000) }
