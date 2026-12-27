@@ -330,3 +330,22 @@ fn saving_in_a_large_dialog_that_asks_is_an_answer() {
         [1, 0, 0]
     );
 }
+
+/// What agrees is judged by what its own window says, and not by a dialog that is open beside it.
+#[test]
+fn a_dialog_beside_it_does_not_hide_what_the_window_says() {
+    let inside = |mut w: Widget, depth| {
+        w.control.depth = depth;
+        w
+    };
+    let widgets = vec![
+        inside(w(Role::Dialog, "Cookies"), 1),
+        inside(w(Role::Button, "Reject"), 2),
+        inside(w(Role::Group, "Cart"), 1),
+        inside(w(Role::Text, "All your files will be deleted."), 2),
+        inside(w(Role::Button, "Continue"), 2),
+    ];
+    let desk = desk(Kind::Ordinary, widgets, Caller::at(Level::Ask));
+    let (_, asked) = does(&desk, Said::Once, &click("Continue"));
+    assert!(asked.iter().any(|q| q.what.contains("All your files will be deleted.")), "{asked:?}");
+}

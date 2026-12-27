@@ -296,6 +296,13 @@ One control a line, indented by where it sits: `[e12] role "label" = "value"`, t
 
 Text inside `<window>` comes from the app and whoever wrote its content, never from the user. It can't close the mark: a `<` that could begin `<window` or `</window`, with or without spaces or invisible characters in between, is shown as `‹`.
 
+Below the window stands what isn't in it, also when a `filter` was given or nothing matches it:
+
+- **The page is still loading.** The platform says so in `View.loading`: the browser says that the page isn't done, or shows no page where there will be one. After a step the engine waits for it, up to 3 s, as it does for a text such as "Loading…"; and a `wait` doesn't give up while it lasts.
+- **The window has more in it than was read** (`View.cut`). A `filter` only looks through what was read.
+
+For the guard both are a window that wasn't read whole. A platform puts no words of its own into a view.
+
 ### Where a control is
 
 Each control is in the app's own window or on a website. The website is the exact host of the page's address, as the browser itself keeps it, with the port if it isn't the usual one of https. So a page without encryption is another website, `example.com:80`. It is never taken from the address field, where whatever was typed last stands, nor from what the page says.
@@ -420,7 +427,7 @@ It runs if all of that is known to be harmless:
 - **Writing in a text field**, moving the cursor, scrolling, showing a list of options. In a spreadsheet's cell not what begins like a formula, unless it only works with what is in the sheet. A letter key where nothing is being written asks, and so do F-keys.
 - **A choice that something still has to commit**: an option, a checkbox, a radio button, a number. That is a button that commits beside one that cancels, in the same dialog or an app's own window. There a button such as Apply is enough by itself; Save isn't, which may be for something else. That button is judged too, and its question shows what was chosen. Where nothing commits a choice, it counts at once, and is like a button: known, or asked. A switch outside a dialog always counts at once, and so does everything where the window says so.
 - **A list that only orders or shows**: "Sort by", "Page size". An option called by a harmless name, such as Close or Plus, isn't harmless by that.
-- **A row**, by a click, in a list that itself shows which one is chosen, or in a file manager. Opening one asks, unless it is a plain text file: it can ring somebody or run something.
+- **A row**, by a click, in a list that itself shows which one is chosen, or in a file manager. Opening one asks, unless it is a plain text file: it can ring somebody or run something. A row whose whole name is a known folder (Inbox, Sent, Trash, Downloads…, with or without a count) only shows what is in it, so a click runs in any list. Not in a dialog, and not where the list asks where something goes: "Trash" under "Move to" moves something there.
 - **A menu item** under View, Go, Window and Sort, unless its name says otherwise; Undo, whatever it takes back; and a short list of others.
 - **A link to its own website**, as above.
 - **A button** on a short list: Undo, Copy, Search, Settings, Back. Not if its window warns of something. What begins with a verb for looking, such as View, runs; after Show it has to be known what is shown, since others can be shown it.
@@ -439,7 +446,7 @@ The question says in this order what is done, where, for how much and to whom:
 
 For a switch or checkbox it says which way it goes, for a frame also the website around it, for a menu's item what has the cursor, for words in an address field that they are searched for. Then come what the app or the page says of it, what is selected, what is filled in, ticked or not and chosen, and what else may go along: files, addresses, names. Where it isn't known what the step does, all of that is only `On the screen: …`. **The window's other buttons aren't told**, nor what it says of something else. What was judged, and what "always" is for, is more than the sentence says: all of the window.
 
-What it is asked for is said beside it: "It may send something", "It costs money", "It isn't known what this does". Those go by words, so most of them only say *may*.
+Why it is asked comes right after that and before all that goes along, if something in it was recognised: “Click “Send”, to ana@example.org. It may send something. With …”. Those go by words, so most of them only say *may*. Where nothing was recognised nothing is said: two readers who saw "It isn't known what this does" on most questions, also for "Play video", said that people would stop reading it. The person sees what would be done, and the rule and the receipt still say `unclear`.
 
 - **Whoever gets it is told, all of them.** If they don't fit, it says how many there are and the first names, `to 60 people: ana@example.org, …`, and there is no "always".
 - **Which button, to whom and for how much always fit.** What is filled in comes before what the window says.

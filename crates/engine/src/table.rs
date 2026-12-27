@@ -14,6 +14,7 @@ use std::sync::Arc;
 use crate::hands::{App, Kind};
 use crate::jobs::Jobs;
 use crate::letters::readable;
+use crate::list::distinct;
 use crate::place::{Place, Site};
 use crate::rules::{Answer, By, Caller, From, Layer, Rule, WHATS, What, Where, today};
 use crate::text::plain;
@@ -153,19 +154,12 @@ impl Table {
         // Nobody speaks for it.
         let none = if self.layers().next().is_none() { Answer::Never } else { Answer::Allow };
         let mut all = Ruling { answer: none, by: Vec::new(), lets: Vec::new(), open: Vec::new() };
-        let add = |to: &mut Vec<By>, by: &[By]| {
-            by.iter().for_each(|id| {
-                if !to.contains(id) {
-                    to.push(id.clone())
-                }
-            });
-        };
         for need in needs {
             // On a website what is done there is the website's to answer, and the app's only by a rule about apps.
             let named = need.what.is_some() && need.spot == app && sites().next().is_some();
             let Some((answer, by)) = self.answer(&need, deed, named, date) else { continue };
             if answer == Answer::Allow {
-                add(&mut all.lets, &by);
+                all.lets.extend(by);
                 continue;
             }
             if answer > all.answer {
@@ -173,13 +167,13 @@ impl Table {
             }
             if answer == all.answer {
                 all.open.push(need);
-                add(&mut all.by, &by);
+                all.by.extend(by);
             }
         }
         if all.answer == Answer::Allow {
             all.by.clone_from(&all.lets);
         }
-        all
+        Ruling { by: distinct(all.by), lets: distinct(all.lets), ..all }
     }
 
     /// Whether every website may be read, so that the name of any page may be told.
@@ -245,16 +239,12 @@ impl Table {
                 all.push((rule.what.unwrap_or(What::Unclear), Button { names, ..Button::default() }));
             }
         }
-        let mut by: Vec<By> = Vec::new();
+        let mut by: Vec<(Answer, By)> = Vec::new();
         for (what, button) in all {
             let need = Need { what: Some(what), spot: spot.clone() };
-            for (answer, rule) in self.counting(&need, &button, named, date) {
-                if answer == Answer::Never && !by.contains(&rule) {
-                    by.push(rule);
-                }
-            }
+            by.extend(self.counting(&need, &button, named, date));
         }
-        by
+        distinct(by.into_iter().filter(|(answer, _)| *answer == Answer::Never).map(|(_, rule)| rule))
     }
 
     /// Whether they said "always" to this very button, with all that is around it.

@@ -224,10 +224,11 @@ impl<'a> Run<'a> {
     pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {
         let case = Case {
             app: self.watch.app.clone(),
-            action,
             view: &self.seen,
-            marked: self.marked,
+            // The agent's "risky" is about what is done there, and not about coming forward for it.
+            marked: self.marked && !matches!(action, Action::Front),
             now: self.watch.now(),
+            action,
         };
         self.guard.judge(self.table, case, yes)
     }
@@ -349,8 +350,9 @@ impl<'a> Run<'a> {
             let something = self.watch.pause(quiet)?;
             self.look(Scope::Visible)?;
             let old: HashSet<&str> = was.texts().collect();
-            // "Loading…": the app says it isn't done.
-            let loading = self.told.texts().any(|t| t.ends_with('…') && !old.contains(t));
+            // "Loading…": the app says it isn't done, or its browser does.
+            let loading = self.told.loading && !was.loading
+                || self.told.texts().any(|t| t.ends_with('…') && !old.contains(t));
             let now = self.watch.now();
             if !loading && (now >= calm || !something && self.seen.same(&last)) || now >= busy {
                 return Ok(());

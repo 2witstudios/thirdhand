@@ -77,14 +77,7 @@ impl<'a> Run<'a> {
     }
 
     fn forward(&self) -> Result<Permit, Receipt> {
-        let case = Case {
-            app: self.watch.app.clone(),
-            action: Action::Front,
-            view: &self.seen,
-            marked: false,
-            now: self.watch.now(),
-        };
-        match self.guard.judge(self.table, case, None) {
+        match self.judge(Action::Front, None) {
             Verdict::Go(permit) => Ok(permit),
             _ => Err(failed("The app may not be brought forward any more.")),
         }
@@ -94,11 +87,7 @@ impl<'a> Run<'a> {
     /// the front.
     fn may_come_forward(&mut self) -> Result<Vec<By>, Receipt> {
         loop {
-            // The agent's "risky" is about what follows.
-            let marked = std::mem::take(&mut self.marked);
-            let verdict = self.judge(Action::Front, None);
-            self.marked = marked;
-            match verdict {
+            match self.judge(Action::Front, None) {
                 Verdict::Go(permit) => return Ok(permit.by().to_vec()),
                 Verdict::Never(no) => return Err(self.refused(no)),
                 // It holds for the rest of the call.
