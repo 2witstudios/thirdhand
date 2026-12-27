@@ -122,6 +122,12 @@ pub(crate) fn shown(run: u64) -> HWND {
     }
 }
 
+/// Whether Windows would let this program bring a window forward. If so, the right is with it from now on.
+pub(crate) fn may_come_forward() -> bool {
+    // SAFETY: takes a number.
+    unsafe { AllowSetForegroundWindow(std::process::id()) }.is_ok()
+}
+
 /// When the system last noted any input, in its milliseconds.
 pub(crate) fn last_input() -> u32 {
     let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };

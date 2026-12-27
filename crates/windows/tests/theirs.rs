@@ -34,6 +34,13 @@ fn person(does: &str) {
     assert!(done.status.success(), "{does}: {}", String::from_utf8_lossy(&done.stderr));
 }
 
+/// What the tests below rest on, seen once in each: their input gives the right to come forward to the
+/// program that sent it, and not to this one, where thirdhand is.
+fn it_is_theirs(run: u64) {
+    person(&format!("may {run}"));
+    assert!(!person::may_come_forward(), "the person clicked, and it is thirdhand that may come forward");
+}
+
 /// Not a test: does what the others ask of the person.
 #[test]
 #[ignore = "started by the others"]
@@ -44,6 +51,11 @@ fn as_the_person() {
     let hands = Windows::new();
     match words[0] {
         "clicks" => click_in(shown(run(1))),
+        "may" => {
+            click_in(shown(run(1)));
+            wait(&hands, "the app they clicked in", || in_front() == Some(run(1)));
+            assert!(person::may_come_forward(), "their click gave them no right to come forward");
+        }
         // They click in an app, and another comes forward with nobody touching anything.
         "scene" => {
             click_in(shown(run(1)));
@@ -134,6 +146,7 @@ fn the_zero_move_is_only_for_someone_there() {
     let call = Call { caller: full, person: &Nobody, cancelled: &|| false };
     let click = serde_json::json!([{ "do": "click", "target": "News" }]);
     let pass = |ms| pass(&form.hands, ms);
+    it_is_theirs(theirs);
     let scene = || person(&format!("scene {other} {theirs}"));
     let sent = || {
         let (before, idle, from) = (last_input(), form.hands.person().idle, form.hands.now());
@@ -189,6 +202,7 @@ fn after_it_the_person_goes_where_they_want() {
     let call = Call { caller: full, person: &Nobody, cancelled: &|| false };
     let act =
         || engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }])).text;
+    it_is_theirs(theirs);
     let mut wrong = Vec::new();
     for ended in [false, true] {
         for what in ["a click", "Alt+Tab", "a program they start", "a dialog of theirs"] {
