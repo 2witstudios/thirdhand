@@ -1,16 +1,18 @@
 //! The front: lent to an app for a moment, given back, and kept from apps that take it by themselves.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Condvar, Mutex, Once, PoisonError};
 
 use hands::Moment;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, GWL_EXSTYLE, GetWindowLongPtrW, IsIconic, SW_RESTORE, SetForegroundWindow,
-    SetWindowLongPtrW, ShowWindow, WS_EX_NOACTIVATE,
+    BringWindowToTop, GWL_EXSTYLE, GetWindowLongPtrW, IsIconic, LSFW_LOCK, LSFW_UNLOCK,
+    LockSetForegroundWindow, SW_RESTORE, SetForegroundWindow, SetWindowLongPtrW, ShowWindow,
+    WS_EX_NOACTIVATE,
 };
 
-use crate::desk::{self, Win, at};
+use crate::desk::{self, Joined, Win, at};
 use crate::{clock, ears, lock, quirks};
 
 /// The front, while an app has it from us.
@@ -48,6 +50,7 @@ fn to_front(window: isize) -> bool {
     if is_front(window) {
         return true;
     }
+    guard(false);
     // SAFETY: calls that take handles and numbers. The threads are parted again before this ends.
     unsafe {
         if IsIconic(at(window)).as_bool() {
@@ -72,6 +75,28 @@ fn to_front(window: isize) -> bool {
         state = CAME.wait_timeout(state, left).unwrap_or_else(PoisonError::into_inner).0;
     }
     true
+}
+
+/// Has Windows let no app take the front, or let them again. A click or Alt of the person's lifts it.
+fn guard(on: bool) {
+    static ON: AtomicBool = AtomicBool::new(false);
+    if ON.swap(on, SeqCst) == on && !on {
+        return;
+    }
+    let code = if on { LSFW_LOCK } else { LSFW_UNLOCK };
+    // SAFETY: takes a number.
+    let alone = unsafe { LockSetForegroundWindow(code) };
+    if alone.is_err() {
+        // Only the thread in front may.
+        // SAFETY: takes nothing.
+        let me = unsafe { GetCurrentThreadId() };
+        let _joined = Joined::new(me, desk::front().map_or(0, desk::thread_of));
+        // SAFETY: takes a number.
+        let joined = unsafe { LockSetForegroundWindow(code) };
+        clock::trace(&format!("guard {on}: {alone:?}, joined {joined:?}"));
+    } else {
+        clock::trace(&format!("guard {on}: alone"));
+    }
 }
 
 /// Lends an app the front.
@@ -148,7 +173,11 @@ pub(crate) fn hush(pid: u32, windows: &[Win]) {
         }
         s.touched.insert(pid, (ears::tick(), clock::now() + quirks::LATE));
     });
+    guard(true);
     let mut held = lock(&HELD);
+    // The guard ends with the last of these, so it has one of its own.
+    held.retain(|h| h.window != 0);
+    held.push(Held { window: 0, pid: 0, end });
     for w in windows.iter().filter(|w| !desk::draws_itself(&w.class)) {
         if let Some(old) = held.iter_mut().find(|h| h.window == w.handle) {
             old.end = end;
@@ -209,6 +238,9 @@ fn lifter() {
             !over
         });
         let next = held.iter().map(|h| h.end).min();
+        if next.is_none() {
+            guard(false);
+        }
         held = match next {
             Some(end) => MORE.wait_timeout(held, clock::left(end)).unwrap_or_else(PoisonError::into_inner).0,
             None => MORE.wait(held).unwrap_or_else(PoisonError::into_inner),

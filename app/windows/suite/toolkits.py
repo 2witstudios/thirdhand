@@ -1,7 +1,7 @@
 """The Proof lane's checks on its own test apps in the other toolkits, with this program. `PROOF` is a checkout of theirs
 with the apps built. Their list of quirks isn't used: here each of them is a failure.
 usage: toolkits.py win32|winforms|wpf|winui|electron|web ..."""
-import os, pathlib, sys
+import os, pathlib, sys, time
 import here, mcp
 PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps"))
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
@@ -9,6 +9,14 @@ full = True
 begin = mcp.start; mcp.start = lambda refuse_all=True: begin(full=full)
 import check
 check.QUIRKS = []; check.start = mcp.start
+close = check.App.close
+def closing(app):
+    """How long each app was in front, for those that shouldn't have been."""
+    moves = list(app.watch.moves) + [(time.time(), "")]
+    stays = [f"{pathlib.PureWindowsPath(a).name} {(moves[i + 1][0] - t) * 1000:.0f} ms" for i, (t, a) in enumerate(moves[:-1]) if t >= app.launched and a != moves[0][1]]
+    if stays: print("       in front:", ", ".join(stays))
+    close(app)
+check.App.close = closing
 
 def deleting_is_asked_about(app, _):
     """The one check that needs a caller who is asked."""

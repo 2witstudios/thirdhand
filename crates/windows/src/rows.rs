@@ -26,7 +26,7 @@ fn kept_back(list: &Element, kids: &mut Vec<Element>) -> bool {
     let Some(p) = list.can::<IUIAutomationItemContainerPattern>(UIA_ItemContainerPatternId) else {
         return true;
     };
-    let end = clock::now() + PATIENCE;
+    let mut end = clock::now() + PATIENCE;
     let mut last: Option<Element> = None;
     let mut all: Vec<Element> = Vec::new();
     let mut complete = false;
@@ -40,6 +40,10 @@ fn kept_back(list: &Element, kids: &mut Vec<Element>) -> bool {
             break;
         };
         let next = Element(next);
+        if all.is_empty() {
+            // An app asked for the first time may take that long to begin.
+            end = clock::now() + PATIENCE;
+        }
         last = Some(next.clone());
         all.push(next);
     }
@@ -56,8 +60,9 @@ fn kept_back(list: &Element, kids: &mut Vec<Element>) -> bool {
         }
     }
     for item in all {
-        if let Some(now) = made.remove(&item.number_in_system()).or_else(|| item.again().ok()) {
-            kids.push(now);
+        match made.remove(&item.number_in_system()).or_else(|| item.again().ok()) {
+            Some(now) => kids.push(now),
+            None => complete = false,
         }
     }
     kids.extend(made.into_values());

@@ -32,7 +32,7 @@ pub(crate) const RESTORED: Duration = Duration::from_millis(150);
 /// Windows, all versions. While an app closes one of its windows, asking for it fails for a moment,
 /// just as if the app hung. This long it is asked again. Ends when the window answers or is gone.
 /// Test: the suites' drop-downs. Goes if the two can be told apart.
-pub(crate) const CLOSING: Duration = Duration::from_millis(100);
+pub(crate) const CLOSING: Duration = Duration::from_millis(500);
 
 /// Windows, all versions. A file dialog opens well after the click that asked for it, and brings its app
 /// forward. For this long after a step the front goes back, unless the person switched windows since.

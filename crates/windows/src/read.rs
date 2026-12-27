@@ -207,7 +207,8 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
         // one holds only that.
         c.value.pop();
     }
-    c.disabled = !e.yes(UIA_IsEnabledPropertyId);
+    // One that isn't made yet can't say. It is asked again once it is.
+    c.disabled = !e.yes(UIA_IsEnabledPropertyId) && !e.unmade();
     c.role = role(e, window, class, &c, around);
     match c.role {
         Role::Checkbox => {

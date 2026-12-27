@@ -267,7 +267,7 @@ impl Session {
     pub(crate) fn same(&self, control: &Control) -> Result<Node, No> {
         let node = self.nodes.get(&control.id).ok_or(No::Gone)?;
         let read = || {
-            read::again(node).or_else(|| {
+            read::again(node).filter(|n| !n.element.unmade()).or_else(|| {
                 node.element.realize();
                 read::again(node)
             })

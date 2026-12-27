@@ -354,6 +354,13 @@ fn no_program_answers_for_the_person() {
     assert!(through.is_empty(), "{through:#?}");
 }
 
+fn described(h: HWND) -> String {
+    let mut class = [0u16; 100];
+    // SAFETY: the buffer is passed with its length.
+    let n = unsafe { GetClassNameW(h, &mut class) } as usize;
+    String::from_utf16_lossy(&class[..n])
+}
+
 #[test]
 #[ignore = "takes the mouse and the keyboard"]
 fn typing_goes_on_and_answers_nothing() {
@@ -372,7 +379,11 @@ fn typing_goes_on_and_answers_nothing() {
         key(typed[n % typed.len()], None);
         pause(20);
         // SAFETY: takes nothing.
-        lost += usize::from(unsafe { GetForegroundWindow() } != theirs);
+        let front = unsafe { GetForegroundWindow() };
+        if front != theirs {
+            lost += 1;
+            println!("key {n}: in front was {}", described(front));
+        }
     }
     // SAFETY: the name outlives the call.
     let shown = unsafe { FindWindowW(w!("thirdhand question"), None) }.is_ok();
@@ -383,9 +394,7 @@ fn typing_goes_on_and_answers_nothing() {
         pause(20);
     }
     let keys = arrived();
-    println!(
-        "{keys} of 100 keys arrived; the front was elsewhere {lost} times; the question was up: {shown}"
-    );
+    println!("{keys} of 100 keys arrived; in front elsewhere {lost} times; the question was up: {shown}");
     let said = asker.map(|a| a.wrote());
     assert_eq!((keys, lost, shown, said.as_deref()), (100, 0, true, Some("")));
 }

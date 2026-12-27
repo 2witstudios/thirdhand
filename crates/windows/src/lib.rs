@@ -145,6 +145,9 @@ impl Hands for Windows {
         } else {
             bars::list(session.pid, &|| session.windows(), which, until)
         };
+        if let Err(why) = &list {
+            clock::trace(&format!("menu: {why:?}"));
+        }
         list.map_err(No::reading)
     }
 

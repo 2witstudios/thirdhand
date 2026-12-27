@@ -83,7 +83,7 @@ jobs:
         run: python prototype/bench/${{ matrix.suite == 'beside.py' && 'typing.py' || matrix.suite }}
       - name: Test
         timeout-minutes: 6
-        env: { TRACE: "${{ github.workspace }}/trace.txt" }
+        env: { TRACE: "${{ github.workspace }}/app/windows/suite/out/trace.txt" }
         run: python app/windows/suite/${{ matrix.suite }}
       - uses: actions/upload-artifact@v4
         if: failure()
@@ -108,13 +108,15 @@ jobs:
         run: proof-apps/proof/apps/windows/build.ps1
       - name: Electron
         if: contains(matrix.apps, 'electron')
-        run: npm install --prefix proof-apps/proof/apps/electron --no-audit --no-fund
+        working-directory: proof-apps/proof/apps/electron
+        run: npm install --no-audit --no-fund
       - uses: actions/download-artifact@v4
         with: { name: "suites-${{ matrix.os }}" }
       - name: Clear the desktop
         run: ./.github/clear-desktop.ps1
       - name: Test
         timeout-minutes: 8
+        env: { TRACE: "${{ github.workspace }}/app/windows/suite/out/trace.txt" }
         run: python app/windows/suite/toolkits.py ${{ matrix.apps }}
       - uses: actions/upload-artifact@v4
         if: failure()

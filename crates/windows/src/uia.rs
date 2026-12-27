@@ -57,6 +57,7 @@ const ASKED: &[UIA_PROPERTY_ID] = &[
     UIA_IsTextPatternAvailablePropertyId,
     UIA_IsRangeValuePatternAvailablePropertyId,
     UIA_IsItemContainerPatternAvailablePropertyId,
+    UIA_IsVirtualizedItemPatternAvailablePropertyId,
 ];
 
 static UIA: OnceLock<Result<Uia>> = OnceLock::new();
@@ -161,6 +162,11 @@ impl Element {
     pub(crate) fn again(&self) -> Result<Element> {
         // SAFETY: an ordinary call.
         unsafe { self.0.BuildUpdatedCache(&uia()?.whole) }.map(Element)
+    }
+
+    /// Whether its list keeps it back: named, but not made yet.
+    pub(crate) fn unmade(&self) -> bool {
+        self.yes(UIA_IsVirtualizedItemPatternAvailablePropertyId)
     }
 
     /// Has an item that its list keeps back made for real, which also scrolls to it.
