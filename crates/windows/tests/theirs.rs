@@ -307,12 +307,17 @@ fn what_they_start_after_an_app_has_ended_stays() {
         form.apps[0].kill().and_then(|()| form.apps[0].wait()).unwrap();
         pass(&form.hands, pause);
         person(&format!("presses {}", VK_F5.0));
-        wait(&form.hands, "what they started", || person::title_in_front() == "Started");
-        pass(&form.hands, 1000);
-        let is = person::title_in_front();
-        println!("{pause} ms after an app ended they start a program: in front is {is}");
-        if is != "Started" {
-            wrong.push(format!("{pause} ms: {}", person::what_is_in_front()));
+        let (began, mut moves) = (form.hands.now(), vec![(0, person::title_in_front())]);
+        while form.hands.now() < began + Duration::from_millis(3000) {
+            let (is, at) = (person::title_in_front(), form.hands.now().since(began).as_millis());
+            if moves.last().is_none_or(|m| m.1 != is) {
+                moves.push((at, is));
+            }
+        }
+        let told = std::fs::read_to_string(folder.join("someone.txt")).unwrap_or_default();
+        println!("{pause} ms after an app ended they start a program: {moves:?}, their app: {told:?}");
+        if moves.last().unwrap().1 != "Started" {
+            wrong.push(format!("{pause} ms: {moves:?}, {:?}", form.hands.person()));
         }
         person::close("Started");
     }
