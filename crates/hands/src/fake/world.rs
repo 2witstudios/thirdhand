@@ -123,6 +123,8 @@ pub struct World {
     pub handled: Vec<(Moment, Ticket)>,
     /// Every borrowing of the front: when, and for how long.
     pub borrowed: Vec<(Moment, Duration)>,
+    /// When an app was asked to come forward. One that hangs comes later than that.
+    pub asked: Vec<Moment>,
     /// Since when the front is borrowed, and by which app.
     pub(super) lent: Option<(Moment, u64)>,
     /// When the app in front came there.

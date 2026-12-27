@@ -75,6 +75,7 @@ impl World {
     pub(super) fn take_front(&mut self, run: u64, ticket: Ticket, until: Moment) -> Result<Answer, Trouble> {
         self.report();
         self.record.borrowing(run, ticket);
+        self.asked.push(self.now);
         let now = self.now;
         if self.app(run).is_some_and(|a| a.hangs > now) {
             self.comes_later(run);

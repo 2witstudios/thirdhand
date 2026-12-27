@@ -324,15 +324,16 @@ fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Checked {
     let limits = Limits::default();
     // It is asked once more after the time it may take to say so.
     let most = limits.borrow + if clings(1) { Duration::from_millis(100) } else { Duration::ZERO };
-    for (at, took) in &world.borrowed {
+    for (_, took) in &world.borrowed {
         // Where the system won't, twice, it is back only once the app goes, and then there is nothing to say any more.
         if *took > most && !told && !clings(2) {
             return Err(format!("the front was borrowed for {} ms", took.as_millis()));
         }
-        let typing = |(from, to): &(Moment, Moment)| from <= at && *at < *to + limits.still;
-        if world.busy.iter().any(typing) {
-            return Err("the front was borrowed while the person was typing".into());
-        }
+    }
+    // By when it was asked for: an app that hangs then can come while they type, and goes back at once.
+    let typing = |at: &Moment| world.busy.iter().any(|(from, to)| from <= at && *at < *to + limits.still);
+    if world.asked.iter().any(typing) {
+        return Err("the front was borrowed while the person was typing".into());
     }
     Ok(())
 }
