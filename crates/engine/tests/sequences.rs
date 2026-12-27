@@ -109,8 +109,8 @@ fn go(sequence: &Value, habits: &[String]) -> Went {
         let before = desk.fake.world().journal.len();
         let call = Call { caller: desk.caller.clone(), person: &yes, cancelled: &|| false };
         let say = match text(one, "do") {
-            "press" => serde_json::json!({"do": "press", "text": text(one, "text")}),
-            "menu" => serde_json::json!({"do": "menu", "text": text(one, "text")}),
+            "press" => serde_json::json!({"do": "press", "target": text(one, "text")}),
+            "menu" => serde_json::json!({"do": "menu", "target": text(one, "text")}),
             "open" => serde_json::json!({"do": "open", "target": text(one, "target")}),
             verb => step((verb, text(one, "target"), text(one, "text"))),
         };
