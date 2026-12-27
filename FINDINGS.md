@@ -24,6 +24,10 @@ Before: 2 runs each. After: 3 runs each.
 - **A pop-up shows its new value about 180 ms before its menu has closed, and a choice made in between is lost.** 6 of 30 quick choices went missing while the answer said ok. Waiting for the menu to go: 0 of 30, at about 0.5 s a choice instead of 0.3.
 - **Never in front, checked:** sampled through the whole suite, only TextEdit came forward, for its saves.
 
+## Hosted Macs
+
+- **2026-12-27: `open` waits for as long as macOS has a question about the app.** GitHub's image has a Chrome marked as downloaded, so the first launch asked "Are you sure you want to open it?" and the suite hung until it was cancelled. `look` opens apps the same way, so a newly downloaded app would hold up an agent's call just as long [guess: not tried].
+
 ## Web pages in Chrome
 
 Tried on one page of our own, in a Chrome with an empty profile behind another app. No real site yet.
