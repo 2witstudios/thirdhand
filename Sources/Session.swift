@@ -352,7 +352,7 @@ final class Session {
         AXUIElementSetAttributeValue(ax, "AXFrontmost" as CFString, kCFBooleanTrue)
         let end = Date().addingTimeInterval(2)
         while Date() < end {
-            if AX.get(ax, "AXFrontmost") as? Bool == true { usleep(60_000); return }
+            if Front.has(self) { usleep(60_000); return }
             usleep(15_000)
         }
         throw Fail("macOS didn't bring the app forward")

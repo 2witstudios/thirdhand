@@ -119,7 +119,7 @@ else:
     def remove_app(at): import shutil; shutil.rmtree(at)
     CHROME_ID = "com.google.Chrome"
     def chrome_up(profile, url):
-        name = front_app().rsplit(" ", 1)[0]
+        app = front_app(); name = app[:app.index(".app/") + 4] if ".app/" in app else ""
         sh("open", "-g", "-n", "-a", "/Applications/Google Chrome.app", "--args", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--disable-sync", url)
         return (lambda: next(int(l.split()[0]) for l in sh("ps", "-axo", "pid=,command=").stdout.splitlines() if profile in l and "/MacOS/Google Chrome " in l),
                 lambda: sh("open", name if name.endswith(".app") and "Chrome" not in name else "/System/Library/CoreServices/Finder.app"))
@@ -127,9 +127,14 @@ else:
     _cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics").CGEventSourceSecondsSinceLastEventType
     _cg.restype, _cg.argtypes = ctypes.c_double, [ctypes.c_int32, ctypes.c_uint32]
     def idle(): return _cg(0, 0xFFFFFFFF)
+    _as = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"); _paths = {}
     def front_app():
-        a = sh("lsappinfo", "front").stdout.strip()
-        return " ".join(x.split("=")[-1].strip('"') for x in sh("lsappinfo", "info", "-only", "bundlepath", "-only", "pid", a).stdout.split("\n") if x)
+        """Asked of macOS directly: starting `lsappinfo` for it took 40 ms, and missed short visits."""
+        time.sleep(.002); psn, pid = (ctypes.c_uint32 * 2)(), ctypes.c_int32()
+        if _as.GetFrontProcess(psn) or _as.GetProcessPID(psn, ctypes.byref(pid)): return "none"
+        p = pid.value
+        if p not in _paths: _paths[p] = sh("ps", "-o", "comm=", "-p", p).stdout.strip()
+        return f"{_paths[p]} {p}"
 
 def quiet(seconds=5, patience=90):
     """Wait until nobody has touched the computer for a while. False if they keep using it."""

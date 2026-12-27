@@ -127,6 +127,6 @@ else:
     ok, out, ms = c.act(EDITOR, ("type", ref, "three"), ("menu", "File > Save")); check(f"a save that needs the app in front works, and is confirmed ({ms} ms)", f"Saved to {note}" in out and note.read_text() == "three", out)
     ok, out, ms = c.act(EDITOR, ("type", ref, "four"), ("press", "cmd+s")); check(f"so does its shortcut, right after ({ms} ms)", f"Saved to {note}" in out and note.read_text() == "four", out)
     ok, out, ms = c.act(EDITOR, ("type", ref, "five"), ("menu", "File > Save")); check(f"and the menu, right after that ({ms} ms)", f"Saved to {note}" in out and note.read_text() == "five", out)
-    w.__exit__(); s = w.stay(EDITOR); check(f"it is in front only for a moment each time ({w.samples} samples, at most {s or 0:.2f} s)", (s or 0) < 2, w.longest)
+    w.__exit__(); s = w.stay(EDITOR); check(f"it is in front only for a moment each time ({w.samples} samples, at most {s or 0:.2f} s)", (s or 0) < 2, w.moves)
     here.close(EDITOR)
 here.close(APP); start(); print(f"{len(bad)} failed"); sys.exit(bool(bad))
