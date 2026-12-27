@@ -2,7 +2,7 @@
 
 use unicode_normalization::UnicodeNormalization;
 
-use crate::lexicon::entries;
+use crate::list::List;
 use crate::text::invisible;
 
 /// The label with every letter written the one way, and without characters that take no room.
@@ -142,8 +142,8 @@ pub(crate) fn unmasked(clear: &str) -> String {
 }
 
 /// Whether an entry stands at the end of these words.
-pub(crate) fn ends_in(words: &str, spaced: &'static str, unspaced: &'static str) -> bool {
+pub(crate) fn ends_in(words: &str, spaced: &List, unspaced: &List) -> bool {
     let bare = words.trim_end();
     let whole = |e: &str| bare.strip_suffix(e).is_some_and(|rest| rest.is_empty() || rest.ends_with(' '));
-    entries(spaced).any(whole) || entries(unspaced).any(|e| bare.ends_with(e))
+    spaced.entries().any(whole) || unspaced.entries().any(|e| bare.ends_with(e))
 }

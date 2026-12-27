@@ -2,7 +2,8 @@
 
 use crate::known::*;
 use crate::letters::{disguised, ends_in, humps, readable, spaced, spelled, unmasked};
-use crate::lexicon::{At, Hit, Lexicon, NAMES as RISKY, entries, part};
+use crate::lexicon::{Hit, Lexicon, NAMES as RISKY};
+use crate::list::{List, starts};
 use crate::phrases::*;
 use crate::risk::Risk;
 
@@ -24,8 +25,8 @@ pub(crate) fn risks(label: &str) -> Vec<Risk> {
 }
 
 fn spoken(clear: &str, words: &str) -> Vec<Risk> {
-    let loses = has(words, LOSES) || holds(words, LOSES_UNSPACED);
-    if !loses && (is(words, HARMLESS) || is(words, NAMES))
+    let loses = has(words, &LOSES) || holds(words, &LOSES_UNSPACED);
+    if !loses && (is(words, &HARMLESS) || is(words, &NAMES))
         || !loses && shows(clear, words) && !RISKY.begins(words)
     {
         return Vec::new();
@@ -45,7 +46,7 @@ fn spoken(clear: &str, words: &str) -> Vec<Risk> {
 
 /// The risks in these words, without what only names a thing: "Send settings", "付款日期".
 pub(crate) fn said(lexicon: &Lexicon, words: &str) -> Vec<Risk> {
-    let thing = |rest: &str| entries(THINGS).chain(entries(THINGS_UNSPACED)).any(|t| t == rest.trim());
+    let thing = |rest: &str| THINGS.contains(rest.trim()) || THINGS_UNSPACED.contains(rest.trim());
     let mut risks = Vec::new();
     for (risk, hit) in lexicon.find(words) {
         if (risk == Risk::Delete || !thing(&words[hit.to..])) && !risks.contains(&risk) {
@@ -59,7 +60,7 @@ pub(crate) fn said(lexicon: &Lexicon, words: &str) -> Vec<Risk> {
 /// name what is asked, but the person may say not to ask again.
 pub(crate) fn doubtful(label: &str) -> bool {
     let words = spaced(&readable(label));
-    let mild = |(_, hit): &(Risk, Hit)| entries(DOUBTFUL).any(|d| d == &words[hit.from..hit.to]);
+    let mild = |(_, hit): &(Risk, Hit)| DOUBTFUL.contains(&words[hit.from..hit.to]);
     let found = RISKY.find(&words);
     amounts(label).is_empty() && !found.is_empty() && found.iter().all(mild)
 }
@@ -68,17 +69,17 @@ pub(crate) fn doubtful(label: &str) -> bool {
 pub(crate) fn harmless(label: &str) -> bool {
     let clear = readable(label);
     let words = spaced(&clear);
-    let known = is(&words, NAMES)
-        || is(&words, HARMLESS)
-        || opens_more(&clear) && is(&format!("{}... ", words.trim_end()), NAMES);
-    let secret = has(&words, PASSWORDS) || holds(&words, PASSWORDS_UNSPACED);
+    let known = is(&words, &NAMES)
+        || is(&words, &HARMLESS)
+        || opens_more(&clear) && is(&format!("{}... ", words.trim_end()), &NAMES);
+    let secret = has(&words, &PASSWORDS) || holds(&words, &PASSWORDS_UNSPACED);
     let shows = shows(&clear, &words) && said(&RISKY, &words).is_empty();
     !disguised(&words) && one(&clear) && amounts(label).is_empty() && !secret && (known || shows)
 }
 
 /// Whether it saves what is open, and says nothing else.
 pub(crate) fn saves(label: &str) -> bool {
-    is(&spaced(&readable(label)), SAVES)
+    is(&spaced(&readable(label)), &SAVES)
 }
 
 /// "Print…": it asks more before anything happens.
@@ -89,15 +90,14 @@ fn opens_more(clear: &str) -> bool {
 /// Whether it begins or ends with a word for showing something, and says only that.
 fn shows(clear: &str, words: &str) -> bool {
     let bare = words.trim_start();
-    let after = |e: &str| bare.strip_prefix(e).filter(|rest| rest.starts_with(' '));
     // What it begins with isn't joined to anything.
-    let rest = entries(SHOWS).filter_map(after).min_by_key(|rest| rest.len());
-    let begins = rest.is_some() || entries(SHOWS_UNSPACED).any(|e| bare.starts_with(e));
+    let rest = SHOWS.begin(bare).map(|e| &bare[e.len()..]).min_by_key(|rest| rest.len());
+    let begins = rest.is_some() || SHOWS_UNSPACED.entries().any(|e| bare.starts_with(e));
     let more = rest.unwrap_or(words);
-    (begins || ends_in(words, SHOWS_LAST, SHOWS_LAST_UNSPACED))
+    (begins || ends_in(words, &SHOWS_LAST, &SHOWS_LAST_UNSPACED))
         && one(clear)
-        && !has(more, JOINS)
-        && !holds(words, JOINS_UNSPACED)
+        && !has(more, &JOINS)
+        && !holds(words, &JOINS_UNSPACED)
 }
 
 /// Whether nothing stands in it but words, so that no second thing can hide behind a sign.
@@ -124,56 +124,56 @@ pub(crate) fn answers(label: &str) -> Option<Answers> {
     let mark = !clear.trim().is_empty() && clear.chars().all(|c| "✓✔☑✅👍 ".contains(c));
     if !one(&clear) && !mark {
         None
-    } else if mark || is(&words, NOTED) {
+    } else if mark || is(&words, &NOTED) {
         Some(Answers::Agrees)
     } else {
-        is(&words, REFUSES).then_some(Answers::Refuses)
+        is(&words, &REFUSES).then_some(Answers::Refuses)
     }
 }
 
 /// Whether it agrees to something, though it calls itself a list or a tab.
 pub(crate) fn agrees(label: &str) -> bool {
-    is(&spaced(&readable(label)), AGREES)
+    is(&spaced(&readable(label)), &AGREES)
 }
 
 /// Whether a field holds a password, though it may show it.
 pub(crate) fn password(label: &str) -> bool {
     let words = spaced(&readable(label));
-    has(&words, PASSWORDS) || holds(&words, PASSWORDS_UNSPACED)
+    has(&words, &PASSWORDS) || holds(&words, &PASSWORDS_UNSPACED)
 }
 
 /// Whether it types what is on the clipboard, or was kept, where the cursor is.
 pub(crate) fn pastes(label: &str) -> bool {
     let words = spaced(&readable(label));
-    has(&words, PASTES) || holds(&words, PASTES_UNSPACED)
+    has(&words, &PASTES) || holds(&words, &PASTES_UNSPACED)
 }
 
 /// Whether a field looks for something, going by how its name begins.
 pub(crate) fn searches(field: &str) -> bool {
     let words = spaced(&readable(field));
-    let begins = entries(SEARCHES).any(|e| part(&words, e, At::First))
-        || entries(SEARCHES_UNSPACED).any(|e| words.trim().starts_with(e));
+    let begins = SEARCHES.begin(words.trim_start()).next().is_some()
+        || SEARCHES_UNSPACED.entries().any(|e| words.trim().starts_with(e));
     begins && said(&RISKY, &words).is_empty()
 }
 
 /// Whether a browser's field looks on the page only, and takes no address.
 pub(crate) fn on_page(field: &str) -> bool {
-    is(&spaced(&readable(field)), ON_PAGE)
+    is(&spaced(&readable(field)), &ON_PAGE)
 }
 
 /// Whether Return begins a new line in this large field of a page.
 pub(crate) fn paper(field: &str) -> bool {
-    is(&spaced(&readable(field)), PAPER)
+    is(&spaced(&readable(field)), &PAPER)
 }
 
 /// Whether everything in a menu of this name only shows or orders something.
 pub(crate) fn sorts(menu: &str) -> bool {
-    is(&spaced(&readable(menu)), SORTS)
+    is(&spaced(&readable(menu)), &SORTS)
 }
 
 /// The same for a menu of the menu bar.
 pub(crate) fn looking(menu: &str) -> bool {
-    is(&spaced(&readable(menu)), LOOKING)
+    is(&spaced(&readable(menu)), &LOOKING)
 }
 
 /// Whether a word in it looks like a file's name: "invoice.pdf.exe · 2 MB".
@@ -190,7 +190,7 @@ pub(crate) fn file(label: &str) -> bool {
             && letters
             && !initials
             && !address
-            && !is(&format!(" {} ", word.to_lowercase()), NO_FILES)
+            && !is(&format!(" {} ", word.to_lowercase()), &NO_FILES)
     })
 }
 
@@ -222,16 +222,17 @@ pub(crate) fn amounts(text: &str) -> Vec<String> {
 }
 
 /// Whether the words are one of these, and nothing else.
-fn is(words: &str, list: &'static str) -> bool {
-    entries(list).any(|e| e == words.trim())
+fn is(words: &str, list: &List) -> bool {
+    list.contains(words.trim())
 }
 
-pub(crate) fn has(words: &str, list: &'static str) -> bool {
-    entries(list).any(|e| part(words, e, At::Anywhere))
+pub(crate) fn has(words: &str, list: &List) -> bool {
+    starts(words).any(|at| list.begin(&words[at..]).next().is_some())
 }
 
-pub(crate) fn holds(words: &str, list: &'static str) -> bool {
-    entries(list).any(|e| words.contains(e))
+pub(crate) fn holds(words: &str, list: &List) -> bool {
+    // All of them are in scripts of their own.
+    !words.is_ascii() && list.entries().any(|e| words.contains(e))
 }
 
 #[cfg(test)]

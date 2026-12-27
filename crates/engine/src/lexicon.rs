@@ -2,18 +2,14 @@
 //! "cancel order" counts and the "order" in it doesn't; and "sort order" is harmless as a whole.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use crate::list::{entries, first, starts};
 use crate::more::{MORE, MORE_UNSPACED};
 use crate::phrases::{AROUND, HARMLESS, HARMLESS_UNSPACED};
 use crate::risk::Risk;
 use crate::words::{SPACED, UNSPACED};
-
-/// The entries of a list.
-pub(crate) fn entries(list: &'static str) -> impl Iterator<Item = &'static str> {
-    list.split(',').map(str::trim).filter(|e| !e.is_empty())
-}
 
 /// Where in a name an entry has to be.
 #[derive(Clone, Copy, PartialEq)]
@@ -43,55 +39,41 @@ pub(crate) struct Hit {
 pub(crate) struct Lexicon {
     /// By an entry's first word.
     whole: HashMap<&'static str, Vec<Entry>>,
-    stems: Vec<(Risk, &'static str)>,
-    /// In languages without spaces.
-    inside: Vec<Entry>,
+    /// Beginnings of words, by their first letter.
+    stems: HashMap<char, Vec<(Risk, &'static str)>>,
+    /// In languages without spaces, by their first letter.
+    inside: HashMap<char, Vec<Entry>>,
 }
 
-type List = &'static [(Risk, &'static str)];
+type Risky = &'static [(Risk, &'static str)];
 
 /// For a control's name.
 pub(crate) static NAMES: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[SPACED, MORE]));
 /// For what a window says around it.
 pub(crate) static WINDOWS: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[SPACED, MORE, AROUND]));
 
-/// Whether an entry's words are among these, which have one space around each.
-pub(crate) fn part(words: &str, entry: &str, at: At) -> bool {
-    places(words, entry, at).next().is_some()
-}
-
-fn places(words: &str, entry: &str, at: At) -> impl Iterator<Item = usize> {
-    let end = words.trim_end().len();
-    words.match_indices(entry).map(|(i, _)| i).filter(move |&i| {
-        let to = i + entry.len();
-        let whole = words[..i].ends_with(' ') && words[to..].starts_with(' ');
-        whole
-            && match at {
-                At::Anywhere => true,
-                At::Alone => i == 1 && to == end,
-                At::First => i == 1,
-                At::Last => to == end,
-            }
-    })
+fn letter(words: &str) -> char {
+    words.chars().next().unwrap_or(' ')
 }
 
 impl Lexicon {
-    fn new(lists: &[List]) -> Lexicon {
-        let mut l = Lexicon { whole: HashMap::new(), stems: Vec::new(), inside: Vec::new() };
+    fn new(lists: &[Risky]) -> Lexicon {
+        let mut l = Lexicon { whole: HashMap::new(), stems: HashMap::new(), inside: HashMap::new() };
         for (risk, list) in lists.iter().copied().flatten() {
             for entry in entries(list) {
                 match entry.strip_suffix('*') {
-                    Some(stem) => l.stems.push((*risk, stem)),
+                    Some(stem) => l.stems.entry(letter(stem)).or_default().push((*risk, stem)),
                     None => l.add(entry, Some(*risk)),
                 }
             }
         }
-        entries(HARMLESS).for_each(|e| l.add(e, None));
+        HARMLESS.entries().for_each(|e| l.add(e, None));
         let risky = UNSPACED.iter().chain(MORE_UNSPACED);
         let risky = risky.flat_map(|(risk, list)| entries(list).map(move |e| (Some(*risk), e)));
-        for (risk, entry) in risky.chain(entries(HARMLESS_UNSPACED).map(|e| (None, e))) {
+        for (risk, entry) in risky.chain(HARMLESS_UNSPACED.entries().map(|e| (None, e))) {
             let at = if entry.starts_with('=') { At::Alone } else { At::Anywhere };
-            l.inside.push(Entry { words: entry.trim_start_matches('='), at, risk });
+            let words = entry.trim_start_matches('=');
+            l.inside.entry(letter(words)).or_default().push(Entry { words, at, risk });
         }
         l
     }
@@ -104,33 +86,41 @@ impl Lexicon {
             _ => At::Anywhere,
         };
         let words = entry.trim_start_matches(['=', '^', '$']);
-        self.whole.entry(words.split(' ').next().unwrap_or(words)).or_default().push(Entry {
-            words,
-            at,
-            risk,
-        });
+        self.whole.entry(first(words)).or_default().push(Entry { words, at, risk });
     }
 
     /// Everything in these words that speaks of a risk, in the order it stands there.
     pub(crate) fn find(&self, words: &str) -> Vec<(Risk, Hit)> {
         let mut hits: Vec<Hit> = Vec::new();
-        let different: BTreeSet<&str> = words.split_whitespace().collect();
-        for word in different {
-            for e in self.whole.get(word).into_iter().flatten() {
-                let hit = |from| Hit { risk: e.risk, from, to: from + e.words.len() };
-                hits.extend(places(words, e.words, e.at).map(hit));
+        let end = words.trim_end().len();
+        for from in starts(words) {
+            let here = &words[from..];
+            for e in self.whole.get(first(here)).into_iter().flatten() {
+                let to = from + e.words.len();
+                let whole = here.strip_prefix(e.words).is_some_and(|rest| rest.starts_with(' '));
+                let placed = match e.at {
+                    At::Anywhere => true,
+                    At::Alone => from == 1 && to == end,
+                    At::First => from == 1,
+                    At::Last => to == end,
+                };
+                if whole && placed {
+                    hits.push(Hit { risk: e.risk, from, to });
+                }
+            }
+            for (risk, _) in
+                self.stems.get(&letter(here)).into_iter().flatten().filter(|s| here.starts_with(s.1))
+            {
+                hits.push(Hit { risk: Some(*risk), from, to: from + first(here).len() });
             }
         }
-        for (risk, stem) in &self.stems {
-            for (from, _) in words.match_indices(stem).filter(|(i, _)| words[..*i].ends_with(' ')) {
-                let to = words[from..].find(' ').map_or(words.len(), |n| from + n);
-                hits.push(Hit { risk: Some(*risk), from, to });
+        for (from, c) in words.char_indices() {
+            for e in self.inside.get(&c).into_iter().flatten().filter(|e| words[from..].starts_with(e.words))
+            {
+                if e.at != At::Alone || words.trim() == e.words {
+                    hits.push(Hit { risk: e.risk, from, to: from + e.words.len() });
+                }
             }
-        }
-        for e in &self.inside {
-            let alone = |from: usize| words.trim() == e.words && from == 1;
-            let found = words.match_indices(e.words).filter(|(i, _)| e.at != At::Alone || alone(*i));
-            hits.extend(found.map(|(from, _)| Hit { risk: e.risk, from, to: from + e.words.len() }));
         }
         hits.sort_by_key(|h| (h.from, Reverse(h.to)));
         hits.dedup();

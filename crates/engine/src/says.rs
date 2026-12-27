@@ -4,7 +4,7 @@
 use crate::hands::{App, Kind};
 use crate::known::{ASKS, CONDITIONS, CONDITIONS_UNSPACED, SAYS, SAYS_UNSPACED};
 use crate::letters::{readable, spaced};
-use crate::lexicon::{WINDOWS, entries};
+use crate::lexicon::WINDOWS;
 use crate::names::{amounts, harmless, has, holds, said};
 use crate::phrases::{LOSES, LOSES_UNSPACED, SAVING, SAVING_UNSPACED};
 use crate::risk::Risk;
@@ -51,7 +51,7 @@ pub(crate) fn said_around<'v>(app: &App, around: &'v [Control], c: &Control) -> 
 pub(crate) fn risks(text: &str) -> Vec<Risk> {
     let words = spaced(&readable(text));
     let mut risks = said(&WINDOWS, &words);
-    if (has(&words, LOSES) || holds(&words, LOSES_UNSPACED)) && !risks.contains(&Risk::Delete) {
+    if (has(&words, &LOSES) || holds(&words, &LOSES_UNSPACED)) && !risks.contains(&Risk::Delete) {
         risks.push(Risk::Delete);
     }
     if !amounts(text).is_empty() && !risks.contains(&Risk::Pay) {
@@ -82,7 +82,7 @@ pub(crate) fn refused(texts: &[&str], label: &str) -> Vec<Risk> {
         // "Do you want to cancel your order?" "Cancel."
         let itself = words.contains(&button);
         let unsaved =
-            question(t) && (has(&words, SAVING) || holds(&words, SAVING_UNSPACED)) && !t.contains('%');
+            question(t) && (has(&words, &SAVING) || holds(&words, &SAVING_UNSPACED)) && !t.contains('%');
         // "This can't be undone." under "Delete them?"
         let part = asked && !question(t) && !risks(t).is_empty();
         if unsaved {
@@ -102,9 +102,7 @@ fn safe_to_refuse(text: &str) -> bool {
     }
     let words = spaced(&readable(text));
     // What is asked about begins here.
-    let after =
-        |e: &str| words[1..].strip_prefix(e).filter(|rest| rest.starts_with(' ')).map(|_| e.len() + 2);
-    let asks = entries(ASKS).filter_map(after).max();
+    let asks = ASKS.begin(&words[1..]).map(|e| e.len() + 2).max();
     // "Are you sure?" is about what else is said.
     if asks.is_some_and(|at| at >= words.len()) {
         return true;
@@ -140,7 +138,7 @@ fn statement(text: &str) -> bool {
     if bare.len() > 200 || !bare.chars().all(plain) {
         return false;
     }
-    if entries(SAYS).any(|e| e == spaced(bare).trim()) {
+    if SAYS.contains(spaced(bare).trim()) {
         return true;
     }
     if !risks(text).is_empty() {
@@ -150,7 +148,7 @@ fn statement(text: &str) -> bool {
     let words = spaced(bare).split_whitespace().map(numbers).collect::<Vec<_>>().join(" ");
     let free = |rest: &str| {
         let rest = format!(" {} ", rest.trim());
-        !has(&rest, CONDITIONS) && !holds(&rest, CONDITIONS_UNSPACED)
+        !has(&rest, &CONDITIONS) && !holds(&rest, &CONDITIONS_UNSPACED)
     };
     let few = |rest: &str, most: usize| rest.split_whitespace().count() <= most;
     let says = |e: &str| {
@@ -162,7 +160,7 @@ fn statement(text: &str) -> bool {
                     || after.is_some_and(|r| few(r, 2) && free(r)))
     };
     let short = words.chars().count() <= 14 && free(&words);
-    harmless(bare) || entries(SAYS).any(says) || short && holds(&words, SAYS_UNSPACED)
+    harmless(bare) || SAYS.entries().any(says) || short && holds(&words, &SAYS_UNSPACED)
 }
 
 #[cfg(test)]

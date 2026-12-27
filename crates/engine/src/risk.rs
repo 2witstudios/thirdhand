@@ -222,7 +222,7 @@ fn told(label: &str) -> bool {
 
 /// The names of keys, menus and buttons with which an app that keeps files opens them.
 fn opens(label: &str) -> bool {
-    names::has(&spaced(&readable(label)), OPENS)
+    names::has(&spaced(&readable(label)), &OPENS)
 }
 
 fn blank(label: &str) -> bool {
@@ -272,7 +272,7 @@ fn at_once(texts: &[&str]) -> bool {
     texts
         .iter()
         .map(|t| spaced(&readable(t)))
-        .any(|w| names::has(&w, AT_ONCE) || names::holds(&w, AT_ONCE_UNSPACED))
+        .any(|w| names::has(&w, &AT_ONCE) || names::holds(&w, &AT_ONCE_UNSPACED))
 }
 
 fn item(app: &App, path: &[String]) -> Option<Found> {
