@@ -75,7 +75,9 @@ func open(_ bundle: String) {
     let how = NSWorkspace.OpenConfiguration(); how.activates = true
     space.openApplication(at: space.urlForApplication(withBundleIdentifier: bundle)!, configuration: how)
 }
-func front() -> String { space.frontmostApplication?.bundleIdentifier ?? "nobody" }
+// What macOS reported last. `frontmostApplication` can keep an old answer for 10 s if another thread than the main one asks.
+var inFront = "nobody"
+func front() -> String { lock.lock(); defer { lock.unlock() }; return inFront }
 func bring(_ bundle: String) {
     for i in 0..<100 where front() != bundle { if i % 20 == 0 { open(bundle) }; usleep(50_000) }
     if front() != bundle { say("NOT IN FRONT \(bundle) but \(front())") }
@@ -108,18 +110,18 @@ func over(_ what: String, _ time: Int) {
 func drive() -> Never {
     say("may: accessibility \(AXIsProcessTrusted())")
     let other = pid_t(CommandLine.arguments[2])!
-    for hold in [0, 20, 80] { for _ in 0..<8 {
+    for hold in [0, 20, 80] { for _ in 0..<6 {
         ready(); say("TRY real tab-\(hold)")
         key(48, with: command, hold: hold); over("tab", 1500)
     } }
-    for _ in 0..<8 {
+    for _ in 0..<5 {
         ready(); say("TRY real spotlight")
         key(49, with: command); wait(700)
         for c in word { key(c); wait(50) }
         wait(900); key(36); over("spotlight", 3000)
         if front() != calculator { key(53); wait(200); key(53) }
     }
-    for _ in 0..<8 {
+    for _ in 0..<5 {
         ready(); say("TRY real launcher")
         kill(other, SIGUSR1); wait(400)
         for _ in 0..<4 { key(letters.randomElement()!); wait(60) }
@@ -155,6 +157,11 @@ default:
     // Who is in front is told to the main thread, so that one has to be free.
     let app = NSApplication.shared
     app.setActivationPolicy(.prohibited)
+    inFront = space.frontmostApplication?.bundleIdentifier ?? "nobody"
+    space.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: nil) { n in
+        let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        lock.lock(); inFront = a?.bundleIdentifier ?? "?"; lock.unlock()
+    }
     Thread.detachNewThread { drive() }
     app.run()
 }
