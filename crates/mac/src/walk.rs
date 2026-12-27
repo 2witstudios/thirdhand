@@ -53,8 +53,8 @@ pub(crate) trait Tree {
     type El: Clone + Eq + Hash;
     fn facts(&self, el: &Self::El) -> Result<Facts<Self::El>, Lost>;
     fn rows(&self, el: &Self::El) -> Result<Rows<Self::El>, Lost>;
-    /// All that is in this is about to be asked for its facts.
-    fn ahead(&self, el: &Self::El);
+    /// All that is in this is about to be asked for its facts. It is a window, or a row that may be out of view.
+    fn ahead(&self, el: &Self::El, window: bool);
     /// What this is in.
     fn parent(&self, el: &Self::El) -> Result<Self::El, Lost>;
 }
@@ -120,7 +120,7 @@ pub(crate) fn read<T: Tree>(
     let small = std::mem::take(&mut walk.kept.small);
     for w in windows {
         if small.contains(w) {
-            tree.ahead(w);
+            tree.ahead(w, true);
         }
         let (seen, parts) = (walk.seen, walk.out.len());
         walk.go(w, &Spot::default())?;
@@ -303,7 +303,7 @@ impl<T: Tree> Walk<'_, T> {
                     continue;
                 }
                 if !late {
-                    self.tree.ahead(row);
+                    self.tree.ahead(row, false);
                     match self.row(row, &at) {
                         Err(Lost::Late) => late = true,
                         Err(lost) => return Err(lost),

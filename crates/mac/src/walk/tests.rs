@@ -27,7 +27,7 @@ impl Tree for Fake {
     fn rows(&self, el: &u32) -> Result<Rows<u32>, Lost> {
         self.rows.get(el).cloned().ok_or(Lost::Nothing)
     }
-    fn ahead(&self, el: &u32) {
+    fn ahead(&self, el: &u32, _: bool) {
         self.whole.borrow_mut().push(*el);
     }
     fn parent(&self, el: &u32) -> Result<u32, Lost> {

@@ -23,14 +23,33 @@ pub(crate) const FACTS: [&str; 9] = [
     "AXSelected",
     "AXChildren",
 ];
-/// Asked as well, last, where something left out without a word that it is of no special sort, as pages do.
-pub(crate) const NAME_OF_SORT: &str = "AXRoleDescription";
+/// Asked after those where something left out without a word that it is of no special sort, as pages do.
+const NAME_OF_SORT: &str = "AXRoleDescription";
+/// What an empty field says in place of a name. Last, and left out of a question about a whole window, where only
+/// the few fields without a name are asked for it afterwards.
+const HINT: &str = "AXPlaceholderValue";
 /// Its name and what describes it.
 const TITLE: std::ops::Range<usize> = 2..4;
 
+/// The questions about one thing.
+pub(crate) struct Questions {
+    /// For something asked by itself, and for what is in a row. SwiftUI makes what is out of view anew for each
+    /// question, so there is no asking it for more afterwards.
+    pub(crate) all: Names,
+    /// For a whole window in one question: as little as will do, without the name of its sort and with it.
+    window: [Names; 2],
+}
+
+impl Questions {
+    pub(crate) fn new() -> Questions {
+        let names = |more: &[&'static str]| Names::new(&[&FACTS[..], more].concat());
+        Questions { all: names(&[NAME_OF_SORT, HINT]), window: [names(&[]), names(&[NAME_OF_SORT])] }
+    }
+}
+
 /// Asks the real app, until then.
 pub(crate) struct Asking<'a> {
-    pub(crate) facts: &'a [Names; 2],
+    pub(crate) questions: &'a Questions,
     pub(crate) rows: &'a Names,
     pub(crate) sorts: &'a RefCell<Sorts>,
     pub(crate) until: Moment,
@@ -48,10 +67,10 @@ pub(crate) struct Early {
 }
 
 impl Early {
-    pub(crate) fn ask(of: El, names: &Arc<[Names; 2]>, sorts: &Sorts, until: Moment) -> Early {
+    pub(crate) fn ask(of: El, questions: &Arc<Questions>, sorts: &Sorts, until: Moment) -> Early {
         let (tell, told) = channel();
-        let (its, names, which) = (of.clone(), Arc::clone(names), usize::from(sorts.left_out));
-        std::thread::spawn(move || drop(tell.send(its.ask_whole(&names[which], until))));
+        let (its, questions, which) = (of.clone(), Arc::clone(questions), usize::from(sorts.left_out));
+        std::thread::spawn(move || drop(tell.send(its.ask_whole(&questions.window[which], until))));
         Early { of, told }
     }
 }
@@ -121,28 +140,31 @@ impl Sorts {
 }
 
 impl Asking<'_> {
-    fn names(&self) -> &Names {
-        &self.facts[usize::from(self.sorts.borrow().left_out)]
-    }
-
     /// Adds what only some things have, so that not all are asked for it: where a page is from, and what an empty field
     /// says in place of its name. A page that can't say has no address, and then its website can't be told.
     fn whole(&self, el: &El, all: &[Value], mut about: Facts<El>) -> Result<Facts<El>, Lost> {
         let named = all.get(TITLE).is_some_and(|t| t.iter().any(|t| !t.text().is_empty()));
-        let more = match about.role.as_str() {
-            "AXWebArea" => "AXURL",
-            role if FIELDS.contains(&role) && !named => "AXPlaceholderValue",
-            _ => return Ok(about),
-        };
-        let more = match el.get(more, self.until) {
-            Ok(more) => more.text(),
-            Err(Lost::Late) => return Err(Lost::Late),
-            Err(_) => String::new(),
-        };
-        if about.role == "AXWebArea" {
-            about.address = more;
-        } else if !more.is_empty() {
-            about.label = more;
+        let told = |more: Result<Value, Lost>| more.map(|v| v.text());
+        match about.role.as_str() {
+            "AXWebArea" => match told(el.get("AXURL", self.until)) {
+                Ok(address) => about.address = address,
+                Err(Lost::Late) => return Err(Lost::Late),
+                Err(_) => {}
+            },
+            role if FIELDS.contains(&role) && !named => {
+                let hint = match all.get(FACTS.len() + 1) {
+                    Some(hint) => hint.text(),
+                    None => match told(el.get(HINT, self.until)) {
+                        // It has none. If it can't say, it is asked by itself for everything.
+                        Err(Lost::Nothing) => String::new(),
+                        hint => hint?,
+                    },
+                };
+                if !hint.is_empty() {
+                    about.label = hint;
+                }
+            }
+            _ => {}
         }
         Ok(about)
     }
@@ -155,15 +177,18 @@ impl Tree for Asking<'_> {
         if let Some(told) = self.ahead.borrow_mut().remove(el) {
             return Ok(told);
         }
-        let all = el.ask(self.names(), self.until)?;
+        let all = el.ask(&self.questions.all, self.until)?;
         self.sorts.borrow_mut().learn(&all);
         self.whole(el, &all, facts(&all).ok_or(Lost::Unclear)?)
     }
 
-    fn ahead(&self, el: &El) {
+    fn ahead(&self, el: &El, window: bool) {
         let early = self.early.take().filter(|early| early.of == *el);
         let early = early.and_then(|e| e.told.recv_timeout(clock::left(self.until)).ok());
-        let Whole(told) = early.unwrap_or_else(|| el.ask_whole(self.names(), self.until));
+        let Whole(told) = early.unwrap_or_else(|| {
+            let which = &self.questions.window[usize::from(self.sorts.borrow().left_out)];
+            el.ask_whole(if window { which } else { &self.questions.all }, self.until)
+        });
         // One for a password is always told as one, so a name it shares with plain fields is found out here too.
         for (_, about) in told.iter().filter(|(_, about)| about.get(1).is_some_and(|sort| !sort.missing())) {
             self.sorts.borrow_mut().learn(about);

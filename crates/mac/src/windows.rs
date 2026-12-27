@@ -114,12 +114,18 @@ pub(crate) fn put_back(theirs: i32) {
 fn raise(w: Window, pid: i32, end: Moment) -> bool {
     let until = end.min(clock::now() + quirks::RAISING);
     let all = El::app(w.pid).get("AXWindows", until).map(|v| v.elements()).unwrap_or_default();
-    let Some(el) = all.into_iter().find(|el| el.window() == Some(w.id)) else { return false };
-    if el.perform("AXRaise", until).is_err() {
+    let Some(el) = all.into_iter().find(|el| el.window() == Some(w.id)) else {
+        clock::trace(&format!("{w:?} isn't among its app's windows"));
+        return false;
+    };
+    let done = el.perform("AXRaise", until);
+    if done.is_err() {
+        clock::trace(&format!("{w:?} wasn't raised: {done:?}"));
         return false;
     }
     while !over(pid).contains(&w) {
         if clock::left(until).is_zero() {
+            clock::trace(&format!("{w:?} was raised, but not over {pid}: {:?}", shown()));
             return false;
         }
         ears::next(until.min(clock::now() + quirks::WINDOW_SERVER));
