@@ -160,7 +160,7 @@ window "Contacts"
 </window>
 ```
 
-A click of the person's can come in the very moment in which something opens over their window. If the platform has caught it and couldn't send it on, the answer says once, below the receipts: `A click of the person's went nowhere, because it came just as something opened here. Tell them, so that they can click again.` If the system doesn't let the platform look after their clicks at all, it says that instead: one may have landed in what opened. Neither changes a receipt. What is known only after the call is in the next answer about that app.
+A click of the person's can come in the very moment in which something opens over their window. If the platform has caught it and couldn't send it on, the answer says once, below the receipts or above the window that `look` shows: `A click of the person's went nowhere, because it came just as something opened here. Tell them, so that they can click again.` If the system doesn't let the platform look after their clicks at all, it says that instead: one may have landed in what opened. Neither changes a receipt. What is known only after the call, or in a call that failed, is in the next answer about that app.
 
 ### A field that didn't stay
 
@@ -372,7 +372,7 @@ One table of rules says it, and nothing else does. A rule has an answer: **allow
 | `change` | what is known to be harmless, below | allow | allow |
 | `send`, `delete`, `pay`, `publish`, `install`, `share`, `upload` | by its name, or by what the window says that it agrees to | ask | allow |
 | `unclear` | everything else | ask | allow |
-| `front` | come in front, when a step works no other way and the person's hands are still; start an app or open a file, which can bring it there | allow | allow |
+| `front` | come in front, when a step works no other way and the person's hands are still; start an app or open a file, also from the file manager or by a link whose address is for an app (`mailto:`), which can bring it there | allow | allow |
 | `sign_in` | with a saved login; not built yet | ask | ask |
 | an app | without a rule of its own | **ask** | allow |
 | a website | without a rule of its own, or one that can't be told | **ask** | allow |
@@ -401,6 +401,8 @@ What is done on a website is answered for that website, and for the app only by 
 **A browser's own buttons, menus and keys act on the page it shows**, and need its website: to share it, save it, search in it, copy its address or hand it a file. Only what leaves the page or lets it be doesn't: the address field, tabs, a new window, Back. **Where an address leads is a website too.** One that can't be told, by its spelling or because it is only words to search for, is a new website.
 
 **A link says where it leads**, if the platform can tell (`Control.leads`). To another page of its own website it is looking, unless its name does something, below. To another website it needs that one, and the question says so: `open and use bank.example.org with the link “Your account”`. So it does if its name does something as well: `click “Pay now” on example.com, which opens and uses bank.example.org`. Without an address it is judged by its name, like a button. An address that couldn't be read is `Site::Untold` and asks, and so does a link without a name.
+
+**What `front` can't stop.** An app also comes in front where nothing says that it will: a website that hands over to an app by itself, a menu's "Show in Finder", a link whose address couldn't be read, a link to a website in an app that is no browser, and in the file manager whatever isn't called like a file, since it can be a folder. All of these stay as free as they are without the rule. So do addresses that a browser keeps to itself, such as `javascript:` and `about:`.
 
 **What a name does is the same on everything that carries it**: a button, a link, a tab, a key, a menu's item. It does something if it
 

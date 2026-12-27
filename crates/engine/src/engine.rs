@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use crate::clicks::Clicks;
 use crate::find::Refs;
 use crate::front::{Borrowed, OneFront};
 use crate::guard::{Ask, Guard, Question, Said, Verdict};
@@ -168,6 +169,7 @@ pub struct Engine {
     pub(crate) limits: Limits,
     chairs: Mutex<HashMap<u64, Arc<Chair>>>,
     one_front: OneFront,
+    pub(crate) clicks: Clicks,
     stopped: AtomicBool,
     jobs: Arc<Jobs>,
 }
@@ -189,6 +191,7 @@ impl Engine {
             limits,
             chairs: Mutex::default(),
             one_front: OneFront::default(),
+            clicks: Clicks::default(),
             stopped: AtomicBool::new(false),
             jobs,
         }
@@ -258,8 +261,8 @@ impl Engine {
                     Some((asked, c)) => whole::look(app, &told, c, &refs.line(c), asked),
                     None => report::look(app, &told, &refs.lines(&told), filter),
                 };
-                let text = note.map(|n| format!("{n}\n")).unwrap_or_default() + &text;
-                Ok(Outcome { text, ..Outcome::default() })
+                let notes = note.into_iter().chain(watch.clicks()).map(|n| format!("{n}\n"));
+                Ok(Outcome { text: notes.collect::<String>() + &text, ..Outcome::default() })
             })
         })
     }
@@ -323,9 +326,8 @@ impl Engine {
                 let was = run.before_last.clone().unwrap_or_else(|| first.clone());
                 // Cancelled or gone: what was last seen has to do.
                 let _ = run.settle(&was).and_then(|()| run.look(Scope::Whole));
-                // What became of the person's clicks can be known only now.
-                let _ = run.watch.listen(run.watch.now());
-                let text = report::act(&run, &steps, &receipts, &first);
+                let clicks = run.watch.clicks();
+                let text = report::act(&run, &steps, &receipts, &clicks, &first);
                 // Also when what was done last only couldn't be seen: the rest was asked for, and isn't done.
                 let early = receipts.len() < steps.len();
                 let failed =
@@ -380,7 +382,7 @@ impl Engine {
         };
         let person = Asking { person: call.person, note: &chair.asking };
         let call = Going { person: &person, ..*call };
-        work(&call, Watch::new(&*self.hands, app, &self.limits, &halt, doubts), refs).map_err(words)
+        work(&call, Watch::new(self, app, &halt, doubts), refs).map_err(words)
     }
 }
 

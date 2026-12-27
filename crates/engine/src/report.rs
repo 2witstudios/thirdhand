@@ -22,7 +22,13 @@ const SPARE: usize = 600;
 const SMALL: usize = 40;
 
 /// The answer to `act`.
-pub(crate) fn act(run: &Run<'_>, steps: &[Step], receipts: &[Receipt], first: &Told) -> String {
+pub(crate) fn act(
+    run: &Run<'_>,
+    steps: &[Step],
+    receipts: &[Receipt],
+    clicks: &[&str],
+    first: &Told,
+) -> String {
     let mut out = summary(steps.len(), receipts);
     let lines = lines(run, steps, receipts);
     let size: usize = lines.iter().map(|(_, l)| l.chars().count() + 1).sum();
@@ -31,7 +37,7 @@ pub(crate) fn act(run: &Run<'_>, steps: &[Step], receipts: &[Receipt], first: &T
     } else {
         short(&mut out, &lines)
     }
-    run.watch.clicks.iter().for_each(|said| push(&mut out, said));
+    clicks.iter().for_each(|said| push(&mut out, said));
     let along = along(run, receipts, first);
     if !along.is_empty() {
         let _ = write!(out, "\nAlong the way:\n{}", fence(&run.watch.app.name, &along));
