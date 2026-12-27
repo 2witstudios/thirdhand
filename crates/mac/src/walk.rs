@@ -46,6 +46,8 @@ pub(crate) trait Tree {
     type El: Clone + Eq + Hash;
     fn facts(&self, el: &Self::El) -> Result<Facts<Self::El>, Lost>;
     fn rows(&self, el: &Self::El) -> Result<Rows<Self::El>, Lost>;
+    /// All that is in this is about to be asked for its facts.
+    fn ahead(&self, el: &Self::El);
 }
 
 /// What is kept of an app between reads.
@@ -252,6 +254,7 @@ impl<T: Tree> Walk<'_, T> {
                     continue;
                 }
                 if !late {
+                    self.tree.ahead(row);
                     match self.row(row, &at) {
                         Err(Lost::Late) => late = true,
                         Err(lost) => return Err(lost),

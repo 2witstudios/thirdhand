@@ -1,6 +1,7 @@
 // The form the contract tests work on, in AppKit: `Contract <file>` shows it behind whatever is in front and
 // writes down there what it is told. `Someone <file> front` is the app that someone else is using.
 import AppKit
+import SwiftUI
 
 let args = CommandLine.arguments
 let book = args[1]
@@ -14,6 +15,20 @@ func told(_ line: String) {
     close(file)
 }
 
+/// A list longer than its window. One row out of view has a secret in it.
+struct People: View {
+    struct Person: Identifiable { let id: Int }
+    var body: some View {
+        Table((1...60).map(Person.init)) {
+            TableColumn("Name") { Text("Person \($0.id)") }
+            TableColumn("City") { Text("City \($0.id)") }
+            TableColumn("Note") { p in
+                if p.id == 50 { SecureField("Pin", text: .constant("hunter2")) } else { Text("Note \(p.id)") }
+            }
+        }
+    }
+}
+
 final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuItemValidation {
     let window = NSWindow(
         contentRect: NSRect(x: 120, y: 120, width: 360, height: 420), styleMask: [.titled, .closable], backing: .buffered,
@@ -25,7 +40,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
 
     func applicationDidFinishLaunching(_: Notification) {
         window.title = someone ? "Someone" : "Contract"
-        if !someone { fill() }
+        if someone { window.contentView = NSHostingView(rootView: People()) } else { fill() }
         bar()
         if someone {
             window.makeKeyAndOrderFront(nil)

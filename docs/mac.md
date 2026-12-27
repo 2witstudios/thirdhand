@@ -66,3 +66,23 @@ For the record of the desk (HAND-2.7). Measured on hosted macOS 15 and 26 (runs 
 - On macOS 26 the display's sleep also locked the screen: `loginwindow` came 0.8 s after the notice about the sleep.
 - The menu bar's app stays the old one during a question and a lock. It is no sign of either.
 - Not measured: a lock by keys on macOS 26 (the keys sent didn't lock it), another user's session, and how much of this a person at the computer changes.
+
+## What reading costs
+
+A window with 60 rows of four cells, 10 of them in view: 557 things in SwiftUI, each copy of the app read once in a
+fresh state. Medians of 12 copies (run 52057139696) and 8 copies (run 52059491608).
+
+| | macOS 15 | macOS 26 |
+|---|---|---|
+| Ten things about a cell or a text in view, in one question | 0.1 ms | 0.1 ms |
+| The same about one out of view | 1.3 ms | 2.1 to 2.2 ms |
+| The whole window, one thing after another | 621 ms | 745 ms |
+| Each row in one question (`AXUIElementCopyHierarchy`) | 237 ms | 228 ms |
+| The whole window in one question | 143 ms | 130 ms |
+
+- A text out of view costs as much for one attribute as for ten, and the second time as much as the first. So asking for
+  less doesn't help, and the guess is that SwiftUI builds it anew for each question.
+- What is in view is read first. Rows out of view follow, each in one question, as far as the time goes; the view says
+  how many are missing or as they were. The whole window in one question would be faster still, but it can't be ended
+  halfway, and a long table would keep the app busy meanwhile.
+- `AXUIElementCopyHierarchy` is in no header. Where it is missing or leaves something out, each thing is asked for itself.

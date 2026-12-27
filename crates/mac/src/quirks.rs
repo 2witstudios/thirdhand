@@ -5,6 +5,9 @@ use std::ptr::NonNull;
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use objc2_application_services::AXUIElement;
+use objc2_core_foundation::{CFArray, CFDictionary, CFRetained, CFType};
+
 /// How long to wait for the main thread to give the list of apps. It answers at once unless it is busy, and
 /// nothing slow may run there; the front was reported 1 s late when something did (`docs/mac.md`).
 pub(crate) const MAIN_THREAD: Duration = Duration::from_millis(250);
@@ -49,6 +52,38 @@ pub fn bring_without_windows(run: u64) -> bool {
     let mut serial = Serial::default();
     // SAFETY: both get a place of ours that outlives the call.
     unsafe { of(pid, &raw mut serial) == 0 && set(&raw mut serial, 0, NO_WINDOWS) == 0 }
+}
+
+/// Asks something in a window for these of itself and of all that is in it, in one question. Gives what each
+/// said, or nothing if there is no such call or it says no: then each is asked by itself.
+///
+/// SwiftUI builds a row that is out of view anew for every question about it, 1 to 2 ms each. This way it does
+/// so once: the 60 rows of a window were read in 0.24 and 0.23 s and not in 0.62 and 0.75 (macOS 15 and 26, run
+/// 52059491608). The call is Apple's own and in no header, though its libraries list it.
+pub(crate) fn whole(el: &AXUIElement, names: &CFArray) -> Option<CFRetained<CFDictionary<CFType, CFType>>> {
+    type CopyHierarchy = unsafe extern "C" fn(
+        *const AXUIElement,
+        *const CFArray,
+        *const CFDictionary,
+        *mut *mut CFType,
+    ) -> i32;
+    static CALL: OnceLock<Option<CopyHierarchy>> = OnceLock::new();
+    let call = CALL.get_or_init(|| {
+        let found = symbol(
+            c"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
+            c"AXUIElementCopyHierarchy",
+        )?;
+        // SAFETY: its own code, on macOS 27.2, takes an element, names, options or nothing, and where to write.
+        Some(unsafe { std::mem::transmute::<NonNull<c_void>, CopyHierarchy>(found) })
+    });
+    let mut out = std::ptr::null_mut();
+    // SAFETY: the first two live as long as the call, and `out` is ours.
+    let error = unsafe { (*call)?(el, names, std::ptr::null(), &raw mut out) };
+    // SAFETY: what it gives belongs to us, and is let go of in the end.
+    let given = NonNull::new(out).map(|p| unsafe { CFRetained::from_raw(p) })?;
+    let given = given.downcast::<CFDictionary>().ok().filter(|_| error == 0)?;
+    // SAFETY: Accessibility gives CF objects only, and each is looked at before it is used.
+    Some(unsafe { CFRetained::cast_unchecked(given) })
 }
 
 /// Looks up a call by its name, in a library that is there on every Mac.

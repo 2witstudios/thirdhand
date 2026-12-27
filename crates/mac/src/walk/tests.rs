@@ -25,6 +25,7 @@ impl Tree for Fake {
     fn rows(&self, el: &u32) -> Result<Rows<u32>, Lost> {
         self.rows.get(el).cloned().ok_or(Lost::Nothing)
     }
+    fn ahead(&self, _: &u32) {}
 }
 
 impl Fake {

@@ -10,10 +10,11 @@ use objc2_application_services::{
     AXCopyMultipleAttributeOptions, AXError, AXUIElement, AXValue, AXValueType,
 };
 use objc2_core_foundation::{
-    CFArray, CFAttributedString, CFBoolean, CFEqual, CFHash, CFNumber, CFRetained, CFString, CFType,
+    CFArray, CFAttributedString, CFBoolean, CFDictionary, CFEqual, CFHash, CFNumber, CFRetained, CFString,
+    CFType,
 };
 
-use crate::clock;
+use crate::{clock, quirks};
 
 /// Why an app gave no answer.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -84,6 +85,11 @@ impl Value {
         a.iter().filter_map(|e| e.downcast::<AXUIElement>().ok()).map(El).collect()
     }
 
+    /// Whether there was no answer at all, not even why.
+    pub(crate) fn missing(&self) -> bool {
+        self.0.is_none()
+    }
+
     /// Whether the app couldn't say. That it has no such thing is an answer.
     pub(crate) fn unclear(&self) -> bool {
         let Some(v) = self.0.as_ref().and_then(|v| v.downcast_ref::<AXValue>()) else { return false };
@@ -108,6 +114,22 @@ impl Names {
         let all: Vec<_> = names.iter().map(|n| CFString::from_static_str(n)).collect();
         Names(CFArray::from_retained_objects(&all), names.len())
     }
+}
+
+/// One thing's answer among those to a question about all of it. Missing if there is none, or not all of it.
+fn part(of: &CFDictionary<CFType, CFType>, name: &CFString) -> Value {
+    let find = || {
+        let about = of.get(name.as_ref())?.downcast::<CFDictionary>().ok()?;
+        // SAFETY: as in `quirks::whole`.
+        let about: CFRetained<CFDictionary<CFType, CFType>> = unsafe { CFRetained::cast_unchecked(about) };
+        let get = |name| about.get(CFString::from_static_str(name).as_ref());
+        let value = get("value")?;
+        let (count, list) = (get("count"), value.downcast_ref::<CFArray>());
+        let count = count.as_ref().and_then(|c| c.downcast_ref::<CFNumber>()).and_then(CFNumber::as_i64);
+        let short = list.is_some_and(|l| count != i64::try_from(l.len()).ok());
+        (!short).then_some(value)
+    };
+    Value(find())
 }
 
 impl El {
@@ -154,5 +176,22 @@ impl El {
         Self::answer(error, until)?;
         let values: Vec<Value> = values.iter().flat_map(|a| a.iter()).map(|v| Value(Some(v))).collect();
         if values.len() == names.1 { Ok(values) } else { Err(Lost::Unclear) }
+    }
+
+    /// The same about it and all that is in it, in one question. Nothing where that can't be had: then each
+    /// has to be asked.
+    pub(crate) fn ask_whole(&self, names: &Names, until: Moment) -> Vec<(El, Vec<Value>)> {
+        if self.hurry(until).is_err() {
+            return Vec::new();
+        }
+        let Some(all) = quirks::whole(&self.0, names.0.as_opaque()) else { return Vec::new() };
+        let (els, said) = all.to_vecs();
+        let each = els.into_iter().zip(said).filter_map(|(el, said)| {
+            let el = El(el.downcast::<AXUIElement>().ok()?);
+            // SAFETY: as in `quirks::whole`.
+            let said = unsafe { CFRetained::cast_unchecked(said.downcast::<CFDictionary>().ok()?) };
+            Some((el, names.0.iter().map(|n| part(&said, &n)).collect()))
+        });
+        each.collect()
     }
 }

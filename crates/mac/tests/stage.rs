@@ -21,7 +21,7 @@ use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 13] = [
+const ALL: [(&str, Test); 15] = [
     // First, while Finder has no window: a later test opens one.
     ("Finder without a window gets the front back", to_finder),
     ("the other way of giving it back works too", other_way),
@@ -35,6 +35,8 @@ const ALL: [(&str, Test); 13] = [
     ("the form is read, and its secret isn't", reads),
     ("the form is found by its names, and by its process", finds),
     ("reading a form that hangs is over when it has to be", hung_read),
+    ("a long list is read, rows out of view included", list),
+    ("an app that hangs while its list is read is told as far as it got", hangs_in_list),
     ("it hears of the front without working for it", idles),
 ];
 
@@ -308,6 +310,71 @@ fn hung_read(form: &Form) {
     }
     signal("-CONT", form.run);
     read(&mac, &app);
+}
+
+/// The other app has a list of 60, and shows some of it.
+fn listed(form: &Form) -> App {
+    Mac::default().find(&form.theirs.to_string()).expect("the other app")
+}
+
+fn list(form: &Form) {
+    let (mac, app) = (Mac::default(), listed(form));
+    let first = read(&mac, &app);
+    let rows: Vec<_> = first.controls.iter().filter(|c| c.role == Role::Row).collect();
+    assert_eq!(rows.len(), 60, "{first:#?}");
+    for (n, row) in (1..).zip(&rows) {
+        // The words of the row with the secret stand by themselves or make its name; the secret does neither.
+        let want = if n == 50 {
+            "Person 50 · City 50".into()
+        } else {
+            format!("Person {n} · City {n} · Note {n}")
+        };
+        assert_eq!(row.label, want);
+    }
+    let secret: Vec<_> = first.controls.iter().filter(|c| c.role == Role::Field).collect();
+    assert!(matches!(&secret[..], [c] if c.secure), "{secret:?}");
+    assert!(!format!("{first:?}").contains("hunter2") && !first.cut);
+    let again = read(&mac, &app);
+    assert_eq!(first.controls, again.controls, "the same list, with the same numbers");
+    timed("read of what is in view", || {
+        let view = mac.read(&app, Scope::Visible, soon()).unwrap();
+        assert_eq!(view.controls, first.controls);
+    });
+}
+
+fn hangs_in_list(form: &Form) {
+    let app = listed(form);
+    let limit = Duration::from_millis(600);
+    let mut cut = 0;
+    for after in [60, 90, 120, 150] {
+        // Nothing is known of it yet, so every row has to be read.
+        let mac = Mac::default();
+        let read = std::thread::scope(|s| {
+            let read = s.spawn(|| {
+                let from = clock::now();
+                let read = mac.read(&app, Scope::Whole, from + limit);
+                (read, clock::now().since(from))
+            });
+            std::thread::park_timeout(Duration::from_millis(after));
+            signal("-STOP", form.theirs);
+            read.join().unwrap()
+        });
+        signal("-CONT", form.theirs);
+        let (read, took) = read;
+        println!("       stopped after {after} ms, over after {took:?}");
+        assert!(took < limit + Duration::from_millis(100), "{took:?}");
+        match read {
+            Ok(view) if view.cut => {
+                cut += 1;
+                let said = view.texts().find(|t| t.contains("too slow")).expect("it says what is missing");
+                println!("       {said}");
+            }
+            Ok(_) | Err(Trouble::Hung) => {}
+            other => panic!("{other:?}"),
+        }
+        form::wait("it to answer again", || Mac::default().read(&app, Scope::Visible, soon()).ok());
+    }
+    assert!(cut > 0, "it never hung while the rows were read");
 }
 
 fn idles(form: &Form) {
