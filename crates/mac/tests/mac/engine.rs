@@ -15,6 +15,7 @@ use engine::guard::{Ask, Question, Said};
 use engine::receipt::Receipt;
 use engine::rules::{Caller, Level};
 use engine::{Call, Engine, Limits, Outcome};
+use form::Form;
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 use objc2_core_graphics::{
@@ -126,23 +127,15 @@ fn late(folder: &Path) {
         let form = form::open(folder, n + 1);
         let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
         engine.look(&call(), Some("Contract"), None, None);
-        let (run, from) = (form.run, clock::now());
-        // When it came up and when it went, by a clock of the test's own.
-        let watch = std::thread::spawn(move || {
-            let mut changes: Vec<Duration> = Vec::new();
-            while clock::now().since(from) < Duration::from_secs(4) {
-                let menus = form::on_level(CGWindowLevelKey::PopUpMenuWindowLevelKey);
-                if menus.iter().any(|w| w.1 == run) == changes.len().is_multiple_of(2) {
-                    changes.push(clock::now().since(from));
-                }
-                std::thread::park_timeout(Duration::from_millis(2));
-            }
-            changes
-        });
-        let out = engine.act(&call(), "Contract", &json!([{"do": "choose", "target": name, "text": "Team"}]));
-        println!("       {name}: over after {:?}, {:?}", clock::now().since(from), out.receipts);
-        let changes = watch.join().unwrap();
-        println!("       its list came and went after {changes:.0?}");
+        // The time in front can be over before the list is asked for. Then nothing may come up, and it is asked for again.
+        let (out, changes) = (0..5)
+            .map(|_| choose_and_watch(&engine, &form, name))
+            .find(|(out, changes)| {
+                let asked = !out.text.contains("The app doesn't answer.");
+                assert!(asked || changes.is_empty(), "it was asked for, and nobody was told: {changes:?}");
+                asked
+            })
+            .expect("the list was never asked for in five times");
         let [came, went] = changes[..] else { panic!("it has to come up once, and go: {changes:?}") };
         assert!(came >= Duration::from_millis(after), "it wasn't late");
         assert!(went - came < Duration::from_millis(500), "it stayed open");
@@ -155,6 +148,27 @@ fn late(folder: &Path) {
         form::wait("the letter", || form.told_by(1).contains(&"a letter".to_owned()).then_some(()));
         assert_eq!(form.told(), Vec::<String>::new());
     }
+}
+
+/// Chooses in this list, and says how the step ended and when the list came up and went, by a clock of the test's own.
+fn choose_and_watch(engine: &Engine, form: &Form, name: &str) -> (Outcome, Vec<Duration>) {
+    let (run, from) = (form.run, clock::now());
+    let watch = std::thread::spawn(move || {
+        let mut changes: Vec<Duration> = Vec::new();
+        while clock::now().since(from) < Duration::from_secs(4) {
+            let menus = form::on_level(CGWindowLevelKey::PopUpMenuWindowLevelKey);
+            if menus.iter().any(|w| w.1 == run) == changes.len().is_multiple_of(2) {
+                changes.push(clock::now().since(from));
+            }
+            std::thread::park_timeout(Duration::from_millis(2));
+        }
+        changes
+    });
+    let out = engine.act(&call(), "Contract", &json!([{"do": "choose", "target": name, "text": "Team"}]));
+    println!("       {name}: over after {:?}, {:?}", clock::now().since(from), out.receipts);
+    let changes = watch.join().unwrap();
+    println!("       its list came and went after {changes:.0?}");
+    (out, changes)
 }
 
 /// The key as from the hardware.
