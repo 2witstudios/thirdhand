@@ -49,7 +49,7 @@ class Thirdhand(Tool):
 
 
 class Cua(Tool):
-    extra = {}; name = "Cua Driver"; command = ("cua-driver", "mcp", "--legacy-mcp")
+    extra = {}; name = "Cua Driver"; refusal = "popup_menu_would_raise_window"; command = ("cua-driver", "mcp", "--legacy-mcp")
     FIELD, LIST, POPUP = ("Edit", "List", "ComboBox") if WINDOWS else ("AXTextField", "AXTable", "AXPopUpButton")
     def steps(self, app, *steps, look="Saved"):
         """It stops at the first failure, also when the person changes windows meanwhile. Its guide: steps before a failure did run, those after it did not. So it goes on from there."""
@@ -86,8 +86,9 @@ class Cua(Tool):
 
 
 class CuaInFront(Cua):
-    """From behind it can't send Chrome a key, says so, and offers this: "set \"foreground_fallback\":true on run_steps (the window is activated and the pointer may move)"."""
-    name = "Cua Driver, allowed the front"; extra = {"foreground_fallback": True}; only = ("form, Electron", "form, page")
+    """From behind it can't send Chrome a key, says so, and offers this: "set \"foreground_fallback\":true on run_steps (the window is activated and the pointer may move)".
+    On a Mac it does work in pages from behind, and it is a native pop-up it won't open there."""
+    name = "Cua Driver, allowed the front"; extra = {"foreground_fallback": True}; only = ("form, Electron", "form, page") if WINDOWS else ("form, native", "form, newer native", "three forms")
     def plan_from_a_list(self, option): return [{"press_key": {"role": self.POPUP, "name": "Plan", "key": option[0].lower()}}]
 
 
