@@ -9,6 +9,15 @@ here=$(dirname "$0")
 cp "$here/probe.swift" "$w/main.swift"
 swiftc -swift-version 5 -suppress-warnings -target "$(uname -m)-apple-macosx15.0" "$w/main.swift" "$w/built.swift" -o "$c/MacOS/thirdhand"
 cp "$c/MacOS/thirdhand" "$c/MacOS/app-store"
+n=$c/Helpers/app-store.app/Contents; mkdir -p "$n/MacOS"
+cp "$c/MacOS/thirdhand" "$c/Helpers/app-store"; cp "$c/MacOS/thirdhand" "$n/MacOS/app-store"
+cat > "$n/Info.plist" <<P
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>$id.app-store</string><key>CFBundleExecutable</key><string>app-store</string>
+<key>CFBundleName</key><string>app-store</string><key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>$version</string><key>CFBundleVersion</key><string>$version</string>
+<key>LSUIElement</key><true/></dict></plist>
+P
 cat > "$c/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>$id</string><key>CFBundleExecutable</key><string>thirdhand</string>
@@ -30,6 +39,7 @@ sign() { # <path> <identifier>
   else codesign -f -s "$who" -o runtime -i "$2" "$1"; fi
 }
 sign "$c/MacOS/app-store" "$id.app-store"
+sign "$c/Helpers/app-store" "$id.app-store"; sign "$c/Helpers/app-store.app" "$id.app-store"
 sign "$at" "$id"
 codesign --verify --deep --strict "$at"
 rm -rf "$w"

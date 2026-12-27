@@ -93,6 +93,7 @@ final class Agent: NSObject {
         case "child": return run(exe, ["facts"])
         case "store": return run(exe.deletingLastPathComponent().appendingPathComponent("app-store"), ["facts"])
         case "store-loose": return run(exe.deletingLastPathComponent().appendingPathComponent("app-store"), ["loose"])
+        case "helper-loose": return run(app.appendingPathComponent("Contents/Helpers/app-store.app/Contents/MacOS/app-store"), ["loose"])
         case "front":
             let tries = (0..<5).map { _ in ["there": bring("com.apple.TextEdit"), "back": bring("com.apple.finder")] }
             return say(["ms": tries, "in front": NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "nobody"])
@@ -169,6 +170,7 @@ case "loose":
 case "ask": print(ask(args[1]))
 case "register": print(register())
 case "unregister": print(unregister())
+case "post": DistributedNotificationCenter.default().postNotificationName(.init("com.apple.accessibility.api"), object: nil, userInfo: nil, deliverImmediately: true)
 case "status": print(status())
 case "swap":
     // By the program in the app that is replaced, as `thirdhand update` would. With `quiet` it doesn't register again.

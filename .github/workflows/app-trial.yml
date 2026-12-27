@@ -7,8 +7,12 @@ jobs:
   ask:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 9
-    strategy: { max-parallel: 1, fail-fast: false, matrix: { os: [macos-26] } }
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: bash trial/run.sh
+      # macOS 26 has answered this part already (run 52120092898).
+      - if: matrix.os == 'macos-15'
+        run: bash trial/run.sh
+      - if: always()
+        run: bash trial/again.sh
