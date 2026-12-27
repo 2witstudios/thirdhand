@@ -121,9 +121,10 @@ pub fn windows(ours: [u32; 2]) -> (Option<String>, Option<String>) {
 }
 
 /// Puts this process's windows on top, without taking the front. macOS opens a new app's window beneath the app in front at times.
+/// Only those that show: AppKit keeps hidden ones of its own on the list, and this would bring them out.
 pub fn raise() {
     if let Some(main) = MainThreadMarker::new() {
-        NSApplication::sharedApplication(main).windows().iter().for_each(|w| w.orderFrontRegardless());
+        NSApplication::sharedApplication(main).windows().iter().filter(|w| w.isVisible()).for_each(|w| w.orderFrontRegardless());
     }
 }
 
