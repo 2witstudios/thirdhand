@@ -24,6 +24,7 @@ fn main() -> ExitCode {
         hidden: Secrets::default(),
         programs: Programs::default(),
         keeps: app_store::kept::folder(),
+        page: None,
     };
     ExitCode::from(run(&args, &outside, &mut |line| println!("{line}")))
 }

@@ -43,6 +43,7 @@ fn the_tool() {
         hidden: app_store::secrets::Secrets::default(),
         programs,
         keeps: Some(folder.join("own").join("kept")),
+        page: None,
     };
     exit(run(&[command, brief], &outside, &mut |line| println!("{line}")).into());
 }

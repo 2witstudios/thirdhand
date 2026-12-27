@@ -2,6 +2,7 @@
 //! browser is `walk.py`'s part.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+mod roles;
 mod trouble;
 
 use asc::api::Fake;

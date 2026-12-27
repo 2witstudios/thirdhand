@@ -21,8 +21,10 @@ use crate::wire::{Curl, Request, Sent, Wire};
 use crate::{Outside, run};
 
 /// These change nothing.
-const LOOKS: [&str; 3] = ["check", "compare", "status"];
-const WORKS: [&str; 5] = ["fill", "store", "build", "upload", "submit"];
+const LOOKS: [&str; 4] = ["check", "compare", "status", "declared"];
+const WORKS: [&str; 6] = ["fill", "store", "build", "upload", "submit", "declare"];
+/// The longest text of a page.
+const PAGE: usize = 200_000;
 
 const INSTRUCTIONS: &str = "\
 Prepares and submits an app's version on App Store Connect, exactly as a written brief says. The app-store skill says how to write the brief and what each command does; read it first.
@@ -80,6 +82,7 @@ impl<'a> Tools<'a> {
 pub struct Command {
     what: &'static str,
     brief: PathBuf,
+    page: Option<String>,
 }
 
 impl Program for Tools<'_> {
@@ -105,8 +108,12 @@ impl Program for Tools<'_> {
         };
         let what = known.iter().find(|w| given["command"] == **w);
         let brief = given["brief"].as_str().map(PathBuf::from).filter(|p| p.is_absolute());
+        let page = given["page"].as_str().filter(|p| p.len() <= PAGE).map(str::to_owned);
         Some(match (what, brief) {
-            (Some(what), Some(brief)) => Ok(Command { what, brief }),
+            (Some(what), Some(_)) if (*what == "declared") != page.is_some() => {
+                Err("`page` is the text of the App Privacy page, for declared and nothing else".to_owned())
+            }
+            (Some(what), Some(brief)) => Ok(Command { what, brief, page }),
             (None, _) => Err(format!("`command` is one of: {}", known.join(", "))),
             (_, None) => Err("`brief` is the full path of the brief".to_owned()),
         })
@@ -142,6 +149,7 @@ impl Program for Tools<'_> {
             hidden: self.hidden.clone(),
             programs: Programs::default(),
             keeps: self.keeps.clone(),
+            page: what.page.clone(),
         };
         let mut said = String::new();
         let ends = run(&[what.what.to_owned(), brief], &outside, &mut |line| said += &format!("{line}\n"));
@@ -210,16 +218,18 @@ fn tools() -> Value {
             "brief": {"type": "string", "description": "Full path of brief.toml"},
         }})
     };
+    let mut look = given(&LOOKS);
+    look["properties"]["page"] = json!({"type": "string", "description": "Only for declared: all of the App Privacy page's text, as it stands there"});
     json!([
         {
             "name": "look", "title": "Look at an App Store version",
-            "description": "Changes nothing. check: what is missing or wrong in the brief and its files, without asking Apple. compare: what Apple has beside what the brief says. status: App Review's status in one line.",
+            "description": "Changes nothing. check: what is missing or wrong in the brief and its files, without asking Apple. compare: what Apple has beside what the brief says. status: App Review's status in one line. declared: whether the App Privacy page shows what the person agreed to, before and after it is published.",
             "annotations": {"readOnlyHint": true, "openWorldHint": true},
-            "inputSchema": given(&LOOKS),
+            "inputSchema": look,
         },
         {
             "name": "run", "title": "Work on an App Store version",
-            "description": "fill: writes what differs into the version that nobody sees yet, and reads it back. store: changes price, countries and content rights. build: archives and exports with Xcode. upload: sends the build. submit: submits for App Review, once. The person is asked first, for all of it, which can take ten minutes. Each can be run again safely: it looks first.",
+            "description": "fill: writes what differs into the version that nobody sees yet, and reads it back. store: changes price, countries and content rights. build: archives and exports with Xcode. upload: sends the build. submit: submits for App Review, once. declare: gets the person's yes to each App Privacy answer, and tells Apple nothing. The person is asked first, for all of it, which can take ten minutes. Each can be run again safely: it looks first.",
             "annotations": {"readOnlyHint": false, "destructiveHint": true, "openWorldHint": true},
             "inputSchema": given(&WORKS),
         },

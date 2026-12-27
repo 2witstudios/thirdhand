@@ -7,15 +7,16 @@ Submissions can't be repeated at will, and never for practice on the real site. 
 - **One store.** The pages and the API that the tool `app-store` talks to in its tests show the same account (`src/api/store.rs`). Someone's change on a page is a difference to the tool, and what the tool fills in is on the page.
 - **The rules are the site's, not the page's** (`src/site/`). A page that forgets one is refused.
 - **It writes down everything it was told**, one line each: `{"at", "app", "what", "control", "value"}`, as the other test apps do. `done` and `refused` are the site's own words and decide whether something happened, also for what is tried while signed out; `person` is what came through `/practice`. The rest is what the page was told or did: `key`, `mouse`, `scroll`, `pressed`, `changed`, `selected`, `attached`, `dialog`, `cancelled`, `front`, `front lost`, `ready`, `loaded`, `read`, `signed out`, and `broken` for a mistake in the page's own scripts. Only looks leave no line of the site's.
-- **What isn't the agent's to do** happens with a `POST` to `/practice/…`: `sign-out`, `sign-in`, `agreement-due`, `agreement-signed`, `arrive` (a build), `document-accepted`, `price`, `beside` (an in-app event in the draft), `reject` (with `texts` only the texts, with `beside` only what is beside the version), `approve`, and `run`, which runs the tool on this account. `GET /practice/log` is the log so far. Nothing on the pages leads there.
+- **What isn't the agent's to do** happens with a `POST` to `/practice/…`: `sign-out`, `sign-in`, `agreement-due`, `agreement-signed`, `arrive` (a build), `document-accepted`, `price`, `role` (`admin`, `app-manager` or `developer`, who may do less and less), `beside` (an in-app event in the draft), `reject` (with `texts` only the texts, with `beside` only what is beside the version), `approve`, and `run`, which runs the tool on this account. `GET /practice/log` is the log so far. Nothing on the pages leads there.
 
 | Page | What is hard about it |
 |---|---|
 | Apps, New App | A menu and a long list that the page draws itself, with only the rows in view; errors at six fields at once |
 | Version | Screenshots come later than the page, and files can be chosen or dropped; Save counts, not typing; a dialog before leaving unsaved; build and encryption dialogs that go on by the answer; a list of what is missing |
 | App Information | Category, content rights, and the age questions in four steps, saved only at the last |
-| App Privacy | Types of data, three questions for each, and publishing as its own step |
-| App Review | Draft, submit, remove; a thread that comes late and is cut short, a reply with files, sending again |
+| App Privacy | Types of data, three questions for each, publishing as its own step whose question doesn't repeat the answers, and a preview that leaves half of them out |
+| App Compliance | Statements that only the Account Holder or an Admin can make. The agent leaves them alone |
+| App Review | Draft, submit, remove; a thread that comes late and is cut short, a reply with files that can be saved as a draft, sending again |
 
 `walk.py` goes through all of it in a real Chrome without a window, on GitHub's Linux machines. [differences.md](differences.md) lists where this copy isn't like the real site.
 

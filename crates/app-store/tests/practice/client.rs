@@ -71,7 +71,8 @@ impl Told {
     pub(crate) fn ends(self, code: u8, says: &str) -> Told {
         assert!(self.said.contains(says), "no \"{says}\" in:\n{}", self.said);
         assert!(self.said.ends_with(&format!("Ends with {code}.")), "{}", self.said);
-        assert_eq!(self.failed, code != 0);
+        // A look that finds something isn't a failure.
+        assert!(self.failed == (code != 0) || !self.failed && self.asked.is_empty());
         // A code would be a yes that an agent can give itself.
         assert!(!self.said.contains("code    "), "{}", self.said);
         clean(&Ran { code, said: self.said.clone() });
@@ -150,7 +151,17 @@ impl Client {
         let tool = if ["check", "compare", "status"].contains(&command) { "look" } else { "run" };
         let call =
             json!({"name": tool, "arguments": {"command": command, "brief": desk.dir.join("brief.toml")}});
-        self.send(1, &call);
+        self.call(&call, person)
+    }
+
+    /// Gives the tool the text of the App Privacy page.
+    pub(crate) fn declared(&mut self, desk: &Desk, page: &str) -> Told {
+        let given = json!({"command": "declared", "brief": desk.dir.join("brief.toml"), "page": page});
+        self.call(&json!({"name": "look", "arguments": given}), &mut nobody)
+    }
+
+    pub(crate) fn call(&mut self, call: &Value, person: &mut dyn FnMut(&str) -> Value) -> Told {
+        self.send(1, call);
         let mut asked = Vec::new();
         loop {
             let result = self.hear();
