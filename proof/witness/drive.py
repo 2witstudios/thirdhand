@@ -24,7 +24,7 @@ class Witness:
         self.p = subprocess.Popen([WITNESS, "--seed", str(seed), "--front", str(FRONT_MS), "--keyboard", str(KEYBOARD_MS)],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", bufsize=1)
         if self.p.stdout.readline() != "ready\n": sys.exit("the witness couldn't begin")
-        self.rounds, self.report = threading.Event(), None; self.t = threading.Thread(target=self.listen); self.t.start()
+        self.rounds, self.report = threading.Event(), None; self.t = threading.Thread(target=self.listen, daemon=True); self.t.start()
     def listen(self):
         for line in self.p.stdout:
             if line == "round\n": self.rounds.set()
@@ -48,10 +48,13 @@ def fill_in_a_form(c, step):
 def run(c, seed):
     """The agent keeps at it until the person has done one of everything."""
     w = Witness(seed); forms, wrong = 0, []
-    while not w.rounds.is_set():
-        forms += 1
-        if x := fill_in_a_form(c, w.step): wrong.append(x)
-    w.step("nothing"); return w.end(), forms, wrong
+    try:
+        while not w.rounds.is_set():
+            forms += 1
+            if x := fill_in_a_form(c, w.step): wrong.append(x)
+        w.step("nothing"); return w.end(), forms, wrong
+    except BaseException: here.keep(f"stopped-seed-{seed}"); raise
+    finally: w.p.kill()  # or it would go on typing, and keep whoever started us waiting
 
 def show(report):
     for b in report["borrowed"]: print(f"       {b['by']} had {'a menu open' if b['what'] == 'menu' else 'the ' + b['what']} for {b['ms']} ms, during: {b['during']}")
