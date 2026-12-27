@@ -222,6 +222,10 @@ menu bar.
   another process learns of a key within 13 ms (40 keys). Not measured: the same for mouse events, and macOS 15. The
   engine still waits 0.7 s.
 - If thirdhand ends while a list is open, a second process shuts it.
+- **That the app has answered the press says nothing of the list.** The answer came after about 0.5 ms, and the list 9 to 46 ms after
+  the press (macOS 15, 83 openings, run 52164472338). So a list counts as shut only once it was seen and is gone. If it wasn't seen
+  within 150 ms, the agent hears that it may still open, no other list is opened, and the hands look out for it for 10 s [guess] and
+  shut it as soon as it comes up. They stop once the person clicks, because a menu of that app can be theirs by then.
 - A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
   was decided on; it isn't built yet, and the hands say that they can't.
 
@@ -261,6 +265,11 @@ used again for another row isn't pressed".
 - Only `AXTable` and `AXOutline` count as tables. AppKit's collection views use their items again too, and aren't noticed either;
   none was measured yet.
 - Two rows that say exactly the same, with something to read in each, can't be told apart.
+
+## A browser can leave a read unanswered
+
+One read of so many had no answer in 1.5 s, on Safari's page just after it was up (macOS 26, run 52160882220); the cause is unknown. The
+hands say so, and the test of the memory lets three of them pass, each printed, if the next read succeeds.
 
 ## A button in a closed window
 

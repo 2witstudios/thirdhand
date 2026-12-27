@@ -50,6 +50,16 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     let asked = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
     let news = NSButton(checkboxWithTitle: "News", target: nil, action: nil)
     let plan = NSPopUpButton()
+    /// Two whose lists come up late, as in an app that is busy.
+    let late = [("Late", 0.3), ("Later", 0.8)].map { name, after in
+        let list = NSPopUpButton()
+        list.addItems(withTitles: ["Free", "Team"])
+        list.setAccessibilityLabel(name)
+        NotificationCenter.default.addObserver(forName: NSPopUpButton.willPopUpNotification, object: list, queue: nil) { _ in
+            Thread.sleep(forTimeInterval: after)
+        }
+        return list
+    }
     let volume = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)
     let popover = NSPopover()
     let people = NSWindow(
@@ -76,6 +86,8 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         }
         if someone { offersSecond() }
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { told("click"); return $0 }
+        // The letter A, and not the Escape that shuts a list.
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { if $0.keyCode == 0 { told("a letter") }; return $0 }
         // Up, and which process it is: whoever opened it through the system isn't told.
         try? "\(getpid())".write(toFile: book + ".pid", atomically: true, encoding: .utf8)
     }
@@ -119,7 +131,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         let off = button("Off", #selector(offPressed))
         off.isEnabled = false
         let all = NSStackView(views: [
-            name, news, plan, volume, secret, button("Go", #selector(go)), off, button("Before", #selector(before)),
+            name, news, NSStackView(views: [plan] + late), volume, secret, button("Go", #selector(go)), off, button("Before", #selector(before)),
             button("Nap", #selector(nap)), ready, fixed, button("Shut", #selector(shut)),
             button("Move", #selector(move)), button("Rise", #selector(rise)), button("People", #selector(showPeople)),
         ])

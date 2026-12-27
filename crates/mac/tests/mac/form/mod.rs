@@ -7,7 +7,8 @@ use std::time::Duration;
 use mac_hands::clock;
 use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_core_graphics::{
-    CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID,
+    CGWindowLevelForKey, CGWindowLevelKey, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowLayer,
+    kCGWindowNumber, kCGWindowOwnerPID,
 };
 
 /// The form and the app in front of it, for one test.
@@ -136,6 +137,11 @@ pub(crate) fn open(folder: &Path, n: usize) -> Form {
 
 /// The ordinary windows on the screen, from the front to the back, and whose each is.
 pub(crate) fn lying() -> Vec<(u32, u32)> {
+    on_level(CGWindowLevelKey::NormalWindowLevelKey)
+}
+
+/// The same for the windows on this level, such as the menus.
+pub(crate) fn on_level(level: CGWindowLevelKey) -> Vec<(u32, u32)> {
     let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0).unwrap();
     // SAFETY: it is a list of such dictionaries, as its documentation says.
     let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
@@ -144,5 +150,6 @@ pub(crate) fn lying() -> Vec<(u32, u32)> {
     };
     // SAFETY: names that the system defines and never changes.
     let (layer, id, owner) = unsafe { (kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID) };
-    all.iter().filter(|w| number(w, layer) == 0).map(|w| (number(&w, id), number(&w, owner))).collect()
+    let level = CGWindowLevelForKey(level) as u32;
+    all.iter().filter(|w| number(w, layer) == level).map(|w| (number(&w, id), number(&w, owner))).collect()
 }
