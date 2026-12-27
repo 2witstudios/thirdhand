@@ -4,12 +4,12 @@
 use crate::deeds::{gives, loses};
 use crate::draft::{NEAR, SMALL, carries};
 use crate::hands::{App, Kind};
-use crate::known::{ASKS, ASKS_LAST, CONDITIONS, CONDITIONS_UNSPACED, PREVENTS, SAYS, SAYS_UNSPACED};
+use crate::known::{ASKS, ASKS_LAST, CONDITIONS, PREVENTS, SAYS};
 use crate::letters::{readable, spaced};
 use crate::lexicon::WINDOWS;
 use crate::money::amounts;
 use crate::names::{harmless, said, under_way};
-use crate::phrases::{SAVING, SAVING_UNSPACED};
+use crate::phrases::SAVING;
 use crate::price::Prices;
 use crate::risk::Risk;
 use crate::sentences::{as_it_is, goes_too};
@@ -132,8 +132,7 @@ pub(crate) fn refused(texts: &[&str], label: &str, form: bool) -> Vec<Risk> {
         let words = spaced(&readable(t));
         // "Do you want to cancel your order?" "Cancel."
         let itself = words.contains(&button);
-        let unsaved =
-            question(t) && (SAVING.has(&words) || SAVING_UNSPACED.holds(&words)) && !t.contains('%');
+        let unsaved = question(t) && (SAVING.has(&words)) && !t.contains('%');
         if unsaved {
             all.push(Risk::Delete);
         } else if itself || !safe_to_refuse(t) {
@@ -225,7 +224,7 @@ pub(crate) fn statement(text: &str) -> bool {
     let words = spaced(bare).split_whitespace().map(numbers).collect::<Vec<_>>().join(" ");
     let free = |rest: &str| {
         let rest = format!(" {} ", rest.trim());
-        !CONDITIONS.has(&rest) && !CONDITIONS_UNSPACED.holds(&rest)
+        !CONDITIONS.has(&rest)
     };
     let few = |rest: &str, most: usize| rest.split_whitespace().count() <= most;
     let says = |e: &str| {
@@ -237,7 +236,7 @@ pub(crate) fn statement(text: &str) -> bool {
                     || after.is_some_and(|r| few(r, 2) && free(r)))
     };
     let short = words.chars().count() <= 14 && free(&words);
-    harmless(bare) || SAYS.all().any(says) || short && SAYS_UNSPACED.holds(&words)
+    harmless(bare) || SAYS.all().any(says) || short && SAYS.within(&words)
 }
 
 #[cfg(test)]

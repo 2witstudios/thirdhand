@@ -44,11 +44,7 @@ pub(crate) static LOSES: List = List::new(
     ne pas enregistrer, sans enregistrer, no guardar, sin guardar, não salvar, não guardar, sem salvar, \
     non salvare, senza salvare, niet opslaan, niet bewaren, zonder opslaan, spara inte, utan att spara, \
     gem ikke, ikke lagre, nie zapisuj, bez zapisywania, kaydetme, kaydetmeden, не сохранять, \
-    без сохранения, neukládat",
-);
-/// The same without spaces.
-pub(crate) static LOSES_UNSPACED: List = List::new(
-    "\
+    без сохранения, neukládat, \
     不保存, 不存储, 不儲存, 保存しない, 保存せず, 저장 안 함, 저장 안함, 저장하지 않",
 );
 /// What saving is called. Refusing it loses something.
@@ -56,22 +52,14 @@ pub(crate) static SAVING: List = List::new(
     "\
     save, resume, speichern, sichern, fortsetzen, enregistrer, reprendre, guardar, reanudar, salvar, \
     retomar, salvare, riprendere, opslaan, hervatten, spara, gem, lagre, zapisać, kaydet, kaydedilsin, \
-    сохранить, حفظ",
-);
-/// The same without spaces.
-pub(crate) static SAVING_UNSPACED: List = List::new(
-    "\
+    сохранить, حفظ, \
     保存, 儲存, 저장",
 );
 /// What a name about a thing ends with: "Send settings".
 pub(crate) static THINGS: List = List::new(
     "\
     settings, date, method, methods, type, verlauf, übersicht, einstellungen, optionen, datum, \
-    instellingen, geçmişi, ayarları, listesi, tarihi",
-);
-/// The same without spaces.
-pub(crate) static THINGS_UNSPACED: List = List::new(
-    "\
+    instellingen, geçmişi, ayarları, listesi, tarihi, \
     日期, 明细, 详情, 詳情, 方式, 时间, 時間, 履歴, 一覧, 詳細, 設定, 日時, 日付, 方法, 내역, 기록, 설정, 목록, 날짜, 방법",
 );
 /// What the words of [`crate::words`] say with others around them.
@@ -114,14 +102,8 @@ pub(crate) static HARMLESS: List = List::new(
     upload history, donation history, send options, share options, sharing options, install options, \
     upgrade options, delivery options, payment options, shipping options, call settings, call waiting, \
     call notes, tip jar, trust level, power of sale, visa papperskorgen, visa historik, visa inköp, \
-    visa skickat",
-);
-/// The same without spaces.
-pub(crate) static HARMLESS_UNSPACED: List = List::new(
-    "\
-    已发送, 已删除, 已购买, 已付款, 已发布, 已安装, 已分享, 已订阅, 已提交, 已上传, 最近删除, 购买记录, 购买历史, 购买日期, 订阅内容, 付款记录, 付款方式, 支付方式, \
-    支付记录, 转账记录, 申请记录, 退款记录, 充值记录, 预约记录, 报名记录, 运行记录, 删除记录, 购物车, 上传记录, 发送记录, 发布日期, 公开课, 分享记录, 提交记录, 送信済み, \
-    公開日, 支払方法, 支払い方法, 注文番号, 注文状況, 配信状況, 보낸 메일, 주문 번호, 결제 수단",
+    visa skickat, \
+    已发送, 已删除, 已购买, 已付款, 已发布, 已安装, 已分享, 已订阅, 已提交, 已上传, 最近删除, 购买记录, 购买历史, 购买日期, 订阅内容, 付款记录, 付款方式, 支付方式, 支付记录, 转账记录, 申请记录, 退款记录, 充值记录, 预约记录, 报名记录, 运行记录, 删除记录, 购物车, 上传记录, 发送记录, 发布日期, 公开课, 分享记录, 提交记录, 送信済み, 公開日, 支払方法, 支払い方法, 注文番号, 注文状況, 配信状況, 보낸 메일, 주문 번호, 결제 수단",
 );
 /// What the button is called that takes a chosen file, besides Open and Upload.
 pub(crate) static PICKS: List = List::new(
