@@ -46,7 +46,7 @@ jobs:
   mac-try:
     name: "Install, update and go back: ${{ matrix.os }}"
     needs: mac
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26, macos-15-intel, xcode-27] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     permissions: { contents: read }
