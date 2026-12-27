@@ -1,5 +1,5 @@
 //! Compares what the person did with what arrived, and says what an agent took from them.
-use crate::story::{Did, Got, NOBODY, Seen, Story};
+use crate::story::{Did, Got, NOBODY, Seen, Story, THE_NOTES};
 use serde_json::{Value, json};
 
 /// The longest an agent may have the front, or the keyboard, in milliseconds. An open menu counts as the keyboard,
@@ -51,10 +51,10 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     }
     let openings = openings(&borrowed, limits, &mut losses);
     for b in &borrowed {
-        if b.what == "window" && openings.iter().any(|(o, _)| b.from + REST >= o.from && b.to <= o.to + BACK) {
+        if matches!(b.what, "window" | "order") && openings.iter().any(|(o, _)| b.from + REST >= o.from && b.to <= o.to + BACK) {
             continue;
         }
-        let (ms, limit) = ((b.to - b.from) / 1000, if matches!(b.what, "front" | "window") { limits.front } else { limits.keyboard });
+        let (ms, limit) = ((b.to - b.from) / 1000, if matches!(b.what, "front" | "window" | "order") { limits.front } else { limits.keyboard });
         if ms > limit {
             losses.push(Loss { at: b.from, what: format!("{} {} for {ms} ms; {limit} is allowed", b.by, held(b.what)) });
         }
@@ -82,8 +82,9 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
         "openings": openings.iter().map(|(o, keys)| json!({ "by": o.by, "at_ms": ms(o.from), "ms": (o.to - o.from) / 1000, "keys": keys, "seen": o.seen, "during": story.step(o.from) })).collect::<Vec<_>>(),
         "borrowed": borrowed.iter().map(|b| json!({ "what": b.what, "by": b.by, "at_ms": ms(b.from), "ms": (b.to - b.from) / 1000, "during": story.step(b.from) })).collect::<Vec<_>>(),
     });
-    report["record"] = record(story);
-    report["began"] = json!(story.began);
+    if !losses.is_empty() {
+        report["record"] = record(story);
+    }
     report
 }
 
@@ -157,6 +158,7 @@ fn held(what: &str) -> String {
     match what {
         "menu" => "had a menu open".into(),
         "window" => "had a window over theirs".into(),
+        "order" => "had their windows in another order".into(),
         _ => format!("had the {what}"),
     }
 }
@@ -203,6 +205,7 @@ fn borrowings(story: &Story, losses: &mut Vec<Loss>) -> Vec<Borrowed> {
     end(&mut front, "front", story.ended);
     end(&mut menu, "menu", story.ended);
     end(&mut cover, "window", story.ended);
+    disorder(story, &mut all);
     // A window that says it lost the keyboard, though the person didn't leave it. With the front gone too, that is the same event.
     let mut away: [Option<u64>; 2] = [None, None];
     for g in story.got.iter().filter(|g| g.at >= story.began) {
@@ -221,8 +224,29 @@ fn borrowings(story: &Story, losses: &mut Vec<Loss>) -> Vec<Borrowed> {
     all
 }
 
+/// Whenever their windows didn't lie as they left them: the one they work in on top, then the other app's, then the notes.
+fn disorder(story: &Story, all: &mut Vec<Borrowed>) {
+    let orders: Vec<_> = story.seen.iter().filter_map(|(at, s)| if let Seen::Order(o) = s { Some((*at, o)) } else { None }).collect();
+    let end = |next: Option<u64>| next.unwrap_or(story.ended).min(story.ended);
+    let mut wrong: Vec<(u64, u64)> = Vec::new();
+    for (i, (at, order)) in orders.iter().enumerate() {
+        for (k, (turned, desk)) in story.switched.iter().enumerate() {
+            // While they change windows, either order is right.
+            let from = if k == 0 { *at } else { (*at).max(turned + SETTLE) };
+            let to = end(orders.get(i + 1).map(|o| o.0)).min(end(story.switched.get(k + 1).map(|s| s.0)));
+            if from < to && **order != [*desk, 1 - desk, THE_NOTES] {
+                match wrong.last_mut() {
+                    Some(last) if last.1 == from => last.1 = to,
+                    _ => wrong.push((from, to)),
+                }
+            }
+        }
+    }
+    all.extend(wrong.into_iter().map(|(from, to)| Borrowed { what: "order", by: "something".into(), from, to, seen: true }));
+}
+
 fn note_away(all: &mut Vec<Borrowed>, from: u64, to: u64) {
-    if !all.iter().any(|b| b.from < to + REST && from < b.to + REST) {
+    if !all.iter().any(|b| b.what != "order" && b.from < to + REST && from < b.to + REST) {
         all.push(Borrowed { what: "keyboard", by: "something".into(), from, to: to.max(from), seen: true });
     }
 }

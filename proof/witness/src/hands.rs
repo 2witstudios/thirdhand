@@ -9,6 +9,17 @@ mod system;
 mod system;
 pub use system::{clipboard_changes, copy, front, key, mouse, name, paste, pointer, raise, windows};
 
+/// What lies on the screen.
+#[derive(Default)]
+pub struct Lying {
+    /// The app with a menu open.
+    pub menu: Option<String>,
+    /// The app with a window over one of the person's own.
+    pub cover: Option<String>,
+    /// The person's own windows, front to back: whose, and how far down the screen.
+    pub own: Vec<(u32, i32)>,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Mouse {
     Move,
