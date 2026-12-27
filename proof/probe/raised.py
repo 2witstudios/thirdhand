@@ -42,6 +42,6 @@ def once(used, way, chrome):
 start(refuse_all=True); client = Client()
 profile = tempfile.mkdtemp(prefix="proof-"); chrome, back = here.chrome_up(profile, "data:text/html,a page"); time.sleep(6); back(); time.sleep(1); c = chrome()
 for _ in range(3):
-    for way in ("thirdhand", "now", "again", "forward", "without"):
+    for way in ("thirdhand", "now", "again", "forward", "without", "front-first"):
         for used in ("never in front", "once in front"): once(used, way, c)
 here.chrome_down(profile); time.sleep(1); shutil.rmtree(profile, ignore_errors=True)

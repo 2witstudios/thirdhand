@@ -1,5 +1,5 @@
 // Which windows an app that isn't in front can raise, and over whose.   popup lift <pid> [main]   popup order   popup click <x> <y>
-//   popup back <pid with a pop-up> now|again|forward|without <lowest pid> <second pid> <first pid>     opens the list, shuts it, puts the windows back
+//   popup back <pid with a pop-up> now|again|forward|without|front-first <lowest pid> <second pid> <first pid>     opens the list, shuts it, puts the windows back
 import AppKit
 
 func order() { say(["order": pids(), "in front": Int(front())]) }
@@ -55,6 +55,7 @@ func back(_ app: pid_t, _ way: String, _ lowest: pid_t, _ second: pid_t, _ first
     case "again": raise(lowest); raise(second); raise(first); usleep(500_000); raise(second); raise(first)
     case "forward": raise(lowest); bring(second); bring(first); raise(first)
     case "without": raise(second); raise(first)
+    case "front-first": raise(first); raise(lowest); raise(second)
     default: raise(lowest); raise(second); raise(first)
     }
     let took = ms(began); group.wait(); usleep(700_000)
