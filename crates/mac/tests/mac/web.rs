@@ -6,7 +6,7 @@ mod heap;
 mod slow;
 
 use std::io::{BufRead, BufReader, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 use std::process::Command;
 use std::time::Duration;
 
@@ -62,17 +62,20 @@ pub(crate) fn main() {
     front::turn(main);
 }
 
+fn answer(mut to: TcpStream, port: u16) {
+    let mut asked = String::new();
+    let _ = BufReader::new(&to).read_line(&mut asked);
+    let text = if asked.contains("/frame") { FRAME } else { PAGE }.replace("PORT", &port.to_string());
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close";
+    let _ = write!(to, "{head}\r\nContent-Length: {}\r\n\r\n{text}", text.len());
+}
+
 fn serve() -> u16 {
     let at = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = at.local_addr().unwrap().port();
     std::thread::spawn(move || {
-        for mut to in at.incoming().flatten() {
-            let mut asked = String::new();
-            let _ = BufReader::new(&to).read_line(&mut asked);
-            let text = if asked.contains("/frame") { FRAME } else { PAGE }.replace("PORT", &port.to_string());
-            let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close";
-            let _ = write!(to, "{head}\r\nContent-Length: {}\r\n\r\n{text}", text.len());
-        }
+        // Each by itself: Chrome opens connections ahead of time, and asks nothing on them.
+        at.incoming().flatten().for_each(|to| drop(std::thread::spawn(move || answer(to, port))));
     });
     port
 }

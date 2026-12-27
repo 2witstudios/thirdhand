@@ -21,6 +21,10 @@ pub(crate) struct Wake {
     done: bool,
     /// How many controls the last read had.
     size: usize,
+    /// Whether what it shows is always a page.
+    pages: bool,
+    /// Since when it has shown none.
+    bare: Option<Moment>,
     /// Whether asking is to be undone.
     undo: bool,
 }
@@ -35,6 +39,7 @@ impl Wake {
         let first = self.asked.map_or(now, |(first, _)| first);
         let yes = CFBoolean::new(true);
         if kinds::chromium(key) {
+            self.pages = true;
             let on = app.get(CHROME, until);
             if matches!(on, Err(Lost::Late)) {
                 return;
@@ -50,7 +55,7 @@ impl Wake {
         } else {
             match app.set(ELECTRON, yes, until) {
                 Err(Lost::Late) => return,
-                Ok(()) => {}
+                Ok(()) => self.pages = true,
                 Err(_) => {
                     self.done = true;
                     return;
@@ -61,8 +66,23 @@ impl Wake {
         self.asked = Some((first, now));
     }
 
-    /// Whether the pages are still to come. They come in pieces, so two reads have to say the same.
+    /// Whether a page is still to come: the first one, or that of a new tab, which has none for a second or so.
+    /// Never for long, since the page of a tab may have crashed.
     pub(crate) fn waits(&mut self, view: &View) -> bool {
+        self.wakes(view) || self.bare(view)
+    }
+
+    fn bare(&mut self, view: &View) -> bool {
+        if !self.pages || view.controls.is_empty() || view.controls.iter().any(|c| c.place.is_page()) {
+            self.bare = None;
+            return false;
+        }
+        let now = clock::now();
+        now.since(*self.bare.get_or_insert(now)) < quirks::PAGES
+    }
+
+    /// Whether the first pages are still to come. They come in pieces, so two reads have to say the same.
+    fn wakes(&mut self, view: &View) -> bool {
         let Some((first, _)) = self.asked.filter(|_| !self.done) else { return false };
         if view.controls.is_empty() {
             // Without a window it has no page yet, and is asked anew once it has one.
@@ -104,10 +124,15 @@ mod tests {
         assert!(wake.waits(&view(&[&own])) && wake.waits(&view(&[&own])));
         assert!(wake.waits(&view(&[&own, &page])) && wake.waits(&view(&[&own, &page, &page])));
         assert!(!wake.waits(&view(&[&own, &page, &page])));
-        assert!(!wake.waits(&view(&[&own])), "from then on it is read as it is");
+        wake.pages = true;
+        assert!(wake.waits(&view(&[&own])), "a new tab has no page yet");
+        assert!(!wake.waits(&view(&[&own, &page])) && wake.bare.is_none());
+        assert!(!wake.waits(&view(&[])), "no window, no page");
         let mut starts = Wake { asked: Some((clock::now(), clock::now())), ..Wake::default() };
         assert!(!starts.waits(&view(&[])) && starts.asked.is_none() && !starts.done, "it has no window yet");
         let long_ago = Moment(clock::now().0 - quirks::PAGES * 2);
+        wake.bare = Some(long_ago);
+        assert!(!wake.waits(&view(&[&own])), "a tab whose page crashed has none for good");
         assert!(!Wake { asked: Some((long_ago, long_ago)), ..Wake::default() }.waits(&view(&[&own])));
     }
 }
