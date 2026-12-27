@@ -148,7 +148,9 @@ pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool, whole: bool) -> 
 /// Whether a website is on this computer, where nobody is on the way.
 fn loopback(host: &str) -> bool {
     let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
-    name == "localhost" || name.ends_with(".localhost") || name.starts_with("127.") || name == "[::1]"
+    let number = |name: &str| name.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| ip.is_loopback());
+    // "127.example.com" is somebody's domain.
+    name == "localhost" || name.ends_with(".localhost") || name == "[::1]" || number(name)
 }
 
 /// What the agent hears of a "never".
