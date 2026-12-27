@@ -6,7 +6,7 @@ concurrency: { group: chrome-front, cancel-in-progress: true }
 jobs:
   probe:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 30
     env: { PYTHONUNBUFFERED: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -20,7 +20,7 @@ jobs:
           [ "$RUNNER_ENVIRONMENT" = github-hosted ]
           sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$(cat build/front/program)', 1, 2, 4, 1, 0, 'UNUSED', 0);"; sudo pkill -x tccd || true
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
-      - run: proof/run.sh session 900 python3 proof/front/probe.py session "$(cat build/front/program)"
+      - run: proof/run.sh session 1300 python3 proof/front/probe.py session "$(cat build/front/program)"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

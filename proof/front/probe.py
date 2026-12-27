@@ -137,7 +137,7 @@ def quit_it():
     """As a person quits it, so that it can bring its windows back."""
     end = time.time() + 10
     while (p := chrome_pid()):
-        here._app(p[0], "terminate") if time.time() < end else here.sh("pkill", "-9", "-x", "Google Chrome"); time.sleep(.5)
+        here._app(p[0], "terminate") if time.time() < end else (print("  it had to be ended hard", flush=True), here.sh("pkill", "-9", "-x", "Google Chrome")); time.sleep(.5)
     time.sleep(1)
 def windows():
     """The names of Chrome's windows, as anyone may read them."""
@@ -168,30 +168,51 @@ def tell(address, what):
     s.sendall(bytes([0x81, 0xFE]) + len(body).to_bytes(2, "big") + bytes(4) + body)  # its mask is zero, so the text stays as it is
     n = f.read(2)[1]; n = int.from_bytes(f.read(2), "big") if n == 126 else n; return json.loads(f.read(n))["result"]
 def used(at, kind="opens a new tab"):
-    """A profile someone has used: past its first run, and quit with two windows open."""
+    """A profile someone has used: past its first run, and quit with two windows open, of two tabs each, the first of them pinned."""
     quit_it(); shutil.rmtree(OWN, ignore_errors=True); OWN.mkdir(parents=True)
     if kind == "goes on where they left off": set_going_on()
-    if kind != "never past its first run": (OWN / "First Run").touch()
-    who = [[], ["--profile-directory=Profile 1"]] if kind == "two people" else [[], []]
-    for name, extra in zip(("one", "two"), who): here.sh("open", "-g", "-n", "-a", CHROME, "--args", *FLAGS, *extra, "--new-window", f"{at}/{name}"); time.sleep(5)
-    left = windows(); quit_it(); return left
+    (OWN / "First Run").touch()
+    for name, extra in (("one", ["--new-window"]), ("two", []), ("three", ["--new-window"]), ("four", [])):
+        here.sh("open", "-g", "-n", "-a", CHROME, "--args", *FLAGS, *extra, f"{at}/{name}"); time.sleep(3)
+        if name == "one": pinned = here.sh("osascript", "-e", 'tell application "System Events" to tell process "Google Chrome" to click (first menu item of menu 1 of menu bar item "Tab" of menu bar 1 whose name starts with "Pin")'); pinned.returncode and print("  not pinned:", pinned.stderr.strip()[:200])
+SEEN = '''tell application "System Events" to tell process "Google Chrome"
+  set out to ""
+  repeat with w in windows
+    set out to out & "window" & tab & (name of w) & linefeed
+    repeat with e in (entire contents of w)
+      try
+        set r to role of e
+        if r is "AXRadioButton" then set out to out & "tab" & tab & (name of e) & "/" & (description of e) & linefeed
+        if r is "AXButton" and (name of e is "Restore" or description of e is "Restore") then
+          set out to out & "asks" & tab & "Restore" & linefeed
+          if PRESS then click e
+        end if
+      end try
+    end repeat
+  end repeat
+  return out
+end tell'''
+def seen(press=False):
+    """Chrome's windows with their tabs, and whether it asks if it should bring the pages back. `press` says yes to that."""
+    r = here.sh("osascript", "-e", SEEN.replace("PRESS", str(press).lower())); return r.stdout.replace("\t", " ").strip().splitlines() or [f"nothing read: {r.stderr.strip()[:200]}"]
+
 def run(program, **env):
     out = subprocess.run([program, "--ignored"], capture_output=True, text=True, timeout=120, env={**os.environ, "THIRDHAND_TRACE": "1", **env})
     if out.returncode: print(out.stdout[-1500:], out.stderr[-1500:]); sys.exit("the hands' program failed")
     return out
 
 def session(program):
-    """What comes up when Chrome is opened as today, and when it starts without a window that is asked for later: are last time's windows there, and the question who is using it?"""
-    at, asked, file = pages()
-    for kind in ("opens a new tab", "goes on where they left off"):
+    """Last time's windows, tabs and pinned tab, when Chrome is opened as today and when it starts without a window that is asked for later: do they come back?"""
+    at, asked, file = pages(); end_hard = lambda: (here.sh("pkill", "-9", "-x", "Google Chrome"), time.sleep(2)); different = 0
+    for kind, how in (("goes on where they left off", "quit"), ("goes on where they left off", "ended hard"), ("opens a new tab", "ended hard"), ("opens a new tab", "quit")):
         for env in ({}, {"PAGE": file}):
-            seen = {}
+            now = {}
             for way in ("today", "later"):
-                left = used(at, kind); began = time.time(); run(program, WAY=way, **env); seen[way] = windows()
-                print(f"{kind}, {'a page' if env else 'only opened'}, {way}: left with {left}; now {seen[way]}; asked for again: {[p for t, p in asked if t >= began]}", flush=True)
-            if kind.startswith("goes on") and not {"/one", "/two"} <= {p for t, p in asked if t >= began}: print("  not brought back: " + str({f: json.loads((OWN / "Default" / f).read_text()).get("session") for f in ("Preferences", "Secure Preferences") if (OWN / "Default" / f).exists()}), flush=True)
-            print(f"  {'SAME' if seen['today'] == seen['later'] else 'DIFFERENT'}", flush=True)
-    quit_it()
+                used(at, kind); left = seen(); (quit_it if how == "quit" else end_hard)(); began = time.time(); run(program, WAY=way, **env); now[way] = seen()
+                print(f"\n{kind}, {how}, {'a page' if env else 'only opened'}, {way}\n  left: {left}\n  now:  {now[way]}\n  asked for again: {[p for t, p in asked if t >= began]}", flush=True)
+                if any(l.startswith("asks") for l in now[way]): seen(press=True); time.sleep(4); now[way] += ["after a yes:"] + (after := seen()); print(f"  after a yes: {after}", flush=True)
+            same = sorted(now["today"]) == sorted(now["later"]); different += not same; print(f"  {'SAME' if same else 'DIFFERENT'}", flush=True)
+    quit_it(); print(f"\n{different} of 8 different")
 
 def typing(program):
     """Someone types, and rests, while the hands open a page in their Chrome, which they have used and which is cold. 20 times in the pause as today, and 20 times with its window alone in the pause."""
