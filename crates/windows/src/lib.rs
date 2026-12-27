@@ -19,8 +19,10 @@ mod front;
 mod keys;
 mod kinds;
 mod menus;
+mod pages;
 pub mod person;
 pub mod pipe;
+mod preview;
 pub mod question;
 mod quirks;
 mod read;
@@ -110,9 +112,9 @@ impl Hands for Windows {
         apps::find(name)
     }
 
-    fn read(&self, app: &App, _: Scope, until: Moment) -> Result<View, Trouble> {
+    fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble> {
         let session = self.session(app).map_err(No::reading)?;
-        lock(&session).read(until).map_err(No::reading)
+        lock(&session).read(scope, until).map_err(No::reading)
     }
 
     fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {

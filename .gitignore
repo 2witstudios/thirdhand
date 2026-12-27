@@ -4,3 +4,6 @@ __pycache__/
 .pu/
 .DS_Store
 target/
+app/windows/suite/out/
+app/windows/suite/build/
+__pycache__/

@@ -10,7 +10,7 @@ use std::time::Duration;
 use engine::guard::{self, Question};
 use engine::{Engine, Limits};
 use server::link::{self, Want};
-use server::{Host, Peer, Served, Strangers, Window};
+use server::{Host, Peer, Served, Who, Window};
 use windows_hands::question::{Pressed, confirm};
 use windows_hands::{Windows, person, pipe};
 
@@ -47,12 +47,12 @@ fn note() -> Result<PathBuf, String> {
     Ok(home.join(".thirdhand").join("stopped"))
 }
 
-pub(crate) fn serve(refuse_all: bool) -> Said {
+pub(crate) fn serve(refuse_all: bool, who: Box<dyn Who>) -> Said {
     if !person::has_a_desktop() {
         return Err("this isn't the person's desktop; start `thirdhand serve` there".to_owned());
     }
     let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let host = Host::new(engine, Box::new(Screen { refuse_all }), Box::new(Strangers), note()?);
+    let host = Host::new(engine, Box::new(Screen { refuse_all }), who, note()?);
     let host = Arc::new(host);
     let serves = Arc::clone(&host);
     std::thread::spawn(move || {

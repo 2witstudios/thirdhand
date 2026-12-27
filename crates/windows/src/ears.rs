@@ -177,7 +177,8 @@ pub(crate) fn until(pid: u32, most: Duration, mut done: impl FnMut() -> bool) ->
     }
 }
 
-fn count(pid: u32) -> u64 {
+/// How many things an app has announced.
+pub(crate) fn count(pid: u32) -> u64 {
     lines().get(&pid).map_or(0, |l| l.count)
 }
 

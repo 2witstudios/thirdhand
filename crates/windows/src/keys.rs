@@ -1,12 +1,12 @@
 //! Keys, to this app and never to the system.
 
-use hands::{Answer, Chord, Control};
+use hands::{Answer, Chord, Control, Moment};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP};
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, classic, desk, ears};
+use crate::{No, classic, desk, ears, pages};
 
 struct Keys {
     ctrl: bool,
@@ -62,7 +62,13 @@ fn scan(key: VIRTUAL_KEY) -> u32 {
     unsafe { MapVirtualKeyW(u32::from(key.0), MAPVK_VK_TO_VSC) }
 }
 
-pub(crate) fn press(s: &Session, windows: &[Win], chord: &Chord, at: Option<&Control>) -> Result<Answer, No> {
+pub(crate) fn press(
+    s: &Session,
+    windows: &[Win],
+    chord: &Chord,
+    at: Option<&Control>,
+    until: Moment,
+) -> Result<Answer, No> {
     let keys = keys(chord).ok_or(No::Cannot("this keyboard has no such key"))?;
     // These work Windows itself: another app, the Start menu, a closed window.
     let system = keys.alt && [VK_TAB, VK_ESCAPE, VK_F4, VK_SPACE].contains(&keys.key)
@@ -81,7 +87,15 @@ pub(crate) fn press(s: &Session, windows: &[Win], chord: &Chord, at: Option<&Con
     }
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
-    let node = at.and_then(|c| s.nodes.get(&c.id)).filter(|n| classic::sort(n).is_some());
+    let node = at.and_then(|c| s.nodes.get(&c.id));
+    if let Some(node) = node.filter(|n| n.control.page && plain)
+        && let Some(browser) = pages::browser(windows)
+    {
+        // It takes keys for whatever has the page's focus.
+        pages::focus(s.pid, node, until)?;
+        return if post(&keys, browser) { Ok(Answer::Shown) } else { Err(No::Gone) };
+    }
+    let node = node.filter(|n| classic::sort(n).is_some());
     match node {
         Some(node) if plain && post(&keys, node.window) => Ok(Answer::Shown),
         _ => Err(No::Front),

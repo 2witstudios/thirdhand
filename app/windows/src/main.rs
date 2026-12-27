@@ -19,10 +19,10 @@ fn main() {
     let done = match args.as_slice() {
         [] | ["help" | "--help" | "-h"] => Ok(HELP.to_owned()),
         #[cfg(windows)]
-        ["serve"] => stays::serve(false),
+        ["serve"] => stays::serve(false, Box::new(server::Strangers)),
         // For tests. There is none that says yes.
         #[cfg(windows)]
-        ["serve", "--refuse-all"] => stays::serve(true),
+        ["serve", "--refuse-all"] => stays::serve(true, Box::new(server::Strangers)),
         #[cfg(windows)]
         [want] => stays::ask(want).unwrap_or_else(|| Err(HELP.to_owned())),
         _ => Err(HELP.to_owned()),

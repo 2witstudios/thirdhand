@@ -710,7 +710,9 @@ dependencies = [
 name = "windows-hands"
 version = "0.2.0"
 dependencies = [
+ "engine",
  "hands",
+ "serde_json",
  "windows",
 ]
 

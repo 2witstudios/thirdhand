@@ -1,15 +1,29 @@
 //! What is known of one running app: the numbers of its controls, and which lists were asked for.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::channel;
+use std::time::Duration;
 
-use hands::{Control, File, Id, Moment, Role, View};
+use hands::{Control, File, Id, Moment, Role, Scope, View};
 
 use crate::desk::Win;
-use crate::read::{self, Key, Node, Walk};
-use crate::{No, apps, classic, clock, desk, uia};
+use crate::read::{self, Key, Node, Tables, Walk};
+use crate::{No, apps, classic, clock, desk, ears, pages, preview, quirks, uia};
+
+/// Two reads in a row, with nothing done or heard between, are one read.
+const FRESH: Duration = Duration::from_millis(30);
+/// With more rows than this it is worth it to leave out those out of view.
+const LONG: usize = 25;
+
+struct Last {
+    view: View,
+    ended: Moment,
+    /// How much the app had announced when it began.
+    heard: u64,
+    whole: bool,
+}
 
 /// The focus is on something that isn't told. No control has this number.
 const ELSEWHERE: Id = Id(u64::MAX);
@@ -23,6 +37,11 @@ pub(crate) struct Session {
     /// Classic pop-ups whose options were asked for. They are read without opening the list, which
     /// would lie over the person's windows.
     pub(crate) unfolded: Vec<Id>,
+    /// The pop-up last opened, and the rows that were there before.
+    opened: Option<(Key, HashSet<Key>)>,
+    /// The rows of long tables, if reading only what is in view loses nothing else.
+    tables: Option<Tables>,
+    last: Option<Last>,
 }
 
 /// Numbers are never used twice, so an old one can't mean another control.
@@ -33,15 +52,16 @@ fn fresh() -> Id {
 
 /// Reads the windows on another thread and waits for it no longer than until then: an app can stop
 /// answering halfway, and UI Automation then holds its caller for more than a second.
-fn walk(windows: Vec<Win>, until: Moment) -> Result<Walk, No> {
+fn walk(windows: Vec<Win>, held: Option<Tables>, until: Moment) -> Result<Walk, No> {
     let (tell, done) = channel();
     std::thread::spawn(move || {
-        let mut walk = Walk::default();
+        let near = held.is_some();
+        let mut walk = Walk::new(held);
         let read = windows.iter().try_for_each(|w| {
             if !desk::answers(w.handle, until) {
                 return Err(No::Hung);
             }
-            match uia::window(w.handle) {
+            match uia::window(w.handle, near) {
                 Ok(root) => read::everything(&mut walk, &root),
                 // Closed since they were listed.
                 Err(_) if desk::class(w.handle).is_empty() => {}
@@ -63,7 +83,15 @@ impl Session {
             ids: HashMap::new(),
             nodes: HashMap::new(),
             unfolded: Vec::new(),
+            opened: None,
+            tables: None,
+            last: None,
         }
+    }
+
+    /// Something is about to be done here.
+    pub(crate) fn touch(&mut self) {
+        self.last = None;
     }
 
     pub(crate) fn windows(&self) -> Vec<Win> {
@@ -74,10 +102,27 @@ impl Session {
         desk::front().is_some_and(|h| desk::owner(h) == self.pid)
     }
 
-    pub(crate) fn read(&mut self, until: Moment) -> Result<View, No> {
-        let at = clock::now();
+    pub(crate) fn read(&mut self, scope: Scope, until: Moment) -> Result<View, No> {
+        let (at, heard) = (clock::now(), ears::count(self.pid));
+        let still =
+            |l: &Last| at.since(l.ended) < FRESH && l.heard == heard && (l.whole || scope == Scope::Visible);
+        if let Some(last) = self.last.take().filter(still) {
+            let view = last.view.clone();
+            self.last = Some(last);
+            return Ok(view);
+        }
         let windows = self.windows();
-        let Walk { nodes, cut, .. } = walk(windows.clone(), until)?;
+        let waking = pages::wake(self.pid, &windows);
+        let held = (scope == Scope::Visible).then(|| self.tables.take()).flatten();
+        let whole = held.is_none();
+        let mut all = walk(windows.clone(), held, until)?;
+        if waking {
+            self.await_page(&windows, &mut all, until);
+        }
+        let Walk { mut nodes, cut, tables, hidden, .. } = all;
+        let long = tables.values().any(|t| t.len() > LONG);
+        self.tables = (long && !(whole && hidden)).then_some(tables);
+        self.adopt(&mut nodes);
         let mut ids = HashMap::new();
         let numbered: Vec<(Id, Node)> = nodes
             .into_iter()
@@ -108,7 +153,52 @@ impl Session {
         self.ids = ids;
         let default = controls.iter().find(|c| c.role == Role::Button && self.presses_with_return(c.id));
         let default = default.map(|c| c.id);
-        Ok(View { at, focus: self.focus(&windows), default, files: self.open_files(&windows), cut, controls })
+        let (focus, files) = (self.focus(&windows), self.open_files(&windows));
+        let view = View { at, focus, default, files, cut, controls };
+        self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });
+        Ok(view)
+    }
+
+    /// Reads on until the page is there and has stopped growing.
+    fn await_page(&self, windows: &[Win], all: &mut Walk, until: Moment) {
+        let mut size = pages::size(all);
+        let mut again = clock::now() + quirks::MISSED;
+        ears::until(self.pid, clock::left(until), || {
+            let Ok(now) = walk(windows.to_vec(), None, until) else { return true };
+            *all = now;
+            let was = std::mem::replace(&mut size, pages::size(all));
+            if size == 0 && clock::left(again).is_zero() {
+                preview::anew();
+                again = clock::now() + quirks::MISSED;
+            }
+            size > 0 && size == was
+        });
+    }
+
+    /// Some apps show a pop-up's options somewhere else: in a window of their own, or further down the
+    /// page. The one list that wasn't there before the pop-up opened is its list.
+    fn adopt(&self, nodes: &mut [Node]) {
+        let Some((popup, before)) = &self.opened else { return };
+        let open = nodes.iter().any(|n| n.key == *popup && n.open);
+        if !open || nodes.iter().any(|n| n.of.as_ref() == Some(popup)) {
+            return;
+        }
+        let new = |n: &Node| n.control.role == Role::Row && !before.contains(&n.key);
+        let mut lists = nodes.iter().filter(|n| new(n)).map(|n| n.list.clone());
+        let Some(list) = lists.next().flatten() else { return };
+        if lists.any(|l| l.as_ref() != Some(&list)) {
+            return;
+        }
+        for n in nodes.iter_mut().filter(|n| new(n)) {
+            n.control.role = Role::Option;
+            n.of = Some(popup.clone());
+        }
+    }
+
+    /// Notes which lists there are before a pop-up opens.
+    pub(crate) fn opens(&mut self, popup: &Node) {
+        let rows = self.nodes.values().filter(|n| n.control.role == Role::Row);
+        self.opened = Some((popup.key.clone(), rows.map(|n| n.key.clone()).collect()));
     }
 
     fn presses_with_return(&self, id: Id) -> bool {
@@ -117,7 +207,11 @@ impl Session {
 
     /// Which control has the app's focus. An app behind others has one too.
     pub(crate) fn focus(&self, windows: &[Win]) -> Option<Id> {
-        let window = desk::focus_of(windows.first()?.handle)?;
+        let page = |n: &&Node| n.focused && n.control.page && n.control.role.acts();
+        let Some(window) = desk::focus_of(windows.first()?.handle) else {
+            // A browser behind others has no window with the focus, and its page still has a control.
+            return self.nodes.values().find(page).map(|n| n.control.id);
+        };
         let has = |n: &&Node| n.window == window && n.control.role.acts();
         let drawn = |n: &&Node| n.focused && n.control.role.acts();
         let node = self.nodes.values().find(has).or_else(|| self.nodes.values().find(drawn));

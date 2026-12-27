@@ -1,0 +1,207 @@
+//! Web pages in Chrome and the apps built on it, worked in from behind.
+//!
+//! Two things are different there. A page takes keys only in what has its focus, and the focus has to be
+//! set the old way: UI Automation's own brings the browser forward. And a rich text box shows a text it is
+//! given without telling its page, which would then save nothing, so there the text is typed.
+
+use hands::{Answer, LONGEST_CALL, Moment, Role};
+use windows::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute};
+use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::UI::Accessibility::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyboardState, SetKeyboardState, VK_BACK, VK_LSHIFT, VK_RETURN, VK_SHIFT,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetWindowPlacement, HWND_BOTTOM, IsIconic, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SetWindowPlacement, SetWindowPos, WINDOWPLACEMENT, WM_CHAR, WM_KEYDOWN, WM_KEYUP,
+};
+use windows::core::{BOOL, BSTR};
+
+use crate::desk::{self, Win, at};
+use crate::read::{Node, Walk};
+use crate::uia::Element;
+use crate::{No, clock, ears, front, preview};
+
+/// The browser window that takes the keys.
+pub(crate) fn browser(windows: &[Win]) -> Option<isize> {
+    windows.iter().find(|w| w.class.starts_with("Chrome_WidgetWin")).map(|w| w.handle)
+}
+
+/// Sees that a browser's pages can be read. True if they may still be coming.
+pub(crate) fn wake(pid: u32, windows: &[Win]) -> bool {
+    let Some(window) = browser(windows) else { return false };
+    let folded = unfold(pid, windows, window);
+    let new = preview::show(pid);
+    if folded && !new {
+        preview::anew();
+    }
+    folded || new
+}
+
+/// Puts a minimised window back, behind all others: it takes what is done to it and shows none of it.
+fn unfold(pid: u32, windows: &[Win], window: isize) -> bool {
+    // SAFETY: takes a handle.
+    if !unsafe { IsIconic(at(window)) }.as_bool() {
+        return false;
+    }
+    front::hush(pid, windows);
+    let still = |on: bool| {
+        let on = BOOL::from(on);
+        // SAFETY: four bytes, as this attribute has.
+        let _ = unsafe {
+            DwmSetWindowAttribute(at(window), DWMWA_TRANSITIONS_FORCEDISABLED, (&raw const on).cast(), 4)
+        };
+    };
+    still(true);
+    let mut place = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+    // SAFETY: the structure says its own size; the rest are numbers.
+    unsafe {
+        let _ = GetWindowPlacement(at(window), &mut place);
+        place.showCmd = SW_SHOWNOACTIVATE.0 as u32;
+        let _ = SetWindowPlacement(at(window), &place);
+        let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        let _ = SetWindowPos(at(window), Some(HWND_BOTTOM), 0, 0, 0, 0, how);
+    }
+    still(false);
+    true
+}
+
+/// How much of a page there is.
+pub(crate) fn size(walk: &Walk) -> usize {
+    let inside = |n: &&Node| n.control.page && n.control.role != Role::Page;
+    walk.nodes.iter().filter(inside).count()
+}
+
+/// Whether a field of a page takes more than one line. An empty one doesn't show it otherwise.
+pub(crate) fn takes_lines(e: &Element) -> bool {
+    // SAFETY: an ordinary call.
+    unsafe { e.0.CurrentAriaProperties() }.is_ok_and(|p| p.to_string().contains("multiline=true"))
+}
+
+fn has_focus(node: &Node) -> bool {
+    // SAFETY: an ordinary call.
+    unsafe { node.element.0.CurrentHasKeyboardFocus() }.is_ok_and(|b| b.as_bool())
+}
+
+/// Puts the page's focus on a control. The browser stays behind.
+pub(crate) fn focus(pid: u32, node: &Node, until: Moment) -> Result<Answer, No> {
+    if has_focus(node) {
+        return Ok(Answer::Shown);
+    }
+    let old = node.element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
+    let refused = No::Cannot("it doesn't take the cursor");
+    // SAFETY: an ordinary call. 1 is "take the focus".
+    unsafe { old.ok_or(refused)?.Select(1) }.map_err(|_| refused)?;
+    if ears::until(pid, clock::left(until), || has_focus(node)) { Ok(Answer::Shown) } else { Err(refused) }
+}
+
+fn all_text(node: &Node) -> Option<IUIAutomationTextRange> {
+    let text = node.element.can::<IUIAutomationTextPattern>(UIA_TextPatternId)?;
+    // SAFETY: an ordinary call.
+    unsafe { text.DocumentRange() }.ok()
+}
+
+fn selects_nothing(node: &Node) -> bool {
+    let Some(text) = node.element.can::<IUIAutomationTextPattern>(UIA_TextPatternId) else { return true };
+    // SAFETY: ordinary calls.
+    let picked = unsafe { text.GetSelection().and_then(|s| s.GetElement(0)).and_then(|r| r.GetText(1)) };
+    picked.is_ok_and(|t| t.is_empty())
+}
+
+/// What a field holds. The line break a rich text box keeps at its end isn't part of its text.
+fn held(node: &Node) -> String {
+    let value = node.element.can::<IUIAutomationValuePattern>(UIA_ValuePatternId);
+    // SAFETY: an ordinary call.
+    let value = value.and_then(|v| unsafe { v.CurrentValue() }.ok()).unwrap_or_default();
+    value.to_string().replace('\u{a0}', " ").replace("\r\n", "\n").trim_end_matches('\n').to_owned()
+}
+
+/// Only a rich text box has its text as parts.
+fn in_parts(node: &Node) -> bool {
+    node.element.again().is_ok_and(|e| !e.kids().is_empty())
+}
+
+/// Replaces what a field of a page holds. What is typed next goes to its end.
+pub(crate) fn write(pid: u32, browser: isize, node: &Node, text: &str, until: Moment) -> Result<Answer, No> {
+    focus(pid, node, until)?;
+    let text = text.replace("\r\n", "\n");
+    let holds = || held(node) == text.trim_end_matches('\n');
+    let value = node.element.can::<IUIAutomationValuePattern>(UIA_ValuePatternId);
+    if let Some(value) = value.filter(|_| !in_parts(node)) {
+        // SAFETY: an ordinary call.
+        unsafe { value.SetValue(&BSTR::from(text.as_str())) }
+            .map_err(|_| No::Cannot("it takes no text from behind"))?;
+        let there = ears::until(pid, clock::left(until), holds);
+        if text.is_empty() || !in_parts(node) {
+            to_the_end(pid, node, until);
+            return Ok(if there { Answer::Shown } else { Answer::Silent });
+        }
+    }
+    let all = all_text(node).ok_or(No::Cannot("it takes no text from behind"))?;
+    if !held(node).is_empty() {
+        // SAFETY: an ordinary call. What is typed replaces what is selected.
+        unsafe { all.Select() }.map_err(|_| No::Cannot("its text can't be selected"))?;
+        if !ears::until(pid, clock::left(until), || !selects_nothing(node)) {
+            return Err(No::Cannot("its text can't be selected"));
+        }
+        if text.is_empty() {
+            tap(browser, VK_BACK.0, 0x0E, None, until);
+        }
+    }
+    let typed = text.encode_utf16().all(|unit| {
+        if unit == 10 { new_line(browser, until) } else { say(browser, WM_CHAR, unit.into(), 1, until) }
+    });
+    Ok(if typed && ears::until(pid, clock::left(until), holds) { Answer::Shown } else { Answer::Silent })
+}
+
+/// Focus and a value from outside leave all text selected, and the next key would replace it.
+pub(crate) fn to_the_end(pid: u32, node: &Node, until: Moment) {
+    if selects_nothing(node) {
+        return;
+    }
+    let Some(all) = all_text(node) else { return };
+    // SAFETY: ordinary calls on a range of our own.
+    let moved = unsafe {
+        all.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &all, TextPatternRangeEndpoint_End)
+            .and_then(|()| all.Select())
+    };
+    if moved.is_ok() {
+        ears::until(pid, clock::left(until), || selects_nothing(node));
+    }
+}
+
+fn say(browser: isize, message: u32, w: usize, l: isize, until: Moment) -> bool {
+    !clock::left(until).is_zero()
+        && desk::ask(browser, message, w, l, until.min(clock::now() + LONGEST_CALL)).is_some()
+}
+
+fn tap(browser: isize, key: u16, scan: u32, char: Option<u16>, until: Moment) -> bool {
+    let down = (scan << 16 | 1) as isize;
+    let up = (scan << 16 | 0xC000_0001) as i32 as isize;
+    say(browser, WM_KEYDOWN, key.into(), down, until)
+        && char.is_none_or(|c| say(browser, WM_CHAR, c.into(), down, until))
+        && say(browser, WM_KEYUP, key.into(), up, until)
+}
+
+/// A new line with Shift held, as only the browser sees it: Return alone sends in many boxes.
+fn new_line(browser: isize, until: Moment) -> bool {
+    // SAFETY: takes nothing.
+    let me = unsafe { GetCurrentThreadId() };
+    let Some(_joined) = desk::Joined::new(me, desk::thread_of(browser)) else { return false };
+    let mut was = [0u8; 256];
+    // SAFETY: the arrays are as long as these calls take them to be, and what was held is put back.
+    unsafe {
+        if GetKeyboardState(&mut was).is_err() {
+            return false;
+        }
+        let mut with = was;
+        with[usize::from(VK_SHIFT.0)] = 0x80;
+        with[usize::from(VK_LSHIFT.0)] = 0x80;
+        if SetKeyboardState(&with).is_err() {
+            return false;
+        }
+        let done = tap(browser, VK_RETURN.0, 0x1C, Some(13), until);
+        let _ = SetKeyboardState(&was);
+        done
+    }
+}

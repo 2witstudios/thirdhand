@@ -22,6 +22,8 @@ pub(crate) struct Uia {
     pub(crate) api: IUIAutomation,
     /// A control with everything in it.
     pub(crate) whole: IUIAutomationCacheRequest,
+    /// The same, without what is out of view.
+    near: IUIAutomationCacheRequest,
 }
 // SAFETY: as for `Element`.
 unsafe impl Send for Uia {}
@@ -79,13 +81,20 @@ fn make() -> Result<Uia> {
             // Its own idea of helping: the focus before each action, and with it the front.
             a.SetAutoSetFocus(false)?;
         }
-        let whole = api.CreateCacheRequest()?;
-        for p in ASKED {
-            whole.AddProperty(*p)?;
-        }
-        whole.SetTreeFilter(&api.ControlViewCondition()?)?;
-        whole.SetTreeScope(TreeScope_Subtree)?;
-        Ok(Uia { api, whole })
+        let all = api.ControlViewCondition()?;
+        let shown = api.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &false.into())?;
+        let shown = api.CreateAndCondition(&all, &shown)?;
+        let request = |filter: &IUIAutomationCondition| {
+            let request = api.CreateCacheRequest()?;
+            for p in ASKED {
+                request.AddProperty(*p)?;
+            }
+            request.SetTreeFilter(filter)?;
+            request.SetTreeScope(TreeScope_Subtree)?;
+            Ok::<_, windows::core::Error>(request)
+        };
+        let (whole, near) = (request(&all)?, request(&shown)?);
+        Ok(Uia { api, whole, near })
     }
 }
 
@@ -160,11 +169,12 @@ impl Element {
     }
 }
 
-/// A window with everything in it.
-pub(crate) fn window(handle: isize) -> Result<Element> {
+/// A window with everything in it, or with what is in view.
+pub(crate) fn window(handle: isize, near: bool) -> Result<Element> {
     let uia = uia()?;
+    let request = if near { &uia.near } else { &uia.whole };
     // SAFETY: an ordinary call; a window that is gone gives an error.
-    unsafe { uia.api.ElementFromHandleBuildCache(crate::desk::at(handle), &uia.whole) }.map(Element)
+    unsafe { uia.api.ElementFromHandleBuildCache(crate::desk::at(handle), request) }.map(Element)
 }
 
 /// The control with the keyboard, whichever app it is in.

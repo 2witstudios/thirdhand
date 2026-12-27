@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8"><title>Hand Store</title>
+<style>body{font:14px sans-serif;max-width:640px;margin:2em auto}label,.row{display:block;margin:.6em 0}[role=button],[role=option]{cursor:pointer;border:1px solid #999;padding:4px 8px;display:inline-block}#far{margin-top:1800px}[hidden]{display:none!important}</style>
+<h1>New version</h1>
+<label>Version <input id="version"></label>
+<label>What's new <textarea id="notes" rows="3"></textarea></label>
+<label>Category <select id="category"><option>Games</option><option>Developer Tools</option><option>Utilities</option></select></label>
+<label><input type="checkbox" id="phased"> Phased release</label>
+<label><input type="radio" name="when" value="manual" checked> Release manually</label>
+<label><input type="radio" name="when" value="auto"> Release automatically</label>
+<div class="row" id="desc-label">Description</div><div id="description" contenteditable="true" role="textbox" aria-labelledby="desc-label" style="border:1px solid #999;min-height:2em"></div>
+<div class="row">Build <div id="build" role="combobox" aria-label="Build" aria-expanded="false" tabindex="0">Choose</div></div>
+<div id="builds" role="listbox" hidden></div>
+<label>Screenshots <input type="file" id="shots" multiple></label>
+<div id="save" role="button" tabindex="0">Save draft</div> <button id="submit">Add for Review</button>
+<p id="status" role="status"></p>
+<div id="far"><button id="below">Below the fold</button></div>
+<script>
+// Keeps its own copy of every field, as React pages do: a value set without an event is not known here.
+const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"manual",build:"",files:[],saved:null,submitted:0,below:0,events:[],webdriver:navigator.webdriver},$=i=>document.getElementById(i);
+let q=Promise.resolve();const send=()=>{const b=JSON.stringify(S);q=q.then(()=>fetch("/state",{method:"POST",body:b}).catch(()=>{}))};
+for(const t of ["pointermove","mousedown","mouseup","click","keydown","beforeinput","input","change","focusin","visibilitychange"])document.addEventListener(t,e=>{
+ if(t==="pointermove"&&S.events.at(-1)?.t===t)return;
+ S.events.push({t,on:e.target.id||e.target.tagName||"",trusted:e.isTrusted,detail:e.detail,x:e.clientX,y:e.clientY,pointer:e.pointerType,key:e.key,how:e.inputType});S.events=S.events.slice(-80);send()},true);
+for(const i of ["version","notes"])$(i).addEventListener("input",e=>S[i]=e.target.value);
+$("description").addEventListener("input",e=>S.description=e.target.innerText);
+$("category").addEventListener("change",e=>S.category=e.target.value);
+$("phased").addEventListener("change",e=>S.phased=e.target.checked);
+document.querySelectorAll("[name=when]").forEach(r=>r.addEventListener("change",e=>S.when=e.target.value));
+document.addEventListener("change",()=>setTimeout(send));document.addEventListener("input",()=>setTimeout(send));
+$("shots").addEventListener("change",e=>{S.files=[...e.target.files].map(f=>f.name);$("status").textContent=S.files.length+" screenshots added"});
+$("build").onclick=()=>{$("build").setAttribute("aria-expanded","true");$("builds").hidden=false;$("builds").textContent="Loading…";setTimeout(()=>{$("builds").replaceChildren(...["41","42","43"].map(n=>{const o=document.createElement("div");o.role="option";o.textContent="Build "+n;o.onclick=()=>{S.build=n;$("build").textContent="Build "+n;$("builds").hidden=true;$("build").setAttribute("aria-expanded","false");send()};return o}))},600)};
+$("save").onclick=()=>{S.saved={version:S.version,notes:S.notes,description:S.description,category:S.category,phased:S.phased,when:S.when,build:S.build};$("status").textContent="Draft saved";send()};
+$("submit").onclick=()=>{S.submitted++;$("status").textContent="Waiting for review";send()};
+$("below").onclick=()=>{S.below++;send()};send();
+</script>

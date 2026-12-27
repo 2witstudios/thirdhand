@@ -1,6 +1,6 @@
 //! The apps the tests work on, in Windows' own toolkit: `contract-form <file>` shows the form and writes
-//! down there what it is told. With `front` behind that it is the app someone else is using, and with
-//! `ask` it puts a question to the person.
+//! down there what it is told. With `lists` behind that it shows tabs, a table and a list instead, with
+//! `front` it is the app someone else is using, and with `ask` it puts a question to the person.
 
 #[cfg(windows)]
 mod form;
@@ -12,7 +12,7 @@ fn main() {
         form::note_in(args.next().unwrap_or_default());
         match args.next().as_deref() {
             Some("ask") => form::question(),
-            other => form::run(other == Some("front")),
+            other => form::run(other == Some("front"), other == Some("lists")),
         }
     }
 }

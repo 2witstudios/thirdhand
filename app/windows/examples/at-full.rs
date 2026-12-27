@@ -1,0 +1,37 @@
+//! The same program for a caller who has the person's full trust, for the test suites: they are about
+//! what the hands do, and not about what the guard asks. It isn't shipped, and works only on a hosted
+//! test machine.
+
+#[cfg(windows)]
+#[path = "../src/stays.rs"]
+mod stays;
+
+#[cfg(windows)]
+struct Everyone;
+
+#[cfg(windows)]
+impl server::Who for Everyone {
+    fn is(&self, _: &server::Peer, says: &str) -> server::Known {
+        let trust = engine::guard::Trust::Full;
+        let caller = engine::guard::Caller { name: says.to_owned(), trust, ..Default::default() };
+        server::Known { caller, speaks_for_person: false }
+    }
+}
+
+fn main() {
+    #[cfg(windows)]
+    if std::env::var_os("GITHUB_ACTIONS").is_some() {
+        let want = std::env::args().nth(1).unwrap_or_default();
+        let done = match want.as_str() {
+            "serve" => stays::serve(true, Box::new(Everyone)),
+            want => stays::ask(want).unwrap_or_else(|| Err("no such thing".to_owned())),
+        };
+        match done {
+            Ok(text) => print!("{text}"),
+            Err(why) => {
+                eprintln!("{why}");
+                std::process::exit(1);
+            }
+        }
+    }
+}

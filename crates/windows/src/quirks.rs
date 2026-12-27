@@ -12,6 +12,15 @@ pub(crate) const UNANNOUNCED: Duration = Duration::from_millis(15);
 /// Test: `the_contract`, which looks at the front after each. Goes if presses can be told apart as done.
 pub(crate) const HUSH: Duration = Duration::from_millis(600);
 
+/// Chrome 159. Its covered pages are drawn, and so can be read, only while Windows shows previews of
+/// windows; see `preview`. This long after the last use of a page ours goes away again.
+/// Test: the web suite. Goes when Chrome tells its pages without drawing them.
+pub(crate) const PREVIEW: Duration = Duration::from_secs(45);
+
+/// Chrome 159. Now and then it misses that the preview came. A page with nothing in it after this long
+/// has it shown once more. Not a wait by itself: it ends when the page is there.
+pub(crate) const MISSED: Duration = Duration::from_millis(700);
+
 /// Windows, all versions. The front changes hands within a few milliseconds, or not at all.
 /// Not a wait by itself: it ends with the event.
 pub(crate) const FRONT: Duration = Duration::from_millis(300);

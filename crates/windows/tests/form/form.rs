@@ -7,10 +7,10 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-use windows::Win32::UI::Controls::{ICC_BAR_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx};
+use windows::Win32::UI::Controls::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{HSTRING, PCWSTR, w};
+use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
 const NAME: usize = 1;
 const NEWS: usize = 2;
@@ -24,6 +24,9 @@ const SAVE: usize = 9;
 const EXPORT: usize = 10;
 const SECRET: usize = 11;
 const NAP: usize = 12;
+const TABS: usize = 13;
+const ROWS: usize = 14;
+const LINES: usize = 15;
 
 static BOOK: OnceLock<String> = OnceLock::new();
 
@@ -76,9 +79,55 @@ fn command(window: HWND, id: usize, code: u32, control: HWND) {
             told("Nap");
             std::thread::sleep(std::time::Duration::from_secs(2));
         }
+        (LINES, LBN_SELCHANGE) => told(&format!("Line={}", ask(control, LB_GETCURSEL, 0, 0))),
         (SAVE, _) => told("Save"),
         (EXPORT, _) => told("Export"),
         _ => {}
+    }
+}
+
+/// What the tabs and the table tell their window.
+fn notified(l: LPARAM) {
+    // SAFETY: such a message comes with this structure, and with the longer one if it is a table's.
+    let (from, change) = unsafe {
+        let head = &*(l.0 as *const NMHDR);
+        (head, (head.code == LVN_ITEMCHANGED).then(|| &*(l.0 as *const NMLISTVIEW)))
+    };
+    if from.idFrom == TABS && from.code == TCN_SELCHANGE {
+        told(&format!("Tab={}", ask(from.hwndFrom, TCM_GETCURSEL, 0, 0)));
+    }
+    if let Some(change) = change.filter(|c| c.uNewState & LVIS_SELECTED.0 != 0) {
+        told(&format!("Row={}", change.iItem));
+    }
+}
+
+/// Tabs, a table and a list, each of which has a way of its own to tell its window.
+pub(crate) fn lists(window: HWND) {
+    let tab = WS_TABSTOP.0 as i32;
+    let tabs = add(window, w!("SysTabControl32"), "", tab, TABS, 10);
+    let table = LVS_REPORT | LVS_SINGLESEL;
+    let table = add(window, w!("SysListView32"), "", tab | table as i32, ROWS, 60);
+    let lines = add(window, w!("ListBox"), "", tab | LBS_NOTIFY | WS_VSCROLL.0 as i32, LINES, 180);
+    let mut head = [0u16];
+    let head = LVCOLUMNW {
+        mask: LVCF_TEXT | LVCF_WIDTH,
+        cx: 150,
+        pszText: PWSTR(head.as_mut_ptr()),
+        ..Default::default()
+    };
+    ask(table, LVM_INSERTCOLUMNW, 0, &raw const head as isize);
+    for (n, word) in ["One", "Two", "Three"].into_iter().enumerate() {
+        let mut wide: Vec<u16> = word.encode_utf16().chain([0]).collect();
+        let words = PWSTR(wide.as_mut_ptr());
+        let one = TCITEMW { mask: TCIF_TEXT, pszText: words, ..Default::default() };
+        ask(tabs, TCM_INSERTITEMW, n, &raw const one as isize);
+        ask(lines, LB_ADDSTRING, 0, HSTRING::from(format!("Line {n}")).as_ptr() as isize);
+    }
+    for n in 0..60 {
+        let mut wide: Vec<u16> = format!("Row {n}").encode_utf16().chain([0]).collect();
+        let row =
+            LVITEMW { mask: LVIF_TEXT, iItem: n, pszText: PWSTR(wide.as_mut_ptr()), ..Default::default() };
+        ask(table, LVM_INSERTITEMW, 0, &raw const row as isize);
     }
 }
 
@@ -94,6 +143,7 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
                 let _ = EnableMenuItem(HMENU(w.0 as _), SAVE as u32, MF_BYCOMMAND | on);
             }
         }
+        WM_NOTIFY => notified(l),
         WM_CHAR => told(&format!("key {}", w.0)),
         // SAFETY: ends this program's own loop.
         WM_DESTROY => unsafe { PostQuitMessage(0) },
@@ -118,7 +168,13 @@ fn menu() -> windows::core::Result<HMENU> {
 
 fn add(window: HWND, class: PCWSTR, words: &str, style: i32, id: usize, y: i32) -> HWND {
     let (x, width, height) = if class == w!("Static") && id == 0 { (10, 80, 22) } else { (100, 200, 24) };
-    let height = if id == PLAN { 200 } else { height };
+    let height = match id {
+        PLAN => 200,
+        TABS => 40,
+        ROWS => 100,
+        LINES => 60,
+        _ => height,
+    };
     let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(style as u32);
     // SAFETY: the parent is ours, and the class is one of the system's.
     let made = unsafe {
@@ -193,9 +249,11 @@ pub(crate) fn note_in(book: String) {
     let _ = BOOK.set(book);
 }
 
-pub(crate) fn run(front: bool) {
-    let bars =
-        INITCOMMONCONTROLSEX { dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32, dwICC: ICC_BAR_CLASSES };
+pub(crate) fn run(front: bool, lists_only: bool) {
+    let bars = INITCOMMONCONTROLSEX {
+        dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32,
+        dwICC: ICC_BAR_CLASSES | ICC_TAB_CLASSES | ICC_LISTVIEW_CLASSES,
+    };
     // SAFETY: the window and its class are this thread's, and live until the loop ends.
     unsafe {
         let _ = InitCommonControlsEx(&bars);
@@ -230,7 +288,11 @@ pub(crate) fn run(front: bool) {
             let _ = ShowWindow(window, SW_SHOW);
             come_forward(window);
         } else {
-            fill(window);
+            if lists_only {
+                lists(window)
+            } else {
+                fill(window)
+            }
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
         }
         let mut m = MSG::default();

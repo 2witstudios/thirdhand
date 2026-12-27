@@ -1,13 +1,13 @@
 //! From the system's controls to ours: which are worth telling, what sort they are and what they hold.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use hands::{Control, Role, Tick};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::{BS_DEFPUSHBUTTON, ES_MULTILINE};
 
-use crate::desk;
 use crate::uia::Element;
+use crate::{desk, pages};
 
 /// More than any agent can use at once.
 const MOST: usize = 4000;
@@ -35,6 +35,8 @@ pub(crate) struct Node {
     pub(crate) open: bool,
     /// The pop-up it is an option of.
     pub(crate) of: Option<Key>,
+    /// The list it is in.
+    pub(crate) list: Option<Key>,
 }
 
 #[derive(Clone, Default)]
@@ -45,13 +47,22 @@ struct Around {
     row: bool,
     page: bool,
     popup: Option<Key>,
+    list: Option<Key>,
     depth: u8,
 }
+
+/// What the rows of each table held when all of them were last read, in order.
+pub(crate) type Tables = HashMap<Vec<i32>, Vec<(Vec<i32>, Vec<Node>)>>;
 
 #[derive(Default)]
 pub(crate) struct Walk {
     pub(crate) nodes: Vec<Node>,
     pub(crate) cut: bool,
+    pub(crate) tables: Tables,
+    /// Something out of view that isn't in a table: reading only what is in view would lose it.
+    pub(crate) hidden: bool,
+    /// The tables as they were, if only what is in view was asked for.
+    held: Option<Tables>,
     visited: usize,
     seen: HashSet<Vec<i32>>,
 }
@@ -89,6 +100,11 @@ fn is_row(e: &Element) -> bool {
 }
 
 impl Walk {
+    /// With the tables as they were, it takes from there the rows that are out of view.
+    pub(crate) fn new(held: Option<Tables>) -> Walk {
+        Walk { held, ..Walk::default() }
+    }
+
     fn go(&mut self, e: &Element, around: &Around) {
         if self.visited >= MOST || around.depth > DEEPEST {
             self.cut = true;
@@ -114,6 +130,7 @@ impl Walk {
             row: around.row || role == Role::Row,
             page: around.page || role == Role::Page,
             popup: if open { Some(node.key.clone()) } else { around.popup.clone() },
+            list: if sort(e) == UIA_ListControlTypeId { Some(node.key.clone()) } else { around.list.clone() },
             depth: around.depth + u8::from(shown),
             label: around.label.clone(),
         };
@@ -122,17 +139,55 @@ impl Walk {
         }
         let at = self.nodes.len();
         if shown {
+            self.hidden |= !inside.row && e.yes(UIA_IsOffscreenPropertyId);
             self.nodes.push(node);
         }
         if shuts {
             return;
         }
-        for kid in self.kids(e, &inside) {
-            self.go(&kid, &inside);
+        let kids = self.kids(e, &inside);
+        if !inside.row && kids.iter().any(is_row) {
+            self.table(e.number_in_system(), kids, &inside);
+        } else {
+            kids.iter().for_each(|kid| self.go(kid, &inside));
         }
         if shown {
             self.name_by_words(at);
         }
+    }
+
+    /// A table's rows. Those out of view are taken as they were if only what is in view was asked for.
+    fn table(&mut self, table: Vec<i32>, kids: Vec<Element>, inside: &Around) {
+        let (rows, rest): (Vec<_>, Vec<_>) = kids.into_iter().partition(is_row);
+        rest.iter().for_each(|kid| self.go(kid, inside));
+        let mut here: Vec<(Vec<i32>, Option<Element>)> =
+            rows.into_iter().map(|r| (r.number_in_system(), Some(r))).collect();
+        let was = self.held.as_mut().and_then(|h| h.remove(&table)).unwrap_or_default();
+        let place: HashMap<Vec<i32>, usize> =
+            here.iter().enumerate().map(|(i, (n, _))| (n.clone(), i)).collect();
+        let mut now = Vec::new();
+        for (row, held) in was {
+            let there = place.get(&row).and_then(|i| here[*i].1.take());
+            now.push(match there {
+                Some(e) => (row, self.row(&e, inside)),
+                None => {
+                    self.nodes.extend(held.iter().cloned());
+                    (row, held)
+                }
+            });
+        }
+        for (row, e) in here {
+            if let Some(e) = e {
+                now.push((row, self.row(&e, inside)));
+            }
+        }
+        self.tables.insert(table, now);
+    }
+
+    fn row(&mut self, e: &Element, inside: &Around) -> Vec<Node> {
+        let from = self.nodes.len();
+        self.go(e, inside);
+        self.nodes[from..].to_vec()
     }
 
     /// What is inside. All rows of a table, not only those in view, but of a very long one a part.
@@ -193,6 +248,7 @@ fn bare(e: &Element, control: Control, host: isize) -> Node {
         in_row: false,
         open: false,
         of: None,
+        list: None,
     }
 }
 
@@ -204,6 +260,10 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
     c.label = e.text(UIA_NamePropertyId);
     if !secure && e.yes(UIA_IsValuePatternAvailablePropertyId) {
         c.value = e.text(UIA_ValueValuePropertyId);
+    }
+    if around.page && c.value.ends_with('\n') && !e.kids().is_empty() {
+        // A rich text box keeps a line break at its end that isn't part of its text.
+        c.value.pop();
     }
     c.disabled = !e.yes(UIA_IsEnabledPropertyId);
     c.role = role(e, window, class, &c, around);
@@ -253,6 +313,7 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
         in_row: around.row,
         open,
         of: around.popup.clone().filter(|_| c.role == Role::Option),
+        list: around.list.clone(),
         ..bare(e, c, 0)
     })
 }
@@ -278,7 +339,8 @@ fn role(e: &Element, window: isize, class: &str, c: &Control, around: &Around) -
         UIA_EditControlTypeId if around.row && !writable => Role::Text,
         UIA_EditControlTypeId => {
             let lines = class.eq_ignore_ascii_case("edit") && desk::style(window) & ES_MULTILINE as u32 != 0;
-            if lines || c.value.contains(['\n', '\r']) { Role::Area } else { Role::Field }
+            let lines = lines || c.value.contains(['\n', '\r']) || around.page && pages::takes_lines(e);
+            if lines { Role::Area } else { Role::Field }
         }
         UIA_DocumentControlTypeId if writable || !holds && has(UIA_IsTextPatternAvailablePropertyId) => {
             Role::Area

@@ -336,8 +336,13 @@ fn typing_goes_on_and_answers_nothing() {
     }
     // SAFETY: the name outlives the call.
     let shown = unsafe { FindWindowW(w!("thirdhand question"), None) }.is_ok();
-    pause(200);
-    let keys = someone.wrote().lines().filter(|l| l.starts_with("key")).count();
+    let arrived = || someone.wrote().lines().filter(|l| l.starts_with("key")).count();
+    // It writes each down, which takes it longer than the typing.
+    let end = Instant::now() + Duration::from_secs(10);
+    while arrived() < 100 && Instant::now() < end {
+        pause(20);
+    }
+    let keys = arrived();
     println!(
         "{keys} of 100 keys arrived; the front was elsewhere {lost} times; the question was up: {shown}"
     );

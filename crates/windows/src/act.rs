@@ -10,9 +10,10 @@ use crate::classic::{self, Sort};
 use crate::read::Node;
 use crate::session::Session;
 use crate::uia::Element;
-use crate::{No, clock, desk, front, keys, menus, uia};
+use crate::{No, clock, desk, front, keys, menus, pages, uia};
 
 pub(crate) fn act(s: &mut Session, action: &Action, until: Moment) -> Result<Answer, No> {
+    s.touch();
     let windows = s.windows();
     let top = windows.first().ok_or(No::Gone)?.handle;
     if matches!(action, Action::Front) {
@@ -31,7 +32,7 @@ pub(crate) fn act(s: &mut Session, action: &Action, until: Moment) -> Result<Ans
     match action {
         Action::Press(c) => press(&s.same(c)?, until),
         Action::Open(c) => by(&s.same(c)?, &[Way::Invoke, Way::Default], until),
-        Action::Focus(c) => focus(s, c),
+        Action::Focus(c) => focus(s, c, until),
         Action::Write(c, text) => write(s, c, text, until),
         Action::Set(c, number) => set(&s.same(c)?, *number, until),
         Action::Unfold(c) => unfold(s, c, until),
@@ -40,7 +41,7 @@ pub(crate) fn act(s: &mut Session, action: &Action, until: Moment) -> Result<Ans
         // Its commands would work on what the field holds.
         Action::Menu(_) if in_password(s, top) => Err(No::Cannot("the cursor is in a password field")),
         Action::Menu(item) => menus::choose(&windows, item, s.in_front(), until),
-        Action::Keys(chord, at) => keys::press(s, &windows, chord, at.as_ref()),
+        Action::Keys(chord, at) => keys::press(s, &windows, chord, at.as_ref(), until),
         // Handled before: the first needs no running app.
         Action::Start(_) | Action::Front => Err(No::Gone),
     }
@@ -118,8 +119,9 @@ fn press(node: &Node, until: Moment) -> Result<Answer, No> {
     // Selected through UI Automation, these show it and don't tell their app. A click does both.
     let host = desk::class(node.host).to_lowercase();
     let clicked = ["systabcontrol32", "listbox"].iter().any(|c| host.contains(c));
+    let own = ["systabcontrol32", "listbox", "syslistview32"].contains(&host.as_str());
     if matches!(role, Role::Tab | Role::Row) && clicked && click(node) {
-        return Ok(Answer::Shown);
+        return Ok(if own { Answer::Told } else { Answer::Shown });
     }
     let ways: &[Way] = match role {
         Role::Row | Role::Tab | Role::Radio | Role::Option => {
@@ -127,7 +129,10 @@ fn press(node: &Node, until: Moment) -> Result<Answer, No> {
         }
         _ => &[Way::Invoke, Way::Toggle, Way::Expand, Way::Select, Way::Default],
     };
-    by(node, ways, until)
+    let answer = by(node, ways, until)?;
+    // This one tells its app of every change, whoever made it.
+    let told = own && role == Role::Row && answer == Answer::Shown;
+    Ok(if told { Answer::Told } else { answer })
 }
 
 /// A click sent to the window the control is drawn in. The pointer stays where it is.
@@ -137,10 +142,13 @@ fn click(node: &Node) -> bool {
     desk::click(node.host, (r.left + r.right) / 2, (r.top + r.bottom) / 2)
 }
 
-fn focus(s: &Session, c: &Control) -> Result<Answer, No> {
+fn focus(s: &Session, c: &Control, until: Moment) -> Result<Answer, No> {
     let node = s.same(c)?;
     if classic::sort(&node).is_some() {
         return classic::focus(&node);
+    }
+    if node.control.page {
+        return pages::focus(s.pid, &node, until);
     }
     if !s.in_front() {
         return Err(No::Front);
@@ -159,6 +167,9 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
         // Keys that come next go here. Where that fails they are refused, so nothing is lost.
         let _ = classic::focus(&node);
         return classic::write(&node, text, own, until);
+    }
+    if let Some(browser) = pages::browser(&s.windows()).filter(|_| node.control.page) {
+        return pages::write(s.pid, browser, &node, text, until);
     }
     let Some(value) = node.element.can::<IUIAutomationValuePattern>(UIA_ValuePatternId) else {
         return Err(No::Cannot("it takes no text from behind"));
@@ -200,6 +211,11 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         s.unfolded.push(c.id);
         return Ok(Answer::Shown);
     }
+    if node.control.page {
+        // Without the page's focus its list closes again at once.
+        let _ = pages::focus(s.pid, &node, until);
+    }
+    s.opens(&node);
     by(&node, &[Way::Expand], until)
 }
 

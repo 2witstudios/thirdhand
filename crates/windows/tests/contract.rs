@@ -5,10 +5,13 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
+use std::sync::Arc;
 use std::time::Duration;
 
+use engine::guard::{Ask, Caller, Question, Said, Trust};
+use engine::{Call, Engine, Limits};
 use hands::contract::{ALL, Stage};
-use hands::{Hands, Moment};
+use hands::{Hands, LONGEST_CALL, Moment, Scope};
 use windows_hands::Windows;
 
 struct Form {
@@ -42,7 +45,7 @@ fn wait(hands: &Windows, what: &str, done: impl Fn() -> bool) {
     }
 }
 
-fn open(folder: &Path, n: usize) -> Form {
+fn open(folder: &Path, n: usize, shows: &str) -> Form {
     let book = folder.join(format!("{n}.txt"));
     let copy = |name: &str| {
         let to = folder.join(name);
@@ -52,7 +55,7 @@ fn open(folder: &Path, n: usize) -> Form {
         to
     };
     let mut form = Form { hands: Windows::new(), book, apps: Vec::new() };
-    form.apps.push(Command::new(copy("Contract.exe")).arg(&form.book).spawn().unwrap());
+    form.apps.push(Command::new(copy("Contract.exe")).arg(&form.book).arg(shows).spawn().unwrap());
     wait(&form.hands, "the form", || form.hands.find("Contract").is_some_and(|a| a.running));
     let theirs =
         Command::new(copy("Someone.exe")).arg(folder.join("someone.txt")).arg("front").spawn().unwrap();
@@ -70,7 +73,7 @@ fn the_contract() {
     let only = std::env::var("ONLY").unwrap_or_default();
     let mut failed = Vec::new();
     for (n, (name, test)) in ALL.iter().enumerate().filter(|(_, (name, _))| name.contains(&only)) {
-        let form = open(&folder, n);
+        let form = open(&folder, n, "form");
         let theirs = form.hands.person().front;
         let from = form.hands.now();
         let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| test(&form)));
@@ -83,4 +86,59 @@ fn the_contract() {
     }
     let _ = std::fs::remove_dir_all(&folder);
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+struct Nobody;
+impl Ask for Nobody {
+    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
+        Said::Nobody
+    }
+}
+
+/// `Told` is claimed for these, so each has to reach the app. The row is one that isn't in view.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn tabs_tables_and_lists_tell_their_app() {
+    let folder = std::env::temp_dir().join(format!("thirdhand-lists-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let form = open(&folder, 0, "lists");
+    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
+    let caller = Caller { trust: Trust::Full, ..Caller::default() };
+    let call = Call { caller, person: &Nobody, cancelled: &|| false };
+    let mut wrong = Vec::new();
+    for (label, told) in [("Two", "Tab=1"), ("Row 45", "Row=45"), ("Line 1", "Line=1"), ("Row 3", "Row=3")] {
+        let steps = serde_json::json!([{ "do": "click", "target": label }]);
+        let done = engine.act(&call, "Contract", &steps);
+        let (heard, first) = (form.told(), done.text.lines().nth(1).unwrap_or_default().to_owned());
+        println!("{first} It was told {heard:?}.");
+        if heard.last().map(String::as_str) != Some(told) || !first.contains("confirmed:") {
+            wrong.push(format!("{label}: {heard:?}\n{}", done.text));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Only prints: how long a read takes, which decides how long everything takes.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn how_long_reading_takes() {
+    let folder = std::env::temp_dir().join(format!("thirdhand-reads-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for (n, shows) in ["form", "lists"].into_iter().enumerate() {
+        let form = open(&folder, n, shows);
+        let app = form.hands.find("Contract").unwrap();
+        for scope in [Scope::Whole, Scope::Visible] {
+            let mut took: Vec<Duration> = (0..15)
+                .map(|_| {
+                    // Not one that was just made.
+                    let _ = form.hands.events(&app, form.hands.now() + Duration::from_millis(40));
+                    let from = form.hands.now();
+                    form.hands.read(&app, scope, from + LONGEST_CALL).unwrap();
+                    form.hands.now().since(from)
+                })
+                .collect();
+            took.sort_unstable();
+            println!("reading the {shows}, {scope:?}: median {:?}, longest {:?}", took[7], took[14]);
+        }
+    }
 }
