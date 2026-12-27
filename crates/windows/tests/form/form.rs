@@ -12,6 +12,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
+use crate::own;
+
 const NAME: usize = 1;
 const NEWS: usize = 2;
 const PLAN: usize = 3;
@@ -28,6 +30,7 @@ const TABS: usize = 13;
 const ROWS: usize = 14;
 const LINES: usize = 15;
 const RISE: usize = 16;
+const SHUT: usize = 17;
 
 static BOOK: OnceLock<String> = OnceLock::new();
 
@@ -84,6 +87,11 @@ fn command(window: HWND, id: usize, code: u32, control: HWND) {
             told("Rise");
             // SAFETY: a window of ours, which hears of it as WM_TIMER.
             unsafe { SetTimer(Some(window), RISE, 200, None) };
+        }
+        (SHUT, _) => {
+            told("Shut");
+            // SAFETY: a window of ours.
+            let _ = unsafe { DestroyWindow(window) };
         }
         (LINES, LBN_SELCHANGE) => told(&format!("Line={}", ask(control, LB_GETCURSEL, 0, 0))),
         (SAVE, _) => told("Save"),
@@ -234,6 +242,7 @@ fn fill(window: HWND) {
     add(window, label, "Ready", 0, READY, 250);
     add(window, w!("Button"), "Nap", tab, NAP, 280);
     add(window, w!("Button"), "Rise", tab, RISE, 310);
+    add(window, own::CLASS, "Shut", tab, SHUT, 340);
 }
 
 /// As the app a person is using.
@@ -278,6 +287,7 @@ pub(crate) fn run(front: bool, lists_only: bool) {
             ..Default::default()
         };
         RegisterClassW(&class);
+        own::register();
         let title = if front { w!("Someone's app") } else { w!("Contract") };
         let (x, menu) = if front { (420, None) } else { (20, menu().ok()) };
         let (style, plain) = (WS_OVERLAPPEDWINDOW, WINDOW_EX_STYLE(0));
@@ -289,7 +299,7 @@ pub(crate) fn run(front: bool, lists_only: bool) {
             x,
             20,
             360,
-            400,
+            430,
             None,
             menu,
             None,
