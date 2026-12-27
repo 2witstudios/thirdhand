@@ -81,16 +81,17 @@ fn works(folder: &Path) {
     let look = engine.look(&call(), Some("Contract"), None, None);
     println!("{}", text(&look));
     assert!(!look.failed && look.text.contains("Before") && !look.text.contains("hunter2"));
-    // The step, how it ends, and what the form writes down of it.
+    // The step, how it ends, and what the form writes down of it. After typing and a press the hands can't say that the app
+    // handled it, so the engine doesn't confirm those (docs/contract.md, section 2).
     let steps: [(Value, End, &str); 8] = [
-        (json!({"do": "type", "target": "Name", "text": "Ada"}), End::Confirmed, "Name=Ada"),
+        (json!({"do": "type", "target": "Name", "text": "Ada"}), End::Done, "Name=Ada"),
         (json!({"do": "click", "target": "News"}), End::Confirmed, "News=on"),
         (json!({"do": "choose", "target": "Plan", "text": "Team"}), End::Confirmed, "Plan=Team"),
-        (json!({"do": "click", "target": "Go"}), End::Confirmed, "Go"),
+        (json!({"do": "click", "target": "Go"}), End::Done, "Go"),
         (json!({"do": "wait", "target": "Went"}), End::Confirmed, "Go"),
         (json!({"do": "menu", "target": "File > Export > As text"}), End::Done, "Export"),
         (json!({"do": "press", "target": "cmd+s"}), End::Done, "Save"),
-        (json!({"do": "click", "target": "Move"}), End::Confirmed, "Move"),
+        (json!({"do": "click", "target": "Move"}), End::Done, "Move"),
     ];
     let mut wrong = Vec::new();
     for (step, end, line) in steps {
@@ -118,7 +119,8 @@ fn starts(folder: &Path) {
     std::fs::write(&page, "<!doctype html><title>Shop</title><button>Buy</button>").unwrap();
     let mut open = Command::new("open");
     open.args(["-g", "-a", "Google Chrome", "-n", "--args", "--no-first-run", "--no-default-browser-check"]);
-    open.arg(format!("--user-data-dir={}", folder.join("profile").display())).arg(&page);
+    let profile = format!("--user-data-dir={}", folder.join("profile").display());
+    open.arg(&profile).arg(&page);
     assert!(open.status().unwrap().success());
     let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
     let (from, mut whole) = (clock::now(), false);
@@ -135,5 +137,7 @@ fn starts(folder: &Path) {
         whole = page && !partial;
         std::thread::park_timeout(Duration::from_millis(100));
     }
+    // The next test looks for a Chrome of its own.
+    let _ = Command::new("pkill").args(["-f", "--", &profile]).status();
     assert!(whole, "the page never came");
 }
