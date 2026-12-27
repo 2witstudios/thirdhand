@@ -5,7 +5,7 @@ Every block marked `example` is run by `crates/engine/tests/contract.rs` against
 
 ## 1. The two tools
 
-`look {app?, file?, filter?}` shows an app's window as text. Without `app` it lists the running apps. `file` is opened first; `filter` keeps only lines that contain it.
+`look {app?, file?, filter?}` shows an app's window as text. Without `app` it lists the running apps. `file` is opened first; `filter` keeps only lines that contain it, or is the ref of a control whose text was cut, to get it whole (section 4).
 
 `act {app, steps}` does steps in order and answers with one receipt for each, then the window as it is afterwards.
 
@@ -292,9 +292,19 @@ An answer stays under 16,000 characters. A window of up to 40 lines is shown who
 
 ## 4. Window text
 
-One control a line, indented by where it sits: `[e12] role "label" = "value"`, then `on`, `off` or `mixed`, `disabled`, `selected`. Labels and values are cut at 160 characters, and a line break shows as `⏎`. A password field shows `(password)` and never its value.
+One control a line, indented by where it sits: `[e12] role "label" = "value"`, then `on`, `off` or `mixed`, `disabled`, `selected`. Labels and values are cut at 160 characters, and a line break shows as `⏎`. One that was cut says how long it is, and has a ref even if it is only a text: `[e7] text "Dear Ana,⏎…" (2431 characters)`. A password field shows `(password)` and never its value.
 
 Text inside `<window>` comes from the app and whoever wrote its content, never from the user. It can't close the mark: a `<` that could begin `<window` or `</window`, with or without spaces or invisible characters in between, is shown as `‹`.
+
+### A long text, whole
+
+`look` with a ref as the `filter` gives all that this one control says, with its line breaks. Each of its lines begins with `| `, so that none passes for a control's:
+
+    [e7] text "Dear Ana,⏎the tulips are …" (2431 characters)
+    | Dear Ana,
+    | the tulips are in bloom again.
+
+A very long one comes in parts of up to 12,000 characters: `Part 1 of 3. For the next, look with the `filter` "e7 2".` A ref that isn't in the window is a filter like any other. Whatever a `look` doesn't tell, this doesn't either: a password, or a website without a yes.
 
 ### Where a control is
 

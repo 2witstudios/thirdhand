@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use crate::hands::Moment;
 use crate::place::{Page, Place, Site};
-use crate::text::one_line;
+use crate::text::{begun, long};
 
 /// What was read of an app's windows at one time.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -177,17 +177,22 @@ impl Control {
         !self.secure && matches!(self.role, Role::Text | Role::Heading | Role::Dialog)
     }
 
+    /// Whether its line has only the beginning of what it says.
+    pub(crate) fn is_cut(&self) -> bool {
+        long(&self.label) || !self.secure && long(&self.value)
+    }
+
     /// Its line, without the ref: `checkbox "Newsletter" on`.
     pub fn line(&self) -> String {
         let mut s = self.role.word().to_owned();
         if !self.label.is_empty() {
-            let _ = write!(s, " \"{}\"", one_line(&self.label));
+            let _ = write!(s, " {}", begun(&self.label));
         }
         if self.secure {
             s.push_str(" (password)");
         } else if !self.value.is_empty() && self.value != self.label {
             let equals = if self.role == Role::Text && self.label.is_empty() { "" } else { "= " };
-            let _ = write!(s, " {equals}\"{}\"", one_line(&self.value));
+            let _ = write!(s, " {equals}{}", begun(&self.value));
         }
         if self.role == Role::Page
             && let Some(site) = self.place.sites().first()

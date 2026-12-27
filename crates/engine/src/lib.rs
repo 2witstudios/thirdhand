@@ -58,6 +58,7 @@ mod turns;
 mod using;
 pub mod view;
 pub mod watch;
+mod whole;
 mod wire;
 mod words;
 
