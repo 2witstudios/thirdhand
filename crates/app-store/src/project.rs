@@ -20,6 +20,7 @@ pub fn check(brief: &Brief, dir: &Path) -> Result<Project, Vec<String>> {
         return Err(found);
     };
     let path = dir.join(&project.path);
+    // A folder's name may end in "/".
     let kind = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     if !["xcodeproj", "xcworkspace"].contains(&kind) {
         found.push(format!("project.path: \"{}\" isn't an .xcodeproj or .xcworkspace", project.path));
@@ -56,7 +57,8 @@ pub fn numbers(brief: &Brief) -> Vec<String> {
     basics(brief, &mut found);
     let number = |b: &String| {
         let parts: Vec<&str> = b.split('.').collect();
-        parts.len() <= 3 && parts.iter().all(|p| p.parse::<u32>().is_ok())
+        parts.len() <= 3
+            && parts.iter().all(|p| p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u32>().is_ok())
     };
     match &brief.release.build {
         None => found.push("release.build: which build number? Higher than any before".to_owned()),

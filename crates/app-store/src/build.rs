@@ -1,14 +1,14 @@
 //! Archives and exports with Xcode, and reads from the archive what was really built.
 
+use std::env;
 use std::fs::{self, File};
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::{env, process};
 
 use serde_json::Value;
 
 use crate::brief::{Brief, Project};
+use crate::keyfile::KeyFile;
 use crate::project::Place;
 use crate::signing;
 use crate::trouble::Trouble;
@@ -22,16 +22,17 @@ pub(crate) fn build(
     say: &mut dyn FnMut(&str),
 ) -> Result<(), Trouble> {
     let place = Place::of(brief, dir);
-    let xcode = Xcode { hidden: brief.secret_names(), log: place.0.join("xcodebuild.log") };
+    let xcode = Xcode { hidden: hidden(brief), logs: place.0.clone() };
     not_running(&xcode, &brief.app.bundle_id)?;
     place.clear().map_err(|e| Trouble::Failed(format!("{}: {e}", place.0.display())))?;
     let key = key.map(KeyFile::write).transpose();
     let key = key.map_err(|e| Trouble::Failed(format!("the key for Xcode couldn't be written: {e}")))?;
     let sign = key.as_ref().map(|k| cloud(brief, k)).unwrap_or_default();
 
-    say(&format!("archiving. Xcode's own words: {}", xcode.log.display()));
+    say(&format!("archiving. Xcode's own words: {}", xcode.log("archive").display()));
     let (path, to) = (dir.join(&project.path), place.archive());
-    let kind = if project.path.ends_with(".xcworkspace") { "-workspace" } else { "-project" };
+    let kind =
+        if project.path.trim_end_matches('/').ends_with(".xcworkspace") { "-workspace" } else { "-project" };
     let on = if brief.app.platform == "MAC_OS" { "generic/platform=macOS" } else { "generic/platform=iOS" };
     let mut archive: Vec<String> = ["archive", kind].map(str::to_owned).to_vec();
     archive.push(path.display().to_string());
@@ -79,7 +80,7 @@ pub(crate) fn build(
 /// What lets Xcode sign with the certificate Apple keeps, and make the profiles it needs.
 fn cloud(brief: &Brief, key: &KeyFile) -> Vec<String> {
     let issuer = brief.access.issuer_id.clone().unwrap_or_default();
-    let path = key.0.join("key.p8").display().to_string();
+    let path = key.path().display().to_string();
     let words = ["-allowProvisioningUpdates", "-authenticationKeyPath", &path, "-authenticationKeyID"];
     let mut all = words.map(str::to_owned).to_vec();
     all.extend([brief.access.key_id.clone(), "-authenticationKeyIssuerID".to_owned(), issuer]);
@@ -140,7 +141,9 @@ fn right(xcode: &Xcode, brief: &Brief, archive: &Path) -> Result<(), Trouble> {
 
 /// Building an app where it runs can replace it under way: PurePoint's daemon would take every chat with it.
 fn not_running(xcode: &Xcode, bundle_id: &str) -> Result<(), Trouble> {
-    let running = xcode.quiet("ps", &["-axo", "comm="]).unwrap_or_default();
+    let running = xcode.quiet("ps", &["-axo", "comm="]);
+    let running = running
+        .ok_or_else(|| Trouble::Failed("ps doesn't say what is running, so the app might be".to_owned()))?;
     let mut apps: Vec<&str> =
         running.lines().filter_map(|l| l.split_once(".app/Contents/")).map(|(app, _)| app).collect();
     apps.sort_unstable();
@@ -157,13 +160,26 @@ fn not_running(xcode: &Xcode, bundle_id: &str) -> Result<(), Trouble> {
     Ok(())
 }
 
+/// The brief's secrets, the names the skill gives them, and whatever else holds a private key.
+fn hidden(brief: &Brief) -> Vec<String> {
+    let mut names = brief.secret_names();
+    names.extend(["ASC_KEY", "DEMO_NAME", "DEMO_PASSWORD"].map(str::to_owned));
+    let keys = env::vars_os().filter(|(_, v)| v.to_string_lossy().contains("PRIVATE KEY"));
+    names.extend(keys.map(|(n, _)| n.to_string_lossy().into_owned()));
+    names
+}
+
 /// Xcode's programs, without the variables that hold secrets: a project's build scripts would get them too.
 struct Xcode {
     hidden: Vec<String>,
-    log: PathBuf,
+    logs: PathBuf,
 }
 
 impl Xcode {
+    fn log(&self, what: &str) -> PathBuf {
+        self.logs.join(format!("xcodebuild.{what}.log"))
+    }
+
     fn command(&self, program: &str) -> Command {
         let mut command = Command::new(program);
         self.hidden.iter().for_each(|name| {
@@ -176,7 +192,7 @@ impl Xcode {
     /// Runs `xcodebuild`, and names what stopped it.
     fn run(&self, args: &[String], what: &str) -> Result<(), Trouble> {
         let failed = |e: std::io::Error| Trouble::Failed(format!("{what}: {e}. Is Xcode installed here?"));
-        let part = self.log.with_extension(format!("{what}.log"));
+        let part = self.log(what);
         let out = File::create(&part).map_err(failed)?;
         let both = out.try_clone().map_err(failed)?;
         let status = self.command("xcodebuild").args(args).stdout(out).stderr(both).status();
@@ -198,31 +214,5 @@ impl Xcode {
 
     fn plist(&self, file: &Path, key: &str, form: &str) -> Option<String> {
         self.quiet("plutil", &["-extract", key, form, "-o", "-", &file.display().to_string()])
-    }
-}
-
-/// Xcode takes the key only as a file. This one is the person's alone, and is gone when the build ends.
-struct KeyFile(PathBuf);
-
-impl KeyFile {
-    fn write(key: &str) -> std::io::Result<KeyFile> {
-        let file = KeyFile(env::temp_dir().join(format!("app-store-key-{}", process::id())));
-        let mut folder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut folder, 0o700);
-        // Fails when it is there already, so nobody can have put a folder of theirs in its place.
-        folder.create(&file.0)?;
-        let mut options = File::options();
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut out = options.write(true).create_new(true).open(file.0.join("key.p8"))?;
-        out.write_all(key.replace("\\n", "\n").as_bytes())?;
-        Ok(file)
-    }
-}
-
-impl Drop for KeyFile {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }

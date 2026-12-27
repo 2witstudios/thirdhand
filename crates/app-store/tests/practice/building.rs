@@ -24,6 +24,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+if [ -f "$d/slow" ]; then echo $$ > "$d/building"; exec sleep 30; fi
 if [ -f "$d/fail-$what" ]; then cat "$d/fail-$what"; exit 65; fi
 if [ $what = archive ]; then
   mkdir -p "$archive"
@@ -34,7 +35,7 @@ else
 fi
 "#;
 const PLUTIL: &str = "#!/bin/sh\nfor last; do :; done\ncat \"$last\"\n";
-const PS: &str = "#!/bin/sh\necho /sbin/launchd\ncat \"$(dirname \"$0\")/running\" 2>/dev/null; true\n";
+const PS: &str = "#!/bin/sh\n[ \"$1\" = -p ] && exec /bin/ps \"$@\"\necho /sbin/launchd\ncat \"$(dirname \"$0\")/running\" 2>/dev/null; true\n";
 
 fn desk(signing: &str) -> Desk {
     let project = format!(
@@ -50,15 +51,46 @@ fn desk(signing: &str) -> Desk {
 }
 
 fn build(desk: &Desk) -> Ran {
-    let path = format!("{}:{}", desk.dir.display(), std::env::var("PATH").unwrap());
-    let mut run = Command::new(env!("CARGO_BIN_EXE_app-store"));
-    run.args(["build", desk.dir.join("brief.toml").to_str().unwrap()]).env("PATH", path);
-    run.env("ASC_KEY", key()).env("DEMO_NAME", "reviewer-1").env("DEMO_PASSWORD", "correct-horse-battery");
-    let ran = run.output().unwrap();
+    let ran = command(desk).output().unwrap();
     let said = String::from_utf8_lossy(&[ran.stdout, ran.stderr].concat()).into_owned();
     let ran = Ran { code: u8::try_from(ran.status.code().unwrap()).unwrap(), said };
     clean(&ran);
     ran
+}
+
+fn command(desk: &Desk) -> Command {
+    let path = format!("{}:{}", desk.dir.display(), std::env::var("PATH").unwrap());
+    let mut run = Command::new(env!("CARGO_BIN_EXE_app-store"));
+    run.args(["build", desk.dir.join("brief.toml").to_str().unwrap()]).env("PATH", path);
+    run.env("ASC_KEY", key()).env("DEMO_NAME", "reviewer-1").env("DEMO_PASSWORD", "correct-horse-battery");
+    run
+}
+
+fn soon(what: &str, done: impl Fn() -> bool) {
+    for _ in 0..200 {
+        if done() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("not within ten seconds: {what}");
+}
+
+#[test]
+fn the_keys_file_goes_even_when_the_tool_is_killed() {
+    let desk = desk("cloud");
+    fs::write(desk.dir.join("slow"), "").unwrap();
+    // What a run left when the Mac went off. No process has this number.
+    let left = std::env::temp_dir().join("app-store-key-99999999");
+    fs::create_dir_all(&left).unwrap();
+    let mut tool = command(&desk).stdout(std::process::Stdio::null()).spawn().unwrap();
+    soon("Xcode starts", || !read(&desk, "building").is_empty());
+    let file = std::path::PathBuf::from(read(&desk, "keypath").trim());
+    assert!(file.exists() && !left.exists());
+    tool.kill().unwrap();
+    tool.wait().unwrap();
+    soon("the key's file goes", || !file.parent().unwrap().exists());
+    Command::new("kill").arg(read(&desk, "building").trim()).status().unwrap();
 }
 
 fn read(desk: &Desk, name: &str) -> String {

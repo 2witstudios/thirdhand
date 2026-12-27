@@ -13,7 +13,7 @@ You write the brief with the person and decide what to do next. The tool `app-st
 2. **Never see a secret.** The brief holds the names of secrets. Don't ask for a key or password in the chat, open a `.p8` file, or print the environment. If one appears in the chat, tell the person to revoke it.
 3. **One app.** The tool touches only the app whose bundle ID the brief names. Don't get around a refusal with `curl` or another tool.
 4. **Don't sign in to Apple's website, and don't submit.** For what the API can't do, say exactly which page and which button. The person clicks.
-5. **Only the tool's last line is proof.** "All … as the brief says, read back from Apple" with exit code 0. Anything else isn't done, and you say what is open.
+5. **Only the tool's last line is proof.** With exit code 0: "All … as the brief says, read back from Apple" for the version, "… at Apple and processed" for an upload. Anything else isn't done, and you say what is open.
 
 ## Once: the key
 
@@ -27,14 +27,14 @@ The person does this, and you tell them how:
    ASC_KEY="$(cat AuthKey_XXXX.p8)" pu tool add app-store --program --env ASC_KEY --time-limit 3600 -- "$PWD/target/release/app-store"
    ```
 
-   PurePoint keeps the key and gives it to the tool alone. For an app that asks to sign in, add `--env DEMO_NAME --env DEMO_PASSWORD`; it asks for their values.
+   PurePoint keeps the key and gives it to the tool alone. For `signing = "cloud"` the tool has to pass it on to Xcode, as a file that is deleted when the build ends. The project's own build scripts run as the person and could read it meanwhile, so build only projects the person trusts. For an app that asks to sign in, add `--env DEMO_NAME --env DEMO_PASSWORD`; it asks for their values.
 
 3. The key's ID and the issuer ID go into the brief. They aren't secret.
 
 ## Each version
 
 1. **Brief.** Copy [brief.toml](brief.toml) next to the app's pictures, outside any public repository: it holds a name, an email address and a phone number. Fill in what the person said and what the project says for certain, such as the bundle ID. Leave the rest open.
-2. **`app-store check <full path>/brief.toml`** sends nothing. It answers with every open question at once, except that a part begun without one of its required lines has to be mended first. Ask the person all of them together, write the answers, and check again.
+2. **`app-store check <full path>/brief.toml`** sends nothing. It doesn't look at `[project]`, which `build` checks itself. It answers with every open question at once, except that a part begun without one of its required lines has to be mended first. Ask the person all of them together, write the answers, and check again.
 3. **`app-store compare …`** shows what Apple has beside the brief, and changes nothing. Lines with `then` come after the others: before the version exists, they are measured against the one before it. It may add questions that only Apple's side shows: a language the brief doesn't mention, a picture of the wrong size. Show the person what will change, and get a yes.
    TestFlight groups come last, and their testers get the build at once.
 4. **`app-store fill …`** writes what differs, waits for Apple, and reads all of it back.
@@ -60,7 +60,8 @@ Skip this when Apple already has the build. The brief needs `[project]` and a bu
    - `signing = "cloud"` mends most of it: Xcode makes the profiles, and Apple keeps the certificate. Say to the person first that it can add a certificate, a bundle ID and profiles to their account. If Apple says the key may not, the Account Holder or an Admin has to allow it.
    - Never revoke a certificate or delete a profile to make room. The person decides that.
 4. **`app-store upload …`** first looks whether Apple has this build. Then it sends it once and stays until Apple has processed it, which can take an hour. Get a yes before: a build number can be used only once.
-   - After exit code 3, look at TestFlight on App Store Connect with the person before you run it again.
+   - After exit code 3, wait ten minutes and run it again. It looks first, and only a complete upload uses up the number.
+   - "Another package than the one here": Apple has an older build of this number. Ask for a higher number; don't fill in the old one.
    - A build made on another Mac: bring its `made/` folder next to the brief, and upload from here. The tool checks that it is the brief's and unchanged.
 5. Then fill in the version, as above. `fill` attaches the build.
 

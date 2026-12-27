@@ -47,11 +47,34 @@ pub(crate) fn upload(
     let build = brief.release.build.as_deref().unwrap_or("");
     let name = format!("build {build} of {} for {}", brief.release.version, brief.app.platform);
     // An earlier upload that Apple refused doesn't use up the number. Only one that fails now is news.
-    let old: BTreeSet<String> = refused(&uploads(apple, app, brief)?).map(|u| id(u).to_owned()).collect();
+    let before = uploads(apple, app, brief)?;
+    let mut old = BTreeSet::new();
+    for upload in refused(&before) {
+        let why = reasons(&upload["attributes"]["state"]);
+        if file.as_ref().is_ok_and(|f| holds(apple, upload, brief, f).is_ok_and(|same| same == Some(true))) {
+            return Err(Trouble::Refused(format!(
+                "this very package, before: {why}. Mend it and build again"
+            )));
+        }
+        say(&format!("Apple refused another package of this number before: {why}"));
+        old.insert(id(upload).to_owned());
+    }
     let (mut began, mut entered, mut sent, mut lost) = (false, false, false, 0);
     let (mut looks, mut works) = (0, 0);
+    let mut unsure = false;
     loop {
-        match stage(apple, app, brief, &old)? {
+        let stage = stage(apple, app, brief, &old).map_err(|e| match e {
+            Trouble::Failed(e) if unsure => {
+                Trouble::Unknown(format!("the upload of {name}. Looking failed: {e}"))
+            }
+            e => e,
+        })?;
+        unsure = false;
+        // The number is used. By this package?
+        if matches!(stage, Stage::Ready | Stage::Working) && !sent && works == 0 {
+            known(apple, app, brief, file.as_ref().ok(), &name, say)?;
+        }
+        match stage {
             Stage::Ready => {
                 let how = if sent || began { "It was uploaded now" } else { "It was there already" };
                 say(&format!("{name} is at Apple and processed. {how}. Not submitted."));
@@ -86,6 +109,7 @@ pub(crate) fn upload(
                 match step {
                     Err(Trouble::Unknown(e)) if lost < LOST => {
                         lost += 1;
+                        unsure = true;
                         say(&format!("lost    {e}. Looking at what Apple has"));
                         sleep(apple.pace.look * 3);
                     }
@@ -98,12 +122,55 @@ pub(crate) fn upload(
     }
 }
 
+/// Refuses when Apple has another package under this number, and says so when nobody can tell.
+fn known(
+    apple: &Apple<'_>,
+    app: &Value,
+    brief: &Brief,
+    file: Option<&Media>,
+    name: &str,
+    say: &mut dyn FnMut(&str),
+) -> Result<(), Trouble> {
+    let Some(file) = file else { return Ok(()) };
+    let all = uploads(apple, app, brief)?;
+    let mut said = Vec::new();
+    for upload in all.iter().filter(|u| ["PROCESSING", "COMPLETE"].contains(&state(u))) {
+        said.push(holds(apple, upload, brief, file)?);
+    }
+    if said.contains(&Some(true)) {
+        return Ok(());
+    }
+    if said.contains(&Some(false)) {
+        return Err(Trouble::Failed(format!(
+            "Apple has {name}, but another package than the one here. The number is used up: to upload this one, \
+             give the brief a higher number and build again"
+        )));
+    }
+    say(&format!(
+        "Apple has {name}. Whether it is the package here can't be told: it wasn't uploaded by this tool"
+    ));
+    Ok(())
+}
+
+/// Whether an upload is of this very file. None when it wasn't named by this tool, or Apple no longer says.
+fn holds(apple: &Apple<'_>, upload: &Value, brief: &Brief, file: &Media) -> Result<Option<bool>, Trouble> {
+    let files = apple.list(&format!("/v1/buildUploads/{}/buildUploadFiles", id(upload)))?;
+    let names = files.iter().filter_map(|f| f["attributes"]["fileName"].as_str());
+    let ours: Vec<&str> = names.filter(|n| n.starts_with("thirdhand-")).collect();
+    Ok(ours.first().map(|n| *n == file_name(brief, file)))
+}
+
+/// Named by its content, so that what Apple has can be told apart.
+fn file_name(brief: &Brief, file: &Media) -> String {
+    format!("{}.{}", file.mark, package(&brief.app.platform).0)
+}
+
 fn wait(apple: &Apple<'_>, looks: &mut u32, name: &str) -> Result<(), Trouble> {
     *looks += 1;
     if *looks > SHOWS {
         return Err(Trouble::Unknown(format!(
-            "the upload of {name}. Apple doesn't show it after several looks. Look at TestFlight on App Store \
-             Connect before you run this again"
+            "the upload of {name}. Apple doesn't show it after several looks. Wait ten minutes and run this \
+             again: it looks first, and nothing was sent that uses up the number"
         )));
     }
     sleep(apple.pace.look);
@@ -193,9 +260,8 @@ fn send(
     file: &Media,
     entered: &mut bool,
 ) -> Result<bool, Trouble> {
-    let (end, kind) = package(&brief.app.platform);
-    // Named by its content, so that a place left by an earlier run is known to be for this very file.
-    let ours = format!("{}.{end}", file.mark);
+    let kind = package(&brief.app.platform).1;
+    let ours = file_name(brief, file);
     let there = apple.list(&format!("/v1/buildUploads/{}/buildUploadFiles", id(place)))?;
     let mine = there.iter().find(|f| f["attributes"]["fileName"] == ours.as_str());
     if let (None, Some(other)) = (mine, there.first()) {

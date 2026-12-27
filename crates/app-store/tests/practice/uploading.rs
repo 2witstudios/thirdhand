@@ -69,7 +69,7 @@ fn a_fault_at_any_write_never_makes_a_second_upload() {
                 // What never arrived isn't begun again by itself: the person looks, then runs it again.
                 let gone = matches!(fault, Fault::LostBefore | Fault::Status(503)) && at.starts_with("POST");
                 let ran = if gone {
-                    ran.ends(3, "Look at TestFlight");
+                    ran.ends(3, "it looks first");
                     desk.run("upload", &fake)
                 } else {
                     ran
@@ -86,9 +86,12 @@ fn a_refused_build_is_said_with_apples_reason_and_a_new_one_can_follow() {
     fake.refuses = Some("Missing Info.plist value CFBundleIconName");
     desk.run("upload", &fake).ends(1, "Missing Info.plist value CFBundleIconName");
     assert_eq!(count(&fake, "builds"), 0);
+    // The same bytes would be refused again.
     fake.refuses = None;
+    desk.run("upload", &fake).ends(1, "this very package, before: Missing Info.plist value CFBundleIconName");
+    assert_eq!(count(&fake, "buildUploads"), 1);
     package(&desk, "the app, mended this time");
-    desk.run("upload", &fake).ends(0, "at Apple and processed");
+    desk.run("upload", &fake).ends(0, "Apple refused another package of this number before");
     assert_eq!((count(&fake, "buildUploads"), count(&fake, "builds")), (2, 1));
 }
 
@@ -119,6 +122,26 @@ fn only_what_was_built_for_this_brief_is_uploaded() {
         .run("upload", &fake)
         .ends(2, "release.build: which build number?");
     assert_eq!(fake.writes(), Vec::<String>::new());
+}
+
+#[test]
+fn another_package_under_a_used_number_isnt_taken_for_done() {
+    let (desk, fake) = (built(), Fake::new());
+    desk.run("upload", &fake).ends(0, "");
+    package(&desk, "built again, after a change");
+    desk.run("upload", &fake).ends(1, "another package than the one here");
+    desk.run("upload", &crate::bench::apple()).ends(0, "can't be told");
+}
+
+#[test]
+fn a_connection_that_goes_and_stays_away_ends_with_not_knowing() {
+    let (desk, fake) = (built(), Fake::new());
+    fake.fault("PATCH ", 0, 1, Fault::LostAfter);
+    // Every look after that fails too.
+    fake.fault("GET ", 8, 99, Fault::NotSent);
+    let ran = desk.run("upload", &fake);
+    assert!(fake.writes().len() == 3, "{:?}\n{}", fake.log.borrow(), ran.said);
+    ran.ends(3, "Looking failed");
 }
 
 #[test]

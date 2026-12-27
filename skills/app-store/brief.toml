@@ -1,7 +1,8 @@
 # One version of one app on one platform. iPhone/iPad and Mac are two briefs.
 #
 # Every value is the person's. A line that begins with "#:" is an example of a part that is still open: take the
-# "#: " away and write the person's answer. What stays open, `app-store check` turns into a question.
+# "#: " away and write the person's answer. What stays open, `app-store check` turns into a question,
+# except [project], which `app-store build` checks.
 # Text goes in quotes. A long text goes between three quotes, where a backslash is written \\.
 
 # Parts to leave as Apple has them, when the person says so: build, release, phased, copyright, name, subtitle,
