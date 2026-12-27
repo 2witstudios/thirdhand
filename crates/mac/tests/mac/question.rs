@@ -11,7 +11,7 @@ use std::ptr::NonNull;
 use std::time::Duration;
 
 use mac_hands::question::{Pressed, confirm};
-use mac_hands::{clock, front};
+use mac_hands::{clock, front, person};
 use objc2::MainThreadMarker;
 use objc2::MainThreadOnly;
 use objc2_app_kit::{
@@ -44,6 +44,8 @@ pub(crate) fn main() {
 fn asks(book: &Path, how: &str) {
     let main = MainThreadMarker::new().unwrap();
     front::watch(main);
+    let stop = person::stop_key(main, || eprintln!("the stop key"));
+    eprintln!("the stop key is {stop:?}");
     let (book, offer, short) = (book.to_owned(), how != "plain", how == "short");
     std::thread::spawn(move || {
         let patience = Duration::from_secs(if short { 2 } else { 60 });
@@ -352,6 +354,18 @@ fn tries() {
     assert!(!log.contains("until"), "{log}");
     println!("ok     without the offer there is no third button");
     drop(asker);
+    // Two copies hear of the stop key, and the question of neither takes it for its own.
+    let (one, two) = (Asker::start(&folder, "one", "plain"), Asker::start(&folder, "two", "plain"));
+    assert!(one.log().contains("the stop key is Works") && two.log().contains("the stop key is Shared"));
+    press(ESCAPE, CGEventFlags::MaskControl.union(CGEventFlags::MaskAlternate), 0, at_hardware);
+    for asker in [&one, &two] {
+        wait("the stop key", || asker.log().contains("the stop key\n").then_some(()));
+        pause(200);
+        assert!(!asker.log().contains("it has the focus") && asker.said().is_none(), "{}", asker.log());
+        assert_eq!(asker.log().matches("the stop key\n").count(), 1, "once for each press");
+    }
+    println!("ok     two copies hear of the stop key, and no question does");
+    drop((one, two));
     // Nobody answers.
     let asker = Asker::start(&folder, "short", "short");
     let keys = has_the_keys();

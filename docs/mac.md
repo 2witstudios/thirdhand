@@ -289,3 +289,11 @@ What it can't keep out:
 **With a screen reader.** VoiceOver's own press comes from Accessibility, like an agent's, so it doesn't count. The keys do:
 the question is read out as it comes up, with the combination. Once the focus is in it, Tab says the answer it goes
 to, and Space gives it [not tested with VoiceOver on: that needs a real keyboard].
+
+## The stop key
+
+`person::stop_key` hears of Control-Option-Escape whatever app is in front, through the same handler as the question's
+combination, which tells them apart by number. By Apple's header (`CarbonEvents.h`), every program that asked for a
+combination hears of it, unless one asked to have it alone: then only that one does, and the others aren't told. So it is
+tried first whether anybody else has it, and `Shared` is the answer then. That is also the answer while a second copy of
+thirdhand runs, where both hear of it. Not measured: the key while VoiceOver is on, whose own keys are Control and Option.
