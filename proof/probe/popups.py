@@ -44,6 +44,26 @@ def lasting(*kinds):
         print(f"- {kind}")
         for l in lines("lasting", kind): print("  ", json.dumps(l, ensure_ascii=False), flush=True)
 
+def held(*names):
+    for name in names:
+        all = []
+        for fresh in range(6):  # the first opening of an app may take longer than its later ones
+            app = App(name, witnessed=True); one("tidy"); p, at = field("plain")
+            try:
+                for l in lines("held", app.id, 5, at): all.append(l); print("  ", name, fresh, json.dumps(l), flush=True)
+            finally: p.kill(); app.close()
+        good = [l for l in all if l.get("seen") and l["lost"] and l["in one run"]]
+        def of(what, rows): v = sorted(rows); print(f"- {name}, {what}: {len(v)} openings, median {statistics.median(v):.0f}, slowest 5% {v[int(len(v) * .95)]}, longest {v[-1]} ms" if v else f"- {name}, {what}: none")
+        for which, rows in (("first opening", [l for l in good if l["opening"] == 0]), ("later ones", [l for l in good if l["opening"]])):
+            of(f"{which}, press to visible", [l["visible"] for l in rows]); of(f"{which}, visible to gone", [l["gone"] - l["visible"] for l in rows])
+            of(f"{which}, press to first key lost", [l["first lost"] for l in rows]); of(f"{which}, gone to last key lost", [l["last lost"] - l["gone"] for l in rows]); of(f"{which}, keyboard held", [l["last lost"] - l["first lost"] + 12 for l in rows])
+        print(f"- {name}: {len(good)} of {len(all)} openings lost one unbroken run of keys", flush=True)
+
+def late():
+    p, _ = field("plain")
+    for l in lines("late", 40): print("  ", json.dumps(l), flush=True)
+    p.kill()
+
 def trials(*names):
     for name in names:
         app = App(name, witnessed=True); one("tidy"); p, _ = field("plain"); print(f"- {name}")
@@ -99,4 +119,4 @@ def breaks(*which):
         sh("open", "-a", "TextEdit"); time.sleep(1.5); print(f"    they went to another app: {state()}"); sh("pkill", "-x", "TextEdit")
         print(f"    the next one to start: {one('right', app.id)}; {state()}", flush=True); p.kill(); app.close()
 
-if __name__ == "__main__": {"facts": facts, "lasting": lasting, "risks": risks, "dies": dies, "trials": trials, "ways": ways, "breaks": breaks}[sys.argv[1]](*sys.argv[2:])
+if __name__ == "__main__": {"held": held, "late": late, "facts": facts, "lasting": lasting, "risks": risks, "dies": dies, "trials": trials, "ways": ways, "breaks": breaks}[sys.argv[1]](*sys.argv[2:])

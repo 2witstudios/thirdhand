@@ -19,14 +19,8 @@ jobs:
       - run: defaults write com.apple.CrashReporter DialogType none
       - if: "!cancelled()"
         run: |
-          proof/run.sh ways-swiftui 200 python3 proof/probe/popups.py ways swiftui once05
-          proof/run.sh ways-electron 200 python3 proof/probe/popups.py ways electron page05
-          proof/run.sh ways-appkit 300 python3 proof/probe/popups.py ways appkit once05 ordered05
-          proof/run.sh ways-web 200 python3 proof/probe/popups.py ways web page05
-      - if: "!cancelled()"
-        run: for s in 03 07 15; do TIMES=60 proof/run.sh pause-$s 420 python3 proof/probe/popups.py ways appkit once$s; done
-      - if: "!cancelled()"
-        run: for a in appkit; do proof/run.sh dies-$a 180 python3 proof/probe/popups.py dies $a; done
+          proof/run.sh late 120 python3 proof/probe/popups.py late
+          proof/run.sh held 400 python3 proof/probe/popups.py held appkit swiftui
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: popups, path: "proof/out\nbench/out/kept-*.json", retention-days: 7 }

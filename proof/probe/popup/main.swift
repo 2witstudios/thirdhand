@@ -290,6 +290,8 @@ case "leave-menu", "leave-misled", "leave-asked", "leave-front":
     say(["menu open": menu(p) != nil, "misled": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false])
     kill(getpid(), a[1] == "leave-asked" ? SIGTERM : SIGKILL); sleep(3)
 case "risks": risks(a[2])
+case "held": held(pid_t(a[2])!, Int(a[3])!, a[4])
+case "late": late(Int(a[2])!)
 // Ends as a phase begins, once the menu has been seen open.
 case "die":
     let pid = pid_t(a[2])!, p = popup(pid); if a.count > 4 { guardian(pid) }; let cover = Covered(pid)
