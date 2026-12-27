@@ -249,7 +249,7 @@ pub(crate) static APPLIES: List = List::new(
     zapisz zmiany, uygula, değişiklikleri kaydet, применить, сохранить изменения, تطبيق, 应用, 保存更改, 套用, \
     適用, 変更を保存, 적용, 변경사항 저장",
 );
-/// What binds somebody, gives access or rings: no job was approved for that.
+/// What binds somebody, gives access or rings: that is no kind of sending or publishing.
 pub(crate) static BINDS: List = List::new(
     "\
     sign, authorize, authorise, grant, approve, call, submit, apply, file, answer, join, allow, permit, \
@@ -291,7 +291,7 @@ pub(crate) static NO_FILES: List = List::new(
     node.js, vue.js, next.js, react.js, d3.js, three.js",
 );
 
-// What nobody's trust allows, or what is said of a whole window. A word missing here is only missed.
+// What no rule allows, or what is said of a whole window. A word missing here is only missed.
 
 /// Fields that hold a password, though they may show it. Also as part of a longer word: "Hauptpasswort".
 pub(crate) static PASSWORDS: List = List::new(

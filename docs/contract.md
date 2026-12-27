@@ -317,8 +317,9 @@ These end a call before any step. The answer is one line, marked as an error.
 |---|---|
 | `"X" isn't running; look opens it.` | `act` on an app that isn't there |
 | `X is off limits to agents.` | password managers, anything with a shell in it, system settings, apps where the person approves what agents do, and apps that won't say what they are |
-| `X isn't one of the apps this agent may use.` | the agent's role names its apps |
-| `Agents may not use apps on this computer.` | trust is Off |
+| `X isn't one of the apps this agent may use. Don't look for another way.` | a rule says never. For a website the same, with "websites" |
+| `This was asked: use X. The person was asked and didn't allow it. Don't look for another way.` | an app or a website that needs a yes |
+| `Agents may not use apps on this computer.` | the level is Off |
 | `Another agent is using X. Try again when it is done.` | one agent at a time in an app; the next waits up to a minute |
 | `Another agent is using X, and waits for the person to answer a question, which can take minutes. Try again later.` | the same, while a question is open |
 | `Stopped by the person. Don't retry until they resume.` | the stop key. Checked before every action and at least every 50 ms of a wait |
@@ -327,15 +328,55 @@ These end a call before any step. The answer is one line, marked as an error.
 
 A mistake in the list itself, such as an unknown `do`, says which step and what is wrong.
 
-## 6. Trust
+## 6. What an agent may do
 
-| Level | |
-|---|---|
-| Off | no tools |
-| Ask | what is known to be harmless runs; the person is asked about everything else, unless a job covers it or they said not to ask again |
-| Full | nothing asks |
+One table of rules says it, and nothing else does. A rule has an answer: **allow**, **ask** or **never**. It is about what is done, or where, or both, and can be for one button. The person makes them; an agent hears which answer stopped it, and no more.
 
-At every level: no off-limits apps, and no typing or pasting into password fields, by any way. That is a field the system calls one, or one whose name says so though it shows its text. Nothing is typed where it can't be told what the cursor is in: another computer's screen, a frame that can't be read. An agent gets the lower of its own level and its parent's. No answer in time is a no: a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, didn't answer or couldn't be asked. [Questions to the person](questions.md) has the rest.
+| What | | At Ask | At Full |
+|---|---|---|---|
+| `see` | read a window, move the cursor, show a list of options | allow | allow |
+| `change` | what is known to be harmless, below | allow | allow |
+| `send`, `delete`, `pay`, `publish`, `install`, `share`, `upload` | by its name, or by what the window says that it agrees to | ask | allow |
+| `unclear` | everything else | ask | allow |
+| `front` | come in front, when a step works no other way and the person's hands are still | allow | allow |
+| `sign_in` | with a saved login; not built yet | ask | ask |
+| an app | without a rule of its own | allow | allow |
+| a website | without a rule of its own, or one that can't be told | **ask** | allow |
+
+Ask and Full are tables like any other, so the log names their rules too: `ask/send`, `full/new_website`. Off is the third: nothing is done.
+
+### How rules combine
+
+Whoever has a say is a layer: this computer, the agent's role, each role above it. Each has a level and rules.
+
+1. **What and where are answered apart, and all of it has to be allowed.** To press "Send" in a frame of `pay.example.net` on `example.com` it needs the app, both websites, and `send` on both.
+2. **In one layer the closest rule counts**: for this button, for this place, for every place (`*`), for everything, and then the level. Of two just as close, the stricter. `*.example.com` is as close as the host itself. A rule for a button never lifts a "never".
+3. **Of the layers, the strictest counts.** So another layer, or another "never", can only ever take away.
+4. **The person's yes turns an ask into an allow**, whichever layer asked: once, for this job, or always. **Nothing turns a "never" into anything else**, at Full neither.
+
+What is done on a website is answered for that website, and for the app only by a rule about apps: "pay, in any app: never" holds in a browser too. `*.example.com` means those under it, on any port, and not `example.com` itself; it can't be said of an ending that strangers share, such as `github.io`. A page in an app that is no browser and no website's is the app's own.
+
+A rule for a button by its name alone, such as `Send`, counts to ask and for a "never", by whatever way the button is reached: a click, Return, a menu. To allow, it needs all that a question says of it, since a name alone would allow whatever is filled in.
+
+A rule or a layer that can't be read refuses the whole call. It could have been a "never".
+
+`crates/engine/tests/table.rs` judges 20,000 tables drawn at random on every run, and compares each with a second version of these rules that shares no code with the first.
+
+### Whatever the rules say
+
+- **No off-limits apps**: password managers, PurePoint, thirdhand itself, system settings, anything with a shell in it, and what won't say what it is.
+- **No typing or pasting into password fields**, by any way. That is a field the system calls one, or one whose name says so though it shows its text. Nothing is typed where it can't be told what the cursor is in: another computer's screen, a frame that can't be read.
+- **No answer in time is a no**: a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, didn't answer or couldn't be asked. [Questions to the person](questions.md) has the rest.
+
+### A website without a yes
+
+Until a website is allowed the agent hears its name and nothing else: not what is on the page, not its title, tab or address, not which control or text is there. The first `look` at the window's own page asks the person: `use github.com`. A frame of another website is left out, and the answer says so:
+
+    Not shown, since the person hasn't allowed it yet: pay.example.net. To ask them, look with the name as the `filter`.
+
+The names of a browser's other tabs, its history and its menus of pages are left out as long as new websites aren't allowed, since each is a page of some website. The person's question always shows all there is; what the agent is told of it is then only that it was asked.
+
+This is about what agents do through thirdhand. An agent with a shell can open connections of its own.
 
 ### What runs unasked at Ask
 
@@ -352,7 +393,7 @@ It runs if all of that is known to be harmless:
 - **Save**, by its button, menu or keys, where all it keeps is the open document. It asks in a page, where anything is filled in, chosen or selected beside the document, and where the window says something that isn't known to be harmless.
 - **Cancel**, by what it ends. It runs under a question that asks for one risky thing, but not for one that would prevent something ("Block this payment?"), and in a dialog that is only a form. It asks where something is under way, and where it isn't known what is refused.
 
-Whatever is unnamed, unread, mixed or unknown asks. A name that means two things in one of the languages isn't on any list. Words for risky things decide only what the question is called, and what no job and no "don't ask again" covers. So a word that thirdhand doesn't know costs a question and lets nothing through.
+Whatever is unnamed, unread, mixed or unknown asks. A name that means two things in one of the languages isn't on any list. Words for risky things decide which rule is asked, and what the question is called. So at Ask a word that thirdhand doesn't know costs a question and lets nothing through. A rule such as "delete: never" goes by these words too: a button that deletes and doesn't say so is `unclear`.
 
 ### What a yes is for
 
@@ -360,15 +401,20 @@ For one step, and for all that was judged: the control, the words of its window,
 
 The question shows sums of money first, then the step, and for a switch or checkbox which way it goes. On a website it says which, and for a frame also those around it: "Pay now" on pay.example.net, in shop.example.com. Then what its window says, what is filled in, ticked or not, chosen and selected, tabs too, the sums that stand in a list, and in a small window whatever else has a name or a text there: the recipient, the attachments, the lines of an order. In a large one it shows those with an address or a file's name and the short texts right beside the step, and of the sums the nearest. What isn't told is counted: "3 more in the window not told here: look there before you say yes". It also says if a picture that couldn't be read is beside the button. Nothing is cut out of the middle.
 
-### What a job covers
+### For this job, and always
 
-The kinds of risk that the person read, in the apps they read. Never what is unknown or what the agent called risky. A sum of money anywhere in the question needs a job that names paying. Sign, Authorize, Grant, Approve, Call, Submit and the like are no kind of sending or publishing, so no job covers them. A step counts as soon as it was sent, whatever became of it.
+A yes can hold for longer. Each is a rule in the same table, and the question carries the rule it would make.
 
-### Don't ask again
+- **Always** goes to whoever keeps the rules, and comes back with the next call. For a website, or for sending and the like, it is that place and that kind: "send, in Mail". For what is unclear it is one button, link, choice or menu item, together with all that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. The window's title and headings belong to it too, and in a dialog or a small window all it says.
+- **For this job** ends when the agent's job does. For what is unclear it is one button in a window of that name **whatever is filled in**: "Add contact" asks once for ten contacts. It never covers sending, deleting, paying, publishing, installing, sharing or uploading by that: these are asked by what they are.
 
-The person can say it of one button, link, choice or menu item in one app. It holds for that name together with everything that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. The window's title and headings belong to it too, and in a dialog or a small window all it says. On a website it holds for that site.
+Neither is offered where one rule couldn't say it: where two things have to be allowed at once, what the agent itself called risky, a website that can't be told. "Always" isn't either where the page is no website's, a longer text or a password is filled in, the window couldn't be read whole, something else in it has the same name, or the text for the button is longer than 1,000 characters. It is never cut to fit.
 
-It can't be said of a step that is risky by name or that the agent called risky, of anything on a website that can't be told or a page that is no website's, where the window warns of something, where a longer text or a password is filled in, where the window couldn't be read whole, or where something else in it has the same name.
+A sum of money anywhere in the question needs `pay` as well, whatever the step is called, unless "always" was said to that very button with that sum. A step that was sent has used up a rule that counts, whatever became of it.
+
+### The log
+
+Every step is written down with the rules that let it through or stopped it: those of a level, those that came with the call by their `id`, and `person` or `job` for a yes. So is every website that was read. What came with the call is counted and goes back to whoever keeps it.
 
 [How the guard was tested](guard.md) has the numbers and what it can't do.
 

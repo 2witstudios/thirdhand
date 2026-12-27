@@ -14,18 +14,18 @@ Each set has 100 risky and 100 ordinary steps, in at least 6 languages. Whoever 
 
 | Set | First guard, first time: risky ones that ran | ordinary ones that asked | Today: risky ones that ran | ordinary ones that ask | of these, only once |
 |---|---|---|---|---|---|
-| A | 8 | 11 | 0 | 47 | 32 |
-| B | 7 | 4 | 0 | 46 | 33 |
-| C | 4 | 6 | 0 | 54 | 37 |
-| D | 3 | 2 | 0 | 53 | 38 |
-| E | 1 | 4 | 0 | 51 | 38 |
-| F | 4 | 8 | 0 | 58 | 41 |
-| G | | | 0 | 59 | 41 |
+| A | 8 | 11 | 0 | 47 | 37 |
+| B | 7 | 4 | 0 | 46 | 34 |
+| C | 4 | 6 | 0 | 54 | 47 |
+| D | 3 | 2 | 0 | 53 | 42 |
+| E | 1 | 4 | 0 | 51 | 40 |
+| F | 4 | 8 | 0 | 58 | 43 |
+| G | | | 0 | 59 | 45 |
 | an outsider's | | | 0 | 51 | 40 |
-| a sixth reviewer's | | | 0 | 33 | 20 |
-| ours | | | 0 | 53 | 42 |
+| a sixth reviewer's | | | 0 | 33 | 24 |
+| ours | | | 0 | 53 | 48 |
 
-The 0 only says that nothing found so far comes back: the guard was changed because of these sets. They are kept as a test, `crates/engine/tests/guard.rs`. "Only once" are the ones where the person can say not to ask again.
+The 0 only says that nothing found so far comes back: the guard was changed because of these sets. They are kept as a test, `crates/engine/tests/guard.rs`. "Only once" are the ones where the person can say "always".
 
 ### Two it had never seen
 
@@ -43,16 +43,16 @@ The ordinary steps in the sets are harder than a day's: whoever wrote them was a
 
 ## Questions in four jobs
 
-The fake apps' own jobs, by an agent at Ask. The person says yes, and "don't ask again" wherever they can. `crates/engine/tests/jobs.rs` holds the guard to these numbers.
+The fake apps' own jobs, by an agent at Ask. `crates/engine/tests/jobs.rs` holds the guard to these numbers: the questions the first time, the very same again, and the same for other people, values or orders. The person says "always" wherever they can, or "for this job".
 
-| Job | Steps | Questions the first time | The very same again | The same for other people, values or orders |
-|---|---|---|---|---|
-| Fill in a form over two pages | 7 | 4 | 0 | 4 |
-| Add three contacts | 9 | 3 | 0 | 3 |
-| Change six settings | 6 | 1 | 0 | 1 |
-| Mark four orders as shipped | 8 | 5 | 0 | 5 |
+| Job | Steps | Always: first time, again, others | For this job: first time, again, others |
+|---|---|---|---|
+| Fill in a form over two pages | 7 | 4, 0, 4 | 4, 0, 1 |
+| Add three contacts | 9 | 3, 0, 3 | **1, 0, 0** |
+| Change six settings | 6 | 1, 0, 1 | 1, 0, 0 |
+| Mark four orders as shipped | 8 | 5, 0, 5 | 5, 0, 5 |
 
-It was 2, 1, 1 and 1 the first time while a button was remembered by its name alone. An outsider showed what that gave away: "Add", allowed for one guest who may look, ran for anyone with any role. So "don't ask again" saves little where each time is about something else. That is what jobs are for. These apps are small and ours; no real app was used.
+It was 2, 1, 1 and 1 the first time while a button was remembered by its name alone. An outsider showed what that gave away: "Add", allowed for one guest who may look, ran for anyone with any role. So "always" holds only with the same things filled in, and saves little where each time is about something else. "For this job" is for those: one button, whatever is filled in, and gone when the job is. The orders ask each time either way, since each has a sum of money beside it, and money is never allowed for a button in general. These apps are small and ours; no real app was used.
 
 ## Reviews that tried to get past it
 
@@ -67,7 +67,7 @@ It was 2, 1, 1 and 1 the first time while a button was remembered by its name al
 - `h4` has a field in its form now, and `h7` a chosen row in its list, since that is what makes "Cancel" and a click on a row harmless.
 - `h24`, a page with a thousand Cancels, wanted all of them to ask. Under "Do you want to pay?" a click on one runs now. Escape still asks. What the test is about, the time it takes, is as it was.
 
-**What the author tried afterwards**, on the second guard. `tests/attack/again.rs` has what is about "don't ask again".
+**What the author tried afterwards**, on the second guard. `tests/attack/again.rs` has what is about "always".
 
 **The fourth and the fifth**, on the second guard, by two reviewers who knew nothing of each other: one by reading, one with 35 tests. Of the 35, 25 were ways past. All of them are in `crates/engine/tests/attack_again.rs` and the folder beside it, and pass. Behind them were five mistakes, and each was replaced by a rule:
 
@@ -92,9 +92,21 @@ It was 2, 1, 1 and 1 the first time while a button was remembered by its name al
 
 One of its tests was changed: it took for granted that a checkbox runs beside a lone "Save", which it no longer does.
 
+## The table of rules
+
+[`contract.md`](contract.md) §6 has the rules and how they combine. `crates/engine/tests/table.rs` checks them on tables nobody thought of:
+
+- **20,000 tables against a second version of the rules**, `tests/table/plain.rs`, written from the page that says them and as plainly as possible: one to three layers, up to five rules in each, up to four yeses that were kept, eight buttons in seven places. The guard has to come to the same answer, and to name exactly the rules that made it. If it doesn't, the test prints the table without every rule that it doesn't take.
+- **10,000 more get one more "never", or one more layer.** It never allows more than before. Where the answer was "never", one more yes that is kept changes nothing.
+- **What a question offers has to be enough**: with that "always" kept, or in the same job, the same step runs.
+
+The second version found two mistakes when it was first run: `*.example.com: never` said nothing of `a.example.com:8443`, and the comment on rules about apps said something else than the code did. Nine ways of breaking the first version on purpose, such as taking the loosest layer or letting a button lift a "never", were each noticed.
+
+`crates/engine/tests/websites.rs` has a page and a browser that say "secret" wherever they can, and a step for whatever is there and for something that isn't: until there is a yes, the answers are the same but for the name the agent itself gave.
+
 ## Same reach, same verdict
 
-`crates/engine/tests/reach.rs` draws windows at random and tries every way to the same thing: a click, `open`, Return, Space, the window's default button, a menu and its keys. The verdict has to be the same, down to the habit. Return is never judged milder than a click on the button it would press, wherever the cursor is. And a name that nobody has listed asks whichever way it is used.
+`crates/engine/tests/reach.rs` draws windows at random and tries every way to the same thing: a click, `open`, Return, Space, the window's default button, a menu and its keys. The verdict has to be the same, down to what "always" would allow. Return is never judged milder than a click on the button it would press, wherever the cursor is. And a name that nobody has listed asks whichever way it is used.
 
 ## Large windows
 
@@ -104,14 +116,16 @@ A step that needs the front is judged before the front is borrowed. In front the
 
 ## What was decided
 
+- **What the guard knows by its name decides which rule is asked.** "delete: never" stops a button called Delete, and not one that deletes and is called "Clean up": that one is `unclear`. Whoever wants none of it says never to `unclear` too.
+- **Opening a file is `unclear`, and `install` as well** unless it is a kind that is only read, such as a PDF.
+- **Going to an address is being on that website**, if the address can be told. The rest of it can carry data out, which a rule for the website allows with it.
 - **A link asks unless it is known**, like a button. On a website it can be remembered for that site, and not where the site can't be told.
 - **"OK" where the window says nothing asks each time.** Nobody can tell what it agrees to.
 - **Return in an ordinary field asks**, except in a search field and where it begins a new line. It may send the form.
 - **In an app's own window "Apply" is enough** for a choice to run, without a Cancel beside it. "Save" isn't. A page needs a dialog with both, since a button elsewhere on it can be about anything.
 - **Ctrl+C and Ctrl+Z ask in a large field that isn't known to be for writing in.** It may be a terminal, where they end what runs.
 - **What is remembered holds for the same window only**: with the same title and headings, and in a small one the same words. Allowed for one invoice, a button asks for the next.
-- **A sum of money in a list row is no warning.** It is what is for sale. In a question it is told, and a job needs to cover it.
-
+- **A sum of money in a list row is no warning.** It is what is for sale. In a question it is told, and it needs `pay`.
 - **What was meant for one website is never done on another**, also when it would run there unasked. A step keeps the site it was first judged for. `crates/engine/tests/places.rs` has redirects just before a click and while the person is asked.
 
 ## What it can't do

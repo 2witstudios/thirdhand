@@ -1,5 +1,5 @@
 //! Whether a step is one for the person to decide. It is, unless all it reaches is known to do no harm;
-//! the risk only says what the question is called, and what no job and no habit may cover.
+//! the risk only says what the question is called, and which rule has to allow it.
 
 use std::fmt;
 
@@ -86,7 +86,7 @@ impl Risk {
 /// Why a person should decide on something.
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Found {
-    /// Every risk in it: those of its name first, then those the window speaks of. A job has to cover them all.
+    /// Every risk in it: those of its name first, then those the window speaks of. All of them have to be allowed.
     pub(crate) risks: Vec<Risk>,
     /// What it is called.
     pub(crate) title: String,

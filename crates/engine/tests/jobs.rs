@@ -1,5 +1,5 @@
-//! How often the person is asked in four ordinary jobs: the first time, and once they have said "don't ask
-//! again" wherever that can be said. `docs/guard.md` tells these numbers.
+//! How often the person is asked in four ordinary jobs, when they say "always" or "for this job" wherever that can
+//! be said. `docs/guard.md` tells these numbers.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 mod common;
@@ -18,26 +18,26 @@ type Steps = Vec<(&'static str, &'static str, &'static str)>;
 /// Makes one of the apps, from a seed.
 type MakeApp = fn(u64) -> FakeApp;
 
-/// Says yes, and not to be asked again wherever that can be said.
-struct Settles(Mutex<Vec<Question>>);
+/// Says the same to every question.
+struct Settles(Said, Mutex<Vec<Question>>);
 
 impl Ask for Settles {
     fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
-        self.0.lock().unwrap().push(question.clone());
-        Said::Always
+        self.1.lock().unwrap().push(question.clone());
+        self.0
     }
 }
 
-/// How often it asks.
-fn asked(app: FakeApp, steps: &Steps, kept: &mut Vec<Rule>) -> usize {
-    let mut desk = Desk::new(vec![app]);
+/// How often it asks. A new app each time, by the same engine.
+fn asked(desk: &mut Desk, said: Said, app: FakeApp, steps: &Steps, kept: &mut Vec<Rule>) -> usize {
+    desk.fake.world().apps = vec![app];
     desk.caller.kept.extend(kept.iter().cloned());
-    let person = Settles(Mutex::default());
+    let person = Settles(said, Mutex::default());
     let name = desk.fake.world().apps[0].app.name.clone();
     let steps: Value = steps.iter().map(|s| common::step(*s)).collect();
     let out = desk.engine.act(&Call { person: &person, ..desk.call() }, &name, &steps);
     assert!(!out.failed, "{}", out.text);
-    let questions = person.0.into_inner().unwrap();
+    let questions = person.1.into_inner().unwrap();
     kept.extend(questions.iter().filter_map(|q| q.always.clone()));
     questions.len()
 }
@@ -108,13 +108,16 @@ fn questions_in_ordinary_jobs() {
             ]),
         ),
     ];
-    let counts = each.map(|(app, steps, others)| {
-        let mut habits = Vec::new();
-        let first = asked(app(1), &steps, &mut habits);
-        let again = asked(app(1), &steps, &mut habits);
-        (steps.len(), first, again, asked(app(1), &others, &mut habits))
-    });
     // Steps, then questions the first time, for the very same once more, and for other people and orders.
-    // What is filled in, chosen or selected is part of what is remembered, and what the window says.
-    assert_eq!(counts, [(7, 4, 0, 4), (9, 3, 0, 3), (6, 1, 0, 1), (8, 5, 0, 5)]);
+    let counts = |said: Said| {
+        each.clone().map(|(app, steps, others)| {
+            let (mut desk, mut rules) = (Desk::new(vec![app(1)]), Vec::new());
+            desk.caller.job = Some("job".into());
+            let mut asked = |run: u64, steps: &Steps| asked(&mut desk, said, app(run), steps, &mut rules);
+            (steps.len(), asked(1, &steps), asked(2, &steps), asked(3, &others))
+        })
+    };
+    // What is filled in, chosen or selected is part of an "always", and what the window says.
+    assert_eq!(counts(Said::Always), [(7, 4, 0, 4), (9, 3, 0, 3), (6, 1, 0, 1), (8, 5, 0, 5)]);
+    assert_eq!(counts(Said::Job), [(7, 4, 0, 1), (9, 1, 0, 0), (6, 1, 0, 0), (8, 5, 0, 5)]);
 }

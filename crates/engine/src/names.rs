@@ -199,7 +199,7 @@ pub(crate) fn styles(label: &str) -> bool {
     STYLES.is(&spaced(&readable(label)))
 }
 
-/// Whether it binds somebody, gives access or rings, so that no job covers it.
+/// Whether it binds somebody, gives access or rings, which is no kind of sending or publishing.
 pub(crate) fn binds(label: &str) -> bool {
     let words = spaced(&readable(label));
     BINDS.has(&words) || BINDS_UNSPACED.holds(&words)
