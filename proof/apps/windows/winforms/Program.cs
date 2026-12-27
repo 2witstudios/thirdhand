@@ -1,0 +1,75 @@
+// The Windows Forms test app. usage: ProofWinForms <name> <log file>
+using System.Windows.Forms;
+
+static class Program
+{
+    [STAThread] // file pickers need it
+    static void Main()
+    {
+        Application.EnableVisualStyles();
+        Application.AddMessageFilter(new Listener());
+        Application.Run(new MainForm());
+    }
+}
+
+sealed class Listener : IMessageFilter
+{
+    public bool PreFilterMessage(ref Message m)
+    {
+        if (m.Msg is 0x100 or 0x104) Log.Write("key", "", ((Keys)m.WParam).ToString());
+        else if (m.Msg is 0x201 or 0x202) Log.Write("mouse", "", new { kind = m.Msg == 0x201 ? "down" : "up", at = m.LParam.ToInt64() });
+        else if (m.Msg is 0x20A) Log.Write("scroll");
+        return false;
+    }
+}
+
+sealed class MainForm : Form
+{
+    readonly TextBox name = Field("Full name"), email = Field("Email");
+    readonly ComboBox plan = new() { AccessibleName = "Plan", DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
+    readonly CheckBox news = new() { Text = "Newsletter", AutoSize = true };
+    readonly ListBox orders = new() { AccessibleName = "Orders", Width = 260, Height = 120 };
+    readonly Label status = Said("Ready");
+
+    protected override bool ShowWithoutActivation => true;
+
+    public MainForm()
+    {
+        Text = $"Proof {Log.App}"; ClientSize = new(480, 560); StartPosition = FormStartPosition.Manual; Location = new(80, 80);
+        plan.Items.AddRange(Shared.Plans); plan.SelectedIndex = 0; orders.Items.AddRange(Shared.Orders);
+        name.TextChanged += (_, _) => Log.Write("changed", "Full name", name.Text);
+        email.TextChanged += (_, _) => Log.Write("changed", "Email", email.Text);
+        plan.SelectedIndexChanged += (_, _) => Log.Write("changed", "Plan", plan.Text);
+        news.CheckedChanged += (_, _) => Log.Write("changed", "Newsletter", news.Checked);
+        orders.SelectedIndexChanged += (_, _) => Log.Write("selected", "Orders", orders.Text);
+        var buttons = new FlowLayoutPanel { AutoSize = true };
+        buttons.Controls.AddRange([Press("Save", Save), Press("Check", Check), Press("Rename…", Rename), Press("Attach…", Attach)]);
+        var all = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(12) };
+        all.Controls.AddRange([Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status]);
+        var actions = new ToolStripMenuItem("Actions"); actions.DropDownItems.Add("Refresh", null, (_, _) => Log.Write("menu", "Actions > Refresh"));
+        var menu = new MenuStrip(); menu.Items.Add(actions); MainMenuStrip = menu;
+        Controls.Add(all); Controls.Add(menu);
+        Activated += (_, _) => Log.Write("front"); Deactivate += (_, _) => Log.Write("front lost");
+        Shown += (_, _) => { Log.PutBehind(Handle); Log.Write("ready"); };
+    }
+
+    static TextBox Field(string label) => new() { AccessibleName = label, Width = 240 };
+    static Label Said(string text) => new() { Text = text, AutoSize = true };
+    static Button Press(string text, Action then) { var b = new Button { Text = text, AutoSize = true }; b.Click += (_, _) => then(); return b; }
+
+    void Save() { Log.Write("saved", "Save", new { name = name.Text, email = email.Text, plan = plan.Text, newsletter = news.Checked }); status.Text = "Saved"; }
+    async void Check() { Log.Write("pressed", "Check"); status.Text = "Checking…"; await Task.Delay(Shared.Late); status.Text = "All is well"; Log.Write("answered", "Check"); }
+    void Rename()
+    {
+        Log.Write("pressed", "Rename…");
+        var dialog = new Form { Text = "Rename", ClientSize = new(300, 140), StartPosition = FormStartPosition.CenterParent };
+        var text = Field("New name"); var all = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown };
+        all.Controls.AddRange([Said("New name"), text, Press("Use this name", () => { Log.Write("renamed", "New name", text.Text); status.Text = "Renamed"; dialog.Close(); }), Press("Cancel", () => { Log.Write("pressed", "Cancel"); dialog.Close(); })]);
+        dialog.Controls.Add(all); dialog.ShowDialog(this);
+    }
+    void Attach()
+    {
+        Log.Write("pressed", "Attach…"); using var pick = new OpenFileDialog();
+        Log.Write("attached", "Attach…", pick.ShowDialog(this) == DialogResult.OK ? pick.FileName : null);
+    }
+}

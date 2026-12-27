@@ -1,0 +1,29 @@
+// What the app was told, one JSON object a line: at (microseconds since 1970), app, what, control, value.
+using System.Runtime.InteropServices;
+using System.Text.Json;
+
+static class Log
+{
+    static readonly string[] Args = Environment.GetCommandLineArgs();
+    public static readonly string App = Args[1];
+    static readonly StreamWriter To = new(new FileStream(Args[2], FileMode.Create, FileAccess.Write, FileShare.Read)) { AutoFlush = true };
+
+    public static void Write(string what, string control = "", object? value = null)
+    {
+        var at = (DateTime.UtcNow - DateTime.UnixEpoch).Ticks / 10;
+        lock (To) To.WriteLine(JsonSerializer.Serialize(new { at, app = App, what, control, value }));
+    }
+
+    /// Windows shows a new window above the others even when it isn't activated. Test apps belong behind.
+    public static void PutBehind(nint window) => SetWindowPos(window, 1, 0, 0, 0, 0, 0x13); // bottom; keep size, place and focus
+    [DllImport("user32.dll")] static extern bool SetWindowPos(nint window, nint after, int x, int y, int w, int h, uint flags);
+}
+
+/// The same in every app.
+static class Shared
+{
+    public static readonly string[] Plans = ["Free", "Team", "Enterprise"];
+    public static readonly string[] Orders = [.. Enumerable.Range(1001, 200).Select(n => $"Order {n}")];
+    /// How long an answer takes, in milliseconds.
+    public const int Late = 800;
+}

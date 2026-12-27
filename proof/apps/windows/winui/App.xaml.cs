@@ -1,0 +1,82 @@
+// The WinUI 3 test app. usage: ProofWinUI <name> <log file>
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+
+namespace ProofWinUI;
+
+static class Program
+{
+    [STAThread]
+    static void Main()
+    {
+        WinRT.ComWrappersSupport.InitializeComWrappers();
+        Application.Start(_ => { SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread())); _ = new App(); });
+    }
+}
+
+public sealed partial class App : Application
+{
+    MainWindow? window;
+    public App() => InitializeComponent();
+    protected override void OnLaunched(LaunchActivatedEventArgs e)
+    {
+        window = new(); window.AppWindow.MoveAndResize(new(80, 80, 520, 680)); window.AppWindow.Show(false);
+        Log.PutBehind(WinRT.Interop.WindowNative.GetWindowHandle(window));
+    }
+}
+
+sealed partial class MainWindow : Window
+{
+    readonly TextBox name = Field("Full name"), email = Field("Email");
+    readonly ComboBox plan = new() { ItemsSource = Shared.Plans, SelectedIndex = 0, Width = 200 };
+    readonly CheckBox news = new() { Content = "Newsletter" };
+    readonly ListView orders = new() { ItemsSource = Shared.Orders, Height = 120, Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly TextBlock status = Said("Ready");
+    readonly StackPanel all;
+
+    public MainWindow()
+    {
+        Title = $"Proof {Log.App}";
+        AutomationProperties.SetName(plan, "Plan"); AutomationProperties.SetName(orders, "Orders");
+        name.TextChanged += (_, _) => Log.Write("changed", "Full name", name.Text);
+        email.TextChanged += (_, _) => Log.Write("changed", "Email", email.Text);
+        plan.SelectionChanged += (_, _) => Log.Write("changed", "Plan", plan.SelectedItem);
+        news.Click += (_, _) => Log.Write("changed", "Newsletter", news.IsChecked);
+        orders.SelectionChanged += (_, _) => Log.Write("selected", "Orders", orders.SelectedItem);
+        var refresh = new MenuFlyoutItem { Text = "Refresh" }; refresh.Click += (_, _) => Log.Write("menu", "Actions > Refresh");
+        var actions = new MenuBarItem { Title = "Actions" }; actions.Items.Add(refresh);
+        var menu = new MenuBar(); menu.Items.Add(actions);
+        var buttons = Stack(Orientation.Horizontal, Press("Save", Save), Press("Check", Check), Press("Rename…", Rename), Press("Attach…", Attach));
+        all = Stack(Orientation.Vertical, menu, Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status);
+        all.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, k) => Log.Write("key", "", k.Key.ToString())), true);
+        all.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => Log.Write("mouse", "", new { kind = "down" })), true);
+        all.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => Log.Write("mouse", "", new { kind = "up" })), true);
+        all.Loaded += (_, _) => Log.Write("ready");
+        Content = all;
+        Activated += (_, e) => Log.Write(e.WindowActivationState == WindowActivationState.Deactivated ? "front lost" : "front");
+    }
+
+    static StackPanel Stack(Orientation way, params UIElement[] all) { var s = new StackPanel { Orientation = way, Margin = new(6), Spacing = 4 }; foreach (var e in all) s.Children.Add(e); return s; }
+    static TextBox Field(string label) { var t = new TextBox { Width = 240, HorizontalAlignment = HorizontalAlignment.Left }; AutomationProperties.SetName(t, label); return t; }
+    static TextBlock Said(string text) => new() { Text = text };
+    static Button Press(string text, Action then) { var b = new Button { Content = text }; b.Click += (_, _) => then(); return b; }
+
+    void Save() { Log.Write("saved", "Save", new { name = name.Text, email = email.Text, plan = plan.SelectedItem, newsletter = news.IsChecked }); status.Text = "Saved"; }
+    async void Check() { Log.Write("pressed", "Check"); status.Text = "Checking…"; await Task.Delay(Shared.Late); status.Text = "All is well"; Log.Write("answered", "Check"); }
+    async void Rename()
+    {
+        Log.Write("pressed", "Rename…");
+        var text = Field("New name"); var dialog = new ContentDialog { Title = "Rename", XamlRoot = all.XamlRoot, Content = Stack(Orientation.Vertical, Said("New name"), text), PrimaryButtonText = "Use this name", CloseButtonText = "Cancel" };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary) { Log.Write("renamed", "New name", text.Text); status.Text = "Renamed"; } else Log.Write("pressed", "Cancel");
+    }
+    async void Attach()
+    {
+        Log.Write("pressed", "Attach…");
+        var pick = new Windows.Storage.Pickers.FileOpenPicker(); pick.FileTypeFilter.Add("*");
+        WinRT.Interop.InitializeWithWindow.Initialize(pick, WinRT.Interop.WindowNative.GetWindowHandle(this));
+        Log.Write("attached", "Attach…", (await pick.PickSingleFileAsync())?.Path);
+    }
+}
