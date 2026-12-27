@@ -1,0 +1,34 @@
+name: Chrome's front
+# A probe, for this branch only: never merged.
+on: { push: { branches: [pu/chrome-front], paths: [proof/front/**, crates/mac/tests/mac/chrome.rs, .github/workflows/chrome-front.yml] } }
+permissions: { contents: read }
+concurrency: { group: chrome-front, cancel-in-progress: true }
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env: { PYTHONUNBUFFERED: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: |
+          rustup toolchain install; mkdir -p build/front
+          cargo test -p mac-hands --locked --test chrome --no-run --message-format json > build/front/made.json & a=$!
+          proof/apps/mac/build.sh & b=$!; swiftc -O -swift-version 5 proof/front/watch.swift -o build/front/watch & c=$!; wait $a && wait $b && wait $c
+          python3 -c "import json; print([m['executable'] for m in map(json.loads, open('build/front/made.json')) if m.get('executable')][-1])" > build/front/program
+      # As in actions/mac: only on a hosted machine, which is thrown away afterwards.
+      - run: |
+          [ "$RUNNER_ENVIRONMENT" = github-hosted ]
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$(cat build/front/program)', 1, 2, 4, 1, 0, 'UNUSED', 0);"; sudo pkill -x tccd || true
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
+      - run: proof/run.sh opening 1320 python3 proof/front/probe.py opening
+      - if: "!cancelled()"
+        run: proof/run.sh hands 420 python3 proof/front/probe.py hands "$(cat build/front/program)"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: front
+          path: |
+            build/front/openings.json
+            build/front/*.log
+            proof/out
+          retention-days: 14

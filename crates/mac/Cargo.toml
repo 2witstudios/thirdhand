@@ -58,6 +58,10 @@ harness = false
 name = "web"
 harness = false
 
+[[test]]
+name = "chrome"
+harness = false
+
 # The workspace's lints, except that this crate may use `unsafe`, with a reason beside each block.
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

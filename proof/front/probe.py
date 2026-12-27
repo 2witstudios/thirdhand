@@ -1,0 +1,100 @@
+"""Who brings Chrome to the front as it is opened behind another app? A probe for hosted Macs: it reads, and judges nothing.
+
+  probe.py opening          Chrome opened as the checks do it, and with one thing left out or added each time
+  probe.py hands PROGRAM    Chrome opened by the new hands, which are to give the front back
+"""
+import collections, itertools, json, pathlib, random, shutil, subprocess, sys, tempfile, threading, time
+HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path[:0] = [str(ROOT / "bench"), str(ROOT / "proof/apps")]
+import check, here
+KEEP = ROOT / "build/front"; KEEP.mkdir(parents=True, exist_ok=True)
+CHROME = "/Applications/Google Chrome.app"
+FLAGS = ["--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--disable-sync"]
+# How each is opened: hidden or not, what we do once its page is ready, and what else is so.
+WAYS = {"as the checks do": (True, "unhide give"), "never touched after": (True, ""), "only unhidden": (True, "unhide"), "only given back": (True, "give"),
+        "not hidden, never touched": (False, ""), "another Chrome is up": (True, "unhide give"), "a used profile": (True, "unhide give"), "an app with a window in front": (True, "unhide give")}
+COUNT = {"as the checks do": 30}; OTHERS = 10
+
+class Said:
+    def __init__(self):
+        self.rows = []; self.p = subprocess.Popen([ROOT / "build/front/watch"], stdout=subprocess.PIPE, text=True)
+        threading.Thread(target=lambda: [self.rows.append(json.loads(l)) for l in self.p.stdout], daemon=True).start()
+        while not self.rows: time.sleep(.01)
+
+def short(app): return app.split(".app/")[0].rsplit("/", 1)[-1] + " " + app.rsplit(" ", 1)[-1]
+def pid_of(profile): return next((int(l.split()[0]) for l in here.sh("ps", "-axo", "pid=,command=").stdout.splitlines() if profile in l and "/MacOS/Google Chrome " in l), None)
+def up(hidden, profile, url="about:blank"): here.sh("open", "-g", *["-j"] * hidden, "-n", "-a", CHROME, "--args", f"--user-data-dir={profile}", *FLAGS, url)
+def finder_first():
+    """Each opening begins with Finder in front, as the checks' do on a machine that nobody touched."""
+    here.bring(here.sh("pgrep", "-x", "Finder").stdout.split()[0]); time.sleep(.4)
+
+def one(way, n, said):
+    hidden, after = WAYS[way]; ours = []; finder_first(); other = form = None
+    if way == "another Chrome is up":
+        other = tempfile.mkdtemp(prefix="other-"); up(True, other); time.sleep(3); finder_first()
+    if way == "an app with a window in front":
+        here.sh("open", "-n", ROOT / "build/proof/ProofAppKit.app", "--args", "appkit", KEEP / "form.jsonl"); time.sleep(1.2)
+        form = here.sh("pgrep", "-x", "ProofAppKit").stdout.split()[-1]; here.bring(form); time.sleep(.4)
+    def note(what): ours.append((time.time(), what))
+    def chrome_up(profile, url):
+        if way == "a used profile": up(True, profile); time.sleep(3); here.sh("pkill", "-f", profile); time.sleep(1); finder_first()
+        was = here.front_app().rsplit(" ", 1)[-1]; note("we open it"); up(hidden, profile, url); note("open has answered")
+        def then():
+            for do in after.split():
+                note(f"we {do}"); here._app(pid_of(profile), "unhide") if do == "unhide" else here.bring(was); note(f"{do} has answered")
+        return (lambda: pid_of(profile)), then
+    here.chrome_up = chrome_up; app = check.App("web", patience=60); began = ours[0][0]
+    time.sleep(max(0, began + 4.5 - time.time())); pid = int(app.id)
+    moves = [(t, "in front: " + short(a)) for t, a in list(app.watch.moves) if t >= began - .01]; first = short([a for t, a in app.watch.moves if t <= began][-1])
+    told = [(r["at"] / 1e6, "the page: " + r["what"]) for r in app.rows()]
+    says = [(r["at"], f"macOS: {r['app']} {r['pid']} {r['what']}{', hidden' * r['hidden']}, {r['age']:.2f} s old") for r in list(said.rows) if r["at"] >= began - .01 and r["what"] != "watching"]
+    came = [t for t, a in moves if a.endswith(f" {pid}")]; front = sum((next((u for u, _ in moves if u > t), time.time()) - t) for t in came)
+    app.close()
+    if other: here.sh("pkill", "-f", other); time.sleep(.5); shutil.rmtree(other, ignore_errors=True)
+    if form: here.sh("kill", form)
+    # Who is it, if it came: the last thing any of us did before.
+    before = [w for t, w in sorted(ours) if came and t <= came[0]]
+    print(f"{'CAME ' if came else 'stays'} {way} {n}: {first} was in front" + (f"; Chrome came {came[0] - began:.2f} s after we opened it, for {front:.2f} s, after “{before[-1]}”" if came else ""), flush=True)
+    if came:
+        for t, w in sorted(ours + moves + told + says): print(f"         {t - began:6.3f}  {w}", flush=True)
+    return {"way": way, "n": n, "began": began, "came": [t - began for t in came], "front": front, "pid": pid, "after": before[-1] if came else None, "rows": [(t - began, w) for t, w in sorted(ours + moves + told + says)]}
+
+def system_log(runs):
+    """What macOS wrote of it: a few openings in which Chrome came, and one in which it didn't."""
+    picked = [r for r in runs if r["came"]]; seen = collections.Counter(); some = [r for r in picked if (seen.update([r["way"]]), seen[r["way"]] <= 2)[1]][:8] + [r for r in runs if not r["came"]][:1]
+    for r in some:
+        at = lambda t: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t))
+        out = here.sh("sudo", "log", "show", "--info", "--debug", "--style", "compact", "--start", at(r["began"] - 1), "--end", at(r["began"] + 5), "--predicate",
+                      'subsystem BEGINSWITH "com.apple.launchservices" OR process == "launchservicesd" OR subsystem == "com.apple.AppKit" OR subsystem == "com.apple.runningboard"').stdout
+        (KEEP / f"system-{'came' if r['came'] else 'stays'}-{r['way'].replace(' ', '-').replace(',', '')}-{r['n']}.log").write_text(f"began {r['began']}, Chrome {r['pid']}\n" + out)
+
+def opening():
+    said = Said(); first = check.App("web", patience=90); print(f"Chrome's first start on this machine: ready after {first.opened['at'] / 1e6 - first.launched:.2f} s, in front meanwhile: {[short(a) for a in first.opening]}", flush=True); first.close()
+    order = [(w, n) for w in WAYS for n in range(1, COUNT.get(w, OTHERS) + 1)]; random.Random(1).shuffle(order); runs = [one(w, n, said) for w, n in order]
+    (KEEP / "openings.json").write_text(json.dumps(runs, indent=1)); print()
+    for w in WAYS:
+        mine = [r for r in runs if r["way"] == w]; came = [r for r in mine if r["came"]]
+        print(f"{w}: came {len(came)} of {len(mine)}" + "".join(f"\n    after “{a}”: {k}" for a, k in collections.Counter(r["after"] for r in came).items()), flush=True)
+    system_log(runs)
+
+def hands(program):
+    said = Said(); own = pathlib.Path.home() / "Library/Application Support/Google/Chrome"; all = []
+    def quit(): here.sh("pkill", "-x", "Google Chrome"); time.sleep(1.5)
+    for n in range(1, 17):
+        # The hands take no arguments for it, so it is the machine's own Chrome: every fourth time as new, else as someone's who uses it.
+        new = n % 4 == 1; quit()
+        if new: shutil.rmtree(own, ignore_errors=True)
+        elif n % 4 == 2: here.sh("open", "-g", "-j", "-a", CHROME, "--args", *FLAGS, "about:blank"); time.sleep(5); quit()
+        finder_first(); watch = here.Watch().__enter__(); time.sleep(.3)
+        out = subprocess.run([program, "--ignored"], capture_output=True, text=True, timeout=40); watch.__exit__()
+        if out.returncode: print(out.stdout[-1500:], out.stderr[-1500:]); sys.exit("the hands' program failed")
+        ours = [(float(l.split(" ", 1)[0]), "hands: " + l.split(" ", 1)[1]) for l in out.stdout.splitlines() if l[:1].isdigit()]; began = ours[0][0]
+        moves = [(t, "in front: " + short(a)) for t, a in watch.moves if t >= began]; end = ours[-1][0]
+        stays = [(t, min(end, next((u for u, _ in moves if u > t), end)) - t) for t, a in moves if "Google Chrome" in a]
+        says = [(r["at"], f"macOS: {r['app']} {r['pid']} {r['what']}{', hidden' * r['hidden']}, {r['age']:.2f} s old") for r in list(said.rows) if began <= r["at"] <= end]
+        last = short(watch.moves[-1][1]); given = "Google Chrome" not in last
+        print(f"{'given back' if stays and given else 'KEPT' if stays else 'stays'} {n}, {'new' if new else 'used before'}: " + ", ".join(f"came at {t - began:.2f} s for {s:.3f} s" for t, s in stays) + f"; at the end {last}", flush=True)
+        for t, w in sorted(ours + moves + says): print(f"         {t - began:6.3f}  {w}", flush=True)
+        all.append((bool(stays), given, max([s for _, s in stays], default=0)))
+    quit(); came = [a for a in all if a[0]]; print(f"\nthe new hands: Chrome came {len(came)} of {len(all)}, was sent back {sum(a[1] for a in came)}, longest in front {max([a[2] for a in came], default=0):.3f} s")
+
+if __name__ == "__main__": opening() if sys.argv[1] == "opening" else hands(sys.argv[2])
