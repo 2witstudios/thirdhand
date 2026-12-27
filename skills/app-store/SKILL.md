@@ -31,6 +31,10 @@ The person does this, and you tell them how:
 
 3. The key's ID and the issuer ID go into the brief. They aren't secret.
 
+Before they do it, tell the person this, in these words or plainer ones:
+
+> With this key, an agent that has the tool can fill in a version, give a build to testers, upload, and change the price and the countries, all without you. I am told to ask you first, but nothing makes an agent ask. The code that `store` wants isn't your yes either: an agent can get it and use it in the same minute. It only makes sure that what is changed is what was named. So add the tool only where you trust every agent that gets it, and take it away again when the version is done.
+
 ## Each version
 
 1. **Brief.** Copy [brief.toml](brief.toml) next to the app's pictures, outside any public repository: it holds a name, an email address and a phone number. Fill in what the person said and what the project says for certain, such as the bundle ID. Leave the rest open.

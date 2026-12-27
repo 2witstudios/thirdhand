@@ -1,5 +1,9 @@
 //! Price, countries and content rights. They belong to the app, and on a live app they change the store at once.
-//! So they are compared with everything else, but written only by their own command, and only as the person saw them.
+//! So they are compared with everything else, but written only by their own command, and only as it named them before.
+//!
+//! The code makes sure that what is changed is what was named. It doesn't show that a person agreed: whoever can
+//! run this tool can ask for the code and use it at once. The same goes for `fill` and `upload`, which need none.
+//! What would make it a real yes is planned in `asking.md`, beside this crate's `Cargo.toml`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
