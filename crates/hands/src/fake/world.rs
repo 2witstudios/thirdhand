@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
 use super::app::{Does, FakeApp, Known};
-use crate::{Action, Basis, Chord, Control, Event, Id, Moment, Role, Ticket, View, What};
+use crate::{Action, Basis, Chord, Control, Event, File, Id, Moment, Role, Ticket, View, What};
 
 /// One way for an app to misbehave when something is done to it.
 #[derive(Clone, PartialEq, Debug)]
@@ -22,6 +22,8 @@ pub enum Twist {
     Revert(u64),
     /// The control turns into this just before it is used.
     Swap(String),
+    /// The control shows it this once, and doesn't tell its app.
+    Echo,
 }
 
 /// Something that was done to an app, by whose leave.
@@ -44,6 +46,7 @@ pub struct Snapshot {
     pub controls: Vec<Control>,
     pub knows: HashMap<Id, Known>,
     pub focus: Option<Id>,
+    pub files: Vec<File>,
 }
 
 /// What an app says aloud when it does something.
@@ -78,6 +81,8 @@ pub struct World {
     pub hung_reads: HashSet<usize>,
     /// Milliseconds by which the nth event comes late, so that they arrive out of order.
     pub late: HashMap<usize, u64>,
+    /// Milliseconds an app takes to come forward.
+    pub sluggish: u64,
     pub acts: usize,
     pub reads: usize,
     /// What was done, by whose leave.
@@ -88,8 +93,8 @@ pub struct World {
     pub handled: Vec<(Moment, Ticket)>,
     /// Every borrowing of the front: when, and for how long.
     pub borrowed: Vec<(Moment, Duration)>,
-    /// Since when the front is borrowed, and from whom.
-    lent: Option<(Moment, Option<u64>)>,
+    /// Since when the front is borrowed, from whom, and by which app.
+    lent: Option<(Moment, Option<u64>, u64)>,
     came: Moment,
     pub(super) outbox: Vec<(u64, Event)>,
     events: usize,
@@ -128,10 +133,19 @@ impl World {
         let app = self.app(run)?;
         let controls = app.controls();
         let shows = |id: &Id| controls.iter().any(|c| c.id == *id);
-        let (focus, default) = (app.focus.filter(shows), app.default.filter(shows));
+        // Somewhere, though not here: an id that nothing has.
+        let focus = app.focus.map(|f| if shows(&f) { f } else { Id(u64::MAX) });
+        let default = app.default.filter(shows);
         let knows = app.widgets.iter().map(|w| (w.control.id, w.knows.clone())).collect();
         let files = app.files.clone();
-        self.history.push(Snapshot { at: now, run, controls: controls.clone(), knows, focus });
+        self.history.push(Snapshot {
+            at: now,
+            run,
+            controls: controls.clone(),
+            knows,
+            focus,
+            files: files.clone(),
+        });
         let mut shown = controls;
         // Even the platform never sees what a password field holds.
         shown.iter_mut().filter(|c| c.secure).for_each(|c| c.value.clear());
@@ -166,6 +180,11 @@ impl World {
             self.step_towards(until);
         }
         self.work_off();
+    }
+
+    /// The same, and no further than until then.
+    pub(super) fn pass_until(&mut self, until: Moment, time: Duration) {
+        self.pass(time.min(until.since(self.now)));
     }
 
     /// Goes on to the next thing that happens, or until then.
@@ -337,19 +356,19 @@ impl World {
         if let Some(app) = self.apps.iter_mut().find(|a| a.app.run == run) {
             app.app.running = true;
             if let Some(path) = file {
-                app.files.push(crate::File { path, written: Moment::default() });
+                app.files.push(File { path, written: Moment::default() });
             }
         }
         self.tell(run, What::Changed);
     }
 
-    pub(super) fn take_front(&mut self, run: u64) {
+    pub(super) fn take_front(&mut self, run: u64, until: Moment) {
         if self.lent.is_none() {
-            self.lent = Some((self.now, self.front));
+            self.lent = Some((self.now, self.front, run));
         }
         self.front = Some(run);
         self.came = self.now;
-        self.pass(Duration::from_millis(5));
+        self.pass_until(until, Duration::from_millis(5 + self.sluggish));
     }
 
     pub(super) fn noticed_front(&self, run: u64) -> bool {
@@ -357,9 +376,12 @@ impl World {
     }
 
     pub(super) fn give_back(&mut self) {
-        if let Some((since, whose)) = self.lent.take() {
+        if let Some((since, whose, to)) = self.lent.take() {
             self.borrowed.push((since, self.now.since(since)));
-            self.front = whose;
+            // Unless another app has come forward since.
+            if self.front == Some(to) {
+                self.front = whose;
+            }
         }
     }
 }

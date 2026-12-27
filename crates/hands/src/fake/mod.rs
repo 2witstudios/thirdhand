@@ -36,6 +36,11 @@ impl Fake {
     pub fn world(&self) -> MutexGuard<'_, World> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    /// Lets time go by, as it does while the person thinks.
+    pub fn pass(&self, time: Duration) {
+        self.world().pass(time);
+    }
 }
 
 impl Hands for Fake {
@@ -88,8 +93,8 @@ impl Hands for Fake {
         Ok(found)
     }
 
-    fn act(&self, permit: Permit) -> Result<Answer, Trouble> {
-        self.world().act(permit)
+    fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
+        self.world().act(permit, until)
     }
 
     fn events(&self, app: &App, until: Moment) -> Vec<Event> {
@@ -115,12 +120,16 @@ impl World {
         let same = |c: &crate::Control| match showing.iter().find(|s| s.id == c.id) {
             None => Err(Trouble::Gone),
             Some(s) if s.role != c.role || s.label != c.label => Err(Trouble::Changed),
+            Some(s) if s.secure && !c.secure => Err(Trouble::Changed),
             Some(s) if s.disabled => Err(Trouble::Disabled),
             Some(_) => Ok(()),
         };
         match permit.action() {
             Action::Pick { of, option } => same(of).and_then(|()| same(option)),
             Action::Keys(_, at) if at.as_ref().map(|c| c.id) != app.focus => Err(Trouble::Changed),
+            Action::Menu(_) if showing.iter().any(|c| Some(c.id) == app.focus && c.secure) => {
+                Err(Trouble::Changed)
+            }
             Action::Menu(item) if !app.items.iter().any(|i| i.path == item.path) => Err(Trouble::Gone),
             Action::Fold(_) | Action::Keys(_, None) | Action::Menu(_) | Action::Start(_) | Action::Front => {
                 Ok(())
@@ -140,11 +149,11 @@ impl World {
         }
     }
 
-    fn act(&mut self, permit: Permit) -> Result<Answer, Trouble> {
+    fn act(&mut self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
         let run = permit.app().run;
         match permit.action() {
             Action::Front => {
-                self.take_front(run);
+                self.take_front(run, until);
                 return Ok(Answer::Handled);
             }
             Action::Start(file) => {
@@ -153,7 +162,7 @@ impl World {
             }
             _ => {}
         }
-        self.pass(Duration::from_millis(1));
+        self.pass_until(until, Duration::from_millis(1));
         self.acts += 1;
         let twist = self.twists.get(&self.acts).cloned();
         if let Some(Twist::Swap(label)) = &twist
@@ -177,7 +186,8 @@ impl World {
         let (ticket, action) = (permit.ticket(), permit.action().clone());
         let app = self.app(run).ok_or(Trouble::Gone)?;
         let (lag, manner) = (Duration::from_millis(app.lag), app.manner);
-        let echo = action.control().and_then(|c| app.find(c.id)).filter(|w| w.echoes);
+        let once = twist == Some(Twist::Echo) && matches!(action, Action::Write(..) | Action::Set(..));
+        let echo = action.control().and_then(|c| app.find(c.id)).filter(|w| w.echoes || once);
         if let Some(widget) = echo {
             match &action {
                 Action::Write(_, text) => widget.control.value.clone_from(text),
@@ -199,7 +209,7 @@ impl World {
                 if happens {
                     self.later(lag, run, action, ticket, says);
                 }
-                self.pass(LONGEST_CALL);
+                self.pass_until(until, until.since(self.now));
                 return Ok(Answer::Silent);
             }
             Some(Twist::Delay(ms)) => self.later(Duration::from_millis(ms), run, action, ticket, says),
@@ -208,13 +218,18 @@ impl World {
                 self.revert(lag + Duration::from_millis(ms), run, &action);
                 self.later(lag, run, action, ticket, says);
             }
-            Some(Twist::Swap(_)) | None if manner == Manner::Handled => {
+            Some(Twist::Swap(_) | Twist::Echo) | None if manner == Manner::Handled => {
                 self.later(Duration::ZERO, run, action, ticket, Says::Handled);
-                self.pass(lag);
+                let late = self.now + lag > until;
+                self.pass_until(until, lag);
                 // An app may be gone by the time it has answered.
-                return Ok(if self.has_handled(ticket) { Answer::Handled } else { Answer::Told });
+                return Ok(match self.has_handled(ticket) {
+                    _ if late => Answer::Silent,
+                    true => Answer::Handled,
+                    false => Answer::Told,
+                });
             }
-            Some(Twist::Swap(_)) | None => self.later(lag, run, action, ticket, says),
+            Some(Twist::Swap(_) | Twist::Echo) | None => self.later(lag, run, action, ticket, says),
         }
         Ok(if manner == Manner::Quiet { Answer::Told } else { Answer::Promised })
     }

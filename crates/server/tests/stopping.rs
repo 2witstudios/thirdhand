@@ -81,7 +81,8 @@ fn a_stop_in_the_middle_of_a_step_leaves_the_rest_undone() {
     let id = c.post_act("Form", steps);
     begun(&desk, 1);
     desk.host.stop();
-    let (_, text) = read(&c.answer(id));
+    let (ok, text) = read(&c.answer(id));
+    assert!(!ok, "what wasn't done to the end is marked as an error");
     has(&text, "1 sent but NOT confirmed, 2 not run");
     has(&text, "Stopped by the person");
     assert_eq!(sent(&desk), 1);

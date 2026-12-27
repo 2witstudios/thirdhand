@@ -41,7 +41,7 @@ pub type Result = std::result::Result<(), String>;
 pub type Test = fn(&dyn Stage) -> Result;
 
 /// Every test, by name.
-pub const ALL: [(&str, Test); 14] = [
+pub const ALL: [(&str, Test); 17] = [
     ("reads every control, and no secret", reads),
     ("a control keeps its number", numbers_stay),
     ("an app is found by name, and not made up", finds),
@@ -53,6 +53,9 @@ pub const ALL: [(&str, Test); 14] = [
     }),
     ("a click on a checkbox was told", |s| fills(s, "News", Action::Press, "News=on")),
     ("a press the app is said to have handled was told", presses),
+    ("the cursor goes where it is put, and presses nothing", puts_the_cursor),
+    ("a line break in a text is never the Return key", keeps_to_one_line),
+    ("an action is over when it has to be", in_time),
     ("options say whose they are, and a pick is told", picks),
     ("options close without a pick", folds),
     ("what isn't what was judged isn't used", changed),
@@ -109,7 +112,9 @@ fn permit(s: &dyn Stage, action: Action) -> Checked<Permit> {
 fn act(s: &dyn Stage, action: Action) -> Checked<(Answer, Ticket)> {
     let permit = permit(s, action)?;
     let ticket = permit.ticket();
-    timed(s, "act", |h| h.act(permit)).map(|a| (a, ticket)).map_err(|e| format!("act: {e:?}"))
+    timed(s, "act", |h| h.act(permit, h.now() + LONGEST_CALL))
+        .map(|a| (a, ticket))
+        .map_err(|e| format!("act: {e:?}"))
 }
 
 /// Waits for something to be true, going by events.
@@ -207,6 +212,37 @@ fn presses(s: &dyn Stage) -> Result {
     until(s, "the text it changes", |_| Ok(view(s)?.shows("Went")))
 }
 
+fn puts_the_cursor(s: &dyn Stage) -> Result {
+    let name = control(&view(s)?, "Name")?;
+    act(s, Action::Focus(name.clone()))?;
+    until(s, "the cursor", |_| Ok(view(s)?.focus == Some(name.id)))?;
+    // A platform may say that it can't put it on a button. It may not press it.
+    let go = control(&view(s)?, "Go")?;
+    let _ = act(s, Action::Focus(go));
+    let app = app(s)?;
+    s.hands().events(&app, s.hands().now() + Duration::from_millis(200));
+    ensure(s.told().is_empty(), || format!("putting the cursor there told {:?}", s.told()))
+}
+
+fn keeps_to_one_line(s: &dyn Stage) -> Result {
+    let name = control(&view(s)?, "Name")?;
+    // It may refuse, and a field of one line may drop the break.
+    let _ = act(s, Action::Write(name, "one\ntwo".into()));
+    let app = app(s)?;
+    s.hands().events(&app, s.hands().now() + Duration::from_millis(200));
+    ensure(s.told().iter().all(|t| t.starts_with("Name=")), || format!("it also told {:?}", s.told()))
+}
+
+fn in_time(s: &dyn Stage) -> Result {
+    let go = control(&view(s)?, "Go")?;
+    let (permit, from) = (permit(s, Action::Press(go))?, s.hands().now());
+    let limit = Duration::from_millis(250);
+    let _ = s.hands().act(permit, from + limit);
+    let took = s.hands().now().since(from);
+    // A little over is the machine's doing.
+    ensure(took <= limit + Duration::from_millis(100), || format!("{limit:?} became {took:?}"))
+}
+
 fn picks(s: &dyn Stage) -> Result {
     let plan = control(&view(s)?, "Plan")?;
     act(s, Action::Unfold(plan.clone()))?;
@@ -234,7 +270,7 @@ fn changed(s: &dyn Stage) -> Result {
     act(s, Action::Press(before))?;
     until(s, "its new name", |_| Ok(view(s)?.shows("After")))?;
     let told = s.told().len();
-    let used = s.hands().act(stale);
+    let used = s.hands().act(stale, s.hands().now() + LONGEST_CALL);
     ensure(matches!(used, Err(Trouble::Changed | Trouble::Gone)), || {
         format!("used what had changed: {used:?}")
     })?;
@@ -243,7 +279,7 @@ fn changed(s: &dyn Stage) -> Result {
 
 fn disabled(s: &dyn Stage) -> Result {
     let off = control(&view(s)?, "Off")?;
-    let used = s.hands().act(permit(s, Action::Press(off))?);
+    let used = s.hands().act(permit(s, Action::Press(off))?, s.hands().now() + LONGEST_CALL);
     ensure(matches!(used, Err(Trouble::Disabled)), || format!("{used:?}"))
 }
 
@@ -296,7 +332,7 @@ fn fronts(s: &dyn Stage) -> Result {
     ensure(theirs != Some(app.run), || "the form should start behind another app".to_owned())?;
     let save = h.menu(&app, Menu::Keys(&Chord::parse("cmd+s")?)).map_err(|e| format!("{e:?}"))?;
     let item = save.into_iter().next().ok_or("no Save")?;
-    let mut permit = match h.act(permit(s, Action::Menu(item))?) {
+    let mut permit = match h.act(permit(s, Action::Menu(item))?, h.now() + LONGEST_CALL) {
         Err(Trouble::NeedsFront(unused)) => unused,
         // Some platforms can choose it from behind, and that is better.
         Ok(answer) => {
@@ -312,7 +348,7 @@ fn fronts(s: &dyn Stage) -> Result {
     ensure(h.person().front == Some(app.run), || "it didn't come forward".to_owned())?;
     let end: Moment = h.now() + Duration::from_secs(2);
     let answer = loop {
-        match h.act(permit) {
+        match h.act(permit, h.now() + LONGEST_CALL) {
             Err(Trouble::NeedsFront(unused)) if h.now() < end => permit = unused,
             Ok(answer) => break answer,
             other => return Err(format!("in front: {other:?}")),

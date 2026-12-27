@@ -9,7 +9,7 @@ use std::time::Duration;
 use crate::engine::Limits;
 use crate::guard::Permit;
 use crate::hands::{
-    Action, Answer, App, Hands, Menu, MenuItem, Moment, Person, Scope, Ticket, Trouble, What,
+    Action, Answer, App, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Person, Scope, Ticket, Trouble, What,
 };
 use crate::receipt::{Evidence, Reason, Receipt, failed};
 use crate::view::{Id, View};
@@ -98,7 +98,12 @@ impl<'a> Watch<'a> {
 
     /// Fails when the person has stopped everything or the agent is gone.
     pub(crate) fn check(&self) -> Result<(), Receipt> {
-        (self.halt)().map_or(Ok(()), |why| Err(failed(why)))
+        self.halted().map_or(Ok(()), |why| Err(failed(why)))
+    }
+
+    /// Why to stop now, if there is a reason.
+    pub(crate) fn halted(&self) -> Option<&'static str> {
+        (self.halt)()
     }
 
     pub(crate) fn read(&self, scope: Scope) -> Result<Seen, Receipt> {
@@ -142,11 +147,15 @@ impl<'a> Watch<'a> {
 
     /// Spends a permit. The one place in the engine where something is done to an app.
     pub(crate) fn act(&self, permit: Permit, before: &Seen) -> Result<Acted, Undone> {
+        self.act_until(permit, before, self.now() + LONGEST_CALL)
+    }
+
+    fn act_until(&self, permit: Permit, before: &Seen, until: Moment) -> Result<Acted, Undone> {
         self.check().map_err(Undone::Over)?;
         let (ticket, action) = (permit.ticket(), permit.action().clone());
         let app = permit.app().run;
         debug_assert_eq!(app, self.app.run, "a permit for another app");
-        match self.hands.act(permit) {
+        match self.hands.act(permit, until) {
             Ok(answer) => {
                 let mut doubts = self.doubts.0.borrow_mut();
                 let control = action.control().map(|c| c.id);
@@ -174,37 +183,43 @@ impl<'a> Watch<'a> {
         }
     }
 
-    /// Borrows the front, once the person's hands are still.
-    ///
-    /// The lease holds on to the watch, and [`Watch::pause`] and everything built on it needs the watch
-    /// too: waiting with the front borrowed doesn't compile.
-    pub(crate) fn borrow<'w>(&'w mut self, forward: Permit, before: &Seen) -> Result<Lease<'w, 'a>, Receipt> {
-        let patience = self.now() + self.limits.their_turn;
-        loop {
-            let still = self.person().idle;
-            if still >= self.limits.still {
-                break;
-            }
+    /// Whether the person's hands have been still for long enough.
+    pub(crate) fn still(&self) -> bool {
+        self.person().idle >= self.limits.still
+    }
+
+    /// Waits for that, until then at most.
+    pub(crate) fn until_still(&mut self, patience: Moment) -> Result<(), Receipt> {
+        while !self.still() {
             if self.now() >= patience {
                 let why = "It works only in front, and the person is busy at the computer. Try again in a few seconds.";
                 return Err(failed(why));
             }
-            self.pause(self.now() + (self.limits.still - still))?;
+            let rest = self.limits.still.saturating_sub(self.person().idle);
+            self.pause(self.now() + rest.max(Duration::from_millis(1)))?;
+        }
+        Ok(())
+    }
+
+    /// Borrows the front, if the person's hands are still.
+    ///
+    /// The lease holds on to the watch, and [`Watch::pause`] and everything built on it needs the watch
+    /// too: waiting with the front borrowed doesn't compile.
+    pub(crate) fn borrow<'w>(&'w mut self, forward: Permit, before: &Seen) -> Result<Lease<'w, 'a>, Undone> {
+        if !self.still() {
+            return Err(Undone::Changed);
         }
         let began = self.now();
         let lease = Lease { watch: self, began };
-        match lease.watch.act(forward, before) {
-            Ok(_) => Ok(lease),
-            Err(Undone::Over(receipt)) => Err(receipt),
-            Err(_) => Err(failed("The app couldn't be brought forward.")),
-        }
+        lease.watch.act_until(forward, before, began + lease.watch.limits.borrow)?;
+        Ok(lease)
     }
 }
 
 /// Why nothing was done.
 #[derive(Debug)]
 pub(crate) enum Undone {
-    /// It isn't what was judged any more.
+    /// It isn't what was judged any more, or the person began to type.
     Changed,
     /// It works only in front.
     NeedsFront(Permit),
@@ -224,7 +239,7 @@ impl Lease<'_, '_> {
     pub(crate) fn act(self, mut permit: Permit, before: &Seen) -> Result<Acted, Undone> {
         let end = self.began + self.watch.limits.borrow;
         loop {
-            match self.watch.act(permit, before) {
+            match self.watch.act_until(permit, before, end) {
                 Err(Undone::NeedsFront(unused)) if self.watch.now() < end => permit = unused,
                 Err(Undone::NeedsFront(_)) => {
                     return Err(Undone::Over(failed("It stayed disabled, even with the app in front.")));
