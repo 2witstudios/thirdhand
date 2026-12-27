@@ -213,7 +213,9 @@ pub(crate) fn reported(window: isize, when: Moment) {
 /// whom to bring back.
 pub(crate) fn came(window: isize, when: Moment) {
     let pid = desk::app_of(window);
-    if pid == 0 {
+    // From a list of apps, the taskbar or the start menu they go on to what they want, and that is what they
+    // called.
+    if pid == 0 || desk::is_launcher(window) {
         return;
     }
     let called = ears::since_called();
@@ -284,10 +286,10 @@ pub(crate) fn no_more(pid: u32) {
     if !may || ears::since_touched() > quirks::THERE {
         return;
     }
-    // Windows grants the right to one program at a time, and the app in front has it anyway: so nothing is
-    // left with us that would have to be given back.
+    // Windows grants the right to one program at a time, and the app in front and the desktop have it
+    // anyway: so nothing is left with us that would have to be given back.
     // SAFETY: takes a number.
-    let theirs = || unsafe { AllowSetForegroundWindow(desk::app_of(front)) }.is_ok();
+    let theirs = || unsafe { AllowSetForegroundWindow(desk::holder(front)) }.is_ok();
     // It may be granted only by who has it, or who gave the last input: a move of the mouse by nothing. Not
     // noted as done: not every change of the front is reported, and the app may have been there again.
     let _ = theirs() || clicks::moved_by_nothing() && theirs();

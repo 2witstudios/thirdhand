@@ -99,11 +99,23 @@ pub(crate) fn choosing() -> bool {
 }
 
 /// Whether the person is in one of Windows' own lists of apps: any key there can start one or bring one
-/// forward. The start menu and the search have the second class; an app's windows in front never do.
+/// forward.
 pub(crate) fn in_a_launcher() -> bool {
     // SAFETY: takes nothing.
-    let front = class(unsafe { GetForegroundWindow() }.0 as isize);
-    [LIST, "Windows.UI.Core.CoreWindow", "Shell_TrayWnd"].contains(&front.as_str())
+    is_launcher(unsafe { GetForegroundWindow() }.0 as isize)
+}
+
+/// The list of Alt+Tab, the start menu, the search or the taskbar. The start menu and the search have the
+/// second class; an app's windows in front never do.
+pub(crate) fn is_launcher(window: isize) -> bool {
+    [LIST, "Windows.UI.Core.CoreWindow", "Shell_TrayWnd"].contains(&class(window).as_str())
+}
+
+/// Who holds the right to come forward if it is given to the app of this window. A console's window is drawn by
+/// another process than the one that Windows names, which has no windows: to give it that changes nothing,
+/// though Windows says that it did. So there it is the desktop.
+pub(crate) fn holder(window: isize) -> u32 {
+    if class(window) == "ConsoleWindowClass" { process_of(shell()) } else { app_of(window) }
 }
 
 /// The desktop itself.
