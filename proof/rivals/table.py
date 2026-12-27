@@ -6,7 +6,7 @@ def lost(run):
     said = collections.Counter()
     for l in run["person"]["lost"]:
         w = l["what"]
-        said["the front" if "had the front" in w else "a window over theirs" if "a window over" in w else "a menu open" if "menu open" in w else "the keyboard" if "had the keyboard" in w
+        said["the front" if "had the front" in w else "its own pointer drawn over the screen" if w.startswith("cua-driver") else "a window over theirs" if "a window over" in w else "a menu open" if "menu open" in w else "the keyboard" if "had the keyboard" in w
              else "the clipboard" if "clipboard" in w else "the pointer" if "pointer" in w else "a click" if "click" in w else "a key" if "key" in w else w] += 1
     return said
 
@@ -18,7 +18,7 @@ def main(files):
         for job, tools in jobs.items():
             for tool, rs in tools.items():
                 ms = [r["ms"] for r in rs]; mid = lambda k: round(statistics.median(r[k] for r in rs)); took = collections.Counter(k for r in rs for k in lost(r))
-                why = {r["unsuited"] for r in rs if r.get("unsuited")}
+                why = all(r["unsuited"] for r in rs)
                 print(f"| {job} | {tool} | {'not for this' if why else f'{sum(r['right'] for r in rs)} of {len(rs)}'} | {mid('ms')} ({max(ms)}) ms | {mid('calls')} | {mid('characters')}{' and a picture' if mid('pictures') else ''} | {', '.join(f'{k}: {n}' for k, n in took.most_common()) or 'nothing'} |")
     print("\nVersions: " + "; ".join(sorted({f"{r['tool']} {r['version'].get('version')}" for r in runs})) + ".")
 

@@ -1,5 +1,5 @@
 """Each tool's fastest route through each job, as its own documentation has it. `setup/routes.md` quotes the lines it follows."""
-import json, pathlib, shutil, sys
+import json, pathlib, re, shutil, sys
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1] / "apps")]
 from check import WINDOWS, Agent
 from server import Server
@@ -21,6 +21,7 @@ def forms(job):
 class Tool:
     """`command` starts its MCP server. `do` answers with all it was told."""
     command = (); only = None
+    refusal = None  # what its answer says when it won't do something from behind, by design
     def __init__(self): self.s = Server([shutil.which(self.command[0]) or sys.exit(f"no {self.command[0]}"), *self.command[1:]])
     def open(self, app): pass
     def do(self, job, app):
@@ -49,50 +50,83 @@ class Thirdhand(Tool):
 
 class Cua(Tool):
     name = "Cua Driver"; command = ("cua-driver", "mcp", "--legacy-mcp")
-    def steps(self, app, *steps): return self.s.call("run_steps", app=NAMES[app.name], steps=list(steps), observe={})[1]
+    FIELD, LIST, POPUP = ("Edit", "List", "ComboBox") if WINDOWS else ("AXTextField", "AXTable", "AXPopUpButton")
+    def steps(self, app, *steps, look="Saved"): return self.s.call("run_steps", app=NAMES[app.name], steps=list(steps), observe={"query": look})[1]
+    def field(self, name, value): return {"set_value": {"role": self.FIELD, "name": name, "value": value}}
     def form(self, job, app):
         steps = []
-        for p, tick in forms(job): steps += [{"set_value": {"name": n, "value": p[k]}} for n, k in (("Full name", "name"), ("Email", "email"), ("Plan", "plan"))] + ([{"click": {"name": "Newsletter"}}] if tick else []) + [{"click": {"name": "Save"}}]
+        for p, tick in forms(job):
+            # WPF's list takes no value: "For controls with SelectionItemPattern (RadioButton / ComboBoxItem), use the `click` tool instead."
+            plan = [{"click": {"role": self.POPUP, "name": "Plan"}}, {"click": {"name": p["plan"]}}] if app.name == "wpf" else [{"set_value": {"role": self.POPUP, "name": "Plan", "value": p["plan"]}}]
+            steps += [self.field("Full name", p["name"]), self.field("Email", p["email"]), *plan, *([{"click": {"name": "Newsletter"}}] if tick else []), {"click": {"name": "Save"}}]
         return self.steps(app, *steps)
-    def far_down_a_list(self, job, app): return self.steps(app, {"click": {"name": "Parcel 1150"}})
+    def far_down_a_list(self, job, app):
+        if app.name != "winui": return self.steps(app, {"click": {"name": "Parcel 1150"}}, look="Parcel 1150")
+        # That list has only the rows in view. "Loops, branches or retries: one `run_script` call."
+        return self.s.call("run_script", script=f"""const app = await cua.getApp({{pid: {app.id}}});
+            for (let i = 0; i < 60; i++) {{ if ((await app.query({{name: "Parcel 1150"}})).length) return await app.click({{role: "ListItem", name: "Parcel 1150"}}); await app.scroll({{role: "List", name: "Parcels"}}, "down", 10); }}
+            return "not found";""")[1]
     def menu_bar(self, job, app):
-        import re
         seen = self.s.call("list_windows", pid=int(app.id))[1]; w = re.search(r"window_id: (\d+)", seen)
-        return seen + self.s.call("invoke_menu", pid=int(app.id), window_id=int(w[1]), path=["Actions", "Refresh"])[1] if w else seen
-    def a_late_answer(self, job, app): return self.steps(app, {"click": {"name": "Check"}, "expect": [{"text": "All is well"}]})
-    def a_dialog(self, job, app): return self.steps(app, {"click": {"name": "Rename…"}}, {"wait_for": {"name": "New name"}, "set_value": {"name": "New name", "value": "Nova"}}, {"click": {"name": "Use this name"}})
-    def file_picker(self, job, app): return self.steps(app, {"click": {"name": "Attach…"}}, {"wait_for": {"name": "Cancel"}, "click": {"name": "Cancel"}})
+        if not w: return seen
+        ok, text = self.s.call("invoke_menu", pid=int(app.id), window_id=int(w[1]), path=["Actions", "Refresh"])
+        return seen + text + ("" if ok else self.steps(app, {"click": {"role": "MenuItem", "name": "Actions"}}, {"click": {"role": "MenuItem", "name": "Refresh"}}, look="Refresh"))
+    def a_late_answer(self, job, app): return self.steps(app, {"click": {"name": "Check"}, "expect": [{"text": "All is well"}]}, look="All is well")
+    def a_dialog(self, job, app): return self.steps(app, {"click": {"name": "Rename…"}}, {"wait_for": {"role": self.FIELD, "name": "New name"}, **self.field("New name", "Nova")}, {"click": {"name": "Use this name"}}, look="Renamed")
+    def file_picker(self, job, app): return self.steps(app, {"click": {"name": "Attach…"}}, {"wait_for": {"name": "Cancel"}, "click": {"name": "Cancel"}}, look="Attach")
 
 
 class AgentDesktop(Tool):
-    name = "agent-desktop"; command = ("agent-desktop", "mcp")
+    name = "agent-desktop"; command = ("agent-desktop", "mcp"); refusal = "POLICY_DENIED"
     def batch(self, *commands): return self.s.call("desktop_batch", commands_json=json.dumps([{"command": c, "args": a} for c, a in commands]), stop_on_error=True)[1]
     def find(self, app, *wanted, **where):
-        """One batch of `find`, and the refs it gives."""
-        text = self.batch(*(("find", {"app": NAMES[app.name], "role": r, "name": n, "exact": True, "first": True, **where}) for r, n in wanted)); refs = []
-        def walk(x):
-            if isinstance(x, dict):
-                if "ref_id" in x: refs.append(x["ref_id"]); return
-                for v in x.values(): walk(v)
-            elif isinstance(x, list): [walk(v) for v in x]
-        try: walk(json.loads(text))
-        except ValueError: pass
-        return text, refs if len(refs) == len(wanted) else None
+        """One batch of `find`, and its refs. "A sparse or incomplete read still needs another observation, not an assumption of absence.""""
+        text, at = "", {} if "window_id" in where else {"app": NAMES[app.name]}
+        for _ in range(4):
+            more = self.batch(*(("find", {**at, "role": r, "name": n, "exact": True, "first": True, **where}) for r, n in wanted)); text += more
+            refs = [ref(more, n) for _, n in wanted]
+            if all(refs): return text, refs
+        # Its own suggestion for a page it finds too thin, as one with only a dialog in it.
+        if "--force-electron-a11y" in text:
+            more = self.s.call("desktop_snapshot", app=NAMES[app.name], interactive_only=True, force_electron_a11y=True)[1]; text += more; refs = [ref(more, n) for _, n in wanted]
+        return text, refs if all(refs) else None
     def form(self, job, app):
         text, refs = self.find(app, ("textfield", "Full name"), ("textfield", "Email"), ("combobox", "Plan"), ("checkbox", "Newsletter"), ("button", "Save"))
         if not refs: return text
-        name, email, plan, news, save = refs; steps = []
-        for p, _ in forms(job): steps += [("set-value", {"ref_id": name, "value": p["name"]}), ("set-value", {"ref_id": email, "value": p["email"]}), ("select", {"ref_id": plan, "value": p["plan"]}), ("check" if p["newsletter"] else "uncheck", {"ref_id": news}), ("click", {"ref_id": save})]
-        return text + self.batch(*steps)
+        name, email, plan, news, save = refs
+        def steps(choose): return [s for p, _ in forms(job) for s in (("set-value", {"ref_id": name, "value": p["name"]}), ("set-value", {"ref_id": email, "value": p["email"]}), (choose, {"ref_id": plan, "value": p["plan"]}),
+                                   ("check" if p["newsletter"] else "uncheck", {"ref_id": news}), ("click", {"ref_id": save}))]
+        done = self.batch(*steps("select"))
+        # "A semantic value write may work instead when it matches the user's task."
+        return text + done + (self.batch(*steps("set-value")) if self.refusal in done else "")
     def press(self, app, role, name, *then, **where):
         text, refs = self.find(app, (role, name), **where); return text + self.batch(("click", {"ref_id": refs[0]}), *then) if refs else text
-    def far_down_a_list(self, job, app): return self.press(app, "listitem", "Parcel 1150")
-    def menu_bar(self, job, app): return self.press(app, "menuitem", "Refresh", **({} if WINDOWS else {"surface": "menubar"}))
+    def far_down_a_list(self, job, app):
+        # "`select @list "<name>"` reaches a far row by name when the list exposes the item container pattern."
+        if not WINDOWS: return self.press(app, "row", "Parcel 1150")
+        text, refs = self.find(app, ("listbox", "Parcels")); return text + self.batch(("select", {"ref_id": refs[0], "value": "Parcel 1150"})) if refs else text
+    def menu_bar(self, job, app):
+        if not WINDOWS: return self.press(app, "menuitem", "Refresh", surface="menubar")
+        text = self.press(app, "menuitem", "Actions"); return text if self.refusal in text else text + self.press(app, "menuitem", "Refresh", surface="menu")
     def a_late_answer(self, job, app): return self.press(app, "button", "Check", ("wait", {"text": "All is well", "app": NAMES[app.name], "timeout": 3000}))
     def a_dialog(self, job, app):
         text = self.press(app, "button", "Rename…"); more, refs = self.find(app, ("textfield", "New name"), ("button", "Use this name"))
         return text + more + (self.batch(("set-value", {"ref_id": refs[0], "value": "Nova"}), ("click", {"ref_id": refs[1]})) if refs else "")
-    def file_picker(self, job, app): return self.press(app, "button", "Attach…", ("wait", {"surface": "any", "app": NAMES[app.name], "timeout": 5000})) + self.press(app, "button", "Cancel")
+    def file_picker(self, job, app):
+        text = self.press(app, "button", "Attach…", ("wait", {"event": "window-opened", "app": NAMES[app.name], "timeout": 5000}))
+        if self.refusal in text: return text
+        # Two windows now: "Retry with --window-id <id>, using an id from error.details.candidates and no --app."
+        opened = re.findall(r'"id":"(w-\d+)"', text); return text + (self.press(app, "button", "Cancel", window_id=opened[-1]) if opened else self.press(app, "button", "Cancel"))
+
+def ref(text, name):
+    """The ref of the first thing with this name in an answer of agent-desktop's."""
+    def walk(x):
+        if isinstance(x, dict):
+            if x.get("name") == name and "ref_id" in x: return x["ref_id"]
+            x = list(x.values())
+        return next((r for v in x if (r := walk(v))), None) if isinstance(x, list) else None
+    try: return walk(json.loads(text))
+    except ValueError: return None
 
 
 class Playwright(Tool):
