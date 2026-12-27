@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use engine::guard::{Ask, Caller, Question, Said, Trust};
+use engine::guard::{Ask, Question, Said};
+use engine::rules::{Caller, Level};
 use engine::{Call, Engine, Outcome};
 use serde_json::Value;
 
@@ -55,7 +56,7 @@ pub struct Strangers;
 
 impl Who for Strangers {
     fn is(&self, _: &Peer, says: &str) -> Known {
-        let caller = Caller { name: says.to_owned(), trust: Trust::Ask, ..Caller::default() };
+        let caller = Caller { name: says.to_owned(), ..Caller::at(Level::Ask) };
         Known { caller, speaks_for_person: false }
     }
 }

@@ -367,3 +367,28 @@ pub(crate) static CURRENCIES: List = List::new(
     lei, ron, tl, try, руб, rub, jpy, yen, 円, 元, 원, krw, rmb, cny, inr, rs, aud, cad, nzd, sgd, hkd, \
     brl, mxn, ils, aed, sar, zar, btc, eth, usdt",
 );
+
+/// Files that are read when they are opened, and don't run. None that can have a program in it.
+pub(crate) static DOCUMENTS: List = List::new(
+    "txt, md, log, csv, tsv, rtf, pdf, png, jpg, jpeg, gif, webp, heic, tiff, bmp, mp3, m4a, wav, flac, mp4, mov, \
+    mkv, docx, xlsx, pptx, odt, ods, odp, pages, numbers, key, epub, ics, vcf, eml, json, yaml, yml, toml",
+);
+
+/// Words for giving somebody else access. Each is on a list of what is sent or made public as well.
+pub(crate) static SHARES: List = List::new(
+    "share, sharing, shared, invite, invites, grant access, give access, add people, add member, add collaborator, \
+    accept request, anyone with, teilen, freigeben, einladen, partager, inviter, compartir, invitar, condividi, \
+    condividere, invita, invitare, compartilhar, partilhar, convidar, delen, uitnodigen, dela, bjud in, \
+    invitér, udostępnij, udostępnij to, zaproś, поделиться, пригласить, paylaş, davet et, bagikan, undang, chia sẻ, \
+    mời",
+);
+pub(crate) static SHARES_UNSPACED: List =
+    List::new("共有, 招待, 分享, 共享, 邀请, 邀請, 공유, 초대, แชร์, เชิญ");
+/// Words for handing over a file.
+pub(crate) static UPLOADS: List = List::new(
+    "upload, uploads, attach, attach file, hochladen, anhängen, téléverser, mettre en ligne, joindre, subir, \
+    cargar, adjuntar, carica, caricare, allega, enviar arquivo, carregar, anexar, uploaden, bijvoegen, ladda upp, \
+    bifoga, last opp, legg ved, prześlij, załącz, загрузить, прикрепить, yükle, unggah, lampirkan, tải lên",
+);
+pub(crate) static UPLOADS_UNSPACED: List =
+    List::new("アップロード, 添付, 上传, 上傳, 附加, 업로드, 첨부, อัปโหลด, แนบ");

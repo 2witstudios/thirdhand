@@ -5,16 +5,18 @@
 use std::cell::RefCell;
 use std::collections::HashSet;
 
-use crate::asking::place;
+use crate::asking::places;
 use crate::engine::{CHANGED, Call, Seat};
 use crate::filled::{Filled, holds};
 use crate::front::OneFront;
-use crate::guard::{Caller, Case, Guard, Permit, Trust, Verdict};
+use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
 use crate::hands::{Action, Moment, Scope};
-use crate::place::Place;
+use crate::place::{Place, Site};
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
 use crate::step::Step;
+use crate::table::Table;
 use crate::text::same_text;
+use crate::told::Told;
 use crate::view::{Control, Id, Tick, View};
 use crate::watch::{Acted, Seen, Undone, Watch};
 
@@ -31,17 +33,19 @@ pub(crate) struct Run<'a> {
     pub(crate) watch: Watch<'a>,
     pub(crate) seat: &'a RefCell<Seat>,
     pub(crate) call: &'a Call<'a>,
-    /// Who asks, with what the person has said during this call.
-    pub(crate) caller: Caller,
+    /// What may be done, with what the person has said during this call.
+    pub(crate) table: &'a mut Table,
     pub(crate) guard: &'a Guard,
     pub(crate) one_front: &'a OneFront,
-    /// The window as last read.
+    /// The window as last read, by which everything is judged.
     pub(crate) seen: Seen,
+    /// What the agent may hear of it. Whatever it reads comes from here.
+    pub(crate) told: Told,
     /// The step being done, counted from 1.
     pub(crate) at: usize,
     pub(crate) marked: bool,
-    /// Where the step is done, once that was judged.
-    pub(crate) on: Option<Place>,
+    /// The websites the step is done on, once that was judged.
+    pub(crate) on: Option<Vec<Site>>,
     pub(crate) filled: Vec<Filled>,
     /// The steps after which the front couldn't be given back.
     pub(crate) kept_front: HashSet<usize>,
@@ -51,7 +55,7 @@ pub(crate) struct Run<'a> {
     /// Since a `front` step, until a `wait`.
     pub(crate) stays_in_front: bool,
     /// The window before the last step that did something, so a `wait` knows what is new.
-    pub(crate) before_last: Option<Seen>,
+    pub(crate) before_last: Option<Told>,
     /// What the app said on the way, with the step it came after.
     pub(crate) said: Vec<(usize, String)>,
     /// Options that were showing and are closed again.
@@ -64,18 +68,21 @@ impl<'a> Run<'a> {
         seat: &'a RefCell<Seat>,
         call: &'a Call<'a>,
         guard: &'a Guard,
+        table: &'a mut Table,
         one_front: &'a OneFront,
     ) -> Result<Run<'a>, Receipt> {
         let seen = watch.read(Scope::Whole)?;
-        seat.borrow_mut().refs.learn(&seen);
+        let told = Told::of(&seen, &watch.app, table);
+        seat.borrow_mut().refs.learn(&told);
         Ok(Run {
             watch,
             seat,
             call,
-            caller: call.caller.clone(),
+            table,
             guard,
             one_front,
             seen,
+            told,
             at: 0,
             marked: false,
             on: None,
@@ -95,11 +102,11 @@ impl<'a> Run<'a> {
         let mut receipts: Vec<Receipt> = Vec::new();
         for (i, step) in steps.iter().enumerate() {
             (self.at, self.marked, self.on) = (i + 1, step.risky, None);
-            let was = self.seen.clone();
+            let (was, heard) = (self.seen.clone(), self.told.clone());
             let receipt = self.step(step).unwrap_or_else(|r| r);
             let over = receipt.stops();
             receipts.push(receipt);
-            self.note(&was);
+            self.note(&heard);
             if over {
                 break;
             }
@@ -115,8 +122,14 @@ impl<'a> Run<'a> {
     /// Reads the window again.
     pub(crate) fn look(&mut self, scope: Scope) -> Result<(), Receipt> {
         self.seen = self.watch.read(scope)?;
-        self.seat.borrow_mut().refs.learn(&self.seen);
+        self.tell();
         Ok(())
+    }
+
+    /// What the agent may hear of the window, by what is allowed now.
+    fn tell(&mut self) {
+        self.told = Told::of(&self.seen, &self.watch.app, self.table);
+        self.seat.borrow_mut().refs.learn(&self.told);
     }
 
     /// The control a step means. The one before may still be bringing it up.
@@ -124,8 +137,12 @@ impl<'a> Run<'a> {
         let end = self.watch.now() + self.watch.limits.appear;
         loop {
             self.look(Scope::Visible)?;
-            let found = self.seat.borrow().refs.find(target, &self.seen).cloned();
+            let found = self.seat.borrow().refs.find(target, &self.told).map(|c| c.id);
+            // What the agent knows of it can be less than there is.
+            let found = found.map(|id| self.seen.get(id).cloned().unwrap_or_default());
             match found {
+                // It may be on the page of a website that nobody has been asked about.
+                Err(_) if self.enter()? => {}
                 Err(m) if m.may_come && self.watch.now() < end => drop(self.watch.pause(end)?),
                 found => return found.map_err(Receipt::from),
             }
@@ -137,17 +154,13 @@ impl<'a> Run<'a> {
         let action = self.ready(make)?;
         let question = match self.judge(action, None) {
             Verdict::Go(permit) => return Ok(permit),
-            Verdict::Never(why) => return Err(Receipt::Refused(Reason::new(why))),
+            Verdict::Never(no) => return Err(self.refused(no)),
             Verdict::Ask(question) => question,
         };
-        let seen = vec![format!("asked about {}", question.what)];
         // An open list would have the person's keys for as long as they think.
         let unfolded = self.unfolded.clone();
         self.fold()?;
-        let yes = self.guard.ask(self.call.person, question, &|| self.watch.check().is_err());
-        self.watch.check()?;
-        let yes = yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen)))?;
-        self.caller.habits.extend(yes.habit().cloned());
+        let yes = self.ask(question)?;
         // People take their time, and windows change.
         self.look(Scope::Visible)?;
         if let Some(of) = unfolded {
@@ -165,14 +178,48 @@ impl<'a> Run<'a> {
     /// on another, whoever would allow it there.
     pub(crate) fn make(&mut self, make: &Make<'_, 'a>) -> Result<Action, Receipt> {
         let action = make(self)?;
-        let now = place(&self.watch.app, &action, &self.seen);
-        if *self.on.get_or_insert_with(|| now.clone()) != now {
+        let places = places(&self.watch.app, &action, &self.seen);
+        let now: Vec<Site> = places.iter().flat_map(Place::sites).cloned().collect();
+        let first = self.on.get_or_insert_with(|| now.clone());
+        if now.iter().any(|site| !first.contains(site)) {
             return Err(failed("The page went to another website meanwhile, so this wasn't done."));
         }
         Ok(action)
     }
 
-    pub(crate) fn judge(&self, action: Action, yes: Option<&crate::guard::Yes>) -> Verdict {
+    /// Asks the person, and goes by what they said for the rest of the call.
+    pub(crate) fn ask(&mut self, question: Question) -> Result<Yes, Receipt> {
+        // The question says all there is to say, which can be more than the agent may hear.
+        let what = if self.told.withheld.is_empty() { question.what.as_str() } else { "this" };
+        let seen = vec![format!("asked about {what}")];
+        let yes = self.guard.ask(self.call.person, question, &|| self.watch.check().is_err());
+        self.watch.check()?;
+        let yes = yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen)))?;
+        self.table.hear(&yes);
+        Ok(yes)
+    }
+
+    /// A rule says no.
+    pub(crate) fn refused(&mut self, no: No) -> Receipt {
+        self.table.note(self.at, &no.by, false);
+        Receipt::Refused(Reason::new(no.why))
+    }
+
+    /// Asks for the website of the page in the window, if that is one to ask for. Whether it can be read now.
+    pub(crate) fn enter(&mut self) -> Result<bool, Receipt> {
+        let page = self.told.withheld.iter().find(|w| w.place.pages().len() == 1);
+        let Some(page) = page.map(|w| w.place.clone()) else { return Ok(false) };
+        match self.guard.enters(self.table, &self.watch.app, &page) {
+            Ok(_) => {}
+            Err(Verdict::Ask(question)) => drop(self.ask(question)?),
+            Err(Verdict::Never(no)) => return Err(self.refused(no)),
+            Err(Verdict::Go(_)) => return Ok(false),
+        }
+        self.look(Scope::Visible)?;
+        Ok(true)
+    }
+
+    pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {
         let case = Case {
             app: self.watch.app.clone(),
             action,
@@ -180,7 +227,7 @@ impl<'a> Run<'a> {
             marked: self.marked,
             now: self.watch.now(),
         };
-        self.guard.judge(&self.caller, case, yes)
+        self.guard.judge(self.table, case, yes)
     }
 
     /// Gets leave and does it, in front if it has to be.
@@ -189,11 +236,15 @@ impl<'a> Run<'a> {
         loop {
             tries += 1;
             let permit = self.permit(make)?;
+            let by = permit.by().to_vec();
             let undone = if self.stays_in_front {
                 Undone::NeedsFront(permit)
             } else {
                 match self.watch.act(permit, &self.seen) {
-                    Ok(acted) => return Ok(acted),
+                    Ok(acted) => {
+                        self.table.note(self.at, &by, true);
+                        return Ok(acted);
+                    }
                     Err(undone) => undone,
                 }
             };
@@ -216,7 +267,7 @@ impl<'a> Run<'a> {
     /// Does it, and looks until something proves it or nothing will.
     pub(crate) fn do_and_see(&mut self, make: &Make<'_, 'a>) -> Result<Receipt, Receipt> {
         let acted = self.carry_out(make)?;
-        self.before_last = Some(acted.before.clone());
+        self.before_last = Some(Told::of(&acted.before, &self.watch.app, self.table));
         let receipt = self.see(&acted);
         self.remember(&acted, &receipt);
         Ok(receipt)
@@ -256,7 +307,8 @@ impl<'a> Run<'a> {
                 holds(&f.action, seen) == Some(true)
             });
         }
-        let Some(control) = acted.action.control().and_then(|c| self.seen.get(c.id)).cloned() else { return };
+        let control = |view: &View| acted.action.control().and_then(|c| view.get(c.id)).cloned();
+        let (Some(control), Some(told)) = (control(&self.seen), control(&self.told)) else { return };
         let fills = matches!(acted.action, Action::Write(..) | Action::Set(..) | Action::Pick { .. });
         if fills && !acted.action.commits() {
             self.filled.retain(|f| f.action.control().map(|c| c.id) != Some(control.id));
@@ -270,7 +322,7 @@ impl<'a> Run<'a> {
             self.left.push(Left {
                 step: self.at,
                 id: control.id,
-                line: self.seat.borrow().refs.line(&control),
+                line: self.seat.borrow().refs.line(&told),
                 value,
             });
         }
@@ -279,7 +331,7 @@ impl<'a> Run<'a> {
     /// Notes what the app said since, which can be gone again by the end.
     fn note(&mut self, was: &View) {
         let old: HashSet<&str> = was.texts().collect();
-        let new = self.seen.texts().filter(|t| !old.contains(t) && !t.ends_with('…'));
+        let new = self.told.texts().filter(|t| !old.contains(t) && !t.ends_with('…'));
         self.said.extend(new.map(|t| (self.at, t.to_owned())));
     }
 
@@ -294,7 +346,7 @@ impl<'a> Run<'a> {
             self.look(Scope::Visible)?;
             let old: HashSet<&str> = was.texts().collect();
             // "Loading…": the app says it isn't done.
-            let loading = self.seen.texts().any(|t| t.ends_with('…') && !old.contains(t));
+            let loading = self.told.texts().any(|t| t.ends_with('…') && !old.contains(t));
             let now = self.watch.now();
             if !loading && (now >= calm || !something && self.seen.same(&last)) || now >= busy {
                 return Ok(());
@@ -308,10 +360,6 @@ impl<'a> Run<'a> {
         left.is_some_and(|l| {
             self.seen.get(l.id).is_some_and(|c| c.tick != l.value.1 || !same_text(&c.value, &l.value.0))
         })
-    }
-
-    pub(crate) fn trusted(&self) -> bool {
-        self.caller.trust == Trust::Full
     }
 }
 

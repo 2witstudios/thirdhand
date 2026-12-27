@@ -105,6 +105,11 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
     if view.cut && (answer.is_some() || saves && dialog) || more && saves {
         found.push(Risk::Unclear);
     }
+    // In a browser's own dialog with files in it, one is chosen for the website that asked.
+    let files = || around.iter().any(|o| o.role == Role::Row && names::file(&o.label));
+    if !found.is_empty() && app.kind == Kind::Browser && dialog && !c.in_page() && files() {
+        found.push(Risk::Upload);
+    }
     let mut found = Found::all(found, title(c))?;
     if !found.is_only_unknown() && names::binds(&c.label) {
         found.risks.push(Risk::Unclear);
@@ -164,9 +169,6 @@ pub(crate) fn command(app: &App, of: &Control, option: &Control, view: &View) ->
     let name = [&of.label, &option.label].map(|l| if blank(l) { "no name" } else { l });
     let mut found = Found::all(found, quoted(&name.join(" > ")))?;
     found.says = says;
-    found.habit = habit.filter(|_| only_unknown && told(&of.label)).map(|mut h| {
-        h.insert(2, of.label.clone());
-        h
-    });
+    found.habit = habit.filter(|_| only_unknown && told(&of.label)).map(|h| h.listed(&of.label));
     Some(found)
 }

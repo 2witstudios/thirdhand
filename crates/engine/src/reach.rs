@@ -49,6 +49,21 @@ pub(crate) enum Cursor {
     Nowhere,
 }
 
+impl Thing {
+    /// The controls it is done to, if it is to any.
+    pub(crate) fn controls(&self) -> Vec<&Control> {
+        match self {
+            Thing::Used(c) | Thing::Chosen(c) | Thing::Opened(c) | Thing::Address(c) | Thing::Set(c, _) => {
+                vec![c]
+            }
+            Thing::Written(Cursor::In(c)) | Thing::Sent(Some(c)) => vec![c],
+            Thing::Picked { of, option } | Thing::Command { of, option } => vec![of, option],
+            Thing::Removed(all) => all.iter().collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
 /// Keys that do no harm with cmd or ctrl when no menu says what they stand for.
 const TAME: &str = "scazfnp";
 /// The same in a browser, whose keys are its own.

@@ -1,7 +1,7 @@
-use engine::guard::{Question, Yes};
+use engine::guard::{Question, Said, Yes};
 
 fn yes(question: Question) -> Yes {
-    Yes { question, always: true }
+    Yes { question, said: Said::Once }
 }
 
 fn main() {}

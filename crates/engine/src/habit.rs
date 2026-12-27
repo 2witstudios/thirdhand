@@ -1,13 +1,31 @@
-//! What "don't ask again" is for: one thing in one app, together with everything filled in, chosen and selected
-//! around it and with what its window says it is about. Whatever of that is another, asks again.
+//! What a yes to one button is kept for. "Always": together with everything filled in, chosen and selected around it
+//! and with what its window says it is about. Whatever of that is another, asks again. "For this job": whatever is
+//! filled in, in a window of the same name.
 
 use crate::asking::clock;
 use crate::draft::{SMALL, along};
 use crate::hands::App;
 use crate::view::{Control, Id, Role, View};
 
-/// What to keep. Nothing if it can't be told whether it would be the same: where a longer text or a secret is
-/// filled in, not all of the window could be read, or something else there has the same name: "Add" stands
+/// What a rule for one button can be for.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct Habit {
+    /// With all that is around it. Nothing where that would be too much to go by: a longer text, or a secret.
+    pub(crate) exactly: Option<Vec<String>>,
+    /// Whatever is filled in.
+    pub(crate) anyhow: Vec<String>,
+}
+
+impl Habit {
+    /// The same in a list of this name.
+    pub(crate) fn listed(mut self, name: &str) -> Habit {
+        self.exactly.iter_mut().chain([&mut self.anyhow]).for_each(|h| h.insert(1, name.to_owned()));
+        self
+    }
+}
+
+/// What to keep. Nothing if it can't be told whether it would be the same: not all of the
+/// window could be read, or something else there has the same name: "Add" stands
 /// beside each guest. `what` names the thing itself, `itself` is the control
 /// whose state is in there already.
 pub(crate) fn habit(
@@ -16,13 +34,13 @@ pub(crate) fn habit(
     around: &[Control],
     itself: Option<Id>,
     what: Vec<String>,
-) -> Option<Vec<String>> {
+) -> Option<Habit> {
     let long = |c: &Control| c.secure || c.role == Role::Area && !c.value.trim().is_empty();
     let this = around.iter().find(|c| Some(c.id) == itself);
     let twin = |c: &Control| {
         this.is_some_and(|t| c.id != t.id && (c.role, &c.label, c.of) == (t.role, &t.label, t.of))
     };
-    if view.cut || around.iter().any(|c| long(c) || twin(c)) {
+    if view.cut || around.iter().any(twin) {
         return None;
     }
     let selected = view.controls.iter().filter(|c| c.selected && c.role == Role::Row);
@@ -51,5 +69,11 @@ pub(crate) fn habit(
             sites.push(on);
         }
     }
-    Some([app.key.clone()].into_iter().chain(sites).chain(what).chain(set).chain(says).collect())
+    let window = around.first().filter(|w| matches!(w.role, Role::Window | Role::Dialog));
+    let window = window.map(|w| format!("in {}", w.label));
+    let whatever = [app.key.clone(), "whatever is filled in".to_owned()];
+    let anyhow = whatever.into_iter().chain(window).chain(what.iter().cloned()).collect();
+    let exactly = [app.key.clone()].into_iter().chain(sites).chain(what).chain(set).chain(says).collect();
+    let exactly = Some(exactly).filter(|_| !around.iter().any(long));
+    Some(Habit { exactly, anyhow })
 }

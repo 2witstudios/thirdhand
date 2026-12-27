@@ -1,0 +1,102 @@
+//! What a step is as far as rules go, and what is said of it: which rule a yes would make, and why a no is one.
+
+use serde_json::json;
+
+use crate::asking;
+use crate::guard::No;
+use crate::hands::{Action, App, Kind};
+use crate::place::Site;
+use crate::risk::Found;
+use crate::rules::{Answer, Rule, What};
+use crate::table::{Button, Deed, Need, Ruling, Spot, Table, sites};
+use crate::view::View;
+
+/// What an agent hears that may do nothing.
+pub(crate) const OFF: &str = "Agents may not use apps on this computer.";
+
+/// What the person said themselves, by this name in the log.
+pub(crate) const PERSON: &str = "person";
+
+/// What a step does, where, and with which button.
+pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found>) -> Deed {
+    let harmless = match action {
+        Action::Front => What::Front,
+        // The cursor, or a list of options: nothing is any different afterwards.
+        Action::Focus(_) | Action::Unfold(_) | Action::Fold(_) => What::See,
+        _ => What::Change,
+    };
+    let mut on: Vec<Site> = Vec::new();
+    for site in asking::places(app, action, view).iter().flat_map(|p| sites(app, p)) {
+        if !on.contains(&site) {
+            on.push(site);
+        }
+    }
+    on.extend(found.and_then(|f| f.to.clone()));
+    let habit = found.and_then(|f| f.habit.as_ref());
+    Deed {
+        app: app.key.clone(),
+        sites: on,
+        whats: found.map_or_else(|| vec![harmless], Found::whats),
+        button: Button {
+            exactly: habit.and_then(|h| h.exactly.as_ref()).map(|h| json!(h).to_string()),
+            anyhow: habit.map(|h| json!(h.anyhow).to_string()),
+        },
+    }
+}
+
+pub(crate) fn yes_to(need: &Need, control: Option<String>) -> Rule {
+    Rule {
+        id: PERSON.to_owned(),
+        answer: Answer::Allow,
+        what: need.what,
+        place: Some(need.spot.clone().into()),
+        control,
+        until: None,
+        times: None,
+    }
+}
+
+/// What "always" and "for this job" would allow. One rule can't say two things, so a step that needs two is asked
+/// each time, and so is what the agent itself calls risky.
+pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool) -> (Option<Rule>, Option<Rule>) {
+    let [need] = &ruling.open[..] else { return (None, None) };
+    if marked || need.spot == Spot::Site(Site::Untold) {
+        return (None, None);
+    }
+    let button = |b: &Option<String>| b.as_ref().map(|b| yes_to(need, Some(b.clone())));
+    let (always, job) = if need.what == Some(What::Unclear) {
+        (button(&deed.button.exactly), button(&deed.button.anyhow))
+    } else {
+        (Some(yes_to(need, None)), Some(yes_to(need, None)))
+    };
+    // Which page that isn't a website's can't be said in a rule that is kept.
+    (always.filter(|_| need.spot != Spot::Site(Site::Local)), job)
+}
+
+/// What the agent hears of a "never".
+pub(crate) fn never(app: &App, ruling: &Ruling) -> No {
+    let words = match ruling.open.first() {
+        Some(Need { what: None, spot: Spot::App(_) }) => {
+            format!("{app} isn't one of the apps this agent may use.")
+        }
+        Some(Need { what: None, spot: Spot::Site(site) }) => {
+            format!("{site} isn't one of the websites this agent may use.")
+        }
+        Some(Need { what: Some(what), .. }) => {
+            format!("This agent may not do that here: the answer to “{}” is never.", what.word())
+        }
+        None => OFF.to_owned(),
+    };
+    No { why: format!("{words} Don't look for another way."), by: ruling.by.clone() }
+}
+
+/// What holds whatever the rules say of an app.
+pub(crate) fn barred(table: &Table, app: &App) -> Option<No> {
+    if table.is_off() {
+        Some(No::new(OFF, "off"))
+    } else if matches!(app.kind, Kind::Unknown | Kind::OffLimits) {
+        Some(No::new(format!("{app} is off limits to agents."), "always/off_limits"))
+    } else {
+        None
+    }
+}

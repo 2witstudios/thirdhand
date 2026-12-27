@@ -11,7 +11,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use engine::guard::{Caller, Question, Said, Trust};
+use engine::guard::{Question, Said};
+use engine::rules::{Caller, Level};
 use engine::{Engine, Limits};
 use hands::fake::{Fake, FakeApp};
 use hands::*;
@@ -95,7 +96,7 @@ pub struct Friend;
 
 impl Who for Friend {
     fn is(&self, peer: &Peer, says: &str) -> Known {
-        let caller = Caller { name: says.to_owned(), trust: Trust::Ask, ..Caller::default() };
+        let caller = Caller { name: says.to_owned(), ..Caller::at(Level::Ask) };
         Known { caller, speaks_for_person: peer.process == Some(FRIEND) }
     }
 }

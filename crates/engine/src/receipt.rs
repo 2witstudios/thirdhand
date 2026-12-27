@@ -1,11 +1,12 @@
 //! How a step ended, and what counts as having seen it.
 //!
 //! [`Evidence`] has no way to be made but [`Evidence::find`] and its two neighbours. They take what
-//! only `watch` can make: a [`Seen`], which was read from the app, and an [`Acted`], which a permit was
+//! only `watch` can make: a [`Seen`], which was read from the app, or what is told of one, and an [`Acted`], which a permit was
 //! spent on. So nothing but an observation makes a `Confirmed`.
 
 use crate::hands::{Action, Answer, App, Moment, Person, Ticket};
 use crate::text::same_text;
+use crate::told::Told;
 use crate::view::{Control, Role, Tick, View};
 use crate::watch::{Acted, Heard, Seen};
 
@@ -204,7 +205,7 @@ impl Evidence {
     }
 
     /// The text a `wait` is for, in a window read since the wait began.
-    pub(crate) fn text(seen: &Seen, began: Moment, text: &str, already: bool) -> Option<Evidence> {
+    pub(crate) fn text(seen: &Told, began: Moment, text: &str, already: bool) -> Option<Evidence> {
         let words =
             if already { "It is there, and already was before the last action." } else { "It appeared." };
         (seen.at >= began && seen.shows(text)).then_some(Evidence { words, at: seen.at, proves: None })

@@ -59,6 +59,18 @@ impl Place {
         (!sites.is_empty()).then(|| format!("on {}", sites.join(", in ")))
     }
 
+    /// The pages it is in, the outermost first.
+    pub(crate) fn pages(&self) -> Vec<Place> {
+        let mut next = if let Place::Page(page) = self { Some(page) } else { None };
+        let mut all = Vec::new();
+        while let Some(page) = next {
+            all.push(Place::Page(Arc::clone(page)));
+            next = page.within.as_ref();
+        }
+        all.reverse();
+        all
+    }
+
     /// Whether it is part of a web page.
     pub fn is_page(&self) -> bool {
         matches!(self, Place::Page(_))
@@ -104,6 +116,14 @@ impl Site {
             }
             _ => Site::Untold,
         }
+    }
+
+    /// Where a browser goes when somebody types this. Nothing unless that can be told: anything else may be
+    /// searched for, or be completed to something else.
+    pub(crate) fn typed(text: &str) -> Option<Site> {
+        let named = |site: &Site| matches!(site, Site::Host(_));
+        let short = || Some(Site::of(&format!("https://{text}"))).filter(|s| named(s) && text.contains('.'));
+        Some(Site::of(text)).filter(named).or_else(|| short().filter(|_| !text.contains(':')))
     }
 
     fn host(rest: &str, usual: &str) -> Site {
@@ -226,6 +246,25 @@ mod tests {
         }
         for address in ["file:///docs/https://github.com", "app://bundle/index.html", "net-error://web/"] {
             assert_eq!(Site::of(address), Site::Local, "{address}");
+        }
+    }
+
+    #[test]
+    fn where_what_is_typed_leads() {
+        for (text, to) in [
+            ("https://github.com/a", Some("github.com")),
+            ("github.com/a?b=c", Some("github.com")),
+            ("bank.example.com@evil.example.com", Some("evil.example.com")),
+            ("github.com:8080", None),
+            ("github", None),
+            ("GitHub.com", None),
+            ("what is github.com", None),
+            ("https://bank.example.com\\@evil.example.com", None),
+            ("file:///docs/a.html", None),
+            ("javascript:alert(1)", None),
+            ("", None),
+        ] {
+            assert_eq!(Site::typed(text), to.map(host), "{text}");
         }
     }
 

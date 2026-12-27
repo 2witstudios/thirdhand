@@ -9,8 +9,9 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use common::{Desk, confirmed, step};
-use engine::guard::{Ask, Caller, Question, Said, Trust};
+use engine::guard::{Ask, Question, Said};
 use engine::receipt::Receipt;
+use engine::rules::{Caller, Level};
 use engine::{Call, Limits};
 use hands::Tick;
 use hands::fake::{Does, FakeApp, Manner, apps};
@@ -346,8 +347,8 @@ fn apps_that_are_off_limits_are_not_even_opened() {
     let mut notes = apps::form(4);
     (notes.app.name, notes.app.running) = ("Notes".into(), false);
     let mut desk = Desk::new(vec![apps::form(1), vault, stray, notes]);
-    for trust in [Trust::Off, Trust::Ask, Trust::Full] {
-        desk.caller.trust = trust;
+    for trust in [Level::Off, Level::Ask, Level::Full] {
+        desk.caller = common::known(Caller::at(trust));
         assert!(desk.engine.look(&desk.call(), Some("Vault"), None, None).failed);
         assert!(desk.engine.look(&desk.call(), Some("Stray"), None, None).failed);
         assert!(!desk.fake.world().apps[1].app.running && !desk.fake.world().apps[2].app.running);

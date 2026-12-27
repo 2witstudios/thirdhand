@@ -10,10 +10,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use common::Desk;
-use engine::guard::{Ask, Caller, Case, Guard, Question, Said, Trust, Verdict};
-use engine::job::Job;
+use engine::guard::{Ask, Case, Guard, Question, Said, Verdict};
 use engine::receipt::Receipt;
 use engine::risk::Risk;
+use engine::rules::{Caller, Level, What};
 use engine::{Call, Outcome};
 use hands::fake::{Does, Fake, FakeApp, Mischief, Twist, w};
 use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Place, Role, View};
@@ -31,7 +31,7 @@ fn control(id: u64, role: Role, label: &str, depth: u8) -> Control {
 fn judge(kind: Kind, caller: &Caller, action: Action, controls: Vec<Control>, focus: Option<u64>) -> Verdict {
     let view = View { controls, focus: focus.map(Id), ..View::default() };
     let case = Case { app: app(kind), action, view: &view, marked: false, now: Moment::default() };
-    Guard::default().judge(caller, case, None)
+    Guard::default().judge(&common::table(caller), case, None)
 }
 
 fn question(verdict: Verdict) -> Question {
@@ -148,14 +148,13 @@ fn a_page_cannot_hide_a_button_in_a_list() {
 fn nothing_is_pasted_into_a_password_field() {
     let secret = Control { secure: true, ..control(2, Role::Field, "Password", 1) };
     let paste = Action::Menu(MenuItem { path: vec!["Edit".into(), "Paste".into()], leads: false });
-    let full = Caller { trust: Trust::Full, ..Caller::default() };
+    let full = Caller::at(Level::Full);
     assert!(matches!(judge(Kind::Ordinary, &full, paste, vec![secret], Some(2)), Verdict::Never(_)));
 }
 
 #[test]
 fn a_job_covers_every_risk_in_a_name_or_none() {
-    let job = Job::new("Mail", &["test.app"], &[Risk::Send], Moment(Duration::from_secs(9)), 9);
-    let caller = Caller { job: Some(job), ..Caller::default() };
+    let caller = common::may("test.app", &[What::Send]);
     let press = |label: &str| {
         let c = control(2, Role::Button, label, 1);
         judge(Kind::Ordinary, &caller, Action::Press(c.clone()), vec![c], None)
@@ -229,7 +228,7 @@ fn risk_of(kind: Kind, action: Action, controls: Vec<Control>, focus: Option<u64
     match judge(kind, &Caller::default(), action, controls, focus) {
         Verdict::Ask(q) => Some(q.risk),
         Verdict::Go(_) => None,
-        Verdict::Never(why) => panic!("{why}"),
+        Verdict::Never(why) => panic!("{why:?}"),
     }
 }
 
@@ -284,7 +283,10 @@ fn return_in_a_search_field_still_presses_the_default_button() {
     };
     let action = Action::Keys(Chord::parse("return").unwrap(), Some(field));
     let case = Case { app: app(Kind::Ordinary), action, view: &view, marked: false, now: Moment::default() };
-    assert_eq!(question(Guard::default().judge(&Caller::default(), case, None)).risk, Risk::Delete);
+    assert_eq!(
+        question(Guard::default().judge(&common::table(&Caller::default()), case, None)).risk,
+        Risk::Delete
+    );
 }
 
 /// The person waits for this, and so does every other agent that wants the front.
@@ -324,7 +326,7 @@ fn a_button_in_a_page_that_calls_itself_a_popup_is_a_button() {
 
 #[test]
 fn nothing_is_pasted_where_the_cursor_is_not_shown() {
-    let full = Caller { trust: Trust::Full, ..Caller::default() };
+    let full = Caller::at(Level::Full);
     let menu = |last: &str| Action::Menu(MenuItem { path: vec!["Edit".into(), last.into()], leads: false });
     let judged = |last: &str| judge(Kind::Ordinary, &full, menu(last), vec![], Some(77));
     assert!(matches!(judged("Paste"), Verdict::Never(_)) && matches!(judged("Einfügen"), Verdict::Never(_)));
@@ -350,8 +352,7 @@ fn a_menu_that_only_shows_does_not_excuse_an_item_that_acts() {
 
 #[test]
 fn what_the_agent_itself_calls_risky_is_not_covered_by_a_job() {
-    let job = Job::new("Mail", &["test.app"], &[Risk::Send], Moment(Duration::from_secs(9)), 9);
-    let caller = Caller { job: Some(job), ..Caller::default() };
+    let caller = common::may("test.app", &[What::Send]);
     let c = control(2, Role::Button, "Send", 1);
     let view = View { controls: vec![c.clone()], ..View::default() };
     let case = Case {
@@ -361,7 +362,7 @@ fn what_the_agent_itself_calls_risky_is_not_covered_by_a_job() {
         marked: true,
         now: Moment::default(),
     };
-    assert_eq!(question(Guard::default().judge(&caller, case, None)).risk, Risk::Send);
+    assert_eq!(question(Guard::default().judge(&common::table(&caller), case, None)).risk, Risk::Send);
 }
 
 /// An app that hangs in front, or is slow to come there, doesn't keep the front.

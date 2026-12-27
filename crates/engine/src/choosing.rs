@@ -2,7 +2,7 @@
 //! has to commit it, since that is judged and shows what was chosen. Where nothing does, it counts at once,
 //! and is like a button: known, or asked.
 
-use crate::habit::habit;
+use crate::habit::{Habit, habit};
 use crate::hands::App;
 use crate::known::{AT_ONCE, AT_ONCE_UNSPACED};
 use crate::letters::{readable, spaced};
@@ -120,12 +120,7 @@ fn called<'v>(of: &'v Control, view: &'v View) -> Option<&'v str> {
 }
 
 /// What to keep of a choice that needn't be asked again: what it is, and what is around it.
-fn remember<'a>(
-    app: &App,
-    c: &Control,
-    view: &View,
-    what: impl Iterator<Item = &'a str>,
-) -> Option<Vec<String>> {
+fn remember<'a>(app: &App, c: &Control, view: &View, what: impl Iterator<Item = &'a str>) -> Option<Habit> {
     let around = scope(app, view, Some(c));
     kept(c).then(|| habit(app, view, around, Some(c.id), what.map(str::to_owned).collect()))?
 }

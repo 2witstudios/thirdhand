@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use super::app::{Does, FakeApp, Known};
-use crate::{Action, Basis, Chord, Control, Event, File, FrontRecord, Id, Moment, Role, Ticket, View, What};
+use crate::{Action, Chord, Control, Event, File, FrontRecord, Id, Moment, Role, Ticket, View, What};
 
 /// One way for an app to misbehave when something is done to it.
 #[derive(Clone, PartialEq, Debug)]
@@ -35,7 +35,7 @@ pub struct Entry {
     pub at: Moment,
     pub run: u64,
     pub ticket: Ticket,
-    pub basis: Basis,
+    pub by: Vec<String>,
     pub action: Action,
 }
 

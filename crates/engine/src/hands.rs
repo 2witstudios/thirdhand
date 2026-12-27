@@ -10,6 +10,7 @@ use std::time::Duration;
 use crate::chord::Chord;
 use crate::guard::Permit;
 use crate::record::Front;
+use crate::rules::today;
 use crate::text::shown;
 use crate::view::{Control, Role, View};
 
@@ -20,6 +21,11 @@ use crate::view::{Control, Role, View};
 pub trait Hands: Sync {
     /// The platform's clock. Everything it reports is stamped with this.
     fn now(&self) -> Moment;
+
+    /// The date in seconds since 1970, for rules that end at one.
+    fn date(&self) -> u64 {
+        today()
+    }
 
     /// The running apps that have windows.
     fn apps(&self) -> Vec<App>;

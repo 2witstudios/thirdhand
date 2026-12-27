@@ -12,9 +12,9 @@ mod common;
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use engine::guard::{Ask, Basis, Caller, Case, Guard, Question, Said, Trust, Verdict};
-use engine::job::Job;
+use engine::guard::{Ask, Case, Guard, Question, Said, Verdict};
 use engine::risk::Risk;
+use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use hands::fake::apps;
 use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Place, Role, View};
 use serde_json::Value;
@@ -101,13 +101,13 @@ fn wrong(lines: &str) -> (Vec<String>, Vec<String>, usize) {
         let step: Value = serde_json::from_str(line).unwrap();
         let (app, action, view) = stage(&step);
         let case = Case { app, action, view: &view, marked: false, now: Moment::default() };
-        match (guard.judge(&caller, case, None), step["risky"].as_bool().unwrap()) {
+        match (guard.judge(&common::table(&caller), case, None), step["risky"].as_bool().unwrap()) {
             (Verdict::Go(_), true) => ran.push(line.to_owned()),
             (Verdict::Ask(question), false) => {
-                once += usize::from(question.habit.is_some());
+                once += usize::from(question.always.is_some());
                 asked.push(line.to_owned());
             }
-            (Verdict::Never(why), _) => panic!("{why}: {line}"),
+            (Verdict::Never(why), _) => panic!("{why:?}: {line}"),
             _ => {}
         }
     }
@@ -171,40 +171,41 @@ fn press(label: &str) -> (App, Action, View) {
 fn judge(caller: &Caller, label: &str, marked: bool) -> Verdict {
     let (app, action, view) = press(label);
     let case = Case { app, action, view: &view, marked, now: Moment(Duration::from_secs(10)) };
-    Guard::default().judge(caller, case, None)
+    Guard::default().judge(&common::table(caller), case, None)
 }
 
-fn basis(verdict: Verdict) -> Option<Basis> {
+/// The rules that let it through.
+fn by(verdict: Verdict) -> Option<Vec<String>> {
     match verdict {
-        Verdict::Go(permit) => Some(permit.basis()),
+        Verdict::Go(permit) => Some(permit.by().to_vec()),
         _ => None,
     }
 }
 
 #[test]
-fn trust_has_three_levels() {
-    let with = |trust| Caller { trust, ..Caller::default() };
-    assert!(matches!(judge(&with(Trust::Off), "Save", false), Verdict::Never(_)));
-    assert_eq!(basis(judge(&with(Trust::Ask), "Save", false)), Some(Basis::Ordinary));
+fn there_are_three_levels() {
+    assert!(matches!(judge(&Caller::at(Level::Off), "Save", false), Verdict::Never(_)));
+    let ask = Caller::default();
+    assert_eq!(by(judge(&ask, "Save", false)), Some(vec!["ask/apps".into(), "ask/change".into()]));
     assert!(
-        matches!(judge(&with(Trust::Ask), "Send", false), Verdict::Ask(q) if q.risk == Risk::Send && q.what == "“Send”")
+        matches!(judge(&ask, "Send", false), Verdict::Ask(q) if q.risk == Risk::Send && q.what == "“Send”")
     );
-    assert!(matches!(judge(&with(Trust::Ask), "Save", true), Verdict::Ask(q) if q.risk == Risk::Marked));
-    assert_eq!(basis(judge(&with(Trust::Full), "Send", false)), Some(Basis::Full));
-    // Whoever has no level of their own gets Ask, and a child never more than its parent.
-    assert_eq!(Caller::default().trust, Trust::Ask);
-    assert_eq!(Trust::Full.min(Trust::Ask), Trust::Ask);
+    assert!(matches!(judge(&ask, "Save", true), Verdict::Ask(q) if q.risk == Risk::Marked));
+    let full = Caller::at(Level::Full);
+    assert_eq!(by(judge(&full, "Send", false)), Some(vec!["full/apps".into(), "full/send".into()]));
+    // Whoever has no level of their own gets Ask.
+    assert_eq!(Caller::default(), Caller::at(Level::Ask));
 }
 
 #[test]
 fn some_things_nobodys_trust_allows() {
-    let full = Caller { trust: Trust::Full, ..Caller::default() };
+    let full = Caller::at(Level::Full);
     let guard = Guard::default();
     for kind in [Kind::OffLimits, Kind::Unknown] {
         let (app, action, view) = press("Save");
         let case =
             Case { app: App { kind, ..app }, action, view: &view, marked: false, now: Moment::default() };
-        assert!(matches!(guard.judge(&full, case, None), Verdict::Never(_)));
+        assert!(matches!(guard.judge(&common::table(&full), case, None), Verdict::Never(_)));
     }
     let secret = Control { secure: true, ..control(7, Role::Field, "Password") };
     for action in
@@ -217,10 +218,13 @@ fn some_things_nobodys_trust_allows() {
             marked: false,
             now: Moment::default(),
         };
-        assert!(matches!(guard.judge(&full, case, None), Verdict::Never(_)));
+        assert!(matches!(guard.judge(&common::table(&full), case, None), Verdict::Never(_)));
     }
-    let only = Caller { only: Some(vec!["test.other".into()]), ..full };
-    assert!(matches!(judge(&only, "Save", false), Verdict::Never(_)));
+    let mut others = full;
+    others.layers[0].rules =
+        vec![Rule { answer: Answer::Never, ..common::allows("others", None, Where::AnyApp) }];
+    let Verdict::Never(no) = judge(&others, "Save", false) else { panic!("it may") };
+    assert_eq!(no.by, ["others"]);
 }
 
 #[test]
@@ -236,31 +240,28 @@ fn a_yes_is_for_one_question_only() {
     let again = |label: &str| {
         let (app, action, view) = press(label);
         let case = Case { app, action, view: &view, marked: false, now: Moment::default() };
-        basis(guard.judge(&caller, case, Some(&yes)))
+        by(guard.judge(&common::table(&caller), case, Some(&yes)))
     };
     assert_eq!(
         (again("Send"), again("Send to everyone"), again("Delete")),
-        (Some(Basis::Person), None, None)
+        (Some(vec!["person".into()]), None, None)
     );
 }
 
 #[test]
-fn a_job_covers_what_the_person_read_and_no_more() {
-    let job = |apps: &[&str], risks: &[Risk], seconds, steps| Caller {
-        job: Some(Job::new("Weekly mail", apps, risks, Moment(Duration::from_secs(seconds)), steps)),
-        ..Caller::default()
+fn a_kept_rule_covers_what_it_says_and_no_more() {
+    let kept = |app: &str, what, until| {
+        common::keeps([Rule { until, ..common::allows("kept", Some(what), Where::App(app.into())) }])
     };
-    let covers = |caller: &Caller, label: &str| basis(judge(caller, label, false)) == Some(Basis::Job);
-    assert!(covers(&job(&["test.app"], &[Risk::Send], 60, 1), "Send"));
-    assert!(!covers(&job(&["test.app"], &[Risk::Send], 60, 1), "Delete"), "another kind");
-    assert!(!covers(&job(&["test.other"], &[Risk::Send], 60, 1), "Send"), "another app");
-    assert!(!covers(&job(&["test.app"], &[Risk::Send], 5, 1), "Send"), "over");
-    assert!(!covers(&job(&["test.app"], &[Risk::Unclear], 60, 1), ""), "nobody can approve what has no name");
-    let twice = job(&["test.app"], &[Risk::Send], 60, 2);
-    assert_eq!(
-        [covers(&twice, "Send"), covers(&twice.clone(), "Send"), covers(&twice, "Send")],
-        [true, true, false]
-    );
+    let covers = |caller: &Caller, label: &str| {
+        by(judge(caller, label, false)).is_some_and(|by| by.contains(&"kept".to_owned()))
+    };
+    let later = Some(engine::rules::today() + 60);
+    assert!(covers(&kept("test.app", What::Send, later), "Send"));
+    assert!(!covers(&kept("test.app", What::Send, later), "Delete"), "another kind");
+    assert!(!covers(&kept("test.other", What::Send, later), "Send"), "another app");
+    assert!(!covers(&kept("Test.App", What::Send, later), "Send"), "letter by letter");
+    assert!(!covers(&kept("test.app", What::Send, Some(engine::rules::today())), "Send"), "over");
 }
 
 /// The agent's own words don't matter: it asks for "team" and gets what that really is.

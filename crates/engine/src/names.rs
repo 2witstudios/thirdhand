@@ -11,6 +11,14 @@ use crate::shown::shows;
 /// Every risk a name speaks of, the first one first. None says only that no risky word was found.
 pub(crate) fn risks(label: &str) -> Vec<Risk> {
     let mut risks = worded(label);
+    let words = spaced(&readable(label));
+    for (risk, list, unspaced) in
+        [(Risk::Share, &SHARES, &SHARES_UNSPACED), (Risk::Upload, &UPLOADS, &UPLOADS_UNSPACED)]
+    {
+        if !risks.is_empty() && (list.has(&words) || unspaced.holds(&words)) {
+            risks.push(risk);
+        }
+    }
     if !amounts(label).is_empty() && !risks.contains(&Risk::Pay) && risks != [Risk::Unclear] {
         risks.push(Risk::Pay);
     }
@@ -231,6 +239,13 @@ pub(crate) fn plain_text(label: &str) -> bool {
     let clear = readable(label);
     let kind = clear.trim().rsplit_once('.').map(|(_, kind)| kind.to_lowercase());
     kind.is_some_and(|k| ["txt", "md", "log"].contains(&k.as_str()))
+}
+
+/// Whether a file of this name is only read when it is opened.
+pub(crate) fn document(label: &str) -> bool {
+    let clear = readable(label);
+    let kind = clear.trim().rsplit_once('.').map(|(_, kind)| kind.to_lowercase());
+    kind.is_some_and(|k| DOCUMENTS.all().any(|d| d == k))
 }
 
 /// Whether a field holds a password, though it may show it.

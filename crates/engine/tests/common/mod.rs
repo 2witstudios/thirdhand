@@ -4,8 +4,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use engine::guard::{Ask, Caller, Question, Said, Trust};
+use engine::guard::{Ask, Question, Said};
 use engine::receipt::Receipt;
+use engine::rules::{Answer, Caller, Rule, What, Where};
+use engine::table::Table;
 use engine::{Call, Engine, Limits, Outcome};
 use hands::fake::{Fake, FakeApp};
 use serde_json::{Value, json};
@@ -24,6 +26,38 @@ impl Ask for Person {
     }
 }
 
+/// The website that most tests are on.
+pub const SITE: &str = "example.com";
+
+/// A rule that allows something, as the person's "always" makes one.
+pub fn allows(id: &str, what: Option<What>, place: Where) -> Rule {
+    let (control, until, times) = (None, None, None);
+    Rule { id: id.into(), answer: Answer::Allow, what, place: Some(place), control, until, times }
+}
+
+/// The same caller, allowed on the website that most tests are on: what is done there is what they are about.
+pub fn known(mut caller: Caller) -> Caller {
+    caller.kept.push(allows("site", None, Where::Site(hands::Site::Host(SITE.into()))));
+    caller
+}
+
+/// One who may do these things in this app without being asked.
+pub fn may(app: &str, whats: &[What]) -> Caller {
+    let rule = |what: &What| allows("kept", Some(*what), Where::App(app.into()));
+    let site = |what: &What| allows("kept", Some(*what), Where::Site(hands::Site::Host(SITE.into())));
+    let kept = whats.iter().map(rule).chain(whats.iter().map(site)).collect();
+    known(Caller { kept, ..Caller::default() })
+}
+
+/// One who was told "always" to these.
+pub fn keeps(rules: impl IntoIterator<Item = Rule>) -> Caller {
+    known(Caller { kept: rules.into_iter().collect(), ..Caller::default() })
+}
+
+pub fn table(caller: &Caller) -> Table {
+    Table::new(known(caller.clone()), Vec::new())
+}
+
 pub struct Desk {
     pub fake: Arc<Fake>,
     pub engine: Engine,
@@ -36,12 +70,7 @@ impl Desk {
         let fake = Arc::new(Fake::new(apps));
         fake.world().front = Some(99);
         let engine = Engine::new(fake.clone(), Limits::default());
-        Desk {
-            fake,
-            engine,
-            person: Person::default(),
-            caller: Caller { trust: Trust::Ask, ..Caller::default() },
-        }
+        Desk { fake, engine, person: Person::default(), caller: known(Caller::default()) }
     }
 
     pub fn call(&self) -> Call<'_> {

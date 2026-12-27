@@ -10,6 +10,7 @@ use crate::receipt::{Evidence, Reason, Receipt, failed, number};
 use crate::run::Run;
 use crate::step::{Step, Verb};
 use crate::text::plain;
+use crate::told::names_pages;
 use crate::view::{Control, Role};
 
 impl<'a> Run<'a> {
@@ -82,11 +83,11 @@ impl<'a> Run<'a> {
         let picked = self.do_and_see(&|run| {
             let showing: Vec<Control> = run.seen.options(of.id).cloned().collect();
             let options: Vec<&Control> = showing.iter().collect();
-            let trusted = run.trusted();
-            match find::option(asked, &options, |name| !trusted && !names::risks(name).is_empty()) {
+            match find::option(asked, &options, |name| !names::risks(name).is_empty()) {
                 Some(option) => Ok(Action::Pick { of: of.clone(), option: usable(option.clone())? }),
                 None => {
-                    let names = options.iter().filter(|o| !o.label.is_empty()).map(|o| o.line()).collect();
+                    let told = run.told.options(of.id);
+                    let names = told.filter(|o| !o.label.is_empty()).map(Control::line).collect();
                     let words = "It has no such option. The ones it has are listed below.";
                     Err(Receipt::Failed(Reason::new(words).seeing(names)))
                 }
@@ -127,7 +128,7 @@ impl<'a> Run<'a> {
         let uses = match &step.verb {
             Verb::Click | Verb::Choose(_) => {
                 let refs = &self.seat.borrow().refs;
-                refs.find(&step.target, &self.seen).is_ok_and(|c| c.of == Some(of.id) || c.id == of.id)
+                refs.find(&step.target, &self.told).is_ok_and(|c| c.of == Some(of.id) || c.id == of.id)
             }
             Verb::Wait(_) => true,
             _ => false,
@@ -139,7 +140,7 @@ impl<'a> Run<'a> {
     pub(crate) fn let_go(&mut self) -> Result<(), Receipt> {
         if let Some(of) = &self.unfolded {
             let at = self.at;
-            self.offered.extend(self.seen.options(of.id).map(|o| (at, o.line())));
+            self.offered.extend(self.told.options(of.id).map(|o| (at, o.line())));
         }
         self.fold()
     }
@@ -167,8 +168,10 @@ impl<'a> Run<'a> {
             let items = self.watch.menu(Menu::Under(&at))?;
             let last = |item: &MenuItem| item.path.last().cloned().unwrap_or_default();
             let Some(item) = items.iter().find(|item| plain(&last(item)) == plain(part)) else {
+                // A browser's menus have the names of other pages in them.
                 let names = items
                     .iter()
+                    .filter(|_| names_pages(&self.watch.app, self.table))
                     .map(last)
                     .filter(|n| !n.is_empty())
                     .map(|n| format!("menuitem \"{n}\""))
@@ -205,21 +208,24 @@ impl<'a> Run<'a> {
         let began = self.watch.now();
         let end = began + limit;
         // The window before the last action, or as it was when nothing was done yet.
-        let before = self.before_last.clone().unwrap_or_else(|| self.seen.clone());
+        let before = self.before_last.clone().unwrap_or_else(|| self.told.clone());
         let already = before.shows(text);
         let mut since = began;
         loop {
-            let last = self.seen.clone();
+            let last = self.told.clone();
             self.look(Scope::Visible)?;
-            if let Some(evidence) = Evidence::text(&self.seen, began, text, already) {
+            if let Some(evidence) = Evidence::text(&self.told, began, text, already) {
                 return Ok(Receipt::Confirmed(evidence));
             }
+            if self.enter()? {
+                continue;
+            }
             let now = self.watch.now();
-            if !self.seen.same(&last) {
+            if !self.told.same(&last) {
                 since = now;
             }
             // The app has answered with something else and gone quiet: waiting on won't help.
-            let new = || self.seen.texts().filter(|t| !before.texts().any(|b| b == *t));
+            let new = || self.told.texts().filter(|t| !before.texts().any(|b| b == *t));
             let answered = new().next().is_some() && !new().any(|t| t.ends_with('…'));
             if answered && now.since(since) > (limit / 4).max(Duration::from_secs(1)) {
                 return Err(failed("The app answered with something else, and then nothing more happened."));

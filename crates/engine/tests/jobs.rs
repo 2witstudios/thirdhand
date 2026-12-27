@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use common::Desk;
 use engine::Call;
 use engine::guard::{Ask, Question, Said};
+use engine::rules::Rule;
 use hands::fake::{FakeApp, apps};
 use serde_json::Value;
 
@@ -28,16 +29,16 @@ impl Ask for Settles {
 }
 
 /// How often it asks.
-fn asked(app: FakeApp, steps: &Steps, habits: &mut Vec<String>) -> usize {
+fn asked(app: FakeApp, steps: &Steps, kept: &mut Vec<Rule>) -> usize {
     let mut desk = Desk::new(vec![app]);
-    desk.caller.habits.clone_from(habits);
+    desk.caller.kept.extend(kept.iter().cloned());
     let person = Settles(Mutex::default());
     let name = desk.fake.world().apps[0].app.name.clone();
     let steps: Value = steps.iter().map(|s| common::step(*s)).collect();
     let out = desk.engine.act(&Call { person: &person, ..desk.call() }, &name, &steps);
     assert!(!out.failed, "{}", out.text);
     let questions = person.0.into_inner().unwrap();
-    habits.extend(questions.iter().filter_map(|q| q.habit.clone()));
+    kept.extend(questions.iter().filter_map(|q| q.always.clone()));
     questions.len()
 }
 

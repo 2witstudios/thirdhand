@@ -47,7 +47,7 @@ impl Draft {
         let mut sums = Sums::default();
         [&found.title].into_iter().chain(&set).for_each(|t| sums.add(t));
         // A step that only goes somewhere or opens a file isn't about the window.
-        if matches!(found.risks[..], [Risk::Go | Risk::Open]) {
+        if matches!(found.risks[..], [Risk::Go | Risk::Open] | [Risk::Open, Risk::Install]) {
             return Draft { sums: sums.told(), set, ..draft };
         }
         let at = action.control().and_then(|on| around.iter().position(|c| c.id == on.id));
