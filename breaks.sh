@@ -27,7 +27,8 @@ break_it() {
     shipped-windows) too_many app/windows '"app/windows/"' 'crates/windows/ and app/windows/' ;;
     shipped-mac) too_many crates/mac '"crates/mac/"' crates/mac/ ;;
     shipped-mac-app) too_many app/mac '"app/mac/"' 'crates/mac-app/ and app/mac/' ;;
-    direction-mac) printf '\n[dev-dependencies]\n# A reason.\nmac-app = { path = "../mac-app" }\n' >> crates/mac/Cargo.toml; part='locked rules' says='only app/mac/ may use' ;;
+    direction-mac) toml=crates/mac/Cargo.toml
+      awk '{ print } /^\[dev-dependencies\]$/ { print "# A reason.\nmac-app = { path = \"../mac-app\" }" }' $toml > c.tmp; mv c.tmp $toml; part='locked rules' says='only app/mac/ may use' ;;
     licence) mkdir -p crates/copyleft/src; echo '//! Ours to use, not to pass on.' > crates/copyleft/src/lib.rs
       printf '[package]\nname = "copyleft"\nversion = "0.2.0"\nedition = "2024"\nlicense = "GPL-3.0-only"\n[lints]\nworkspace = true\n' > crates/copyleft/Cargo.toml; part='locked supply' says='GPL-3.0' ;;
     # RUSTSEC-2020-0071
