@@ -13,10 +13,8 @@ final class Front {
     /// Keys typed now would land in the app that comes forward.
     static var typing: Bool { since(.keyDown) < 1 }
 
-    /// Asked of macOS first: an app busy saving doesn't answer for itself, and would seem to have gone back.
-    private static func has(_ s: Session) -> Bool {
-        now?.processIdentifier == s.app.processIdentifier || AX.get(s.ax, "AXFrontmost") as? Bool == true
-    }
+    /// Asked of macOS, never of the app: one busy saving doesn't answer, and would seem to have gone back.
+    static func has(_ s: Session) -> Bool { now?.processIdentifier == s.app.processIdentifier }
     /// A click or a cmd+tab since then may have been the person choosing an app.
     private static func chosen(since: Date) -> Bool { Front.since(.leftMouseDown, .flagsChanged) <= Date().timeIntervalSince(since) }
 
