@@ -44,6 +44,8 @@ pub struct Story {
     pub did: Vec<Did>,
     pub got: Vec<Got>,
     pub seen: Vec<(u64, Seen)>,
+    /// Times without a look, from and to. What was seen at the end of one may have happened any time in it.
+    pub blind: Vec<(u64, u64)>,
     /// When the person was moving the pointer.
     pub moving: Vec<(u64, u64)>,
     /// When they changed from one window to the other, and to which.
@@ -53,6 +55,11 @@ pub struct Story {
 }
 
 impl Story {
+    /// The earliest that something seen at a time can have happened.
+    pub fn since(&self, at: u64) -> u64 {
+        self.blind.iter().find(|(_, to)| *to == at).map_or(at, |(from, _)| *from)
+    }
+
     /// The agent's step at a time.
     pub fn step(&self, at: u64) -> &str {
         self.steps.iter().rev().find(|(t, _)| *t <= at).map_or("before the first step", |(_, s)| s)
