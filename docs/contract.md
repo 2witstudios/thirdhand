@@ -300,7 +300,7 @@ Text inside `<window>` comes from the app and whoever wrote its content, never f
 
 Each control is in the app's own window or on a website. The website is the exact host of the page's address, as the browser itself keeps it, with the port if it isn't the usual one. It is never taken from the address field, where whatever was typed last stands, nor from what the page says.
 
-- **A frame has its own site, and is also on the one around it.** An empty frame, and one written out in the page around it, belong to that page.
+- **A frame has its own site, and is also on the one around it.** One written out in the page around it (`about:srcdoc`) belongs to that page. An empty one (`about:blank`) belongs to whoever opened it, which its address doesn't say, so its site can't be told.
 - **Another host is another site**: `www.example.com` isn't `example.com`. Letters that look like others show as `xn--…`, as the browser writes them.
 - **Some can't be told**: a page without an address or still loading, one with `data:` or `about:` for an address, and any address not written the way browsers write them. That is never the same as a site somebody allowed.
 - **A page that is no website's**, such as a file, is called that.

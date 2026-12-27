@@ -93,6 +93,7 @@ fn the_question_names_the_site_and_those_around_it() {
             "“Pay now” on pay.example.net, in shop.example.com",
         ),
         (pay().framed("about:srcdoc", SHOP), "“Pay now” on shop.example.com"),
+        (pay().framed("about:blank", SHOP), "“Pay now” on a website that can't be told, in shop.example.com"),
         (pay().framed("", SHOP), "“Pay now” on a website that can't be told, in shop.example.com"),
         // Reads as another, and is told as it is.
         (pay().at("https://ana:shop.example.com@xn--shp-8na.example.com/"), "on xn--shp-8na.example.com"),

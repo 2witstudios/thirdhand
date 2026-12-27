@@ -44,10 +44,9 @@ impl Place {
             _ => None,
         };
         let site = match (Site::of(address), &within) {
-            // An empty frame, and one written out in the page around it, are that page's own work.
-            (Site::Untold, Some(around)) if ["about:blank", "about:srcdoc"].contains(&bare(address)) => {
-                around.site.clone()
-            }
+            // Written out in the page around it. An empty one isn't that page's: it belongs to whoever sent it
+            // there, and no address says who that was.
+            (Site::Untold, Some(around)) if bare(address) == "about:srcdoc" => around.site.clone(),
             (site, _) => site,
         };
         Place::Page(Arc::new(Page { site, within }))
@@ -238,12 +237,19 @@ mod tests {
         let back = Place::page("https://shop.example.com/", Some(&pay));
         assert_eq!(back.sites(), [&host("shop.example.com"), &host("pay.example.net")]);
         // Written by the page around it.
-        for own in ["about:srcdoc", "about:blank", "about:blank#x"] {
+        for own in ["about:srcdoc", "about:srcdoc#x"] {
             assert_eq!(Place::page(own, Some(&shop)).sites(), [&host("shop.example.com")], "{own}");
             assert_eq!(Place::page(own, None).sites(), [&Site::Untold], "{own}");
         }
         // Still loading, or anyone's.
-        for other in ["", "data:text/html,Hi", "about:other"] {
+        for other in [
+            "",
+            "about:blank",
+            "about:blank#x",
+            "about:blank?about:srcdoc",
+            "data:text/html,Hi",
+            "about:other",
+        ] {
             assert_eq!(Place::page(other, Some(&shop)).sites()[0], &Site::Untold, "{other}");
         }
         assert!(Place::App.sites().is_empty() && !Place::App.is_page());
