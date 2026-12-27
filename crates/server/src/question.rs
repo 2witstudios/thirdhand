@@ -4,8 +4,10 @@
 
 use std::time::Duration;
 
-use asking::{Answer, Chat, Word, flat};
+use asking::{Answer, Button, Chat, Place, Rule, Word, flat};
 use engine::guard::{Ask, Question, Said};
+use engine::place::Site;
+use engine::rules::Where;
 
 use crate::host::OwnWindow;
 
@@ -36,12 +38,38 @@ pub fn words(question: &Question) -> String {
 }
 
 /// The whole question on one line, for a chat. Nothing if it doesn't fit there.
-fn line(question: &Question) -> Option<asking::Question> {
+fn line(question: &Question, job: bool) -> Option<asking::Question> {
     let Question { window, risk, what, .. } = question;
     let window = flat(window).replace(['“', '”'], "\"");
     let place = if window.is_empty() { String::new() } else { format!(", in the window “{window}”") };
     let line = format!("{} {}{place}. It {risk}.", heading(question), flat(what));
-    asking::Question::new(&line, &question.app)
+    let rule = rule(question);
+    // Being somewhere, and nothing else: the chat puts that in its own words, from the rule.
+    let line = if matches!(rule, Some(Rule::Place(_))) { "" } else { &line };
+    let mut asked = asking::Question::new(line, &question.app)?;
+    if job && question.for_job.is_some() {
+        asked = asked.for_the_job();
+    }
+    Some(match rule {
+        Some(rule) => asked.for_good(rule),
+        None => asked,
+    })
+}
+
+/// The rule that "always" and "never" to this make.
+fn rule(question: &Question) -> Option<Rule> {
+    let always = question.always.as_ref()?;
+    let place = match always.place.as_ref()? {
+        Where::App(id) => Place::App(id.clone(), question.app.clone()),
+        Where::Site(Site::Host(host)) => Place::Site(host.clone()),
+        _ => return None,
+    };
+    let button = always.control.clone().zip(always.exactly.clone());
+    let button = button.map(|(control, exactly)| Button { control, exactly });
+    Some(match always.what {
+        Some(what) => Rule::Both(what.word().to_owned(), place, button),
+        None => Rule::Place(place),
+    })
 }
 
 /// Asks where the agent's chat is, or in our own window what can't be asked there.
@@ -49,17 +77,20 @@ pub(crate) struct Through<'a> {
     pub(crate) chat: &'a Chat<'a>,
     pub(crate) in_chat: Duration,
     pub(crate) window: OwnWindow<'a>,
+    /// Whether it is known which job this is for.
+    pub(crate) job: bool,
 }
 
 impl Ask for Through<'_> {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
-        let Some(line) = line(question) else { return self.window.ask(question, over) };
+        let Some(line) = line(question, self.job) else { return self.window.ask(question, over) };
         match self.chat.ask(&line, self.in_chat, over) {
             Answer::Yes(Word::Once) => Said::Once,
+            Answer::Yes(Word::Job) => Said::Job,
+            Answer::Yes(Word::Always) => Said::Always,
             Answer::No => Said::No,
             Answer::Nothing => Said::Nothing,
-            // No other word is offered.
-            Answer::Nobody | Answer::Yes(_) => Said::Nobody,
+            Answer::Nobody => Said::Nobody,
         }
     }
 }

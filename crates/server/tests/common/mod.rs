@@ -68,6 +68,8 @@ impl Hands for Paced {
 #[derive(Default)]
 pub struct Person {
     pub yes: AtomicBool,
+    /// Says it for the whole job.
+    pub job: AtomicBool,
     pub asked: Mutex<Vec<Question>>,
     /// Never answers: the question stays until it is over.
     pub away: AtomicBool,
@@ -83,7 +85,11 @@ impl Window for TheirWindow {
         while self.0.away.load(Ordering::SeqCst) && !over() {
             std::thread::sleep(Duration::from_millis(5));
         }
-        if self.0.yes.load(Ordering::SeqCst) { Said::Once } else { Said::No }
+        match (self.0.yes.load(Ordering::SeqCst), self.0.job.load(Ordering::SeqCst)) {
+            (true, true) => Said::Job,
+            (true, false) => Said::Once,
+            _ => Said::No,
+        }
     }
     fn resume(&self, _: &dyn Fn() -> bool) -> bool {
         self.0.resumes.fetch_add(1, Ordering::SeqCst);
@@ -172,6 +178,8 @@ pub struct Client {
     pub end: Receiver<Served>,
     early: HashMap<String, Value>,
     pub can: Value,
+    /// What it says of the agent with every call, if anything.
+    pub caller: Option<Value>,
     next: u64,
 }
 
@@ -186,7 +194,15 @@ impl Client {
             }
         });
         assert_eq!(heard.recv_timeout(LONG).unwrap(), json!({"ok": true, "text": ""}));
-        Client { to: Some(to), from: heard, end, early: HashMap::new(), can: json!({}), next: 1 }
+        Client {
+            to: Some(to),
+            from: heard,
+            end,
+            early: HashMap::new(),
+            can: json!({}),
+            caller: None,
+            next: 1,
+        }
     }
 
     pub fn raw(&mut self, line: &str) {
@@ -201,6 +217,9 @@ impl Client {
             "io.modelcontextprotocol/clientInfo": {"name": "tests", "version": "0"},
             "io.modelcontextprotocol/clientCapabilities": self.can,
         });
+        if let Some(caller) = &self.caller {
+            params["_meta"]["dev.purepoint/caller"] = caller.clone();
+        }
         self.plain(method, params)
     }
 

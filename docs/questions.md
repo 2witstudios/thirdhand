@@ -11,11 +11,13 @@ Before a risky step the person is asked. This page says where, what counts as th
 
 Any program can name the extension. That alone changes nothing.
 
+A client that is vouched for also says with each call which rules hold for its agent (`dev.purepoint/caller`), and hears which of them counted and how often (`dev.purepoint/used`). This computer's own rules are one more layer. If anything in what it sends can't be read, nothing is done. From everyone else rules are ignored, since any program can write itself some. [The contract](contract.md) §6 has the rules.
+
 The words in a chat are PurePoint's contract, [`person-only-questions.md`](https://github.com/2witstudios/PurePoint/blob/main/docs/reference/person-only-questions.md), matched letter by letter. A chat takes one line of at most 300 characters. A question that is longer goes to the window whole; it is never cut to fit. The window shows the first 1000 characters of a step's name, and says how many more there are.
 
 ## 2. What is a yes
 
-Only `accept`, with `"allow": "once"` in its content and `"dev.purepoint/answered-by": "person"` in its `_meta`. PurePoint takes `_meta` out of whatever an agent sends.
+Only `accept`, with a word in its content that the question offered, such as `"allow": "once"`, and `"dev.purepoint/answered-by": "person"` in its `_meta`. PurePoint takes `_meta` out of whatever an agent sends.
 
 | What came back | The agent hears |
 |---|---|
@@ -26,7 +28,12 @@ Only `accept`, with `"allow": "once"` in its content and `"dev.purepoint/answere
 
 Each no ends with: Don't look for another way.
 
-"job" isn't offered yet. It comes with approved jobs.
+Besides `once` a question can offer:
+
+- **`job`**, if one rule can say it and it is known which job this is. thirdhand keeps that until the job ends.
+- **`always`**, together with the rule that it makes. thirdhand keeps nothing: whoever showed the question keeps the rule and sends it with the next call. "Never" comes back as `decline`, and is kept there too. For a rule about an app or a website alone the message is empty, and the chat puts the question in its own words.
+
+In thirdhand's own window nobody keeps an "always". There **"for this job" holds as long as the program that asked stays connected**, since nobody says when its job ends.
 
 PurePoint shows the same question only once after a no or after no answer: asked again, it gives the same answer at once, until the person writes something in that chat. So an agent that tries again hears of the no without the person having been asked a second time.
 
