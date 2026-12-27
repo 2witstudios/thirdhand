@@ -63,6 +63,9 @@ impl<'a> Run<'a> {
             if !c.role.writes() {
                 return Err(failed("It takes no text."));
             }
+            if c.role != Role::Area && text.contains(['\n', '\r']) {
+                return Err(failed("It takes one line. A line break in it could send it off."));
+            }
             Ok(Action::Write(c, text.to_owned()))
         })
     }
@@ -89,13 +92,13 @@ impl<'a> Run<'a> {
                 }
             }
         });
-        let closed = self.fold();
-        let picked = picked?;
-        closed.map(|()| picked)
+        // Once it is picked it is done, whatever becomes of the list. The end of the call closes that again.
+        let _ = self.fold();
+        picked
     }
 
     /// A press on a control in the background sometimes gets lost, so it is asked twice.
-    fn unfold(&mut self, of: &Control) -> Result<(), Receipt> {
+    pub(crate) fn unfold(&mut self, of: &Control) -> Result<(), Receipt> {
         for _ in 0..2 {
             let marked = std::mem::take(&mut self.marked);
             let acted = self.carry_out(&|_| Ok(Action::Unfold(of.clone())));
@@ -143,7 +146,7 @@ impl<'a> Run<'a> {
 
     /// No list of options is left open.
     pub(crate) fn fold(&mut self) -> Result<(), Receipt> {
-        let Some(of) = self.unfolded.take() else { return Ok(()) };
+        let Some(of) = self.unfolded.clone() else { return Ok(()) };
         self.look(Scope::Visible)?;
         let end = self.watch.now() + self.watch.limits.prove;
         while self.seen.options(of.id).next().is_some() && self.watch.now() < end {
@@ -154,6 +157,7 @@ impl<'a> Run<'a> {
             self.watch.pause(end)?;
             self.look(Scope::Visible)?;
         }
+        self.unfolded = None;
         Ok(())
     }
 
@@ -197,7 +201,7 @@ impl<'a> Run<'a> {
     }
 
     fn wait(&mut self, text: &str, limit: Duration) -> Result<Receipt, Receipt> {
-        self.in_front = false;
+        self.stays_in_front = false;
         let began = self.watch.now();
         let end = began + limit;
         // The window before the last action, or as it was when nothing was done yet.
@@ -225,13 +229,6 @@ impl<'a> Run<'a> {
             }
             self.watch.pause(end)?;
         }
-    }
-
-    fn front(&mut self) -> Result<Receipt, Receipt> {
-        let forward = self.forward()?;
-        self.in_front = true;
-        let _one = self.one_front.lock().unwrap_or_else(|broken| broken.into_inner());
-        Ok(self.watch.borrow(forward, &self.seen)?.seen())
     }
 }
 

@@ -55,6 +55,8 @@ impl Chord {
             "enter" => "return",
             "esc" => "escape",
             "del" => "delete",
+            "plus" => "+",
+            "minus" => "-",
             k => k,
         };
         let function =

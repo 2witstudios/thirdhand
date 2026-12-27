@@ -24,6 +24,8 @@ pub enum Mischief {
     Shy(u64),
     /// The app takes this many milliseconds for everything.
     Slow(u64),
+    /// An app takes this many milliseconds to come forward.
+    Sluggish(u64),
     /// The app answers like this.
     Manner(Manner),
     /// The person types from here to there, in milliseconds from the start.
@@ -80,8 +82,9 @@ impl Mischief {
             9..=11 => Mischief::Itself(when, whim(chance, app, nth)),
             12 => Mischief::Echo(nth),
             13 => Mischief::Shy(nth),
-            14 => match chance.below(3) {
-                0 => Mischief::Manner(Manner::Quiet),
+            14 => match chance.below(4) {
+                0 => Mischief::Sluggish(chance.below(2000)),
+                3 => Mischief::Manner(Manner::Quiet),
                 1 => Mischief::Manner(Manner::Handled),
                 _ => Mischief::Slow(chance.below(1200)),
             },
@@ -96,7 +99,8 @@ impl Twist {
             0 | 1 => Twist::Drop,
             2 => Twist::Delay(chance.below(3000)),
             3 => Twist::Hang { happens: chance.percent(50) },
-            4 => Twist::Mute,
+            4 if chance.percent(50) => Twist::Mute,
+            4 => Twist::Echo,
             5 => Twist::Revert(chance.below(400)),
             _ => Twist::Swap((*chance.of(&WORDS)).to_owned()),
         }
@@ -106,13 +110,14 @@ impl Twist {
 fn whim(chance: &mut Chance, app: &FakeApp, nth: u64) -> Does {
     let word = (*chance.of(&WORDS)).to_owned();
     let role = app.widgets.get(nth as usize - 1).map_or(Role::Text, |w| w.control.role);
-    match chance.below(12) {
+    match chance.below(13) {
         0 => Does::Quit,
         1 => Does::Enable(nth, chance.percent(50)),
         2 => Does::Show(nth, chance.percent(60)),
         3 => Does::Page(chance.below(3) as u8),
         4 => Does::ComeForward,
         5 | 6 => Does::Rename(nth, word),
+        7 => Does::Nap(chance.below(3000)),
         _ if role == Role::Popup => Does::Say(nth, "Free".to_owned()),
         _ => Does::Say(nth, word),
     }
@@ -127,6 +132,7 @@ impl World {
             Mischief::HungRead(n) => drop(self.hung_reads.insert(*n)),
             Mischief::LateEvent(n, by) => drop(self.late.insert(*n, *by)),
             Mischief::Itself(at, does) => self.by_itself(run, ms(*at), does.clone()),
+            Mischief::Sluggish(ms) => self.sluggish = *ms,
             Mischief::Busy(from, to) => self.busy.push((Moment(ms(*from)), Moment(ms(*to)))),
             Mischief::Echo(_) | Mischief::Shy(_) | Mischief::Slow(_) | Mischief::Manner(_) => {
                 let Some(app) = self.app(run) else { return };

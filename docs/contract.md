@@ -35,9 +35,11 @@ Every step that was started ends in one of four ways.
 | `confirmed` | The app was seen to be as asked, after the step, and the receipt says what was seen. | goes on |
 | `sent` | The step was done, and nothing showed whether the app took it. **Not known to have worked.** | goes on, unless the app has stopped answering |
 | `refused` | Not done. The person or the rules said no. | stops |
-| `failed` | Not done, or the app was seen to be otherwise. | stops |
+| `failed` | Not done. Or done and seen to have come out otherwise, and then its words begin with "It was done". | stops |
 
 Steps after a stop are `not run`.
+
+What was done is never called not done, whatever goes wrong afterwards: a hung app, a cancelled call, a list of options that won't close. Then the step is `sent`, and what went wrong is said of the next step or not at all. So a `failed` without "It was done" can be tried again without doing anything twice.
 
 ### What counts as evidence
 
@@ -305,6 +307,7 @@ These end a call before any step. The answer is one line, marked as an error.
 | `X isn't one of the apps this agent may use.` | the agent's role names its apps |
 | `Agents may not use apps on this computer.` | trust is Off |
 | `Another agent is using X. Try again when it is done.` | one agent at a time in an app; the next waits up to a minute |
+| `Another agent is using X, and waits for the person to answer a question, which can take minutes. Try again later.` | the same, while a question is open |
 | `Stopped by the person. Don't retry until they resume.` | the stop key. Checked before every action and at least every 50 ms of a wait |
 | `Cancelled.` | the agent cancelled, or went away |
 | `X doesn't answer.` | its window couldn't be read |
@@ -319,6 +322,6 @@ A mistake in the list itself, such as an unknown `do`, says which step and what 
 | Ask | ordinary steps run; the person is asked about ones that send, delete, pay, publish or install, that open files or addresses, or whose meaning can't be seen, unless a job covers them |
 | Full | nothing asks |
 
-At every level: no off-limits apps, and no typing into password fields. An agent gets the lower of its own level and its parent's. No answer in a minute is a no.
+At every level: no off-limits apps, and no typing into password fields. An agent gets the lower of its own level and its parent's. No answer in time is a no: a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, didn't answer or couldn't be asked. [Questions to the person](questions.md) has the rest.
 
 What the person is asked, and what is judged, is what will happen: the full name of the option, button or menu command as the app gives it, not the agent's words for it. If that changes while the person thinks, their yes doesn't count for the new thing.

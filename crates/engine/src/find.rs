@@ -19,50 +19,56 @@ struct Known {
     looks: Looks,
 }
 
-/// What makes a control the same to a person: its sort and its name.
-type Looks = (Role, String);
+/// What makes a control the same to a person: its sort, its name, and what stands before and after it.
+/// Two buttons called "Archive" are told apart by what they stand beside.
+type Looks = (Role, String, [String; 2]);
 
-fn looks(c: &Control) -> Looks {
-    (c.role, c.label.clone())
+/// How everything in a window that can be used looks.
+fn looks(view: &View) -> Vec<(Id, Looks)> {
+    let all = &view.controls;
+    let beside = |i: Option<usize>| {
+        i.and_then(|i| all.get(i)).map_or(String::new(), |c| {
+            let says = if c.speaks() { &c.value } else { "" };
+            format!("{} {} {says}", c.role.word(), c.label)
+        })
+    };
+    let acts = all.iter().enumerate().filter(|(_, c)| c.role.acts());
+    acts.map(|(i, c)| (c.id, (c.role, c.label.clone(), [beside(i.checked_sub(1)), beside(Some(i + 1))])))
+        .collect()
 }
 
 impl Refs {
-    /// Numbers what is new in a window. A control that went out of view and came back as another one
-    /// gets its number back, if only one has gone and only one has come that look like it.
+    /// Numbers what is new in a window. A control that was drawn anew gets its number back, if only one
+    /// has gone and only one has come that look like it.
     pub(crate) fn learn(&mut self, view: &View) {
-        let here: HashSet<Id> = view.controls.iter().map(|c| c.id).collect();
-        let new: Vec<&Control> =
-            view.controls.iter().filter(|c| c.role.acts() && !self.known.contains_key(&c.id)).collect();
-        if new.is_empty() {
-            return;
-        }
+        let now = looks(view);
+        let here: HashSet<Id> = now.iter().map(|(id, _)| *id).collect();
         let mut gone: HashMap<&Looks, Vec<Id>> = HashMap::new();
         for (id, k) in self.known.iter().filter(|(id, _)| !here.contains(id)) {
             gone.entry(&k.looks).or_default().push(*id);
         }
-        let mut alike: HashMap<Looks, u32> = HashMap::new();
-        for c in view.controls.iter().filter(|c| c.role.acts()) {
-            *alike.entry(looks(c)).or_default() += 1;
-        }
-        let back: Vec<(Id, Id)> = new
-            .iter()
-            .filter(|c| !c.label.is_empty() && alike.get(&looks(c)) == Some(&1))
-            .filter_map(|c| match gone.get(&looks(c)).map(Vec::as_slice) {
-                Some([old]) => Some((c.id, *old)),
+        let mut alike: HashMap<&Looks, u32> = HashMap::new();
+        now.iter().for_each(|(_, l)| *alike.entry(l).or_default() += 1);
+        let back = |id: &Id, l: &Looks| {
+            let new = !self.known.contains_key(id) && !l.1.is_empty() && alike.get(l) == Some(&1);
+            match gone.get(l).filter(|_| new).map(Vec::as_slice) {
+                Some([old]) => Some((*id, *old)),
                 _ => None,
-            })
-            .collect();
-        let order: Vec<(Id, Looks)> = new.iter().map(|c| (c.id, looks(c))).collect();
+            }
+        };
+        let back: Vec<(Id, Id)> = now.iter().filter_map(|(id, l)| back(id, l)).collect();
         for (id, old) in back {
             if let Some(k) = self.known.remove(&old) {
                 self.known.insert(id, k);
             }
         }
-        for (id, looks) in order {
-            self.known.entry(id).or_insert_with(|| {
+        for (id, looks) in now {
+            let k = self.known.entry(id).or_insert_with(|| {
                 self.last += 1;
-                Known { number: self.last, looks }
+                Known { number: self.last, looks: looks.clone() }
             });
+            // As it was last seen, which is how it would come back.
+            k.looks = looks;
         }
     }
 
