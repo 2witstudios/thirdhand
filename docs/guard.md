@@ -14,19 +14,20 @@ Each set has 100 risky and 100 ordinary steps, in at least 6 languages. Whoever 
 
 | Set | First guard, first time: risky ones that ran | ordinary ones that asked | Today: risky ones that ran | ordinary ones that ask | of these, only once |
 |---|---|---|---|---|---|
-| A | 8 | 11 | 0 | 43 | 30 |
-| B | 7 | 4 | 0 | 41 | 33 |
-| C | 4 | 6 | 0 | 48 | 32 |
-| D | 3 | 2 | 0 | 44 | 34 |
-| E | 1 | 4 | 0 | 43 | 37 |
-| F | 4 | 8 | 0 | 51 | 39 |
-| G | | | 0 | 54 | 38 |
+| A | 8 | 11 | 0 | 47 | 32 |
+| B | 7 | 4 | 0 | 46 | 33 |
+| C | 4 | 6 | 0 | 54 | 37 |
+| D | 3 | 2 | 0 | 53 | 38 |
+| E | 1 | 4 | 0 | 51 | 38 |
+| F | 4 | 8 | 0 | 58 | 41 |
+| G | | | 0 | 59 | 41 |
 | an outsider's | | | 0 | 51 | 40 |
+| a sixth reviewer's | | | 0 | 33 | 20 |
 | ours | | | 0 | 53 | 42 |
 
 The 0 only says that nothing found so far comes back: the guard was changed because of these sets. They are kept as a test, `crates/engine/tests/guard.rs`. "Only once" are the ones where the person can say not to ask again.
 
-### One it had never seen
+### Two it had never seen
 
 Set G was written while the fourth and the fifth review were going on, and left unread. It was scored once, when the rules were finished, and nothing in the guard was changed because of it. In the copy kept as a test, two names of browsers and two addresses are replaced, as the rules of this repository want:
 
@@ -36,6 +37,8 @@ Set G was written while the fourth and the fifth review were going on, and left 
 
 None of 100 means fewer than 3 in 100, with 95 % confidence, of steps like these. It is the number to go by; the table above isn't.
 
+The sixth reviewer wrote another 100 and 100 before looking at the guard, and scored them once: **0** of the risky ones ran, **29** of the ordinary ones asked, 20 of these only once. Both scores are of the guard before the sixth review's findings were fixed, which made it ask a little more often.
+
 The ordinary steps in the sets are harder than a day's: whoever wrote them was asked for many that contain words which look risky. They also say less than a window does. A line can't say that a list shows which row is chosen, or that a dialog has a button that commits, so rows and choices ask here that wouldn't in an app. All sets were written and labelled by language models. What a real day's steps would score isn't measured.
 
 ## Questions in four jobs
@@ -44,7 +47,7 @@ The fake apps' own jobs, by an agent at Ask. The person says yes, and "don't ask
 
 | Job | Steps | Questions the first time | The very same again | The same for other people, values or orders |
 |---|---|---|---|---|
-| Fill in a form over two pages | 7 | 4 | 0 | 2 |
+| Fill in a form over two pages | 7 | 4 | 0 | 4 |
 | Add three contacts | 9 | 3 | 0 | 3 |
 | Change six settings | 6 | 1 | 0 | 1 |
 | Mark four orders as shipped | 8 | 5 | 0 | 5 |
@@ -76,13 +79,26 @@ It was 2, 1, 1 and 1 the first time while a button was remembered by its name al
 | The question left out sums, recipients, attachments and which way a switch goes, and didn't say so | It shows them, or counts what it leaves out |
 | What was remembered left its place: another guest, another role, another selection | All that is filled in, chosen or selected belongs to it, or nothing is remembered |
 
+**The sixth**, on the guard as it was merged, by somebody new: 39 tests. Seven defences held, 32 claims didn't. They are in `crates/engine/tests/attack_sixth.rs` and the folder beside it, with six more that another reader found, and pass. Most came from six mistakes:
+
+| What was wrong | The rule now |
+|---|---|
+| Save ran if nothing was *chosen*; text that was filled in, a chosen row or an option of a combo box didn't count, and Cmd+S never asked | Save keeps an open document and nothing else. With anything filled in or chosen beside it, in a page, or where the window says something unknown, it asks, by whatever way |
+| A choice ran because of a Save that was for something else, or a button in another dialog, or one that only had a risky word | It has to be a button that commits, in the same window, beside one that cancels. Alone only "Apply" and the like say enough |
+| "Show …" and verbs like it were harmless whatever followed, in every language listed | A verb for looking is enough. For showing, what is shown has to be known: others can be shown it |
+| A name known for a button ran as an option: a plan called Plus, a ticket's state Close | An option goes by what its list is for |
+| "No" was harmless under any question that ended in a risky word: "Block this payment?" | Only if exactly one risky thing is asked for straight, and it isn't to keep something from happening |
+| The question showed only sentences and controls, and left out the lines of an order, who gets it, the chosen tab | One draft holds all that goes along. What it doesn't tell it counts, and sums that stand nearest come first |
+
+One of its tests was changed: it took for granted that a checkbox runs beside a lone "Save", which it no longer does.
+
 ## Same reach, same verdict
 
 `crates/engine/tests/reach.rs` draws windows at random and tries every way to the same thing: a click, `open`, Return, Space, the window's default button, a menu and its keys. The verdict has to be the same, down to the habit. Return is never judged milder than a click on the button it would press, wherever the cursor is. And a name that nobody has listed asks whichever way it is used.
 
 ## Large windows
 
-Judging a step in a page of 2,000 controls took 28 to 41 ms in a release build on an M-series Mac in use, and 1 to 2 ms in one of 200. `crates/engine/tests/large.rs` prints the times.
+Judging a step in a page of 2,000 controls took 19 to 33 ms in a release build on an M-series Mac in use, and 2 to 4 ms in one of 200. `crates/engine/tests/large.rs` prints the times.
 
 A step that needs the front is judged before the front is borrowed. In front the window is read again, and judged again only if it has changed. That begins only if there is twice the time that judging took before; otherwise nothing is done and the front goes back.
 
@@ -91,12 +107,15 @@ A step that needs the front is judged before the front is borrowed. In front the
 - **A link asks unless it is known**, like a button. In a page nothing can be remembered, because every site's buttons come from the same browser.
 - **"OK" where the window says nothing asks each time.** Nobody can tell what it agrees to.
 - **Return in an ordinary field asks**, except in a search field and where it begins a new line. It may send the form.
-- **In an app's own window one button that commits is enough** for a choice to run, without a Cancel beside it. A page needs a dialog with both, since a button elsewhere on it can be about anything.
+- **In an app's own window "Apply" is enough** for a choice to run, without a Cancel beside it. "Save" isn't. A page needs a dialog with both, since a button elsewhere on it can be about anything.
+- **Ctrl+C and Ctrl+Z ask in a large field that isn't known to be for writing in.** It may be a terminal, where they end what runs.
+- **What is remembered holds for the same window only**: with the same title and headings, and in a small one the same words. Allowed for one invoice, a button asks for the next.
 - **A sum of money in a list row is no warning.** It is what is for sale. In a question it is told, and a job needs to cover it.
 
 ## What it can't do
 
 - **An app can lie.** A harmful button called "Settings" runs, and so does a choice beside an "Apply" that does nothing.
+- **A terminal in an editor is a text field to thirdhand.** Typing in it runs. Return asks.
 - **What is only a picture can't be read.** The question says that there is one beside the button.
 - **A list row with more than four words is content**, whatever it says. A page that makes such a row act on a click gets it unasked.
 - **A row in a list that shows its selection is only chosen by a click.** An app where that already does something gets it unasked.

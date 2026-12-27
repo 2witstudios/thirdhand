@@ -10,9 +10,7 @@
 
 mod host;
 pub mod link;
-mod mcp;
 mod question;
-mod rpc;
 mod tools;
 
 pub use host::{Host, Known, Peer, Served, Strangers, Who, Window};

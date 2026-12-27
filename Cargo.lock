@@ -24,6 +24,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "asking"
+version = "0.2.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -493,6 +500,7 @@ dependencies = [
 name = "server"
 version = "0.2.0"
 dependencies = [
+ "asking",
  "engine",
  "hands",
  "serde_json",

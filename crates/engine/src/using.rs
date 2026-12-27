@@ -1,15 +1,14 @@
 //! What it comes to when a button is used, or a command is chosen from one.
 
-use crate::asking::along;
-use crate::choosing::{at_once, commits};
+use crate::choosing::at_once;
+use crate::draft::{SMALL, other};
+use crate::habit::habit;
 use crate::hands::{App, Kind};
-use crate::names::{self, Answers, amounts, answers};
+use crate::money::amounts;
+use crate::names::{self, Answers, answers};
 use crate::risk::{Found, Risk, blank, opens, quoted, title, told};
-use crate::says::{agreed, asked_of, refused, risks, said_around, scope, sentence};
+use crate::says::{agreed, asked_of, refused, risks, said_around, scope, sentence, statement};
 use crate::view::{Control, Role, View};
-
-/// How many controls a window has at most when it is about one thing.
-const SMALL: usize = 40;
 
 /// Whether using it chooses it, or turns it on or off.
 pub(crate) fn chooses(c: &Control) -> bool {
@@ -51,16 +50,18 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
     let small = around.len() <= SMALL;
     let against = |t: &&str| if small { warns(t) } else { sentence(t) && warns(t) };
     let place = c.role == Role::Link && names::place(&c.label);
-    let known = (place || names::harmless(&c.label)) && !texts.iter().any(against) && !at_once(&sentences);
-    let saves = names::saves(&c.label) && !c.page && app.kind != Kind::Browser;
-    // What was chosen there ran because this would be judged.
-    let chosen = around.iter().any(|o| o.id != c.id && o.of.is_none() && chosen(o));
+    // A list that is shown is a button too: in a page, or where it has a first thing to do.
+    let lists = c.role == Role::MenuButton && names::views(&c.label);
+    let known =
+        (place || lists || names::harmless(&c.label)) && !texts.iter().any(against) && !at_once(&sentences);
+    let saves = names::saves(&c.label) && !saves_more(app, view, Some(c));
     match answer {
         Some(Answers::Agrees) => {
             says = said_around(app, around, c, true);
             found.extend(agreed(&says));
-            // It agrees to what is filled in and chosen as well.
-            for set in around.iter().filter(|o| o.id != c.id && sets(o)) {
+            // It agrees to what is filled in and chosen as well, and to what else has a name there: terms
+            // behind a link, a recipient that is a button.
+            for set in around.iter().filter(|o| o.id != c.id && (sets(o) || other(o))) {
                 found.extend(risks(&set.label).into_iter().chain(risks(&set.value)));
                 found.push(Risk::Unclear);
             }
@@ -70,17 +71,20 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
             // In a dialog with something to fill in or to commit it only drops that.
             let form = dialog
                 && around.iter().any(|o| {
-                    o.id != c.id && (o.role.writes() || o.role == Role::Button && commits(&o.label))
+                    o.id != c.id
+                        && (o.role.writes()
+                            || o.role == Role::Button
+                                && (names::commits(&o.label) || !names::worded(&o.label).is_empty()))
                 });
             found.extend(refused(&all, &c.label, form));
             says.clone_from(&sentences);
         }
         // "Replace the old one?" In a large window that is about something else.
-        None if saves && dialog && !chosen => {
+        None if saves && dialog => {
             found.extend(asked_of(&sentences));
             says.clone_from(&sentences);
         }
-        None if saves && !more && !chosen => {}
+        None if saves && !more => {}
         None if found.is_empty() && !more && known => {}
         None => {
             if found.is_empty() {
@@ -105,13 +109,8 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
     }
     let shown = !(view.cut || more || agrees && says.is_empty());
     if found.risks == [Risk::Unclear] && kept(c) && shown && !at_once(&texts) && told(&c.label) {
-        let mut habit = vec![app.key.clone(), c.role.word().to_owned(), c.label.clone()];
-        if agrees || answer.is_some() {
-            habit.extend(says.iter().map(|&t| t.to_owned()));
-        } else if dialog {
-            habit.extend(texts.iter().map(|&t| t.to_owned()));
-        }
-        found.habit = remembered(around, view).map(|all| habit.into_iter().chain(all).collect());
+        let what = vec![c.role.word().to_owned(), c.label.clone()];
+        found.habit = habit(app, view, around, Some(c.id), what);
     }
     found.says = says.into_iter().map(str::to_owned).collect();
     Some(found)
@@ -122,24 +121,26 @@ fn warns(text: &str) -> bool {
     !amounts(text).is_empty() || sentence(text) && !risks(text).is_empty()
 }
 
-/// All that is filled in, chosen or selected, which is part of what is remembered. Nothing can be if a longer
-/// text is: that is something else each time.
-pub(crate) fn remembered(around: &[Control], view: &View) -> Option<Vec<String>> {
-    let long = around.iter().any(|a| a.secure || a.role == Role::Area && !a.value.trim().is_empty());
-    let selected = view.controls.iter().filter(|c| c.selected && c.role == Role::Row);
-    let set = around.iter().filter(|c| c.role != Role::Row).chain(selected);
-    (!long).then(|| set.filter(|c| c.of.is_none()).filter_map(along).collect())
-}
-
-/// Whether it is something to choose with, whatever is chosen.
-fn chosen(c: &Control) -> bool {
-    c.tick.is_some() || c.role.counts() || c.role == Role::Popup
-}
-
-/// Whether something is filled in or chosen in it, or could have been.
+/// Whether something is filled in, chosen or selected in it, or could have been.
 fn sets(c: &Control) -> bool {
     let holds = c.role.writes() || c.role.counts() || c.role == Role::Popup;
-    c.of.is_none() && (c.tick.is_some() || c.secure || holds && !c.value.trim().is_empty())
+    let chosen = c.selected && !matches!(c.role, Role::Tab | Role::Option);
+    c.of.is_none() && (c.tick.is_some() || c.secure || chosen || holds && !c.value.trim().is_empty())
+}
+
+/// Why saving here is more than keeping the open document. Whatever was chosen or filled in ran because the
+/// button that commits it would be judged; and the window can say what else comes of it.
+pub(crate) fn saves_more(app: &App, view: &View, by: Option<&Control>) -> bool {
+    let around = scope(app, view, by);
+    let page = by.is_some_and(|c| c.page) || app.kind == Kind::Browser;
+    let itself = |c: &Control| by.is_some_and(|b| b.id == c.id && !b.role.writes());
+    let beside = |c: &Control| sets(c) && c.role != Role::Area && !itself(c);
+    let tells = |c: &&Control| c.role != Role::Row && !c.role.writes();
+    let mut texts = around.iter().filter(tells).flat_map(|c| [c.label.as_str(), &c.value]);
+    // In a large window a sentence can be about anything.
+    let small = around.len() <= SMALL;
+    let more = |t: &str| warns(t) || sentence(t) && (small && !statement(t) || at_once(&[t]));
+    page || around.iter().any(beside) || texts.any(more)
 }
 
 /// A command from a button that opens a list of them: Share, then Mail. It is a button like any other, with

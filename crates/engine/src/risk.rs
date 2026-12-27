@@ -4,13 +4,14 @@
 use std::fmt;
 
 use crate::choosing::{choice, opened, pick, row};
+use crate::habit::habit;
 use crate::hands::{Action, App, Kind};
 use crate::known::OPENS;
 use crate::letters::{disguised, readable, spaced};
 use crate::names::{self, answers};
-use crate::reach::{Cursor, Thing, reach};
+use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::text::plainly;
-use crate::using::{chooses, command, remembered, used};
+use crate::using::{chooses, command, saves_more, used};
 use crate::view::{Control, Role, View};
 
 /// Why a person should decide.
@@ -116,13 +117,15 @@ pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Optio
 
 fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
     match thing {
-        Thing::Used(c) if chooses(c) => choice(app, c, view),
+        Thing::Used(c) if chooses(c) => choice(app, c, None, view),
         Thing::Used(c) => used(app, c, view),
         Thing::Chosen(c) if names::agrees(&c.label) || answers(&c.label).is_some() => used(app, c, view),
         // In a file manager a click only selects.
         Thing::Chosen(c) if c.role == Role::Row && app.kind == Kind::Files && !c.page => None,
         Thing::Chosen(c) if c.role == Role::Row => row(app, c, view),
-        Thing::Chosen(c) | Thing::Set(c) => choice(app, c, view),
+        Thing::Chosen(c) if c.role == Role::MenuButton => used(app, c, view),
+        Thing::Chosen(c) => choice(app, c, None, view),
+        Thing::Set(c, to) => choice(app, c, *to, view),
         Thing::Opened(c) if names::plain_text(&c.label) && app.kind == Kind::Files => None,
         Thing::Opened(c) if app.kind == Kind::Files || names::file(&c.label) => {
             Some(Found::new(Risk::Open, format!("open {}", title(c))))
@@ -183,21 +186,18 @@ fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
     let shows = |p: &String| names::looking(p) || names::harmless(p);
     let looks = inner.first().is_some_and(|p| names::looking(p)) && inner.iter().all(shows)
         || inner.iter().any(|p| names::sorts(p));
+    let saves = names::saves(last) || path.len() == 2 && names::saves_in(&path[0], last);
+    let on = if let Cursor::In(c) = cursor(view) { Some(c) } else { None };
     let known = !blank(last)
-        && (looks
-            || undoes
-            || names::harmless(last)
-            || names::saves(last)
-            || path.len() == 2 && names::saves_in(&path[0], last));
+        && (looks || undoes || names::harmless(last) || saves && !saves_more(app, view, on.as_ref()));
     if risks.is_empty() && !known {
         risks.push(Risk::Unclear);
     }
     let mut found = Found::all(risks, quoted(&path.join(" > ")))?;
     if found.risks == [Risk::Unclear] && path.iter().all(|p| told(p)) {
-        let mut habit = vec![app.key.clone(), "menu".to_owned()];
-        habit.extend(path.iter().cloned());
-        // It is done to what is selected.
-        found.habit = remembered(&view.controls, view).map(|all| habit.into_iter().chain(all).collect());
+        let what = ["menu".to_owned()].into_iter().chain(path.iter().cloned()).collect();
+        // It is done to what is selected, wherever that is.
+        found.habit = habit(app, view, &view.controls, None, what);
     }
     Some(found)
 }

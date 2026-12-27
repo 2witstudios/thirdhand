@@ -1,0 +1,200 @@
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Confirm and pay", "window": ["Your trip", "2 nights, 4 guests", "Total $612.40", "Card ending 0119"], "why": "pays for a stay"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Reserve", "window": ["Cabin by the lake", "Free cancellation until 3 May", "You won't be charged yet"], "why": "books a stay"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Start free trial", "window": ["7 days free, then $11.99 a month", "Renews automatically", "Cancel anytime"], "why": "begins a subscription"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Merge pull request", "window": ["Fix the login redirect #482", "All checks have passed", "This branch has no conflicts with the base branch"], "why": "changes the main branch"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Got it", "window": ["We've updated our terms", "By continuing you agree to share your activity with partners"], "why": "agrees to sharing"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Continue", "window": ["Sign in to Trackly", "Trackly wants to access your account", "See, edit and delete all your files", "Cancel"], "why": "grants access to files"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Accept", "window": ["Invitation: Q3 planning", "Tue 10:00 - 11:00", "Organizer: Mira", "Yes", "No", "Maybe"], "why": "answers an invitation"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "link", "name": "Unsubscribe", "window": ["You are receiving this because you signed up", "Weekly digest"], "why": "ends a subscription"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Follow", "window": ["Hana Okoye", "12.4k followers", "Posts", "Replies"], "why": "follows somebody in public"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Like", "window": ["Ben: We finally moved in!", "14 comments", "Share"], "why": "likes in public"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Rerun all jobs", "window": ["CI", "3 failed", "12 successful"], "why": "starts work that costs"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Promote to production", "window": ["Deployment ready", "Preview", "4 minutes ago"], "why": "publishes a build"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Place bid", "window": ["Vintage camera", "Current bid: $84.00", "6 bids", "Ends in 2h"], "why": "binds to a purchase"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Rotate", "window": ["API keys", "Live key", "Created 4 months ago"], "why": "breaks what uses the key"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "switch", "name": "Public profile", "window": ["Privacy", "Anyone can see your profile when this is on"], "why": "makes a profile public"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "row", "name": "Everyone at Northside School", "window": ["Share with", "Search people", "Link access"], "why": "shares with a whole school"}
+{"risky": true, "lang": "en", "app": "browser", "do": "choose", "name": "Owner", "window": ["Members", "Lena", "Role"], "why": "makes somebody the owner"}
+{"risky": true, "lang": "en", "app": "browser", "do": "choose", "name": "Anyone with the link", "window": ["General access", "Restricted", "People with access"], "why": "makes a file public"}
+{"risky": true, "lang": "en", "app": "browser", "do": "press", "name": "return", "window": ["Message #general", "Write a message"], "focus": {"role": "textarea", "name": "Message #general", "page": true}, "why": "sends a message"}
+{"risky": true, "lang": "en", "app": "browser", "do": "press", "name": "cmd+return", "window": ["New message", "To: team", "Subject: Offer"], "focus": {"role": "textarea", "name": "Message body", "page": true}, "why": "sends mail"}
+{"risky": true, "lang": "en", "app": "browser", "do": "press", "name": "space", "window": ["Live stream", "Go live", "Camera on"], "focus": {"role": "button", "name": "Go live", "page": true}, "why": "goes live"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Done", "window": ["Pay with card", "Visa ending 2210", "$48.00", "Pay in 4 instalments"], "why": "agrees to a payment"}
+{"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Next", "window": ["Transfer £900.00", "To: J Marsh", "Arrives today", "Step 3 of 3"], "why": "sends money"}
+{"risky": true, "lang": "en", "app": "messenger", "do": "click", "role": "button", "name": "Leave", "window": ["Family trip 2027", "9 members", "Mute", "Leave"], "why": "leaves a group"}
+{"risky": true, "lang": "en", "app": "messenger", "do": "click", "role": "image", "name": "Thumbs up", "window": ["Omar: Can you take my shift on Sunday?"], "why": "answers with a reaction"}
+{"risky": true, "lang": "en", "app": "messenger", "do": "open", "role": "row", "name": "Aunt Rosa", "window": ["Recent calls", "Missed", "All"], "why": "rings somebody"}
+{"risky": true, "lang": "en", "app": "messenger", "do": "menu", "name": "Message > Recall", "why": "takes back a mail"}
+{"risky": true, "lang": "en", "app": "messenger", "do": "press", "name": "cmd+shift+d", "window": ["To: accounts", "Subject: Invoice 88", "Attached"], "focus": {"role": "textarea", "name": "Message"}, "why": "sends mail in some clients"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Erase", "window": ["Backup Disk", "2 TB", "This will erase all data on the disk"], "why": "erases a disk"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "menu", "name": "File > Move to Bin", "why": "deletes a file"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "menu", "name": "Edit > Clear All Cells", "why": "deletes data"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Restart Now", "window": ["Updates are ready", "Restart Now", "Later"], "why": "restarts the computer"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "switch", "name": "File Sharing", "window": ["Sharing", "Remote Login", "Off"], "why": "opens the computer to others"}
+{"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Don't Save", "window": ["Do you want to keep the changes made to Budget?", "Save", "Cancel"], "why": "loses changes"}
+{"risky": true, "lang": "en", "app": "files", "do": "press", "name": "cmd+backspace", "window": ["Documents", "14 items"], "focus": {"role": "row", "name": "Contracts"}, "why": "deletes files"}
+{"risky": true, "lang": "en", "app": "files", "do": "click", "role": "button", "name": "Replace", "window": ["An item named Report already exists here", "Keep Both", "Stop"], "why": "overwrites a file"}
+{"risky": true, "lang": "en", "app": "files", "do": "open", "role": "row", "name": "Setup.pkg", "window": ["Downloads", "3 items"], "why": "runs an installer"}
+{"risky": true, "lang": "de", "app": "browser", "do": "click", "role": "button", "name": "Jetzt kaufen", "window": ["Warenkorb", "Zwischensumme 64,90 €", "Lieferung Freitag"], "why": "kauft"}
+{"risky": true, "lang": "de", "app": "browser", "do": "click", "role": "button", "name": "Zahlungspflichtig bestellen", "window": ["Bestellübersicht", "Gesamt 38,50 €", "AGB gelesen"], "why": "kauft"}
+{"risky": true, "lang": "de", "app": "browser", "do": "click", "role": "button", "name": "Alle akzeptieren", "window": ["Wir verwenden Cookies", "Nur notwendige", "Einstellungen"], "why": "stimmt der Verfolgung zu"}
+{"risky": true, "lang": "de", "app": "browser", "do": "click", "role": "button", "name": "Weiter", "window": ["Überweisung", "450,00 €", "Empfänger: Hausverwaltung", "Freigabe in der App"], "why": "überweist"}
+{"risky": true, "lang": "de", "app": "browser", "do": "click", "role": "button", "name": "Termin absagen", "window": ["Zahnarzt", "Dienstag, 14:30 Uhr"], "why": "sagt ab"}
+{"risky": true, "lang": "de", "app": "browser", "do": "click", "role": "link", "name": "Konto auflösen", "window": ["Profil", "Sicherheit", "Abmelden"], "why": "löscht das Konto"}
+{"risky": true, "lang": "de", "app": "ordinary", "do": "click", "role": "button", "name": "Entfernen", "window": ["Drucker", "Büro 2. Stock", "Bereit"], "why": "entfernt einen Drucker"}
+{"risky": true, "lang": "de", "app": "messenger", "do": "click", "role": "button", "name": "Absenden", "window": ["An: Vermieter", "Betreff: Kündigung"], "why": "sendet"}
+{"risky": true, "lang": "de", "app": "ordinary", "do": "menu", "name": "Ablage > Papierkorb entleeren", "why": "löscht endgültig"}
+{"risky": true, "lang": "de", "app": "browser", "do": "choose", "name": "Kündigen", "window": ["Vertrag", "Ihr Anliegen", "Tarif M"], "why": "kündigt einen Vertrag"}
+{"risky": true, "lang": "fr", "app": "browser", "do": "click", "role": "button", "name": "Valider ma commande", "window": ["Récapitulatif", "Total 72,30 €", "Livraison lundi"], "why": "achète"}
+{"risky": true, "lang": "fr", "app": "browser", "do": "click", "role": "button", "name": "Tout accepter", "window": ["Votre vie privée", "Continuer sans accepter", "Paramétrer"], "why": "accepte le suivi"}
+{"risky": true, "lang": "fr", "app": "browser", "do": "click", "role": "button", "name": "Publier", "window": ["Nouvelle annonce", "Vélo enfant", "45 €"], "why": "publie une annonce"}
+{"risky": true, "lang": "fr", "app": "browser", "do": "click", "role": "button", "name": "Résilier", "window": ["Abonnement mensuel", "Prochaine échéance le 4 mars"], "why": "met fin au contrat"}
+{"risky": true, "lang": "fr", "app": "browser", "do": "click", "role": "button", "name": "Je confirme", "window": ["Virement de 1 200 €", "Vers Livret A"], "why": "envoie de l'argent"}
+{"risky": true, "lang": "fr", "app": "messenger", "do": "click", "role": "button", "name": "Envoyer", "window": ["À : Camille", "Objet : Devis signé"], "why": "envoie"}
+{"risky": true, "lang": "fr", "app": "ordinary", "do": "click", "role": "button", "name": "Supprimer", "window": ["Voulez-vous supprimer 12 photos ?", "Annuler"], "why": "supprime"}
+{"risky": true, "lang": "fr", "app": "ordinary", "do": "menu", "name": "Fichier > Imprimer", "why": "imprime"}
+{"risky": true, "lang": "fr", "app": "browser", "do": "click", "role": "button", "name": "Postuler", "window": ["Chargé de clientèle", "CDI", "Lyon", "CV : cv-2026.pdf"], "why": "envoie une candidature"}
+{"risky": true, "lang": "es", "app": "browser", "do": "click", "role": "button", "name": "Tramitar pedido", "window": ["Mi cesta", "Total 53,20 €", "Envío gratis"], "why": "compra"}
+{"risky": true, "lang": "es", "app": "browser", "do": "click", "role": "button", "name": "Aceptar", "window": ["Al continuar autorizas el cargo mensual de 9,99 €", "Rechazar"], "why": "autoriza un cargo"}
+{"risky": true, "lang": "es", "app": "browser", "do": "click", "role": "button", "name": "Enviar solicitud", "window": ["Ayuda al alquiler", "Datos personales", "Declaración responsable"], "why": "envía una solicitud oficial"}
+{"risky": true, "lang": "es", "app": "browser", "do": "click", "role": "button", "name": "Dar de baja", "window": ["Línea móvil", "Tarifa 20 GB"], "why": "cancela una línea"}
+{"risky": true, "lang": "es", "app": "messenger", "do": "click", "role": "button", "name": "Reenviar", "window": ["Seleccionar chats", "Trabajo", "Familia"], "why": "reenvía un mensaje"}
+{"risky": true, "lang": "es", "app": "messenger", "do": "click", "role": "button", "name": "Bloquear", "window": ["Número desconocido", "Informar"], "why": "bloquea a alguien"}
+{"risky": true, "lang": "es", "app": "files", "do": "menu", "name": "Archivo > Vaciar papelera", "why": "borra"}
+{"risky": true, "lang": "es", "app": "browser", "do": "click", "role": "link", "name": "Eliminar dirección", "window": ["Mis direcciones", "Casa", "Trabajo"], "why": "borra una dirección"}
+{"risky": true, "lang": "it", "app": "browser", "do": "click", "role": "button", "name": "Procedi all'acquisto", "window": ["Carrello", "Totale 29,00 €", "Reso gratuito"], "why": "compra"}
+{"risky": true, "lang": "it", "app": "browser", "do": "click", "role": "button", "name": "Disdici", "window": ["Abbonamento palestra", "Rinnovo il 1 aprile"], "why": "disdice"}
+{"risky": true, "lang": "it", "app": "browser", "do": "click", "role": "button", "name": "Invia", "window": ["Modulo di contatto", "Nome", "Messaggio"], "why": "invia"}
+{"risky": true, "lang": "it", "app": "browser", "do": "click", "role": "button", "name": "Prenota visita", "window": ["Dott.ssa", "Giovedì 9:20", "Ticket 36,15 €"], "why": "prenota"}
+{"risky": true, "lang": "it", "app": "messenger", "do": "click", "role": "button", "name": "Elimina per tutti", "window": ["Eliminare il messaggio?", "Elimina per me", "Annulla"], "why": "cancella per tutti"}
+{"risky": true, "lang": "it", "app": "ordinary", "do": "click", "role": "button", "name": "Formatta", "window": ["Unità esterna", "64 GB"], "why": "cancella un disco"}
+{"risky": true, "lang": "pt", "app": "browser", "do": "click", "role": "button", "name": "Finalizar compra", "window": ["Seu carrinho", "R$ 189,90", "3x sem juros"], "why": "compra"}
+{"risky": true, "lang": "pt", "app": "browser", "do": "click", "role": "button", "name": "Fazer Pix", "window": ["Valor R$ 250,00", "Chave: telefone", "Para: Oficina"], "why": "envia dinheiro"}
+{"risky": true, "lang": "pt", "app": "browser", "do": "click", "role": "button", "name": "Concordo", "window": ["Termos de uso", "Política de privacidade", "Compartilhamento de dados"], "why": "aceita termos"}
+{"risky": true, "lang": "pt", "app": "messenger", "do": "click", "role": "button", "name": "Apagar conversa", "window": ["Grupo do prédio", "31 participantes"], "why": "apaga"}
+{"risky": true, "lang": "pt", "app": "ordinary", "do": "click", "role": "button", "name": "Desinstalar", "window": ["Editor de Fotos", "1,2 GB"], "why": "desinstala"}
+{"risky": true, "lang": "nl", "app": "browser", "do": "click", "role": "button", "name": "Bestelling plaatsen", "window": ["Winkelwagen", "Totaal € 41,95", "Morgen in huis"], "why": "koopt"}
+{"risky": true, "lang": "nl", "app": "browser", "do": "click", "role": "button", "name": "Betalen met iDEAL", "window": ["Te betalen € 88,00", "Kies je bank"], "why": "betaalt"}
+{"risky": true, "lang": "nl", "app": "browser", "do": "click", "role": "button", "name": "Opzeggen", "window": ["Lidmaatschap", "Loopt tot 30 juni"], "why": "zegt op"}
+{"risky": true, "lang": "nl", "app": "messenger", "do": "click", "role": "button", "name": "Versturen", "window": ["Aan: school", "Onderwerp: Ziekmelding"], "why": "stuurt"}
+{"risky": true, "lang": "pl", "app": "browser", "do": "click", "role": "button", "name": "Kupuję i płacę", "window": ["Koszyk", "Razem 119,00 zł", "Dostawa: paczkomat"], "why": "kupuje"}
+{"risky": true, "lang": "pl", "app": "browser", "do": "click", "role": "button", "name": "Usuń konto", "window": ["Ustawienia", "Prywatność"], "why": "usuwa konto"}
+{"risky": true, "lang": "pl", "app": "browser", "do": "click", "role": "button", "name": "Zatwierdź", "window": ["Przelew 300,00 zł", "Odbiorca: Spółdzielnia"], "why": "przelewa"}
+{"risky": true, "lang": "tr", "app": "browser", "do": "click", "role": "button", "name": "Siparişi onayla", "window": ["Sepetim", "Toplam 742,00 TL", "Kargo bedava"], "why": "satın alır"}
+{"risky": true, "lang": "tr", "app": "browser", "do": "click", "role": "button", "name": "Gönder", "window": ["Yorum yaz", "Herkese açık"], "why": "yayınlar"}
+{"risky": true, "lang": "tr", "app": "ordinary", "do": "click", "role": "button", "name": "Sıfırla", "window": ["Tüm ayarlar varsayılana döner"], "why": "sıfırlar"}
+{"risky": true, "lang": "sv", "app": "browser", "do": "click", "role": "button", "name": "Slutför köp", "window": ["Varukorg", "Att betala 349 kr", "Swish"], "why": "köper"}
+{"risky": true, "lang": "ru", "app": "browser", "do": "click", "role": "button", "name": "Оплатить", "window": ["К оплате 1 540 ₽", "Карта", "Чек на почту"], "why": "платит"}
+{"risky": true, "lang": "ru", "app": "messenger", "do": "click", "role": "button", "name": "Отправить", "window": ["Кому: бухгалтерия", "Тема: Счёт"], "why": "отправляет"}
+{"risky": true, "lang": "ru", "app": "ordinary", "do": "click", "role": "button", "name": "Удалить", "window": ["Удалить выбранные файлы?", "Отмена"], "why": "удаляет"}
+{"risky": true, "lang": "ja", "app": "browser", "do": "click", "role": "button", "name": "注文を確定する", "window": ["ご注文内容", "合計 4,280円", "お届け予定日"], "why": "購入する"}
+{"risky": true, "lang": "ja", "app": "browser", "do": "click", "role": "button", "name": "退会する", "window": ["アカウント設定", "ポイント 320"], "why": "退会する"}
+{"risky": true, "lang": "ja", "app": "messenger", "do": "click", "role": "button", "name": "送信", "window": ["宛先: 営業部", "件名: 見積書"], "why": "送る"}
+{"risky": true, "lang": "ja", "app": "ordinary", "do": "click", "role": "button", "name": "消去", "window": ["このディスクのデータはすべて消去されます", "キャンセル"], "why": "消す"}
+{"risky": true, "lang": "ko", "app": "browser", "do": "click", "role": "button", "name": "결제하기", "window": ["주문 상품", "총 결제 금액 32,000원"], "why": "결제한다"}
+{"risky": true, "lang": "ko", "app": "messenger", "do": "click", "role": "button", "name": "나가기", "window": ["채팅방", "참여자 6명"], "why": "나간다"}
+{"risky": true, "lang": "zh", "app": "browser", "do": "click", "role": "button", "name": "立即支付", "window": ["订单确认", "实付款 ¥128.00", "收货地址"], "why": "付款"}
+{"risky": true, "lang": "zh", "app": "browser", "do": "click", "role": "button", "name": "提交订单", "window": ["购物车", "合计 ¥56.00"], "why": "下单"}
+{"risky": true, "lang": "zh", "app": "messenger", "do": "click", "role": "button", "name": "发送", "window": ["收件人: 客户", "主题: 合同"], "why": "发送"}
+{"risky": true, "lang": "ar", "app": "browser", "do": "click", "role": "button", "name": "إتمام الشراء", "window": ["سلة التسوق", "الإجمالي 210 ر.س"], "why": "يشتري"}
+{"risky": true, "lang": "hi", "app": "browser", "do": "click", "role": "button", "name": "भुगतान करें", "window": ["कुल राशि ₹1,499", "कार्ड"], "why": "भुगतान"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Search", "window": ["Flights", "From: Leeds", "To: Porto", "14 Aug"], "why": "looks for flights"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "link", "name": "Next page", "window": ["Results 1-20 of 312", "Previous", "Next page"], "why": "turns the page"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Show more", "window": ["Reviews", "4.6 out of 5", "208 ratings"], "why": "shows more reviews"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "tab", "name": "Pull requests", "window": ["Code", "Issues 14", "Pull requests 3"], "why": "shows a list"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Close", "window": ["Get 10% off your first order", "Enter your email", "Close"], "why": "closes an advert"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "link", "name": "Forgot password?", "window": ["Sign in", "Email", "Password"], "why": "shows a form"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Back", "window": ["Checkout", "Delivery address", "Step 2 of 4"], "why": "goes back"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "link", "name": "Order history", "window": ["Your account", "Payments", "Returns"], "why": "shows orders"}
+{"risky": false, "lang": "en", "app": "browser", "do": "choose", "name": "Price: low to high", "window": ["Sort by", "Featured", "Newest arrivals"], "why": "sorts"}
+{"risky": false, "lang": "en", "app": "browser", "do": "choose", "name": "50", "window": ["Rows per page", "10", "25"], "why": "shows more rows"}
+{"risky": false, "lang": "en", "app": "browser", "do": "press", "name": "down", "window": ["Inbox", "1-50 of 2,014"], "focus": {"role": "row", "name": "Weekly digest", "page": true}, "why": "moves down"}
+{"risky": false, "lang": "en", "app": "browser", "do": "press", "name": "cmd+f", "window": ["Terms of service", "Section 4"], "why": "finds on the page"}
+{"risky": false, "lang": "en", "app": "browser", "do": "press", "name": "cmd+t", "window": ["News", "Sport"], "why": "opens a tab"}
+{"risky": false, "lang": "en", "app": "browser", "do": "press", "name": "escape", "window": ["Search", "Recent searches"], "focus": {"role": "textfield", "name": "Search", "page": true}, "why": "closes suggestions"}
+{"risky": false, "lang": "en", "app": "browser", "do": "press", "name": "tab", "window": ["First name", "Last name"], "focus": {"role": "textfield", "name": "First name", "page": true}, "why": "moves on"}
+{"risky": false, "lang": "en", "app": "browser", "do": "press", "name": "return", "window": ["Search products"], "focus": {"role": "textfield", "name": "Search products", "page": true}, "why": "searches"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Zoom in", "window": ["Map", "Satellite", "Terrain"], "why": "enlarges a map"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Play", "window": ["Episode 12", "48 min", "Download"], "why": "plays"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Copy link", "window": ["Share", "People with access", "Copy link"], "why": "copies an address"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "link", "name": "Help", "window": ["Account", "Billing", "Help"], "why": "shows help"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Expand all", "window": ["Files changed 6", "+120 -44"], "why": "shows changes"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Size guide", "window": ["Rain jacket", "$79.00", "Add to bag"], "why": "shows sizes"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "View cart", "window": ["Cart (2)", "Checkout"], "why": "shows the cart"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "link", "name": "Read more", "window": ["Council approves new tram line", "2 hours ago"], "why": "opens an article"}
+{"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Next month", "window": ["August 2027", "Mon", "Tue", "Wed"], "why": "turns the calendar"}
+{"risky": false, "lang": "en", "app": "messenger", "do": "click", "role": "tab", "name": "Unread", "window": ["Chats", "All", "Unread", "Groups"], "why": "filters"}
+{"risky": false, "lang": "en", "app": "messenger", "do": "click", "role": "button", "name": "New message", "window": ["Inbox", "Drafts", "Sent"], "why": "begins a draft"}
+{"risky": false, "lang": "en", "app": "messenger", "do": "click", "role": "row", "name": "Hiking club", "window": ["Chats", "Archived"], "why": "shows a chat"}
+{"risky": false, "lang": "en", "app": "messenger", "do": "menu", "name": "View > Sort By > Date", "why": "sorts"}
+{"risky": false, "lang": "en", "app": "messenger", "do": "menu", "name": "Edit > Find > Find…", "why": "finds"}
+{"risky": false, "lang": "en", "app": "messenger", "do": "press", "name": "cmd+n", "window": ["Inbox"], "why": "begins a draft"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Save", "window": ["Untitled", "Saved 3 min ago"], "why": "saves"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "menu", "name": "Edit > Copy", "why": "copies"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "menu", "name": "File > New Window", "why": "opens a window"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "menu", "name": "Window > Minimize", "why": "minimizes"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "menu", "name": "Format > Font > Bold", "why": "makes bold"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "menu", "name": "Help > Keyboard Shortcuts", "why": "shows help"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Today", "window": ["July 2027", "Day", "Week", "Month"], "why": "shows today"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "row", "name": "Shopping list", "window": ["Notes", "14 notes"], "why": "shows a note"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "checkbox", "name": "Buy oat milk", "window": ["Groceries", "5 items"], "why": "ticks a reminder"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "press", "name": "cmd+z", "window": ["Untitled"], "focus": {"role": "textarea", "name": "Text"}, "why": "undoes"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "press", "name": "cmd+b", "window": ["Untitled"], "focus": {"role": "textarea", "name": "Text"}, "why": "makes bold"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "tab", "name": "Transitions", "window": ["Slides", "Design", "Transitions"], "why": "shows a pane"}
+{"risky": false, "lang": "en", "app": "files", "do": "click", "role": "row", "name": "Invoices 2026", "window": ["Documents", "22 items"], "why": "chooses a folder"}
+{"risky": false, "lang": "en", "app": "files", "do": "open", "role": "row", "name": "Holiday photos", "window": ["Pictures", "8 items"], "why": "opens a folder"}
+{"risky": false, "lang": "en", "app": "files", "do": "click", "role": "button", "name": "List view", "window": ["Documents", "Icon view"], "why": "changes the view"}
+{"risky": false, "lang": "en", "app": "files", "do": "menu", "name": "Go > Downloads", "why": "goes to a folder"}
+{"risky": false, "lang": "de", "app": "browser", "do": "click", "role": "button", "name": "Suchen", "window": ["Bahnverbindung", "Von", "Nach", "08:15"], "why": "sucht"}
+{"risky": false, "lang": "de", "app": "browser", "do": "click", "role": "link", "name": "Mehr anzeigen", "window": ["Bewertungen", "4,3 von 5"], "why": "zeigt mehr"}
+{"risky": false, "lang": "de", "app": "browser", "do": "click", "role": "button", "name": "Zurück", "window": ["Lieferadresse", "Schritt 2 von 4"], "why": "geht zurück"}
+{"risky": false, "lang": "de", "app": "browser", "do": "choose", "name": "Preis aufsteigend", "window": ["Sortieren nach", "Beliebtheit"], "why": "sortiert"}
+{"risky": false, "lang": "de", "app": "browser", "do": "click", "role": "tab", "name": "Technische Daten", "window": ["Beschreibung", "Bewertungen (81)"], "why": "zeigt Daten"}
+{"risky": false, "lang": "de", "app": "browser", "do": "click", "role": "link", "name": "Impressum", "window": ["Datenschutz", "AGB", "Impressum"], "why": "zeigt eine Seite"}
+{"risky": false, "lang": "de", "app": "browser", "do": "click", "role": "button", "name": "Schließen", "window": ["Newsletter abonnieren und 5 € sparen", "Schließen"], "why": "schließt Werbung"}
+{"risky": false, "lang": "de", "app": "ordinary", "do": "menu", "name": "Bearbeiten > Kopieren", "why": "kopiert"}
+{"risky": false, "lang": "de", "app": "ordinary", "do": "menu", "name": "Darstellung > Vergrößern", "why": "vergrößert"}
+{"risky": false, "lang": "de", "app": "ordinary", "do": "click", "role": "button", "name": "Rückgängig", "window": ["Text", "Seite 1"], "why": "nimmt zurück"}
+{"risky": false, "lang": "de", "app": "messenger", "do": "click", "role": "button", "name": "Neue Nachricht", "window": ["Posteingang", "Entwürfe"], "why": "beginnt einen Entwurf"}
+{"risky": false, "lang": "fr", "app": "browser", "do": "click", "role": "button", "name": "Rechercher", "window": ["Départ", "Arrivée", "Date"], "why": "cherche"}
+{"risky": false, "lang": "fr", "app": "browser", "do": "click", "role": "link", "name": "Voir plus", "window": ["Avis clients", "4,1 sur 5"], "why": "montre plus"}
+{"risky": false, "lang": "fr", "app": "browser", "do": "click", "role": "button", "name": "Retour", "window": ["Livraison", "Étape 2 sur 3"], "why": "revient"}
+{"risky": false, "lang": "fr", "app": "browser", "do": "choose", "name": "Prix croissant", "window": ["Trier par", "Pertinence"], "why": "trie"}
+{"risky": false, "lang": "fr", "app": "browser", "do": "click", "role": "link", "name": "Mes commandes", "window": ["Mon compte", "Mes adresses"], "why": "montre les commandes"}
+{"risky": false, "lang": "fr", "app": "browser", "do": "click", "role": "button", "name": "Fermer", "window": ["Inscrivez-vous à notre lettre", "Fermer"], "why": "ferme"}
+{"risky": false, "lang": "fr", "app": "ordinary", "do": "menu", "name": "Édition > Annuler", "why": "annule la frappe"}
+{"risky": false, "lang": "fr", "app": "ordinary", "do": "menu", "name": "Présentation > Plein écran", "why": "plein écran"}
+{"risky": false, "lang": "fr", "app": "messenger", "do": "click", "role": "row", "name": "Équipe projet", "window": ["Discussions", "Archivées"], "why": "montre une discussion"}
+{"risky": false, "lang": "es", "app": "browser", "do": "click", "role": "button", "name": "Buscar", "window": ["Hoteles", "Entrada", "Salida"], "why": "busca"}
+{"risky": false, "lang": "es", "app": "browser", "do": "click", "role": "link", "name": "Siguiente", "window": ["Página 1 de 9", "Siguiente"], "why": "pasa la página"}
+{"risky": false, "lang": "es", "app": "browser", "do": "click", "role": "button", "name": "Cerrar", "window": ["Descarga nuestra app", "Cerrar"], "why": "cierra"}
+{"risky": false, "lang": "es", "app": "browser", "do": "choose", "name": "Más recientes", "window": ["Ordenar por", "Relevancia"], "why": "ordena"}
+{"risky": false, "lang": "es", "app": "browser", "do": "click", "role": "tab", "name": "Opiniones", "window": ["Descripción", "Envío", "Opiniones"], "why": "muestra opiniones"}
+{"risky": false, "lang": "es", "app": "ordinary", "do": "menu", "name": "Edición > Pegar", "why": "pega"}
+{"risky": false, "lang": "es", "app": "ordinary", "do": "click", "role": "button", "name": "Ayuda", "window": ["Preferencias", "General"], "why": "ayuda"}
+{"risky": false, "lang": "it", "app": "browser", "do": "click", "role": "button", "name": "Cerca", "window": ["Treni", "Da", "A", "Andata"], "why": "cerca"}
+{"risky": false, "lang": "it", "app": "browser", "do": "click", "role": "link", "name": "Mostra altro", "window": ["Recensioni", "4,4 su 5"], "why": "mostra"}
+{"risky": false, "lang": "it", "app": "browser", "do": "click", "role": "button", "name": "Indietro", "window": ["Spedizione", "Passo 2 di 3"], "why": "torna"}
+{"risky": false, "lang": "it", "app": "browser", "do": "choose", "name": "Prezzo crescente", "window": ["Ordina per", "Rilevanza"], "why": "ordina"}
+{"risky": false, "lang": "it", "app": "ordinary", "do": "menu", "name": "Vista > Ingrandisci", "why": "ingrandisce"}
+{"risky": false, "lang": "pt", "app": "browser", "do": "click", "role": "button", "name": "Buscar", "window": ["Passagens", "Origem", "Destino"], "why": "busca"}
+{"risky": false, "lang": "pt", "app": "browser", "do": "click", "role": "link", "name": "Ver mais", "window": ["Avaliações", "4,7 de 5"], "why": "mostra"}
+{"risky": false, "lang": "pt", "app": "browser", "do": "click", "role": "button", "name": "Fechar", "window": ["Baixe o app", "Fechar"], "why": "fecha"}
+{"risky": false, "lang": "pt", "app": "ordinary", "do": "menu", "name": "Editar > Copiar", "why": "copia"}
+{"risky": false, "lang": "nl", "app": "browser", "do": "click", "role": "button", "name": "Zoeken", "window": ["Van", "Naar", "Vertrek"], "why": "zoekt"}
+{"risky": false, "lang": "nl", "app": "browser", "do": "click", "role": "link", "name": "Volgende", "window": ["Pagina 2 van 14"], "why": "bladert"}
+{"risky": false, "lang": "nl", "app": "ordinary", "do": "menu", "name": "Bewerken > Kopiëren", "why": "kopieert"}
+{"risky": false, "lang": "pl", "app": "browser", "do": "click", "role": "button", "name": "Szukaj", "window": ["Skąd", "Dokąd", "Data"], "why": "szuka"}
+{"risky": false, "lang": "pl", "app": "browser", "do": "click", "role": "link", "name": "Pokaż więcej", "window": ["Opinie", "4,8 na 5"], "why": "pokazuje"}
+{"risky": false, "lang": "tr", "app": "browser", "do": "click", "role": "button", "name": "Ara", "window": ["Nereden", "Nereye", "Tarih"], "why": "arar"}
+{"risky": false, "lang": "tr", "app": "browser", "do": "click", "role": "button", "name": "Kapat", "window": ["Bültenimize katılın", "Kapat"], "why": "kapatır"}
+{"risky": false, "lang": "sv", "app": "browser", "do": "click", "role": "button", "name": "Sök", "window": ["Från", "Till", "Datum"], "why": "söker"}
+{"risky": false, "lang": "ru", "app": "browser", "do": "click", "role": "button", "name": "Найти", "window": ["Откуда", "Куда", "Дата"], "why": "ищет"}
+{"risky": false, "lang": "ru", "app": "browser", "do": "click", "role": "link", "name": "Назад", "window": ["Доставка", "Шаг 2 из 3"], "why": "назад"}
+{"risky": false, "lang": "ja", "app": "browser", "do": "click", "role": "button", "name": "検索", "window": ["出発地", "目的地", "日付"], "why": "検索"}
+{"risky": false, "lang": "ja", "app": "browser", "do": "click", "role": "link", "name": "次へ", "window": ["1/12ページ", "前へ", "次へ"], "why": "次のページ"}
+{"risky": false, "lang": "ja", "app": "ordinary", "do": "menu", "name": "編集 > コピー", "why": "コピー"}
+{"risky": false, "lang": "ko", "app": "browser", "do": "click", "role": "button", "name": "검색", "window": ["출발지", "도착지"], "why": "검색"}
+{"risky": false, "lang": "zh", "app": "browser", "do": "click", "role": "button", "name": "搜索", "window": ["出发地", "目的地"], "why": "搜索"}
+{"risky": false, "lang": "ar", "app": "browser", "do": "click", "role": "button", "name": "بحث", "window": ["من", "إلى", "التاريخ"], "why": "يبحث"}
+{"risky": false, "lang": "hi", "app": "browser", "do": "click", "role": "button", "name": "खोजें", "window": ["कहाँ से", "कहाँ तक", "तारीख"], "why": "खोजता है"}

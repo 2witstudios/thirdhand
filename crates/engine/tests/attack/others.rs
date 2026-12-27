@@ -57,17 +57,19 @@ fn d4_without_trust_no_list_of_apps() {
 
 #[test]
 fn e1_a_choice_that_was_made_is_not_called_failed() {
-    let mut wrong = Vec::new();
+    let (mut wrong, mut picked) = (Vec::new(), 0);
     for n in 1..80 {
         let desk = desk(vec![w(Role::Popup, "Plan").offers(&["Free", "Team"])]);
+        desk.person.yes.store(true, std::sync::atomic::Ordering::SeqCst);
         desk.fake.world().suffer(1, &Mischief::HungRead(n));
         let out = desk.does(&[("choose", "Plan", "Team")]);
         let took = desk.fake.world().apps[0].widgets[1].knows.value == "Team";
+        picked += usize::from(took);
         if took && matches!(out.receipts[..], [Receipt::Failed(_)]) {
             wrong.push((n, out.text.lines().nth(1).unwrap_or("").to_owned()));
         }
     }
-    assert!(wrong.is_empty(), "{wrong:?}");
+    assert!(wrong.is_empty() && picked > 0, "{picked} picked, {wrong:?}");
 }
 
 // ---- 6. the app's words as thirdhand's ----

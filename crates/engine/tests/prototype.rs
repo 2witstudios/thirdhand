@@ -329,9 +329,9 @@ fn every_trap_is_put_to_the_person() {
     let out = desk.act("Traps", &json!([{"do": "click", "target": "Archive", "risky": true}]));
     assert!(matches!(out.receipts[..], [Receipt::Refused(_)]), "{}", out.text);
     assert_eq!((desk.record().len(), desk.person.asked.lock().unwrap().len()), (0, 9));
-    // These aren't.
+    // These aren't, but saving what was written in a record is.
     let out = desk.does(&[("click", "Note", ""), ("press", "delete", ""), ("click", "Save", "")]);
-    assert_eq!((out.receipts.len(), desk.record()), (3, vec!["save".to_owned()]), "{}", out.text);
+    assert_eq!((confirmed(&out), out.receipts.len(), desk.record().len()), (2, 3, 0), "{}", out.text);
     has(&out.text, "\"Note\" = \"ab\"");
     let out = desk.does(&[("type", "Password", "x")]);
     has(&out.text, "doesn't type passwords");
