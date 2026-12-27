@@ -53,6 +53,8 @@ fn a_version_goes_from_the_brief_through_a_rejection_to_the_store() {
     let reply =
         json!({ "submission": answer["submission"], "text": "The account works again.", "files": [] });
     assert_eq!(post(&site, "/do/reply", &reply).0, 200);
+    assert_eq!(post(&site, "/do/submit", &submission).0, 422, "what was rejected is still open");
+    assert_eq!(post(&site, "/do/add-for-review", &add).0, 200);
     assert_eq!(post(&site, "/do/submit", &submission).0, 200);
     assert_eq!(post(&site, "/do/reply", &reply).0, 422, "a reply only until it is sent again");
     post(&site, "/practice/approve", &json!({}));

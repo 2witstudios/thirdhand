@@ -6,6 +6,10 @@
 //! submission: when that one was rejected or taken back, the old code no longer fits. Like `store`'s, it isn't a
 //! person's yes.
 //!
+//! A version that was rejected goes again in the submission it is in, which keeps its ID. So that code also stands for
+//! the time the submission was last sent, and for the hour: it is good for one to two hours. If Apple doesn't renew
+//! that time, a second rejection within these hours is the one case in which an old code still fits.
+//!
 //! In a draft, Apple locks the pictures of a version and perhaps not its texts. So everything is compared again right
 //! before it is sent, and once more afterwards: what changed in between is said, never kept quiet.
 
@@ -29,8 +33,8 @@ const DOUBTS: u32 = 8;
 enum End {
     /// It is submitted, or review is even behind it.
     Over(Stand),
-    /// Not submitted: this isn't as the brief says any more.
-    Differs(Plan),
+    /// Not submitted: this isn't as the brief says any more. And whether the version is closed to changes.
+    Differs(Plan, bool),
     /// Someone did something else meanwhile. What this run did, and what came between.
     Changed(String),
 }
@@ -42,52 +46,71 @@ pub(crate) fn submit(
     ready: &Ready,
     text: &str,
     code: Option<&str>,
+    now: u64,
     say: &mut dyn FnMut(&str),
 ) -> Result<u8, Trouble> {
     let release = &ready.brief.release;
     let Some(build) = &release.build else {
         return Ok(crate::questions(&["release.build: which build should be submitted?".to_owned()], say));
     };
-    let stand = stand(apple, app, ready)?;
+    let stand = stand(apple, app, &ready.brief)?;
     if matches!(stand.next, Next::Submitted(_) | Next::Past) {
         return over(apple, app, ready, &stand, say);
     }
     let plan = compare(apple, app, ready)?;
     let ends = crate::report(&plan, 0, say);
     if !plan.done() {
-        if state(&stand.version) == "READY_FOR_REVIEW" {
+        if closed(&stand) {
             say(IN_A_DRAFT);
         }
         return Ok(ends);
     }
-    let code_of = |stand: &Stand| {
+    let code_in = |hour: u64, stand: &Stand| {
         let marks = ready.files.values().map(|f| f.mark.clone());
         let lines = [id(app), id(&stand.version), build, text].map(str::to_owned);
-        shop::code(lines.into_iter().chain([goes_out(&stand.version)]).chain(marks).chain(stand.sent.clone()))
+        let again = stand.again.then(|| format!("again {hour}")).into_iter().chain(stand.beside.clone());
+        let lines = lines.into_iter().chain([goes_out(&stand.version)]).chain(marks);
+        shop::code(lines.chain(stand.sent.clone()).chain(again))
     };
+    let hour = now / 3600;
+    // The hour that the given code is from.
+    let from = [hour, hour.saturating_sub(1)].into_iter().find(|h| code == Some(&code_in(*h, &stand)));
+    let code_of = |stand: &Stand| code_in(from.unwrap_or(hour), stand);
     let ours = code_of(&stand);
-    if code != Some(&ours) {
+    if from.is_none() {
         let name = name(ready, build);
         say(&format!("submit  {name}, for {}. {}", ready.brief.app.platform, goes_out(&stand.version)));
         if state(&stand.version) == "DEVELOPER_REJECTED" {
             say("submit  This version was submitted before and taken back");
         }
+        if stand.again {
+            say(
+                "submit  App Review rejected this version. Sending it again starts a new review and ends the \
+                 conversation about the last one. If they only asked something, a reply on App Store Connect is enough",
+            );
+        }
+        for other in &stand.beside {
+            say(&format!("submit  With it goes what App Review accepted: {other}"));
+        }
         say("submit  What this tool can't see: whether the App Privacy answers are published and still true");
         if code.is_some() {
             say(
-                "Not submitted. The code is for something else: the brief, the build, the release or the submissions changed.",
+                "Not submitted. The code is for something else: the brief, the build, the release or the submissions \
+                 changed, or it is too old.",
             );
         }
-        say(&format!("code    {ours}   submits exactly this, once"));
+        let until = if stand.again { ", within the hour" } else { "" };
+        say(&format!("code    {ours}   submits exactly this, once{until}"));
         return Ok(1);
     }
     apple.may_submit();
-    let inside = matches!(stand.next, Next::Step(Step::Submit(_)));
+    let inside = held(&stand);
     match go(apple, app, ready, (&ours, &code_of), inside, say)? {
         End::Over(stand) => over(apple, app, ready, &stand, say),
-        End::Differs(plan) => {
+        End::Differs(plan, closed) => {
             let ends = crate::report(&plan, apple.writes(), say);
-            say(&format!("Not submitted: this changed after it was compared. {IN_A_DRAFT}"));
+            let how = if closed { IN_A_DRAFT } else { "" };
+            say(format!("Not submitted: this changed after it was compared. {how}").trim_end());
             Ok(ends)
         }
         End::Changed(what) => {
@@ -95,6 +118,11 @@ pub(crate) fn submit(
             Ok(1)
         }
     }
+}
+
+/// Whether the version is in a submission that can be sent.
+fn held(stand: &Stand) -> bool {
+    matches!(stand.next, Next::Step(Step::Mend(..) | Step::Submit(_)))
 }
 
 fn name(ready: &Ready, build: &str) -> String {
@@ -162,17 +190,25 @@ fn go(
 ) -> Result<End, Trouble> {
     // The steps this run has sent, and Apple's words if it refused the last one.
     let (mut sent, mut refused) = (Vec::<&'static str>::new(), None::<String>);
-    // Whether everything was compared since the version is in the draft.
-    let (mut compared, mut looks) = (false, 0);
+    // Whether everything was compared since the version is in the draft, or since it was marked as mended. And whether
+    // Apple took that mark.
+    let (mut compared, mut marked, mut looks) = (false, false, 0);
     loop {
         // Whatever ends this after a step was sent, that step may have been the last one.
         let unknown = |e: Trouble| match sent.last() {
             Some(name) => Trouble::Unknown(format!("{name}. After that: {e}")),
             None => e,
         };
-        let now = stand(apple, app, ready).map_err(unknown)?;
-        compared &= matches!(now.next, Next::Step(Step::Submit(_)));
-        inside |= matches!(now.next, Next::Step(Step::Submit(_)));
+        let mut now = stand(apple, app, &ready.brief).map_err(unknown)?;
+        compared &= held(&now);
+        inside |= held(&now);
+        // Perhaps Apple doesn't show the mark that it took. Then the submission is what comes next.
+        if let Next::Step(Step::Mend(_, submission)) = &now.next
+            && marked
+            && looks >= DOUBTS
+        {
+            now.next = Next::Step(Step::Submit(submission.clone()));
+        }
         let wait = match &now.next {
             Next::Submitted(_) | Next::Past => return Ok(End::Over(now)),
             Next::Wait(what) => what.clone(),
@@ -186,22 +222,22 @@ fn go(
             }
             Next::Step(Step::Draft | Step::Add(_)) if inside => {
                 if looks == LOOKS && !gone(&sent) {
-                    let what = "This run submitted nothing: someone took the version out of the draft";
+                    let what = "This run submitted nothing: someone took the version out of its submission";
                     return Ok(End::Changed(what.to_owned()));
                 }
                 format!("Apple doesn't show {}", Step::Submit(Value::Null).name())
             }
             Next::Step(step) if sent.contains(&step.name()) => {
                 if let Some(e) = refused.take_if(|_| looks >= DOUBTS) {
-                    let inside = if inside { format!(". {IN_A_DRAFT}") } else { String::new() };
-                    return Err(Trouble::Refused(format!("{e}{inside}")));
+                    let how = if closed(&now) { format!(". {IN_A_DRAFT}") } else { String::new() };
+                    return Err(Trouble::Refused(format!("{e}{how}")));
                 }
                 format!("Apple doesn't show {}", step.name())
             }
-            Next::Step(Step::Submit(_)) if !compared => {
+            Next::Step(Step::Mend(..) | Step::Submit(_)) if !compared => {
                 let plan = compare(apple, app, ready).map_err(unknown)?;
                 if !plan.done() {
-                    return Ok(End::Differs(plan));
+                    return Ok(End::Differs(plan, closed(&now)));
                 }
                 compared = true;
                 continue;
@@ -210,7 +246,10 @@ fn go(
                 sent.push(step.name());
                 (looks, refused) = (0, None);
                 match make(apple, app, ready, &now.version, step) {
-                    Ok(()) => say(&format!("wrote   {}", step.name())),
+                    Ok(()) => {
+                        marked |= matches!(step, Step::Mend(..));
+                        say(&format!("wrote   {}", step.name()));
+                    }
                     Err(Trouble::Unknown(e)) => {
                         say(&format!("lost    {}: {e}. Looking at what Apple has", step.name()));
                     }
@@ -220,6 +259,8 @@ fn go(
                     }
                     Err(e) => return Err(e),
                 }
+                // Between the mark and the submission it is compared once more.
+                compared = false;
                 continue;
             }
         };
@@ -229,6 +270,11 @@ fn go(
         }
         sleep(apple.pace.look * (1 + looks / 5));
     }
+}
+
+/// Whether nothing of the version can be changed now.
+fn closed(stand: &Stand) -> bool {
+    state(&stand.version) == "READY_FOR_REVIEW"
 }
 
 /// Whether the last step was sent, and may have arrived.
@@ -248,6 +294,11 @@ fn make(apple: &Apple<'_>, app: &Value, ready: &Ready, version: &Value, step: &S
             let data = json!({ "type": "reviewSubmissionItems", "relationships": {
                 "reviewSubmission": { "data": link(draft) }, "appStoreVersion": { "data": link(version) } } });
             ("POST", "/v1/reviewSubmissionItems".to_owned(), data)
+        }
+        Step::Mend(item, _) => {
+            let mut data = link(item);
+            data["attributes"] = json!({ "resolved": true });
+            ("PATCH", format!("/v1/reviewSubmissionItems/{}", id(item)), data)
         }
         Step::Submit(draft) => {
             let mut data = link(draft);

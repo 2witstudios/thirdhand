@@ -44,7 +44,7 @@ pub(crate) fn once(fake: &Fake, about: &str) {
 
 /// Runs it again with the same code, as whoever got exit code 3 or a crash does, until it says how it stands.
 #[track_caller]
-fn finish(desk: &Desk, code: &str, fake: &Fake, about: &str) {
+pub(crate) fn finish(desk: &Desk, code: &str, fake: &Fake, about: &str) {
     for _ in 0..3 {
         let ran = desk.submit(code, fake);
         assert!([0, 3].contains(&ran.code), "{about}: {}", ran.said);
@@ -188,14 +188,14 @@ fn lists_that_lag_are_waited_for() {
     }
 }
 
-fn post(site: &Site, path: &str, said: &Value) -> Value {
+pub(crate) fn post(site: &Site, path: &str, said: &Value) -> Value {
     let (status, answer) = site.answer("POST", path, &[], said.to_string().as_bytes());
     assert_eq!(status, 200, "{path}: {answer}");
     answer
 }
 
-fn submission(site: &Site) -> Value {
-    json!({ "submission": site.apple.store.borrow().all("reviewSubmissions").last().unwrap().id })
+pub(crate) fn submission(site: &Site) -> Value {
+    json!({ "submission": site.apple.store.borrow().all("reviewSubmissions").last().map(|s| s.id.clone()) })
 }
 
 #[test]
@@ -211,10 +211,21 @@ fn a_yes_is_good_for_one_submission() {
     assert_eq!(site.apple.submitted.borrow().len(), 1);
     desk.submit(&ran.code_said(), &site.apple).ends(0, "Submitted: ");
     assert_eq!(site.apple.submitted.borrow().len(), 2);
-    // A rejection is answered by the person.
+    // Nor after a rejection.
     post(&site, "/practice/reject", &json!({}));
-    desk.submit(&ran.code_said(), &site.apple).ends(4, "App Review rejected this version");
+    desk.submit(&ran.code_said(), &site.apple).ends(1, "The code is for something else");
     assert_eq!(site.apple.submitted.borrow().len(), 2);
+    let version = site
+        .apple
+        .store
+        .borrow()
+        .things
+        .iter()
+        .find(|t| t.text("versionString") == "1.1")
+        .unwrap()
+        .id
+        .clone();
+    post(&site, "/do/add-for-review", &json!({ "version": version }));
     post(&site, "/do/submit", &submission(&site));
     post(&site, "/practice/approve", &json!({}));
     desk.submit(&code, &site.apple).ends(0, "is READY_FOR_DISTRIBUTION at Apple. It was submitted before");

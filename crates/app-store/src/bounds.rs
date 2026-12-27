@@ -73,8 +73,12 @@ pub(crate) const STORE: &[&str] = &[
     "PATCH /v1/territoryAvailabilities/*",
 ];
 /// Submitting for review. Opened by its own command only, and never together with the store.
-pub(crate) const SUBMIT: &[&str] =
-    &["POST /v1/reviewSubmissions", "POST /v1/reviewSubmissionItems", "PATCH /v1/reviewSubmissions/*"];
+pub(crate) const SUBMIT: &[&str] = &[
+    "POST /v1/reviewSubmissions",
+    "POST /v1/reviewSubmissionItems",
+    "PATCH /v1/reviewSubmissionItems/*",
+    "PATCH /v1/reviewSubmissions/*",
+];
 /// The one thing about an app itself that may be written.
 const OF_AN_APP: &[&str] = &["contentRightsDeclaration"];
 
@@ -122,11 +126,13 @@ impl Bounds {
         if data["type"] == "apps" && names.into_iter().any(|n| !OF_AN_APP.contains(&n.as_str())) {
             return Err(Trouble::OutOfBounds(format!("{line}, with something else about the app")));
         }
-        // Not to take one back, for example.
-        if data["type"] == "reviewSubmissions"
-            && method == "PATCH"
-            && data["attributes"] != json!({ "submitted": true })
-        {
+        // Not to take one back or something out of one, for example.
+        let only = match data["type"].as_str() {
+            Some("reviewSubmissions") => json!({ "submitted": true }),
+            Some("reviewSubmissionItems") => json!({ "resolved": true }),
+            _ => Value::Null,
+        };
+        if method == "PATCH" && !only.is_null() && data["attributes"] != only {
             return Err(Trouble::OutOfBounds(format!("{line}, for something else than submitting")));
         }
         if let Some(id) = data["id"].as_str() {
@@ -265,6 +271,12 @@ mod tests {
             [json!({ "canceled": true }), json!({ "submitted": true, "canceled": true }), Value::Null]
         {
             no(&ours, "PATCH", "/v1/reviewSubmissions/r", &said(other));
+        }
+        ours.learn(&json!({ "data": { "type": "reviewSubmissionItems", "id": "i" } }));
+        let said = |about: Value| json!({ "data": { "type": "reviewSubmissionItems", "id": "i", "attributes": about } });
+        ours.check("PATCH", "/v1/reviewSubmissionItems/i", &said(json!({ "resolved": true }))).unwrap();
+        for other in [json!({ "removed": true }), json!({ "resolved": true, "removed": true }), Value::Null] {
+            no(&ours, "PATCH", "/v1/reviewSubmissionItems/i", &said(other));
         }
         let content = json!({ "data": { "type": "apps", "id": "1", "attributes": { "contentRightsDeclaration": "x" } } });
         no(&ours, "PATCH", "/v1/apps/1", &content);

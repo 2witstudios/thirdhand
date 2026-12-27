@@ -1,7 +1,7 @@
 //! Apple's API: signs in, waits when asked to, and never sends a write twice without knowing.
 
 use std::cell::{Cell, RefCell};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use serde_json::Value;
 
@@ -228,7 +228,7 @@ impl<'a> Apple<'a> {
     }
 
     fn token(&self) -> String {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        let now = crate::moment::now();
         let mut kept = self.token.borrow_mut();
         match &*kept {
             Some((token, since)) if now < since + RENEW => token.clone(),

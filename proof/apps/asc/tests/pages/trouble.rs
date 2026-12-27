@@ -67,11 +67,13 @@ fn no_request_stops_it() {
         "remove-picture",
         "add-for-review",
         "submit",
+        "remove-item",
         "remove-from-review",
         "reply",
         "nothing",
     ];
-    let person = ["reject", "approve", "document-accepted", "arrive", "price", "run", "nothing", "log"];
+    let person =
+        ["beside", "reject", "approve", "document-accepted", "arrive", "price", "run", "nothing", "log"];
     for one in &ids {
         let mut said = json!({ "changes": [{ "kind": one, "id": one, "values": one }, one], "args": [one], "answers": one });
         for name in [
@@ -81,6 +83,7 @@ fn no_request_stops_it() {
             "version",
             "build",
             "submission",
+            "item",
             "type",
             "types",
             "purposes",

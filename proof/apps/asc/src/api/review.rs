@@ -23,24 +23,79 @@ impl Fake {
 
     /// Sends a submission, for the first time or again. Returns what changes about it.
     pub(super) fn send(&self, store: &mut Store, submission: &Thing) -> Result<Map<String, Value>, Refusal> {
-        let items = store.under(&submission.id, "items");
+        let items: Vec<Thing> = inside(store, &submission.id).collect();
         if items.is_empty() {
             return no("STATE_ERROR", "there is nothing in this submission");
         }
         if !["READY_FOR_REVIEW", "UNRESOLVED_ISSUES"].contains(&submission.text("state")) {
             return no("STATE_ERROR", "it was submitted already");
         }
+        if items.iter().any(|i| i.text("state") == "REJECTED" && !i.links.contains_key("resolved")) {
+            return no("STATE_ERROR", "something in this submission is still rejected");
+        }
         for item in items {
+            let own = store.find("reviewSubmissionItems", &item.id).unwrap();
+            own.links.remove("resolved");
+            if own.text("state") == "REJECTED" {
+                own.attributes.insert("state".to_owned(), json!("READY_FOR_REVIEW"));
+            }
             let version = item.linked("appStoreVersion");
+            if version.is_empty() {
+                continue;
+            }
             follow(store, version, "WAITING_FOR_REVIEW");
             let build = store.find("appStoreVersions", version).unwrap().linked("build").to_owned();
             self.submitted.borrow_mut().push(format!("{version} {build}"));
         }
         let mut about = Map::new();
         about.insert("state".to_owned(), json!("WAITING_FOR_REVIEW"));
-        about.insert("submittedDate".to_owned(), json!("2026-12-26T09:00:00Z"));
+        // An hour later each time.
+        let before = submission.text("submittedDate").get(11..13).and_then(|h| h.parse::<u32>().ok());
+        if self.renews || before.is_none() {
+            let hour = before.map_or(9, |h| h + 1);
+            about.insert("submittedDate".to_owned(), json!(format!("2026-12-26T{hour:02}:00:00Z")));
+        }
         Ok(about)
     }
+
+    /// Marks something rejected as mended, or takes it out for good.
+    pub(super) fn settle_item(
+        &self,
+        store: &mut Store,
+        item: &Thing,
+        said: &Map<String, Value>,
+    ) -> Result<(), Refusal> {
+        let of = store.find("reviewSubmissions", item.linked("reviewSubmission")).unwrap().clone();
+        if of.text("state") != "UNRESOLVED_ISSUES" || item.text("state") != "REJECTED" {
+            return no("STATE_ERROR", "this isn't rejected");
+        }
+        let yes = |name: &str| said.get(name) == Some(&json!(true));
+        let version = item.linked("appStoreVersion");
+        let own = store.find("reviewSubmissionItems", &item.id).unwrap();
+        let (state, then) = match (yes("resolved"), yes("removed")) {
+            (true, false) => ("READY_FOR_REVIEW", "READY_FOR_REVIEW"),
+            (false, true) => ("REMOVED", "DEVELOPER_REJECTED"),
+            _ => return no("ENTITY_ERROR.ATTRIBUTE.INVALID", "resolved or removed"),
+        };
+        if state == "READY_FOR_REVIEW" && !self.shows_mended {
+            own.links.insert("resolved".to_owned(), json!(true));
+            return Ok(());
+        }
+        own.attributes.insert("state".to_owned(), json!(state));
+        if !version.is_empty() {
+            follow(store, version, then);
+        }
+        if inside(store, &of.id).next().is_none() {
+            let of = store.find("reviewSubmissions", &of.id).unwrap();
+            of.attributes.insert("state".to_owned(), json!("COMPLETE"));
+        }
+        Ok(())
+    }
+}
+
+/// What is in a submission and wasn't taken out.
+pub(crate) fn inside(store: &Store, submission: &str) -> impl Iterator<Item = Thing> + use<> {
+    store.under(submission, "items").into_iter().filter(|i| i.text("state") != "REMOVED")
 }
 
 /// Brings a version into a state, and the app's details with it, which are reviewed together.

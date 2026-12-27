@@ -29,9 +29,10 @@ pub struct Ready {
 const OPEN: [&str; 5] =
     ["PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY"];
 
-/// What to do about a version that waits in a draft.
-pub(crate) const IN_A_DRAFT: &str = "The version is in a draft submission, where this tool changes nothing. To fill it \
-     in again, the person first takes it out of the draft: App Store Connect, App Review";
+/// What to do about a version that waits in a draft, or was marked as mended in its old submission.
+pub(crate) const IN_A_DRAFT: &str = "The version is ready in a submission that isn't sent, where this tool changes \
+     nothing. To fill it in again, the person first takes it out of the draft, or presses Edit beside it if App Review \
+     had rejected it: App Store Connect, App Review";
 
 /// The texts that belong to the version, by the brief's name and Apple's.
 const VERSION_TEXTS: [(&str, &str); 6] = [

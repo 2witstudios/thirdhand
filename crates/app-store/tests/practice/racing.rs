@@ -9,17 +9,17 @@ use asc::site::Site;
 use serde_json::{Value, json};
 
 use crate::bench::{Desk, Ran, in_parts};
-use crate::submitting::{calm, copy, once, ready};
+use crate::submitting::{calm, copy, once, ready, submission};
 
 /// Lets something else happen right before a request, which it gets the number of.
-struct Between<'a> {
+pub(crate) struct Between<'a> {
     fake: &'a Fake,
     count: Cell<u32>,
     then: &'a dyn Fn(u32, &str),
 }
 
 impl<'a> Between<'a> {
-    fn new(fake: &'a Fake, then: &'a dyn Fn(u32, &str)) -> Between<'a> {
+    pub(crate) fn new(fake: &'a Fake, then: &'a dyn Fn(u32, &str)) -> Between<'a> {
         Between { fake, count: Cell::new(0), then }
     }
 }
@@ -37,17 +37,12 @@ fn person(site: &Site, page: &str, said: &Value) -> bool {
     site.answer("POST", &format!("/do/{page}"), &[], said.to_string().as_bytes()).0 == 200
 }
 
-fn submission(site: &Site) -> Value {
-    let store = site.apple.store.borrow();
-    json!({ "submission": store.all("reviewSubmissions").last().map(|s| s.id.clone()) })
-}
-
-fn version(fake: &Fake) -> Thing {
+pub(crate) fn version(fake: &Fake) -> Thing {
     let store = fake.store.borrow();
     store.all("appStoreVersions").find(|t| t.app == OURS && t.text("versionString") == "1.1").unwrap().clone()
 }
 
-fn type_something(fake: &Fake) {
+pub(crate) fn type_something(fake: &Fake) {
     let version = version(fake).id;
     let mut store = fake.store.borrow_mut();
     let words = store.under(&version, "appStoreVersionLocalizations")[0].id.clone();

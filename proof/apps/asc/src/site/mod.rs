@@ -137,6 +137,7 @@ impl Site {
             "build" => self.build(said),
             "remove-picture" => self.remove_picture(said),
             "add-for-review" => self.add_for_review(said),
+            "remove-item" => self.remove_item(said),
             "submit" => self.submit(said),
             "remove-from-review" => self.remove_from_review(said),
             "reply" => self.reply(said),
@@ -151,6 +152,7 @@ impl Site {
             "sign-in" => self.signed_in.set(true),
             "agreement-due" => self.agreement.set(true),
             "agreement-signed" => self.agreement.set(false),
+            "beside" => self.beside(said)?,
             "reject" => self.reject(said)?,
             "approve" => self.approve()?,
             "document-accepted" => self.document_accepted(said)?,
@@ -187,7 +189,7 @@ impl Site {
         let env = |name: &str| (name == "ASC_KEY").then(key).or_else(|| std::env::var(name).ok());
         let look = Duration::from_millis(5);
         let pace = Pace { look, limited: look, tries: 6 };
-        let outside = Outside { env: &env, wire: Some(&self.apple), pace };
+        let outside = Outside { env: &env, wire: Some(&self.apple), pace, now: &app_store::moment::now };
         let mut lines = Vec::new();
         let code = app_store::run(&args, &outside, &mut |line| lines.push(line.to_owned()));
         json!({ "code": code, "said": lines })
