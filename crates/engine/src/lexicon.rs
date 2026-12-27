@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use crate::list::{Starts, entries};
 use crate::phrases::{AROUND, HARMLESS, HARMLESS_UNSPACED};
 use crate::risk::Risk;
-use crate::words::{SPACED, UNSPACED};
+use crate::words::{SPACED, UNSPACED, risky};
 
 /// Where in a name an entry has to be.
 #[derive(Clone, Copy, PartialEq)]
@@ -47,9 +47,9 @@ pub(crate) struct Lexicon {
 type Risky = &'static [(Risk, &'static str)];
 
 /// For a control's name.
-pub(crate) static NAMES: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[SPACED]));
+pub(crate) static NAMES: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[]));
 /// For what a window says around it.
-pub(crate) static WINDOWS: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[SPACED, AROUND]));
+pub(crate) static WINDOWS: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(AROUND));
 
 fn places(words: &str, entry: &str, at: At) -> impl Iterator<Item = usize> {
     let end = words.trim_end().len();
@@ -67,19 +67,19 @@ fn places(words: &str, entry: &str, at: At) -> impl Iterator<Item = usize> {
 }
 
 impl Lexicon {
-    fn new(lists: &[Risky]) -> Lexicon {
+    fn new(besides: Risky) -> Lexicon {
         let mut l = Lexicon { whole: HashMap::new(), stems: Starts::default(), inside: Starts::default() };
-        for (risk, list) in lists.iter().copied().flatten() {
+        for (risk, list) in risky(SPACED).chain(besides.iter().copied()) {
             for entry in entries(list) {
                 match entry.strip_suffix('*') {
-                    Some(stem) => l.stems.add(stem, *risk),
-                    None => l.add(entry, Some(*risk)),
+                    Some(stem) => l.stems.add(stem, risk),
+                    None => l.add(entry, Some(risk)),
                 }
             }
         }
         HARMLESS.all().for_each(|e| l.add(e, None));
-        let risky = UNSPACED.iter().flat_map(|(risk, list)| entries(list).map(move |e| (Some(*risk), e)));
-        for (risk, entry) in risky.chain(HARMLESS_UNSPACED.all().map(|e| (None, e))) {
+        let words = risky(UNSPACED).flat_map(|(risk, list)| entries(list).map(move |e| (Some(risk), e)));
+        for (risk, entry) in words.chain(HARMLESS_UNSPACED.all().map(|e| (None, e))) {
             let at = if entry.starts_with('=') { At::Alone } else { At::Anywhere };
             let words = entry.trim_start_matches('=');
             l.inside.add(words, Entry { words, at, risk });
