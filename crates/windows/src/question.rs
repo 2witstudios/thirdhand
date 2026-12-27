@@ -1,11 +1,15 @@
-//! The window that asks the person. Only their own hand on a mouse, a screen or a pen answers it.
+//! The window that asks the person. Only their own hand on a mouse, a screen, a pen or a keyboard
+//! answers it.
 //!
 //! Every program of the same user may send this window messages, move it, or press keys and buttons in
 //! the person's name. So a click counts only if Windows says that a device made it, if it began and
-//! ended here, and if the window has stood uncovered where it was put for a while. No key answers: the
-//! person may be typing. There are no controls inside, so there is nothing for a program to invoke.
+//! ended here, and if the window has stood uncovered where it was put for a while. It never takes the
+//! focus by itself, as the person may be typing: `keys` tells how they bring it here. What a screen reader
+//! sees of it is in `voice`, and nothing there answers.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use windows::Win32::Foundation::*;
@@ -13,15 +17,22 @@ use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Accessibility::UiaRootObjectId;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, SetFocus, VIRTUAL_KEY, VK_SHIFT};
 use windows::Win32::UI::Input::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, w};
 
 use crate::turn::Turn;
 
+mod keys;
 mod plan;
+mod voice;
+pub use keys::Combination;
+use keys::{Called, Stroke};
 pub use plan::Offer;
-use plan::{Asking, NOT_YET, draw, plan};
+use plan::{Asking, NOT_YET, plan};
+use voice::Shown;
 
 /// What became of a question.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -46,6 +57,21 @@ const EXTRA: WINDOW_EX_STYLE = WINDOW_EX_STYLE(WS_EX_TOPMOST.0 | WS_EX_NOACTIVAT
 thread_local! {
     /// Not kept with the window, where another program could change it.
     static ASKING: RefCell<Option<Asking>> = const { RefCell::new(None) };
+    static SHOWN: RefCell<Option<Arc<Shown>>> = const { RefCell::new(None) };
+    /// The window that was in front last, which gets the focus back.
+    static THEIRS: Cell<HWND> = const { Cell::new(HWND(std::ptr::null_mut())) };
+}
+
+/// Whether the person has come to the question with the keyboard.
+static REACHED: AtomicBool = AtomicBool::new(false);
+
+/// Whether the person has the question's focus. Who listens to it instead of reading needs more time.
+pub fn reached() -> bool {
+    REACHED.load(Ordering::SeqCst)
+}
+
+fn shown() -> Option<Arc<Shown>> {
+    SHOWN.with(|s| s.try_borrow().ok().and_then(|s| s.clone()))
 }
 
 fn with<T>(f: impl FnOnce(&mut Asking) -> T) -> Option<T> {
@@ -55,15 +81,17 @@ fn with<T>(f: impl FnOnce(&mut Asking) -> T) -> Option<T> {
 
 /// Whether the message being handled was made by the person's hand. Messages that were posted, and input
 /// that a program made, say something else.
-fn by_hand() -> bool {
+fn by_hand(devices: &[INPUT_MESSAGE_DEVICE_TYPE]) -> bool {
     let mut source = INPUT_MESSAGE_SOURCE::default();
     // SAFETY: writes to a structure of ours.
     let known = unsafe { GetCurrentInputMessageSource(&mut source) }.is_ok();
-    known && counts(source)
+    known && counts(source, devices)
 }
 
-fn counts(source: INPUT_MESSAGE_SOURCE) -> bool {
-    source.originId == IMO_HARDWARE && [IMDT_MOUSE, IMDT_TOUCH, IMDT_PEN].contains(&source.deviceType)
+const POINTERS: [INPUT_MESSAGE_DEVICE_TYPE; 3] = [IMDT_MOUSE, IMDT_TOUCH, IMDT_PEN];
+
+fn counts(source: INPUT_MESSAGE_SOURCE, devices: &[INPUT_MESSAGE_DEVICE_TYPE]) -> bool {
+    source.originId == IMO_HARDWARE && devices.contains(&source.deviceType)
 }
 
 fn meets(a: &RECT, b: &RECT) -> bool {
@@ -121,14 +149,74 @@ fn look(window: HWND) {
     if !stands {
         raise(window);
     }
+    // SAFETY: takes nothing.
+    let front = unsafe { GetForegroundWindow() };
+    if front != window {
+        THEIRS.set(front);
+    } else if with(|a| a.keys.uncalled()) == Some(true) {
+        give_back(window);
+    }
     if changed == Some(true) {
         // SAFETY: takes a handle.
         let _ = unsafe { InvalidateRect(Some(window), None, true) };
     }
 }
 
+/// The focus goes back where it was, if it is here.
+fn give_back(window: HWND) {
+    let theirs = THEIRS.get();
+    // SAFETY: takes handles; one that is gone is refused.
+    unsafe {
+        if GetForegroundWindow() == window && !theirs.is_invalid() {
+            let _ = SetForegroundWindow(theirs);
+        }
+    }
+}
+
+/// The keys that lead here were pressed.
+fn called(window: HWND) {
+    with(|a| a.keys.call());
+    // SAFETY: takes a handle. Whoever was sent the keys may come forward.
+    unsafe {
+        let _ = SetForegroundWindow(window);
+        let _ = SetFocus(Some(window));
+    }
+}
+
+/// The focus came or went.
+fn focus(window: HWND, here: bool) {
+    with(|a| a.keys.focus(here));
+    if let Some(shown) = shown() {
+        shown.focus(here.then_some(0));
+    }
+    // SAFETY: takes a handle.
+    let _ = unsafe { InvalidateRect(Some(window), None, true) };
+}
+
+fn key(window: HWND, down: bool, w: WPARAM, l: LPARAM) {
+    let hand = by_hand(&[IMDT_KEYBOARD]);
+    let Some(place) = with(|a| a.place) else { return };
+    let good = hand && stands(window, &place);
+    // SAFETY: takes a number.
+    let shift = unsafe { GetKeyState(VK_SHIFT.0.into()) } < 0;
+    let stroke = Stroke { key: VIRTUAL_KEY(w.0 as u16), down, held: l.0 >> 30 & 1 == 1, shift };
+    let Some((moved, on, theirs)) = with(|a| (a.stroke(stroke, good), a.keys.on, a.keys.theirs)) else {
+        return;
+    };
+    if theirs {
+        REACHED.store(true, Ordering::SeqCst);
+    }
+    if moved {
+        if let Some(shown) = shown() {
+            shown.focus(Some(on));
+        }
+        // SAFETY: takes a handle.
+        let _ = unsafe { InvalidateRect(Some(window), None, true) };
+    }
+}
+
 fn button(window: HWND, down: bool, at: LPARAM) {
-    let hand = by_hand();
+    let hand = by_hand(&POINTERS);
     let Some(place) = with(|a| a.place) else { return };
     let good = hand && stands(window, &place);
     let (x, y) = (i32::from(at.0 as i16), i32::from((at.0 >> 16) as i16));
@@ -140,29 +228,7 @@ fn paint(window: HWND) {
     // SAFETY: draws on what the system gives out for this, and gives it back.
     unsafe {
         let dc = BeginPaint(window, &mut p);
-        let _ = SetBkMode(dc, TRANSPARENT);
-        with(|a| {
-            let width = a.place.right - a.place.left;
-            let mut r =
-                RECT { left: a.margin, top: a.margin, right: width - a.margin, bottom: a.place.bottom };
-            let mut write = |font: HFONT, text: &str| {
-                SetTextColor(dc, COLORREF(GetSysColor(COLOR_WINDOWTEXT)));
-                let was = SelectObject(dc, font.into());
-                r.top += draw(dc, text, &mut { r }, DT_WORDBREAK) + a.margin / 2;
-                SelectObject(dc, was);
-            };
-            write(a.fonts.0, &a.heading);
-            write(a.fonts.1, &a.words);
-            for (r, name, is) in &a.buttons {
-                let (mut r, on) = (*r, a.ready || *is == Pressed::Dont);
-                FillRect(dc, &r, GetSysColorBrush(COLOR_BTNFACE));
-                FrameRect(dc, &r, GetSysColorBrush(COLOR_BTNSHADOW));
-                SetTextColor(dc, COLORREF(GetSysColor(if on { COLOR_BTNTEXT } else { COLOR_GRAYTEXT })));
-                let was = SelectObject(dc, a.fonts.1.into());
-                draw(dc, name, &mut r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-                SelectObject(dc, was);
-            }
-        });
+        with(|a| a.paint(dc));
         let _ = EndPaint(window, &p);
     }
 }
@@ -174,6 +240,15 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
         WM_TIMER => look(h),
         WM_LBUTTONDOWN => button(h, true, l),
         WM_LBUTTONUP => button(h, false, l),
+        WM_KEYDOWN | WM_SYSKEYDOWN => key(h, true, w, l),
+        WM_KEYUP | WM_SYSKEYUP => key(h, false, w, l),
+        WM_SETFOCUS => focus(h, true),
+        WM_KILLFOCUS => focus(h, false),
+        WM_GETOBJECT if l.0 as i32 == UiaRootObjectId => {
+            if let Some(shown) = shown() {
+                return shown.give(h, w, l);
+            }
+        }
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         // Closed by a program, since it offers people no such button.
         WM_CLOSE | WM_SYSCOMMAND => {}
@@ -196,10 +271,23 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
     LRESULT(0)
 }
 
-/// Asks the person, and waits until they have answered or `over` is true. One question at a time.
-pub fn confirm(heading: &str, words: &str, offer: Offer, over: &dyn Fn() -> bool) -> Pressed {
+/// Asks the person, and waits until they have answered or `over` is true. One question at a time. `keys`
+/// are those the person chose to get to it without a mouse, if they did.
+pub fn confirm(
+    heading: &str,
+    words: &str,
+    offer: Offer,
+    keys: Option<&Combination>,
+    over: &dyn Fn() -> bool,
+) -> Pressed {
     let Some(_turn) = Turn::take(over) else { return Pressed::Nothing };
-    let asking = plan(heading, words, offer);
+    let keys = Called::new(keys);
+    let (mut words, mut news) = (words.to_owned(), format!("An agent has a question. {heading}"));
+    if let Some(Called(keys)) = &keys {
+        words += &format!("\nWithout a mouse: {}, then Tab and Space.", keys.name());
+        news += &format!(" Press {} to go to it.", keys.name());
+    }
+    let asking = plan(heading, &words, offer, keys.as_ref().map(Called::last));
     let (r, fonts) = (asking.place, asking.fonts);
     // The whole question is the window's name, which is what a screen reader reads out.
     let name = HSTRING::from(format!("{heading}\n{}", asking.words));
@@ -233,16 +321,30 @@ pub fn confirm(heading: &str, words: &str, offer: Offer, over: &dyn Fn() -> bool
         );
         let answer = made.map_or(Pressed::Unseen, |window| {
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+            let buttons = asking.buttons.iter().map(|(b, name, _)| (inside(*b, &r), *name)).collect();
+            let shown = Shown::new(window, &name.to_string(), buttons);
+            SHOWN.set(Some(Arc::clone(&shown)));
+            THEIRS.set(GetForegroundWindow());
             ASKING.set(Some(asking));
             let _ = MessageBeep(MB_ICONWARNING);
+            shown.say(&news, true);
             let answer = wait(window, over);
+            give_back(window);
             ASKING.set(None);
+            SHOWN.set(None);
+            REACHED.store(false, Ordering::SeqCst);
             let _ = DestroyWindow(window);
             answer
         });
         let _ = (DeleteObject(fonts.0.into()), DeleteObject(fonts.1.into()));
         answer
     }
+}
+
+/// Where on the screen a part of a window is.
+fn inside(part: RECT, window: &RECT) -> RECT {
+    let (x, y) = (window.left, window.top);
+    RECT { left: part.left + x, top: part.top + y, right: part.right + x, bottom: part.bottom + y }
 }
 
 fn wait(window: HWND, over: &dyn Fn() -> bool) -> Pressed {
@@ -253,6 +355,9 @@ fn wait(window: HWND, over: &dyn Fn() -> bool) -> Pressed {
             return Pressed::Unseen;
         }
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+            if m.message == WM_HOTKEY && Called::is(m.wParam.0) {
+                called(window);
+            }
             DispatchMessageW(&m);
             if let Some(answer) = with(|a| a.answer).flatten() {
                 return answer;
@@ -271,14 +376,20 @@ mod tests {
 
     #[test]
     fn only_a_device_in_the_persons_hand_counts() {
-        let from = |device, origin| counts(INPUT_MESSAGE_SOURCE { deviceType: device, originId: origin });
-        assert!(from(IMDT_MOUSE, IMO_HARDWARE) && from(IMDT_TOUCH, IMO_HARDWARE));
+        let from = |device, origin, all: &[_]| {
+            counts(INPUT_MESSAGE_SOURCE { deviceType: device, originId: origin }, all)
+        };
+        let keys = &[IMDT_KEYBOARD];
+        assert!(from(IMDT_MOUSE, IMO_HARDWARE, &POINTERS) && from(IMDT_TOUCH, IMO_HARDWARE, &POINTERS));
+        assert!(from(IMDT_KEYBOARD, IMO_HARDWARE, keys));
         // Made by a program, by Windows, or posted.
         for origin in [IMO_INJECTED, IMO_SYSTEM, IMO_UNAVAILABLE] {
-            assert!(!from(IMDT_MOUSE, origin) && !from(IMDT_TOUCH, origin));
+            assert!(!from(IMDT_MOUSE, origin, &POINTERS) && !from(IMDT_TOUCH, origin, &POINTERS));
+            assert!(!from(IMDT_KEYBOARD, origin, keys));
         }
-        // Keys never answer.
-        assert!(!from(IMDT_KEYBOARD, IMO_HARDWARE) && !from(IMDT_UNAVAILABLE, IMO_HARDWARE));
-        assert!(!by_hand(), "no message at all");
+        // Each only for what it is.
+        assert!(!from(IMDT_KEYBOARD, IMO_HARDWARE, &POINTERS) && !from(IMDT_MOUSE, IMO_HARDWARE, keys));
+        assert!(!from(IMDT_UNAVAILABLE, IMO_HARDWARE, keys));
+        assert!(!by_hand(&POINTERS) && !by_hand(keys), "no message at all");
     }
 }

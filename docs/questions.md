@@ -92,7 +92,7 @@ One thing no introduction closes. PurePoint counts a process it can't trace to a
 
 ## 6. thirdhand's own window on Windows, and what it can't keep out
 
-The window takes a click only from the person's own mouse, pen or finger. A click that another program made, a message sent to the window, a key, and UI Automation all answer nothing. A key the person was already typing doesn't either. On hosted machines each of these ways is tried against it, and first against an ordinary form, where it has to press a button.
+The window takes a click only from the person's own mouse, pen or finger, and a key only from a real keyboard, once the person has come to the window with it (below). A click or key that another program made, a message sent to the window, and UI Automation all answer nothing. A key the person was already typing doesn't either. On hosted machines each of these ways is tried against it, and first against an ordinary form, where it has to press a button.
 
 **The limit: a program with the person's own rights.** Windows keeps apart what belongs to different people, not what one person runs. The ways above don't answer the question, and the window doesn't take a click while something lies over it. But such a program can go around it:
 
@@ -107,4 +107,21 @@ So the question holds back an agent that uses thirdhand's tools, and stray click
 
 - **A real click on Allow.** Hosted machines have no real mouse. It is on the owner's list of checks by hand.
 - **Remote Desktop.** Whether a click made at the other end counts as the person's isn't known. If it doesn't count, nobody can say yes that way until there is another way to answer.
-- **People who use only the keyboard, or software that clicks for them,** can't say yes here yet. For them every question ends as a no.
+- **A real keyboard, and a screen reader's voice.** Hosted machines have neither. Both are on the owner's list of checks by hand: every answer by keys, once with Narrator and once with NVDA.
+
+### Without a mouse
+
+1. When a question appears, screen readers are told, with the keys that lead to it: **Ctrl+Shift+F11**. The focus stays where the person is typing.
+2. Those keys bring the focus to the window and answer nothing. It starts on "Don't allow".
+3. Tab and the arrow keys move between the answers, and Space presses. Escape and Return are a no, wherever the focus is.
+4. After the answer the focus goes back where it was.
+
+`thirdhand question-keys ctrl+shift+f9` chooses other keys. They belong to thirdhand only while a question stands. If another app has them, the first of Ctrl+Shift+F11, F10 and F9 that is free is used, and the window says which. Ctrl and Alt together aren't possible, because on many keyboards they write letters. The [Windows key and F12](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-registerhotkey) are kept for the system and for debuggers. None of the three is in the lists of [Windows](https://support.microsoft.com/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec), [Narrator](https://support.microsoft.com/windows/appendix-b-narrator-keyboard-commands-and-touch-gestures-8bdab3f4-b3e9-4554-7f28-8b15bd37410a), [NVDA](https://download.nvaccess.org/documentation/userGuide.html) or [JAWS](https://support.freedomscientific.com/Content/Documents/Manuals/JAWS/Keystrokes.pdf).
+
+**Any program can press those keys too,** while the person is typing. So keys count only after the last of them has been let go in this window by a real keyboard, and 0.7 seconds after the focus came. If that doesn't happen, the focus goes back after one and a half seconds. What the person types in that time answers nothing, and is lost to their app.
+
+**Pressing a button through UI Automation answers nothing.** It doesn't say which program asks. The window then says that Space is needed.
+
+**Narrator is told by a [notification](https://learn.microsoft.com/windows/win32/api/uiautomationcoreapi/nf-uiautomationcoreapi-uiaraisenotificationevent).** NVDA [leaves those out](https://github.com/nvaccess/nvda/blob/master/source/NVDAObjects/UIA/__init__.py) when they come from an app that isn't in front, so the window also raises a system alert, which it reads.
+
+**Programs with UIAccess count as a real keyboard.** Windows gives that right to help programs such as an on-screen keyboard, so that they can work every window, and thirdhand can't tell their keys from real ones. It is accepted, because people who need such a program should be able to answer. By default a program gets it only if it is [signed with a certificate the computer trusts, and lies in a folder that only administrators can write to](https://learn.microsoft.com/windows/security/application-security/application-control/user-account-control/settings-and-configuration).

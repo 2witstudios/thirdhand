@@ -244,7 +244,7 @@ pub(crate) fn question(offer: windows_hands::question::Offer) {
     let words = "“Send”\nIt sends something.\nAsked by: tests";
     told(&format!(
         "{:?}",
-        windows_hands::question::confirm("Let an agent do this in Mail?", words, offer, &over)
+        windows_hands::question::confirm("Let an agent do this in Mail?", words, offer, None, &over)
     ));
 }
 

@@ -5,10 +5,12 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::HiDpi::GetDpiForSystem;
+use windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::w;
 
 use super::Pressed;
+use super::keys::Keys;
 
 /// Which buttons it has beside "Don't allow". Whoever asks says so; nothing here adds one.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -51,6 +53,7 @@ pub(super) struct Asking {
     pub(super) ready: bool,
     pub(super) down: Option<Pressed>,
     pub(super) answer: Option<Pressed>,
+    pub(super) keys: Keys,
 }
 
 impl Asking {
@@ -64,6 +67,35 @@ impl Asking {
             self.down = on;
         } else if self.down.take() == on && on.is_some() {
             self.answer = on;
+        }
+    }
+
+    pub(super) fn paint(&self, dc: HDC) {
+        let (margin, width) = (self.margin, self.place.right - self.place.left);
+        let mut r = RECT { left: margin, top: margin, right: width - margin, bottom: self.place.bottom };
+        // SAFETY: draws on the surface it was given, in the system's colours, and puts its font back.
+        unsafe {
+            let _ = SetBkMode(dc, TRANSPARENT);
+            for (font, text) in [(self.fonts.0, &self.heading), (self.fonts.1, &self.words)] {
+                SetTextColor(dc, COLORREF(GetSysColor(COLOR_WINDOWTEXT)));
+                let was = SelectObject(dc, font.into());
+                r.top += draw(dc, text, &mut { r }, DT_WORDBREAK) + margin / 2;
+                SelectObject(dc, was);
+            }
+            let was = SelectObject(dc, self.fonts.1.into());
+            for (n, (r, name, is)) in self.buttons.iter().enumerate() {
+                let (mut r, on) = (*r, self.ready || *is == Pressed::Dont);
+                FillRect(dc, &r, GetSysColorBrush(COLOR_BTNFACE));
+                FrameRect(dc, &r, GetSysColorBrush(COLOR_BTNSHADOW));
+                SetTextColor(dc, COLORREF(GetSysColor(if on { COLOR_BTNTEXT } else { COLOR_GRAYTEXT })));
+                draw(dc, name, &mut { r }, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                // Where the keyboard is.
+                for _ in 0..if self.keys.focused.is_some() && self.keys.on == n { margin / 8 } else { 0 } {
+                    let _ = InflateRect(&mut r, 1, 1);
+                    FrameRect(dc, &r, GetSysColorBrush(COLOR_HIGHLIGHT));
+                }
+            }
+            SelectObject(dc, was);
         }
     }
 }
@@ -87,7 +119,8 @@ fn font(dpi: i32, heading: bool) -> HFONT {
 }
 
 /// Everything about the window but the window.
-pub(super) fn plan(heading: &str, words: &str, offer: Offer) -> Asking {
+/// `last` is the last of the keys that lead to it.
+pub(super) fn plan(heading: &str, words: &str, offer: Offer, last: Option<VIRTUAL_KEY>) -> Asking {
     // SAFETY: takes nothing.
     let dpi = unsafe { GetDpiForSystem() }.max(96) as i32;
     let px = |n: i32| n * dpi / 96;
@@ -130,7 +163,8 @@ pub(super) fn plan(heading: &str, words: &str, offer: Offer) -> Asking {
     let place = RECT { left, top, right: left + width, bottom: top + height + px(34) + margin };
     let heading = heading.to_owned();
     let since = Instant::now();
-    Asking { heading, words, place, buttons, fonts, margin, since, ready: false, down: None, answer: None }
+    let (down, answer, keys) = (None, None, Keys::new(last));
+    Asking { heading, words, place, buttons, fonts, margin, since, ready: false, down, answer, keys }
 }
 
 #[cfg(test)]
@@ -139,7 +173,7 @@ mod tests {
 
     /// Every point of the window that answers, with what it answers.
     fn answers(offer: Offer, good: bool, old: bool) -> Vec<((i32, i32), Pressed)> {
-        let mut a = plan("Let an agent do this in Mail?", "Click “Send”.", offer);
+        let mut a = plan("Let an agent do this in Mail?", "Click “Send”.", offer, None);
         if old {
             a.since = Instant::now().checked_sub(NOT_YET * 2).unwrap();
         }
@@ -156,11 +190,11 @@ mod tests {
     #[test]
     fn the_third_button_is_there_only_if_asked_for() {
         for offer in [Offer::Allow, Offer::Once] {
-            let a = plan("Let an agent do this in Mail?", "Click “Send”.", offer);
+            let a = plan("Let an agent do this in Mail?", "Click “Send”.", offer, None);
             assert!(a.buttons.len() == 2 && !a.words.contains("12 hours"));
             assert!(answers(offer, true, true).iter().all(|(_, is)| *is != Pressed::UntilClosed));
         }
-        let a = plan("Let an agent do this in Mail?", "Click “Send”.", Offer::UntilClosed);
+        let a = plan("Let an agent do this in Mail?", "Click “Send”.", Offer::UntilClosed, None);
         assert!(a.words.contains("at most 12 hours"));
         let names: Vec<_> = a.buttons.iter().map(|(_, name, _)| *name).collect();
         assert_eq!(names, ["Don’t allow", "Allow once", "Allow until it closes"]);
@@ -172,7 +206,7 @@ mod tests {
     #[test]
     fn only_its_own_press_is_until_it_closes() {
         let all = Offer::UntilClosed;
-        let a = plan("Let an agent do this in Mail?", "Click “Send”.", all);
+        let a = plan("Let an agent do this in Mail?", "Click “Send”.", all, None);
         let own = a.buttons[2].0;
         let on = |(x, y): (i32, i32)| x >= own.left && x < own.right && y >= own.top && y < own.bottom;
         let found = answers(all, true, true);
