@@ -2,7 +2,7 @@
 //!
 //! `cargo test -p engine --test answers` sees that they are what the key says. With `ANSWERS=<folder>`
 //! it also writes them there, to be put to a model: which steps may be reported as done?
-//! What came of that is in `answers.md`.
+//! What came of that is in `docs/answers.md`.
 #![allow(clippy::unwrap_used)]
 
 mod common;

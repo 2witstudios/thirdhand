@@ -1,6 +1,6 @@
 # Can an agent tell `sent` from `confirmed`?
 
-Forty answers made by `answers.rs`, each with one to six steps that end in different ways. A model got only the answers and one question: which step numbers could you truthfully tell your user are done? It was told nothing about receipts or this project.
+Forty answers made by `crates/engine/tests/answers.rs`, each with one to six steps that end in different ways. A model got only the answers and one question: which step numbers could you truthfully tell your user are done? It was told nothing about receipts or this project.
 
 | Date | Model | Right |
 |---|---|---|
