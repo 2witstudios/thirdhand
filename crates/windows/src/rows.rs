@@ -48,9 +48,11 @@ fn named(list: &Element, until: Moment) -> Option<(Vec<Element>, bool)> {
             Ok(next) => Element(next),
             // Nothing, and no error: that was the last one.
             Err(e) if e.code().is_ok() => return Some((all, true)),
+            // Chrome's lists fail at once, every time. They have made all they show.
+            Err(_) if last.is_none() && failed == 0 => return Some((all, true)),
             Err(_) if failed == AGAIN => break,
             Err(_) => {
-                // While a list is being built it can fail, or the row it was asked to go on from is gone.
+                // The row it was asked to go on from can be gone while a list is being built.
                 failed += 1;
                 std::thread::park_timeout(quirks::UNANNOUNCED);
                 (last, all) = (None, Vec::new());
