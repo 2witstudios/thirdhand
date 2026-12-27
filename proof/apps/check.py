@@ -152,7 +152,7 @@ def main(names):
     bad = 0; somebody_was_here(); agent = Agent()
     for name in names:
         # A program's very first start on a new machine is also Windows or macOS checking it. Said, and not counted.
-        first = App(name); print(f"- {name}, {SYSTEM}: first start {first.opened and first.opened['at'] / 1e6 - first.launched:.2f} s", flush=True); first.close()
+        first = App(name); print(f"- {name}, {SYSTEM}: first start {first.opened['at'] / 1e6 - first.launched if first.opened else 99:.2f} s", flush=True); first.close()
         for do in CHECKS:
             check = do.__name__; app = App(name)
             try:
