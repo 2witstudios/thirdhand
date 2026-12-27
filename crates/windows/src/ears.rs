@@ -177,7 +177,8 @@ pub(crate) fn events(pid: u32, until: Moment) -> Vec<Event> {
     }
 }
 
-/// Goes on when `done` is true, or at the end of `most`: then false. Asked at each word of the app's, and in between.
+/// Goes on when `done` is true, or at the end of `most`: then false. Asked again whenever the app says
+/// something, and every now and then because not everything is said.
 pub(crate) fn until(pid: u32, most: Duration, mut done: impl FnMut() -> bool) -> bool {
     let end = clock::now() + most;
     let mut heard = count(pid);
@@ -383,7 +384,6 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 let window = clicks::under_the_pointer();
                 touched(true);
                 ears().clicked.store(desk::app_of(window), SeqCst);
-                ears().escaped.store(false, SeqCst);
             }
         }
     }
