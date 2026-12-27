@@ -172,7 +172,7 @@ impl Site {
     pub(super) fn encryption(&self, said: &Value) -> Result<Value, Refused> {
         let id = text(said, "build");
         let build = known(&mut self.apple.store.borrow_mut(), "builds", id)?;
-        if build.attributes["usesNonExemptEncryption"].is_boolean() || build.links.contains_key("document") {
+        if answered(&build) {
             return refuse("", "These questions are answered already");
         }
         let uses = text(said, "uses");
@@ -195,7 +195,10 @@ impl Site {
 
     pub(super) fn document(&self, build: &str, name: &str) -> Result<Value, Refused> {
         let mut store = self.apple.store.borrow_mut();
-        known(&mut store, "builds", build)?;
+        let there = known(&mut store, "builds", build)?;
+        if answered(&there) {
+            return refuse("", "These questions are answered already");
+        }
         if !name.to_lowercase().ends_with(".pdf") {
             return refuse("file", format!("{name}: only PDF files"));
         }
@@ -203,6 +206,23 @@ impl Site {
         store.find("builds", build).unwrap().links.insert("document".to_owned(), json!(name));
         Ok(json!({}))
     }
+
+    /// Apple has looked at a build's document and accepts it.
+    pub(super) fn document_accepted(&self, said: &Value) -> Result<(), Refused> {
+        let mut store = self.apple.store.borrow_mut();
+        let build = known(&mut store, "builds", text(said, "build"))?;
+        if !build.links.contains_key("document") {
+            return refuse("", "This build has no document");
+        }
+        let build = store.find("builds", &build.id).unwrap();
+        build.links.remove("document");
+        build.attributes.insert("usesNonExemptEncryption".to_owned(), json!(true));
+        Ok(())
+    }
+}
+
+fn answered(build: &Thing) -> bool {
+    build.attributes["usesNonExemptEncryption"].is_boolean() || build.links.contains_key("document")
 }
 
 /// What keeps a version from review, as far as declarations go.

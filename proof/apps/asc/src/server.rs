@@ -12,6 +12,8 @@ use crate::site::Site;
 
 /// The largest body a page may send: a few big screenshots.
 const LARGEST: usize = 40 << 20;
+/// Stands for a request whose body wasn't taken.
+const TOO_LARGE: &str = "too large";
 const PAGE: &str = include_str!("../page/index.html");
 /// The page's own files. Its scripts are in order.
 const FILES: [(&str, &str, &str); 6] = [
@@ -43,10 +45,15 @@ pub fn serve(site: &Site, listener: TcpListener, late: Duration) {
     });
     for one in asked {
         if one.path == "/log" {
-            if let Ok(row) = serde_json::from_slice(&one.body) {
+            if let Ok(row @ Value::Object(_)) = serde_json::from_slice(&one.body) {
                 site.note(row);
             }
             let _ = one.answer.send((200, Value::Null));
+            continue;
+        }
+        if one.method == TOO_LARGE {
+            let why = vec![("file".to_owned(), "This file is too large".to_owned())];
+            let _ = one.answer.send((413, site.refused(&one.path, &Value::Null, why)));
             continue;
         }
         let _ = one.answer.send(site.answer(&one.method, &one.path, &one.query, &one.body));
@@ -76,11 +83,16 @@ fn one(mut stream: TcpStream, to: &Sender<Asked>, late: Duration) -> std::io::Re
             length = value.trim().parse().unwrap_or(usize::MAX);
         }
     }
-    if length > LARGEST {
-        return send(&mut stream, 413, "text/plain", b"too large");
-    }
-    let mut body = vec![0; length];
-    reader.read_exact(&mut body)?;
+    let mut body = Vec::new();
+    let method = if length > LARGEST {
+        // Read to the end all the same: a browser listens only then.
+        std::io::copy(&mut reader.by_ref().take(length as u64), &mut std::io::sink())?;
+        TOO_LARGE.to_owned()
+    } else {
+        body.resize(length, 0);
+        reader.read_exact(&mut body)?;
+        method
+    };
     let (path, query) = address.split_once('?').unwrap_or((&address, ""));
     if method == "GET" && !["/at/", "/practice/"].iter().any(|p| path.starts_with(p)) {
         let file = FILES.iter().find(|f| path.strip_prefix("/page/") == Some(f.0));

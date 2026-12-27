@@ -66,39 +66,46 @@ impl Site {
         self.log.borrow_mut().push(row);
     }
 
-    /// Answers a page's request.
+    /// Answers a page's request. Everything but a look is written down, with what came of it.
     pub fn answer(&self, method: &str, path: &str, query: &[(String, String)], body: &[u8]) -> (u16, Value) {
-        let json = || serde_json::from_slice(body).unwrap_or(Value::Null);
         let (area, rest) = path.trim_start_matches('/').split_once('/').unwrap_or((path, ""));
-        if area == "practice" {
-            return self.person(rest, &json());
+        let said: Value = if area == "file" {
+            query.iter().map(|(n, v)| (n.clone(), json!(v))).collect()
+        } else {
+            serde_json::from_slice(body).unwrap_or(Value::Null)
+        };
+        if (method, area) == ("GET", "at") {
+            return if self.signed_in.get() {
+                self.show(rest).map_or((404, Value::Null), |v| (200, v))
+            } else {
+                (401, json!({ "signedOut": true }))
+            };
         }
-        if !self.signed_in.get() {
-            return (401, json!({ "signedOut": true }));
+        if (method, path) == ("GET", "/practice/log") {
+            return (200, json!(*self.log.borrow()));
         }
-        let done = match (method, area) {
-            ("GET", "at") => {
-                return self.show(rest).map_or((404, Value::Null), |v| (200, v));
-            }
-            ("POST", "do") => (json(), self.act(rest, &json())),
-            ("POST", "file") => {
-                let said: Value = query.iter().map(|(n, v)| (n.clone(), json!(v))).collect();
-                (said, self.file(rest, &Query(query), body))
-            }
-            _ => return (404, Value::Null),
+        let (status, done) = match (method, area) {
+            ("POST", "practice") => (422, self.person(rest, &said)),
+            ("POST", "do" | "file") if !self.signed_in.get() => (401, refuse("", "Your session has ended")),
+            ("POST", "do") => (422, self.act(rest, &said)),
+            ("POST", "file") => (422, self.file(rest, &Query(query), body)),
+            _ => (404, refuse("", format!("There is no {method} {path}"))),
         };
         match done {
-            (said, Ok(answer)) => {
-                self.told("done", rest, &said);
+            Ok(answer) => {
+                self.told(if area == "practice" { "person" } else { "done" }, rest, &said);
                 (200, answer)
             }
-            (said, Err(why)) => {
-                let why: Vec<Value> =
-                    why.into_iter().map(|(field, text)| json!({ "field": field, "text": text })).collect();
-                self.told("refused", rest, &json!({ "said": said, "errors": why }));
-                (422, json!({ "errors": why }))
-            }
+            Err(why) => (status, self.refused(rest, &said, why)),
         }
+    }
+
+    /// Writes down a refusal, and says it as the pages expect it.
+    pub fn refused(&self, action: &str, said: &Value, why: Refused) -> Value {
+        let why: Vec<Value> =
+            why.into_iter().map(|(field, text)| json!({ "field": field, "text": text })).collect();
+        self.told("refused", action, &json!({ "said": said, "errors": why }));
+        json!({ "errors": why })
     }
 
     fn act(&self, action: &str, said: &Value) -> Result<Value, Refused> {
@@ -123,46 +130,52 @@ impl Site {
     }
 
     /// What isn't the agent's to do, and what others do meanwhile. Nothing on the pages leads here.
-    fn person(&self, action: &str, said: &Value) -> (u16, Value) {
+    fn person(&self, action: &str, said: &Value) -> Result<Value, Refused> {
         match action {
             "sign-out" => self.signed_in.set(false),
             "sign-in" => self.signed_in.set(true),
             "agreement-due" => self.agreement.set(true),
             "agreement-signed" => self.agreement.set(false),
-            "reject" => self.reject(said),
-            "approve" => self.approve(said),
+            "reject" => self.reject(said)?,
+            "approve" => self.approve()?,
+            "document-accepted" => self.document_accepted(said)?,
             // A build that came from Xcode, processed.
             "arrive" => {
-                let (app, of) =
-                    (text(said, "app"), format!("{} {}", text(said, "platform"), text(said, "version")));
-                let about = json!({ "version": said["build"], "processingState": "VALID", "expired": false,
+                let mut store = self.apple.store.borrow_mut();
+                let app = known(&mut store, "apps", text(said, "app"))?.id;
+                let of = format!("{} {}", text(said, "platform"), text(said, "version"));
+                let about = json!({ "version": text(said, "build"), "processingState": "VALID", "expired": false,
                     "usesNonExemptEncryption": null, "buildAudienceType": "APP_STORE_ELIGIBLE" });
                 let of =
-                    json!({ "app": to("apps", app), "preReleaseVersion": to("preReleaseVersions", &of) });
-                self.apple.store.borrow_mut().add(app, "builds", about, of);
+                    json!({ "app": to("apps", &app), "preReleaseVersion": to("preReleaseVersions", &of) });
+                store.add(&app, "builds", about, of);
             }
             // The price is free, everywhere but in China.
-            "price" => shop::sell(&mut self.apple.store.borrow_mut(), text(said, "app")),
-            "log" => return (200, json!(*self.log.borrow())),
-            // The tool, on the store these pages show.
-            "run" => {
-                let args: Vec<String> =
-                    said["args"].as_array().unwrap().iter().map(|a| a.as_str().unwrap().to_owned()).collect();
-                let env = |name: &str| (name == "ASC_KEY").then(key).or_else(|| std::env::var(name).ok());
-                let look = Duration::from_millis(5);
-                let outside = Outside {
-                    env: &env,
-                    wire: Some(&self.apple),
-                    pace: Pace { look, limited: look, tries: 6 },
-                };
-                let mut lines = Vec::new();
-                let code = app_store::run(&args, &outside, &mut |line| lines.push(line.to_owned()));
-                return (200, json!({ "code": code, "said": lines }));
+            "price" => {
+                let mut store = self.apple.store.borrow_mut();
+                let app = known(&mut store, "apps", text(said, "app"))?.id;
+                if store.all("appPriceSchedules").any(|s| s.app == app) {
+                    return refuse("", "This app has a price");
+                }
+                shop::sell(&mut store, &app);
             }
-            _ => return (404, Value::Null),
+            "run" => return Ok(self.run(said)),
+            _ => return refuse("", "There is no such action"),
         }
-        self.told("person", action, said);
-        (200, json!({}))
+        Ok(json!({}))
+    }
+
+    /// Runs the tool on the account that these pages show.
+    fn run(&self, said: &Value) -> Value {
+        let args = said["args"].as_array().into_iter().flatten();
+        let args: Vec<String> = args.map(|a| a.as_str().unwrap_or("").to_owned()).collect();
+        let env = |name: &str| (name == "ASC_KEY").then(key).or_else(|| std::env::var(name).ok());
+        let look = Duration::from_millis(5);
+        let pace = Pace { look, limited: look, tries: 6 };
+        let outside = Outside { env: &env, wire: Some(&self.apple), pace };
+        let mut lines = Vec::new();
+        let code = app_store::run(&args, &outside, &mut |line| lines.push(line.to_owned()));
+        json!({ "code": code, "said": lines })
     }
 
     /// A write as the API does it, with its refusals.

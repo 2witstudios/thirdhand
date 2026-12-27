@@ -173,7 +173,12 @@ fn command_of(
     } else {
         fill::fill(&apple, &app, &ready, say)?
     };
+    // What was just filled in can be what kept a country closed, such as the age rating.
+    if !shop.waiting.is_empty() && apple.writes() > 0 {
+        shop = shop::look(&apple, &app, &ready.brief)?;
+    }
     plan.questions.append(&mut shop.questions);
+    plan.waiting.append(&mut shop.waiting);
     plan.same.append(&mut shop.same);
     // `fill` never writes these. It only says that they are open.
     plan.store = shop.writes.into_iter().flat_map(|w| w.changes).collect();

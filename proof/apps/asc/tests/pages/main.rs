@@ -2,13 +2,10 @@
 //! browser is `walk.py`'s part.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use std::io::{Read, Write};
-use std::net::TcpStream;
-use std::time::Duration;
+mod trouble;
 
 use asc::api::Fake;
 use asc::api::store::{OURS, to};
-use asc::server::{listen, serve};
 use asc::site::Site;
 use serde_json::{Value, json};
 
@@ -167,10 +164,26 @@ fn encryption_is_answered_once_and_a_document_waits() {
         site.answer("POST", "/file/document", &query, b"%PDF")
     };
     assert_eq!((file("a.txt").0, file("a.pdf").0), (422, 200));
+    assert_eq!(file("again.pdf").0, 422, "one document is there");
+    let accept = |build: &str| {
+        site.answer(
+            "POST",
+            "/practice/document-accepted",
+            &[],
+            json!({ "build": build }).to_string().as_bytes(),
+        )
+        .0
+    };
     let mut store = site.apple.store.borrow_mut();
     let answers = [&first, &second, &third]
         .map(|b| store.find("builds", b).unwrap().attributes["usesNonExemptEncryption"].clone());
     assert_eq!(answers, [json!(false), json!(true), Value::Null]);
+    drop(store);
+    assert_eq!((accept(&first), accept(&third), accept(&third)), (422, 200, 422));
+    assert_eq!(
+        site.apple.store.borrow_mut().find("builds", &third).unwrap().attributes["usesNonExemptEncryption"],
+        true
+    );
 }
 
 fn png(width: u32, height: u32, colour: u8) -> Vec<u8> {
@@ -260,43 +273,11 @@ fn signed_out_nothing_works_until_the_person_is_back() {
     assert_eq!(post(&site, "new-app", &wanted()).0, 401);
     site.answer("POST", "/practice/sign-in", &[], b"{}");
     done(&site, "new-app", wanted());
-}
-
-/// The pages over a real connection, and all they say in the log.
-#[test]
-fn it_is_served_on_this_computer_and_writes_down_what_it_was_told() {
-    let log = std::env::temp_dir().join(format!("asc-log-{}", std::process::id()));
-    let listener = listen(0).unwrap();
-    let address = listener.local_addr().unwrap();
-    assert!(address.ip().is_loopback());
-    let file = std::fs::File::create(&log).unwrap();
-    std::thread::spawn(move || serve(&Site::new(Fake::new(), Some(file)), listener, Duration::ZERO));
-    let send = |line: &str, body: &str| {
-        let mut to = TcpStream::connect(address).unwrap();
-        write!(to, "{line} HTTP/1.1\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
-        let mut all = String::new();
-        to.read_to_string(&mut all).unwrap();
-        all
-    };
-    // A browser opens connections that it doesn't use yet. They hold nobody up.
-    let _idle = TcpStream::connect(address).unwrap();
-    let page = send("GET /apps/1001/privacy", "");
-    assert!(page.contains("200") && page.contains("isn't Apple's site"));
-    for script in page.split("src=\"").skip(1).map(|s| s.split('"').next().unwrap()) {
-        assert!(send(&format!("GET {script}"), "").contains("'use strict'"), "{script}");
-    }
-    assert!(send("GET /page/../secret", "").starts_with("HTTP/1.1 404"));
-    assert!(send("GET /at/apps", "").contains("com.example.notes"));
-    send("POST /log", r#"{"at":1,"what":"changed","control":"Name","value":"Tasks"}"#);
-    send("POST /do/new-app", "{}");
-    send("POST /file/document?build=x&name=B%C3%BC+cher.pdf", "%PDF");
-    let rows = std::fs::read_to_string(&log).unwrap();
-    std::fs::remove_file(&log).unwrap();
-    let rows: Vec<Value> = rows.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    // What was tried meanwhile is in the log, as refused.
+    let log = site.log.borrow();
+    let tried: Vec<(&Value, &Value)> = log.iter().map(|r| (&r["what"], &r["control"])).collect();
     assert_eq!(
-        rows[0],
-        json!({ "at": 1, "app": "asc", "what": "changed", "control": "Name", "value": "Tasks" })
+        json!(tried),
+        json!([["person", "sign-out"], ["refused", "new-app"], ["person", "sign-in"], ["done", "new-app"]])
     );
-    assert_eq!((&rows[1]["what"], &rows[1]["control"]), (&json!("refused"), &json!("new-app")));
-    assert_eq!(rows[2]["value"]["said"]["name"], "Bü cher.pdf");
 }

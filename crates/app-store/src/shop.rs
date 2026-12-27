@@ -12,7 +12,7 @@ use crate::brief::{Brief, Countries, Store};
 use crate::fill;
 use crate::look::id;
 use crate::moment::day;
-use crate::plan::{Act, Plan, Want, Write, link};
+use crate::plan::{Act, Plan, Waiting, Want, Write, link};
 use crate::trouble::Trouble;
 
 /// What is open in the brief. Every part is said or left alone.
@@ -106,10 +106,11 @@ fn prices(apple: &Apple<'_>, app: &Value, price: &str, base: &str, plan: &mut Pl
             let amount = point.and_then(|p| p["attributes"]["customerPrice"].as_str()).unwrap_or("?");
             format!("{amount} in {}", country(p))
         };
+        // A price from today on may not have begun: Apple's day isn't ours.
         // One price in the home country and nothing else is all this tool can set, so it is all it may replace.
         let more: Vec<String> = live
             .iter()
-            .filter(|p| country(p) != home || from(p) > today || p["attributes"]["endDate"].is_string())
+            .filter(|p| country(p) != home || from(p) >= today || p["attributes"]["endDate"].is_string())
             .map(|p| {
                 format!("{} from {}", said(p), if from(p).is_empty() { "now".to_owned() } else { from(p) })
             })
@@ -230,8 +231,9 @@ fn available(
         let wanted = want.contains(country);
         let Some(entry) = by.get(country.as_str()) else {
             if wanted {
-                plan.questions
-                    .push(format!("store.countries: Apple shows nothing about {country} for this app"));
+                // Right after they were set, not all of them show.
+                let what = format!("country {country}: Apple shows nothing about it for this app");
+                plan.waiting.push(Waiting { what, soon: true });
             }
             continue;
         };
@@ -241,7 +243,17 @@ fn available(
                 "store.countries: {country} has a pre-order. Leave the countries, or let the person end it"
             ));
         } else if about["available"] == wanted {
-            same += 1;
+            let why = if wanted { stopped(about) } else { Vec::new() };
+            if why.is_empty() {
+                same += 1;
+            } else {
+                let what = format!(
+                    "country {country}: chosen, but Apple doesn't offer the app there: {}. The person mends that on \
+                     App Store Connect, or takes the country out",
+                    why.join(", ")
+                );
+                plan.waiting.push(Waiting { what, soon: false });
+            }
         } else {
             plan.patch(entry, vec![Want(format!("country {country}"), "available", json!(wanted))]);
         }
@@ -250,6 +262,12 @@ fn available(
         plan.same.push(format!("countries: {same}"));
     }
     Ok(())
+}
+
+/// Why Apple doesn't offer the app in a country that is chosen. Words we don't know count as a reason.
+fn stopped(about: &Value) -> Vec<&str> {
+    let all = about["contentStatuses"].as_array().into_iter().flatten().filter_map(Value::as_str);
+    all.filter(|s| !s.starts_with("AVAILABLE") && !["PROCESSING_TO_AVAILABLE"].contains(s)).collect()
 }
 
 fn join(all: &BTreeSet<String>) -> String {
@@ -289,18 +307,8 @@ pub(crate) fn store(
         ));
     }
     apple.may_change_store();
-    let plan = fill::until_same(
-        apple,
-        &mut || {
-            let plan = look(apple, app, brief)?;
-            // The yes was for these and nothing else.
-            match plan.writes.iter().flat_map(|w| &w.changes).find(|c| !named.contains(&c.to_string())) {
-                Some(new) => Err(Trouble::OutOfBounds(format!("a change the person hasn't seen: {new}"))),
-                None => Ok(plan),
-            }
-        },
-        say,
-    )?;
+    // The yes was for these and nothing else.
+    let plan = fill::until_same(apple, &mut || look(apple, app, brief), Some(&named), say)?;
     Ok((plan, String::new()))
 }
 

@@ -15,7 +15,9 @@ None yet.
 | TestFlight, Analytics, Users, Business | Not there | There | Not part of the website route |
 | Adding a version or language | Not there: `app-store fill` does it | Buttons on the version's page | The API is the better route |
 | Age questions | Four steps with our own grouping | Seven or so, with Apple's words, and an age category at the end | The words have to be read, not known |
-| Encryption | France is asked for every answer but the last; a document is accepted as sent | More questions, and Apple looks at the document for about two days | |
+| Encryption | France is asked for every answer but the last; a document waits until `/practice/document-accepted` | More questions, and Apple looks at the document for about two days | |
+| Screenshot sizes | One size for each device | Several sizes for a device, each taken | A picture refused here may be fine there |
+| Submissions | One version each | In-app events, product pages and more can go with a version | Not part of this route yet |
 | Media Manager | Sizes are tabs on the version's page | Its own page, for the sizes that aren't on the version's page | |
 | Data Types | A dialog for each type with all three questions | A dialog with a step for each question | |
 

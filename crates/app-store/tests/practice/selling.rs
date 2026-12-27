@@ -1,6 +1,6 @@
 //! Price, countries and content rights: compared by all, written only by `store`, and only as they were shown.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::bench::{Desk, Ran, apple};
 use crate::secrets::clean;
@@ -133,6 +133,43 @@ fn a_connection_lost_at_any_change() {
             assert_eq!(fake.writes().len(), 4, "{at} {fault:?}");
         }
     }
+}
+
+#[test]
+fn a_lost_change_stays_unknown_whatever_comes_after_it() {
+    let (desk, fake) = (other(), apple());
+    let ran = desk.run("store", &fake);
+    fake.fault("PATCH /v1/apps/", 0, 1, Fault::LostAfter);
+    fake.fault("GET /v1/apps/1001/appAvailabilityV2", 2, 99, Fault::Agreement);
+    let ran = desk.store(&code(&ran), &fake);
+    ran.ends(3, "content rights");
+}
+
+#[test]
+fn what_shows_late_is_waited_for() {
+    let mut fake = apple();
+    fake.lag = 3;
+    let shop = ["appPriceSchedules", "appPrices", "appAvailabilities", "territoryAvailabilities"];
+    fake.store.borrow_mut().things.retain(|t| t.app != OURS || !shop.contains(&t.kind.as_str()));
+    let desk = other();
+    let ran = desk.run("store", &fake);
+    desk.store(&code(&ran), &fake).ends(0, "read back from Apple. 3 writes");
+    assert_eq!(state(&fake, OURS), after());
+}
+
+#[test]
+fn a_country_that_is_chosen_and_closed_is_said() {
+    let fake = apple();
+    for t in &mut fake.store.borrow_mut().things {
+        if t.kind == "territoryAvailabilities" && t.app == OURS {
+            let why = if t.linked("territory") == "FRA" { "TRADER_STATUS_NOT_PROVIDED" } else { "AVAILABLE" };
+            t.attributes.insert("contentStatuses".to_owned(), json!([why]));
+        }
+    }
+    let said =
+        "waiting country FRA: chosen, but Apple doesn't offer the app there: TRADER_STATUS_NOT_PROVIDED";
+    Desk::new().run("store", &fake).ends(1, said);
+    Desk::new().run("fill", &fake).ends(1, said);
 }
 
 #[test]

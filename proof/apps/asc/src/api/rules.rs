@@ -160,7 +160,11 @@ impl Fake {
             "appAssetLibraryPlacements" => placement(store, &new, &mut said)?,
             "appAssetLibraryPlacementOrderingRequests" => return order(store, &app, &new, links),
             "reviewSubmissions" => {
-                if store.all(kind).any(|t| t.app == app && t.text("state") != "COMPLETE") {
+                if store.all(kind).any(|t| {
+                    t.app == app
+                        && t.text("platform") == new.text("platform")
+                        && t.text("state") != "COMPLETE"
+                }) {
                     return no("STATE_ERROR", "there is an open submission");
                 }
                 said.insert("state".to_owned(), json!("READY_FOR_REVIEW"));
@@ -170,8 +174,7 @@ impl Fake {
                 if store.find("appStoreVersions", &id).unwrap().linked("build").is_empty() {
                     return no("STATE_ERROR.ENTITY_STATE_INVALID", "the version has no build");
                 }
-                let version = store.find("appStoreVersions", &id).unwrap();
-                version.attributes.insert("appVersionState".to_owned(), json!("READY_FOR_REVIEW"));
+                follow(store, &id, "READY_FOR_REVIEW");
                 said.insert("state".to_owned(), json!("READY_FOR_REVIEW"));
             }
             _ => return Err((404, "NOT_FOUND", kind.to_owned())),
@@ -210,14 +213,32 @@ impl Fake {
         if kind == "reviewSubmissions" && said.remove("submitted") == Some(json!(true)) {
             said.insert("state".to_owned(), json!("WAITING_FOR_REVIEW"));
             for item in store.under(id, "items") {
-                let version = store.find("appStoreVersions", item.linked("appStoreVersion")).unwrap();
-                version.attributes.insert("appVersionState".to_owned(), json!("WAITING_FOR_REVIEW"));
+                follow(store, item.linked("appStoreVersion"), "WAITING_FOR_REVIEW");
             }
         }
         let thing = store.find(kind, id).unwrap();
         thing.attributes.extend(said);
         thing.links.extend(links);
         Ok(())
+    }
+}
+
+/// Brings a version into a state, and the app's details with it, which are reviewed together.
+pub(crate) fn follow(store: &mut Store, version: &str, state: &str) {
+    let version = store.find("appStoreVersions", version).unwrap();
+    version.attributes.insert("appVersionState".to_owned(), json!(state));
+    let app = version.app.clone();
+    let live = ["READY_FOR_DISTRIBUTION", "REPLACED_WITH_NEW_INFO"];
+    let of = |t: &&mut Thing| t.kind == "appInfos" && t.app == app;
+    if !store.all("appInfos").any(|t| t.app == app && !live.contains(&t.text("state"))) {
+        return;
+    }
+    for info in store.things.iter_mut().filter(of) {
+        if !live.contains(&info.text("state")) {
+            info.attributes.insert("state".to_owned(), json!(state));
+        } else if state == "READY_FOR_DISTRIBUTION" {
+            info.attributes.insert("state".to_owned(), json!("REPLACED_WITH_NEW_INFO"));
+        }
     }
 }
 
@@ -298,7 +319,7 @@ fn version(
     if let Some(last) = last.last() {
         copy(store, &last.id, "appStoreVersionLocalizations", "appStoreVersion", to("appStoreVersions", &id));
     }
-    let info = store.all("appInfos").find(|i| i.app == app).cloned();
+    let info = store.all("appInfos").filter(|i| i.app == app).last().cloned();
     if let Some(live) = info.filter(|i| !open(i.text("state"))) {
         let new = store.add(
             app,

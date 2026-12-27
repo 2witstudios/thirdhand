@@ -38,6 +38,9 @@ fn a_version_goes_from_the_brief_through_a_rejection_to_the_store() {
     let submission = json!({ "submission": answer["submission"] });
     assert_eq!(post(&site, "/do/submit", &submission).0, 200);
     assert_eq!(post(&site, "/do/submit", &submission).0, 422, "only once");
+    let name = json!({ "changes": [{ "kind": "appInfoLocalizations", "id": app(&site)["info"]["names"][0]["id"],
+        "values": { "subtitle": "Changed meanwhile" } }] });
+    assert_eq!(post(&site, "/do/texts", &name).0, 422, "the app's details are in review too");
     let locked = desk.with("Faster search.", "Better search.");
     let ran = locked.run("fill", &site.apple);
     assert!(ran.code != 0 && ran.said.contains("WAITING_FOR_REVIEW"), "{}", ran.said);
@@ -54,4 +57,13 @@ fn a_version_goes_from_the_brief_through_a_rejection_to_the_store() {
     assert_eq!(post(&site, "/do/reply", &reply).0, 422, "a reply only until it is sent again");
     post(&site, "/practice/approve", &json!({}));
     assert_eq!(app(&site)["versions"][1]["appVersionState"], "READY_FOR_DISTRIBUTION");
+    assert_eq!(
+        app(&site)["info"]["names"][0]["subtitle"],
+        "Write it down",
+        "the new details are on the store"
+    );
+    assert_eq!(post(&site, "/do/texts", &name).0, 422, "and closed");
+    let drafts = site.apple.store.borrow().all("reviewSubmissions").count();
+    assert_eq!(post(&site, "/do/add-for-review", &add).0, 422);
+    assert_eq!(site.apple.store.borrow().all("reviewSubmissions").count(), drafts, "no empty draft is left");
 }

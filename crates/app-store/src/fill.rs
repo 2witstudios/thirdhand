@@ -28,13 +28,14 @@ pub fn fill(
     ready: &Ready,
     say: &mut dyn FnMut(&str),
 ) -> Result<Plan, Trouble> {
-    until_same(apple, &mut || look(apple, app, ready), say)
+    until_same(apple, &mut || look(apple, app, ready), None, say)
 }
 
-/// Looks, writes what differs, and looks again until nothing does.
+/// Looks, writes what differs, and looks again until nothing does. With `seen`, it sends no change that isn't in it.
 pub(crate) fn until_same(
     apple: &Apple<'_>,
     look: &mut dyn FnMut() -> Result<Plan, Trouble>,
+    seen: Option<&BTreeSet<String>>,
     say: &mut dyn FnMut(&str),
 ) -> Result<Plan, Trouble> {
     // The changes Apple accepted, the writes it refused, and those that got lost.
@@ -42,17 +43,21 @@ pub(crate) fn until_same(
     let mut missing: BTreeMap<String, u32> = BTreeMap::new();
     let (mut lost, mut looks) = (0, 0);
     loop {
-        let plan = look().map_err(|e| match (e, missing.keys().next()) {
-            (Trouble::Failed(e), Some(name)) => Trouble::Unknown(format!("{name}. Looking failed: {e}")),
-            (e, _) => e,
+        // Whatever ends this while a write is missing, that write may have arrived.
+        let plan = look().map_err(|e| match missing.keys().next() {
+            Some(name) => Trouble::Unknown(format!("{name}. After that: {e}")),
+            None => e,
         })?;
         let open: Vec<&Write> = plan.writes.iter().filter(|w| !refused.contains(&w.name())).collect();
         let settled = open.is_empty() && !plan.waiting.iter().any(|w| w.soon);
+        // While a write is missing nothing else is sent: the others may need it.
+        missing.retain(|name, n| *n > 0 && open.iter().any(|w| w.name() == *name));
+        if let (Some(question), Some(name)) = (plan.questions.first(), missing.keys().next()) {
+            return Err(Trouble::Unknown(format!("{name}. After that, a question came up: {question}")));
+        }
         if !plan.questions.is_empty() || settled {
             return Ok(plan);
         }
-        // While a write is missing nothing else is sent: the others may need it.
-        missing.retain(|name, n| *n > 0 && open.iter().any(|w| w.name() == *name));
         // What Apple accepted isn't sent again, even if it doesn't show yet. The rest goes on.
         let now = open.into_iter().filter(|w| {
             let done = w.changes.iter().all(|c| accepted.contains(&c.what));
@@ -68,6 +73,12 @@ pub(crate) fn until_same(
             missing.values_mut().for_each(|n| *n = n.saturating_sub(1));
             sleep(apple.pace.look * (1 + looks / 5));
             continue;
+        }
+        if let Some(seen) = seen {
+            let mut all = now.iter().flat_map(|w| &w.changes);
+            if let Some(new) = all.find(|c| !seen.contains(&c.to_string())) {
+                return Err(Trouble::OutOfBounds(format!("a change the person hasn't seen: {new}")));
+            }
         }
         for write in now {
             match make(apple, &write.act) {

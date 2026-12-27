@@ -70,8 +70,13 @@ pub fn take_out(s: &mut Store, app: &str, country: &str) {
 impl Fake {
     /// The prices of a schedule, with what they point to.
     pub(super) fn prices(&self, schedule: &str, query: &str) -> (u16, Value) {
-        let store = self.store.borrow();
-        let prices = store.under(schedule, "manualPrices");
+        let mut store = self.store.borrow_mut();
+        let mut prices = store.under(schedule, "manualPrices");
+        prices.retain(|p| {
+            let left = &mut store.find("appPrices", &p.id).unwrap().unseen;
+            *left = left.saturating_sub(1);
+            p.unseen == 0
+        });
         let (status, mut out) =
             page(prices.iter().map(|p| p.show("appPricePoint,territory")).collect(), query);
         let points = prices.iter().map(|p| p.linked("appPricePoint"));
@@ -98,6 +103,7 @@ impl Fake {
             }
             price(store, &app, &schedule, point.linked("territory"), point.text("customerPrice"), None);
         }
+        self.late(store, &app, &["appPriceSchedules", "appPrices"]);
         Ok((201, json!({ "data": store.find("appPriceSchedules", &schedule).unwrap().show("") })))
     }
 
@@ -122,6 +128,16 @@ impl Fake {
                 "territory": one["relationships"]["territory"]["data"] });
             store.add(&app, "territoryAvailabilities", one["attributes"].clone(), links);
         }
+        self.late(store, &app, &["territoryAvailabilities"]);
         Ok((201, json!({ "data": store.find("appAvailabilities", &all).unwrap().show("") })))
+    }
+
+    /// New things show only after some looks, and not all at once.
+    fn late(&self, store: &mut Store, app: &str, kinds: &[&str]) {
+        for (n, t) in (0..).zip(store.things.iter_mut().filter(|t| t.app == app)) {
+            if kinds.contains(&t.kind.as_str()) {
+                t.unseen = if self.lag == 0 { 0 } else { self.lag + n % 2 };
+            }
+        }
     }
 }

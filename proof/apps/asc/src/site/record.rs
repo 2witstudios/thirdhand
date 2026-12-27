@@ -1,7 +1,7 @@
 //! The app's record: a new one, its texts and pictures.
 
 use app_store::picture;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::{Query, Refused, Site, known, refuse, text};
 use crate::api::rules::{SLOTS, open};
@@ -106,50 +106,51 @@ impl Site {
 
     /// Saves fields of one page: all of them or none.
     pub(super) fn texts(&self, said: &Value) -> Result<Value, Refused> {
-        let all: Vec<&Value> = said["changes"].as_array().into_iter().flatten().collect();
         let before = self.apple.store.borrow().things.clone();
-        let mut wrong = Vec::new();
-        for change in all {
-            let (kind, id) = (text(change, "kind"), text(change, "id"));
-            let Some((_, may)) = TEXTS.iter().find(|t| t.0 == kind) else {
-                return refuse("", "This can't be changed here");
-            };
-            let new = kind == "appStoreReviewDetails" && id.is_empty();
-            if !new {
-                known(&mut self.apple.store.borrow_mut(), kind, id)?;
-            }
-            let values = change["values"].as_object().cloned().unwrap_or_default();
-            for (field, value) in &values {
-                let value = value.as_str().unwrap_or("");
-                if !may.contains(&field.as_str()) {
-                    wrong.push((field.clone(), "This can't be changed here".to_owned()));
-                } else if field == "name" && value.is_empty() {
-                    wrong.push((field.clone(), "Enter a name".to_owned()));
-                } else if field.ends_with("Url") && !value.is_empty() && !address(value) {
-                    wrong.push((field.clone(), "Enter a whole address, with https://".to_owned()));
-                }
-            }
-            // An emptied field is no text at all.
-            let values: Map<String, Value> =
-                values.into_iter().map(|(n, v)| (n, if v == "" { Value::Null } else { v })).collect();
-            let done = if new {
-                let version = text(change, "version");
-                known(&mut self.apple.store.borrow_mut(), "appStoreVersions", version)?;
-                let version = to("appStoreVersions", version);
-                let of = json!({ "appStoreVersion": { "data": version } });
-                self.api("POST", &[kind], json!({ "attributes": values, "relationships": of }))
-            } else {
-                self.api("PATCH", &[kind, id], json!({ "attributes": values }))
-            };
-            if let Err(why) = done {
-                wrong.extend(why);
-            }
-        }
+        let all = said["changes"].as_array().into_iter().flatten();
+        let wrong: Refused = all.filter_map(|change| self.words(change).err()).flatten().collect();
         if wrong.is_empty() {
             return Ok(json!({}));
         }
         self.apple.store.borrow_mut().things = before;
         Err(wrong)
+    }
+
+    fn words(&self, change: &Value) -> Result<(), Refused> {
+        let (kind, id) = (text(change, "kind"), text(change, "id"));
+        let Some((_, may)) = TEXTS.iter().find(|t| t.0 == kind) else {
+            return refuse("", "This can't be changed here");
+        };
+        let new = kind == "appStoreReviewDetails" && id.is_empty();
+        let version = text(change, "version");
+        if new {
+            known(&mut self.apple.store.borrow_mut(), "appStoreVersions", version)?;
+        } else {
+            known(&mut self.apple.store.borrow_mut(), kind, id)?;
+        }
+        let mut wrong = Vec::new();
+        let mut values = change["values"].as_object().cloned().unwrap_or_default();
+        for (field, value) in &mut values {
+            let words = value.as_str().unwrap_or("");
+            if !may.contains(&field.as_str()) {
+                wrong.push((field.clone(), "This can't be changed here".to_owned()));
+            } else if field == "name" && words.is_empty() {
+                wrong.push((field.clone(), "Enter a name".to_owned()));
+            } else if field.ends_with("Url") && !words.is_empty() && !address(words) {
+                wrong.push((field.clone(), "Enter a whole address, with https://".to_owned()));
+            } else if words.is_empty() {
+                // An emptied field is no text at all.
+                *value = Value::Null;
+            }
+        }
+        let done = if new {
+            let of = json!({ "appStoreVersion": { "data": to("appStoreVersions", version) } });
+            self.api("POST", &[kind], json!({ "attributes": values, "relationships": of }))
+        } else {
+            self.api("PATCH", &[kind, id], json!({ "attributes": values }))
+        };
+        wrong.extend(done.err().into_iter().flatten());
+        if wrong.is_empty() { Ok(()) } else { Err(wrong) }
     }
 
     pub(super) fn category(&self, said: &Value) -> Result<Value, Refused> {

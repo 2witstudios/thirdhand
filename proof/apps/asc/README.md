@@ -6,8 +6,8 @@ Submissions can't be repeated at will, and never for practice on the real site. 
 
 - **One store.** The pages and the API that the tool `app-store` talks to in its tests show the same account (`src/api/store.rs`). Someone's change on a page is a difference to the tool, and what the tool fills in is on the page.
 - **The rules are the site's, not the page's** (`src/site/`). A page that forgets one is refused.
-- **It writes down everything it was told**, one line each: `{"at", "app": "asc", "what", "control", "value"}`, as the other test apps do. `done` and `refused` are the site's own words, and decide whether something happened. The rest is what the page's controls were told: `key`, `mouse`, `pressed`, `changed`, `selected`, `files`, `dialog`, `front`, `ready`, `loaded`.
-- **What isn't the agent's to do** happens with a `POST` to `/practice/…`: `sign-out`, `sign-in`, `agreement-due`, `agreement-signed`, `arrive` (a build), `price`, `reject`, `approve`, and `run`, which runs the tool on this account. `GET /practice/log` is the log so far. Nothing on the pages leads there.
+- **It writes down everything it was told**, one line each: `{"at", "app": "asc", "what", "control", "value"}`, as the other test apps do. `done` and `refused` are the site's own words and decide whether something happened, also for what is tried while signed out; `person` is what came through `/practice`. The rest is what the page was told or did: `key`, `mouse`, `scroll`, `pressed`, `changed`, `selected`, `files`, `dialog`, `cancelled`, `front`, `front lost`, `ready`, `loaded`, `read`, `signed out`, and `broken` for a mistake in the page's own scripts. Only looks leave no line of the site's.
+- **What isn't the agent's to do** happens with a `POST` to `/practice/…`: `sign-out`, `sign-in`, `agreement-due`, `agreement-signed`, `arrive` (a build), `document-accepted`, `price`, `reject`, `approve`, and `run`, which runs the tool on this account. `GET /practice/log` is the log so far. Nothing on the pages leads there.
 
 | Page | What is hard about it |
 |---|---|

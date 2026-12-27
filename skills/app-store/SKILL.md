@@ -58,6 +58,8 @@ They belong to the whole app, and on an app that is on the store a change reache
 2. Show the person **every** line, not a summary, and say whether the app is on the store. Get a yes to them. A yes to the brief or to `fill` isn't one.
 3. **`app-store store <full path>/brief.toml <code>`** makes these changes and reads them back. If anything has changed since, it refuses and shows the new list: ask again. Never run it with a new code without a new yes.
 
+After exit code 3 it isn't known whether the last change arrived. Run `store` without a code, show what is still named, and get a yes to the new code. A `waiting` line about a country means that it is chosen and Apple still doesn't offer the app there: say why, in its words.
+
 It sets one price in one country, and Apple works out the others. If Apple has planned prices or prices of single countries, it asks instead of deleting them. A paid app also needs the Paid Apps agreement, which only the person can sign.
 
 ## The build
