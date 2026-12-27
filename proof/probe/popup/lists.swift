@@ -14,7 +14,7 @@ struct PlanPicker: View {
 }
 
 final class Lists: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    let swiftUI: Bool; var plans = Plans(), window: NSWindow!, popup: NSPopUpButton!, stale = false
+    let swiftUI: Bool; var plans = Plans(), window: NSWindow!, popup: NSPopUpButton!, stale = false, restless: Timer?
     init(_ s: Bool) { swiftUI = s }
 
     func applicationDidFinishLaunching(_: Notification) {
@@ -48,7 +48,7 @@ final class Lists: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch line {
         case "show": window.orderBack(nil)
         case "close": window.close()
-        case "new", "reset": stale = false; make()
+        case "new", "reset": stale = false; restless?.invalidate(); make()
         case "add": if swiftUI { plans.names.insert("Starter", at: 1) } else { popup.insertItem(withTitle: "Starter", at: 1) }
         case "remove": if swiftUI { plans.names.removeAll { $0 == "Team" } } else { popup.removeItem(withTitle: "Team") }
         case "rename": if swiftUI { plans.names[1] = "Crew" } else { popup.item(at: 1)!.title = "Crew" }
@@ -56,6 +56,8 @@ final class Lists: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "rebuild": if swiftUI { plans.names = []; DispatchQueue.main.async { self.plans.names = ["Free", "Enterprise", "Team"] } } else { set(["Free", "Enterprise", "Team"]) }
         case "disable": if swiftUI { plans.disabled = true } else { popup.item(at: 1)!.isEnabled = false }
         case "stale": stale = true
+        case "restless": restless = Timer.scheduledTimer(withTimeInterval: 0.005, repeats: true) { _ in
+            if self.swiftUI { self.plans.names = self.plans.names.shuffled(by: [1, 2, 0]) } else { let i = self.popup.menu!.item(at: 0)!; self.popup.menu!.removeItem(i); self.popup.menu!.addItem(i) } }
         default: break
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { print("done \(line)") }

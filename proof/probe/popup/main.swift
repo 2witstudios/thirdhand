@@ -59,7 +59,7 @@ func type(_ text: String, to pid: pid_t? = nil, gap: UInt32 = 60_000) { for c in
 /// A process that waits for this one to end, however it ends, and then puts the app right.
 func guardian(_ pid: pid_t) {
     let p = Process(), pipe = Pipe(); p.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]); p.arguments = ["guard", "\(pid)"]; p.standardInput = pipe
-    try! p.run(); alive = pipe; close(pipe.fileHandleForReading.fileDescriptor); usleep(400_000)
+    try! p.run(); alive = pipe; usleep(400_000)  // running it closes our copy of the end it reads
 }
 var alive: Pipe?
 /// What any later process can do for an app that was left behind.
@@ -84,7 +84,9 @@ func menuShown(_ pid: pid_t) -> Bool { onScreen().contains { $0.pid == pid && $0
 func above(_ pid: pid_t) -> [(id: UInt32, pid: pid_t, layer: Int)] { Array(onScreen().filter { $0.layer == 0 }.prefix { $0.pid != pid }) }
 /// Puts them back on top, and says for each what that answered.
 @discardableResult func raise(_ windows: [(id: UInt32, pid: pid_t, layer: Int)]) -> [String] {
-    windows.reversed().map { w in
+    // An app that isn't in front gets its window no higher than under the front app's, so that one goes first.
+    let first = front(), order = windows.filter { $0.pid == first }.reversed() + windows.filter { $0.pid != first }.reversed()
+    return order.map { w in
         let theirs = get(AXUIElementCreateApplication(w.pid), "AXWindows") as? [AXUIElement] ?? []
         guard let it = theirs.first(where: { var id: UInt32 = 0; _ = windowOf($0, &id); return id == w.id }) else { return "\(w.pid) not among \(theirs.count)" }
         return "\(w.pid)\(front() == w.pid ? " (front)" : "") \(press(it, "AXRaise"))"
@@ -198,8 +200,9 @@ func choose(_ way: String, _ pid: pid_t, _ p: AXUIElement, _ option: String) -> 
         let backAt = [0, 50, 250].map { m -> Int in usleep(UInt32(m) * 1000); return above(pid).count }
         note = "open for \(open - waited) ms, all of it \(all - waited) ms; of \(theirs.count) windows over it, back after 0, 50, 300 ms: \(backAt), raised: \(answers)"
     case "died":
-        let theirs = above(pid).count, it = Process(); it.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]); it.arguments = ["leave-menu", "\(pid)", "guard"]; it.standardOutput = FileHandle.nullDevice; try! it.run(); it.waitUntilExit()
-        let ended = now(); done = until(3, 2000) { !menuShown(pid) && above(pid).count >= theirs }; note = "right again \(ms(ended)) ms after it died"
+        let theirs = above(pid).count, it = Process(); it.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]); it.arguments = ["leave-menu", "\(pid)", "guard"]; let said = Pipe(); it.standardOutput = said; try! it.run(); it.waitUntilExit()
+        let ended = now(); done = until(3, 2000) { !menuShown(pid) && above(pid).count >= theirs }; let had = String(data: said.fileHandleForReading.availableData, encoding: .utf8) ?? ""
+        done = done && had.contains("\"menu open\":true"); note = "right again \(ms(ended)) ms after it died; it had said \(had.trimmingCharacters(in: .newlines))"
     case "once": (done, note) = once(pid, p, option)
     case "front", "ordered": (done, note) = inFront(pid, p, option, ordered: way.hasPrefix("ordered"))
     case "typed", "plain", "page": (done, note) = byTyping(pid, p, option, activate: way.hasPrefix("typed"))

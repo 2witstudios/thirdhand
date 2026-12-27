@@ -27,6 +27,19 @@ func pressShut(_ told: Told, _ item: AXUIElement?, _ name: String, _ shown: () -
     return ["result": got == [name] ? "right" : got.isEmpty ? "none" : "wrong", "read": reads, "answer": answer, "the app got": got, "shows": shown(), "menu seen": menuSeen, "raised": above(told.pid).count < over]
 }
 
+/// The place is looked for by name among all that were seen, as we would do it, while the app keeps moving things.
+func race(_ app: Told, _ p: AXUIElement, _ times: Int) -> [String: Int] {
+    var counts: [String: Int] = ["shown after differs, so noticed": 0]
+    for i in 0..<times {
+        let name = ["Team", "Enterprise", "Free"].filter { $0 != str(p, "AXValue") }[i % 2]
+        guard let item = remembered.values.first(where: { str($0, "AXTitle") == name }) else { counts["not found", default: 0] += 1; continue }
+        let r = pressShut(app, item, name, { str(p, "AXValue") }, careful: true)
+        counts[r["result"] as! String, default: 0] += 1
+        if r["result"] as! String == "wrong", r["shows"] as! String != name { counts["shown after differs, so noticed"]! += 1 }
+    }
+    return counts
+}
+
 func lasting(_ kind: String) {
     var app = Told(kind), p = popup(app.pid)
     let shown = { str(p, "AXValue") }
@@ -44,6 +57,11 @@ func lasting(_ kind: String) {
         ("it was in the front and went back", {
             let theirs = front(); for who in [app.pid, theirs] { AXUIElementSetAttributeValue(AXUIElementCreateApplication(who), "AXFrontmost" as CFString, kCFBooleanTrue); _ = until(1) { front() == who }; usleep(300_000) } })]
     for (name, happens) in since { fresh(); happens(); report(name, [pressShut(app, remembered["Team"], "Team", shown, careful: true), pressShut(app, remembered["Enterprise"], "Enterprise", shown, careful: true)]) }
+    fresh(); app.input.fileHandleForWriting.write("restless\n".data(using: .utf8)!); usleep(200_000)
+    say(["case": "a list in a new order every 5 ms", "counts": race(app, p, 40)]); app.tell("reset")
+    for change in ["add", "remove", "rename", "reorder", "rebuild"] {
+        report("\(change), the place looked for by name", (0..<5).map { _ in fresh(); app.tell(change); return pressShut(app, remembered.values.first { str($0, "AXTitle") == "Enterprise" }, "Enterprise", shown, careful: true) })
+    }
     // The list changes between the look and the press.
     for change in ["add", "remove", "rename", "reorder", "rebuild", "disable", "stale"] where !(change == "stale" && kind == "swiftui") {
         for careful in [true, false] {
@@ -52,7 +70,7 @@ func lasting(_ kind: String) {
     }
     if kind == "appkit" {
         let root = AXUIElementCreateApplication(app.pid), bar = get(root, "AXMenuBar") as! AXUIElement
-        report("a menu in the menu bar, never opened", (0..<5).map { i in let o = ["Archive", "Flag"][i % 2]; return pressShut(app, find(bar, "AXMenuItem") { str($0, "AXTitle") == o }, o, { "" }, careful: true) })
+        report("a menu in the menu bar, never opened", (0..<5).map { i in let o = ["Archive", "Flag"][i % 2]; return pressShut(app, kids(bar).lazy.compactMap { find($0, "AXMenuItem") { str($0, "AXTitle") == o } }.first, o, { "" }, careful: true) })
         let button = find(root, "AXButton") { str($0, "AXTitle") == "Message" }!
         say(["a context menu, never opened, holds": kids(button).count]); let over = above(app.pid)
         DispatchQueue.global().async { _ = press(button, "AXShowMenu") }; _ = until(2) { menu(button) != nil && menuShown(app.pid) }

@@ -22,7 +22,9 @@ jobs:
       - if: "!cancelled()"
         run: proof/run.sh lasting-swiftui 240 python3 proof/probe/popups.py lasting swiftui
       - if: "!cancelled()"
-        run: proof/run.sh appkit 480 python3 proof/probe/popups.py ways appkit glimpse glimpse05 died shut once05
+        run: proof/run.sh appkit 480 python3 proof/probe/popups.py ways appkit glimpse glimpse05 died once05
+      - if: "!cancelled()"
+        run: proof/run.sh breaks 120 python3 proof/probe/popups.py breaks leave-menu leave-misled leave-front
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: popups, path: "proof/out\nbench/out/kept-*.json", retention-days: 7 }
