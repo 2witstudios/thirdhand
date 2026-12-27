@@ -77,6 +77,13 @@ final class Host: NSObject {
                 let app = NSRunningApplication(processIdentifier: pid_t(w[1])!)
                 say("host", "asks", name(app))
                 say("host", "asked", "\(app?.activate(options: []) ?? false)")
+            // From when on it answers again, asked every few milliseconds.
+            case "answers":
+                let app = AXUIElementCreateApplication(pid_t(w[1])!)
+                AXUIElementSetMessagingTimeout(app, 0.02)
+                var v: CFTypeRef?, tries = 0
+                while AXUIElementCopyAttributeValue(app, "AXWindows" as CFString, &v) != .success, tries < 400 { tries += 1; usleep(2000) }
+                say("host", tries < 400 ? "answered" : "never answered", name(pid_t(w[1])!))
             case "show":
                 let e = AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid_t(w[1])!), "AXHidden" as CFString, kCFBooleanFalse)
                 say("host", "showed", "\(e.rawValue)")
@@ -236,8 +243,13 @@ final class App: NSObject, NSApplicationDelegate {
     }
 }
 
-let app = NSApplication.shared
 var kept: AnyObject?
+// One that is no app to macOS, which asks for the front in another way.
+if CommandLine.arguments.contains("bare") {
+    let h = Host(); kept = h; h.start()
+    while true { RunLoop.main.run(mode: .default, before: .distantFuture) }
+}
+let app = NSApplication.shared
 if CommandLine.arguments[1] == "host" {
     app.setActivationPolicy(.prohibited)
     let h = Host(); kept = h; h.start()
