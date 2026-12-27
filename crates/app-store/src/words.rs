@@ -176,22 +176,23 @@ impl Quotes {
 fn pieces(name: &str, more: (bool, bool), text: Option<usize>) -> Vec<String> {
     let together = together(name);
     let (mut all, mut last) = (vec![String::new()], None::<char>);
-    for c in name.chars() {
+    let mut rest = name.chars().peekable();
+    while let Some(c) = rest.next() {
         let theirs = script(c).is_some_and(|s| !together.contains(&s));
         let alone = mark(c) && last.and_then(script) != script(c);
         let twice = half(c) && last.is_some_and(half);
         let sign = if plain(c) && !theirs && !alone && !twice {
             c.to_string()
         } else if c == '\n' && text.is_some() {
-            "⏎".to_owned()
+            if rest.peek().is_none_or(|c| *c == '\n') { "⏎" } else { "⏎ " }.to_owned()
         } else {
             format!("<U+{:04X}>", u32::from(c))
         };
         last = Some(c);
         if let Some(p) = all.last_mut().filter(|p| p.chars().count() + sign.len() > text.unwrap_or(PIECE)) {
             let word = p.rfind(' ').map(|n| n + 1).filter(|n| text.is_some() && n * 2 > p.len());
-            let rest = word.map(|n| p.split_off(n)).unwrap_or_default();
-            all.push(rest);
+            let next = word.map(|n| p.split_off(n)).unwrap_or_default();
+            all.push(next);
         }
         if let Some(piece) = all.last_mut() {
             *piece += &sign;
