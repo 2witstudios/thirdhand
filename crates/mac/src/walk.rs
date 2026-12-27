@@ -16,6 +16,9 @@ const MOST: usize = 4000;
 /// The most rows of one table.
 const ROWS: usize = 300;
 const DEEPEST: usize = 60;
+/// A window with no more things than this is asked about in one question, which keeps its app busy for up to
+/// 0.1 s: 3541 things took 0.14 and 0.22 s (`docs/mac.md`).
+const SMALL: usize = 1500;
 /// More words inside than this don't make a name.
 const WORDS: usize = 8;
 
@@ -56,13 +59,15 @@ pub(crate) struct Kept<E> {
     next: u64,
     /// What the rows of its tables held when they were last read.
     rows: HashMap<E, Vec<Control>>,
+    /// Windows that were small when they were last read, with no rows out of view.
+    small: HashSet<E>,
     /// The control whose options were asked for. Apps go on listing them after they are closed.
     pub(crate) unfolded: Option<Id>,
 }
 
 impl<E: Clone + Eq + Hash> Kept<E> {
     pub(crate) fn new() -> Self {
-        Kept { ids: HashMap::new(), next: 1, rows: HashMap::new(), unfolded: None }
+        Kept { ids: HashMap::new(), next: 1, rows: HashMap::new(), small: HashSet::new(), unfolded: None }
     }
 
     /// Its number, for as long as it lives. `note` is for what we say about it ourselves.
@@ -95,8 +100,17 @@ pub(crate) fn read<T: Tree>(
     scope: Scope,
 ) -> Result<(Vec<Control>, bool), Lost> {
     let mut walk = Walk { tree, kept, scope, seen: 0, out: Vec::new(), rows: HashSet::new() };
+    let small = std::mem::take(&mut walk.kept.small);
     for w in windows {
+        if small.contains(w) {
+            tree.ahead(w);
+        }
+        let (seen, parts) = (walk.seen, walk.out.len());
         walk.go(w, &Place::default())?;
+        let hidden = walk.out[parts..].iter().any(|p| matches!(p, Part::Later(..)));
+        if walk.seen - seen <= SMALL && !hidden {
+            walk.kept.small.insert(w.clone());
+        }
     }
     let (out, late) = walk.fill()?;
     let cut = late || walk.seen >= MOST;

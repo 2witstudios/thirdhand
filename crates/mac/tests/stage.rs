@@ -279,8 +279,8 @@ fn reads(form: &Form) {
     assert!(first.texts().any(|t| t == "Ready"));
     assert!(!format!("{first:?}").contains("hunter2"));
     assert!(!first.cut);
-    let ids = |v: &View| v.controls.iter().map(|c| c.id).collect::<Vec<_>>();
-    assert_eq!(ids(&first), ids(&read(&mac, &app)), "a control keeps its number");
+    // Now in one question, since the window is known to be small.
+    assert_eq!(first.controls, read(&mac, &app).controls, "the same, with the same numbers");
 }
 
 fn finds(form: &Form) {

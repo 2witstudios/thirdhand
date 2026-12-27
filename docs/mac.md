@@ -87,6 +87,19 @@ fresh state. Medians of 12 copies (run 52057139696) and 8 copies (run 5205949160
   halfway, and a long table would keep the app busy meanwhile.
 - `AXUIElementCopyHierarchy` is in no header. Where it is missing or leaves something out, each thing is asked for itself.
 
+The same for windows with nothing out of view, 12 reads each (run 52065890289). Medians:
+
+| | macOS 15, each thing / one question | macOS 26 |
+|---|---|---|
+| The testing page in Chrome, 67 things | 10.5 / 6.2 ms | 7.7 / 3.9 ms |
+| A long page, 3541 things | 417 / 218 ms | 334 / 144 ms |
+| A form in AppKit, 14 things | 1.3 / 1.2 ms | 1.8 / 1.9 ms |
+
+- Its options for depth and for the length of lists did nothing: every way gave all 3541. So a window is read this way
+  only if it had at most 1500 things and no rows out of view the last time. The first read of a window asks each thing.
+- Chrome doesn't say of a text field that it is of no special sort; that is just left out, also when reasons are asked
+  for. Such a field is asked by itself, since it could be one for a password.
+
 ## Nothing opens a menu behind the person
 
 Measured by the proof lane on macOS 26: when an app in the background opens a pop-up's menu, macOS raises that app's

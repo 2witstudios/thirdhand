@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use objc2_application_services::AXUIElement;
-use objc2_core_foundation::{CFArray, CFDictionary, CFRetained, CFType};
+use objc2_core_foundation::{CFArray, CFBoolean, CFDictionary, CFRetained, CFString, CFType};
 
 /// How long to wait for the main thread to give the list of apps. It answers at once unless it is busy, and
 /// nothing slow may run there; the front was reported 1 s late when something did (`docs/mac.md`).
@@ -59,7 +59,10 @@ pub fn bring_without_windows(run: u64) -> bool {
 ///
 /// SwiftUI builds a row that is out of view anew for every question about it, 1 to 2 ms each. This way it does
 /// so once: the 60 rows of a window were read in 0.24 and 0.23 s and not in 0.62 and 0.75 (macOS 15 and 26, run
-/// 52059491608). The call is Apple's own and in no header, though its libraries list it.
+/// 52059491608). A page in Chrome took 6 and 4 ms and not 10 and 8 (run 52065890289). It can't be ended halfway: its
+/// own limits on depth and length did nothing, so it is only for what is known to be small.
+///
+/// The call is Apple's own and in no header, though its libraries list it.
 pub(crate) fn whole(el: &AXUIElement, names: &CFArray) -> Option<CFRetained<CFDictionary<CFType, CFType>>> {
     type CopyHierarchy = unsafe extern "C" fn(
         *const AXUIElement,
@@ -67,18 +70,32 @@ pub(crate) fn whole(el: &AXUIElement, names: &CFArray) -> Option<CFRetained<CFDi
         *const CFDictionary,
         *mut *mut CFType,
     ) -> i32;
-    static CALL: OnceLock<Option<CopyHierarchy>> = OnceLock::new();
-    let call = CALL.get_or_init(|| {
-        let found = symbol(
-            c"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
-            c"AXUIElementCopyHierarchy",
-        )?;
-        // SAFETY: its own code, on macOS 27.2, takes an element, names, options or nothing, and where to write.
-        Some(unsafe { std::mem::transmute::<NonNull<c_void>, CopyHierarchy>(found) })
-    });
+    struct Call(CopyHierarchy, &'static CFString);
+    // SAFETY: code and a constant string, which nobody changes.
+    unsafe impl Send for Call {}
+    // SAFETY: the same.
+    unsafe impl Sync for Call {}
+    const LIBRARY: &CStr = c"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices";
+    static CALL: OnceLock<Option<Call>> = OnceLock::new();
+    let Call(call, why) = CALL
+        .get_or_init(|| {
+            let found = symbol(LIBRARY, c"AXUIElementCopyHierarchy")?;
+            let why = symbol(LIBRARY, c"kAXUIElementCopyHierarchyReturnAttributeErrorsKey")?;
+            // SAFETY: its own code, on macOS 27.2, takes an element, names, options or nothing, and where to write. The
+            // other is a constant that points to a string, for as long as the process lives.
+            Some(unsafe {
+                Call(
+                    std::mem::transmute::<NonNull<c_void>, CopyHierarchy>(found),
+                    why.cast::<Option<&'static CFString>>().read()?,
+                )
+            })
+        })
+        .as_ref()?;
+    // What couldn't be said comes with the reason.
+    let options = CFDictionary::<CFString, CFBoolean>::from_slices(&[why], &[CFBoolean::new(true)]);
     let mut out = std::ptr::null_mut();
-    // SAFETY: the first two live as long as the call, and `out` is ours.
-    let error = unsafe { (*call)?(el, names, std::ptr::null(), &raw mut out) };
+    // SAFETY: what goes in lives as long as the call, and `out` is ours.
+    let error = unsafe { call(el, names, options.as_opaque(), &raw mut out) };
     // SAFETY: what it gives belongs to us, and is let go of in the end.
     let given = NonNull::new(out).map(|p| unsafe { CFRetained::from_raw(p) })?;
     let given = given.downcast::<CFDictionary>().ok().filter(|_| error == 0)?;

@@ -114,8 +114,8 @@ struct Asking<'a> {
     ahead: RefCell<HashMap<El, Facts<El>>>,
 }
 
-/// These say what sort they are only if there is something to say, and none can hold a secret.
-const PLAIN: [&str; 5] = ["AXCell", "AXGroup", "AXImage", "AXRow", "AXStaticText"];
+/// These may hold a secret.
+const FIELDS: [&str; 3] = ["AXTextField", "AXTextArea", "AXComboBox"];
 
 /// Makes sense of the answers to [`FACTS`].
 fn facts(all: &[Value]) -> Option<Facts<El>> {
@@ -132,12 +132,12 @@ fn facts(all: &[Value]) -> Option<Facts<El>> {
     })
 }
 
-/// The same from an answer about many things, which leaves out what it doesn't know without saying why. So
-/// what may hold a secret, or have more in it than was told, isn't taken from there.
+/// The same from an answer about many things. That leaves out, without a word, that a field is of no special sort
+/// (Chrome does so for every one), and it could as well be leaving out that it is for a password.
 fn sure(all: &[Value]) -> Option<Facts<El>> {
-    let [_, subrole, .., children] = all else { return None };
-    let (sortless, short) = (subrole.missing(), children.missing());
-    facts(all).filter(|f| !short && (!sortless || PLAIN.contains(&f.role.as_str())))
+    let sortless = all.get(1).is_none_or(Value::missing);
+    let secret = |role: &str| sortless && FIELDS.contains(&role);
+    facts(all).filter(|f| !f.role.is_empty() && !secret(&f.role))
 }
 
 impl Tree for Asking<'_> {
@@ -152,7 +152,7 @@ impl Tree for Asking<'_> {
 
     fn ahead(&self, el: &El) {
         let told = el.ask_whole(self.facts, self.until);
-        clock::trace(&format!("a row out of view: {} things told at once", told.len()));
+        clock::trace(&format!("{} things told at once", told.len()));
         *self.ahead.borrow_mut() = told.into_iter().filter_map(|(el, all)| Some((el, sure(&all)?))).collect();
     }
 

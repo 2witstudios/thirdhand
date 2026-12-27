@@ -9,6 +9,8 @@ struct Fake {
     rows: HashMap<u32, Rows<u32>>,
     lost: HashMap<u32, Lost>,
     asked: Cell<usize>,
+    /// What was asked for whole.
+    whole: std::cell::RefCell<Vec<u32>>,
     /// How many answers there is time for, if that is few.
     time: Cell<Option<usize>>,
 }
@@ -25,7 +27,9 @@ impl Tree for Fake {
     fn rows(&self, el: &u32) -> Result<Rows<u32>, Lost> {
         self.rows.get(el).cloned().ok_or(Lost::Nothing)
     }
-    fn ahead(&self, _: &u32) {}
+    fn ahead(&self, el: &u32) {
+        self.whole.borrow_mut().push(*el);
+    }
 }
 
 impl Fake {
@@ -159,6 +163,34 @@ fn what_is_in_view_comes_first_and_the_rest_as_far_as_the_time_goes() {
     assert_eq!(again[2..5], ["Row 4", "Row 5", "the app was too slow: 2 rows out of view as last read"]);
     assert!(cut);
     assert_eq!(super::read(&w, &mut kept, &[0], Scope::Whole), Err(Lost::Late), "nothing in view was read");
+}
+
+#[test]
+fn only_what_was_small_is_asked_for_whole() {
+    let mut w = Fake::default();
+    w.has(0, "AXWindow", "Form", "", &[1]);
+    w.has(1, "AXTable", "People", "", &[]);
+    w.rows.insert(1, Rows { all: vec![2, 3], in_view: vec![2, 3] });
+    w.has(2, "AXRow", "Row 2", "", &[]);
+    w.has(3, "AXRow", "Row 3", "", &[]);
+    let mut kept = Kept::new();
+    let mut whole = |w: &Fake| {
+        w.whole.take();
+        w.read(&mut kept, Scope::Whole);
+        w.whole.take()
+    };
+    assert!(whole(&w).is_empty(), "nothing is known of it yet");
+    assert_eq!(whole(&w), [0]);
+    w.rows.insert(1, Rows { all: vec![2, 3], in_view: vec![2] });
+    assert_eq!(whole(&w), [0, 3], "it had no rows out of view the last time");
+    assert_eq!(whole(&w), [3], "now it has one, which is asked for by itself");
+    let many: Vec<u32> = (10..10 + SMALL as u32).collect();
+    w.has(0, "AXWindow", "Form", "", &many);
+    for n in many {
+        w.has(n, "AXButton", "Go", "", &[]);
+    }
+    assert!(whole(&w).is_empty());
+    assert!(whole(&w).is_empty(), "it is too large");
 }
 
 #[test]

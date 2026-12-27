@@ -116,20 +116,23 @@ impl Names {
     }
 }
 
-/// One thing's answer among those to a question about all of it. Missing if there is none, or not all of it.
-fn part(of: &CFDictionary<CFType, CFType>, name: &CFString) -> Value {
-    let find = || {
-        let about = of.get(name.as_ref())?.downcast::<CFDictionary>().ok()?;
-        // SAFETY: as in `quirks::whole`.
-        let about: CFRetained<CFDictionary<CFType, CFType>> = unsafe { CFRetained::cast_unchecked(about) };
-        let get = |name| about.get(CFString::from_static_str(name).as_ref());
-        let value = get("value")?;
-        let (count, list) = (get("count"), value.downcast_ref::<CFArray>());
-        let count = count.as_ref().and_then(|c| c.downcast_ref::<CFNumber>()).and_then(CFNumber::as_i64);
-        let short = list.is_some_and(|l| count != i64::try_from(l.len()).ok());
-        (!short).then_some(value)
+/// One thing's answer among those to a question about all of it: what it said, or why it couldn't, or neither.
+/// Nothing if it is a list that isn't all there.
+fn part(of: &CFDictionary<CFType, CFType>, name: &CFString) -> Option<Value> {
+    let Some(about) = of.get(name.as_ref()).and_then(|a| a.downcast::<CFDictionary>().ok()) else {
+        return Some(Value(None));
     };
-    Value(find())
+    // SAFETY: as in `quirks::whole`.
+    let about: CFRetained<CFDictionary<CFType, CFType>> = unsafe { CFRetained::cast_unchecked(about) };
+    let get = |name| about.get(CFString::from_static_str(name).as_ref());
+    let value = get("value");
+    if let Some(list) = value.as_ref().and_then(|v| v.downcast_ref::<CFArray>()) {
+        let count = get("count")?.downcast_ref::<CFNumber>()?.as_i64();
+        if count != i64::try_from(list.len()).ok() {
+            return None;
+        }
+    }
+    Some(Value(value.or_else(|| get("error"))))
 }
 
 impl El {
@@ -190,7 +193,7 @@ impl El {
             let el = El(el.downcast::<AXUIElement>().ok()?);
             // SAFETY: as in `quirks::whole`.
             let said = unsafe { CFRetained::cast_unchecked(said.downcast::<CFDictionary>().ok()?) };
-            Some((el, names.0.iter().map(|n| part(&said, &n)).collect()))
+            Some((el, names.0.iter().map(|n| part(&said, &n)).collect::<Option<_>>()?))
         });
         each.collect()
     }
