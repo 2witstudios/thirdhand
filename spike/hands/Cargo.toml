@@ -1,0 +1,13 @@
+[package]
+name = "spike-hands"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+# The hands themselves, from their branch checked out beside this.
+engine = { path = "../../hands/crates/hands", package = "hands" }
+mac-hands = { path = "../../hands/crates/mac" }
+objc2 = "0.6.3"

@@ -10,23 +10,29 @@ jobs:
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: { ref: pu/hands-mac, path: hands }
       - name: Build
         run: |
           SIGN_IDENTITY=- ./build.sh
           bash spike/build.sh
+          (cd hands && git log --oneline -1 && rustup toolchain install && cargo build --release --manifest-path ../spike/hands/Cargo.toml --target-dir ../spike/hands/target)
+          cp spike/hands/target/release/spike-hands build/
           sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu; swiftc --version; rustc --version
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
       - name: Allow Accessibility
         run: |
           db="/Library/Application Support/com.apple.TCC/TCC.db"
-          for who in spike-swift spike-rust spike-rust-raw; do
+          for who in spike-swift spike-rust spike-rust-raw spike-hands; do
             sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$PWD/build/$who', 1, 2, 4, 1, 0, 'UNUSED', 0);"
           done
           sudo pkill -x tccd || true; sleep 1
           # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
       # Each part keeps its own budget; the limit here is for when that fails. Every part runs even if one before it didn't work.
-      - { name: Tree, timeout-minutes: 4, run: python3 -u spike/measure.py tree }
+      - { name: The list, timeout-minutes: 4, run: python3 -u spike/measure.py hands-list }
+      - { name: The form, if: "!cancelled()", timeout-minutes: 3, run: python3 -u spike/measure.py hands-form }
+      - { name: The page, if: "!cancelled()", timeout-minutes: 4, run: python3 -u spike/measure.py hands-page }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "raw-${{ matrix.os }}", path: bench/out/ }

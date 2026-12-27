@@ -5,7 +5,7 @@ import contextlib, ctypes, http.server, json, os, pathlib, queue, random, subpro
 import judge
 if os.environ.get("GITHUB_ACTIONS") != "true": sys.exit("opens windows; runs only on GitHub's hosted machines")
 ROOT = pathlib.Path(__file__).resolve().parent.parent; BUILD = ROOT / "build"; OUT = ROOT / "bench/out"; OUT.mkdir(parents=True, exist_ok=True); BEGAN = time.time()
-READERS = {"swift": "spike-swift", "swift again": "spike-swift", "rust": "spike-rust", "rust raw": "spike-rust-raw"}; TWO = ("swift", "rust")
+READERS = {"swift": "spike-swift", "swift again": "spike-swift", "rust": "spike-rust", "rust raw": "spike-rust-raw"}; ALSO = {"hands": "spike-hands"}; TWO = ("swift", "rust")
 MAIN = "AXValueChanged AXTitleChanged AXUIElementDestroyed AXCreated AXLayoutChanged AXSelectedChildrenChanged AXSelectedRowsChanged AXRowCountChanged AXFocusedUIElementChanged".split()
 NAMES = MAIN + """AXSelectedCellsChanged AXSelectedTextChanged AXFocusedWindowChanged AXMainWindowChanged AXWindowCreated AXSheetCreated AXWindowMoved AXWindowResized AXMoved AXResized
 AXMenuOpened AXMenuClosed AXMenuItemSelected AXAnnouncementRequested AXElementBusyChanged AXExpandedChanged AXRowExpanded AXRowCollapsed AXLiveRegionCreated AXLiveRegionChanged AXLoadComplete""".split()
@@ -63,7 +63,7 @@ class Lines:
         except subprocess.TimeoutExpired: self.p.kill(); raise Stuck(f"waited 10 s for {self.who} to quit")
         return self.p.stderr.read() if self.p.stderr else ""
 class Tool(Lines):
-    def __init__(self, which, pid, **env): super().__init__(which, [BUILD / READERS[which], pid], env); self.app = pid
+    def __init__(self, which, pid, **env): super().__init__(which, [BUILD / {**READERS, **ALSO}[which], pid], env); self.app = pid
 def pids(name): return set(map(int, run("pgrep", "-x", name).split()))
 def app(name):
     """Opens another copy of a test app behind everything, and waits until it can be read."""
@@ -138,6 +138,36 @@ def tree():
                 print("\n".join(lines[:2]), flush=True); t.end(); os.kill(pid, 9)
     finally: save("tree", d)
 
+def hands(what):
+    """The finished hands against the prototype's own reader. A list slows down as it is read, so each reader has fresh copies of it."""
+    d = {"what": what, "ns": {}, "counts": {}}; rng = random.Random(3); both = ("swift", "hands")
+    def note(w, kind, answer): ns, _, _, n, *_ = answer.split(); d["ns"].setdefault(f"{w} {kind}", []).append(int(ns)); d["counts"].setdefault(w, set()).add(n)
+    def texts(pid, tools): (OUT / f"hands-{what}-text.txt").write_text("\n\n".join(f"{w}\n" + "\n".join((t.send("text"), t.until("."))[1]) for w, t in tools.items()))
+    def in_turn(pid, first):
+        tools = {w: Tool(w, pid) for w in both}
+        if first: first(tools)
+        texts(pid, tools)
+        for i in rounds(50, 60, f"reads of the {what}"):
+            for w in rng.sample(both, 2): note(w, "read", tools[w].ask("read"))
+            note("hands", "near", tools["hands"].ask("near"))
+        for t in tools.values(): t.end()
+    try:
+        if what == "list":
+            for i in rounds(100, 14, "pairs of copies"):
+                for w in rng.sample(both, 2):
+                    pid, _ = app("HandOrders"); time.sleep(.5); t = Tool(w, pid)
+                    for n in ("first", "second", "third"): note(w, n, t.ask("read"))
+                    if w == "hands": note(w, "near", t.ask("near"))
+                    if not i: texts(pid, {w: t}); (OUT / f"hands-{what}-text.txt").rename(OUT / f"hands-{what}-{w}.txt")
+                    t.end(); os.kill(pid, 9)
+        elif what == "form": pid, _ = app("HandEntry"); time.sleep(1); in_turn(pid, None); os.kill(pid, 9)
+        else: chrome(1, "bench/web/page.html", lambda pid: in_turn(pid, None))
+    finally:
+        d["counts"] = {w: sorted(c) for w, c in d["counts"].items()}; save(f"hands-{what}", d)
+        for k, v in sorted(d["ns"].items()):
+            v = sorted(v); print(f"{what:6} {k:13} n={len(v):3} median {v[len(v)//2]/1e6:7.1f} ms  slowest 5% from {v[int(len(v)*.95)]/1e6:7.1f}", flush=True)
+        print(what, "lines", d["counts"], flush=True)
+
 def fields():
     rng = random.Random(13); d = {w: [] for w in TWO}
     with saving("set", d):
@@ -193,12 +223,12 @@ def native(name, kind, how, seconds):
         t = Tool("rust", a.p.pid); t.send("text"); (OUT / f"events-{name}-text.txt").write_text("\n".join(t.until("."))); t.end()
         with hearing(name, a.p.pid, how, changes): a.send(str(seconds)); changes += [(k, int(ns)) for k, ns in (l.split("\t") for l in [a.line(seconds + 30), *a.until("done")])]
     finally: a.p.kill()
-def chrome(seconds):
-    ready, go, log = threading.Event(), threading.Event(), []
+def chrome(seconds, page_file="spike/apps/page.html", instead=None):
+    ready, go, log, served = threading.Event(), threading.Event(), [], threading.Event()
     class H(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a): pass
         def answer(self, body): self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(body)
-        def do_GET(self): self.answer((ROOT / "spike/apps/page.html").read_bytes())
+        def do_GET(self): served.set(); self.answer((ROOT / page_file).read_bytes())
         def do_POST(self):
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0)); ready.set()
             if self.path == "/go": go.wait(90)
@@ -207,8 +237,11 @@ def chrome(seconds):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=server.serve_forever, daemon=True).start(); profile = tempfile.mkdtemp(prefix="spike-chrome-")
     try:
         run("open", "-g", "-n", "-a", "/Applications/Google Chrome.app", "--args", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--disable-sync", f"http://127.0.0.1:{server.server_port}/")
-        wait("Chrome to open the page", 45, ready.is_set); pid = next(int(l.split()[0]) for l in run("ps", "-axo", "pid=,command=").splitlines() if profile in l and "/MacOS/Google Chrome " in l)
+        wait("Chrome to open the page", 45, lambda: ready.is_set() or instead and served.is_set()); pid = next(int(l.split()[0]) for l in run("ps", "-axo", "pid=,command=").splitlines() if profile in l and "/MacOS/Google Chrome " in l)
         t = Tool("rust", pid); t.ask("wake"); text = []
+        if instead:
+            def shown(): t.send("text"); text[:] = t.until("."); return any("Hand Store" in l for l in text) and any("Description" in l for l in text)
+            wait("Chrome to show the page", 20, shown); t.end(); return instead(pid)
         def page(): t.send("text"); text[:] = t.until("."); return any("Changes page" in l for l in text) and any("Far 0" in l for l in text)
         try: wait("Chrome to show its page to Accessibility", 20, page)
         finally: (OUT / "events-chrome-text.txt").write_text("\n".join(text))
@@ -238,4 +271,4 @@ def memory():
         for t in apart: t.join()
     if bad: raise SystemExit("; ".join(bad))
 
-{"read": read, "act": act, "events": events, "memory": memory, "fresh": fresh, "set": fields, "chrome": only_chrome, "cost": cost, "tree": tree}[sys.argv[1]](); progress("finished")
+{"read": read, "act": act, "events": events, "memory": memory, "fresh": fresh, "set": fields, "chrome": only_chrome, "cost": cost, "tree": tree, "hands-list": lambda: hands("list"), "hands-form": lambda: hands("form"), "hands-page": lambda: hands("page")}[sys.argv[1]](); progress("finished")
