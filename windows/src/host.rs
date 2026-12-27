@@ -272,6 +272,7 @@ impl Host {
                 if Some(i) == last && i > 0 { s.read_if_stale(); note(s, &mut changing, &mut set); *old = s.lines.clone(); s.written = s.documents() }
                 if !(acts && more) {
                     changing = self.run(step, s, call, front, &unanswered)?.map(|k| (i + 1, k));
+                    heard.extend(s.offered.take().map(|o| (i + 1, o)));
                     if !hold { front.keep() }
                     return Ok(());
                 }
@@ -280,6 +281,7 @@ impl Host {
                 let (said, was) = (texts(s), s.lines.clone());
                 unanswered = said.clone();
                 changing = self.run(step, s, call, front, &unanswered)?.map(|k| (i + 1, k));
+                heard.extend(s.offered.take().map(|o| (i + 1, o)));
                 if !hold { front.keep() }
                 // Before typing into what may be a new page or a cleared form, let the app finish with the last one.
                 if ["type", "choose"].contains(&plan[i + 1].verb.as_str()) { s.settle(0.4, Some(&was)) } else { s.read(true) }

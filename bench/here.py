@@ -136,12 +136,12 @@ def quiet(seconds=5, patience=90):
 
 class Watch:
     """Which app is in front, sampled all the while: `longest` is each app's longest stay in seconds, by bundle path and process."""
-    def __enter__(self): self.longest, self.samples, self.on = {}, 0, True; self.t = threading.Thread(target=self._run, daemon=True); self.t.start(); return self
+    def __enter__(self): self.longest, self.samples, self.moves, self.on = {}, 0, [], True; self.t = threading.Thread(target=self._run, daemon=True); self.t.start(); return self
     def __exit__(self, *_): self.on = False; self.t.join()
     def _run(self):
         was, since = None, 0
         while self.on:
             now = front_app()
-            if now != was: was, since = now, time.time()
+            if now != was: was, since = now, time.time(); self.moves.append((round(since, 3), now))
             self.longest[now] = max(self.longest.get(now, 0), time.time() - since); self.samples += 1
     def stay(self, name): return max([s for a, s in self.longest.items() if name in a], default=None)

@@ -60,7 +60,7 @@ const VAGUE: &[&str] = &["", "ok", "okay", "yes", "confirm", "accept", "agree", 
 
 /// Only on a button: as an option to pick, they do nothing yet.
 const ON_BUTTONS: &[&str] = &["upload", "distribute", "release", "approve", "activate", "charge", "deploy"];
-fn commits(label: &str) -> bool { label.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| ON_BUTTONS.contains(&w)) }
+pub fn commits(label: &str) -> bool { label.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| ON_BUTTONS.contains(&w)) }
 
 pub fn risky(label: &str) -> bool {
     let l = label.to_lowercase();
@@ -96,7 +96,7 @@ pub fn reason(step: &Step, s: &Session, node: Option<&Node>) -> Option<String> {
             // Unnamed rows and images are common and harmless; an unnamed button may be anything.
             if n.label.is_empty() && n.role != "button" { None } else { judge(&n.label, s) }
         }
-        "choose" => judge(&step.text, s),
+        "choose" => if node.is_some_and(|n| n.role == "menubutton") && commits(&step.text) { Some(format!("“{}”", step.text)) } else { judge(&step.text, s) },
         "menu" => if opens(&step.target) || commits(&step.target) { Some(format!("“{}”", step.target)) } else { judge(&step.target, s) },
         "press" => key_reason(&Chord::new(&step.target).ok()?, s, exe, explorer),
         _ => None,

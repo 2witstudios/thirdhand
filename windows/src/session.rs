@@ -26,6 +26,8 @@ pub struct Session {
     placed: bool,
     /// Keeps the app from coming forward while it is worked on.
     pub quiet: Option<sys::Quiet>,
+    /// What the pop-up just clicked offers.
+    pub offered: Option<String>,
     /// Files this app was asked to open.
     pub files: Vec<PathBuf>,
     /// When each open document was last written, as of just before the last step.
@@ -122,7 +124,7 @@ fn modern(class: &str) -> bool {
 impl Session {
     pub fn new(app: App) -> Session {
         let files = sys::argument_files(app.pid);
-        Session { app, refs: HashMap::new(), next: 1, lines: vec![], nodes: vec![], truncated: false, rows: Rows::new(), fresh: None, aimed: None, placed: false, quiet: None, files, written: BTreeMap::new() }
+        Session { app, refs: HashMap::new(), next: 1, lines: vec![], nodes: vec![], truncated: false, rows: Rows::new(), fresh: None, aimed: None, placed: false, quiet: None, offered: None, files, written: BTreeMap::new() }
     }
 
     /// Chrome and the apps built on it.
@@ -232,8 +234,13 @@ impl Session {
         if !n.enabled { return fail(format!("{} is disabled", describe(n))) }
         if !open && is_text(n.role) {
             self.aimed = Some(n.id.clone());
-        self.placed = true;
+            self.placed = true;
             if self.app.in_front() { let _ = unsafe { n.el.0.SetFocus() }; }
+            return Ok(());
+        }
+        if !open && !n.page && n.role == "popupbutton" {
+            let Some(names) = self.options(n) else { return fail(format!("{} can't be clicked in the background", describe(n))) };
+            if !names.is_empty() { self.offered = Some(format!("{} offers: {}. Pick one with `choose`", describe(n), names.join(", "))) }
             return Ok(());
         }
         // Selecting these through UI Automation changes what they show without telling their app; a click in the background does both.
@@ -364,21 +371,44 @@ impl Session {
         let words = |s: &str| format!(" {} ", s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "));
         let want = words(asked);
         let hits: Vec<usize> = (0..options.len()).filter(|i| words(options[*i]).contains(&want)).collect();
-        (want != "  " && hits.len() == 1 && !crate::guard::risky(options[hits[0]]) && !crate::guard::vague(options[hits[0]])).then(|| hits[0])
+        (want != "  " && hits.len() == 1 && !crate::guard::risky(options[hits[0]]) && !crate::guard::commits(options[hits[0]]) && !crate::guard::vague(options[hits[0]])).then(|| hits[0])
+    }
+
+    fn items(root: &IUIAutomationElement) -> Vec<(String, El)> {
+        unsafe {
+            uia().api.CreatePropertyCondition(UIA_ControlTypePropertyId, &UIA_ListItemControlTypeId.0.into()).and_then(|c| root.FindAll(TreeScope_Descendants, &c))
+                .map(|a| (0..a.Length().unwrap_or(0)).filter_map(|i| a.GetElement(i).ok()).map(|e| (e.CurrentName().map(|b| b.to_string()).unwrap_or_default(), El(e))).collect()).unwrap_or_default()
+        }
+    }
+    /// Some apps show the options outside the control.
+    fn items_elsewhere(&self) -> Vec<(String, El)> { self.app.windows_now().iter().filter_map(|w| unsafe { uia().api.ElementFromHandle(hwnd(w.hwnd)) }.ok()).flat_map(|e| Self::items(&e)).collect() }
+
+    /// What a pop-up offers. Its list is closed again: left open, it would lie over the person's window until someone closed it.
+    fn options(&self, n: &Node) -> Option<Vec<String>> {
+        let expand = unsafe { n.el.0.GetCurrentPatternAs::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId) }.ok()?;
+        let others: HashSet<Vec<i32>> = self.items_elsewhere().iter().map(|i| runtime_id(&i.1.0)).collect();
+        let _ = unsafe { expand.Expand() };
+        let (mut names, end) = (vec![], Instant::now() + Duration::from_secs(1));
+        while names.is_empty() && Instant::now() < end {
+            let mut found = Self::items(&n.el.0);
+            if found.is_empty() { found = self.items_elsewhere(); found.retain(|i| !others.contains(&runtime_id(&i.1.0))) }
+            names = found.into_iter().map(|i| i.0).filter(|t| !t.is_empty()).collect();
+            if names.is_empty() { nap(20) }
+        }
+        // Nothing to choose from: it opened something else, which the click was for.
+        if names.is_empty() { return Some(names) }
+        let _ = unsafe { expand.Collapse() };
+        let end = Instant::now() + Duration::from_secs(1);
+        while unsafe { expand.CurrentExpandCollapseState() } == Ok(ExpandCollapseState_Expanded) && Instant::now() < end { nap(10) }
+        Some(names)
     }
 
     pub fn choose(&mut self, n: &Node, option: &str) -> Res<()> {
         if !n.enabled { return fail(format!("{} is disabled", describe(n))) }
         let u = &uia().api;
-        let list = |root: &IUIAutomationElement| -> Vec<(String, El)> {
-            unsafe {
-                u.CreatePropertyCondition(UIA_ControlTypePropertyId, &UIA_ListItemControlTypeId.0.into()).and_then(|c| root.FindAll(TreeScope_Descendants, &c))
-                    .map(|a| (0..a.Length().unwrap_or(0)).filter_map(|i| a.GetElement(i).ok()).map(|e| (e.CurrentName().map(|b| b.to_string()).unwrap_or_default(), El(e))).collect()).unwrap_or_default()
-            }
-        };
+        let list = Self::items;
         let id = |e: &El| runtime_id(&e.0);
-        // Some apps show the options outside the control.
-        let elsewhere = || -> Vec<(String, El)> { self.app.windows_now().iter().filter_map(|w| unsafe { u.ElementFromHandle(hwnd(w.hwnd)) }.ok()).flat_map(|e| list(&e)).collect() };
+        let elsewhere = || self.items_elsewhere();
         let expand = unsafe { n.el.0.GetCurrentPatternAs::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId) }.map_err(|_| Fail(format!("{} opened no menu", describe(n))))?;
         let state = || unsafe { expand.CurrentExpandCollapseState() }.unwrap_or(ExpandCollapseState_Collapsed);
         let shows = || value_of(&n.el.0).unwrap_or_default();
