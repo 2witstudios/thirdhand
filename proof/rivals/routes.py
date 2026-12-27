@@ -51,13 +51,21 @@ class Thirdhand(Tool):
 class Cua(Tool):
     name = "Cua Driver"; command = ("cua-driver", "mcp", "--legacy-mcp")
     FIELD, LIST, POPUP = ("Edit", "List", "ComboBox") if WINDOWS else ("AXTextField", "AXTable", "AXPopUpButton")
-    def steps(self, app, *steps, look="Saved"): return self.s.call("run_steps", app=NAMES[app.name], steps=list(steps), observe={"query": look})[1]
+    def steps(self, app, *steps, look="Saved"):
+        """It stops at the first failure, also when the person changes windows meanwhile. Its guide: steps before a failure did run, those after it did not. So it goes on from there."""
+        text, steps = "", list(steps)
+        for _ in range(4):
+            ok, more = self.s.call("run_steps", app=NAMES[app.name], steps=steps, observe={"query": look}); text += more
+            failed = re.search(r"step (\d+) of \d+ failed", more)
+            if not failed or "input interrupted" not in more: break
+            steps = steps[int(failed[1]) - 1:]
+        return text
     def field(self, name, value): return {"set_value": {"role": self.FIELD, "name": name, "value": value}}
     def form(self, job, app):
         steps = []
         for p, tick in forms(job):
-            # WPF's list takes no value: "For controls with SelectionItemPattern (RadioButton / ComboBoxItem), use the `click` tool instead."
-            plan = [{"click": {"role": self.POPUP, "name": "Plan"}}, {"click": {"name": p["plan"]}}] if app.name == "wpf" else [{"set_value": {"role": self.POPUP, "name": "Plan", "value": p["plan"]}}]
+            # Of these it says: "if the app did not react, click the combo box and then the option".
+            plan = [{"click": {"role": self.POPUP, "name": "Plan"}}, {"click": {"name": p["plan"]}}] if WINDOWS and app.name != "winforms" else [{"set_value": {"role": self.POPUP, "name": "Plan", "value": p["plan"]}}]
             steps += [self.field("Full name", p["name"]), self.field("Email", p["email"]), *plan, *([{"click": {"name": "Newsletter"}}] if tick else []), {"click": {"name": "Save"}}]
         return self.steps(app, *steps)
     def far_down_a_list(self, job, app):
@@ -104,7 +112,8 @@ class AgentDesktop(Tool):
     def far_down_a_list(self, job, app):
         # "`select @list "<name>"` reaches a far row by name when the list exposes the item container pattern."
         if not WINDOWS: return self.press(app, "row", "Parcel 1150")
-        text, refs = self.find(app, ("listbox", "Parcels")); return text + self.batch(("select", {"ref_id": refs[0], "value": "Parcel 1150"})) if refs else text
+        text, refs = self.find(app, ("listbox", "Parcels")); text += self.batch(("select", {"ref_id": refs[0], "value": "Parcel 1150"})) if refs else ""
+        return text + self.press(app, "option", "Parcel 1150") if "The item was realized" in text else text  # the list has made the row by then
     def menu_bar(self, job, app):
         if not WINDOWS: return self.press(app, "menuitem", "Refresh", surface="menubar")
         text = self.press(app, "menuitem", "Actions"); return text if self.refusal in text else text + self.press(app, "menuitem", "Refresh", surface="menu")

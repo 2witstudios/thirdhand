@@ -7,7 +7,7 @@ def lost(run):
     for l in run["person"]["lost"]:
         w = l["what"]
         said["the front" if "had the front" in w else "its own pointer drawn over the screen" if w.startswith("cua-driver") else "a window over theirs" if "a window over" in w else "a menu open" if "menu open" in w else "the keyboard" if "had the keyboard" in w
-             else "the clipboard" if "clipboard" in w else "the pointer" if "pointer" in w else "a click" if "click" in w else "a key" if "key" in w else w] += 1
+             else "clicks" if w.startswith(("“down", "“up")) else "keys" if w.startswith(("“key", "“copy", "“paste")) else "the clipboard" if "clipboard" in w else "the pointer" if "pointer" in w else w] += 1
     return said
 
 def main(files):

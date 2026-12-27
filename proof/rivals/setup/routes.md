@@ -9,3 +9,5 @@ Lines of the makers' own documentation, read on 2026-12-27. `../routes.py` does 
 - It never opens a list, a menu or a dialog from behind unless it is told it may be seen: "Headless menu-opening and dialog-opening actions can refuse before delivery. A label ending in an ellipsis predicts a dialog"; "Stop on a headed-only refusal rather than changing mode"; and "Never add `--headed` on your own". Where a job ends in such a refusal, it is "not for this".
 
 **Playwright MCP**, the newest on npm. "Standard config works in most of the tools": `npx @playwright/mcp@latest`, which opens a browser that is seen. Its `browser_run_code_unsafe` is there by default and takes a whole job in one call, so that is its fastest route; `browser_fill_form` and `browser_click` would be two or more. Also run with its own option `--headless`. It works in a browser of its own, not the person's, and only in pages.
+
+Not scored: Cua Driver can also open a browser of its own for a page (`browser_prepare`, `isolated_new`). The jobs are about the page that is open in the person's Chrome; Playwright MCP stands for the tools that bring their own.
