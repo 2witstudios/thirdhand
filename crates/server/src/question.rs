@@ -4,8 +4,10 @@
 
 use std::time::Duration;
 
-use asking::{Answer, Chat, Word, flat};
+use asking::{Answer, Button, Chat, Place, Rule, Word, flat};
 use engine::guard::{Ask, Question, Said};
+use engine::place::Site;
+use engine::rules::Where;
 
 use crate::host::OwnWindow;
 
@@ -32,7 +34,21 @@ pub fn words(question: &Question) -> String {
     let mut lines = vec![what, format!("It {risk}.")];
     lines.extend((!window.is_empty()).then(|| format!("Window: {}", flat(window))));
     lines.extend((!caller.is_empty()).then(|| format!("Asked by: {}", flat(caller))));
+    lines.extend(longer(question).map(|(_, words)| words.to_owned()));
     lines.join("\n")
+}
+
+/// The button for a yes that holds longer, with what the window says of it. Nothing if the window has only the two others:
+/// "Don't allow", which Return and Escape press, and "Allow once". It answers [`Said::Job`].
+pub fn longer(question: &Question) -> Option<(&'static str, &'static str)> {
+    question.for_job.as_ref()?;
+    Some(if question.until_closed {
+        let words =
+            "“Allow until it closes” ends when the program that asks closes, and after at most 12 hours.";
+        ("Allow until it closes", words)
+    } else {
+        ("Allow for this job", "“Allow for this job” ends when the agent's job does.")
+    })
 }
 
 /// The whole question on one line, for a chat. Nothing if it doesn't fit there.
@@ -41,7 +57,30 @@ fn line(question: &Question) -> Option<asking::Question> {
     let window = flat(window).replace(['“', '”'], "\"");
     let place = if window.is_empty() { String::new() } else { format!(", in the window “{window}”") };
     let line = format!("{} {}{place}. It {risk}.", heading(question), flat(what));
-    asking::Question::new(&line, &question.app)
+    let mut asked = asking::Question::new(&line, &question.app)?;
+    if question.for_job.is_some() {
+        asked = asked.for_the_job();
+    }
+    Some(match rule(question) {
+        Some(rule) if question.always.is_some() => asked.for_good(rule),
+        Some(rule) => asked.never(rule),
+        None => asked,
+    })
+}
+
+/// The rule that "always" and "never" to this make.
+fn rule(question: &Question) -> Option<Rule> {
+    let made = question.always.as_ref().or(question.never.as_ref())?;
+    let place = match made.place.as_ref()? {
+        Where::App(id) => Place::App(id.clone(), question.app.clone()),
+        Where::Site(Site::Host(host)) => Place::Site(host.clone()),
+        _ => return None,
+    };
+    let button = made.control.clone().map(|control| Button { control, exactly: made.exactly.clone() });
+    Some(match made.what {
+        Some(what) => Rule::Both(what.word().to_owned(), place, button),
+        None => Rule::Place(place),
+    })
 }
 
 /// Asks where the agent's chat is, or in our own window what can't be asked there.
@@ -56,10 +95,10 @@ impl Ask for Through<'_> {
         let Some(line) = line(question) else { return self.window.ask(question, over) };
         match self.chat.ask(&line, self.in_chat, over) {
             Answer::Yes(Word::Once) => Said::Once,
+            Answer::Yes(Word::Job) => Said::Job,
+            Answer::Yes(Word::Always) => Said::Always,
             Answer::No => Said::No,
-            Answer::Nothing => Said::Nothing,
-            // No other word is offered.
-            Answer::Nobody | Answer::Yes(_) => Said::Nobody,
+            Answer::Unanswered(why) => Said::Unanswered(why.words()),
         }
     }
 }

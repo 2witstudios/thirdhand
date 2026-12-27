@@ -3,7 +3,7 @@
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 
-use hands::{Answer, App, Kind};
+use engine::hands::{Answer, App, Kind};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree};
 use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;

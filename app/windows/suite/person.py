@@ -1,7 +1,8 @@
 """The person's window: covers the others and writes down each key and click it gets, and of a button or the wheel
 which it was, the keys held with it, and the mark its sender gave it. A plain window, which sees each message as Windows
-sends it: a toolkit may put clicks together itself."""
-import ctypes, json, time
+sends it: a toolkit may put clicks together itself. With `--another`, a click opens a second one, which comes forward by
+itself as any program's first window may."""
+import ctypes, json, subprocess, sys, time
 from ctypes import wintypes as t
 u, k = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32"); u.SetProcessDPIAware()
 LR = ctypes.c_ssize_t; PROC = ctypes.WINFUNCTYPE(LR, t.HWND, t.UINT, t.WPARAM, t.LPARAM)
@@ -18,6 +19,7 @@ def proc(h, m, w, l):
         (what, button), at, mark = MOUSE[m], u.GetMessagePos(), u.GetMessageExtraInfo(); x, y = (ctypes.c_short(n & 0xFFFF).value for n in (at, at >> 16))
         held = [name for key, name in ((0x10, "Shift"), (0x11, "Control"), (0x12, "Alt")) if u.GetKeyState(key) & 0x8000]
         if m in (0x201, 0x203): say("click", [x, y])
+        if m == 0x201 and "--another" in sys.argv: subprocess.Popen([sys.executable, __file__])
         say("mouse", [what, button, held, mark, x, y])
         if m in (0x203, 0x206): say("mouse", ["double", button, held, mark, x, y])
     if m == 0x112 and w & 0xFFF0 == 0xF100: return 0  # Alt alone would open the window's own menu

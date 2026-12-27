@@ -1,6 +1,7 @@
 //! The menu bar of classic windows, read and used without opening it.
 
-use hands::{Answer, Chord, Menu, MenuItem, Moment};
+use engine::chord::Chord;
+use engine::hands::{Answer, Menu, MenuItem, Moment};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::No;

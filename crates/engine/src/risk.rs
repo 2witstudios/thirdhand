@@ -1,17 +1,23 @@
 //! Whether a step is one for the person to decide. It is, unless all it reaches is known to do no harm;
-//! the risk only says what the question is called, and what no job and no habit may cover.
+//! the risk only says what the question is called, and which rule has to allow it.
 
 use std::fmt;
 
 use crate::choosing::{choice, opened, pick, row};
+use crate::deeds::acts;
+use crate::found::Found;
 use crate::habit::habit;
 use crate::hands::{Action, App, Kind};
 use crate::known::OPENS;
 use crate::letters::{disguised, readable, spaced};
 use crate::names::{self, answers};
-use crate::reach::{Cursor, Thing, cursor, reach};
+use crate::own::hands_over;
+use crate::place::Site;
+use crate::reach::{Cursor, Thing, reach};
+use crate::rules::What;
+use crate::saving::{at_cursor, save_button, saves};
 use crate::text::plainly;
-use crate::using::{chooses, command, saves_more, used};
+use crate::using::{any_of, chooses, command, used, used_in};
 use crate::view::{Control, Role, View};
 
 /// Why a person should decide.
@@ -25,75 +31,74 @@ pub enum Risk {
     Publish,
     /// It goes to other people.
     Send,
+    /// Somebody else gets in, or it changes who can.
+    Share,
+    /// A website gets a file.
+    Upload,
     /// It puts a program on the computer, or lets one run.
     Install,
     /// It opens a file, which can run it.
     Open,
     /// It goes to an address, which can carry data out.
     Go,
+    /// It is an app or a website that nothing was said of yet.
+    New,
+    /// A rule says so, of a place or of what would run otherwise.
+    Ruled,
     /// The agent says so.
     Marked,
     /// It isn't known to do no harm.
     Unclear,
+    /// Its name, a warning or an address couldn't be read. Always with `Unclear`, and after it.
+    Unread,
 }
 
 impl fmt::Display for Risk {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Risk::Send => "sends something",
-            Risk::Delete => "deletes something",
+            Risk::Send => "may send something",
+            Risk::Share => "may share something",
+            Risk::Upload => "hands a file to a website",
+            Risk::Delete => "may delete something",
             Risk::Pay => "costs money",
-            Risk::Publish => "makes something public",
-            Risk::Install => "installs or runs something",
+            Risk::Publish => "may make something public",
+            Risk::Install => "may install or run something",
             Risk::Open => "opens a file",
-            Risk::Go => "goes to an address",
-            Risk::Unclear => "isn't known to be harmless",
+            Risk::Go => "opens a website",
+            Risk::New => "hasn't been allowed before",
+            Risk::Ruled => "is something you want to be asked about",
+            Risk::Unclear => "isn't known what this does",
             Risk::Marked => "is risky, the agent says",
+            Risk::Unread => "couldn't be read",
         })
     }
 }
 
-/// Why a person should decide on something.
-#[derive(Clone, PartialEq, Debug)]
-pub(crate) struct Found {
-    /// Every risk in it: those of its name first, then those the window speaks of. A job has to cover them all.
-    pub(crate) risks: Vec<Risk>,
-    /// What it is called.
-    pub(crate) title: String,
-    /// What the window says that this agrees to, refuses or is about.
-    pub(crate) says: Vec<String>,
-    /// What a "don't ask again" would be for, from the app inwards. Nothing if there can't be one.
-    pub(crate) habit: Option<Vec<String>>,
-}
-
-impl Found {
-    /// Whether nothing worse is known of it than that it isn't known.
-    pub(crate) fn is_only_unknown(&self) -> bool {
-        self.risks == [Risk::Unclear]
-    }
-
-    pub(crate) fn new(risk: Risk, title: impl Into<String>) -> Found {
-        Found { risks: vec![risk], title: title.into(), says: Vec::new(), habit: None }
-    }
-
-    /// Nothing if there are no risks. What is only unknown comes last, and each once.
-    pub(crate) fn all(mut risks: Vec<Risk>, title: String) -> Option<Found> {
-        risks.sort_by_key(|r| if matches!(r, Risk::Marked | Risk::Unclear) { *r as u8 } else { 0 });
-        let mut seen = Vec::new();
-        risks.retain(|r| {
-            !seen.contains(r) && {
-                seen.push(*r);
-                true
-            }
-        });
-        (!risks.is_empty()).then_some(Found { risks, title, says: Vec::new(), habit: None })
+impl Risk {
+    /// What a rule calls it.
+    pub(crate) fn what(self) -> What {
+        match self {
+            Risk::Pay => What::Pay,
+            Risk::Delete => What::Delete,
+            Risk::Publish => What::Publish,
+            Risk::Send => What::Send,
+            Risk::Share => What::Share,
+            Risk::Upload => What::Upload,
+            Risk::Install => What::Install,
+            Risk::Open | Risk::Go | Risk::New | Risk::Ruled => What::Unclear,
+            Risk::Marked | Risk::Unclear | Risk::Unread => What::Unclear,
+        }
     }
 }
 
 /// Why a person should decide on this. Nothing if all of it is known to do no harm.
 pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Option<Found> {
     let mut found: Vec<Found> = Vec::new();
-    for one in reach(app, action, view).iter().filter_map(|t| judged(app, t, view)) {
+    for thing in reach(app, action, view) {
+        let Some(mut one) = judged(app, &thing, view) else { continue };
+        if thing.controls().iter().any(|c| hands_over(app, c, view)) {
+            one.risks.push(Risk::Upload);
+        }
         if !found.contains(&one) {
             found.push(one);
         }
@@ -103,10 +108,12 @@ pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Optio
         found.push(Found::new(Risk::Marked, title));
     }
     let habit = if let [one] = &found[..] { one.habit.clone() } else { None };
+    let sale = found.iter().all(|f| f.sale);
+    let to = found.iter().flat_map(|f| f.to.clone()).collect();
     let risks: Vec<Risk> = found.iter().flat_map(|f| f.risks.iter().copied()).collect();
     let titles: Vec<&str> = found.iter().map(|f| f.title.as_str()).filter(|t| !t.is_empty()).collect();
     let mut all = Found::all(risks, titles.join(" and "))?;
-    all.habit = habit;
+    (all.habit, all.to, all.sale) = (habit, to, sale);
     for text in found.into_iter().flat_map(|f| f.says) {
         if !all.says.contains(&text) {
             all.says.push(text);
@@ -123,12 +130,14 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
         // In a file manager a click only selects.
         Thing::Chosen(c) if c.role == Role::Row && app.kind == Kind::Files && !c.in_page() => None,
         Thing::Chosen(c) if c.role == Role::Row => row(app, c, view),
-        Thing::Chosen(c) if c.role == Role::MenuButton => used(app, c, view),
+        Thing::Chosen(c) if matches!(c.role, Role::MenuButton | Role::Tab | Role::Disclosure) => {
+            used(app, c, view)
+        }
         Thing::Chosen(c) => choice(app, c, None, view),
         Thing::Set(c, to) => choice(app, c, *to, view),
         Thing::Opened(c) if names::plain_text(&c.label) && app.kind == Kind::Files => None,
         Thing::Opened(c) if app.kind == Kind::Files || names::file(&c.label) => {
-            Some(Found::new(Risk::Open, format!("open {}", title(c))))
+            Some(file(&c.label, title(c)))
         }
         Thing::Opened(c) => opened(app, c, view),
         Thing::Command { of, option } => command(app, of, option, view),
@@ -136,23 +145,50 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
         Thing::Item(path) => item(app, path, view),
         Thing::Written(Cursor::In(c)) if c.role.writes() => None,
         Thing::Written(_) => Some(Found::new(Risk::Unclear, "type where no text field is known to be")),
-        Thing::Sent(field) => Some(sent(app, field.as_ref())),
+        Thing::Sent(field, buttons) => Some(sent(app, field.as_ref(), buttons, view)),
+        Thing::OneOf(all, which) => {
+            let mut found = Found::new(Risk::Unclear, *which);
+            found.takes(any_of(app, all, view));
+            Some(found)
+        }
         Thing::Address(c) => {
-            let to = if c.value.trim().is_empty() { &c.label } else { &c.value };
-            Some(Found::new(Risk::Go, format!("go to {}, by {}", host(to), quoted(to))))
+            let to = c.value.trim();
+            let site = Site::typed(to);
+            let words = to.split_whitespace().count() > 1 || !to.contains(['.', ':', '/', '\\']);
+            // What it is called can be a page's own title, which says anything.
+            let title = match () {
+                () if to.is_empty() => format!("go wherever {} leads", title(c)),
+                () if site.is_none() && words => format!("search the web for {}", quoted(to)),
+                () => format!("open and use {}, by {}", host(to), quoted(to)),
+            };
+            let mut found = Found::new(Risk::Go, title);
+            found.risks.extend(to.is_empty().then_some(Risk::Unread));
+            found.to.push(site.unwrap_or(Site::Untold));
+            Some(found)
         }
         Thing::Removed(all) => {
             let names: Vec<String> = all.iter().map(title).collect();
             let what = if names.is_empty() { "whatever is selected".to_owned() } else { names.join(", ") };
             Some(Found::new(Risk::Delete, format!("delete {what}")))
         }
-        Thing::File(path) => Some(Found::new(Risk::Open, format!("open {}", quoted(path)))),
+        Thing::File(path) => Some(file(path, quoted(path))),
         Thing::Formula(text) => Some(Found::new(
             Risk::Unclear,
             format!("write the formula {}, which may carry data out", quoted(text)),
         )),
         Thing::Dark(why) => Some(Found::new(Risk::Unclear, *why)),
+        Thing::Hidden(why) => Some(Found::new(Risk::Unread, *why)),
     }
+}
+
+/// Opening a file runs it, unless it is known to be only for reading.
+fn file(name: &str, title: String) -> Found {
+    let mut found = Found::new(Risk::Open, format!("open {title}"));
+    if !names::document(name) {
+        found.risks.push(Risk::Install);
+    }
+    found.risks.extend((!told(name)).then_some(Risk::Unread));
+    found
 }
 
 /// The names of keys, menus and buttons with which an app that keeps files opens them.
@@ -163,6 +199,11 @@ pub(crate) fn opens(label: &str) -> bool {
 /// Whether a person who reads the name knows what it says.
 pub(crate) fn told(label: &str) -> bool {
     !blank(label) && !disguised(&spaced(&readable(label)))
+}
+
+/// The same of what stands on it: its name, or what it says if it has none.
+pub(crate) fn legible(c: &Control) -> bool {
+    told(if blank(&c.label) { &c.value } else { &c.label })
 }
 
 pub(crate) fn blank(label: &str) -> bool {
@@ -186,15 +227,31 @@ fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
     let shows = |p: &String| names::looking(p) || names::harmless(p);
     let looks = inner.first().is_some_and(|p| names::looking(p)) && inner.iter().all(shows)
         || inner.iter().any(|p| names::sorts(p));
-    let saves = names::saves(last) || path.len() == 2 && names::saves_in(&path[0], last);
-    let on = if let Cursor::In(c) = cursor(view) { Some(c) } else { None };
-    let known = !blank(last)
-        && (looks || undoes || names::harmless(last) || saves && !saves_more(app, view, on.as_ref()));
+    let saves = saves(path);
+    // It is the Save button of this window, whether that is there or not.
+    let around = at_cursor(app, view);
+    let there = save_button(app, path, view);
+    let none = || Control { role: Role::Button, label: "Save".to_owned(), ..Control::default() };
+    let button = there.cloned().unwrap_or_else(none);
+    let kept = saves.then(|| used_in(app, &button, view, around)).flatten();
+    // The same yes is for both.
+    let same = kept.as_ref().filter(|_| there.is_some() && risks.is_empty()).map(|f| f.habit.clone());
+    let known =
+        !blank(last) && (undoes || names::harmless(last) || saves && kept.is_none() || looks && !acts(last));
+    let says = kept.map_or(Vec::new(), |f| {
+        risks.extend(f.risks);
+        f.says
+    });
     if risks.is_empty() && !known {
         risks.push(Risk::Unclear);
     }
-    let mut found = Found::all(risks, quoted(&path.join(" > ")))?;
-    if found.risks == [Risk::Unclear] && path.iter().all(|p| told(p)) {
+    if !risks.is_empty() && !path.iter().all(|p| told(p)) {
+        risks.push(Risk::Unread);
+    }
+    let mut found = Found { says, ..Found::all(risks, quoted(&path.join(" > ")))? };
+    if let Some(habit) = same {
+        found.habit = habit;
+    } else if path.iter().all(|p| told(p)) {
         let what = ["menu".to_owned()].into_iter().chain(path.iter().cloned()).collect();
         // It is done to what is selected, wherever that is.
         found.habit = habit(app, view, &view.controls, None, what);
@@ -202,23 +259,43 @@ fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
     Some(found)
 }
 
-fn sent(app: &App, field: Option<&Control>) -> Found {
+fn sent(app: &App, field: Option<&Control>, buttons: &[Control], view: &View) -> Found {
     match field {
         Some(c) => {
             let sends = app.kind == Kind::Messenger || c.in_page() || c.role == Role::Area;
             let risk = if sends { Risk::Send } else { Risk::Unclear };
-            Found::new(risk, format!("Return in {}, which has {}", title(c), quoted(&c.value)))
+            let mut found = Found::new(risk, format!("press Return in {}, which can send it off", title(c)));
+            // It does what one of the page's buttons does, and nothing says which.
+            found.takes(any_of(app, buttons, view));
+            if !told(&c.label) || c.in_page() && view.cut {
+                found.risks.push(Risk::Unread);
+            }
+            found
         }
         None if app.kind == Kind::Messenger => {
-            Found::new(Risk::Send, "Return, which may send what is written")
+            Found::new(Risk::Send, "press Return, which may send what is written")
         }
-        None => Found::new(Risk::Unclear, "Return, with nothing that shows what it does"),
+        None => Found::new(Risk::Unclear, "press Return, and nothing shows what that does"),
     }
 }
 
+/// Longer than this, a text is shortened in a question, so that it doesn't take the room of what else is there.
+const LONG: usize = 200;
+/// Said of one that was.
+pub(crate) const SHORTENED: &str = "…” (shortened)";
+
 /// The app's words, which can't end their own quotes.
 pub(crate) fn quoted(s: &str) -> String {
-    format!("“{}”", plainly(s))
+    quoted_to(s, LONG)
+}
+
+/// The same with no more than this many of its characters.
+pub(crate) fn quoted_to(s: &str, most: usize) -> String {
+    let s = plainly(s);
+    match s.char_indices().nth(most) {
+        Some((at, _)) => format!("“{}{SHORTENED}", &s[..at]),
+        None => format!("“{s}”"),
+    }
 }
 
 /// What to call a control when asking about it.
@@ -232,7 +309,7 @@ pub(crate) fn title(c: &Control) -> String {
     }
 }
 
-fn called(action: &Action) -> String {
+pub(crate) fn called(action: &Action) -> String {
     match action {
         Action::Menu(item) => quoted(&item.path.join(" > ")),
         Action::Keys(chord, _) => chord.to_string(),

@@ -1,6 +1,8 @@
 //! Keys, to this app and never to the system.
 
-use hands::{Answer, Chord, Control, Moment, Role};
+use engine::chord::Chord;
+use engine::hands::{Answer, Moment};
+use engine::view::{Control, Role};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP};
 

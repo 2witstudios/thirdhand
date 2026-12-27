@@ -8,7 +8,7 @@ use std::process::{Child, Command};
 use std::sync::Arc;
 use std::time::Duration;
 
-use engine::guard::{Ask, Caller, Question, Said, Trust};
+use engine::guard::{Ask, Question, Said};
 use engine::{Call, Engine, Limits};
 use hands::contract::{ALL, Stage};
 use hands::{Hands, LONGEST_CALL, Moment, Scope};
@@ -119,7 +119,7 @@ fn tabs_tables_and_lists_tell_their_app() {
     std::fs::create_dir_all(&folder).unwrap();
     let form = open(&folder, 0, "lists");
     let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let caller = Caller { trust: Trust::Full, ..Caller::default() };
+    let caller = engine::rules::Caller::at(engine::rules::Level::Full);
     let call = Call { caller, person: &Nobody, cancelled: &|| false };
     let mut wrong = Vec::new();
     let all = [
@@ -151,7 +151,7 @@ fn an_app_opened_for_an_agent_lies_behind() {
     let form = open(&folder, 0, "form");
     let theirs = form.front();
     let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let caller = Caller { trust: Trust::Full, ..Caller::default() };
+    let caller = engine::rules::Caller::at(engine::rules::Level::Full);
     let call = Call { caller, person: &Nobody, cancelled: &|| false };
     let seen = engine.look(&call, Some("Character Map"), None, None);
     let app = form.hands.find("Character Map").unwrap();
@@ -219,7 +219,7 @@ fn what_an_app_raises_later_goes_back() {
     let folder = std::env::temp_dir().join(format!("thirdhand-raised-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
-    let caller = Caller { trust: Trust::Full, ..Caller::default() };
+    let caller = engine::rules::Caller::at(engine::rules::Level::Full);
     let call = Call { caller, person: &Nobody, cancelled: &|| false };
     let click = serde_json::json!([{ "do": "click", "target": "Before" }]);
     for (n, over_before) in [true, false].into_iter().enumerate() {

@@ -9,7 +9,7 @@ use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::sync::{Mutex, TryLockError};
 
-use asking::{About, Answer, Chat, Done, IN_CHAT, Program, Question, Word};
+use asking::{About, Answer, Chat, Done, IN_CHAT, Program, Question, Why, Word};
 use serde_json::{Value, json};
 
 use crate::apple::Pace;
@@ -120,7 +120,9 @@ impl Program for Tools<'_> {
         })
     }
 
-    fn caller(&self, _: &str) {}
+    fn caller(&self, _: &str, _: Option<&Value>) -> Result<(), String> {
+        Ok(())
+    }
 
     fn run(&self, what: &Command, (): (), chat: &Chat<'_>) -> Done {
         let works = WORKS.contains(&what.what);
@@ -131,7 +133,7 @@ impl Program for Tools<'_> {
         };
         if works && alone.is_none() {
             let text = "Another command is still running, or waits for the person. Nothing was done.";
-            return Done { text: text.to_owned(), failed: true };
+            return Done { text: text.to_owned(), failed: true, used: None };
         }
         // Looks don't keep anyone waiting.
         let _alone = alone.filter(|_| works);
@@ -154,7 +156,7 @@ impl Program for Tools<'_> {
         };
         let mut said = String::new();
         let ends = run(&[what.what.to_owned(), brief], &outside, &mut |line| said += &format!("{line}\n"));
-        Done { text: format!("{said}Ends with {ends}."), failed: works && ends != 0 }
+        Done { text: format!("{said}Ends with {ends}."), failed: works && ends != 0, used: None }
     }
 }
 
@@ -200,9 +202,9 @@ impl Person for InChat<'_> {
             let how = match self.chat.ask(question, IN_CHAT, &|| false) {
                 Answer::Yes(Word::Once) => continue,
                 Answer::No => "The person was asked and didn't allow it",
-                Answer::Nothing => "The person was asked and didn't answer, which counts as a no",
+                Answer::Unanswered(why) => why.words(),
                 // No other yes is offered.
-                Answer::Nobody | Answer::Yes(_) => "The person couldn't be asked, which counts as a no",
+                Answer::Yes(_) => Why::Nobody.words(),
             };
             return Err(Trouble::Person(format!(
                 "{how}. Nothing was sent. Don't look for another way. The question was: {text}"

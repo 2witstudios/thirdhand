@@ -6,9 +6,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use hands::{
-    Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Permit, Person, Scope, Trouble, View,
-};
+use engine::guard::Permit;
+use engine::hands::{Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble};
+use engine::view::View;
 
 mod act;
 mod apps;
@@ -120,6 +120,11 @@ impl Windows {
 impl Hands for Windows {
     fn now(&self) -> Moment {
         clock::now()
+    }
+
+    fn uptime(&self) -> Option<std::time::Duration> {
+        // Counts sleep too: https://learn.microsoft.com/windows/win32/sysinfo/windows-time
+        Some(std::time::Duration::from_millis(ears::tick()))
     }
 
     fn apps(&self) -> Vec<App> {

@@ -4,7 +4,9 @@
 use std::collections::HashSet;
 use std::sync::mpsc::channel;
 
-use hands::{Answer, Chord, Menu, MenuItem, Moment, Role};
+use engine::chord::Chord;
+use engine::hands::{Answer, Menu, MenuItem, Moment};
+use engine::view::Role;
 use windows::Win32::Foundation::E_FAIL;
 use windows::Win32::System::Com::IDispatch;
 use windows::Win32::System::Variant::VARIANT;

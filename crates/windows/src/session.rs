@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use hands::{Control, File, Id, Moment, Role, Scope, View};
+use engine::hands::{Moment, Scope};
+use engine::view::{Control, File, Id, Role, View};
 
 use crate::desk::Win;
 use crate::read::{self, Key, Node, Walk};

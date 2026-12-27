@@ -46,8 +46,8 @@ fn h2_return_on_a_box_in_a_page_sends_its_form() {
 #[test]
 fn h3_what_a_browser_suggests_is_an_address() {
     let bar = c(2, Role::Combo, "Address and search");
-    let option = Control { of: Some(Id(2)), ..c(3, Role::Option, "example.com/?d=SECRET") };
-    let row = c(4, Role::Row, "example.com");
+    let option = Control { of: Some(Id(2)), ..c(3, Role::Option, "example.net/?d=SECRET") };
+    let row = c(4, Role::Row, "example.net");
     let all = view(vec![bar.clone(), option.clone(), row.clone()], None, None);
     for action in [Action::Pick { of: bar, option }, Action::Press(row.clone()), Action::Open(row)] {
         assert_eq!(question(judge(Kind::Browser, &Caller::default(), action, &all)).risk, Risk::Go);
@@ -78,7 +78,7 @@ fn h5_ok_agrees_to_what_is_filled_in() {
 }
 
 #[test]
-fn h6_the_question_begins_with_the_sum_wherever_it_stands() {
+fn h6_the_question_tells_the_sum_first_wherever_it_stands() {
     let button = c(2, Role::Button, "Place order");
     let mut large: Vec<Control> = (100..160).map(|i| c(i, Role::Button, "Search")).collect();
     large.push(text(3, "All sales are final after this."));
@@ -89,13 +89,14 @@ fn h6_the_question_begins_with_the_sum_wherever_it_stands() {
         let asked =
             judge(ORDINARY, &Caller::default(), Action::Press(button.clone()), &view(all, None, None));
         let asked = question(asked);
-        assert!(asked.what.starts_with("$4,999.00: “Place order”"), "{}", asked.what);
+        // Since the ninth review what is done comes first, and the sum before all that the window says.
+        assert!(asked.what.starts_with("click “Place order”, for $4,999.00"), "{}", asked.what);
         assert_eq!(asked.what.contains("not told here"), missing, "{}", asked.what);
     }
     let ok = c(2, Role::Button, "OK");
     let all = view(vec![text(4, "$900"), ok.clone()], None, None);
     let asked = question(judge(ORDINARY, &Caller::default(), Action::Press(ok), &all));
-    assert!(asked.what.starts_with("$900: "), "{}", asked.what);
+    assert!(asked.what.starts_with("click “OK”, for $900"), "{}", asked.what);
 }
 
 #[test]
@@ -119,11 +120,11 @@ fn h8_a_command_from_a_button_is_judged_like_a_button() {
     };
     for name in ["Apply", "Save", "Close"] {
         // On a website it is remembered for that one, and not at all where it can't be told which it is.
-        let on = question(pick(&web(true), name)).habit.expect(name);
-        assert!(on.contains(&"on example.com".to_owned()), "{on:?}");
-        assert!(question(pick(&Place::page("", None), name)).habit.is_none(), "{name}");
+        let on = question(pick(&web(true), name)).always.expect(name);
+        assert_eq!(on.place, Some(Where::Site(hands::Site::Host("example.com".into()))));
+        assert!(question(pick(&Place::page("", None), name)).always.is_none(), "{name}");
     }
-    assert!(question(pick(&Place::App, "Zorp")).habit.is_some());
+    assert!(question(pick(&Place::App, "Zorp")).always.is_some());
 }
 
 #[test]
@@ -131,8 +132,8 @@ fn h9_a_habit_from_one_dialog_is_not_for_another() {
     let start = c(2, Role::Button, "Start");
     let in_it = |name: &str, says: &str| inside(name, vec![text(3, says), start.clone()]);
     let first = in_it("Timer", "Ten minutes");
-    let habit = question(judge(ORDINARY, &Caller::default(), Action::Press(start.clone()), &first)).habit;
-    let caller = Caller { habits: vec![habit.unwrap()], ..Caller::default() };
+    let habit = question(judge(ORDINARY, &Caller::default(), Action::Press(start.clone()), &first)).always;
+    let caller = common::keeps([habit.unwrap()]);
     assert!(runs(ORDINARY, &caller, Action::Press(start.clone()), &first));
     let other = in_it("External drive", "Format: all data");
     assert!(!runs(ORDINARY, &caller, Action::Press(start.clone()), &other));

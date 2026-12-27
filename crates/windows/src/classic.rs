@@ -1,7 +1,8 @@
 //! Controls of Windows' own toolkit. They are set by message, and then their app is told the way the
 //! control itself would tell it: a value set from outside is shown and never told.
 
-use hands::{Answer, Control, Moment, Role};
+use engine::hands::{Answer, Moment};
+use engine::view::{Control, Role};
 use windows::Win32::UI::Controls::EM_REPLACESEL;
 use windows::Win32::UI::Controls::EM_SETSEL;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -131,7 +132,7 @@ fn texts(popup: isize, until: Moment) -> Vec<String> {
 
 /// The options of a pop-up whose list isn't open.
 pub(crate) fn options(popup: &Node) -> Vec<Node> {
-    let until = clock::now() + hands::LONGEST_CALL;
+    let until = clock::now() + engine::hands::LONGEST_CALL;
     let chosen = ask(popup.window, CB_GETCURSEL, 0, 0, until);
     let one = |(i, label): (usize, String)| {
         let mut key = popup.key.clone();
@@ -161,7 +162,7 @@ fn place(node: &Node) -> Option<usize> {
 
 /// An option as it is now.
 pub(crate) fn again(option: &Node) -> Option<Node> {
-    let label = text_at(option.window, place(option)?, clock::now() + hands::LONGEST_CALL)?;
+    let label = text_at(option.window, place(option)?, clock::now() + engine::hands::LONGEST_CALL)?;
     Some(Node { control: Control { label, ..option.control.clone() }, ..option.clone() })
 }
 

@@ -2,7 +2,9 @@
 
 use std::sync::mpsc::channel;
 
-use hands::{Action, Answer, Control, Moment, Permit, Role};
+use engine::guard::Permit;
+use engine::hands::{Action, Answer, Moment};
+use engine::view::{Control, Role};
 use windows::Win32::Foundation::E_FAIL;
 use windows::Win32::UI::Accessibility::*;
 use windows::core::BSTR;

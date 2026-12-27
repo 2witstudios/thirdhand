@@ -60,7 +60,7 @@ fn without_their_yes_nothing_of_it_is_sent() {
         (answer("decline", &Value::Null, &person), "asked and didn't allow it"),
         (
             answer("cancel", &Value::Null, &json!({"dev.purepoint/unanswered": "timeout"})),
-            "didn't answer, which counts as a no",
+            "didn't answer in time",
         ),
         (answer("cancel", &Value::Null, &json!({"dev.purepoint/unanswered": "nobody"})), "couldn't be asked"),
         (answer("accept", &json!({"allow": "once"}), &json!({})), "couldn't be asked"),

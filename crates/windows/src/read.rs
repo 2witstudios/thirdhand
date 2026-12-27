@@ -2,7 +2,9 @@
 
 use std::collections::HashSet;
 
-use hands::{Chord, Control, Moment, Place, Role, Tick};
+use engine::hands::Moment;
+use engine::place::Place;
+use engine::view::{Control, Role, Tick};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::{BS_DEFPUSHBUTTON, ES_MULTILINE};
 
@@ -284,7 +286,7 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
     if class == "MenuItemView"
         && let Some((name, keys)) = c.label.rsplit_once(' ')
         && (keys.contains('+') || keys.starts_with('F'))
-        && Chord::parse(&keys.to_lowercase()).is_ok()
+        && engine::chord::Chord::parse(&keys.to_lowercase()).is_ok()
     {
         // Chromium's own menus add an item's keys to its name.
         c.label.truncate(name.len());

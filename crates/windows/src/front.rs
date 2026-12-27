@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 use std::sync::{Condvar, Mutex, Once, PoisonError};
 
-use hands::{Front, FrontRecord, Moment, Ticket, Who};
+use engine::hands::{Moment, Ticket};
+use engine::record::{Front, FrontRecord, Who};
 use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, BringWindowToTop, GWL_EXSTYLE, GetWindowLongPtrW, IsIconic, SW_RESTORE,
@@ -164,7 +165,23 @@ pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
     }
 }
 
-/// The system says that this window is in front. An app that something was done in, and that neither we nor
+/// The system reports that this window came to the front. Such a report can come some 15 ms before it is so,
+/// and one of a try that Windows refused comes too. Taking the front back before it is gone does nothing,
+/// and nobody would look again: so this waits until it is true.
+pub(crate) fn reported(window: isize, when: Moment) {
+    if is_front(window) {
+        return came(window, when);
+    }
+    let pid = desk::app_of(window);
+    let there = move || desk::front().filter(|w| pid != 0 && desk::app_of(*w) == pid);
+    std::thread::spawn(move || {
+        if ears::until(pid, quirks::FRONT, || there().is_some()) {
+            afresh();
+        }
+    });
+}
+
+/// This window is in front. An app that something was done in, and that neither we nor
 /// the person brought forward, is sent back to where it was.
 pub(crate) fn came(window: isize, when: Moment) {
     let pid = desk::app_of(window);

@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use hands::{Control, Moment, Role};
+use engine::hands::Moment;
+use engine::view::{Control, Role};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
 

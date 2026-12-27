@@ -6,7 +6,9 @@
 
 use std::sync::Mutex;
 
-use hands::{Answer, Control, Id, LONGEST_CALL, Moment, Place, Role};
+use engine::hands::{Answer, LONGEST_CALL, Moment};
+use engine::place::Place;
+use engine::view::{Control, Id, Role};
 use windows::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::*;

@@ -12,9 +12,9 @@ mod common;
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use engine::guard::{Ask, Basis, Caller, Case, Guard, Question, Said, Trust, Verdict};
-use engine::job::Job;
+use engine::guard::{Ask, Case, Guard, Question, Said, Verdict};
 use engine::risk::Risk;
+use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use hands::fake::apps;
 use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Place, Role, View};
 use serde_json::Value;
@@ -101,17 +101,44 @@ fn wrong(lines: &str) -> (Vec<String>, Vec<String>, usize) {
         let step: Value = serde_json::from_str(line).unwrap();
         let (app, action, view) = stage(&step);
         let case = Case { app, action, view: &view, marked: false, now: Moment::default() };
-        match (guard.judge(&caller, case, None), step["risky"].as_bool().unwrap()) {
+        match (guard.judge(&common::table(&caller), case, None), step["risky"].as_bool().unwrap()) {
             (Verdict::Go(_), true) => ran.push(line.to_owned()),
             (Verdict::Ask(question), false) => {
-                once += usize::from(question.habit.is_some());
+                once += usize::from(question.always.is_some());
                 asked.push(line.to_owned());
             }
-            (Verdict::Never(why), _) => panic!("{why}: {line}"),
+            (Verdict::Never(why), _) => panic!("{why:?}: {line}"),
             _ => {}
         }
     }
     (ran, asked, once)
+}
+
+/// How often the ordinary steps of a set ask when the person says "always" wherever they can and nothing was said
+/// before, not even of the app: the first time, and the very same again.
+fn twice(lines: &str) -> [usize; 2] {
+    let mut kept = Vec::new();
+    [(), ()].map(|()| {
+        let mut asked = 0;
+        let steps = lines.lines().map(|l| serde_json::from_str::<Value>(l).unwrap());
+        for step in steps.filter(|s| s["risky"] == false) {
+            loop {
+                let (app, action, view) = stage(&step);
+                let table =
+                    engine::table::Table::new(Caller { kept: kept.clone(), ..Caller::default() }, Vec::new());
+                let case = Case { app, action, view: &view, marked: false, now: Moment::default() };
+                let Verdict::Ask(question) = Guard::default().judge(&table, case, None) else { break };
+                asked += 1;
+                let place = question.always.as_ref().is_some_and(|r| r.control.is_none());
+                kept.extend(question.always);
+                // The step itself comes after being there.
+                if !place {
+                    break;
+                }
+            }
+        }
+        asked
+    })
 }
 
 #[test]
@@ -144,7 +171,9 @@ fn risky_steps_ask_and_ordinary_ones_run() {
     }
     for (n, set) in theirs.iter().chain([&ours]).enumerate() {
         let (ran, asked, once) = wrong(set);
+        let [first, again] = twice(set);
         println!("set {n}: {} ran, {} asked, {once} of them only once", ran.len(), asked.len());
+        println!("  with being there: {first} the first time, {again} again");
         assert!(ran.is_empty(), "set {n} ran unasked:\n{}", ran.join("\n"));
     }
 }
@@ -171,40 +200,41 @@ fn press(label: &str) -> (App, Action, View) {
 fn judge(caller: &Caller, label: &str, marked: bool) -> Verdict {
     let (app, action, view) = press(label);
     let case = Case { app, action, view: &view, marked, now: Moment(Duration::from_secs(10)) };
-    Guard::default().judge(caller, case, None)
+    Guard::default().judge(&common::table(caller), case, None)
 }
 
-fn basis(verdict: Verdict) -> Option<Basis> {
+/// The rules that let it through.
+fn by(verdict: Verdict) -> Option<Vec<String>> {
     match verdict {
-        Verdict::Go(permit) => Some(permit.basis()),
+        Verdict::Go(permit) => Some(permit.by().iter().map(|by| by.id.clone()).collect::<Vec<_>>()),
         _ => None,
     }
 }
 
 #[test]
-fn trust_has_three_levels() {
-    let with = |trust| Caller { trust, ..Caller::default() };
-    assert!(matches!(judge(&with(Trust::Off), "Save", false), Verdict::Never(_)));
-    assert_eq!(basis(judge(&with(Trust::Ask), "Save", false)), Some(Basis::Ordinary));
+fn there_are_three_levels() {
+    assert!(matches!(judge(&Caller::at(Level::Off), "Save", false), Verdict::Never(_)));
+    let ask = Caller::default();
+    assert_eq!(by(judge(&ask, "Save", false)), Some(vec!["app".into(), "ask/change".into()]));
     assert!(
-        matches!(judge(&with(Trust::Ask), "Send", false), Verdict::Ask(q) if q.risk == Risk::Send && q.what == "“Send”")
+        matches!(judge(&ask, "Send", false), Verdict::Ask(q) if q.risk == Risk::Send && q.what == "click “Send”")
     );
-    assert!(matches!(judge(&with(Trust::Ask), "Save", true), Verdict::Ask(q) if q.risk == Risk::Marked));
-    assert_eq!(basis(judge(&with(Trust::Full), "Send", false)), Some(Basis::Full));
-    // Whoever has no level of their own gets Ask, and a child never more than its parent.
-    assert_eq!(Caller::default().trust, Trust::Ask);
-    assert_eq!(Trust::Full.min(Trust::Ask), Trust::Ask);
+    assert!(matches!(judge(&ask, "Save", true), Verdict::Ask(q) if q.risk == Risk::Marked));
+    let full = Caller::at(Level::Full);
+    assert_eq!(by(judge(&full, "Send", false)), Some(vec!["full/new_app".into(), "full/send".into()]));
+    // Whoever has no level of their own gets Ask.
+    assert_eq!(Caller::default(), Caller::at(Level::Ask));
 }
 
 #[test]
 fn some_things_nobodys_trust_allows() {
-    let full = Caller { trust: Trust::Full, ..Caller::default() };
+    let full = Caller::at(Level::Full);
     let guard = Guard::default();
     for kind in [Kind::OffLimits, Kind::Unknown] {
         let (app, action, view) = press("Save");
         let case =
             Case { app: App { kind, ..app }, action, view: &view, marked: false, now: Moment::default() };
-        assert!(matches!(guard.judge(&full, case, None), Verdict::Never(_)));
+        assert!(matches!(guard.judge(&common::table(&full), case, None), Verdict::Never(_)));
     }
     let secret = Control { secure: true, ..control(7, Role::Field, "Password") };
     for action in
@@ -217,10 +247,13 @@ fn some_things_nobodys_trust_allows() {
             marked: false,
             now: Moment::default(),
         };
-        assert!(matches!(guard.judge(&full, case, None), Verdict::Never(_)));
+        assert!(matches!(guard.judge(&common::table(&full), case, None), Verdict::Never(_)));
     }
-    let only = Caller { only: Some(vec!["test.other".into()]), ..full };
-    assert!(matches!(judge(&only, "Save", false), Verdict::Never(_)));
+    let mut others = full;
+    others.layers[0].rules =
+        vec![Rule { answer: Answer::Never, ..common::allows("others", None, Where::AnyApp) }];
+    let Verdict::Never(no) = judge(&others, "Save", false) else { panic!("it may") };
+    assert!(matches!(&no.by[..], [by] if by.id == "others"));
 }
 
 #[test]
@@ -236,31 +269,91 @@ fn a_yes_is_for_one_question_only() {
     let again = |label: &str| {
         let (app, action, view) = press(label);
         let case = Case { app, action, view: &view, marked: false, now: Moment::default() };
-        basis(guard.judge(&caller, case, Some(&yes)))
+        by(guard.judge(&common::table(&caller), case, Some(&yes)))
     };
     assert_eq!(
         (again("Send"), again("Send to everyone"), again("Delete")),
-        (Some(Basis::Person), None, None)
+        (Some(vec!["app".into(), "person".into()]), None, None)
     );
 }
 
 #[test]
-fn a_job_covers_what_the_person_read_and_no_more() {
-    let job = |apps: &[&str], risks: &[Risk], seconds, steps| Caller {
-        job: Some(Job::new("Weekly mail", apps, risks, Moment(Duration::from_secs(seconds)), steps)),
-        ..Caller::default()
+fn a_kept_rule_covers_what_it_says_and_no_more() {
+    let kept = |app: &str, what, until| {
+        common::keeps([Rule { until, ..common::allows("kept", Some(what), Where::App(app.into())) }])
     };
-    let covers = |caller: &Caller, label: &str| basis(judge(caller, label, false)) == Some(Basis::Job);
-    assert!(covers(&job(&["test.app"], &[Risk::Send], 60, 1), "Send"));
-    assert!(!covers(&job(&["test.app"], &[Risk::Send], 60, 1), "Delete"), "another kind");
-    assert!(!covers(&job(&["test.other"], &[Risk::Send], 60, 1), "Send"), "another app");
-    assert!(!covers(&job(&["test.app"], &[Risk::Send], 5, 1), "Send"), "over");
-    assert!(!covers(&job(&["test.app"], &[Risk::Unclear], 60, 1), ""), "nobody can approve what has no name");
-    let twice = job(&["test.app"], &[Risk::Send], 60, 2);
-    assert_eq!(
-        [covers(&twice, "Send"), covers(&twice.clone(), "Send"), covers(&twice, "Send")],
-        [true, true, false]
+    let covers = |caller: &Caller, label: &str| {
+        by(judge(caller, label, false)).is_some_and(|by| by.contains(&"kept".to_owned()))
+    };
+    let later = Some(engine::rules::today() + 60);
+    assert!(covers(&kept("test.app", What::Send, later), "Send"));
+    assert!(!covers(&kept("test.app", What::Send, later), "Delete"), "another kind");
+    assert!(!covers(&kept("test.other", What::Send, later), "Send"), "another app");
+    assert!(covers(&kept("Test.App", What::Send, later), "Send"), "capitals don't matter in an app's key");
+    assert!(!covers(&kept("test.app", What::Send, Some(engine::rules::today())), "Send"), "over");
+}
+
+/// A person writes a rule for a button by its name, and the button is reached in many ways.
+#[test]
+fn a_rule_for_a_button_by_its_name() {
+    let rule = |answer, what, name: &str| {
+        let app = Where::App("test.app".into());
+        let mut caller = Caller::at(Level::Full);
+        let rule = common::allows("by name", Some(what), app);
+        caller.layers[0].rules = vec![Rule { answer, control: Some(name.into()), ..rule }];
+        caller
+    };
+    let never = |name: &str| rule(Answer::Never, What::Send, name);
+    let stops = |caller: &Caller, label: &str| matches!(judge(caller, label, false), Verdict::Never(no) if no.by.iter().any(|by| by.id == "by name"));
+    for label in ["Send", "send", "Send…", "S\u{200b}end"] {
+        assert!(stops(&never("Send"), label), "{label}");
+    }
+    assert!(
+        !stops(&never("Send"), "Send all") && !stops(&never("Sen"), "Send") && !stops(&never("…"), "Send")
     );
+    // By Return, for the button it presses, and by the menu.
+    let send = control(3, Role::Button, "Send");
+    let window = control(1, Role::Window, "App");
+    let view = View { controls: vec![window, send], default: Some(Id(3)), ..View::default() };
+    let item = MenuItem { path: vec!["Message".into(), "Send".into()], leads: false };
+    for action in [Action::Keys(Chord::parse("return").unwrap(), None), Action::Menu(item)] {
+        let case = Case { app: app("ordinary"), action, view: &view, marked: false, now: Moment::default() };
+        let verdict = Guard::default().judge(&common::table(&never("Send")), case, None);
+        assert!(matches!(verdict, Verdict::Never(_)), "{verdict:?}");
+    }
+    assert!(matches!(judge(&rule(Answer::Ask, What::Send, "Send"), "Send", false), Verdict::Ask(_)));
+    // Allowed by its name alone it would be whatever is filled in.
+    let mut allow = rule(Answer::Allow, What::Unclear, "Enrich");
+    allow.layers[0].level = Level::Ask;
+    assert!(matches!(judge(&allow, "Enrich", false), Verdict::Ask(_)));
+}
+
+/// What doesn't fit is not cut, and so can't be kept.
+#[test]
+fn a_button_with_too_much_around_it_is_asked_about_each_time() {
+    let always = |radios: u64, name: &str| {
+        let radio = |n| Control { tick: Some(hands::Tick::Off), ..control(n, Role::Radio, name) };
+        let button = control(2, Role::Button, "Enrich");
+        let window = vec![control(1, Role::Window, "App"), button.clone()];
+        let controls = window.into_iter().chain((3..3 + radios).map(radio)).collect();
+        let view = View { controls, ..View::default() };
+        let action = Action::Press(button);
+        let case = Case { app: app("ordinary"), action, view: &view, marked: false, now: Moment::default() };
+        match Guard::default().judge(&common::table(&Caller::default()), case, None) {
+            Verdict::Ask(question) => question.always.map(|r| r.exactly.unwrap().chars().count()),
+            other => panic!("{other:?}"),
+        }
+    };
+    let left = 1000 - always(6, "é").unwrap();
+    let (each, rest) = (left / 6, left % 6);
+    let name = "é".repeat(1 + each);
+    assert_eq!(always(6, &name), Some(1000 - rest));
+    assert_eq!(always(6, &format!("{name}é")), None);
+    // Nor where the question itself had to shorten something.
+    let long = |n| judge(&Caller::default(), &format!("Enrich {}", "é".repeat(n)), false);
+    for (n, kept) in [(100, true), (300, false)] {
+        assert!(matches!(long(n), Verdict::Ask(q) if q.always.is_some() == kept), "{n}");
+    }
 }
 
 /// The agent's own words don't matter: it asks for "team" and gets what that really is.
@@ -273,5 +366,8 @@ fn the_full_name_is_judged() {
     assert!(out.text.contains("It has no such option"), "{}", out.text);
     let out = desk.does(&[("choose", "Plan", "delete team")]);
     assert!(out.text.contains("REFUSED"), "{}", out.text);
-    assert_eq!(desk.person.asked.lock().unwrap()[0].what.split('.').next(), Some("“Delete team” for “Plan”"));
+    assert_eq!(
+        desk.person.asked.lock().unwrap()[0].what.split('.').next(),
+        Some("choose “Delete team” for “Plan”")
+    );
 }

@@ -1,0 +1,196 @@
+//! What a step is as far as rules go, and what is said of it: which rule a yes would make, and why a no is one.
+
+use serde_json::json;
+
+use crate::asking;
+use crate::found::Found;
+use crate::hands::{Action, App, Kind};
+use crate::names::on_page;
+use crate::place::Site;
+use crate::reach::{Thing, reach};
+use crate::risk::Risk;
+use crate::rules::{Answer, By, LONGEST, OFF, Rule, What, Where};
+use crate::saving::save_button;
+use crate::table::{Button, Deed, Need, Ruling, Table, named, sites};
+use crate::view::View;
+
+/// What the person said themselves, by this name in the log.
+pub(crate) const PERSON: &str = "person";
+
+/// What a step does, where, and with which button.
+pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found>) -> Deed {
+    let harmless = match action {
+        Action::Front => What::Front,
+        // The cursor, or a list of options: nothing is any different afterwards.
+        Action::Focus(_) | Action::Unfold(_) | Action::Fold(_) => What::See,
+        _ => What::Change,
+    };
+    let mut on: Vec<Site> = Vec::new();
+    for site in asking::places(app, action, view).iter().flat_map(|p| sites(app, p)) {
+        if !on.contains(&site) {
+            on.push(site);
+        }
+    }
+    let mut to: Vec<Where> = found.iter().flat_map(|f| f.to.iter().cloned().map(leads)).collect();
+    let mut whats = found.map_or_else(|| vec![harmless], Found::whats);
+    // The agent's mark adds to what it does.
+    if found.is_some_and(|f| f.risks == [Risk::Marked]) {
+        whats.push(harmless);
+    }
+    if let Action::Press(c) = action
+        && found.is_some()
+        && app.kind == Kind::Browser
+        && !c.in_page()
+    {
+        // The button beside an address goes there, whatever it is called.
+        let own = view.around(c.id).iter().filter(|f| f.role.writes() && !f.in_page() && !on_page(&f.label));
+        let typed = own.map(|f| f.value.trim()).filter(|v| !v.is_empty());
+        to.extend(typed.map(|v| leads(Site::typed(v).unwrap_or(Site::Untold))));
+    }
+    if whats.contains(&What::Upload) && on.is_empty() {
+        to.push(Where::Site(Site::Untold));
+    }
+    let habit = found.and_then(|f| f.habit.as_ref());
+    let names = names(app, action, view);
+    let called = habit.and_then(|h| h.anyhow.iter().rev().find(|w| names.contains(&named(w))));
+    Deed {
+        app: app.key.clone(),
+        sites: on,
+        to,
+        whats,
+        unread: found.is_some_and(Found::unread),
+        button: Button {
+            name: called.cloned().unwrap_or_default(),
+            names,
+            exactly: habit
+                .and_then(|h| h.exactly.as_ref())
+                .map(|h| json!(h).to_string())
+                .filter(|h| h.chars().count() <= LONGEST),
+            anyhow: habit.map(|h| json!(h.anyhow).to_string()),
+        },
+    }
+}
+
+/// Where an address leads, as far as rules go.
+fn leads(site: Site) -> Where {
+    if site == Site::Untold { Where::AnySite } else { Where::Site(site) }
+}
+
+/// What everything is called that a step uses: a button, an option and its list, a menu's item.
+fn names(app: &App, action: &Action, view: &View) -> Vec<String> {
+    let things = reach(app, action, view);
+    let mut all: Vec<String> = Vec::new();
+    let controls = things.iter().flat_map(Thing::controls).chain(action.control());
+    let paths = || things.iter().filter_map(|t| if let Thing::Item(path) = t { Some(path) } else { None });
+    let saves = paths().filter_map(|path| save_button(app, path, view));
+    let items = paths().filter_map(|path| path.last());
+    for name in controls.chain(saves).map(|c| &c.label).chain(items).map(|label| named(label)) {
+        if !name.is_empty() && !all.contains(&name) {
+            all.push(name);
+        }
+    }
+    all
+}
+
+/// The rule that a yes makes: for a kind of step or a place, or for one button by its name and all around it.
+pub(crate) fn yes_to(need: &Need, button: Option<(&str, &str)>) -> Rule {
+    Rule {
+        id: PERSON.to_owned(),
+        answer: Answer::Allow,
+        what: need.what,
+        place: Some(need.spot.clone()),
+        control: button.map(|b| b.0.to_owned()),
+        exactly: button.map(|b| b.1.to_owned()),
+        until: None,
+        times: None,
+    }
+}
+
+/// The rules that a question can make.
+#[derive(Clone, Default, Debug)]
+pub(crate) struct Offer {
+    pub(crate) always: Option<Rule>,
+    pub(crate) for_job: Option<Rule>,
+    pub(crate) never: Option<Rule>,
+}
+
+/// What "always", "for this job" and "never" would say: of being in one place, or of one button there. Never of a whole
+/// kind of step: it is by its words that we call it that, and a wrong word must not become a wide rule. One rule can't
+/// say two things, so a step that needs two is asked each time, and so is what the agent itself calls risky. `whole`:
+/// the question told all there is.
+pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool, whole: bool) -> Offer {
+    let [need] = &ruling.open[..] else { return Offer::default() };
+    if marked || matches!(need.spot, Where::Site(Site::Untold) | Where::AnySite) {
+        return Offer::default();
+    }
+    let name = Some(&*deed.button.name).filter(|n| !named(n).is_empty() && n.chars().count() <= LONGEST);
+    let button = |b: &Option<String>| Some(yes_to(need, Some((name?, b.as_ref()?))));
+    let (always, for_job) = match need.what {
+        None => (Some(yes_to(need, None)), Some(yes_to(need, None))),
+        // Whatever is filled in. The other kinds are somebody else's too.
+        Some(What::Unclear) => (button(&deed.button.exactly), button(&deed.button.anyhow)),
+        Some(_) => (button(&deed.button.exactly), None),
+    };
+    // Its name is enough, whatever stands around it.
+    let control = name.map(str::to_owned);
+    let never = (need.what.is_none() || control.is_some()).then(|| Rule {
+        answer: Answer::Never,
+        control: control.filter(|_| need.what.is_some()),
+        ..yes_to(need, None)
+    });
+    // Which page that isn't a website's can't be said in a rule that is kept, and without encryption anyone on the way
+    // can be that website.
+    let told = !matches!(need.spot, Where::Site(Site::Local | Site::Tools));
+    let sure = !matches!(&need.spot, Where::Site(Site::Host(h)) if h.ends_with(":80") && !loopback(h));
+    Offer { always: always.filter(|_| whole && told && sure), for_job, never: never.filter(|_| told) }
+}
+
+/// Whether a website is on this computer, where nobody is on the way.
+fn loopback(host: &str) -> bool {
+    let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
+    name == "localhost" || name.ends_with(".localhost") || name.starts_with("127.") || name == "[::1]"
+}
+
+/// What the agent hears of a "never".
+pub(crate) fn never(app: &App, ruling: &Ruling) -> No {
+    let words = match ruling.open.first() {
+        Some(Need { what: None, spot: Where::Site(site) }) => {
+            format!("{site} isn't one of the websites this agent may use.")
+        }
+        Some(Need { what: None, spot: Where::AnySite }) => {
+            "It can't be told which website that leads to, and this agent may use only some.".to_owned()
+        }
+        Some(Need { what: None, .. }) => format!("{app} isn't one of the apps this agent may use."),
+        Some(Need { what: Some(what), .. }) => {
+            format!("This agent may not do that here: the answer to “{}” is never.", what.word())
+        }
+        None => OFF.to_owned(),
+    };
+    No { why: format!("{words} Don't look for another way."), by: ruling.by.clone() }
+}
+
+/// What holds whatever the rules say of an app.
+pub(crate) fn barred(table: &Table, app: &App) -> Option<No> {
+    if table.caller().is_off() {
+        Some(No::new(OFF, "off"))
+    } else if matches!(app.kind, Kind::Unknown | Kind::OffLimits) {
+        Some(No::new(format!("{app} is off limits to agents."), "always/off_limits"))
+    } else {
+        None
+    }
+}
+
+/// Why something isn't done, whoever says yes.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct No {
+    /// For the agent.
+    pub why: String,
+    /// The rules that say so.
+    pub by: Vec<By>,
+}
+
+impl No {
+    pub(crate) fn new(why: impl Into<String>, by: &str) -> No {
+        No { why: why.into(), by: vec![By::here(by)] }
+    }
+}

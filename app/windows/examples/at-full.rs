@@ -12,8 +12,8 @@ struct Everyone;
 #[cfg(windows)]
 impl server::Who for Everyone {
     fn is(&self, _: &server::Peer, says: &str) -> server::Known {
-        let trust = engine::guard::Trust::Full;
-        let caller = engine::guard::Caller { name: says.to_owned(), trust, ..Default::default() };
+        let full = engine::rules::Caller::at(engine::rules::Level::Full);
+        let caller = engine::rules::Caller { name: says.to_owned(), ..full };
         server::Known { caller, speaks_for_person: false }
     }
 }

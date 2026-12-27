@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use super::app::{Does, FakeApp, Known};
-use crate::{Action, Basis, Chord, Control, Event, File, FrontRecord, Id, Moment, Role, Ticket, View, What};
+use crate::{Action, By, Chord, Control, Event, File, FrontRecord, Id, Moment, Role, Ticket, View, What};
 
 /// One way for an app to misbehave when something is done to it.
 #[derive(Clone, PartialEq, Debug)]
@@ -35,7 +35,7 @@ pub struct Entry {
     pub at: Moment,
     pub run: u64,
     pub ticket: Ticket,
-    pub basis: Basis,
+    pub by: Vec<By>,
     pub action: Action,
 }
 
@@ -75,6 +75,10 @@ enum Work {
 #[allow(missing_docs)]
 pub struct World {
     pub now: Moment,
+    /// How long the computer slept, while that clock stood still.
+    pub slept: Duration,
+    /// How many seconds somebody set the clock on the wall forward.
+    pub date: i64,
     pub apps: Vec<FakeApp>,
     /// The app that really is in front, whatever is known of it. None for a locked screen.
     pub front: Option<u64>,
@@ -153,7 +157,7 @@ impl World {
         let focus = app.focus.map(|f| if shows(&f) { f } else { Id(u64::MAX) });
         let default = app.default.filter(shows);
         let knows = app.widgets.iter().map(|w| (w.control.id, w.knows.clone())).collect();
-        let files = app.files.clone();
+        let (files, cut) = (app.files.clone(), app.cut);
         self.history.push(Snapshot {
             at: now,
             run,
@@ -165,7 +169,7 @@ impl World {
         let mut shown = controls;
         // Even the platform never sees what a password field holds.
         shown.iter_mut().filter(|c| c.secure).for_each(|c| c.value.clear());
-        Some(View { at: now, controls: shown, focus, default, files, cut: false })
+        Some(View { at: now, controls: shown, focus, default, files, cut })
     }
 
     fn put(&mut self, after: Duration, run: u64, work: Work) {
