@@ -15,18 +15,21 @@ for option; do
 done
 version=$(cargo metadata --no-deps --locked --format-version 1 | sed 's/.*"name":"thirdhand-mac","version":"\([^"]*\)".*/\1/')
 app=$to/$name.app
-rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Library/LaunchAgents"
+# An app of its own. In thirdhand's folder of programs macOS would take it for thirdhand, and give it its permission.
+store=$app/Contents/Helpers/app-store.app
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Library/LaunchAgents" "$store/Contents/MacOS"
 
 export MACOSX_DEPLOYMENT_TARGET=15.0
 set --; for target in $targets; do set -- "$@" --target "$target"; done
 cargo build --release --locked -p thirdhand-mac "$@"
-for program in thirdhand app-store; do
-  built=$program; [ $program != app-store ] || built=thirdhand-app-store
-  set --; for target in $targets; do set -- "$@" "target/$target/release/$built"; done
-  lipo -create "$@" -output "$app/Contents/MacOS/$program"
+for program in "thirdhand-app-store $store/Contents/MacOS/app-store" "thirdhand $app/Contents/MacOS/thirdhand"; do
+  set --; for target in $targets; do set -- "$@" "target/$target/release/${program%% *}"; done
+  lipo -create "$@" -output "${program#* }"
 done
 
-for file in Info.plist:Info.plist agent.plist:Library/LaunchAgents/$id.plist; do
+for file in Info.plist:Info.plist agent.plist:Library/LaunchAgents/$id.plist \
+  app-store.plist:Helpers/app-store.app/Contents/Info.plist; do
   sed "s/%ID%/$id/g; s/%NAME%/$name/g; s/%VERSION%/$version/g" "app/mac/bundle/${file%%:*}" > "$app/Contents/${file#*:}"
   plutil -lint -s "$app/Contents/${file#*:}"
 done

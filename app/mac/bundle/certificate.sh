@@ -16,6 +16,6 @@ rm "$work/c.p12"
 security set-key-partition-list -S apple-tool:,apple: -k "$pass" "$chain" > /dev/null
 security list-keychains -d user -s "$chain" login.keychain-db
 "$here/sign.sh" "$app" "Developer ID Application"
-for program in "$app" "$app/Contents/MacOS/app-store"; do
+for program in "$app" "$app/Contents/Helpers/app-store.app"; do
   codesign -d --verbose=2 "$program" 2>&1 | grep -qx "TeamIdentifier=$TEAM" || { echo "signed by another team: $program" >&2; exit 1; }
 done
