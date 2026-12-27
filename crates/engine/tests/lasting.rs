@@ -163,9 +163,9 @@ fn always_in_a_question_is_for_all_that_stands_behind_it() {
     let list = own([rows, vec![w(Role::Button, "Zorp")]].concat());
     let q = asked(list, "Zorp");
     assert!(!q.always.is_some_and(|rule| rule.exactly.unwrap().contains("Lunch")));
-    // A window with a field of its own is about that.
+    // One with a field of its own may ask as well, and say it without a question mark.
     let form = own(vec![w(Role::Field, "Name").holds("Ana"), w(Role::Button, "Zorp")]);
-    assert!(covers(form, "Zorp", "The contract"));
+    assert!(!covers(form, "Zorp", "The contract"));
 }
 
 #[test]

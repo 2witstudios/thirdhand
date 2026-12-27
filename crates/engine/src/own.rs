@@ -44,7 +44,7 @@ pub(crate) fn hands_over(app: &App, c: &Control, view: &View) -> bool {
     }
     let holds = |o: &Control| match o.role {
         Role::Dialog => uploads(&o.label),
-        Role::Field | Role::Combo => FILE_NAMES.names(&o.label),
+        Role::Field | Role::Combo => FILE_NAMES.names(&o.label) || FILES.names(&o.label),
         Role::Text | Role::Heading => false,
         _ => names::file(&o.label),
     };
