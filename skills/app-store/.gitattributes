@@ -1,0 +1,2 @@
+# The tests compare these word for word, and a shell can't run a script with Windows' line ends.
+* text=auto eol=lf

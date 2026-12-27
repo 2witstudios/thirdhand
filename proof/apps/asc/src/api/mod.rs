@@ -185,7 +185,7 @@ impl Fake {
             "the token went to the file store"
         );
         let Body::Part { file, offset, length } = &request.body else { return (400, Value::Null) };
-        assert!(std::fs::metadata(file).unwrap().len() >= offset + length);
+        assert!(file.metadata().unwrap().len() >= offset + length);
         let id = request.url.rsplit('/').next().unwrap().to_owned();
         self.parts.borrow_mut().push((id, *offset, *length));
         (200, Value::Null)

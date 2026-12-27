@@ -27,7 +27,7 @@ The person does this, and you tell them how:
    ASC_KEY="$(cat AuthKey_XXXX.p8)" pu tool add app-store --program --env ASC_KEY --time-limit 3600 -- "$PWD/target/release/app-store"
    ```
 
-   PurePoint keeps the key and gives it to the tool alone. For `signing = "cloud"` the tool has to pass it on to Xcode, as a file that is deleted when the build ends. The project's own build scripts run as the person and could read it meanwhile, so build only projects the person trusts. For an app that asks to sign in, add `--env DEMO_NAME --env DEMO_PASSWORD`; it asks for their values.
+   PurePoint keeps the key and gives it to the tool alone. For `signing = "cloud"` the tool has to pass it on to Xcode, as a file that is deleted when the build ends. The project's own build scripts run as the person and could read it meanwhile, so build only projects the person trusts. For an app that asks to sign in, add `--env DEMO_NAME --env DEMO_PASSWORD`; it asks for their values. A secret's name says its one use: `…KEY`, `…DEMO_NAME`, `…DEMO_PASSWORD`, with the app's name before it if there are several.
 
 3. The key's ID and the issuer ID go into the brief. They aren't secret.
 
@@ -41,7 +41,7 @@ Before they do it, tell the person this, in these words or plainer ones:
 2. **`app-store check <full path>/brief.toml`** sends nothing. It doesn't look at `[project]`, which `build` checks itself. It answers with every open question at once, except that a part begun without one of its required lines has to be mended first. Ask the person all of them together, write the answers, and check again.
 3. **`app-store compare …`** shows what Apple has beside the brief, and changes nothing. Lines with `then` come after the others: before the version exists, they are measured against the one before it. It may add questions that only Apple's side shows: a language the brief doesn't mention, a picture of the wrong size. Show the person what will change, and get a yes.
    TestFlight groups come last, and their testers get the build at once.
-4. **`app-store fill …`** writes what differs, waits for Apple, and reads all of it back.
+4. **`app-store fill …`** writes what differs, waits for Apple, and reads all of it back. It plans everything first and does only that: if somebody changes something at Apple meanwhile, it stops, and running it again makes a new plan. What it replaces is kept first, word for word, in the file it names. Only an old demo account isn't: say so before it goes; to put something back, copy it from there into the brief. If `compare` shows words there that aren't from an earlier brief, somebody typed them: name them to the person before you fill.
 5. **Report** what was written, what differs and what is open. Then what the tool can't see, below.
 
 | Ends with | Means | Do |

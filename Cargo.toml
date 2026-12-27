@@ -16,6 +16,7 @@ asking = { path = "crates/asking" }
 engine = { path = "crates/engine" }
 hands = { path = "crates/hands" }
 server = { path = "crates/server" }
+xcode-build = { path = "crates/xcode-build" }
 
 # A platform crate can't inherit these, since it needs `unsafe`. It lists its own.
 [workspace.lints.rust]

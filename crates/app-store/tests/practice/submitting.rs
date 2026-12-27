@@ -73,7 +73,7 @@ fn it_is_named_first_and_submitted_only_with_its_code() {
     let ran =
         desk.run("submit", &fake).ends(1, "submit  com.example.notes 1.1 build 57, for IOS. After approval");
     assert!(
-        ran.said.contains("goes out: SCHEDULED, not before 2027-01-10") && ran.said.contains("App Privacy"),
+        ran.said.contains("goes out, not before 2027-01-10") && ran.said.contains("App Privacy"),
         "{}",
         ran.said
     );

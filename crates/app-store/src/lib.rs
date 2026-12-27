@@ -2,43 +2,56 @@
 //! this checks it, tells Apple, reads it back and compares. It never makes up a value.
 
 pub mod apple;
+mod ask;
 pub mod bounds;
 pub mod brief;
-mod build;
 pub mod check;
 pub mod fill;
-mod keyfile;
+mod groups;
+pub mod kept;
+pub mod lists;
+mod live;
 pub mod look;
+pub mod mcp;
 pub mod moment;
+mod own;
 mod parts;
+pub mod person;
 pub mod picture;
+mod place;
 pub mod plan;
-pub mod programs;
 pub mod project;
 pub mod secrets;
 mod shop;
 mod shots;
-mod signing;
 mod stand;
 mod status;
+mod stood;
 mod submit;
-pub mod trouble;
+mod told;
 mod upload;
+mod whole;
 pub mod wire;
+mod words;
 
 use std::cell::RefCell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use xcode_build::build;
+pub use xcode_build::{programs, trouble};
 
 use crate::apple::{APPLE, Apple, Pace};
 use crate::brief::Brief;
 use crate::check::Files;
 use crate::look::Ready;
+use crate::person::{Person, Yes};
 use crate::plan::Plan;
 use crate::programs::Programs;
-use crate::project::Place;
+use crate::project::{Place, wanted};
 use crate::secrets::{Key, Secrets};
 use crate::trouble::Trouble;
 use crate::wire::{Curl, Wire};
+use crate::words::Quotes;
 
 /// What there is to do.
 pub const USAGE: &str = "\
@@ -68,8 +81,15 @@ pub struct Outside<'a> {
     pub pace: Pace,
     /// This moment, in seconds since 1970.
     pub now: &'a dyn Fn() -> u64,
+    /// Who asks the person. None is the command line, where whoever types is taken for them: `store` and `submit`
+    /// want a code there, and nothing asks.
+    pub person: Option<&'a dyn Person>,
+    /// More that may never be shown than what the brief names.
+    pub hidden: Secrets,
     /// The programs it starts.
     pub programs: Programs,
+    /// The folder for what it replaces, and for copies of what it sends. Only this tool uses it: never one that the brief names.
+    pub keeps: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for Outside<'_> {
@@ -80,11 +100,13 @@ impl std::fmt::Debug for Outside<'_> {
 
 /// Runs one command. Everything it says goes through `out`, with every secret taken out.
 pub fn run(args: &[String], outside: &Outside<'_>, out: &mut dyn FnMut(&str)) -> u8 {
-    let secrets = RefCell::new(Secrets::default());
+    let secrets = RefCell::new(outside.hidden.clone());
     let mut say = |text: &str| out(&secrets.borrow().hide(text));
     let (command, path, code) = match args {
         [command, path] => (command, path, None),
-        [command, path, code] if ["store", "submit"].contains(&command.as_str()) => {
+        [command, path, code]
+            if outside.person.is_none() && ["store", "submit"].contains(&command.as_str()) =>
+        {
             (command, path, Some(code.as_str()))
         }
         _ => {
@@ -125,6 +147,7 @@ fn command_of(
         Err(e) => return Ok(questions(&[e], say)),
     };
     let dir = path.parent().unwrap_or(Path::new("."));
+    let yes = outside.person.map_or(Yes::Code(code), Yes::Person);
     // These need nothing of the store page.
     let making = ["build", "upload", "status"].contains(&command);
     let files = match if making { Ok(Files::new()) } else { check::check(&brief, dir) } {
@@ -137,8 +160,14 @@ fn command_of(
     }
     let secret = |name: &str| {
         let value = (outside.env)(name).filter(|v| !v.is_empty());
-        let value =
-            value.ok_or_else(|| Trouble::Person(format!("the secret {name} isn't in the environment")))?;
+        let value = value.ok_or_else(|| {
+            Trouble::Person(match outside.person {
+                Some(_) => {
+                    format!("the secret {name} didn't come over the pipe that this tool was started with")
+                }
+                None => format!("the secret {name} isn't in the environment"),
+            })
+        })?;
         secrets.borrow_mut().add(&value);
         Ok::<_, Trouble>(value)
     };
@@ -149,13 +178,27 @@ fn command_of(
             .map_err(|e| Trouble::Person(format!("{}: {e}", brief.access.key_secret)))?;
         Ok::<_, Trouble>((text, key))
     };
+    let curl = Curl { programs: outside.programs.clone(), keeps: outside.keeps.clone() };
+    let wire = outside.wire.unwrap_or(&curl);
     if command == "build" {
         let project = match project::check(&brief, dir) {
             Ok(project) => project,
             Err(found) => return Ok(questions(&found, say)),
         };
+        if let Some(person) = outside.person {
+            // What the app is called, Apple says and not the brief.
+            let apple = Apple::new(wire, APPLE, key()?.1, outside.pace, secrets);
+            let app = apple.find(&brief.app.bundle_id)?;
+            let quotes = Quotes::of(&secrets.borrow());
+            person.agrees(&person::build(app.as_ref(), &brief, &project, &quotes)?)?;
+        }
         let key = (project.signing == "cloud").then(key).transpose()?.map(|k| k.0);
-        build::build(&brief, &project, dir, (key.as_deref(), &outside.programs), say)?;
+        let key = key.as_deref().map(|text| build::Key {
+            text,
+            id: &brief.access.key_id,
+            issuer: brief.access.issuer_id.as_deref().unwrap_or_default(),
+        });
+        build::build(&wanted(&brief), &project, dir, (key, &outside.programs), say)?;
         return Ok(0);
     }
     let open = if command == "upload" { project::numbers(&brief) } else { Vec::new() };
@@ -166,19 +209,24 @@ fn command_of(
     let review = brief.review.as_ref().filter(|_| !making);
     let demo = review.and_then(|r| r.demo_secrets.as_ref());
     let demo = demo.map(|d| Ok::<_, Trouble>((secret(&d.name)?, secret(&d.password)?))).transpose()?;
-    let curl = Curl(outside.programs.clone());
-    let apple = Apple::new(outside.wire.unwrap_or(&curl), APPLE, key, outside.pace, secrets);
+    let apple = Apple::new(wire, APPLE, key, outside.pace, secrets);
     if command == "status" {
         return Ok(status::status(&apple, &brief.app.bundle_id, brief.app.apple_id.as_deref(), &brief, say));
     }
     let app = apple.open(&brief.app.bundle_id, brief.app.apple_id.as_deref())?;
     if command == "upload" {
-        let file = Place::of(&brief, dir).package(&brief);
-        upload::upload(&apple, &app, &brief, file, say)?;
+        upload::upload(
+            &apple,
+            &app,
+            &brief,
+            Place::of(&wanted(&brief), dir).package(&wanted(&brief)).map(own::shown),
+            (yes, outside.keeps.as_deref()),
+            say,
+        )?;
         return Ok(0);
     }
     if command == "store" {
-        let (plan, last) = shop::store(&apple, &app, &brief, code, say)?;
+        let (plan, last) = shop::store(&apple, &app, &brief, yes, say)?;
         let ends = report(&plan, apple.writes(), say);
         if !last.is_empty() {
             say(&last);
@@ -187,13 +235,13 @@ fn command_of(
     }
     let ready = Ready { brief, files, demo, locked: command == "submit" };
     if command == "submit" {
-        return submit::submit(&apple, &app, &ready, &text, code, (outside.now)(), say);
+        return submit::submit(&apple, &app, &ready, &text, yes, (outside.now)(), say);
     }
     let mut shop = shop::look(&apple, &app, &ready.brief)?;
     let mut plan = if command == "compare" || !shop.questions.is_empty() {
         look::look(&apple, &app, &ready)?
     } else {
-        fill::fill(&apple, &app, &ready, say)?
+        fill::fill(&apple, &app, &ready, (yes, outside.keeps.as_deref(), (outside.now)()), say)?
     };
     // What was just filled in can be what kept a country closed, such as the age rating.
     if !shop.waiting.is_empty() && apple.writes() > 0 {
