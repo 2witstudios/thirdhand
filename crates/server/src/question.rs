@@ -79,9 +79,17 @@ fn line(question: &Question) -> Option<asking::Question> {
     let place = if window.is_empty() { String::new() } else { format!(", in the window “{window}”") };
     let (deed, along) = step(question);
     let along = Some(along).filter(|t| !t.is_empty()).map(|t| format!("{t}."));
-    let line = [Some(heading(question)), Some(format!("{deed}{place}.")), reason(question), along];
+    let line = [
+        Some(heading(question)),
+        Some(format!("{deed}{place}.")),
+        reason(question),
+        along,
+    ];
     let line = line.into_iter().flatten().collect::<Vec<_>>().join(" ");
-    let mut asked = asking::Question::new(&line, &question.app)?;
+    let new = |line: &str| asking::Question::new(line, &question.app);
+    // Why there is no "Always" gives way to all that is agreed to.
+    let why = question.each_time.and_then(|why| new(&format!("{line} No “Always”: {why}.")));
+    let mut asked = why.or_else(|| new(&line))?;
     if question.for_job.is_some() {
         asked = asked.for_the_job();
     }

@@ -106,17 +106,16 @@ pub(crate) struct Offer {
     pub(crate) always: Option<Rule>,
     pub(crate) for_job: Option<Rule>,
     pub(crate) never: Option<Rule>,
+    /// Why it is asked each time, if there is no "always".
+    pub(crate) each_time: Option<&'static str>,
 }
 
 /// What "always", "for this job" and "never" would say: of being in one place, or of one button there. Never of a whole
 /// kind of step: it is by its words that we call it that, and a wrong word must not become a wide rule. One rule can't
-/// say two things, so a step that needs two is asked each time, and so is what the agent itself calls risky. `whole`:
-/// the question told all there is.
-pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool, whole: bool) -> Offer {
-    let [need] = &ruling.open[..] else { return Offer::default() };
-    if marked || matches!(need.spot, Where::Site(Site::Untold) | Where::AnySite) {
-        return Offer::default();
-    }
+/// say two things, so a step that needs two is asked each time, and so is what the agent itself calls risky and
+/// whatever costs money. `lacks`: why the question itself is none that a lasting yes can be given to.
+pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool, lacks: Option<&'static str>) -> Offer {
+    let Some(need) = ruling.open.first() else { return Offer::default() };
     let name = Some(&*deed.button.name).filter(|n| !named(n).is_empty() && n.chars().count() <= LONGEST);
     let button = |b: &Option<String>| Some(yes_to(need, Some((name?, b.as_ref()?))));
     let (always, for_job) = match need.what {
@@ -132,11 +131,30 @@ pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool, whole: bool) -> 
         control: control.filter(|_| need.what.is_some()),
         ..yes_to(need, None)
     });
-    // Which page that isn't a website's can't be said in a rule that is kept. A rule with a port holds without encryption
-    // too, and then anyone on the way can be that website.
-    let told = !matches!(need.spot, Where::Site(Site::Local | Site::Tools));
-    let sure = !matches!(&need.spot, Where::Site(Site::Host(h)) if ported(h) && !loopback(h));
-    Offer { always: always.filter(|_| whole && told && sure), for_job, never: never.filter(|_| told) }
+    let once = match &need.spot {
+        _ if ruling.open.iter().any(|n| n.what == Some(What::Pay)) => Some("it is about money"),
+        _ if marked => Some("the agent itself calls it risky"),
+        Where::Site(Site::Untold) | Where::AnySite => Some("it can't be told which website that is"),
+        _ if ruling.open.len() > 1 => Some("it does more than one thing"),
+        _ => None,
+    };
+    let each_time = once.or(match &need.spot {
+        // Which page that isn't a website's can't be said in a rule that is kept.
+        Where::Site(Site::Local | Site::Tools) => Some("the page is no website's"),
+        // A rule with a port holds without encryption too, and then anyone on the way can be that website.
+        Where::Site(Site::Host(h)) if ported(h) && !loopback(h) => {
+            Some("a yes to this address would also hold without encryption")
+        }
+        _ if always.is_none() => Some("a rule can't say exactly what it is for"),
+        _ => lacks,
+    });
+    let told = !matches!(need.spot, Where::Site(Site::Local | Site::Tools | Site::Untold) | Where::AnySite);
+    Offer {
+        always: always.filter(|_| each_time.is_none()),
+        for_job: for_job.filter(|_| once.is_none()),
+        never: never.filter(|_| told && !marked),
+        each_time,
+    }
 }
 
 /// Whether a website's name says its port. "[::1]" is a number with none.

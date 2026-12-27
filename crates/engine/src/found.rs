@@ -1,5 +1,6 @@
 //! What was found out about a step: every risk in it, what it is called and where it leads.
 
+use crate::draft::carries;
 use crate::habit::Habit;
 use crate::list::distinct;
 use crate::place::Site;
@@ -37,6 +38,16 @@ impl Found {
     /// Whether something of what is there may reach others.
     pub(crate) fn reaches(&self) -> bool {
         self.risks.iter().any(|r| matches!(r, Risk::Send | Risk::Share | Risk::Pay | Risk::Publish))
+    }
+
+    /// Whether a deed that is done to something says to what: "delete “Lunch”", and not "Delete" under "Delete this
+    /// message?".
+    pub(crate) fn names_it(&self) -> bool {
+        let deed = self.reaches() || self.risks.iter().any(|r| matches!(r, Risk::Delete | Risk::Upload));
+        let thing = |t: &str| carries(t) || t.contains(['"', '«', '「']) || t.contains(char::is_numeric);
+        // Its own name is the first in quotes, and what it says or holds is the next.
+        let named = self.title.starts_with("delete “") || self.title.matches('“').count() > 1;
+        !deed || named || self.says.iter().chain([&self.title]).any(|t| thing(t))
     }
 
     /// Adds what else it may come to.

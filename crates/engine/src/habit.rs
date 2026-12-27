@@ -9,6 +9,7 @@ use crate::letters::{readable, spaced};
 use crate::list::{List, distinct};
 use crate::names;
 use crate::risk::blank;
+use crate::says::behind_too;
 use crate::view::{Control, Id, Role, View};
 
 /// Words in the name of what can hold a secret besides a password: the number of a card or an account, a code, a token.
@@ -84,9 +85,10 @@ pub(crate) fn habit(
         None if view.focus == Some(c.id) => ", with the cursor",
         _ => "",
     };
-    // What is selected behind a dialog is what the dialog is about.
+    // What stands behind a question is what it is about, whatever its button is called, and so is what is selected.
+    let stood = behind_too(view, around);
     // In the order it stands there, so that each thing is under its own heading and in its own list.
-    let all = around.iter().chain(selected_behind(view, around)).filter(|c| c.of.is_none());
+    let all = stood.iter().chain(selected_behind(view, stood)).filter(|c| c.of.is_none());
     let all = all.filter_map(|c| Some(format!("{}{}", stands(c, !marked(c).is_empty())?, marked(c))));
     // Whose pages it is about: the same button is another one on another site.
     let itself = this.and_then(|c| c.place.told()).map(|on| format!("itself {on}"));
@@ -97,7 +99,7 @@ pub(crate) fn habit(
     let whatever = [app.key.clone(), "whatever is filled in".to_owned()];
     let anyhow = whatever.into_iter().chain(window).chain(what.iter().cloned()).collect();
     let exactly = [app.key.clone()].into_iter().chain(sites).chain(what).chain(all).collect();
-    let exactly = Some(exactly).filter(|_| !around.iter().any(|c| secret(c, view)));
+    let exactly = Some(exactly).filter(|_| !stood.iter().any(|c| secret(c, view)));
     Some(Habit { exactly, anyhow, makes: false })
 }
 

@@ -19,7 +19,7 @@ pub use crate::question::{Ask, Question, Said};
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::reason::hint;
 use crate::risk::{self, Risk};
-use crate::rules::{Answer, By, Caller, Rule, What, Where};
+use crate::rules::{Answer, By, Caller, What, Where};
 use crate::says::scope;
 use crate::table::{Button, Deed, Need, Ruling, Table};
 use crate::text::{clip, plainly};
@@ -171,20 +171,13 @@ impl Guard {
         }
         let mut ruling = table.rule(&deed);
         let words = |found: &Found| asking::words(&case, found);
-        let (mut what, mut more) = (None, None);
-        // A sum of money in the question is a risk, whatever the step is called, and part of what "always" was said to.
+        let mut what = None;
+        // A sum of money in the question is a risk, whatever the step is called.
         if let Some(found) = found.as_ref().filter(|f| !f.sale && !deed.whats.contains(&What::Pay)) {
             let words = words(found);
-            let whole = words.whole;
-            let pays = Deed { whats: [&deed.whats[..], &[What::Pay]].concat(), ..deed.clone() };
-            let pays = table.rule(&pays);
-            if !amounts(&words.text).is_empty() && (pays.answer == Answer::Never || !table.knows(&deed)) {
-                let button = |r: &Rule| r.control.is_some();
-                more = (ruling.open.len() == 1).then(|| {
-                    let Offer { always, never, .. } = offer(&ruling, &deed, *marked, whole);
-                    Offer { always: always.filter(button), never: never.filter(button), for_job: None }
-                });
-                ruling = pays;
+            if !amounts(&words.text).is_empty() {
+                ruling =
+                    table.rule(&Deed { whats: [&deed.whats[..], &[What::Pay]].concat(), ..deed.clone() });
             }
             what = Some(words);
         }
@@ -204,8 +197,8 @@ impl Guard {
                     None => !matches!(need.spot, Where::Site(Site::Untold) | Where::AnySite),
                     what => what == Some(What::Front),
                 };
-                let Words { text: what, first, goes: along, whole } = what.unwrap_or_else(|| words(&found));
-                let offer = more.unwrap_or_else(|| offer(&ruling, &deed, *marked, whole));
+                let Words { text: what, first, goes: along, lacks } = what.unwrap_or_else(|| words(&found));
+                let offer = offer(&ruling, &deed, *marked, lacks);
                 let exactly = Exactly::of(&case, &found);
                 let mut question = Question {
                     window: title(app, action, view),
@@ -275,7 +268,7 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
         app,
         Risk::New,
         what,
-        offer(&one, deed, false, true),
+        offer(&one, deed, false, None),
         Exactly::place(app, &need.spot),
     );
     Err(Verdict::Ask(Box::new(Question { now: Some(yes_to(&need, None)), ..ask })))
@@ -296,6 +289,7 @@ fn question(table: &Table, app: &App, risk: Risk, what: String, offer: Offer, ex
         for_job: offer.for_job.filter(|_| job.is_some()),
         until_closed: *until_closed,
         never: offer.never,
+        each_time: offer.each_time,
         now: None,
         exactly,
     }

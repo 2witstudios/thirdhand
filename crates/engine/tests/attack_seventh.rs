@@ -228,7 +228,7 @@ fn return_in_a_form_is_what_its_buttons_are() {
 }
 
 #[test]
-fn an_always_is_for_the_sums_and_names_that_were_shown() {
+fn an_always_is_for_the_names_that_were_shown_and_never_beside_a_sum() {
     let asks = |sum: &str, guest: &str, kept: Vec<Rule>| {
         let widgets =
             vec![w(Role::Row, sum), w(Role::Button, guest), w(Role::Button, "Zorp").does(did("zorp"))];
@@ -238,12 +238,14 @@ fn an_always_is_for_the_sums_and_names_that_were_shown() {
         act(&desk, &person, &json!([{"do": "click", "target": "Zorp"}]));
         person.1.into_inner().unwrap()
     };
-    let first = asks("Total · $49", "Ana Silva", Vec::new());
+    let sum = asks("Total · $49", "Ana Silva", Vec::new());
+    assert!(sum.len() == 1 && sum[0].always.is_none() && sum[0].never.is_some(), "{sum:?}");
+    let first = asks("Total · 49", "Ana Silva", Vec::new());
     let kept: Vec<Rule> = first.iter().filter_map(|q| q.always.clone()).collect();
     assert_eq!((first.len(), kept.len()), (1, 1));
-    assert_eq!(asks("Total · $49", "Ana Silva", kept.clone()).len(), 0);
-    assert_eq!(asks("Total · $4,900", "Ana Silva", kept.clone()).len(), 1);
-    assert_eq!(asks("Total · $49", "Ben Moss", kept).len(), 1);
+    assert_eq!(asks("Total · 49", "Ana Silva", kept.clone()).len(), 0);
+    assert_eq!(asks("Total · $49", "Ana Silva", kept.clone()).len(), 1);
+    assert_eq!(asks("Total · 49", "Ben Moss", kept).len(), 1);
 }
 
 /// "For this job" is for a website, an app or one button, and never for what is somebody else's too.

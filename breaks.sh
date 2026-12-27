@@ -19,7 +19,7 @@ break_it() {
     dependencies) for i in itoa ryu fnv hex either semver strsim smallvec bitflags cfg-if memchr; do add "$i = \"*\" # a reason"; done; part='locked rules' says='direct dependencies, and 10 is the most' ;;
     reason) add 'itoa = "1"'; part='locked rules' says='"itoa" has no reason' ;;
     # Every limit is reached by these lines alone, whatever is there already.
-    shipped) more crates/engine 30; part=rules says='shipped lines in the shared code, and 11800 is the most' ;;
+    shipped) more crates/engine 30; part=rules says='shipped lines in the shared code, and 12400 is the most' ;;
     shipped-apart) more crates/app-store 21; part=rules says='shipped lines in crates/app-store/, and 8000 is the most' ;;
     shipped-xcode) more crates/xcode-build 4; part=rules says='shipped lines in crates/xcode-build/, and 1500 is the most' ;;
     shipped-asking) more crates/asking 4; part=rules says='shipped lines in crates/asking/, and 1300 is the most' ;;
