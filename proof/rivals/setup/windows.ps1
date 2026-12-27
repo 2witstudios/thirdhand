@@ -9,3 +9,5 @@ irm https://cua.ai/driver/install.ps1 | iex
 npm install -g agent-desktop
 # https://github.com/microsoft/playwright-mcp, "Getting started": npx @playwright/mcp@latest. Fetched beforehand, so that no job pays for it.
 npm install -g '@playwright/mcp@latest'
+# A later step is another shell, and the installer changed only this one and those of the next logon.
+"$env:LOCALAPPDATA\Programs\Cua\cua-driver\bin" | Out-File -Append $env:GITHUB_PATH
