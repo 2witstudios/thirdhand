@@ -22,11 +22,20 @@ key_secret = ""          # the variable that holds the contents of the .p8 file
 [release]
 version = ""             # what people see, such as 1.10
 #: first = false            # true for the first version on this platform
-#: build = "57"             # the build number, once it is uploaded
+#: build = "57"             # the build number, higher than any before
 #: release = "SCHEDULED"    # MANUAL, AFTER_APPROVAL or SCHEDULED
 #: date = 2027-01-10T09:00:00Z   # only for SCHEDULED: a full hour, with its time zone
 #: phased = false           # to a growing share of people over seven days. Updates only
 #: copyright = "2026 Example Ltd"
+
+# How the app is built. Only `app-store build` needs it.
+#: [project]
+#: path = "Notes.xcodeproj"            # or .xcworkspace, seen from this file
+#: scheme = "Notes"
+#: team_id = "TEAM123456"              # ten characters, under Membership at developer.apple.com/account
+#: signing = "cloud"                   # cloud: Apple keeps the certificate. local: this Mac has it. none: a try
+# configuration = "Release"           # only if it isn't the one the scheme archives with
+# profiles = { "com.example.notes" = "Notes App Store" }   # only for local, when the project signs by hand
 
 # One block for each language, by Apple's code.
 #: [language.en-US]

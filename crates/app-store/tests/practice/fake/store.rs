@@ -29,6 +29,8 @@ const CHILDREN: &[(&str, &str, &str)] = &[
     ("placements", "appAssetLibraryPlacements", "appStoreVersionLocalization"),
     ("images", "appAssetLibraryImages", "assetLibrary"),
     ("videos", "appAssetLibraryVideos", "assetLibrary"),
+    ("buildUploads", "buildUploads", "app"),
+    ("buildUploadFiles", "buildUploadFiles", "buildUpload"),
     ("items", "reviewSubmissionItems", "reviewSubmission"),
 ];
 

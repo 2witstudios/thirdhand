@@ -5,6 +5,7 @@
 pub(crate) mod apple_file;
 mod rules;
 pub(crate) mod store;
+mod uploads;
 
 use std::cell::RefCell;
 
@@ -57,6 +58,8 @@ pub(crate) struct Fake {
     pub(crate) slow: u32,
     /// How many times a new thing is missing from lists.
     pub(crate) lag: u32,
+    /// Why Apple refuses the builds it gets.
+    pub(crate) refuses: Option<&'static str>,
     /// What Apple changes in a text it accepts.
     pub(crate) mangle: Option<(&'static str, &'static str)>,
     /// The last token that was good: checking a signature takes longer than all the rest.
@@ -85,6 +88,7 @@ impl Fake {
             parts: RefCell::default(),
             slow: 1,
             lag: 0,
+            refuses: None,
             mangle: None,
             good: RefCell::default(),
         }
@@ -161,6 +165,7 @@ impl Fake {
                 Ok(page(store.all("apps").filter(like).map(|t| t.show("")).collect(), query))
             }
             ("GET", ["builds"]) => {
+                self.process();
                 let store = self.store.borrow();
                 let asked = store.all("builds").filter(|b| {
                     b.app == ask("filter[app]")
@@ -192,11 +197,14 @@ impl Fake {
         let ask =
             |name: &str| query.split('&').find_map(|q| q.strip_prefix(&format!("{name}="))).unwrap_or("");
         self.work();
+        self.process();
         let mut found = self.store.borrow().under(id, name);
         let one =
             ["assetLibrary", "ageRatingDeclaration", "appStoreReviewDetail", "appStoreVersionPhasedRelease"];
         for (filter, attribute) in [
             ("filter[platform]", "platform"),
+            ("filter[cfBundleVersion]", "cfBundleVersion"),
+            ("filter[cfBundleShortVersionString]", "cfBundleShortVersionString"),
             ("filter[placementType]", "placementType"),
             ("filter[referenceName]", "referenceName"),
         ] {

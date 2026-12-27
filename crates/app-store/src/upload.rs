@@ -1,0 +1,231 @@
+//! Sends a build to Apple once, and stays until Apple has processed it.
+//!
+//! Before every step it looks at what Apple has. A build number can be used up only once, so an upload whose
+//! beginning got lost is never begun again by itself: it stops and says so.
+
+use std::collections::BTreeSet;
+use std::thread::sleep;
+
+use serde_json::{Value, json};
+
+use crate::apple::{Apple, encode};
+use crate::brief::Brief;
+use crate::check::Media;
+use crate::fill::send_parts;
+use crate::look::id;
+use crate::plan::link;
+use crate::project::package;
+use crate::trouble::Trouble;
+
+/// How often to look for something that was sent and doesn't show: a minute at the usual pace.
+const SHOWS: u32 = 12;
+/// How often to look at a build Apple works on, with six pauses between: about 45 minutes.
+const WORKS: u32 = 90;
+/// How many connections may get lost.
+const LOST: u32 = 5;
+
+/// How far a build is at Apple.
+enum Stage {
+    /// Nothing of this version and number.
+    Nothing,
+    /// A place for it, with nothing complete in it.
+    Reserved(Value),
+    /// It arrived, and Apple works on it.
+    Working,
+    /// Processed.
+    Ready,
+}
+
+/// Uploads the package unless Apple has the build. Ends when Apple has processed it.
+pub(crate) fn upload(
+    apple: &Apple<'_>,
+    app: &Value,
+    brief: &Brief,
+    file: Result<Media, Trouble>,
+    say: &mut dyn FnMut(&str),
+) -> Result<(), Trouble> {
+    let build = brief.release.build.as_deref().unwrap_or("");
+    let name = format!("build {build} of {} for {}", brief.release.version, brief.app.platform);
+    // An earlier upload that Apple refused doesn't use up the number. Only one that fails now is news.
+    let old: BTreeSet<String> = refused(&uploads(apple, app, brief)?).map(|u| id(u).to_owned()).collect();
+    let (mut began, mut entered, mut sent, mut lost) = (false, false, false, 0);
+    let (mut looks, mut works) = (0, 0);
+    loop {
+        match stage(apple, app, brief, &old)? {
+            Stage::Ready => {
+                let how = if sent || began { "It was uploaded now" } else { "It was there already" };
+                say(&format!("{name} is at Apple and processed. {how}. Not submitted."));
+                return Ok(());
+            }
+            Stage::Working => {
+                if works == 0 {
+                    say(&format!("{name} has arrived. Apple is working on it"));
+                }
+                works += 1;
+                if works > WORKS {
+                    return Err(Trouble::Failed(format!(
+                        "{name} has arrived, and Apple is still working on it. Run this again later: it won't be \
+                         uploaded twice"
+                    )));
+                }
+                sleep(apple.pace.look * 6);
+            }
+            // It was begun or sent, and Apple doesn't show it yet.
+            Stage::Nothing if began => wait(apple, &mut looks, &name)?,
+            Stage::Reserved(_) if sent => wait(apple, &mut looks, &name)?,
+            stage => {
+                let file = file.as_ref().map_err(Clone::clone)?;
+                let step = if let Stage::Reserved(place) = &stage {
+                    say(&format!("sending {} ({} bytes)", file.path.display(), file.size));
+                    send(apple, brief, place, file, &mut entered).map(|done| sent = done)
+                } else {
+                    say(&format!("beginning the upload of {name}"));
+                    began = true;
+                    begin(apple, app, brief)
+                };
+                match step {
+                    Err(Trouble::Unknown(e)) if lost < LOST => {
+                        lost += 1;
+                        say(&format!("lost    {e}. Looking at what Apple has"));
+                        sleep(apple.pace.look * 3);
+                    }
+                    Err(e) => return Err(e),
+                    Ok(()) if entered && !sent => wait(apple, &mut looks, &name)?,
+                    Ok(()) => {}
+                }
+            }
+        }
+    }
+}
+
+fn wait(apple: &Apple<'_>, looks: &mut u32, name: &str) -> Result<(), Trouble> {
+    *looks += 1;
+    if *looks > SHOWS {
+        return Err(Trouble::Unknown(format!(
+            "the upload of {name}. Apple doesn't show it after several looks. Look at TestFlight on App Store \
+             Connect before you run this again"
+        )));
+    }
+    sleep(apple.pace.look);
+    Ok(())
+}
+
+fn uploads(apple: &Apple<'_>, app: &Value, brief: &Brief) -> Result<Vec<Value>, Trouble> {
+    apple.list(&format!(
+        "/v1/apps/{}/buildUploads?filter[cfBundleShortVersionString]={}&filter[cfBundleVersion]={}&filter[platform]={}",
+        id(app),
+        encode(&brief.release.version),
+        encode(brief.release.build.as_deref().unwrap_or("")),
+        brief.app.platform
+    ))
+}
+
+fn state(upload: &Value) -> &str {
+    upload["attributes"]["state"]["state"].as_str().unwrap_or("")
+}
+
+fn refused(uploads: &[Value]) -> impl Iterator<Item = &Value> {
+    uploads.iter().filter(|u| state(u) == "FAILED")
+}
+
+fn stage(apple: &Apple<'_>, app: &Value, brief: &Brief, old: &BTreeSet<String>) -> Result<Stage, Trouble> {
+    let builds = apple.list(&format!(
+        "/v1/builds?filter[app]={}&filter[version]={}&filter[preReleaseVersion.version]={}\
+         &filter[preReleaseVersion.platform]={}",
+        id(app),
+        encode(brief.release.build.as_deref().unwrap_or("")),
+        encode(&brief.release.version),
+        brief.app.platform
+    ))?;
+    if let Some(build) = builds.first() {
+        return match build["attributes"]["processingState"].as_str() {
+            Some("VALID") => Ok(Stage::Ready),
+            Some("PROCESSING") => Ok(Stage::Working),
+            other => Err(Trouble::Failed(format!(
+                "Apple has this build as {}. Its number is used up: give the brief a higher one and build again. \
+                 Apple wrote the reasons to the team by email",
+                other.unwrap_or("unknown")
+            ))),
+        };
+    }
+    let uploads = uploads(apple, app, brief)?;
+    if let Some(new) = refused(&uploads).find(|u| !old.contains(id(u))) {
+        return Err(Trouble::Refused(format!("the upload: {}", reasons(&new["attributes"]["state"]))));
+    }
+    if uploads.iter().any(|u| ["PROCESSING", "COMPLETE"].contains(&state(u))) {
+        return Ok(Stage::Working);
+    }
+    let waiting = uploads.into_iter().find(|u| state(u) == "AWAITING_UPLOAD");
+    Ok(waiting.map_or(Stage::Nothing, Stage::Reserved))
+}
+
+/// Apple's words about a refused upload.
+fn reasons(state: &Value) -> String {
+    let all = state["errors"].as_array().into_iter().flatten();
+    let all: Vec<String> = all
+        .map(|e| {
+            let text = |name: &str| e[name].as_str().unwrap_or("").to_owned();
+            format!("{} [{}]", text("description"), text("code"))
+        })
+        .collect();
+    if all.is_empty() { "Apple gave no reason".to_owned() } else { all.join("; ") }
+}
+
+fn begin(apple: &Apple<'_>, app: &Value, brief: &Brief) -> Result<(), Trouble> {
+    let body = json!({ "data": {
+        "type": "buildUploads",
+        "attributes": {
+            "cfBundleShortVersionString": brief.release.version,
+            "cfBundleVersion": brief.release.build,
+            "platform": brief.app.platform
+        },
+        "relationships": { "app": { "data": link(app) } }
+    } });
+    apple.write("POST", "/v1/buildUploads", &body).map(drop)
+}
+
+/// Fills the place: the file's entry if there is none, its parts, and that it is complete. False when the entry
+/// was asked for before and doesn't show yet, which is no reason to ask for another.
+fn send(
+    apple: &Apple<'_>,
+    brief: &Brief,
+    place: &Value,
+    file: &Media,
+    entered: &mut bool,
+) -> Result<bool, Trouble> {
+    let (end, kind) = package(&brief.app.platform);
+    // Named by its content, so that a place left by an earlier run is known to be for this very file.
+    let ours = format!("{}.{end}", file.mark);
+    let there = apple.list(&format!("/v1/buildUploads/{}/buildUploadFiles", id(place)))?;
+    let mine = there.iter().find(|f| f["attributes"]["fileName"] == ours.as_str());
+    if let (None, Some(other)) = (mine, there.first()) {
+        return Err(Trouble::Person(format!(
+            "an upload of this build number was begun with another file ({}). Is someone else uploading it? If \
+             not, give the brief a higher build number and build again",
+            other["attributes"]["fileName"]
+        )));
+    }
+    let entry = match mine {
+        Some(entry) => entry.clone(),
+        None if *entered => return Ok(false),
+        None => {
+            *entered = true;
+            let body = json!({ "data": {
+                "type": "buildUploadFiles",
+                "attributes": { "assetType": "ASSET", "fileName": ours, "fileSize": file.size, "uti": kind },
+                "relationships": { "buildUpload": { "data": link(place) } }
+            } });
+            apple.write("POST", "/v1/buildUploadFiles", &body)?["data"].take()
+        }
+    };
+    if ["UPLOAD_COMPLETE", "COMPLETE"]
+        .contains(&entry["attributes"]["assetDeliveryState"]["state"].as_str().unwrap_or(""))
+    {
+        return Ok(true);
+    }
+    send_parts(apple, file, &entry["attributes"]["uploadOperations"])?;
+    let body = json!({ "data": {
+        "type": "buildUploadFiles", "id": entry["id"], "attributes": { "uploaded": true }
+    } });
+    apple.write("PATCH", &format!("/v1/buildUploadFiles/{}", id(&entry)), &body).map(|_| true)
+}

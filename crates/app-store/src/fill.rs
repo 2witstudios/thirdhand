@@ -114,7 +114,7 @@ fn upload(apple: &Apple<'_>, media: &Media, library: &str, reserved: Option<&Val
 }
 
 /// Sends a file in the parts Apple asked for.
-fn send_parts(apple: &Apple<'_>, media: &Media, parts: &Value) -> Result<(), Trouble> {
+pub(crate) fn send_parts(apple: &Apple<'_>, media: &Media, parts: &Value) -> Result<(), Trouble> {
     let parts = parts.as_array().filter(|p| !p.is_empty());
     let parts = parts.ok_or_else(|| Trouble::Failed("Apple didn't say where to send the file".to_owned()))?;
     for part in parts {

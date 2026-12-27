@@ -1,0 +1,164 @@
+//! The program itself, with stand-ins for Xcode's programs that write down what they were asked.
+#![cfg(unix)]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::process::Command;
+
+use crate::bench::{Desk, Ran};
+use crate::fake::{Fake, key};
+use crate::secrets::clean;
+
+const XCODEBUILD: &str = r#"#!/bin/sh
+d=$(dirname "$0")
+echo "$*" >> "$d/args"; env >> "$d/env"
+what=export; [ "$1" = archive ] && what=archive
+while [ $# -gt 0 ]; do
+  case $1 in
+    -archivePath) archive=$2 ;;
+    -exportPath) to=$2 ;;
+    -exportOptionsPlist) cp "$2" "$d/options" ;;
+    -authenticationKeyPath) ls -l "$2" | cut -c1-10 >> "$d/mode"; cat "$2" > "$d/key"; echo "$2" > "$d/keypath" ;;
+    MARKETING_VERSION=*) version=${1#*=} ;;
+    CURRENT_PROJECT_VERSION=*) build=${1#*=} ;;
+  esac
+  shift
+done
+if [ -f "$d/fail-$what" ]; then cat "$d/fail-$what"; exit 65; fi
+if [ $what = archive ]; then
+  mkdir -p "$archive"
+  [ -f "$d/fixed" ] && version=$(cat "$d/fixed")
+  echo "{\"CFBundleIdentifier\":\"com.example.notes\",\"CFBundleShortVersionString\":\"$version\",\"CFBundleVersion\":\"$build\"}" > "$archive/Info.plist"
+else
+  mkdir -p "$to"; echo "package $(date +%N) $$" > "$to/Notes.ipa"
+fi
+"#;
+const PLUTIL: &str = "#!/bin/sh\nfor last; do :; done\ncat \"$last\"\n";
+const PS: &str = "#!/bin/sh\necho /sbin/launchd\ncat \"$(dirname \"$0\")/running\" 2>/dev/null; true\n";
+
+fn desk(signing: &str) -> Desk {
+    let project = format!(
+        "[project]\npath = \"Notes.xcodeproj\"\nscheme = \"Notes\"\nteam_id = \"TEAM123456\"\nsigning = \"{signing}\"\n\n[encryption]"
+    );
+    let desk = Desk::new().with("[encryption]", &project);
+    fs::create_dir(desk.dir.join("Notes.xcodeproj")).unwrap();
+    for (name, text) in [("xcodebuild", XCODEBUILD), ("plutil", PLUTIL), ("ps", PS)] {
+        fs::write(desk.dir.join(name), text).unwrap();
+        fs::set_permissions(desk.dir.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    desk
+}
+
+fn build(desk: &Desk) -> Ran {
+    let path = format!("{}:{}", desk.dir.display(), std::env::var("PATH").unwrap());
+    let mut run = Command::new(env!("CARGO_BIN_EXE_app-store"));
+    run.args(["build", desk.dir.join("brief.toml").to_str().unwrap()]).env("PATH", path);
+    run.env("ASC_KEY", key()).env("DEMO_NAME", "reviewer-1").env("DEMO_PASSWORD", "correct-horse-battery");
+    let ran = run.output().unwrap();
+    let said = String::from_utf8_lossy(&[ran.stdout, ran.stderr].concat()).into_owned();
+    let ran = Ran { code: u8::try_from(ran.status.code().unwrap()).unwrap(), said };
+    clean(&ran);
+    ran
+}
+
+fn read(desk: &Desk, name: &str) -> String {
+    fs::read_to_string(desk.dir.join(name)).unwrap_or_default()
+}
+
+#[test]
+fn archived_exported_and_ready_to_upload() {
+    let desk = desk("cloud");
+    build(&desk).ends(0, "Nothing was uploaded");
+    let args = read(&desk, "args");
+    let (archive, export) = args.split_once('\n').unwrap();
+    for word in ["generic/platform=iOS", "MARKETING_VERSION=1.1", "CURRENT_PROJECT_VERSION=57", "=TEAM123456"]
+    {
+        assert!(archive.contains(word), "{word} in {archive}");
+    }
+    for part in [archive, export] {
+        assert!(
+            part.contains("-allowProvisioningUpdates") && part.contains("-authenticationKeyID KEY1"),
+            "{part}"
+        );
+    }
+    let options = read(&desk, "options");
+    for word in
+        ["app-store-connect", "<string>export</string>", "automatic", "VersionAndBuildNumber</key><false/>"]
+    {
+        assert!(options.contains(word), "{word} in {options}");
+    }
+    // What it made is what upload takes.
+    let fake = Fake::new();
+    desk.run("upload", &fake).ends(0, "at Apple and processed");
+}
+
+#[test]
+fn xcode_gets_the_key_as_a_file_only_and_only_while_it_runs() {
+    let desk = desk("cloud");
+    fs::write(desk.dir.join("fail-export"), "error: exportArchive Cloud signing permission error").unwrap();
+    build(&desk).ends(1, "may not use the certificate Apple keeps");
+    assert_eq!(read(&desk, "key"), key());
+    assert_eq!(read(&desk, "mode"), "-rw-------\n-rw-------\n");
+    assert!(!std::path::Path::new(read(&desk, "keypath").trim()).exists(), "the key's file is left");
+    let line = key().lines().nth(1).unwrap().to_owned();
+    for place in ["args", "env"] {
+        let text = read(&desk, place);
+        for secret in [line.as_str(), "correct-horse", "reviewer-1", "ASC_KEY"] {
+            assert!(!text.contains(secret), "{secret} in {place}");
+        }
+    }
+}
+
+#[test]
+fn a_failure_is_named_or_quoted() {
+    let desk = desk("local");
+    let words = "Notes.swift:3:1: error: cannot find 'x' in scope\n** ARCHIVE FAILED **\n";
+    fs::write(desk.dir.join("fail-archive"), words).unwrap();
+    build(&desk).ends(1, "xcode   Notes.swift:3:1: error: cannot find 'x' in scope");
+    fs::remove_file(desk.dir.join("fail-archive")).unwrap();
+    let words = "error: exportArchive No signing certificate \"iOS Distribution\" found\n\
+                 error: exportArchive No profiles for 'com.example.notes' were found\n";
+    fs::write(desk.dir.join("fail-export"), words).unwrap();
+    let ran = build(&desk).ends(1, "problem this Mac has no certificate to sign for the store");
+    assert!(ran.said.contains("problem there is no App Store provisioning profile"), "{}", ran.said);
+    assert!(!read(&desk, "args").contains("authenticationKey"), "only cloud signing needs the key");
+    assert!(!desk.dir.join("made/IOS-1.1-57/made.json").exists());
+}
+
+#[test]
+fn an_archive_with_other_numbers_is_refused() {
+    let desk = desk("local");
+    fs::write(desk.dir.join("fixed"), "1.0").unwrap();
+    build(&desk).ends(1, "write $(MARKETING_VERSION) there");
+}
+
+#[test]
+fn unsigned_only_shows_that_it_builds() {
+    let desk = desk("none");
+    build(&desk).ends(0, "Unsigned, it can't be exported");
+    let args = read(&desk, "args");
+    assert!(args.contains("CODE_SIGNING_ALLOWED=NO") && !args.contains("-exportArchive"), "{args}");
+}
+
+#[test]
+fn an_app_that_runs_here_is_not_built_here() {
+    let desk = desk("local");
+    let app = desk.dir.join("Notes.app/Contents");
+    fs::create_dir_all(app.join("MacOS")).unwrap();
+    fs::write(app.join("Info.plist"), "com.example.notes\n").unwrap();
+    fs::write(desk.dir.join("running"), format!("{}/MacOS/daemon\n", app.display())).unwrap();
+    build(&desk).ends(2, "a build could replace it");
+    assert_eq!(read(&desk, "args"), "");
+}
+
+#[test]
+fn gaps_are_questions() {
+    let fake = Fake::new();
+    Desk::new().run("build", &fake).ends(2, "project: which Xcode project and scheme");
+    desk("maybe").run("build", &fake).ends(2, "project.signing: cloud");
+    desk("cloud").with("issuer_id = \"issuer-1\"\n", "").run("build", &fake).ends(2, "needs a team key");
+    desk("cloud").with("team_id = \"TEAM123456\"\n", "").run("build", &fake).ends(2, "project.team_id");
+    desk("local").with("Notes.xcodeproj", "Gone.xcodeproj").run("build", &fake).ends(2, "there is no");
+    desk("local").with("\"57\"", "\"57b\"").run("build", &fake).ends(2, "isn't one to three numbers");
+    assert_eq!(*fake.log.borrow(), Vec::<String>::new());
+}

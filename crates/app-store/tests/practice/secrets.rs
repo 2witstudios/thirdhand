@@ -9,7 +9,7 @@ use app_store::{Outside, run};
 
 /// Nothing of the key, no token, no password.
 #[track_caller]
-fn clean(ran: &Ran) {
+pub(crate) fn clean(ran: &Ran) {
     let key = key();
     let lines = key.lines().filter(|l| !l.starts_with("-----"));
     for secret in lines.chain([PASSWORD, "Bearer", "eyJ", "/signed/"]) {

@@ -1,0 +1,138 @@
+//! A build gets to Apple once, whatever happens on the way.
+
+use std::fs;
+
+use app_store::brief::Brief;
+use app_store::project::Place;
+
+use crate::bench::{Desk, Ran};
+use crate::fake::{Fake, Fault};
+use crate::secrets::clean;
+
+/// A desk with a package that `build` has made.
+fn built() -> Desk {
+    let desk = Desk::new();
+    package(&desk, "the app, and enough of it to be sent in two parts");
+    desk
+}
+
+fn package(desk: &Desk, content: &str) {
+    let brief = Brief::read(&fs::read_to_string(desk.dir.join("brief.toml")).unwrap()).unwrap();
+    let place = Place::of(&brief, &desk.dir);
+    fs::create_dir_all(place.export()).unwrap();
+    fs::write(place.export().join("Notes.ipa"), content).unwrap();
+    place.keep(&brief).unwrap();
+}
+
+fn count(fake: &Fake, kind: &str) -> usize {
+    fake.store.borrow().all(kind).count()
+}
+
+/// One upload, one file, one build.
+#[track_caller]
+fn once(fake: &Fake, ran: &Ran) {
+    let counts = ["buildUploads", "buildUploadFiles", "builds"].map(|k| count(fake, k));
+    assert_eq!(counts, [1, 1, 1], "{}", ran.said);
+    assert_eq!(*fake.trespasses.borrow(), Vec::<String>::new());
+}
+
+#[test]
+fn a_build_is_uploaded_once_and_seen_as_processed() {
+    let (desk, fake) = (built(), Fake::new());
+    once(&fake, &desk.run("upload", &fake).ends(0, "at Apple and processed. It was uploaded now"));
+    let writes = fake.writes().len();
+    once(&fake, &desk.run("upload", &fake).ends(0, "It was there already"));
+    assert_eq!(fake.writes().len(), writes);
+    // The version can carry it now.
+    desk.run("fill", &fake).ends(0, "read back from Apple");
+}
+
+#[test]
+fn a_fault_at_any_write_never_makes_a_second_upload() {
+    let faults = [
+        Fault::LostAfter,
+        Fault::LostBefore,
+        Fault::DoneBut500,
+        Fault::NotSent,
+        Fault::Status(429),
+        Fault::Status(503),
+    ];
+    for fault in faults {
+        for at in ["POST /v1/buildUploads", "POST /v1/buildUploadFiles", "PATCH /v1/buildUploadFiles", "PUT "]
+        {
+            for lag in [0, 3] {
+                let (desk, mut fake) = (built(), Fake::new());
+                fake.lag = lag;
+                fake.fault(at, 0, 1, fault);
+                let ran = desk.run("upload", &fake);
+                clean(&ran);
+                // What never arrived isn't begun again by itself: the person looks, then runs it again.
+                let gone = matches!(fault, Fault::LostBefore | Fault::Status(503)) && at.starts_with("POST");
+                let ran = if gone {
+                    ran.ends(3, "Look at TestFlight");
+                    desk.run("upload", &fake)
+                } else {
+                    ran
+                };
+                once(&fake, &ran.ends(0, "at Apple and processed"));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_refused_build_is_said_with_apples_reason_and_a_new_one_can_follow() {
+    let (desk, mut fake) = (built(), Fake::new());
+    fake.refuses = Some("Missing Info.plist value CFBundleIconName");
+    desk.run("upload", &fake).ends(1, "Missing Info.plist value CFBundleIconName");
+    assert_eq!(count(&fake, "builds"), 0);
+    fake.refuses = None;
+    package(&desk, "the app, mended this time");
+    desk.run("upload", &fake).ends(0, "at Apple and processed");
+    assert_eq!((count(&fake, "buildUploads"), count(&fake, "builds")), (2, 1));
+}
+
+#[test]
+fn slow_work_ends_with_run_it_again() {
+    let (desk, mut fake) = (built(), Fake::new());
+    fake.slow = 300;
+    let ran = desk.run("upload", &fake).ends(1, "won't be uploaded twice");
+    assert_eq!(ran.said.matches("has arrived. Apple is working on it").count(), 1, "said once");
+    once(&fake, &desk.run("upload", &fake).ends(0, "It was there already"));
+}
+
+#[test]
+fn only_what_was_built_for_this_brief_is_uploaded() {
+    let fake = Fake::new();
+    Desk::new().run("upload", &fake).ends(1, "Run app-store build first");
+    let desk = built();
+    let made = desk.dir.join("made/IOS-1.1-57");
+    fs::write(made.join("export/Notes.ipa"), "something else").unwrap();
+    desk.run("upload", &fake).ends(2, "its package was changed since");
+    let desk = built();
+    let receipt = desk.dir.join("made/IOS-1.1-57/made.json");
+    let text = fs::read_to_string(&receipt).unwrap();
+    fs::write(receipt, text.replace("com.example.notes", "com.example.notes.pro")).unwrap();
+    desk.run("upload", &fake).ends(2, "of com.example.notes.pro");
+    Desk::new()
+        .with("build = \"57\"\n", "")
+        .run("upload", &fake)
+        .ends(2, "release.build: which build number?");
+    assert_eq!(fake.writes(), Vec::<String>::new());
+}
+
+#[test]
+fn a_place_that_holds_another_file_is_the_persons() {
+    let (desk, fake) = (built(), Fake::new());
+    fake.fault("PUT ", 0, 99, Fault::NotSent);
+    desk.run("upload", &fake).ends(1, "didn't get to Apple");
+    package(&desk, "a second build with the same number");
+    let fake = {
+        let next = Fake::new();
+        next.store.replace(fake.store.take());
+        next
+    };
+    desk.run("upload", &fake).ends(4, "begun with another file");
+    package(&desk, "the app, and enough of it to be sent in two parts");
+    once(&fake, &desk.run("upload", &fake).ends(0, "at Apple and processed"));
+}

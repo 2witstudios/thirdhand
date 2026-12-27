@@ -1,6 +1,6 @@
 ---
 name: app-store
-description: Use when the person wants an iPhone, iPad or Mac app's version filled in on App Store Connect - what's new, description, keywords, categories, screenshots, age rating, build, TestFlight groups, release timing - or checked against what they decided. Works from a written brief, through Apple's API. Doesn't build, upload or submit yet.
+description: Use when the person wants an iPhone, iPad or Mac app's version built, uploaded and filled in on App Store Connect - archive, signing, upload, what's new, description, keywords, categories, screenshots, age rating, build, TestFlight groups, release timing - or checked against what they decided. Works from a written brief, through Xcode and Apple's API. Doesn't submit yet.
 ---
 
 # App Store
@@ -43,12 +43,26 @@ The person does this, and you tell them how:
 | Ends with | Means | Do |
 |---|---|---|
 | 0 | All as the brief says, read back | Report it |
-| 1 | Something differs, is missing or was refused | Read the lines. A build that isn't there has to be uploaded; the rest is done meanwhile |
+| 1 | Something differs, is missing, failed or was refused | Read the lines. A build that isn't there has to be uploaded; the rest is done meanwhile |
 | 2 | Questions | Ask the person |
 | 3 | Nobody knows whether the last write arrived | Run the same command again: it looks first. Never do the step another way |
 | 4 | Only the person can go on | Pass on what it says: an agreement, the key, its role, a missing app record |
 
 Running `fill` again is safe at any time. It changes only what differs.
+
+## The build
+
+Skip this when Apple already has the build. The brief needs `[project]` and a build number for it.
+
+1. **Where.** On a Mac with Xcode, and never on one where the app itself is running: a build can replace it. PurePoint's own Mac app is therefore built in CI or on another Mac, never where its daemon runs. The tool refuses when it sees the app running; you make sure of the rest.
+2. **`app-store build …`** archives, checks that the archive holds the brief's app, version and build number, and exports it signed for the store. It changes nothing in the project: version and number are given to Xcode for this build only. The result is in `made/` beside the brief.
+3. **When it fails**, lines with `problem` name what is wrong with the signing and who can mend it. Lines with `xcode` are Xcode's own errors: mend the code and build again.
+   - `signing = "cloud"` mends most of it: Xcode makes the profiles, and Apple keeps the certificate. Say to the person first that it can add a certificate, a bundle ID and profiles to their account. If Apple says the key may not, the Account Holder or an Admin has to allow it.
+   - Never revoke a certificate or delete a profile to make room. The person decides that.
+4. **`app-store upload …`** first looks whether Apple has this build. Then it sends it once and stays until Apple has processed it, which can take an hour. Get a yes before: a build number can be used only once.
+   - After exit code 3, look at TestFlight on App Store Connect with the person before you run it again.
+   - A build made on another Mac: bring its `made/` folder next to the brief, and upload from here. The tool checks that it is the brief's and unchanged.
+5. Then fill in the version, as above. `fill` attaches the build.
 
 ## What to know
 
@@ -67,4 +81,4 @@ Running `fill` again is safe at any time. It changes only what differs.
 
 - **Only on Apple's website, by the person:** the app record (Apps, +, New App), App Privacy answers (App Privacy, Publish), agreements, tax and bank, EU trader status, and App Review's messages. Ask the person to confirm that the privacy answers are published and still true; the API can't show it.
 - **Not in this tool:** price, countries, content rights, accessibility answers, in-app purchases, review attachments, creating TestFlight groups or removing a language. If a version needs one, say so.
-- **Not yet:** building and uploading, submitting, and answering a rejection.
+- **Not yet:** submitting, and answering a rejection.

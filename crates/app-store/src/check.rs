@@ -82,22 +82,7 @@ pub fn check(brief: &Brief, dir: &Path) -> Result<Files, Vec<String>> {
     for part in brief.leave.iter().filter(|p| !PARTS.contains(&p.as_str())) {
         found.push(format!("leave: there is no \"{part}\". There are: {}", PARTS.join(", ")));
     }
-    if !["IOS", "MAC_OS"].contains(&brief.app.platform.as_str()) {
-        found.push("app.platform: IOS (iPhone and iPad) or MAC_OS, one brief for each".to_owned());
-    }
-    if !variable(&brief.access.key_secret) {
-        found.push(format!("access.key_secret: {NOT_A_NAME}"));
-    }
-    for (place, said) in [
-        ("app.bundle_id", Some(&brief.app.bundle_id)),
-        ("app.apple_id", brief.app.apple_id.as_ref()),
-        ("access.key_id", Some(&brief.access.key_id)),
-        ("access.issuer_id", brief.access.issuer_id.as_ref()),
-    ] {
-        if said.is_some_and(String::is_empty) {
-            found.push(format!("{place}: what is it?"));
-        }
-    }
+    basics(brief, &mut found);
     release(brief, &brief.release, &mut found);
     if brief.language.is_empty() {
         found.push("Which languages? (language.en-US and so on)".to_owned());
@@ -146,6 +131,30 @@ pub fn check(brief: &Brief, dir: &Path) -> Result<Files, Vec<String>> {
     if found.is_empty() { Ok(files) } else { Err(found) }
 }
 
+/// Which app, which key and which version: what every command needs.
+pub(crate) fn basics(brief: &Brief, found: &mut Vec<String>) {
+    if !["IOS", "MAC_OS"].contains(&brief.app.platform.as_str()) {
+        found.push("app.platform: IOS (iPhone and iPad) or MAC_OS, one brief for each".to_owned());
+    }
+    if !variable(&brief.access.key_secret) {
+        found.push(format!("access.key_secret: {NOT_A_NAME}"));
+    }
+    for (place, said) in [
+        ("app.bundle_id", Some(&brief.app.bundle_id)),
+        ("app.apple_id", brief.app.apple_id.as_ref()),
+        ("access.key_id", Some(&brief.access.key_id)),
+        ("access.issuer_id", brief.access.issuer_id.as_ref()),
+    ] {
+        if said.is_some_and(String::is_empty) {
+            found.push(format!("{place}: what is it?"));
+        }
+    }
+    let version = &brief.release.version;
+    if version.is_empty() || !version.split('.').all(|p| p.parse::<u32>().is_ok()) {
+        found.push(format!("release.version: \"{version}\" isn't numbers with dots between them"));
+    }
+}
+
 /// A question about a part that is neither said nor left alone, or a doubt about one that is both.
 fn ask(brief: &Brief, part: &str, place: &str, said: bool, found: &mut Vec<String>) {
     match (said, brief.leaves(part)) {
@@ -156,9 +165,6 @@ fn ask(brief: &Brief, part: &str, place: &str, said: bool, found: &mut Vec<Strin
 }
 
 fn release(brief: &Brief, r: &Release, found: &mut Vec<String>) {
-    if r.version.is_empty() || !r.version.split('.').all(|p| p.parse::<u32>().is_ok()) {
-        found.push(format!("release.version: \"{}\" isn't numbers with dots between them", r.version));
-    }
     if r.first.is_none() {
         found.push("release.first: is this the first version on this platform? true or false".to_owned());
     }
@@ -272,7 +278,7 @@ fn unfit(part: &str, media: &Media) -> Option<String> {
     }
 }
 
-fn open(path: &Path) -> io::Result<Media> {
+pub(crate) fn open(path: &Path) -> io::Result<Media> {
     let (mut hash, mut file) = (Hasher(Sha256::new(), Vec::new()), File::open(path)?);
     let size = io::copy(&mut file, &mut hash)?;
     let mark = hash.0.finalize().iter().take(10).fold(String::from("thirdhand-"), |mut s, b| {

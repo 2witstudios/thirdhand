@@ -32,6 +32,26 @@ pub struct Brief {
     pub testflight: Option<Testflight>,
     /// What App Review needs.
     pub review: Option<Review>,
+    /// How the app is built. Only `build` needs it.
+    pub project: Option<Project>,
+}
+
+/// How the app is built.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Project {
+    /// The `.xcodeproj` or `.xcworkspace`, seen from the brief.
+    pub path: String,
+    /// The scheme that builds the app.
+    pub scheme: String,
+    /// If it isn't the one the scheme archives with.
+    pub configuration: Option<String>,
+    /// The team's ten characters.
+    pub team_id: Option<String>,
+    /// `cloud`, `local` or `none`.
+    pub signing: String,
+    /// For manual signing: the profile's name for each bundle ID.
+    pub profiles: Option<BTreeMap<String, String>>,
 }
 
 /// The one app this may touch.

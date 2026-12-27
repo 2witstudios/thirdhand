@@ -40,7 +40,7 @@ pub(crate) fn reference() -> Value {
         "placementTypes": types, "imageSpecs": specs("i"), "videoSpecs": specs("v") } }] })
 }
 
-fn no<T>(code: &'static str, detail: impl Into<String>) -> Result<T, Refusal> {
+pub(super) fn no<T>(code: &'static str, detail: impl Into<String>) -> Result<T, Refusal> {
     Err((409, code, detail.into()))
 }
 
@@ -153,6 +153,7 @@ impl Fake {
                 store.find(kind, &id).unwrap().attributes.insert("uploadOperations".to_owned(), parts);
                 return Ok(id);
             }
+            "buildUploads" | "buildUploadFiles" => return self.begin(store, &app, &new, links),
             "appAssetLibraryPlacements" => placement(store, &new, &mut said)?,
             "appAssetLibraryPlacementOrderingRequests" => return order(store, &app, &new, links),
             "reviewSubmissions" => {
@@ -186,6 +187,9 @@ impl Fake {
         let old = store.find(kind, id).unwrap().clone();
         editable(store, &old)?;
         texts(store, &Thing { attributes: said.clone(), ..old.clone() })?;
+        if kind == "buildUploadFiles" {
+            return self.arrived(store, id);
+        }
         if said.remove("uploaded") == Some(json!(true)) {
             let got: u64 = self.parts.borrow().iter().filter(|p| p.0 == id).map(|p| p.2).sum();
             let size = old.attributes["fileSize"].as_u64().unwrap();
