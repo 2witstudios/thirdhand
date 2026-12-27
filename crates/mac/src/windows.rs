@@ -58,6 +58,16 @@ fn over(pid: i32) -> Vec<Window> {
     all.iter().position(|w| w.pid == pid).map_or_else(|| all.clone(), |first| all[..first].to_vec())
 }
 
+/// Whether those of these windows that are still there lie over the app's own as they did. Others may have come since:
+/// Finder shows two for a moment as it opens one. Otherwise the order they lie in now.
+fn is_as_it_was(pid: i32, lay: &[Window]) -> Result<(), Vec<Window>> {
+    let there: Vec<Window> = shown().into_iter().map(|(w, _)| w).collect();
+    let mut now = over(pid);
+    now.retain(|w| lay.contains(w));
+    let same = now.iter().eq(lay.iter().filter(|w| there.contains(w)));
+    if same { Ok(()) } else { Err(now) }
+}
+
 /// The order to raise them in, so that each ends up over the next. A window of an app that isn't in front goes no
 /// higher than under those of the app that is, so that app's come first.
 fn to_raise(over: &[Window]) -> Vec<Window> {
@@ -95,7 +105,7 @@ pub(crate) fn put_back(theirs: i32) {
         let mut raised = 0;
         // Twice, for an app that was slow at first. All of them again, since the order counts.
         for _ in 0..2 {
-            if over(pid) == lay {
+            if is_as_it_was(pid, &lay).is_ok() {
                 break;
             }
             for w in to_raise(&lay) {
@@ -105,8 +115,10 @@ pub(crate) fn put_back(theirs: i32) {
                 raised += usize::from(raise(w, pid, end));
             }
         }
-        let now = over(pid);
-        let how = if now == lay { "in order".to_owned() } else { format!("{now:?} and not {lay:?}") };
+        let how = match is_as_it_was(pid, &lay) {
+            Ok(()) => "in order".to_owned(),
+            Err(now) => format!("{now:?} and not {lay:?}"),
+        };
         clock::trace(&format!("{raised} windows put back in {:?}, {how}", clock::now().since(from)));
         lock(&ORDER).take_if(|o| o.turn == turn);
     });

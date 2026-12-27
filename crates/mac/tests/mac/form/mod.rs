@@ -69,7 +69,7 @@ pub(crate) fn build(folder: &Path) {
     let hosted = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted");
     assert!(hosted, "this takes the front: only on a hosted machine");
     let program = folder.join("form");
-    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/form/main.swift");
+    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mac/form/main.swift");
     run(Command::new("swiftc").args(["-O", "-swift-version", "5", source, "-o"]).arg(&program));
     for name in ["Contract", "Someone"] {
         let contents = folder.join(format!("{name}.app/Contents"));
