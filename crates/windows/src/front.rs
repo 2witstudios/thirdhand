@@ -66,10 +66,13 @@ fn ask_for(window: isize) {
         if IsIconic(at(window)).as_bool() {
             let _ = ShowWindowAsync(at(window), SW_RESTORE);
         }
-        let _ = SetForegroundWindow(at(window));
+        let ok = SetForegroundWindow(at(window));
+        println!("T {} asks for {window}: {ok:?}, in front {:?}", ears::tick(), desk::front());
     }
     let Some(front) = desk::front().filter(|f| *f != window) else { return };
-    if desk::answers(front, clock::now() + quirks::HANGS) {
+    let a = desk::answers(front, clock::now() + quirks::HANGS);
+    println!("T {} {front} answers {a}", ears::tick());
+    if a {
         join_for(window, front);
     } else {
         drop(std::thread::spawn(move || join_for(window, front)));
@@ -82,9 +85,10 @@ fn join_for(window: isize, front: isize) {
     // SAFETY: calls that take handles and numbers. The threads are parted again before this ends.
     unsafe {
         let _joined = desk::Joined::new(GetCurrentThreadId(), desk::thread_of(front));
-        let _ = AllowSetForegroundWindow(GetCurrentProcessId());
-        let _ = BringWindowToTop(at(window));
-        let _ = SetForegroundWindow(at(window));
+        let a = AllowSetForegroundWindow(GetCurrentProcessId()).is_ok();
+        let b = BringWindowToTop(at(window)).is_ok();
+        let c = SetForegroundWindow(at(window));
+        println!("T {} joined {front}: {a:?} {b:?} {c:?}, in front {:?}", ears::tick(), desk::front());
     }
 }
 
@@ -205,6 +209,7 @@ pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
 /// and nobody would look again: so this waits until it is true. Only that the person's own app is back is
 /// noted at once. If that were missed, an app coming forward right after would seem to have been there all along.
 pub(crate) fn reported(window: isize, when: Moment) {
+    println!("T {} reported {window} of {}, is front {}", ears::tick(), desk::app_of(window), is_front(window));
     let pid = desk::app_of(window);
     if came(window, when, true) {
         return;
@@ -265,6 +270,9 @@ fn came(window: isize, when: Moment, told: bool) -> bool {
         s.last = window;
         Some((None, went))
     });
+    if told || noted.is_none_or(|n| n.0.is_some()) {
+        println!("T {} came {window} of {pid}, told {told}, {noted:?}, front {:?}", ears::tick(), state(|s| s.record.front()));
+    }
     let Some((back, went)) = noted else { return false };
     CAME.notify_all();
     if went {
