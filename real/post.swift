@@ -90,5 +90,17 @@ case "ax":
         }
     }
     walk(a, 0)
+case "type":
+    // Types the words as the keyboard would, then Return.
+    for ch in CommandLine.arguments[3] {
+        for d in [true, false] {
+            let e = CGEvent(keyboardEventSource: hid, virtualKey: 0, keyDown: d)!
+            var u = Array(String(ch).utf16); e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u)
+            e.post(tap: .cghidEventTap); usleep(15_000)
+        }
+    }
+    fallthrough
+case "return":
+    for d in [true, false] { CGEvent(keyboardEventSource: hid, virtualKey: 36, keyDown: d)!.post(tap: .cghidEventTap); usleep(30_000) }
 default: fatalError(way)
 }

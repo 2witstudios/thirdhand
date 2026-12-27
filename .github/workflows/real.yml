@@ -8,11 +8,14 @@ jobs:
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: cd real && swiftc -O -swift-version 5 panel.swift && swiftc -O -swift-version 5 post.swift
+      - run: cd real && swiftc -O -swift-version 5 panel.swift && swiftc -O -swift-version 5 post.swift && swiftc -O -swift-version 5 owner.swift
       - name: Allow the poster to post
         run: |
           for s in kTCCServiceAccessibility kTCCServicePostEvent; do
             sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('$s', '$PWD/real/post', 1, 2, 4, 1, 0, 'UNUSED', 0);"
           done
           sudo pkill -x tccd || true
-      - run: cd real && bash run.sh
+      - run: cd real && bash owner.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: "real-${{ matrix.os }}", path: "real/*.png", retention-days: 30 }
