@@ -11,6 +11,12 @@ pub(crate) const LEGACY: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", 
 const META: &str = "io.modelcontextprotocol/";
 /// What a client can do that keeps a question from its agents, and what marks such a question.
 pub(crate) const PERSON_ONLY: &str = "dev.purepoint/person-only";
+/// What it can do as well when it shows a whole plan on one card.
+const PLAN: &str = "dev.purepoint/person-only-plan";
+
+/// What a client says of the agent that calls and of its rules, and what it hears of them.
+pub(crate) const CALLER: &str = "dev.purepoint/caller";
+pub(crate) const USED: &str = "dev.purepoint/used";
 
 pub(crate) const INVALID_REQUEST: i32 = -32600;
 pub(crate) const NO_SUCH_METHOD: i32 = -32601;
@@ -32,6 +38,8 @@ pub(crate) struct Client {
     pub(crate) name: String,
     /// It says that it can put a question to the person alone.
     pub(crate) asks: bool,
+    /// It says that it can show them a whole plan.
+    pub(crate) plans: bool,
 }
 
 /// A line that was understood.
@@ -77,7 +85,7 @@ pub(crate) fn read(m: &Value) -> Result<Message, Wrong> {
                 return wrong(INVALID_PARAMS, "`_meta` has to say the client's capabilities");
             };
             let name = name(meta("clientInfo").unwrap_or(&Value::Null));
-            Some(Client { name, asks: asks(can) })
+            Some(Client { name, asks: asks(can), plans: asks(can) && marks(can, PLAN) })
         }
         Some(v) => {
             let data = json!({"supported": versions(), "requested": v});
@@ -91,8 +99,12 @@ pub(crate) fn read(m: &Value) -> Result<Message, Wrong> {
 /// question means forms.
 fn asks(can: &Map<String, Value>) -> bool {
     let kinds = can.get("elicitation").and_then(Value::as_object);
-    let marks = can.get("extensions").is_some_and(|e| e[PERSON_ONLY].is_object());
-    marks && kinds.is_some_and(|k| k.is_empty() || k.contains_key("form"))
+    marks(can, PERSON_ONLY) && kinds.is_some_and(|k| k.is_empty() || k.contains_key("form"))
+}
+
+/// Whether a client names this extension.
+fn marks(can: &Map<String, Value>, name: &str) -> bool {
+    can.get("extensions").is_some_and(|e| e[name].is_object())
 }
 
 /// What a client calls itself, short and on one line.
@@ -139,11 +151,36 @@ pub(crate) fn result(about: &About, id: &Value, modern: bool, kind: Kind, mut re
     if modern {
         let word = if kind == Kind::InputRequired { "input_required" } else { "complete" };
         result["resultType"] = json!(word);
-        result["_meta"] = json!({format!("{META}serverInfo"): server(about)});
+        result["_meta"][format!("{META}serverInfo")] = server(about);
         if kind == Kind::Lasting {
             result["ttlMs"] = json!(3_600_000);
             result["cacheScope"] = json!("public");
         }
     }
     json!({"jsonrpc": "2.0", "id": id, "result": result})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A plan is one of the questions that only the person answers, so it takes both words.
+    #[test]
+    fn who_can_show_a_plan() {
+        let person = "dev.purepoint/person-only";
+        let plan = "dev.purepoint/person-only-plan";
+        for (named, asks, plans) in [
+            (vec![], false, false),
+            (vec![person], true, false),
+            (vec![plan], false, false),
+            (vec![person, plan], true, true),
+        ] {
+            let extensions: Map<String, Value> = named.iter().map(|n| ((*n).to_owned(), json!({}))).collect();
+            let meta = json!({"io.modelcontextprotocol/protocolVersion": MODERN,
+                "io.modelcontextprotocol/clientCapabilities": {"elicitation": {}, "extensions": extensions}});
+            let said = read(&json!({"id": 1, "method": "ping", "params": {"_meta": meta}}));
+            let Ok(Message::Request(Request { about: Some(client), .. })) = said else { unreachable!() };
+            assert_eq!((client.asks, client.plans), (asks, plans), "{named:?}");
+        }
+    }
 }

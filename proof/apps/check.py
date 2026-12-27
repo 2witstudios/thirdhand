@@ -24,7 +24,7 @@ ELECTRON = HERE / "electron/node_modules/electron/dist" / ("electron.exe" if WIN
 
 class App:
     """A running test app: how thirdhand finds it, and what it wrote down. With the witness at work, the keys are its own."""
-    def __init__(self, name, witnessed=False):
+    def __init__(self, name, witnessed=False, patience=20):
         self.name, self.log = name, OUT / f"proof-{name}.jsonl"; self.log.unlink(missing_ok=True)
         self.server = self.process = self.profile = None; self.watch = Watch().__enter__()
         while not self.watch.moves: time.sleep(.001)
@@ -32,13 +32,14 @@ class App:
         if name == "web": self.browse()
         elif name == "electron": self.run(ELECTRON, HERE / "electron", name, self.log)
         else: self.run(BUILT / PROGRAMS[name], name, self.log, *AS_ARGUMENTS)
-        self.opened = self.told("ready", seconds=20)
+        self.opened = self.told("ready", seconds=patience)
         if self.server: self.id = str(self.pid())
         elif self.process: self.id = str(self.process.pid)
         else: self.id = next((l.split()[0] for l in here.sh("ps", "-axo", "pid=,command=").stdout.splitlines() if str(self.log) in l and "/MacOS/" in l and "Helper" not in l), None)
         if not self.id: sys.exit(f"{name} didn't start")
-        time.sleep(.2); self.opening = self.fronts(self.launched)
+        time.sleep(.2)
         if self.server: self.hand_back(); time.sleep(.6)
+        self.opening = self.fronts(self.launched)
         if not witnessed: somebody_was_here()
         self.began = time.time()
 
@@ -128,6 +129,12 @@ def menu(app, agent):
     steps = [("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("menu", "Actions > Refresh")]
     ok, out = agent.act(app, *steps); return ok and app.told("menu"), out
 def late_answer(app, agent): ok, out = agent.act(app, ("click", "Check"), ("wait", "All is well")); return ok and app.told("answered"), out
+def late_change(ms):
+    """A button clears the note some time after it was pressed, and shows nothing until then, so what the next step types must come after that."""
+    def change(app, agent):
+        ok, out = agent.act(app, ("click", f"Clear after {ms} ms"), ("type", "Note", "Kept")); cleared = app.told("cleared")
+        return ok and cleared and not cleared["value"] and app.told("changed", "Kept"), out
+    change.__name__ = f"change_after_{ms}_ms"; return change
 def dialog(app, agent): ok, out = agent.act(app, ("click", "Rename…"), ("type", "New name", "Nova"), ("click", "Use this name")); return ok and app.told("renamed", "Nova"), out
 def file_picker(app, agent):
     """shows, and can be cancelled"""
@@ -155,7 +162,7 @@ def question_from_macos(app, agent):
             time.sleep(.05)
         ok, out = agent.act(app, ("front", "")); return not ok and "question" in out, out
     finally: here.sh("pkill", "-x", "ProofQuestion"); here.sh("pkill", "-x", "UserNotificationCenter")
-CHECKS = [opens_in_time, opens_behind, shows_its_form, lists_rows_out_of_view, form, row_out_of_view, menu, late_answer, dialog, file_picker, file_picker_stays_behind, deleting_is_asked_about]
+CHECKS = [opens_in_time, opens_behind, shows_its_form, lists_rows_out_of_view, form, row_out_of_view, menu, late_answer, *map(late_change, (50, 200, 700)), dialog, file_picker, file_picker_stays_behind, deleting_is_asked_about]
 if here.CI and not WINDOWS: CHECKS.append(question_from_macos)  # it closes any question macOS has open, so never on a person's Mac
 
 
@@ -171,8 +178,11 @@ def somebody_was_here():
 def main(names):
     bad = 0; somebody_was_here(); agent = Agent()
     for name in names:
-        # A program's very first start on a new machine is also Windows or macOS checking it. Said, and not counted.
-        first = App(name); print(f"- {name}, {SYSTEM}: first start {first.opened['at'] / 1e6 - first.launched if first.opened else 99:.2f} s", flush=True); first.close()
+        # A program's very first start on a new machine is also Windows or macOS checking it. Said, and not counted, but waited
+        # for to its end: Chrome's took over 20 s twice, and ended before that it goes on in the next start.
+        first = App(name, patience=90)
+        if not first.opened: sys.exit(f"{name} wasn't ready 90 s after its first start")
+        print(f"- {name}, {SYSTEM}: first start {first.opened['at'] / 1e6 - first.launched:.2f} s", flush=True); first.close()
         for do in CHECKS:
             check = do.__name__; app = App(name)
             try:

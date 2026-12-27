@@ -17,6 +17,9 @@ WANT = {"name": "Ada Lovelace", "email": "ada@example.com", "plan": "Enterprise"
 # What the prototype may do. On a Mac an app's own list has to be opened to be read, and has the keyboard meanwhile: how long, how many
 # keys one opening may take, and how many all of them together, for each opening. A page's list is never opened.
 FRONT_MS, KEYBOARD_MS, KEYS, KEYS_ON_AVERAGE = (0, 100, 0, 0) if WINDOWS else (0, 400, 2, .2)
+# In a longer time without a look, a list could open and shut and their windows come back, all unseen: some 100 ms. Such a run shows
+# nothing either way. It is done again, and said; more than this many, and the machine can't be used to judge.
+HELD_UP_MS, HELD_UP_RUNS = 100, 30
 CAUGHT_BY = {"front": "had the front", "menu": "had a menu open", "clipboard": "the clipboard was written", "pointer": "the pointer went to"}
 
 
@@ -36,12 +39,17 @@ class Witness:
         return self.report or sys.exit("the witness ended without a report")
 
 
+def remarks(step, out):
+    """What thirdhand itself said of an opening goes into the record, beside what the person noticed."""
+    for l in out.splitlines():
+        if "was open for" in l or "not in the order" in l: step("thirdhand said: " + l.split(": ", 1)[-1][:300])
+
 def fill_in_a_form(c, step):
     """One call for each step, so that a loss is put down to the right one."""
     step("open the form"); app = App("winforms" if WINDOWS else "appkit", witnessed=True)
     try:
         for s in FORM:
-            step(" ".join(s[:2])); ok, out, _ = c.act(app.id, s)
+            step(" ".join(s[:2])); ok, out, _ = c.act(app.id, s); remarks(step, out)
             if not ok: return f"{s}: {out[:300]}"
         return None if app.told("saved", WANT) else f"the form was told {app.rows()[-8:]}"
     finally: step("close the form"); app.close()
@@ -66,19 +74,37 @@ def run(c, seed, page=None, times=itertools.count(1)):
     finally: w.p.kill()  # or it would go on typing, and keep whoever started us waiting
 
 def show(report):
-    for o in report["openings"]: print(f"       {o['by']} had a list open for {o['ms']} ms, and it took {o['keys']} keys, during: {o['during']}")
-    for b in report["borrowed"]: print(f"       {b['by']} had { {'menu': 'a menu open', 'window': 'a window over theirs'}.get(b['what'], 'the ' + b['what']) } for {b['ms']} ms, during: {b['during']}")
+    for o in report["openings"]: print(f"       {o['by']} had a list open for {o['ms']} ms{'' if o['seen'] else ' at most, while nobody looked'}, and it took {o['keys']} keys, during: {o['during']}")
+    for x in report["said"]: print(f"       at {x[0]} ms {x[1]}")
+    for b in report["borrowed"]: print(f"       {b['by']} had { {'menu': 'a menu open', 'window': 'a window over theirs', 'order': 'their windows in another order'}.get(b['what'], 'the ' + b['what']) } for {b['ms']} ms, during: {b['during']}")
     for l in report["lost"][:12]: print(f"       LOST at {l['at_ms']} ms, during: {l['during']}: {l['what']}")
 
+def by_gap(report, gaps):
+    """How many keys each opening took, apart for those in a full pause and in a short gap. thirdhand tells which once it is over."""
+    for at, what in report["said"]:
+        before = [o for o in report["openings"] if o["at_ms"] <= at]
+        if "was open for" in what and before: gaps["took a short one" in what].append(before[-1]["keys"])
+
 def good(runs, first):
-    bad = 0; start(refuse_all=True); c = Client(); page = None if WINDOWS else App("web"); all = []
-    for seed in range(first, first + runs):
-        report, forms, wrong = run(c, seed, page); all += report["openings"]; ok = report["ok"] and not wrong; bad += not ok
+    bad = 0; start(refuse_all=True); c = Client(); page = None if WINDOWS else App("web"); all, gaps = [], {True: [], False: []}
+    seeds, held_up = iter(range(first, first + runs)), 0; seed = next(seeds)
+    while seed is not None:
+        report, forms, wrong = run(c, seed, page); ok = report["ok"] and not wrong
+        # What never arrived is known from the person's own windows, however little was watched. So that counts all the same.
+        if report["blind_ms"] > HELD_UP_MS and not wrong and not any("never arrived" in l["what"] for l in report["lost"]):
+            held_up += 1; print(f"again seed {seed}: the watcher was held up for {report['blind_ms']} ms, so this run counts neither way", flush=True); show(report)
+            if held_up > HELD_UP_RUNS: print("FAIL too many: this machine can't be used to judge"); bad += 1; break
+            continue
+        all += report["openings"]; by_gap(report, gaps); bad += not ok
         print("ok  " if ok else "FAIL", f"seed {seed}: {forms} forms in {report['seconds']:.0f} s, {report['did']}, slowest {report['slowest_ms']} ms, blind for {report['blind_ms']} ms at most", *wrong, flush=True); show(report)
         if not ok: here.keep(f"seed-{seed}", report=report)
+        if bad == 3: print("three have failed: no need to go on"); break
+        seed = next(seeds, None)
     if page: page.close()
     keys, ms = sum(o["keys"] for o in all), [o["ms"] for o in all] or [0]; fine = keys <= KEYS_ON_AVERAGE * len(all)
-    print("ok  " if fine else "FAIL", f"lists were opened {len(all)} times, {max(ms)} ms at most, and took {keys} keys"); return bad + (not fine)
+    print("ok  " if fine else "FAIL", f"lists were opened {len(all)} times, {max(ms)} ms at most, and took {keys} keys")
+    for short, took in gaps.items(): print(f"     {len(took)} openings {'in a short gap, as no pause came within 10 s' if short else 'in a full pause'} took {sum(took)} keys, {sum(map(bool, took))} of them any")
+    print(f"{held_up} more runs counted neither way: the watcher was held up for over {HELD_UP_MS} ms"); return bad + (not fine)
 
 def broken():
     bad = 0

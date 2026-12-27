@@ -99,7 +99,7 @@ fn an_opening_of_a_list_is_counted_apart() {
         judge(&s, Limits { opening: 1, ..LIMITS })
     };
     let r = judged(&|s| s.got.retain(|g| g.what != "key c"));
-    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 4979, "ms": 30, "keys": 1, "during": "choose Plan" }])));
+    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 4979, "ms": 30, "keys": 1, "seen": true, "during": "choose Plan" }])));
     // One key more than it may take, a key at another time, a click, a window that stays, and a list that does.
     let bad: [&dyn Fn(&mut Story); 5] = [
         &|s| s.did.extend(["key d", "key e"].map(|k| Did { at: 5001 * MS, desk: 1, what: k.into() })),
@@ -114,12 +114,48 @@ fn an_opening_of_a_list_is_counted_apart() {
 }
 
 #[test]
+fn a_loss_comes_with_the_whole_record() {
+    let mut s = day();
+    assert_eq!(judge(&s, LIMITS)["record"], json!(null));
+    s.got.retain(|g| g.what != "key c");
+    let record = judge(&s, LIMITS)["record"].to_string();
+    assert!(record.contains("did, window 1: key c") && !record.contains("got, window 1: key c"), "{record}");
+}
+
+#[test]
+fn a_list_that_came_and_went_unseen_is_an_opening() {
+    let judged = |gap: Option<u64>, opening| {
+        let mut s = day();
+        s.seen.extend([(5200 * MS, Seen::Cover(Some("Form".into()))), (5300 * MS, Seen::Cover(None))]);
+        s.blind.extend(gap.map(|ms| ((5200 - ms) * MS, 5200 * MS)));
+        judge(&s, Limits { opening, ..LIMITS })
+    };
+    let r = judged(Some(90), 1);
+    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 5109, "ms": 90, "keys": 0, "seen": false, "during": "choose Plan" }])));
+    // The watcher looked all the while, the gap is longer than a list may be open, or no list may open at all.
+    for (gap, opening) in [(None, 1), (Some(LIMITS.keyboard + 50), 1), (Some(90), 0)] {
+        assert_eq!(judged(gap, opening)["ok"], json!(false), "{gap:?}, {opening}");
+    }
+}
+
+#[test]
 fn a_window_that_lost_the_keyboard_counts_once() {
     let mut s = day();
     s.got.extend([Got { at: 6000 * MS, desk: 1, what: "focus lost".into() }, Got { at: 6400 * MS, desk: 1, what: "focus".into() }]);
     one(&s, "something had the keyboard for 400 ms", "choose Plan");
     s.seen.extend([(6001 * MS, Seen::Front(Err("Form".into()))), (6399 * MS, Seen::Front(Ok(1)))]);
     one(&s, "Form had the front for 398 ms", "choose Plan");
+}
+
+#[test]
+fn a_key_on_its_way_as_a_list_opens_is_that_openings() {
+    let after = |ms: u64| {
+        let mut s = day();
+        s.got.retain(|g| g.what != "key c");
+        s.seen.extend([((5000 + ms) * MS, Seen::Menu(Some("Form".into()))), ((5030 + ms) * MS, Seen::Menu(None))]);
+        judge(&s, Limits { opening: 1, ..LIMITS })["ok"].clone()
+    };
+    assert_eq!((after(111), after(140)), (json!(true), json!(false)));
 }
 
 #[test]
@@ -164,4 +200,52 @@ fn what_a_held_up_watcher_sees_late_is_still_theirs() {
     assert_eq!(lost(&s), []);
     s.blind.push((6000 * MS, 6600 * MS));
     one(&s, "nobody looked for 600 ms", "choose Plan");
+}
+
+#[test]
+fn their_windows_in_another_order_are_noticed() {
+    let mut s = day();
+    // As they left them, before and after they changed windows, which itself may take a moment.
+    s.seen.extend([(2 * MS, Seen::Order(vec![0, 1, 2])), (4100 * MS, Seen::Order(vec![1, 0, 2]))]);
+    assert_eq!(lost(&s), []);
+    // The notes come up from beneath the other app's window, and go back.
+    let mut up = s.clone();
+    up.seen.extend([(2500 * MS, Seen::Order(vec![0, 2, 1])), (2700 * MS, Seen::Order(vec![0, 1, 2]))]);
+    up.seen.sort_by_key(|s| s.0);
+    one(&up, "had their windows in another order for 200 ms", "click Save");
+    // They never go back: one loss, however the person moves on.
+    up.seen = s.seen.clone();
+    up.seen.push((5000 * MS, Seen::Order(vec![1, 2, 0])));
+    one(&up, "for 4000 ms", "choose Plan");
+    // A window that is gone, too.
+    up.seen.pop();
+    up.seen.push((5000 * MS, Seen::Order(vec![1, 0])));
+    one(&up, "in another order", "choose Plan");
+    // Around the opening of a list it is that opening's, until the windows have to be back.
+    let around = |back: u64| {
+        let mut s = s.clone();
+        s.seen.extend([(5000 * MS, Seen::Menu(Some("Form".into()))), (5010 * MS, Seen::Order(vec![2, 1, 0])), (5040 * MS, Seen::Menu(None)), (back * MS, Seen::Order(vec![1, 0, 2]))]);
+        judge(&s, Limits { opening: 2, ..LIMITS })["ok"] == true
+    };
+    assert!(around(5500) && !around(5700));
+}
+
+#[test]
+fn an_opening_begins_when_their_window_loses_the_keyboard() {
+    // The list is seen 160 ms after that, and shut 50 ms later. Key c is lost in between, or none is.
+    let judged = |list: bool, back: u64| {
+        let mut s = day();
+        s.got.retain(|g| g.what != "key c" || !list);
+        s.got.push(Got { at: 4990 * MS, desk: 1, what: "focus lost".into() });
+        s.got.push(Got { at: back * MS, desk: 1, what: "focus".into() });
+        if list {
+            s.seen.extend([(5150 * MS, Seen::Menu(Some("Form".into()))), (5200 * MS, Seen::Menu(None))]);
+        }
+        judge(&s, Limits { opening: 1, ..LIMITS })
+    };
+    let r = judged(true, 5190);
+    assert_eq!((&r["ok"], &r["openings"]), (&json!(true), &json!([{ "by": "Form", "at_ms": 4989, "ms": 210, "keys": 1, "seen": true, "during": "choose Plan" }])));
+    // Not back in time after the list, or no list at all: a fault of its own.
+    assert!(judged(true, 5900)["lost"][0]["what"].as_str().unwrap().contains("something had the keyboard for 700 ms"));
+    assert!(judged(false, 5000)["lost"][0]["what"].as_str().unwrap().contains("something had the keyboard for 10 ms"));
 }

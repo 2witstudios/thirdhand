@@ -1,11 +1,11 @@
 --- a/Sources/PopUps.swift
 +++ b/Sources/PopUps.swift
-@@ -96,7 +96,7 @@ final class PopUps {
+@@ -104,7 +104,7 @@
                  all = items(); defer { size = all.count }
                  return all.contains { !$0.name.isEmpty } && (!n.page || all.count > 1 && all.count == size)
              }
 -            Screen.shut(PopUps.menu(of: n), pid)
 +            sleep(2); Screen.shut(PopUps.menu(of: n), pid)
+             closed = Date()
          }
-         guard brokenOff || !all.isEmpty else { throw Fail("\(Session.describe(n)) opened no list") }
-         remarks.append("the list of \(Session.describe(n)) was open for \(Int(Date().timeIntervalSince(began) * 1000)) ms" + (still ? "" : ", though the person didn't stop typing"))
+         putRight(field, keys)

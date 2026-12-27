@@ -22,7 +22,7 @@ use std::{
     thread::{sleep, spawn},
     time::Duration,
 };
-use story::{Did, Got, NOBODY, Seen, Story, now};
+use story::{Did, Got, NOBODY, Seen, Story, THE_NOTES, now};
 
 type Error = Box<dyn std::error::Error>;
 type Shared<T> = Arc<Mutex<T>>;
@@ -169,10 +169,17 @@ impl Person {
     }
 }
 
+/// Which of the person's windows lie where, front to back. Of the left app's two, the notes are the lower on the screen.
+fn order(own: &[(u32, i32)], ours: [u32; 2]) -> Vec<usize> {
+    let notes = own.iter().filter(|w| w.0 == ours[0]).map(|w| w.1).max();
+    own.iter().map(|w| if w.0 == ours[1] { 1 } else if Some(w.1) == notes { THE_NOTES } else { 0 }).collect()
+}
+
 /// Notes each change of the front, the pointer, the clipboard and open menus, about every 5 ms.
 fn watch(ours: [u32; 2], story: &Mutex<Story>, over: &AtomicBool) {
+    hands::first_in_line();
     let (mut front, mut pointer, mut copies, mut menu) = (0, hands::pointer(), hands::clipboard_changes(), None);
-    let mut cover = None;
+    let (mut cover, mut lie) = (None, Vec::new());
     let mut last = now();
     while !over.load(Ordering::Relaxed) {
         let (before, mut seen) = (std::mem::replace(&mut last, now()), Vec::new());
@@ -191,14 +198,19 @@ fn watch(ours: [u32; 2], story: &Mutex<Story>, over: &AtomicBool) {
             copies = c;
             seen.push(Seen::Clipboard);
         }
-        let (m, over_theirs) = hands::windows(ours);
-        if m != menu {
-            menu.clone_from(&m);
-            seen.push(Seen::Menu(m));
+        let all = hands::windows(ours);
+        if all.menu != menu {
+            menu.clone_from(&all.menu);
+            seen.push(Seen::Menu(all.menu));
         }
-        if over_theirs != cover {
-            cover.clone_from(&over_theirs);
-            seen.push(Seen::Cover(over_theirs));
+        if all.cover != cover {
+            cover.clone_from(&all.cover);
+            seen.push(Seen::Cover(all.cover));
+        }
+        let own = order(&all.own, ours);
+        if own != lie {
+            lie.clone_from(&own);
+            seen.push(Seen::Order(own));
         }
         let at = now();
         let mut story = lock(story);
@@ -225,15 +237,30 @@ fn work(seed: u64, limits: Limits) -> Result<bool, Error> {
         wait(50);
     }
     wait(500);
+    for w in &windows {
+        writeln!(w.process.stdin.as_ref().ok_or("no input")?, "on top")?;
+    }
+    wait(300);
 
     let mut person = Person { windows, story: Arc::clone(&story), desk: 0, pointer: hands::pointer(), copies: [0; 2], copied: String::new() };
-    person.click((30, 30));
-    wait(700);
+    // The right one first, so that it ends up between the left app's two.
+    for desk in [1, 0] {
+        person.desk = desk;
+        person.click((30, 30));
+        wait(700);
+    }
     if hands::front() != ours[0] {
         return Err(format!("a click didn't bring its window to the front; {} is there", hands::name(hands::front())).into());
     }
     if !lock(&story).got.iter().any(|g| g.what == "up 30,30") {
         return Err(format!("its click didn't arrive: {:?}", lock(&story).got).into());
+    }
+    let all = hands::windows(ours);
+    if let Some(by) = all.cover {
+        return Err(format!("{by} lies over one of its windows").into());
+    }
+    if order(&all.own, ours) != [0, 1, THE_NOTES] {
+        return Err(format!("its windows lie in the order {:?}", order(&all.own, ours)).into());
     }
     {
         let mut s = lock(&story);

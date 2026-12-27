@@ -3,11 +3,18 @@
 
 use std::collections::HashSet;
 
-use crate::hands::{Action, App};
+use crate::deeds::acts;
+use crate::found::Found;
+use crate::hands::{Action, App, Kind};
+use crate::letters::{readable, spaced};
+use crate::list::{List, distinct};
 use crate::money::amounts;
 use crate::names::{self, answers};
-use crate::risk::{Found, Risk, blank, quoted};
-use crate::says::sentence;
+use crate::place::Site;
+use crate::price::owing;
+use crate::reach::{Thing, reach};
+use crate::risk::{Risk, blank, quoted, quoted_to};
+use crate::says::scope;
 use crate::view::{Control, Id, Role, Tick, View};
 
 /// How many controls a window has at most when it is about one thing.
@@ -15,72 +22,182 @@ pub(crate) const SMALL: usize = 40;
 /// How many sums of money are told, of each sort.
 const MANY: usize = 12;
 /// How far from it something stands that is probably about it.
-const NEAR: usize = 5;
+pub(crate) const NEAR: usize = 5;
+
+/// Fields that say who gets something, or where it goes.
+static WHOM: List = List::new(
+    "\
+    to, cc, bcc, recipient, recipients, payee, beneficiary, account, account number, iban, send to, transfer to, pay to, \
+    share with, invite, attendees, guests, participants, people, members, an, empfänger, konto, kontonummer, teilnehmer, \
+    à, destinataire, destinataires, bénéficiaire, compte, para, destinatario, destinatarios, cuenta, destinatário, \
+    destinatários, conta, destinatari, conto, aan, ontvanger, ontvangers, rekening, till, mottagare, til, modtager, \
+    mottaker, do, odbiorca, konto odbiorcy, kime, alıcı, кому, получатель, счёт, счет, إلى, المستلم, אל, 收件人, 收款人, 宛先, \
+    받는 사람, 수신자",
+);
+/// What stands around in windows and is nobody's name.
+static AROUND_IT: List = List::new(
+    "\
+    inbox, sent, drafts, archive, outbox, junk, spam, starred, snoozed, home, menu, file, tools, notifications, account, \
+    profile, photos, videos, music, calendar, contacts, today, tomorrow, format, insert, emoji, attach, camera, microphone",
+);
 
 /// What a person has to know of a step beside its name.
 #[derive(Default)]
 pub(crate) struct Draft {
     /// Sums of money: those of the step first, then the nearest.
     pub(crate) sums: Vec<String>,
-    /// The same in lists, where a price can be one of many things for sale, or the total.
-    pub(crate) listed: Vec<String>,
+    /// Who gets it: every one, by the fields that say so.
+    pub(crate) whom: Vec<String>,
+    /// What else has the look of a name, an address or a file there, and may go along.
+    pub(crate) names: Vec<String>,
     /// What is filled in, ticked, chosen and selected.
-    pub(crate) set: Vec<String>,
-    /// What else stands there: a recipient, an attachment, a line of an order.
-    pub(crate) there: Vec<String>,
-    /// How many more there are that this doesn't tell.
+    pub(crate) set: Vec<Control>,
+    /// How many things there are in a large window that this doesn't tell.
     pub(crate) untold: usize,
-    /// Whether a picture beside it couldn't be read.
-    pub(crate) picture: bool,
+    /// Whether something beside it couldn't be read.
+    pub(crate) unread: bool,
 }
 
 impl Draft {
     pub(crate) fn of(app: &App, action: &Action, view: &View, around: &[Control], found: &Found) -> Draft {
+        let mut draft = Draft::default();
+        let mut sums = Sums::default();
+        // What it is done to and what goes along has its sums told, also where the rest of it is shortened.
+        let things = reach(app, action, view);
+        let on: Vec<&Control> = things.iter().flat_map(Thing::controls).chain(action.control()).collect();
+        // What something costs that is only looked at isn't what this costs.
+        if !found.sale {
+            sums.add(&found.title);
+        }
+        // Going somewhere or opening a file isn't about the window.
+        if matches!(found.risks[..], [Risk::Go | Risk::Open] | [Risk::Open, Risk::Install]) {
+            return Draft { sums: sums.told(), ..draft };
+        }
         // What is selected behind a dialog is what the dialog is about.
         let behind =
             view.controls.iter().filter(|c| c.selected && c.role == Role::Row && !around.contains(c));
         // What keys come to is named by what they press, and the control they land on goes along.
-        let subject = action.control().filter(|_| !matches!(action, Action::Keys(..))).map(|c| c.id);
-        let set: Vec<String> =
-            around.iter().chain(behind).filter(|c| Some(c.id) != subject).filter_map(along).collect();
-        let mut draft = Draft::default();
-        let mut sums = Sums::default();
-        [&found.title].into_iter().chain(&set).for_each(|t| sums.add(t));
-        // A step that only goes somewhere or opens a file isn't about the window.
-        if matches!(found.risks[..], [Risk::Go | Risk::Open]) {
-            return Draft { sums: sums.told(), set, ..draft };
+        let keys = matches!(action, Action::Keys(..));
+        let subject = action.control().filter(|_| !keys).map(|c| c.id);
+        let shown: Vec<&Site> = around.iter().flat_map(|c| c.place.sites()).collect();
+        let here =
+            |c: &Control| !c.in_page() && Site::typed(c.value.trim()).is_some_and(|s| shown.contains(&&s));
+        let along_it: Vec<&Control> = around
+            .iter()
+            .chain(behind)
+            .filter(|c| Some(c.id) != subject && along(c).is_some())
+            // Where it is, is told by the website already.
+            .filter(|c| !(app.kind == Kind::Browser && c.role.writes() && here(c)))
+            .collect();
+        let itself = on.iter().copied().filter(|c| !keys || !c.role.writes());
+        for c in itself.chain(along_it.iter().copied()).filter(|c| !c.secure && !found.sale) {
+            [&c.label, &c.value].into_iter().for_each(|t| sums.add(t));
         }
         let at = action.control().and_then(|on| around.iter().position(|c| c.id == on.id));
         let at = at.unwrap_or(around.len());
-        let mut nearest: Vec<(usize, &Control)> = around.iter().enumerate().collect();
-        nearest.sort_by_key(|(i, _)| i.abs_diff(at));
-        let texts = |c: &&Control| !c.role.writes() && Some(c.id) != subject && !c.secure;
-        let mut listed = Sums::default();
-        for (_, c) in nearest.iter().filter(|(_, c)| texts(c)) {
-            let into = if c.role == Role::Row { &mut listed } else { &mut sums };
-            [&c.label, &c.value].into_iter().for_each(|t| into.add(t));
+        let reaches = |r: &Risk| matches!(r, Risk::Send | Risk::Share | Risk::Pay | Risk::Publish);
+        let reaches = found.risks.iter().any(reaches);
+        if !found.sale {
+            let sends = found.risks.iter().any(|r| matches!(r, Risk::Send | Risk::Share));
+            for c in owing(around, at, sends) {
+                [&c.label, &c.value].into_iter().for_each(|t| sums.add(t));
+            }
         }
-        let known: HashSet<&str> = found.says.iter().map(String::as_str).chain([app.name.as_str()]).collect();
+        if found.risks.contains(&Risk::Pay) {
+            let mut nearest: Vec<(usize, &Control)> = around.iter().enumerate().collect();
+            nearest.sort_by_key(|(i, _)| i.abs_diff(at));
+            // In a list a price can be of one of many things for sale. It counts where nothing else says how much.
+            let texts = |rows: bool| {
+                let all = nearest.iter().map(|(_, c)| *c);
+                all.filter(move |c| !c.role.writes() && !c.secure && (c.role == Role::Row) == rows)
+            };
+            texts(false).for_each(|c| [&c.label, &c.value].into_iter().for_each(|t| sums.add(t)));
+            if sums.0.is_empty() {
+                texts(true).for_each(|c| [&c.label, &c.value].into_iter().for_each(|t| sums.add(t)));
+            }
+        }
+        for c in along_it {
+            if reaches && c.role.writes() && whom(&c.label) {
+                draft.whom.extend(people(&c.value));
+            } else {
+                draft.set.push(c.clone());
+            }
+        }
         let small = around.len() <= SMALL;
         let mut once = HashSet::new();
+        let texts = |c: &&Control| !c.role.writes() && Some(c.id) != subject && !c.secure;
         for (i, c) in around.iter().enumerate().filter(|(_, c)| texts(c) && c.of.is_none()) {
-            let near = |text: &str| i.abs_diff(at) <= NEAR && !sentence(text);
-            for text in names(c) {
-                if known.contains(text) || found.title.contains(&quoted(text)) || !once.insert(text) {
+            // "To", and then whom, as two texts or as one.
+            let before = i.checked_sub(1).and_then(|b| around.get(b)).filter(|b| !b.role.acts());
+            if reaches && !c.role.acts() {
+                let (field, one) = c.words().split_once(':').unwrap_or(("", ""));
+                let named = before.is_some_and(|b| says_whom(b.words()));
+                let one = if says_whom(field) {
+                    one
+                } else if named {
+                    c.words()
+                } else {
+                    ""
+                };
+                if !blank(one) {
+                    draft.whom.push(one.trim().to_owned());
                     continue;
                 }
-                // A sentence that belongs to it is among what the window says.
-                if small || near(text) || carries(text) {
-                    draft.there.push(quoted(text));
-                } else {
+            }
+            for text in names(c) {
+                let known = text == app.name || c.role == Role::Page || found.says.iter().any(|t| t == text);
+                if known || found.title.contains(&quoted(text)) || !once.insert(text) {
+                    continue;
+                }
+                // A link that leads on takes nothing along.
+                let leads = c.role == Role::Link && c.leads.is_some();
+                if carries(text) && !leads || reaches && a_name(text, i.abs_diff(at) <= NEAR) {
+                    draft.names.push(text.to_owned());
+                } else if !small {
                     draft.untold += 1;
                 }
             }
         }
-        draft.there.sort_by_key(|text| !carries(text));
-        draft.picture = subject.is_some() && picture_near(around, at);
-        Draft { sums: sums.told(), listed: listed.told(), set, ..draft }
+        // Around each by itself: a key has its window around it, and a click the dialog.
+        draft.unread = on.iter().any(|c| {
+            let around = scope(app, view, Some(c));
+            [true, false].iter().any(|picture| nameless(around, c.id, false, *picture))
+        });
+        Draft { sums: sums.told(), ..draft }
     }
+}
+
+/// Whether a field of this name says who gets it.
+fn whom(field: &str) -> bool {
+    WHOM.has(&spaced(&readable(field)))
+}
+
+/// The same for a text beside whoever it is, by all that it says.
+fn says_whom(text: &str) -> bool {
+    WHOM.is(&spaced(&readable(text)))
+}
+
+/// Everyone in a field, each once.
+fn people(value: &str) -> Vec<String> {
+    let all = value.split([',', ';', '\n', '，', '、']).map(str::trim).filter(|one| !blank(one));
+    distinct(all.map(str::to_owned))
+}
+
+/// Whether it has the look of somebody's name: capitals, and nothing that buttons are called. One word alone only close
+/// by. It costs some words in a question where it is wrong.
+fn a_name(text: &str, near: bool) -> bool {
+    let words = spaced(&readable(text));
+    let capital =
+        |w: &str| w.starts_with(|c: char| c.is_uppercase() || c.is_alphabetic() && !c.is_lowercase());
+    let count = text.split_whitespace().count();
+    (count > 1 || near)
+        && count < 5
+        && text.split_whitespace().all(capital)
+        && !names::everywhere(text)
+        && !AROUND_IT.is(&words)
+        && !says_whom(text)
+        && names::worded(text).is_empty()
+        && !acts(text)
 }
 
 /// Sums of money, each once.
@@ -111,7 +228,7 @@ impl Sums {
 
 /// What stands on a control that says who or what is there. Nothing if [`along`] tells it, or if every window
 /// has it.
-fn names(c: &Control) -> Vec<&str> {
+pub(crate) fn names(c: &Control) -> Vec<&str> {
     let all = match c.role {
         // The question has the window's title already.
         Role::Window | Role::Dialog | Role::Tab | Role::Disclosure => return Vec::new(),
@@ -135,31 +252,50 @@ pub(crate) fn other(c: &Control) -> bool {
 }
 
 /// Whether a name is one of somebody or something that goes along: an address or a file.
-fn carries(label: &str) -> bool {
+pub(crate) fn carries(label: &str) -> bool {
     label.contains('@') || names::file(label)
 }
 
-/// Whether a picture without a name stands within a few places of it.
-fn picture_near(around: &[Control], at: usize) -> bool {
-    let near = &around[at.saturating_sub(NEAR)..around.len().min(at + NEAR + 1)];
-    let unread = |c: &Control| c.role == Role::Image && blank(&c.label) && blank(&c.value);
-    let itself: Option<Id> = around.get(at).map(|c| c.id);
-    near.iter().any(|c| Some(c.id) != itself && unread(c))
+/// Whether something without a name stands near it, or anywhere there, that a person could read: a picture, or a text or
+/// a box that isn't off. A platform tells no empty text, so what it says couldn't be read.
+pub(crate) fn nameless(around: &[Control], it: Id, anywhere: bool, picture: bool) -> bool {
+    let Some(at) = around.iter().position(|c| c.id == it) else { return false };
+    let near =
+        if anywhere { around } else { &around[at.saturating_sub(NEAR)..around.len().min(at + NEAR + 1)] };
+    near.iter().any(|c| c.id != it && unreadable(c, picture))
+}
+
+/// Whether this is one of those.
+pub(crate) fn unreadable(c: &Control, picture: bool) -> bool {
+    let says = match c.role {
+        Role::Image => picture,
+        Role::Text | Role::Heading => !picture,
+        _ => !picture && matches!(c.tick, Some(Tick::On | Tick::Mixed)),
+    };
+    says && blank(&c.label) && blank(&c.value)
 }
 
 /// What a control says that goes along with a step: what is chosen, filled in or ticked.
 pub(crate) fn along(c: &Control) -> Option<String> {
+    along_to(c, usize::MAX)
+}
+
+/// The same, with at most this much of a text.
+pub(crate) fn along_to(c: &Control, most: usize) -> Option<String> {
+    let quoted = |s: &str| quoted_to(s, most);
     let name = quoted(if c.label.trim().is_empty() { &c.value } else { &c.label });
     if c.secure {
         None
-    } else if c.selected && c.role != Role::Option {
-        Some(format!("{name} selected"))
+    } else if c.selected && c.of.is_none() {
+        Some(name)
     } else if c.tick == Some(Tick::On) {
         Some(format!("{name} on"))
+    } else if c.tick == Some(Tick::Mixed) {
+        Some(format!("{name} partly on"))
     } else if c.tick.is_some() && c.role != Role::Radio {
         Some(format!("{name} off"))
     } else {
-        let set = c.role.writes() || c.role.counts() || c.role == Role::Popup;
+        let set = c.role.writes() || c.role.counts() || c.role.unfolds() && c.value != c.label;
         (set && !c.value.trim().is_empty()).then(|| format!("{}: {}", quoted(&c.label), quoted(&c.value)))
     }
 }

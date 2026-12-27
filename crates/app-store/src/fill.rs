@@ -1,18 +1,25 @@
-//! Closes the gap between Apple and the brief: look, write what differs, look again, until nothing differs.
+//! Closes the gap between Apple and the brief: look, write what differs, look again, until nothing differs. What may be
+//! written is settled before the first write.
 //!
 //! After a lost connection it looks before anything else. So a write that arrived is found, and never repeated.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 use std::thread::sleep;
 
 use serde_json::{Value, json};
 
 use crate::apple::Apple;
+use crate::ask;
 use crate::check::Media;
+use crate::kept;
+use crate::live::{Live, live};
 use crate::look::{Ready, look};
+use crate::own::Own;
+use crate::person::Yes;
 use crate::plan::{Act, Plan, Write};
+use crate::told::{self, Told, UPLOAD};
 use crate::trouble::Trouble;
-use crate::wire::Body;
 
 /// How many writes may get lost before we call the connection bad.
 const LOST: u32 = 5;
@@ -21,27 +28,91 @@ const LOOKS: u32 = 30;
 /// How often to look for a lost write, with nothing else to do, before it counts as never arrived.
 const MISSING: u32 = 6;
 
-/// Fills in the version. Returns the last look, which says what is still open.
-pub fn fill(
+/// How often the person is asked at most when Apple has something else after each yes.
+const ASKED: u32 = 3;
+
+/// Fills in the version. Reads everything, asks once for all of it, keeps what goes, and then carries out only that.
+/// Returns the last look, which says what is still open.
+pub(crate) fn fill(
     apple: &Apple<'_>,
     app: &Value,
     ready: &Ready,
+    (yes, keeps, now): (Yes<'_>, Option<&Path>, u64),
     say: &mut dyn FnMut(&str),
 ) -> Result<Plan, Trouble> {
-    until_same(apple, &mut || look(apple, app, ready), None, say)
+    let settled = || {
+        let mut plan = look(apple, app, ready)?;
+        // What Apple is still working on can't be planned with.
+        for n in 0..LOOKS {
+            if !plan.waiting.iter().any(|w| w.soon) {
+                break;
+            }
+            sleep(apple.pace.look * (1 + n / 5));
+            plan = look(apple, app, ready)?;
+        }
+        Ok::<_, Trouble>(plan)
+    };
+    let mut plan = settled()?;
+    let (mut own, mut asked) = (Own::new(keeps), 0);
+    loop {
+        if !plan.questions.is_empty() || plan.writes.is_empty() {
+            return Ok(plan);
+        }
+        for media in plan.changes().filter_map(|c| ready.files.get(c.what.strip_prefix(UPLOAD)?)) {
+            own.take(media)?;
+        }
+        let Yes::Person(person) = yes else { break };
+        person.agrees(&ask::fill(app, ready, &plan, &apple.quotes()))?;
+        // They had ten minutes. A plan that is only partly right by now isn't begun, and the new one is asked anew.
+        if std::fs::read_to_string(&ready.source.0).ok().as_ref() != Some(&ready.source.1) {
+            return Err(Trouble::Failed(
+                "the brief was changed while the person was asked. Nothing was done. Run this again"
+                    .to_owned(),
+            ));
+        }
+        let now = settled()?;
+        let other = plan.unlike(&now);
+        if other.is_empty() {
+            break;
+        }
+        other.iter().for_each(|o| say(&format!("changed {o}")));
+        asked += 1;
+        if asked == ASKED {
+            return Err(Trouble::Failed(
+                "this changes each time the person is asked. Nothing was done".to_owned(),
+            ));
+        }
+        say("Somebody changed this while the person was asked. Nothing was done yet. They are asked again");
+        plan = now;
+    }
+    let replaced = told::replaced(&plan);
+    if !replaced.is_empty() {
+        let file = kept::keep(keeps, &ready.brief, &replaced, now)?;
+        say(&format!("kept    what is replaced: {}", file.display()));
+    }
+    until_same(apple, &mut || look(apple, app, ready), &Bound::Planned(&Told::of(&plan), &own), say)
 }
 
-/// Looks, writes what differs, and looks again until nothing does. With `seen`, it sends no change that isn't in it.
+/// What may be written.
+pub(crate) enum Bound<'a> {
+    /// Only these changes, word for word, and only while people can get the app or not, as it was said.
+    Seen(&'a BTreeSet<String>, &'a Value, Live),
+    /// What was planned, with files only from here.
+    Planned(&'a Told, &'a Own<'a>),
+}
+
+/// Looks, writes what differs, and looks again until nothing does.
 pub(crate) fn until_same(
     apple: &Apple<'_>,
     look: &mut dyn FnMut() -> Result<Plan, Trouble>,
-    seen: Option<&BTreeSet<String>>,
+    bound: &Bound<'_>,
     say: &mut dyn FnMut(&str),
 ) -> Result<Plan, Trouble> {
     // The changes Apple accepted, the writes it refused, and those that got lost.
     let (mut accepted, mut refused) = (BTreeSet::<String>::new(), BTreeSet::<String>::new());
     let mut missing: BTreeMap<String, u32> = BTreeMap::new();
-    let (mut lost, mut looks) = (0, 0);
+    let (mut lost, mut looks, mut moved) = (0, 0, 0);
+    let told = if let Bound::Planned(told, _) = bound { Some(*told) } else { None };
     loop {
         // Whatever ends this while a write is missing, that write may have arrived.
         let plan = look().map_err(|e| match missing.keys().next() {
@@ -74,14 +145,54 @@ pub(crate) fn until_same(
             sleep(apple.pace.look * (1 + looks / 5));
             continue;
         }
-        if let Some(seen) = seen {
-            let mut all = now.iter().flat_map(|w| &w.changes);
-            if let Some(new) = all.find(|c| !seen.contains(&c.to_string())) {
-                return Err(Trouble::OutOfBounds(format!("a change the person hasn't seen: {new}")));
-            }
+        let strange = match bound {
+            Bound::Seen(seen, ..) => now.iter().flat_map(|w| &w.changes).find(|c| !seen.contains(&c.exact())),
+            Bound::Planned(told, _) => now.iter().find_map(|w| told.lacks(w, &plan)),
+        };
+        let another = told.is_some_and(|t| t.starts_from_another(&plan));
+        if (another || strange.is_some()) && !accepted.is_empty() {
+            // The person hears how far it got.
+            plan.changes().for_each(|c| say(&format!("left    {}", c.what)));
+        }
+        if another {
+            return Err(Trouble::OutOfBounds(
+                "the version before changed since this was planned, and Apple starts the new one with its texts and \
+                 pictures. No version was made. Run this again: it makes a new plan"
+                    .to_owned(),
+            ));
+        }
+        if let Some(new) = strange {
+            return Err(Trouble::OutOfBounds(format!(
+                "a change that wasn't planned, because somebody else changed this meanwhile: {new}. Stopped there. \
+                 Run this again: it makes a new plan"
+            )));
         }
         for write in now {
-            match make(apple, &write.act) {
+            let mut holds = true;
+            for stood in &write.stood {
+                holds = holds && stood.holds(apple, told)?;
+            }
+            if let Bound::Seen(_, app, was) = bound
+                && live(apple, app)? != *was
+            {
+                return Err(Trouble::Failed(
+                    "Whether the app is on the App Store changed since this was planned. Stopped there. Run this again: \
+                     it makes a new plan"
+                        .to_owned(),
+                ));
+            }
+            if !holds {
+                // The next look tells what it is now, and whether that was planned.
+                moved += 1;
+                if moved > LOOKS {
+                    let name = write.name();
+                    return Err(Trouble::Failed(format!("Apple shows {name} in two ways. Stopped there")));
+                }
+                sleep(apple.pace.look);
+                break;
+            }
+            told.iter().for_each(|t| t.sends(write));
+            match make(apple, &write.act, bound) {
                 Ok(()) => {
                     accepted.extend(write.changes.iter().map(|c| c.what.clone()));
                     write.changes.iter().for_each(|c| say(&format!("wrote   {c}")));
@@ -89,7 +200,10 @@ pub(crate) fn until_same(
                 Err(Trouble::Unknown(e)) if lost < LOST => {
                     lost += 1;
                     missing.insert(write.name(), MISSING);
-                    say(&format!("lost    {}: {e}. Looking at what Apple has", write.name()));
+                    say(&format!(
+                        "lost    {}: {e}. It may have arrived. Looking at what Apple has",
+                        write.name()
+                    ));
                     // It may still be on its way.
                     sleep(apple.pace.look * 3);
                     break;
@@ -105,14 +219,24 @@ pub(crate) fn until_same(
     }
 }
 
-fn make(apple: &Apple<'_>, act: &Act) -> Result<(), Trouble> {
-    match act {
-        Act::Send { method, path, body } => apple.write(method, path, body).map(drop),
-        Act::Upload { media, library, reserved } => upload(apple, media, library, reserved.as_ref()),
+fn make(apple: &Apple<'_>, act: &Act, bound: &Bound<'_>) -> Result<(), Trouble> {
+    match (act, bound) {
+        (Act::Send { method, path, body }, _) => apple.write(method, path, body).map(drop),
+        (Act::Upload { media, library, reserved }, Bound::Planned(_, own)) => {
+            upload(apple, (media, own), library, reserved.as_ref())
+        }
+        (Act::Upload { .. }, Bound::Seen(..)) => {
+            Err(Trouble::OutOfBounds("no file belongs to these changes".to_owned()))
+        }
     }
 }
 
-fn upload(apple: &Apple<'_>, media: &Media, library: &str, reserved: Option<&Value>) -> Result<(), Trouble> {
+fn upload(
+    apple: &Apple<'_>,
+    (media, own): (&Media, &Own<'_>),
+    library: &str,
+    reserved: Option<&Value>,
+) -> Result<(), Trouble> {
     let kind = if media.picture.is_some() { "appAssetLibraryImages" } else { "appAssetLibraryVideos" };
     let place = match reserved {
         Some(place) => place.clone(),
@@ -130,14 +254,18 @@ fn upload(apple: &Apple<'_>, media: &Media, library: &str, reserved: Option<&Val
             apple.write("POST", &format!("/v1/{kind}"), &body)?["data"].take()
         }
     };
-    send_parts(apple, media, &place["attributes"]["uploadOperations"])?;
+    send_parts(apple, (media, own), &place["attributes"]["uploadOperations"])?;
     let id = &place["id"];
     let body = json!({ "data": { "type": kind, "id": id, "attributes": { "uploaded": true } } });
     apple.write("PATCH", &format!("/v1/{kind}/{}", id.as_str().unwrap_or("")), &body).map(drop)
 }
 
 /// Sends a file in the parts Apple asked for.
-pub(crate) fn send_parts(apple: &Apple<'_>, media: &Media, parts: &Value) -> Result<(), Trouble> {
+pub(crate) fn send_parts(
+    apple: &Apple<'_>,
+    (media, own): (&Media, &Own<'_>),
+    parts: &Value,
+) -> Result<(), Trouble> {
     let parts = parts.as_array().filter(|p| !p.is_empty());
     let parts = parts.ok_or_else(|| Trouble::Failed("Apple didn't say where to send the file".to_owned()))?;
     for part in parts {
@@ -145,7 +273,7 @@ pub(crate) fn send_parts(apple: &Apple<'_>, media: &Media, parts: &Value) -> Res
         let headers = part["requestHeaders"].as_array().into_iter().flatten();
         let headers = headers.map(|h| (text(&h["name"]), text(&h["value"]))).collect();
         let (offset, length) = (part["offset"].as_u64().unwrap_or(0), part["length"].as_u64().unwrap_or(0));
-        let body = Body::Part { file: media.path.clone(), offset, length };
+        let body = own.part(media, offset, length)?;
         apple.put(&text(&part["method"]), &text(&part["url"]), headers, body)?;
     }
     Ok(())

@@ -288,11 +288,12 @@ final class Host: NSObject, NSApplicationDelegate {
 
     private func run(_ step: Step, _ s: Session, _ call: Call, before: Set<String>) throws -> El? {
         let node = ["click", "open", "type", "choose"].contains(step.verb) ? try find(step.target, s, call) : nil
-        if step.verb == "press" { try s.read(light: true) }
+        if step.verb == "press" { if let why = s.deaf(to: step.target) { throw Fail(why) }; try s.read(light: true) }
         if let why = Guard.reason(step, s, node: node) { try ask(s, why, call) }
         switch step.verb {
         case "click", "open": try s.click(node!, action: step.verb == "open" ? "AXOpen" : nil) { try self.halt(call) }
         case "type": try s.type(node!, step.text)
+        case "choose" where Files.takes(node!, s.ax): try Files.choose(step.text, with: node!, s.ax) { try self.halt(call) }
         case "choose": try s.popUps.choose(node!, step.text) { try self.halt(call) }
         case "front": try bringForward(s, call)
         case "press":

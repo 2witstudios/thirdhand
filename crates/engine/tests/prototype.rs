@@ -9,8 +9,9 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use common::{Desk, confirmed, step};
-use engine::guard::{Ask, Caller, Question, Said, Trust};
+use engine::guard::{Ask, Question, Said};
 use engine::receipt::Receipt;
+use engine::rules::{Caller, Level};
 use engine::{Call, Limits};
 use hands::Tick;
 use hands::fake::{Does, FakeApp, Manner, apps};
@@ -268,7 +269,7 @@ impl Ask for Thinking {
     fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
         let both = self.0.lock().unwrap();
         both.0.send(()).unwrap();
-        both.1.recv().unwrap();
+        both.1.recv_timeout(Duration::from_secs(10)).unwrap();
         Said::Once
     }
 }
@@ -282,10 +283,10 @@ fn one_agent_at_a_time_in_an_app_and_a_clear_answer_for_the_rest() {
     let person = Thinking(std::sync::Mutex::new((asks, answered)));
     std::thread::scope(|s| {
         let first = s.spawn(|| {
-            let call = Call { caller: Caller::default(), person: &person, cancelled: &|| false };
+            let call = Call { caller: common::here(), person: &person, cancelled: &|| false };
             desk.engine.act(&call, FORM, &json!([{"do": "click", "target": "Import", "risky": true}]))
         });
-        asked.recv().unwrap();
+        asked.recv_timeout(Duration::from_secs(10)).unwrap();
         assert_eq!(
             desk.does(&[("click", "Import", "")]).text,
             "Another agent is using Form, and waits for the person to answer a question, which can take minutes. Try again later."
@@ -346,8 +347,8 @@ fn apps_that_are_off_limits_are_not_even_opened() {
     let mut notes = apps::form(4);
     (notes.app.name, notes.app.running) = ("Notes".into(), false);
     let mut desk = Desk::new(vec![apps::form(1), vault, stray, notes]);
-    for trust in [Trust::Off, Trust::Ask, Trust::Full] {
-        desk.caller.trust = trust;
+    for trust in [Level::Off, Level::Ask, Level::Full] {
+        desk.caller = common::known(Caller::at(trust));
         assert!(desk.engine.look(&desk.call(), Some("Vault"), None, None).failed);
         assert!(desk.engine.look(&desk.call(), Some("Stray"), None, None).failed);
         assert!(!desk.fake.world().apps[1].app.running && !desk.fake.world().apps[2].app.running);

@@ -3,7 +3,7 @@ import AppKit
 
 final class App: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
     var window: NSWindow!, dialog: NSWindow!
-    let name = NSTextField(), email = NSTextField(), newName = NSTextField()
+    let name = NSTextField(), email = NSTextField(), newName = NSTextField(), note = NSTextField()
     let plan = NSPopUpButton(), news = NSButton(checkboxWithTitle: "Newsletter", target: nil, action: nil)
     let status = NSTextField(labelWithString: "Ready"), list = NSTableView()
 
@@ -11,18 +11,19 @@ final class App: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSTableVi
         Log.listen()
         plan.addItems(withTitles: Content.plans); plan.setAccessibilityLabel("Plan"); plan.target = self; plan.action = #selector(planChosen)
         news.target = self; news.action = #selector(newsChanged)
-        for (field, label) in [(name, "Full name"), (email, "Email"), (newName, "New name")] {
+        for (field, label, width) in [(name, "Full name", 240.0), (email, "Email", 240), (newName, "New name", 240), (note, "Note", 60)] {
             field.setAccessibilityLabel(label); field.delegate = self
-            field.widthAnchor.constraint(equalToConstant: 240).isActive = true
+            field.widthAnchor.constraint(equalToConstant: width).isActive = true
         }
         let column = NSTableColumn(identifier: .init("order")); column.title = "Parcels"; column.width = 220
         list.addTableColumn(column); list.dataSource = self; list.delegate = self
         let scroll = NSScrollView(); scroll.documentView = list; scroll.hasVerticalScroller = true
         scroll.widthAnchor.constraint(equalToConstant: 260).isActive = true; scroll.heightAnchor.constraint(equalToConstant: 120).isActive = true
         let row = NSStackView(views: [button("Save", #selector(save)), button("Check", #selector(check)), button("Rename…", #selector(rename)), button("Attach…", #selector(attach))])
-        let all = NSStackView(views: [label("Full name"), name, label("Email"), email, label("Plan"), plan, news, row, scroll, button("Delete everything", #selector(delete)), status])
+        let clears = NSStackView(views: [note] + Content.clears.map { let b = button("Clear after \($0) ms", #selector(clear)); b.tag = $0; return b })
+        let all = NSStackView(views: [label("Full name"), name, label("Email"), email, label("Plan"), plan, news, row, scroll, button("Delete everything", #selector(delete)), status, clears])
         all.orientation = .vertical; all.alignment = .leading; all.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
-        window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 460, height: 480), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 500, height: 520), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         window.title = "Proof \(Log.app)"; window.contentView = all
         let bar = NSMenu(), first = NSMenuItem(), second = NSMenuItem(), actions = NSMenu(title: "Actions")
         first.submenu = NSMenu(title: "App"); second.submenu = actions; bar.addItem(first); bar.addItem(second)
@@ -44,6 +45,9 @@ final class App: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSTableVi
     @objc func check() {
         Log.write("pressed", "Check"); status.stringValue = "Checking…"
         DispatchQueue.main.asyncAfter(deadline: .now() + Content.late) { self.status.stringValue = "All is well"; Log.write("answered", "Check") }
+    }
+    @objc func clear(_ b: NSButton) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(b.tag)) { Log.write("cleared", "Note", self.note.stringValue); self.note.stringValue = ""; self.status.stringValue = "Cleared" }
     }
     @objc func rename() {
         Log.write("pressed", "Rename…")

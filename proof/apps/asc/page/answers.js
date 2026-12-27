@@ -86,15 +86,44 @@ function privacyPage(about) {
       setTimeout(route)
       return true
     }, true]])
-  return h('div', {}, heading('App Privacy', made.save, p.collects !== null && h('button', { type: 'button', disabled: same, onclick: publish }, 'Publish')),
+  return h('div', {}, heading('App Privacy', made.save, about.may && p.collects !== null && h('button', { type: 'button', disabled: same, onclick: publish }, 'Publish')),
     h('p', { role: 'status' }, p.published ? (same ? 'Your answers are published.' : 'You have changes that aren’t published.') : 'Your answers aren’t published yet.'),
     h('section', { 'aria-label': 'Privacy Policy' }, h('h2', {}, 'Privacy Policy'), about.info.names.map(n =>
       field(`Privacy Policy URL (${n.locale})`, 'privacyPolicyUrl', n.privacyPolicyUrl, { type: 'url', readonly: !about.info.editable, change: v => made.set('appInfoLocalizations', n.id, 'privacyPolicyUrl', v) }))),
     h('section', { 'aria-label': 'Data Types' }, h('h2', {}, 'Data Types'),
-      p.collects === null ? h('button', { type: 'button', class: 'main', onclick: () => collects(about) }, 'Get Started')
-        : [h('p', {}, p.collects ? 'Data is collected from this app.' : 'Data Not Collected'), h('button', { type: 'button', 'aria-label': 'Edit Data Types', onclick: () => collects(about) }, 'Edit')],
-      types.map(([name, a]) => h('div', {}, h('button', { type: 'button', onclick: () => oneType(about, name, a) }, a ? `Edit ${name}` : `Set Up ${name}`),
-        a ? ` ${a.purposes.join(', ')}. ${a.linked ? 'Linked' : 'Not linked'} to the user. ${a.tracking ? 'Used' : 'Not used'} for tracking.` : ''))))
+      p.collects === null ? about.may && h('button', { type: 'button', class: 'main', onclick: () => collects(about) }, 'Get Started')
+        : [h('p', {}, p.collects ? 'Data is collected from this app.' : 'Data Not Collected'), about.may && h('button', { type: 'button', 'aria-label': 'Edit Data Types', onclick: () => collects(about) }, 'Edit')],
+      types.map(([name, a]) => h('div', {}, h('button', { type: 'button', disabled: !about.may, onclick: () => oneType(about, name, a) }, a ? `Edit ${name}` : `Set Up ${name}`),
+        a ? ` ${a.purposes.join(', ')}. ${a.linked ? 'Linked' : 'Not linked'} to the user. ${a.tracking ? 'Used' : 'Not used'} for tracking.` : ''))), p.collects !== null && preview(about))
+}
+
+/** What the store will show. It groups the types and leaves out what each is used for, so it doesn't prove the answers. */
+function preview(about) {
+  const all = Object.entries(about.privacy.types).filter(([, a]) => a)
+  const card = (title, fits) => {
+    const groups = about.questions.data.filter(([, types]) => all.some(([name, a]) => types.includes(name) && fits(a))).map(([group]) => group)
+    return groups.length > 0 && h('article', { class: 'message', 'aria-label': title }, h('strong', {}, title), h('p', {}, groups.join(', ')))
+  }
+  return h('section', { 'aria-label': 'Product Page Preview' }, h('h2', {}, 'Product Page Preview'), all.length || about.privacy.collects ? [
+    card('Data Used to Track You', a => a.tracking), card('Data Linked to You', a => a.linked), card('Data Not Linked to You', a => !a.linked)]
+    : h('p', {}, 'The developer does not collect any data from this app.'))
+}
+
+/** What the person states for the account, not the agent: only an Admin or the Account Holder can. */
+function compliancePage(about) {
+  const said = { app: about.app.id }
+  const set = () => dialog('Regulated Medical Device', h('fieldset', {}, h('legend', {}, 'Is this app a regulated medical device in any region?'),
+    [[true, 'Yes'], [false, 'No']].map(([value, text]) => h('label', {}, h('input', { type: 'radio', name: 'medical', onchange: () => { said.medical = value } }), ` ${text}`)), wrong('medical')), [cancel, ['Save', async box => {
+    const { errors } = await ask('compliance', said)
+    if (errors) { showErrors(box, errors); return false }
+    setTimeout(route)
+    return true
+  }, true]])
+  return h('div', {}, heading('App Compliance'),
+    h('section', { 'aria-label': 'Regulated Medical Device' }, h('h2', {}, 'Regulated Medical Device'),
+      h('p', {}, about.compliance === null ? 'Not set up' : about.compliance ? 'This app is a regulated medical device.' : 'This app isn’t a regulated medical device.'),
+      about.mayComply ? h('button', { type: 'button', onclick: set }, about.compliance === null ? 'Set Up Medical Device Status' : 'Edit Medical Device Status') : h('p', {}, 'Only the Account Holder or an Admin can set this up.')),
+    h('section', { 'aria-label': 'Digital Services Act' }, h('h2', {}, 'Digital Services Act'), h('p', {}, 'The Account Holder or an Admin states in Business whether you are a trader.')))
 }
 
 function collects(about) {

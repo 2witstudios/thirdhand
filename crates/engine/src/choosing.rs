@@ -2,13 +2,19 @@
 //! has to commit it, since that is judged and shows what was chosen. Where nothing does, it counts at once,
 //! and is like a button: known, or asked.
 
-use crate::habit::habit;
+use crate::close;
+use crate::deeds::acts;
+use crate::draft::{NEAR, SMALL};
+use crate::found::Found;
+use crate::habit::{Habit, habit};
 use crate::hands::App;
 use crate::known::{AT_ONCE, AT_ONCE_UNSPACED};
 use crate::letters::{readable, spaced};
+use crate::list::List;
+use crate::money::amounts;
 use crate::names::{self, Answers, answers};
-use crate::risk::{Found, Risk, blank, quoted, title, told};
-use crate::says::{said_around, scope, sentence};
+use crate::risk::{Risk, blank, legible, quoted, title, told};
+use crate::says::{question, risks, said_around, scope, sentence};
 use crate::using::kept;
 use crate::view::{Control, Role, Tick, View};
 
@@ -25,6 +31,14 @@ fn waits(c: &Control, view: &View) -> bool {
     whole && button(&names::commits) && cancels() || whole && !dialog && button(&names::applies)
 }
 
+/// Words of a list that is there to choose from.
+static CHOOSES: List = List::new(
+    "\
+    choose, select, pick, destination, to, into, wählen, auswählen, ziel, choisir, choisissez, sélectionner, sélectionnez, \
+    destination, elegir, elige, seleccionar, selecciona, destino, escolher, escolha, selecionar, scegli, seleziona, kies, \
+    selecteer, välj, vælg, velg, wybierz, seç, выберите, اختر, 选择, 選択, 선택",
+);
+
 /// One among others, or a number: this one, if it is known.
 pub(crate) fn choice(app: &App, c: &Control, to: Option<f64>, view: &View) -> Option<Found> {
     let around = scope(app, view, Some(c));
@@ -37,17 +51,21 @@ pub(crate) fn choice(app: &App, c: &Control, to: Option<f64>, view: &View) -> Op
         _ => title(c),
     };
     if blank(&c.label) {
-        return Some(Found::new(Risk::Unclear, name));
+        return Some(Found::new(Risk::Unread, name));
     }
     let mut found = names::risks(&c.label);
-    // Going to a tab or opening a list only shows it.
-    let shows = matches!(c.role, Role::Tab | Role::Disclosure) || c.role.unfolds();
     let known = matches!(c.role, Role::Checkbox | Role::Radio) && names::styles(&c.label);
-    if found.is_empty() && !shows && (at_once(&texts) || view.cut || !known && !waits(c, view)) {
+    if found.is_empty()
+        && !c.role.unfolds()
+        && (at_once(&texts) || view.partial() || !known && !waits(c, view))
+    {
         found.push(Risk::Unclear);
     }
+    found.extend(
+        (!found.is_empty() && (close::unread(view, around, c) || !told(&c.label))).then_some(Risk::Unread),
+    );
     let mut found = with(&texts, Found::all(found, name))?;
-    if found.risks == [Risk::Unclear] && !at_once(&texts) && told(&c.label) {
+    if !at_once(&texts) && told(&c.label) {
         let state = c.tick.map(|t| if t == Tick::On { "off" } else { "on" });
         let what = [Some(c.role.word()), Some(c.label.as_str()), state, to.as_deref()];
         found.habit = remember(app, c, view, what.into_iter().flatten());
@@ -63,17 +81,41 @@ pub(crate) fn row(app: &App, c: &Control, view: &View) -> Option<Found> {
     if !blank(&c.label) && !few(&c.label) {
         return None;
     }
+    if names::folder(&c.label) && c.value.trim().chars().all(char::is_numeric) && lists(app, c, view) {
+        return None;
+    }
     let mut found = names::worded(&c.label);
     let list = view.list(c.id).iter().any(|r| r.role == Role::Row && r.selected);
     let typing = view.focus.and_then(|f| view.get(f)).is_some_and(|f| f.role.writes());
     if found.is_empty() && (blank(&c.label) || !list || typing) {
         found.push(Risk::Unclear);
     }
+    found.extend((!found.is_empty() && !legible(c)).then_some(Risk::Unread));
     let mut found = Found::all(found, title(c))?;
-    if found.risks == [Risk::Unclear] && told(&c.label) {
+    if told(&c.label) {
         found.habit = remember(app, c, view, ["row", &c.label].into_iter());
     }
     Some(found)
+}
+
+/// Whether the list this one is in is there to look into: not one that asks where something goes, as "Move to" does. What
+/// it is for stands in the window if that is a small one, and else in its title or right before it.
+fn lists(app: &App, c: &Control, view: &View) -> bool {
+    let around = scope(app, view, Some(c));
+    let first = view.list(c.id).first().map_or(c.id, |r| r.id);
+    let at = around.iter().position(|o| o.id == first).unwrap_or(0);
+    let near = if around.len() <= SMALL { around } else { &around[at.saturating_sub(NEAR)..at] };
+    let asks = |t: &str| {
+        question(t)
+            || t.trim_end().ends_with(':')
+            || acts(t)
+            || !risks(t).is_empty()
+            || CHOOSES.has(&spaced(&readable(t)))
+    };
+    let texts = around.first().into_iter().chain(near).filter(|o| !o.role.acts());
+    !close::unread(view, around, c)
+        && view.dialog(c.id).is_none()
+        && !texts.flat_map(|o| [&o.label, &o.value]).any(|t| asks(t))
 }
 
 /// Opening something in a list or a picture of it: that can ring somebody, or run it.
@@ -82,8 +124,9 @@ pub(crate) fn opened(app: &App, c: &Control, view: &View) -> Option<Found> {
     if found.is_empty() {
         found.push(Risk::Unclear);
     }
+    found.extend((!legible(c)).then_some(Risk::Unread));
     let mut found = Found::all(found, format!("open {}", title(c)))?;
-    if found.risks == [Risk::Unclear] && told(&c.label) {
+    if told(&c.label) {
         found.habit = remember(app, c, view, ["open", c.role.word(), &c.label].into_iter());
     }
     Some(found)
@@ -92,25 +135,28 @@ pub(crate) fn opened(app: &App, c: &Control, view: &View) -> Option<Found> {
 /// One of a list. Its own name says nothing: "Close" is a state of a ticket, and "Plus" a plan.
 pub(crate) fn pick(app: &App, of: &Control, option: &Control, view: &View) -> Option<Found> {
     if blank(&option.label) {
-        return Some(Found::new(Risk::Unclear, "an option with no name"));
+        return Some(Found::new(Risk::Unread, "an option with no name"));
     }
-    let texts = said_around(app, scope(app, view, Some(of)), of, true);
+    let around = scope(app, view, Some(of));
+    let texts = said_around(app, around, of, true);
     let mut found = names::risks(&option.label);
     found.extend(names::risks(&of.label));
     let known = called(of, view).is_some_and(names::views);
-    if found.is_empty() && (at_once(&texts) || view.cut || !known && !waits(of, view)) {
+    if found.is_empty() && (at_once(&texts) || view.partial() || !known && !waits(of, view)) {
         found.push(Risk::Unclear);
     }
+    let read = !close::unread(view, around, of) && told(&option.label) && called(of, view).is_some_and(told);
+    found.extend((!found.is_empty() && !read).then_some(Risk::Unread));
     let name = if blank(&of.label) { String::new() } else { format!(" for {}", quoted(&of.label)) };
     let mut found = with(&texts, Found::all(found, format!("{}{name}", quoted(&option.label))))?;
-    if found.risks == [Risk::Unclear] && !at_once(&texts) && told(&option.label) && told(&of.label) {
+    if !at_once(&texts) && told(&option.label) && told(&of.label) {
         found.habit = remember(app, of, view, ["option", &of.label, &option.label].into_iter());
     }
     Some(found)
 }
 
 /// What a list is called: by its own name, or by the words right before it if it has none.
-fn called<'v>(of: &'v Control, view: &'v View) -> Option<&'v str> {
+pub(crate) fn called<'v>(of: &'v Control, view: &'v View) -> Option<&'v str> {
     if !blank(&of.label) {
         return Some(&of.label);
     }
@@ -120,19 +166,16 @@ fn called<'v>(of: &'v Control, view: &'v View) -> Option<&'v str> {
 }
 
 /// What to keep of a choice that needn't be asked again: what it is, and what is around it.
-fn remember<'a>(
-    app: &App,
-    c: &Control,
-    view: &View,
-    what: impl Iterator<Item = &'a str>,
-) -> Option<Vec<String>> {
+fn remember<'a>(app: &App, c: &Control, view: &View, what: impl Iterator<Item = &'a str>) -> Option<Habit> {
     let around = scope(app, view, Some(c));
     kept(c).then(|| habit(app, view, around, Some(c.id), what.map(str::to_owned).collect()))?
 }
 
 fn with(texts: &[&str], found: Option<Found>) -> Option<Found> {
     let mut found = found?;
-    found.says = texts.iter().filter(|t| sentence(t)).map(|t| (*t).to_owned()).collect();
+    // What it says of cookies is no part of this.
+    let about = |t: &str| at_once(&[t]) || question(t) || !risks(t).is_empty() || !amounts(t).is_empty();
+    found.says = texts.iter().filter(|t| sentence(t) && about(t)).map(|t| (*t).to_owned()).collect();
     Some(found)
 }
 

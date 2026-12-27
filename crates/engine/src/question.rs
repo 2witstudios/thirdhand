@@ -1,0 +1,93 @@
+//! What the person is asked, and what they said.
+
+use crate::asking::Exactly;
+use crate::risk::Risk;
+use crate::rules::{Caller, Rule};
+
+/// What the person is asked. The app's own words are in it: show them as text, never as anything else.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Question {
+    /// The app it would happen in.
+    pub app: String,
+    /// The title of the window it is about.
+    pub window: String,
+    /// What sort of step it is.
+    pub risk: Risk,
+    /// All that is agreed to, in the app's words, sums of money first. It says so if something didn't fit.
+    pub what: String,
+    /// How that begins: what is done, where, for how much and to whom. The rest is what goes along.
+    pub first: String,
+    /// Who asks.
+    pub caller: String,
+    /// What "always" would allow, if it can be said. Whoever asks keeps it, and sends it with the next call.
+    pub always: Option<Rule>,
+    /// What "for this job" would allow, if it can be said and there is a job. Only then it is offered.
+    pub for_job: Option<Rule>,
+    /// Whether the job is a program's connection: the yes ends when that closes, and after
+    /// [`AT_MOST`](crate::rules::AT_MOST).
+    pub until_closed: bool,
+    /// What "never" would forbid, if it can be said. Whoever asks keeps it, like "always".
+    pub never: Option<Rule>,
+    /// What a yes allows for the rest of this call: being on a website, in an app or in front.
+    pub(crate) now: Option<Rule>,
+    /// Stands for everything it is about: words, fields, ticks, what is chosen and selected.
+    pub(crate) exactly: Exactly,
+}
+
+impl Question {
+    /// Whether a yes to this is one to that, which would be asked now.
+    pub(crate) fn still(&self, now: &Question) -> bool {
+        // What is read is made of what was judged, and has the clocks in it.
+        let Question { exactly, what, first, always, for_job, never, .. } = now.clone();
+        let same = Question { exactly, what, first, always, for_job, never, ..self.clone() };
+        same == *now && self.exactly.still(&now.exactly)
+    }
+}
+
+/// What the person said to a question.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Said {
+    /// Yes, this once.
+    Once,
+    /// Yes, for as long as the agent is at this job. To a question that can't have it, a yes for this once.
+    Job,
+    /// Yes, and from now on: whoever asked keeps [`Question::always`]. The same.
+    Always,
+    /// No.
+    No,
+    /// Nothing, in the time they had.
+    Nothing,
+    /// They couldn't be asked.
+    Nobody,
+    /// No answer, and this is why, without a full stop.
+    Unanswered(&'static str),
+}
+
+impl Said {
+    /// Why nothing is done.
+    pub(crate) fn no(self) -> String {
+        let why = match self {
+            Said::No => {
+                return "The person was asked and didn't allow it. Don't look for another way.".into();
+            }
+            Said::Once | Said::Job | Said::Always | Said::Nothing => {
+                "The person was asked and didn't answer in time"
+            }
+            Said::Nobody => "The person couldn't be asked",
+            Said::Unanswered(why) => why,
+        };
+        format!("{why}. Without their yes this isn't done. Don't look for another way.")
+    }
+}
+
+/// The person, as far as the engine can reach them.
+pub trait Ask: Sync {
+    /// Puts a question to the person, for as long as they have where it is asked. Gives up as soon as
+    /// `over` is true.
+    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said;
+
+    /// The rules that came along with their last answer, if any did. From then on they hold, and none from before.
+    fn newest(&self) -> Option<Caller> {
+        None
+    }
+}
