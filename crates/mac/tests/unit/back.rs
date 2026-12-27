@@ -18,7 +18,8 @@ fn it_is_theirs_once_they_click_or_begin_to_type_in_it() {
         !chose(hands(10_000, 9_950, 0), hands(10_100, 9_950, 0)),
         "the click before it came was meant for their own"
     );
-    assert!(chose(hands(10_000, 9_950, 0), hands(10_100, 10_050, 0)));
+    assert!(!chose(hands(10_000, 0, 0), hands(10_100, 10_050, 0)), "nor can they have seen it so soon");
+    assert!(chose(hands(10_100, 0, 0), hands(11_000, 10_400, 0)), "they clicked in what they saw");
     assert!(chose(still, hands(11_000, 9_000, 10_800)), "they saw it, and began to type");
     assert!(
         !chose(hands(10_400, 0, 10_390), hands(11_000, 0, 10_990)),

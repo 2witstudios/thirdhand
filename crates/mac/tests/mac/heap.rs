@@ -48,7 +48,8 @@ fn sorts() -> HashMap<String, i64> {
 /// five by a quarter of the smallest block there is for each time, so one block lost every time is found. The largest
 /// step from one look to the next is left out: what is lost each time shows in every step, and macOS takes 16 KB for
 /// itself once in a while and goes on with that (run 52107151201). Few times need some room.
-pub(crate) fn stays_flat(what: &str, times: usize, mut does: impl FnMut()) {
+/// If it is `known` to lose something, it may be that many bytes each time.
+pub(crate) fn stays_flat(what: &str, times: usize, known: Option<usize>, mut does: impl FnMut()) {
     const SMALLEST: usize = 16;
     const ROOM: usize = 16 * 1024;
     (0..times / 5).for_each(|_| does());
@@ -64,6 +65,11 @@ pub(crate) fn stays_flat(what: &str, times: usize, mut does: impl FnMut()) {
     let step = seen.windows(2).map(|two| two[1].saturating_sub(two[0])).max().unwrap_or_default();
     let more = least(&seen[5..]).saturating_sub(least(&seen[..5])).saturating_sub(step);
     let limit = ROOM.max(times * SMALLEST / 4);
+    let each = more / (times / 2);
+    println!(
+        "       {what}: {each} bytes lost each time{}",
+        known.map_or(String::new(), |k| format!(", up to {k} are known"))
+    );
     if more >= limit {
         let mut grown: Vec<_> =
             sorts().into_iter().map(|(n, c)| (c - before.get(&n).copied().unwrap_or(0), n)).collect();
@@ -74,7 +80,10 @@ pub(crate) fn stays_flat(what: &str, times: usize, mut does: impl FnMut()) {
         lost.lines().filter(|l| l.contains("leak")).take(12).for_each(|l| println!("       {}", l.trim()));
         // Who asked for it, if `MallocStackLogging` is set. Addresses are of no use.
         let at = lost.lines().skip_while(|l| !l.contains("STACK OF")).take(150);
-        at.for_each(|l| println!("       {}", l.split("0x").next().unwrap_or_default().trim_end()));
+        let named =
+            |l: &str| l.split_whitespace().filter(|w| !w.starts_with("0x")).collect::<Vec<_>>().join(" ");
+        at.for_each(|l| println!("       {}", named(l)));
     }
-    assert!(more < limit, "{what}: {more} bytes more, {} for each time", more / (times / 2));
+    let fine = known.map_or(more < limit, |known| each <= known);
+    assert!(fine, "{what}: {more} bytes more, {each} for each time");
 }

@@ -22,7 +22,7 @@ use crate::ax::El;
 use crate::opening::Openings;
 use crate::{called, clock, ears, lock, quirks, touch, windows};
 
-pub(crate) mod back;
+pub mod back;
 
 /// Programs that are in front while macOS itself asks the person something, or the screen is locked. No app
 /// is in front then.
@@ -183,10 +183,11 @@ fn look() {
 }
 
 /// The same from any thread. The main one is waited for only for a moment: elsewhere macOS can give an old answer, and it
-/// would be written down as what is so now. If it doesn't come in time, it isn't known, and nothing is written down.
-fn look_from_anywhere() {
+/// would be written down as what is so now. If it doesn't come in time, it isn't known, and nothing is written down. Says whether it is known.
+fn look_from_anywhere() -> bool {
     if MainThreadMarker::new().is_some() {
-        return look();
+        look();
+        return true;
     }
     let (tell, told) = mpsc::channel();
     let ask = RcBlock::new(move || {
@@ -195,9 +196,11 @@ fn look_from_anywhere() {
     });
     // SAFETY: the block holds nothing but the sending end of a channel, which may go to another thread.
     unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&ask) };
-    if told.recv_timeout(quirks::WHO_IS_IN_FRONT).is_err() {
+    let known = told.recv_timeout(quirks::WHO_IS_IN_FRONT).is_ok();
+    if !known {
         clock::trace("the front: the main thread is busy, so who has it isn't known");
     }
+    known
 }
 
 /// Reports may have been missed, so what was known isn't any more.
