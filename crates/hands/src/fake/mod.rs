@@ -3,12 +3,14 @@
 
 mod app;
 pub mod apps;
+mod mischief;
 mod world;
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 pub use app::{Does, FakeApp, Item, Known, Manner, Widget, w};
+pub use mischief::{Chance, Mischief};
 pub use world::{Entry, Snapshot, Twist, World};
 
 use world::Says;

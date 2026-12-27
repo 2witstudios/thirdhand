@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use hands::contract::{ALL, Stage};
-use hands::fake::{Fake, Manner, Twist, apps};
+use hands::fake::{Chance, Fake, Manner, Mischief, Twist, apps};
 use hands::{Hands, Moment};
 
 struct Form(Fake);
@@ -64,4 +64,34 @@ fn waiting_takes_no_time_here() {
     let hour = Moment(std::time::Duration::from_secs(3600));
     assert!(form.0.events(&app, hour).is_empty());
     assert_eq!(form.0.now(), hour);
+}
+
+#[test]
+fn mischief_is_drawn_at_random_and_the_same_again() {
+    let app = apps::form(1);
+    let draw = |seed| {
+        let mut chance = Chance(seed);
+        (0..2000).map(|_| Mischief::any(&mut chance, &app)).collect::<Vec<_>>()
+    };
+    let all = draw(1);
+    assert_eq!(all, draw(1));
+    assert_ne!(all, draw(2));
+    // It lies, hangs, drops, delays and reorders.
+    let some = |is: fn(&Mischief) -> bool| assert!(all.iter().filter(|m| is(m)).count() > 10);
+    some(|m| matches!(m, Mischief::Echo(_)));
+    some(|m| matches!(m, Mischief::Act(_, Twist::Swap(_))));
+    some(|m| matches!(m, Mischief::Act(_, Twist::Hang { .. })));
+    some(|m| matches!(m, Mischief::HungRead(_)));
+    some(|m| matches!(m, Mischief::Act(_, Twist::Drop)));
+    some(|m| matches!(m, Mischief::Act(_, Twist::Delay(_))));
+    some(|m| matches!(m, Mischief::LateEvent(..)));
+}
+
+/// Fifteen is the most; every one more is work for every platform.
+#[test]
+fn the_interface_is_small() {
+    let text = include_str!("../../engine/src/hands.rs");
+    let (_, after) = text.split_once("pub trait Hands").unwrap();
+    let (body, _) = after.split_once("\n}").unwrap();
+    assert_eq!(body.matches("\n    fn ").count(), 9);
 }
