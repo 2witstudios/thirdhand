@@ -20,7 +20,7 @@ use objc2_foundation::{NSNotification, NSNotificationName, NSOperationQueue};
 
 use crate::ax::El;
 use crate::opening::Openings;
-use crate::{apps, called, clock, ears, lock, quirks, touch, windows};
+use crate::{called, clock, ears, lock, quirks, touch, windows};
 
 pub mod back;
 
@@ -85,7 +85,7 @@ fn note(app: Option<&NSRunningApplication>) {
         let was = record.front().app.filter(|was| Some(*was) != run);
         LAST.with(was, at);
         // Its end may be told only after this, and the record has to know first.
-        if let Some(was) = was.filter(|was| i32::try_from(*was).is_ok_and(|pid| !runs(pid))) {
+        if let Some(was) = was.filter(|was| i32::try_from(*was).is_ok_and(|pid| !has_app(pid))) {
             record.ended(was, at);
         }
         match run {
@@ -257,6 +257,8 @@ pub fn watch(main: MainThreadMarker) {
         let app = app.and_then(|a| a.downcast::<NSRunningApplication>().ok());
         if let Some(key) = app.and_then(|a| a.bundleIdentifier()) {
             lock(&OPENING).up(&key.to_string(), clock::now());
+            // Its window can be new. Without knowing that it was there, a click in it wouldn't count as their calling the app.
+            std::thread::spawn(called::before);
         }
         // Someone may be waiting for an app to be there.
         ears::ring();
@@ -309,11 +311,10 @@ pub(crate) fn nobody_can_come(until: Moment) -> Option<&'static str> {
     asks.then_some(ASKS)
 }
 
-/// Whether this process is still a running app.
-pub(crate) fn runs(pid: i32) -> bool {
-    let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid);
-    // For a moment AppKit can know nothing of an app that runs (`docs/mac.md`). Then the process itself tells.
-    app.map_or_else(|| apps::there(pid), |a| !a.isTerminated())
+/// Whether AppKit still has this app. One that quits is gone from there while its process may still be busy with that, and
+/// who comes in front then comes because it ended. For anything else [`apps::runs`] tells.
+fn has_app(pid: i32) -> bool {
+    NSRunningApplication::runningApplicationWithProcessIdentifier(pid).is_some_and(|a| !a.isTerminated())
 }
 
 /// Has macOS put all windows of the app in front on top, in the order they have, and leave the keys where they are.

@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod asked_back;
+mod ends;
 mod form;
 mod heap;
 mod order;
@@ -30,7 +31,7 @@ use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 24] = [
+const ALL: [(&str, Test); 27] = [
     // First, while Finder has no window: a later test opens one.
     ("Finder without a window gets the front back", to_finder),
     ("the other way of giving it back works too", other_way),
@@ -47,8 +48,11 @@ const ALL: [(&str, Test); 24] = [
     ("another app they go to meanwhile stays", asked_back::they_switch),
     ("a window of a third app is over the form again", order::back),
     ("what they put in another order after a lending that was called off stays so", order::called_off),
-    ("an app that ends while it has the front", ends),
+    ("an app that is killed while it has the front", ends::killed),
+    ("an app that quits while it has the front, and takes long to", ends::quits),
     ("an app that takes longer than 3 s to start doesn't keep the front", starts::slow),
+    ("an app that starts stays once they click in it", starts::they_click),
+    ("an app that starts stays once they switch to it", starts::they_switch),
     ("an app is started after the one in front was quit", starts::after_theirs_ended),
     ("the form is read, and its secret isn't", reading::reads),
     ("the form is found by its names, and by its process", reading::finds),
@@ -341,18 +345,6 @@ fn other_way(form: &Form) {
         }
         stays(to);
     }
-}
-
-fn ends(form: &Form) {
-    assert!(lend(form));
-    signal("-KILL", form.run);
-    // macOS puts the login window there, and nobody has the front until the person's app is asked for.
-    form::wait("the person's app in front", || (form::front() == Some(form.theirs)).then_some(()));
-    let theirs = Some(form.theirs.into());
-    form::wait("the record to show it", || {
-        let says = front::now();
-        (says.app == theirs && says.theirs == theirs).then_some(())
-    });
 }
 
 fn idles(form: &Form) {

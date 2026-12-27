@@ -76,12 +76,14 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
 
     func applicationWillFinishLaunching(_: Notification) {
         guard slow else { return }
+        // Beside all the others, so that it can be clicked while they are in front.
+        window.setFrame(NSRect(x: 860, y: 120, width: 160, height: 160), display: false)
         window.orderBack(nil)
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 8))
     }
     func applicationDidFinishLaunching(_: Notification) {
         window.title = someone ? "Someone" : "Contract"
-        if someone { window.contentView = NSHostingView(rootView: People()) } else { fill() }
+        if someone { window.contentView = NSHostingView(rootView: People()) } else if !slow { fill() }
         bar()
         if someone {
             window.makeKeyAndOrderFront(nil)
@@ -252,6 +254,8 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     }
 }
 
+// An app can take long to end once it has quit.
+atexit { usleep(300_000) }
 let app = NSApplication.shared
 let form = Form()
 app.delegate = form

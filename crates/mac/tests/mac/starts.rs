@@ -24,12 +24,57 @@ pub(super) fn slow(form: &Form) {
         back = Some(clock::now());
         stays(form.theirs);
     }
-    std::thread::park_timeout(clock::left(asked + Duration::from_secs(9)));
-    // It has finished by then, and may come once more.
-    stays(form.theirs);
-    stays(form.theirs);
+    // Chrome came once more after that, and it was heard of 0.78 s after it had finished (run 52172861270).
+    let up = finished(slow);
+    std::thread::park_timeout(clock::left(up + Duration::from_millis(770)));
+    println!("       brought {:?} after it had finished", clock::now().since(up));
+    comes_and_goes_back(slow, form.theirs);
+    (0..3).for_each(|_| stays(form.theirs));
     assert_eq!(front::now().theirs, Some(form.theirs.into()));
     over(slow);
+}
+
+/// They click in its window, which is new and has never been in front.
+pub(super) fn they_click(form: &Form) {
+    let (slow, up) = up_behind(form);
+    std::thread::park_timeout(clock::left(up + Duration::from_millis(400)));
+    click(CGPoint::new(940.0, CGDisplayBounds(CGMainDisplayID()).size.height - 200.0));
+    is_theirs(slow, up);
+}
+
+/// They switch to it with Command-Tab. It came by itself just before and went back, so it is the next in the switcher.
+pub(super) fn they_switch(form: &Form) {
+    let (slow, up) = up_behind(form);
+    comes_and_goes_back(slow, form.theirs);
+    std::thread::park_timeout(clock::left(up + Duration::from_millis(400)));
+    command_tab();
+    is_theirs(slow, up);
+}
+
+/// Has the hands start it, and waits until it has finished.
+fn up_behind(form: &Form) -> (u32, Moment) {
+    let (slow, _) = started();
+    let up = finished(slow);
+    assert!(shows(form.theirs));
+    (slow, up)
+}
+
+/// It came while that still counts as our doing, and stays: they chose it.
+fn is_theirs(slow: u32, up: Moment) {
+    form::wait("it in front", || shows(slow).then_some(()));
+    let came = front::now().since.since(up);
+    println!("       they called it, and it came {came:?} after it had finished");
+    assert!(came < Duration::from_millis(1400), "too late to say anything");
+    (0..4).for_each(|_| stays(slow));
+    assert_eq!(front::now().theirs, Some(slow.into()));
+    over(slow);
+}
+
+/// Waits until macOS says that it has finished starting.
+fn finished(slow: u32) -> Moment {
+    let app =
+        NSRunningApplication::runningApplicationWithProcessIdentifier(slow.try_into().unwrap()).unwrap();
+    form::wait("it to finish starting", || app.isFinishedLaunching().then(clock::now))
 }
 
 /// macOS names the login window as the app in front when that has ended and no other came, as if the screen were locked.
@@ -38,7 +83,10 @@ pub(super) fn after_theirs_ended(form: &Form) {
     let theirs = NSRunningApplication::runningApplicationWithProcessIdentifier(theirs).unwrap();
     assert!(theirs.terminate());
     form::wait("their app to be gone", || (!shows(form.theirs) && theirs.isTerminated()).then_some(()));
-    println!("       in front: {}, by the record {:?}", form::in_front(), front::now().app);
+    let named = form::in_front();
+    // macOS 26 puts another app in front.
+    let shown = if named.contains("loginwindow") { "" } else { ", so the login window is not shown here" };
+    println!("       in front: {named}, by the record {:?}{shown}", front::now().app);
     over(started().0);
 }
 

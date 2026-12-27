@@ -12,17 +12,22 @@ use objc2_foundation::{NSBundle, NSOperationQueue, NSString};
 
 use crate::{clock, kinds, quirks};
 
-/// The running apps. AppKit brings its list up to date only as the main thread turns, so it is asked there.
-fn running() -> Vec<Retained<NSRunningApplication>> {
-    let list = || NSWorkspace::sharedWorkspace().runningApplications().to_vec();
+/// Has the main thread ask AppKit, which brings up to date what it knows only as that one turns. Nothing if it is busy.
+fn by_main<T: Send + 'static>(ask: impl Fn() -> T + Send + 'static) -> Option<T> {
     if MainThreadMarker::new().is_some() {
-        return list();
+        return Some(ask());
     }
     let (tell, told) = mpsc::channel();
-    let ask = RcBlock::new(move || drop(tell.send(list())));
-    // SAFETY: the block holds nothing but the sending end of a channel, which may go to another thread.
+    let ask = RcBlock::new(move || drop(tell.send(ask())));
+    // SAFETY: all that the block holds may go to another thread.
     unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&ask) };
-    told.recv_timeout(quirks::MAIN_THREAD).unwrap_or_else(|_| {
+    told.recv_timeout(quirks::MAIN_THREAD).ok()
+}
+
+/// The running apps.
+fn running() -> Vec<Retained<NSRunningApplication>> {
+    let list = || NSWorkspace::sharedWorkspace().runningApplications().to_vec();
+    by_main(list).unwrap_or_else(|| {
         clock::trace("the main thread is busy: the list of apps may be old");
         list()
     })
@@ -48,8 +53,15 @@ pub(crate) fn started(pid: i32) -> Began {
     (given == size).then_some((info.1, info.2))
 }
 
+/// Whether this process is still a running app. For a moment AppKit can know nothing of one that runs (`docs/mac.md`). Then
+/// the process itself tells.
+pub(crate) fn runs(pid: i32) -> bool {
+    let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid);
+    app.map_or_else(|| there(pid), |a| !a.isTerminated())
+}
+
 /// Whether there is a process with this number, of which AppKit knows nothing.
-pub(crate) fn there(pid: i32) -> bool {
+fn there(pid: i32) -> bool {
     let there = started(pid).is_some();
     if there {
         clock::trace(&format!("AppKit knows nothing of process {pid}, which runs"));
@@ -61,6 +73,12 @@ pub(crate) fn there(pid: i32) -> bool {
 pub(crate) fn is(pid: i32, key: &str) -> Option<bool> {
     let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)?;
     Some(text(app.bundleIdentifier()) == key)
+}
+
+/// The same of one that nothing is known of yet. The main thread is asked as well before it is said that it isn't there.
+pub(crate) fn is_surely(pid: i32, key: &str) -> bool {
+    let its = key.to_owned();
+    is(pid, key).or_else(|| by_main(move || is(pid, &its)).flatten()) == Some(true)
 }
 
 fn text(s: Option<Retained<NSString>>) -> String {

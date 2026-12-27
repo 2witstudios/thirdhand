@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod form;
+mod which;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -144,6 +145,8 @@ fn late(folder: &Path) {
                 std::thread::park_timeout(left);
             }
         }
+        // There it came each time (40 of 40, run 52171683361), so one that never opens is a fault.
+        assert!(came > 0 || !which::on_macos_15(), "{name}: no list came up in {tries} tries");
         let shown = if came == 0 { ", so what becomes of one is not shown here" } else { "" };
         println!("       {name}: its list came up {came} time in {tries}{shown}");
     }

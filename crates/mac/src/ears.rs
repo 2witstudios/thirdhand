@@ -12,7 +12,7 @@ use objc2_application_services::{AXError, AXObserver, AXUIElement};
 use objc2_core_foundation::{CFRetained, CFRunLoop, CFString, kCFRunLoopCommonModes};
 
 use crate::ax::El;
-use crate::{called, clock, front, lock};
+use crate::{apps, called, clock, lock};
 
 /// Asked of the app itself, which then tells it of everything in it.
 const NAMES: [&str; 26] = [
@@ -211,7 +211,7 @@ pub(crate) fn wait<T>(until: Moment, mut look: impl FnMut() -> Option<T>) -> Opt
 /// What was heard under this number since the last call. Waits for something until then.
 pub(crate) fn take(key: usize, until: Moment) -> Vec<Event> {
     let pid = lock(&BOOK).apps.get(&key).map(|h| h.pid);
-    if let Some(pid) = pid.filter(|pid| !front::runs(*pid)) {
+    if let Some(pid) = pid.filter(|pid| !apps::runs(*pid)) {
         quit(pid);
     }
     let heard = wait(until, || {

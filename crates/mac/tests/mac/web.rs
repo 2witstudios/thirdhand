@@ -4,6 +4,7 @@
 
 mod heap;
 mod slow;
+mod which;
 mod whose;
 
 use std::io::{BufRead, BufReader, Write};
@@ -193,13 +194,8 @@ fn sites(browser: &str, port: u16) {
     until(&mac, &app, "without a file window", |v| named(v, "Cancel").is_none());
     // Known on macOS 15 alone, for both browsers, and to be explained before a release for the Mac (docs/mac.md): 100 to 300
     // bytes a read. Twice that is red.
-    let known = on_macos_15().then_some(600);
+    let known = which::on_macos_15().then_some(600);
     reads("reads of the page", 1500, known);
-}
-
-fn on_macos_15() -> bool {
-    let said = Command::new("sw_vers").arg("-productVersion").output().unwrap();
-    String::from_utf8_lossy(&said.stdout).starts_with("15.")
 }
 
 /// Does it, with leave to do anything.

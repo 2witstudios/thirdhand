@@ -3,9 +3,9 @@
 use std::time::Duration;
 
 use engine::hands::{Moment, Ticket};
-use engine::record::{SETTLES, STARTS, WAKES};
+use engine::record::{STARTS, WAKES};
 
-use crate::clock;
+use crate::{clock, quirks};
 
 /// One that isn't running yet, so it is known by the name the system has for it.
 struct Opening {
@@ -20,7 +20,7 @@ impl Opening {
     /// Until when it comes by our doing. How long an app takes to start says nothing about that: Chrome came after up to 4 s, and
     /// each time before macOS said that it had finished (16 of 16, `docs/mac.md`). One that never finishes isn't ours for ever.
     fn until(&self) -> Moment {
-        self.up.map_or(self.asked + WAKES, |up| (up + SETTLES).max(self.asked + STARTS))
+        self.up.map_or(self.asked + WAKES, |up| (up + quirks::COMES_AGAIN).max(self.asked + STARTS))
     }
 }
 
@@ -92,7 +92,7 @@ mod tests {
         // Cold, it came after 3.96 s and had finished after 4.05 s.
         assert!(until(None) > ms(3960));
         assert_eq!(until(None), ms(0) + WAKES);
-        assert_eq!(until(Some(4050)), ms(4550));
+        assert_eq!(until(Some(4050)), ms(5550));
         // A document's window can come well after a quick start.
         assert_eq!(until(Some(300)), ms(0) + STARTS);
     }

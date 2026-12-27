@@ -47,17 +47,20 @@ Measured on hosted macOS 15 and 26 (runs 52052570293 and 52053460920, branch `pu
 A Chrome that a person has set up came forward every time it was started, also when asked to stay hidden (24 of 24, proof
 lane). So starting it has to count as taking the front. The hands give the front back once, but don't ask for leave yet.
 
-**An app being started is ours until macOS says that it has finished, and 0.5 s more**, but for at least 3 s and at most 60 s.
+**An app being started is ours until macOS says that it has finished, and 1.5 s more**, but for at least 3 s and at most 60 s.
 Started 16 times on macOS 15 (proof lane, run 52145268837), Chrome came after 0.5 to 4 s, each time 0.04 to 1.02 s before that
 notice; it orders its first window front itself. Four of five cold starts came after more than 3 s, which was the limit once, and
-kept the front. With this rule all of 16 went back, 1.27 s in front at the longest (run 52157364535). One of them came once more, 0.29 s
-after the notice, so the 0.5 s have held, by 0.2 s; with `THIRDHAND_TRACE` the hands say it of every app they start. Until the notice
+kept the front. With this rule all of 16 went back, 1.27 s in front at the longest (run 52157364535). A Chrome with a profile
+that had been used came forward again after the notice in 18 of 20 starts (run 52163320470). The limit was 0.5 s then, and that failed once
+in 60 openings (run 52172861270): Chrome came for the third time 0.41 s after the notice, the hands heard of it 0.78 s after, and it kept the front for
+9.4 s and 46 keys. So the late report has to fit in too. The 1.5 s are twice that [guess]; with `THIRDHAND_TRACE` the hands say it of every app they start. Until the notice
 macOS puts no other app in front, however often and whichever way it is asked (0 of 20, the same run). A Chrome that runs
 without a window came 0.56 to 1.08 s after the notice, as a file opened in it, 0.1 s after the notice (5 of 5). That is within the 3 s that
 such a call has of its own. The front is back 0.05 to 1.05 s after Chrome came, mostly just after the notice, so macOS seems to put the change off until then [guess].
 It goes back each time the app comes in that time, not only once. It is over early when the person calls the app, when the app ends and
-when macOS says that it didn't start. Three weak places, all from reading the code: a Command-Tab to the starting app that the hands
-missed looks like the app's own doing and is taken back; and with a start that takes more than 10 s, any click within the last second
+when macOS says that it didn't start. Four weak places, all from reading the code: a Command-Tab to the starting app that the hands
+missed looks like the app's own doing and is taken back; so is a click in a window that opened after the hands last noted which there are, which they do as
+the app is started and once it has finished; and with a start that takes more than 10 s, any click within the last second
 counts as calling the app, because the windows from before are kept no longer than that to say what was clicked;
 and New Window, chosen in the menu of an app that runs without one, counts only for the 0.5 s of any other step, so an app that takes longer
 to open it would keep the front [not tried].
@@ -90,10 +93,10 @@ For the record of the desk (HAND-2.7). Measured on hosted macOS 15 and 26 (runs 
 | The display sleeps, wakes | `screensDidSleepNotification`, `screensDidWakeNotification` | 122 and 190 ms after the command to sleep |
 
 - On macOS 26 the display's sleep also locked the screen: `loginwindow` came 0.8 s after the notice about the sleep.
-- So `loginwindow` in front doesn't mean that the screen is locked; only the session says that. On macOS 26 `loginwindow` came 0.8 s later than the session said so. Without a lock the name isn't there at all. Mostly the answer takes under 5 ms, and at worst it took 44 ms, or 184 ms during a lock (asked every 2 ms).
-- For a moment AppKit can know nothing of an app that runs, asked by its process number from another thread than the main one: once in 140 times that an app was opened, 0.4 s after it began and for at least 4 ms, while the system still had the process (macOS 15, run 52177389012). An agent then heard that the app is no longer running. So the system's own list of processes tells whether it is there. Why AppKit does that isn't known.
+- So `loginwindow` in front doesn't mean that the screen is locked; only the session says that, and in the first 67 to 123 ms of a lock it doesn't yet. On macOS 26 `loginwindow` came 0.8 s later than the session said so. Without a lock the name isn't there at all. Mostly the answer takes under 5 ms, and at worst it took 44 ms, or 184 ms during a lock (asked every 2 ms).
+- For a moment AppKit can know nothing of an app that runs, asked by its process number from another thread than the main one: once in 140 times that an app was opened, 0.4 s after it began and for at least 4 ms, while the system still had the process (macOS 15, run 52177389012). An agent then heard that the app is no longer running. So the system's own list of processes tells whether it is there, except for the record of the front: an app that quits can be gone from AppKit while its process still runs, and whoever comes in front then comes because it ended. Why AppKit does that isn't known.
 - The menu bar's app stays the old one during a question and a lock. It is no sign of either.
-- Not measured: a lock by keys on macOS 26 (the keys sent didn't lock it), another user's session, and how much of this a person at the computer changes.
+- Not measured: the question whether to shut down and the Force Quit window, which may also belong to `loginwindow` [from memory]. Starting an app isn't refused while they are open, and if it comes forward, the person's app is put over them. Also not measured: a lock by keys on macOS 26 (the keys sent didn't lock it), another user's session, and how much of this a person at the computer changes.
 
 ## What reading costs
 

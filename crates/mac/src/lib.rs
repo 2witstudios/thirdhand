@@ -55,8 +55,8 @@ pub struct Mac {
     sessions: Mutex<HashMap<i32, Known>>,
 }
 
-/// What is known of the app with a process number, and when that process began.
-type Known = (apps::Began, Arc<Mutex<Session>>);
+/// What is known of the app with a process number, when that process began and the system's name for it.
+type Known = (apps::Began, String, Arc<Mutex<Session>>);
 
 impl Mac {
     /// What is known of a running app.
@@ -66,18 +66,20 @@ impl Mac {
         // macOS uses a process number again. What was known of the one before is nothing to this one, and what is to be done
         // was meant for that.
         let started = apps::started(pid);
-        let known = all.get(&pid).map(|(when, _)| *when == started);
-        // One that is known by when it began stays so if AppKit can't name it now.
-        let named = || apps::is(pid, &app.key).unwrap_or(known.is_some() && started.is_some());
-        if known == Some(false) || !front::runs(pid) || !named() {
+        let same = match all.get(&pid) {
+            // One that is known by when it began stays so if AppKit can't name it now.
+            Some((when, key, _)) => *when == started && *key == app.key && apps::is(pid, key) != Some(false),
+            None => apps::is_surely(pid, &app.key),
+        };
+        if !same || !apps::runs(pid) {
             all.remove(&pid);
             return Err(Trouble::Gone);
         }
         if !all.contains_key(&pid) {
-            all.retain(|pid, _| front::runs(*pid));
+            all.retain(|pid, _| apps::runs(*pid));
         }
-        let new = || (started, Arc::new(Mutex::new(Session::new(pid, &app.key))));
-        Ok(Arc::clone(&all.entry(pid).or_insert_with(new).1))
+        let new = || (started, app.key.clone(), Arc::new(Mutex::new(Session::new(pid, &app.key))));
+        Ok(Arc::clone(&all.entry(pid).or_insert_with(new).2))
     }
 
     /// The same, if macOS lets us use the app. Asked before each call into it: one that it refuses can bring up a question of
