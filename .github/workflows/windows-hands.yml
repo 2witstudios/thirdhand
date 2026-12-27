@@ -58,6 +58,10 @@ jobs:
         if: success() || failure()
         timeout-minutes: 3
         run: cargo test -p windows-hands --locked --test theirs -- --ignored --nocapture --test-threads 1
+      - name: What they choose with Alt+Tab goes first
+        if: success() || failure()
+        timeout-minutes: 3
+        run: cargo test -p windows-hands --locked --test choice -- --ignored --nocapture
       - name: Nobody answers for the person
         if: success() || failure()
         timeout-minutes: 3

@@ -1,0 +1,136 @@
+//! The person chooses a window with Alt+Tab just while the agent's app has the front: what they choose counts, and
+//! nothing of ours comes in between. `cargo test -p windows-hands -- --ignored` on a machine nobody is using.
+#![cfg(windows)]
+#![allow(clippy::unwrap_used)]
+
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::time::Duration;
+
+use hands::Hands;
+use hands::contract::Stage;
+use serde_json::json;
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+
+mod person;
+mod stage;
+use person::{chosen, press, shown, switch_to, switching, tap};
+use stage::{at_full, folder, open, wait};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Round {
+    /// The agent's app is in front and thirdhand does nothing: what Windows alone makes of the same keys.
+    Alone,
+    /// The front is given back while the list is up, or just before.
+    GivenBack,
+    /// They leave the list with Escape, so what they had comes back.
+    Escape,
+    /// They hold the list open for five seconds, and steps that need the front go on.
+    Long,
+}
+use Round::*;
+
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn a_choice_goes_before_giving_back() {
+    let folder = folder("choice");
+    let mut form = open(&folder, 0, "form");
+    let (theirs, lent) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    let books = [form.book.clone(), folder.join("someone.txt"), folder.join("third.txt")];
+    let third = Command::new(folder.join("Someone.exe")).arg(&books[2]).arg("front").spawn();
+    form.apps.push(third.unwrap());
+    let third = Some(u64::from(form.apps.last().unwrap().id()));
+    wait(&form.hands, "the third app", || form.front() == third);
+    let (engine, call) = at_full();
+    let pass = |ms| {
+        let end = form.hands.now() + Duration::from_millis(ms);
+        while form.hands.now() < end {
+            std::thread::yield_now();
+        }
+    };
+    // Every key that any of the three apps got.
+    let keys = || books.each_ref().map(|b| std::fs::read_to_string(b).unwrap_or_default());
+    let key = json!({ "do": "press", "target": "space" });
+    let short = json!([{ "do": "front" }, { "do": "wait", "target": "Never", "seconds": 1 }]);
+    let long = json!([{ "do": "front" }, key, key, key, key, key, key]);
+    let rounds =
+        [Alone, GivenBack, Alone, GivenBack, Long, Escape, Alone, GivenBack, Long, Escape, Alone, GivenBack];
+    let (mut wrong, mut refused) = (Vec::new(), 0);
+    for (n, round) in rounds.into_iter().enumerate() {
+        wait(&form.hands, "their app", || {
+            switch_to(shown(theirs));
+            form.front() == Some(theirs)
+        });
+        pass(1000);
+        let chooses = || {
+            press(VK_MENU, false);
+            for _ in 0..2 + n % 2 {
+                tap(VK_TAB);
+            }
+        };
+        let (mut stayed, mut said) = (true, String::new());
+        if round == Alone {
+            switch_to(shown(lent));
+            wait(&form.hands, "the agent's app", || form.front() == Some(lent));
+            chooses();
+            pass(1000);
+        } else {
+            let over = AtomicBool::new(false);
+            std::thread::scope(|s| {
+                let chose = s.spawn(|| {
+                    while form.front() != Some(lent) && !over.load(SeqCst) {
+                        std::thread::yield_now();
+                    }
+                    let lent = !over.load(SeqCst);
+                    if lent {
+                        chooses();
+                    }
+                    lent
+                });
+                said = engine.act(&call, "Contract", if round == Long { &long } else { &short }).text;
+                over.store(true, SeqCst);
+                assert!(chose.join().unwrap(), "it was never lent: {said}");
+            });
+            pass(200);
+        }
+        let listed = switching();
+        if round == Long {
+            let (before, end) = (keys(), form.hands.now() + Duration::from_secs(5));
+            std::thread::scope(|s| {
+                let eyes = s.spawn(|| {
+                    let mut stayed = true;
+                    while form.hands.now() < end {
+                        stayed &= switching();
+                        std::thread::yield_now();
+                    }
+                    stayed
+                });
+                while form.hands.now() < end {
+                    said = engine.act(&call, "Contract", &long).text;
+                    refused += usize::from(said.contains("choosing a window"));
+                    std::thread::park_timeout(Duration::from_millis(50));
+                }
+                stayed = eyes.join().unwrap() && keys() == before;
+            });
+        }
+        if round == Escape {
+            tap(VK_ESCAPE);
+        }
+        press(VK_MENU, true);
+        wait(&form.hands, "what they chose", || chosen().is_some());
+        let first = chosen();
+        pass(700);
+        let last = form.front();
+        println!(
+            "{n} {round:?}: the list was up {listed}, stayed and no key went out {stayed}, {first:?} came, then \
+             {last:?}; {theirs} is theirs, {lent} was lent. {said}"
+        );
+        let right =
+            if round == Escape { last == Some(theirs) } else { first != Some(theirs) && last == first };
+        if !listed || !stayed || !right {
+            wrong.push((n, round));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+    assert!(refused > 0, "nothing ever asked for the front while they were choosing");
+}

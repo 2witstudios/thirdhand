@@ -29,6 +29,9 @@ path = "tests/form/main.rs"
 test = false
 
 [[test]]
+name = "choice"
+
+[[test]]
 name = "contract"
 
 [[test]]

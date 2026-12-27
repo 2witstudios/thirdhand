@@ -88,6 +88,10 @@ pub(crate) fn press(
         s.sure_of_default()?;
     }
     if s.in_front() {
+        // The keys would go to their list, or with the Alt they hold.
+        if desk::choosing() {
+            return Err(No::CHOOSING);
+        }
         return send(&keys);
     }
     // A message can't say that Control or Shift is held.

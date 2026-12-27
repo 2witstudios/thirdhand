@@ -21,6 +21,10 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     let windows = s.windows();
     let top = windows.first().ok_or(No::Gone)?.handle;
     if matches!(action, Action::Front) {
+        // To ask for the front closes their list.
+        if desk::choosing() {
+            return Err(No::CHOOSING);
+        }
         return if front::bring(s.pid, top, permit.ticket()) {
             Ok(Answer::Shown)
         } else if !desk::answers(top, until) {

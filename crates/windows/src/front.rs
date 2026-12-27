@@ -168,12 +168,19 @@ pub(crate) fn give_back() {
     let back = state(|s| s.record.giving_back(clock::now()));
     let lent = state(|s| matches!(s.record.front().by, Who::Us(_)));
     if let Some(window) = back.and_then(|run| if lent { Some(back_to(run)) } else { window_of(run) }) {
-        if desk::choosing() {
-            let turn = state(|s| s.turns);
-            drop(std::thread::spawn(move || after_the_choice(window, turn)));
-        } else {
-            ask_for(window);
-        }
+        put_back(window, false);
+    }
+}
+
+/// Asks for the person's window: at once, and if wanted sees that it came, or once they have chosen one.
+fn put_back(window: isize, sees: bool) {
+    if desk::choosing() {
+        let turn = state(|s| s.turns);
+        drop(std::thread::spawn(move || after_the_choice(window, turn)));
+    } else if sees {
+        to_front(window);
+    } else {
+        ask_for(window);
     }
 }
 
@@ -207,7 +214,7 @@ fn after_the_choice(window: isize, turn: u64) {
 pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
     let Some(theirs) = theirs.filter(|w| desk::app_of(*w) != pid) else { return };
     if ears::until(pid, quirks::RESTORED, || is_front(window)) {
-        to_front(theirs);
+        put_back(theirs, true);
     }
 }
 
@@ -300,6 +307,9 @@ fn see_it_back(pid: u32, to: isize, turn: u64) {
             return;
         }
         if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
+            if desk::choosing() {
+                return put_back(to, false);
+            }
             ask_for(to);
         }
     }
@@ -315,7 +325,7 @@ pub(crate) fn opened(pid: u32, theirs: Option<isize>, since: u64, ticket: Ticket
         s.opened.insert(pid, (theirs, since));
     });
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) && !ears::switched_since(since) {
-        to_front(theirs);
+        put_back(theirs, true);
     }
 }
 

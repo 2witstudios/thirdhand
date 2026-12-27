@@ -52,6 +52,8 @@ pub(crate) enum No {
 }
 
 impl No {
+    const CHOOSING: No = No::Cannot("the person is just choosing a window");
+
     fn trouble(self, permit: Permit) -> Trouble {
         if self == No::Front { Trouble::NeedsFront(permit) } else { self.reading() }
     }

@@ -4,7 +4,6 @@
 #![allow(clippy::unwrap_used)]
 
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::Duration;
 
 use hands::Hands;
@@ -97,68 +96,6 @@ fn as_the_person() {
         "tidies" => person::put_away(),
         other => panic!("{other}"),
     }
-}
-
-/// The front goes back just while the person holds Alt+Tab to choose another window: what they choose counts.
-#[test]
-#[ignore = "opens windows and takes the front"]
-fn a_choice_goes_before_giving_back() {
-    let folder = folder("choice");
-    let mut form = open(&folder, 0, "form");
-    let (theirs, lent) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
-    let third = Command::new(folder.join("Someone.exe")).arg(folder.join("third.txt")).arg("front").spawn();
-    form.apps.push(third.unwrap());
-    let third = Some(u64::from(form.apps.last().unwrap().id()));
-    wait(&form.hands, "the third app", || form.front() == third);
-    let (engine, call) = at_full();
-    let pass = |ms| pass(&form.hands, ms);
-    let steps = serde_json::json!([{ "do": "front" }, { "do": "wait", "target": "Never", "seconds": 1 }]);
-    // Without thirdhand it was never the one they had, in 48 tries. Then they leave the list with Escape.
-    let mut wrong = Vec::new();
-    for n in 0..8 {
-        wait(&form.hands, "their app", || {
-            switch_to(shown(theirs));
-            form.front() == Some(theirs)
-        });
-        pass(1000);
-        let over = AtomicBool::new(false);
-        std::thread::scope(|s| {
-            let chooses = s.spawn(|| {
-                while form.front() != Some(lent) && !over.load(SeqCst) {
-                    std::thread::yield_now();
-                }
-                if over.load(SeqCst) {
-                    return false;
-                }
-                press(VK_MENU, false);
-                for _ in 0..2 + n % 2 {
-                    tap(VK_TAB);
-                }
-                true
-            });
-            let said = engine.act(&call, "Contract", &steps).text;
-            over.store(true, SeqCst);
-            assert!(chooses.join().unwrap(), "it was never lent: {said}");
-            pass(200);
-            let listed = person::switching();
-            if n > 5 {
-                tap(VK_ESCAPE);
-            }
-            press(VK_MENU, true);
-            wait(&form.hands, "what they chose", || chosen().is_some());
-            let first = chosen();
-            pass(700);
-            let last = form.front();
-            println!(
-                "{n}: the list was up {listed}, {first:?} came, then {last:?}; {theirs} is theirs, {lent} was lent"
-            );
-            let right = if n > 5 { last == Some(theirs) } else { first != Some(theirs) && last == first };
-            if !listed || !right {
-                wrong.push(n);
-            }
-        });
-    }
-    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 /// The one input of ours that goes to no window in front: a mouse move by nothing. It takes back the right
