@@ -134,6 +134,16 @@ Tried on one page of our own, in a Chrome with an empty profile behind another a
   | Ended hard | a page | “Restore pages?”; after a yes everything, and the page | **the page alone** | the same |
 
   So reopening is out: with a page to open it loses the pinned tab and the question after a crash. **“Continue where you left off” was never measured.** Written into the profile from outside, Chrome dropped it. Chosen on Chrome's settings page by a press of our hands, the page still showed it as off 1.5 s later ([run 52180005517](https://github.com/2witstudios/thirdhand/actions/runs/52180005517), once; why isn't known). People who chose it have the most to lose, so without that measurement the second start isn't built, and Chrome is started in the pause as before.
+- **A press that Chrome says yes to may do nothing.** Chrome on macOS 15, a new one for each page opened, `AXPress` through the new hands, [run 52186480206](https://github.com/2witstudios/thirdhand/actions/runs/52186480206). What the page held was asked of the page itself. Pressed as soon as it was there, 3 s after that, and 4 s after it was opened by hands that had only just begun, 5 times each:
+
+  | | Took |
+  |---|---|
+  | A plain radio | 15 of 15 |
+  | A plain checkbox | 15 of 15 |
+  | “Continue where you left off” on `chrome://settings/onStartup` | 0 of 15 |
+  | A radio on our page, built the same way | 0 of 15 |
+
+  Chrome answered all 60 with success. In the 30 that didn't take, no click on the control reached the page, and it was still off after 5 s. It made no difference when it was pressed, or whether Chrome was in front. So it is neither a page that isn't ready nor only Chrome's own pages. Both radios that refuse are a `div role="radio"` in a shadow root, and the group around them listens for the click. Which of these matters wasn't taken apart. By Chromium's source it is the last: something that has no press of its own is passed over without an error, and Chrome leaves `AXPress` out of the actions it names for something whose click is heard by what is around it [read in the source, not measured].
 - **The hands hear of the change late, and so do the apps.** In those 20, macOS told the hands 0.01 to 1.83 s (median 0.2 s) after `GetFrontProcess` first named Chrome, and the person's app at about the same time: in 19 of 20 within 0.05 s of the hands. Asking back at that earlier moment was not tried.
 - **With an empty profile, started hidden, Chrome stayed behind** in 90 of 90 starts, unhidden afterwards or not, with another Chrome running or not. Started in view, it came forward 10 of 10 times.
 - **A rich text box shows a value it is given and doesn't tell its page.** The window looked right and the saved draft was empty. Key presses sent to Chrome do tell it, also from behind. Chrome drops them for emoji, so then the value is set and a space typed and taken back. Editors that keep their own copy of the text may still miss that [guess].
