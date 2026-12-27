@@ -284,3 +284,30 @@ fn each_thing_is_told_with_what_it_belongs_to() {
     let (_, asked) = act(&shop, vec![], &json!([{"do": "click", "target": "Pay now"}]));
     has(asked.last().unwrap(), &["under “Your cart”, for $15.50 (“Total”), $3.00 (“Delivery”)"]);
 }
+
+/// A dialog without a heading isn't under the one of the page behind it. And what was filled in behind it goes out of
+/// sight while the person thinks: nothing in the dialog changes, and it is another draft.
+#[test]
+fn what_is_behind_a_dialog_is_told_as_what_it_is() {
+    let inner = |mut c: Widget| {
+        c.control.depth = 2;
+        c
+    };
+    let order = desk(vec![
+        w(Role::Window, "Shop"),
+        w(Role::Heading, "Red tulips"),
+        w(Role::Field, "Card text"),
+        w(Role::Dialog, "Order"),
+        inner(w(Role::Text, "It arrives on Friday")),
+        inner(w(Role::Button, "Buy now").does(vec![Does::Record("bought".into())])),
+    ]);
+    let steps = json!([
+        {"do": "type", "target": "Card text", "text": "For Ana"},
+        {"do": "click", "target": "Buy now"},
+    ]);
+    let (out, asked) = act(&order, vec![Does::Show(3, false)], &steps);
+    assert_eq!(asked.len(), 2, "{asked:?} {}", out.text);
+    assert!(asked.iter().all(|what| !what.contains("Red tulips")), "{asked:?}");
+    has(&asked[1], &[ONCE_MORE, "out of sight now: “Card text”: “For Ana”"]);
+    assert_eq!(order.record(), ["bought"]);
+}
