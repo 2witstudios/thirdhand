@@ -1,5 +1,5 @@
 name: Who is in front
-on: { push: { branches: [pu/mac-front-spike], paths: ["front/**", ".github/workflows/front.yml"] } }
+on: { push: { branches: [pu/mac-front-spike], paths: ["front/**", "!front/typing/**"] } }
 permissions: { contents: read }
 concurrency: { group: mac-front, cancel-in-progress: true }
 jobs:

@@ -93,7 +93,9 @@ def start(browser):
     time.sleep(6)
     subprocess.run(["open", "-a", "TextEdit", str(HERE / "out/words.txt")], check=True)
     time.sleep(1.5)
-    print(f"\n==== {browser}: {do('app ' + BUNDLES[browser])}; {do('find Plan')}; in front: {front()}")
+    asks, found = do("app " + BUNDLES[browser]), do("find Plan")
+    print(f"\n==== {browser}: {asks}; {found}; in front: {front()}")
+    return found.startswith("found")
 
 
 def once(name, option, way):
@@ -115,7 +117,7 @@ def once(name, option, way):
 
 
 for browser in sys.argv[1:]:
-    start(browser)
+    if not start(browser): continue
     rows = []
     # Typing twice, since it can go one way or the other.
     for ways in (WAYS, WAYS[:2]):
