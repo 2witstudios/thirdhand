@@ -30,23 +30,29 @@ fn reason(question: &Question) -> Option<String> {
     (question.risk != Risk::Unclear).then(|| format!("It {}.", question.risk))
 }
 
-/// What would be done, as a sentence of its own.
-fn step(question: &Question) -> String {
-    let what = flat(&question.what);
-    let mut rest = what.chars();
-    rest.next().map_or(String::new(), |first| first.to_uppercase().chain(rest).collect())
+/// What would be done, as a sentence of its own, and what goes along with it.
+fn step(question: &Question) -> (String, String) {
+    let Question { what, first, .. } = question;
+    let (deed, along) = what.strip_prefix(&**first).map_or((&**what, ""), |along| (first, along));
+    let mut rest = flat(deed).chars().collect::<Vec<_>>().into_iter();
+    let deed = rest.next().map_or(String::new(), |first| first.to_uppercase().chain(rest).collect());
+    (deed, flat(along.trim_start_matches(['.', ' '])))
 }
 
-/// What it says below that, each thing on a line of its own.
+/// What it says below that, each thing on a line of its own: what is done, why that is asked, and what goes along.
 pub fn words(question: &Question) -> String {
     let Question { window, caller, .. } = question;
-    let what = step(question);
-    let more = what.chars().count().saturating_sub(SHOWN);
-    let mut what: String = what.chars().take(SHOWN).collect();
-    if more > 0 {
-        what += &format!("… and {more} more characters");
-    }
-    let mut lines: Vec<String> = reason(question).into_iter().chain([what]).collect();
+    let (deed, along) = step(question);
+    let mut room = SHOWN;
+    let mut fits = |text: &str| {
+        let more = text.chars().count().saturating_sub(room);
+        let some: String = text.chars().take(room).collect();
+        room = room.saturating_sub(text.chars().count());
+        if more > 0 { format!("{some}… and {more} more characters") } else { some }
+    };
+    let deed = fits(&deed);
+    let along = Some(fits(&along)).filter(|t| !t.is_empty());
+    let mut lines: Vec<String> = [Some(deed), reason(question), along].into_iter().flatten().collect();
     lines.extend((!window.is_empty()).then(|| format!("Window: {}", flat(window))));
     lines.extend((!caller.is_empty()).then(|| format!("Asked by: {}", flat(caller))));
     lines.extend(longer(question).map(|(_, words)| words.to_owned()));
@@ -70,8 +76,9 @@ pub fn longer(question: &Question) -> Option<(&'static str, &'static str)> {
 fn line(question: &Question) -> Option<asking::Question> {
     let window = flat(&question.window).replace(['“', '”'], "\"");
     let place = if window.is_empty() { String::new() } else { format!(", in the window “{window}”") };
-    let step = format!("{}{place}.", step(question));
-    let line = [Some(heading(question)), reason(question), Some(step)];
+    let (deed, along) = step(question);
+    let along = Some(along).filter(|t| !t.is_empty()).map(|t| format!("{t}."));
+    let line = [Some(heading(question)), Some(format!("{deed}{place}.")), reason(question), along];
     let line = line.into_iter().flatten().collect::<Vec<_>>().join(" ");
     let mut asked = asking::Question::new(&line, &question.app)?;
     if question.for_job.is_some() {

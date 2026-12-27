@@ -15,6 +15,8 @@ pub struct Question {
     pub risk: Risk,
     /// All that is agreed to, in the app's words, sums of money first. It says so if something didn't fit.
     pub what: String,
+    /// How that begins: what is done, where, for how much and to whom. The rest is what goes along.
+    pub first: String,
     /// Who asks.
     pub caller: String,
     /// What "always" would allow, if it can be said. Whoever asks keeps it, and sends it with the next call.
@@ -36,8 +38,8 @@ impl Question {
     /// Whether a yes to this is one to that, which would be asked now.
     pub(crate) fn still(&self, now: &Question) -> bool {
         // What is read is made of what was judged, and has the clocks in it.
-        let Question { exactly, what, always, for_job, never, .. } = now.clone();
-        let same = Question { exactly, what, always, for_job, never, ..self.clone() };
+        let Question { exactly, what, first, always, for_job, never, .. } = now.clone();
+        let same = Question { exactly, what, first, always, for_job, never, ..self.clone() };
         same == *now && self.exactly.still(&now.exactly)
     }
 }

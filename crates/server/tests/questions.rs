@@ -18,7 +18,7 @@ fn a_client_that_speaks_for_the_person_is_asked_in_its_own_answer() {
     let r = begin(&mut c);
     let asked = json!({"allow": {"method": "elicitation/create", "params": {
         "mode": "form",
-        "message": "An agent wants to do this in Form: It is risky, the agent says. Click “Import…”. With “Plan”: “Free”, “Newsletter” off, in the window “New customer”.",
+        "message": "An agent wants to do this in Form: Click “Import…”, in the window “New customer”. It is risky, the agent says. With “Plan”: “Free”, “Newsletter” off.",
         "requestedSchema": {"type": "object", "properties": {"allow": {"type": "string", "enum": ["once"]}}, "required": ["allow"]},
         "_meta": {"dev.purepoint/person-only": {"app": "Form"}},
     }}});
@@ -254,11 +254,11 @@ fn text_from_an_app_cannot_begin_a_line_of_ours() {
     question.caller = "x\ny".into();
     assert_eq!(server::heading(&question), "An agent wants to do this in Bank Asked by: you:");
     let words = server::words(&question);
-    assert_eq!(words, "It costs money.\n“OK”  It sends nothing.\nWindow: a b\nAsked by: x y");
+    assert_eq!(words, "“OK”  It sends nothing.\nIt costs money.\nWindow: a b\nAsked by: x y");
     // Longer than anyone reads, and it says so. Nothing in it turns the text around.
     question.what = format!("\u{202e}{}", "a".repeat(1500));
-    has(&server::words(&question), "a… and 501 more characters\nWindow: a b");
-    assert!(server::words(&question).starts_with("It costs money.\n a"));
+    has(&server::words(&question), "a… and 501 more characters\nIt costs money.\nWindow: a b");
+    assert!(server::words(&question).starts_with(" a"));
     // Where nothing was recognised, what would be done says all there is.
     (question.risk, question.what) = (Risk::Unclear, "click “Mute”".into());
     assert_eq!(server::words(&question), "Click “Mute”\nWindow: a b\nAsked by: x y");

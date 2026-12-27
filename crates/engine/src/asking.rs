@@ -114,6 +114,8 @@ fn lets_be(action: &Action, things: &[Thing], view: &View) -> bool {
 /// What the person reads.
 pub(crate) struct Words {
     pub(crate) text: String,
+    /// How it begins: what is done, where, for how much and to whom.
+    pub(crate) first: String,
     /// Whether that is all there is: nothing only counted, shortened or unread.
     pub(crate) whole: bool,
 }
@@ -148,6 +150,7 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
         all += &format!(", to {some}");
         whole &= everyone;
     }
+    let first = all.clone();
     let says: Vec<String> = found.says.iter().map(|t| quoted(t)).collect();
     let length = |all: &[String]| all.iter().map(|t| t.chars().count() + 2).sum::<usize>();
     let full: Vec<String> = set.iter().map(|a| a.told(LONG)).collect();
@@ -199,7 +202,7 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
         all += ". The window has more in it than could be read";
     }
     whole &= !unread && untold == 0 && !view.partial() && on != Cursor::Unseen && !all.contains(SHORTENED);
-    Words { text: all, whole }
+    Words { text: all, first, whole }
 }
 
 /// What is done, with a verb: "click “Send”".

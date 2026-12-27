@@ -191,6 +191,14 @@ Found on the way, by its author: a control in the tools for developers could nev
 
 **The questions were read by somebody who had seen neither the code nor this page**, a language model told to be an ordinary user: 36 questions of a day in a mail app and a browser, and what would each do? What it got wrong or had to guess was written anew, and somebody else read them again. The first reader took "The window says" for thirdhand's own window, "Named there" for nothing at all, and "It deletes something" for a fact.
 
+**Two more read 34 of them** when "It isn't known what this does" was gone, one told to be busy and one to be distrustful. Both stumbled where the reason stood between "An agent wants to do this in Mail:" and the step, so the step comes first now. What is still wrong, by both:
+
+- **No reason was read as "harmless"**, also at "Attach file", "Sign in", "Accept all" and "Add to cart".
+- "Also in the window: “Menu.pdf”" was taken for an attachment, or for nothing at all.
+- What is being bought is never named, nor which file is attached, nor who "all" is in "Reply all".
+- "It may send something" stands at "Reply" as at "Send", and "It may delete something" at "Reject all" for cookies.
+- After five to ten questions the tail isn't read any more: what matters has to be in the first words.
+
 ## The table of rules
 
 [`contract.md`](contract.md) §6 has the rules and how they combine. `crates/engine/tests/table.rs` checks them on tables nobody thought of:
