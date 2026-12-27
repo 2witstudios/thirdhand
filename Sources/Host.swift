@@ -234,15 +234,17 @@ final class Host: NSObject, NSApplicationDelegate {
         for (i, step) in plan.enumerated() {
             do {
                 try halt(call)
-                if i == last, i > 0 { try s.read(light: true); old = s.lines; s.written = AX.documents(s.ax) }
-                note()
                 let acts = ["click", "open", "press", "menu"].contains(step.verb), more = i < plan.count - 1
-                if acts, more { try s.read(light: true) }
+                if i == last && i > 0 || acts && more { try s.read(light: true) }
+                note()
+                let node = try aim(step, s, call)
+                // What the window shows from here on is the app's answer. Until its control was found, a page may still have been on its way.
+                if i == last { old = s.lines; if i > 0 { s.written = AX.documents(s.ax) } }
                 let said = acts && more ? Set(texts()) : [], was = s.lines
                 if acts, more { unanswered = said }
                 // Nothing needs the front while waiting, and a wait can be long.
                 if step.verb == "front" { held = true } else if step.verb == "wait" { held = false; front.keep(from: s) }
-                if let el = try run(step, s, call, before: unanswered) { touched = (i + 1, el) }
+                if let el = try run(step, node, s, call, before: unanswered) { touched = (i + 1, el) }
                 if !held { front.keep(from: s) }
                 heard += s.popUps.told().map { (i + 1, $0) }
                 if acts, more {
@@ -288,10 +290,15 @@ final class Host: NSObject, NSApplicationDelegate {
         return "<window app=\"\(name)\">\n\(body)\n</window>" + (shown.count < lines.count ? "\n(\(lines.count - shown.count) more lines; \(advice))" : "") + s.unready
     }
 
-    private func run(_ step: Step, _ s: Session, _ call: Call, before: Set<String>) throws -> El? {
+    /// All that comes before a step itself: its control found, and the person asked. Afterwards `s` shows the window as it is now.
+    private func aim(_ step: Step, _ s: Session, _ call: Call) throws -> Node? {
         let node = ["click", "open", "type", "choose"].contains(step.verb) ? try find(step.target, s, call) : nil
         if step.verb == "press" { if let why = s.deaf(to: step.target) { throw Fail(why) }; try s.read(light: true) }
-        if let why = Guard.reason(step, s, node: node) { try ask(s, why, call) }
+        if let why = Guard.reason(step, s, node: node) { try ask(s, why, call); try s.read(light: true) }
+        return node
+    }
+
+    private func run(_ step: Step, _ node: Node?, _ s: Session, _ call: Call, before: Set<String>) throws -> El? {
         switch step.verb {
         case "click", "open": try s.click(node!, action: step.verb == "open" ? "AXOpen" : nil) { try self.halt(call) }
         case "type": try s.type(node!, step.text)

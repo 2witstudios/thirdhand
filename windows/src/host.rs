@@ -29,6 +29,9 @@ fn halt(call: &Call) -> Res<()> {
 }
 fn nap(ms: u64) { std::thread::sleep(Duration::from_millis(ms)) }
 
+/// A step with its control found and the person asked.
+struct Aim { node: Option<crate::uia::Node>, chord: Option<sys::Chord>, allowed: Option<String> }
+
 /// Whose window is in front, and giving it back. An agent has the front only while a step needs it, one agent at a time.
 struct Front { one: Option<MutexGuard<'static, ()>>, theirs: isize, pid: u32, checked: u64 }
 static ONE_FRONT: Mutex<()> = Mutex::new(());
@@ -268,18 +271,19 @@ impl Host {
             let hold = held || plan.get(i + 1).is_some_and(|n| n.verb == "press");
             let mut go = |s: &mut Session, old: &mut Vec<String>, front: &mut Front| -> Res<()> {
                 halt(call)?;
-                if Some(i) == last && i > 0 { s.read_if_stale(); note(s, &mut changing, &mut set); *old = s.lines.clone(); s.written = s.documents() }
+                if Some(i) == last && i > 0 || acts && more { s.read_if_stale(); note(s, &mut changing, &mut set) }
+                let aim = self.aim(step, s, call)?;
+                // What the window shows from here on is the app's answer. Until its control was found, a page may still have been on its way.
+                if Some(i) == last { *old = s.lines.clone(); if i > 0 { s.written = s.documents() } }
                 if !(acts && more) {
-                    changing = self.run(step, s, call, front, &unanswered)?.map(|k| (i + 1, k));
+                    changing = self.run(step, aim, s, call, front, &unanswered)?.map(|k| (i + 1, k));
                     heard.extend(s.offered.take().map(|o| (i + 1, o)));
                     if !hold { front.keep() }
                     return Ok(());
                 }
-                s.read_if_stale();
-                note(s, &mut changing, &mut set);
                 let (said, was) = (texts(s), s.lines.clone());
                 unanswered = said.clone();
-                changing = self.run(step, s, call, front, &unanswered)?.map(|k| (i + 1, k));
+                changing = self.run(step, aim, s, call, front, &unanswered)?.map(|k| (i + 1, k));
                 heard.extend(s.offered.take().map(|o| (i + 1, o)));
                 if !hold { front.keep() }
                 // Before typing into what may be a new page or a cleared form, let the app finish with the last one.
@@ -315,11 +319,17 @@ impl Host {
         Ok(if changed.is_empty() { head + s.unready() } else { head + "New or changed:\n" + &fence(s, &changed, "look with a `filter` for the rest") })
     }
 
-    fn run(&self, step: &Step, s: &mut Session, call: &Call, front: &mut Front, before: &HashSet<String>) -> Res<Option<Key>> {
+    /// All that comes before a step itself: its control found, and the person asked. Afterwards `s` shows the window as it is now.
+    fn aim(&self, step: &Step, s: &mut Session, call: &Call) -> Res<Aim> {
         let node = if ["click", "open", "type", "choose"].contains(&step.verb.as_str()) { Some(Self::find(&step.target, s, call)?) } else { None };
         let chord = if step.verb == "press" { s.read_if_stale(); Some(sys::Chord::new(&step.target)?) } else { None };
-        let mut allowed = guard::reason(step, s, node.as_ref());
-        if let Some(why) = &allowed { self.ask_in(s, why, call)? }
+        let allowed = guard::reason(step, s, node.as_ref());
+        if let Some(why) = &allowed { self.ask_in(s, why, call)?; s.read(true) }
+        Ok(Aim { node, chord, allowed })
+    }
+
+    fn run(&self, step: &Step, aim: Aim, s: &mut Session, call: &Call, front: &mut Front, before: &HashSet<String>) -> Res<Option<Key>> {
+        let Aim { node, chord, mut allowed } = aim;
         s.touch();
         if ["click", "open", "type", "choose", "menu"].contains(&step.verb.as_str()) { s.hush() }
         if step.verb == "wait" && s.quiet.is_some() { nap(30); s.quiet = None }
