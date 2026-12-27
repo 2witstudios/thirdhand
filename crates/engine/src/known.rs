@@ -282,10 +282,8 @@ pub(crate) static ON_PAGE: List = List::new(
 /// What leaves the page that a browser shows, or lets it be.
 pub(crate) static LEAVES: List = List::new(
     "\
-    new tab, new window, new private window, new incognito window, back, forward, close tab, close window, \
-    neuer tab, neues fenster, zurück, tab schließen, nouvel onglet, nouvelle fenêtre, retour, \
-    nueva pestaña, nueva ventana, atrás, nuova scheda, nuova finestra, indietro, novo separador, nova guia, \
-    nova janela, voltar, nieuw tabblad, nieuw venster, terug, 新しいタブ, 新しいウインドウ, 新建标签页, 새 탭",
+    new tab, new window, back, forward, close tab, close window, neuer tab, neues fenster, zurück, retour, \
+    nouvel onglet, nueva pestaña, atrás, nuova scheda, indietro, nova guia, voltar, nieuw tabblad, terug",
 );
 /// Large text fields in a page where Return begins a new line. In others it may send.
 pub(crate) static PAPER: List = List::new(
