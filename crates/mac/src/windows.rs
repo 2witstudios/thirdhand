@@ -3,6 +3,8 @@
 //! waits for it.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::time::Duration;
 
 use engine::hands::Moment;
 use objc2::MainThreadMarker;
@@ -26,6 +28,8 @@ struct Window {
 struct Order {
     pid: i32,
     over: Vec<Window>,
+    /// When it was so.
+    at: Moment,
     /// Which lending it is, so that putting back stops when the next begins.
     turn: usize,
 }
@@ -175,17 +179,30 @@ fn steps(lay: &[Window], in_front: i32) -> Vec<(Step, Vec<Window>)> {
     steps
 }
 
-/// Remembers what lies over this app's windows, which is about to come forward. If they weren't all put back since
-/// the last time, that order still holds.
+/// Remembers what lies over this app's windows, which is about to come forward.
 pub(crate) fn remember(pid: i32) {
-    let mut order = lock(&ORDER);
-    match &mut *order {
-        Some(order) if order.pid == pid => order.turn += 1,
-        _ => {
-            let turn = order.as_ref().map_or(0, |o| o.turn + 1);
-            *order = Some(Order { pid, over: over(pid), turn });
-        }
+    noted(&mut lock(&ORDER), pid, clock::now(), touch::since_click(), || over(pid));
+}
+
+/// If they weren't all put back since the last time, that order still holds, unless the person has clicked since.
+fn noted(
+    order: &mut Option<Order>,
+    pid: i32,
+    now: Moment,
+    since_click: Duration,
+    lies: impl FnOnce() -> Vec<Window>,
+) {
+    static TURN: AtomicUsize = AtomicUsize::new(0);
+    let turn = TURN.fetch_add(1, Relaxed);
+    match order {
+        Some(order) if order.pid == pid && since_click > now.since(order.at) => order.turn = turn,
+        _ => *order = Some(Order { pid, over: lies(), at: now, turn }),
     }
+}
+
+/// Lets go of that order: the app doesn't come forward after all, or the person has chosen what is in front.
+pub(crate) fn forget() {
+    *lock(&ORDER) = None;
 }
 
 /// The front is back with this app. Puts the windows back that lay over the other's, in a thread of its own.
@@ -353,6 +370,21 @@ mod tests {
             let together = whose.iter().skip_while(|own| !**own).skip_while(|own| **own).all(|own| !*own);
             assert_eq!(now[..5] == lay[..], together, "{lay:?}");
         }
+    }
+
+    #[test]
+    fn an_order_holds_for_the_next_lending_only_if_the_person_did_nothing_since() {
+        let at = |s| Moment(Duration::from_secs(s));
+        let [a, b] = [1, 2].map(|id| Window { id, pid: 8 });
+        let lies = |o: &Option<Order>| o.as_ref().map(|o| o.over.clone());
+        let mut order = None;
+        noted(&mut order, 3, at(100), Duration::from_secs(50), || vec![a, b]);
+        // Lent again before all were back.
+        noted(&mut order, 3, at(101), Duration::from_secs(51), || vec![b, a]);
+        assert_eq!(lies(&order), Some(vec![a, b]));
+        // They clicked half a second ago, so it may be they who put them so.
+        noted(&mut order, 3, at(102), Duration::from_millis(500), || vec![b, a]);
+        assert_eq!(lies(&order), Some(vec![b, a]));
     }
 
     #[test]

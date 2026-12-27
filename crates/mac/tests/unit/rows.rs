@@ -76,15 +76,12 @@ fn a_row_stays_the_same_as_its_parts_are_used() {
     w.all.get_mut(&12).unwrap().value = "1".into();
     assert_eq!(ids(&first), ids(&w.read(&mut kept, Scope::Whole)));
     let (button, note) = (number(&mut kept, 21), number(&mut kept, 13));
-    kept.ours = Some(Ours::Pressed(button));
-    w.all.get_mut(&21).unwrap().label = "Removing".into();
-    assert_eq!(ids(&first), ids(&w.read(&mut kept, Scope::Whole)));
-    kept.ours = Some(Ours::Wrote(note, "called".into()));
+    kept.wrote = Some(Wrote { field: note, text: "called".into() });
     w.all.get_mut(&13).unwrap().value = "called".into();
     assert_eq!(ids(&first), ids(&w.read(&mut kept, Scope::Whole)));
     // That holds once, and for what we did.
     w.all.get_mut(&13).unwrap().value = "Carl's".into();
-    w.all.get_mut(&21).unwrap().label = "Remove".into();
+    w.all.get_mut(&21).unwrap().label = "Removing".into();
     w.read(&mut kept, Scope::Whole);
     assert_eq!((kept.el(note), kept.el(button)), (None, None));
 }
@@ -120,7 +117,7 @@ fn a_field_that_nothing_was_written_in_excuses_no_other_row() {
     w.read(&mut kept, Scope::Whole);
     let annas = number(&mut kept, 11);
     let field = number(&mut kept, 10);
-    kept.ours = Some(Ours::Wrote(field, "carl.pdf".into()));
+    kept.wrote = Some(Wrote { field, text: "carl.pdf".into() });
     // Read any number of times since, and nothing has changed.
     for _ in 0..3 {
         w.read(&mut kept, Scope::Whole);
@@ -145,4 +142,24 @@ fn a_row_that_says_nothing_is_known_by_its_place() {
     assert_eq!(again(&w, &mut kept, &10).unwrap().id, was);
     w.rows.insert(0, Rows { all: vec![2, 1], in_view: vec![1, 2] });
     assert_ne!(again(&w, &mut kept, &10).unwrap().id, was);
+}
+
+/// A folder is a button that opens it. The same rows then show what is in it, the first where the folder was.
+#[test]
+fn a_pressed_name_excuses_no_other_file_in_its_place() {
+    for kind in ["", "PDF"] {
+        let mut w = Fake::default();
+        w.has(0, "AXTable", "Files", "", &[1]);
+        w.rows.insert(0, Rows { all: vec![1], in_view: vec![1] });
+        w.has(1, "AXRow", "", "", &[10, 11, 12]);
+        w.has(10, "AXButton", "Old", "", &[]);
+        w.has(11, "AXButton", "Delete", "", &[]);
+        w.has(12, "AXStaticText", "", kind, &[]);
+        let mut kept = Kept::new();
+        w.read(&mut kept, Scope::Whole);
+        let olds = number(&mut kept, 11);
+        w.all.get_mut(&10).unwrap().label = "Contract".into();
+        let now = again(&w, &mut kept, &11).unwrap();
+        assert_ne!(now.id, olds, "{kind:?}: the number of the old folder's Delete is the contract's now");
+    }
 }

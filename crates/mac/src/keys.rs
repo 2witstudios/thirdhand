@@ -14,8 +14,7 @@ use objc2_foundation::NSOperationQueue;
 use crate::act::No;
 use crate::ax::El;
 use crate::session::Session;
-use crate::walk::Ours;
-use crate::{clock, ears, front, quirks};
+use crate::{front, quirks};
 
 /// The number of a key that has a name. These are where they are on every keyboard.
 pub(crate) fn named(key: &str) -> Option<u16> {
@@ -133,12 +132,6 @@ pub(crate) fn press(
         .filter(|_| !chord.commands())
         .map(|l| if chord.shift { l.to_uppercase().collect() } else { l.to_string() });
     send(s.pid, code, held, letter.as_deref())?;
-    if let (Some(el), Some(c)) = (&focus, at.filter(|c| c.role.writes() && s.in_row(c))) {
-        let shows = || el.get("AXValue", until).ok().map(|v| v.text()).filter(|text| *text != c.value);
-        if let Some(text) = ears::wait(until.min(clock::now() + quirks::TYPED), shows) {
-            s.did(Some(Ours::Wrote(c.id, text)));
-        }
-    }
     Ok(Answer::Told)
 }
 

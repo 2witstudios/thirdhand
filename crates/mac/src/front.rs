@@ -102,8 +102,12 @@ fn note(app: Option<&NSRunningApplication>) {
     };
     CAME.notify_all();
     let front = now();
-    if let (Who::Us(_), Some(theirs)) = (front.by, front.app.filter(|_| front.app == front.theirs)) {
-        windows::put_back(i32::try_from(theirs).unwrap_or_default());
+    if let Some(theirs) = front.app.filter(|_| front.app == front.theirs) {
+        match front.by {
+            Who::Us(_) => windows::put_back(i32::try_from(theirs).unwrap_or_default()),
+            // The windows are theirs to order from here on.
+            _ => windows::forget(),
+        }
     }
     if let Some(back) = back {
         ask(back);
@@ -308,7 +312,7 @@ pub fn lend(run: u64, ticket: Ticket, until: Moment) -> bool {
     lend_now(run, ticket, until)
 }
 
-/// What has to be known before this app comes forward.
+/// What has to be known before this app comes forward. If it isn't lent the front then, [`windows::forget`].
 pub(crate) fn prepare(run: u64) {
     if let Ok(pid) = i32::try_from(run) {
         windows::remember(pid);
@@ -325,6 +329,9 @@ pub(crate) fn lend_now(run: u64, ticket: Ticket, until: Moment) -> bool {
     while record.get_or_insert_default().front().app != Some(run) {
         let left = clock::left(until);
         if left.is_zero() {
+            drop(record);
+            // It may still come, much later. By then the person may have put their windows in another order.
+            windows::forget();
             return false;
         }
         record = CAME.wait_timeout(record, left).unwrap_or_else(PoisonError::into_inner).0;

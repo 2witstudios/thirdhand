@@ -17,8 +17,8 @@ mod rows;
 mod told;
 pub(crate) use again::again;
 pub(crate) use kept::Kept;
-pub(crate) use kept::Ours;
 use kept::Said;
+pub(crate) use kept::Wrote;
 use told::control;
 
 /// The most things to look at in one read. Beyond that the view is cut.

@@ -15,23 +15,18 @@ pub(super) struct Said {
     pub(super) words: Option<(String, String)>,
 }
 
-/// What a step of ours did to a control, by which its row says something else and is still the same row.
+/// A field that has its words from us, by which its row says something else and is still the same row. Nothing else is ours:
+/// what is called something else once it was pressed may as well be the next thing in its place.
 #[derive(Clone, PartialEq, Debug)]
-pub(crate) enum Ours {
-    /// It was pressed, and may be called something else by that.
-    Pressed(Id),
-    /// It has these words from us.
-    Wrote(Id, String),
+pub(crate) struct Wrote {
+    pub(crate) field: Id,
+    pub(crate) text: String,
 }
 
-impl Ours {
+impl Wrote {
     fn excuses(&self, was: &Said, now: &Said) -> bool {
         let (Some(before), Some(after)) = (&was.words, &now.words) else { return false };
-        was.of == now.of
-            && match self {
-                Ours::Pressed(id) => *id == now.of,
-                Ours::Wrote(id, text) => *id == now.of && before.0 == after.0 && after.1 == *text,
-            }
+        was.of == now.of && now.of == self.field && before.0 == after.0 && after.1 == self.text
     }
 }
 
@@ -56,8 +51,8 @@ pub(crate) struct Kept<E> {
     /// Its options as they were while it was open. AppKit's lists say of nothing inside them once they are shut, but the
     /// options themselves go on answering, and can be pressed.
     pub(crate) held: Vec<E>,
-    /// What the last step did, until a read has seen what came of it or the next step begins.
-    pub(crate) ours: Option<Ours>,
+    /// What the last step wrote, until a read has seen it or the next step begins.
+    pub(crate) wrote: Option<Wrote>,
 }
 
 /// Counts for the whole process, so that no number is ever used for a second thing, not even in another app.
@@ -76,7 +71,7 @@ impl<E: Clone + Eq + Hash> Kept<E> {
             small: HashSet::new(),
             unfolded: None,
             held: Vec::new(),
-            ours: None,
+            wrote: None,
         }
     }
 
@@ -117,7 +112,7 @@ impl<E: Clone + Eq + Hash> Kept<E> {
     pub(super) fn keep(&mut self, row: &E, mut controls: Vec<Control>, mut words: Vec<Said>) -> Vec<Control> {
         let mut excused = false;
         let mut same = |(was, now): (&Said, &Said)| {
-            let ours = was.words != now.words && self.ours.as_ref().is_some_and(|o| o.excuses(was, now));
+            let ours = was.words != now.words && self.wrote.as_ref().is_some_and(|o| o.excuses(was, now));
             excused |= ours;
             now.words.is_some() && (was.words == now.words || ours)
         };
@@ -126,7 +121,7 @@ impl<E: Clone + Eq + Hash> Kept<E> {
             |was: &&Held| was.words.len() == words.len() && was.words.iter().zip(&words).all(&mut same);
         let age = was.filter(alike).map_or_else(next, |was| was.age);
         if excused {
-            self.ours = None;
+            self.wrote = None;
         }
         let here = (row.clone(), age);
         let mut anew = HashMap::new();

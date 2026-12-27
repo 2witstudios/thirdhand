@@ -219,8 +219,9 @@ used again for another row isn't pressed".
 
 - A control's number holds for one row, and for as long as that row says the same: its texts, names, links, fields, and what its
   buttons are called. Whether something is ticked or chosen isn't part of that.
-- What a step of ours did is excused, once and for 2 s: another name on the button we pressed, and in the field we wrote into
-  the very words we wrote. The next step takes that back.
+- Only what we wrote is excused, once and for 2 s: in the field we wrote into, the very words we wrote. The next step takes that
+  back. A button that is called something else once it was pressed, and a field after a key, cost a new look: the same place may
+  show the next file by then.
 - A row that says nothing but what its buttons and fields are called also goes by its place in the table: "Delete" may be in
   every row. So such a number is of no use once the table is sorted or a row above it is gone.
 - Right before a control in a row is used, its row is read afresh. Another row, other words, or words that can't be read, and
@@ -258,6 +259,8 @@ and that stops as soon as they click or the front is lent again.
   52106663818). What lay under all of them is raised before that, and what lay between the top one and the next
   after it.
 - **The order counts once it has held for 100 ms.** An app may get to a raise late.
+- The order is let go of if the front wasn't lent after all, if the app didn't come in time, once the person chooses an app, and at
+  the next lending if they have clicked since. So an app that comes too late leaves its windows over those of other apps.
 - **Not solved:** a window between two lower ones of the app in front ends up over both. One of its windows that lay
   under the borrowed app comes up with the others. If the app in front has no window, such as Finder on a bare
   desktop, the windows of other apps stay under the borrowed app's. None of this is in the receipt yet.
@@ -383,7 +386,8 @@ A click shows in macOS's own counts. It counts as calling the app that comes onl
 in the menu bar; anywhere else the person went on with something of their own. For that the windows are noted before each step,
 after the front went back, and as one opens, and the click is taken to have been where the pointer is when the app comes. What
 that gets wrong, each time by taking the front back once: a click on the Dock and away from it at once, a Dock that hides,
-and a link in their own window that opens the app. The counts also say when the last key was pressed, but not
+and a link in their own window that opens the app. And the other way round: if they click in their own window and then move
+the pointer onto one of the app that comes, or into the menu bar, the click counts, and that app keeps the front. The counts also say when the last key was pressed, but not
 which. While Spotlight is open, the keyboard is said to be Spotlight's, though the app in front stays the same, and its
 keys count as any others (both systems, the same run).
 

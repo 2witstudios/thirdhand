@@ -14,13 +14,9 @@ use objc2_core_foundation::{CFArray, CFBoolean, CFData, CFDictionary, CFRetained
 /// nothing slow may run there; the front was reported 1 s late when something did (`docs/mac.md`).
 pub(crate) const MAIN_THREAD: Duration = Duration::from_millis(250);
 
-/// For how long another name on a button, or other words in a field, may come of our pressing or writing it. The engine waits
+/// For how long the words we wrote may take to show in their field. The engine waits
 /// 1 s for what proves a step.
 pub(crate) const COMES_OF_IT: Duration = Duration::from_secs(2);
-
-/// How long a field in a table may take to show a key that was pressed in it. What it shows then is ours; what it shows
-/// later makes its row another one.
-pub(crate) const TYPED: Duration = Duration::from_millis(50);
 
 /// How long to wait for the main thread to say who is in front, as the front is asked back a second time. The person is
 /// waiting for it, and there is another way to ask that needs no answer first.

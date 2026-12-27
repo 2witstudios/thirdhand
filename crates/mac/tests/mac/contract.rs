@@ -63,8 +63,15 @@ fn saves_in_a_lease(s: &dyn Stage) -> Result<(), String> {
     let view = h.read(&app, Scope::Whole, soon()).map_err(|e| format!("{e:?}"))?;
     let permit = |action| -> Result<Permit, String> {
         let table = Table::new(Caller::at(Level::Full), Vec::new());
-        let case =
-            Case { app: app.clone(), action, view: &view, marked: false, stood: false, now: clock::now() };
+        let case = Case {
+            app: app.clone(),
+            action,
+            view: &view,
+            marked: false,
+            stood: false,
+            gone: &[],
+            now: clock::now(),
+        };
         match Guard::default().judge(&table, case, None) {
             Verdict::Go(permit) => Ok(permit),
             no => Err(format!("{no:?}")),
@@ -122,8 +129,15 @@ fn an_error_did_nothing(s: &dyn Stage) -> Result<(), String> {
         let action = step(named(&view, name).ok_or(format!("no {name}"))?);
         let what = format!("{action:?}").split('(').next().unwrap_or_default().to_owned();
         let table = Table::new(Caller::at(Level::Full), Vec::new());
-        let case =
-            Case { app: app.clone(), action, view: &view, marked: false, stood: false, now: clock::now() };
+        let case = Case {
+            app: app.clone(),
+            action,
+            view: &view,
+            marked: false,
+            stood: false,
+            gone: &[],
+            now: clock::now(),
+        };
         let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else {
             println!("       {what} {name}: the guard says no");
             continue;
@@ -153,7 +167,15 @@ fn tells_a_popover(s: &dyn Stage) -> Result<(), String> {
     let button = view.controls.iter().find(|c| c.label == "Move").cloned().ok_or("no Move")?;
     let table = Table::new(Caller::at(Level::Full), Vec::new());
     let action = Action::Press(button);
-    let case = Case { app: app.clone(), action, view: &view, marked: false, stood: false, now: clock::now() };
+    let case = Case {
+        app: app.clone(),
+        action,
+        view: &view,
+        marked: false,
+        stood: false,
+        gone: &[],
+        now: clock::now(),
+    };
     let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else {
         return Err("the guard says no".into());
     };
@@ -180,7 +202,15 @@ fn used_again(s: &dyn Stage) -> Result<(), String> {
     let read = || h.read(&app, Scope::Whole, soon()).map_err(|e| format!("{e:?}"));
     let leave = |view: &View, action| {
         let table = Table::new(Caller::at(Level::Full), Vec::new());
-        let case = Case { app: app.clone(), action, view, marked: false, stood: false, now: clock::now() };
+        let case = Case {
+            app: app.clone(),
+            action,
+            view,
+            marked: false,
+            stood: false,
+            gone: &[],
+            now: clock::now(),
+        };
         match Guard::default().judge(&table, case, None) {
             Verdict::Go(permit) => Ok(permit),
             no => Err(format!("{no:?}")),

@@ -16,7 +16,7 @@ use crate::ax::{El, Lost, Names, Value};
 use crate::ears::Ears;
 use crate::menus::Known;
 use crate::wake::Wake;
-use crate::walk::{self, Kept, Ours};
+use crate::walk::{self, Kept, Wrote};
 use crate::{apps, clock, quirks};
 
 /// Asked of a window as well, in the same question.
@@ -33,8 +33,8 @@ pub(crate) struct Session {
     pub(crate) menus: Known,
     wake: Wake,
     kept: Kept<El>,
-    /// When a step last did something to a control.
-    did: Moment,
+    /// When a step last wrote something.
+    wrote: Moment,
     /// When its process began.
     began: apps::Began,
     questions: Arc<Questions>,
@@ -54,7 +54,7 @@ impl Session {
             menus: Known::default(),
             wake: Wake::default(),
             kept: Kept::new(),
-            did: Moment::default(),
+            wrote: Moment::default(),
             began: apps::started(pid),
             questions: Arc::new(Questions::new()),
             rows: Names::new(&["AXRows", "AXVisibleRows"]),
@@ -66,7 +66,7 @@ impl Session {
 
     pub(crate) fn read(&mut self, scope: Scope, until: Moment) -> Result<View, Trouble> {
         clock::trace_read(|| "to read".to_owned());
-        self.forget_did();
+        self.forget_wrote();
         self.wake.ask(&self.app, &self.key, until);
         let at = clock::now();
         let sorts = &self.sorts;
@@ -136,7 +136,7 @@ impl Session {
 
     /// What a read would tell of this, if anything.
     pub(crate) fn told(&mut self, el: &El, until: Moment) -> Result<Option<Control>, No> {
-        self.forget_did();
+        self.forget_wrote();
         let (questions, rows, sorts) = (&self.questions, &self.rows, &self.sorts);
         let asking =
             Asking { questions, rows, sorts, until, ahead: RefCell::default(), early: RefCell::default() };
@@ -188,21 +188,16 @@ impl Session {
         Ok(false)
     }
 
-    /// What the step that is being done has done to a control, if anything yet.
-    pub(crate) fn did(&mut self, ours: Option<Ours>) {
-        (self.kept.ours, self.did) = (ours, clock::now());
+    /// What the step that is being done wrote, if anything yet.
+    pub(crate) fn wrote(&mut self, wrote: Option<Wrote>) {
+        (self.kept.wrote, self.wrote) = (wrote, clock::now());
     }
 
-    /// Lets go of that once it is too long ago for what the app does to be its doing.
-    fn forget_did(&mut self) {
-        if clock::now().since(self.did) > quirks::COMES_OF_IT {
-            self.kept.ours = None;
+    /// Lets go of that once it is too long ago for the app still to be showing it.
+    fn forget_wrote(&mut self) {
+        if clock::now().since(self.wrote) > quirks::COMES_OF_IT {
+            self.kept.wrote = None;
         }
-    }
-
-    /// Whether this was told as part of a table's row.
-    pub(crate) fn in_row(&self, c: &Control) -> bool {
-        self.kept.in_row(c.id)
     }
 
     /// Whose options are told from now on, and what these were while it was open.
