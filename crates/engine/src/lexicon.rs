@@ -135,6 +135,14 @@ impl Lexicon {
         found
     }
 
+    /// Whether these words speak of a risk only where nothing else is in the name.
+    pub(crate) fn alone(&self, words: &str) -> bool {
+        let words = words.trim();
+        let first = self.whole.get(words.split(' ').next().unwrap_or(words)).into_iter().flatten();
+        let is = |e: &Entry| e.at == At::Alone && e.words == words;
+        first.into_iter().any(is) || self.inside.find(words).any(|(_, _, e)| is(e))
+    }
+
     /// Whether an entry begins with this word and speaks of a risk.
     pub(crate) fn knows(&self, word: &str) -> bool {
         self.whole.get(word).is_some_and(|all| all.iter().any(|e| e.risk.is_some()))

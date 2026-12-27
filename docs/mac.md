@@ -181,6 +181,9 @@ menu bar.
 
 - `AXValue` set on a pop-up answers "success" and does nothing. The answer is no proof that something was chosen, so
   the value is read afterwards and a wrong one is said.
+- **Shut again, AppKit's list says of nothing inside it any more**, from the first moment on (macOS 15, 6 of 6, run
+  52121756823). But the options read while it was open go on saying their names, and pressing one of them 2.8 s later chose
+  it, and the app was told (6 of 6). So the hands keep them until one is chosen. Not measured: SwiftUI's lists.
 - A list in AppKit or SwiftUI that was never open lists no items. Its options are read by opening it once: with the
   front, in a pause of the person's, shut again at once. One pointer movement breaks it off. From then on an item is
   pressed while the list is shut, with its name read again just before.
@@ -290,6 +293,27 @@ What it can't keep out:
 the question is read out as it comes up, with the combination. Once the focus is in it, Tab says the answer it goes
 to, and Space gives it [not tested with VoiceOver on: that needs a real keyboard].
 
+## Single apps only, from macOS 27.3
+
+From 27.3 (14 December 2026) a person can allow thirdhand for chosen apps instead of all of them. None of this is measured
+by us: hosted machines have 15 and 26. Where it comes from is on HAND-7.1's page, part 4 and 5.
+
+- `AXIsProcessTrusted` says yes as soon as one app is allowed. So each app is asked about by its bundle identifier, before it
+  is read, used or listened to, and before it is started. The key for that is looked up while running, since older systems
+  don't have it. There the old question stays.
+- If the answer is no, nothing is done, and the agent is told "macOS doesn't allow this app". No call goes to the app: at
+  "Ask First" one would bring up a question of macOS's, and keys sent to it are dropped without an error.
+- `knock` is the one exception: one harmless call, so that macOS asks the person at "Ask First". Only thirdhand's own window
+  makes it, once as it opens.
+- macOS can say yes and still refuse with -25211. That is told in the same words, wherever in a read or an action it comes,
+  and never as an empty window.
+- **After the front was borrowed**, the windows that lay over the app's are put back by asking their own apps. Those that
+  aren't allowed are left out, so their order can be another one then.
+- **The person's own side asks no app**: when they last touched something comes from macOS's counts, who is in front from
+  AppKit's reports, and the stop key is a hot key. Only which app has the keyboard is asked of Accessibility, for the whole
+  system. Not known: whether that is answered with chosen apps only. If it isn't, keys that need the front aren't sent, and
+  a question of macOS's that says nothing of itself to AppKit isn't noticed before the front is asked for.
+
 ## The stop key
 
 `person::stop_key` hears of Control-Option-Escape whatever app is in front, through the same handler as the question's
@@ -297,3 +321,9 @@ combination, which tells them apart by number. By Apple's header (`CarbonEvents.
 combination hears of it, unless one asked to have it alone: then only that one does, and the others aren't told. So it is
 tried first whether anybody else has it, and `Shared` is the answer then. That is also the answer while a second copy of
 thirdhand runs, where both hear of it. Not measured: the key while VoiceOver is on, whose own keys are Control and Option.
+
+## Started by launchd
+
+Measured by the lane that builds the app, on macOS 26 with a program that launchd started through `SMAppService` (run
+52120092898): the front was borrowed and given back five times, 3 to 38 ms each way by macOS's reports. The second process
+that shuts an open list counts as thirdhand for macOS and has its permission.

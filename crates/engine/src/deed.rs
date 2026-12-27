@@ -5,8 +5,8 @@ use serde_json::json;
 use crate::asking;
 use crate::found::Found;
 use crate::hands::{Action, App, Kind};
+use crate::known::ON_PAGE;
 use crate::list::distinct;
-use crate::names::on_page;
 use crate::place::Site;
 use crate::reach::{Thing, reach};
 use crate::reason::signs_in;
@@ -40,7 +40,8 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
         && !c.in_page()
     {
         // The button beside an address goes there, whatever it is called.
-        let own = view.around(c.id).iter().filter(|f| f.role.writes() && !f.in_page() && !on_page(&f.label));
+        let own =
+            view.around(c.id).iter().filter(|f| f.role.writes() && !f.in_page() && !ON_PAGE.names(&f.label));
         let typed = own.map(|f| f.value.trim()).filter(|v| !v.is_empty());
         to.extend(typed.map(|v| leads(Site::typed(v).unwrap_or(Site::Untold))));
     }

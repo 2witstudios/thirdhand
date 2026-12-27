@@ -43,5 +43,6 @@ try:
         at("minimising the window"); minimise(w.pid); step("a minimised window", {"description": "Third"}, ("type", "Description", "Third"))
         time.sleep(.3); check("none of that left Chrome in front", not front_app().endswith(f" {w.pid}"), front_app())
 finally: at("closing Chrome"); w.close(); start()
-if not WINDOWS: import subprocess; subprocess.run([sys.executable, str(pathlib.Path(__file__).parent / "files.py")]).returncode and bad.append("the windows for files")
+import subprocess
+for suite in ["fresh.py"] + ["files.py"] * (not WINDOWS): subprocess.run([sys.executable, str(pathlib.Path(__file__).parent / suite), *sys.argv[1:]]).returncode and bad.append(suite)
 print(f"{len(bad)} failed"); sys.exit(bool(bad))

@@ -12,7 +12,8 @@ use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use engine::guard::{Question, Verdict};
-use engine::rules::Where;
+use engine::rules::{What, Where};
+use engine::table::Table;
 use every::*;
 use hands::{Action, Control, Role, Site, Tick, View};
 
@@ -37,6 +38,25 @@ fn alone(name: &str) -> bool {
 fn refuses(name: &str) -> bool {
     static REFUSES: LazyLock<Vec<String>> = LazyLock::new(|| entries(KNOWN, Some("REFUSES")));
     REFUSES.iter().any(|r| r == name)
+}
+
+/// What is asked of all rules at once here is what each says by itself.
+#[test]
+fn one_rule_at_never_stops_what_it_stops_among_all() {
+    let mut count = 0;
+    for (i, name) in NAMES.iter().enumerate().step_by(9) {
+        let c = named([Role::Button, Role::Link, Role::Tab][i / 9 % 3], name);
+        let says = [text(4, SAYS[i / 9 % SAYS.len()])];
+        let view = [dialog, plain][i / 27 % 2](&says, &c);
+        let alone =
+            |table: &Table| matches!(judge(table, &view, Action::Press(c.clone())), Verdict::Never(_));
+        let each: Vec<What> = NEVERS.with(|all| {
+            WHATS.iter().zip(all).filter(|(_, table)| alone(table)).map(|(what, _)| *what).collect()
+        });
+        assert_eq!(stopped(&view, &c), each, "{name:?} beside {:?}", says[0].label);
+        count += each.len();
+    }
+    assert!(count > 200, "{count}");
 }
 
 /// (a) A warning, a sum, a place it leads to, a ticked box or a deed in its name: none makes the answer milder, or takes

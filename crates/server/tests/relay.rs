@@ -118,10 +118,16 @@ fn an_agent_goes_on_with_the_next_host_and_hears_what_got_lost() {
     has(lost["error"]["message"].as_str().unwrap(), "it isn't known whether this was done");
     tries.recv_timeout(LONG).unwrap();
     assert!(tries.recv_timeout(Duration::from_millis(100)).is_err(), "nobody asked for the next one yet");
-    agent.say(&request(4, "ping", &json!({})));
+    agent.say(&request("alive", "ping", &json!({})));
+    assert_eq!(
+        agent.hear(),
+        json!({"jsonrpc": "2.0", "id": "alive", "result": {}}),
+        "nobody is started for that"
+    );
+    agent.say(&request(4, "tools/list", &json!({})));
     let refused = agent.hear();
     assert_eq!((&refused["id"], &refused["error"]["message"]), (&json!(4), &json!("it didn't start")));
-    agent.say(&request(5, "ping", &json!({})));
+    agent.say(&request(5, "tools/list", &json!({})));
     // It is told who is calling, as the one before was. Nothing is asked for a second time.
     assert_eq!((two.hear()["want"].clone(), two.hear()), (json!("mcp"), hello));
     two.answer("hello", "second");

@@ -9,6 +9,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Instant;
 
 use crate::signature::{self, Wanted};
 use crate::{agent, place};
@@ -91,12 +92,17 @@ fn swap(a: &Path, b: &Path) -> Said<()> {
     Err(format!("{} couldn't be exchanged: {}", a.display(), std::io::Error::last_os_error()))
 }
 
+/// Puts the next app on the disk itself. Before anything is stopped, since it can take a while.
+pub fn settle(next: &Next) -> Said<()> {
+    write(&next.at).map_err(|e| format!("the new version couldn't be put on the disk: {e}"))
+}
+
 /// Waits until all of an app is on the disk itself. Should the Mac go off right after the exchange, the disk could otherwise
 /// know that it happened, and not yet what is in the new app.
-fn settle(at: &Path) -> std::io::Result<()> {
+fn write(at: &Path) -> std::io::Result<()> {
     if at.is_dir() {
         for inside in std::fs::read_dir(at)? {
-            settle(&inside?.path())?;
+            write(&inside?.path())?;
         }
     }
     File::open(at)?.sync_all()
@@ -111,10 +117,12 @@ fn has(app: &Path, what: &str) -> Said<String> {
 }
 
 /// Puts the next app in this one's place, and keeps this one. If the next one doesn't start, this one comes back by
-/// itself, and the error says so.
-pub fn exchange(next: &Next, own: &str, _turn: &Turn) -> Said<()> {
+/// itself, and the error says so. Not after `by`: until then the process that stays begins nothing.
+pub fn exchange(next: &Next, own: &str, by: Instant, _turn: &Turn) -> Said<()> {
     let (app, kept) = (place::app(), kept()?);
-    settle(&next.at).map_err(|e| format!("the new version couldn't be put on the disk: {e}"))?;
+    if Instant::now() > by {
+        return Err("it took too long, so nothing was changed; try again".to_owned());
+    }
     agent::unregister()?;
     if let Err(why) = swap(&app, &next.at) {
         agent::register()?;

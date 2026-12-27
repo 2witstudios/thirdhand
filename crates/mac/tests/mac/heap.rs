@@ -25,15 +25,20 @@ fn in_use() -> usize {
     now.in_use
 }
 
-/// How many of each sort of thing are on the heap, by the system's own tool.
+/// What one of the system's own tools says of this process.
+fn tool(name: &str, with: &[&str]) -> String {
+    let out = Command::new(name).args(with).arg(std::process::id().to_string()).output();
+    out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
+}
+
+/// How many of each sort and size are on the heap.
 fn sorts() -> HashMap<String, i64> {
-    let out = Command::new("heap").arg(std::process::id().to_string()).output();
-    let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    let text = tool("heap", &["-showSizes"]);
     let sort = |line: &str| {
         let mut words = line.split_whitespace();
         let count = words.next()?.parse().ok()?;
-        // How much they take together, and each.
-        let name = words.skip(2).collect::<Vec<_>>().join(" ");
+        // How much they take together. Then how much each does, and what it is.
+        let name = words.skip(1).collect::<Vec<_>>().join(" ");
         Some((name, count))
     };
     text.lines().filter_map(sort).collect()
@@ -64,6 +69,9 @@ pub(crate) fn stays_flat(what: &str, times: usize, mut does: impl FnMut()) {
             sorts().into_iter().map(|(n, c)| (c - before.get(&n).copied().unwrap_or(0), n)).collect();
         grown.sort_by_key(|(more, _)| -more);
         grown.iter().take(12).for_each(|(more, name)| println!("       {more} more of {name}"));
+        // Whether nothing points to them any more, or we keep them.
+        let lost = tool("leaks", &[]);
+        lost.lines().filter(|l| l.contains("leak")).take(12).for_each(|l| println!("       {}", l.trim()));
     }
     assert!(more < limit, "{what}: {more} bytes more, {} for each time", more / (times / 2));
 }

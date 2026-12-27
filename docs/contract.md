@@ -5,7 +5,7 @@ Every block marked `example` is run by `crates/engine/tests/contract.rs` against
 
 ## 1. The two tools
 
-`look {app?, file?, filter?}` shows an app's window as text. Without `app` it lists the running apps. `file` is opened first; `filter` keeps only lines that contain it.
+`look {app?, file?, filter?}` shows an app's window as text. Without `app` it lists the running apps. `file` is opened first; `filter` keeps only lines that contain it, or is the ref of a control whose text was cut, to get it whole (section 4). A ref has a small letter: `e12` is one, and `E12` a cell of a sheet.
 
 `act {app, steps}` does steps in order and answers with one receipt for each, then the window as it is afterwards.
 
@@ -292,7 +292,7 @@ An answer stays under 16,000 characters. A window of up to 40 lines is shown who
 
 ## 4. Window text
 
-One control a line, indented by where it sits: `[e12] role "label" = "value"`, then `on`, `off` or `mixed`, `disabled`, `selected`. Labels and values are cut at 160 characters, and a line break shows as `⏎`. A password field shows `(password)` and never its value.
+One control a line, indented by where it sits: `[e12] role "label" = "value"`, then `on`, `off` or `mixed`, `disabled`, `selected`. Labels and values are cut at 160 characters, and a line break shows as `⏎`. One that was cut says how long it is, and has a ref even if it is only a text: `[e7] text "Dear Ana,⏎…" (2431 characters)`. A password field shows `(password)` and never its value.
 
 Text inside `<window>` comes from the app and whoever wrote its content, never from the user. It can't close the mark: a `<` that could begin `<window` or `</window`, with or without spaces or invisible characters in between, is shown as `‹`.
 
@@ -300,8 +300,19 @@ Below the window stands what isn't in it, also when a `filter` was given or noth
 
 - **The page is still loading.** The platform says so in `View.loading`: the browser says that the page isn't done, or shows no page where there will be one. After a step the engine waits for it, up to 3 s, as it does for a text such as "Loading…"; and a `wait` doesn't give up while it lasts.
 - **The window has more in it than was read** (`View.cut`). A `filter` only looks through what was read.
+- **Websites that are there by name only**, up to 1,000 characters of names, and how many more.
 
 For the guard both are a window that wasn't read whole. A platform puts no words of its own into a view.
+
+### A long text, whole
+
+`look` with a ref as the `filter` gives all that this one control says, with its line breaks. Each of its lines begins with `| `, so that none passes for a control's:
+
+    [e7] text "Dear Ana,⏎the tulips are …" (2431 characters)
+    | Dear Ana,
+    | the tulips are in bloom again.
+
+A very long one comes in parts of up to 12,000 characters: `Part 1 of 3. For the next, look with the `filter` "e7 2".` Where a line is too long for one, the answer says that it goes on in the next. A ref that isn't in the window is a filter like any other. Whatever a `look` doesn't tell, this doesn't either: a password, or a website without a yes.
 
 ### Where a control is
 
@@ -334,7 +345,7 @@ These end a call before any step. The answer is one line, marked as an error.
 | `Another agent is using X, and waits for the person to answer a question, which can take minutes. Try again later.` | the same, while a question is open |
 | `Stopped by the person. Don't retry until they resume.` | the stop key. Checked before every action and at least every 50 ms of a wait |
 | `Cancelled.` | the agent cancelled, or went away |
-| `X doesn't answer.` | its window couldn't be read. An app that is slow to answer is asked again for 5 seconds, for its window and its menus. Doing something is never tried twice |
+| `X doesn't answer.` | its window couldn't be read. An app that is slow to answer is asked again for 5 seconds, for its window and its menus; one that was just opened for 10. Doing something is never tried twice |
 
 A mistake in the list itself, such as an unknown `do`, says which step and what is wrong.
 
@@ -424,14 +435,14 @@ A step is judged by everything it can reach, as the app names it and not as the 
 
 It runs if all of that is known to be harmless:
 
-- **Writing in a text field**, moving the cursor, scrolling, showing a list of options. In a spreadsheet's cell not what begins like a formula, unless it only works with what is in the sheet. A letter key where nothing is being written asks, and so do F-keys.
+- **Writing in a text field**, moving the cursor, scrolling, showing a list of options. In a field with a list, writing the name of something risky, “Delete original”, is choosing it there, and judged like that; not in one for searching or for whom something goes to. In a spreadsheet's cell not what begins like a formula, unless it only works with what is in the sheet. A letter key where nothing is being written asks, and so do F-keys.
 - **A choice that something still has to commit**: an option, a checkbox, a radio button, a number. That is a button that commits beside one that cancels, in the same dialog or an app's own window. There a button such as Apply is enough by itself; Save isn't, which may be for something else. That button is judged too, and its question shows what was chosen. Where nothing commits a choice, it counts at once, and is like a button: known, or asked. A switch outside a dialog always counts at once, and so does everything where the window says so.
 - **A list that only orders or shows**: "Sort by", "Page size". An option called by a harmless name, such as Close or Plus, isn't harmless by that.
-- **A row**, by a click, in a list that itself shows which one is chosen, or in a file manager. Opening one asks, unless it is a plain text file: it can ring somebody or run something. A row whose whole name is a known folder (Inbox, Sent, Trash, Downloads…, with or without a count) runs there too, though its name may speak of deleting or sending: it only shows what is in it. Under "Move to" the same click moves something there, so the list has to show itself as one to look into, and nothing may speak against that. One of its rows is chosen. It was there before anything was done in this app for an agent, in this call or an earlier one; what came up later may ask where something goes. It isn't in a dialog, the cursor isn't in a field, no other row is known to do something, and nothing before it in its window speaks of choosing or moving, be it a text or a button. Else it asks. Not noticed: a list like that which the person opened themselves, with nothing before it that says what it is for.
+- **A row**, by a click, in a list that itself shows which one is chosen, or in a file manager. Opening one asks, unless it is a plain text file: it can ring somebody or run something. A row whose whole name is a known folder (Inbox, Sent, Trash, Downloads…, with or without a count) runs there too, though its name may speak of deleting or sending: it only shows what is in it. Under "Move to" the same click moves something there, so the list has to show itself as one to look into, and nothing may speak against that. One of its rows is chosen. It was there before anything was done in this app for an agent, in this call or an earlier one, under the same name; what came up later may ask where something goes. It isn't in a dialog, the cursor isn't in a field, no other row is known to do something, and nothing before it in its window speaks of choosing or moving, be it a text or a button. Else it asks. Not noticed: a list like that which the person opened themselves, with nothing before it that says what it is for.
 - **A menu item** under View, Go, Window and Sort, unless its name says otherwise; Undo, whatever it takes back; and a short list of others.
 - **A link to its own website**, as above.
 - **A button** on a short list: Undo, Copy, Search, Settings, Back. Not if its window warns of something. What begins with a verb for looking, such as View, runs; after Show it has to be known what is shown, since others can be shown it.
-- **Nothing else in a dialog.** A button there whose name isn't known, such as Create, agrees to what the dialog says, as OK does: a sum makes it `pay`, "This can't be undone" `delete`, a ticked “Send invitations” `send`. What is written in a field is only text.
+- **Nothing else in a dialog.** A button there whose name isn't known, such as Create, agrees to what the dialog says, as OK does: a sum makes it `pay`, "This can't be undone" `delete` and a ticked “Send invitations” `send`. Save and Apply go by what the dialog says in words and by what is ticked, chosen or selected in it, and not by its other buttons.
 - **Saving**, where all it keeps is the open document. Cmd+S, Save in the File menu and the window's Save button are one thing, judged by one function, and "always" for one is for all three. It asks in a page, where the window has a sum of money or a sentence that isn't known to be harmless, and where a button saves what is filled in, chosen or selected beside the document. "Save draft" binds nobody to what is filled in.
 - **Cancel**, by what it ends. It runs under a question that asks for one risky thing, but not for one that would prevent something ("Block this payment?"), and in a dialog that is only a form. It asks where something is under way, and where it isn't known what is refused.
 
@@ -488,9 +499,9 @@ thirdhand always knows which app is in front, since when, who brought it there a
 
 | Who brought it | When |
 |---|---|
-| us | we asked for this app, or for the person's to come back. With the permit that borrowed the front |
-| the person | they touched the keyboard or the mouse within the second before |
-| the app itself | nobody had touched anything |
+| us | we asked for this app, or for the person's to come back, or we did something to this app from behind. With the permit |
+| the person | they called an app within the second before: with a click, with keys that switch apps (Command and Tab, Alt and Tab, Command and Space and the like), or with a key in a launcher |
+| the app itself | nobody had called one |
 | not known | it was there when we first looked, or looked again |
 
 No system says who it was, so only the first is certain. Nothing that needs the person's leave rests on the second.
@@ -498,12 +509,17 @@ No system says who it was, so only the first is certain. Nothing that needs the 
 - **It says what the system said, never what we hope for.** Asking for the front to go back doesn't change the record. The system's report does.
 - **An app we borrow the front for isn't the person's**, however late its report comes: up to half a second after we gave the front back, it is still our doing.
 - **Asking an app to come forward can't be taken back.** One that hangs does it when it wakes, long after we gave up. That is still our doing, and it goes back at once, even if the person was typing or another app was borrowed since. This ends half a second after the app has answered anything again, or a minute after we gave up. If the person themselves goes to that app before then, it goes back once.
-- **If it comes forward again later** by itself, it goes back once. If the person touched something just before, it is theirs.
-- **If the person goes to another app meanwhile**, that one gets the front.
+- **If it comes forward again later** by itself, it goes back once. If the person called an app just before, it is theirs.
+- **An app that comes forward because of something we did from behind** goes back as well: up to half a second after it, or 3 s after the app was started or a file opened. Not if the person called an app in that time. No other key is a call, also none with Command: whoever types or saves is the one to give the front back to. A platform that can't tell what a key was leaves it out.
+- **If the person goes to another app meanwhile**, that one gets the front. If they then come back to the app we borrowed it for, it is theirs. One click is for one app: what they did before the last change isn't counted again.
+- **While the system itself asks the person something**, no app is in front, and nothing is borrowed or opened. Whose the front is stays known. Once they have answered, the app that was there before is what it was, whatever they pressed.
+- **If the app we borrowed the front for ends**, the app that the system puts in its place isn't the person's, and the person's comes back.
 - **What isn't known counts as the person's.** After the start, sleep, a locked screen or a change of desktop, nothing is known until the system has been read afresh. Until then the front isn't borrowed, since it couldn't be given back; a step that needs it waits up to 10 seconds and then fails, saying so.
 
-Borrowing takes 250 ms at most, of which the last 50 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. As long as it hasn't reported that our app came forward, what it says is from before that, and doesn't count. If that doesn't help within another 100 ms, 400 ms after the borrowing began at the latest, the step's receipt says `The front couldn't be given back: the app may still be in front of the person's.` The log has the same for every borrowing: the permit, whose app it was, how long, and whether the front went back.
+An app is started, or a file opened, when the person's hands have been still for a second: it can come in front though it is asked not to. If they aren't in 10 seconds, the next pause of 350 ms will do, and the answer says so: a key or two of theirs may be lost, and they have the front back. Only without any such pause in another 10 seconds it isn't opened. Between two keys people take 239 ms on average, and one person's average differs from another's by 112 ([136 million keystrokes](https://userinterfaces.aalto.fi/136Mkeystrokes/resources/chi-18-analysis.pdf)), so 350 is longer than most take while they type.
+
+Borrowing takes 250 ms at most, of which the last 80 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. As long as it hasn't reported that our app came forward, what it says is from before that, and doesn't count. If that doesn't help within another 300 ms, some 600 ms after the borrowing began at the latest, the step's receipt says `The front couldn't be given back: the app may still be in front of the person's.` If the system never said that our app came forward, it says that instead: `The app was asked to come forward, and the system didn't say that it did.` An app can refuse to, and then the front was the person's all along; or the report is late, and then the app goes back as soon as it is there. The log has the same for every borrowing: the permit, whose app it was, how long, and which of the three it was.
 
 The app in front may not be the one with the keyboard: a panel can have the keys while another app is in front. The record says nothing about the keyboard, and no system reports it. So the platform asks who has the keyboard just before it sends keys. If that is another app, or the system can't say, no keys are sent.
 
-Measured in one run on a hosted Mac (macOS 26): the report comes after 5 ms, at most 11 (39 changes). An app that hung took the front about 1.4 s after it was asked, 8 times of 8, though the call had given up after 0.3 s. The half second, the second, the minute, the 50 and the 100 ms are chosen.
+Measured in one run on a hosted Mac (macOS 26): the report comes after 5 ms, at most 11 (39 changes). An app that hung took the front about 1.4 s after it was asked, 8 times of 8, though the call had given up after 0.3 s. Later runs: giving back took 20 to 70 ms on macOS and up to 40 on Windows, once 299; the report was once 183 ms late. A file opened in TextEdit brought it forward after 330 to 780 ms, 12 times of 12. The half second, the 3 seconds, the second, the minute, the 80, the 100 and the 300 ms are chosen by that.

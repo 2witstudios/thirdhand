@@ -97,9 +97,12 @@ impl Window for TheirWindow {
             _ => Said::No,
         }
     }
-    fn confirm(&self, heading: &str, words: &str, _: &dyn Fn() -> bool) -> bool {
+    fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {
         assert!(words.ends_with("Allow only if it was you who asked for this just now."));
         self.0.confirms.lock().unwrap().push(heading.to_owned());
+        while self.0.away.load(Ordering::SeqCst) && !over() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         self.0.yes.load(Ordering::SeqCst)
     }
     fn missing(&self) -> Option<&'static str> {

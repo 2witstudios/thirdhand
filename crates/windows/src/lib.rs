@@ -1,0 +1,182 @@
+//! The platform interface on Windows: reading through UI Automation, and acting the way each toolkit's
+//! own apps hear of it.
+#![cfg(windows)]
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use engine::guard::Permit;
+use engine::hands::{Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble};
+use engine::view::View;
+
+mod act;
+mod apps;
+mod bars;
+mod classic;
+mod clicks;
+mod clock;
+mod desk;
+mod ears;
+mod front;
+mod keys;
+mod kinds;
+mod menus;
+mod order;
+mod pages;
+pub mod person;
+pub mod pipe;
+mod preview;
+pub mod question;
+mod quirks;
+mod read;
+mod rows;
+mod session;
+mod start_menu;
+mod taken;
+mod turn;
+mod uia;
+
+use session::Session;
+
+/// Why something wasn't done. As [`Trouble`], but without the permit, which stays with whoever has it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum No {
+    Gone,
+    Changed,
+    Disabled,
+    Front,
+    Hung,
+    Cannot(&'static str),
+}
+
+impl No {
+    fn trouble(self, permit: Permit) -> Trouble {
+        if self == No::Front { Trouble::NeedsFront(permit) } else { self.reading() }
+    }
+
+    /// Reading never needs the front.
+    fn reading(self) -> Trouble {
+        match self {
+            No::Gone => Trouble::Gone,
+            No::Changed => Trouble::Changed,
+            No::Disabled => Trouble::Disabled,
+            No::Hung => Trouble::Hung,
+            No::Front => Trouble::Cannot("it can be read only in front"),
+            No::Cannot(why) => Trouble::Cannot(why),
+        }
+    }
+}
+
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// This computer's desktop.
+#[derive(Default)]
+pub struct Windows {
+    sessions: Mutex<HashMap<u32, Arc<Mutex<Session>>>>,
+    /// The files opened through here, each with its app. Not every app shows them on its command line.
+    opened: Mutex<Vec<(String, PathBuf)>>,
+}
+
+impl Windows {
+    /// Begins to listen to the desktop.
+    pub fn new() -> Windows {
+        uia::start();
+        ears::start();
+        Windows::default()
+    }
+
+    fn session(&self, app: &App) -> Result<Arc<Mutex<Session>>, No> {
+        let pid = u32::try_from(app.run).map_err(|_| No::Gone)?;
+        let mut all = lock(&self.sessions);
+        if !ears::listen(pid) {
+            all.remove(&pid);
+            return Err(No::Gone);
+        }
+        Ok(Arc::clone(all.entry(pid).or_insert_with(|| Arc::new(Mutex::new(Session::new(pid))))))
+    }
+
+    fn carry_out(&self, permit: &Permit, until: Moment) -> Result<Answer, No> {
+        if let Action::Start(file) = permit.action() {
+            let app = permit.app();
+            let answer = apps::start(app, file.as_deref())?;
+            if let Some(file) = file {
+                lock(&self.opened).push((app.key.clone(), PathBuf::from(file)));
+            }
+            return Ok(answer);
+        }
+        let session = self.session(permit.app())?;
+        let mut session = lock(&session);
+        let answer = act::act(&mut session, permit, until);
+        if answer.is_ok_and(|a| a != Answer::Silent) {
+            front::answered(permit.app().run);
+        }
+        answer
+    }
+}
+
+impl Hands for Windows {
+    fn now(&self) -> Moment {
+        clock::now()
+    }
+
+    fn uptime(&self) -> Option<std::time::Duration> {
+        // Counts sleep too: https://learn.microsoft.com/windows/win32/sysinfo/windows-time
+        Some(std::time::Duration::from_millis(ears::tick()))
+    }
+
+    fn apps(&self) -> Vec<App> {
+        apps::running()
+    }
+
+    fn find(&self, name: &str) -> Option<App> {
+        apps::find(name)
+    }
+
+    fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble> {
+        let session = self.session(app).map_err(No::reading)?;
+        let mut session = lock(&session);
+        // A Store app's name is written one way in the Start menu and another by the running app.
+        let same = |o: &&(String, PathBuf)| o.0.eq_ignore_ascii_case(&app.key);
+        session.knows(lock(&self.opened).iter().filter(same).map(|o| &o.1));
+        let view = session.read(scope, until).map_err(No::reading)?;
+        front::answered(app.run);
+        Ok(view)
+    }
+
+    fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
+        let session = self.session(app).map_err(No::reading)?;
+        let session = lock(&session);
+        let windows = session.windows();
+        let list = if menus::has_bar(&windows) {
+            menus::list(&windows, which, until)
+        } else {
+            if !session.in_front() && matches!(which, Menu::Under(_)) {
+                // It is opened to be read, and some bring their window forward with it.
+                front::hush(session.pid, &windows);
+            }
+            bars::list(session.pid, &|| session.windows(), which, until)
+        };
+        list.map_err(No::reading)
+    }
+
+    fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
+        self.carry_out(&permit, until).map_err(|no| no.trouble(permit))
+    }
+
+    fn events(&self, app: &App, until: Moment) -> Vec<Event> {
+        let pid = u32::try_from(app.run).unwrap_or_default();
+        ears::listen(pid);
+        ears::events(pid, until)
+    }
+
+    fn person(&self) -> Person {
+        Person { front: front::known(), idle: ears::idle() }
+    }
+
+    fn give_back(&self) {
+        front::give_back();
+    }
+}

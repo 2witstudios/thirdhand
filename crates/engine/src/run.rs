@@ -3,12 +3,13 @@
 //! find → judge → do → see. `steps` says what each kind of step does on that way.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::asking::places;
-use crate::engine::{CHANGED, Going, Seat};
+use crate::engine::{CHANGED, Going};
 use crate::filled::{Filled, holds};
-use crate::front::OneFront;
+use crate::find::Refs;
+use crate::front::{Back, OneFront};
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
 use crate::hands::{Action, Moment, Scope};
 use crate::place::{Place, Site};
@@ -31,7 +32,7 @@ pub(crate) struct Left {
 /// The state of a list being carried out.
 pub(crate) struct Run<'a> {
     pub(crate) watch: Watch<'a>,
-    pub(crate) seat: &'a RefCell<Seat>,
+    pub(crate) refs: &'a RefCell<Refs>,
     pub(crate) call: &'a Going<'a>,
     /// What may be done, with what the person has said during this call.
     pub(crate) table: &'a mut Table,
@@ -47,8 +48,8 @@ pub(crate) struct Run<'a> {
     /// The websites the step is done on, once that was judged.
     pub(crate) on: Option<Vec<Site>>,
     pub(crate) filled: Vec<Filled>,
-    /// The steps after which the front couldn't be given back.
-    pub(crate) kept_front: HashSet<usize>,
+    /// The steps after which the system didn't say that the front was back.
+    pub(crate) kept_front: HashMap<usize, Back>,
     pub(crate) left: Vec<Left>,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
@@ -65,7 +66,7 @@ pub(crate) struct Run<'a> {
 impl<'a> Run<'a> {
     pub(crate) fn new(
         mut watch: Watch<'a>,
-        seat: &'a RefCell<Seat>,
+        refs: &'a RefCell<Refs>,
         call: &'a Going<'a>,
         guard: &'a Guard,
         table: &'a mut Table,
@@ -74,10 +75,10 @@ impl<'a> Run<'a> {
         let seen = watch.read(Scope::Whole)?;
         let told = Told::of(&seen, &watch.app, table);
         table.read(&told);
-        seat.borrow_mut().refs.learn(&told, &seen);
+        refs.borrow_mut().learn(&told, &seen);
         Ok(Run {
             watch,
-            seat,
+            refs,
             call,
             table,
             guard,
@@ -88,7 +89,7 @@ impl<'a> Run<'a> {
             marked: false,
             on: None,
             filled: Vec::new(),
-            kept_front: HashSet::new(),
+            kept_front: HashMap::new(),
             left: Vec::new(),
             unfolded: None,
             stays_in_front: false,
@@ -132,7 +133,7 @@ impl<'a> Run<'a> {
     fn tell(&mut self) {
         self.told = Told::of(&self.seen, &self.watch.app, self.table);
         self.table.read(&self.told);
-        self.seat.borrow_mut().refs.learn(&self.told, &self.seen);
+        self.refs.borrow_mut().learn(&self.told, &self.seen);
     }
 
     /// The control a step means. The one before may still be bringing it up.
@@ -140,7 +141,7 @@ impl<'a> Run<'a> {
         let end = self.watch.now() + self.watch.limits.appear;
         loop {
             self.look(Scope::Visible)?;
-            let found = self.seat.borrow().refs.find(target, &self.told).map(|c| c.id);
+            let found = self.refs.borrow().find(target, &self.told).map(|c| c.id);
             // What the agent knows of it can be less than there is.
             let found = found.map(|id| self.seen.get(id).cloned().unwrap_or_default());
             match found {
@@ -227,7 +228,7 @@ impl<'a> Run<'a> {
             view: &self.seen,
             // The agent's "risky" is about what is done there, and not about coming forward for it.
             marked: self.marked && !matches!(action, Action::Front),
-            stood: self.seat.borrow().refs.stood(action.control()),
+            stood: self.refs.borrow().stood(action.control()),
             now: self.watch.now(),
             action,
         };
@@ -240,7 +241,7 @@ impl<'a> Run<'a> {
         loop {
             tries += 1;
             let permit = self.permit(make)?;
-            self.seat.borrow_mut().refs.acts();
+            self.refs.borrow_mut().acts();
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
             let undone = if self.stays_in_front {
@@ -329,7 +330,7 @@ impl<'a> Run<'a> {
             self.left.push(Left {
                 step: self.at,
                 id: control.id,
-                line: self.seat.borrow().refs.line(&told),
+                line: self.refs.borrow().line(&told),
                 value,
             });
         }

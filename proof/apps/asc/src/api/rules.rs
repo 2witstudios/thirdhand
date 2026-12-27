@@ -53,10 +53,10 @@ impl Fake {
     /// Apple works on what it was sent: each look brings it nearer.
     pub fn work(&self) {
         for t in &mut self.store.borrow_mut().things {
-            let left = t.links.get("left").and_then(Value::as_u64).unwrap_or(0);
             if t.text("state") != "UPLOAD_COMPLETE" {
                 continue;
             }
+            let left = t.links.get("left").and_then(Value::as_u64).unwrap_or(0);
             if left > 0 {
                 t.links.insert("left".to_owned(), json!(left - 1));
             } else {

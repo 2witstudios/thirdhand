@@ -4,6 +4,8 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
+use crate::letters::{readable, spaced};
+
 pub(crate) struct List {
     text: &'static str,
     made: OnceLock<Made>,
@@ -50,6 +52,11 @@ impl List {
 
     pub(crate) fn all(&self) -> impl Iterator<Item = &'static str> {
         self.made().all.iter().copied()
+    }
+
+    /// Whether a label, as it is read, is one of these and nothing else.
+    pub(crate) fn names(&self, label: &str) -> bool {
+        self.is(&spaced(&readable(label)))
     }
 
     /// Whether the words are one of these, and nothing else.

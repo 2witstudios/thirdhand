@@ -19,9 +19,7 @@ pub(crate) fn ready(desk: &Desk) -> (Fake, String) {
 
 /// Another account just like it.
 pub(crate) fn copy(of: &Fake) -> Fake {
-    let fake = apple();
-    fake.store.replace(of.store.borrow().clone());
-    fake
+    Fake::with(of.store.borrow().clone())
 }
 
 /// The brief's version with the brief's build, sent to App Review once, and nothing of anyone else's.
