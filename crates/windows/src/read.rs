@@ -74,6 +74,7 @@ pub(crate) struct Walk {
     pub(crate) page: Option<Key>,
     pub(crate) busy: bool,
     pub(crate) full: Vec<isize>,
+    pub(crate) tr: Vec<String>,
     visited: usize,
     seen: HashSet<Vec<i32>>,
 }

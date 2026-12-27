@@ -45,6 +45,9 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
             let _ = clicks::watch(s.pid);
         }
     }
+    if let Some(c) = action.control() {
+        crate::session::trace(format!("act {:?} {:?} {:?} {}", c.id, c.role, c.label, match action { Action::Unfold(_) => "unfold", Action::Fold(_) => "fold", Action::Pick { .. } => "pick", _ => "" }));
+    }
     match action {
         Action::Press(c) => press(&s.same(c)?, until),
         Action::Open(c) => by(&s.same(c)?, &[Way::Invoke, Way::Default], until),

@@ -371,3 +371,9 @@ pub(crate) fn click(handle: isize, x: i32, y: i32) -> bool {
 pub(crate) fn hides_text(handle: isize) -> bool {
     class(handle).to_lowercase().contains("edit") && style(handle) & ES_PASSWORD as u32 != 0
 }
+
+/// Throwaway.
+pub(crate) fn root(handle: isize) -> isize {
+    // SAFETY: an ordinary call.
+    unsafe { GetAncestor(at(handle), windows::Win32::UI::WindowsAndMessaging::GA_ROOT) }.0 as isize
+}
