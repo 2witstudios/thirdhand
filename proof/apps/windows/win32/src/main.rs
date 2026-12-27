@@ -111,9 +111,10 @@ fn fill(main: HWND) {
     let orders = add(main, w!("LISTBOX"), "", LBS_NOTIFY | WS_VSCROLL.0 as i32 | WS_BORDER.0 as i32, ORDERS, (16, 250, 260, 130));
     add(main, w!("BUTTON"), "Delete everything", 0, DELETE, (16, 390, 160, 28));
     add(main, w!("STATIC"), "Ready", 0, STATUS, (16, 428, 300, 20));
-    add(main, w!("EDIT"), "", field, NOTE, (16, 454, 50, 24));
+    add(main, w!("STATIC"), "Note", 0, 0, (16, 457, 34, 18));
+    add(main, w!("EDIT"), "", field, NOTE, (52, 454, 50, 24));
     for (i, ms) in CLEARS_MS.into_iter().enumerate() {
-        add(main, w!("BUTTON"), &format!("Clear after {ms} ms"), 0, CLEAR + i, (72 + 122 * i as i32, 452, 118, 28));
+        add(main, w!("BUTTON"), &format!("Clear after {ms} ms"), 0, CLEAR + i, (108 + 122 * i as i32, 452, 118, 28));
     }
     let put = |list, message, words: &str| {
         let words = HSTRING::from(words);
@@ -280,7 +281,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         AppendMenuW(actions, MF_STRING, REFRESH, w!("Refresh"))?;
         AppendMenuW(bar, MF_POPUP, actions.0 as usize, w!("Actions"))?;
         let title = HSTRING::from(format!("Proof {}", args[1]));
-        let main = CreateWindowExW(WINDOW_EX_STYLE(0), w!("Proof"), &title, WS_OVERLAPPEDWINDOW, 80, 80, 460, 550, None, Some(bar), None, None)?;
+        let main = CreateWindowExW(WINDOW_EX_STYLE(0), w!("Proof"), &title, WS_OVERLAPPEDWINDOW, 80, 80, 500, 550, None, Some(bar), None, None)?;
         APP.with_borrow_mut(|a| a.main = main);
         fill(main);
         // Behind before it shows: a window that opens on top, even for a moment, can catch a click meant for the one below.
