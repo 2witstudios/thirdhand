@@ -48,29 +48,43 @@ def choosing_at_once(app, agent):
 check.CHECKS.append(choosing_at_once)
 u = ctypes.WinDLL("user32"); u.GetForegroundWindow.restype = wintypes.HWND; EACH = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
 def over(window, app):
-    """The app's windows that are shown above this one, but for a menu's shadow, which lets clicks through."""
-    kinds, r, pid, cloaked, name = [], wintypes.RECT(), wintypes.DWORD(), wintypes.DWORD(), ctypes.create_unicode_buffer(80)
+    """The app's windows that are shown above this one, but for a menu's shadow; and whether any is shown below it."""
+    above, below, r, pid, cloaked, name = [], [], wintypes.RECT(), wintypes.DWORD(), wintypes.DWORD(), ctypes.create_unicode_buffer(80)
     @EACH
     def each(h, _):
-        if h == window: return False
-        h = wintypes.HWND(h); u.GetWindowThreadProcessId(h, ctypes.byref(pid)); u.GetClassNameW(h, name, 80); u.GetWindowRect(h, ctypes.byref(r))
-        ctypes.windll.dwmapi.DwmGetWindowAttribute(h, 14, ctypes.byref(cloaked), 4)
-        if str(pid.value) == app.id and u.IsWindowVisible(h) and not cloaked.value and r.right - r.left > 2 and r.bottom - r.top > 2 and name.value != "SysShadow": kinds.append((h.value, name.value))
+        nonlocal passed
+        if h == window: passed = True; return True
+        h = wintypes.HWND(h); u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if str(pid.value) != app.id or not u.IsWindowVisible(h): return True
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(h, 14, ctypes.byref(cloaked), 4); u.GetWindowRect(h, ctypes.byref(r)); u.GetClassNameW(h, name, 80); kind = name.value; u.GetWindowTextW(h, name, 80)
+        if not cloaked.value and r.right - r.left > 2 and r.bottom - r.top > 2 and kind != "SysShadow": (below if passed else above).append(f"{h.value:x} {kind[:20]} “{name.value}”")
         return True
-    u.EnumWindows(each, 0); return kinds
+    passed = False; u.EnumWindows(each, 0); return above, below
 def nothing_opens_over_the_person(app, agent):
     """Lists, menus and dialogs open on top of everything, also in an app behind others. There the person's next click lands in them."""
-    person = subprocess.Popen([here.WITNESS, "12", "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline()
-    mine, going, seen, last = u.GetForegroundWindow(), True, {}, time.perf_counter(); had = set(over(mine, app))
+    person = subprocess.Popen([here.WITNESS, "8", "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline()
+    mine = u.GetForegroundWindow(); under = over(mine, app)[0]
+    # The witness can get the keyboard without coming to the top. A person's click brings their window there.
+    if under: print("       the person's window was under", under); u.SetWindowPos(wintypes.HWND(mine), None, 0, 0, 0, 0, 0x13); time.sleep(.1)
+    going, began, seen, orders = True, time.perf_counter(), {}, []
     def watch():
-        nonlocal last
+        last = began
         while going:
-            now = time.perf_counter(); [seen.__setitem__(k, seen.get(k, 0) + (now - last) * 1000) for k in over(mine, app) if k not in had]; last = now; time.sleep(.001)
-    eyes = threading.Thread(target=watch); eyes.start()
-    try: outs = [agent.act(app, ("choose", "Plan", "Team")), check.menu(app, agent), agent.act(app, ("click", "Rename…"))]
+            now = time.perf_counter(); order = over(mine, app)
+            for w in order[0]: seen[w] = seen.get(w, 0) + (now - last) * 1000
+            if not orders or orders[-1][1] != order: orders.append((round((now - began) * 1000), order))
+            last = now; time.sleep(.001)
+    eyes = threading.Thread(target=watch); eyes.start(); outs = []
+    try:
+        for do in (("choose", "Plan", "Team"),), [("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("menu", "Actions > Refresh")], (("click", "Rename…"),):
+            orders.append((round((time.perf_counter() - began) * 1000), do)); outs.append(agent.act(app, *do))
+        time.sleep(.3)
     finally: going = False; eyes.join(); typed = person.stdout.readline(); person.wait()
-    long = {k[1]: round(ms) for k, ms in seen.items() if ms > 50}
-    return not long and all(ok for ok, _ in outs), f"over the person's window, ms: {long}; {typed}{[o[:200] for _, o in outs]}"
+    long = {w: round(ms) for w, ms in seen.items() if ms > 50}; came = [m for m in app.fronts(app.began) if "witness" not in m and "wsl" not in m.lower()]
+    if long: print("       above and below the person's window:", *orders[:40], sep="\n       ")
+    # The person's window was in front, and now that it has closed Windows picks the next one. Neither is the app's doing.
+    time.sleep(.3); app.began = time.time()
+    return not long and not came and all(ok for ok, _ in outs), f"over the person's window, ms: {long}; came forward: {came}; {typed}{[o[:120] for _, o in outs]}"
 check.CHECKS.append(nothing_opens_over_the_person)
 def deleting_is_asked_about(app, _):
     """The one check that needs a caller who is asked."""
