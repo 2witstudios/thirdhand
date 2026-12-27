@@ -269,9 +269,9 @@ pub(crate) fn opened(pid: u32, theirs: Option<isize>, since: u64) {
 }
 
 /// Takes back the right to come forward from an app that has just been in front or was clicked in. It keeps
-/// that until the person next uses the keyboard, and Chrome comes forward by itself when its page is given the focus: if another
-/// window has taken the front meanwhile, what the person types next would go into the page. Only then, as
-/// this would also take the right from an app the person has just started.
+/// that until the person next uses the keyboard, and Chrome comes forward by itself when its page is given
+/// the focus: if another window has taken the front meanwhile, what the person types next would go into the
+/// page. Only then, as this would also take the right from an app the person has just started.
 pub(crate) fn no_more(pid: u32) {
     let may = state(|s| {
         // Any app may have been in front before we began to listen.

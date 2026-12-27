@@ -15,25 +15,41 @@ pub(crate) fn run_of(window: HWND) -> Option<u64> {
     (pid != 0).then_some(pid.into())
 }
 
-/// The class of the window in front.
-pub(crate) fn kind_in_front() -> String {
+fn kind_of(window: HWND) -> String {
     let mut name = [0; 80];
     // SAFETY: the buffer is passed with its length; no window gives nothing.
-    let n = unsafe { GetClassNameW(GetForegroundWindow(), &mut name) };
+    let n = unsafe { GetClassNameW(window, &mut name) };
     String::from_utf16_lossy(&name[..n.max(0) as usize])
+}
+
+/// The class of the window in front.
+pub(crate) fn kind_in_front() -> String {
+    // SAFETY: takes nothing.
+    kind_of(unsafe { GetForegroundWindow() })
 }
 
 /// Whose window is in front. While Alt+Tab goes from one to the other, a window of Explorer's that nobody
 /// sees is there for some 20 ms. It isn't what was chosen, and Alt+Tab pressed again then is lost.
 pub(crate) fn in_front() -> Option<u64> {
+    // Asked once: between two questions the front can change.
     // SAFETY: takes nothing.
-    let run = run_of(unsafe { GetForegroundWindow() });
-    run.filter(|_| !choosing())
+    let window = unsafe { GetForegroundWindow() };
+    run_of(window).filter(|_| kind_of(window) != STAGING)
+}
+
+/// Whose window they have chosen with Alt+Tab. Nothing while the list is up, or goes.
+pub(crate) fn chosen() -> Option<u64> {
+    // SAFETY: takes nothing.
+    let window = unsafe { GetForegroundWindow() };
+    run_of(window).filter(|_| ![STAGING, LIST].contains(&kind_of(window).as_str()))
 }
 
 pub(crate) fn choosing() -> bool {
-    kind_in_front() == "ForegroundStaging"
+    kind_in_front() == STAGING
 }
+
+const STAGING: &str = "ForegroundStaging";
+const LIST: &str = "XamlExplorerHostIslandWindow";
 
 pub(crate) fn title_in_front() -> String {
     let mut name = [0; 80];
@@ -53,7 +69,7 @@ pub(crate) fn close(title: &str) {
 
 /// Whether the list of Alt+Tab is still up.
 pub(crate) fn switching() -> bool {
-    kind_in_front() == "XamlExplorerHostIslandWindow"
+    kind_in_front() == LIST
 }
 
 /// A click of the person's, near the lower right corner, where the form has nothing.

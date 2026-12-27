@@ -15,8 +15,8 @@ use windows_hands::Windows;
 
 mod person;
 mod stage;
-use person::{click_in, last_input, press, shown, switch_to};
-use stage::{Form, Nobody, open, wait};
+use person::{chosen, click_in, in_front, last_input, press, shown, switch_to};
+use stage::{Nobody, open, wait};
 
 fn pass(hands: &Windows, ms: u64) {
     let end = hands.now() + Duration::from_millis(ms);
@@ -25,15 +25,50 @@ fn pass(hands: &Windows, ms: u64) {
     }
 }
 
-/// They click in an app, and another comes forward with nobody touching anything.
-fn scene(form: &Form, clicked: u64, comes: u64) {
-    click_in(shown(clicked));
-    wait(&form.hands, "the app they clicked in", || form.front() == Some(clicked));
-    wait(&form.hands, "the other one", || {
-        switch_to(shown(comes));
-        form.front() == Some(comes)
-    });
-    pass(&form.hands, 100);
+/// The person does something, in a program of its own. Windows takes whoever sent the last input for the one
+/// that may bring windows forward: done from here it would be thirdhand that may.
+fn person(does: &str) {
+    let me = std::env::current_exe().unwrap();
+    let done = Command::new(me).args(["--ignored", "--exact", "as_the_person"]).env("DOES", does).output();
+    let done = done.unwrap();
+    assert!(done.status.success(), "{does}: {}", String::from_utf8_lossy(&done.stderr));
+}
+
+/// Not a test: does what the others ask of the person.
+#[test]
+#[ignore = "started by the others"]
+fn as_the_person() {
+    let Ok(does) = std::env::var("DOES") else { return };
+    let words: Vec<&str> = does.split(' ').collect();
+    let run = |n: usize| words[n].parse::<u64>().unwrap();
+    let hands = Windows::new();
+    match words[0] {
+        "clicks" => click_in(shown(run(1))),
+        // They click in an app, and another comes forward with nobody touching anything.
+        "scene" => {
+            click_in(shown(run(1)));
+            wait(&hands, "the app they clicked in", || in_front() == Some(run(1)));
+            wait(&hands, "the other one", || {
+                switch_to(shown(run(2)));
+                in_front() == Some(run(2))
+            });
+            pass(&hands, 100);
+        }
+        "presses" => {
+            let key = VIRTUAL_KEY(u16::try_from(run(1)).unwrap());
+            press(key, false);
+            press(key, true);
+        }
+        "switches" => {
+            press(VK_MENU, false);
+            press(VK_TAB, false);
+            press(VK_TAB, true);
+            wait(&hands, "the list of Alt+Tab", person::switching);
+            press(VK_MENU, true);
+            wait(&hands, "the choice", || chosen().is_some());
+        }
+        other => panic!("{other}"),
+    }
 }
 
 /// The front goes back just while the person holds Alt+Tab to choose another window: what they choose counts.
@@ -72,8 +107,8 @@ fn a_choice_goes_before_giving_back() {
             let said = engine.act(&call, "Contract", &steps).text;
             pass(200);
             press(VK_MENU, true);
-            wait(&form.hands, "what they chose", || form.front().is_some() && !person::switching());
-            let first = form.front();
+            wait(&form.hands, "what they chose", || chosen().is_some());
+            let first = chosen();
             pass(700);
             println!("chosen: {first:?}; {theirs} is theirs, {lent} was lent the front, {third:?} the third");
             assert!(form.front() == first, "it didn't stay: {:?}. {said}", form.front());
@@ -99,25 +134,25 @@ fn the_zero_move_is_only_for_someone_there() {
     let call = Call { caller: full, person: &Nobody, cancelled: &|| false };
     let click = serde_json::json!([{ "do": "click", "target": "News" }]);
     let pass = |ms| pass(&form.hands, ms);
-    let scene = || scene(&form, other, theirs);
+    let scene = || person(&format!("scene {other} {theirs}"));
     let sent = || {
         let (before, idle, from) = (last_input(), form.hands.person().idle, form.hands.now());
         let said = engine.act(&call, "Contract", &click).text;
-        let person = form.hands.person();
-        assert!(person.idle >= idle + form.hands.now().since(from) - Duration::from_millis(50), "{said}");
-        assert_eq!(person.front.app, Some(theirs), "{said}");
+        let now = form.hands.person();
+        assert!(now.idle >= idle + form.hands.now().since(from) - Duration::from_millis(50), "{said}");
+        assert_eq!(now.front.app, Some(theirs), "{said}");
         assert_eq!(form.front(), Some(theirs), "{said}");
         last_input() != before
     };
     scene();
     assert!(sent(), "the right is still there");
     // What they do next counts as ever.
-    click_in(shown(other));
+    person(&format!("clicks {other}"));
     wait(&form.hands, "the app they click in after it", || form.front() == Some(other));
     pass(700);
     assert_eq!(form.front(), Some(other), "they went there, and it was sent back");
     scene();
-    click_in(shown(theirs));
+    person(&format!("clicks {theirs}"));
     pass(100);
     assert!(!sent(), "they have clicked elsewhere since, so there is nothing to take back");
     scene();
@@ -157,7 +192,7 @@ fn after_it_the_person_goes_where_they_want() {
     let mut wrong = Vec::new();
     for ended in [false, true] {
         for what in ["a click", "Alt+Tab", "a program they start", "a dialog of theirs"] {
-            scene(&form, other, theirs);
+            person(&format!("scene {other} {theirs}"));
             let before = last_input();
             if ended {
                 let me = std::env::current_exe().unwrap();
@@ -171,17 +206,12 @@ fn after_it_the_person_goes_where_they_want() {
             }
             let came = match what {
                 "a click" => {
-                    click_in(shown(other));
+                    person(&format!("clicks {other}"));
                     pass(&form.hands, 700);
                     form.front() == Some(other)
                 }
                 "Alt+Tab" => {
-                    press(VK_MENU, false);
-                    press(VK_TAB, false);
-                    press(VK_TAB, true);
-                    wait(&form.hands, "the list of Alt+Tab", person::switching);
-                    press(VK_MENU, true);
-                    wait(&form.hands, "the choice", || form.front().is_some() && !person::switching());
+                    person("switches");
                     let first = form.front();
                     pass(&form.hands, 700);
                     first != Some(theirs) && form.front() == first
@@ -189,10 +219,9 @@ fn after_it_the_person_goes_where_they_want() {
                 _ => {
                     let (key, title) =
                         if what == "a dialog of theirs" { (VK_F6, "Dialog") } else { (VK_F5, "Started") };
-                    click_in(shown(theirs));
+                    person(&format!("clicks {theirs}"));
                     pass(&form.hands, 100);
-                    press(key, false);
-                    press(key, true);
+                    person(&format!("presses {}", key.0));
                     if !ended {
                         act();
                     }
