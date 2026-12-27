@@ -7,6 +7,7 @@ pub mod brief;
 mod build;
 pub mod check;
 pub mod fill;
+mod kept;
 mod keyfile;
 pub mod look;
 pub mod mcp;
@@ -33,6 +34,7 @@ use std::path::Path;
 use crate::apple::{APPLE, Apple, Pace};
 use crate::brief::Brief;
 use crate::check::Files;
+use crate::kept::Kept;
 use crate::look::Ready;
 use crate::person::{Person, Yes};
 use crate::plan::Plan;
@@ -211,7 +213,8 @@ fn command_of(
     let mut plan = if command == "compare" || !shop.questions.is_empty() {
         look::look(&apple, &app, &ready)?
     } else {
-        fill::fill(&apple, &app, &ready, yes, say)?
+        let kept = Kept::open(path, &apple, &ready.brief)?;
+        fill::fill(&apple, &app, &ready, (yes, &kept, (outside.now)()), say)?
     };
     // What was just filled in can be what kept a country closed, such as the age rating.
     if !shop.waiting.is_empty() && apple.writes() > 0 {

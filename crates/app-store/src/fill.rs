@@ -10,9 +10,10 @@ use serde_json::{Value, json};
 use crate::apple::Apple;
 use crate::brief::Brief;
 use crate::check::Media;
+use crate::kept::Kept;
 use crate::look::{Ready, look};
 use crate::person::{self, Yes};
-use crate::plan::{Act, Plan, Write};
+use crate::plan::{Act, Change, Plan, Write};
 use crate::trouble::Trouble;
 use crate::wire::Body;
 
@@ -28,18 +29,19 @@ pub(crate) fn fill(
     apple: &Apple<'_>,
     app: &Value,
     ready: &Ready,
-    yes: Yes<'_>,
+    (yes, kept, now): (Yes<'_>, &Kept, u64),
     say: &mut dyn FnMut(&str),
 ) -> Result<Plan, Trouble> {
-    until_same(apple, &mut || look(apple, app, ready), Bound::Asks(yes, &ready.brief), say)
+    until_same(apple, &mut || look(apple, app, ready), Bound::Fills(yes, &ready.brief, kept, now), say)
 }
 
 /// What may be written.
 pub(crate) enum Bound<'a> {
-    /// Only these changes, which the person has seen.
+    /// Only these changes, word for word, which the person has seen.
     Seen(&'a BTreeSet<String>),
-    /// Whatever differs. If the person can be asked, they are, before a write that reaches people or can't be undone.
-    Asks(Yes<'a>, &'a Brief),
+    /// Whatever differs. What it replaces is kept. If the person can be asked, they are, before a write that reaches
+    /// people, can't be undone, or replaces what somebody else did.
+    Fills(Yes<'a>, &'a Brief, &'a Kept, u64),
 }
 
 /// Looks, writes what differs, and looks again until nothing does.
@@ -53,8 +55,8 @@ pub(crate) fn until_same(
     let (mut accepted, mut refused) = (BTreeSet::<String>::new(), BTreeSet::<String>::new());
     let mut missing: BTreeMap<String, u32> = BTreeMap::new();
     let (mut lost, mut looks) = (0, 0);
-    // The changes the person said yes to.
-    let mut agreed = BTreeSet::<String>::new();
+    // The changes the person said yes to, whether this run made the version, and how much it replaced.
+    let (mut agreed, mut fresh, mut replaced) = (BTreeSet::<String>::new(), false, 0);
     loop {
         // Whatever ends this while a write is missing, that write may have arrived.
         let plan = look().map_err(|e| match missing.keys().next() {
@@ -90,26 +92,36 @@ pub(crate) fn until_same(
         match bound {
             Bound::Seen(seen) => {
                 let mut all = now.iter().flat_map(|w| &w.changes);
-                if let Some(new) = all.find(|c| !seen.contains(&c.to_string())) {
+                if let Some(new) = all.find(|c| !seen.contains(&c.exact())) {
                     return Err(Trouble::OutOfBounds(format!("a change the person hasn't seen: {new}")));
                 }
             }
-            Bound::Asks(Yes::Person(person), brief) => {
-                let changes = |w: &&Write| w.changes.iter().map(ToString::to_string).collect::<Vec<_>>();
-                let mut open = person::about(brief, &now);
+            Bound::Fills(Yes::Person(person), brief, kept, _) => {
+                let changes = |w: &&Write| w.changes.iter().map(Change::exact).collect::<Vec<_>>();
+                let mut open = person::about(brief, &now, kept, fresh);
                 open.retain(|_, writes| !writes.iter().flat_map(changes).all(|c| agreed.contains(&c)));
                 if !open.is_empty() {
-                    person.agrees(&open.keys().cloned().collect::<Vec<_>>())?;
+                    person
+                        .agrees(&open.keys().cloned().collect::<Vec<_>>())
+                        .map_err(|e| after(e, &accepted))?;
                     agreed.extend(open.values().flatten().flat_map(changes));
                     // That took a while: only what still differs in the same way is written.
                     continue;
                 }
             }
-            Bound::Asks(Yes::Code(_), _) => {}
+            Bound::Fills(Yes::Code(_), ..) => {}
         }
         for write in now {
+            if let Bound::Fills(_, _, kept, now) = bound {
+                let count = kept.note(write, now)?;
+                if replaced == 0 && count > 0 {
+                    say(&format!("kept    what was there before, in {} beside the brief", kept.name()));
+                }
+                replaced += count;
+            }
             match make(apple, &write.act) {
                 Ok(()) => {
+                    fresh |= matches!(&write.act, Act::Send { path, .. } if path == "/v1/appStoreVersions");
                     accepted.extend(write.changes.iter().map(|c| c.what.clone()));
                     write.changes.iter().for_each(|c| say(&format!("wrote   {c}")));
                 }
@@ -129,6 +141,20 @@ pub(crate) fn until_same(
                 Err(e) => return Err(e),
             }
         }
+    }
+}
+
+/// A no says what was sent before it: a yes to one question isn't undone by a no to the next.
+fn after(no: Trouble, accepted: &BTreeSet<String>) -> Trouble {
+    match no {
+        Trouble::Person(no) if accepted.is_empty() => {
+            Trouble::Person(format!("{no} Nothing was sent before that."))
+        }
+        Trouble::Person(no) => {
+            let sent = accepted.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
+            Trouble::Person(format!("{no} Sent before that, and still there: {sent}"))
+        }
+        e => e,
     }
 }
 

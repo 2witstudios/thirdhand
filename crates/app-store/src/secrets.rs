@@ -8,6 +8,7 @@ use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{Signature, SigningKey};
 use p256::pkcs8::DecodePrivateKey;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 
 /// Apple refuses a token that lives longer than 20 minutes.
 const LIFE: u64 = 15 * 60;
@@ -68,6 +69,12 @@ impl Key {
         Ok(Key { signer: secret.into(), id: id.to_owned(), issuer: issuer.map(str::to_owned) })
     }
 
+    /// A secret of its own that only this key gives, and always the same: for telling what was made with it.
+    pub(crate) fn seal(&self) -> [u8; 32] {
+        let signature: Signature = self.signer.sign(b"app-store: what this tool wrote itself");
+        Sha256::digest(signature.to_bytes()).into()
+    }
+
     /// A signed token, good from `now` (in seconds since 1970) for a quarter of an hour.
     pub fn token(&self, now: u64) -> String {
         let head = json!({ "alg": "ES256", "kid": self.id, "typ": "JWT" });
@@ -124,5 +131,15 @@ mod tests {
     fn a_wrong_key_is_not_quoted() {
         let error = Key::read("hunter2hunter2", "K", None).unwrap_err();
         assert!(!error.contains("hunter2"), "{error}");
+    }
+
+    #[test]
+    fn a_seal_is_the_keys_own_and_stays_the_same() {
+        let key = |seed: u8, id: &str| {
+            let signer = SigningKey::from_slice(&[seed; 32]).unwrap();
+            Key { signer, id: id.to_owned(), issuer: None }.seal()
+        };
+        assert_eq!(key(1, "a"), key(1, "b"));
+        assert_ne!(key(1, "a"), key(2, "a"));
     }
 }

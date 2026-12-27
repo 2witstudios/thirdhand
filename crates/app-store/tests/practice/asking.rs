@@ -253,13 +253,16 @@ fn submitted_by_the_person_while_they_were_asked() {
 fn pictures_are_taken_out_only_with_a_yes_for_as_many() {
     let (desk, fake) = (Desk::new(), apple());
     desk.run("fill", &fake).ends(0, "");
+    // As if somebody else had put them there.
+    fs::remove_file(desk.dir.join("brief.kept.jsonl")).unwrap();
     fake.log.borrow_mut().clear();
     fs::write(desk.dir.join("three.png"), png(1290, 2796, 9)).unwrap();
     let desk = desk.with("[\"one.png\", \"two.png\"]", "[\"three.png\"]");
     let mut client = Client::new(fake);
     let told = client.run(&desk, "fill", &mut |_| answer("decline", &Value::Null, &Value::Null));
     assert!(
-        told.asked[0].starts_with("Take 2 pictures out of com.example.notes 1.1 build 57, en-US "),
+        told.asked[0]
+            .starts_with("Replace 2 pictures in com.example.notes 1.1, which this tool didn't put there?"),
         "{:?}",
         told.asked
     );

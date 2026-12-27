@@ -7,6 +7,7 @@ mod building;
 mod client;
 mod curl;
 mod filling;
+mod keeping;
 mod moments;
 mod pages;
 mod racing;

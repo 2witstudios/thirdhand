@@ -83,6 +83,13 @@ impl Act {
     }
 }
 
+impl Change {
+    /// All of it, word for word. What is shown can be cut short.
+    pub(crate) fn exact(&self) -> String {
+        json!([self.what, self.have, self.want]).to_string()
+    }
+}
+
 impl Write {
     /// One request that makes one change.
     pub fn one(what: String, have: Value, want: Value, act: Act) -> Write {
