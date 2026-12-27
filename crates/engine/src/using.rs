@@ -56,7 +56,7 @@ pub(crate) fn used_in(app: &App, c: &Control, view: &View, around: &[Control]) -
     let dialog = around.first().is_some_and(|w| w.role == Role::Dialog);
     // What a list holds is no warning: a price in a row is what is for sale.
     let texts = said_around(app, around, c, false);
-    let looks = c.role == Role::Link && !acts(&c.label) && !asked_beside(around, c, dialog);
+    let looks = c.role == Role::Link && !acts(&c.label) && !asked_beside(around, c, view);
     // A link says where it leads. On its own website that is looking, unless its name does something.
     if let Some(site) = c.leads.as_ref().filter(|_| looks) {
         let title = format!("open and use {site} with the link {}", title(c));
@@ -160,16 +160,17 @@ pub(crate) fn used_in(app: &App, c: &Control, view: &View, around: &[Control]) -
     Some(found)
 }
 
-/// Whether something beside a link asks a question that the link may answer: its dialog, or a sentence near it on a
-/// page that speaks of a risk.
-fn asked_beside(around: &[Control], c: &Control, dialog: bool) -> bool {
+/// Whether something beside a link asks a question that the link may answer: anything in its dialog, or a sentence near
+/// it on a page that asks for a decision, speaks of a risk or has a sum.
+fn asked_beside(around: &[Control], c: &Control, view: &View) -> bool {
+    let says = |o: &Control, asks: &dyn Fn(&str) -> bool| {
+        o.id != c.id && !o.role.acts() && (asks(&o.label) || asks(&o.value))
+    };
     let at = around.iter().position(|o| o.id == c.id).unwrap_or(0);
-    let near = |i: usize| dialog || i.abs_diff(at) <= NEAR;
-    let asks = |t: &str| question(t) && (dialog || decides(t) || !amounts(t).is_empty());
-    around
-        .iter()
-        .enumerate()
-        .any(|(i, o)| near(i) && o.id != c.id && !o.role.acts() && (asks(&o.label) || asks(&o.value)))
+    let near = &around[at.saturating_sub(NEAR)..around.len().min(at + NEAR + 1)];
+    let decision = |t: &str| question(t) && (decides(t) || !amounts(t).is_empty());
+    near.iter().any(|o| says(o, &decision))
+        || view.dialog(c.id).is_some_and(|all| all.iter().any(|o| says(o, &question)))
 }
 
 /// A command from a button that opens a list of them: Share, then Mail. It is a button like any other, with

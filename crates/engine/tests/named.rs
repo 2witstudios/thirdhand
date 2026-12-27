@@ -7,6 +7,7 @@ use std::sync::Mutex;
 
 use common::{Desk, allows};
 use engine::guard::{Ask, Question, Said};
+use engine::risk::Risk;
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use engine::{Call, Outcome};
 use hands::fake::{Does, FakeApp, Widget, w};
@@ -101,17 +102,48 @@ fn what_an_unknown_name_on_a_link_lets_through() {
     }
 }
 
-/// Where a product's link is asked about for another reason, nobody is told that it costs money.
+/// Under a question every link is an answer, whatever it is called: in a dialog that asks anything, and on a page close
+/// to a sentence that asks for a decision. Far from it, or beside a heading that only wonders, it leads somewhere.
+#[test]
+fn a_link_under_a_question_answers_it() {
+    let far = || (0..9).map(|i| w(Role::Text, &format!("Line {i}")).at(SHOP)).collect::<Vec<_>>();
+    let text = |says: &str| vec![w(Role::Text, "").at(SHOP).holds(says)];
+    let dialog = |says: &str| vec![w(Role::Dialog, says).at(SHOP)];
+    for (what, before, asks) in [
+        ("in a dialog", dialog("Ready for more?"), true),
+        ("beside a decision", text("Delete all your photos?"), true),
+        ("beside a sum", text("Another month for $9.00?"), true),
+        ("far from it", [text("Delete all your photos?"), far()].concat(), false),
+        ("beside a heading", text("What grows in the shade?"), false),
+    ] {
+        let mut zorp = link("Zorp");
+        zorp.control.depth = 2;
+        let widgets = [vec![w(Role::Page, "Shop").at(SHOP)], before, vec![zorp]].concat();
+        let desk = desk(Kind::Browser, widgets, common::known(Caller::default()));
+        assert_eq!(!does(&desk, Said::No, &click("Zorp")).1.is_empty(), asks, "{what}");
+    }
+}
+
+/// Where a product's link is asked about for another reason, nobody is told that it costs money, and "pay: never" has
+/// nothing against it.
 #[test]
 fn a_product_link_never_costs_money() {
     let name = "Red tulips, ten bulbs, $12.50";
-    let away = link(name).leads("https://shop.example.net/");
-    let desk =
-        desk(Kind::Browser, vec![w(Role::Page, "Shop").at(SHOP), away], common::known(Caller::default()));
-    let (_, asked) = does(&desk, Said::No, &click(name));
-    let [question] = &asked[..] else { panic!("{asked:?}") };
-    assert!(!question.risk.to_string().contains("money"), "{question:?}");
-    assert!(question.what.contains("open and use shop.example.net"), "{}", question.what);
+    let mut unaddressed = link(name);
+    unaddressed.control.leads = None;
+    for (away, says) in
+        [(link(name).leads("https://shop.example.net/"), "shop.example.net"), (unaddressed, name)]
+    {
+        let widgets = || vec![w(Role::Page, "Shop").at(SHOP), away.clone()];
+        let asks = desk(Kind::Browser, widgets(), common::known(Caller::default()));
+        let (_, asked) = does(&asks, Said::No, &click(name));
+        let [question] = &asked[..] else { panic!("{asked:?}") };
+        assert_ne!(question.risk, Risk::Pay, "{question:?}");
+        assert!(question.what.contains(says) && !question.what.contains(", for $"), "{}", question.what);
+        let full = desk(Kind::Browser, widgets(), never(Level::Full, Some(What::Pay), Where::AnyApp));
+        does(&full, Said::No, &click(name));
+        assert_eq!(full.record(), ["done"], "{says}");
+    }
 }
 
 fn inside(mut widget: Widget) -> Widget {
@@ -139,10 +171,26 @@ fn a_price_counts_in_its_own_row() {
     }
 }
 
+/// What is owed costs that wherever it stands on a page, for a button that agrees. A price there is only a price.
+#[test]
+fn a_total_counts_wherever_it_stands() {
+    for (says, costs) in [("Total: $45.00", true), ("Tulips: $45.00", false)] {
+        let widgets = vec![
+            w(Role::Page, "Shop").at(SHOP),
+            w(Role::Text, "").at(SHOP).holds(says),
+            w(Role::Button, "Confirm").at(SHOP),
+        ];
+        let desk = desk(Kind::Browser, widgets, common::known(Caller::default()));
+        let (_, asked) = does(&desk, Said::No, &click("Confirm"));
+        assert_eq!(asked[0].risk == Risk::Pay, costs, "{says}: {asked:?}");
+        assert_eq!(asked[0].what.contains(", for $45.00"), costs, "{says}: {asked:?}");
+    }
+}
+
 /// Everybody who gets it is told, or how many they are, and then there is no "always".
 #[test]
 fn whoever_gets_it_is_told() {
-    for (many, whole) in [(3, true), (60, false)] {
+    for (many, whole) in [(3, true), (34, false)] {
         let whom: Vec<String> = (0..many).map(|i| format!("person{i:02}@example.org")).collect();
         let widgets = vec![w(Role::Field, "To").holds(&whom.join(", ")), w(Role::Button, "Send")];
         let desk = desk(Kind::Ordinary, widgets, common::here());
@@ -150,8 +198,21 @@ fn whoever_gets_it_is_told() {
         let [question] = &asked[..] else { panic!("{asked:?}") };
         assert_eq!(whom.iter().all(|one| question.what.contains(one)), whole, "{}", question.what);
         assert_eq!(question.always.is_some(), whole, "{}", question.what);
-        assert!(whole || question.what.contains("60 people"), "{}", question.what);
+        assert!(whole || question.what.contains("34 people"), "{}", question.what);
         assert!(question.what.contains(&whom[0]), "{}", question.what);
+    }
+}
+
+/// What is filled in goes along with sending. Of a step nobody knows, nobody knows that either.
+#[test]
+fn what_goes_along_is_only_said_to_where_it_does() {
+    let widgets =
+        vec![w(Role::Field, "Subject").holds("Friday"), w(Role::Button, "Send"), w(Role::Button, "Zorp")];
+    for (name, says) in
+        [("Send", ". With “Subject”: “Friday”"), ("Zorp", ". On the screen: “Subject”: “Friday”")]
+    {
+        let (_, asked) = does(&desk(Kind::Ordinary, widgets.clone(), common::here()), Said::No, &click(name));
+        assert!(asked[0].what.contains(says), "{}", asked[0].what);
     }
 }
 
