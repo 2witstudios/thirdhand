@@ -19,7 +19,7 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std"
 # Asking apps what they show, through Accessibility.
 objc2-application-services = { version = "0.3.2", default-features = false, features = ["std", "AXError", "AXUIElement", "AXValue", "HIServices", "libc"] }
 # What its answers are made of.
-objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFAttributedString", "CFData", "CFDictionary", "CFNumber", "CFRunLoop", "CFString", "CFURL"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFAttributedString", "CFCGTypes", "CFData", "CFDictionary", "CFNumber", "CFRunLoop", "CFString", "CFURL"] }
 # When the person last touched the keyboard or the mouse, key presses for one app, and whether a menu is open.
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGEvent", "CGEventSource", "CGEventTypes", "CGRemoteOperation", "CGWindow", "CGWindowLevel", "libc"] }
 # Notifications, names and places.

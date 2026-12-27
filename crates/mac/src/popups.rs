@@ -2,6 +2,8 @@
 //! once, with the front lent to its app, read, and shut again at once. From then on its items can be pressed
 //! without opening it. Found by the proof lane; why is in `docs/mac.md`.
 
+use std::sync::mpsc::channel;
+
 use hands::{Answer, Control, Moment, Role};
 use objc2_core_graphics::*;
 
@@ -50,15 +52,36 @@ fn open(s: &Session, el: &El, until: Moment) -> Result<Answer, No> {
     let from = clock::now();
     // The rest of the time is for shutting it.
     let most = until.min(from + clock::left(until) * 2 / 3);
+    let (tell, told) = channel();
     let its = el.clone();
     // It answers only once the list is shut.
     std::thread::spawn(move || {
-        let _ = its.perform("AXPress", until);
+        let _ = tell.send(its.perform("AXPress", until));
         ears::ring();
     });
-    let menu = ears::wait(most, || s.menu_of(el, most).filter(|menu| !names(menu, most).is_empty()));
-    let shown = clock::now();
-    let shut = shut(s.pid, menu.as_ref(), until);
+    // A click that is on its way would go into this app, so then it is broken off.
+    let hand = front::pointer();
+    let moved = || front::pointer() != hand;
+    let mut menu = None;
+    while menu.is_none() && !moved() && !clock::left(most).is_zero() {
+        menu = s.menu_of(el, most).filter(|menu| !names(menu, most).is_empty());
+        if menu.is_none() {
+            ears::next(most.min(clock::now() + quirks::WINDOW_SERVER));
+        }
+    }
+    let (shown, moved) = (clock::now(), moved());
+    // Broken off, it may still be about to open. So it is over only once the app has answered.
+    let mut over = false;
+    while !over && !clock::left(until).is_zero() {
+        if is_open(s.pid) {
+            shut(s.pid, menu.clone().or_else(|| s.menu_of(el, until)).as_ref(), until);
+        }
+        over = told.try_recv().is_ok();
+        if !over {
+            ears::next(until.min(clock::now() + quirks::WINDOW_SERVER));
+        }
+    }
+    let shut = over && !is_open(s.pid);
     clock::trace(&format!(
         "a list: read {} after {:?}, shut {shut} after {:?}",
         menu.is_some(),
@@ -66,6 +89,7 @@ fn open(s: &Session, el: &El, until: Moment) -> Result<Answer, No> {
         clock::now().since(from)
     ));
     match (menu, shut) {
+        (_, true) if moved => Err(No::Changed),
         (Some(_), true) => Ok(Answer::Shown),
         (None, true) => Err(No::Cannot("it opened no list")),
         // The helper still knows of it, and shuts it if we end.

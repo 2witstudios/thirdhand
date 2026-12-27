@@ -132,7 +132,7 @@ impl Hands for Mac {
     }
 
     fn person(&self) -> Person {
-        Person { front: front::now(), idle: front::idle() }
+        Person { front: front::now(), idle: front::still() }
     }
 
     fn give_back(&self) {
