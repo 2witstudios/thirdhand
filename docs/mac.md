@@ -43,8 +43,8 @@ For the record of the desk (HAND-2.7). Measured on hosted macOS 15 and 26 (runs 
 |---|---|---|
 | A window, an alert, a sheet or a file dialog opens in an app | Accessibility, if we listen on that app: `AXWindowCreated` or `AXSheetCreated`, and `AXFocusedWindowChanged` | mostly 3 to 40 ms **before** it can be seen; up to 10 ms after for an alert, up to 117 ms for a file dialog |
 | It closes | `AXFocusedWindowChanged` on what is left | about the same time |
-| macOS asks something in a window of its own (`UserNotificationCenter`) | an ordinary activation notification for that program | 13 to 153 ms before it can be seen |
-| It asks for a password (`SecurityAgent`) | the same | 58 to 200 ms before |
+| macOS asks something in a window of its own (`UserNotificationCenter`) | an ordinary activation notification for that program | 31 to 148 ms before it can be seen (6 times) |
+| It asks for a password (`SecurityAgent`) | the same | 58 to 201 ms before (6 times) |
 | It warns about a downloaded app (`CoreServicesUIAgent`) | **no notification**, though it takes the keyboard. Only the system-wide `AXFocusedApplication` shows it, and has to be asked | 7 ms before, twice |
 | A second question of the same kind while one is open | nothing seen | |
 | The question is answered | an activation notification for the app that was there before; macOS puts it back by itself | within 100 ms |
