@@ -164,16 +164,21 @@ pub fn exchange(next: &Next, own: &str, by: Instant, _turn: &Turn) -> Said<()> {
         let _ = std::fs::rename(&kept, &older);
     }
     let moved = if moves { std::fs::rename(&next.at, &kept) } else { Ok(()) };
-    let starts = place::placed(&app).and_then(|()| checked(&app)).and_then(|there| {
-        if there.version != next.version {
-            return Err("it was exchanged for another one meanwhile".to_owned());
-        }
+    let known = place::placed(&app).and_then(|()| checked(&app)).and_then(|there| {
+        let same = there.version == next.version;
+        same.then_some(()).ok_or_else(|| "it was exchanged for another one meanwhile".to_owned())
+    });
+    // Nothing of an app that wasn't accepted may run, not even to end it.
+    let accepted = known.is_ok();
+    let starts = known.and_then(|()| {
         has(&app, "register")?;
         let says = has(&app, "running")?;
         if says == next.version { Ok(()) } else { Err(format!("it says that it is {says}")) }
     });
     if let Err(why) = starts {
-        let _ = has(&app, "unregister");
+        if accepted {
+            let _ = has(&app, "unregister");
+        }
         swap(&app, if moved.is_ok() { &kept } else { &next.at })?;
         if moves {
             let _ = std::fs::remove_dir_all(&kept);
