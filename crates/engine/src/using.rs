@@ -2,7 +2,7 @@
 
 use crate::choosing::at_once;
 use crate::deeds::acts;
-use crate::draft::{NEAR, SMALL, other, picture_near};
+use crate::draft::{NEAR, SMALL, nameless, other};
 use crate::habit::habit;
 use crate::hands::{self, App};
 use crate::money::amounts;
@@ -112,7 +112,7 @@ enum Source {
     Picture,
     Refused,
     Saved,
-    Cut,
+    Unread,
 }
 
 /// What one of them found.
@@ -136,7 +136,7 @@ const SOURCES: [(Source, Finds); 11] = [
     (Source::Refused, |s| s.refused()),
     (Source::Saved, |s| s.saved()),
     (Source::Warnings, |s| s.warnings()),
-    (Source::Cut, |s| Fact::from(s.view.cut.then_some(Risk::Unclear))),
+    (Source::Unread, |s| Fact::from(s.unread().then_some(Risk::Unclear))),
     (Source::Unknown, |s| Fact::from(s.unnamed.then_some(Risk::Unclear))),
     (Source::Address, |s| s.address()),
 ];
@@ -150,12 +150,15 @@ impl Kind {
             Source::Name | Source::Value => self == Kind::Looks,
             // What its window says of an answer is all told by what it agrees to, or refuses.
             Source::Warnings => self != Kind::Does,
-            Source::Agreed | Source::Filled | Source::Picture => self != Kind::Agrees,
+            Source::Agreed | Source::Filled => self != Kind::Agrees,
+            // Icons without a name are everywhere, and none of them changes what "Copy" or "Cancel" does.
+            Source::Picture => !matches!(self, Kind::Agrees | Kind::Does),
             Source::Refused => self != Kind::Refuses,
             Source::Saved => self != Kind::Saves,
             Source::Unknown => self != Kind::Does,
-            // Whatever wasn't read can be the question.
-            Source::Cut => !matches!(self, Kind::Agrees | Kind::Refuses | Kind::Saves),
+            // Whatever wasn't read can be the question, or a warning. In a dialog nothing is one of these two then; no
+            // long page is ever read whole.
+            Source::Unread => matches!(self, Kind::Known | Kind::Looks),
         }
     }
 }
@@ -177,6 +180,8 @@ struct Step<'v> {
     topic: bool,
     /// Whether no word in its name is known.
     unnamed: bool,
+    /// Whether it is in a dialog that wasn't read whole.
+    unsure: bool,
     /// Whether it says something beside its name.
     more: bool,
     /// Whether it is in a dialog, or in a window that is about one thing.
@@ -193,7 +198,7 @@ impl<'v> Step<'v> {
         let answer = answers(&c.label);
         let agrees = answer == Some(Answers::Agrees) || names::agrees(&c.label);
         let leads = matches!(c.role, Role::Link | Role::Tab | Role::Disclosure);
-        let topic = leads && !acts(&c.label) && !asked_beside(around, c, view);
+        let topic = leads && !blank(&c.label) && !acts(&c.label) && !asked_beside(around, c, view);
         let mut step = Step {
             app,
             c,
@@ -202,15 +207,18 @@ impl<'v> Step<'v> {
             kind: Kind::Does,
             topic,
             unnamed: false,
+            unsure: false,
             more: !value.is_empty() && value != c.label && c.tick.is_none(),
             dialog: around.first().is_some_and(|w| w.role == Role::Dialog),
             small: around.len() <= SMALL,
             texts: said_around(app, around, c, false),
             prices: Prices::of(view, around, c, agrees || names::commits(&c.label)),
         };
+        step.unsure = (step.dialog || view.dialog(c.id).is_some()) && step.unread();
+        step.topic &= !step.unsure;
         step.unnamed = step.name().risks.is_empty() && step.value().risks.is_empty();
         step.kind = match answer {
-            _ if topic && (c.role != Role::Link || c.leads.is_some()) => Kind::Looks,
+            _ if step.topic && (c.role != Role::Link || c.leads.is_some()) => Kind::Looks,
             _ if agrees => Kind::Agrees,
             Some(_) => Kind::Refuses,
             None if names::saves(&c.label) && !step.more && !saves_more(app, around, Some(c)) => Kind::Saves,
@@ -229,6 +237,7 @@ impl<'v> Step<'v> {
         let against = |t: &&str| self.warns(t) && (self.small || sentence(t));
         self.unnamed
             && !self.more
+            && !self.unsure
             && (place || lists || names::harmless(name))
             && !self.texts.iter().any(against)
             && !at_once(&self.sentences())
@@ -313,9 +322,13 @@ impl<'v> Step<'v> {
 
     /// Nobody knows what a picture says that couldn't be read.
     fn picture(&self) -> Fact<'v> {
-        let at = self.around.iter().position(|o| o.id == self.c.id).unwrap_or(0);
-        let near = if self.dialog || self.small { self.around.len() } else { NEAR };
-        Fact::from(picture_near(self.around, at, near).then_some(Risk::Unclear))
+        let all = self.kind == Kind::Agrees && (self.dialog || self.small);
+        Fact::from(nameless(self.around, self.c.id, all, true).then_some(Risk::Unclear))
+    }
+
+    /// Whether something that could be about it wasn't read. A platform tells no empty text.
+    fn unread(&self) -> bool {
+        self.view.cut || nameless(self.around, self.c.id, self.dialog || self.small, false)
     }
 
     /// What a refusal ends.

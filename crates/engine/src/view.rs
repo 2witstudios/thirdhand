@@ -60,7 +60,8 @@ pub struct Control {
     /// Whether it is in the app's own window or on a website, and on which. The page's whole address goes
     /// nowhere else, neither into its label nor its value: it can have a password in it.
     pub place: Place,
-    /// For a link: whose page its address leads to, by [`Site::linked`]. Nothing if the platform can't tell.
+    /// For a link: whose page its address leads to, by [`Site::linked`]. [`Site::Untold`] if it has an address that couldn't
+    /// be read; nothing if it has none, or the platform never reads them.
     pub leads: Option<Site>,
     /// The control whose list this option belongs to.
     pub of: Option<Id>,
@@ -85,6 +86,7 @@ pub enum Role {
     Dialog,
     #[default]
     Group,
+    /// Something to read. One that couldn't be read is told without a name and a value, and an empty one isn't told.
     Text,
     Heading,
     Page,

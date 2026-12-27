@@ -443,7 +443,7 @@ What it is asked for is said beside it: "It may send something", "It costs money
 - **Whoever gets it is told, all of them.** If they don't fit, it says how many there are and the first names, `to 60 people: ana@example.org, …`, and there is no "always".
 - **Which button, to whom and for how much always fit.** What is filled in comes before what the window says.
 - **A text over 200 characters is shortened, and said to be**: `…” (shortened)`. A sum in the part that was left out is still told.
-- **What isn't told is counted**: "3 more in the window not told here: look there before you say yes". It also says if a picture that couldn't be read is beside the button.
+- **What isn't told is counted**: "3 more in the window not told here: look there before you say yes". It also says if something beside the button couldn't be read: a picture, a text or a ticked box without a name.
 - **Nothing an app writes can end a quote.** Quotation marks in it are shown as `"`, and ours are `“` and `”`.
 
 ### For this job, and always

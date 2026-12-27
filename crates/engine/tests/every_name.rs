@@ -3,150 +3,24 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 mod common;
+#[path = "common/every.rs"]
+mod every;
 #[path = "common/ways.rs"]
 mod ways;
 
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-use engine::guard::{Case, Guard, Question, Verdict};
-use engine::rules::{Answer, Caller, Level, Rule, What, Where};
-use engine::table::Table;
-use hands::{Action, App, Control, Id, Kind, Moment, Place, Role, Site, Tick, View};
-
-const SHOP: &str = "https://example.com/";
-const BANK: &str = "bank.example.org";
-const WHATS: [What; 7] =
-    [What::Pay, What::Delete, What::Publish, What::Send, What::Share, What::Upload, What::Install];
-const RISKY: &str = include_str!("../src/words.rs");
-const KNOWN: &str = include_str!("../src/known.rs");
-const PHRASES: &str = include_str!("../src/phrases.rs");
-
-/// The entries of every list in one of the engine's files, or of the one with this name.
-fn entries(file: &'static str, list: Option<&str>) -> Vec<String> {
-    let file = list.map_or(file, |name| {
-        let from = file.find(&format!("static {name}: List")).unwrap();
-        &file[from..from + file[from..].find(");").unwrap()]
-    });
-    let code: Vec<&str> = file.lines().filter(|l| !l.trim_start().starts_with("//")).collect();
-    let code = code.join("\n").replace("\\\n", " ");
-    // What stands between quotes, in the code.
-    let lists = code.split('"').skip(1).step_by(2);
-    let clean = |e: &str| {
-        let words = e.trim().trim_matches(['=', '^', '$', '*']);
-        words.split_whitespace().collect::<Vec<_>>().join(" ")
-    };
-    let all: BTreeSet<String> = lists.flat_map(|l| l.split(',')).map(clean).collect();
-    all.into_iter().filter(|e| !e.is_empty() && !e.contains('#')).collect()
-}
-
-static NAMES: LazyLock<Vec<String>> = LazyLock::new(|| {
-    let all: BTreeSet<String> =
-        [RISKY, KNOWN, PHRASES].into_iter().flat_map(|file| entries(file, None)).collect();
-    assert!(all.len() > 3_000, "{}", all.len());
-    all.into_iter().collect()
-});
-
-/// One that never may do these, or never be there, and may do all else.
-fn never(whats: &[Option<What>], place: Where) -> Table {
-    let mut caller = Caller::at(Level::Full);
-    let rule = |what: &Option<What>| Rule {
-        answer: Answer::Never,
-        ..common::allows(&format!("never {what:?}"), *what, place.clone())
-    };
-    caller.layers[0].rules = whats.iter().map(rule).collect();
-    Table::new(caller, Vec::new())
-}
-
-thread_local! {
-    static NEVERS: Vec<Table> = WHATS.iter().map(|what| never(&[Some(*what)], Where::AnyApp)).collect();
-    static NOTHING: Table = never(&WHATS.map(Some), Where::AnyApp);
-    static ASKS: Table = Table::new(common::known(Caller::default()), Vec::new());
-}
-
-/// The same at Ask.
-fn asks(view: &View, action: Action) -> Verdict {
-    ASKS.with(|table| judge(table, view, action))
-}
-
-fn judge(table: &Table, view: &View, action: Action) -> Verdict {
-    let app = App {
-        run: 1,
-        name: "App".into(),
-        key: "test.app".into(),
-        kind: Kind::Browser,
-        running: true,
-        installed: true,
-    };
-    Guard::default().judge(table, Case { app, action, view, marked: false, now: Moment::default() }, None)
-}
-
-/// What becomes of a click: the question for it, and which kinds of step stop it where they are at never.
-struct Came {
-    asked: Option<Question>,
-    stopped: Vec<What>,
-}
-
-fn click(view: &View, c: &Control) -> Came {
-    let asked = match asks(view, Action::Press(c.clone())) {
-        Verdict::Ask(question) => Some(*question),
-        Verdict::Go(_) => None,
-        Verdict::Never(no) => panic!("{no:?}"),
-    };
-    // What isn't even asked about has nothing in it that a rule for a kind of step could stop.
-    let stops = |table: &Table| matches!(judge(table, view, Action::Press(c.clone())), Verdict::Never(_));
-    let mut stopped = Vec::new();
-    if asked.is_some() && NOTHING.with(stops) {
-        NEVERS.with(|nevers| {
-            stopped.extend(WHATS.iter().zip(nevers).filter(|(_, table)| stops(table)).map(|(what, _)| *what));
-        });
-    }
-    Came { asked, stopped }
-}
-
-fn at(id: u64, depth: u8, role: Role, label: &str) -> Control {
-    let place = if role == Role::Window { Place::App } else { Place::page(SHOP, None) };
-    Control { id: Id(id), role, label: label.into(), depth, place, ..Control::default() }
-}
-
-const IT: u64 = 9;
-
-/// This name on a page: a link there leads on in the same website.
-fn named(role: Role, name: &str) -> Control {
-    let leads = (role == Role::Link).then(|| Site::Host("example.com".into()));
-    Control { leads, ..at(IT, 3, role, name) }
-}
-
-/// The page with a dialog in it, and in there what is said and the control.
-fn dialog(says: &[Control], c: &Control) -> View {
-    let mut all =
-        vec![at(1, 0, Role::Window, "Shop"), at(2, 1, Role::Page, "Shop"), at(3, 2, Role::Dialog, "")];
-    all.extend(says.iter().cloned());
-    all.push(c.clone());
-    View { controls: all, ..View::default() }
-}
-
-/// The same without one.
-fn plain(says: &[Control], c: &Control) -> View {
-    let mut view = dialog(says, c);
-    view.controls.remove(2);
-    view
-}
-
-fn text(id: u64, says: &str) -> Control {
-    at(id, 3, Role::Text, says)
-}
+use engine::guard::{Question, Verdict};
+use engine::rules::Where;
+use every::*;
+use hands::{Action, Control, Role, Site, Tick, View};
 
 /// What the question says in quotes, or of money and places, which more facts may not take out of it.
 fn parts(question: &Question) -> Vec<String> {
     let quoted = question.what.split('“').skip(1).filter_map(|rest| rest.split('”').next());
     let named = ["$45.00", BANK].into_iter().filter(|part| question.what.contains(part));
     quoted.chain(named).map(str::to_owned).collect()
-}
-
-fn fails(what: &str, all: &BTreeSet<String>) {
-    let some: Vec<&String> = all.iter().take(30).collect();
-    assert!(all.is_empty(), "{what}: {} of them, such as {some:#?}", all.len());
 }
 
 /// Whether it says something only as the whole name, or at its end: "everyone", "order".
