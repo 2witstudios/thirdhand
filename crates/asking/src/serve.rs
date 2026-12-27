@@ -72,6 +72,14 @@ impl<'p, P: Program> Connection<'p, P> {
                     continue;
                 }
                 match serde_json::from_slice(&line) {
+                    Ok(m) if lines::same_key_twice(&line) => {
+                        let id = Some(&m["id"]).filter(|id| id.is_string() || id.is_number());
+                        self.refuse(
+                            id.unwrap_or(&Value::Null),
+                            INVALID_REQUEST,
+                            "The same key stands in it twice",
+                        );
+                    }
                     // The protocol of March 2025 had several in one line.
                     Ok(Value::Array(all)) if !all.is_empty() => all.iter().for_each(|m| self.take(scope, m)),
                     Ok(m) => self.take(scope, &m),

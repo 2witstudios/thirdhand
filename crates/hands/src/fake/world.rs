@@ -75,6 +75,8 @@ enum Work {
 #[allow(missing_docs)]
 pub struct World {
     pub now: Moment,
+    /// How many seconds the date is further than that: the computer slept, or somebody set its clock.
+    pub date: i64,
     pub apps: Vec<FakeApp>,
     /// The app that really is in front, whatever is known of it. None for a locked screen.
     pub front: Option<u64>,

@@ -211,7 +211,14 @@ impl Client {
     }
 
     /// Sends a request of the modern protocol, and gives its number.
-    pub fn post(&mut self, method: &str, mut params: Value) -> u64 {
+    pub fn post(&mut self, method: &str, params: Value) -> u64 {
+        let (id, line) = self.message(method, params);
+        self.raw(&line);
+        id
+    }
+
+    /// The same, without sending it.
+    pub fn message(&mut self, method: &str, mut params: Value) -> (u64, String) {
         params["_meta"] = json!({
             "io.modelcontextprotocol/protocolVersion": "2026-07-28",
             "io.modelcontextprotocol/clientInfo": {"name": "tests", "version": "0"},
@@ -220,13 +227,18 @@ impl Client {
         if let Some(caller) = &self.caller {
             params["_meta"]["dev.purepoint/caller"] = caller.clone();
         }
-        self.plain(method, params)
+        self.line(method, params)
+    }
+
+    fn line(&mut self, method: &str, params: Value) -> (u64, String) {
+        self.next += 1;
+        let line = json!({"jsonrpc": "2.0", "id": self.next, "method": method, "params": params});
+        (self.next, line.to_string())
     }
 
     pub fn plain(&mut self, method: &str, params: Value) -> u64 {
-        self.next += 1;
-        let id = self.next;
-        self.raw(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string());
+        let (id, line) = self.line(method, params);
+        self.raw(&line);
         id
     }
 

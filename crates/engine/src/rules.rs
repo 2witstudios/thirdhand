@@ -164,6 +164,9 @@ pub struct Caller {
     pub name: String,
     /// What it is doing, if that can be told: "for this job" counts for as long as this is the same.
     pub job: Option<String>,
+    /// Whether the job is a program's connection, since nobody says when its job ends. A yes for it ends with the
+    /// connection, and [`AT_MOST`] after it was given.
+    pub until_closed: bool,
     /// All who have a say. The strictest counts.
     pub layers: Vec<Layer>,
     /// What the person said always to. Each turns an "ask" into an "allow".
@@ -180,9 +183,12 @@ impl Caller {
     /// Somebody of whom only this is known.
     pub fn at(level: Level) -> Caller {
         let layer = Layer { name: "this computer".into(), level, rules: Vec::new() };
-        Caller { name: String::new(), job: None, layers: vec![layer], kept: Vec::new() }
+        Caller { name: String::new(), job: None, until_closed: false, layers: vec![layer], kept: Vec::new() }
     }
 }
+
+/// How long a yes holds at most that was given to a program until it closes, in seconds: 12 hours.
+pub const AT_MOST: u64 = 12 * 60 * 60;
 
 /// The date, if the computer's clock can't be right.
 pub(crate) const NO_DATE: u64 = u64::MAX;

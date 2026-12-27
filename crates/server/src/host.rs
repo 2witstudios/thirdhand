@@ -5,7 +5,7 @@ use std::io::{BufReader, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use asking::{About, Chat, Done, Program};
 use engine::guard::{Ask, Question, Said};
@@ -27,9 +27,6 @@ pub trait Window: Send + Sync {
     /// closes in the same way.
     fn resume(&self, over: &dyn Fn() -> bool) -> bool;
 }
-
-/// The longest that "for this job" holds for a client that isn't known.
-const A_JOB: Duration = Duration::from_secs(12 * 60 * 60);
 
 /// The other end of a connection, as the system knows it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -152,7 +149,7 @@ impl Host {
             Want::Mcp => {
                 if link::answer(&mut to, Ok("")).is_ok() {
                     let number = self.connections.fetch_add(1, Ordering::Relaxed);
-                    asking::serve(&Client { host: self, peer, number, since: SystemTime::now() }, from, to);
+                    asking::serve(&Client { host: self, peer, number }, from, to);
                 }
                 return Served::Done;
             }
@@ -193,9 +190,8 @@ impl Host {
 struct Client<'h> {
     host: &'h Host,
     peer: Peer,
-    /// Names this connection, with when it began.
+    /// Names this connection.
     number: u64,
-    since: SystemTime,
 }
 
 impl Program for Client<'_> {
@@ -219,8 +215,8 @@ impl Program for Client<'_> {
         Tool::read(tool, given)
     }
 
-    /// Rules are only taken from a client that speaks for the person. Of anyone else the connection is the job: "for
-    /// this job" holds until that program is gone, and never longer than [`A_JOB`], since nobody says when its job ends, or keeps an "always".
+    /// Rules are only taken from a client that speaks for the person. Of anyone else the connection is the job, since
+    /// nobody says when its job ends, or keeps an "always".
     fn caller(&self, says: &str, given: Option<&Value>) -> Result<Calls, String> {
         let Known { mut caller, speaks_for_person } = self.host.who.is(&self.peer, says);
         let given = given.filter(|_| speaks_for_person);
@@ -232,12 +228,8 @@ impl Program for Client<'_> {
             theirs = Some(rules.map(|r| r.id.clone()).collect());
             caller.layers.extend(own);
         } else if !speaks_for_person {
-            // By the clock on the wall, which goes on while the computer sleeps. Set back, it is another job each time.
-            let part = self.since.elapsed().map_or_else(
-                |back| format!("{:?}", back.duration()),
-                |t| (t.as_secs() / A_JOB.as_secs()).to_string(),
-            );
-            caller.job = Some(format!("connection {}, {part}", self.number));
+            caller.job = Some(format!("connection {}", self.number));
+            caller.until_closed = true;
         }
         Ok(Calls { caller, speaks_for_person, theirs })
     }
@@ -251,8 +243,7 @@ impl Program for Client<'_> {
                 return Done { text, failed: true, used: None };
             }
         };
-        let job = caller.caller.job.is_some();
-        let through = Through { chat, in_chat: self.host.in_chat, window: self.host.window(), job };
+        let through = Through { chat, in_chat: self.host.in_chat, window: self.host.window() };
         let asks = chat.says_it_asks() && caller.speaks_for_person;
         let person: &dyn Ask = if asks { &through } else { &through.window };
         let call = Call { caller: caller.caller, person, cancelled: &|| chat.ended() };

@@ -34,11 +34,25 @@ pub fn words(question: &Question) -> String {
     let mut lines = vec![what, format!("It {risk}.")];
     lines.extend((!window.is_empty()).then(|| format!("Window: {}", flat(window))));
     lines.extend((!caller.is_empty()).then(|| format!("Asked by: {}", flat(caller))));
+    lines.extend(longer(question).map(|(_, words)| words.to_owned()));
     lines.join("\n")
 }
 
+/// The button for a yes that holds longer, with what the window says of it. Nothing if the window has only the two others:
+/// "Don't allow", which Return and Escape press, and "Allow once". It answers [`Said::Job`].
+pub fn longer(question: &Question) -> Option<(&'static str, &'static str)> {
+    question.for_job.as_ref()?;
+    Some(if question.until_closed {
+        let words =
+            "“Allow until it closes” ends when the program that asks closes, and after at most 12 hours.";
+        ("Allow until it closes", words)
+    } else {
+        ("Allow for this job", "“Allow for this job” ends when the agent's job does.")
+    })
+}
+
 /// The whole question on one line, for a chat. Nothing if it doesn't fit there.
-fn line(question: &Question, job: bool) -> Option<asking::Question> {
+fn line(question: &Question) -> Option<asking::Question> {
     let Question { window, risk, what, .. } = question;
     let window = flat(window).replace(['“', '”'], "\"");
     let place = if window.is_empty() { String::new() } else { format!(", in the window “{window}”") };
@@ -47,26 +61,26 @@ fn line(question: &Question, job: bool) -> Option<asking::Question> {
     // Being somewhere, and nothing else: the chat puts that in its own words, from the rule.
     let line = if matches!(rule, Some(Rule::Place(_))) { "" } else { &line };
     let mut asked = asking::Question::new(line, &question.app)?;
-    if job && question.for_job.is_some() {
+    if question.for_job.is_some() {
         asked = asked.for_the_job();
     }
     Some(match rule {
-        Some(rule) => asked.for_good(rule),
+        Some(rule) if question.always.is_some() => asked.for_good(rule),
+        Some(rule) => asked.never(rule),
         None => asked,
     })
 }
 
 /// The rule that "always" and "never" to this make.
 fn rule(question: &Question) -> Option<Rule> {
-    let always = question.always.as_ref()?;
-    let place = match always.place.as_ref()? {
+    let made = question.always.as_ref().or(question.never.as_ref())?;
+    let place = match made.place.as_ref()? {
         Where::App(id) => Place::App(id.clone(), question.app.clone()),
         Where::Site(Site::Host(host)) => Place::Site(host.clone()),
         _ => return None,
     };
-    let button = always.control.clone().zip(always.exactly.clone());
-    let button = button.map(|(control, exactly)| Button { control, exactly });
-    Some(match always.what {
+    let button = made.control.clone().map(|control| Button { control, exactly: made.exactly.clone() });
+    Some(match made.what {
         Some(what) => Rule::Both(what.word().to_owned(), place, button),
         None => Rule::Place(place),
     })
@@ -77,13 +91,11 @@ pub(crate) struct Through<'a> {
     pub(crate) chat: &'a Chat<'a>,
     pub(crate) in_chat: Duration,
     pub(crate) window: OwnWindow<'a>,
-    /// Whether it is known which job this is for.
-    pub(crate) job: bool,
 }
 
 impl Ask for Through<'_> {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
-        let Some(line) = line(question, self.job) else { return self.window.ask(question, over) };
+        let Some(line) = line(question) else { return self.window.ask(question, over) };
         match self.chat.ask(&line, self.in_chat, over) {
             Answer::Yes(Word::Once) => Said::Once,
             Answer::Yes(Word::Job) => Said::Job,

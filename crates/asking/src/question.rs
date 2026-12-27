@@ -72,8 +72,8 @@ pub enum Rule {
 pub struct Button {
     /// Its name, as the app shows it.
     pub control: String,
-    /// All that was filled in, chosen and standing around it. It is never cut.
-    pub exactly: String,
+    /// All that was filled in, chosen and standing around it, for an "always". It is never cut.
+    pub exactly: Option<String>,
 }
 
 /// Where a rule counts.
@@ -97,9 +97,11 @@ impl Rule {
             Some(Place::App(id, name)) => json!({"app": id, "app_name": name}),
             Some(Place::Site(host)) => json!({"site": host}),
         };
-        for (name, value) in
-            [("what", what), ("control", button.map(|b| &b.control)), ("exactly", button.map(|b| &b.exactly))]
-        {
+        for (name, value) in [
+            ("what", what),
+            ("control", button.map(|b| &b.control)),
+            ("exactly", button.and_then(|b| b.exactly.as_ref())),
+        ] {
             if let Some(value) = value {
                 rule[name] = json!(value);
             }
@@ -114,6 +116,7 @@ pub struct Question {
     message: String,
     app: String,
     job: bool,
+    always: bool,
     rule: Option<Rule>,
 }
 
@@ -124,7 +127,7 @@ impl Question {
     pub fn new(message: &str, app: &str) -> Option<Question> {
         let fits = message.chars().count() <= LONGEST.0;
         let (message, app) = (flat(message), flat(app));
-        fits.then_some(Question { message, app, job: false, rule: None })
+        fits.then_some(Question { message, app, job: false, always: false, rule: None })
     }
 
     /// Offers a yes for all of this job as well.
@@ -138,12 +141,19 @@ impl Question {
     /// what it says, and keeps it.
     #[must_use]
     pub fn for_good(mut self, rule: Rule) -> Question {
+        self.always = true;
+        self.never(rule)
+    }
+
+    /// Offers "never" as well, and not "always".
+    #[must_use]
+    pub fn never(mut self, rule: Rule) -> Question {
         self.rule = Some(rule);
         self
     }
 
     fn offers(&self) -> Vec<Word> {
-        let more = [(self.job, Word::Job), (self.rule.is_some(), Word::Always)];
+        let more = [(self.job, Word::Job), (self.always, Word::Always)];
         std::iter::once(Word::Once).chain(more.into_iter().filter(|w| w.0).map(|w| w.1)).collect()
     }
 

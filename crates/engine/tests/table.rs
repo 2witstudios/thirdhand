@@ -218,7 +218,7 @@ fn of(verdict: &Verdict) -> Answer {
 fn read(caller: &Value) -> Caller {
     let mut caller = caller.clone();
     caller["layers"][0]["who"] = json!("machine");
-    Caller::read(&caller).unwrap()
+    Caller { job: Some("a".into()), ..Caller::read(&caller).unwrap() }
 }
 
 fn guard(caller: &Value, step: Step) -> Verdict {
