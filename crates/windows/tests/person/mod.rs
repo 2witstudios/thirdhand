@@ -2,7 +2,7 @@
 // Each test program has its own copy, and none uses all of it.
 #![allow(dead_code)]
 
-use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -83,7 +83,9 @@ pub(crate) fn click_in(window: HWND) {
     // SAFETY: the rectangle lives here, and the input is passed with its size.
     unsafe {
         GetWindowRect(window, &mut place).unwrap();
-        SetCursorPos(place.right - 20, place.bottom - 20).unwrap();
+        let spot = POINT { x: place.right - 20, y: place.bottom - 20 };
+        assert_eq!(GetAncestor(WindowFromPoint(spot), GA_ROOT), window, "another window lies over it");
+        SetCursorPos(spot.x, spot.y).unwrap();
         SendInput(&click, size_of::<INPUT>() as i32);
     }
 }

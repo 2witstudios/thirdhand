@@ -358,8 +358,12 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             let buttons = unsafe { raw.data.mouse.Anonymous.Anonymous.usButtonFlags };
             // 1, 4 and 16: the left, right and middle button went down.
             if buttons & 21 != 0 {
+                let window = clicks::under_the_pointer();
                 touched(buttons & 1 != 0);
-                ears().clicked.store(desk::app_of(clicks::under_the_pointer()), SeqCst);
+                ears().clicked.store(desk::app_of(window), SeqCst);
+                if buttons & 1 != 0 {
+                    front::clicked(window);
+                }
             }
         }
     }

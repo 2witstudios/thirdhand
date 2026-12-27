@@ -324,6 +324,16 @@ pub(crate) fn hush(pid: u32, windows: &[Win]) {
     MORE.notify_all();
 }
 
+/// The person has clicked in this window. If it is kept from coming forward, their click doesn't bring it
+/// either, so that is done here. On a thread of its own: a window that hangs would hold up what we hear.
+pub(crate) fn clicked(window: isize) {
+    drop(std::thread::spawn(move || {
+        if lock(&HELD).iter().any(|h| h.window == window) {
+            ask_for(window);
+        }
+    }));
+}
+
 struct Held {
     window: isize,
     pid: u32,

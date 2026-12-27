@@ -31,7 +31,7 @@ fn person(does: &str) {
     let me = std::env::current_exe().unwrap();
     let done = Command::new(me).args(["--ignored", "--exact", "as_the_person"]).env("DOES", does).output();
     let done = done.unwrap();
-    assert!(done.status.success(), "{does}: {}", String::from_utf8_lossy(&done.stderr));
+    assert!(done.status.success(), "{does}: {}", String::from_utf8_lossy(&done.stdout));
 }
 
 /// What the tests below rest on, seen once in each: their input gives the right to come forward to the
@@ -58,6 +58,11 @@ fn as_the_person() {
         }
         // They click in an app, and another comes forward with nobody touching anything.
         "scene" => {
+            // What was chosen before may lie over it.
+            wait(&hands, "the first app", || {
+                switch_to(shown(run(1)));
+                in_front() == Some(run(1))
+            });
             click_in(shown(run(1)));
             wait(&hands, "the app they clicked in", || in_front() == Some(run(1)));
             wait(&hands, "the other one", || {

@@ -60,13 +60,19 @@ try:
     c.look(a); check("typing while a page is filled in", 5, page, .08, .4, 0, 7, keys=True)
     check("the same without a pause", 5, page, .04, .04, 0, 5, keys=True)
     from clicks import click
+    def consoles():
+        all = set()
+        for kind in ("CASCADIA_HOSTING_WINDOW_CLASS", "ConsoleWindowClass"):
+            h = None
+            while h := u.FindWindowExW(None, ctypes.c_void_p(h), kind, None): all.add(h)
+        return all
     def just_in_front(n):
         """Chrome was in front, and a console took the front with nobody touching anything. Windows would let Chrome come forward again."""
-        c.act(a, {"do": "front"}, ("wait", "Version")) if n % 2 else bring(w.pid, click); time.sleep(.3)
+        c.act(a, {"do": "front"}, ("wait", "Version")) if n % 2 else bring(w.pid, click); time.sleep(.3); there = consoles()
         k = subprocess.Popen(["cmd.exe", "/c", "ping -n 20 127.0.0.1 >nul"], creationflags=0x10); end = time.time() + 4
-        while time.time() < end and "CASCADIA" not in (kind := front()) and "Console" not in kind: time.sleep(.005)
-        if "CASCADIA" not in kind and "Console" not in kind: k.kill(); return None
-        console = u.GetForegroundWindow()
+        # Only the one opened here: it is closed afterwards, and in another the machine's own runner may be at work.
+        while (console := u.GetForegroundWindow()) not in consoles() - there and time.time() < end: time.sleep(.005)
+        if console not in consoles() - there: k.kill(); print("       no console of ours came to the front"); return None
         with here.Watch() as watch: ok, out, ms = page(); time.sleep(.3)
         u.PostMessageW(ctypes.c_void_p(console), 0x10, None, None); k.kill(); time.sleep(.5); return ok, [m for m in watch.moves if m[1].endswith(f" {w.pid}")], out[:300]
     tries = [t for t in map(just_in_front, range(10)) if t]; came = [t for t in tries if not t[0] or t[1]]; good = len(tries) > 5 and not came
