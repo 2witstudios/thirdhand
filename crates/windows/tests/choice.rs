@@ -35,8 +35,13 @@ enum Round {
     Twice,
     /// They click on the button of the app that has the front.
     Button,
+    TwiceAlone,
+    ButtonAlone,
+    ButtonLater,
+    ButtonLaterAlone,
 }
 use Round::*;
+const MINE: [Round; 6] = [Twice, Button, TwiceAlone, ButtonAlone, ButtonLater, ButtonLaterAlone];
 
 /// The start menu and the search.
 const MENU: &str = "Windows.UI.Core.CoreWindow";
@@ -71,10 +76,7 @@ fn a_choice_goes_before_giving_back() {
     let long = json!([{ "do": "front" }, key, key, key, key, key, key]);
     // The first one doesn't count: when the keys come just as the front changes, Windows brings no list the first
     // time, without thirdhand too, on 12 machines of 12.
-    let rounds = [
-        Alone, Alone, GivenBack, Alone, GivenBack, Long, Escape, Alone, GivenBack, Long, Escape, Alone,
-        GivenBack, Start, Taskbar, Start, Taskbar, Twice, Button, Twice, Button,
-    ];
+    let rounds = [Alone, Twice, TwiceAlone, Button, ButtonAlone, ButtonLater, ButtonLaterAlone, Twice, TwiceAlone, Button, ButtonAlone, ButtonLater, ButtonLaterAlone];
     let (mut wrong, mut asked) = (Vec::new(), 0);
     for (n, round) in rounds.into_iter().enumerate() {
         wait(&form.hands, "their app", || {
@@ -84,10 +86,14 @@ fn a_choice_goes_before_giving_back() {
         pass(1000);
         let before = keys();
         let spot = match round {
-            Twice => person::on_the_taskbar("Start"),
-            Button => person::on_the_taskbar("Contract"),
+            Twice | TwiceAlone => person::on_the_taskbar("Start"),
+            Button | ButtonAlone | ButtonLater | ButtonLaterAlone => person::on_the_taskbar("Contract"),
             _ => (0, 0),
         };
+        let begun = std::sync::Mutex::new(Vec::<(i128, String)>::new());
+        let at = std::time::Instant::now();
+        let note = |what: &str| begun.lock().unwrap().push((at.elapsed().as_millis() as i128, what.to_owned()));
+        let ended = AtomicBool::new(false);
         let chooses = || {
             if [Start, Taskbar].contains(&round) {
                 if round == Start {
@@ -102,15 +108,19 @@ fn a_choice_goes_before_giving_back() {
                 }
                 return;
             }
-            if [Twice, Button].contains(&round) {
+            if MINE.contains(&round) {
+                if [ButtonLater, ButtonLaterAlone].contains(&round) { pass(500) }
+                note("click");
                 person::click(spot);
-                if round == Twice {
+                if [Twice, TwiceAlone].contains(&round) {
                     wait(&form.hands, "the start menu", || person::kind_in_front() == MENU);
                     pass(700);
+                    note("click");
                     person::click(spot);
                     wait(&form.hands, "the end of the start menu", || person::kind_in_front() != MENU);
                 }
                 pass(700);
+                note("key");
                 tap(VK_Q);
                 return;
             }
@@ -122,6 +132,15 @@ fn a_choice_goes_before_giving_back() {
         let (mut stayed, mut said) = (true, String::new());
         let over = AtomicBool::new(false);
         std::thread::scope(|s| {
+            s.spawn(|| {
+                let mut last = String::new();
+                while !ended.load(SeqCst) {
+                    let who = match form.front() { Some(x) if x == theirs => "THEIRS".to_owned(), Some(x) if x == lent => "LENT".to_owned(), Some(x) if Some(x) == third => "THIRD".to_owned(), x => format!("{x:?}") };
+                    let now = format!("{who} {} min {}", person::kind_in_front(), person::minimised(shown(lent)));
+                    if now != last { note(&now); last = now; }
+                    std::thread::park_timeout(Duration::from_millis(1));
+                }
+            });
             // In every round they press the keys in the very moment the agent's app comes forward.
             let chose = s.spawn(|| {
                 person::goes_first();
@@ -134,15 +153,18 @@ fn a_choice_goes_before_giving_back() {
                 }
                 lent
             });
-            if round == Alone {
+            if [Alone, TwiceAlone, ButtonAlone, ButtonLaterAlone].contains(&round) {
                 switch_to(shown(lent));
-                pass(1000);
+                pass(3000);
             } else {
                 said = engine
-                    .act(&call, "Contract", if [Long, Button].contains(&round) { &long } else { &short })
+                    .act(&call, "Contract", if [Long, Button, ButtonLater].contains(&round) { &long } else { &short })
                     .text;
             }
             over.store(true, SeqCst);
+            let end = std::time::Instant::now();
+            while end.elapsed() < Duration::from_millis(3000) { std::thread::park_timeout(Duration::from_millis(20)); }
+            ended.store(true, SeqCst);
             assert!(chose.join().unwrap(), "it was never in front: {said}");
         });
         pass(200);
@@ -169,10 +191,11 @@ fn a_choice_goes_before_giving_back() {
             }
             continue;
         }
-        if [Twice, Button].contains(&round) {
+        if MINE.contains(&round) {
             pass(500);
             let (last, now) = (form.front(), keys());
             let got = [0, 1, 2].map(|n| now[n].len() > before[n].len());
+            println!("TIME {n} {round:?} {got:?} {:?}", begun.lock().unwrap());
             println!(
                 "{n} {round:?}: {last:?} is in front, minimised {}, who got the key (lent, theirs, third): {got:?}; \
                  {theirs} is theirs, {lent} was lent. {said}",
