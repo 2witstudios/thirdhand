@@ -121,18 +121,27 @@ fn lend(form: &Form) -> bool {
 /// has to be back within what the contract gives it.
 fn give_back(to: u32) {
     let from = clock::now();
-    let mut again = false;
     front::give_back();
+    let asked = clock::now().since(from);
+    let mut again = None;
     while !shows(to) {
         let took = clock::now().since(from);
-        assert!(took < Duration::from_millis(350), "after {took:?} in front: {:?}", front::now());
-        if !again && took > Duration::from_millis(100) {
-            again = true;
+        assert!(
+            took < Duration::from_millis(350),
+            "after {took:?} in front: {:?}; the first request took {asked:?}, the second began and ended {again:?}",
+            front::now()
+        );
+        if again.is_none() && took > Duration::from_millis(100) {
             front::give_back();
+            again = Some((took, clock::now().since(from)));
         }
         std::thread::park_timeout(Duration::from_millis(1));
     }
-    println!("       back: {:?}{}", clock::now().since(from), if again { ", asked again" } else { "" });
+    println!(
+        "       back: {:?}{}",
+        clock::now().since(from),
+        if again.is_some() { ", asked again" } else { "" }
+    );
 }
 
 fn soon() -> Moment {
@@ -260,12 +269,17 @@ fn command_tab() {
 
 /// A click as a person at the mouse does it.
 fn click(at: CGPoint) {
-    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
     for what in [CGEventType::MouseMoved, CGEventType::LeftMouseDown, CGEventType::LeftMouseUp] {
-        let event = CGEvent::new_mouse_event(source.as_deref(), what, at, CGMouseButton::Left);
-        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+        post(what, at);
         std::thread::park_timeout(Duration::from_millis(20));
     }
+}
+
+/// The mouse does this there, as from the hardware.
+fn post(what: CGEventType, at: CGPoint) {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    let event = CGEvent::new_mouse_event(source.as_deref(), what, at, CGMouseButton::Left);
+    CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
 }
 
 /// They go on working in their own window, and our app comes forward by itself just then: that click didn't call it.

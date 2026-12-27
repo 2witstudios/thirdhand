@@ -27,6 +27,11 @@ Measured on hosted macOS 15 and 26 (runs 52052570293 and 52053460920, branch `pu
   - `activate` from a bare process: 4 of 4 with a stopped app (run 52054939310). The same stage as an app: none of 8 (run 52055321044).
   - `AXFrontmost`: 10 of 10. It waits for the app and gives up.
 - **Going back is quick**, also from an app that hangs: 10 ms at most (20 tries), and 26 ms on the stage with the waiting (40 tries).
+- **Open: on macOS 26 going back can take longer than the 350 ms that the contract allows.** Twice in one run on the stage (run
+  52184939137): once theirs wasn't back after 381 ms, and once it took 361 ms. In nine full runs, with about 500 returns on macOS 15 and
+  26 together, there was no other. In the first the trace shows no second request before the test gave up, though that is due after
+  100 ms: either the call for the first one came back late or the thread wasn't run, and which isn't known. In the second the main
+  thread was busy. Such a failure now says when each request was made.
 - **When the app in front ends, macOS picks the next one**, and once that wasn't the one that was there before.
 - **Judge by the record, not by the answer.** `AXFrontmost` on a hidden app answered 0 and did nothing.
 - **The app in front isn't always the one that gets the keys.** Spotlight, or a panel that doesn't activate its app, isn't in the record. The system-wide `AXFocusedApplication` names it, in under 1 ms mostly (10 ms at most seen). It has no event, so it is asked just before keys are sent. An error means "not known", and then nothing is typed. For about 0.1 s after a hanging app gave up the front, it wasn't right yet.

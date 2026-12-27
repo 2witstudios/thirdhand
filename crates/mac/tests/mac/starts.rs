@@ -43,13 +43,57 @@ pub(super) fn they_click(form: &Form) {
     is_theirs(&slow, up);
 }
 
+/// How soon after its window came a click has to follow, to say anything: a window counts from 0.4 s on, and the hands look
+/// every 0.1 s.
+const AT_ONCE: Duration = Duration::from_millis(250);
+
 /// Its window comes up under their pointer just as they click. They meant what was there before, and go on typing.
+/// A round whose click came late says nothing of the hands, and only that lets it be done again.
 pub(super) fn it_comes_under_a_click(form: &Form) {
-    let (slow, up) = up_behind(form);
-    let shown = its_window(&slow, up);
-    click(in_its_window());
-    println!("       clicked at most {:?} after its window came", clock::now().since(shown));
-    assert!(clock::now().since(shown) < Duration::from_millis(150));
+    let mut late = Vec::new();
+    loop {
+        let (slow, _) = started();
+        let (run, theirs) = (slow.run, form.theirs);
+        // It does nothing else, so that the click comes soon.
+        let (shown, after) = std::thread::spawn(move || clicks_as_it_comes(run, theirs)).join().unwrap();
+        println!("       clicked at most {after:?} after its window came, {} rounds were late", late.len());
+        if after <= AT_ONCE {
+            return goes_back_under_it(form, shown);
+        }
+        late.push(after);
+        assert!(late.len() < 5, "the stage was slow and nothing was judged: clicked after {late:?}");
+        drop(slow);
+        form::wait("it to be gone", || (!form::lying().iter().any(|w| w.1 == run)).then_some(()));
+        // That click may have put it in front.
+        assert!(quirks::bring_without_windows(theirs.into()));
+        form::wait("their app in front", || shows(theirs).then_some(()));
+    }
+}
+
+/// Clicks as soon as its window is there. Says when that was seen, and how long after it the click came at most.
+fn clicks_as_it_comes(run: u32, theirs: u32) -> (Moment, Duration) {
+    post(CGEventType::MouseMoved, in_its_window());
+    let end = clock::now() + Duration::from_secs(20);
+    let mut without = clock::now();
+    loop {
+        let from = clock::now();
+        if form::lying().iter().any(|w| w.1 == run) {
+            break;
+        }
+        assert!(from < end, "its window never came");
+        without = from;
+        std::thread::park_timeout(Duration::from_millis(1));
+    }
+    let shown = clock::now();
+    assert!(shows(theirs), "in front before the click: {:?}", front::now());
+    post(CGEventType::LeftMouseDown, in_its_window());
+    let after = clock::now().since(without);
+    post(CGEventType::LeftMouseUp, in_its_window());
+    (shown, after)
+}
+
+/// Theirs is back after that click, stays, and gets the next key.
+fn goes_back_under_it(form: &Form, shown: Moment) {
     let back = || Some(front::now()).filter(|f| f.app == Some(form.theirs.into()) && f.since > shown);
     let back = form::wait("their app to be back", back);
     println!(
