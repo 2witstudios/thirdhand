@@ -3,6 +3,7 @@
 //! find → judge → do → see. `steps` says what each kind of step does on that way.
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 
 use crate::engine::{CHANGED, Call, Seat};
 use crate::front::OneFront;
@@ -15,6 +16,7 @@ use crate::view::{Control, Id, Tick, View};
 use crate::watch::{Acted, Seen, Undone, Watch};
 
 /// A field a step filled in, and what it held then.
+#[derive(Clone)]
 struct Filled {
     step: usize,
     action: Action,
@@ -43,6 +45,8 @@ pub(crate) struct Run<'a> {
     pub(crate) at: usize,
     pub(crate) marked: bool,
     filled: Vec<Filled>,
+    /// The steps after which the front couldn't be given back.
+    pub(crate) kept_front: HashSet<usize>,
     pub(crate) left: Vec<Left>,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
@@ -76,6 +80,7 @@ impl<'a> Run<'a> {
             at: 0,
             marked: false,
             filled: Vec::new(),
+            kept_front: HashSet::new(),
             left: Vec::new(),
             unfolded: None,
             stays_in_front: false,
@@ -294,13 +299,15 @@ impl<'a> Run<'a> {
                 );
                 return Err(failed(words));
             }
-            // All that changed, in the order they were filled in.
-            for i in first..self.filled.len() {
-                if holds(&self.filled[i].action, &self.seen) == Some(false) {
-                    let action = self.filled[i].action.clone();
-                    self.set_right(&action)?;
+            // All that changed, in the order they were filled in. Doing it again would note it as this
+            // step's, or drop it if it fails, and then nobody would look whether it is right.
+            let filled = self.filled.clone();
+            for f in &filled[first..] {
+                if holds(&f.action, &self.seen) == Some(false) {
+                    self.set_right(&f.action)?;
                 }
             }
+            self.filled = filled;
             self.look(Scope::Visible)?;
         }
         Ok(())
@@ -318,7 +325,7 @@ impl<'a> Run<'a> {
 
     /// Notes what the app said since, which can be gone again by the end.
     fn note(&mut self, was: &View) {
-        let old: std::collections::HashSet<&str> = was.texts().collect();
+        let old: HashSet<&str> = was.texts().collect();
         let new = self.seen.texts().filter(|t| !old.contains(t) && !t.ends_with('…'));
         self.said.extend(new.map(|t| (self.at, t.to_owned())));
     }
@@ -332,7 +339,7 @@ impl<'a> Run<'a> {
             let quiet = self.watch.now() + self.watch.limits.quiet;
             let something = self.watch.pause(quiet)?;
             self.look(Scope::Visible)?;
-            let old: std::collections::HashSet<&str> = was.texts().collect();
+            let old: HashSet<&str> = was.texts().collect();
             // "Loading…": the app says it isn't done.
             let loading = self.seen.texts().any(|t| t.ends_with('…') && !old.contains(t));
             let now = self.watch.now();
