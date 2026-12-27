@@ -93,7 +93,11 @@ pub(crate) fn put_back(theirs: i32) {
         };
         let end = from + quirks::PUTTING_BACK;
         let mut raised = 0;
-        if over(pid) != lay {
+        // Twice, for an app that was slow at first. All of them again, since the order counts.
+        for _ in 0..2 {
+            if over(pid) == lay {
+                break;
+            }
             for w in to_raise(&lay) {
                 if !ours() || clock::left(end).is_zero() {
                     break;

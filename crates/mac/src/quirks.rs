@@ -47,10 +47,10 @@ pub(crate) const LAST_WORD: Duration = Duration::from_millis(100);
 
 /// How long one app may take to raise one of its windows, and all of them together. Each does it when it gets to it,
 /// 10 to 60 ms in the proof lane's runs, but a Finder that has just opened a window took more than 150 ms to say
-/// which windows it has (run 52086572541).
+/// which windows it has (run 52086572541), and once more than 500 ms (run 52096187260). So all are tried twice.
 pub(crate) const RAISING: Duration = Duration::from_millis(500);
 /// See [`RAISING`].
-pub(crate) const PUTTING_BACK: Duration = Duration::from_secs(1);
+pub(crate) const PUTTING_BACK: Duration = Duration::from_secs(2);
 
 /// How often to look at what nothing announces: whether a menu is gone from the screen, and, while a list is open,
 /// whether the pointer moves.

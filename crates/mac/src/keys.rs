@@ -38,6 +38,14 @@ pub(crate) fn named(key: &str) -> Option<u16> {
     })
 }
 
+/// Whether this may be meant for a dialog, so that it mustn't be done to the window behind. Copying and the like go
+/// to where the cursor is.
+pub(crate) fn is_for_a_dialog(s: &Session, chord: &Chord, until: Moment) -> Result<bool, No> {
+    let edits =
+        chord.cmd && !chord.ctrl && !chord.alt && ["a", "c", "v", "x", "z"].contains(&chord.key.as_str());
+    Ok(chord.commands() && !edits && s.in_dialog(until)?)
+}
+
 /// A key of the person's keyboard, and whether shift has to be held.
 type Key = (u16, bool);
 
@@ -58,6 +66,11 @@ pub(crate) fn press(
     at: Option<&Control>,
     until: Moment,
 ) -> Result<Answer, No> {
+    if is_for_a_dialog(s, chord, until)? {
+        return Err(No::Cannot(
+            "a file window or a dialog is open, and these keys could reach the window behind it. Use what the dialog shows",
+        ));
+    }
     let focus = s.app.get("AXFocusedUIElement", until);
     let focus: Option<El> = match focus {
         Ok(value) => value.element(),

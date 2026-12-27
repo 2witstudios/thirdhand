@@ -174,6 +174,37 @@ impl Session {
             .is_none_or(|f| f.subrole == SECRET || (f.unclear && FIELDS.contains(&f.role.as_str()))))
     }
 
+    /// Whether a file window, a sheet or a dialog has the app's attention. A command key would be meant for that, and
+    /// could reach the window behind it: Chrome's own took one and typed a path into the page's search.
+    pub(crate) fn in_dialog(&self, until: Moment) -> Result<bool, No> {
+        let window = match self.app.get("AXFocusedWindow", until) {
+            Err(Lost::Nothing) => return Ok(false),
+            window => window?,
+        };
+        let Some(window) = window.element() else { return Ok(false) };
+        let is = |el: &El, name, one_of: &[&str]| match el.get(name, until) {
+            Ok(value) => Ok(value.flag() == Some(true) || one_of.contains(&value.text().as_str())),
+            Err(Lost::Late) => Err(No::Hung),
+            Err(_) => Ok(false),
+        };
+        if is(&window, "AXRole", &["AXSheet"])?
+            || is(&window, "AXModal", &[])?
+            || is(&window, "AXIdentifier", &["open-panel", "save-panel"])?
+        {
+            return Ok(true);
+        }
+        let inside = match window.get("AXChildren", until) {
+            Err(Lost::Late) => return Err(No::Hung),
+            inside => inside.map(|c| c.elements()).unwrap_or_default(),
+        };
+        for el in inside {
+            if is(&el, "AXRole", &["AXSheet"])? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// The number of what has the cursor. One that is nowhere if the app couldn't say.
     fn focus(&mut self, focus: &Value) -> Option<Id> {
         match focus.element() {
