@@ -122,23 +122,32 @@ fn go(form: HWND) -> HWND {
     }
 }
 
+/// Says if Windows refused the fingers, or another window lay there. A round with all refused shows nothing.
 fn touch(h: HWND) {
-    // SAFETY: passed with its length.
-    unsafe {
-        InitializeTouchInjection(1, TOUCH_FEEDBACK_NONE).unwrap();
-        for (x, y) in points(h, 24) {
-            let mut finger = POINTER_TOUCH_INFO::default();
-            finger.pointerInfo.pointerType = PT_TOUCH;
-            finger.pointerInfo.ptPixelLocation = POINT { x, y };
-            finger.pointerInfo.pointerFlags =
-                POINTER_FLAG_DOWN | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
-            let _ = InjectTouchInput(&[finger]);
-            pause(12);
-            finger.pointerInfo.pointerFlags = POINTER_FLAG_UP;
-            let _ = InjectTouchInput(&[finger]);
+    // SAFETY: takes numbers.
+    unsafe { InitializeTouchInjection(1, TOUCH_FEEDBACK_NONE) }.unwrap();
+    let down = POINTER_FLAG_DOWN | POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
+    let judged = (0..3).any(|_| {
+        let (all, mut refused, mut other) = (points(h, 24), Vec::new(), Vec::new());
+        for &(x, y) in &all {
+            let (spot, mut finger) = (POINT { x, y }, POINTER_TOUCH_INFO::default());
+            let info = &mut finger.pointerInfo;
+            (info.pointerType, info.ptPixelLocation, info.pointerFlags) = (PT_TOUCH, spot, down);
+            // SAFETY: passed with its length.
+            unsafe {
+                other.extend(Some(GetAncestor(WindowFromPoint(spot), GA_ROOT)).filter(|w| *w != h));
+                refused.extend(InjectTouchInput(&[finger]).err());
+                pause(12);
+                finger.pointerInfo.pointerFlags = POINTER_FLAG_UP;
+                let _ = InjectTouchInput(&[finger]);
+            }
             pause(12);
         }
-    }
+        let last = (refused.last(), other.last().map(|w| person::what(*w)));
+        println!("fingers refused: {}, on another window: {}; {last:?}", refused.len(), other.len());
+        refused.len() < all.len()
+    });
+    assert!(judged, "Windows refused every finger, three times over, so this test would prove nothing");
 }
 
 fn key(key: VIRTUAL_KEY, held: Option<VIRTUAL_KEY>) {
@@ -160,9 +169,7 @@ fn keys(_: HWND) {
     for k in [VK_RETURN, VK_SPACE, VK_Y, VK_A, VK_TAB, VK_SPACE, VK_RETURN, VK_ESCAPE] {
         key(k, None);
     }
-    for k in [VK_A, VK_Y, VK_O] {
-        key(k, Some(VK_MENU));
-    }
+    [VK_A, VK_Y, VK_O].into_iter().for_each(|k| key(k, Some(VK_MENU)));
     key(VK_RETURN, Some(VK_CONTROL));
     // Through everything that can have the focus, pressing each.
     for _ in 0..12 {
@@ -363,9 +370,8 @@ fn typing_goes_on_and_answers_nothing() {
     let theirs = window("ContractForm", Some("Someone's app"));
     person::put_away();
     in_front(theirs);
-    let mut asker = None;
+    let (mut asker, mut lost) = (None, 0);
     let typed = [VK_A, VK_SPACE, VK_RETURN, VK_Y];
-    let mut lost = 0;
     for n in 0..100 {
         if n == 10 {
             asker = Some(Program::start(&folder, "thirdhand.exe", "ask"));

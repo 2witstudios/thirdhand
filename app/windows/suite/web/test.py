@@ -31,8 +31,10 @@ try:
     step("a drop-down, by one word", {"category": "Developer Tools"}, ("choose", "Category", "Games"), ("choose", "Category", "developer"))
     step("a checkbox and a radio button", {"phased": True, "when": "auto"}, ("click", "Phased release"), ("click", "Release automatically"))
     step("a list the page draws and loads itself", {"build": "42"}, ("click", "Build"), ("wait", "Build 42"), ("click", "Build 42"))
-    c.act(a, ("click", "Build"), ("wait", "Build 41")); step("a list the page draws that was left open, after another one", {"category": "Utilities", "build": "41"}, ("choose", "Category", "Utilities"), ("choose", "Build", "41"))
-    step("and as they were", {"category": "Developer Tools", "build": "42"}, ("choose", "Category", "Developer Tools"), ("choose", "Build", "42"))
+    # A list that stays open keeps its own options, and no other control gets them.
+    for other, want in (("Category", "Utilities"), ("Track", "Beta")):
+        c.act(a, ("click", "Build"), ("wait", "Build 41")); ok, out, _ = c.act(a, ("choose", other, "Build 41")); check(f"the open Build's options aren't {other}'s", not ok and f'choose "{other}". It has no such option' in out and w.state["build"] == "42", out)
+        step(f"{other}, while Build is open", {other.lower(): want, "build": "42"}, ("choose", other, want)); step(f"and Build, left open before {other}", {"build": "41"}, ("choose", "Build", "41")); step("as it was", {"build": "42", "category": "Developer Tools"}, ("choose", "Build", "42"), ("choose", "Category", "Developer Tools"))
     step("a control out of view", {"below": 1}, ("click", "Below the fold"))
     out = step("saving", {"saved": {"version": "1.2", "notes": "Faster.\nFixes.", "description": "Second", "category": "Developer Tools", "phased": True, "when": "auto", "build": "42"}}, ("click", "Save draft"))
     check("the answer has what the page said", "Draft saved" in out, out)
