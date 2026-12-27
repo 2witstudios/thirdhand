@@ -27,4 +27,5 @@ mod selling;
 mod standing;
 mod status;
 mod submitting;
+mod texts;
 mod uploading;

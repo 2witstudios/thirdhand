@@ -14,7 +14,7 @@ use crate::bench::{Desk, apple};
 use crate::client::{Client, answer, nobody, yes};
 use crate::uploading::built;
 
-fn planner(fake: Fake) -> Client {
+pub(crate) fn planner(fake: Fake) -> Client {
     Client { plans: true, ..Client::new(fake) }
 }
 
@@ -101,102 +101,6 @@ fn a_change_says_what_was_there() {
             "Age rating: no advertising.",
         ]
     );
-}
-
-/// Nobody agrees to words they can't see: a text is there whole, or with both its ends, its length and its file.
-#[test]
-fn a_text_is_shown_whole_or_with_both_its_ends() {
-    let card = |text: &str| {
-        let desk = Desk::new().with("Notizen bewahrt, was du schreibst. Schöne Grüße!", text);
-        planner(apple()).run(&desk, "fill", &mut yes).ends(0, "").asked.remove(0)
-    };
-    let whole = card(&format!("One.\\n\\nTwo\\u23CE. {}", "x".repeat(480)));
-    assert!(whole.contains("Replace the description, de-DE, with \"One.⏎⏎Two<U+23CE>. xxx"), "{whole}");
-    assert!(whole.matches("xxxxxxxxxx").count() >= 45 && !whole.contains("characters from"), "{whole}");
-    let long = card(&format!("{}{}{}", "a".repeat(200), "b".repeat(101), "c".repeat(200)));
-    assert!(
-        long.contains("the description, de-DE, with 501 characters from \"brief.toml\", which begin \"aaa"),
-        "{long}"
-    );
-    assert!(long.contains("They end \"…ccc") && !long.contains("bbb"), "{long}");
-    assert!(long.contains("a…\"") && long.matches("aaaaaaaaaa").count() >= 18, "{long}");
-}
-
-/// A release in many languages is ordinary. All its long texts are shortened alike, as little as the card allows, and
-/// the card says so first. Only when their ends don't fit either are the texts left out, and never a change.
-#[test]
-fn many_texts_are_shortened_alike_before_they_are_left_out() {
-    let codes = [
-        "ar-SA", "ca", "cs", "da", "el", "en-AU", "en-CA", "en-GB", "es-ES", "es-MX", "fi", "fr-CA", "fr-FR",
-        "he", "hi", "hr", "hu", "id", "it", "ja", "ko", "ms", "nl-NL", "no", "pl", "pt-BR", "pt-PT", "ro",
-    ];
-    const REST: &str = r#"subtitle = ""
-privacy_policy_url = "https://example.com/privacy"
-keywords = "notes"
-support_url = "https://example.com/help"
-marketing_url = ""
-screenshots = {}
-previews = {}
-"#;
-    // The brief as it was filled in once, and then with new texts of 700 characters in each language.
-    let card = |languages: usize, fields: &[&str]| {
-        let (desk, fake, path) = (Desk::new(), apple(), "[categories]");
-        let part = |code: &str, text: &str| {
-            let texts = ["whats_new", "description", "promotional_text"].map(|f| {
-                let long = fields.contains(&f) && !text.is_empty();
-                format!("{f} = \"{}\"\n", if long { text } else { "Old." })
-            });
-            format!("[language.{code}]\nname = \"Notes {code}\"\n{}{REST}", texts.concat())
-        };
-        let all = |text: &str| codes[..languages].iter().map(|c| part(c, text)).collect::<String>();
-        let desk = desk.with(path, &format!("{}{path}", all("")));
-        desk.run("fill", &fake).ends(0, "");
-        let new = format!("{}{}{}", "a".repeat(350), "b".repeat(50), "c".repeat(300));
-        let desk = desk.with(&all(""), &all(&new));
-        planner(fake).run(&desk, "fill", &mut yes).ends(0, "").asked.remove(0)
-    };
-    let both = ["whats_new", "description"];
-    for (languages, fields, ends) in [
-        (1, &both[..1], 200),
-        (10, &both[..1], 200),
-        (20, &both[..1], 60),
-        (28, &both[..1], 60),
-        (20, &both, 25),
-        (28, &both, 0),
-    ] {
-        let card = card(languages, fields);
-        let lines: Vec<&str> = card.lines().skip(1).collect();
-        let first = match (languages * fields.len(), ends) {
-            (_, 0) => "The new texts are too long to show here. Read them in \"brief.toml\".".to_owned(),
-            (1, _) => {
-                "1 new text is shortened here to its beginning and its end. Read all of it in \"brief.toml\"."
-                    .to_owned()
-            }
-            (n, _) => format!(
-                "{n} new texts are shortened here to their beginning and their end. Read all of them in \"brief.toml\"."
-            ),
-        };
-        assert_eq!(lines[0], first, "{card}");
-        for code in &codes[..languages] {
-            assert!(card.contains(&format!("the What's New, {code}")), "no {code} in {card}");
-        }
-        let texts = languages * fields.len();
-        let count = |c: &str| card.matches(c).count();
-        assert_eq!(
-            count("with 700 characters from \"brief.toml\", which begin \""),
-            if ends == 0 { 0 } else { texts }
-        );
-        // Both ends of each are as long as they can be, and as long as all the others.
-        for end in ["a", "c"] {
-            let run = end.repeat(10);
-            let has: usize = lines.iter().map(|l| l.matches(&run).count()).sum();
-            assert!(
-                has <= texts * ends / 10 && (ends == 0 || has >= texts * (ends / 10 - 2)),
-                "{has} {card}"
-            );
-        }
-        assert!(!card.contains("bbb"), "{card}");
-    }
 }
 
 /// What the person thought about for ten minutes, the plan has to rest on still. If not, none of it is done, and the
