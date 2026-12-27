@@ -38,6 +38,7 @@ pub struct Tools<'a> {
     /// All of them, also those that the brief at hand doesn't name: another brief could have sent one to Apple.
     hidden: Secrets,
     wire: Option<&'a (dyn Wire + Sync)>,
+    programs: Programs,
     pace: Pace,
     now: &'a (dyn Fn() -> u64 + Sync),
     keeps: Option<PathBuf>,
@@ -56,7 +57,7 @@ impl<'a> Tools<'a> {
     /// `keeps` is the folder for what is replaced.
     pub fn new(
         secrets: &str,
-        wire: Option<&'a (dyn Wire + Sync)>,
+        (wire, programs): (Option<&'a (dyn Wire + Sync)>, Programs),
         pace: Pace,
         now: &'a (dyn Fn() -> u64 + Sync),
         keeps: Option<PathBuf>,
@@ -68,7 +69,7 @@ impl<'a> Tools<'a> {
         })?;
         let mut hidden = Secrets::default();
         secrets.values().for_each(|s| hidden.add(s));
-        Ok(Tools { secrets, hidden, wire, pace, now, keeps, busy: Mutex::default() })
+        Ok(Tools { secrets, hidden, wire, programs, pace, now, keeps, busy: Mutex::default() })
     }
 
     /// Serves one client until it is gone.
@@ -137,7 +138,7 @@ impl Program for Tools<'_> {
         let brief = what.brief.display().to_string();
         let command = format!("app-store {} {brief}", what.what);
         let person = InChat { chat, command };
-        let curl = Curl { programs: Programs::default(), keeps: self.keeps.clone() };
+        let curl = Curl { programs: self.programs.clone(), keeps: self.keeps.clone() };
         let wire = Wanted { wire: self.wire.map_or(&curl as &dyn Wire, |w| w), chat };
         let secret = |name: &str| self.secrets.get(name).cloned();
         let outside = Outside {
@@ -147,7 +148,7 @@ impl Program for Tools<'_> {
             now: &|| (self.now)(),
             person: Some(&person),
             hidden: self.hidden.clone(),
-            programs: Programs::default(),
+            programs: self.programs.clone(),
             keeps: self.keeps.clone(),
             page: what.page.clone(),
         };

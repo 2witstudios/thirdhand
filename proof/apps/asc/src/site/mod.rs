@@ -224,6 +224,7 @@ impl Site {
         let env = |name: &str| (name == "ASC_KEY").then(key).or_else(|| std::env::var(name).ok());
         let look = Duration::from_millis(5);
         let pace = Pace { look, limited: look, tries: 6 };
+        let own = std::env::temp_dir().join(format!("asc-{}", std::process::id()));
         let outside = Outside {
             env: &env,
             wire: Some(&self.apple),
@@ -231,8 +232,8 @@ impl Site {
             now: &app_store::moment::now,
             person: None,
             hidden: app_store::secrets::Secrets::default(),
-            programs: Programs::default(),
-            keeps: Some(std::env::temp_dir().join(format!("asc-{}", std::process::id())).join("kept")),
+            programs: Programs::only_from(own.clone()),
+            keeps: Some(own.join("kept")),
             page: None,
         };
         let mut lines = Vec::new();

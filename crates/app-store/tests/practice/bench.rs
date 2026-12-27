@@ -96,7 +96,7 @@ impl Desk {
             now: &|| self.now.get(),
             person: None,
             hidden: app_store::secrets::Secrets::default(),
-            programs: app_store::programs::Programs::default(),
+            programs: app_store::programs::Programs::only_from(self.dir.clone()),
             keeps: Some(self.keeps()),
             page: None,
         };

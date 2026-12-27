@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use app_store::mcp::Tools;
+use app_store::programs::Programs;
 use app_store::wire::{Request, Sent, Wire};
 use asc::api::Fake;
 use serde_json::{Value, json};
@@ -92,7 +93,8 @@ impl Client {
         std::thread::spawn(move || {
             let secrets = ["ASC_KEY", "DEMO_NAME", "DEMO_PASSWORD"].map(|n| (n, secret(n).unwrap()));
             let secrets = json!(std::collections::BTreeMap::from(secrets)).to_string();
-            Tools::new(&secrets, Some(&wire), FAST, &|| 1_000_000_000, Some(folder))
+            let programs = Programs::only_from(folder.clone());
+            Tools::new(&secrets, (Some(&wire), programs), FAST, &|| 1_000_000_000, Some(folder))
                 .unwrap()
                 .serve(BufReader::new(theirs), out);
         });
@@ -167,6 +169,8 @@ impl Client {
             let result = self.hear();
             if result["resultType"] == "complete" {
                 let said = result["content"][0]["text"].as_str().unwrap().to_owned();
+                // Such as a program without a stand-in.
+                assert!(!said.contains("Something went wrong in here"), "it broke: {said}");
                 return Told { asked, said, failed: result["isError"] == true };
             }
             let question = &result["inputRequests"]["allow"]["params"];
