@@ -13,8 +13,9 @@ use crate::brief::Brief;
 use crate::check::Media;
 use crate::fill::send_parts;
 use crate::look::id;
+use crate::person::{self, Yes};
 use crate::plan::link;
-use crate::project::package;
+use crate::project;
 use crate::trouble::Trouble;
 
 /// How often to look for something that was sent and doesn't show: a minute at the usual pace.
@@ -54,11 +55,13 @@ pub(crate) fn upload(
     apple: &Apple<'_>,
     app: &Value,
     brief: &Brief,
-    file: Result<Media, Trouble>,
+    package: &dyn Fn() -> Result<Media, Trouble>,
+    yes: Yes<'_>,
     say: &mut dyn FnMut(&str),
 ) -> Result<(), Trouble> {
     let build = brief.release.build.as_deref().unwrap_or("");
     let name = format!("build {build} of {} for {}", brief.release.version, brief.app.platform);
+    let file = package();
     // An earlier upload that Apple refused doesn't use up the number. Only one that fails now is news.
     let before = uploads(apple, app, brief)?;
     let mut old = BTreeSet::new();
@@ -80,7 +83,7 @@ pub(crate) fn upload(
     }
     let (mut way, mut sent, mut lost) = (Way::default(), false, 0);
     let (mut looks, mut works) = (0, 0);
-    let mut doubt = None;
+    let (mut doubt, mut person) = (None, yes.person());
     loop {
         let stage = stage(apple, app, brief, &old).map_err(|e| match e {
             Trouble::Failed(e) | Trouble::Person(e) if way.unsure => {
@@ -124,6 +127,24 @@ pub(crate) fn upload(
             Stage::Reserved(_) if sent => wait(apple, &mut looks, &name, sent)?,
             stage => {
                 let file = file.as_ref().map_err(Clone::clone)?;
+                if let Some(person) = person.take() {
+                    person.agrees(&[format!(
+                        "Upload {} for {} to Apple? That uses up this build number. The package has {} bytes and the \
+                         fingerprint {}.",
+                        person::name(brief),
+                        brief.app.platform,
+                        file.size,
+                        file.mark.trim_start_matches("thirdhand-")
+                    )])?;
+                    if package()?.mark != file.mark {
+                        return Err(Trouble::OutOfBounds(
+                            "the package was changed while the person was asked. Nothing was uploaded"
+                                .to_owned(),
+                        ));
+                    }
+                    // Someone else may have uploaded it meanwhile.
+                    continue;
+                }
                 let step = if let Stage::Reserved(place) = &stage {
                     say(&format!("sending {} ({} bytes)", file.path.display(), file.size));
                     send(apple, brief, place, file, &mut way).map(|done| sent = done)
@@ -191,7 +212,7 @@ fn holds(apple: &Apple<'_>, upload: &Value, brief: &Brief, file: &Media) -> Resu
 
 /// Named by its content, so that what Apple has can be told apart.
 fn file_name(brief: &Brief, file: &Media) -> String {
-    format!("{}.{}", file.mark, package(&brief.app.platform).0)
+    format!("{}.{}", file.mark, project::package(&brief.app.platform).0)
 }
 
 fn wait(apple: &Apple<'_>, looks: &mut u32, name: &str, sent: bool) -> Result<(), Trouble> {
@@ -290,7 +311,7 @@ fn send(
     file: &Media,
     way: &mut Way,
 ) -> Result<bool, Trouble> {
-    let kind = package(&brief.app.platform).1;
+    let kind = project::package(&brief.app.platform).1;
     let ours = file_name(brief, file);
     let there = apple.list(&format!("/v1/buildUploads/{}/buildUploadFiles", id(place)))?;
     let mine = there.iter().find(|f| f["attributes"]["fileName"] == ours.as_str());

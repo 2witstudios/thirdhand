@@ -1,0 +1,126 @@
+//! An agent's program that uses `app-store mcp`, and the person who answers in it.
+
+use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use app_store::mcp::Tools;
+use app_store::wire::{Request, Sent, Wire};
+use asc::api::Fake;
+use serde_json::{Value, json};
+
+use crate::bench::{Desk, FAST, Ran, secret};
+use crate::secrets::clean;
+
+/// The practice copy, for a server that works on several threads.
+#[derive(Clone)]
+pub(crate) struct Shared(pub(crate) Arc<Mutex<Fake>>);
+
+impl Wire for Shared {
+    fn send(&self, request: &Request) -> Sent {
+        self.fake().send(request)
+    }
+}
+
+impl Shared {
+    pub(crate) fn fake(&self) -> MutexGuard<'_, Fake> {
+        self.0.lock().unwrap()
+    }
+}
+
+/// An agent's program, connected to the tool.
+pub(crate) struct Client {
+    pub(crate) apple: Shared,
+    pub(crate) to: PipeWriter,
+    pub(crate) from: BufReader<PipeReader>,
+    pub(crate) asks: bool,
+}
+
+/// How a use of the tool ended.
+pub(crate) struct Told {
+    /// What the person was asked.
+    pub(crate) asked: Vec<String>,
+    pub(crate) said: String,
+    failed: bool,
+}
+
+impl Told {
+    #[track_caller]
+    pub(crate) fn ends(self, code: u8, says: &str) -> Told {
+        assert!(self.said.contains(says), "no \"{says}\" in:\n{}", self.said);
+        assert!(self.said.ends_with(&format!("Ends with {code}.")), "{}", self.said);
+        assert_eq!(self.failed, code != 0);
+        // A code would be a yes that an agent can give itself.
+        assert!(!self.said.contains("code    "), "{}", self.said);
+        clean(&Ran { code, said: self.said.clone() });
+        self
+    }
+}
+
+impl Client {
+    pub(crate) fn new(fake: Fake) -> Client {
+        let apple = Shared(Arc::new(Mutex::new(fake)));
+        let ((theirs, to), (from, out)) = (pipe().unwrap(), pipe().unwrap());
+        let wire = apple.clone();
+        std::thread::spawn(move || {
+            let secrets = ["ASC_KEY", "DEMO_NAME", "DEMO_PASSWORD"].map(|n| (n, secret(n).unwrap()));
+            let secrets = json!(std::collections::BTreeMap::from(secrets)).to_string();
+            Tools::new(&secrets, Some(&wire), FAST, &|| 1_000_000_000)
+                .unwrap()
+                .serve(BufReader::new(theirs), out);
+        });
+        Client { apple, to, from: BufReader::new(from), asks: true }
+    }
+
+    pub(crate) fn send(&mut self, id: u32, params: &Value) {
+        let mut params = params.clone();
+        let mark = if self.asks { json!({"dev.purepoint/person-only": {}}) } else { json!({}) };
+        params["_meta"] = json!({"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {"elicitation": {}, "extensions": mark},
+            "io.modelcontextprotocol/clientInfo": {"name": "tests"}});
+        let line = json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": params});
+        writeln!(self.to, "{line}").unwrap();
+    }
+
+    pub(crate) fn hear(&mut self) -> Value {
+        let mut line = String::new();
+        self.from.read_line(&mut line).unwrap();
+        serde_json::from_str::<Value>(&line).unwrap()["result"].take()
+    }
+
+    /// Uses a command, and answers each question with what `person` says to it.
+    pub(crate) fn run(&mut self, desk: &Desk, command: &str, person: &mut dyn FnMut(&str) -> Value) -> Told {
+        let tool = if ["check", "compare", "status"].contains(&command) { "look" } else { "run" };
+        let call =
+            json!({"name": tool, "arguments": {"command": command, "brief": desk.dir.join("brief.toml")}});
+        self.send(1, &call);
+        let mut asked = Vec::new();
+        loop {
+            let result = self.hear();
+            if result["resultType"] == "complete" {
+                let said = result["content"][0]["text"].as_str().unwrap().to_owned();
+                return Told { asked, said, failed: result["isError"] == true };
+            }
+            let question = &result["inputRequests"]["allow"]["params"];
+            // Nothing sent to Apple can be allowed for a job or for good.
+            assert_eq!(question["requestedSchema"]["properties"]["allow"]["enum"], json!(["once"]));
+            let text = question["message"].as_str().unwrap().to_owned();
+            let mut again = call.clone();
+            again["requestState"] = result["requestState"].clone();
+            again["inputResponses"] = json!({"allow": person(&text)});
+            asked.push(text);
+            self.send(1, &again);
+        }
+    }
+}
+
+pub(crate) fn answer(action: &str, content: &Value, meta: &Value) -> Value {
+    json!({"action": action, "content": content, "_meta": meta})
+}
+
+pub(crate) fn yes(_: &str) -> Value {
+    answer("accept", &json!({"allow": "once"}), &json!({"dev.purepoint/answered-by": "person"}))
+}
+
+pub(crate) fn nobody(question: &str) -> Value {
+    panic!("asked: {question}")
+}

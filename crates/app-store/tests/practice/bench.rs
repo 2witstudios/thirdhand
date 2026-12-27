@@ -26,7 +26,7 @@ pub(crate) struct Desk {
 }
 
 /// Every secret the brief names.
-fn secret(name: &str) -> Option<String> {
+pub(crate) fn secret(name: &str) -> Option<String> {
     match name {
         "ASC_KEY" => Some(key()),
         "DEMO_NAME" => Some("reviewer-1".to_owned()),
@@ -79,7 +79,7 @@ impl Desk {
     }
 
     fn run_args(&self, args: &[&str], wire: &dyn Wire, env: &dyn Fn(&str) -> Option<String>) -> Ran {
-        let outside = Outside { env, wire: Some(wire), pace: FAST, now: &|| self.now.get() };
+        let outside = Outside { env, wire: Some(wire), pace: FAST, now: &|| self.now.get(), person: None };
         let mut said = String::new();
         let mut args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
         args.insert(1, self.dir.join("brief.toml").display().to_string());

@@ -84,7 +84,7 @@ impl Rule {
         };
         let mut rule = match place {
             None => json!({}),
-            Some(Place::App(id, name)) => json!({"app": id, "app_name": name}),
+            Some(Place::App(id, name)) => json!({"app": id, "app_name": flat(name)}),
             Some(Place::Site(host)) => json!({"site": host}),
         };
         for (name, value) in [("what", what), ("control", control)] {
@@ -121,11 +121,16 @@ impl Question {
         self
     }
 
-    /// Offers "always" and "never" as well. Either makes this rule; whoever shows the question tells the person
+    /// Offers "always" and "never" as well, unless the app's name is one that couldn't be shown. Either makes this rule; whoever shows the question tells the person
     /// what it says, and keeps it.
     #[must_use]
     pub fn for_good(mut self, rule: Rule) -> Question {
-        self.rule = Some(rule);
+        // Any program can choose the name that it shows, and the person decides by it.
+        let fits = |name: &str| !name.trim().is_empty() && name.chars().count() <= LONGEST.1;
+        self.rule = Some(rule).filter(|r| match r {
+            Rule::Place(Place::App(_, name)) | Rule::Both(_, Place::App(_, name), _) => fits(&flat(name)),
+            _ => true,
+        });
         self
     }
 

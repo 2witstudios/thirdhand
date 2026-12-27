@@ -38,7 +38,7 @@ const PLUTIL: &str = "#!/bin/sh\nfor last; do :; done\ncat \"$last\"\n";
 const SH: &str = "#!/bin/sh\nenv >> \"$(dirname \"$0\")/env\"; echo SH >> \"$(dirname \"$0\")/env\"\nexec /bin/sh \"$@\"\n";
 const PS: &str = "#!/bin/sh\nenv >> \"$(dirname \"$0\")/env\"\n[ \"$1\" = -p ] && exec /bin/ps \"$@\"\necho /sbin/launchd\ncat \"$(dirname \"$0\")/running\" 2>/dev/null; true\n";
 
-fn desk(signing: &str) -> Desk {
+pub(crate) fn desk(signing: &str) -> Desk {
     let project = format!(
         "[project]\npath = \"Notes.xcodeproj\"\nscheme = \"Notes\"\nteam_id = \"TEAM123456\"\nsigning = \"{signing}\"\n\n[encryption]"
     );

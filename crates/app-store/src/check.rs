@@ -129,7 +129,7 @@ pub fn check(brief: &Brief, dir: &Path) -> Result<Files, Vec<String>> {
         }
     }
     if let Some(review) = &brief.review {
-        reviewer(review, &mut found);
+        reviewer(review, &brief.access.key_secret, &mut found);
     }
     if found.is_empty() { Ok(files) } else { Err(found) }
 }
@@ -330,7 +330,7 @@ fn ages(brief: &Brief, found: &mut Vec<String>) {
     }
 }
 
-fn reviewer(review: &Review, found: &mut Vec<String>) {
+fn reviewer(review: &Review, key: &String, found: &mut Vec<String>) {
     for (part, text) in
         [("first_name", &review.first_name), ("last_name", &review.last_name), ("email", &review.email)]
     {
@@ -348,6 +348,9 @@ fn reviewer(review: &Review, found: &mut Vec<String>) {
     let demo = review.demo_secrets.as_ref();
     if demo.is_some_and(|d| !variable(&d.name) || !variable(&d.password)) {
         found.push(format!("review.demo_secrets: {NOT_A_NAME}"));
+    }
+    if demo.is_some_and(|d| [&d.name, &d.password].contains(&key)) {
+        found.push("review.demo_secrets: this is the key's name. App Review would get the key".to_owned());
     }
     if review.demo_needed != review.demo_secrets.is_some() {
         found.push(

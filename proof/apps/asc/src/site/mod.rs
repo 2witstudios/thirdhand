@@ -190,7 +190,8 @@ impl Site {
         let env = |name: &str| (name == "ASC_KEY").then(key).or_else(|| std::env::var(name).ok());
         let look = Duration::from_millis(5);
         let pace = Pace { look, limited: look, tries: 6 };
-        let outside = Outside { env: &env, wire: Some(&self.apple), pace, now: &app_store::moment::now };
+        let outside =
+            Outside { env: &env, wire: Some(&self.apple), pace, now: &app_store::moment::now, person: None };
         let mut lines = Vec::new();
         let code = app_store::run(&args, &outside, &mut |line| lines.push(line.to_owned()));
         json!({ "code": code, "said": lines })

@@ -1,9 +1,9 @@
 //! Price, countries and content rights. They belong to the app, and on a live app they change the store at once.
 //! So they are compared with everything else, but written only by their own command, and only as it named them before.
 //!
-//! The code makes sure that what is changed is what was named. It doesn't show that a person agreed: whoever can
-//! run this tool can ask for the code and use it at once. The same goes for `submit`, and for `fill` and `upload`, which need none.
-//! What would make it a real yes is planned in `asking.md`, beside this crate's `Cargo.toml`.
+//! On the command line, a code makes sure that what is changed is what was named. It doesn't show that a person agreed:
+//! whoever can run this tool can ask for the code and use it at once. The same goes for `submit`, and for `fill` and
+//! `upload`, which need none. `app-store mcp` has a real yes instead: `asking.md`, beside this crate's `Cargo.toml`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -13,9 +13,10 @@ use sha2::{Digest, Sha256};
 
 use crate::apple::Apple;
 use crate::brief::{Brief, Countries, Store};
-use crate::fill;
+use crate::fill::{self, Bound};
 use crate::look::id;
 use crate::moment::day;
+use crate::person::Yes;
 use crate::plan::{Act, Plan, Waiting, Want, Write, link};
 use crate::trouble::Trouble;
 
@@ -301,7 +302,7 @@ pub(crate) fn store(
     apple: &Apple<'_>,
     app: &Value,
     brief: &Brief,
-    code: Option<&str>,
+    yes: Yes<'_>,
     say: &mut dyn FnMut(&str),
 ) -> Result<(Plan, String), Trouble> {
     let plan = look(apple, app, brief)?;
@@ -310,9 +311,28 @@ pub(crate) fn store(
     }
     let named: BTreeSet<String> =
         plan.writes.iter().flat_map(|w| &w.changes).map(|c| c.to_string()).collect();
+    if let Yes::Person(person) = yes {
+        let live_now = live(apple, app)?;
+        let when = if live_now {
+            "It is on the App Store, so this reaches people at once, without a review."
+        } else {
+            "It isn't on the App Store yet."
+        };
+        let ask = |c: &String| format!("Change this for {}? {c}. {when}", brief.app.bundle_id);
+        person.agrees(&named.iter().map(ask).collect::<Vec<_>>())?;
+        if live(apple, app)? != live_now {
+            return Err(Trouble::Failed(
+                "Whether the app is on the App Store changed while the person was asked. Nothing was changed. Run \
+                 this again: it asks anew"
+                    .to_owned(),
+            ));
+        }
+    }
     let whose = format!("{} {}", brief.app.bundle_id, id(app));
     let ours = self::code([whose].into_iter().chain(named.iter().cloned()));
-    if code != Some(&ours) {
+    if let Yes::Code(code) = yes
+        && code != Some(&ours)
+    {
         if code.is_some() {
             say(
                 "The code is for other changes than there are now. Nothing was changed. Show the person these:",
@@ -328,7 +348,7 @@ pub(crate) fn store(
     }
     apple.may_change_store();
     // The yes was for these and nothing else.
-    let plan = fill::until_same(apple, &mut || look(apple, app, brief), Some(&named), say)?;
+    let plan = fill::until_same(apple, &mut || look(apple, app, brief), Bound::Seen(&named), say)?;
     Ok((plan, String::new()))
 }
 

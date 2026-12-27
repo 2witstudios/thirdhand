@@ -7,6 +7,7 @@ name = "app-store"
 version = "0.2.0"
 dependencies = [
  "asc",
+ "asking",
  "p256",
  "serde",
  "serde_json",

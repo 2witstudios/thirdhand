@@ -8,8 +8,10 @@ use std::thread::sleep;
 use serde_json::{Value, json};
 
 use crate::apple::Apple;
+use crate::brief::Brief;
 use crate::check::Media;
 use crate::look::{Ready, look};
+use crate::person::{self, Yes};
 use crate::plan::{Act, Plan, Write};
 use crate::trouble::Trouble;
 use crate::wire::Body;
@@ -22,26 +24,37 @@ const LOOKS: u32 = 30;
 const MISSING: u32 = 6;
 
 /// Fills in the version. Returns the last look, which says what is still open.
-pub fn fill(
+pub(crate) fn fill(
     apple: &Apple<'_>,
     app: &Value,
     ready: &Ready,
+    yes: Yes<'_>,
     say: &mut dyn FnMut(&str),
 ) -> Result<Plan, Trouble> {
-    until_same(apple, &mut || look(apple, app, ready), None, say)
+    until_same(apple, &mut || look(apple, app, ready), Bound::Asks(yes, &ready.brief), say)
 }
 
-/// Looks, writes what differs, and looks again until nothing does. With `seen`, it sends no change that isn't in it.
+/// What may be written.
+pub(crate) enum Bound<'a> {
+    /// Only these changes, which the person has seen.
+    Seen(&'a BTreeSet<String>),
+    /// Whatever differs. If the person can be asked, they are, before a write that reaches people or can't be undone.
+    Asks(Yes<'a>, &'a Brief),
+}
+
+/// Looks, writes what differs, and looks again until nothing does.
 pub(crate) fn until_same(
     apple: &Apple<'_>,
     look: &mut dyn FnMut() -> Result<Plan, Trouble>,
-    seen: Option<&BTreeSet<String>>,
+    bound: Bound<'_>,
     say: &mut dyn FnMut(&str),
 ) -> Result<Plan, Trouble> {
     // The changes Apple accepted, the writes it refused, and those that got lost.
     let (mut accepted, mut refused) = (BTreeSet::<String>::new(), BTreeSet::<String>::new());
     let mut missing: BTreeMap<String, u32> = BTreeMap::new();
     let (mut lost, mut looks) = (0, 0);
+    // The changes the person said yes to.
+    let mut agreed = BTreeSet::<String>::new();
     loop {
         // Whatever ends this while a write is missing, that write may have arrived.
         let plan = look().map_err(|e| match missing.keys().next() {
@@ -74,11 +87,25 @@ pub(crate) fn until_same(
             sleep(apple.pace.look * (1 + looks / 5));
             continue;
         }
-        if let Some(seen) = seen {
-            let mut all = now.iter().flat_map(|w| &w.changes);
-            if let Some(new) = all.find(|c| !seen.contains(&c.to_string())) {
-                return Err(Trouble::OutOfBounds(format!("a change the person hasn't seen: {new}")));
+        match bound {
+            Bound::Seen(seen) => {
+                let mut all = now.iter().flat_map(|w| &w.changes);
+                if let Some(new) = all.find(|c| !seen.contains(&c.to_string())) {
+                    return Err(Trouble::OutOfBounds(format!("a change the person hasn't seen: {new}")));
+                }
             }
+            Bound::Asks(Yes::Person(person), brief) => {
+                let changes = |w: &&Write| w.changes.iter().map(ToString::to_string).collect::<Vec<_>>();
+                let mut open = person::about(brief, &now);
+                open.retain(|_, writes| !writes.iter().flat_map(changes).all(|c| agreed.contains(&c)));
+                if !open.is_empty() {
+                    person.agrees(&open.keys().cloned().collect::<Vec<_>>())?;
+                    agreed.extend(open.values().flatten().flat_map(changes));
+                    // That took a while: only what still differs in the same way is written.
+                    continue;
+                }
+            }
+            Bound::Asks(Yes::Code(_), _) => {}
         }
         for write in now {
             match make(apple, &write.act) {

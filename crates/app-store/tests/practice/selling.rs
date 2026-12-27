@@ -9,7 +9,7 @@ use asc::api::store::{NEIGHBOUR, OURS};
 use asc::api::{Fake, Fault};
 
 /// A brief that wants another price, one country less and one more, and the content of others.
-fn other() -> Desk {
+pub(crate) fn other() -> Desk {
     let desk = Desk::new().with("price = \"0\"", "price = \"4.99\"").with("[\"CHN\"]", "[\"DEU\"]");
     desk.with("third_party_content = false", "third_party_content = true")
 }

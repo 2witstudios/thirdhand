@@ -9,8 +9,10 @@ pub mod check;
 pub mod fill;
 mod keyfile;
 pub mod look;
+pub mod mcp;
 pub mod moment;
 mod parts;
+pub mod person;
 pub mod picture;
 pub mod plan;
 pub mod project;
@@ -32,6 +34,7 @@ use crate::apple::{APPLE, Apple, Pace};
 use crate::brief::Brief;
 use crate::check::Files;
 use crate::look::Ready;
+use crate::person::{Person, Yes};
 use crate::plan::Plan;
 use crate::project::Place;
 use crate::secrets::{Key, Secrets};
@@ -66,6 +69,9 @@ pub struct Outside<'a> {
     pub pace: Pace,
     /// This moment, in seconds since 1970.
     pub now: &'a dyn Fn() -> u64,
+    /// Who asks the person. None is the command line, where whoever types is taken for them: `store` and `submit`
+    /// want a code there, and nothing asks.
+    pub person: Option<&'a dyn Person>,
 }
 
 impl std::fmt::Debug for Outside<'_> {
@@ -80,7 +86,9 @@ pub fn run(args: &[String], outside: &Outside<'_>, out: &mut dyn FnMut(&str)) ->
     let mut say = |text: &str| out(&secrets.borrow().hide(text));
     let (command, path, code) = match args {
         [command, path] => (command, path, None),
-        [command, path, code] if ["store", "submit"].contains(&command.as_str()) => {
+        [command, path, code]
+            if outside.person.is_none() && ["store", "submit"].contains(&command.as_str()) =>
+        {
             (command, path, Some(code.as_str()))
         }
         _ => {
@@ -121,6 +129,7 @@ fn command_of(
         Err(e) => return Ok(questions(&[e], say)),
     };
     let dir = path.parent().unwrap_or(Path::new("."));
+    let yes = outside.person.map_or(Yes::Code(code), Yes::Person);
     // These need nothing of the store page.
     let making = ["build", "upload", "status"].contains(&command);
     let files = match if making { Ok(Files::new()) } else { check::check(&brief, dir) } {
@@ -133,8 +142,14 @@ fn command_of(
     }
     let secret = |name: &str| {
         let value = (outside.env)(name).filter(|v| !v.is_empty());
-        let value =
-            value.ok_or_else(|| Trouble::Person(format!("the secret {name} isn't in the environment")))?;
+        let value = value.ok_or_else(|| {
+            Trouble::Person(match outside.person {
+                Some(_) => {
+                    format!("the secret {name} didn't come over the pipe that this tool was started with")
+                }
+                None => format!("the secret {name} isn't in the environment"),
+            })
+        })?;
         secrets.borrow_mut().add(&value);
         Ok::<_, Trouble>(value)
     };
@@ -150,6 +165,13 @@ fn command_of(
             Ok(project) => project,
             Err(found) => return Ok(questions(&found, say)),
         };
+        if let (Some(person), "cloud") = (outside.person, project.signing.as_str()) {
+            person.agrees(&[format!(
+                "Build {} with Xcode and your App Store key? Xcode may add a certificate to your account, and the \
+                 project's own scripts can read the key while it builds.",
+                person::name(&brief)
+            )])?;
+        }
         let key = (project.signing == "cloud").then(key).transpose()?.map(|k| k.0);
         build::build(&brief, &project, dir, key.as_deref(), say)?;
         return Ok(0);
@@ -169,12 +191,12 @@ fn command_of(
     }
     let app = apple.open(&brief.app.bundle_id, brief.app.apple_id.as_deref())?;
     if command == "upload" {
-        let file = Place::of(&brief, dir).package(&brief);
-        upload::upload(&apple, &app, &brief, file, say)?;
+        let file = || Place::of(&brief, dir).package(&brief);
+        upload::upload(&apple, &app, &brief, &file, yes, say)?;
         return Ok(0);
     }
     if command == "store" {
-        let (plan, last) = shop::store(&apple, &app, &brief, code, say)?;
+        let (plan, last) = shop::store(&apple, &app, &brief, yes, say)?;
         let ends = report(&plan, apple.writes(), say);
         if !last.is_empty() {
             say(&last);
@@ -183,13 +205,13 @@ fn command_of(
     }
     let ready = Ready { brief, files, demo, locked: command == "submit" };
     if command == "submit" {
-        return submit::submit(&apple, &app, &ready, &text, code, (outside.now)(), say);
+        return submit::submit(&apple, &app, &ready, &text, yes, (outside.now)(), say);
     }
     let mut shop = shop::look(&apple, &app, &ready.brief)?;
     let mut plan = if command == "compare" || !shop.questions.is_empty() {
         look::look(&apple, &app, &ready)?
     } else {
-        fill::fill(&apple, &app, &ready, say)?
+        fill::fill(&apple, &app, &ready, yes, say)?
     };
     // What was just filled in can be what kept a country closed, such as the age rating.
     if !shop.waiting.is_empty() && apple.writes() > 0 {

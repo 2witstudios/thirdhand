@@ -1,8 +1,10 @@
 //! The tool on a practice copy of Apple's API: what it fills in, what it asks, and what a bad moment does to it.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+mod asking;
 mod bench;
 mod building;
+mod client;
 mod curl;
 mod filling;
 mod moments;

@@ -10,13 +10,13 @@ use crate::secrets::clean;
 use asc::api::{Fake, Fault};
 
 /// A desk with a package that `build` has made.
-fn built() -> Desk {
+pub(crate) fn built() -> Desk {
     let desk = Desk::new();
     package(&desk, "the app, and enough of it to be sent in two parts");
     desk
 }
 
-fn package(desk: &Desk, content: &str) {
+pub(crate) fn package(desk: &Desk, content: &str) {
     let brief = Brief::read(&fs::read_to_string(desk.dir.join("brief.toml")).unwrap()).unwrap();
     let place = Place::of(&brief, &desk.dir);
     fs::create_dir_all(place.export()).unwrap();

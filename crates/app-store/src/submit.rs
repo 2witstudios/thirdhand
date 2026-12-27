@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 
 use crate::apple::Apple;
 use crate::look::{IN_A_DRAFT, Ready, id, look};
+use crate::person::{self, Yes};
 use crate::plan::{Plan, link};
 use crate::shop;
 use crate::stand::{Next, Stand, Step, date, stand, state};
@@ -45,7 +46,7 @@ pub(crate) fn submit(
     app: &Value,
     ready: &Ready,
     text: &str,
-    code: Option<&str>,
+    yes: Yes<'_>,
     now: u64,
     say: &mut dyn FnMut(&str),
 ) -> Result<u8, Trouble> {
@@ -73,8 +74,18 @@ pub(crate) fn submit(
         shop::code(lines.chain(stand.sent.clone()).chain(again))
     };
     let hour = now / 3600;
-    // The hour that the given code is from.
-    let from = [hour, hour.saturating_sub(1)].into_iter().find(|h| code == Some(&code_in(*h, &stand)));
+    let given = |code: Option<&str>| {
+        [hour, hour.saturating_sub(1)].into_iter().find(|h| code == Some(&code_in(*h, &stand)))
+    };
+    // The hour that the given code is from. A yes is for what was just compared, and `go` holds to that.
+    let from = match (yes, &stand.next) {
+        (Yes::Code(code), _) => given(code),
+        (Yes::Person(_), Next::Wait(_)) => None,
+        (Yes::Person(person), _) => {
+            person.agrees(&[question(ready, &stand)])?;
+            Some(hour)
+        }
+    };
     let code_of = |stand: &Stand| code_in(from.unwrap_or(hour), stand);
     let ours = code_of(&stand);
     if from.is_none() {
@@ -82,7 +93,7 @@ pub(crate) fn submit(
         if let Next::Wait(what) = &stand.next {
             return Err(Trouble::Failed(format!("{what}. Look again in some minutes")));
         }
-        let name = name(ready, build);
+        let name = person::name(&ready.brief);
         say(&format!("submit  {name}, for {}. {}", ready.brief.app.platform, goes_out(&stand.version)));
         if state(&stand.version) == "DEVELOPER_REJECTED" {
             say("submit  This version was submitted before and taken back");
@@ -97,7 +108,7 @@ pub(crate) fn submit(
             say(&format!("submit  With it goes what App Review accepted: {other}"));
         }
         say("submit  What this tool can't see: whether the App Privacy answers are published and still true");
-        if code.is_some() {
+        if matches!(yes, Yes::Code(Some(_))) {
             say(
                 "Not submitted. The code is for something else: the brief, the build, the release or the submissions \
                  changed, or it is too old.",
@@ -128,7 +139,21 @@ fn held(stand: &Stand) -> bool {
     matches!(stand.next, Next::Step(Step::Mend(..) | Step::Submit(_)))
 }
 
-fn name(ready: &Ready, build: &str) -> String {
+/// What the person says yes to. All of it, or it isn't asked.
+fn question(ready: &Ready, stand: &Stand) -> String {
+    let (name, platform) = (person::name(&ready.brief), &ready.brief.app.platform);
+    let again = if stand.again {
+        " App Review rejected it: this starts a new review and ends the conversation about the last one."
+    } else {
+        ""
+    };
+    let with = &stand.beside;
+    let with = if with.is_empty() { String::new() } else { format!(" With it goes: {}.", with.join(", ")) };
+    format!("Submit {name} for {platform} to App Review? {}.{again}{with}", goes_out(&stand.version))
+}
+
+/// With Apple's build, whatever the brief says.
+fn named_as(ready: &Ready, build: &str) -> String {
     format!("{} {} build {build}", ready.brief.app.bundle_id, ready.brief.release.version)
 }
 
@@ -154,7 +179,7 @@ fn over(
     named: &[String],
     say: &mut dyn FnMut(&str),
 ) -> Result<u8, Trouble> {
-    let is = format!("{} is {} at Apple.", name(ready, &stand.build), state(&stand.version));
+    let is = format!("{} is {} at Apple.", named_as(ready, &stand.build), state(&stand.version));
     let Next::Submitted(submission) = &stand.next else {
         let same = ready.brief.release.build.as_ref() == Some(&stand.build);
         let but = if same { "" } else { " The brief says another build." };

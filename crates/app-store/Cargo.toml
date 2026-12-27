@@ -8,6 +8,8 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
+# Serves the commands as tools, and puts questions to the person that no agent can answer.
+asking.workspace = true
 # Apple takes only tokens signed with P-256.
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "pem", "std"] }
 # The brief, read into types that refuse what they don't know.
