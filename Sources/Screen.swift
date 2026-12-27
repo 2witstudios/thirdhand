@@ -6,7 +6,7 @@ import ApplicationServices
 
 /// What lies on the screen, as the window server has it: apps are not asked.
 enum Screen {
-    struct Window: Equatable { let id: CGWindowID, pid: pid_t }
+    struct Window: Hashable { let id: CGWindowID, pid: pid_t }
 
     private static func shown() -> [(window: Window, level: Int)] {
         let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[CFString: Any]] ?? []
@@ -21,15 +21,47 @@ enum Screen {
     /// The windows over the app's own, front first.
     static func over(_ pid: pid_t) -> [Window] { shown().filter { $0.level == 0 }.map(\.window).prefix { $0.pid != pid } + [] }
 
-    /// Puts these windows over the app's own again, in this order. Only a window's own app can raise it, and each does so when it gets to it.
-    static func putBack(_ windows: [Window], over pid: pid_t) {
-        guard let first = windows.first, over(pid) != windows else { return }
-        // One of an app that isn't in front goes no higher than under those of the app that is, so these go first.
-        for w in (windows.filter { $0.pid != first.pid } + windows.filter { $0.pid == first.pid }).reversed() {
-            guard let it = AX.elements(AXUIElementCreateApplication(w.pid), "AXWindows").first(where: { var id = CGWindowID(); return number($0, &id) == .success && id == w.id }) else { continue }
-            AXUIElementPerformAction(it, "AXRaise" as CFString)
-            wait(0.15) { over(pid).contains(w) }
+    /// Puts these windows over the app's own again, in this order. False if they aren't in it within half a second, or don't stay so for a tenth.
+    /// `hand` is where the person's pointer was before: if it moved and another of their windows is on top, they clicked it, and the order is theirs.
+    @discardableResult static func putBack(_ windows: [Window], over pid: pid_t, hand: CGPoint? = nil) -> Bool {
+        func chosen() -> Bool { hand != nil && Front.pointer != hand && over(pid).first.map { $0 != windows.first && windows.contains($0) } == true }
+        /// Those of them that are still there. What the person opened meanwhile is theirs to place.
+        func back() -> Bool {
+            let there = Set(shown().map(\.window.id))
+            return over(pid).filter(windows.contains) == windows.filter { there.contains($0.id) }
         }
+        if !chosen(), !back() { raise(windows, over: pid, unless: chosen) }
+        // A raise can still be on its way when the order looks right.
+        var since: Date?
+        return wait(0.5) {
+            if chosen() { return true }
+            if !back() { since = nil } else if since == nil { since = Date() }
+            return since.map { Date().timeIntervalSince($0) >= 0.1 } ?? false
+        }
+    }
+
+    /// Only a window's own app can raise it, and each does so when it gets to it. In front, a window goes to the top. Any other app's lands
+    /// just under the top one, whatever it is called over. So the top one goes first, and the rest from the lowest up.
+    /// A second window of the app in front must not be raised by itself: it would have the keyboard until the top one is raised again.
+    /// Activating that app once more, with all its windows, brings them up as they lie, and the keyboard stays.
+    private static func raise(_ windows: [Window], over pid: pid_t, unless chosen: () -> Bool) {
+        guard let top = windows.first else { return }
+        lift(top) { over(pid).first == top }
+        let own = windows.filter { $0.pid == top.pid }, last = windows.lastIndex { $0.pid == top.pid }!
+        let under = { (w: Window) in lift(w) { over(pid).starts(with: [top, w]) } }
+        windows[(last + 1)...].reversed().forEach(under)
+        // Whoever else has the front by now got it from the person. An app too busy to say isn't asked for more.
+        if own.count > 1, !chosen(), AX.get(AXUIElementCreateApplication(top.pid), "AXFrontmost") as? Bool == true {
+            NSRunningApplication(processIdentifier: top.pid)?.activate(options: .activateAllWindows)
+            wait(0.15) { Set(own).isSubset(of: over(pid)) }
+        }
+        windows[..<last].filter { $0.pid != top.pid }.reversed().forEach(under)
+    }
+
+    private static func lift(_ w: Window, _ done: () -> Bool) {
+        guard let it = AX.elements(AXUIElementCreateApplication(w.pid), "AXWindows").first(where: { var id = CGWindowID(); return number($0, &id) == .success && id == w.id }) else { return }
+        AXUIElementPerformAction(it, "AXRaise" as CFString)
+        wait(0.15, done)
     }
 
     /// Closes the app's open menu.
@@ -53,10 +85,15 @@ enum Screen {
 final class Helper {
     private var process: Process?, input = Pipe(), output = Pipe()
 
+    /// Starting it takes a while, so this comes before the wait for a pause.
+    func ready() throws {
+        if process?.isRunning != true { try start() }
+        guard tell("") else { process = nil; throw Fail("the helper that would close the list isn't running, so it wasn't opened") }
+    }
     /// Answers once it knows, so no list opens without it.
     func about(_ pid: pid_t, _ windows: [Screen.Window]) throws {
         let line = ([String(pid)] + windows.map { "\($0.id):\($0.pid)" }).joined(separator: " ")
-        if process?.isRunning != true { try start() }
+        try ready()
         guard tell(line) else { process = nil; throw Fail("the helper that would close the list isn't running, so it wasn't opened") }
     }
     func over() { _ = tell("") }

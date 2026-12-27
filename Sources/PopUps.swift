@@ -74,20 +74,28 @@ final class PopUps {
 
     /// One opening. Nil if the person's hand began to move before the list was read: a click follows, and has to find their window.
     private func read(_ n: Node) throws -> [Item]? {
-        let still = try pause(), theirs = Screen.over(pid), hand = Front.pointer
+        // All that takes time comes before the press, and then a last look: a key or a click may have come meanwhile.
+        try PopUps.helper.ready(); defer { PopUps.helper.over() }
+        let start = Date(), end = start.addingTimeInterval(10)
+        var paused: (found: Bool, waited: Double), theirs: [Screen.Window], hand: CGPoint, field: (AXUIElement, String)?, keys: UInt32, last: Double
+        repeat {
+            paused = (try pause(until: end), Date().timeIntervalSince(start))
+            (theirs, hand, field, keys) = (Screen.over(pid), Front.pointer, inFocus(), Front.keys)
+            try PopUps.helper.about(pid, theirs)
+            last = Front.still
+        } while Date() < end.addingTimeInterval(1) && (Front.pointer != hand || last < (paused.found ? 1 : 0.15))
         var brokenOff = false
-        try PopUps.helper.about(pid, theirs); defer { PopUps.helper.over() }
         func items() -> [Item] { PopUps.menu(of: n).map { AX.elements($0, "AXChildren") }?.map(item) ?? [] }
-        var all: [Item] = [], began = Date()
-        keepingTheField {
-            // It answers only once the list is shut. An app behind sometimes misses the first press.
-            for seconds in [0.7, 1.5] where !Screen.menuOpen(pid) {
-                DispatchQueue.global().async { AXUIElementPerformAction(n.el.ax, "AXPress" as CFString) }
-                Screen.wait(seconds) { Screen.menuOpen(pid) }
-            }
-            began = Date()
-            // Not seen, and yet it may be there: another process can draw it.
-            guard Screen.menuOpen(pid) || !items().isEmpty else { return }
+        var all: [Item] = [], began = Date(), closed = Date(), pressed: [(at: Date, still: Double)] = []
+        // It answers only once the list is shut. An app behind sometimes misses the first press.
+        for seconds in [0.7, 1.5] where !Screen.menuOpen(pid) {
+            pressed.append((Date(), pressed.isEmpty ? last : Front.still))
+            DispatchQueue.global().async { AXUIElementPerformAction(n.el.ax, "AXPress" as CFString) }
+            Screen.wait(seconds) { Screen.menuOpen(pid) }
+        }
+        began = Date()
+        // Not seen, and yet it may be there: another process can draw it.
+        if Screen.menuOpen(pid) || !items().isEmpty {
             // A page's closed list has only the option it shows.
             var size = 0
             Screen.wait(0.5) {
@@ -97,24 +105,28 @@ final class PopUps {
                 return all.contains { !$0.name.isEmpty } && (!n.page || all.count > 1 && all.count == size)
             }
             Screen.shut(PopUps.menu(of: n), pid)
+            closed = Date()
         }
+        putRight(field, keys)
         guard brokenOff || !all.isEmpty else { throw Fail("\(Session.describe(n)) opened no list") }
-        remarks.append("the list of \(Session.describe(n)) was open for \(Int(Date().timeIntervalSince(began) * 1000)) ms" + (still ? "" : ", though the person didn't stop typing"))
-        Screen.putBack(theirs, over: pid)
+        func ms(_ s: Double) -> String { "\(Int(s * 1000)) ms" }
+        remarks.append("the list of \(Session.describe(n)) was open for \(ms(closed.timeIntervalSince(began))). Waited \(ms(paused.waited)) for a pause"
+            + (paused.found ? "" : " and took a short one, as the person didn't stop typing")
+            + pressed.map { "; pressed \(ms($0.still)) into it, \(ms(began.timeIntervalSince($0.at))) before the list was there" }.joined())
+        if !Screen.putBack(theirs, over: pid, hand: hand) { remarks.append("the person's windows are not in the order they were in before it") }
         if brokenOff { return nil }
         if !n.page { opened[n.el] = all.map(\.el) }
         return all
     }
 
-    /// Waits until the person's hands are still. If they never are, a shorter pause has to do: false.
-    private func pause() throws -> Bool {
-        let end = Date().addingTimeInterval(10)
+    /// Waits until the person's hands are still. If they never are, a shorter pause has to do: not found.
+    private func pause(until end: Date) throws -> Bool {
         var hand = Front.pointer, moved = Date.distantPast
         func still() -> Double {
             if Front.pointer != hand { hand = Front.pointer; moved = Date() }
             return min(Front.still, Date().timeIntervalSince(moved))
         }
-        while still() < 0.7 {
+        while still() < 1 {
             try halt()
             let late = Date().timeIntervalSince(end)
             if late > 0, still() > 0.15 || late > 1 { return false }
@@ -123,15 +135,15 @@ final class PopUps {
         return true
     }
 
-    /// Keys pressed while a list is open go to the app, which afterwards types them into its field in focus. That field is put right.
-    private func keepingTheField(_ body: () -> Void) {
-        let field = AX.get(ax, "AXFocusedUIElement").map { $0 as! AXUIElement }.flatMap { textRoles.contains(AX.string($0, "AXRole")) && AX.string($0, "AXSubrole") != "AXSecureTextField" ? $0 : nil }
-        let held = field.map { AX.string($0, "AXValue") }, keys = Front.keys
-        body()
+    /// The app's field in focus, and what is in it. Keys pressed while a list is open go to the app, which afterwards types them there.
+    private func inFocus() -> (AXUIElement, String)? {
+        AX.get(ax, "AXFocusedUIElement").map { $0 as! AXUIElement }.flatMap { textRoles.contains(AX.string($0, "AXRole")) && AX.string($0, "AXSubrole") != "AXSecureTextField" ? ($0, AX.string($0, "AXValue")) : nil }
+    }
+    private func putRight(_ field: (el: AXUIElement, held: String)?, _ keys: UInt32) {
         usleep(50_000)
-        guard let field, let held, AX.string(field, "AXValue") != held else { return }
+        guard let field, AX.string(field.el, "AXValue") != field.held else { return }
         // No key was pressed: the app changed it itself.
-        if Screen.wait(0.7, { Front.keys != keys }) { AXUIElementSetAttributeValue(field, "AXValue" as CFString, held as CFString) }
+        if Screen.wait(0.7, { Front.keys != keys }) { AXUIElementSetAttributeValue(field.el, "AXValue" as CFString, field.held as CFString) }
     }
 
     // MARK: a page's list
