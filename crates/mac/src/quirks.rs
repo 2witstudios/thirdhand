@@ -17,9 +17,14 @@ pub(crate) const MAIN_THREAD: Duration = Duration::from_millis(250);
 /// answers only when that is closed; one that opens a window answers a moment after.
 pub(crate) const DIALOG: Duration = Duration::from_millis(100);
 
-/// For how long after an app lost the front its menu isn't believed. It still calls items enabled then, and does
-/// nothing when they are chosen: saves were lost without a word (`FINDINGS.md`).
-pub(crate) const MENU_LAGS: Duration = Duration::from_millis(1500);
+/// For how long macOS keeps what an app said of its menus. The first question about one makes a copy, even if it is
+/// only for a title, and that is all anyone hears for 1.0 s: that Save is disabled although the app came forward
+/// since, or enabled although it went back (runs 52084056373 and 52084822378).
+pub(crate) const MENU_KEPT: Duration = Duration::from_millis(1100);
+
+/// How long a menu's items are remembered for one who asks again before the app has come forward. The engine
+/// waits 10 s at most for the person's hands to be still, and as long for another agent to be done.
+pub(crate) const MENU_KNOWN: Duration = Duration::from_secs(25);
 
 /// How long an open menu gets to shut after it was told to, before Escape is tried. Chrome's take no word but the
 /// key (measured by the proof lane, runs 52070513944 and 52072326259).

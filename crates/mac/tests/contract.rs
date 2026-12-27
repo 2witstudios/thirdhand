@@ -7,10 +7,12 @@
 mod form;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::time::Duration;
 
+use engine::guard::{Caller, Case, Guard, Trust, Verdict};
 use form::Form;
-use hands::Hands;
-use hands::contract::{ALL, Stage};
+use hands::contract::{ALL, Stage, Test};
+use hands::{Action, Chord, Hands, LONGEST_CALL, Menu, Permit, Scope, Trouble};
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 
@@ -50,12 +52,62 @@ fn main() {
     front::turn(main);
 }
 
+/// For how long the engine lends the front at most.
+const LEASE: Duration = Duration::from_millis(250);
+
+/// What only works in front is done in one lease, though the menus were asked just before it, as the engine does.
+fn saves_in_a_lease(s: &dyn Stage) -> Result<(), String> {
+    let (h, soon) = (s.hands(), || clock::now() + LONGEST_CALL);
+    let app = h.find("Contract").ok_or("the form isn't there")?;
+    let view = h.read(&app, Scope::Whole, soon()).map_err(|e| format!("{e:?}"))?;
+    let permit = |action| -> Result<Permit, String> {
+        let caller = Caller { trust: Trust::Full, ..Caller::default() };
+        let case = Case { app: app.clone(), action, view: &view, marked: false, now: clock::now() };
+        match Guard::default().judge(&caller, case, None) {
+            Verdict::Go(permit) => Ok(permit),
+            no => Err(format!("{no:?}")),
+        }
+    };
+    let save = || -> Result<Permit, String> {
+        let keys = Chord::parse("cmd+s")?;
+        let found = h.menu(&app, Menu::Keys(&keys), soon()).map_err(|e| format!("{e:?}"))?;
+        permit(Action::Menu(found.into_iter().next().ok_or("no Save")?))
+    };
+    for n in 1..=3 {
+        let asks = clock::now();
+        loop {
+            match h.act(save()?, soon()) {
+                Err(Trouble::NeedsFront(_)) => break,
+                Err(Trouble::Changed) => {}
+                other => return Err(format!("from behind, {n}: {other:?}")),
+            }
+        }
+        let mut again = save()?;
+        println!("       asked for the front after {:?}", clock::now().since(asks));
+        let from = clock::now();
+        h.act(permit(Action::Front)?, soon()).map_err(|e| format!("front, {n}: {e:?}"))?;
+        loop {
+            match h.act(again, from + LEASE) {
+                Ok(_) => break,
+                Err(Trouble::NeedsFront(unused)) if clock::now() < from + LEASE => again = unused,
+                other => return Err(format!("in front, {n}: {other:?}")),
+            }
+        }
+        println!("       chosen {:?} after it was asked for", clock::now().since(from));
+        h.give_back();
+        form::wait("Save", || (s.told().iter().filter(|t| *t == "Save").count() == n).then_some(()));
+    }
+    Ok(())
+}
+
 /// Runs every test on a form of its own, and says whether all passed.
 fn all() -> bool {
     let folder = std::env::temp_dir().join(format!("thirdhand-contract-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     form::build(&folder);
-    let failed = ALL.iter().enumerate().filter(|(n, (name, test))| {
+    let own: &[(&str, Test)] = &[("Save works within one lease", saves_in_a_lease)];
+    let tests = || ALL.iter().chain(own).enumerate();
+    let failed = tests().filter(|(n, (name, test))| {
         let began = clock::now();
         let done = catch_unwind(AssertUnwindSafe(|| {
             // It is found by its name, so the last one has to be gone.
@@ -83,7 +135,7 @@ fn all() -> bool {
         why.is_some()
     });
     let failed = failed.count();
-    println!("{} of {} passed", ALL.len() - failed, ALL.len());
+    println!("{} of {} passed", tests().count() - failed, tests().count());
     let _ = std::fs::remove_dir_all(&folder);
     failed == 0
 }

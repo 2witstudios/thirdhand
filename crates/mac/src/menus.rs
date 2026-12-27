@@ -5,7 +5,7 @@ use hands::{Answer, Chord, Menu, MenuItem, Moment};
 use crate::act::{self, No};
 use crate::ax::{El, Lost, Names, Value};
 use crate::session::Session;
-use crate::{clock, front, keys, quirks};
+use crate::{clock, ears, front, keys, quirks};
 
 /// Asked of every item, in the order of [`Item`].
 const FACTS: [&str; 7] = [
@@ -134,8 +134,47 @@ fn stands_for(chord: &Chord, letter: &str, key: Option<i64>, held: i64) -> bool 
     held == want && (letter == chord.key || named())
 }
 
+/// Which items were asked for.
+#[derive(PartialEq)]
+enum Asked {
+    Under(Vec<String>),
+    Keys(Chord),
+}
+
+/// What is known of an app's menus.
+#[derive(Default)]
+pub(crate) struct Known {
+    told: Vec<(Asked, Vec<MenuItem>)>,
+    /// An item needs the front, and until then the menus aren't asked again: that would only make macOS keep, for
+    /// longer than the front is lent, that it is disabled.
+    hold: Option<Moment>,
+}
+
 /// Items of the menu bar.
-pub(crate) fn read(app: &El, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Lost> {
+pub(crate) fn read(s: &mut Session, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Lost> {
+    let asked = match which {
+        Menu::Under(path) => Asked::Under(path.to_vec()),
+        Menu::Keys(chord) => Asked::Keys(chord.clone()),
+    };
+    if s.menus.hold.is_some_and(|end| clock::now() < end) {
+        if let Some((_, items)) = s.menus.told.iter().find(|(a, _)| *a == asked) {
+            return Ok(items.clone());
+        }
+    } else {
+        s.menus.hold = None;
+    }
+    let items = look(&s.app, which, until);
+    s.menus.told.retain(|(a, _)| *a != asked);
+    let items = items?;
+    // As many as a path is long, and then some.
+    if s.menus.told.len() > DEEPEST {
+        s.menus.told.remove(0);
+    }
+    s.menus.told.push((asked, items.clone()));
+    Ok(items)
+}
+
+fn look(app: &El, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Lost> {
     let reader = Reader::new(until);
     match which {
         Menu::Under(path) => {
@@ -153,24 +192,40 @@ pub(crate) fn read(app: &El, which: Menu<'_>, until: Moment) -> Result<Vec<MenuI
     }
 }
 
-/// Chooses an item. Its menu stays shut.
+/// Chooses an item. Its menu stays shut. A press works only if macOS was asked just before and says that the item is
+/// enabled; otherwise it does nothing and still answers "done".
 pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<Answer, No> {
     let Some((name, path)) = item.path.split_last() else { return Err(No::Gone) };
     if s.in_password(until)? {
         // Its commands would work on what the field holds.
         return Err(No::Cannot("the cursor is in a password field"));
     }
-    let items = Reader::new(until).under(&s.app, path)?;
-    let found = items.into_iter().find(|i| i.title == *name).ok_or(No::Gone)?;
+    let run = u64::try_from(s.pid).map_err(|_| No::Gone)?;
+    let was = || front::was_in_front(run, quirks::MENU_KEPT);
+    let find = || {
+        let items = Reader::new(until).under(&s.app, path)?;
+        items.into_iter().find(|i| i.title == *name).ok_or(No::Gone)
+    };
+    let mut found = find()?;
+    if found.enabled && was() {
+        // That could be from when its app was in front.
+        ears::wait(until, || (!was()).then_some(()));
+        found = find()?;
+    }
     if found.menu.is_some() {
         return Err(No::Changed);
     }
-    let run = u64::try_from(s.pid).map_err(|_| No::Gone)?;
-    let was = front::was_in_front(run, quirks::MENU_LAGS);
-    clock::trace(&format!("a menu item: enabled {}, its app just lost the front {was}", found.enabled));
-    if !found.enabled || was {
-        return Err(No::Front);
+    clock::trace(&format!("a menu item: enabled {}", found.enabled));
+    if !found.enabled {
+        // In front it is asked anew, and by then macOS has to have forgotten this answer.
+        let (asked, forgotten) = (clock::now(), clock::now() + quirks::MENU_KEPT);
+        s.menus.hold = (!front::has(s.pid)).then_some(asked + quirks::MENU_KNOWN);
+        ears::wait(until.min(forgotten), || None::<()>);
+        // Too early to ask for the front. The next try has the time for it.
+        let early = forgotten > until && !front::has(s.pid);
+        return Err(if early { No::Changed } else { No::Front });
     }
+    s.menus.hold = None;
     act::perform(s, &found.el, &["AXPress"], until)
 }
 

@@ -130,6 +130,20 @@ menu bar.
 - A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
   was decided on; it isn't built yet, and the hands say that they can't.
 
+## What a menu says is up to a second old
+
+Measured on macOS 15 and 26 with an app that enables Save only in front (runs 52084056373 and 52084822378).
+
+- The first question about a menu, even for a title only, makes macOS keep the app's answers for 1.0 s. Asked from
+  behind and then brought forward, Save still says disabled for the rest of that second. Asked 1.0 s or more before,
+  or not at all, it says enabled within 10 ms of the front.
+- **A press works only if a question just before was answered with "enabled".** Without one it answers "success" and does
+  nothing: 23 of 23, also 1.2 s after the app came forward.
+- Gone back behind, an item says enabled, and can be pressed, until that second is over.
+
+So the hands ask from behind, wait the second out there, and then say that they need the front. Until it comes, the same
+menus are answered from memory, because asking would start the second anew.
+
 ## Browsers build their pages for accessibility only when asked
 
 Chrome shows no page at all until something asks for it (`AXEnhancedUserInterface`; Electron apps have

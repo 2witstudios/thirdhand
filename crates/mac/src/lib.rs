@@ -102,7 +102,7 @@ impl Hands for Mac {
 
     fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
         let session = self.session(app)?;
-        let items = menus::read(&lock(&session).app, which, until);
+        let items = menus::read(&mut lock(&session), which, until);
         heard(app, items, |e| matches!(e, Lost::Late | Lost::Gone)).map_err(session::trouble)
     }
 

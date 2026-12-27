@@ -11,6 +11,7 @@ use crate::act::No;
 use crate::asking::{Asking, Early, FACTS, FIELDS, NAME_OF_SORT, SECRET, Sorts, facts};
 use crate::ax::{El, Lost, Names, Value};
 use crate::ears::Ears;
+use crate::menus::Known;
 use crate::wake::Wake;
 use crate::walk::{self, Kept};
 use crate::{clock, quirks};
@@ -24,6 +25,7 @@ pub(crate) struct Session {
     pub(crate) ears: Ears,
     /// The system's name for it.
     key: String,
+    pub(crate) menus: Known,
     wake: Wake,
     kept: Kept<El>,
     /// Without the name of its sort, and with it.
@@ -41,6 +43,7 @@ impl Session {
             app: El::app(pid),
             ears: Ears::new(pid),
             key: key.to_owned(),
+            menus: Known::default(),
             wake: Wake::default(),
             kept: Kept::new(),
             facts: Arc::new([Names::new(&FACTS), Names::new(&[&FACTS[..], &[NAME_OF_SORT]].concat())]),
