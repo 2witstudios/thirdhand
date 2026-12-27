@@ -20,7 +20,7 @@ static class Program
 public sealed partial class App : Application
 {
     MainWindow? window;
-    public App() => InitializeComponent();
+    public App() { UnhandledException += (_, e) => Log.Write("broke", "", e.Exception.ToString()); InitializeComponent(); }
     protected override void OnLaunched(LaunchActivatedEventArgs e)
     {
         window = new(); window.AppWindow.MoveAndResize(new(80, 80, 520, 680)); window.AppWindow.Show(false);
