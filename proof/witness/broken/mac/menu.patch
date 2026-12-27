@@ -1,6 +1,6 @@
 --- a/Sources/PopUps.swift
 +++ b/Sources/PopUps.swift
-@@ -97,7 +97,7 @@
+@@ -104,7 +104,7 @@
                  all = items(); defer { size = all.count }
                  return all.contains { !$0.name.isEmpty } && (!n.page || all.count > 1 && all.count == size)
              }
@@ -8,4 +8,4 @@
 +            sleep(2); Screen.shut(PopUps.menu(of: n), pid)
              closed = Date()
          }
-         guard brokenOff || !all.isEmpty else { throw Fail("\(Session.describe(n)) opened no list") }
+         putRight(field, keys)
