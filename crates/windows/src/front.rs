@@ -20,6 +20,9 @@ pub(crate) struct State {
     record: FrontRecord,
     /// The window last in front that nobody of ours put there.
     last: isize,
+    /// The app in front, and until when each other one was.
+    now: u32,
+    until: HashMap<u32, u64>,
     /// Apps something was done in, and until when they are kept back.
     pub(crate) touched: HashMap<u32, (u64, Moment)>,
     /// Their windows that lay over the one in front before that, which is nobody's fault.
@@ -217,6 +220,10 @@ pub(crate) fn came(window: isize, when: Moment) {
     }
     let idle = ears::idle();
     let (ours, back, went) = state(|s| {
+        if s.now != pid {
+            let before = std::mem::replace(&mut s.now, pid);
+            s.until.insert(before, ears::tick());
+        }
         let ours = s.record.came(pid.into(), when, idle);
         let front = s.record.front();
         if matches!(front.by, Who::Us(_)) && front.theirs != Some(pid.into()) || ours.is_some() {
@@ -261,8 +268,32 @@ pub(crate) fn opened(pid: u32, theirs: Option<isize>, since: u64) {
     }
 }
 
+/// Takes back the right to come forward from an app that has just been in front. It keeps that until the person
+/// next uses the keyboard, and Chrome comes forward by itself when its page is given the focus: if another
+/// window has taken the front meanwhile, what the person types next would go into the page. Only then, as
+/// this would also take the right from an app the person has just started.
+fn no_more(pid: u32) {
+    let may = state(|s| {
+        // Of one that was in front before we looked nothing is known.
+        s.now != pid && !s.until.get(&pid).is_some_and(|t| ears::touched_since(*t))
+    });
+    let Some(front) = desk::front().filter(|_| may) else { return };
+    // Windows grants the right to one program at a time. We have no use for it.
+    // SAFETY: takes a number.
+    let ours = || unsafe { AllowSetForegroundWindow(GetCurrentProcessId()) }.is_ok();
+    let joined = || {
+        // SAFETY: takes nothing. The threads are parted again at the end.
+        let _joined = desk::Joined::new(unsafe { GetCurrentThreadId() }, desk::thread_of(front));
+        ours()
+    };
+    if ours() || desk::answers(front, clock::now() + quirks::HANGS) && joined() {
+        state(|s| s.until.insert(pid, 0));
+    }
+}
+
 /// Keeps an app's windows from coming forward by themselves while something is done in them.
 pub(crate) fn hush(pid: u32, windows: &[Win]) {
+    no_more(pid);
     let end = clock::now() + quirks::HUSH;
     let above: Vec<isize> = {
         let (front, all) = (theirs(), desk::windows());

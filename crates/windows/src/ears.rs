@@ -220,6 +220,11 @@ pub(crate) fn idle() -> Duration {
     Duration::from_millis(tick().saturating_sub(ears().touched.load(SeqCst)))
 }
 
+/// Whether the person used the keyboard or a mouse button after that.
+pub(crate) fn touched_since(tick: u64) -> bool {
+    ears().touched.load(SeqCst) > tick
+}
+
 /// Whether the person may have chosen a window since then.
 pub(crate) fn switched_since(tick: u64) -> bool {
     ears().switched.load(SeqCst) >= tick
