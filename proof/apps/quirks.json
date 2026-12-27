@@ -14,10 +14,7 @@
   {"name": "Electron's menu bar is not a menu bar", "apps": ["electron"], "checks": ["menu"], "systems": ["Windows 26100"],
    "why": "Electron draws its own menu bar on Windows, and the menu step looks only for the system's.",
    "goes": "when the menu step takes any control that is a menu bar to accessibility"},
-  {"name": "a WinUI pop-up comes to the front for a moment", "apps": ["winui"], "checks": ["form", "menu", "dialog"], "systems": ["Windows 26100"],
-   "why": "Opening a drop-down, menu or dialog brings the app's window forward, and it goes back when that closes. It stayed for 20 to 150 ms.",
-   "goes": "when a choice is made without opening the list, or the front is held for the person meanwhile"},
-  {"name": "a file dialog opens in front of the person", "apps": ["winforms", "wpf", "electron", "web"], "checks": ["file_picker_stays_behind"], "systems": ["Windows 26100"],
-   "why": "Clicked from behind, the app's file dialog opened in front, and was still there a second later. A Win32 program's GetOpenFileName and WinUI's picker stay behind.",
+  {"name": "a file dialog opens in front of the person", "apps": ["electron", "web"], "checks": ["file_picker_stays_behind"], "systems": ["Windows 26100"],
+   "why": "Clicked from behind, the app's file dialog opened in front, and was still there a second later. The other toolkits' stay behind.",
    "goes": "when the front is given back as soon as a click has moved it"}
 ]

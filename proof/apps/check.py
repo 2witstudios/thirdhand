@@ -21,8 +21,8 @@ ELECTRON = HERE / "electron/node_modules/electron/dist" / ("electron.exe" if WIN
 
 
 class App:
-    """A running test app: how thirdhand finds it, and what it wrote down."""
-    def __init__(self, name):
+    """A running test app: how thirdhand finds it, and what it wrote down. With the witness at work, the keys are its own."""
+    def __init__(self, name, witnessed=False):
         self.name, self.log = name, OUT / f"proof-{name}.jsonl"; self.log.unlink(missing_ok=True)
         self.server = self.process = self.profile = None; self.watch = Watch().__enter__()
         while not self.watch.moves: time.sleep(.001)
@@ -37,7 +37,7 @@ class App:
         if not self.id: sys.exit(f"{name} didn't start")
         time.sleep(.2); self.opening = self.fronts(self.launched)
         if self.server: self.hand_back(); time.sleep(.6)
-        somebody_was_here()
+        if not witnessed: somebody_was_here()
         self.began = time.time()
 
     def run(self, program, *args):
