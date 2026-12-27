@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use engine::guard::{Question, Said};
-use engine::rules::{Caller, Level};
+use engine::rules::Caller;
 use engine::{Engine, Limits};
 use hands::fake::{Fake, FakeApp};
 use hands::*;
@@ -94,13 +94,16 @@ impl Window for TheirWindow {
 /// Knows one program that really asks the person.
 pub struct Friend;
 
+/// An agent at Ask that may use every app. What is asked about an app by itself isn't what these tests are about.
+pub fn caller(name: &str) -> Caller {
+    let every = json!({"id": "apps", "app": "*", "answer": "allow"});
+    let machine = json!({"who": "machine", "name": "tests", "level": "ask", "rules": [every]});
+    Caller::read(&json!({"name": name, "layers": [machine]})).unwrap()
+}
+
 impl Who for Friend {
     fn is(&self, peer: &Peer, says: &str) -> Known {
-        let mut caller = Caller { name: says.to_owned(), ..Caller::at(Level::Ask) };
-        // What is asked about an app by itself isn't what these tests are about.
-        let every = serde_json::json!({"layers": [{"who": "machine", "name": "", "level": "ask", "rules": [
-            {"id": "apps", "app": "*", "answer": "allow"}]}]});
-        caller.layers = Caller::read(&every).unwrap().layers;
+        let caller = caller(says);
         Known { caller, speaks_for_person: peer.process == Some(FRIEND) }
     }
 }
