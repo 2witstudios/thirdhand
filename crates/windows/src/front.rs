@@ -190,26 +190,29 @@ fn put_back(window: isize, sees: bool) {
 /// the front while the list is up closes it, and they would be back where they were. If they choose the app
 /// that the front was lent to, it is theirs. If they chose nothing, the front is given back. The same goes for the
 /// start menu, the taskbar and all else of Windows' own that they open: what they type is for that. After those, the
-/// lent app is theirs only if they clicked in it: they may have closed what they opened with a click, too.
+/// lent app is theirs if they clicked. A key may have started a program that is still to come.
 fn after_the_choice(window: isize, turn: u64) {
-    let (lent, mut listed) = (state(|s| s.record.front().app), false);
-    let mut shown = None;
+    let (lent, mut listed, mut own, mut since) =
+        (state(|s| s.record.front().app), false, false, clock::now());
     let ours = || state(|s| s.turns) == turn;
     // Between the list and what they chose, the app before can be there once more.
     while ours()
         && (desk::choosing()
             || desk::in_a_launcher()
             || desk::front().is_none()
-            || shown.is_some_and(|at| clock::now().since(at) < quirks::CHOSEN))
+            || (listed || own) && clock::now().since(since) < quirks::CHOSEN)
     {
         if desk::listed() || desk::in_a_launcher() {
-            (listed, shown) = (listed || desk::listed(), Some(clock::now()));
+            (listed, own, since) = (listed || desk::listed(), true, clock::now());
         }
         std::thread::park_timeout(quirks::UNANNOUNCED);
     }
-    let there = desk::front().map(desk::app_of).filter(|app| Some(u64::from(*app)) == lent);
-    let Some(app) = there.filter(|_| ours()) else { return };
-    if listed && !ears::escaped() || ears::clicked_last(app) {
+    let there = desk::front().is_some_and(|w| Some(u64::from(desk::app_of(w))) == lent);
+    if !there || !ours() {
+        return;
+    }
+    let clicked = !ears::clicked_last(0);
+    if if listed { !ears::escaped() } else { own && clicked } {
         // Read as if for the first time: whoever is there is the person's.
         missed();
     } else {
