@@ -117,7 +117,9 @@ impl<'a> Watch<'a> {
 
     pub(crate) fn menu(&self, which: Menu<'_>) -> Result<Vec<MenuItem>, Receipt> {
         self.check()?;
-        self.hands.menu(&self.app, which).map_err(|_| failed("The app's menus couldn't be read."))
+        self.hands
+            .menu(&self.app, which, self.now() + LONGEST_CALL)
+            .map_err(|_| failed("The app's menus couldn't be read."))
     }
 
     /// Waits for something to happen in the app, until then at most. Never longer than it is wise to go
