@@ -10,6 +10,8 @@
 // The clock and the sleep are for the one that watches for a list that never ends.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::print_stdout, clippy::disallowed_methods)]
 
+#[path = "generated/leave.rs"]
+mod leave;
 #[path = "generated/marks.rs"]
 mod marks;
 #[path = "generated/scenario.rs"]
@@ -101,6 +103,6 @@ fn no_list_of_steps_gets_a_false_word_out_of_it() {
     println!("{lists} lists from {first} in {:.1} s: {tally}", began.elapsed().as_secs_f64());
     // A run that never met the hard cases would prove nothing.
     if lists >= 2_000 {
-        tally.enough();
+        tally.enough(lists);
     }
 }

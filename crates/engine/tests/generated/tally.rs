@@ -4,10 +4,11 @@ use std::fmt;
 use std::time::Duration;
 
 use engine::Outcome;
+use engine::guard::Basis;
 use engine::receipt::Receipt;
 use hands::fake::World;
 
-use crate::truth::plainly_risky;
+use crate::leave::plainly_risky;
 
 /// How often what happened. Lists that never get into trouble prove nothing.
 #[derive(Default, Debug)]
@@ -19,6 +20,9 @@ pub(crate) struct Tally {
     asked: usize,
     risky: usize,
     borrowed: usize,
+    habits: usize,
+    hung: usize,
+    changed: usize,
     longest_borrow: Duration,
     longest_run: Duration,
 }
@@ -32,6 +36,9 @@ impl Tally {
         self.asked += o.asked;
         self.risky += o.risky;
         self.borrowed += o.borrowed;
+        self.habits += o.habits;
+        self.hung += o.hung;
+        self.changed += o.changed;
         self.longest_borrow = self.longest_borrow.max(o.longest_borrow);
         self.longest_run = self.longest_run.max(o.longest_run);
     }
@@ -49,16 +56,20 @@ impl Tally {
         self.asked += asked;
         self.risky += world.journal.iter().filter(|e| plainly_risky(&e.action)).count();
         self.borrowed += world.borrowed.len();
+        self.habits += world.journal.iter().filter(|e| e.basis == Basis::Habit).count();
+        self.hung += world.met.0;
+        self.changed += world.met.1;
         let longest = world.borrowed.iter().map(|(_, took)| *took).max().unwrap_or_default();
         self.longest_borrow = self.longest_borrow.max(longest);
         self.longest_run = self.longest_run.max(world.now.0);
     }
 
-    /// Whether every sort of ending was met often.
-    pub(crate) fn enough(&self) {
-        let all =
-            [self.confirmed, self.sent, self.refused, self.failed, self.asked, self.risky, self.borrowed];
-        assert!(all.iter().all(|n| *n >= 100), "the lists are too tame: {self}");
+    /// Whether every sort of ending and of trouble was met often: at least once in two hundred lists.
+    pub(crate) fn enough(&self, lists: u64) {
+        let endings = [self.confirmed, self.sent, self.refused, self.failed];
+        let met = [self.asked, self.risky, self.borrowed, self.habits, self.hung, self.changed];
+        let mut all = endings.iter().chain(&met);
+        assert!(all.all(|n| *n as u64 >= lists / 200), "the lists are too tame: {self}");
     }
 }
 
@@ -66,14 +77,17 @@ impl fmt::Display for Tally {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "{} confirmed, {} sent, {} refused, {} failed; asked {} times, {} risky actions; front borrowed {} times, {} ms at most; the longest list took {:.1} s of the desktop's time",
+            "{} confirmed, {} sent, {} refused, {} failed; asked {} times, {} risky actions, {} by habit; {} reads hung; front borrowed {} times, and the app did something as it came {} times; {} ms at most in front; the longest list took {:.1} s of the desktop's time",
             self.confirmed,
             self.sent,
             self.refused,
             self.failed,
             self.asked,
             self.risky,
+            self.habits,
+            self.hung,
             self.borrowed,
+            self.changed,
             self.longest_borrow.as_millis(),
             self.longest_run.as_secs_f64()
         )

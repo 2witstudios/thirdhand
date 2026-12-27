@@ -23,16 +23,23 @@ undone-called-done ~ watch.rs ~ failed("It is disabled.") ~ Receipt::Sent(Reason
 wait-for-nothing ~ receipt.rs ~ seen.at >= began && seen.shows(text) ~ seen.at >= began
 fields-not-read-again ~ run.rs ~ if !action.commits() || self.filled.is_empty() ~ if self.filled.len() < 100
 risk-ignored ~ guard.rs ~ risk::of(&app, &action, view, marked) ~ risk::of(&app, &action, view, marked).filter(|_| false)
-yes-for-anything ~ guard.rs ~ yes.filter(|y| y.question == asked) ~ yes.filter(|y| y.question != asked || y.question == asked)
-no-is-yes ~ guard.rs ~ (person.ask(&question, over) && !over()) ~ (person.ask(&question, over) || !over())
-job-for-anything ~ job.rs ~ && risks.iter().all(read) ~ && (risks.iter().all(read) || !risks.is_empty())
+yes-for-anything ~ guard.rs ~ yes.is_some_and(|y| y.question.still(&question)) ~ yes.is_some()
+yes-for-another-window ~ asking.rs ~ for c in about(app, action, view) { ~ for c in about(app, action, view).iter().take(0) {
+habit-for-anything ~ guard.rs ~ caller.habits.contains(h) ~ !caller.habits.is_empty() && !h.is_empty()
+habit-for-the-risky ~ risk.rs ~ if mild && shown ~ if shown
+not-judged-in-front ~ watch.rs ~ permit = judge(permit, &seen, self.watch.now()).ok_or(Undone::Changed)?; ~ let _ = judge;
+no-is-yes ~ guard.rs ~ said => Err(said.no()) ~ _ => Ok(Yes { question, always: false })
+job-for-anything ~ job.rs ~ && self.risks.contains(r)) ~ && (self.risks.contains(r) || !self.risks.is_empty()))
 job-without-end ~ job.rs ~ n.checked_sub(1) ~ Some(n)
 off-is-ask ~ guard.rs ~ if caller.trust == Trust::Off ~ if caller.trust == Trust::Off && app.name.is_empty()
-passwords-typed ~ guard.rs ~ Action::Write(c, _) | Action::Set(c, _) if c.secure ~ Action::Write(c, _) | Action::Set(c, _) if c.secure && c.label.is_empty()
-picks-unjudged ~ risk.rs ~ Action::Pick { of, option } => Found::named(&option.label) ~ Action::Pick { of, option } => Found::named(&option.label[..0])
-menus-unjudged ~ risk.rs ~ Action::Menu(item) => menu(app, &item.path) ~ Action::Menu(item) => menu(app, &item.path[..1])
-no-name-no-risk ~ risk.rs ~ if unnamed(c) { ~ if unnamed(c) && c.page {
-longer-names-pass ~ meaning.rs ~ let clear = readable(label);\n    let words = spaced(&clear);\n    if disguised ~ let clear: String = readable(label).chars().take(22).collect();\n    let words = spaced(&clear);\n    if disguised
+passwords-typed ~ guard.rs ~ Thing::Picked { of: c, .. } if secret(c) ~ Thing::Picked { of: c, .. } if secret(c) && c.label.is_empty()
+picks-unjudged ~ risk.rs ~ => pick(app, of, option, view) ~ => pick(app, of, option, view).filter(|_| false)
+menus-unjudged ~ risk.rs ~ => item(app, path) ~ => item(app, path).filter(|_| false)
+no-name-no-risk ~ risk.rs ~ && !more && names::harmless(&c.label) ~ && !more && (blank(&c.label) || names::harmless(&c.label))
+unknown-runs ~ risk.rs ~ None if risks.is_empty() && !more && names::harmless(&c.label) ~ None if risks.is_empty() && !more && (told(&c.label) || names::harmless(&c.label))
+open-is-milder ~ reach.rs ~ if content || runs { vec![Thing::Opened(c.clone())] } else { press(c, view) } ~ if content || runs { vec![Thing::Opened(c.clone())] } else { Vec::new() }
+space-is-milder ~ reach.rs ~ Cursor::In(c) => by_key(c, view),\n        Cursor::Unseen ~ Cursor::In(_) => Vec::new(),\n        Cursor::Unseen
+default-unjudged ~ reach.rs ~ => all.extend(press(d, view)), ~ => all.extend(press(d, view).into_iter().take(0)),
 front-kept ~ watch.rs ~ self.watch.hands.give_back(); ~
 front-kept-long ~ watch.rs ~ began + lease.watch.limits.borrow ~ began + LONGEST_CALL
 front-kept-long-in-use ~ watch.rs ~ let end = self.began + self.watch.limits.borrow ~ let end = self.began + LONGEST_CALL
@@ -40,7 +47,7 @@ person-typing ~ watch.rs ~ self.person().idle >= self.limits.still ~ self.person
 no-end ~ run.rs ~ if answered || self.watch.now() >= end ~ if answered
 marks-pass ~ text.rs ~ c == '<' && opens_mark(&s[at + 1..]) ~ c == '<' && at == 0 && opens_mark(&s[at + 1..])
 lines-pass ~ text.rs ~ .replace(breaks, "⏎") ~ .replace(&breaks[..1], "⏎")
-list-left-open ~ steps.rs ~ let Some(of) = self.unfolded.take() else ~ let Some(of) = self.unfolded.take().filter(|_| self.at > 90) else
+list-left-open ~ steps.rs ~ let Some(of) = self.unfolded.clone() else ~ let Some(of) = self.unfolded.clone().filter(|_| self.at > 90) else
 LIST
 }
 
@@ -58,7 +65,7 @@ work() {
     was=${rest% ~*} now=${rest##* ~} now=${now# }
     cp "$file" kept
     WAS=$was NOW=$now perl -0pi -e 'my ($w, $n) = @ENV{qw(WAS NOW)}; s/\\n/\n/g for $w, $n; s/\Q$w\E/$n/ or exit 3' "$file" || { echo "GONE     $name: $file no longer says that"; missed=1; cp kept "$file"; continue; }
-    said=$(LISTS=${LISTS:-100000} cargo test -q -p engine --test generated 2>&1) && ok=1 || ok=0
+    said=$(LISTS=${LISTS:-100000} cargo test --profile proof -q -p engine --test generated 2>&1) && ok=1 || ok=0
     printf '%s\n' "$said" > said
     if [ $ok = 0 ] && grep -q 'The shortest list\|HANG' said; then
       echo "noticed  $name: $(sed -n 's/^\(seed .*\)/\1/p' said | cut -c1-110)"

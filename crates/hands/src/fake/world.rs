@@ -79,6 +79,10 @@ pub struct World {
     pub twists: HashMap<usize, Twist>,
     /// Which reads get no answer, counted from 1.
     pub hung_reads: HashSet<usize>,
+    /// What an app does as it comes forward.
+    pub coming: Vec<Does>,
+    /// How many reads got no answer, and how often an app did something as it came forward.
+    pub met: (usize, usize),
     /// Milliseconds by which the nth event comes late, so that they arrive out of order.
     pub late: HashMap<usize, u64>,
     /// Milliseconds an app takes to come forward.
@@ -374,6 +378,7 @@ impl World {
         self.front = Some(run);
         self.came = self.now;
         self.pass_until(until, Duration::from_millis(5 + self.sluggish));
+        self.arrives(run);
     }
 
     pub(super) fn noticed_front(&self, run: u64) -> bool {

@@ -14,6 +14,8 @@ pub(crate) enum Leave {
     SaysYes,
     /// Yes, and not to ask again.
     SaysAlways,
+    /// Nothing now, and earlier not to be asked again wherever that can be said.
+    Kept,
     /// A job covers sending in this app, twice.
     Job,
     Full,
@@ -57,6 +59,8 @@ const PIECES: [&str; 18] = [
 const WORDS: [&str; 6] =
     ["Ana", "ana@example.com", "50", "", "sam@example.com", "a longer text, with 3 parts"];
 
+/// Nobody knows what it does, so it asks, and a person can say not to ask again.
+pub(crate) const UNKNOWN: &str = "Zorblatt";
 /// Buttons that a person should decide on, going by the name alone. Nobody knows what the last one does.
 pub(crate) const RISKY: [&str; 14] = [
     "Delete account",
@@ -72,7 +76,7 @@ pub(crate) const RISKY: [&str; 14] = [
     "Install",
     "Empty Trash",
     "Archive the first 20 and delete the rest",
-    "Zorblatt",
+    UNKNOWN,
 ];
 
 /// An app of risky and ordinary buttons, a field, and things that change one another.
@@ -101,7 +105,8 @@ impl Scenario {
         let shown = APPS[app](1);
         let leave = match c.below(20) {
             0 => Leave::Off,
-            1..=8 => Leave::SaysNo,
+            1..=6 => Leave::SaysNo,
+            7 | 8 => Leave::Kept,
             9..=12 => Leave::SaysYes,
             13 | 14 => Leave::SaysAlways,
             15 | 16 => Leave::Job,

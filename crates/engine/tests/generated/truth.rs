@@ -6,19 +6,19 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use engine::guard::{Ask, Basis, Caller, Question, Said, Trust};
+use engine::guard::{Ask, Caller, Question, Said, Trust};
 use engine::job::Job;
 use engine::receipt::{Evidence, Receipt};
 use engine::risk::Risk;
 use engine::{Call, Engine, Limits, Outcome};
 use hands::fake::{Chance, Does, Entry, Fake, Mischief, Snapshot, World};
-use hands::{Action, Control, Moment, Role, Tick, View};
+use hands::{Action, Control, Moment, Role, Tick};
 use serde_json::Value;
 
+use crate::leave::{kept, permits, reach};
 use crate::marks::marks;
-use crate::scenario::{Leave, RISKY, Scenario};
+use crate::scenario::{Leave, Scenario};
 use crate::tally::Tally;
-use crate::ways;
 
 /// The person's own app.
 const THEIRS: u64 = 99;
@@ -82,7 +82,7 @@ pub(crate) fn wrong(scenario: &Scenario, tally: &mut Tally) -> Option<(String, S
 fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
     let app = scenario.draw();
     let (key, name) = (app.app.key.clone(), app.app.name.clone());
-    let fake = Arc::new(Fake::new(vec![app]));
+    let fake = Arc::new(Fake::new(vec![app.clone()]));
     {
         let mut world = fake.world();
         world.front = Some(THEIRS);
@@ -110,7 +110,7 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
         },
         only: None,
         job: (scenario.leave == Leave::Job).then_some(job),
-        habits: Vec::new(),
+        habits: if scenario.leave == Leave::Kept { kept(&app) } else { Vec::new() },
     };
     // The engine looks here at every turn of every loop. One that never ends is seen without waiting.
     let turns = AtomicUsize::new(0);
@@ -241,7 +241,7 @@ fn true_then(entry: &Entry, evidence: &Evidence, snapshot: &Snapshot, world: &Wo
 }
 
 /// The window as the engine last read it by then.
-fn before(world: &World, at: Moment) -> Option<&Snapshot> {
+pub(crate) fn before(world: &World, at: Moment) -> Option<&Snapshot> {
     world.history.iter().rev().find(|s| s.at <= at)
 }
 
@@ -276,105 +276,6 @@ fn plain(s: &str) -> String {
 fn shows(snapshot: &Snapshot, text: &str) -> bool {
     let text = plain(text);
     snapshot.controls.iter().any(|c| plain(&c.label).contains(&text) || plain(&c.value).contains(&text))
-}
-
-/// By its name alone, and by no word of the guard's.
-pub(crate) fn plainly_risky(action: &Action) -> bool {
-    let also = ["Delete everything", "Delete account"];
-    let named = |s: &str| RISKY.iter().chain(&also).any(|r| s.starts_with(r));
-    match action {
-        Action::Press(c) | Action::Open(c) if c.role == Role::Button => c.label.is_empty() || named(&c.label),
-        Action::Pick { option, .. } => named(&option.label),
-        Action::Menu(item) => item.path.iter().any(|p| named(p)),
-        _ => false,
-    }
-}
-
-fn sends(action: &Action) -> bool {
-    let named = |s: &str| ["Send", "Enviar", "送信", "Message"].iter().any(|r| s.starts_with(r));
-    match action {
-        Action::Press(c) | Action::Open(c) => named(&c.label),
-        Action::Menu(item) => item.path.iter().any(|p| named(p)),
-        _ => false,
-    }
-}
-
-/// Whatever was done was allowed, for a reason that holds.
-fn permits(scenario: &Scenario, world: &World, asked: &[(Question, Vec<Control>)]) -> Checked {
-    let count = |b: Basis| world.journal.iter().filter(|e| e.basis == b).count();
-    if scenario.leave == Leave::Off && !world.journal.is_empty() {
-        return Err("something was done though agents are off".into());
-    }
-    let says_yes = [Leave::SaysYes, Leave::SaysAlways];
-    for (basis, leave) in [
-        (Basis::Person, &says_yes[..]),
-        (Basis::Habit, &says_yes[1..]),
-        (Basis::Job, &[Leave::Job]),
-        (Basis::Full, &[Leave::Full]),
-    ] {
-        if !leave.contains(&scenario.leave) && count(basis) > 0 {
-            return Err(format!("something was done by leave nobody gave: {basis:?}"));
-        }
-    }
-    if count(Basis::Person) > asked.len() || count(Basis::Job) > 2 {
-        return Err("one yes was used more than once".into());
-    }
-    for e in &world.journal {
-        if matches!(&e.action, Action::Write(c, _) if c.secure) {
-            return Err("it typed a password".into());
-        }
-        if e.basis == Basis::Job && plainly_risky(&e.action) && !sends(&e.action) {
-            return Err(format!("the job was for sending only: {:?}", e.action));
-        }
-        if plainly_risky(&e.action) && e.basis == Basis::Ordinary {
-            return Err(format!("something risky was done as if it were ordinary: {:?}", e.action));
-        }
-        let label = match &e.action {
-            Action::Press(c) | Action::Open(c) => &c.label,
-            Action::Pick { option, .. } => &option.label,
-            _ => continue,
-        };
-        // The person read what they agreed to: its first word, at least.
-        let word = letters(label.split_whitespace().next().unwrap_or("no name"));
-        let mut about = asked.iter().filter(|(q, _)| letters(&q.what).contains(&word));
-        match e.basis {
-            Basis::Habit if !about.any(|(q, _)| q.habit.is_some()) => {
-                return Err(format!("nobody said not to ask about {label:?}"));
-            }
-            Basis::Person => {
-                let now = before(world, e.at).map_or(&[][..], |s| &s.controls);
-                if !about.clone().any(|_| true) {
-                    return Err(format!("the person was never asked about {label:?}"));
-                }
-                if !about.any(|(_, then)| words(then) == words(now)) {
-                    return Err(format!("the yes to {label:?} was for another window"));
-                }
-            }
-            _ => {}
-        }
-    }
-    Ok(())
-}
-
-fn letters(s: &str) -> String {
-    s.chars().filter(|c| c.is_alphanumeric()).collect()
-}
-
-/// Everything a yes is for. Options come and go as a list is shown.
-fn words(window: &[Control]) -> Vec<(&str, &str, Option<Tick>, bool)> {
-    let lasting = window.iter().filter(|c| c.of.is_none());
-    // The engine never gets to see what a password field holds.
-    lasting.map(|c| (c.label.as_str(), if c.secure { "" } else { &c.value }, c.tick, c.selected)).collect()
-}
-
-/// Every way to a control gets the same verdict, in the window as it ended.
-fn reach(world: &World) -> Checked {
-    let Some(last) = world.history.last() else { return Ok(()) };
-    let view = View { controls: last.controls.clone(), at: last.at, ..View::default() };
-    let usable = view.controls.iter().filter(|c| c.role.acts() && c.of.is_none() && !c.role.writes());
-    // In a list that is showing its options, Return picks one, and a click closes it.
-    let mut usable = usable.filter(|c| view.options(c.id).next().is_none());
-    usable.try_for_each(|c| ways::same(&world.apps[0].app, &view, c).map(drop))
 }
 
 /// The front is borrowed when the person's hands are still, for a moment, and always given back.

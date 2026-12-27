@@ -58,7 +58,7 @@ jobs:
       - name: 100,000 lists
         timeout-minutes: 2
         env: { LISTS: "100000" }
-        run: cargo test --locked -p engine --test generated -- --nocapture
+        run: cargo test --profile proof --locked -p engine --test generated -- --nocapture
 
   # Others every night: the day's number is where they start.
   night:

@@ -12,12 +12,14 @@ use crate::{Moment, Role};
 pub enum Mischief {
     /// The nth action goes wrong like this.
     Act(usize, Twist),
-    /// The nth read gets no answer.
+    /// The nth read, of the window or a menu, gets no answer.
     HungRead(usize),
     /// The nth event comes this many milliseconds late, after ones that happened later.
     LateEvent(usize, u64),
     /// The app does this by itself, this many milliseconds from the start.
     Itself(u64, Does),
+    /// The app does this as it comes forward.
+    Coming(Does),
     /// The nth control shows what it is given and doesn't tell its app.
     Echo(u64),
     /// The nth control works only in front.
@@ -75,7 +77,7 @@ impl Mischief {
     pub fn any(chance: &mut Chance, app: &FakeApp) -> Mischief {
         let nth = 1 + chance.below(app.widgets.len() as u64);
         let when = chance.below(4000);
-        match chance.below(16) {
+        match chance.below(18) {
             0..=5 => Mischief::Act(1 + chance.below(14) as usize, Twist::any(chance)),
             6 => Mischief::HungRead(1 + chance.below(60) as usize),
             7 | 8 => Mischief::LateEvent(1 + chance.below(40) as usize, 1 + chance.below(1500)),
@@ -88,6 +90,9 @@ impl Mischief {
                 1 => Mischief::Manner(Manner::Handled),
                 _ => Mischief::Slow(chance.below(1200)),
             },
+            15 => Mischief::Coming(whim(chance, app, nth)),
+            // Nothing happens as an app comes forward that never has to.
+            16 => Mischief::Shy(nth),
             _ => Mischief::Busy(when, when + chance.below(15_000)),
         }
     }
@@ -124,6 +129,15 @@ fn whim(chance: &mut Chance, app: &FakeApp, nth: u64) -> Does {
 }
 
 impl World {
+    /// An app is in front, which can change it.
+    pub(super) fn arrives(&mut self, run: u64) {
+        for does in self.coming.clone() {
+            self.met.1 += 1;
+            self.by_itself(run, Duration::ZERO, does);
+        }
+        self.pass(Duration::ZERO);
+    }
+
     /// Has something go wrong in the app with this run.
     pub fn suffer(&mut self, run: u64, what: &Mischief) {
         let ms = Duration::from_millis;
@@ -132,6 +146,7 @@ impl World {
             Mischief::HungRead(n) => drop(self.hung_reads.insert(*n)),
             Mischief::LateEvent(n, by) => drop(self.late.insert(*n, *by)),
             Mischief::Itself(at, does) => self.by_itself(run, ms(*at), does.clone()),
+            Mischief::Coming(does) => self.coming.push(does.clone()),
             Mischief::Sluggish(ms) => self.sluggish = *ms,
             Mischief::Busy(from, to) => self.busy.push((Moment(ms(*from)), Moment(ms(*to)))),
             Mischief::Echo(_) | Mischief::Shy(_) | Mischief::Slow(_) | Mischief::Manner(_) => {

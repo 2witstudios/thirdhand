@@ -89,6 +89,7 @@ fn mischief_is_drawn_at_random_and_the_same_again() {
     some(|m| matches!(m, Mischief::Act(_, Twist::Drop)));
     some(|m| matches!(m, Mischief::Act(_, Twist::Delay(_))));
     some(|m| matches!(m, Mischief::LateEvent(..)));
+    some(|m| matches!(m, Mischief::Coming(_)));
 }
 
 /// Fifteen is the most; every one more is work for every platform.
