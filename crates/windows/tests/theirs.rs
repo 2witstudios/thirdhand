@@ -64,6 +64,11 @@ fn as_the_person() {
             });
             pass(&hands, 100);
         }
+        "brings" => {
+            tap(VK_SHIFT);
+            // SAFETY: takes a handle.
+            let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow(shown(run(1))) };
+        }
         "presses" => {
             let key = VIRTUAL_KEY(u16::try_from(run(1)).unwrap());
             tap(key);
@@ -280,6 +285,46 @@ fn whoever_comes_back_finds_nothing_held() {
         person::close("Started");
     }
     assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+fn focus(run: u64) -> String {
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    let mut i = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+    // SAFETY: writes to ours.
+    unsafe {
+        let _ = GetGUIThreadInfo(GetWindowThreadProcessId(shown(run), None), &mut i);
+    }
+    format!("active {:?} focus {:?}", i.hwndActive.0, i.hwndFocus.0)
+}
+
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn does_the_key_arrive() {
+    let folder = folder("keys");
+    let form = open(&folder, 0, "form");
+    let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    let (engine, call) = at_full();
+    let told = || std::fs::read_to_string(folder.join("someone.txt")).unwrap_or_default().lines().count();
+    for round in 0..24 {
+        let how = ["joined", "asked", "step only"][round % 3];
+        person(&format!("clicks {theirs}"));
+        pass(&form.hands, 1100);
+        engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
+        let (since, mut came) = (form.hands.person().front.since, false);
+        match how {
+            "joined" => switch_to(shown(other)),
+            "asked" => person(&format!("brings {other}")),
+            _ => {}
+        }
+        let end = form.hands.now() + Duration::from_millis(400);
+        while form.hands.now() < end {
+            came |= form.front() == Some(other) || form.hands.person().front.since != since;
+        }
+        let (front, before, at) = (form.front() == Some(theirs), told(), focus(theirs));
+        person("presses 65");
+        pass(&form.hands, 200);
+        println!("{how}: came {came}, back {front}, key arrived {}, {at}", told() > before);
+    }
 }
 
 /// An app that came forward by our doing, went back and has ended since isn't in front any more, whether or not
