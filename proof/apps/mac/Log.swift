@@ -37,6 +37,8 @@ enum Content {
     static let orders = (1001...1200).map { "Parcel \($0)" }
     /// How long an answer takes.
     static let late = 0.8
+    /// How many milliseconds after its button is pressed a note is cleared. A next step that doesn't wait for it is wiped out.
+    static let clears = [50, 200, 700]
 
     static func attach() {
         let panel = NSOpenPanel()

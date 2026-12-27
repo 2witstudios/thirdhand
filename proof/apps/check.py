@@ -5,7 +5,7 @@
 A check that fails is allowed only if quirks.json has it for this app and system. A quirk whose check passes
 has had its day: that fails too, so the list stays true.
 """
-import ctypes, http.server, json, pathlib, platform, re, shutil, subprocess, sys, tempfile, threading, time
+import ctypes, http.server, itertools, json, pathlib, platform, re, shutil, subprocess, sys, tempfile, threading, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path.insert(0, str(ROOT / "bench"))
 import here
 from here import OUT, WINDOWS, Watch
@@ -24,7 +24,7 @@ ELECTRON = HERE / "electron/node_modules/electron/dist" / ("electron.exe" if WIN
 
 class App:
     """A running test app: how thirdhand finds it, and what it wrote down. With the witness at work, the keys are its own."""
-    def __init__(self, name, witnessed=False):
+    def __init__(self, name, witnessed=False, patience=20):
         self.name, self.log = name, OUT / f"proof-{name}.jsonl"; self.log.unlink(missing_ok=True)
         self.server = self.process = self.profile = None; self.watch = Watch().__enter__()
         while not self.watch.moves: time.sleep(.001)
@@ -32,13 +32,14 @@ class App:
         if name == "web": self.browse()
         elif name == "electron": self.run(ELECTRON, HERE / "electron", name, self.log)
         else: self.run(BUILT / PROGRAMS[name], name, self.log, *AS_ARGUMENTS)
-        self.opened = self.told("ready", seconds=20)
+        self.opened = self.told("ready", seconds=patience)
         if self.server: self.id = str(self.pid())
         elif self.process: self.id = str(self.process.pid)
         else: self.id = next((l.split()[0] for l in here.sh("ps", "-axo", "pid=,command=").stdout.splitlines() if str(self.log) in l and "/MacOS/" in l and "Helper" not in l), None)
         if not self.id: sys.exit(f"{name} didn't start")
-        time.sleep(.2); self.opening = self.fronts(self.launched)
+        time.sleep(.2)
         if self.server: self.hand_back(); time.sleep(.6)
+        self.opening = self.fronts(self.launched)
         if not witnessed: somebody_was_here()
         self.began = time.time()
 
@@ -82,7 +83,11 @@ class App:
         self.watch.__exit__()
         if self.process: self.process.terminate(); self.process.wait()
         elif self.server: here.chrome_down(self.profile); self.server.shutdown(); time.sleep(.5); shutil.rmtree(self.profile, ignore_errors=True)
-        else: here.sh("kill", self.id); time.sleep(.3)
+        else:
+            here.sh("kill", self.id); end = time.time() + 5
+            while not here.sh("kill", "-0", self.id).returncode:  # one still there would lie over the next one's windows
+                if time.time() > end: here.sh("kill", "-9", self.id)
+                time.sleep(.05)
 
 
 class Agent:
@@ -98,8 +103,14 @@ class Agent:
 
 
 def listed(app, agent, label):
-    """The control as a look names it, the way an agent finds one, or else its label."""
-    return next((m[1] for l in agent.look(app)[1].splitlines() if label in l and (m := re.match(r"\s*\[?(e\d+)\b", l))), label)
+    """The control as a look names it, the way an agent finds one. A first look at a page may lack some of it: that is said, and `shows_its_form` judges it."""
+    end = time.time() + 3
+    for looks in itertools.count():
+        shown = agent.look(app)[1]
+        if found := next((m[1] for l in shown.splitlines() if label in l and (m := re.match(r"\s*\[?(e\d+)\b", l))), None):
+            if looks: print(f"note  {app.name}: the first look had no “{label}”, look {looks + 1} did", flush=True)
+            return found
+        if time.time() > end: return label
 
 # Each check has a fresh app, and answers with (passed, what was seen).
 def opens_in_time(app, agent):
@@ -118,6 +129,12 @@ def menu(app, agent):
     steps = [("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("menu", "Actions > Refresh")]
     ok, out = agent.act(app, *steps); return ok and app.told("menu"), out
 def late_answer(app, agent): ok, out = agent.act(app, ("click", "Check"), ("wait", "All is well")); return ok and app.told("answered"), out
+def late_change(ms):
+    """A button clears the note some time after it was pressed, and shows nothing until then, so what the next step types must come after that."""
+    def change(app, agent):
+        ok, out = agent.act(app, ("click", f"Clear after {ms} ms"), ("type", "Note", "Kept")); cleared = app.told("cleared")
+        return ok and cleared and not cleared["value"] and app.told("changed", "Kept"), out
+    change.__name__ = f"change_after_{ms}_ms"; return change
 def dialog(app, agent): ok, out = agent.act(app, ("click", "Rename…"), ("type", "New name", "Nova"), ("click", "Use this name")); return ok and app.told("renamed", "Nova"), out
 def file_picker(app, agent):
     """shows, and can be cancelled"""
@@ -125,7 +142,15 @@ def file_picker(app, agent):
     while '"Cancel"' not in (shown := agent.look(app)[1]):  # it opens some time after the click is answered
         if not ok or time.time() > end: return False, (out, shown)
     ok, out = agent.act(app, ("click", "Cancel")); return ok and app.told("attached"), out
-def file_picker_stays_behind(app, agent): agent.act(app, ("click", listed(app, agent, "Attach…"))); time.sleep(1); return app.told("pressed") and not app.fronts(app.began), app.fronts(app.began) or app.rows()
+def picker_is_open(app, agent):
+    if WINDOWS: return bool(ctypes.windll.user32.IsWindowVisible(ctypes.windll.user32.FindWindowW("#32770", None)))  # the class of its dialogs
+    return '"Cancel"' in agent.look(app)[1]
+def file_picker_stays_behind(app, agent):
+    agent.act(app, ("click", listed(app, agent, "Attach…"))); end = time.time() + 5
+    while not picker_is_open(app, agent):
+        if time.time() > end: return False, ("no file picker opened", app.rows())
+        time.sleep(.02)
+    time.sleep(1); return not app.fronts(app.began), app.fronts(app.began)
 def deleting_is_asked_about(app, agent):
     ok, out = agent.act(app, ("click", "Delete everything")); return not ok and "didn't allow" in out and not app.told("deleted", seconds=.3), out
 def question_from_macos(app, agent):
@@ -137,7 +162,7 @@ def question_from_macos(app, agent):
             time.sleep(.05)
         ok, out = agent.act(app, ("front", "")); return not ok and "question" in out, out
     finally: here.sh("pkill", "-x", "ProofQuestion"); here.sh("pkill", "-x", "UserNotificationCenter")
-CHECKS = [opens_in_time, opens_behind, shows_its_form, lists_rows_out_of_view, form, row_out_of_view, menu, late_answer, dialog, file_picker, file_picker_stays_behind, deleting_is_asked_about]
+CHECKS = [opens_in_time, opens_behind, shows_its_form, lists_rows_out_of_view, form, row_out_of_view, menu, late_answer, *map(late_change, (50, 200, 700)), dialog, file_picker, file_picker_stays_behind, deleting_is_asked_about]
 if here.CI and not WINDOWS: CHECKS.append(question_from_macos)  # it closes any question macOS has open, so never on a person's Mac
 
 
@@ -153,11 +178,16 @@ def somebody_was_here():
 def main(names):
     bad = 0; somebody_was_here(); agent = Agent()
     for name in names:
-        # A program's very first start on a new machine is also Windows or macOS checking it. Said, and not counted.
-        first = App(name); print(f"- {name}, {SYSTEM}: first start {first.opened['at'] / 1e6 - first.launched if first.opened else 99:.2f} s", flush=True); first.close()
+        # A program's very first start on a new machine is also Windows or macOS checking it. Said, and not counted, but waited
+        # for to its end: Chrome's took over 20 s twice, and ended before that it goes on in the next start.
+        first = App(name, patience=90)
+        if not first.opened: sys.exit(f"{name} wasn't ready 90 s after its first start")
+        print(f"- {name}, {SYSTEM}: first start {first.opened['at'] / 1e6 - first.launched:.2f} s", flush=True); first.close()
         for do in CHECKS:
             check = do.__name__; app = App(name)
             try:
+                # One quirk is judged once: where a first look lacks the page, the other checks begin when it is there.
+                if do not in (opens_in_time, opens_behind, shows_its_form) and quirk(name, "shows_its_form"): listed(app, agent, "Save")
                 passed, seen = do(app, agent)
                 # Nothing but a file picker may bring an app forward, in any check.
                 if passed and do not in (opens_in_time, opens_behind, file_picker, question_from_macos) and (came := app.fronts(app.began)): passed, seen = False, f"came forward: {came}"

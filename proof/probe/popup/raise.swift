@@ -60,3 +60,5 @@ func back(_ app: pid_t, _ way: String, _ lowest: pid_t, _ second: pid_t, _ first
     let took = ms(began); group.wait(); usleep(700_000)
     say(["opened": opened, "before": before, "raises": raises, "took": took, "end": pids(), "in front": Int(front()), "changes": line.end()])
 }
+/// The changes alone, while someone else does the work, until its input ends.
+func watch() { let line = Timeline(now()); print("watching"); fflush(stdout); while readLine() != nil {}; say(["changes": line.end()]) }
