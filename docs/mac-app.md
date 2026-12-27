@@ -17,7 +17,10 @@ Apple documents neither `responsibility_spawnattrs_setdisclaim` nor `responsibil
 | macOS | Started by a program with the permission | The first step left out |
 |---|---|---|
 | 27.2.1 (ARM) | runs, without the permission, and gets the key | ends before the key |
-| 26 and 15 | not tried yet | not tried yet |
+| 26.7.3 (ARM), beside `thirdhand` in the app's folder of programs | ends before the key: it still had the permission | not tried |
+| 26, in an app of its own, and 15 | not tried yet | not tried yet |
+
+So `app-store` is an app of its own inside thirdhand.app, `Contents/Helpers/app-store.app`, with an identifier of its own. In thirdhand's folder of programs it kept thirdhand's permission, although macOS counted it for itself (run 52120092898). Why isn't known yet: the next trial has it in four places, with and without thirdhand's permission.
 
 The test is `crates/mac-app/tests/loose.rs`. It says which of the two it could see, since that depends on who starts it.
 
@@ -32,3 +35,18 @@ The version of PurePoint's app since which it is trusted with this is written in
 ## Stop, with two copies
 
 Each copy has a note of its own in `~/.thirdhand`: `stopped` for the stable one, `dev.purepoint.thirdhand.test.stopped` for the test one. Stop writes both, and a running copy hears of it when the folder changes. A yes to go on removes only the note of the copy that asked. A note that is gone never makes a running copy go on, since any program can remove a file.
+
+## Starting, updating and going back
+
+Tried on macOS 26.7.3 (ARM) with a small app in thirdhand's shape, run 52120092898. The certificate was made on the machine.
+
+| Question | Answer |
+|---|---|
+| Does `SMAppService` take the launch agent of an app that was signed for nobody? | Yes, in under 0.1 s and without asking the person |
+| Does the first message start it? | Yes, answered after 0.1 to 0.2 s |
+| Does the permission hold over an update, and back? | Yes, if both were signed with the same certificate |
+| And for another's app with our identifier? | No. Ours has it again once it is back |
+| Signed for nobody, a new build? | It has to be given the permission again |
+| Exchanged without registering again? | The old one runs on, and the new one is there after its end, but took 6 s to start |
+| Can a program that launchd started borrow the front? | Yes, 3 to 38 ms each way |
+| A test copy beside the stable one? | Each has its own agent and its own permission |
