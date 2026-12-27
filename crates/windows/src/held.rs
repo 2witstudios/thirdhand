@@ -24,7 +24,7 @@ fn ask(for_what: FOREGROUND_WINDOW_LOCK_CODE) -> bool {
 /// Something is about to be done in an app. Whatever the person calls comes forward as ever: nothing is held if
 /// they have done anything since the app was started, and in the last while.
 pub(crate) fn hold(pid: u32) {
-    if std::env::var_os("NOHOLD").is_some() {
+    if pid != 0 {
         return;
     }
     let (now, there) = (ears::tick(), ears::since_touched() <= quirks::THERE);
