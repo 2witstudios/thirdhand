@@ -19,7 +19,6 @@ const BANK: &str = "bank.example.org";
 const WHATS: [What; 7] =
     [What::Pay, What::Delete, What::Publish, What::Send, What::Share, What::Upload, What::Install];
 const RISKY: &str = include_str!("../src/words.rs");
-const MORE: &str = include_str!("../src/more.rs");
 const KNOWN: &str = include_str!("../src/known.rs");
 const PHRASES: &str = include_str!("../src/phrases.rs");
 
@@ -43,7 +42,7 @@ fn entries(file: &'static str, list: Option<&str>) -> Vec<String> {
 
 static NAMES: LazyLock<Vec<String>> = LazyLock::new(|| {
     let all: BTreeSet<String> =
-        [RISKY, MORE, KNOWN, PHRASES].into_iter().flat_map(|file| entries(file, None)).collect();
+        [RISKY, KNOWN, PHRASES].into_iter().flat_map(|file| entries(file, None)).collect();
     assert!(all.len() > 3_000, "{}", all.len());
     all.into_iter().collect()
 });
@@ -153,7 +152,7 @@ fn fails(what: &str, all: &BTreeSet<String>) {
 /// Whether it says something only as the whole name, or at its end: "everyone", "order".
 fn alone(name: &str) -> bool {
     static ALONE: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
-        let all = [RISKY, MORE].into_iter().flat_map(|file| file.split(['"', ',', '\n']));
+        let all = RISKY.split(['"', ',', '\n']);
         let marked = all.map(str::trim).filter(|e| e.starts_with(['=', '$']));
         marked.map(|e| e.trim_matches(['=', '$', '\\', ' ']).to_owned()).collect()
     });

@@ -313,3 +313,20 @@ fn a_page_of_the_browsers_own_can_show_a_closed_website() {
         assert!(desk.record().is_empty(), "{address}");
     }
 }
+
+/// In a large window a sentence can be about anything. In a large dialog Save may still be the answer to a question.
+#[test]
+fn saving_in_a_large_dialog_that_asks_is_an_answer() {
+    let asked = |role, text: &str| {
+        let mut all = vec![w(role, "Save"), w(Role::Text, text), w(Role::Button, "Save")];
+        all.extend((0..60).map(|n| w(Role::Text, &format!("Line {n}"))));
+        let desk = common::Desk::new(vec![FakeApp::new(1, "App", all)]);
+        desk.does(&[("click", "Save", "")]);
+        desk.person.asked.lock().unwrap().len()
+    };
+    let which = "Which of these should it be?";
+    assert_eq!(
+        [asked(Role::Dialog, which), asked(Role::Dialog, "Notes"), asked(Role::Window, which)],
+        [1, 0, 0]
+    );
+}
