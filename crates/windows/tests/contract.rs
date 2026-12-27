@@ -255,6 +255,12 @@ fn how_late_the_front_is_reported() {
     }
     // It has an order of its own, so any app will do: pressed right after a switch, it can choose the same.
     let tab = |_| {
+        // A person sees what came before they press again. In the very moment the front changes, Windows may leave the
+        // list standing for 10 s, without thirdhand too.
+        let seen = now() + Duration::from_millis(500);
+        while now() < seen {
+            std::thread::yield_now();
+        }
         press(VK_MENU, false);
         press(VK_TAB, false);
         press(VK_TAB, true);
