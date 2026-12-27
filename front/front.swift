@@ -53,6 +53,14 @@ final class Host: NSObject {
                 say("host", "asks", name(pid_t(w[1])!))
                 let e = AXUIElementSetAttributeValue(app, "AXFrontmost" as CFString, kCFBooleanTrue)
                 say("host", "asked", "\(e.rawValue)")
+            // The other way to ask: of macOS, and not of the app.
+            case "activate":
+                let app = NSRunningApplication(processIdentifier: pid_t(w[1])!)
+                say("host", "asks", name(app))
+                say("host", "asked", "\(app?.activate(options: []) ?? false)")
+            case "show":
+                let e = AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid_t(w[1])!), "AXHidden" as CFString, kCFBooleanFalse)
+                say("host", "showed", "\(e.rawValue)")
             // Nothing waits here, so this is what a host sees that has a busy main thread.
             case "busy":
                 let ms = UInt32(w[1])!

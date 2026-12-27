@@ -60,7 +60,7 @@ def switch(title, n, change, reason, base):
     late = {who: [] for who, _ in ears}
     missed = {who: 0 for who, _ in ears}
     for i in range(n):
-        name = ("One", "Two")[i % 2]
+        name = ("Two", "One")[i % 2]
         since = now()
         change(name)
         from_ = wait(*base(name), since=since, limit=3)
@@ -152,6 +152,33 @@ try:
     hanging(True)
     hanging(False)
 
+    # Two hangs and is asked to come forward; we give up, and want One to stay in front.
+    def given_up(way, after):
+        rows = []
+        for _ in range(5):
+            host.do(f"front {pid['One']}")
+            time.sleep(0.4)
+            apps["Two"].do("hang 1500")
+            time.sleep(0.1)
+            since = now()
+            host.do(f"{way} {pid['Two']}")
+            asked = wait("host", "asked", since=since)
+            if after:
+                host.do(f"front {pid['One']}")
+            back = wait("Two", "back", since=since, limit=4)
+            time.sleep(0.5)
+            ms = lambda l: l and round((l[0] - since) / 1e6, 1)
+            came = [l for l in sorted(lines) if l[0] > since and l[1:4] == ("notification", "activated", "Two")]
+            rows.append({"answer": asked[3], "answered after": ms(asked), "awake after": ms(back), "Two reported in front after": [ms(l) for l in came], "in front at the end": look("given-up")[0]})
+        report.append({"case": f"an app that hangs is asked by '{way}'" + (", then One is asked again" if after else ""), "tries": rows})
+        say(json.dumps(report[-1], indent=1))
+    given_up("front", True)
+    given_up("activate", False)
+    given_up("activate", True)
+    host.do(f"front {pid['One']}")
+    time.sleep(0.4)
+    switch("we ask macOS and not the app", 20, lambda n: host.do(f"activate {pid[n]}"), "just before we ask", lambda n: ("host", "asks", n))
+
     # A host whose main thread is busy for a second.
     since = now()
     host.do("busy 1000")
@@ -174,8 +201,16 @@ try:
     time.sleep(0.5)
     scene("Spotlight opens", lambda: host.do("key 49 cmd"), settle=1.5)
     subprocess.run(["screencapture", "-x", OUT / "spotlight.png"], timeout=10)
-    scene("Spotlight closes", lambda: host.do("key 53"), settle=1)
+    # The first Escape only clears what was typed.
+    scene("Spotlight closes", lambda: (host.do("key 53"), time.sleep(0.4), host.do("key 53")), settle=1)
+    host.do(f"front {pid['One']}")
+    time.sleep(0.5)
     scene("the app in front hides", lambda: apps["One"].do("hide"))
+    scene("a hidden app is asked to come forward", lambda: host.do(f"front {pid['One']}"))
+    scene("it is shown first", lambda: (host.do(f"show {pid['One']}"), host.do(f"front {pid['One']}")))
+    host.do(f"front {pid['Two']}")
+    time.sleep(0.5)
+    scene("the app in front is killed", lambda: apps["Two"].p.kill())
     host.do(f"front {pid['One']}")
     time.sleep(0.5)
     scene("the app in front quits", lambda: apps["One"].do("quit"))
