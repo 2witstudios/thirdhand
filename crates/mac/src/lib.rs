@@ -83,6 +83,10 @@ impl Mac {
         if !may_use(&app.key) {
             return Err(No::Cannot(allowed::NOT_ALLOWED));
         }
+        // Before the app is asked anything, since it can come forward by that at once.
+        if !matches!(permit.action(), Action::Front | Action::Start(_)) {
+            front::behind(app.run, permit.ticket());
+        }
         if let Action::Start(file) = permit.action() {
             return start::start(app, file.as_deref(), permit.ticket(), until);
         }
@@ -144,10 +148,6 @@ impl Hands for Mac {
 
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
         pool(|| {
-            // Said before the app is asked anything, since it can come forward by that at once.
-            if !matches!(permit.action(), Action::Front | Action::Start(_)) {
-                front::behind(permit.app().run, permit.ticket());
-            }
             let done = self.carry_out(&permit, until);
             // Bringing it forward asks macOS and not the app.
             let asked = !matches!(permit.action(), Action::Front | Action::Start(_));
