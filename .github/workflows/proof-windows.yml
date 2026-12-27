@@ -24,6 +24,6 @@ jobs:
         run: |
           foreach ($a in @('win32', 'proof-win32.exe'), @('winforms', 'winforms\ProofWinForms.exe'), @('wpf', 'wpf\ProofWpf.exe'), @('winui', 'winui\ProofWinUI.exe')) {
             $t = Get-Date; $p = Start-Process "build\proof\$($a[1])" -ArgumentList $a[0], "$PWD\$($a[0]).jsonl" -PassThru
-            while (!(Select-String -Quiet '"ready"' "$($a[0]).jsonl" -ErrorAction SilentlyContinue) -and ((Get-Date) - $t).TotalSeconds -lt 20) { Start-Sleep -Milliseconds 50 }
+            while (!((Test-Path "$($a[0]).jsonl") -and (Select-String -Quiet '"ready"' "$($a[0]).jsonl")) -and ((Get-Date) - $t).TotalSeconds -lt 20) { Start-Sleep -Milliseconds 50 }
             "$($a[0]): $(((Get-Date) - $t).TotalSeconds) s"; Start-Sleep 1; Get-Content "$($a[0]).jsonl"; if ($p.HasExited) { "exited $($p.ExitCode)" } else { $p.Kill() }
           }
