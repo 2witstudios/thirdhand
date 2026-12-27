@@ -11,7 +11,7 @@ use crate::classic::{self, Sort};
 use crate::read::Node;
 use crate::session::Session;
 use crate::uia::Element;
-use crate::{No, bars, clock, desk, ears, front, keys, menus, pages, quirks, uia};
+use crate::{No, bars, clicks, clock, desk, ears, front, keys, menus, pages, quirks, uia};
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     let action = permit.action();
@@ -21,6 +21,8 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     if matches!(action, Action::Front) {
         return if front::bring(s.pid, top, permit.ticket()) {
             Ok(Answer::Shown)
+        } else if !desk::answers(top, until) {
+            Err(No::Hung)
         } else {
             Err(No::Cannot("it didn't come forward"))
         };
@@ -31,6 +33,10 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     }
     if !s.in_front() {
         front::hush(s.pid, &windows);
+        if opens(action) {
+            // Where the system refuses, the step goes on all the same.
+            let _ = clicks::watch(s.pid);
+        }
     }
     match action {
         Action::Press(c) => press(&s.same(c)?, until),
@@ -48,6 +54,17 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         Action::Keys(chord, at) => keys::press(s, &windows, chord, at.as_ref(), until),
         // Handled before: the first needs no running app.
         Action::Start(_) | Action::Front => Err(No::Gone),
+    }
+}
+
+/// Whether it is known to open a menu or a dialog. The dots at the end of a name say so. Lists and the
+/// menus an app draws itself are opened elsewhere, and looked after there.
+fn opens(action: &Action) -> bool {
+    let asks = |name: &str| name.ends_with('…') || name.ends_with("...");
+    match action {
+        Action::Press(c) => matches!(c.role, Role::Popup | Role::MenuButton) || asks(&c.label),
+        Action::Menu(item) => item.path.last().is_some_and(|name| asks(name)),
+        _ => false,
     }
 }
 
@@ -231,6 +248,7 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         let _ = pages::focus(s.pid, &node, until);
     }
     s.opens(&node);
+    let _ = clicks::watch(s.pid);
     by(&node, &[Way::Expand], until)
 }
 

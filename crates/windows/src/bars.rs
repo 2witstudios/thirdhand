@@ -17,7 +17,7 @@ use crate::desk::Win;
 use crate::read::{Key, Node, Walk};
 use crate::rows::{Lists, Tables};
 use crate::session::walk;
-use crate::{No, clock, desk, ears, menus, quirks};
+use crate::{No, clicks, clock, desk, ears, menus, quirks};
 
 /// Only what is in view, which menus are. Asking long lists for all their rows would take the time.
 fn look(windows: Vec<Win>, until: Moment) -> Result<Walk, No> {
@@ -113,6 +113,7 @@ fn under(
     for name in path {
         let menu = level.into_iter().find(|n| n.control.label == *name).ok_or(No::Gone)?;
         let before_it = windows().len();
+        let _ = clicks::watch(pid);
         let went = by(&menu, &[Way::Expand, Way::Invoke], until);
         let older = matches!(went, Err(No::Cannot(_)));
         if older { press_there(&menu, until) } else { went }?;

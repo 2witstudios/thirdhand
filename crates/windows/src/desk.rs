@@ -92,6 +92,11 @@ pub(crate) fn shell() -> isize {
     unsafe { FindWindowW(w!("Progman"), None) }.map_or(0, |h| h.0 as isize)
 }
 
+/// Whether this is the desktop, in either of its two forms: all windows lie over it.
+pub(crate) fn is_desktop(handle: isize) -> bool {
+    handle == shell() || class(handle) == "WorkerW"
+}
+
 /// What holds the windows of all apps.
 pub(crate) fn all() -> HWND {
     // SAFETY: takes nothing.

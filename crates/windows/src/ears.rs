@@ -32,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::w;
 
-use crate::{clock, desk, front};
+use crate::{clock, desk, front, order};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -298,11 +298,11 @@ unsafe extern "system" fn heard(
         return front::came(window, Moment(clock::now().0.saturating_sub(ago)));
     }
     if object == OBJID_WINDOW.0 && [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW].contains(&event) {
-        front::lay_on_its_app(window.0 as isize);
+        order::lay_on_its_app(window.0 as isize);
     }
     // It comes from the app's thread, and names the desktop: that is what holds an app's windows.
     if event == EVENT_OBJECT_REORDER && window == desk::all() {
-        return front::reordered();
+        return order::reordered();
     }
     // A blinking cursor or a window that moved shows nothing else.
     let blinks = object == OBJID_CARET.0 || object == OBJID_CURSOR.0;

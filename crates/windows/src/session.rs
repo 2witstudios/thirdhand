@@ -11,7 +11,7 @@ use hands::{Control, File, Id, Moment, Role, Scope, View};
 use crate::desk::Win;
 use crate::read::{self, Key, Node, Walk};
 use crate::rows::{Lists, Tables};
-use crate::{No, apps, classic, clock, desk, ears, front, pages, preview, quirks, uia};
+use crate::{No, apps, classic, clock, desk, ears, order, pages, preview, quirks, uia};
 
 /// Two reads in a row, with nothing done or heard between, are one read.
 const FRESH: Duration = Duration::from_millis(30);
@@ -146,7 +146,7 @@ impl Session {
             return Ok(view);
         }
         let windows = self.windows();
-        front::lay_behind(self.pid, &windows);
+        order::lay_behind(self.pid, &windows);
         let waking = pages::wake(self.pid, &windows);
         let held = (scope == Scope::Visible).then(|| self.tables.take()).flatten();
         let whole = held.is_none();

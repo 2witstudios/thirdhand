@@ -12,7 +12,7 @@ use engine::guard::{Ask, Caller, Question, Said, Trust};
 use engine::{Call, Engine, Limits};
 use hands::contract::{ALL, Stage};
 use hands::{Hands, LONGEST_CALL, Moment, Scope};
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -265,6 +265,32 @@ fn what_an_app_raises_later_goes_back() {
         let longest = took.iter().max().copied().unwrap();
         told("raised by its app, until it is behind the person's window again", took);
         assert!(longest < Duration::from_millis(100) && form.front() == run_of(theirs));
+        // A click of theirs in their own window doesn't change that.
+        click_in(theirs);
+        raise();
+        wait(&form.hands, "its way back after a click elsewhere", || !over());
+        // But when they go to the app themselves, it is let go at once.
+        press(VK_MENU, false);
+        press(VK_MENU, true);
+        switch_to(other);
+        wait(&form.hands, "the app they went to", || form.front() == run_of(other) && over());
+        assert!(stays(700), "they went to it, and it was put back");
+    }
+}
+
+/// A click of the person's, near the lower right corner, where the form has nothing.
+fn click_in(window: HWND) {
+    let mut place = RECT::default();
+    let press = |flags| {
+        let mi = MOUSEINPUT { dwFlags: flags, ..Default::default() };
+        INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }
+    };
+    let click = [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP].map(press);
+    // SAFETY: the rectangle lives here, and the input is passed with its size.
+    unsafe {
+        GetWindowRect(window, &mut place).unwrap();
+        SetCursorPos(place.right - 20, place.bottom - 20).unwrap();
+        SendInput(&click, size_of::<INPUT>() as i32);
     }
 }
 

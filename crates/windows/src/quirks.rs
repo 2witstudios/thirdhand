@@ -57,3 +57,12 @@ pub(crate) const REOPENS: Duration = Duration::from_millis(150);
 /// Not a wait by itself: it ends when the menu is gone, within a few milliseconds.
 /// Test: the toolkit suite's clicks. Goes if a menu can be opened behind another window at once.
 pub(crate) const CLICK: Duration = Duration::from_millis(100);
+
+/// Windows, all versions. For this long at most the person's clicks are looked after while a step opens a
+/// list, a menu or a dialog: the pointer waits for us meanwhile. Not a wait: nothing stands still for it.
+/// Test: the toolkit suite's clicks. Goes with [`CLICK`].
+pub(crate) const OPENS: Duration = Duration::from_millis(500);
+
+/// WinForms, .NET 10. A menu that has been shown is raised once more, up to 10 ms later. So it counts as
+/// lying behind only when it still does after this. Not a wait, as above. Goes with [`CLICK`].
+pub(crate) const RAISES: Duration = Duration::from_millis(50);

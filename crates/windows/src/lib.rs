@@ -22,6 +22,7 @@ mod front;
 mod keys;
 mod kinds;
 mod menus;
+mod order;
 mod pages;
 pub mod person;
 pub mod pipe;
@@ -107,7 +108,11 @@ impl Windows {
         }
         let session = self.session(permit.app())?;
         let mut session = lock(&session);
-        act::act(&mut session, permit, until)
+        let answer = act::act(&mut session, permit, until);
+        if answer.is_ok_and(|a| a != Answer::Silent) {
+            front::answered(permit.app().run);
+        }
+        answer
     }
 }
 
@@ -130,7 +135,9 @@ impl Hands for Windows {
         // A Store app's name is written one way in the Start menu and another by the running app.
         let same = |o: &&(String, PathBuf)| o.0.eq_ignore_ascii_case(&app.key);
         session.knows(lock(&self.opened).iter().filter(same).map(|o| &o.1));
-        session.read(scope, until).map_err(No::reading)
+        let view = session.read(scope, until).map_err(No::reading)?;
+        front::answered(app.run);
+        Ok(view)
     }
 
     fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
