@@ -11,7 +11,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use engine::guard::{Caller, Question, Said, Trust};
+use engine::guard::{Question, Said};
+use engine::rules::Caller;
 use engine::{Engine, Limits};
 use hands::fake::{Fake, FakeApp};
 use hands::*;
@@ -32,6 +33,9 @@ pub struct Pace {
 impl Hands for Paced {
     fn now(&self) -> Moment {
         self.0.now()
+    }
+    fn uptime(&self) -> Option<Duration> {
+        self.0.uptime()
     }
     fn apps(&self) -> Vec<App> {
         self.0.apps()
@@ -67,6 +71,8 @@ impl Hands for Paced {
 #[derive(Default)]
 pub struct Person {
     pub yes: AtomicBool,
+    /// Says it for the whole job.
+    pub job: AtomicBool,
     pub asked: Mutex<Vec<Question>>,
     /// Never answers: the question stays until it is over.
     pub away: AtomicBool,
@@ -82,7 +88,11 @@ impl Window for TheirWindow {
         while self.0.away.load(Ordering::SeqCst) && !over() {
             std::thread::sleep(Duration::from_millis(5));
         }
-        if self.0.yes.load(Ordering::SeqCst) { Said::Once } else { Said::No }
+        match (self.0.yes.load(Ordering::SeqCst), self.0.job.load(Ordering::SeqCst)) {
+            (true, true) => Said::Job,
+            (true, false) => Said::Once,
+            _ => Said::No,
+        }
     }
     fn resume(&self, _: &dyn Fn() -> bool) -> bool {
         self.0.resumes.fetch_add(1, Ordering::SeqCst);
@@ -93,9 +103,16 @@ impl Window for TheirWindow {
 /// Knows one program that really asks the person.
 pub struct Friend;
 
+/// An agent at Ask that may use every app. What is asked about an app by itself isn't what these tests are about.
+pub fn caller(name: &str) -> Caller {
+    let every = json!({"id": "apps", "app": "*", "answer": "allow"});
+    let machine = json!({"who": "machine", "name": "tests", "level": "ask", "rules": [every]});
+    Caller::read(&json!({"name": name, "layers": [machine]})).unwrap()
+}
+
 impl Who for Friend {
     fn is(&self, peer: &Peer, says: &str) -> Known {
-        let caller = Caller { name: says.to_owned(), trust: Trust::Ask, ..Caller::default() };
+        let caller = caller(says);
         Known { caller, speaks_for_person: peer.process == Some(FRIEND) }
     }
 }
@@ -121,9 +138,18 @@ impl Desk {
     }
 
     pub fn host(fake: &Arc<Fake>, person: &Arc<Person>, note: &std::path::Path) -> Host {
+        Desk::host_with(fake, person, note, Box::new(Friend))
+    }
+
+    pub fn host_with(
+        fake: &Arc<Fake>,
+        person: &Arc<Person>,
+        note: &std::path::Path,
+        who: Box<dyn Who>,
+    ) -> Host {
         let engine =
             Engine::new(Arc::new(Paced(Arc::clone(fake), Arc::clone(&person.pace))), Limits::default());
-        Host::new(engine, Box::new(TheirWindow(Arc::clone(person))), Box::new(Friend), note.to_owned())
+        Host::new(engine, Box::new(TheirWindow(Arc::clone(person))), who, note.to_owned())
     }
 
     /// The bytes to and from the host, as a pipe or socket would carry them.
@@ -143,6 +169,10 @@ impl Desk {
         let mut client = Client::new(self.connect(Some(FRIEND)));
         client.can =
             json!({"elicitation": {"form": {}, "url": {}}, "extensions": {"dev.purepoint/person-only": {}}});
+        // It says which rules hold with every call. This computer's own say the rest.
+        let every = json!({"id": "every", "app": "*", "answer": "allow"});
+        let layer = json!({"who": "machine", "name": "tests", "level": "ask", "rules": [every]});
+        client.caller = Some(json!({"name": "tests", "layers": [layer]}));
         client
     }
 
@@ -164,6 +194,8 @@ pub struct Client {
     pub end: Receiver<Served>,
     early: HashMap<String, Value>,
     pub can: Value,
+    /// What it says of the agent with every call, if anything.
+    pub caller: Option<Value>,
     next: u64,
 }
 
@@ -178,7 +210,15 @@ impl Client {
             }
         });
         assert_eq!(heard.recv_timeout(LONG).unwrap(), json!({"ok": true, "text": ""}));
-        Client { to: Some(to), from: heard, end, early: HashMap::new(), can: json!({}), next: 1 }
+        Client {
+            to: Some(to),
+            from: heard,
+            end,
+            early: HashMap::new(),
+            can: json!({}),
+            caller: None,
+            next: 1,
+        }
     }
 
     pub fn raw(&mut self, line: &str) {
@@ -187,19 +227,34 @@ impl Client {
     }
 
     /// Sends a request of the modern protocol, and gives its number.
-    pub fn post(&mut self, method: &str, mut params: Value) -> u64 {
+    pub fn post(&mut self, method: &str, params: Value) -> u64 {
+        let (id, line) = self.message(method, params);
+        self.raw(&line);
+        id
+    }
+
+    /// The same, without sending it.
+    pub fn message(&mut self, method: &str, mut params: Value) -> (u64, String) {
         params["_meta"] = json!({
             "io.modelcontextprotocol/protocolVersion": "2026-07-28",
             "io.modelcontextprotocol/clientInfo": {"name": "tests", "version": "0"},
             "io.modelcontextprotocol/clientCapabilities": self.can,
         });
-        self.plain(method, params)
+        if let Some(caller) = &self.caller {
+            params["_meta"]["dev.purepoint/caller"] = caller.clone();
+        }
+        self.line(method, params)
+    }
+
+    fn line(&mut self, method: &str, params: Value) -> (u64, String) {
+        self.next += 1;
+        let line = json!({"jsonrpc": "2.0", "id": self.next, "method": method, "params": params});
+        (self.next, line.to_string())
     }
 
     pub fn plain(&mut self, method: &str, params: Value) -> u64 {
-        self.next += 1;
-        let id = self.next;
-        self.raw(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string());
+        let (id, line) = self.line(method, params);
+        self.raw(&line);
         id
     }
 

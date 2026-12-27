@@ -6,47 +6,61 @@
 //! 1. [`step`] reads what the agent wrote.
 //! 2. `find` finds the control it means in a [`view`].
 //! 3. `reach` works out everything it would touch; [`guard`] judges that, by [`risk`], what is `known` to do
-//!    no harm, and trust. It gives a permit, a question or a no.
+//!    no harm, and by the one [`table`] of [`rules`]. It gives a permit, a question or a no.
 //! 4. `watch` spends the permit, the only place where something is done to an app.
 //! 5. [`receipt`] says what the app was then seen to be, if anything.
 //! 6. `report` puts it in words.
 
+mod again;
 mod asking;
 mod choosing;
 pub mod chord;
+mod close;
+mod deed;
+mod deeds;
 mod draft;
 pub mod engine;
 mod filled;
 mod find;
+mod found;
 mod front;
 pub mod guard;
 mod habit;
 pub mod hands;
-pub mod job;
+mod jobs;
 mod known;
 mod letters;
 mod lexicon;
 mod list;
 mod money;
-mod more;
 mod names;
+mod opening;
+mod own;
 mod phrases;
 pub mod place;
+mod price;
+mod question;
 mod reach;
 pub mod receipt;
 pub mod record;
 mod report;
 pub mod risk;
+pub mod rules;
 mod run;
+mod saving;
 mod says;
+mod seen;
 mod shown;
 pub mod step;
 mod steps;
+pub mod table;
 mod text;
+mod told;
 mod turns;
 mod using;
 pub mod view;
 pub mod watch;
+mod wire;
 mod words;
 
 pub use engine::{Call, Engine, Limits, Outcome};

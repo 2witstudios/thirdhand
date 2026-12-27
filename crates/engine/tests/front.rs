@@ -156,7 +156,7 @@ fn what_takes_long_to_judge_is_not_judged_in_front() {
     assert_eq!(confirmed(&out), 1, "{}", out.text);
     // It says something new whenever it is looked at. A yes would be for what it said before.
     let mut desk = form();
-    desk.caller.trust = engine::guard::Trust::Full;
+    desk.caller = engine::rules::Caller::at(engine::rules::Level::Full);
     desk.fake.world().thinks = 60;
     for at in 0..400 {
         desk.fake.world().by_itself(1, ms(at * 10), Does::Say(2, format!("New {at}")));

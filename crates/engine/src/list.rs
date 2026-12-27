@@ -22,6 +22,17 @@ pub(crate) fn entries(text: &'static str) -> impl Iterator<Item = &'static str> 
     text.split(',').map(str::trim).filter(|e| !e.is_empty())
 }
 
+/// Each of these once, in the order they come.
+pub(crate) fn distinct<T: PartialEq>(all: impl IntoIterator<Item = T>) -> Vec<T> {
+    let mut once = Vec::new();
+    for one in all {
+        if !once.contains(&one) {
+            once.push(one);
+        }
+    }
+    once
+}
+
 impl List {
     pub(crate) const fn new(text: &'static str) -> List {
         List { text, made: OnceLock::new() }
@@ -87,16 +98,5 @@ impl<T> Starts<T> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn what_is_in_a_list() {
-        static SOME: List = List::new("save, go to checkout, 保存,  ");
-        assert_eq!(SOME.all().count(), 3);
-        assert!(SOME.is(" save ") && !SOME.is(" save as "));
-        assert!(SOME.has(" now go to checkout please ") && SOME.has(" do save "));
-        assert!(!SOME.has(" go to ") && !SOME.has(" saved ") && !SOME.has("  "));
-        assert!(SOME.holds("请保存文件") && SOME.holds("unsaved") && !SOME.holds("sav"));
-    }
-}
+#[path = "../tests/unit/list.rs"]
+mod tests;

@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
 use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
-use asking::{About, Answer, Chat, Done, Place, Program, Question, Rule, Word};
+use asking::{About, Answer, Chat, Done, Place, Program, Question, Rule, Why, Word};
 use serde_json::{Value, json};
 
 fn rule() -> Rule {
@@ -42,11 +42,12 @@ impl Program for Shop {
         (tool == "price").then(|| to.ok_or_else(|| "`price` needs `to`.".to_owned()))
     }
 
-    fn caller(&self, says: &str) -> String {
-        says.to_owned()
+    /// It believes everyone but who says that nobody may.
+    fn caller(&self, says: &str, given: Option<&Value>) -> Result<String, String> {
+        if given.is_some_and(|g| g == "nobody") { Err("Nobody may.".to_owned()) } else { Ok(says.to_owned()) }
     }
 
-    fn run(&self, to: &String, caller: String, chat: &Chat<'_>) -> Done {
+    fn run(&self, to: &String, caller: String, chat: &Chat<'_, String>) -> Done {
         assert_ne!(to, "nonsense");
         let question = Question::new(&format!("Set the price to {to}?"), "Shop");
         let question = question.map(|q| if self.job { q.for_the_job() } else { q });
@@ -57,7 +58,7 @@ impl Program for Shop {
             None => "too long".to_owned(),
         };
         let _ = self.over.send(answer.clone());
-        Done { text: format!("{caller}: {answer}"), failed: false }
+        Done { text: format!("{caller}: {answer}"), ..Done::default() }
     }
 }
 
@@ -65,13 +66,15 @@ struct Client {
     to: PipeWriter,
     from: BufReader<PipeReader>,
     marks: bool,
+    /// What it says of the agent.
+    caller: Value,
 }
 
 impl Client {
     fn new(shop: Shop, marks: bool) -> Client {
         let ((theirs, to), (from, out)) = (pipe().unwrap(), pipe().unwrap());
         std::thread::spawn(move || asking::serve(&shop, BufReader::new(theirs), out));
-        Client { to, from: BufReader::new(from), marks }
+        Client { to, from: BufReader::new(from), marks, caller: json!("somebody") }
     }
 
     fn ask(&mut self, method: &str, mut params: Value) -> Value {
@@ -82,7 +85,7 @@ impl Client {
         };
         params["_meta"] = json!({"io.modelcontextprotocol/protocolVersion": "2026-07-28",
             "io.modelcontextprotocol/clientCapabilities": can,
-            "io.modelcontextprotocol/clientInfo": {"name": "tests"}});
+            "io.modelcontextprotocol/clientInfo": {"name": "tests"}, "dev.purepoint/caller": self.caller});
         writeln!(self.to, "{}", json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}))
             .unwrap();
         let mut line = String::new();
@@ -134,7 +137,7 @@ fn only_what_is_offered_is_an_answer() {
         let offered = [true, job, always];
         for ((word, text), offered) in words.into_iter().zip(offered) {
             let (question, said) = c.price(yes(text));
-            let answer = if offered { Answer::Yes(word) } else { Answer::Nobody };
+            let answer = if offered { Answer::Yes(word) } else { Answer::Unanswered(Why::Nobody) };
             assert_eq!(said, format!("tests: {answer:?}"));
             assert_eq!(question["message"], "Set the price to 4.99?");
             let named = words.iter().zip([true, job, always]).filter(|w| w.1).map(|w| w.0.1);
@@ -153,14 +156,33 @@ fn only_what_is_offered_is_an_answer() {
         }
         // Never is a no like any other here. It is no word of its own.
         let mut no = yes("never");
-        assert_eq!(c.price(no.clone()).1, "tests: Nobody");
+        assert_eq!(c.price(no.clone()).1, "tests: Unanswered(Nobody)");
         no["action"] = json!("decline");
         assert_eq!(c.price(no).1, "tests: No");
         // Without the person's name on it, no word is one.
         let mut unsigned = yes("once");
         unsigned["_meta"] = json!({});
-        assert_eq!(c.price(unsigned).1, "tests: Nobody");
+        assert_eq!(c.price(unsigned).1, "tests: Unanswered(Nobody)");
     }
+}
+
+/// The program says whom it listens to, with every request: also with one that brings an answer. What was asked about
+/// ends as if the person couldn't be asked, and the agent hears why.
+#[test]
+fn whoever_is_not_listened_to_brings_no_answer() {
+    let mut c = Client::new(shop(), true);
+    let call = json!({"name": "price", "arguments": {"to": "4.99"}});
+    let mut again = call.clone();
+    again["requestState"] = c.ask("tools/call", call.clone())["requestState"].clone();
+    again["inputResponses"] = json!({"allow": yes("once")});
+    c.caller = json!("nobody");
+    let refused = c.ask("tools/call", again)["content"][0]["text"].clone();
+    assert_eq!(
+        refused,
+        "Nobody may. The answer that came with it doesn't count.\n\ntests: Unanswered(Nobody)"
+    );
+    let refused = c.ask("tools/call", call);
+    assert_eq!((&refused["content"][0]["text"], &refused["isError"]), (&json!("Nobody may."), &json!(true)));
 }
 
 #[test]
@@ -173,7 +195,11 @@ fn a_program_learns_that_it_cannot_ask() {
     std::thread::sleep(Duration::from_millis(200));
     let mut again = call;
     (again["requestState"], again["inputResponses"]) = (state, json!({"allow": yes("once")}));
-    assert_eq!(slow.ask("tools/call", again)["content"][0]["text"], "tests: Nothing", "a late yes is none");
+    assert_eq!(
+        slow.ask("tools/call", again)["content"][0]["text"],
+        "tests: Unanswered(Timeout)",
+        "a late yes is none"
+    );
 }
 
 #[test]
@@ -192,7 +218,7 @@ fn a_question_ends_with_its_client() {
     let asked = c.ask("tools/call", json!({"name": "price", "arguments": {"to": "4.99"}}));
     assert_eq!(asked["resultType"], "input_required");
     drop(c);
-    assert_eq!(ended.recv_timeout(Duration::from_secs(10)).unwrap(), "Nothing");
+    assert_eq!(ended.recv_timeout(Duration::from_secs(10)).unwrap(), "Unanswered(Timeout)");
 }
 
 /// More often than there are places for calls: none is kept by one that broke.
@@ -217,5 +243,17 @@ fn always_isnt_offered_for_a_name_that_cant_be_shown() {
     assert_ne!(ask(&"a".repeat(100)), plain);
     for name in ["", " \u{202e} ", &"a".repeat(101)] {
         assert_eq!(ask(name), plain, "{name}");
+    }
+}
+
+/// Nobody can show a card that was never sent, so to any other question this is no answer at all.
+#[test]
+fn a_plain_question_isnt_asked_in_another_way() {
+    for (why, answer) in [("plan", Why::Plan), ("invalid", Why::Invalid)] {
+        let mut c = Client::new(shop(), true);
+        let unshown = json!({"action": "cancel", "_meta": {"dev.purepoint/unanswered": why}});
+        let (question, said) = c.price(unshown);
+        assert_eq!(said, format!("tests: {:?}", Answer::Unanswered(answer)));
+        assert_eq!(question["_meta"]["dev.purepoint/person-only"], json!({"app": "Shop"}));
     }
 }

@@ -22,9 +22,8 @@ mod unasked;
 use std::time::Duration;
 
 use common::Desk;
-use engine::guard::{Caller, Case, Guard, Question, Verdict};
-use engine::job::Job;
-use engine::risk::Risk;
+use engine::guard::{Case, Guard, Question, Verdict};
+use engine::rules::Caller;
 use hands::fake::{Does, FakeApp, Widget, w};
 use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Place, Role, Tick, View};
 
@@ -66,14 +65,14 @@ fn at(id: u64, view: View) -> View {
 }
 fn judge(kind: Kind, caller: &Caller, action: Action, view: &View) -> Verdict {
     let case = Case { app: app(kind), action, view, marked: false, now: Moment::default() };
-    Guard::default().judge(caller, case, None)
+    Guard::default().judge(&common::table(caller), case, None)
 }
 fn runs(kind: Kind, action: Action, view: &View) -> bool {
     matches!(judge(kind, &Caller::default(), action, view), Verdict::Go(_))
 }
 fn asked(kind: Kind, action: Action, view: &View) -> Question {
     match judge(kind, &Caller::default(), action, view) {
-        Verdict::Ask(q) => q,
+        Verdict::Ask(q) => *q,
         other => panic!("it doesn't ask: {other:?}"),
     }
 }

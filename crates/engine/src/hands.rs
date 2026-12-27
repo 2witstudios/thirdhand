@@ -1,4 +1,4 @@
-//! What the engine needs from a platform: nine operations. Everything else is decided in this crate.
+//! What the engine needs from a platform: eleven operations. Everything else is decided in this crate.
 //!
 //! The interface stands here and not with the platforms because `act` takes a [`Permit`], which only
 //! the guard can make. The `hands` crate passes it on to them, with the tests that say what each
@@ -10,6 +10,7 @@ use std::time::Duration;
 use crate::chord::Chord;
 use crate::guard::Permit;
 use crate::record::Front;
+use crate::rules::today;
 use crate::text::shown;
 use crate::view::{Control, Role, View};
 
@@ -20,6 +21,17 @@ use crate::view::{Control, Role, View};
 pub trait Hands: Sync {
     /// The platform's clock. Everything it reports is stamped with this.
     fn now(&self) -> Moment;
+
+    /// The date in seconds since 1970, for rules that end at one.
+    fn date(&self) -> u64 {
+        today()
+    }
+
+    /// How long the computer has been on, by a clock that goes on while it sleeps and that nobody can set. Nothing if
+    /// there is none: then nobody can say how long ago a yes was, and none is offered that ends after a time.
+    fn uptime(&self) -> Option<Duration> {
+        None
+    }
 
     /// The running apps that have windows.
     fn apps(&self) -> Vec<App>;
@@ -193,6 +205,22 @@ impl Action {
             Action::Unfold(c) | Action::Fold(c) | Action::Pick { of: c, .. } => Some(c),
             Action::Keys(_, at) => at.as_ref(),
             Action::Menu(_) | Action::Start(_) | Action::Front => None,
+        }
+    }
+
+    /// Every control in it.
+    pub(crate) fn controls(&mut self) -> Vec<&mut Control> {
+        match self {
+            Action::Pick { of, option } => vec![of, option],
+            Action::Press(c)
+            | Action::Open(c)
+            | Action::Focus(c)
+            | Action::Write(c, _)
+            | Action::Set(c, _)
+            | Action::Unfold(c)
+            | Action::Fold(c)
+            | Action::Keys(_, Some(c)) => vec![c],
+            Action::Keys(_, None) | Action::Menu(_) | Action::Start(_) | Action::Front => Vec::new(),
         }
     }
 

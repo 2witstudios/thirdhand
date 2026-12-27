@@ -3,7 +3,6 @@
 
 use std::cell::RefCell;
 use std::collections::HashSet;
-use std::ops::Deref;
 use std::time::Duration;
 
 use crate::engine::Limits;
@@ -30,16 +29,7 @@ const TOO_LARGE: &str =
 const UNKNOWN: &str =
     "It works only in front, and the system doesn't say which app is, so it couldn't be given back.";
 
-/// What the window showed. Read from the app, and from nowhere else.
-#[derive(Clone, Debug)]
-pub struct Seen(View);
-
-impl Deref for Seen {
-    type Target = View;
-    fn deref(&self) -> &View {
-        &self.0
-    }
-}
+pub use crate::seen::Seen;
 
 /// An action that was done, and the window as it was before.
 #[derive(Debug)]
@@ -91,18 +81,11 @@ pub(crate) struct Watch<'a> {
 }
 
 /// Why there is no answer to what was read.
-enum Unasked {
-    /// The call ends here.
-    Over(Receipt),
-    Trouble(Trouble),
-}
-
-fn unread(why: Unasked) -> Receipt {
-    match why {
-        Unasked::Over(receipt) => receipt,
-        Unasked::Trouble(Trouble::Gone) => failed("The app is no longer running."),
-        Unasked::Trouble(_) => failed("The app doesn't answer."),
-    }
+fn unread(why: Trouble) -> Receipt {
+    failed(match why {
+        Trouble::Gone => "The app is no longer running.",
+        _ => "The app doesn't answer.",
+    })
 }
 
 /// Controls whose app may not know what they show.
@@ -139,34 +122,35 @@ impl<'a> Watch<'a> {
     }
 
     pub(crate) fn read(&mut self, scope: Scope) -> Result<Seen, Receipt> {
-        self.patiently(|watch, until| watch.hands.read(&watch.app, scope, until)).map(Seen).map_err(unread)
+        self.patiently(unread, |watch, until| watch.hands.read(&watch.app, scope, until)).map(Seen::of)
     }
 
     /// Once, and no later than this: while the front is borrowed there is no time for more.
     fn read_until(&self, scope: Scope, until: Moment) -> Result<Seen, Receipt> {
         self.check()?;
-        self.hands.read(&self.app, scope, until).map(Seen).map_err(|t| unread(Unasked::Trouble(t)))
+        self.hands.read(&self.app, scope, until).map(Seen::of).map_err(unread)
     }
 
     pub(crate) fn menu(&mut self, which: Menu<'_>) -> Result<Vec<MenuItem>, Receipt> {
-        let read = self.patiently(|watch, until| watch.hands.menu(&watch.app, which, until));
-        read.map_err(|why| match why {
-            Unasked::Over(receipt) => receipt,
-            Unasked::Trouble(_) => failed("The app's menus couldn't be read."),
-        })
+        let unread = |_| failed("The app's menus couldn't be read.");
+        self.patiently(unread, |watch, until| watch.hands.menu(&watch.app, which, until))
     }
 
     /// Asks again while the app doesn't answer: many are slow the first time they are read. Only for what
     /// changes nothing, since an app that didn't answer may still have done what it was asked.
-    fn patiently<T>(&mut self, ask: impl Fn(&Watch<'a>, Moment) -> Result<T, Trouble>) -> Result<T, Unasked> {
+    fn patiently<T>(
+        &mut self,
+        unread: impl Fn(Trouble) -> Receipt,
+        ask: impl Fn(&Watch<'a>, Moment) -> Result<T, Trouble>,
+    ) -> Result<T, Receipt> {
         let end = self.now() + self.limits.answer;
         loop {
-            self.check().map_err(Unasked::Over)?;
+            self.check()?;
             match ask(self, end.min(self.now() + LONGEST_CALL)) {
                 Err(Trouble::Hung) if self.now() < end => {
-                    self.pause(end.min(self.now() + NOTICE)).map_err(Unasked::Over)?;
+                    self.pause(end.min(self.now() + NOTICE))?;
                 }
-                told => return told.map_err(Unasked::Trouble),
+                told => return told.map_err(unread),
             }
         }
     }
@@ -201,11 +185,12 @@ impl<'a> Watch<'a> {
         self.act_until(permit, before, self.now() + LONGEST_CALL)
     }
 
-    fn act_until(&self, permit: Permit, before: &Seen, until: Moment) -> Result<Acted, Undone> {
+    fn act_until(&self, mut permit: Permit, before: &Seen, until: Moment) -> Result<Acted, Undone> {
         self.check().map_err(Undone::Over)?;
         let (ticket, action) = (permit.ticket(), permit.action().clone());
         let app = permit.app().run;
         debug_assert_eq!(app, self.app.run, "a permit for another app");
+        before.as_read(&mut permit);
         match self.hands.act(permit, until) {
             Ok(answer) => {
                 let mut doubts = self.doubts.0.borrow_mut();
@@ -216,7 +201,10 @@ impl<'a> Watch<'a> {
                 }
                 Ok(Acted { action, answer, ticket, done: self.now(), before: before.clone(), doubted })
             }
-            Err(Trouble::NeedsFront(permit)) => Err(Undone::NeedsFront(permit)),
+            Err(Trouble::NeedsFront(mut permit)) => {
+                before.as_judged(&mut permit);
+                Err(Undone::NeedsFront(permit))
+            }
             Err(Trouble::Changed) => Err(Undone::Changed),
             Err(Trouble::Gone) => Err(Undone::Over(failed("It went away as it was being used."))),
             Err(Trouble::Disabled) => Err(Undone::Over(failed("It is disabled."))),
@@ -227,7 +215,7 @@ impl<'a> Watch<'a> {
 
     /// Starts the app. There is no window yet that could have been read before.
     pub(crate) fn start(&self, permit: Permit) -> Result<(), Receipt> {
-        match self.act(permit, &Seen(View::default())) {
+        match self.act(permit, &Seen::of(View::default())) {
             Ok(_) => Ok(()),
             Err(Undone::Over(receipt)) => Err(receipt),
             Err(_) => Err(failed("It couldn't be opened.")),

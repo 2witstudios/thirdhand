@@ -1,0 +1,214 @@
+//! What an agent may hear of a window. Of a website that isn't allowed it is the name and nothing else: not what is on
+//! the page, nor what a browser says of it in a title, a tab or its address field.
+//!
+//! The person is asked by the whole window. Whatever an agent reads is made from [`Told`].
+
+use std::collections::HashSet;
+use std::ops::Deref;
+
+use crate::hands::{App, Kind};
+use crate::list::distinct;
+use crate::own;
+use crate::place::{Place, Site};
+use crate::rules::{Answer, By, What};
+use crate::table::{Button, Deed, Ruling, Table, sites};
+use crate::view::{Control, Id, Role, View};
+use crate::watch::Seen;
+
+/// A window without what the agent may not hear of it.
+#[derive(Clone, Debug)]
+pub(crate) struct Told {
+    view: View,
+    /// The websites that are there by name only, and what the rules say of them. The page of the window in use first.
+    pub(crate) withheld: Vec<Withheld>,
+    /// The rules that let the other pages be read.
+    pub(crate) by: Vec<By>,
+    /// Whether that is all there is.
+    pub(crate) whole: bool,
+}
+
+/// A page that is there by name only.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct Withheld {
+    pub(crate) place: Place,
+    pub(crate) ruling: Ruling,
+}
+
+impl Deref for Told {
+    type Target = View;
+    fn deref(&self) -> &View {
+        &self.view
+    }
+}
+
+/// Being on a website, and reading it.
+pub(crate) fn reading(app: &App, place: &Place) -> Deed {
+    let sites = sites(app, place);
+    Deed {
+        app: app.key.clone(),
+        sites,
+        to: Vec::new(),
+        whats: vec![What::See],
+        unread: false,
+        button: Button::default(),
+    }
+}
+
+/// Whether a browser may say what a page is called without saying whose it is.
+pub(crate) fn names_pages(app: &App, table: &Table) -> bool {
+    let unknown = Deed { sites: vec![Site::Untold], ..reading(app, &Place::App) };
+    app.kind != Kind::Browser || table.opens_all(&unknown)
+}
+
+impl Told {
+    pub(crate) fn of(seen: &Seen, app: &App, table: &Table) -> Told {
+        let mut known: Vec<(Place, Option<Place>)> = Vec::new();
+        let mut withheld: Vec<Withheld> = Vec::new();
+        let mut by: Vec<By> = Vec::new();
+        // The outermost page around a control that isn't allowed, if there is one.
+        let mut veil = |place: &Place| {
+            if let Some((_, page)) = known.iter().find(|(p, _)| p == place) {
+                return page.clone();
+            }
+            let hidden = place.pages().into_iter().find_map(|page| {
+                let ruling = table.rule(&reading(app, &page));
+                if ruling.answer == Answer::Allow {
+                    by.extend(ruling.by.iter().cloned());
+                }
+                (ruling.answer != Answer::Allow).then_some(Withheld { place: page, ruling })
+            });
+            let page = hidden.as_ref().map(|h| h.place.clone());
+            withheld.extend(hidden.filter(|h| !withheld.contains(h)));
+            known.push((place.clone(), page.clone()));
+            page
+        };
+        let mut controls: Vec<Control> = Vec::with_capacity(seen.controls.len());
+        let mut last = None;
+        for c in &seen.controls {
+            let hidden = if c.in_page() { veil(&c.place) } else { None };
+            if hidden.is_none() {
+                controls.push(c.clone());
+            } else if last != hidden {
+                // Only that it is there.
+                let place = hidden.clone().unwrap_or_default();
+                controls.push(Control {
+                    id: c.id,
+                    role: Role::Page,
+                    depth: c.depth,
+                    place,
+                    ..Control::default()
+                });
+            }
+            last = hidden;
+        }
+        // A browser's window that shows no page can speak of any.
+        if app.kind == Kind::Browser
+            && !seen.controls.is_empty()
+            && !seen.controls.iter().any(Control::in_page)
+        {
+            veil(&Place::page("", None));
+        }
+        let mut view = View { controls, ..View::clone(seen) };
+        hush(&mut view, &withheld, app.kind == Kind::Browser, names_pages(app, table));
+        let whole = view.controls == seen.controls;
+        Told { view, withheld, by: distinct(by), whole }
+    }
+
+    /// The page to ask the person for: the one whose website is named, or the window's own if none is.
+    pub(crate) fn asks_for(&self, named: Option<&str>) -> Option<Place> {
+        let named = named.map(str::trim).filter(|n| !n.is_empty());
+        let is = |w: &&Withheld, name: &str| w.place.sites().first().is_some_and(|s| s.to_string() == name);
+        let this = named.and_then(|name| self.withheld.iter().find(|w| is(w, name)));
+        let own = || self.withheld.iter().find(|w| w.place.pages().len() == 1);
+        this.or_else(|| own().filter(|w| w.ruling.answer == Answer::Ask)).map(|w| w.place.clone())
+    }
+
+    /// What the agent is told of the pages that it can't see.
+    pub(crate) fn notice(&self) -> Option<String> {
+        let mut names: [Vec<String>; 2] = Default::default();
+        for w in &self.withheld {
+            let sites = w.place.sites();
+            let name = sites.first().map(ToString::to_string).unwrap_or_default();
+            names[usize::from(w.ruling.answer == Answer::Never)].push(name);
+        }
+        let [ask, never] = names.map(|n| distinct(n).join(", "));
+        let mut all = Vec::new();
+        if !ask.is_empty() {
+            all.push(format!(
+                "Not shown, since the person hasn't allowed it yet: {ask}. To ask them, look with the name as the `filter`."
+            ));
+        }
+        if !never.is_empty() {
+            all.push(format!("Not shown, and not allowed: {never}."));
+        }
+        (!all.is_empty()).then(|| all.join("\n"))
+    }
+}
+
+/// Takes out what an app itself says of pages. What stands outside the page in a browser can be of any other: its
+/// history, bookmarks, tabs and downloads, whatever they are made of. So there only what is known to be the browser's
+/// own is told, unless every page may be read; and in a window that shows a page that is withheld not even whether it
+/// is on, or that there is a dialog, which that page may have opened.
+fn hush(view: &mut View, withheld: &[Withheld], browser: bool, names: bool) {
+    let mut gone: HashSet<Id> = HashSet::new();
+    for window in view.controls.chunk_by_mut(|_, next| next.depth > 0) {
+        // What it says is of the page itself, and not of a frame in it.
+        let of = |c: &Control| c.place.pages().len() == 1 && withheld.iter().any(|w| w.place == c.place);
+        let hidden = !withheld.is_empty() && (window.iter().any(of) || !window.iter().any(Control::in_page));
+        let pages = window.iter().filter(|c| !hidden && c.in_page() && !of(c));
+        let told: HashSet<String> = pages.flat_map(|c| c.place.sites()).map(ToString::to_string).collect();
+        let mut tab: Option<(u8, bool)> = None;
+        // Inside something that is left out, and inside a dialog that a page which is told has opened.
+        let (mut out, mut asks): (Option<u8>, Option<u8>) = (None, None);
+        for c in window.iter_mut().filter(|c| !c.in_page()) {
+            out = out.filter(|depth| c.depth > *depth);
+            asks = asks.filter(|depth| c.depth > *depth);
+            if c.role == Role::Tab {
+                tab = Some((c.depth, c.selected && !hidden));
+            } else if tab.is_some_and(|(depth, _)| c.depth <= depth) {
+                tab = None;
+            }
+            if c.role == Role::Dialog && c.label.split_whitespace().any(|word| told.contains(word)) {
+                asks = asks.or(Some(c.depth));
+            }
+            let other = !names && tab.is_some_and(|(_, told)| !told);
+            // By its whole name: a page can call itself "View" and whatever it likes.
+            let own = if c.role.writes() {
+                own::address(&c.label)
+            } else {
+                c.role.acts() && c.role != Role::Tab && own::everyday(&c.label)
+            };
+            let shut = hidden || !names && asks.is_none();
+            let frame = matches!(c.role, Role::Window | Role::Tab | Role::Group);
+            let left_out = match c.role {
+                Role::Dialog => hidden,
+                _ => browser && shut && !own && !frame && tab.is_none(),
+            };
+            if left_out && out.is_none() {
+                out = Some(c.depth);
+            }
+            if out.is_some() {
+                gone.insert(c.id);
+                continue;
+            }
+            // The title of the window is that of the page it shows.
+            let title = c.role == Role::Window || c.role == Role::Tab || tab.is_some();
+            if other || hidden && !own || browser && shut && !own && !title {
+                c.label.clear();
+            }
+            if other || hidden || browser && shut && !title && !c.role.writes() {
+                c.value.clear();
+            }
+            if other || hidden {
+                // Whether there is a next match says whether there is one.
+                c.disabled = false;
+                c.tick = None;
+                c.selected &= c.role == Role::Tab;
+            }
+        }
+        if hidden {
+            view.files.clear();
+        }
+    }
+    view.controls.retain(|c| !gone.contains(&c.id));
+}

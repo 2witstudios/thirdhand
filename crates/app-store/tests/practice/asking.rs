@@ -16,7 +16,7 @@ use crate::submitting::{once, post, ready, submission};
 use crate::{selling, uploading};
 
 /// Each command that needs a yes, on an account where it has something to do.
-fn all() -> Vec<(&'static str, Desk, Fake)> {
+pub(crate) fn all() -> Vec<(&'static str, Desk, Fake)> {
     let desk = Desk::new();
     let (fake, _) = ready(&desk);
     let again = Desk::new();
@@ -60,7 +60,7 @@ fn without_their_yes_nothing_of_it_is_sent() {
         (answer("decline", &Value::Null, &person), "asked and didn't allow it"),
         (
             answer("cancel", &Value::Null, &json!({"dev.purepoint/unanswered": "timeout"})),
-            "didn't answer, which counts as a no",
+            "didn't answer in time",
         ),
         (answer("cancel", &Value::Null, &json!({"dev.purepoint/unanswered": "nobody"})), "couldn't be asked"),
         (answer("accept", &json!({"allow": "once"}), &json!({})), "couldn't be asked"),
@@ -213,7 +213,7 @@ fn pictures_are_taken_out_only_with_a_yes_for_as_many() {
     assert_eq!(
         told.asked,
         [
-            "Fill in \"Notes\" (com.example.notes) 1.1 for IOS? Replace 2 pictures. What goes is kept on this computer \
+            "Fill in \"Notes\" (com.example.notes) 1.1 for iOS? Replace 2 pictures. A copy of what is replaced is saved on this computer \
           first. Add 1 picture."
         ]
     );
@@ -225,7 +225,8 @@ fn pictures_are_taken_out_only_with_a_yes_for_as_many() {
     assert!(kept.len() == 1 && kept[0]["was"].to_string().contains("one.png (app"), "{kept:?}");
 }
 
-/// However much there is, all of it is asked, in parts that fit into a chat, and nothing is cut short.
+/// Nothing is cut short. One call can ask sixteen times: what takes more parts goes on a card, and whoever can't show one
+/// is told so before the first, not after sixteen yeses.
 #[test]
 fn nothing_is_too_much_to_ask() {
     let fake = apple();
@@ -237,10 +238,19 @@ fn nothing_is_too_much_to_ask() {
     }
     let desk = Desk::new().with("[\"Friends\"]", &json!(names).to_string());
     let mut client = Client::new(fake);
+    client.run(&desk, "fill", &mut nobody).ends(4, "asked more often than one call can");
+    assert_eq!(client.apple.fake().writes(), Vec::<String>::new());
+    client.plans = true;
+    // A card that can't be shown leaves fifteen.
+    let unshown = answer("cancel", &Value::Null, &json!({"dev.purepoint/unanswered": "plan"}));
+    let told =
+        client.run(&desk, "fill", &mut |_| unshown.clone()).ends(4, "asked more often than one call can");
+    assert_eq!((told.asked.len(), client.apple.fake().writes().len()), (1, 0));
     let told = client.run(&desk, "fill", &mut yes).ends(0, "read back");
-    assert!(told.asked.len() > 12 && told.asked.iter().all(|q| q.chars().count() <= 300), "{:?}", told.asked);
+    assert_eq!(told.asked.len(), 1);
+    assert!(told.asked[0].lines().all(|q| q.chars().count() <= 300), "{:?}", told.asked);
     // A long name comes in pieces, each in quotes.
-    let asked = told.asked.concat().replace("…\" \"…", "").replace("…\", \"…", "");
+    let asked = told.asked.concat().replace("…\".\n…", "").replace("…\" \"…", "").replace("…\", \"…", "");
     for name in &names {
         assert!(asked.contains(&name[..name.len().min(80)]), "{name}\n{asked}");
     }
@@ -277,11 +287,11 @@ fn one_at_a_time_and_nothing_after_a_cancel() {
 fn nothing_is_sent_for_a_client_that_is_gone() {
     let desk = Desk::new();
     let call = json!({"name": "run", "arguments": {"command": "fill", "brief": desk.dir.join("brief.toml")}});
-    for at in [3, 40] {
+    for at in [3, 90] {
         let apple = Client::new(apple()).gone_after(at, &call);
         // The request on its way still arrives.
         assert_eq!(apple.fake().log.borrow().len(), at + 1);
-        assert!(at < 40 || !apple.fake().writes().is_empty(), "it hadn't begun to write");
+        assert!(at < 90 || !apple.fake().writes().is_empty(), "it hadn't begun to write");
     }
 }
 
