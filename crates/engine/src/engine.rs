@@ -8,11 +8,10 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::deed::OFF;
 use crate::find::Refs;
 use crate::front::OneFront;
-use crate::guard::{Ask, Case, Guard, Question, Said, Verdict};
-use crate::hands::{Action, App, Hands, Kind, Scope};
+use crate::guard::{Ask, Guard, Question, Said, Verdict};
+use crate::hands::{App, Hands, Scope};
 use crate::place::Place;
 use crate::receipt::{Receipt, failed};
 use crate::report;
@@ -20,10 +19,9 @@ use crate::rules::{Caller, Rule};
 use crate::run::Run;
 use crate::step;
 use crate::table::{Ruled, Table};
-use crate::text::{clip, harmless, one_line, shown};
+use crate::text::shown;
 use crate::told::Told;
 use crate::turns::{NoTurn, Turns};
-use crate::view::View;
 use crate::watch::{Borrowed, Doubts, Watch};
 
 /// How long to wait for what. None of these is a pause: each ends as soon as there is an answer.
@@ -95,12 +93,12 @@ pub struct Outcome {
     pub borrowed: Vec<Borrowed>,
     /// The rules that let each thing through or stopped it, for the log.
     pub ruled: Vec<Ruled>,
-    /// How often each rule counted that came with the call: what goes back as `dev.purepoint/used`.
+    /// How often each rule counted that came with the call: what goes back to whoever keeps them.
     pub used: BTreeMap<String, u64>,
 }
 
 impl Outcome {
-    fn error(text: impl Into<String>) -> Outcome {
+    pub(crate) fn error(text: impl Into<String>) -> Outcome {
         Outcome { text: text.into(), failed: true, ..Outcome::default() }
     }
 }
@@ -136,9 +134,9 @@ impl Ask for Asking<'_> {
 
 /// Turns look and act into work on a platform.
 pub struct Engine {
-    hands: Arc<dyn Hands + Send + Sync>,
-    guard: Guard,
-    limits: Limits,
+    pub(crate) hands: Arc<dyn Hands + Send + Sync>,
+    pub(crate) guard: Guard,
+    pub(crate) limits: Limits,
     chairs: Mutex<HashMap<u64, Arc<Chair>>>,
     one_front: OneFront,
     stopped: AtomicBool,
@@ -172,7 +170,7 @@ impl Engine {
         self.stopped.store(stopped, Ordering::SeqCst);
     }
 
-    fn halted(&self, call: &Call<'_>) -> Option<&'static str> {
+    pub(crate) fn halted(&self, call: &Call<'_>) -> Option<&'static str> {
         if self.stopped.load(Ordering::SeqCst) {
             return Some("Stopped by the person. Don't retry until they resume.");
         }
@@ -208,6 +206,7 @@ impl Engine {
                     // It can have gone to another website in the meantime.
                     told = Told::of(&watch.read(Scope::Whole)?, &watch.app, table);
                 }
+                table.note(0, &told.by, true);
                 let mut seat = seat.borrow_mut();
                 seat.refs.learn(&told);
                 let text = report::look(&watch.app.name, &told, &seat.refs.lines(&told), filter);
@@ -238,7 +237,13 @@ impl Engine {
     }
 
     /// Whether the agent may be in this app, or on this page of it. Asks the person if a rule says to.
-    fn enter(&self, call: &Call<'_>, table: &mut Table, app: &App, place: &Place) -> Result<(), String> {
+    pub(crate) fn enter(
+        &self,
+        call: &Call<'_>,
+        table: &mut Table,
+        app: &App,
+        place: &Place,
+    ) -> Result<(), String> {
         match self.guard.enters(table, app, place) {
             Ok(by) => table.note(0, &by, true),
             Err(Verdict::Ask(question)) => {
@@ -248,6 +253,9 @@ impl Engine {
                     return Err(why.to_owned());
                 }
                 table.hear(&yes.map_err(|no| format!("This was asked: {what}. {no}"))?);
+                if let Ok(by) = self.guard.enters(table, app, place) {
+                    table.note(0, &by, true);
+                }
             }
             Err(Verdict::Never(no)) => {
                 table.note(0, &no.by, false);
@@ -284,103 +292,14 @@ impl Engine {
         })
     }
 
-    fn apps(&self, call: &Call<'_>) -> Outcome {
-        if let Some(why) = self.halted(call) {
-            return Outcome::error(why);
-        }
-        if Table::new(call.caller.clone(), Vec::new()).is_off() {
-            return Outcome::error(OFF);
-        }
-        let front = self.hands.person().front.app;
-        let all = self.hands.apps();
-        let mut lines: Vec<String> = Vec::new();
-        for app in &all {
-            let mut line = format!("{}\t{}", one_line(&app.name), one_line(&app.key));
-            if all.iter().any(|a| a.run != app.run && a.name == app.name) {
-                line += &format!("\tone of several: use {} as the app", app.run);
-            }
-            if matches!(app.kind, Kind::OffLimits | Kind::Unknown) {
-                line += "\toff limits";
-            }
-            if front == Some(app.run) {
-                line += "\tin front";
-            }
-            lines.push(harmless(&line));
-        }
-        lines.sort();
-        Outcome { text: clip(&lines.join("\n"), 15_000), ..Outcome::default() }
-    }
-
     /// The app a name means, if this agent may use it.
-    fn admitted(&self, call: &Call<'_>, table: &mut Table, name: &str) -> Result<App, String> {
+    pub(crate) fn admitted(&self, call: &Call<'_>, table: &mut Table, name: &str) -> Result<App, String> {
         if let Some(why) = self.halted(call) {
             return Err(why.to_owned());
         }
         let app = self.hands.find(name).ok_or_else(|| format!("There is no app called {}.", shown(name)))?;
         self.enter(call, table, &app, &Place::App)?;
         Ok(app)
-    }
-
-    /// Starts an app, or opens a file in it, and waits for the window.
-    fn open(
-        &self,
-        call: &Call<'_>,
-        table: &mut Table,
-        name: &str,
-        app: App,
-        file: Option<&str>,
-    ) -> Result<App, String> {
-        let halt = || self.halted(call);
-        let doubts = Doubts::default();
-        let nothing = View::default();
-        let action = Action::Start(file.map(str::to_owned));
-        let case = |app: &App| Case {
-            app: app.clone(),
-            action: action.clone(),
-            view: &nothing,
-            marked: false,
-            now: self.hands.now(),
-        };
-        let permit = match self.guard.judge(table, case(&app), None) {
-            Verdict::Go(permit) => permit,
-            Verdict::Never(no) => {
-                table.note(0, &no.by, false);
-                return Err(no.why);
-            }
-            Verdict::Ask(question) => {
-                let yes = self.guard.ask(call.person, question, &|| halt().is_some());
-                // It may be another app by now, or gone.
-                let now = self.admitted(call, table, name)?;
-                match self.guard.judge(table, case(&now), Some(&yes?)) {
-                    Verdict::Go(permit) if now.key == app.key => permit,
-                    _ => return Err(CHANGED.to_owned()),
-                }
-            }
-        };
-        let app = permit.app().clone();
-        table.note(0, permit.by(), true);
-        let mut watch = Watch::new(&*self.hands, app, &self.limits, &halt, &doubts);
-        watch.start(permit).map_err(words)?;
-        let end = watch.now() + self.limits.open;
-        loop {
-            // Not every app says which file a window shows, so that is waited for and then done without.
-            let late = watch.now() >= end;
-            if let Some(app) = self.hands.find(name).filter(|a| a.running) {
-                self.enter(call, table, &app, &Place::App)?;
-                watch.app = app;
-                if let Ok(view) = watch.read(Scope::Visible) {
-                    let there = !view.controls.is_empty();
-                    let shows = file.is_none_or(|f| view.files.iter().any(|o| o.path == f));
-                    if there && (shows || late) {
-                        return Ok(watch.app);
-                    }
-                }
-            }
-            if late {
-                return Err("It was opened, and has no window yet. Look again in a moment.".to_owned());
-            }
-            watch.pause(end).map_err(|why| format!("It was opened, but not seen: {}", words(why)))?;
-        }
     }
 
     /// Runs `work` as the only one using the app.
@@ -427,7 +346,7 @@ fn full_path(file: &str) -> bool {
     file.starts_with(['/', '\\']) || drive
 }
 
-fn words(receipt: Receipt) -> String {
+pub(crate) fn words(receipt: Receipt) -> String {
     match receipt {
         Receipt::Refused(r) | Receipt::Failed(r) | Receipt::Sent(r) => r.words,
         Receipt::Confirmed(_) => String::new(),

@@ -32,7 +32,7 @@ struct Leave {
     ticket: Ticket,
     by: Vec<String>,
     /// What the person said yes to, if it was that.
-    yes: Option<Question>,
+    yes: Option<Box<Question>>,
 }
 
 impl Permit {
@@ -136,14 +136,14 @@ pub trait Ask: Sync {
 /// The person's leave to do what one question asks.
 #[derive(Debug)]
 pub struct Yes {
-    question: Question,
+    question: Box<Question>,
     said: Said,
 }
 
 impl Table {
     /// Takes in what the person said yes to.
     pub(crate) fn hear(&mut self, yes: &Yes) {
-        let Question { now, always, for_job, .. } = &yes.question;
+        let Question { now, always, for_job, .. } = &*yes.question;
         now.iter().for_each(|rule| self.agreed(rule.clone(), false));
         let (more, job) = match yes.said {
             Said::Job => (for_job, true),
@@ -160,7 +160,7 @@ pub enum Verdict {
     /// Go on, with this.
     Go(Permit),
     /// The person has to decide.
-    Ask(Question),
+    Ask(Box<Question>),
     /// Not for this agent, or not for any.
     Never(No),
 }
@@ -201,7 +201,7 @@ impl Guard {
                 let site = deed.sites.first().map_or_else(|| plainly(&app.name), ToString::to_string);
                 let now = ruling.open.iter().map(|need| yes_to(need, None)).collect();
                 let more = offer(&ruling, &deed, false);
-                Err(Verdict::Ask(Question {
+                Err(Verdict::Ask(Box::new(Question {
                     app: plainly(&app.name),
                     window: String::new(),
                     risk: if deed.sites.is_empty() { Risk::Ruled } else { Risk::New },
@@ -211,7 +211,7 @@ impl Guard {
                     now,
                     always: more.0,
                     for_job: more.1,
-                }))
+                })))
             }
         }
     }
@@ -266,10 +266,10 @@ impl Guard {
                     exactly: Exactly::of(&app, &action, view, &found, now),
                 };
                 if !yes.is_some_and(|y| y.question.still(&question)) {
-                    return Verdict::Ask(question);
+                    return Verdict::Ask(Box::new(question));
                 }
                 ruling.by = vec![PERSON.to_owned()];
-                said = Some(question);
+                said = Some(Box::new(question));
             }
         }
         let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
@@ -280,7 +280,7 @@ impl Guard {
     pub fn ask(
         &self,
         person: &dyn Ask,
-        question: Question,
+        question: Box<Question>,
         over: &dyn Fn() -> bool,
     ) -> Result<Yes, &'static str> {
         match person.ask(&question, over) {

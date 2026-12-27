@@ -74,7 +74,7 @@ fn runs(kind: Kind, caller: &Caller, action: Action, view: &View) -> bool {
 }
 fn asked(kind: Kind, action: Action, view: &View) -> Question {
     match judge(kind, &Caller::default(), action, view) {
-        Verdict::Ask(q) => q,
+        Verdict::Ask(q) => *q,
         other => panic!("it doesn't ask: {other:?}"),
     }
 }

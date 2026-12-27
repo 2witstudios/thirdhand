@@ -18,6 +18,8 @@ pub(crate) struct Told {
     view: View,
     /// The websites that are there by name only, and what the rules say of them. The page of the window in use first.
     pub(crate) withheld: Vec<Withheld>,
+    /// The rules that let the other pages be read.
+    pub(crate) by: Vec<String>,
 }
 
 /// A page that is there by name only.
@@ -49,19 +51,27 @@ impl Told {
     pub(crate) fn of(seen: &Seen, app: &App, table: &Table) -> Told {
         let mut known: Vec<(Place, Option<Place>)> = Vec::new();
         let mut withheld: Vec<Withheld> = Vec::new();
+        let mut by: Vec<String> = Vec::new();
         // The outermost page around a control that isn't allowed, if there is one.
         let mut veil = |place: &Place| {
-            if let Some((_, by)) = known.iter().find(|(p, _)| p == place) {
-                return by.clone();
+            if let Some((_, page)) = known.iter().find(|(p, _)| p == place) {
+                return page.clone();
             }
             let hidden = place.pages().into_iter().find_map(|page| {
                 let ruling = table.rule(&reading(app, &page));
+                if ruling.answer == Answer::Allow {
+                    ruling.by.iter().for_each(|id| {
+                        if !by.contains(id) {
+                            by.push(id.clone())
+                        }
+                    });
+                }
                 (ruling.answer != Answer::Allow).then_some(Withheld { place: page, ruling })
             });
-            let by = hidden.as_ref().map(|h| h.place.clone());
+            let page = hidden.as_ref().map(|h| h.place.clone());
             withheld.extend(hidden.filter(|h| !withheld.contains(h)));
-            known.push((place.clone(), by.clone()));
-            by
+            known.push((place.clone(), page.clone()));
+            page
         };
         let mut controls: Vec<Control> = Vec::with_capacity(seen.controls.len());
         let mut last = None;
@@ -86,7 +96,7 @@ impl Told {
         if app.kind == Kind::Browser {
             hush(&mut view, &withheld, names_pages(app, table));
         }
-        Told { view, withheld }
+        Told { view, withheld, by }
     }
 
     /// The page to ask the person for: the one whose website is named, or the window's own if none is.

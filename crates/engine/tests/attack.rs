@@ -83,7 +83,7 @@ fn runs(kind: Kind, caller: &Caller, action: Action, view: &View) -> bool {
 }
 fn question(verdict: Verdict) -> Question {
     match verdict {
-        Verdict::Ask(q) => q,
+        Verdict::Ask(q) => *q,
         other => panic!("it doesn't ask: {other:?}"),
     }
 }

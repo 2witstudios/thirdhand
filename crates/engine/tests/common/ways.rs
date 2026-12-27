@@ -1,7 +1,7 @@
 //! The ways to use a control, and whether the guard says the same of each.
 #![allow(dead_code, unreachable_pub, clippy::unwrap_used)]
 
-use engine::guard::{Case, Guard, Question, Verdict};
+use engine::guard::{Case, Guard, Verdict};
 use engine::rules::Caller;
 use hands::{Action, App, Chord, Control, Kind, Moment, Role, View};
 
@@ -18,7 +18,7 @@ pub fn keys(chord: &str, at: Option<&Control>) -> Action {
 fn comes_to(verdict: &Verdict) -> String {
     match verdict {
         Verdict::Go(_) => "runs".to_owned(),
-        Verdict::Ask(Question { risk, always: habit, .. }) => format!("asks, {risk:?}, {habit:?}"),
+        Verdict::Ask(q) => format!("asks, {:?}, {:?}", q.risk, q.always),
         Verdict::Never(_) => "never".to_owned(),
     }
 }

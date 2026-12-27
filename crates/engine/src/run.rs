@@ -73,6 +73,7 @@ impl<'a> Run<'a> {
     ) -> Result<Run<'a>, Receipt> {
         let seen = watch.read(Scope::Whole)?;
         let told = Told::of(&seen, &watch.app, table);
+        table.note(0, &told.by, true);
         seat.borrow_mut().refs.learn(&told);
         Ok(Run {
             watch,
@@ -129,6 +130,7 @@ impl<'a> Run<'a> {
     /// What the agent may hear of the window, by what is allowed now.
     fn tell(&mut self) {
         self.told = Told::of(&self.seen, &self.watch.app, self.table);
+        self.table.note(0, &self.told.by, true);
         self.seat.borrow_mut().refs.learn(&self.told);
     }
 
@@ -188,7 +190,7 @@ impl<'a> Run<'a> {
     }
 
     /// Asks the person, and goes by what they said for the rest of the call.
-    pub(crate) fn ask(&mut self, question: Question) -> Result<Yes, Receipt> {
+    pub(crate) fn ask(&mut self, question: Box<Question>) -> Result<Yes, Receipt> {
         // The question says all there is to say, which can be more than the agent may hear.
         let what = if self.told.withheld.is_empty() { question.what.as_str() } else { "this" };
         let seen = vec![format!("asked about {what}")];

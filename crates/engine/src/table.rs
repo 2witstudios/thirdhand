@@ -189,18 +189,24 @@ impl Table {
         &self.job
     }
 
-    /// Notes which rules counted.
+    /// Notes which rules counted. That a page may be read is noted once, however often it is.
     pub(crate) fn note(&mut self, step: usize, by: &[String], allowed: bool) {
-        self.log.push(Ruled { step, by: by.to_vec(), allowed });
+        let ruled = Ruled { step, by: by.to_vec(), allowed };
+        if !by.is_empty() && (step > 0 || !self.log.contains(&ruled)) {
+            self.log.push(ruled);
+        }
     }
 
-    /// How often each rule counted that came with the call.
+    /// For how many steps each rule counted that came with the call: at least one, also if they only read by it.
     pub(crate) fn used(&self) -> BTreeMap<String, u64> {
         let theirs = || self.caller.layers.iter().flat_map(|l| &l.rules).chain(&self.caller.kept);
         let mut used = BTreeMap::new();
-        for id in self.log.iter().flat_map(|r| &r.by).filter(|id| theirs().any(|r| r.id == **id)) {
-            *used.entry(id.clone()).or_default() += 1;
+        for ruled in &self.log {
+            for id in ruled.by.iter().filter(|id| theirs().any(|r| r.id == **id)) {
+                *used.entry(id.clone()).or_default() += u64::from(ruled.step > 0);
+            }
         }
+        used.values_mut().for_each(|n: &mut u64| *n = (*n).max(1));
         used
     }
 }

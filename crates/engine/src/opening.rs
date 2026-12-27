@@ -1,0 +1,103 @@
+//! Which apps there are, and opening one or a file in it.
+
+use crate::deed::OFF;
+use crate::engine::{CHANGED, Call, Engine, Outcome, words};
+use crate::guard::{Case, Verdict};
+use crate::hands::{Action, App, Kind, Scope};
+use crate::place::Place;
+use crate::table::Table;
+use crate::text::{clip, harmless, one_line};
+use crate::view::View;
+use crate::watch::{Doubts, Watch};
+
+impl Engine {
+    /// Every app there is, by name and key.
+    pub(crate) fn apps(&self, call: &Call<'_>) -> Outcome {
+        if let Some(why) = self.halted(call) {
+            return Outcome::error(why);
+        }
+        if Table::new(call.caller.clone(), Vec::new()).is_off() {
+            return Outcome::error(OFF);
+        }
+        let front = self.hands.person().front.app;
+        let all = self.hands.apps();
+        let mut lines: Vec<String> = Vec::new();
+        for app in &all {
+            let mut line = format!("{}\t{}", one_line(&app.name), one_line(&app.key));
+            if all.iter().any(|a| a.run != app.run && a.name == app.name) {
+                line += &format!("\tone of several: use {} as the app", app.run);
+            }
+            if matches!(app.kind, Kind::OffLimits | Kind::Unknown) {
+                line += "\toff limits";
+            }
+            if front == Some(app.run) {
+                line += "\tin front";
+            }
+            lines.push(harmless(&line));
+        }
+        lines.sort();
+        Outcome { text: clip(&lines.join("\n"), 15_000), ..Outcome::default() }
+    }
+
+    /// Starts an app, or opens a file in it, and waits for the window.
+    pub(crate) fn open(
+        &self,
+        call: &Call<'_>,
+        table: &mut Table,
+        name: &str,
+        app: App,
+        file: Option<&str>,
+    ) -> Result<App, String> {
+        let halt = || self.halted(call);
+        let doubts = Doubts::default();
+        let nothing = View::default();
+        let action = Action::Start(file.map(str::to_owned));
+        let case = |app: &App| Case {
+            app: app.clone(),
+            action: action.clone(),
+            view: &nothing,
+            marked: false,
+            now: self.hands.now(),
+        };
+        let permit = match self.guard.judge(table, case(&app), None) {
+            Verdict::Go(permit) => permit,
+            Verdict::Never(no) => {
+                table.note(0, &no.by, false);
+                return Err(no.why);
+            }
+            Verdict::Ask(question) => {
+                let yes = self.guard.ask(call.person, question, &|| halt().is_some());
+                // It may be another app by now, or gone.
+                let now = self.admitted(call, table, name)?;
+                match self.guard.judge(table, case(&now), Some(&yes?)) {
+                    Verdict::Go(permit) if now.key == app.key => permit,
+                    _ => return Err(CHANGED.to_owned()),
+                }
+            }
+        };
+        let app = permit.app().clone();
+        table.note(0, permit.by(), true);
+        let mut watch = Watch::new(&*self.hands, app, &self.limits, &halt, &doubts);
+        watch.start(permit).map_err(words)?;
+        let end = watch.now() + self.limits.open;
+        loop {
+            // Not every app says which file a window shows, so that is waited for and then done without.
+            let late = watch.now() >= end;
+            if let Some(app) = self.hands.find(name).filter(|a| a.running) {
+                self.enter(call, table, &app, &Place::App)?;
+                watch.app = app;
+                if let Ok(view) = watch.read(Scope::Visible) {
+                    let there = !view.controls.is_empty();
+                    let shows = file.is_none_or(|f| view.files.iter().any(|o| o.path == f));
+                    if there && (shows || late) {
+                        return Ok(watch.app);
+                    }
+                }
+            }
+            if late {
+                return Err("It was opened, and has no window yet. Look again in a moment.".to_owned());
+            }
+            watch.pause(end).map_err(|why| format!("It was opened, but not seen: {}", words(why)))?;
+        }
+    }
+}

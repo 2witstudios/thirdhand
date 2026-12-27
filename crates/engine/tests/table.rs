@@ -1,6 +1,8 @@
-//! Tables of rules nobody thought of, each judged by the guard and by [`plain`]: the same rules once more, as slowly
-//! and as simply as they can be written, from the page that says them and not from the guard's code.
+//! Tables of rules nobody thought of, each judged by the guard and by [`plain`], a second version of the rules.
 #![allow(clippy::unwrap_used, clippy::panic)]
+
+#[path = "table/plain.rs"]
+mod plain;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -8,25 +10,10 @@ use std::sync::OnceLock;
 use engine::guard::{Case, Guard, Verdict};
 use engine::rules::{Answer, Caller, Rule};
 use engine::table::Table;
+use hands::fake::Chance;
 use hands::{Action, App, Control, Id, Kind, Moment, Place, Role, View};
+use plain::plain;
 use serde_json::{Value, json};
-
-/// Numbers that look like chance, and are the same each time.
-struct Dice(u64);
-
-impl Dice {
-    fn roll(&mut self, sides: usize) -> usize {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        usize::try_from((z ^ (z >> 31)) % sides as u64).unwrap()
-    }
-
-    fn of<'a>(&mut self, all: &[&'a str]) -> &'a str {
-        all[self.roll(all.len())]
-    }
-}
 
 /// A button, and what pressing it does.
 const BUTTONS: [(&str, &[&str]); 8] = [
@@ -91,6 +78,11 @@ impl Step {
     }
 }
 
+/// One of so many.
+fn roll(dice: &mut Chance, sides: usize) -> usize {
+    usize::try_from(dice.below(sides as u64)).unwrap()
+}
+
 /// Every button in every place.
 fn steps() -> impl Iterator<Item = Step> {
     let all = (0..BUTTONS.len()).flat_map(|button| (0..PLACES.len()).map(move |place| (button, place)));
@@ -107,14 +99,14 @@ const WORDS: [&str; 12] = [
 ];
 
 /// A rule that often has to do with this step.
-fn rule(dice: &mut Dice, step: Step, id: String, answer: &str) -> Value {
+fn rule(dice: &mut Chance, step: Step, id: String, answer: &str) -> Value {
     let mut rule = json!({"id": id, "answer": answer});
-    let what = match dice.roll(4) {
+    let what = match roll(dice, 4) {
         0 => Some(dice.of(&WORDS)),
         1 => None,
         _ => Some(dice.of(BUTTONS[step.button].1)),
     };
-    let place = match dice.roll(8) {
+    let place = match roll(dice, 8) {
         0 | 1 => Some(("app", dice.of(&["test.app", "test.app", "other.app", "*"]))),
         2..=5 => Some((
             "site",
@@ -138,156 +130,37 @@ fn rule(dice: &mut Dice, step: Step, id: String, answer: &str) -> Value {
     if what.is_none() && place.is_none() {
         rule["what"] = json!("send");
     }
-    if what.is_some() && place.is_some() && dice.roll(4) == 0 {
+    if what.is_some() && place.is_some() && roll(dice, 4) == 0 {
         let label = BUTTONS[step.button].0;
         let small = label.to_lowercase();
         let own = step.exactly().unwrap_or(label);
         rule["control"] = json!(dice.of(&[label, &small, own, own, "Other", "[\"test.app\",\"Other\"]"]));
     }
-    if dice.roll(8) == 0 {
+    if roll(dice, 8) == 0 {
         rule["until"] = json!(dice.of(&["2001-01-01T00:00:00Z", "2999-01-01T00:00:00Z"]));
     }
     rule
 }
 
-fn caller(dice: &mut Dice, step: Step) -> Value {
-    let layers: Vec<Value> = (0..=dice.roll(3))
+fn caller(dice: &mut Chance, step: Step) -> Value {
+    let layers: Vec<Value> = (0..=roll(dice, 3))
         .map(|l| {
-            let rules = (0..dice.roll(6)).map(|r| {
+            let rules = (0..roll(dice, 6)).map(|r| {
                 let answer = dice.of(&["allow", "allow", "ask", "never"]);
                 rule(dice, step, format!("{l}.{r}"), answer)
             });
             let rules = rules.collect();
-            layer(dice.of(&["ask", "full"]), rules)
+            layer(["ask", "full"][roll(dice, 2)], rules)
         })
         .collect();
     let mut kept: Vec<Value> =
-        (0..dice.roll(5)).map(|k| rule(dice, step, format!("kept.{k}"), "allow")).collect();
+        (0..roll(dice, 5)).map(|k| rule(dice, step, format!("kept.{k}"), "allow")).collect();
     for one in &mut kept {
-        if dice.roll(4) == 0 {
-            one["times"] = json!(dice.roll(2));
+        if roll(dice, 4) == 0 {
+            one["times"] = json!(roll(dice, 2));
         }
     }
     json!({"layers": layers, "kept": kept})
-}
-
-/// The rules as the page says them: what comes of it, and for each thing that had to be allowed, the names of those
-/// that may have allowed it.
-fn plain(caller: &Value, step: Step) -> (Answer, Vec<BTreeSet<String>>) {
-    let sites = PLACES[step.place].1;
-    let mut worst = Answer::Allow;
-    let mut allowed = Vec::new();
-    // "Where and what are answered separately, and the stricter one counts." "A step that does several things needs
-    // all of them." "Acting in a frame needs both."
-    for what in [None].into_iter().chain(BUTTONS[step.button].1.iter().copied().map(Some)) {
-        for site in [None].into_iter().chain(sites.iter().copied().map(Some)) {
-            let (answer, names) = one(caller, step, what, site);
-            worst = worst.max(answer);
-            allowed.extend(names);
-        }
-    }
-    (worst, allowed)
-}
-
-fn one(
-    caller: &Value,
-    step: Step,
-    what: Option<&str>,
-    site: Option<&str>,
-) -> (Answer, Option<BTreeSet<String>>) {
-    let on_a_site = !PLACES[step.place].1.is_empty();
-    // What is done on a website is the website's to answer. A rule about apps, one or all, counts too.
-    let only_apps = what.is_some() && site.is_none() && on_a_site;
-    let mut worst: Option<(Answer, BTreeSet<String>)> = None;
-    for layer in caller["layers"].as_array().unwrap() {
-        // How close each rule is, how strict, and its name.
-        let mut fits: Vec<(u8, Answer, String)> = Vec::new();
-        let mut wide_never = false;
-        for rule in layer["rules"].as_array().unwrap().iter().filter(|r| r["what"].as_str() == what) {
-            let Some(near) = near(rule, site) else { continue };
-            if ended(rule) || only_apps && near < 2 {
-                continue;
-            }
-            let answer = answer(rule);
-            let near = match rule["control"].as_str() {
-                None => near,
-                Some(control) if is_button(control, step, answer) => 8,
-                Some(_) => continue,
-            };
-            fits.push((near, answer, rule["id"].as_str().unwrap().to_owned()));
-        }
-        if !only_apps {
-            let ask = layer["level"] == "ask";
-            let answer = match what {
-                // "A new website: at Ask, ask."
-                None if site.is_some() && ask => Answer::Ask,
-                None | Some("see" | "change" | "front") => Answer::Allow,
-                Some("sign_in") => Answer::Ask,
-                Some(_) if ask => Answer::Ask,
-                Some(_) => Answer::Allow,
-            };
-            let name = what.unwrap_or(if site.is_some() { "new_website" } else { "apps" });
-            fits.push((0, answer, format!("{}/{name}", layer["level"].as_str().unwrap())));
-        }
-        // "It never lifts a never": the closest of those for no button in particular.
-        if let Some(closest) = fits.iter().filter(|f| f.0 < 8).map(|f| f.0).max() {
-            wide_never = fits.iter().any(|f| f.0 == closest && f.1 == Answer::Never);
-        }
-        let Some(closest) = fits.iter().map(|f| f.0).max() else { continue };
-        let strictest = fits.iter().filter(|f| f.0 == closest).map(|f| f.1).max().unwrap();
-        let answer = if wide_never { Answer::Never } else { strictest };
-        let names = fits.into_iter().filter(|f| f.0 == closest && f.1 == strictest).map(|f| f.2).collect();
-        match &mut worst {
-            Some((worst, all)) if *worst == answer => all.extend::<BTreeSet<String>>(names),
-            Some((worst, _)) if *worst > answer => {}
-            _ => worst = Some((answer, names)),
-        }
-    }
-    let Some((answer, names)) = worst else { return (Answer::Allow, None) };
-    if answer == Answer::Ask {
-        let kept = caller["kept"].as_array().unwrap().iter().filter(|r| {
-            r["what"].as_str() == what
-                && near(r, site).is_some()
-                && !ended(r)
-                && r["times"] != 0
-                && r["control"].as_str().is_none_or(|c| is_button(c, step, Answer::Allow))
-        });
-        let kept: BTreeSet<String> = kept.map(|r| r["id"].as_str().unwrap().to_owned()).collect();
-        if !kept.is_empty() {
-            return (Answer::Allow, Some(kept));
-        }
-    }
-    (answer, Some(names))
-}
-
-fn answer(rule: &Value) -> Answer {
-    match rule["answer"].as_str().unwrap() {
-        "allow" => Answer::Allow,
-        "ask" => Answer::Ask,
-        _ => Answer::Never,
-    }
-}
-
-fn ended(rule: &Value) -> bool {
-    rule["until"].as_str().is_some_and(|date| date < "2026")
-}
-
-/// 4: for this place. 2: for every place of its sort. 1: for everything.
-fn near(rule: &Value, site: Option<&str>) -> Option<u8> {
-    match (rule["app"].as_str(), rule["site"].as_str(), site) {
-        (None, None, _) => Some(1),
-        (Some("*"), _, None) | (_, Some("*"), Some(_)) => Some(2),
-        (Some("test.app"), _, None) => Some(4),
-        (_, Some(name), Some(site)) if name == site => Some(4),
-        // The only two of these under it, and not example.com itself.
-        (_, Some("*.example.com"), Some("a.example.com" | "a.example.com:8443")) => Some(4),
-        _ => None,
-    }
-}
-
-fn is_button(control: &str, step: Step, answer: Answer) -> bool {
-    let bare = control.to_lowercase() == BUTTONS[step.button].0.to_lowercase();
-    bare && answer != Answer::Allow || step.exactly().is_some_and(|own| own == control)
 }
 
 fn of(verdict: &Verdict) -> Answer {
@@ -355,11 +228,11 @@ fn least(mut caller: Value, fails: &dyn Fn(&Value) -> bool) -> Value {
 }
 
 /// Tables of rules and a step for each, as many as `n`.
-fn each(seed: u64, n: usize, judge: &dyn Fn(&mut Dice, Value, Step)) {
-    let mut dice = Dice(seed);
+fn each(seed: u64, n: usize, judge: &dyn Fn(&mut Chance, Value, Step)) {
+    let mut dice = Chance(seed);
     for _ in 0..n {
-        let place = dice.roll(PLACES.len());
-        let step = Step { button: dice.roll(BUTTONS.len()), place, browser: dice.roll(2) == 0 };
+        let place = roll(&mut dice, PLACES.len());
+        let step = Step { button: roll(&mut dice, BUTTONS.len()), place, browser: roll(&mut dice, 2) == 0 };
         let caller = caller(&mut dice, step);
         judge(&mut dice, caller, step);
     }
@@ -398,16 +271,16 @@ fn a_stricter_rule_or_another_layer_never_allows_more() {
         let before = of(&guard(&caller, step));
         let mut more = caller.clone();
         let layers = more["layers"].as_array_mut().unwrap();
-        let what = if dice.roll(2) == 0 {
+        let what = if roll(dice, 2) == 0 {
             let never = rule(dice, step, "more".into(), "never");
-            let at = dice.roll(layers.len());
+            let at = roll(dice, layers.len());
             layers[at]["rules"].as_array_mut().unwrap().push(never.clone());
             never
         } else {
             let answer = dice.of(&["allow", "ask", "never"]);
             let rules = vec![rule(dice, step, "more".into(), answer)];
-            let another = layer(dice.of(&["ask", "full"]), rules);
-            layers.insert(dice.roll(layers.len() + 1), another.clone());
+            let another = layer(["ask", "full"][roll(dice, 2)], rules);
+            layers.insert(roll(dice, layers.len() + 1), another.clone());
             another
         };
         let after = of(&guard(&more, step));

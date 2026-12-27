@@ -155,9 +155,8 @@ impl Exactly {
 
     /// For being somewhere, which is about nothing else.
     pub(crate) fn place(app: &App, place: &Place) -> Exactly {
-        let mut all = KEYS.build_hasher();
-        (app.run, &app.key, place).hash(&mut all);
-        Exactly { all: all.finish(), clocks: Vec::new(), at: Moment::default() }
+        let all = KEYS.hash_one((app.run, &app.key, place));
+        Exactly { all, clocks: Vec::new(), at: Moment::default() }
     }
 
     /// Whether this is what it came to by now. A clock goes on, and no further than time does.

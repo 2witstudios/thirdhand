@@ -36,7 +36,7 @@ fn judge(kind: Kind, caller: &Caller, action: Action, controls: Vec<Control>, fo
 
 fn question(verdict: Verdict) -> Question {
     match verdict {
-        Verdict::Ask(q) => q,
+        Verdict::Ask(q) => *q,
         other => panic!("it doesn't ask: {other:?}"),
     }
 }
