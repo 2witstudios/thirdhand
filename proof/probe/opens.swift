@@ -1,0 +1,46 @@
+// What happens to the front when TextEdit opens a file from behind, and which way of giving it back works.
+import AppKit
+typealias Ask = @convention(c) (UnsafeMutableRawPointer) -> Int32
+typealias Pid = @convention(c) (UnsafeMutableRawPointer, UnsafeMutablePointer<pid_t>) -> Int32
+let lib = dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_NOW)
+let front = unsafeBitCast(dlsym(lib, "GetFrontProcess"), to: Ask.self), pidOf = unsafeBitCast(dlsym(lib, "GetProcessPID"), to: Pid.self)
+func truth() -> pid_t { var p: [UInt32] = [0, 0], pid: pid_t = 0; p.withUnsafeMutableBytes { b in if front(b.baseAddress!) == 0 { _ = pidOf(b.baseAddress!, &pid) } }; return pid }
+func asked() -> pid_t { DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0 } }
+func apps(_ id: String) -> [NSRunningApplication] { DispatchQueue.main.sync { NSRunningApplication.runningApplications(withBundleIdentifier: id) } }
+func name(_ p: pid_t) -> String { DispatchQueue.main.sync { NSRunningApplication(processIdentifier: p)?.localizedName } ?? "\(p)" }
+func run(_ path: String, _ args: String...) { let p = Process(); p.executableURL = URL(fileURLWithPath: path); p.arguments = args; try? p.run(); p.waitUntilExit() }
+var start = Date(); func ms() -> Int { Int(Date().timeIntervalSince(start) * 1000) }
+/// Changes of the front for a while, from both sources; ends early once `until` holds.
+func follow(_ seconds: Double, until: pid_t? = nil) -> Bool {
+    var a = truth(), b = asked(); let end = Date().addingTimeInterval(seconds)
+    while Date() < end {
+        let x = truth(), y = asked()
+        if x != a { a = x; print("  \(ms()) ms: front is \(name(x))") }
+        if y != b { b = y; print("  \(ms()) ms: NSWorkspace says \(name(y))") }
+        if let until, x == until { return true }
+        usleep(1000)
+    }
+    return until == nil || truth() == until
+}
+Thread.detachNewThread {
+    setvbuf(stdout, nil, _IOLBF, 0)
+    let finder = apps("com.apple.finder")[0], f = finder.processIdentifier, ax = AXUIElementCreateApplication(f)
+    let note = "/tmp/proof-note.txt"; try! "one".write(toFile: note, atomically: true, encoding: .utf8)
+    let ways: [(String, () -> String)] = [
+        ("AXFrontmost", { "\(AXUIElementSetAttributeValue(ax, "AXFrontmost" as CFString, kCFBooleanTrue).rawValue)" }),
+        ("activate()", { "\(DispatchQueue.main.sync { finder.activate(options: []) })" }),
+        ("open", { run("/usr/bin/open", "/System/Library/CoreServices/Finder.app"); return "done" })]
+    for n in 0..<8 {
+        for a in apps("com.apple.TextEdit") { a.forceTerminate() }
+        usleep(700_000); run("/usr/bin/open", "/System/Library/CoreServices/Finder.app"); usleep(500_000)
+        start = Date(); print("- opening \(n + 1), front before: \(name(truth()))")
+        run("/usr/bin/open", "-g", "-a", "/System/Applications/TextEdit.app", note); print("  \(ms()) ms: open returned"); _ = follow(2)
+        // Each opening begins with another way, so that none always comes first.
+        for k in 0..<3 where truth() != f {
+            let (way, go) = ways[(n + k) % 3]; let at = ms(), said = go(); print("  \(at) ms: \(way) answered \(said); worked: \(follow(0.7, until: f)) by \(ms()) ms"); _ = follow(0.3)
+        }
+        print("  at the end: \(name(truth())), NSWorkspace says \(name(asked()))")
+    }
+    exit(0)
+}
+NSApplication.shared.setActivationPolicy(.accessory); NSApplication.shared.run()
