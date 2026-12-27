@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use engine::guard::{Case, Guard, Verdict};
 use engine::rules::{Caller, Level};
 use engine::table::Table;
-use hands::{Action, Hands, LONGEST_CALL, View};
+use hands::{Action, Hands, LONGEST_CALL, Role, Scope, View};
 use mac_hands::{Mac, clock, front};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration};
@@ -34,6 +34,7 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let ok = std::panic::catch_unwind(|| match std::env::var("WAY") {
             Ok(way) if std::env::var("THEIRS").is_ok() => typing(&way),
+            Ok(way) if way == "reads" || way == "restores" => reads(way == "restores"),
             Ok(way) => comes_up(&way),
             Err(_) => open(),
         }).is_ok();
@@ -200,4 +201,31 @@ fn comes_up(way: &str) {
     }
     start(&mac, std::env::var("PAGE").ok());
     nap(6000);
+}
+
+/// What an agent sees of Chrome's tabs, and whether it asks to bring pages back. With `restores`, says yes to that.
+fn reads(restores: bool) {
+    nap(300);
+    let mac = Mac::default();
+    let app = mac.find("Google Chrome").expect("Chrome is installed");
+    let view = match mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL) {
+        Ok(view) => view,
+        Err(why) => return println!("nothing read: {why:?}"),
+    };
+    for c in &view.controls {
+        let asks = c.role == Role::Button && c.label == "Restore";
+        if c.role == Role::Tab {
+            println!("tab {}{}", c.label, if c.selected { ", chosen" } else { "" });
+        } else if asks {
+            println!("asks Restore");
+        }
+        if asks && restores {
+            let table = Table::new(Caller::at(Level::Full), Vec::new());
+            let action = Action::Press(c.clone());
+            let app = app.clone();
+            let case = Case { app, action, view: &view, marked: false, stood: false, gone: &[], now: clock::now() };
+            let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
+            println!("pressed: {:?}", mac.act(permit, clock::now() + LONGEST_CALL));
+        }
+    }
 }

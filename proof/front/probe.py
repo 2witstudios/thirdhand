@@ -159,7 +159,7 @@ def set_going_on():
     page = json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:9333/json/new?chrome://settings/onStartup", method="PUT"), timeout=10)); time.sleep(4)
     said = tell(page["webSocketDebuggerUrl"], "new Promise(r => chrome.settingsPrivate.setPref('session.restore_on_startup', 1, '', () => chrome.settingsPrivate.getPref('session.restore_on_startup', p => r(JSON.stringify(p)))))")
     if json.loads(said.get("result", {}).get("value", "{}")).get("value") != 1: sys.exit(f"the setting wasn't taken: {said}")
-    time.sleep(1); quit_it(); away.rename(OWN)
+    time.sleep(1); quit_it(); shutil.rmtree(OWN, ignore_errors=True); away.rename(OWN)
 def tell(address, what):
     """One line of script in a page of Chrome's, over its debugging port."""
     host, path = address.removeprefix("ws://").split("/", 1); name, port = host.split(":"); s = socket.create_connection((name, int(port)), 10)
@@ -177,26 +177,9 @@ def used(at, kind="opens a new tab"):
     for name, extra in (("one", ["--new-window"]), ("two", []), ("three", ["--new-window"]), ("four", [])):
         here.sh("open", "-g", "-n", "-a", CHROME, "--args", *FLAGS, *extra, f"{at}/{name}"); time.sleep(3)
         if name == "one": pinned = here.sh("osascript", "-e", 'tell application "System Events" to tell process "Google Chrome" to click (first menu item of menu 1 of menu bar item "Tab" of menu bar 1 whose name starts with "Pin")'); pinned.returncode and print("  not pinned:", pinned.stderr.strip()[:200])
-SEEN = '''tell application "System Events" to tell process "Google Chrome"
-  set out to ""
-  repeat with w in windows
-    set out to out & "window" & tab & (name of w) & linefeed
-    repeat with e in (entire contents of w)
-      try
-        set r to role of e
-        if r is "AXRadioButton" then set out to out & "tab" & tab & (name of e) & "/" & (description of e) & linefeed
-        if r is "AXButton" and (name of e is "Restore" or description of e is "Restore") then
-          set out to out & "asks" & tab & "Restore" & linefeed
-          if PRESS then click e
-        end if
-      end try
-    end repeat
-  end repeat
-  return out
-end tell'''
-def seen(press=False):
-    """Chrome's windows with their tabs, and whether it asks if it should bring the pages back. `press` says yes to that."""
-    r = here.sh("osascript", "-e", SEEN.replace("PRESS", str(press).lower())); return r.stdout.replace("\t", " ").strip().splitlines() or [f"nothing read: {r.stderr.strip()[:200]}"]
+def seen(program, way="reads"):
+    """Chrome's windows, and its tabs as an agent sees them. The way `restores` also says yes if Chrome asks to bring pages back."""
+    return ["window " + w for w in windows()] + run(program, WAY=way).stdout.strip().splitlines()
 
 def run(program, **env):
     out = subprocess.run([program, "--ignored"], capture_output=True, text=True, timeout=120, env={**os.environ, "THIRDHAND_TRACE": "1", **env})
@@ -204,17 +187,22 @@ def run(program, **env):
     return out
 
 def session(program):
-    """Last time's windows, tabs and pinned tab, when Chrome is opened as today and when it starts without a window that is asked for later: do they come back?"""
-    at, asked, file = pages(); end_hard = lambda: (here.sh("pkill", "-9", "-x", "Google Chrome"), time.sleep(2)); different = 0
+    """Last time's windows, tabs and pinned tab: do they come back as when the person starts Chrome, if it starts without a window that is asked for later? And as the hands start it today."""
+    said = Said(); at, asked, file = pages(); end_hard = lambda: (here.sh("pkill", "-9", "-x", "Google Chrome"), time.sleep(2)); table = []
     for kind, how in (("opens a new tab", "quit"), ("opens a new tab", "ended hard"), ("goes on where they left off", "quit"), ("goes on where they left off", "ended hard")):
         for env in ({}, {"PAGE": file}):
             now = {}
-            for way in ("today", "later"):
-                used(at, kind); left = seen(); (quit_it if how == "quit" else end_hard)(); began = time.time(); run(program, WAY=way, **env); now[way] = seen()
-                print(f"\n{kind}, {how}, {'a page' if env else 'only opened'}, {way}\n  left: {left}\n  now:  {now[way]}\n  asked for again: {[p for t, p in asked if t >= began]}", flush=True)
-                if any(l.startswith("asks") for l in now[way]): seen(press=True); time.sleep(4); now[way] += ["after a yes:"] + (after := seen()); print(f"  after a yes: {after}", flush=True)
-            same = sorted(now["today"]) == sorted(now["later"]); different += not same; print(f"  {'SAME' if same else 'DIFFERENT'}", flush=True)
-    quit_it(); print(f"\n{different} of 8 different")
+            for way in ("the person", "later", "today"):
+                used(at, kind); left = seen(program); (quit_it if how == "quit" else end_hard)(); began = time.time(); hands = ""
+                if way == "the person": here.sh("open", "-a", CHROME, *env.values()); time.sleep(6)
+                else: out = run(program, WAY=way, **env); hands = " ".join(l.split(" ", 1)[1] for l in out.stdout.splitlines() if "answered" in l) + " " + out.stderr.strip()[-600:]
+                asked_then = sorted({p for t, p in asked if t >= began}); now[way] = seen(program)
+                print(f"\n{kind}, {how}, {'a page' if env else 'only opened'}, {way}\n  left: {left}\n  now:  {now[way]}\n  asked for again: {asked_then}", flush=True)
+                if hands: print(f"  the hands: {hands}\n  macOS: " + "; ".join(f"{r['at'] - began:.2f} s {r['app']} {r['pid']} {r['what']}" for r in list(said.rows) if r["at"] >= began), flush=True)
+                if "asks Restore" in now[way]: seen(program, "restores"); time.sleep(4); after = seen(program); now[way] += ["after a yes:", *after]; print(f"  after a yes: {after}", flush=True)
+                now[way] = sorted(now[way]) + asked_then
+            for way in ("later", "today"): same = now["the person"] == now[way]; table.append((kind, how, "a page" if env else "only opened", way, same)); print(f"  {way}: {'as when the person starts it' if same else 'DIFFERENT from when the person starts it'}", flush=True)
+    quit_it(); print(); [print(" | ".join(map(str, (*row[:4], "same" if row[4] else "DIFFERENT")))) for row in table]
 
 def typing(program):
     """Someone types, and rests, while the hands open a page in their Chrome, which they have used and which is cold. 20 times in the pause as today, and 20 times with its window alone in the pause."""
