@@ -24,14 +24,18 @@ fn say(what: &str) {
 }
 
 pub fn run(name: &str, x: i32, y: i32) -> Result<(), Box<dyn std::error::Error>> {
-    // Whoever opened it holds the other end, and nothing comes through. If they are killed it must go too: a window that
-    // stays behind lies over the next test, and keeps their output open, so that a job waiting for its end never ends.
-    std::thread::spawn(|| {
-        std::io::copy(&mut std::io::stdin(), &mut std::io::sink()).ok();
+    let events = EventLoop::new()?;
+    let raise = events.create_proxy();
+    // Whoever opened it holds the other end, and a line from them puts the window on top. If they are killed it must go too: a window
+    // that stays behind lies over the next test, and keeps their output open, so that a job waiting for its end never ends.
+    std::thread::spawn(move || {
+        for _ in std::io::stdin().lines().map_while(Result::ok) {
+            raise.send_event(()).ok();
+        }
         std::process::exit(0)
     });
     let mut desk = Desk { name: name.into(), at: (x, y), window: None, pointer: (0, 0), keys: ModifiersState::empty(), copies: 0 };
-    Ok(EventLoop::new()?.run_app(&mut desk)?)
+    Ok(events.run_app(&mut desk)?)
 }
 
 impl Desk {
@@ -77,6 +81,10 @@ impl ApplicationHandler for Desk {
         if let Some((x, y)) = self.inside() {
             println!("{}", json!({ "at": now(), "inside": [x, y] }));
         }
+    }
+
+    fn user_event(&mut self, _: &ActiveEventLoop, (): ()) {
+        hands::raise();
     }
 
     fn window_event(&mut self, on: &ActiveEventLoop, _: WindowId, event: WindowEvent) {

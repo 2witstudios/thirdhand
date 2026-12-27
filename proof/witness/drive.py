@@ -66,7 +66,7 @@ def run(c, seed, page=None, times=itertools.count(1)):
     finally: w.p.kill()  # or it would go on typing, and keep whoever started us waiting
 
 def show(report):
-    for o in report["openings"]: print(f"       {o['by']} had a list open for {o['ms']} ms, and it took {o['keys']} keys, during: {o['during']}")
+    for o in report["openings"]: print(f"       {o['by']} had a list open for {o['ms']} ms{'' if o['seen'] else ' at most, while nobody looked'}, and it took {o['keys']} keys, during: {o['during']}")
     for b in report["borrowed"]: print(f"       {b['by']} had { {'menu': 'a menu open', 'window': 'a window over theirs'}.get(b['what'], 'the ' + b['what']) } for {b['ms']} ms, during: {b['during']}")
     for l in report["lost"][:12]: print(f"       LOST at {l['at_ms']} ms, during: {l['during']}: {l['what']}")
 
@@ -76,6 +76,7 @@ def good(runs, first):
         report, forms, wrong = run(c, seed, page); all += report["openings"]; ok = report["ok"] and not wrong; bad += not ok
         print("ok  " if ok else "FAIL", f"seed {seed}: {forms} forms in {report['seconds']:.0f} s, {report['did']}, slowest {report['slowest_ms']} ms, blind for {report['blind_ms']} ms at most", *wrong, flush=True); show(report)
         if not ok: here.keep(f"seed-{seed}", report=report)
+        if bad == 3: print("three have failed: no need to go on"); break
     if page: page.close()
     keys, ms = sum(o["keys"] for o in all), [o["ms"] for o in all] or [0]; fine = keys <= KEYS_ON_AVERAGE * len(all)
     print("ok  " if fine else "FAIL", f"lists were opened {len(all)} times, {max(ms)} ms at most, and took {keys} keys"); return bad + (not fine)

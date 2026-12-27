@@ -20,8 +20,8 @@ const REST: u64 = 60_000;
 /// macOS 26. A list that opens meanwhile takes it. Clicks get no such leave: one lost is always a loss.
 const ON_ITS_WAY: u64 = 125_000;
 /// How soon after a list has shut their windows have to be back over the app's. They are raised one by one, from the lowest, so
-/// until then their other apps pass over each other too.
-const BACK: u64 = 400_000;
+/// until then their other apps pass over each other too. No longer than any other change of window may take.
+const BACK: u64 = SETTLE;
 /// A longer time without a look could hide something.
 const BLIND: u64 = 500_000;
 
@@ -35,6 +35,8 @@ struct Borrowed {
     by: String,
     from: u64,
     to: u64,
+    /// Or only known by what it left behind.
+    seen: bool,
 }
 
 pub fn judge(story: &Story, limits: Limits) -> Value {
@@ -43,7 +45,10 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     for desk in 0..2 {
         slowest = slowest.max(compare(story, desk, &mut losses));
     }
-    let borrowed = borrowings(story, &mut losses);
+    let mut borrowed = borrowings(story, &mut losses);
+    if limits.opening > 0 {
+        unseen(story, &mut borrowed);
+    }
     let openings = openings(&borrowed, limits, &mut losses);
     for b in &borrowed {
         if b.what == "window" && openings.iter().any(|(o, _)| b.from + REST >= o.from && b.to <= o.to + BACK) {
@@ -72,8 +77,9 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
         "did": { "keys": count("key"), "clicks and drags": count("down"), "copies": count("copy"), "pastes": count("paste"), "switches": story.switched.len() },
         "slowest_ms": slowest / 1000,
         "blind_ms": blind / 1000,
+        "gaps": story.blind.iter().map(|(from, to)| json!([ms(*from), (to - from) / 1000])).collect::<Vec<_>>(),
         "lost": losses.iter().map(|l| json!({ "at_ms": ms(l.at), "what": l.what, "during": story.step(l.at) })).collect::<Vec<_>>(),
-        "openings": openings.iter().map(|(o, keys)| json!({ "by": o.by, "at_ms": ms(o.from), "ms": (o.to - o.from) / 1000, "keys": keys, "during": story.step(o.from) })).collect::<Vec<_>>(),
+        "openings": openings.iter().map(|(o, keys)| json!({ "by": o.by, "at_ms": ms(o.from), "ms": (o.to - o.from) / 1000, "keys": keys, "seen": o.seen, "during": story.step(o.from) })).collect::<Vec<_>>(),
         "borrowed": borrowed.iter().map(|b| json!({ "what": b.what, "by": b.by, "at_ms": ms(b.from), "ms": (b.to - b.from) / 1000, "during": story.step(b.from) })).collect::<Vec<_>>(),
     })
 }
@@ -103,6 +109,19 @@ fn compare(story: &Story, desk: usize, losses: &mut Vec<Loss>) -> u64 {
         }
     }
     slowest
+}
+
+/// A list can open and shut while the watcher is held up. The app's window is then over theirs at the next look, and no list was
+/// seen. That is an opening too, and counts as long as nobody looked.
+fn unseen(story: &Story, all: &mut Vec<Borrowed>) {
+    let more: Vec<_> = all
+        .iter()
+        .filter(|b| b.what == "window" && story.since(b.from) < b.from)
+        .filter(|b| !all.iter().any(|o| o.what == "menu" && o.from <= b.from + REST && b.from <= o.to + BACK))
+        .map(|b| Borrowed { what: "menu", by: b.by.clone(), from: story.since(b.from), to: b.from, seen: false })
+        .collect();
+    all.extend(more);
+    all.sort_by_key(|b| b.from);
 }
 
 /// Each opening of a list, with the keys it took. As many as one may take are no loss; a click always is.
@@ -136,7 +155,7 @@ fn borrowings(story: &Story, losses: &mut Vec<Loss>) -> Vec<Borrowed> {
     let mut cover: Option<(u64, String)> = None;
     let mut end = |open: &mut Option<(u64, String)>, what, to| {
         if let Some((from, by)) = open.take() {
-            all.push(Borrowed { what, by, from, to });
+            all.push(Borrowed { what, by, from, to, seen: true });
         }
     };
     for (at, seen) in story.seen.iter().filter(|(at, _)| (story.began..=story.ended).contains(at)) {
@@ -190,7 +209,7 @@ fn borrowings(story: &Story, losses: &mut Vec<Loss>) -> Vec<Borrowed> {
 
 fn note_away(all: &mut Vec<Borrowed>, from: u64, to: u64) {
     if !all.iter().any(|b| b.from < to + REST && from < b.to + REST) {
-        all.push(Borrowed { what: "keyboard", by: "something".into(), from, to: to.max(from) });
+        all.push(Borrowed { what: "keyboard", by: "something".into(), from, to: to.max(from), seen: true });
     }
 }
 

@@ -7,7 +7,7 @@ mod system;
 #[cfg(windows)]
 #[path = "windows.rs"]
 mod system;
-pub use system::{clipboard_changes, copy, front, key, mouse, name, paste, pointer, windows};
+pub use system::{clipboard_changes, copy, front, key, mouse, name, paste, pointer, raise, windows};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Mouse {

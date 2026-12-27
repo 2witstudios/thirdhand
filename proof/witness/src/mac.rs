@@ -11,8 +11,8 @@ use core_graphics::{
     geometry::{CGPoint, CGRect},
     window::{copy_window_info, kCGNullWindowID, kCGWindowBounds, kCGWindowLayer, kCGWindowListOptionOnScreenOnly, kCGWindowOwnerName, kCGWindowOwnerPID},
 };
-use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString, NSRunningApplication};
-use objc2_foundation::NSString;
+use objc2_app_kit::{NSApplication, NSPasteboard, NSPasteboardTypeString, NSRunningApplication};
+use objc2_foundation::{MainThreadMarker, NSString};
 
 const COMMAND: u16 = 55;
 /// The level macOS draws open menus at.
@@ -118,6 +118,13 @@ pub fn windows(ours: [u32; 2]) -> (Option<String>, Option<String>) {
         }
     }
     (menu, cover)
+}
+
+/// Puts this process's windows on top, without taking the front. macOS opens a new app's window beneath the app in front at times.
+pub fn raise() {
+    if let Some(main) = MainThreadMarker::new() {
+        NSApplication::sharedApplication(main).windows().iter().for_each(|w| w.orderFrontRegardless());
+    }
 }
 
 pub fn clipboard_changes() -> i64 {
