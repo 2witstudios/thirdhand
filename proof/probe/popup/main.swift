@@ -85,13 +85,15 @@ func menuShown(_ pid: pid_t) -> Bool { onScreen().contains { $0.pid == pid && $0
 /// The windows that lie over the app's own, front first.
 func above(_ pid: pid_t) -> [(id: UInt32, pid: pid_t, layer: Int)] { Array(onScreen().filter { $0.layer == 0 }.prefix { $0.pid != pid }) }
 /// Puts them back on top, and says for each what that answered.
-@discardableResult func raise(_ windows: [(id: UInt32, pid: pid_t, layer: Int)]) -> [String] {
+@discardableResult func raise(_ windows: [(id: UInt32, pid: pid_t, layer: Int)], over app: pid_t) -> [String] {
     // An app that isn't in front gets its window no higher than under the front app's, so that one goes first.
     let first = front(), order = windows.filter { $0.pid == first }.reversed() + windows.filter { $0.pid != first }.reversed()
     return order.map { w in
         let theirs = get(AXUIElementCreateApplication(w.pid), "AXWindows") as? [AXUIElement] ?? []
         guard let it = theirs.first(where: { var id: UInt32 = 0; _ = windowOf($0, &id); return id == w.id }) else { return "\(w.pid) not among \(theirs.count)" }
-        return "\(w.pid)\(front() == w.pid ? " (front)" : "") \(press(it, "AXRaise"))"
+        // Each app raises its own when it gets to it, so the next must wait until this one is there.
+        let answer = press(it, "AXRaise"), there = until(0.15, 500) { above(app).contains { $0.id == w.id } }
+        return "\(w.pid)\(first == w.pid ? " (front)" : "") \(answer), \(there ? "there" : "NOT there")"
     }
 }
 func shutMenu(_ pid: pid_t, _ p: AXUIElement) {
@@ -151,7 +153,7 @@ func inFront(_ pid: pid_t, _ p: AXUIElement, _ option: String, ordered: Bool) ->
     let began = now(), done = open(p, option)
     // An app that isn't in front can't hand the front on with activate() since macOS 14; this it can.
     AXUIElementSetAttributeValue(AXUIElementCreateApplication(theirs), "AXFrontmost" as CFString, kCFBooleanTrue); _ = until(0.5, 2000) { front() == theirs }
-    let gone = ms(began); if ordered { raise(over) }
+    let gone = ms(began); if ordered { raise(over, over: pid) }
     return (done, "front for \(gone) ms, given back: \(front() == theirs), windows over it again: \(above(pid).count) of \(over.count)")
 }
 
@@ -192,7 +194,7 @@ func choose(_ way: String, _ pid: pid_t, _ p: AXUIElement, _ option: String) -> 
         guard let item = remembered[option] else { note = "no item was remembered"; break }
         let r = press(item); note = "answer \(r), menu open: \(menu(p) != nil)"; done = until(1) { str(p, "AXValue") == option }
     // The first opening by itself, and one whose opener dies with the menu open and a helper beside it.
-    case "glimpse": let theirs = above(pid); remembered = [:]; remember(pid, p); let open = ms(began), answers = raise(theirs), all = ms(began); done = remembered.count == 3
+    case "glimpse": let theirs = above(pid); remembered = [:]; remember(pid, p); let open = ms(began), answers = raise(theirs, over: pid), all = ms(began); done = remembered.count == 3
         let backAt = [0, 50, 250].map { m -> Int in usleep(UInt32(m) * 1000); return above(pid).count }
         note = "open for \(open - waited) ms, all of it \(all - waited) ms; of \(theirs.count) windows over it, back after 0, 50, 300 ms: \(backAt), raised: \(answers)"
     case "died":
@@ -273,7 +275,7 @@ case "up": key(Character(a[2]), false)
 case "flags": say(["shift down": CGEventSource.flagsState(.combinedSessionState).contains(.maskShift), "secure input": IsSecureEventInputEnabled()])
 case "facts": facts(pid_t(a[2])!, popup(pid_t(a[2])!))
 case "trial": trial(pid_t(a[2])!, popup(pid_t(a[2])!))
-case "guard": let pid = pid_t(a[2])!, theirs = above(pid); _ = readLine(); _ = putRight(pid); raise(theirs)
+case "guard": let pid = pid_t(a[2])!, theirs = above(pid); _ = readLine(); _ = putRight(pid); raise(theirs, over: pid)
 case "lists": lists(a[2])
 case "lasting": lasting(a[2])
 case "right": say(putRight(pid_t(a[2])!))

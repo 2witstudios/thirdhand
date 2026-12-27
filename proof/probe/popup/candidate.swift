@@ -40,7 +40,7 @@ func candidate(_ pid: pid_t, _ p: AXUIElement, _ option: String, at: (String) ->
     // Chrome's menu takes no AXCancel.
     if page { for down in [true, false] { CGEvent(keyboardEventSource: source, virtualKey: 53, keyDown: down)!.postToPid(pid) }; _ = until(1, 1000) { !menuShown(pid) } } else { shutMenu(pid, p) }
     guard !menuShown(pid) else { return (false, "its list won't shut") }
-    at("shut"); raise(theirs); at("raised")
+    at("shut"); raise(theirs, over: pid); at("raised")
     guard let it = list.first(where: { $0.name == option }) else { return (false, "no “\(option)”; there are \(list.map(\.name))") }
     guard it.enabled else { return (false, "“\(option)” is disabled") }
     // An item is a place in the list, so what stands there now has to be read again.
