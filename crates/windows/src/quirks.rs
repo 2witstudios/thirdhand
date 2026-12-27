@@ -45,3 +45,9 @@ pub(crate) const LATE: Duration = Duration::from_secs(5);
 /// Test: `the_contract`, giving the front back from an app that hangs. Goes if the front can be taken
 /// without joining.
 pub(crate) const HANGS: Duration = Duration::from_millis(20);
+
+/// Chromium 159, for the menu bars it draws for Electron's apps. Pressed again within 100 ms of its menu
+/// closing, a menu's button does nothing (`kMinimumTimeBetweenButtonClicks`). If no menu has come after
+/// this long, it is pressed once more. Not a wait by itself: it ends when the menu is there.
+/// Test: the toolkit suite's menu in Electron. Goes when Chromium takes that press.
+pub(crate) const REOPENS: Duration = Duration::from_millis(150);

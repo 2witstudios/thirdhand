@@ -93,6 +93,37 @@ jobs:
         if: failure()
         with: { name: "seen-${{ matrix.os }}-${{ strategy.job-index }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }
 
+  # The hosted account is an administrator. Here thirdhand and the apps run without those rights.
+  ordinary:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], suite: [test.py, web/test.py] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}" }
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: Test
+        timeout-minutes: 6
+        run: |
+          $python = (Get-Command python).Source; $out = "$PWD\ordinary.txt"; $done = "$PWD\done.txt"
+          @"
+          @echo off
+          cd /d $PWD
+          set PYTHONUTF8=1
+          set CI=true
+          whoami /groups | findstr /c:"Mandatory Level" /c:"S-1-5-32-544" > $out
+          $python app/windows/suite/${{ matrix.suite }} >> $out 2>&1
+          echo %errorlevel% > $done
+          "@ | Set-Content ordinary.cmd
+          runas /trustlevel:0x20000 "$PWD\ordinary.cmd"
+          for ($i = 0; $i -lt 300 -and -not (Test-Path $done); $i++) { Start-Sleep 1 }
+          Get-Content $out -Encoding utf8
+          if (-not (Test-Path $done)) { "it didn't end"; exit 1 }
+          exit [int](Get-Content $done).Trim()
+
   # The Proof lane's apps in the other toolkits.
   toolkits:
     needs: build

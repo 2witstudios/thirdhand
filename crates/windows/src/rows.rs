@@ -21,6 +21,9 @@ pub(crate) type Tables = HashMap<Vec<i32>, Vec<(Vec<i32>, Vec<Node>)>>;
 /// millisecond or two.
 const PATIENCE: Duration = Duration::from_millis(900);
 
+/// How often a list that fails is asked from the start again.
+const AGAIN: usize = 3;
+
 /// The rows of each list that keeps some back, by the list's number, and whether these are all.
 pub(crate) type Lists = HashMap<Vec<i32>, (Vec<Element>, bool)>;
 
@@ -31,13 +34,25 @@ fn named(list: &Element) -> Option<(Vec<Element>, bool)> {
     let mut end = clock::now() + PATIENCE;
     let mut last: Option<Element> = None;
     let mut all: Vec<Element> = Vec::new();
+    let mut failed = 0;
     while !clock::left(end).is_zero() && all.len() < 4 * ROWS {
         // SAFETY: an ordinary call. No property means every item.
         let next = unsafe {
             p.FindItemByProperty(last.as_ref().map(|l| &l.0), UIA_PROPERTY_ID(0), &VARIANT::default())
         };
-        let Ok(next) = next else { return Some((all, true)) };
-        let next = Element(next);
+        let next = match next {
+            Ok(next) => Element(next),
+            // Nothing, and no error: that was the last one.
+            Err(e) if e.code().is_ok() => return Some((all, true)),
+            Err(_) if failed == AGAIN => break,
+            Err(_) => {
+                // While a list is being built it can fail, or the row it was asked to go on from is gone.
+                failed += 1;
+                std::thread::park_timeout(quirks::UNANNOUNCED);
+                (last, all) = (None, Vec::new());
+                continue;
+            }
+        };
         if all.is_empty() {
             // An app asked for the first time may take that long to begin.
             end = clock::now() + PATIENCE;

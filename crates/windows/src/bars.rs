@@ -17,7 +17,7 @@ use crate::desk::Win;
 use crate::read::{Key, Node, Walk};
 use crate::rows::{Lists, Tables};
 use crate::session::walk;
-use crate::{No, clock, desk, ears, menus};
+use crate::{No, clock, desk, ears, menus, quirks};
 
 /// Only what is in view, which menus are. Asking long lists for all their rows would take the time.
 fn look(windows: Vec<Win>, until: Moment) -> Result<Walk, No> {
@@ -112,20 +112,21 @@ fn under(
     let mut before: HashSet<Key> = level.iter().map(|n| n.key.clone()).collect();
     for name in path {
         let menu = level.into_iter().find(|n| n.control.label == *name).ok_or(No::Gone)?;
-        let mut went = by(&menu, &[Way::Expand, Way::Invoke], until);
-        if let Err(No::Cannot(_)) = went {
-            went = press_there(&menu, until);
-        }
-        clock::trace(&format!("menu {name}: {went:?}"));
-        went?;
-        opened.0.push(menu);
+        let before_it = windows().len();
+        let went = by(&menu, &[Way::Expand, Way::Invoke], until);
+        let older = matches!(went, Err(No::Cannot(_)));
+        if older { press_there(&menu, until) } else { went }?;
+        let mut again = older.then(|| clock::now() + quirks::REOPENS);
+        opened.0.push(menu.clone());
         let mut new = Vec::new();
         ears::until(pid, clock::left(until), || {
             // The menu may be a window of its own.
             let now = look(windows(), until).map(items).unwrap_or_default();
             new = now.into_iter().filter(|n| !before.contains(&n.key)).collect();
-            let seen: Vec<String> = windows().iter().map(|w| w.class.clone()).collect();
-            clock::trace(&format!("  menu: {} new items, windows {seen:?}", new.len()));
+            let shut = new.is_empty() && windows().len() <= before_it;
+            if shut && again.take_if(|a| clock::left(*a).is_zero()).is_some() {
+                let _ = press_there(&menu, until);
+            }
             !new.is_empty()
         });
         if new.is_empty() {
