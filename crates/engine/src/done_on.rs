@@ -36,7 +36,7 @@ fn missing(app: &App, action: &Action, things: &[Thing], on: &[Place], view: &Vi
     };
     app.kind == Kind::Browser
         && on.iter().any(own_or_untold)
-        && !things.is_empty()
+        // Nor is anything that reaches nothing.
         && !things.iter().all(reloads)
         && !lets_be(app, action, things, view)
         && windows(action, view).iter().any(|window| shown(window).is_empty())

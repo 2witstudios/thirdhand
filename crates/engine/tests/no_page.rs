@@ -39,7 +39,7 @@ fn bar(address: &str) -> Vec<Widget> {
 /// fill in, which has no name, and the others make it that field's name.
 fn prompt(says: &str, named: bool) -> Vec<Widget> {
     let mut text = w(Role::Area, "").holds(says);
-    let mut all = vec![does(w(Role::Group, if named { "bank.example says" } else { says }), 1)];
+    let mut all = vec![does(w(Role::Group, if named { "bank.example says" } else { "" }), 1)];
     if !named {
         text.control.depth = 2;
         all.push(text);
@@ -49,10 +49,10 @@ fn prompt(says: &str, named: bool) -> Vec<Widget> {
     all
 }
 
-/// The same in a small window of its own.
+/// The same in a small window of its own, with nothing around the field and its buttons.
 fn window(says: &str) -> Vec<Widget> {
     let mut all = prompt(says, true);
-    all.insert(0, w(Role::Window, "bank.example says"));
+    all[0] = w(Role::Window, "bank.example says");
     all
 }
 
@@ -186,6 +186,8 @@ fn what_goes_to_no_page_stays_free() {
         let out = desk.does(&[step]);
         assert!(!desk.fake.world().journal.is_empty(), "{step:?}: {}", out.text);
         assert!(desk.asked().is_empty(), "{step:?}");
+        let done = desk.fake.world().journal[0].at.0;
+        assert!(done < Duration::from_millis(500), "{step:?} waits for no page: {done:?}");
     }
 }
 
@@ -224,4 +226,36 @@ fn return_in_a_pages_question_sends_the_answer() {
             assert!(desk.person.asked.lock().unwrap()[0].risk == Risk::Send, "{says} {named}: {asked:?}");
         }
     }
+}
+
+/// Another field that the browser has beside a page is what it is called: nothing there says no.
+#[test]
+fn a_field_beside_done_is_no_question() {
+    let find = [w(Role::Group, ""), w(Role::Field, "Find in page"), does(w(Role::Button, "Done"), 2)];
+    let find = find.into_iter().enumerate().map(|(i, w)| does(w, 1 + u8::from(i > 0))).collect();
+    let desk = at_field(desk(Level::Ask, [bar("shop.example"), find, vec![page()]].concat()));
+    let out = desk.does(&[RETURN]);
+    assert!(
+        desk.asked().is_empty() && !desk.fake.world().journal.is_empty(),
+        "{:?} {}",
+        desk.asked(),
+        out.text
+    );
+}
+
+#[test]
+fn what_is_typed_into_a_pages_question_is_for_a_website_that_cannot_be_told() {
+    let asks = desk(Level::Ask, [bar("bank.example"), prompt(ASKS, true)].concat()).without_never();
+    asks.does(&[("type", ASKS, "123")]);
+    assert!(asks.asked().iter().any(|q| q.contains(UNTOLD)), "{:?}", asks.asked());
+}
+
+/// The field for addresses stays one beside such a question.
+#[test]
+fn an_address_beside_a_question_is_one() {
+    let more = (0..40).map(|n| w(Role::Text, &format!("Bookmark {n}"))).collect();
+    let desk = desk(Level::Ask, [bar("other.example"), more, prompt(ASKS, false), vec![page()]].concat());
+    desk.fake.world().apps[0].focus = Some(Id(1002));
+    desk.does(&[RETURN]);
+    assert!(desk.asked()[0].contains("open and use other.example"), "{:?}", desk.asked());
 }
