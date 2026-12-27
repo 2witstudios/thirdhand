@@ -18,6 +18,7 @@ suite=$!
 limiter=$!
 wait "$suite"; code=$?
 kill "$limiter" $(pgrep -P "$limiter") 2>/dev/null  # itself first: with only its sleep ended it would go on to say that time is up
+wait "$limiter" 2>/dev/null  # or bash reports its end, with the words above in it
 if [ "$code" != 0 ]; then
   screencapture -x "$out/end.png"
   cp ~/.thirdhand/log.jsonl "$out/thirdhand.jsonl" 2>/dev/null
