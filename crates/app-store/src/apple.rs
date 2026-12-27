@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
-use crate::bounds::Bounds;
+use crate::bounds::{Bounds, STORE, SUBMIT};
 use crate::secrets::{Key, Secrets};
 use crate::trouble::Trouble;
 use crate::wire::{Answer, Body, Request, Sent, Wire, json};
@@ -87,7 +87,12 @@ impl<'a> Apple<'a> {
 
     /// From now on price, countries and content rights can be written too. Only `store` says this.
     pub(crate) fn may_change_store(&self) {
-        self.bounds.borrow_mut().open_store();
+        self.bounds.borrow_mut().open(STORE);
+    }
+
+    /// From now on a version can be submitted for review. Only `submit` says this.
+    pub(crate) fn may_submit(&self) {
+        self.bounds.borrow_mut().open(SUBMIT);
     }
 
     /// Something Apple said that may not be shown.
@@ -243,7 +248,10 @@ fn refusal(what: &str, answer: &Answer) -> Trouble {
     let errors = said["errors"].as_array().cloned().unwrap_or_default();
     let has = |part: &str| errors.iter().any(|e| e["code"].as_str().unwrap_or("").contains(part));
     let mut words: Vec<String> = Vec::new();
-    for e in &errors {
+    // For a submission, the reasons themselves are inside.
+    let inside = errors.iter().filter_map(|e| e["meta"]["associatedErrors"].as_object());
+    let inside = inside.flat_map(|a| a.values()).filter_map(Value::as_array).flatten();
+    for e in errors.iter().chain(inside) {
         let text = |name: &str| e[name].as_str().unwrap_or("").to_owned();
         let place = e["source"]["pointer"].as_str().map(|p| format!(" ({p})")).unwrap_or_default();
         words.push(format!("{}{place} [{}]", text("detail"), text("code")));

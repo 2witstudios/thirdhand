@@ -3,7 +3,8 @@
 use serde_json::{Value, json};
 
 use super::{Refused, Site, answers, known, refuse, text};
-use crate::api::rules::{follow, open};
+use crate::api::review::follow;
+use crate::api::rules::open;
 use crate::api::store::{Store, Thing, to};
 
 /// What App Review writes when nobody gives it other words. Long, because the real ones are.
@@ -154,18 +155,24 @@ impl Site {
         self.api("PATCH", &["reviewSubmissions", &submission.id], about)
     }
 
+    /// Takes a version out of a draft, which stays, or back from App Review, which ends the submission.
     pub(super) fn remove_from_review(&self, said: &Value) -> Result<Value, Refused> {
         let mut store = self.apple.store.borrow_mut();
         let submission = known(&mut store, "reviewSubmissions", text(said, "submission"))?;
-        let after = match submission.text("state") {
-            "READY_FOR_REVIEW" => "PREPARE_FOR_SUBMISSION",
-            "WAITING_FOR_REVIEW" | "IN_REVIEW" => "DEVELOPER_REJECTED",
-            _ => return refuse("", "This submission can't be removed now"),
-        };
-        for id in versions(&store, &submission.id) {
-            follow(&mut store, &id, after);
+        let draft = submission.text("state") == "READY_FOR_REVIEW";
+        if !draft && !["WAITING_FOR_REVIEW", "IN_REVIEW"].contains(&submission.text("state")) {
+            return refuse("", "This submission can't be removed now");
         }
-        set(&mut store, "reviewSubmissions", &submission.id, "state", "COMPLETE");
+        for id in versions(&store, &submission.id) {
+            follow(&mut store, &id, if draft { "PREPARE_FOR_SUBMISSION" } else { "DEVELOPER_REJECTED" });
+        }
+        if draft {
+            store.things.retain(|t| {
+                t.kind != "reviewSubmissionItems" || t.linked("reviewSubmission") != submission.id
+            });
+        } else {
+            set(&mut store, "reviewSubmissions", &submission.id, "state", "COMPLETE");
+        }
         Ok(json!({}))
     }
 

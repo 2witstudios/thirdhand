@@ -40,6 +40,7 @@ const CHILDREN: &[(&str, &str, &str)] = &[
     ("manualPrices", "appPrices", "appPriceSchedule"),
     ("appAvailabilityV2", "appAvailabilities", "app"),
     ("territoryAvailabilities", "territoryAvailabilities", "appAvailability"),
+    ("reviewSubmissions", "reviewSubmissions", "app"),
     ("items", "reviewSubmissionItems", "reviewSubmission"),
 ];
 
