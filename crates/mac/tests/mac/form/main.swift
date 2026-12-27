@@ -4,7 +4,9 @@ import AppKit
 import SwiftUI
 
 let args = CommandLine.arguments
-let book = args[1]
+/// `Slow` is started by the hands, so it is told nothing. It takes long, and comes forward before it has finished.
+let slow = args.count < 2
+let book = slow ? "/dev/null" : args[1]
 let someone = args.count > 2 && args[2] == "front"
 
 /// Written at once and in one piece: the tests read it while the form runs, and may end it at any time.
@@ -57,6 +59,13 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     var files = false
     let ready = NSTextField(labelWithString: "Ready")
 
+    func applicationWillFinishLaunching(_: Notification) {
+        guard slow else { return }
+        Thread.sleep(forTimeInterval: 3.5)
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
+    }
     func applicationDidFinishLaunching(_: Notification) {
         window.title = someone ? "Someone" : "Contract"
         if someone { window.contentView = NSHostingView(rootView: People()) } else { fill() }

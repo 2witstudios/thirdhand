@@ -3,6 +3,8 @@
 use engine::hands::{Moment, Ticket};
 use engine::record::{SETTLES, STARTS, WAKES};
 
+use crate::clock;
+
 /// One that isn't running yet, so it is known by the name the system has for it.
 struct Opening {
     key: String,
@@ -40,9 +42,17 @@ impl Openings {
     }
 
     /// It has come forward: by which permit, and until when that is our doing. Said once.
-    pub(crate) fn came(&mut self, key: &str) -> Option<(Ticket, Moment)> {
+    pub(crate) fn came(&mut self, key: &str, now: Moment) -> Option<(Ticket, Moment)> {
         let n = self.0.iter().position(|o| o.key == key)?;
         let one = self.0.remove(n);
+        let up = one.up.map(|up| now.since(up));
+        clock::trace(&format!(
+            "a started app came forward after {:?}, and {}",
+            now.since(one.asked),
+            up.map_or("hasn't finished starting".to_owned(), |up| format!(
+                "{up:?} after it had finished starting"
+            ))
+        ));
         Some((one.ticket, one.until()))
     }
 }
@@ -63,8 +73,8 @@ mod tests {
             let mut all = Openings::new();
             all.asked("chrome", Ticket(1), ms(0));
             up.into_iter().for_each(|at| all.up("chrome", ms(at)));
-            let (ticket, until) = all.came("chrome").unwrap();
-            assert_eq!((ticket, all.came("chrome")), (Ticket(1), None), "said once");
+            let (ticket, until) = all.came("chrome", ms(400)).unwrap();
+            assert_eq!((ticket, all.came("chrome", ms(400))), (Ticket(1), None), "said once");
             until
         };
         // Cold, it came after 3.96 s and had finished after 4.05 s.
@@ -83,8 +93,8 @@ mod tests {
         all.up("a", ms(100));
         // Started again, it hasn't finished yet.
         all.asked("a", Ticket(3), ms(200));
-        assert_eq!(all.came("a"), Some((Ticket(3), ms(200) + WAKES)));
-        assert_eq!(all.came("b"), Some((Ticket(2), ms(0) + WAKES)));
-        assert_eq!(all.came("c"), None);
+        assert_eq!(all.came("a", ms(400)), Some((Ticket(3), ms(200) + WAKES)));
+        assert_eq!(all.came("b", ms(400)), Some((Ticket(2), ms(0) + WAKES)));
+        assert_eq!(all.came("c", ms(400)), None);
     }
 }

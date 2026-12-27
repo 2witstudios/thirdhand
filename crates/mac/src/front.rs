@@ -85,7 +85,7 @@ fn note(app: Option<&NSRunningApplication>) {
         }
         match run {
             Some(run) => {
-                if let Some((ticket, until)) = key.and_then(|key| lock(&OPENING).came(&key)) {
+                if let Some((ticket, until)) = key.and_then(|key| lock(&OPENING).came(&key, at)) {
                     record.behind(run, ticket, until);
                 }
                 record.came(run, at, called)

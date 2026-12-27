@@ -7,9 +7,10 @@ mod form;
 mod heap;
 mod order;
 mod reading;
+mod starts;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -28,7 +29,7 @@ use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 19] = [
+const ALL: [(&str, Test); 20] = [
     // First, while Finder has no window: a later test opens one.
     ("Finder without a window gets the front back", to_finder),
     ("the other way of giving it back works too", other_way),
@@ -43,6 +44,7 @@ const ALL: [(&str, Test); 19] = [
     ("a window of a third app is over the form again", order::back),
     ("what they put in another order after a lending that was called off stays so", order::called_off),
     ("an app that ends while it has the front", ends),
+    ("an app that takes longer than 3 s to start doesn't keep the front", starts::slow),
     ("the form is read, and its secret isn't", reading::reads),
     ("the form is found by its names, and by its process", reading::finds),
     ("a long list is read, rows out of view included", reading::list),
@@ -65,9 +67,14 @@ pub(crate) fn main() {
     front::turn(main);
 }
 
+/// Where the apps for the tests are built.
+fn folder() -> PathBuf {
+    std::env::temp_dir().join(format!("thirdhand-stage-{}", std::process::id()))
+}
+
 /// Runs every test on a form of its own, and says whether all passed.
 fn all() -> bool {
-    let folder = std::env::temp_dir().join(format!("thirdhand-stage-{}", std::process::id()));
+    let folder = folder();
     std::fs::create_dir_all(&folder).unwrap();
     form::build(&folder);
     let failed = ALL.iter().enumerate().filter(|(n, (name, test))| {

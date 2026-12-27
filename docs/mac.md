@@ -50,7 +50,8 @@ lane). So starting it has to count as taking the front. The hands give the front
 **An app being started is ours until macOS says that it has finished, and 0.5 s more**, but for at least 3 s and at most 60 s.
 Started 16 times on macOS 15 (proof lane, run 52145268837), Chrome came after 0.5 to 4 s, each time 0.04 to 1.02 s before that
 notice; it orders its first window front itself. Four of five cold starts came after more than 3 s, which was the limit once, and
-kept the front. How much later than the notice an app can come isn't known [the 0.5 s are a guess]. The front is back 0.05 to
+kept the front. How much later than the notice an app can come isn't known, so the 0.5 s
+are a guess; with `THIRDHAND_TRACE` the hands say it of every app they start. The front is back 0.05 to
 1.05 s after Chrome came, mostly just after the notice, so macOS seems to put the change off until then [guess].
 
 Apple calls `activate` a request that macOS may refuse, so its report decides. Open: how often it refuses while a person works in another app; nobody is at a hosted Mac.
