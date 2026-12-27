@@ -124,53 +124,68 @@ fn what_runs_does_not_run_unread() {
     }
 }
 
-/// Doing something again is doing it: "resubmit" and "submit", on a button and on a link.
+/// Doing something again is doing it: "resubmit", "submit again" and "submit", on a button, a link and a tab.
 #[test]
 fn doing_it_again_is_doing_it() {
-    let own: BTreeSet<&str> = NAMES.iter().filter_map(|n| n.split(' ').next()).collect();
-    let mut free = BTreeSet::new();
-    let mut count = 0;
     let risky = entries(RISKY, None);
-    for name in risky.iter().filter(|n| n.is_ascii() && !n.contains(' ') && !own.contains(&*format!("re{n}")))
-    {
-        for role in [Role::Button, Role::Link] {
-            let by = |name: &str| {
-                let c = named(role, name);
-                click(&plain(&[], &c), &c)
-            };
-            let once = by(name);
-            // Known by how it begins, as in German and Turkish, or not one word.
-            let mut stems = RISKY.split([',', '"']).filter_map(|e| e.trim().strip_suffix('*'));
-            if once.stopped.is_empty()
-                || stems.any(|s| name.starts_with(s))
-                || name.contains(['-', '.', '\''])
-            {
-                continue;
-            }
-            count += 1;
-            let again = by(&format!("Re{name}"));
-            if again.asked.is_none() || once.stopped.iter().any(|w| !again.stopped.contains(w)) {
-                free.insert(format!(
-                    "{role:?} \"Re{name}\": {:?}, and once {:?}",
-                    again.stopped, once.stopped
-                ));
-            }
-        }
-    }
-    assert!(count > 300, "{count}");
-    fails("not the same again", &free);
+    let own: BTreeSet<&str> = risky.iter().filter_map(|n| n.split(' ').next()).collect();
     let stops = |role, name: &str| {
         let c = named(role, name);
         click(&plain(&[], &c), &c).stopped
     };
+    let mut free = BTreeSet::new();
+    let mut count = 0;
+    for (i, name) in risky.iter().enumerate().filter(|(_, n)| !n.contains(['-', '.', '\''])) {
+        let role = [Role::Button, Role::Link, Role::Tab][i % 3];
+        let once = stops(role, name);
+        // Known by how it begins, as in German and Turkish.
+        let mut stems = RISKY.split([',', '"']).filter_map(|e| e.trim().strip_suffix('*'));
+        let stem = stems.any(|s| name.starts_with(s));
+        let ways = [format!("{name} again"), format!("Erneut {name}"), format!("{name} de nuevo")];
+        let mut ways = vec![ways[i / 3 % 3].clone()];
+        if name.is_ascii() && !name.contains(' ') && !stem && !own.contains(&*format!("re{name}")) {
+            ways.push(format!("Re{name}"));
+        }
+        for again in ways.iter().filter(|_| !once.is_empty()) {
+            count += 1;
+            let this = stops(role, again);
+            if once.iter().any(|w| !this.contains(w)) {
+                free.insert(format!("{role:?} {again:?}: {this:?}, and once {once:?}"));
+            }
+        }
+    }
+    assert!(count > 2_000, "{count}");
+    fails("not the same again", &free);
     for role in [Role::Button, Role::Link, Role::Tab] {
-        for name in ["Resubmit to App Review", "Send to App Review", "Redeploy to production", "Reorder now"]
+        for name in
+            ["Resubmit to App Review", "Send to Apple", "Upload to the App Store", "提交审核", "Zur Prüfung"]
+        {
+            let stopped = stops(role, name);
+            assert!(
+                [What::Send, What::Publish].iter().all(|w| stopped.contains(w)),
+                "{role:?} {name}: {stopped:?}"
+            );
+        }
+        for name in
+            ["Redeploy to production", "Reorder now", "Republier", "Racheter", "Ripubblica", "Run it again"]
         {
             assert!(!stops(role, name).is_empty(), "{role:?} {name}");
         }
-        for name in
-            ["App Review", "Return in 30 days", "Recent", "Reports of last year", "Release notes", "Review"]
-        {
+        for name in [
+            "App Review",
+            "Return in 30 days",
+            "Recent",
+            "Reports of last year",
+            "Release notes",
+            "Review",
+            "Research",
+            "Try again",
+            "General",
+            "Results",
+            "Rights",
+            "Refresh",
+            "Switch to Apple Music",
+        ] {
             assert_eq!(stops(role, name), [], "{role:?} {name}");
         }
     }
