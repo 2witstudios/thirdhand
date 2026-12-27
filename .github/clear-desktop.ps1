@@ -8,7 +8,8 @@ reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Search /v SearchboxTaskba
 Stop-Process -Name Widgets, WidgetBoard, WidgetService, WWAHost -Force -ErrorAction SilentlyContinue
 # It greets new accounts with a window that takes the front, whenever it is ready.
 reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v OneDriveSetup /f 2>$null; reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v OneDrive /f 2>$null
-Stop-Process -Name OneDrive, OneDriveSetup, AzureArcSetup -Force -ErrorAction SilentlyContinue
+# SystemPropertiesPerformance: a dialog of the image's own setup that nobody closes.
+Stop-Process -Name OneDrive, OneDriveSetup, AzureArcSetup, SystemPropertiesPerformance -Force -ErrorAction SilentlyContinue
 # GitHub's own agent on these machines asks wsl.exe something every 30 s. Where WSL isn't installed, that opens a console to
 # offer it, over whatever is in front. So wsl.exe starts nothing here.
 reg add 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe' /v Debugger /t REG_SZ /d 'cmd.exe /d /c exit 1 &' /f
@@ -42,5 +43,12 @@ for ($i = 0; $i -lt 40 -and (InFront) -ne 'explorer'; $i++) { Start-Sleep -Milli
 [W.U]::keybd_event(18, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300
 for ($i = 0; $i -lt 60 -and (InFront) -eq 'explorer' -and $was -ne 'explorer'; $i++) { [W.U]::keybd_event(27, 0, 0, [UIntPtr]::Zero); [W.U]::keybd_event(27, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 250 }
 "the first Alt+Tab: from $was to $(InFront), $([int]((Get-Date) - $since).TotalMilliseconds) ms"
+# So can the first view of all windows, with Win+Tab.
+$since = Get-Date; $was = InFront
+foreach ($key in @(91, 0), @(9, 0), @(9, 2), @(91, 2)) { [W.U]::keybd_event($key[0], 0, $key[1], [UIntPtr]::Zero) }
+for ($i = 0; $i -lt 150 -and (InFront) -ne 'explorer'; $i++) { Start-Sleep -Milliseconds 100 }
+$came = [int]((Get-Date) - $since).TotalMilliseconds; Start-Sleep -Milliseconds 700
+for ($i = 0; $i -lt 20 -and (InFront) -eq 'explorer' -and $was -ne 'explorer'; $i++) { [W.U]::keybd_event(27, 0, 0, [UIntPtr]::Zero); [W.U]::keybd_event(27, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 250 }
+"the first Win+Tab: from $was to $(InFront), there after $came ms"
 "in front: $n"
 exit 0

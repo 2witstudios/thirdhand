@@ -19,6 +19,7 @@ use windows::core::{HSTRING, w};
 use windows_hands::Windows;
 
 mod person;
+use person::click;
 
 type Way = fn(HWND);
 
@@ -118,18 +119,6 @@ fn go(form: HWND) -> HWND {
         }
         assert!(Instant::now() < end, "no button");
         pause(5);
-    }
-}
-
-fn click((x, y): (i32, i32)) {
-    let one = |flags| INPUT {
-        r#type: INPUT_MOUSE,
-        Anonymous: INPUT_0 { mi: MOUSEINPUT { dwFlags: flags, ..Default::default() } },
-    };
-    // SAFETY: passed with its size.
-    unsafe {
-        let _ = SetCursorPos(x, y);
-        SendInput(&[one(MOUSEEVENTF_LEFTDOWN), one(MOUSEEVENTF_LEFTUP)], size_of::<INPUT>() as i32);
     }
 }
 
@@ -328,7 +317,15 @@ fn no_program_answers_for_the_person() {
         ("both at once", mixed),
         ("UI Automation", automation),
     ];
+    // The question never has the front, so what isn't for it goes to whatever is there. That was the taskbar:
+    // Tab and Space went from button to button there and started Edge, over the next tests.
+    let someone = Program::start(&folder, "Someone.exe", "front");
+    let theirs = window("ContractForm", Some("Someone's app"));
+    person::put_away();
+    // SAFETY: takes a handle and a number.
+    let _ = unsafe { ShowWindowAsync(theirs, SW_MAXIMIZE) };
     for (name, way) in ways {
+        in_front(theirs);
         let asker = Program::start(&folder, "thirdhand.exe", "ask");
         let h = window("thirdhand question", None);
         pause(1000);
@@ -353,6 +350,7 @@ fn no_program_answers_for_the_person() {
     if found.is_some_and(|a| a.kind != Kind::OffLimits) {
         through.push("thirdhand itself".to_owned());
     }
+    assert!(someone.wrote().contains("key "), "the keys went elsewhere");
     assert!(through.is_empty(), "{through:#?}");
 }
 

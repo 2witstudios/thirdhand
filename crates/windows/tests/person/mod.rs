@@ -127,24 +127,35 @@ pub(crate) fn switching() -> bool {
     kind_in_front() == LIST
 }
 
+/// A click at a place on the screen.
+pub(crate) fn click((x, y): (i32, i32)) {
+    let click = [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP].map(|does| {
+        let mi = MOUSEINPUT { dwFlags: does, ..Default::default() };
+        INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }
+    });
+    // SAFETY: passed with its size.
+    unsafe {
+        let _ = SetCursorPos(x, y);
+        SendInput(&click, size_of::<INPUT>() as i32);
+    }
+}
+
 /// A click of the person's, near the lower right corner, where the form has nothing.
 pub(crate) fn click_in(window: HWND) {
     let mut place = RECT::default();
-    let click = [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP].map(button_does);
-    // SAFETY: the rectangle lives here, and the input is passed with its size.
+    // SAFETY: the rectangle lives here.
     unsafe {
         GetWindowRect(window, &mut place).unwrap();
         let spot = POINT { x: place.right - 20, y: place.bottom - 20 };
         let there = GetAncestor(WindowFromPoint(spot), GA_ROOT);
         assert!(there == window, "a {} lies over it", what(there));
-        SetCursorPos(spot.x, spot.y).unwrap();
-        SendInput(&click, size_of::<INPUT>() as i32);
+        click((spot.x, spot.y));
     }
 }
 
 /// A click on an app's button on the taskbar.
 pub(crate) fn click_on_the_taskbar(app: &str) {
-    // SAFETY: ordinary calls on this thread, and the input is passed with its size.
+    // SAFETY: ordinary calls on this thread.
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let system: IUIAutomation = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER).unwrap();
@@ -166,15 +177,8 @@ pub(crate) fn click_on_the_taskbar(app: &str) {
             last = now;
         }
         let place = last;
-        SetCursorPos((place.left + place.right) / 2, (place.top + place.bottom) / 2).unwrap();
-        let click = [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP].map(button_does);
-        SendInput(&click, size_of::<INPUT>() as i32);
+        click(((place.left + place.right) / 2, (place.top + place.bottom) / 2));
     }
-}
-
-fn button_does(flags: MOUSE_EVENT_FLAGS) -> INPUT {
-    let mi = MOUSEINPUT { dwFlags: flags, ..Default::default() };
-    INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }
 }
 
 pub(crate) fn switch_to(window: HWND) {
