@@ -97,12 +97,14 @@ import gestures
 check.CHECKS += [clicks.a_click_just_then_chooses_nothing, clicks.a_menus_shadow_lets_clicks_through, gestures.whatever_the_mouse_does_stays_whole, gestures.a_made_up_click_is_left_alone, gestures.nothing_stays_taken]
 # Until the engine's openings PR: these two dialogs, and nothing else, may be in front for this many milliseconds.
 ALLOWED = {("electron", "Windows 11"): 100, ("web", "Windows Server"): 100}
+PROGRAM = {"electron": "\\electron.exe ", "web": "\\chrome.exe "}  # the dialog belongs to another process of the same program
 behind = check.file_picker_stays_behind
 def file_picker_stays_behind(app, agent):
     passed, seen = behind(app, agent); allowed = ALLOWED.get((app.name, "Windows Server" if clicks.server() else "Windows 11"))
     moves = list(app.watch.moves) + [(time.time(), "")]; came = app.fronts(app.began)
     ms = sum(moves[i + 1][0] - t for i, (t, a) in enumerate(moves[:-1]) if t >= app.began and a in came) * 1000
-    if passed or not allowed or not app.told("pressed") or not came or ms > allowed or any(not a.endswith(f" {app.id}") for a in came): return passed, seen
+    if passed: return passed, seen
+    if not allowed or not app.told("pressed") or not came or ms > allowed or any(PROGRAM[app.name] not in a for a in came): return passed, f"{seen}; allowed {allowed} ms, was {ms:.0f} ms; its first process: {app.id}"
     print(f"       allowed until the engine's openings PR: its file dialog was in front for {ms:.0f} ms, of {allowed} at most"); app.began = time.time(); return True, ""
 check.CHECKS = [file_picker_stays_behind if c is behind else c for c in check.CHECKS]
 def deleting_is_asked_about(app, _):
