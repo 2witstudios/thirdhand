@@ -75,9 +75,9 @@ pub(crate) const LAST_UNSPACED: &str = "排序, を表示, の表示, 検索, �
 pub(crate) const THINGS: &str = "settings, date, method, methods, type, verlauf, übersicht, einstellungen, optionen, datum, instellingen, geçmişi, ayarları, listesi, tarihi";
 pub(crate) const THINGS_UNSPACED: &str = "日期, 明细, 详情, 詳情, 方式, 时间, 時間, 履歴, 一覧, 詳細, 設定, 日時, 日付, 方法, 내역, 기록, 설정, 목록, 날짜, 방법";
 /// Menus inside menus whose items only show something.
-pub(crate) const PLACES: &str = "go, go to, sort, sort by, group by, arrange by, filter by, clean up by, columns, show columns, gehe zu, sortieren nach, gruppieren nach, spalten, aller à, trier par, classer par, colonnes, \
-    ir a, ordenar por, agrupar por, columnas, ir para, classificar por, colunas, vai a, ordina per, raggruppa per, colonne, ga naar, sorteer op, sorteren op, kolommen, sortera efter, gå till, sorter efter, gå til, \
-    przejdź do, sortuj według, kolumny, перейти, сортировка, сортировать по, столбцы, 排序方式, 前往, 移動, 並べ替え, 表示順序, 정렬 기준, 이동";
+pub(crate) const PLACES: &str = "go, go to, sort, sort by, group by, arrange by, filter by, clean up by, show columns, gehe zu, sortieren nach, gruppieren nach, aller à, trier par, classer par, \
+    ir a, ordenar por, agrupar por, ir para, classificar por, vai a, ordina per, raggruppa per, ga naar, sorteer op, sorteren op, sortera efter, gå till, sorter efter, gå til, \
+    przejdź do, sortuj według, перейти, сортировка, сортировать по, 排序方式, 前往, 並べ替え, 表示順序, 정렬 기준";
 /// Words that join one thing to do to another.
 pub(crate) const JOINING: &str = "and, then, or, to buy, to pay, to send, und, dann, et, puis, y, e, luego, ed, poi, en, och, og, i, oraz, ve, и, затем, و";
 pub(crate) const JOINING_UNSPACED: &str = "并, 並且, 和, 后, 後, して, 하고, 및, 한 후";
@@ -138,6 +138,9 @@ pub(crate) const AT_ONCE: &str = "immediately, right away, instantly, as soon as
 pub(crate) const AT_ONCE_UNSPACED: &str = "立即, 立刻, 马上, 即时生效, すぐに, 直ちに, 即座に, 즉시, 바로";
 /// What a window says will happen.
 pub(crate) const FUTURE: &str = "will, will be, wird, werden, sera, seront, será, serán, serão, sarà, saranno, verrà, verranno, wordt, worden, kommer, vil, zostanie, zostaną, będzie, edilecek, olacak, будет, будут, سيتم, سوف";
+/// Menu items that type.
+pub(crate) const PASTE: &str = "paste, autofill, einfügen, einsetzen, coller, pegar, colar, incolla, plakken, klistra in, indsæt, sæt ind, lim inn, wklej, yapıştır, вставить, لصق, הדבק, चिपकाएं";
+pub(crate) const PASTE_UNSPACED: &str = "粘贴, 貼上, 貼り付け, ペースト, 붙여넣기, วาง";
 /// Fields that look for something.
 pub(crate) const SEARCH: &str = "search, find, filter, suche, suchen, durchsuchen, rechercher, recherche, buscar, pesquisar, procurar, cerca, zoeken, zoek, sök, søg, søk, szukaj, wyszukaj, ara, поиск, найти, بحث, חיפוש, खोजें";
 /// A browser's own field for looking on the page. Its other one takes an address, or searches the web.

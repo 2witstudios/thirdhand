@@ -120,12 +120,16 @@ impl World {
         let same = |c: &crate::Control| match showing.iter().find(|s| s.id == c.id) {
             None => Err(Trouble::Gone),
             Some(s) if s.role != c.role || s.label != c.label => Err(Trouble::Changed),
+            Some(s) if s.secure && !c.secure => Err(Trouble::Changed),
             Some(s) if s.disabled => Err(Trouble::Disabled),
             Some(_) => Ok(()),
         };
         match permit.action() {
             Action::Pick { of, option } => same(of).and_then(|()| same(option)),
             Action::Keys(_, at) if at.as_ref().map(|c| c.id) != app.focus => Err(Trouble::Changed),
+            Action::Menu(_) if showing.iter().any(|c| Some(c.id) == app.focus && c.secure) => {
+                Err(Trouble::Changed)
+            }
             Action::Menu(item) if !app.items.iter().any(|i| i.path == item.path) => Err(Trouble::Gone),
             Action::Fold(_) | Action::Keys(_, None) | Action::Menu(_) | Action::Start(_) | Action::Front => {
                 Ok(())

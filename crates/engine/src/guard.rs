@@ -11,7 +11,7 @@ use crate::hands::{Action, App, Kind, Moment, Ticket};
 use crate::job::Job;
 use crate::risk::{self, Found, Risk};
 use crate::text::{clip, plainly};
-use crate::view::{Control, View};
+use crate::view::{Role, Tick, View};
 
 /// How far the person trusts an agent. Ordered: a child gets the lower of its own and its parent's.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
@@ -217,9 +217,18 @@ fn asking(app: &App, action: &Action, view: &View, found: &Found, caller: &str) 
         option.id.hash(&mut all);
     }
     found.exactly.hash(&mut all);
-    // What would be sent off with it.
-    let fields = around.iter().filter(|c: &&Control| c.role.writes());
-    fields.for_each(|c| (c.id, &c.value).hash(&mut all));
+    // What the person sees around it: all of a small window; of a large one what is set and chosen, which
+    // is what it would be done to. The rest of a large window changes by itself.
+    let small = around.len() <= risk::SMALL;
+    for c in around {
+        let set = c.role.writes() || c.role == Role::Popup || c.tick.is_some() || c.selected;
+        if small || set {
+            (c.id, &c.value, c.tick.map(|t| t == Tick::On), c.selected).hash(&mut all);
+        }
+        if small {
+            c.label.hash(&mut all);
+        }
+    }
     Question {
         app: clip(&plainly(&app.name), 60),
         window: around.first().map_or(String::new(), |w| clip(&plainly(&w.label), 100)),
@@ -242,6 +251,9 @@ fn forbidden(app: &App, action: &Action, view: &View) -> Option<&'static str> {
             Some(secret)
         }
         // Edit > Paste types as well as any keys do.
+        Action::Menu(item) if view.focus.is_some_and(|f| view.get(f).is_none()) && risk::pastes(item) => {
+            Some("The cursor is somewhere that isn't shown, so nothing is pasted. Click the field first.")
+        }
         Action::Menu(_) if view.focus.and_then(|f| view.get(f)).is_some_and(|c| c.secure) => Some(
             "The cursor is in a password field, where thirdhand does nothing. Click somewhere else first.",
         ),

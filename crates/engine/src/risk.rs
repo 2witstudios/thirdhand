@@ -6,9 +6,11 @@
 use std::fmt;
 
 use crate::chord::Chord;
-use crate::hands::{Action, App, Kind};
+use crate::hands::{Action, App, Kind, MenuItem};
 use crate::letters::{readable, spaced};
-use crate::meaning::{Agrees, agrees, at_once, context, declined, name, on_page, places, searches, warns};
+use crate::meaning::{
+    Agrees, agrees, at_once, context, declined, name, on_page, pasting, places, searches, warns,
+};
 use crate::text::plainly;
 use crate::view::{Control, Role, View};
 
@@ -54,12 +56,14 @@ impl fmt::Display for Risk {
 /// Signs that stand on ordinary buttons, such as a calculator's.
 const SIGNS: &str = "+-−–×÷*/=%.,:;<>()[]{}√π∞±^&|~#$€£¥°'\"!?@_\\→←↑↓↔‹›«»▲▼◀▶△▽◁▷⏎⌫⏪⏩⏸⏯⏹⋯…•☰≡⌘⇧⌥✓✔";
 /// How many controls a window has at most when it only asks something.
-const SMALL: usize = 40;
+pub(crate) const SMALL: usize = 40;
 /// Keys with a modifier that do no harm when no menu says what they stand for.
 const TAME: [&str; 32] = [
     "s", "c", "v", "x", "a", "z", "y", "f", "g", "n", "t", "b", "i", "u", "l", "+", "-", "=", "0", "1", "2",
     "3", "left", "right", "up", "down", "home", "end", "pageup", "pagedown", "tab", "escape",
 ];
+/// Keys that move a slider.
+const MOVES: [&str; 8] = ["left", "right", "up", "down", "home", "end", "pageup", "pagedown"];
 /// In an app that runs what it opens.
 const OPENS: [&str; 16] = [
     "open",
@@ -115,7 +119,8 @@ pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Optio
         Action::Open(c) if app.kind == Kind::Files || names_a_file(&c.label) => {
             Some(Found::new(Risk::Open, quoted(&c.label)))
         }
-        Action::Open(c) => button(c).then(|| press(app, c, view)).flatten(),
+        // On anything else than a file it comes to a press.
+        Action::Open(c) => press(app, c, view),
         Action::Pick { option, .. } if unnamed(option) => {
             Some(Found::new(Risk::Unclear, "an option with no name"))
         }
@@ -125,14 +130,21 @@ pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Optio
             .or_else(|| says(view.around(of.id), &option.label, at_once)),
         Action::Set(c, _) => Found::named(&c.label),
         // In a page, any button can call itself a list, and showing it presses it.
-        Action::Unfold(c) if c.page => Found::named(&c.label),
+        Action::Unfold(c) if c.page => used(app, c, view),
         Action::Menu(item) => menu(app, &item.path),
         Action::Keys(chord, at) => keys(app, chord, at.as_ref(), view),
         Action::Start(Some(file)) => Some(Found::new(Risk::Open, quoted(file))),
         Action::Start(None) | Action::Front | Action::Focus(_) | Action::Write(..) => None,
         Action::Unfold(_) | Action::Fold(_) => None,
     };
-    found.or_else(|| marked.then(|| Found::new(Risk::Marked, called(action))))
+    match found {
+        // A job covers what the person read, and that the agent has doubts wasn't part of it.
+        Some(mut found) if marked => {
+            found.risks.push(Risk::Marked);
+            Some(found)
+        }
+        found => found.or_else(|| marked.then(|| Found::new(Risk::Marked, called(action)))),
+    }
 }
 
 fn quoted(s: &str) -> String {
@@ -177,10 +189,20 @@ fn names_a_file(label: &str) -> bool {
 fn press(app: &App, c: &Control, view: &View) -> Option<Found> {
     match c.role {
         // Choosing one of these shows something. What is in a row was written by anyone.
-        Role::Row | Role::Tab | Role::Disclosure | Role::Field | Role::Area | Role::Combo => return None,
-        _ => {}
+        Role::Row | Role::Tab | Role::Disclosure | Role::Field | Role::Area | Role::Combo => None,
+        _ => used(app, c, view),
     }
-    if let Some(found) = Found::named(&c.label) {
+}
+
+/// Whatever a control calls itself: it is pressed, and what stands on it and around it says what for.
+fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
+    let around = view.around(c.id);
+    let small = around.len() <= SMALL;
+    if let Some(mut found) = Found::named(&c.label) {
+        // What a small window says is about this, so the person should read it.
+        if let Some(more) = says(around, &c.label, context).filter(|_| small) {
+            found.what = more.what;
+        }
         return Some(found);
     }
     if app.kind == Kind::Files && button(c) && opens(&c.label) {
@@ -192,7 +214,6 @@ fn press(app: &App, c: &Control, view: &View) -> Option<Found> {
     if unnamed(c) {
         return Some(Found::new(Risk::Unclear, title(c)));
     }
-    let around = view.around(c.id);
     let found = match agrees(&c.label) {
         Agrees::ToNothing => None,
         Agrees::Declines => says(around, &c.label, declined),
@@ -201,7 +222,7 @@ fn press(app: &App, c: &Control, view: &View) -> Option<Found> {
             says(around, &c.label, context).or_else(|| Some(Found::new(Risk::Unclear, quoted(&c.label))))
         }
         // A small window is about one thing. In a large one, a warning is about something else.
-        Agrees::Perhaps => (around.len() <= SMALL).then(|| says(around, &c.label, warns)).flatten(),
+        Agrees::Perhaps => small.then(|| says(around, &c.label, warns)).flatten(),
     };
     let says = readable(&c.label);
     let sign = |s: char| SIGNS.contains(s) || s.is_whitespace();
@@ -232,12 +253,17 @@ fn menu(app: &App, path: &[String]) -> Option<Found> {
     // The menu's own name says where it is, not what it does. A menu inside it does: Share > Mail.
     let telling = if path.len() > 1 { &path[1..] } else { path };
     let inner = &telling[..telling.len().saturating_sub(1)];
-    let looking = inner.iter().any(|p| places(p));
+    let looking = inner.last().is_some_and(|p| places(p));
     let mut risks: Vec<Risk> = telling.iter().rev().flat_map(|p| name(p)).filter(|_| !looking).collect();
     if risks.is_empty() && app.kind == Kind::Files && telling.iter().any(|p| opens(p)) {
         risks.push(Risk::Open);
     }
     (!risks.is_empty()).then(|| Found { risks, what: quoted(&whole), exactly: whole })
+}
+
+/// Whether a menu item types something where the cursor is.
+pub(crate) fn pastes(item: &MenuItem) -> bool {
+    item.path.last().is_some_and(|last| pasting(last))
 }
 
 fn opens(label: &str) -> bool {
@@ -272,7 +298,7 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Option<F
         _ if is(&[Role::Popup, Role::Radio]) && !chord.is("tab") && !chord.is("escape") => {
             return because(Risk::Unclear, "changes a choice, unseen");
         }
-        key if at.is_some_and(|c| c.role.counts()) && ["left", "right", "up", "down"].contains(&key) => {
+        key if at.is_some_and(|c| c.role.counts()) && MOVES.contains(&key) => {
             return at.and_then(|c| Found::named(&c.label));
         }
         // One key can be a command: # deletes in some mail pages. In a list it only finds a row.
@@ -293,6 +319,8 @@ fn enter(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Option<
                 let what = format!("whichever option of {} is marked ({chord})", quoted(&on.label));
                 return Some(Found::new(Risk::Unclear, what));
             }
+            // In a page, any button can call itself this.
+            Role::Popup | Role::MenuButton if on.page => return used(app, on, view),
             Role::Popup => return None,
             Role::Row | Role::Tab | Role::Disclosure => {}
             _ => return press(app, on, view),
@@ -307,8 +335,9 @@ fn enter(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Option<
     }
     let plain = !chord.commands();
     let address = app.kind == Kind::Browser && field.is_some_and(|c| !c.page && !on_page(&c.label));
+    let default = || view.default.and_then(|b| view.get(b)).and_then(|b| press(app, b, view));
     if plain && !address && field.is_some_and(|c| c.role != Role::Area && searches(&c.label)) {
-        return None;
+        return default();
     }
     let off = |risk, does: &str| {
         let from = field.map(|c| format!(" what is in {}: {}", quoted(&c.label), quoted(&c.value)));
@@ -322,7 +351,7 @@ fn enter(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Option<
     if app.kind == Kind::Messenger || !plain {
         return off(Risk::Send, "send");
     }
-    if let Some(found) = view.default.and_then(|b| view.get(b)).and_then(|b| press(app, b, view)) {
+    if let Some(found) = default() {
         return Some(found);
     }
     match field {
@@ -335,10 +364,20 @@ fn enter(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Option<
     }
 }
 
-/// Where an address leads, whatever else it says: `https://bank.example.com:x@evil.example.com/` leads to evil.example.com.
+/// Where an address leads, whatever else it says: `https://bank.example.com:x@evil.example.com/` leads to
+/// evil.example.com, and so does `evil.example.com/?https://bank.example.com`.
 fn host(address: &str) -> String {
     let clear = readable(address);
-    let rest = clear.split_once("://").map_or(clear.as_str(), |(_, rest)| rest);
+    let clear = clear.trim();
+    let scheme = |s: &str| s.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
+    let rest = match clear.split_once(':') {
+        // Browsers don't care how many slashes there are, or which.
+        Some((s, rest)) if ["http", "https"].iter().any(|web| s.eq_ignore_ascii_case(web)) => {
+            rest.trim_start_matches(['/', '\\'])
+        }
+        Some((s, rest)) if scheme(s) => rest.strip_prefix("//").unwrap_or(clear),
+        _ => clear,
+    };
     let host = rest.split(['/', '?', '#', '\\']).next().unwrap_or(rest);
     plainly(host.rsplit('@').next().unwrap_or(host).trim())
 }

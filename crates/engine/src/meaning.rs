@@ -174,6 +174,12 @@ fn harmless(words: &str) -> bool {
     entries(HARMLESS).any(|e| e == words.trim())
 }
 
+/// Whether it puts something where the cursor is.
+pub(crate) fn pasting(label: &str) -> bool {
+    let words = spaced(&readable(label));
+    has(&words, PASTE) || holds(&words, PASTE_UNSPACED)
+}
+
 /// Whether everything in a menu of this name only shows something.
 pub(crate) fn places(menu: &str) -> bool {
     let words = spaced(&readable(menu));

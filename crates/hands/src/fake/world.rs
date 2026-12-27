@@ -93,8 +93,8 @@ pub struct World {
     pub handled: Vec<(Moment, Ticket)>,
     /// Every borrowing of the front: when, and for how long.
     pub borrowed: Vec<(Moment, Duration)>,
-    /// Since when the front is borrowed, and from whom.
-    lent: Option<(Moment, Option<u64>)>,
+    /// Since when the front is borrowed, from whom, and by which app.
+    lent: Option<(Moment, Option<u64>, u64)>,
     came: Moment,
     pub(super) outbox: Vec<(u64, Event)>,
     events: usize,
@@ -133,7 +133,9 @@ impl World {
         let app = self.app(run)?;
         let controls = app.controls();
         let shows = |id: &Id| controls.iter().any(|c| c.id == *id);
-        let (focus, default) = (app.focus.filter(shows), app.default.filter(shows));
+        // Somewhere, though not here: an id that nothing has.
+        let focus = app.focus.map(|f| if shows(&f) { f } else { Id(u64::MAX) });
+        let default = app.default.filter(shows);
         let knows = app.widgets.iter().map(|w| (w.control.id, w.knows.clone())).collect();
         let files = app.files.clone();
         self.history.push(Snapshot {
@@ -362,7 +364,7 @@ impl World {
 
     pub(super) fn take_front(&mut self, run: u64, until: Moment) {
         if self.lent.is_none() {
-            self.lent = Some((self.now, self.front));
+            self.lent = Some((self.now, self.front, run));
         }
         self.front = Some(run);
         self.came = self.now;
@@ -374,9 +376,12 @@ impl World {
     }
 
     pub(super) fn give_back(&mut self) {
-        if let Some((since, whose)) = self.lent.take() {
+        if let Some((since, whose, to)) = self.lent.take() {
             self.borrowed.push((since, self.now.since(since)));
-            self.front = whose;
+            // Unless another app has come forward since.
+            if self.front == Some(to) {
+                self.front = whose;
+            }
         }
     }
 }

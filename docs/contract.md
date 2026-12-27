@@ -323,11 +323,11 @@ A mistake in the list itself, such as an unknown `do`, says which step and what 
 
 At every level: no off-limits apps, and no typing into password fields. An agent gets the lower of its own level and its parent's. No answer in a minute is a no.
 
-What the person is asked, and what is judged, is what will happen: the full name of the option, button or menu command as the app gives it, not the agent's words for it. If anything of it changes while the person thinks, or while a step waits for the front, it is judged again and their yes doesn't count for the new thing: another control of the same name, other words in the window, other text in a field beside it.
+What the person is asked, and what is judged, is what will happen: the full name of the option, button or menu command as the app gives it, not the agent's words for it. If anything of it changes while the person thinks, or while a step waits for the front, it is judged again and their yes doesn't count for the new thing: another control of the same name, another text or choice in a field beside it, another row selected, or other words in the window if it is a small one, such as a question. Other words in a large window don't count, because those change by themselves.
 
 How a step is judged:
 
-- **By its name,** in the languages of `crates/engine/src/words.rs`. A name that only shows, sorts, searches or takes back is ordinary ("Show sent mail"), unless something is joined to it ("Show and send"). A price in it costs money. A name can speak of several risks ("Send and delete"); a job has to cover them all.
+- **By its name,** in the languages of `crates/engine/src/words.rs`. A name that only shows, sorts, searches or takes back is ordinary ("Show sent mail"), unless something is joined to it ("Show and send"). A price in it costs money. A name can speak of several risks ("Send and delete"); a job has to cover them all, and never covers a step the agent itself calls risky.
 - **By its window,** when the name says too little. "OK" agrees to whatever the window says. "Confirm" with something after it always asks. "No" loses work where the window asks about saving. A button whose name says nothing known asks if its window is small and warns of something.
 - **Not knowing counts as risky** for a button without a name, a sign nobody has listed, letters that pass for another alphabet's, and keys that no menu explains. A single key outside a text field is one of those: `#` deletes in some pages.
 - **Opening a file always asks,** whatever the app: with `look`, from a file manager (folders too, which can't be told apart), or an attachment in a list. `look` takes a full path and no address.

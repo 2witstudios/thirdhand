@@ -1,7 +1,8 @@
 //! Finds the entries of the word lists in a name. A longer entry says more than one inside it, so
 //! "cancel order" counts and the "order" in it doesn't; and "sort order" is harmless as a whole.
 
-use std::collections::HashMap;
+use std::cmp::Reverse;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::LazyLock;
 
 use crate::looks::{AROUND, HARMLESS, HARMLESS_UNSPACED};
@@ -37,12 +38,6 @@ pub(crate) struct Hit {
     risk: Option<Risk>,
     pub(crate) from: usize,
     pub(crate) to: usize,
-}
-
-impl Hit {
-    fn covers(&self, other: &Hit) -> bool {
-        self.from <= other.from && other.to <= self.to && (self.to - self.from) > (other.to - other.from)
-    }
 }
 
 pub(crate) struct Lexicon {
@@ -123,7 +118,8 @@ impl Lexicon {
     /// Everything in these words that speaks of a risk, in the order it stands there.
     pub(crate) fn find(&self, words: &str) -> Vec<(Risk, Hit)> {
         let mut hits: Vec<Hit> = Vec::new();
-        for word in words.split_whitespace() {
+        let different: BTreeSet<&str> = words.split_whitespace().collect();
+        for word in different {
             for e in self.whole.get(word).into_iter().flatten() {
                 let hit = |from| Hit { risk: e.risk, from, to: from + e.words.len() };
                 hits.extend(places(words, e.words, e.at).map(hit));
@@ -140,11 +136,17 @@ impl Lexicon {
             let found = words.match_indices(e.words).filter(|(i, _)| e.at != At::Alone || alone(*i));
             hits.extend(found.map(|(from, _)| Hit { risk: e.risk, from, to: from + e.words.len() }));
         }
-        let covered = |h: &Hit| hits.iter().any(|o| o.covers(h));
-        let mut found: Vec<(Risk, Hit)> =
-            hits.iter().filter(|h| !covered(h)).filter_map(|h| Some((h.risk?, *h))).collect();
-        found.sort_by_key(|(_, h)| (h.from, std::cmp::Reverse(h.to)));
-        found.dedup();
+        hits.sort_by_key(|h| (h.from, Reverse(h.to)));
+        hits.dedup();
+        // In this order, a hit lies in a longer one if any before it, of another extent, ends no sooner.
+        let mut found = Vec::new();
+        let mut reach = 0;
+        for same in hits.chunk_by(|a, b| (a.from, a.to) == (b.from, b.to)) {
+            if same[0].to > reach {
+                reach = same[0].to;
+                found.extend(same.iter().filter_map(|h| Some((h.risk?, *h))));
+            }
+        }
         found
     }
 

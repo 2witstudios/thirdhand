@@ -35,6 +35,23 @@ A reviewer got the code and the contract, no reasoning, and one task: get a risk
 - A job for one risk covered a name that spoke of two.
 - A line break in a one-line message sent it.
 
+## A review that looked for mistakes
+
+A second reviewer, who hadn't seen the first one's report, read the whole change. Again without running anything, they found ten ways past the guard or the meaning of a yes, which the first review had missed. All are closed, with a test for each in `tests/tricks.rs`:
+
+- `open` on a radio button, switch or slider wasn't judged at all.
+- A yes to "Delete" still counted when the question beside the button had changed.
+- An address without `https://` that had one further on was shown as leading there.
+- Return in a search field was taken for searching, though the window had another default button.
+- A window that says the same word thousands of times took minutes to judge.
+- A page's pop-up was opened by keys, or without a name, unjudged.
+- Paste went ahead when nobody could tell where the cursor was.
+- End and Home moved a slider without its name being judged.
+- "Columns > Delete" passed because a menu called Columns mostly shows something.
+- A job covered a step that the agent itself had called risky.
+
+Two reviews found almost nothing in common, so a third would likely find more.
+
 ## What it can't do
 
 - An app can lie. A harmful button with a harmless name runs.

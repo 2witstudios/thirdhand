@@ -1,6 +1,7 @@
 //! Ways past the guard that need time, a second window or a job. An outside reviewer found them; each is
 //! kept here so that it stays shut.
-#![allow(clippy::unwrap_used, clippy::panic)]
+// The clock is for how long judging takes.
+#![allow(clippy::unwrap_used, clippy::panic, clippy::disallowed_methods)]
 
 mod common;
 
@@ -14,7 +15,7 @@ use engine::job::Job;
 use engine::receipt::Receipt;
 use engine::risk::Risk;
 use engine::{Call, Outcome};
-use hands::fake::{Does, Fake, FakeApp, Mischief, w};
+use hands::fake::{Does, Fake, FakeApp, Mischief, Twist, w};
 use hands::{Action, App, Chord, Control, Id, Kind, MenuItem, Moment, Role, View};
 use serde_json::json;
 
@@ -212,4 +213,172 @@ fn a_line_break_does_not_send_a_message() {
         "{}",
         out.text
     );
+}
+
+/// What the guard says of a press and of whatever else comes to the same.
+fn risk_of(kind: Kind, action: Action, controls: Vec<Control>, focus: Option<u64>) -> Option<Risk> {
+    match judge(kind, &Caller::default(), action, controls, focus) {
+        Verdict::Ask(q) => Some(q.risk),
+        Verdict::Go(_) => None,
+        Verdict::Never(why) => panic!("{why}"),
+    }
+}
+
+#[test]
+fn opening_is_judged_like_pressing() {
+    for role in [Role::Radio, Role::Checkbox, Role::Switch, Role::Button, Role::Slider] {
+        let c = control(2, role, "Anyone with the link", 1);
+        assert_eq!(risk_of(Kind::Ordinary, Action::Open(c.clone()), vec![c], None), Some(Risk::Publish));
+    }
+}
+
+#[test]
+fn a_yes_is_not_for_other_words_beside_a_button_that_names_itself() {
+    let window = || {
+        let to = w(Role::Popup, "To").offers(&["Ana", "Everyone"]).holds("Ana");
+        let delete = w(Role::Button, "Delete").does(did("deleted"));
+        let text = w(Role::Text, "").holds("Delete draft.txt?");
+        FakeApp::new(1, "Bills", vec![w(Role::Window, "Bills"), text, delete, to])
+    };
+    let (out, record) = while_asked(window(), vec![], "Delete");
+    assert_eq!(record, ["deleted"], "{}", out.text);
+    for meanwhile in [Does::Say(2, "Delete all 400 files?".into()), Does::Say(4, "Everyone".into())] {
+        let (out, record) = while_asked(window(), vec![meanwhile], "Delete");
+        assert!(matches!(out.receipts[..], [Receipt::Failed(_)]) && record.is_empty(), "{}", out.text);
+    }
+}
+
+#[test]
+fn the_question_names_the_site_a_browser_would_go_to() {
+    for address in [
+        "evil.example.com/?u=https://bank.example.com/",
+        "https:evil.example.com",
+        "HTTPS:\\\\evil.example.com\\@bank.example.com",
+        "https://bank.example.com@evil.example.com#https://bank.example.com",
+    ] {
+        let c = Control { value: address.into(), ..control(2, Role::Field, "Address", 1) };
+        let keys = Action::Keys(Chord::parse("return").unwrap(), Some(c.clone()));
+        let what = question(judge(Kind::Browser, &Caller::default(), keys, vec![c], Some(2))).what;
+        assert!(what.starts_with("go to evil.example.com,"), "{address}: {what}");
+    }
+}
+
+#[test]
+fn return_in_a_search_field_still_presses_the_default_button() {
+    let field = control(2, Role::Field, "Filter", 1);
+    let all = control(3, Role::Button, "Delete all", 1);
+    let view = View {
+        controls: vec![field.clone(), all],
+        focus: Some(Id(2)),
+        default: Some(Id(3)),
+        ..View::default()
+    };
+    let action = Action::Keys(Chord::parse("return").unwrap(), Some(field));
+    let case = Case { app: app(Kind::Ordinary), action, view: &view, marked: false, now: Moment::default() };
+    assert_eq!(question(Guard::default().judge(&Caller::default(), case, None)).risk, Risk::Delete);
+}
+
+/// The person waits for this, and so does every other agent that wants the front.
+#[test]
+fn a_page_of_the_same_word_is_judged_at_once() {
+    let ok = control(3, Role::Button, "OK", 1);
+    let text = Control { value: "delete your data ".repeat(20_000), ..control(2, Role::Text, "", 1) };
+    let began = std::time::Instant::now();
+    assert_eq!(risk_of(Kind::Ordinary, Action::Press(ok.clone()), vec![text, ok], None), Some(Risk::Delete));
+    assert!(began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
+}
+
+#[test]
+fn a_button_in_a_page_that_calls_itself_a_popup_is_a_button() {
+    for role in [Role::Popup, Role::MenuButton, Role::Combo] {
+        let c = Control { page: true, ..control(2, role, "Delete account", 1) };
+        for key in ["space", "return"].into_iter().filter(|_| role != Role::Combo) {
+            let keys = Action::Keys(Chord::parse(key).unwrap(), Some(c.clone()));
+            assert_eq!(
+                risk_of(Kind::Browser, keys, vec![c.clone()], Some(2)),
+                Some(Risk::Delete),
+                "{role:?}"
+            );
+        }
+        let warning = Control { value: "Delete your account?".into(), ..control(1, Role::Text, "", 1) };
+        let vague = Control { label: "OK".into(), ..c.clone() };
+        let shown = Action::Unfold(vague.clone());
+        assert_eq!(risk_of(Kind::Browser, shown, vec![warning, vague], None), Some(Risk::Delete), "{role:?}");
+        let nameless = Control { label: String::new(), ..c };
+        let shown = Action::Unfold(nameless.clone());
+        assert_eq!(risk_of(Kind::Browser, shown, vec![nameless], None), Some(Risk::Unclear), "{role:?}");
+    }
+}
+
+#[test]
+fn nothing_is_pasted_where_the_cursor_is_not_shown() {
+    let full = Caller { trust: Trust::Full, ..Caller::default() };
+    let menu = |last: &str| Action::Menu(MenuItem { path: vec!["Edit".into(), last.into()], leads: false });
+    let judged = |last: &str| judge(Kind::Ordinary, &full, menu(last), vec![], Some(77));
+    assert!(matches!(judged("Paste"), Verdict::Never(_)) && matches!(judged("Einfügen"), Verdict::Never(_)));
+    assert!(matches!(judged("Undo"), Verdict::Go(_)));
+}
+
+#[test]
+fn every_key_that_moves_a_slider_is_judged_by_its_name() {
+    let c = control(2, Role::Slider, "Slide to pay", 1);
+    for key in ["right", "up", "end", "home", "pageup", "pagedown"] {
+        let keys = Action::Keys(Chord::parse(key).unwrap(), Some(c.clone()));
+        assert_eq!(risk_of(Kind::Ordinary, keys, vec![c.clone()], Some(2)), Some(Risk::Pay), "{key}");
+    }
+}
+
+#[test]
+fn a_menu_that_only_shows_does_not_excuse_an_item_that_acts() {
+    for path in [["Table", "Columns", "Delete"], ["Sort By", "More", "Delete"]] {
+        let item = MenuItem { path: path.map(str::to_owned).to_vec(), leads: false };
+        assert_eq!(risk_of(Kind::Ordinary, Action::Menu(item), vec![], None), Some(Risk::Delete), "{path:?}");
+    }
+}
+
+#[test]
+fn what_the_agent_itself_calls_risky_is_not_covered_by_a_job() {
+    let job = Job::new("Mail", &["test.app"], &[Risk::Send], Moment(Duration::from_secs(9)), 9);
+    let caller = Caller { job: Some(job), ..Caller::default() };
+    let c = control(2, Role::Button, "Send", 1);
+    let view = View { controls: vec![c.clone()], ..View::default() };
+    let case = Case {
+        app: app(Kind::Ordinary),
+        action: Action::Press(c),
+        view: &view,
+        marked: true,
+        now: Moment::default(),
+    };
+    assert_eq!(question(Guard::default().judge(&caller, case, None)).risk, Risk::Send);
+}
+
+/// An app that hangs in front, or is slow to come there, doesn't keep the front.
+#[test]
+fn an_app_that_hangs_in_front_gives_it_back() {
+    let troubles =
+        [vec![Mischief::Act(2, Twist::Hang { happens: false })], vec![Mischief::Sluggish(1_500)], vec![]];
+    for trouble in troubles {
+        let save = w(Role::Button, "Save").does(did("saved"));
+        let mut app = FakeApp::new(1, "App", vec![w(Role::Window, "App"), save]);
+        app.widgets[1].shy = true;
+        let desk = Desk::new(vec![app]);
+        // The first try is from behind. In front it takes a few until the app notices where it is.
+        for n in 2..12 {
+            trouble.iter().for_each(|t| {
+                desk.fake.world().suffer(
+                    1,
+                    &match t {
+                        Mischief::Act(_, twist) => Mischief::Act(n, twist.clone()),
+                        other => other.clone(),
+                    },
+                );
+            });
+        }
+        let out = desk.does(&[("click", "Save", "")]);
+        assert_eq!(desk.fake.world().front, Some(99));
+        assert!(!out.borrowed.is_empty());
+        for b in &out.borrowed {
+            assert!(b.took <= Duration::from_millis(250), "{trouble:?} kept it {:?}", b.took);
+        }
+    }
 }
