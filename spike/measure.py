@@ -138,6 +138,18 @@ def tree():
                 print("\n".join(lines[:2]), flush=True); t.end(); os.kill(pid, 9)
     finally: save("tree", d)
 
+def phases(what, pid):
+    """Where the time of a read goes, by what the hands say as they go."""
+    r = subprocess.run([str(BUILD / "spike-hands"), str(pid)], input="read\n" * 60, capture_output=True, text=True, env=os.environ | {"THIRDHAND_TRACE": "1"}, timeout=60)
+    gaps, last = {}, None
+    for l in r.stderr.splitlines():
+        at, _, said = l.partition(" ")
+        try: at = float(at)
+        except ValueError: continue
+        if last and said != "to read": gaps.setdefault(said, []).append((at - last) * 1e3)
+        last = at
+    for said, ms in gaps.items(): print(f"{what:6} until “{said}”: n={len(ms)} median {sorted(ms)[len(ms)//2]:.2f} ms", flush=True)
+
 def hands(what):
     """The finished hands against the prototype's own reader. A list slows down as it is read, so each reader has fresh copies of it."""
     d = {"what": what, "ns": {}, "counts": {}}; rng = random.Random(3); both = ("swift", "hands")
@@ -151,6 +163,7 @@ def hands(what):
             for w in rng.sample(both, 2): note(w, "read", tools[w].ask("read"))
             note("hands", "near", tools["hands"].ask("near"))
         t = tools["hands"]; t.send("text"); t.until("."); t.end(); tools["swift"].end()
+        phases(what, pid)
         # A new one asks each thing by itself the first time, and all in one question the second.
         t = Tool("hands", pid); same = [(t.send("text"), t.until("."))[1] for _ in range(2)]; t.end()
         print(what, "asked singly and whole:", "the same" if same[0] == same[1] else f"DIFFERENT {[l for l in zip(*same) if l[0] != l[1]][:8]} {list(map(len, same))}", flush=True)
