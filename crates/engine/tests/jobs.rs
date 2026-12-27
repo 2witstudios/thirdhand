@@ -114,6 +114,6 @@ fn questions_in_ordinary_jobs() {
         (steps.len(), first, again, asked(app(1), &others, &mut habits))
     });
     // Steps, then questions the first time, for the very same once more, and for other people and orders.
-    // What is filled in, chosen or selected is part of what is remembered.
-    assert_eq!(counts, [(7, 4, 0, 2), (9, 3, 0, 3), (6, 1, 0, 1), (8, 5, 0, 5)]);
+    // What is filled in, chosen or selected is part of what is remembered, and what the window says.
+    assert_eq!(counts, [(7, 4, 0, 4), (9, 3, 0, 3), (6, 1, 0, 1), (8, 5, 0, 5)]);
 }

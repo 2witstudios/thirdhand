@@ -2,10 +2,11 @@
 //! for nothing, and "Cancel" if it is known what it refuses.
 
 use crate::hands::{App, Kind};
-use crate::known::{ASKS, CONDITIONS, CONDITIONS_UNSPACED, SAYS, SAYS_UNSPACED};
+use crate::known::{ASKS, ASKS_LAST, CONDITIONS, CONDITIONS_UNSPACED, PREVENTS, SAYS, SAYS_UNSPACED};
 use crate::letters::{readable, spaced};
 use crate::lexicon::WINDOWS;
-use crate::names::{amounts, harmless, said, under_way};
+use crate::money::amounts;
+use crate::names::{harmless, said, under_way};
 use crate::phrases::{LOSES, LOSES_UNSPACED, SAVING, SAVING_UNSPACED};
 use crate::risk::Risk;
 use crate::view::{Control, Role, Tick, View};
@@ -108,23 +109,26 @@ pub(crate) fn refused(texts: &[&str], label: &str, form: bool) -> Vec<Risk> {
     all
 }
 
-/// Whether it is a question about something risky, asked straight: no to it does no harm. "Keep these?"
-/// and "Stop deleting?" aren't.
+/// Whether it is a question about one risky thing, asked straight: no to it does no harm. "Keep these?" and
+/// "Stop deleting?" aren't, nor is "Block this payment?", where no lets it go on.
 fn safe_to_refuse(text: &str) -> bool {
-    if !question(text) {
+    let words = spaced(&readable(text));
+    if !question(text) || PREVENTS.has(&words) {
         return false;
     }
-    let words = spaced(&readable(text));
     // What is asked about begins here.
     let after =
         |e: &str| words[1..].strip_prefix(e).filter(|rest| rest.starts_with(' ')).map(|_| e.len() + 2);
-    let asks = ASKS.all().filter_map(after).max();
+    let first = ASKS.all().filter_map(after).max();
+    let last = ASKS_LAST.all().filter_map(after).max();
+    let asks = first.max(last);
     // "Are you sure?" is about what else is said.
     if asks.is_some_and(|at| at >= words.len()) {
         return true;
     }
     let (from, end) = (asks.unwrap_or(1), words.trim_end().len());
-    WINDOWS.find(&words).iter().any(|(_, h)| h.from == from || asks.is_some() && h.to == end)
+    let [(_, one)] = WINDOWS.find(&words)[..] else { return false };
+    one.from == from || last.is_some() && one.to == end
 }
 
 pub(crate) fn question(text: &str) -> bool {
@@ -141,7 +145,7 @@ pub(crate) fn sentence(text: &str) -> bool {
 }
 
 /// Whether all it says is known to ask for nothing and to do nothing.
-fn statement(text: &str) -> bool {
+pub(crate) fn statement(text: &str) -> bool {
     let clear = readable(text);
     let bare = clear.trim().trim_end_matches(['.', '!', '。', '…']);
     if !bare.contains(char::is_alphabetic) {

@@ -65,6 +65,7 @@ fn a_choice_that_cannot_be_set_right_ends_the_call_and_nothing_is_sent() {
 #[test]
 fn a_panic_in_front_gives_the_front_back() {
     let desk = Desk::new(vec![apps::form(1)]);
+    desk.person.yes.store(true, std::sync::atomic::Ordering::SeqCst);
     let steps = json!([{"do": "press", "target": "cmd+s"}]);
     let fails = || {
         let lent = desk.fake.world().is_lent();
