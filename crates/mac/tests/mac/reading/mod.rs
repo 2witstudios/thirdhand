@@ -124,3 +124,12 @@ pub(crate) fn hangs_in_list(form: &Form) {
     }
     assert!(cut > 0, "it never hung while the rows were read");
 }
+
+/// All in one thread, which never ends in between: what is only let go when a thread ends would add up here.
+pub(crate) fn leaves_nothing(form: &Form) {
+    let (mac, app, long) = (Mac::default(), found(form), listed(form));
+    let read = |mac: &Mac, app: &App| drop(mac.read(app, Scope::Whole, soon()).unwrap());
+    heap::stays_flat("reads of the form", 4000, || read(&mac, &app));
+    heap::stays_flat("reads of the list of 60", 60, || read(&mac, &long));
+    heap::stays_flat("new hands and their first read", 500, || read(&Mac::default(), &app));
+}

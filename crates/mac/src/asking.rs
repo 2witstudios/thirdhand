@@ -72,7 +72,7 @@ impl Early {
         let (its, questions, which) = (of.clone(), Arc::clone(questions), usize::from(sorts.left_out));
         std::thread::spawn(move || {
             let whole = its.ask_whole(&questions.window[which], until);
-            clock::trace("told all at once");
+            clock::trace_read(|| "told all at once".to_owned());
             drop(tell.send(whole));
         });
         Early { of, told }
@@ -211,10 +211,9 @@ impl Tree for Asking<'_> {
         }
         // Their roles only: a trace holds nothing that a window says.
         again.dedup();
-        clock::trace(&format!(
-            "{all} things told at once, {} to be asked again: {again:?}",
-            all - sure.len()
-        ));
+        clock::trace_read(|| {
+            format!("{all} things told at once, {} to be asked again: {again:?}", all - sure.len())
+        });
         self.ahead.borrow_mut().extend(sure);
     }
 
@@ -226,7 +225,9 @@ impl Tree for Asking<'_> {
         let both = el.ask(self.rows, self.until)?;
         let [all, view] = &both[..] else { return Err(Lost::Unclear) };
         let rows = Rows { all: all.elements(), in_view: view.elements() };
-        clock::trace(&format!("a table: {} rows, {} of them in view", rows.all.len(), rows.in_view.len()));
+        clock::trace_read(|| {
+            format!("a table: {} rows, {} of them in view", rows.all.len(), rows.in_view.len())
+        });
         Ok(rows)
     }
 }

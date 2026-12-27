@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod form;
+mod heap;
 mod reading;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -25,7 +26,7 @@ use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 15] = [
+const ALL: [(&str, Test); 16] = [
     // First, while Finder has no window: a later test opens one.
     ("Finder without a window gets the front back", to_finder),
     ("the other way of giving it back works too", other_way),
@@ -41,6 +42,7 @@ const ALL: [(&str, Test); 15] = [
     ("the form is found by its names, and by its process", reading::finds),
     ("a long list is read, rows out of view included", reading::list),
     ("an app that hangs while its list is read is told as far as it got", reading::hangs_in_list),
+    ("a long run of reads leaves nothing behind", reading::leaves_nothing),
     ("it hears of the front without working for it", idles),
 ];
 

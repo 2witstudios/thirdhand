@@ -54,13 +54,13 @@ impl Session {
     }
 
     pub(crate) fn read(&mut self, scope: Scope, until: Moment) -> Result<View, Trouble> {
-        clock::trace("to read");
+        clock::trace_read(|| "to read".to_owned());
         self.wake.ask(&self.app, &self.key, until);
         let at = clock::now();
         let sorts = &self.sorts;
         let early = self.kept.next().map(|w| Early::ask(w, &self.questions, &sorts.borrow(), until));
         let top = self.app.ask(&self.top, until).map_err(trouble)?;
-        clock::trace("told which windows");
+        clock::trace_read(|| "told which windows".to_owned());
         let [in_use, windows, focus] = &top[..] else { return Err(Trouble::Hung) };
         let mut roots: Vec<El> = in_use.element().into_iter().collect();
         roots.extend(windows.elements().into_iter().filter(|w| Some(w) != in_use.element().as_ref()));
@@ -87,7 +87,7 @@ impl Session {
             real.push(w);
         }
 
-        clock::trace(&format!("{} windows known", real.len()));
+        clock::trace_read(|| format!("{} windows known", real.len()));
         let asking = Asking {
             questions: &self.questions,
             rows: &self.rows,
@@ -99,7 +99,7 @@ impl Session {
         let (controls, cut) = walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
         let focus = self.focus(focus);
         let default = default.map(|b| self.kept.id(&b, false));
-        clock::trace("read");
+        clock::trace_read(|| "read".to_owned());
         self.listen(until);
         let view = View { at, controls, focus, default, files, cut };
         if self.wake.waits(&view) { Err(Trouble::Hung) } else { Ok(view) }

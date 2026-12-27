@@ -2,6 +2,8 @@
 //! runs on machines nobody is using: `cargo test -p mac-hands --test web -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod heap;
+
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::process::Command;
@@ -123,6 +125,9 @@ fn sites(browser: &str, port: u16) {
         let outside = view.controls.iter().filter(|c| !c.place.is_page()).count();
         assert!(outside > 0, "the browser's own controls are on no website");
     }
+    heap::stays_flat("reads of the page", 1500, || {
+        mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).unwrap();
+    });
     chooses(&mac, &app, &again);
 }
 
