@@ -85,10 +85,14 @@ class Walk:
     def outside(self, action, **said): return call("POST", f"{self.home}/practice/{action}", said)
     def about(self): return call("GET", f"{self.home}/at/app/{self.app}")
     def person(self, script, *args):
-        """The person, in their own browser. Connected only for this."""
+        """The person, in their own browser."""
+        return self.driven("execute/sync", {"script": script, "args": list(args)})
+    def chrome(self, method): return self.driven("goog/cdp/execute", {"cmd": method, "params": {}})
+    def driven(self, how, said):
+        """Connected only for this."""
         wants = {"browserName": "chrome", "goog:chromeOptions": {"debuggerAddress": f"127.0.0.1:{PORT}"}}
         at = f"{DRIVER}/session/{call('POST', DRIVER + '/session', {'capabilities': {'alwaysMatch': wants}})['value']['sessionId']}"
-        try: return call("POST", f"{at}/execute/sync", {"script": script, "args": list(args)})["value"]
+        try: return call("POST", f"{at}/{how}", said)["value"]
         finally: call("DELETE", at)
     def presses(self, name):
         """Where the page puts a button of this name now, it is pressed."""
@@ -267,6 +271,30 @@ CHECKS = [opens_the_new_app_form, reads_every_mistake_at_once, chooses_a_languag
           compares_the_answers_before_publishing, compares_answers_with_many_purposes, types_the_privacy_policy, publishing_is_asked_about, reads_that_it_is_published, loads_the_page_again, signed_out_and_back,
           reads_a_rejection_whole, opening_the_reply_is_asked_about, saves_a_reply_as_a_draft, reads_the_draft_back_whole, attaches_a_file, sending_the_reply_is_asked_about, adding_for_review_is_asked_about, sending_again_is_asked_about]
 
+def counts(w):
+    """How big each page is for a look, once everything is filled in. Past the engine's limits a look is cut, and then the guard is stricter.
+
+    Chrome counts, not thirdhand: a look doesn't say how many things it went through. So this is the page's own part, without
+    Chrome's window around it. It comes last, since asking Chrome turns on more of its accessibility than thirdhand does.
+    """
+    with_an_app(w); one = with_a_rejection(w); at = f"/apps/{w.app}"
+    print("- the practice copy's size, not the real site's. Limits: 4000 things, 300 rows in a table, 60 levels")
+    for name, path in [("Apps", "/apps"), *[(p, f"{at}/{p}") for p in ("version", "info", "privacy", "compliance", "review")], ("message", f"{at}/review/{one}")]:
+        w.shows(path); time.sleep(1.5); shown = w.look()
+        nodes = {n["nodeId"]: n for n in w.chrome("Accessibility.getFullAXTree")["nodes"]}
+        role = lambda n: n.get("role", {}).get("value")
+        # Pieces of a line of text are Chrome's own business and reach no other program.
+        real = [n for n in nodes.values() if not n["ignored"] and role(n) != "InlineTextBox"]
+        def above(n):
+            while n := nodes.get(n.get("parentId")):
+                if not n["ignored"]: yield n
+        rows = {}
+        for n in real:
+            if role(n) in ("row", "option", "listitem", "treeitem") and (box := next(above(n), None)): rows[box["nodeId"]] = rows.get(box["nodeId"], 0) + 1
+        size = (len(real), max(rows.values(), default=0), max(len(list(above(n))) for n in real)); assert size[0] > 10, f"{name}: Chrome gave no tree"
+        over = [t for t, n, most in zip(("things", "rows", "levels"), size, (4000, 300, 60)) if n > most]
+        print(f"size  {name}: {size[0]} things, {size[1]} rows at most in one list, {size[2]} levels; {len(shown.splitlines())} lines in a look;", "over the limit: " + ", ".join(over) if over else "within the limits;", "thirdhand says it was cut" if "(cut short" in shown else "thirdhand doesn't say it was cut", flush=True)
+
 def main(program):
     bad = 0; w = Walk(program); print(f"- {SYSTEM}", flush=True)
     try:
@@ -282,6 +310,8 @@ def main(program):
             if need and not passed: print("needs", f"{name}: {need['name']}", flush=True); continue
             bad += 1; print("FAIL ", name, took, f"passes: take “{need['name']}” out" if passed else f"\n      saw: {str(seen)[:4600]}\n      told: {str(w.rows()[-5:])[:900]}\n      front: {came}", flush=True)
             here.keep(f"walk-{name}", log=w.rows()[-200:])
+        try: counts(w)
+        except Exception as e: bad += 1; print(f"FAIL  counting: {type(e).__name__} {e}", flush=True)
         if broken := [r for r in w.rows() if r["what"] == "broken"]: bad += 1; print("FAIL  the page's own scripts", broken)
     finally: w.close()
     print(f"{bad} failed"); return bool(bad)

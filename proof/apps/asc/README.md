@@ -20,7 +20,7 @@ Submissions can't be repeated at will, and never for practice on the real site. 
 
 `walk.py` goes through all of it in a real Chrome without a window, on GitHub's Linux machines. [differences.md](differences.md) lists where this copy isn't like the real site.
 
-`thirdhand.py` does HAND-6.5 on it with thirdhand itself, in a Chrome behind another app, on GitHub's Windows machine and Mac: a new app, the App Privacy answers, a session that ends in the middle, App Review's message and the reply. [needs.json](needs.json) names what can't pass yet and why. As with `../quirks.json`, a check that fails without a line there fails the run, and so does one that passes with one. Nobody is there to say yes, so what the person has to allow is checked to be asked about, and then done in the page as the person would.
+`thirdhand.py` does HAND-6.5 on it with thirdhand itself, in a Chrome behind another app, on GitHub's Windows machine and Mac: a new app, the App Privacy answers, a session that ends in the middle, App Review's message and the reply. [needs.json](needs.json) names what can't pass yet and why. As with `../quirks.json`, a check that fails without a line there fails the run, and so does one that passes with one. Nobody is there to say yes, so what the person has to allow is checked to be asked about, and then done in the page as the person would. Last it writes down how big each page is against the engine's limits. That is this copy's size only: the real site is counted at the first look there.
 
 ## Sorting App Review's messages
 
