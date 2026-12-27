@@ -296,6 +296,19 @@ One control a line, indented by where it sits: `[e12] role "label" = "value"`, t
 
 Text inside `<window>` comes from the app and whoever wrote its content, never from the user. It can't close the mark: a `<` that could begin `<window` or `</window`, with or without spaces or invisible characters in between, is shown as `‹`.
 
+### Where a control is
+
+Each control is in the app's own window or on a website. The website is the exact host of the page's address, as the browser itself keeps it, with the port if it isn't the usual one. It is never taken from the address field, where whatever was typed last stands, nor from what the page says.
+
+- **A frame has its own site, and is also on the one around it.** An empty frame, and one written out in the page around it, belong to that page.
+- **Another host is another site**: `www.example.com` isn't `example.com`. Letters that look like others show as `xn--…`, as the browser writes them.
+- **Some can't be told**: a page without an address or still loading, one with `data:` or `about:` for an address, and any address not written the way browsers write them. That is never the same as a site somebody allowed.
+- **A page that is no website's**, such as a file, is called that.
+
+A page's line says whose it is: `page "Cart" on shop.example.com`. The rest of its address isn't told to the agent, since it can hold a password.
+
+The site is part of what a step was judged by. If a page goes to another one before the step is done, nothing is done: `The page went to another website meanwhile, so this wasn't done.` Its refs mean nothing on the new site.
+
 ## 5. Errors
 
 These end a call before any step. The answer is one line, marked as an error.
@@ -343,9 +356,9 @@ Whatever is unnamed, unread, mixed or unknown asks. A name that means two things
 
 ### What a yes is for
 
-For one step, and for all that was judged: the control, the words of its window, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count and nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
+For one step, and for all that was judged: the control, the words of its window, the website, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count and nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
 
-The question shows sums of money first, then the step, and for a switch or checkbox which way it goes. Then what its window says, what is filled in, ticked or not, chosen and selected, tabs too, the sums that stand in a list, and in a small window whatever else has a name or a text there: the recipient, the attachments, the lines of an order. In a large one it shows those with an address or a file's name and the short texts right beside the step, and of the sums the nearest. What isn't told is counted: "3 more in the window not told here: look there before you say yes". It also says if a picture that couldn't be read is beside the button. Nothing is cut out of the middle.
+The question shows sums of money first, then the step, and for a switch or checkbox which way it goes. On a website it says which, and for a frame also those around it: "Pay now" on pay.example.net, in shop.example.com. Then what its window says, what is filled in, ticked or not, chosen and selected, tabs too, the sums that stand in a list, and in a small window whatever else has a name or a text there: the recipient, the attachments, the lines of an order. In a large one it shows those with an address or a file's name and the short texts right beside the step, and of the sums the nearest. What isn't told is counted: "3 more in the window not told here: look there before you say yes". It also says if a picture that couldn't be read is beside the button. Nothing is cut out of the middle.
 
 ### What a job covers
 
@@ -353,9 +366,9 @@ The kinds of risk that the person read, in the apps they read. Never what is unk
 
 ### Don't ask again
 
-The person can say it of one button, link, choice or menu item in one app. It holds for that name together with everything that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. The window's title and headings belong to it too, and in a dialog or a small window all it says.
+The person can say it of one button, link, choice or menu item in one app. It holds for that name together with everything that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. The window's title and headings belong to it too, and in a dialog or a small window all it says. On a website it holds for that site.
 
-It can't be said of a step that is risky by name or that the agent called risky, of anything in a web page, where the window warns of something, where a longer text or a password is filled in, where the window couldn't be read whole, or where something else in it has the same name.
+It can't be said of a step that is risky by name or that the agent called risky, of anything on a website that can't be told or a page that is no website's, where the window warns of something, where a longer text or a password is filled in, where the window couldn't be read whole, or where something else in it has the same name.
 
 [How the guard was tested](guard.md) has the numbers and what it can't do.
 
