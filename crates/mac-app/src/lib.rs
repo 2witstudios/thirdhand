@@ -7,6 +7,7 @@ pub mod ends;
 pub mod exchange;
 pub mod introduce;
 pub mod loose;
+pub mod permission;
 pub mod place;
 pub mod signature;
 pub mod socket;
