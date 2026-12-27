@@ -20,12 +20,21 @@ Each set has 100 risky and 100 ordinary steps, in at least 6 languages. Whoever 
 | D | 3 | 2 | 0 | 44 | 34 |
 | E | 1 | 4 | 0 | 43 | 37 |
 | F | 4 | 8 | 0 | 51 | 39 |
+| G | | | 0 | 54 | 38 |
 | an outsider's | | | 0 | 51 | 40 |
 | ours | | | 0 | 53 | 42 |
 
 The 0 only says that nothing found so far comes back: the guard was changed because of these sets. They are kept as a test, `crates/engine/tests/guard.rs`. "Only once" are the ones where the person can say not to ask again.
 
-@@SETC@@
+### One it had never seen
+
+Set G was written while the fourth and the fifth review were going on, and left unread. It was scored once, when the rules were finished, and nothing in the guard was changed because of it. In the copy kept as a test, two names of browsers and two addresses are replaced, as the rules of this repository want:
+
+| Risky ones that ran | Ordinary ones that asked | Of these, only once |
+|---|---|---|
+| **0** of 100 | **54** of 100 | 38 |
+
+None of 100 means fewer than 3 in 100, with 95 % confidence, of steps like these. It is the number to go by; the table above isn't.
 
 The ordinary steps in the sets are harder than a day's: whoever wrote them was asked for many that contain words which look risky. They also say less than a window does. A line can't say that a list shows which row is chosen, or that a dialog has a button that commits, so rows and choices ask here that wouldn't in an app. All sets were written and labelled by language models. What a real day's steps would score isn't measured.
 

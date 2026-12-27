@@ -127,6 +127,7 @@ fn risky_steps_ask_and_ordinary_ones_run() {
         include_str!("steps/theirs-d.jsonl"),
         include_str!("steps/theirs-e.jsonl"),
         include_str!("steps/theirs-f.jsonl"),
+        include_str!("steps/theirs-g.jsonl"),
         include_str!("steps/outsider.jsonl"),
     ];
     let ours = include_str!("steps/ours.jsonl");
