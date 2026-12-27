@@ -7,6 +7,7 @@ use std::time::Duration;
 use asking::{Answer, Button, Chat, Place, Rule, Word, flat};
 use engine::guard::{Ask, Question, Said};
 use engine::place::Site;
+use engine::risk::Risk;
 use engine::rules::Where;
 
 use crate::host::OwnWindow;
@@ -20,18 +21,31 @@ const SHOWN: usize = 1000;
 
 /// What a question is headed by.
 pub fn heading(question: &Question) -> String {
-    format!("Let an agent do this in {}?", flat(&question.app))
+    format!("An agent wants to do this in {}:", flat(&question.app))
+}
+
+/// Why it is asked, if something in it was recognised. Else the step says all there is to say.
+fn reason(question: &Question) -> Option<String> {
+    (question.risk != Risk::Unclear).then(|| format!("It {}.", question.risk))
+}
+
+/// What would be done, as a sentence of its own.
+fn step(question: &Question) -> String {
+    let what = flat(&question.what);
+    let mut rest = what.chars();
+    rest.next().map_or(String::new(), |first| first.to_uppercase().chain(rest).collect())
 }
 
 /// What it says below that, each thing on a line of its own.
 pub fn words(question: &Question) -> String {
-    let Question { window, risk, what, caller, .. } = question;
+    let Question { window, caller, .. } = question;
+    let what = step(question);
     let more = what.chars().count().saturating_sub(SHOWN);
-    let mut what: String = flat(what).chars().take(SHOWN).collect();
+    let mut what: String = what.chars().take(SHOWN).collect();
     if more > 0 {
         what += &format!("… and {more} more characters");
     }
-    let mut lines = vec![what, format!("It {risk}.")];
+    let mut lines: Vec<String> = reason(question).into_iter().chain([what]).collect();
     lines.extend((!window.is_empty()).then(|| format!("Window: {}", flat(window))));
     lines.extend((!caller.is_empty()).then(|| format!("Asked by: {}", flat(caller))));
     lines.extend(longer(question).map(|(_, words)| words.to_owned()));
@@ -53,10 +67,11 @@ pub fn longer(question: &Question) -> Option<(&'static str, &'static str)> {
 
 /// The whole question on one line, for a chat. Nothing if it doesn't fit there.
 fn line(question: &Question) -> Option<asking::Question> {
-    let Question { window, risk, what, .. } = question;
-    let window = flat(window).replace(['“', '”'], "\"");
+    let window = flat(&question.window).replace(['“', '”'], "\"");
     let place = if window.is_empty() { String::new() } else { format!(", in the window “{window}”") };
-    let line = format!("{} {}{place}. It {risk}.", heading(question), flat(what));
+    let step = format!("{}{place}.", step(question));
+    let line = [Some(heading(question)), reason(question), Some(step)];
+    let line = line.into_iter().flatten().collect::<Vec<_>>().join(" ");
     let mut asked = asking::Question::new(&line, &question.app)?;
     if question.for_job.is_some() {
         asked = asked.for_the_job();

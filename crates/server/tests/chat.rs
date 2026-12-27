@@ -83,7 +83,7 @@ fn a_yes_is_not_for_what_the_control_has_become_since() {
 #[test]
 fn what_does_not_fit_a_chat_is_asked_whole_in_the_window() {
     let desk = form();
-    let around = "Let an agent do this in Form? click “”. With “Plan”: “Free”, “Newsletter” off, in the window “New customer”. It is risky, the agent says.";
+    let around = "An agent wants to do this in Form: It is risky, the agent says. Click “”. With “Plan”: “Free”, “Newsletter” off, in the window “New customer”.";
     // Characters, not bytes.
     let fits = "é".repeat(300 - around.chars().count());
     let at = desk.fake.world().apps[0].widgets.iter().position(|w| w.control.label == "Import…").unwrap();
