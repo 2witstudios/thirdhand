@@ -22,8 +22,14 @@ def beside(how, work):
     gap, pause, lead, seconds = how
     w = subprocess.Popen([here.WITNESS, *map(str, (seconds, gap, pause))], stdout=subprocess.PIPE, text=True); w.stdout.readline(); had = front(); time.sleep(lead)
     ok, out, ms = work(); said = json.loads(w.stdout.readline()) | {"front": had}; w.wait(); return ok, said, ms, out
+def fair(how, work):
+    """A try in which another program had the front before the work began says nothing about it: once more, twice at most."""
+    for left in (2, 1, 0):
+        got = beside(how, work)
+        if got[1]["typed"] or got[1]["front"] == "Witness" or not left: return got
+        print("       again:", got[1]["front"], "was in front before it began, and nobody typed", flush=True)
 def check(name, runs, work, *how, keys):
-    got = [beside(how, work) for _ in range(runs)]; typed = [g[1] for g in got]
+    got = [fair(how, work) for _ in range(runs)]; typed = [g[1] for g in got]
     wrong, lost = [g for g in got if not g[0]], [t for t in typed if t["typed"] != t["arrived"]]; ok = not wrong and all(t["typed"] for t in typed) and (not keys or not lost)
     print("ok  " if ok else "FAIL", f"{name}: {runs - len(wrong)} of {runs} forms right, {runs - len(lost)} of {runs} times every key arrived ({sorted(g[2] for g in got)} ms)", flush=True)
     if not ok: bad.append(name); here.keep(name, seen=got); print("     saw:", [(g[1], g[3][:300]) for g in wrong[:2]] or lost[:2] or [f"typed nothing; in front when it began: {t['front']}" for t in typed if not t["typed"]])

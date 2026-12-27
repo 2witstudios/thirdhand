@@ -13,7 +13,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::desk::{self, Win, at};
-use crate::{clock, ears, lock, quirks};
+use crate::{clicks, clock, ears, lock, quirks};
 
 #[derive(Default)]
 struct State {
@@ -286,8 +286,15 @@ fn always_on_top(window: isize) -> bool {
     unsafe { GetWindowLongPtrW(at(window), GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 }
 }
 
+/// Whether a window is one that an app has opened over the person's while something is done in it.
+pub(crate) fn came_over(window: isize, theirs: isize) -> bool {
+    let pid = desk::app_of(window);
+    let new = |s: &mut State| s.kept(pid) && !s.above.get(&pid).is_some_and(|a| a.contains(&window));
+    pid != 0 && pid != desk::app_of(theirs) && state(new)
+}
+
 /// Lays a window right behind another. It waits for no app.
-fn lay(window: isize, behind: isize) {
+pub(crate) fn lay(window: isize, behind: isize) {
     let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
     // SAFETY: handles and numbers.
     let _ = unsafe { SetWindowPos(at(window), Some(at(behind)), 0, 0, 0, 0, how) };
@@ -311,6 +318,7 @@ pub(crate) fn hush(pid: u32, windows: &[Win]) {
         s.last = front.unwrap_or(s.last);
         s.touched.insert(pid, (ears::tick(), clock::now() + quirks::LATE));
     });
+    clicks::watch();
     let mut held = lock(&HELD);
     for w in windows.iter().filter(|w| !desk::draws_itself(&w.class)) {
         if let Some(old) = held.iter_mut().find(|h| h.window == w.handle) {

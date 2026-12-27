@@ -51,3 +51,9 @@ pub(crate) const HANGS: Duration = Duration::from_millis(20);
 /// this long, it is pressed once more. Not a wait by itself: it ends when the menu is there.
 /// Test: the toolkit suite's menu in Electron. Goes when Chromium takes that press.
 pub(crate) const REOPENS: Duration = Duration::from_millis(150);
+
+/// Windows, all versions. A person's click waits this long for a menu that is just being taken from under
+/// it. The system waits 300 ms for whoever looks at clicks, and then no longer asks them.
+/// Not a wait by itself: it ends when the menu is gone, within a few milliseconds.
+/// Test: the toolkit suite's clicks. Goes if a menu can be opened behind another window at once.
+pub(crate) const CLICK: Duration = Duration::from_millis(100);

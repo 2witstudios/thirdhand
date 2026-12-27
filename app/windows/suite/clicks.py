@@ -1,11 +1,11 @@
-"""Lists and menus lie over the person's window for some milliseconds. A click of theirs in just that time must choose nothing in the
-agent's app, and one on a menu's shadow must be theirs. A window of the person's covers the app, and is clicked as soon as something
+"""Lists and menus lie over the person's window for some milliseconds. A click of theirs in just that time must reach their
+window and choose nothing in the agent's app, and so must one on a menu's shadow. A window of the person's covers the app, and is clicked as soon as something
 of the app's lies over it. Used by toolkits.py; takes the mouse."""
 import ctypes, json, pathlib, subprocess, sys, threading, time, winreg
 from ctypes import wintypes as t
 u, dwm = ctypes.WinDLL("user32"), ctypes.WinDLL("dwmapi")
 for f in ("GetForegroundWindow", "WindowFromPoint", "GetAncestor"): getattr(u, f).restype = t.HWND
-u.WindowFromPoint.argtypes = [t.POINT]; u.GetAncestor.argtypes = [t.HWND, t.UINT]; EACH = ctypes.WINFUNCTYPE(ctypes.c_bool, t.HWND, t.LPARAM)
+u.WindowFromPoint.argtypes = [t.POINT]; u.GetAncestor.argtypes = [t.HWND, t.UINT]; EACH = ctypes.WINFUNCTYPE(t.BOOL, t.HWND, t.LPARAM)
 for f in ("IsWindowVisible", "GetWindowThreadProcessId", "GetWindowRect", "GetClassNameW", "SetWindowPos"): getattr(u, f).argtypes = None
 def over(mine, pid):
     """The app's windows above this one: (window, class, place)."""
@@ -55,12 +55,14 @@ def a_click_just_then_chooses_nothing(app, agent):
             (ok, out), hit = during(person, app, lambda k: k != "SysShadow", lambda p, _: ((p[0] + p[2]) // 2, p[1] + 12), lambda: agent.act(app, ("choose", "Plan", plan)))
             chosen, line = values(app)[before:], (out.splitlines() + ["", ""])[1]; shows = f'"Plan" = "{plan}"' in agent.look(app)[1]
             seen.append((hit.get("app"), hit.get("theirs"))) if hit else seen.append("nothing over")
+            if hit and not hit["theirs"]: wrong.append(f"the click went elsewhere: {hit}")
             if any(v != plan for v in chosen) or ok and not shows: wrong.append(f"asked for {plan}, the app was told {chosen}, shows it: {shows}; {line}; {hit}")
         for n in range(6):
             if not person.front(): continue
             before = sum(r["what"] == "menu" for r in app.rows())
             (ok, out), hit = during(person, app, lambda k: k != "SysShadow", lambda p, _: ((p[0] + p[2]) // 2, (p[1] + p[3]) // 2), lambda: agent.act(app, *([("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("menu", "Actions > Refresh")])))
             times = sum(r["what"] == "menu" for r in app.rows()) - before; seen.append(("menu", hit.get("app"), hit.get("theirs"))) if hit else seen.append("nothing over")
+            if hit and not hit["theirs"]: wrong.append(f"the click went elsewhere: {hit}")
             if times > 1: wrong.append(f"the menu's command ran {times} times; {hit}")
     finally: person.p.terminate()
     print("       clicked (on the app's window, theirs):", {str(s): seen.count(s) for s in seen}, flush=True)

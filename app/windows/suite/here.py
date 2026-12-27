@@ -44,12 +44,12 @@ def close(name):
     """Ask an app the tests opened to close, as its close button does."""
     if name in ours: p = ours.pop(name); p.terminate(); p.wait(); return
     u = ctypes.windll.user32; mine = ours.pop(name + "?", set())
-    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
     def each(h, _):
         p = ctypes.c_ulong(); u.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(p))
         if p.value in mine and u.IsWindowVisible(ctypes.c_void_p(h)): u.PostMessageW(ctypes.c_void_p(top[0] or h), 0x10, None, None)
         return True
-    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
     def frames(h, _):
         """A Store app's window is inside one drawn by another process."""
         b = ctypes.create_unicode_buffer(64); u.GetClassNameW(ctypes.c_void_p(h), b, 64)
@@ -92,7 +92,7 @@ def chrome_up(profile, url):
     return lambda: ours[profile].pid, lambda: u.SetForegroundWindow(ctypes.c_void_p(was))
 def minimise(pid):
     u = ctypes.windll.user32
-    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
     def each(h, _):
         p = ctypes.c_ulong(); u.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(p)); b = ctypes.create_unicode_buffer(64); u.GetClassNameW(ctypes.c_void_p(h), b, 64)
         if p.value == pid and b.value == "Chrome_WidgetWin_1" and u.IsWindowVisible(ctypes.c_void_p(h)): u.ShowWindow(ctypes.c_void_p(h), 7)

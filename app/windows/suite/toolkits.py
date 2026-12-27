@@ -46,7 +46,7 @@ def choosing_at_once(app, agent):
     finally: check.OUT = kept; [b.kill() for b in busy]
     return not wrong, f"{len(wrong)} of 15 wrong\n" + "\n".join(wrong[:2])
 check.CHECKS.append(choosing_at_once)
-u = ctypes.WinDLL("user32"); u.GetForegroundWindow.restype = wintypes.HWND; EACH = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+u = ctypes.WinDLL("user32"); u.GetForegroundWindow.restype = wintypes.HWND; EACH = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)  # c_bool fills one byte of four: Windows then goes on where it should stop
 def over(window, app):
     """The app's windows that are shown above this one, but for a menu's shadow; and whether any is shown below it."""
     above, below, r, pid, cloaked, name = [], [], wintypes.RECT(), wintypes.DWORD(), wintypes.DWORD(), ctypes.create_unicode_buffer(80)

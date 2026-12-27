@@ -14,6 +14,7 @@ mod act;
 mod apps;
 mod bars;
 mod classic;
+mod clicks;
 mod clock;
 mod desk;
 mod ears;
