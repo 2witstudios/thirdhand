@@ -115,10 +115,20 @@ fn works(folder: &Path) {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+fn type_a_letter() {
+    use objc2_core_graphics::*;
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    for down in [true, false] {
+        let event = CGEvent::new_keyboard_event(source.as_deref(), 0, down);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 fn lists(folder: &Path) {
     form::build(folder);
-    for n in 0..24 {
-        let how = if n % 2 == 0 { "old" } else { "new" };
+    for n in 0..48 {
+        let how = ["old", "new", "old short", "new short"][n % 4];
         // SAFETY: a trial, and nothing else reads it at this moment.
         unsafe { std::env::set_var("THIRDHAND_LIST", how) };
         let form = form::open(folder, 100 + n);
@@ -128,7 +138,14 @@ fn lists(folder: &Path) {
         let out = engine.act(&call(), "Contract", &json!([{"do": "choose", "target": "Plan", "text": "Team"}]));
         println!("RESULT {how} {:?} {} lendings {:?}", clock::now().since(from), out.borrowed.len(), out.receipts);
         std::thread::sleep(Duration::from_millis(1000));
-        println!("RESULT {how} told {:?}, theirs in front {}", form.told(), form::front() == Some(form.theirs));
+        type_a_letter();
+        std::thread::sleep(Duration::from_millis(200));
+        println!(
+            "RESULT {how} told {:?}, theirs told {:?}, theirs in front {}",
+            form.told(),
+            form.told_by(1),
+            form::front() == Some(form.theirs)
+        );
     }
 }
 

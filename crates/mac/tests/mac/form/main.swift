@@ -75,6 +75,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
             window.orderBack(nil)
         }
         if someone { offersSecond() }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { told("key"); return $0 }
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { told("click"); return $0 }
         // Up, and which process it is: whoever opened it through the system isn't told.
         try? "\(getpid())".write(toFile: book + ".pid", atomically: true, encoding: .utf8)

@@ -53,6 +53,23 @@ pub(crate) fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answ
 /// Opens the list, waits until its options can be read, and shuts it. Gives what became of that, and the options.
 fn open(s: &Session, el: &El, until: Moment) -> (Result<Answer, No>, Vec<El>) {
     let from = clock::now();
+    let how = std::env::var("THIRDHAND_LIST").unwrap_or_default();
+    let new = how.starts_with("new");
+    let until = if how.ends_with("short") { until.min(from + std::time::Duration::from_millis(45)) } else { until };
+    let pid = s.pid;
+    let name = how.clone();
+    std::thread::spawn(move || {
+        let (mut was, mut seen) = (false, Vec::new());
+        while clock::now().since(from).as_millis() < 1000 {
+            let is = windows::menu_is_open(pid);
+            if was != is {
+                seen.push((clock::now().since(from).as_micros() as f64 / 1000.0, is));
+                was = is;
+            }
+            std::thread::park_timeout(std::time::Duration::from_millis(1));
+        }
+        clock::trace(&format!("TRIAL {name}: on the screen {seen:?}"));
+    });
     // The rest of the time is for shutting it.
     let most = until.min(from + clock::left(until) * 2 / 3);
     let (tell, told) = channel();
@@ -60,7 +77,9 @@ fn open(s: &Session, el: &El, until: Moment) -> (Result<Answer, No>, Vec<El>) {
     let before = el.get("AXValue", until).map(|v| v.text());
     // It answers only once the list is shut.
     std::thread::spawn(move || {
-        let _ = tell.send(its.perform("AXPress", until));
+        let did = its.perform("AXPress", until);
+        clock::trace(&format!("TRIAL answered {did:?} at {:?}", clock::now().since(from)));
+        let _ = tell.send(did);
         ears::ring();
     });
     // A click that is on its way would go into this app, so then it is broken off.
@@ -78,7 +97,6 @@ fn open(s: &Session, el: &El, until: Moment) -> (Result<Answer, No>, Vec<El>) {
     }
     let (shown, moved) = (clock::now(), moved());
     // Broken off, it may still be about to open. So it is over only once the app has answered.
-    let new = std::env::var("THIRDHAND_LIST").is_ok_and(|v| v == "new");
     let at = || clock::now().since(from).as_micros() as f64 / 1000.0;
     let (mut said, mut seen, mut asked) = (None, None, 0);
     while !clock::left(until).is_zero() {
@@ -96,29 +114,26 @@ fn open(s: &Session, el: &El, until: Moment) -> (Result<Answer, No>, Vec<El>) {
         }
         if said.is_none() {
             said = told.try_recv().ok();
-            if said.is_some() {
-                clock::trace(&format!("TRIAL answered {said:?} at {}, seen {seen:?}", at()));
-            }
         }
         if said.is_none() || new {
             ears::next(until.min(clock::now() + quirks::WINDOW_SERVER));
         }
     }
-    clock::trace(&format!("TRIAL new {new}, over at {}, seen {seen:?}, told to shut {asked} times, left {:?}", at(), clock::left(until)));
-    let pid = s.pid;
-    std::thread::spawn(move || {
-        let mut was = None;
-        let mut seen = Vec::new();
-        while clock::now().since(from).as_millis() < 900 {
-            let is = windows::menu_is_open(pid);
-            if was != Some(is) {
-                seen.push((clock::now().since(from).as_millis(), is));
-                was = Some(is);
+    let sure = said.is_some() && !windows::menu_is_open(pid) && (seen.is_some() || !matches!(said, Some(Ok(()))));
+    clock::trace(&format!("TRIAL {how}: over at {}, first seen {seen:?}, told to shut {asked} times, sure {sure}, left {:?}", at(), clock::left(until)));
+    if new && !sure {
+        let its = menu.clone();
+        std::thread::spawn(move || {
+            let end = from + std::time::Duration::from_millis(1000);
+            while !clock::left(end).is_zero() {
+                if windows::menu_is_open(pid) {
+                    let done = shut(pid, its.as_ref(), end);
+                    clock::trace(&format!("TRIAL shut late: {done} at {:?}", clock::now().since(from)));
+                }
+                std::thread::park_timeout(std::time::Duration::from_millis(5));
             }
-            std::thread::park_timeout(std::time::Duration::from_millis(1));
-        }
-        clock::trace(&format!("TRIAL new {new}, afterwards {seen:?}"));
-    });
+        });
+    }
     let shut = said.is_some() && !windows::menu_is_open(s.pid);
     // What the person did while it was open went into it.
     let moved = moved || touch::idle() < clock::now().since(from) || shows() != before;
