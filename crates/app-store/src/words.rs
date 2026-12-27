@@ -114,7 +114,7 @@ impl Quotes {
 
     /// A name in quotes, in pieces if it is very long.
     pub(crate) fn pieces(&self, name: &str) -> Vec<String> {
-        pieces(&self.0.hide(name).replace("[hidden]", "(hidden)"), (false, false), false)
+        pieces(&self.0.hide(name).replace("[hidden]", "(hidden)"), (false, false), None)
     }
 
     /// The same as one text.
@@ -127,18 +127,17 @@ impl Quotes {
     pub(crate) fn text(&self, what: &str, text: &str, file: &str, ends: usize) -> Vec<Say> {
         let hidden: Vec<char> =
             self.0.hide(text).replace("[hidden]", "(hidden)").replace("\r\n", "\n").chars().collect();
-        let piece = |part: &[char], more| pieces(&part.iter().collect::<String>(), more, true);
+        // Each piece fills a line of the card, after these words and with its signs.
+        let say = |words: String, part: &[char], more| {
+            let room = asking::LONGEST_QUESTION.saturating_sub(words.chars().count() + 6).max(PIECE);
+            Say::List(words, pieces(&part.iter().collect::<String>(), more, Some(room)))
+        };
         if hidden.len() <= 2 * ends + 100 {
-            return vec![Say::List(format!("{what} with"), piece(&hidden, (false, false)))];
+            return vec![say(format!("{what} with"), &hidden, (false, false))];
         }
-        let long = text.chars().count();
-        vec![
-            Say::List(
-                format!("{what} with {long} characters from {file}, which begin"),
-                piece(&hidden[..ends], (false, true)),
-            ),
-            Say::List("They end".to_owned(), piece(&hidden[hidden.len() - ends..], (true, false))),
-        ]
+        let begin = format!("{what} with {} characters from {file}, which begin", text.chars().count());
+        let end = &hidden[hidden.len() - ends..];
+        vec![say(begin, &hidden[..ends], (false, true)), say("They end".to_owned(), end, (true, false))]
     }
 
     /// A sentence with a name in it, and the name after it when it is too long for one.
@@ -172,9 +171,9 @@ impl Quotes {
 
 /// A name in quotes, in pieces if it is very long. What isn't plain is written out, and so is what could pass for
 /// something else: a letter of another script than the rest, a mark without its letter, and the second of two signs
-/// that each look like half a quote. `more` is whether something was before or comes after, and `lines` whether a line
-/// break is an ordinary thing in it.
-fn pieces(name: &str, more: (bool, bool), lines: bool) -> Vec<String> {
+/// that each look like half a quote. `more` is whether something was before or comes after. In a `text` a line break is
+/// an ordinary thing, a piece can be this long, and it ends with a word.
+fn pieces(name: &str, more: (bool, bool), text: Option<usize>) -> Vec<String> {
     let together = together(name);
     let (mut all, mut last) = (vec![String::new()], None::<char>);
     for c in name.chars() {
@@ -183,14 +182,16 @@ fn pieces(name: &str, more: (bool, bool), lines: bool) -> Vec<String> {
         let twice = half(c) && last.is_some_and(half);
         let sign = if plain(c) && !theirs && !alone && !twice {
             c.to_string()
-        } else if c == '\n' && lines {
+        } else if c == '\n' && text.is_some() {
             "⏎".to_owned()
         } else {
             format!("<U+{:04X}>", u32::from(c))
         };
         last = Some(c);
-        if all.last().is_some_and(|p| p.chars().count() + sign.len() > PIECE) {
-            all.push(String::new());
+        if let Some(p) = all.last_mut().filter(|p| p.chars().count() + sign.len() > text.unwrap_or(PIECE)) {
+            let word = p.rfind(' ').map(|n| n + 1).filter(|n| text.is_some() && n * 2 > p.len());
+            let rest = word.map(|n| p.split_off(n)).unwrap_or_default();
+            all.push(rest);
         }
         if let Some(piece) = all.last_mut() {
             *piece += &sign;
