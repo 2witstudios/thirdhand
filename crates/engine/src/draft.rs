@@ -31,6 +31,8 @@ pub(crate) struct Draft {
     pub(crate) there: Vec<String>,
     /// How many more there are that this doesn't tell.
     pub(crate) untold: usize,
+    /// What couldn't be read: a password, or what this call filled in and the window no longer shows.
+    pub(crate) unread: Vec<String>,
     /// Whether a picture beside it couldn't be read.
     pub(crate) picture: bool,
 }
@@ -44,7 +46,8 @@ impl Draft {
         let subject = action.control().filter(|_| !matches!(action, Action::Keys(..))).map(|c| c.id);
         let along_it = around.iter().chain(behind).filter(|c| Some(c.id) != subject);
         let along_it: Vec<(&Control, String)> = along_it.filter_map(|c| Some((c, along(c)?))).collect();
-        let mut draft = Draft::default();
+        let secrets = around.iter().filter(|c| c.secure).map(|c| quoted(&c.label));
+        let mut draft = Draft { unread: secrets.collect(), ..Draft::default() };
         let mut sums = Sums::default();
         // What it is done to and what goes along has its sums told, also where the rest of it is shortened.
         let things = reach(app, action, view);

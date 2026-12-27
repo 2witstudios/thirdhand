@@ -2,6 +2,7 @@
 
 use crate::hands::{Action, Scope};
 use crate::receipt::{self, Receipt, failed};
+use crate::risk::quoted;
 use crate::run::{Make, Run};
 use crate::text::same_but_for_spacing;
 use crate::view::View;
@@ -74,6 +75,21 @@ impl<'a> Run<'a> {
         (self.at, self.marked, self.on) = (at, marked, on);
         done
     }
+}
+
+/// What this call filled in and the window no longer shows, so that nobody can say whether it is still so.
+pub(crate) fn gone(filled: &[Filled], view: &View) -> Vec<String> {
+    let gone = filled.iter().filter(|f| holds(&f.action, view).is_none());
+    let told = |f: &Filled| {
+        let what = match &f.action {
+            Action::Write(_, text) => text.clone(),
+            Action::Set(_, n) => n.to_string(),
+            Action::Pick { option, .. } => option.label.clone(),
+            _ => return None,
+        };
+        Some(format!("{}: {}", quoted(&f.action.control()?.label), quoted(&what)))
+    };
+    gone.filter_map(told).collect()
 }
 
 pub(crate) fn still_filled(filled: &[Filled], view: &View) -> bool {

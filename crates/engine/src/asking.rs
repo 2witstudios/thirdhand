@@ -107,15 +107,19 @@ fn lets_be(action: &Action, things: &[Thing], view: &View) -> bool {
 /// What the person reads.
 pub(crate) struct Words {
     pub(crate) text: String,
+    /// The part of it that says what goes along, for the receipt. Empty if nothing does.
+    pub(crate) goes: String,
     /// Whether that is all there is: nothing only counted, shortened or unread.
     pub(crate) whole: bool,
 }
 
 /// What the person reads. What the step is, for whom and for how much is always in there. A long text is shortened, and
-/// whatever doesn't fit is counted.
-pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> Words {
+/// whatever doesn't fit is counted. `gone`: what this call filled in and the window no longer shows.
+pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found, gone: &[String]) -> Words {
     let around = about(app, action, view);
-    let Draft { sums, listed, set, there, mut untold, picture } = Draft::of(app, action, view, around, found);
+    let Draft { sums, listed, set, there, mut untold, mut unread, picture } =
+        Draft::of(app, action, view, around, found);
+    unread.extend_from_slice(gone);
     let mut all = found.title.clone();
     let on: Vec<String> = places(app, action, view).iter().filter_map(Place::told).collect();
     if !on.is_empty() {
@@ -149,24 +153,36 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
     let set = fit(set, true);
     let says = fit(found.says.iter().map(|t| quoted(t)).collect(), false);
     let (listed, there) = (fit(listed, false), fit(there, false));
-    for (intro, some) in
-        [("The window says", says), ("With", set), ("In a list there:", listed), ("Also there:", there)]
-    {
-        if !some.is_empty() {
-            all += &format!(". {intro} {}", some.join(", "));
-        }
+    let part = |intro: &str, some: &[String]| {
+        if some.is_empty() { String::new() } else { format!(". {intro} {}", some.join(", ")) }
+    };
+    all += &part("The window says", &says);
+    let mut goes = String::new();
+    // It can be anything, so it is never only counted.
+    for (intro, some) in [
+        ("With", &set),
+        ("Couldn't be read:", &unread),
+        ("In a list there:", &listed),
+        ("Also there:", &there),
+    ] {
+        goes += &part(intro, some);
     }
     if picture {
-        all += ". Beside it is a picture that couldn't be read";
+        goes += ". Beside it is a picture that couldn't be read";
     }
+    all += &goes;
     if untold > 0 {
         all += &format!(". {untold} more in the window not told here: look there before you say yes");
+        goes += &format!(". {untold} more not told here");
     }
     if view.cut {
         all += ". The window has more in it than could be read";
+        goes += ". The window has more in it than could be read";
     }
-    let whole = !picture && untold == 0 && !view.cut && on != Cursor::Unseen && !all.contains(SHORTENED);
-    Words { text: all, whole }
+    let read = !picture && unread.is_empty() && !view.cut && on != Cursor::Unseen;
+    let whole = read && untold == 0 && !all.contains(SHORTENED);
+    let sums = if sums.is_empty() { String::new() } else { format!(". {}", sums.join(", ")) };
+    Words { text: all, goes: (sums + &goes).trim_start_matches(". ").to_owned(), whole }
 }
 
 /// All that was judged: whatever differs, something else would be agreed to.
@@ -179,10 +195,17 @@ pub(crate) struct Exactly {
 }
 
 impl Exactly {
-    pub(crate) fn of(app: &App, action: &Action, view: &View, found: &Found, at: Moment) -> Exactly {
+    pub(crate) fn of(
+        app: &App,
+        action: &Action,
+        view: &View,
+        found: &Found,
+        gone: &[String],
+        at: Moment,
+    ) -> Exactly {
         let mut all = KEYS.build_hasher();
         let mut clocks = Vec::new();
-        (app.run, &app.key, &found.risks, &found.title, view.cut).hash(&mut all);
+        (app.run, &app.key, &found.risks, &found.title, view.cut, gone).hash(&mut all);
         found.says.iter().for_each(|text| text.hash(&mut all));
         action.control().map(|c| c.id).hash(&mut all);
         match action {

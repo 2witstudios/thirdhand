@@ -34,6 +34,8 @@ struct Leave {
     by: Vec<String>,
     /// What the person said yes to, if it was that.
     yes: Option<Box<Question>>,
+    /// What goes along with it, if somebody should know.
+    goes: String,
 }
 
 impl Permit {
@@ -56,6 +58,12 @@ impl Permit {
     /// the call, and `person` or `job` for what the person said themselves.
     pub fn by(&self) -> &[String] {
         &self.0.by
+    }
+
+    /// What goes along with it, as the question for it says or would say. Empty for what is harmless or only opens
+    /// something.
+    pub(crate) fn goes(&self) -> &str {
+        &self.0.goes
     }
 
     /// The person's yes in a permit that wasn't used, for the same question once more.
@@ -137,19 +145,34 @@ impl Guard {
     /// Judges one action by what the window shows now. `marked`: the agent itself calls it risky.
     /// `yes`: the person's answer, which counts for the very same question only.
     pub fn judge(&self, table: &Table, case: Case<'_>, yes: Option<&Yes>) -> Verdict {
+        self.judge_with(table, case, &[], yes)
+    }
+
+    /// The same, for a call that filled in what the window no longer shows (`gone`).
+    pub(crate) fn judge_with(
+        &self,
+        table: &Table,
+        case: Case<'_>,
+        gone: &[String],
+        yes: Option<&Yes>,
+    ) -> Verdict {
         let Case { app, action, view, marked, now } = case;
-        let go = |app, action, by, yes| {
+        let go = |app, action, by, yes, goes| {
             let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
-            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, by, yes })))
+            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, by, yes, goes })))
         };
         // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
         if let Action::Fold(_) = action {
-            return go(app, action, vec![TIDIES.to_owned()], None);
+            return go(app, action, vec![TIDIES.to_owned()], None, String::new());
         }
         if let Some(no) = barred(table, &app) {
             return Verdict::Never(no);
         }
-        let found = risk::of(&app, &action, view, marked);
+        let mut found = risk::of(&app, &action, view, marked);
+        // Nobody could tell another time whether it is the same.
+        if let Some(habit) = found.as_mut().and_then(|f| f.habit.as_mut()).filter(|_| !gone.is_empty()) {
+            habit.exactly = None;
+        }
         let deed = deed(&app, &action, view, found.as_ref());
         // Being there comes first, and is asked by itself: until then nothing of the place is told, not even why
         // something can't be done there. Where it goes is a part of the step, and told with the whole address.
@@ -164,7 +187,7 @@ impl Guard {
             return Verdict::Never(no);
         }
         let mut ruling = table.rule(&deed);
-        let words = |found: &Found| asking::words(&app, &action, view, found);
+        let words = |found: &Found| asking::words(&app, &action, view, found, gone);
         let (mut what, mut more) = (None, None);
         // A sum of money in the question is a risk, whatever the step is called, and part of what "always" was said to.
         if let Some(found) = found.as_ref().filter(|_| !deed.whats.contains(&What::Pay)) {
@@ -182,9 +205,16 @@ impl Guard {
             }
             what = Some(words);
         }
+        // What only might do something is told if the person was asked.
+        let named = found.as_ref().is_some_and(|f| f.risks[0] < Risk::Open);
+        let mut goes = String::new();
         let mut said = None;
         match ruling.answer {
-            Answer::Allow => {}
+            Answer::Allow => {
+                if let Some(found) = found.as_ref().filter(|_| named) {
+                    goes = what.unwrap_or_else(|| words(found)).goes;
+                }
+            }
             Answer::Never => return Verdict::Never(never(&app, &ruling)),
             Answer::Ask => {
                 // Harmless by itself, and a rule wants it asked.
@@ -194,7 +224,7 @@ impl Guard {
                     None => !matches!(need.spot, Where::Site(Site::Untold) | Where::AnySite),
                     what => what == Some(What::Front),
                 };
-                let Words { text: mut what, whole } = what.unwrap_or_else(|| words(&found));
+                let Words { text: mut what, whole, goes: along } = what.unwrap_or_else(|| words(&found));
                 let Offer { always, for_job, never } =
                     more.unwrap_or_else(|| offer(&ruling, &deed, marked, whole));
                 let Caller { job, until_closed, .. } = table.caller();
@@ -215,16 +245,16 @@ impl Guard {
                     for_job,
                     until_closed: *until_closed,
                     never,
-                    exactly: Exactly::of(&app, &action, view, &found, now),
+                    exactly: Exactly::of(&app, &action, view, &found, gone, now),
                 };
                 if !yes.is_some_and(|y| y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }
                 ruling.by = [ruling.lets, vec![PERSON.to_owned()]].concat();
-                said = Some(Box::new(question));
+                (said, goes) = (Some(Box::new(question)), along);
             }
         }
-        go(app, action, ruling.by, said)
+        go(app, action, ruling.by, said, goes)
     }
 
     /// Asks the person. An error is what to tell the agent.

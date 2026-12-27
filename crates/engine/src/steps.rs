@@ -149,7 +149,7 @@ impl<'a> Run<'a> {
     pub(crate) fn let_go(&mut self) -> Result<(), Receipt> {
         if let Some(of) = &self.unfolded {
             let at = self.at;
-            self.offered.extend(self.told.options(of.id).map(|o| (at, o.line())));
+            self.noted.extend(self.told.options(of.id).map(|o| (at, o.line())));
         }
         self.fold()
     }

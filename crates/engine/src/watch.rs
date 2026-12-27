@@ -58,6 +58,8 @@ pub struct Acted {
     pub(crate) before: Seen,
     /// Its control already showed something its app may not know of, so what it shows proves less.
     pub(crate) doubted: bool,
+    /// What went along with it, if somebody should know.
+    pub(crate) goes: String,
 }
 
 /// The actions the app has said it handled.
@@ -211,7 +213,7 @@ impl<'a> Watch<'a> {
 
     fn act_until(&self, permit: Permit, before: &Seen, until: Moment) -> Result<Acted, Undone> {
         self.check().map_err(Undone::Over)?;
-        let (ticket, action) = (permit.ticket(), permit.action().clone());
+        let (ticket, action, goes) = (permit.ticket(), permit.action().clone(), permit.goes().to_owned());
         let app = permit.app().run;
         debug_assert_eq!(app, self.app.run, "a permit for another app");
         match self.hands.act(permit, until) {
@@ -222,7 +224,7 @@ impl<'a> Watch<'a> {
                 if let (Some(c), Answer::Shown | Answer::Silent) = (control, answer) {
                     doubts.insert(c);
                 }
-                Ok(Acted { action, answer, ticket, done: self.now(), before: before.clone(), doubted })
+                Ok(Acted { action, answer, ticket, done: self.now(), before: before.clone(), doubted, goes })
             }
             Err(Trouble::NeedsFront(permit)) => Err(Undone::NeedsFront(permit)),
             Err(Trouble::Changed) => Err(Undone::Changed),

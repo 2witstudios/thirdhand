@@ -115,10 +115,10 @@ fn desk(widgets: Vec<hands::fake::Widget>) -> Desk {
 /// Says yes, after doing something to the desktop.
 struct Meanwhile<F: Fn(&mut World) + Sync>(Arc<Fake>, F);
 impl<F: Fn(&mut World) + Sync> Ask for Meanwhile<F> {
-    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
         (self.1)(&mut self.0.world());
         self.0.pass(Duration::from_millis(10));
-        Said::Once
+        common::only_this(question)
     }
 }
 fn while_asked(desk: &Desk, steps: &Value, change: impl Fn(&mut World) + Sync) -> engine::Outcome {

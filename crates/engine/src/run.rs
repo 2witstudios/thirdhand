@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use crate::asking::places;
 use crate::engine::{CHANGED, Call, Seat};
-use crate::filled::{Filled, holds};
+use crate::filled::{Filled, gone, holds};
 use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
 use crate::hands::{Action, Moment, Scope};
@@ -19,6 +19,9 @@ use crate::text::same_text;
 use crate::told::Told;
 use crate::view::{Control, Id, Tick, View};
 use crate::watch::{Acted, Seen, Undone, Watch};
+
+/// Before a question whose first yes no longer counts.
+const AGAIN: &str = "Something changed since your yes, so once more: ";
 
 /// A control a step set, as the step left it.
 pub(crate) struct Left {
@@ -58,8 +61,8 @@ pub(crate) struct Run<'a> {
     pub(crate) before_last: Option<Told>,
     /// What the app said on the way, with the step it came after.
     pub(crate) said: Vec<(usize, String)>,
-    /// Options that were showing and are closed again.
-    pub(crate) offered: Vec<(usize, String)>,
+    /// Options that were showing and are closed again, and what went along with a step.
+    pub(crate) noted: Vec<(usize, String)>,
 }
 
 impl<'a> Run<'a> {
@@ -94,7 +97,7 @@ impl<'a> Run<'a> {
             stays_in_front: false,
             before_last: None,
             said: Vec::new(),
-            offered: Vec::new(),
+            noted: Vec::new(),
         })
     }
 
@@ -156,13 +159,23 @@ impl<'a> Run<'a> {
     /// done, then for the step.
     fn permit(&mut self, make: &Make<'_, 'a>) -> Result<Permit, Receipt> {
         let mut yes: Option<Yes> = None;
+        let mut again = false;
         loop {
             let action = self.ready(make)?;
             let question = match self.judge(action, yes.as_ref()) {
                 Verdict::Go(permit) => return Ok(permit),
                 Verdict::Never(no) => return Err(self.refused(no)),
-                Verdict::Ask(_) if yes.is_some_and(|y| !y.is_for_all_steps()) => return Err(failed(CHANGED)),
-                Verdict::Ask(question) => question,
+                Verdict::Ask(mut question) => {
+                    // The person's yes was for something else, so they are asked once more, and told so.
+                    if yes.is_some_and(|y| !y.is_for_all_steps()) {
+                        if again {
+                            return Err(failed(CHANGED));
+                        }
+                        again = true;
+                        question.what.insert_str(0, AGAIN);
+                    }
+                    question
+                }
             };
             // An open list would have the person's keys for as long as they think.
             let unfolded = self.unfolded.clone();
@@ -230,7 +243,7 @@ impl<'a> Run<'a> {
             marked: self.marked,
             now: self.watch.now(),
         };
-        self.guard.judge(self.table, case, yes)
+        self.guard.judge_with(self.table, case, &gone(&self.filled, &self.seen), yes)
     }
 
     /// Gets leave and does it, in front if it has to be.
@@ -271,6 +284,12 @@ impl<'a> Run<'a> {
     pub(crate) fn do_and_see(&mut self, make: &Make<'_, 'a>) -> Result<Receipt, Receipt> {
         let acted = self.carry_out(make)?;
         self.before_last = Some(Told::of(&acted.before, &self.watch.app, self.table));
+        if !acted.goes.is_empty() {
+            // It can be more than the agent may hear.
+            let whole = self.before_last.as_ref().is_some_and(|told| told.whole);
+            let goes = if whole { acted.goes.as_str() } else { "what isn't all shown to you" };
+            self.noted.push((self.at, format!("it went with {goes}")));
+        }
         let receipt = self.see(&acted);
         self.remember(&acted, &receipt);
         Ok(receipt)

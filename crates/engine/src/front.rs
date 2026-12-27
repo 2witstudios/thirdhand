@@ -1,6 +1,6 @@
 //! Borrowing the front from the person: whose turn it is, and what is judged again when it is ours.
 
-use crate::filled::still_filled;
+use crate::filled::{gone, still_filled};
 use crate::guard::{Case, Permit, Verdict};
 use crate::hands::{Action, Scope};
 use crate::receipt::{Reason, Receipt, failed};
@@ -33,7 +33,7 @@ impl<'a> Run<'a> {
             let (action, yes) = permit.unspent();
             let sound = !action.commits() || still_filled(filled, view);
             let case = Case { app: app.clone(), action, view, marked, now };
-            match self.guard.judge(self.table, case, yes.as_ref()) {
+            match self.guard.judge_with(self.table, case, &gone(filled, view), yes.as_ref()) {
                 Verdict::Go(permit) if sound => Some(permit),
                 _ => None,
             }

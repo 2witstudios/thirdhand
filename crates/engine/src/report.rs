@@ -185,7 +185,7 @@ fn along(run: &Run<'_>, receipts: &[Receipt], first: &Told) -> Vec<String> {
     let gone = run.said.iter().filter(|(_, t)| !shown.contains(t.as_str()));
     all.extend(gone.map(|(n, t)| (*n, format!("it said \"{}\"", one_line(t)))));
     let elsewhere = run.left.iter().filter(|l| run.told.get(l.id).is_none());
-    all.extend(run.offered.iter().cloned());
+    all.extend(run.noted.iter().cloned());
     all.extend(elsewhere.map(|l| (l.step, format!("left {}", l.line))));
     all.sort_by_key(|(n, _)| *n);
     let mut lines: Vec<String> =
