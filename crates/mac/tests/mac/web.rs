@@ -165,9 +165,6 @@ fn sites(browser: &str, port: u16) {
             "all could be read"
         );
     }
-    heap::stays_flat("reads of the page", 1500, || {
-        mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).unwrap();
-    });
     let probe = (browser == "Safari").then(|| probe(app.run));
     slow::loads(&mac, &app, |address| show(browser, port, address));
     probe.into_iter().for_each(|mut p| drop(p.wait()));
@@ -178,6 +175,11 @@ fn sites(browser: &str, port: u16) {
     let calm = |v: &View| v.same(&last.replace(v.clone()));
     let again = until(&mac, &app, "the page again", |v| calm(v) && !v.loading && has(v));
     chooses(&mac, &app, &again);
+    until(&mac, &app, "without a file window", |v| named(v, "Cancel").is_none());
+    // Last, since it fails by a little: then all else has been seen.
+    heap::stays_flat("reads of the page", 1500, || {
+        mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).unwrap();
+    });
 }
 
 /// Does it, with leave to do anything.
@@ -226,6 +228,7 @@ fn chooses(mac: &Mac, app: &App, view: &View) {
     let done = act(mac, app, &view, Action::Keys(keys, at));
     assert!(matches!(done, Err(Trouble::Cannot(_))), "{done:?}");
     println!("       in the file window: {done:?}");
+    act(mac, app, &view, Action::Press(named(&view, "Cancel").unwrap())).unwrap();
 }
 
 fn lines(view: &View) -> Vec<String> {

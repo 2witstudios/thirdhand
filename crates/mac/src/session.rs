@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use engine::hands::{Moment, Scope, Trouble};
 use engine::view::{Control, File, Id, View};
@@ -60,7 +61,17 @@ impl Session {
         let at = clock::now();
         let sorts = &self.sorts;
         let early = self.kept.next().map(|w| Early::ask(w, &self.questions, &sorts.borrow(), until));
-        let top = self.app.ask(&self.top, until).map_err(trouble)?;
+        let asked = clock::now();
+        let top = self.app.ask(&self.top, until);
+        // The time is given to macOS with each question, and it doesn't always keep to it.
+        let late = clock::now().since(until);
+        if late > Duration::from_millis(20) {
+            clock::trace(&format!(
+                "{late:?} late, asked its windows {:?} before the end",
+                until.since(asked)
+            ));
+        }
+        let top = top.map_err(trouble)?;
         clock::trace_read(|| "told which windows".to_owned());
         let [in_use, windows, focus] = &top[..] else { return Err(Trouble::Hung) };
         let mut roots: Vec<El> = in_use.element().into_iter().collect();

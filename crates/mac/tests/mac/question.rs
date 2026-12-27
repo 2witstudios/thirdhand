@@ -3,6 +3,7 @@
 //! `cargo test -p mac-hands --test question -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod stop;
 mod system;
 
 use std::path::{Path, PathBuf};
@@ -33,6 +34,7 @@ const ESCAPE: u16 = 53;
 pub(crate) fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
+        Some("alone") => stop::alone(),
         Some("cover") => covers(&args[2..]),
         Some("ask") => asks(Path::new(&args[2]), &args[3]),
         _ if args.iter().any(|a| a == "--ignored") => tries(),
@@ -354,18 +356,7 @@ fn tries() {
     assert!(!log.contains("until"), "{log}");
     println!("ok     without the offer there is no third button");
     drop(asker);
-    // Two copies hear of the stop key, and the question of neither takes it for its own.
-    let (one, two) = (Asker::start(&folder, "one", "plain"), Asker::start(&folder, "two", "plain"));
-    assert!(one.log().contains("the stop key is Works") && two.log().contains("the stop key is Shared"));
-    press(ESCAPE, CGEventFlags::MaskControl.union(CGEventFlags::MaskAlternate), 0, at_hardware);
-    for asker in [&one, &two] {
-        wait("the stop key", || asker.log().contains("the stop key\n").then_some(()));
-        pause(200);
-        assert!(!asker.log().contains("it has the focus") && asker.said().is_none(), "{}", asker.log());
-        assert_eq!(asker.log().matches("the stop key\n").count(), 1, "once for each press");
-    }
-    println!("ok     two copies hear of the stop key, and no question does");
-    drop((one, two));
+    stop::tries(&folder);
     // Nobody answers.
     let asker = Asker::start(&folder, "short", "short");
     let keys = has_the_keys();
