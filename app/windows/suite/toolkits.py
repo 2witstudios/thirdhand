@@ -76,6 +76,21 @@ def lists_rows_out_of_view(app, agent):
         print(f"       look {n + 1} was cut, and said so: {[l for l in out.splitlines() if 'Parcel' in l][-1:]}", flush=True)
     return False, "five looks didn't get to the end: " + out
 check.CHECKS = [lists_rows_out_of_view if c is rows else c for c in check.CHECKS]
+def windows(app):
+    """Every window that is the app's or is owned by one of its: Chrome's and Electron's file dialogs come from another process."""
+    all, pid, name = [], wintypes.DWORD(), ctypes.create_unicode_buffer(80); u.GetAncestor.restype = wintypes.HWND
+    def of(h): u.GetWindowThreadProcessId(h, ctypes.byref(pid)); return str(pid.value)
+    @EACH
+    def each(h, _):
+        h = wintypes.HWND(h); own, root = of(h), of(wintypes.HWND(u.GetAncestor(h, 3))); u.GetClassNameW(h, name, 80)
+        if app.id in (own, root) or name.value == "#32770": all.append(f"{name.value} of {own}, owned by {root}" + "".join(f", {what}" for what, so in (("hidden", not u.IsWindowVisible(h)), ("disabled", not u.IsWindowEnabled(h)), ("hangs", u.IsHungAppWindow(h)), ("in front", u.GetForegroundWindow() == h.value)) if so))
+        return True
+    u.EnumWindows(each, 0); return all
+picker = check.file_picker
+def file_picker(app, agent):
+    """Where no dialog comes, which windows there are instead."""
+    ok, out = picker(app, agent); return ok, out if ok else ("\n       ".join(["windows:", *windows(app)]), out)
+check.CHECKS = [file_picker if c is picker else c for c in check.CHECKS]
 def held(since, until):
     """Whether thirdhand kept apps from coming forward as this began, and what changed until it was over, in ms."""
     if not mcp.HELD.exists(): return "wrote nothing down"
