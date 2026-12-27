@@ -213,6 +213,7 @@ fn in_order(form: &Form) {
     signal("-USR1", form.theirs);
     let before = form::wait("three apps' windows", || {
         let all = lying();
+        if clock::now().0.as_millis() % 1000 < 6 { println!("       {all:?} theirs {} form {} finder {finder}", form.theirs, form.run); }
         let whose: Vec<u32> = all.iter().map(|w| w.1).collect();
         let theirs = whose.iter().take_while(|w| **w == form.theirs).count();
         (theirs == 2 && whose.last() == Some(&form.run) && whose.contains(&finder)).then_some(all)
