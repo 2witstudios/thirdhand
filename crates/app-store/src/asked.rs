@@ -2,6 +2,8 @@
 //! a plan gets it as one card with a line for each change, and one yes for all of them. Any other gets the same in parts
 //! of 300 characters, each with a yes of its own.
 
+use crate::words::ENDS;
+
 /// Something to say: a sentence, or the beginning of one that ends with a list.
 #[derive(Clone, Debug)]
 pub(crate) enum Say {
@@ -13,10 +15,12 @@ pub(crate) enum Say {
     Each(String, Vec<String>),
     /// Changes that are told together, and each of them in its own words for a plan.
     Many(Vec<Say>, Vec<String>),
-    /// The same with what each will be. The second says that, and the first is for when all of them are too much.
-    /// Last, where they can be read then.
-    Valued(Vec<Say>, Vec<(String, Vec<Say>)>, String),
+    /// The same with what each text will be. Last, where all of them can be read.
+    Valued(Vec<Say>, Vec<Text>, String),
 }
+
+/// A text by its name, and with what it will be: once for each of `ENDS`. A shortened one says two things.
+pub(crate) type Text = (String, [Vec<Say>; ENDS.len()]);
 
 pub(crate) fn line(text: impl Into<String>) -> Say {
     Say::Line(text.into())
@@ -63,31 +67,31 @@ impl Asked {
     }
 
     /// What a card is about, and its lines: one for each change. When those are too many, changes of one kind share a
-    /// line. When what the texts will be is too long, the card says so. Each change is named in all of them. Nothing
-    /// when that is too much as well.
+    /// line. When what the texts will be is too long, all of them are shortened more, and only then left out. Each
+    /// change is named in all of them. Nothing when that is too much as well.
     pub fn plan(&self) -> Option<(&str, Vec<String>)> {
-        let ways = [(true, false), (true, true), (false, false), (false, true)];
-        let lines = ways.into_iter().map(|(values, shared)| self.lines(values, shared));
-        Some((&self.about, lines.into_iter().find(|l| asking::plan_fits(l))?))
+        let ways = (0..ENDS.len()).map(Some).chain([None]).flat_map(|n| [(n, false), (n, true)]);
+        let mut lines = ways.map(|(ends, shared)| self.lines(ends, shared));
+        Some((&self.about, lines.find(|l| asking::plan_fits(l))?))
     }
 
-    fn lines(&self, values: bool, shared: bool) -> Vec<String> {
-        let mut all = Vec::new();
-        let mut elsewhere = !values;
+    /// `ends` is which of `ENDS` the texts are shortened to, or that they aren't there. The card says that first.
+    fn lines(&self, ends: Option<usize>, shared: bool) -> Vec<String> {
+        let (mut all, mut short, mut whole) = (Vec::new(), 0, None);
         for one in &self.said {
             let each: Vec<String> = match one {
                 Say::Each(what, all) if !shared => all.iter().map(|item| format!("{what} {item}.")).collect(),
                 Say::Many(_, lines) => lines.clone(),
-                Say::Valued(_, texts, _) if values => {
-                    let lines =
-                        |t: &(_, Vec<Say>)| packed(&t.1.iter().collect::<Vec<_>>(), asking::LONGEST_QUESTION);
-                    texts.iter().flat_map(lines).collect()
-                }
                 Say::Valued(_, texts, file) => {
-                    if std::mem::take(&mut elsewhere) {
-                        all.push(format!("The new texts are too long to show here. Read them in {file}."));
-                    }
-                    texts.iter().map(|(name, _)| name.clone()).collect()
+                    whole = Some(file);
+                    let shown = |(name, says): &Text| match ends.and_then(|n| says.get(n)) {
+                        Some(says) => {
+                            short += usize::from(says.len() > 1);
+                            packed(&says.iter().collect::<Vec<_>>(), asking::LONGEST_QUESTION)
+                        }
+                        None => vec![name.clone()],
+                    };
+                    texts.iter().flat_map(shown).collect()
                 }
                 other => packed(&[other], asking::LONGEST_QUESTION),
             };
@@ -98,6 +102,17 @@ impl Asked {
                 all.extend(each);
             }
         }
+        let first = match (ends, short) {
+            (None, _) => "The new texts are too long to show here. Read them in".to_owned(),
+            (_, 0) => return all,
+            (_, 1) => {
+                "1 new text is shortened here to its beginning and its end. Read all of it in".to_owned()
+            }
+            (_, n) => format!(
+                "{n} new texts are shortened here to their beginning and their end. Read all of them in"
+            ),
+        };
+        all.splice(0..0, whole.map(|file| format!("{first} {file}.")));
         all
     }
 
@@ -235,38 +250,6 @@ mod tests {
         assert!(lines.len() <= 100 && lines.iter().all(|l| l.chars().count() <= 300), "{lines:?}");
         assert_eq!(lines.join(" "), texts.join(" "));
         assert_eq!(asked.parts(), ["Fill it in? Fill 300 texts."]);
-    }
-
-    /// What the texts will be goes first when a card is too full, and the card says that it isn't there.
-    #[test]
-    fn values_that_dont_fit_are_said_to_be_missing() {
-        let asked = |n: usize| {
-            let text = |n: usize| {
-                let name = format!("Fill the empty text {n:03}");
-                (format!("{name}."), vec![line(format!("{name} with \"{}\".", "x".repeat(90)))])
-            };
-            Asked::new(
-                "Fill it in?".to_owned(),
-                vec![Say::Valued(
-                    vec![line("Fill texts.")],
-                    (0..n).map(text).collect(),
-                    "\"brief.toml\"".to_owned(),
-                )],
-            )
-        };
-        let few = asked(60);
-        let (_, lines) = few.plan().unwrap();
-        assert!(lines.len() == 60 && lines.iter().all(|l| l.contains("xxx")), "{lines:?}");
-        for n in [80, 200] {
-            let many = asked(n);
-            let (_, lines) = many.plan().unwrap();
-            assert_eq!(lines[0], "The new texts are too long to show here. Read them in \"brief.toml\".");
-            let all = lines.concat();
-            assert!(
-                (0..n).all(|n| all.contains(&format!("text {n:03}."))) && !all.contains("xxx"),
-                "{lines:?}"
-            );
-        }
     }
 
     #[test]

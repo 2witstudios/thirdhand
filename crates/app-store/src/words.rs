@@ -15,9 +15,8 @@ const ABOUT: usize = 130;
 const SENTENCE: usize = 155;
 /// The longest piece of a name.
 const PIECE: usize = 90;
-/// The longest text that a card shows whole, and how much of a longer one it shows at each end.
-const WHOLE: usize = 500;
-const EACH: usize = 200;
+/// How much of a long text a card shows at each end. When a card is too full, that is the next one for all texts.
+pub(crate) const ENDS: [usize; 3] = [200, 60, 25];
 
 /// Whether a sign may stand in quotes as it is: letters and digits of the languages that the store has, and plain
 /// punctuation. Not every letter: some look like quotes, such as U+02BA, and some like nothing.
@@ -123,22 +122,22 @@ impl Quotes {
         self.pieces(name).join(" ")
     }
 
-    /// What a text will be, after `what`: all of it up to 500 characters. Of a longer one the beginning, the end, how
-    /// long it is, and where all of it is. A line break in it shows as `⏎`: the sign itself would be written out.
-    pub(crate) fn text(&self, what: &str, text: &str, file: &str) -> Vec<Say> {
+    /// What a text will be, after `what`: all of it if it is hardly longer than both `ends`: up to 500 characters
+    /// for 200. Of a longer one the ends, how long it is, and where all of it is. A line break in it shows as `⏎`: the sign itself would be written out.
+    pub(crate) fn text(&self, what: &str, text: &str, file: &str, ends: usize) -> Vec<Say> {
         let hidden: Vec<char> =
             self.0.hide(text).replace("[hidden]", "(hidden)").replace("\r\n", "\n").chars().collect();
         let piece = |part: &[char], more| pieces(&part.iter().collect::<String>(), more, true);
-        if hidden.len() <= WHOLE {
+        if hidden.len() <= 2 * ends + 100 {
             return vec![Say::List(format!("{what} with"), piece(&hidden, (false, false)))];
         }
         let long = text.chars().count();
         vec![
             Say::List(
                 format!("{what} with {long} characters from {file}, which begin"),
-                piece(&hidden[..EACH], (false, true)),
+                piece(&hidden[..ends], (false, true)),
             ),
-            Say::List("They end".to_owned(), piece(&hidden[hidden.len() - EACH..], (true, false))),
+            Say::List("They end".to_owned(), piece(&hidden[hidden.len() - ends..], (true, false))),
         ]
     }
 

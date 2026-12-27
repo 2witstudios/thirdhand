@@ -16,7 +16,7 @@ use crate::phrase;
 use crate::plan::{Change, Plan};
 use crate::told::{self, AGE, DEMO, Kind, group, kind};
 use crate::whole::IN_STEPS;
-use crate::words::{Quotes, words};
+use crate::words::{ENDS, Quotes, words};
 
 /// What reaches people comes first, then what the person states to Apple, then what is replaced or taken out, and last
 /// what only fills empty places: nobody reads the seventh part as they read the first.
@@ -118,7 +118,7 @@ pub(crate) fn fill(app: &Value, ready: &Ready, plan: &Plan, quotes: &Quotes) -> 
             .map(|c| (alone("Fill", c, brief), valued("Fill", c, brief, &quoted)));
         Say::Valued(
             vec![language],
-            codes.map(|c| (c.clone(), vec![line(c)])).chain(theirs).collect(),
+            codes.map(|c| (c.clone(), ENDS.map(|_| vec![line(&c)]))).chain(theirs).collect(),
             quoted.1.clone(),
         )
     }));
@@ -164,13 +164,18 @@ fn alone(does: &str, change: &Change, brief: &Brief) -> String {
 }
 
 /// The same with what it will be. That is somebody's text, whoever wrote the brief, so it stands in quotes.
-fn valued(does: &str, change: &Change, brief: &Brief, (quotes, file): &(&Quotes, String)) -> Vec<Say> {
+fn valued(
+    does: &str,
+    change: &Change,
+    brief: &Brief,
+    (quotes, file): &(&Quotes, String),
+) -> [Vec<Say>; ENDS.len()] {
     let named = alone(does, change, brief);
     let comma = if language(change, brief).is_some() { "," } else { "" };
     let named = format!("{}{comma}", named.trim_end_matches('.'));
     match &change.want {
-        Value::String(s) if !s.is_empty() => quotes.text(&named, s, file),
-        other => vec![line(format!("{named} with {}.", coded(other, quotes)))],
+        Value::String(s) if !s.is_empty() => ENDS.map(|ends| quotes.text(&named, s, file, ends)),
+        other => ENDS.map(|_| vec![line(format!("{named} with {}.", coded(other, quotes)))]),
     }
 }
 
