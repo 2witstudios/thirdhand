@@ -8,11 +8,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use app_store::apple::Pace;
+use app_store::wire::Wire;
 use app_store::{Outside, run};
 use serde_json::{Value, json};
 
-use crate::fake::store::{OURS, to};
-use crate::fake::{Fake, key};
+use asc::api::store::{OURS, to};
+use asc::api::{Fake, key};
 
 pub(crate) const PASSWORD: &str = "correct-horse-battery";
 pub(crate) const FAST: Pace = Pace { look: Duration::ZERO, limited: Duration::ZERO, tries: 6 };
@@ -20,6 +21,16 @@ pub(crate) const FAST: Pace = Pace { look: Duration::ZERO, limited: Duration::ZE
 /// A folder with a brief and its pictures, gone afterwards.
 pub(crate) struct Desk {
     pub(crate) dir: PathBuf,
+}
+
+/// Every secret the brief names.
+fn secret(name: &str) -> Option<String> {
+    match name {
+        "ASC_KEY" => Some(key()),
+        "DEMO_NAME" => Some("reviewer-1".to_owned()),
+        "DEMO_PASSWORD" => Some(PASSWORD.to_owned()),
+        _ => None,
+    }
 }
 
 impl Desk {
@@ -48,18 +59,28 @@ impl Desk {
     }
 
     pub(crate) fn run(&self, command: &str, fake: &Fake) -> Ran {
-        self.run_with(command, fake, &|name| match name {
-            "ASC_KEY" => Some(key()),
-            "DEMO_NAME" => Some("reviewer-1".to_owned()),
-            "DEMO_PASSWORD" => Some(PASSWORD.to_owned()),
-            _ => None,
-        })
+        self.run_with(command, fake, &secret)
+    }
+
+    /// `store` with the code of an earlier run.
+    pub(crate) fn store(&self, code: &str, fake: &Fake) -> Ran {
+        self.run_args(&["store", code], fake, &secret)
+    }
+
+    /// `submit` with the code of an earlier run.
+    pub(crate) fn submit(&self, code: &str, wire: &dyn Wire) -> Ran {
+        self.run_args(&["submit", code], wire, &secret)
     }
 
     pub(crate) fn run_with(&self, command: &str, fake: &Fake, env: &dyn Fn(&str) -> Option<String>) -> Ran {
-        let outside = Outside { env, wire: Some(fake), pace: FAST };
+        self.run_args(&[command], fake, env)
+    }
+
+    fn run_args(&self, args: &[&str], wire: &dyn Wire, env: &dyn Fn(&str) -> Option<String>) -> Ran {
+        let outside = Outside { env, wire: Some(wire), pace: FAST };
         let mut said = String::new();
-        let args = [command.to_owned(), self.dir.join("brief.toml").display().to_string()];
+        let mut args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        args.insert(1, self.dir.join("brief.toml").display().to_string());
         let code = run(&args, &outside, &mut |line| said += &format!("{line}\n"));
         Ran { code, said }
     }
@@ -77,12 +98,30 @@ pub(crate) struct Ran {
 }
 
 impl Ran {
+    /// The code at its end, for the same command again.
+    #[track_caller]
+    pub(crate) fn code_said(&self) -> String {
+        let line = self.said.lines().find_map(|l| l.strip_prefix("code    "));
+        let line = line.unwrap_or_else(|| panic!("no code in:\n{}", self.said));
+        line.split_whitespace().next().unwrap().to_owned()
+    }
+
     #[track_caller]
     pub(crate) fn ends(self, code: u8, says: &str) -> Ran {
         assert_eq!(self.code, code, "{}", self.said);
         assert!(self.said.contains(says), "no \"{says}\" in:\n{}", self.said);
         self
     }
+}
+
+/// Shares the work of a long test among four threads: each takes the moments that leave its number.
+pub(crate) fn in_parts(work: impl Fn(&dyn Fn(u32) -> bool) + Sync) {
+    std::thread::scope(|scope| {
+        for part in 0..4 {
+            let work = &work;
+            scope.spawn(move || work(&move |at| at % 4 == part));
+        }
+    });
 }
 
 /// The practice copy with build 57 of 1.1 uploaded and processed.

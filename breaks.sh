@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")"
 
-all="format lint name unsafe long dependencies reason shipped licence vulnerability secret personal hidden hidden-secret test"
+all="format lint name unsafe long dependencies reason shipped shipped-apart licence vulnerability secret personal hidden hidden-secret test"
 
 # What each does to the code, the part of check.sh that has to notice, and what it has to say.
 break_it() {
@@ -18,7 +18,9 @@ break_it() {
     long) yes '// one more line' | head -401 > crates/engine/src/long.rs; part=rules says='401 lines, and 400 is the most' ;;
     dependencies) for i in itoa ryu fnv hex either semver strsim smallvec bitflags cfg-if memchr; do add "$i = \"*\" # a reason"; done; part='locked rules' says='direct dependencies, and 10 is the most' ;;
     reason) add 'itoa = "1"'; part='locked rules' says='"itoa" has no reason' ;;
-    shipped) mkdir -p crates/engine/src/m; for i in $(seq 40); do yes '// one more line' | head -400 > crates/engine/src/m/$i.rs; done; part=rules says='shipped lines, and 15000 is the most' ;;
+    shipped) more engine 40; part=rules says='shipped lines, and 15000 is the most' ;;
+    # The App Store tools' own limit, which their lines alone must reach.
+    shipped-apart) more app-store 21; part=rules says='shipped lines in crates/app-store/, and 8000 is the most' ;;
     licence) mkdir -p crates/copyleft/src; echo '//! Ours to use, not to pass on.' > crates/copyleft/src/lib.rs
       printf '[package]\nname = "copyleft"\nversion = "0.2.0"\nedition = "2024"\nlicense = "GPL-3.0-only"\n[lints]\nworkspace = true\n' > crates/copyleft/Cargo.toml; part='locked supply' says='GPL-3.0' ;;
     # RUSTSEC-2020-0071
@@ -31,6 +33,10 @@ break_it() {
     test) printf '\n#[test]\nfn a() {\n    assert_eq!(1, 2);\n}\n' >> $engine; part=tests says='FAILED' ;;
     *) echo "no break called $1; there are: $all" >&2; exit 2 ;;
   esac
+}
+# Adds this many of the longest files to a crate.
+more() {
+  mkdir -p crates/$1/src/m; for i in $(seq $2); do yes '// one more line' | head -400 > crates/$1/src/m/$i.rs; done
 }
 hide() {
   mkdir -p crates/engine/src/build; printf '%s\n' "$2" > crates/engine/src/build/$1

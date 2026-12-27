@@ -325,3 +325,28 @@ A mistake in the list itself, such as an unknown `do`, says which step and what 
 At every level: no off-limits apps, and no typing into password fields. An agent gets the lower of its own level and its parent's. No answer in time is a no: a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, didn't answer or couldn't be asked. [Questions to the person](questions.md) has the rest.
 
 What the person is asked, and what is judged, is what will happen: the full name of the option, button or menu command as the app gives it, not the agent's words for it. If that changes while the person thinks, their yes doesn't count for the new thing.
+
+## 7. Who is in front
+
+thirdhand always knows which app is in front, since when, who brought it there and which app is the person's. It doesn't find out when it needs to. Each computer has one record (`FrontRecord` in the engine), kept from what the system reports. No app is ever asked, so one that hangs can neither hold things up nor be taken for the person's.
+
+| Who brought it | When |
+|---|---|
+| us | we asked for this app, or for the person's to come back. With the permit that borrowed the front |
+| the person | they touched the keyboard or the mouse within the second before |
+| the app itself | nobody had touched anything |
+| not known | it was there when we first looked, or looked again |
+
+No system says who it was, so only the first is certain. Nothing that needs the person's leave rests on the second.
+
+- **It says what the system said, never what we hope for.** Asking for the front to go back doesn't change the record. The system's report does.
+- **An app we borrow the front for isn't the person's**, however late its report comes: up to half a second after we gave the front back, it is still our doing.
+- **If it comes forward again later** by itself, it goes back once. If the person touched something just before, it is theirs.
+- **If the person goes to another app meanwhile**, that one gets the front.
+- **What isn't known counts as the person's.** After the start, sleep, a locked screen or a change of desktop, nothing is known until the system has been read afresh. Until then the front isn't borrowed, since it couldn't be given back; a step that needs it waits up to 10 seconds and then fails, saying so.
+
+Borrowing takes 250 ms at most, of which the last 50 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. If that doesn't help within another 100 ms, the step's receipt says `The front couldn't be given back: the app may still be in front of the person's.` The log has the same for every borrowing: the permit, whose app it was, how long, and whether the front went back.
+
+The app in front may not be the one with the keyboard: a panel can have the keys while another app is in front. The record says nothing about the keyboard.
+
+The half second, the second, the 50 and the 100 ms are chosen and not measured on a real desktop yet.

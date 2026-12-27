@@ -213,7 +213,7 @@ impl Evidence {
     /// The app in front, as the system says while it is there.
     pub(crate) fn front(person: &Person, app: &App, at: Moment) -> Option<Evidence> {
         let words = "It came forward, and the steps up to the next wait may too.";
-        (person.front == Some(app.run)).then_some(Evidence { words, at, proves: None })
+        (person.front.app == Some(app.run)).then_some(Evidence { words, at, proves: None })
     }
 
     /// When it was seen.

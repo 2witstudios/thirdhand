@@ -345,7 +345,7 @@ final class Host: NSObject, NSApplicationDelegate {
         var it = try item()
         func on() -> Bool { (AX.get(it, "AXEnabled") as? Bool) ?? true }
         // Just sent to the background, an app still calls its items enabled for about a second, and ignores them.
-        if !on() || Date().timeIntervalSince(s.handedBack) < 2, Front.now?.processIdentifier != s.app.processIdentifier {
+        if !on() || Date().timeIntervalSince(s.handedBack) < 2, !Front.has(s) {
             // Many apps enable Save and the like only in front.
             let front = try bringForward(s, call)
             defer { front.giveBack(from: s) }

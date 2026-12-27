@@ -13,6 +13,11 @@ use serde_json::{Value, json};
 
 const VERSIONS: [&str; 5] = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
+/// PurePoint#791 has these letter by letter: it holds what names the extension to the level a person chose.
+fn can() -> Value {
+    json!({"tools": {}, "extensions": {"dev.purepoint/computer-use": {}}})
+}
+
 fn form() -> Desk {
     Desk::new(vec![apps::form(1)])
 }
@@ -27,6 +32,7 @@ fn it_describes_itself_statelessly() {
     let d = c.ask("server/discover", json!({}))["result"].clone();
     assert_eq!((&d["resultType"], &d["supportedVersions"]), (&json!("complete"), &json!(VERSIONS)));
     assert!(d["ttlMs"].as_u64() > Some(0) && d["cacheScope"] == "public", "{d}");
+    assert_eq!(d["capabilities"], can());
     assert_eq!(d["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "thirdhand");
     has(d["instructions"].as_str().unwrap(), "`look`");
     has(d["instructions"].as_str().unwrap(), "NOT CONFIRMED");
@@ -86,7 +92,7 @@ fn it_still_serves_clients_that_begin_with_initialize() {
         let hello = json!({"protocolVersion": asks, "capabilities": {}, "clientInfo": {"name": "old", "version": "0"}});
         let id = c.plain("initialize", hello);
         let r = c.answer(id)["result"].clone();
-        assert_eq!(r["protocolVersion"], gets);
+        assert_eq!((&r["protocolVersion"], &r["capabilities"]), (&json!(gets), &can()));
         assert!(r.get("resultType").is_none() && r["serverInfo"]["name"] == "thirdhand", "{r}");
         c.raw(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
         let id = c.plain("tools/list", json!({}));

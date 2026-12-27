@@ -8,8 +8,8 @@ use app_store::check::check;
 use serde_json::{Value, json};
 
 use crate::bench::{Desk, apple, build, png, result};
-use crate::fake::Fake;
-use crate::fake::store::{NEIGHBOUR, OURS, to};
+use asc::api::Fake;
+use asc::api::store::{NEIGHBOUR, OURS, to};
 
 /// The slot of most tests.
 const SLOT: &str = "IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE";
@@ -22,7 +22,7 @@ fn a_whole_brief_is_filled_in_and_read_back() {
         assert!(ran.said.contains(line), "{line} in\n{}", ran.said);
     }
     let store = fake.store.borrow();
-    let ours = |t: &&crate::fake::store::Thing| t.app == OURS;
+    let ours = |t: &&asc::api::store::Thing| t.app == OURS;
     let version =
         store.all("appStoreVersions").filter(ours).find(|v| v.text("versionString") == "1.1").unwrap();
     assert_eq!(version.text("releaseType"), "SCHEDULED");
@@ -93,7 +93,7 @@ fn a_brief_with_gaps_is_a_list_of_questions() {
         ("contests = \"NONE\"", "contests = \"RARELY\"", "isn't NONE, INFREQUENT or FREQUENT"),
         ("[testflight]\ngroups = [\"Friends\"]\n", "", "testflight: what should it be?"),
         ("leave = []", "leave = [\"subtitle\"]", "gives it and also says to leave it"),
-        ("leave = []", "leave = [\"price\"]", "there is no \"price\""),
+        ("leave = []", "leave = [\"cost\"]", "there is no \"cost\""),
         ("\"Faster search.\"", "\"TODO\"", "placeholder"),
         ("T09:00:00Z", "T09:30:00Z", "isn't a full hour"),
         (
@@ -199,6 +199,32 @@ fn compare_shows_before_the_version_exists_what_will_differ() {
     }
 }
 
+/// The owner's first test on a real account, run here first: an app with nothing but a fresh version.
+#[test]
+fn the_first_test_with_pictures_changes_only_pictures() {
+    let fake = apple();
+    fake.store
+        .borrow_mut()
+        .things
+        .retain(|t| t.app != OURS || !["appStoreVersions", "builds"].contains(&t.kind.as_str()));
+    let desk = Desk::new();
+    let mut brief = include_str!("../../first-tests/pictures.toml").to_owned();
+    for (name, value) in [
+        ("BUNDLE_ID", "com.example.notes"),
+        ("KEY_ID", "KEY1"),
+        ("ISSUER_ID", "issuer-1"),
+        ("LANGUAGE", "en-US"),
+    ] {
+        brief = brief.replace(&format!("%{name}%"), value);
+    }
+    fs::write(desk.dir.join("brief.toml"), brief.replace("picture.png", "one.png")).unwrap();
+    desk.run("fill", &fake).ends(0, "read back from Apple");
+    let kinds = ["/v1/appStoreVersions", "/v1/appStoreVersionLocalizations", "/v1/appAssetLibrary"];
+    let writes = fake.writes();
+    assert!(writes.iter().all(|w| kinds.iter().any(|k| w.contains(k))), "{writes:?}");
+    desk.run("fill", &fake).ends(0, "Nothing was changed");
+}
+
 #[test]
 fn an_emptied_slot() {
     let (desk, fake) = (Desk::new(), apple());
@@ -265,7 +291,7 @@ fn what_is_left_alone_stays() {
 fn a_build_that_isnt_there_yet_leaves_the_rest_done() {
     let (desk, fake) = (Desk::new(), Fake::new());
     desk.run("fill", &fake).ends(1, "waiting build 57 of 1.1 isn't at Apple yet");
-    desk.run("fill", &fake).ends(1, "0 differ, 0 come after that, 1 to wait for");
+    desk.run("fill", &fake).ends(1, "0 differ, 0 come after that, 0 for app-store store, 1 to wait for");
     build(&fake, "VALID", Value::Null);
     desk.run("fill", &fake).ends(0, "3 writes.");
 }
@@ -328,7 +354,7 @@ fn a_whole_submission_is_possible_on_the_practice_copy() {
     let (desk, fake) = (Desk::new(), apple());
     desk.run("fill", &fake).ends(0, "");
     let secrets = std::cell::RefCell::new(Secrets::default());
-    let key = Key::read(&crate::fake::key(), "KEY1", Some("issuer-1")).unwrap();
+    let key = Key::read(&asc::api::key(), "KEY1", Some("issuer-1")).unwrap();
     let tool = Apple::new(&fake, APPLE, key, crate::bench::FAST, &secrets);
     tool.open("com.example.notes", None).unwrap();
     let body = json!({ "data": { "type": "reviewSubmissions", "relationships": { "app": { "data": to("apps", OURS) } } } });

@@ -2,6 +2,7 @@
 
 use serde_json::{Map, Value, json};
 
+use super::review::follow;
 use super::store::{Store, Thing, to};
 use super::{Fake, Refusal};
 
@@ -14,7 +15,7 @@ const LIMITS: [(&str, usize); 6] = [
     ("description", 4000),
     ("whatsNew", 4000),
 ];
-const SLOTS: [(&str, u32, u32); 3] = [
+pub(crate) const SLOTS: [(&str, u32, u32); 3] = [
     ("IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE", 1290, 2796),
     ("IPAD_13_PROFILE", 2064, 2752),
     ("MAC_PROFILE", 1280, 800),
@@ -40,17 +41,17 @@ pub(crate) fn reference() -> Value {
         "placementTypes": types, "imageSpecs": specs("i"), "videoSpecs": specs("v") } }] })
 }
 
-fn no<T>(code: &'static str, detail: impl Into<String>) -> Result<T, Refusal> {
+pub(super) fn no<T>(code: &'static str, detail: impl Into<String>) -> Result<T, Refusal> {
     Err((409, code, detail.into()))
 }
 
-fn open(state: &str) -> bool {
+pub(crate) fn open(state: &str) -> bool {
     ["PREPARE_FOR_SUBMISSION", "REJECTED", "METADATA_REJECTED", "DEVELOPER_REJECTED"].contains(&state)
 }
 
 impl Fake {
     /// Apple works on what it was sent: each look brings it nearer.
-    pub(crate) fn work(&self) {
+    pub fn work(&self) {
         for t in &mut self.store.borrow_mut().things {
             let left = t.links.get("left").and_then(Value::as_u64).unwrap_or(0);
             if t.text("state") != "UPLOAD_COMPLETE" {
@@ -64,7 +65,8 @@ impl Fake {
         }
     }
 
-    pub(crate) fn change(&self, method: &str, parts: &[&str], body: &Value) -> Result<(u16, Value), Refusal> {
+    /// Does a write of the API, or refuses it.
+    pub fn change(&self, method: &str, parts: &[&str], body: &Value) -> Result<(u16, Value), Refusal> {
         let mut store = self.store.borrow_mut();
         let data = &body["data"];
         let mut said = data["attributes"].as_object().cloned().unwrap_or_default();
@@ -82,6 +84,8 @@ impl Fake {
                 list.extend(data.as_array().unwrap().iter().cloned());
                 Ok((204, Value::Null))
             }
+            ("POST", ["appPriceSchedules"]) => self.schedule(&mut store, body),
+            ("POST", ["appAvailabilities"]) => self.offer(&mut store, body),
             ("POST", [kind]) => {
                 let id = self.create(&mut store, kind, said, links)?;
                 let made = store.find(kind, &id).unwrap();
@@ -117,7 +121,11 @@ impl Fake {
             links: links.clone(),
             unseen: 0,
         };
-        editable(store, &new)?;
+        if kind == "reviewSubmissionItems" {
+            self.may_add(store, &new)?;
+        } else {
+            editable(store, &new)?;
+        }
         let parent = links.values().find_map(|l| {
             let id = l["id"].as_str()?;
             store.things.iter().find(|t| t.id == id).map(|t| t.app.clone())
@@ -153,10 +161,16 @@ impl Fake {
                 store.find(kind, &id).unwrap().attributes.insert("uploadOperations".to_owned(), parts);
                 return Ok(id);
             }
+            "buildUploads" | "buildUploadFiles" => return self.begin(store, &app, &new, links),
             "appAssetLibraryPlacements" => placement(store, &new, &mut said)?,
             "appAssetLibraryPlacementOrderingRequests" => return order(store, &app, &new, links),
             "reviewSubmissions" => {
-                if store.all(kind).any(|t| t.app == app && t.text("state") != "COMPLETE") {
+                let open = store.all(kind).any(|t| {
+                    t.app == app
+                        && t.text("platform") == new.text("platform")
+                        && t.text("state") != "COMPLETE"
+                });
+                if open && !self.lenient {
                     return no("STATE_ERROR", "there is an open submission");
                 }
                 said.insert("state".to_owned(), json!("READY_FOR_REVIEW"));
@@ -166,8 +180,7 @@ impl Fake {
                 if store.find("appStoreVersions", &id).unwrap().linked("build").is_empty() {
                     return no("STATE_ERROR.ENTITY_STATE_INVALID", "the version has no build");
                 }
-                let version = store.find("appStoreVersions", &id).unwrap();
-                version.attributes.insert("appVersionState".to_owned(), json!("READY_FOR_REVIEW"));
+                follow(store, &id, "READY_FOR_REVIEW");
                 said.insert("state".to_owned(), json!("READY_FOR_REVIEW"));
             }
             _ => return Err((404, "NOT_FOUND", kind.to_owned())),
@@ -186,6 +199,9 @@ impl Fake {
         let old = store.find(kind, id).unwrap().clone();
         editable(store, &old)?;
         texts(store, &Thing { attributes: said.clone(), ..old.clone() })?;
+        if kind == "buildUploadFiles" {
+            return self.arrived(store, id);
+        }
         if said.remove("uploaded") == Some(json!(true)) {
             let got: u64 = self.parts.borrow().iter().filter(|p| p.0 == id).map(|p| p.2).sum();
             let size = old.attributes["fileSize"].as_u64().unwrap();
@@ -201,11 +217,7 @@ impl Fake {
             return no("ENTITY_ERROR.ATTRIBUTE.INVALID", "already set");
         }
         if kind == "reviewSubmissions" && said.remove("submitted") == Some(json!(true)) {
-            said.insert("state".to_owned(), json!("WAITING_FOR_REVIEW"));
-            for item in store.under(id, "items") {
-                let version = store.find("appStoreVersions", item.linked("appStoreVersion")).unwrap();
-                version.attributes.insert("appVersionState".to_owned(), json!("WAITING_FOR_REVIEW"));
-            }
+            said.extend(self.send(store, &old)?);
         }
         let thing = store.find(kind, id).unwrap();
         thing.attributes.extend(said);
@@ -269,7 +281,7 @@ fn version(
         .filter(|v| v.app == app && Some(v.text("platform")) == said["platform"].as_str());
     let last: Vec<Thing> = last.cloned().collect();
     if last.iter().any(|v| {
-        v.text("appVersionState") != "READY_FOR_DISTRIBUTION"
+        !["READY_FOR_DISTRIBUTION", "REPLACED_WITH_NEW_VERSION"].contains(&v.text("appVersionState"))
             || said["versionString"] == v.text("versionString")
     }) {
         return no(
@@ -291,7 +303,7 @@ fn version(
     if let Some(last) = last.last() {
         copy(store, &last.id, "appStoreVersionLocalizations", "appStoreVersion", to("appStoreVersions", &id));
     }
-    let info = store.all("appInfos").find(|i| i.app == app).cloned();
+    let info = store.all("appInfos").filter(|i| i.app == app).last().cloned();
     if let Some(live) = info.filter(|i| !open(i.text("state"))) {
         let new = store.add(
             app,

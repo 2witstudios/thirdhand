@@ -29,7 +29,14 @@ Before: 2 runs each. After: 3 runs each.
 - **2026-12-27: `open` waits for as long as macOS has a question about the app.** GitHub's image has a Chrome marked as downloaded, so the first launch asked "Are you sure you want to open it?" and the suite hung until it was cancelled. `look` opens apps the same way, so a newly downloaded app would hold up an agent's call just as long [guess: not tried].
 - **2026-12-27: while macOS has a question on the screen, no app can be brought forward.** It asked whether "Python" may find devices on local networks, because of the small server our test page comes from [guess: it looks up the computer's name as it starts]. After that, 24 of 24 saves that need the front failed with "macOS didn't bring the app forward" (macOS 26.7). The answers were right not to claim the save, and could say that a question is in the way.
 - **A Chrome just started there takes more than 4 s to show its page,** the longest we waited. The answer then had the address bar and no page, and didn't say so. We now wait up to 10 s, and go on as soon as the page is there.
-- **`bench/test.py` failed once on macOS 26 and passed the next 9 times.** That run's log is lost. The likeliest cause [guess] is our own sampling: finding the app in front took 40 ms a time, a visit to the front lasts 40 to 180 ms, and the check needs to see it. Now sampled about every 2 ms.
+
+## The front on macOS 26
+
+Measured on hosted macOS 26.7 on 2026-12-27, judged by the window server.
+
+- **Setting `AXFrontmost` on an app without a window says it worked and does nothing.** Finder without a window: 0 of 10. With one: 10 of 10. `NSRunningApplication.activate` worked both times, 10 of 10, in at most 60 ms. TextEdit had kept the front for up to 5.7 s because of this.
+- **`open -g` doesn't keep TextEdit behind.** Not running before, it came forward by itself 12 of 12 times, 160 to 290 ms after the command, with a file or without. `NSWorkspace` with `activates = false` didn't stop it either (6 of 6).
+- **An answer isn't proof.** Others report `activate` ignored on macOS 27 as well, so read who is in front afterwards.
 
 ## Web pages in Chrome
 
