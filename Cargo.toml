@@ -38,8 +38,10 @@ disallowed_methods = "deny"
 debug = "line-tables-only"
 
 # The App Store tests sign in and read answers many thousands of times.
-[profile.dev.package.asc]
+[profile.dev.package.app-store]
 opt-level = 1
+[profile.dev.package.asc]
+opt-level = 2
 [profile.dev.package.serde_json]
 opt-level = 2
 [profile.dev.package.crypto-bigint]
