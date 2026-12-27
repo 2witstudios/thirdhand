@@ -52,13 +52,15 @@ Started 16 times on macOS 15 (proof lane, run 52145268837), Chrome came after 0.
 notice; it orders its first window front itself. Four of five cold starts came after more than 3 s, which was the limit once, and
 kept the front. With this rule all of 16 went back, 1.27 s in front at the longest (run 52157364535). One of them came once more, 0.29 s
 after the notice, so the 0.5 s have held, by 0.2 s; with `THIRDHAND_TRACE` the hands say it of every app they start. Until the notice
-macOS puts no other app in front, however often and whichever way it is asked (0 of 20, the same run). A Chrome started without a
-window comes 0.56 to 1.08 s after the notice, as its window opens (5 of 5), which this rule wouldn't cover. The front is back 0.05 to
-1.05 s after Chrome came, mostly just after the notice, so macOS seems to put the change off until then [guess].
+macOS puts no other app in front, however often and whichever way it is asked (0 of 20, the same run). A Chrome that runs
+without a window came 0.56 to 1.08 s after the notice, as a file opened in it, 0.1 s after the notice (5 of 5). That is within the 3 s that
+such a call has of its own. The front is back 0.05 to 1.05 s after Chrome came, mostly just after the notice, so macOS seems to put the change off until then [guess].
 It goes back each time the app comes in that time, not only once. It is over early when the person calls the app, when the app ends and
-when macOS says that it didn't start. Two weak places, both from reading the code: a Command-Tab to the starting app that the hands
+when macOS says that it didn't start. Three weak places, all from reading the code: a Command-Tab to the starting app that the hands
 missed looks like the app's own doing and is taken back; and with a start that takes more than 10 s, any click within the last second
-counts as calling the app, because the windows from before are kept no longer than that to say what was clicked.
+counts as calling the app, because the windows from before are kept no longer than that to say what was clicked;
+and New Window, chosen in the menu of an app that runs without one, counts only for the 0.5 s of any other step, so an app that takes longer
+to open it would keep the front [not tried].
 
 **An app that came by our doing and stays is asked back again**, 0.1, 0.4, 1, 2.2 and 4.6 s after the first request, the other
 way (SkyLight). On macOS 15 one kept the front for 10 s after a single request (run 52157249970); why isn't known yet. It stops as soon
