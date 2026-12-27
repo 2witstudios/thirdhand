@@ -21,7 +21,8 @@ fn typed(manner: Manner, ms: u64) -> (bool, bool) {
     let mut app = FakeApp::new(1, "Notes", widgets);
     app.manner = manner;
     let desk = Desk::new(vec![app]);
-    let steps = json!([{"do": "click", "target": "Refresh"}, {"do": "type", "target": "Note", "text": "New"}]);
+    let steps =
+        json!([{"do": "click", "target": "Refresh"}, {"do": "type", "target": "Note", "text": "New"}]);
     let out = desk.act("Notes", &steps);
     desk.fake.pass(std::time::Duration::from_secs(2));
     let holds = desk.fake.world().apps[0].widgets[1].control.value == "New";
