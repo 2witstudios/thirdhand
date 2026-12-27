@@ -51,9 +51,10 @@ jobs:
         with: { name: mac-next, path: next.tar, if-no-files-found: error, retention-days: 7 }
 
   mac-try:
+    # xcode-27 is the one hosted Mac with macOS 27, so far 27.0.1. What 27.3 does with the permission is still to come.
     name: "Install, update and go back: ${{ matrix.os }}"
     needs: mac
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26, macos-15-intel, xcode-27] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     permissions: { contents: read }
