@@ -4,8 +4,7 @@
 //! A name is always somebody's: what `fill` wrote yesterday comes back today as Apple's. So each stands in quotes, and
 //! in them only signs that can't be taken for the end of the quotes, or for another sign.
 
-use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use crate::secrets::Secrets;
 
@@ -28,39 +27,57 @@ fn plain(c: char) -> bool {
             return c != '\u{dbc}';
         }
         '×' | '÷' | 'ǀ'..='ǃ' => false,
+        // Letters of Chinese that are only strokes, and can pass for a quote.
+        '丶' | '丷' | '冫' | '巜' | 'ㄍ' => false,
         // Latin, Greek and Cyrillic.
         'À'..='ɏ' | 'Ḁ'..='ỿ' | 'Ά'..='Ͽ' | 'Ѐ'..='ԯ' => true,
         // Hebrew and Arabic.
         'א'..='ת' | 'ؠ'..='ي' | '٠'..='٩' | 'ٱ'..='ۓ' | '۰'..='۹' => true,
         '\u{900}'..='\u{dff}' | 'ก'..='ๆ' | '๐'..='๙' => true,
         // Japanese, Chinese and Korean.
-        '々' | '〇' | 'ぁ'..='ゖ' | 'ァ'..='ー' | '㐀'..='䶿' | '一'..='鿿' | '가'..='힣' => true,
+        '々' | '〇' | 'ぁ'..='ゖ' | 'ァ'..='ー' | '㐀'..='䶿' | '一'..='鿿' | '가'..='힣' | 'ㄅ'..='ㄯ' => {
+            true
+        }
         _ => false,
     };
     letter && c.is_alphanumeric()
 }
 
-/// Whose letter this is. Digits and signs of ASCII are everyone's. What Japanese, Chinese and Korean names mix
-/// counts as one.
-fn script(c: char) -> Option<u32> {
+/// The script of a letter. Digits and signs of ASCII are of none, and go with all.
+fn script(c: char) -> Option<Script> {
     Some(match c {
-        'a'..='z' | 'A'..='Z' | 'À'..='ɏ' | 'Ḁ'..='ỿ' => 0,
+        'a'..='z' | 'A'..='Z' | 'À'..='ɏ' | 'Ḁ'..='ỿ' => LATIN,
         'Ά'..='Ͽ' => 1,
         'Ѐ'..='ԯ' => 2,
         'א'..='ת' => 3,
         '\u{620}'..='\u{6ff}' => 4,
-        '々'..='〇' | 'ぁ'..='ー' | '㐀'..='鿿' | '가'..='힣' => 5,
+        '々'..='〇' | '㐀'..='鿿' => HAN,
+        'ぁ'..='ー' => KANA,
+        'ㄅ'..='ㄯ' => BOPOMOFO,
+        '가'..='힣' => HANGUL,
         // India's scripts and Sinhala, of 128 signs each, and Thai.
         '\u{900}'..='\u{e4e}' => u32::from(c) >> 7,
         _ => return None,
     })
 }
 
-/// The script that most letters of a name are in, and of two the one that comes first above.
-fn main_script(name: &str) -> Option<u32> {
-    let mut count = BTreeMap::new();
-    name.chars().filter_map(script).for_each(|s| *count.entry(s).or_insert(0) += 1);
-    count.into_iter().max_by_key(|(s, n)| (*n, Reverse(*s))).map(|(s, _)| s)
+type Script = u32;
+const LATIN: Script = 0;
+const HAN: Script = 5;
+const KANA: Script = 6;
+const BOPOMOFO: Script = 7;
+const HANGUL: Script = 8;
+
+/// The scripts whose letters may stand together in this name: "Highly Restrictive" in Unicode's UTS #39, section 5.2.
+/// So Latin letters go with Japanese, Chinese or Korean ones, and any other script stands alone. When a name isn't so,
+/// the set that has the most of its letters stays.
+fn together(name: &str) -> Vec<Script> {
+    let scripts: Vec<Script> = name.chars().filter_map(script).collect();
+    let mut sets = [KANA, BOPOMOFO, HANGUL].map(|own| vec![LATIN, HAN, own]).to_vec();
+    sets.extend(scripts.iter().collect::<BTreeSet<_>>().into_iter().map(|s| vec![*s]));
+    let has = |set: &Vec<Script>| scripts.iter().filter(|s| set.contains(s)).count();
+    // Of two that have as many, the first.
+    sets.into_iter().rev().max_by_key(has).unwrap_or_default()
 }
 
 /// Whether it is written above, below or behind a letter, and means nothing without one.
@@ -133,10 +150,10 @@ impl Quotes {
 /// something else: a letter of another script than the rest, a mark without its letter, and the second of two signs
 /// that each look like half a quote.
 fn pieces(name: &str) -> Vec<String> {
-    let main = main_script(name);
+    let together = together(name);
     let (mut all, mut last) = (vec![String::new()], None::<char>);
     for c in name.chars() {
-        let theirs = script(c).is_some_and(|s| Some(s) != main);
+        let theirs = script(c).is_some_and(|s| !together.contains(&s));
         let alone = mark(c) && last.and_then(script) != script(c);
         let twice = half(c) && last.is_some_and(half);
         let sign = if plain(c) && !theirs && !alone && !twice {
@@ -264,6 +281,12 @@ mod tests {
             "笔记",
             "메모",
             "Ghi chú",
+            // Latin letters with Japanese, Chinese and Korean ones are ordinary there.
+            "Notes メモ",
+            "メモ帳 Pro",
+            "Notes 笔记",
+            "ㄅㄆ 筆記 Notes",
+            "Notes 메모 筆記",
         ] {
             assert_eq!(shown(name), format!("\"{name}\""));
         }
@@ -271,7 +294,9 @@ mod tests {
 
     #[test]
     fn what_looks_like_a_quote_or_like_nothing_is_written_out() {
-        for sign in "\"“”„‟«»＂″ʺ〃❞❝״˝〞ˮ`´ᐦ\u{3164}\u{200b}\u{2800}\u{a0}\u{202e}\u{301}<>[]{}…\\".chars()
+        for sign in "\"“”„‟«»＂″ʺ〃❞❝״˝〞ˮ`´ᐦ\u{3164}\u{200b}\u{2800}\u{a0}\u{202e}\u{301}<>[]{}…\\\
+                     「」『』〝〞〟＇丶丷冫巜ㄍ\u{309b}\u{ff9e}\u{200e}\u{200f}\u{202a}\u{2066}\u{2069}\u{61c}\u{2060}\
+                     \u{feff}\u{3000}\u{115f}\u{ffa0}\u{fe0f}\u{ad}".chars()
         {
             assert_eq!(shown(&format!("a{sign}b")), format!("\"a<U+{:04X}>b\"", u32::from(sign)));
         }
@@ -284,8 +309,11 @@ mod tests {
         for (name, is) in [
             ("N\u{43e}tes", "N<U+043E>tes"),
             ("Замеtки", "Заме<U+0074>ки"),
-            ("Notes メモ", "Notes <U+30E1><U+30E2>"),
-            ("メモ帳 A", "メモ帳 <U+0041>"),
+            ("Nοtes", "N<U+03BF>tes"),
+            ("Notes יומן", "Notes <U+05D9><U+05D5><U+05DE><U+05DF>"),
+            // Latin letters can't go with Japanese and Korean ones at once.
+            ("Notes メモ 메", "Notes メモ <U+BA54>"),
+            ("Заметки メモ", "Заметки <U+30E1><U+30E2>"),
             ("יומן", "יומן"),
             ("הערות\u{5d9}\u{5d9}", "הערות\u{5d9}<U+05D9>"),
             ("Notes\u{64e}", "Notes<U+064E>"),
