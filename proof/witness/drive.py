@@ -39,12 +39,17 @@ class Witness:
         return self.report or sys.exit("the witness ended without a report")
 
 
+def remarks(step, out):
+    """What thirdhand itself said of an opening goes into the record, beside what the person noticed."""
+    for l in out.splitlines():
+        if "was open for" in l or "not in the order" in l: step("thirdhand said: " + l.split(": ", 1)[-1][:200])
+
 def fill_in_a_form(c, step):
     """One call for each step, so that a loss is put down to the right one."""
     step("open the form"); app = App("winforms" if WINDOWS else "appkit", witnessed=True)
     try:
         for s in FORM:
-            step(" ".join(s[:2])); ok, out, _ = c.act(app.id, s)
+            step(" ".join(s[:2])); ok, out, _ = c.act(app.id, s); remarks(step, out)
             if not ok: return f"{s}: {out[:300]}"
         return None if app.told("saved", WANT) else f"the form was told {app.rows()[-8:]}"
     finally: step("close the form"); app.close()
@@ -70,6 +75,7 @@ def run(c, seed, page=None, times=itertools.count(1)):
 
 def show(report):
     for o in report["openings"]: print(f"       {o['by']} had a list open for {o['ms']} ms{'' if o['seen'] else ' at most, while nobody looked'}, and it took {o['keys']} keys, during: {o['during']}")
+    for x in report["said"]: print(f"       at {x[0]} ms {x[1]}")
     for b in report["borrowed"]: print(f"       {b['by']} had { {'menu': 'a menu open', 'window': 'a window over theirs', 'order': 'their windows in another order'}.get(b['what'], 'the ' + b['what']) } for {b['ms']} ms, during: {b['during']}")
     for l in report["lost"][:12]: print(f"       LOST at {l['at_ms']} ms, during: {l['during']}: {l['what']}")
 
