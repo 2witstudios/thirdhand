@@ -116,7 +116,7 @@ def nothing_opens_over_the_person(app, agent, seconds=8):
     lost = keys and json.loads(typed)["typed"] != json.loads(typed)["arrived"]
     import tempfile, pathlib
     now = ctypes.windll.kernel32.GetTickCount64(); print("TRACE now", now, "; the person's window", person.pid, "; asked", now - round((time.time() - asked) * 1000))
-    for l in (pathlib.Path(tempfile.gettempdir()) / "thirdhand-came.txt").read_text().splitlines()[-90:]: print("TRACE", l)
+    for l in ((pathlib.Path(tempfile.gettempdir()) / "thirdhand-came.txt").read_text() if (pathlib.Path(tempfile.gettempdir()) / "thirdhand-came.txt").exists() else "no app that ended was in front").splitlines()[-90:]: print("TRACE", l)
     return done and not hardly and not long and not came and not lost and all(ok for ok, _ in outs), f"{hardly}{'' if done else 'it took longer than the person typed; '}over the person's window, ms: {long}; came forward: {came}; {typed}{[o[:120] for _, o in outs]}"
 def nor_on_a_busy_computer(app, agent):
     """There an app raises its dialog again long after it has shown it, and its first window with it."""

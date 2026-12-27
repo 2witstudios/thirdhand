@@ -47,11 +47,21 @@ pub(crate) fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
     f(lock(&STATE).get_or_insert_default())
 }
 
+static TOLD: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Kept in memory, and written by another thread only once an app that ended is found in the record.
 pub(crate) fn trace(words: String) {
-    use std::io::Write;
-    let path = std::env::temp_dir().join("thirdhand-came.txt");
-    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
-        let _ = f.write_all(format!("{} {words}\n", ears::tick()).as_bytes());
+    let writes = words.starts_with("ENDED");
+    lock(&TOLD).push(format!("{} {words}\n", ears::tick()));
+    if writes {
+        drop(std::thread::spawn(|| {
+            use std::io::Write;
+            std::thread::park_timeout(quirks::MISSED);
+            let all: String = lock(&TOLD).drain(..).collect();
+            let path = std::env::temp_dir().join("thirdhand-came.txt");
+            if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
+                let _ = f.write_all(all.as_bytes());
+            }
+        }));
     }
 }
 
@@ -275,7 +285,7 @@ fn came(window: isize, when: Moment) -> bool {
         // One that has ended leaves the front to whoever the system puts there, not to the person's choice.
         let was = s.record.front();
         if let Some(gone) = s.record.front().app.filter(|a| *a != u64::from(pid) && !ears::runs(*a as u32)) {
-            trace(format!("ENDED {gone}"));
+            trace(format!("ENDED {gone}, {} ms ago", ears::tick().saturating_sub(desk::ended(gone as u32))));
             s.record.ended(gone, when);
         }
         let back = s.record.came(pid.into(), when, called);
