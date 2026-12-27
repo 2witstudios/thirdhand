@@ -25,7 +25,7 @@ func closeWindows(_ a: AXUIElement) {
 func lsappinfo() -> String {
     let p = Process(), pipe = Pipe(); p.executableURL = URL(fileURLWithPath: "/bin/sh"); p.standardOutput = pipe
     p.arguments = ["-c", "lsappinfo info -only name \"$(lsappinfo front)\""]; try? p.run(); let d = pipe.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
-    return String(decoding: d, as: UTF8.self).components(separatedBy: "\"").dropLast().last ?? "?"
+    return String(decoding: d, as: UTF8.self)
 }
 var start = Date(); func ms() -> Int { Int(Date().timeIntervalSince(start) * 1000) }
 /// Changes of the front for a while, from both sources; ends early once `until` holds.
@@ -80,7 +80,7 @@ Thread.detachNewThread {
         while truth() != f, Date() < limit { usleep(1000) }
         let took = ms(); usleep(60_000)
         let worked = truth() == f; s.of += 1; if worked { s.worked += 1; s.slowest = max(s.slowest, took) }
-        if (lsappinfo() == "Finder") == worked { s.agreed += 1 }
+        if lsappinfo().contains("\"Finder\"") == worked { s.agreed += 1 }
         score[key] = s
     }
     for _ in 0..<10 { for window in [false, true] { for way in [ways[0], ways[1], ways[3]] { round(way, window) } } }
