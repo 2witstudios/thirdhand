@@ -18,11 +18,14 @@ pub const LONGEST_FILE: usize = 400;
 pub const MOST_SHIPPED: usize = 12_000;
 /// Parts that are counted by themselves, the folders of each, and their limits. A platform's crate and its
 /// app are one part, so moving lines from one to the other gains nothing.
-const APART: [(&[&str], usize); 3] = [
+const APART: [(&[&str], usize); 4] = [
     (&["crates/app-store/"], 8_000),
+    (&["crates/xcode-build/"], 1_500),
     (&["crates/windows/", "app/windows/"], 6_000),
     (&["crates/mac/", "app/mac/"], 6_000),
 ];
+/// Asks nobody and knows no brief: whoever builds with it says what. So nothing of ours may be under it.
+const ALONE: &str = "crates/xcode-build/";
 /// Direct dependencies of one crate.
 pub const MOST_DEPENDENCIES: usize = 10;
 

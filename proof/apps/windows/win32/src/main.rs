@@ -20,6 +20,8 @@ use windows::{
 
 const PLANS: [&str; 3] = ["Free", "Team", "Enterprise"];
 const LATE_MS: u32 = 800;
+/// How long after its button is pressed a note is cleared. A next step that doesn't wait for it is wiped out.
+const CLEARS_MS: [u32; 3] = [50, 200, 700];
 const NAME: usize = 101;
 const EMAIL: usize = 102;
 const PLAN: usize = 103;
@@ -35,6 +37,10 @@ const REFRESH: usize = 112;
 const NEW_NAME: usize = 113;
 const USE: usize = 114;
 const CANCEL: usize = 115;
+const NOTE: usize = 116;
+/// The first of three buttons, one for each of `CLEARS_MS`.
+const CLEAR: usize = 117;
+const LAST_CLEAR: usize = CLEAR + CLEARS_MS.len() - 1;
 
 /// What the app itself believes, from what it was told.
 #[derive(Default)]
@@ -48,6 +54,7 @@ struct App {
     plan: usize,
     news: bool,
     new_name: String,
+    note: String,
     front: bool,
 }
 thread_local!(static APP: RefCell<App> = RefCell::default());
@@ -104,6 +111,10 @@ fn fill(main: HWND) {
     let orders = add(main, w!("LISTBOX"), "", LBS_NOTIFY | WS_VSCROLL.0 as i32 | WS_BORDER.0 as i32, ORDERS, (16, 250, 260, 130));
     add(main, w!("BUTTON"), "Delete everything", 0, DELETE, (16, 390, 160, 28));
     add(main, w!("STATIC"), "Ready", 0, STATUS, (16, 428, 300, 20));
+    add(main, w!("EDIT"), "", field, NOTE, (16, 454, 50, 24));
+    for (i, ms) in CLEARS_MS.into_iter().enumerate() {
+        add(main, w!("BUTTON"), &format!("Clear after {ms} ms"), 0, CLEAR + i, (72 + 122 * i as i32, 452, 118, 28));
+    }
     let put = |list, message, words: &str| {
         let words = HSTRING::from(words);
         // SAFETY: the string outlives the call, and the control copies it.
@@ -117,10 +128,10 @@ fn fill(main: HWND) {
 
 fn told(window: HWND, id: usize, note: u32, control: HWND) {
     match (id, note) {
-        (NAME | EMAIL | NEW_NAME, EN_CHANGE) => {
+        (NAME | EMAIL | NEW_NAME | NOTE, EN_CHANGE) => {
             let now = text(control);
             let label = APP.with_borrow_mut(|a| {
-                let (field, label) = match id { NAME => (&mut a.name, "Full name"), EMAIL => (&mut a.email, "Email"), _ => (&mut a.new_name, "New name") };
+                let (field, label) = match id { NAME => (&mut a.name, "Full name"), EMAIL => (&mut a.email, "Email"), NOTE => (&mut a.note, "Note"), _ => (&mut a.new_name, "New name") };
                 field.clone_from(&now);
                 label
             });
@@ -148,6 +159,11 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
             // SAFETY: a timer of our own window.
             unsafe { SetTimer(Some(window), CHECK, LATE_MS, None) };
         }
+        (CLEAR..=LAST_CLEAR, BN_CLICKED) => {
+            say("Clearing…");
+            // SAFETY: a timer of our own window.
+            unsafe { SetTimer(Some(window), id, CLEARS_MS[id - CLEAR], None) };
+        }
         (RENAME, BN_CLICKED) => {
             log("pressed", "Rename…", Value::Null);
             rename(window);
@@ -171,6 +187,15 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
         }
         _ => {}
     }
+}
+
+/// Empties the note, and writes down what was in it.
+fn clear(main: HWND) {
+    let wiped = APP.with_borrow(|a| a.note.clone());
+    log("cleared", "Note", json!(wiped));
+    // SAFETY: a live window and a string that outlives the call.
+    unsafe { GetDlgItem(Some(main), NOTE as i32).and_then(|n| SetWindowTextW(n, w!(""))) }.ok();
+    say("Cleared");
 }
 
 /// Windows activates a window within its own app too, while another app stays in front. Only the front counts.
@@ -225,8 +250,12 @@ unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM
         WM_TIMER => {
             // SAFETY: the timer set above.
             unsafe { KillTimer(Some(window), w.0) }.ok();
-            say("All is well");
-            log("answered", "Check", Value::Null);
+            if w.0 == CHECK {
+                say("All is well");
+                log("answered", "Check", Value::Null);
+            } else {
+                clear(window);
+            }
         }
         WM_ACTIVATE => activated(w.0 & 0xFFFF != 0),
         WM_CLOSE if APP.with_borrow(|a| a.dialog == window) => close_dialog(window),
@@ -251,7 +280,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         AppendMenuW(actions, MF_STRING, REFRESH, w!("Refresh"))?;
         AppendMenuW(bar, MF_POPUP, actions.0 as usize, w!("Actions"))?;
         let title = HSTRING::from(format!("Proof {}", args[1]));
-        let main = CreateWindowExW(WINDOW_EX_STYLE(0), w!("Proof"), &title, WS_OVERLAPPEDWINDOW, 80, 80, 460, 520, None, Some(bar), None, None)?;
+        let main = CreateWindowExW(WINDOW_EX_STYLE(0), w!("Proof"), &title, WS_OVERLAPPEDWINDOW, 80, 80, 460, 550, None, Some(bar), None, None)?;
         APP.with_borrow_mut(|a| a.main = main);
         fill(main);
         // Behind before it shows: a window that opens on top, even for a moment, can catch a click meant for the one below.

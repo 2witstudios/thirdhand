@@ -12,7 +12,7 @@ mod rpc;
 mod serve;
 
 pub use lines::{line, say};
-pub use question::{Answer, Chat, IN_CHAT, Place, Question, Rule, Word, flat};
+pub use question::{Answer, Chat, IN_CHAT, LONGEST_QUESTION, Place, Question, Rule, Word, flat};
 pub use serve::serve;
 
 use serde_json::Value;

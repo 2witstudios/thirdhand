@@ -17,9 +17,11 @@ def call(method, url, body=None):
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"{url}: {e.read().decode()[:600]}") from None
 
-site = subprocess.Popen([sys.argv[1], 'asc', log, '0', '150'], stdout=subprocess.PIPE, text=True)
+site = subprocess.Popen([sys.argv[1], 'asc', log, '0', '150'], env={}, stdout=subprocess.PIPE, text=True)
 home = site.stdout.readline().split()[1].removesuffix('/apps')
-driver = subprocess.Popen(['chromedriver', '--port=9515'], stdout=subprocess.DEVNULL)
+# Only what it needs: no secret of whoever runs this gets into a test.
+few = {n: os.environ[n] for n in ('PATH', 'HOME') if n in os.environ}
+driver = subprocess.Popen(['chromedriver', '--port=9515'], env=few, stdout=subprocess.DEVNULL)
 
 def until(what, seconds=10):
     end, last = time.time() + seconds, None
@@ -34,6 +36,7 @@ def until(what, seconds=10):
 def rows(): return [json.loads(l) for l in open(log)]
 def person(action, **said): return call('POST', f'{home}/practice/{action}', said)
 def js(script, *args): return call('POST', f'{wd}/execute/sync', {'script': script, 'args': list(args)})['value']
+def whole(): return js('return document.body.innerText')
 def screen(): return js("return (document.querySelector('dialog[open]') ?? document.getElementById('page')).innerText")[:1500]
 
 FIND = """const root = document.querySelector('dialog[open]') ?? document, [name, n] = arguments
@@ -67,6 +70,23 @@ def png(name, width, height):
     body = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 0, 0, 0, 0)) + \
         chunk(b'IDAT', zlib.compress((b'\0' + b'\x80' * width) * height)) + chunk(b'IEND', b'')
     path = os.path.join(folder, name); open(path, 'wb').write(body); return path
+
+BRIEF = '''[app]
+bundle_id = "com.example.tasks"
+platform = "IOS"
+[access]
+key_id = "KEY1"
+issuer_id = "issuer-1"
+key_secret = "ASC_KEY"
+[release]
+version = "1.0"
+[privacy]
+collects = true
+[privacy.types."Crash Data"]
+purposes = ["App Functionality"]
+linked = false
+tracking = false
+'''
 
 def step(name): print(f"{time.time() - began:5.1f} s  {name}", flush=True)
 
@@ -133,7 +153,29 @@ def walk():
     press('Publish'); press('Publish'); sees('Set up these types of data first: Crash Data'); press('Cancel')
     press('Set Up Crash Data'); press('App Functionality'); press('Is Crash Data linked to the user’s identity? No')
     press('Is Crash Data used for tracking? No'); press('Save'); sees('Not linked to the user')
+    # The person agreed to these answers. The tool reads the page itself, before and after.
+    brief, text = (os.path.join(folder, n) for n in ('declared.toml', 'page.txt'))
+    open(brief, 'w').write(BRIEF)
+    def tool(*args): return person('run', args=[args[0], brief, *args[1:]])
+    def declared():
+        open(text, 'w').write(whole()); return tool('declared', text)
+    assert declared()['code'] == 4, 'nobody has agreed yet'
+    first = tool('declare'); code = next(l for l in first['said'] if l.startswith('code')).split()[1]
+    assert any('Crash Data: not linked to the user, not used for tracking' in l for l in first['said']), first
+    assert tool('declare', code)['code'] == 0
+    said = declared(); assert said['code'] == 1 and 'exactly what was agreed' in said['said'][-1], said
+    sees('Data Not Linked to You')
+    press('Edit Crash Data'); press('Is Crash Data used for tracking? Yes'); press('Save'); sees('. Used for tracking')
+    said = declared(); assert said['code'] == 2 and 'other answers about Crash Data' in said['said'][-1], said
+    press('Edit Crash Data'); press('Is Crash Data used for tracking? No'); press('Save'); sees('Not used for tracking')
     press('Publish'); press('Publish'); sees('Your answers are published')
+    said = declared(); assert said['code'] == 0, said
+
+    step('what is only for an Admin')
+    person('role', role='app-manager'); press('App Compliance'); sees('Only the Account Holder or an Admin'); sees('Not set up')
+    person('role', role='developer'); press('App Privacy'); sees('can see this and not change it')
+    assert not js("return [...document.querySelectorAll('button')].some(b => b.textContent === 'Publish')")
+    person('role', role='admin'); press('App Compliance'); press('Set Up Medical Device Status'); press('Cancel')
 
     step('signed out in the middle, and back')
     person('sign-out'); press('App Review'); sees('Signed out'); person('sign-in'); sees('In Progress')
@@ -142,7 +184,8 @@ def walk():
     press('iOS 1.0 Prepare for Submission'); press('Add for Review'); press('View'); press('Submit for Review')
     told('done', 'submit'); sees('Waiting for Review'); person('reject')
     press('App Review'); press('Resolve'); assert 'Guideline 2.3.3' not in screen(); press('Show More'); sees('Guideline 2.3.3')
-    press('Reply to App Review'); press('Reply', 1); sees('Enter a reply'); write('Reply', 'The account works again.')
+    press('Reply to App Review'); press('Reply', 1); sees('Enter a reply'); write('Reply', 'The account')
+    press('Save Draft'); press('Continue Reply to App Review'); write('Reply', 'The account works again.')
     files('Attach File', [pictures[0]]); press('Reply', 1); sees('Wait until the files are uploaded')
     told('done', 'attachment'); until(lambda: 'Uploading' not in screen())
     js("""const files = new DataTransfer(); files.items.add(new File(['dropped'], 'note.txt'))

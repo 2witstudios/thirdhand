@@ -102,7 +102,11 @@ fn not_even_when_an_error_quotes_the_request() {
             wire: Some(&echo),
             pace: FAST,
             now: &|| 0,
-            programs: app_store::programs::Programs::default(),
+            person: None,
+            hidden: app_store::secrets::Secrets::default(),
+            programs: app_store::programs::Programs::only_from(desk.dir.clone()),
+            keeps: Some(desk.keeps()),
+            page: None,
         },
         &mut |l| said += &format!("{l}\n"),
     );
