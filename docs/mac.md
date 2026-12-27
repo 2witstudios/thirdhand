@@ -50,8 +50,10 @@ lane). So starting it has to count as taking the front. The hands give the front
 **An app being started is ours until macOS says that it has finished, and 0.5 s more**, but for at least 3 s and at most 60 s.
 Started 16 times on macOS 15 (proof lane, run 52145268837), Chrome came after 0.5 to 4 s, each time 0.04 to 1.02 s before that
 notice; it orders its first window front itself. Four of five cold starts came after more than 3 s, which was the limit once, and
-kept the front. How much later than the notice an app can come isn't known, so the 0.5 s
-are a guess; with `THIRDHAND_TRACE` the hands say it of every app they start. The front is back 0.05 to
+kept the front. With this rule all of 16 went back, 1.27 s in front at the longest (run 52157364535). One of them came once more, 0.29 s
+after the notice, so the 0.5 s have held, by 0.2 s; with `THIRDHAND_TRACE` the hands say it of every app they start. Until the notice
+macOS puts no other app in front, however often and whichever way it is asked (0 of 20, the same run). A Chrome started without a
+window comes 0.56 to 1.08 s after the notice, as its window opens (5 of 5), which this rule wouldn't cover. The front is back 0.05 to
 1.05 s after Chrome came, mostly just after the notice, so macOS seems to put the change off until then [guess].
 It goes back each time the app comes in that time, not only once. It is over early when the person calls the app, when the app ends and
 when macOS says that it didn't start. Two weak places, both from reading the code: a Command-Tab to the starting app that the hands
