@@ -10,7 +10,10 @@ tests() { cargo test --workspace --locked --quiet; }
 supply() { cargo deny --log-level error --workspace check; }
 secrets() { gitleaks dir . --no-banner --redact --log-level warn; }
 
+# Every part runs, so one failure doesn't hide another.
+failed=
 for part in ${*:-fmt lint rules tests supply secrets}; do
   echo "== $part"
-  "$part" || { echo "FAILED: $part" >&2; exit 1; }
+  "$part" || failed="$failed $part"
 done
+[ -z "$failed" ] || { echo "FAILED:$failed" >&2; exit 1; }
