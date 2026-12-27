@@ -3,7 +3,12 @@
 #![allow(dead_code)]
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, w};
@@ -93,11 +98,7 @@ pub(crate) fn switching() -> bool {
 /// A click of the person's, near the lower right corner, where the form has nothing.
 pub(crate) fn click_in(window: HWND) {
     let mut place = RECT::default();
-    let press = |flags| {
-        let mi = MOUSEINPUT { dwFlags: flags, ..Default::default() };
-        INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }
-    };
-    let click = [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP].map(press);
+    let click = [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP].map(button_does);
     // SAFETY: the rectangle lives here, and the input is passed with its size.
     unsafe {
         GetWindowRect(window, &mut place).unwrap();
@@ -107,6 +108,32 @@ pub(crate) fn click_in(window: HWND) {
         SetCursorPos(spot.x, spot.y).unwrap();
         SendInput(&click, size_of::<INPUT>() as i32);
     }
+}
+
+/// A click on an app's button on the taskbar.
+pub(crate) fn click_on_the_taskbar(app: &str) {
+    // SAFETY: ordinary calls on this thread, and the input is passed with its size.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let system: IUIAutomation = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER).unwrap();
+        let bar = system.ElementFromHandle(FindWindowW(w!("Shell_TrayWnd"), None).unwrap()).unwrap();
+        let button = VARIANT::from(UIA_ButtonControlTypeId.0);
+        let button = system.CreatePropertyCondition(UIA_ControlTypePropertyId, &button).unwrap();
+        let all = bar.FindAll(TreeScope_Descendants, &button).unwrap();
+        let all: Vec<_> = (0..all.Length().unwrap()).map(|n| all.GetElement(n).unwrap()).collect();
+        let called = |e: &IUIAutomationElement| e.CurrentName().unwrap_or_default().to_string();
+        let one = all.iter().find(|e| called(e).starts_with(app));
+        assert!(one.is_some(), "only {:?}", all.iter().map(called).collect::<Vec<_>>());
+        let place = one.unwrap().CurrentBoundingRectangle().unwrap();
+        SetCursorPos((place.left + place.right) / 2, (place.top + place.bottom) / 2).unwrap();
+        let click = [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP].map(button_does);
+        SendInput(&click, size_of::<INPUT>() as i32);
+    }
+}
+
+fn button_does(flags: MOUSE_EVENT_FLAGS) -> INPUT {
+    let mi = MOUSEINPUT { dwFlags: flags, ..Default::default() };
+    INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }
 }
 
 pub(crate) fn switch_to(window: HWND) {

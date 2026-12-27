@@ -79,6 +79,27 @@ fn as_the_person() {
             press(VK_MENU, true);
             wait(&hands, "the choice", || chosen().is_some());
         }
+        // The keys are up again before any list can be seen.
+        "taps" => {
+            press(VK_MENU, false);
+            press(VK_TAB, false);
+            press(VK_TAB, true);
+            press(VK_MENU, true);
+        }
+        "views" => {
+            press(VK_LWIN, false);
+            press(VK_TAB, false);
+            press(VK_TAB, true);
+            press(VK_LWIN, true);
+            wait(&hands, "the view of all windows", person::switching);
+            pass(&hands, 700);
+            for key in [VK_RIGHT, VK_RETURN] {
+                press(key, false);
+                press(key, true);
+                pass(&hands, 100);
+            }
+        }
+        "calls" => person::click_on_the_taskbar(words[1]),
         "tidies" => person::put_away(),
         other => panic!("{other}"),
     }
@@ -221,7 +242,15 @@ fn after_it_the_person_goes_where_they_want() {
     it_is_theirs(theirs);
     let mut wrong = Vec::new();
     for when in ["after a step", "when it is ended", "while it works on"] {
-        for what in ["a click", "Alt+Tab", "a program they start", "a dialog of theirs"] {
+        for what in [
+            "a click",
+            "Alt+Tab",
+            "a quick Alt+Tab",
+            "Win+Tab",
+            "the taskbar",
+            "a program they start",
+            "a dialog of theirs",
+        ] {
             person(&format!("scene {other} {theirs}"));
             let before = last_input();
             let mut works = None;
@@ -241,14 +270,19 @@ fn after_it_the_person_goes_where_they_want() {
                     pass(&form.hands, 700);
                     form.front() == Some(other)
                 }
-                "Alt+Tab" => {
-                    person("switches");
-                    let first = form.front();
-                    pass(&form.hands, 700);
-                    let stayed = first != Some(theirs) && form.front() == first;
+                "Alt+Tab" | "a quick Alt+Tab" | "Win+Tab" | "the taskbar" => {
+                    person(match what {
+                        "Alt+Tab" => "switches",
+                        "a quick Alt+Tab" => "taps",
+                        "Win+Tab" => "views",
+                        _ => "calls Contract",
+                    });
+                    pass(&form.hands, 1500);
+                    let is = chosen();
                     // It may lie over the form, and the next click would land in it.
                     person("tidies");
-                    stayed
+                    println!("{is:?} is in front, {theirs} was theirs, {other} is the agent's");
+                    is.is_some() && is != Some(theirs) && (what != "the taskbar" || is == Some(other))
                 }
                 _ => {
                     let (key, title) =
