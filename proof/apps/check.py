@@ -37,8 +37,9 @@ class App:
         elif self.process: self.id = str(self.process.pid)
         else: self.id = next((l.split()[0] for l in here.sh("ps", "-axo", "pid=,command=").stdout.splitlines() if str(self.log) in l and "/MacOS/" in l and "Helper" not in l), None)
         if not self.id: sys.exit(f"{name} didn't start")
-        time.sleep(.2); self.opening = self.fronts(self.launched)
+        time.sleep(.2)
         if self.server: self.hand_back(); time.sleep(.6)
+        self.opening = self.fronts(self.launched)
         if not witnessed: somebody_was_here()
         self.began = time.time()
 
