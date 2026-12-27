@@ -196,7 +196,7 @@ fn question(app: &Value, brief: &Brief, file: &Media, testers: &[String]) -> Vec
     }
     let mark = file.mark.trim_start_matches("thirdhand-");
     said.push(format!("The package has {} bytes and the fingerprint {mark}.", file.size));
-    said.push("This tool doesn't check what is in it; Apple does.".to_owned());
+    said.push("What is inside the package wasn't checked.".to_owned());
     person::question(&about, &said)
 }
 
