@@ -771,6 +771,7 @@ dependencies = [
 name = "thirdhand-mac"
 version = "0.2.0"
 dependencies = [
+ "app-store",
  "engine",
  "mac-app",
  "mac-hands",

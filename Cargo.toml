@@ -12,6 +12,7 @@ publish = false
 repository = "https://github.com/2witstudios/thirdhand"
 
 [workspace.dependencies]
+app-store = { path = "crates/app-store" }
 asking = { path = "crates/asking" }
 engine = { path = "crates/engine" }
 hands = { path = "crates/hands" }

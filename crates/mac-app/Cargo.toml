@@ -20,6 +20,11 @@ block2 = "0.6.2"
 # Which app this is.
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSBundle", "NSString"] }
 
+# It has a `main` of its own: it starts itself again, before any thread.
+[[test]]
+name = "loose"
+harness = false
+
 # The workspace's lints, except that this crate may use `unsafe`, with a reason beside each block.
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

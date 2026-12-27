@@ -19,9 +19,10 @@ rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Co
 
 export MACOSX_DEPLOYMENT_TARGET=15.0
 set --; for target in $targets; do set -- "$@" --target "$target"; done
-cargo build --release --locked -p thirdhand-mac -p app-store "$@"
+cargo build --release --locked -p thirdhand-mac "$@"
 for program in thirdhand app-store; do
-  set --; for target in $targets; do set -- "$@" "target/$target/release/$program"; done
+  built=$program; [ $program != app-store ] || built=thirdhand-app-store
+  set --; for target in $targets; do set -- "$@" "target/$target/release/$built"; done
   lipo -create "$@" -output "$app/Contents/MacOS/$program"
 done
 

@@ -11,9 +11,16 @@ repository.workspace = true
 name = "thirdhand"
 path = "src/main.rs"
 
+# In the app it is called app-store. That name is taken in this workspace.
+[[bin]]
+name = "thirdhand-app-store"
+path = "src/store.rs"
+
 [dependencies]
 # What it does for the engine.
 engine.workspace = true
+# our own: the tool that ships beside it
+app-store.workspace = true
 
 # Elsewhere this program is empty, and Apple's frameworks don't build there.
 [target.'cfg(target_os = "macos")'.dependencies]
