@@ -154,8 +154,14 @@ fn the_zero_move_is_only_for_someone_there() {
         let said = engine.act(&call, "Contract", &click).text;
         let now = form.hands.person();
         assert!(now.idle >= idle + form.hands.now().since(from) - Duration::from_millis(50), "{said}");
-        assert_eq!(now.front.app, Some(theirs), "{said}");
-        assert_eq!(form.front(), Some(theirs), "{said}");
+        let title = person::title_in_front();
+        assert_eq!(
+            now.front.app,
+            Some(theirs),
+            "{other} is the agent's, in front {title:?}: {:?}. {said}",
+            now.front
+        );
+        assert_eq!(form.front(), Some(theirs), "{other} is the agent's, in front {title:?}. {said}");
         last_input() != before
     };
     scene();

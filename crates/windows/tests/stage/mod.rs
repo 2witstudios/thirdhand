@@ -55,6 +55,7 @@ pub(crate) fn open(folder: &Path, n: usize, shows: &str) -> Form {
         }
         to
     };
+    person::put_away();
     let mut form = Form { hands: Windows::new(), book, apps: Vec::new() };
     form.apps.push(Command::new(copy("Contract.exe")).arg(&form.book).arg(shows).spawn().unwrap());
     wait(&form.hands, "the form", || form.hands.find("Contract").is_some_and(|a| a.running));
