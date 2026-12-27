@@ -6,9 +6,10 @@ use crate::asking;
 use crate::guard::No;
 use crate::hands::{Action, App, Kind};
 use crate::place::Site;
+use crate::reach::{Thing, reach};
 use crate::risk::Found;
-use crate::rules::{Answer, Rule, What};
-use crate::table::{Button, Deed, Need, Ruling, Spot, Table, sites};
+use crate::rules::{Answer, LONGEST, Rule, What};
+use crate::table::{Button, Deed, Need, Ruling, Spot, Table, named, sites};
 use crate::view::View;
 
 /// What an agent hears that may do nothing.
@@ -38,10 +39,28 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
         sites: on,
         whats: found.map_or_else(|| vec![harmless], Found::whats),
         button: Button {
-            exactly: habit.and_then(|h| h.exactly.as_ref()).map(|h| json!(h).to_string()),
+            names: names(app, action, view),
+            exactly: habit
+                .and_then(|h| h.exactly.as_ref())
+                .map(|h| json!(h).to_string())
+                .filter(|h| h.chars().count() <= LONGEST),
             anyhow: habit.map(|h| json!(h.anyhow).to_string()),
         },
     }
+}
+
+/// What everything is called that a step uses: a button, an option and its list, a menu's item.
+fn names(app: &App, action: &Action, view: &View) -> Vec<String> {
+    let things = reach(app, action, view);
+    let mut all: Vec<String> = Vec::new();
+    let controls = things.iter().flat_map(Thing::controls).chain(action.control());
+    let items = things.iter().filter_map(|t| if let Thing::Item(path) = t { path.last() } else { None });
+    for name in controls.map(|c| &c.label).chain(items).map(|label| named(label)) {
+        if !name.is_empty() && !all.contains(&name) {
+            all.push(name);
+        }
+    }
+    all
 }
 
 pub(crate) fn yes_to(need: &Need, control: Option<String>) -> Rule {

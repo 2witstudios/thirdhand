@@ -9,8 +9,10 @@
 use std::collections::BTreeMap;
 
 use crate::hands::{App, Kind};
+use crate::letters::readable;
 use crate::place::{Place, Site};
 use crate::rules::{Answer, Caller, Layer, Level, Rule, What, Where, today};
+use crate::text::plain;
 
 /// One place that a step is done in: the app, or a website in it.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -29,6 +31,8 @@ pub(crate) struct Need {
 /// Which button a step is about, for rules that are for one.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub(crate) struct Button {
+    /// The names of everything it uses, as they are compared.
+    pub(crate) names: Vec<String>,
     /// With all that is filled in around it.
     pub(crate) exactly: Option<String>,
     /// Whatever is filled in: only for as long as a job.
@@ -118,7 +122,7 @@ impl Table {
         let none = if self.caller.layers.is_empty() { Answer::Never } else { Answer::Allow };
         let mut all = Ruling { answer: none, by: Vec::new(), open: Vec::new() };
         for need in needs {
-            // On a website what is done there is the website's to answer, and the browser's only if a rule says so.
+            // On a website what is done there is the website's to answer, and the app's only by a rule about apps.
             let named = need.what.is_some() && need.spot == app && !deed.sites.is_empty();
             let Some((answer, by)) = self.answer(&need, &deed.button, named, date) else { continue };
             if answer > all.answer {
@@ -139,10 +143,9 @@ impl Table {
         all
     }
 
-    /// What it says of one thing in one place. Nothing if only a rule that names the place would count, and there
-    /// is none.
+    /// What it says of one thing in one place. Nothing if only a rule about places would count, and there is none.
     fn answer(&self, need: &Need, button: &Button, named: bool, date: u64) -> Option<(Answer, Vec<String>)> {
-        let exactly = Button { exactly: button.exactly.clone(), anyhow: None };
+        let exactly = Button { anyhow: None, ..button.clone() };
         let answers = self.caller.layers.iter().filter_map(|l| in_layer(l, need, &exactly, named, date));
         let answers: Vec<&Rule> = answers.collect();
         let answer = answers.iter().map(|r| r.answer).max()?;
@@ -233,7 +236,9 @@ impl Where {
             (Where::App(a), Spot::App(b)) => a == b,
             (Where::Site(a), Spot::Site(b)) => a == b,
             (Where::Under(base), Spot::Site(Site::Host(host))) => {
-                host.strip_suffix(base.as_str()).is_some_and(|rest| rest.ends_with('.'))
+                // On whatever port.
+                let name = host.split(':').next().unwrap_or(host);
+                name.strip_suffix(base.as_str()).is_some_and(|rest| rest.ends_with('.'))
             }
             _ => false,
         }
@@ -246,11 +251,18 @@ impl Where {
 }
 
 impl Rule {
-    /// Whether it is for this button, or for no button in particular.
+    /// Whether it is for this button, or for no button in particular. A name alone is enough to ask or to say never,
+    /// and not to allow it: whatever is filled in would be allowed as well.
     fn presses(&self, button: &Button) -> bool {
         let Some(control) = &self.control else { return true };
         [&button.exactly, &button.anyhow].into_iter().flatten().any(|b| b == control)
+            || self.answer != Answer::Allow && button.names.contains(&named(control))
     }
+}
+
+/// A button's name as rules compare it: as a person reads it, whatever is hidden in it.
+pub(crate) fn named(label: &str) -> String {
+    plain(&readable(label))
 }
 
 impl From<Spot> for Where {

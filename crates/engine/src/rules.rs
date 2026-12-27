@@ -62,6 +62,9 @@ impl What {
     }
 }
 
+/// The longest name of a button in a rule, in characters. It is never cut: a part of it could be another's too.
+pub(crate) const LONGEST: usize = 1000;
+
 /// Where a rule holds.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub enum Where {
@@ -71,7 +74,7 @@ pub enum Where {
     AnyApp,
     /// This website.
     Site(Site),
-    /// Those under this host, and not the host itself.
+    /// Those under this host, on any port, and not the host itself.
     Under(String),
     /// Every website without a rule of its own, and one that can't be told.
     AnySite,
@@ -260,6 +263,9 @@ fn rule(said: &Value) -> Result<Rule, String> {
             (None, None) => None,
         };
         let control = text(of, "control")?;
+        if control.as_ref().is_some_and(|c| c.chars().count() > LONGEST) {
+            return Err(format!("`control` has more than {LONGEST} characters."));
+        }
         if what.is_none() && place.is_none() || control.is_some() && (what.is_none() || place.is_none()) {
             return Err("It doesn't say enough of what it is about.".into());
         }
@@ -396,6 +402,9 @@ mod tests {
         }
         let sound = json!({"id": "a", "answer": "allow", "what": "send", "site": "github.com"});
         assert!(read(sound.clone()).is_ok());
+        let mut long = sound.clone();
+        long["control"] = json!("é".repeat(1000));
+        assert!(read(long).is_ok());
         for (key, value) in [
             ("id", json!("")),
             ("answer", json!("Allow")),
@@ -418,6 +427,7 @@ mod tests {
             ("times", json!(-1)),
             ("times", json!("1")),
             ("who", json!("release")),
+            ("control", json!("é".repeat(1001))),
         ] {
             let mut bad = sound.clone();
             bad[key] = value;

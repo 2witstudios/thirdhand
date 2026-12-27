@@ -264,6 +264,54 @@ fn a_kept_rule_covers_what_it_says_and_no_more() {
     assert!(!covers(&kept("test.app", What::Send, Some(engine::rules::today())), "Send"), "over");
 }
 
+/// A person writes a rule for a button by its name, and the button is reached in many ways.
+#[test]
+fn a_rule_for_a_button_by_its_name() {
+    let rule = |answer, what, name: &str| {
+        let app = Where::App("test.app".into());
+        let mut caller = Caller::at(Level::Full);
+        let rule = common::allows("by name", Some(what), app);
+        caller.layers[0].rules = vec![Rule { answer, control: Some(name.into()), ..rule }];
+        caller
+    };
+    let never = |name: &str| rule(Answer::Never, What::Send, name);
+    let stops = |caller: &Caller, label: &str| matches!(judge(caller, label, false), Verdict::Never(no) if no.by == ["by name"]);
+    for label in ["Send", "send", "Send…", "S\u{200b}end"] {
+        assert!(stops(&never("Send"), label), "{label}");
+    }
+    assert!(
+        !stops(&never("Send"), "Send all") && !stops(&never("Sen"), "Send") && !stops(&never("…"), "Send")
+    );
+    // By Return, for the button it presses, and by the menu.
+    let send = control(3, Role::Button, "Send");
+    let window = control(1, Role::Window, "App");
+    let view = View { controls: vec![window, send], default: Some(Id(3)), ..View::default() };
+    let item = MenuItem { path: vec!["Message".into(), "Send".into()], leads: false };
+    for action in [Action::Keys(Chord::parse("return").unwrap(), None), Action::Menu(item)] {
+        let case = Case { app: app("ordinary"), action, view: &view, marked: false, now: Moment::default() };
+        let verdict = Guard::default().judge(&common::table(&never("Send")), case, None);
+        assert!(matches!(verdict, Verdict::Never(_)), "{verdict:?}");
+    }
+    assert!(matches!(judge(&rule(Answer::Ask, What::Send, "Send"), "Send", false), Verdict::Ask(_)));
+    // Allowed by its name alone it would be whatever is filled in.
+    let mut allow = rule(Answer::Allow, What::Unclear, "Enrich");
+    allow.layers[0].level = Level::Ask;
+    assert!(matches!(judge(&allow, "Enrich", false), Verdict::Ask(_)));
+}
+
+/// What doesn't fit is not cut, and so can't be kept.
+#[test]
+fn a_button_with_too_much_around_it_is_asked_about_each_time() {
+    let always = |label: &str| match judge(&Caller::default(), label, false) {
+        Verdict::Ask(question) => question.always.map(|r| r.control.unwrap().chars().count()),
+        other => panic!("{other:?}"),
+    };
+    let long = |n: usize| format!("Enrich {}", "é".repeat(n));
+    let around = always(&long(1)).unwrap() - 1;
+    assert_eq!(always(&long(1000 - around)), Some(1000));
+    assert_eq!(always(&long(1001 - around)), None);
+}
+
 /// The agent's own words don't matter: it asks for "team" and gets what that really is.
 #[test]
 fn the_full_name_is_judged() {
