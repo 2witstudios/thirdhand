@@ -1,28 +1,18 @@
 //! Which apps run, and which one is meant by a name.
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
 
-use block2::RcBlock;
 use engine::hands::App;
-use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSApplicationActivationPolicy, NSRunningApplication, NSWorkspace};
-use objc2_foundation::{NSBundle, NSOperationQueue, NSString};
+use objc2_foundation::{NSBundle, NSString};
 
-use crate::{clock, kinds, quirks};
+use crate::{clock, kinds, on_main, quirks};
 
 /// The running apps. AppKit brings its list up to date only as the main thread turns, so it is asked there.
 fn running() -> Vec<Retained<NSRunningApplication>> {
     let list = || NSWorkspace::sharedWorkspace().runningApplications().to_vec();
-    if MainThreadMarker::new().is_some() {
-        return list();
-    }
-    let (tell, told) = mpsc::channel();
-    let ask = RcBlock::new(move || drop(tell.send(list())));
-    // SAFETY: the block holds nothing but the sending end of a channel, which may go to another thread.
-    unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&ask) };
-    told.recv_timeout(quirks::MAIN_THREAD).unwrap_or_else(|_| {
+    on_main::ask(list, quirks::MAIN_THREAD).unwrap_or_else(|| {
         clock::trace("the main thread is busy: the list of apps may be old");
         list()
     })

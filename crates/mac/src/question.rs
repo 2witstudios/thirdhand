@@ -11,12 +11,11 @@
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
-use block2::RcBlock;
 use engine::hands::Moment;
 use objc2_core_foundation::{CGPoint, CGRect};
-use objc2_foundation::NSOperationQueue;
 
-use crate::{clock, lock};
+use crate::screen::inside;
+use crate::{clock, lock, on_main};
 
 mod panel;
 mod sight;
@@ -76,13 +75,6 @@ struct Buttons {
     focused: bool,
     /// Since when it has had the focus and stood as it should, with nobody typing.
     since: Moment,
-}
-
-fn inside(r: &CGRect, at: CGPoint) -> bool {
-    at.x >= r.origin.x
-        && at.x < r.origin.x + r.size.width
-        && at.y >= r.origin.y
-        && at.y < r.origin.y + r.size.height
 }
 
 impl Buttons {
@@ -218,12 +210,6 @@ fn anew(shared: &Shared) {
     lock(&shared.0).since = clock::now();
 }
 
-/// Has the main thread do something. These are done in the order they are asked for.
-fn on_main(what: impl Fn() + Send + 'static) {
-    // SAFETY: the block owns all it has, and all of that may be used from any thread.
-    unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&RcBlock::new(what)) };
-}
-
 /// Asks the person, and waits until they have answered, `over` is true, or nobody has come to answer it in this
 /// time. That starts anew when the window gets the focus, up to five minutes in all. One question at a time.
 /// `longer` is the name of the button for a yes that holds longer, which is there only then. The words say what it means.
@@ -258,11 +244,11 @@ pub fn confirm(
 
     let shared = shared();
     let (heading, words, theirs) = (heading.to_owned(), words.to_owned(), Arc::clone(&shared));
-    on_main(move || panel::show(&heading, &words, &offered(longer), &theirs));
+    on_main::tell(move || panel::show(&heading, &words, &offered(longer), &theirs));
     let answer = wait(&shared, patience, over);
     // It is over even if it isn't up yet: then it closes as soon as it is.
     tell(&shared, Stand::Over(answer));
-    on_main(panel::close);
+    on_main::tell(panel::close);
     answer
 }
 
@@ -274,7 +260,7 @@ fn wait(shared: &Shared, patience: Duration, over: &dyn Fn() -> bool) -> Pressed
             Stand::Over(answer) => return answer,
             Stand::Waits if now.since(state.up) > SHOWN_BY => return Pressed::Unseen,
             Stand::Up if state.late(patience, now) => return Pressed::Nothing,
-            Stand::Up => on_main(panel::look),
+            Stand::Up => on_main::tell(panel::look),
             Stand::Waits => {}
         }
         state = shared.1.wait_timeout(state, LOOK).unwrap_or_else(PoisonError::into_inner).0;

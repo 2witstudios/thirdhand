@@ -2,7 +2,6 @@
 
 use engine::hands::Scope;
 use engine::view::{Control, Role};
-use std::collections::HashSet;
 
 use super::{DEEPEST, Kept, Part, Spot, Tree, Walk, is_table};
 use crate::ax::Lost;
@@ -28,18 +27,7 @@ pub(crate) fn again<T: Tree>(tree: &T, kept: &mut Kept<T::El>, el: &T::El) -> Re
         }
         around.push((inner.clone(), facts));
     }
-    let mut walk = Walk {
-        tree,
-        kept,
-        scope: Scope::Visible,
-        seen: 0,
-        cut: false,
-        loading: false,
-        out: Vec::new(),
-        rows: HashSet::new(),
-        words: Vec::new(),
-        named: false,
-    };
+    let mut walk = Walk::new(tree, kept, Scope::Visible);
     let mut at = Spot::default();
     if walk.kept.in_row(id) {
         // Tables inside a row are read with it.

@@ -9,12 +9,13 @@ use std::time::Duration;
 use engine::hands::Moment;
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSRunningApplication, NSScreen};
-use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint, CGRect};
-use objc2_core_graphics::*;
+use objc2_core_foundation::{CGPoint, CGRect};
+use objc2_core_graphics::{CGDisplayBounds, CGMainDisplayID, CGWindowLevelForKey, CGWindowLevelKey};
 use objc2_foundation::NSString;
 
 use crate::allowed::may_use_pid;
 use crate::ax::El;
+use crate::screen::{from_top, inside, pointers_level, shown};
 use crate::{called, clock, ears, front, lock, quirks, touch};
 
 /// A window on the screen, by the window server's number, and whose it is.
@@ -36,28 +37,10 @@ struct Order {
 
 static ORDER: Mutex<Option<Order>> = Mutex::new(None);
 
-/// All windows on the screen, the front one first, each with its level. No app is asked. Nothing if it can't be known.
-fn shown() -> Vec<(Window, i64)> {
-    let Some(all) = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0) else {
-        return Vec::new();
-    };
-    // SAFETY: it is a list of such dictionaries, as its documentation says.
-    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
-    let told = all.iter().filter_map(|w| {
-        let number = |key| w.get(key).and_then(|v| v.downcast_ref::<CFNumber>().and_then(CFNumber::as_i64));
-        // SAFETY: names that the system defines and never changes.
-        let (id, owner, level) =
-            unsafe { (number(kCGWindowNumber), number(kCGWindowOwnerPID), number(kCGWindowLayer)) };
-        Some((Window { id: id?, pid: i32::try_from(owner?).ok()? }, level?))
-    });
-    told.collect()
-}
-
 /// Whether the app has a menu on the screen. If it can't be known, it isn't taken to be shut.
 pub(crate) fn menu_is_open(pid: i32) -> bool {
-    let all = shown();
     let level = i64::from(CGWindowLevelForKey(CGWindowLevelKey::PopUpMenuWindowLevelKey));
-    all.is_empty() || all.iter().any(|(w, at)| w.pid == pid && *at == level)
+    shown().is_none_or(|all| all.is_empty() || all.iter().any(|w| w.pid == pid && w.level == level))
 }
 
 /// Which windows there are, as far as it matters for whether the person called an app.
@@ -71,11 +54,7 @@ pub(crate) struct Lying {
 impl Lying {
     /// Whose window is the first at this place.
     pub(crate) fn whose(&self, at: CGPoint) -> Option<i32> {
-        let holds = |r: &CGRect| {
-            let (x, y) = (at.x - r.origin.x, at.y - r.origin.y);
-            x >= 0.0 && y >= 0.0 && x < r.size.width && y < r.size.height
-        };
-        self.all.iter().find(|(_, r)| holds(r)).map(|(pid, _)| *pid)
+        self.all.iter().find(|(_, r)| inside(r, at)).map(|(pid, _)| *pid)
     }
 }
 
@@ -83,15 +62,8 @@ impl Lying {
 /// none. Only on the main thread; elsewhere it isn't known, and the answer is no.
 pub(crate) fn in_the_margin(at: CGPoint) -> bool {
     let Some(main) = MainThreadMarker::new() else { return false };
-    // AppKit counts from the bottom of the first screen.
-    let at = CGPoint::new(at.x, CGDisplayBounds(CGMainDisplayID()).size.height - at.y);
-    let holds = |r: &CGRect| {
-        at.x >= r.origin.x
-            && at.x < r.origin.x + r.size.width
-            && at.y >= r.origin.y
-            && at.y <= r.origin.y + r.size.height
-    };
-    NSScreen::screens(main).to_vec().iter().any(|s| holds(&s.frame()) && !holds(&s.visibleFrame()))
+    let holds = |r| inside(&from_top(r), at);
+    NSScreen::screens(main).to_vec().iter().any(|s| holds(s.frame()) && !holds(s.visibleFrame()))
 }
 
 /// The windows there are now. Nothing if it can't be known.
@@ -99,45 +71,37 @@ pub(crate) fn lying() -> Option<Lying> {
     let dock =
         NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str("com.apple.dock"));
     let dock = dock.firstObject()?.processIdentifier();
-    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0)?;
-    // SAFETY: it is a list of such dictionaries, as its documentation says.
-    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
-    // SAFETY: names that the system defines and never changes.
-    let (owner, layer, alpha, bounds) =
-        unsafe { (kCGWindowOwnerPID, kCGWindowLayer, kCGWindowAlpha, kCGWindowBounds) };
     let screen = CGDisplayBounds(CGMainDisplayID()).size;
-    let pointer = i64::from(CGWindowLevelForKey(CGWindowLevelKey::CursorWindowLevelKey));
     let mut lying = Lying { of_the_dock: 0, all: Vec::new() };
-    for w in all.iter() {
-        let number = |key| w.get(key).and_then(|v| v.downcast_ref::<CFNumber>().and_then(CFNumber::as_f64));
-        let mut at = CGRect::default();
-        let found = w.get(bounds);
-        let found = found.as_ref().and_then(|b| b.downcast_ref());
-        // SAFETY: a dictionary that the system made of a rectangle, and a place of ours to write to.
-        let known = unsafe { CGRectMakeWithDictionaryRepresentation(found, &raw mut at) };
-        let (Some(pid), Some(level)) = (number(owner), number(layer)) else { continue };
-        if !known || number(alpha) == Some(0.0) || level == pointer as f64 {
-            continue;
-        }
-        if pid == f64::from(dock) && at.size == screen {
-            lying.of_the_dock += usize::from(level > 0.0);
+    for w in shown()?.into_iter().filter(|w| w.seen && w.level != pointers_level()) {
+        let Some(at) = w.at else { continue };
+        if w.pid == dock && at.size == screen {
+            lying.of_the_dock += usize::from(w.level > 0);
         } else {
-            lying.all.push((pid as i32, at));
+            lying.all.push((w.pid, at));
         }
     }
     Some(lying)
 }
 
+/// All windows, the front one first, and only the ordinary ones. None if it can't be known.
+fn there(ordinary: bool) -> Vec<Window> {
+    let all = shown().into_iter().flatten().filter(|w| !ordinary || w.level == 0);
+    all.map(|w| Window { id: w.id, pid: w.pid }).collect()
+}
+
 /// The ordinary windows over the app's own. None if it has none on the screen: then nothing was covered in order.
 fn over(pid: i32) -> Vec<Window> {
-    let all: Vec<Window> = shown().into_iter().filter(|(_, level)| *level == 0).map(|(w, _)| w).collect();
-    all.iter().position(|w| w.pid == pid).map_or_else(|| all.clone(), |first| all[..first].to_vec())
+    let mut all = there(true);
+    let first = all.iter().position(|w| w.pid == pid);
+    all.truncate(first.unwrap_or(all.len()));
+    all
 }
 
 /// Whether those of these windows that are still there lie over the app's own as they did. Others may have come since:
 /// Finder shows two for a moment as it opens one. Otherwise the order they lie in now.
 fn is_as_it_was(pid: i32, lay: &[Window]) -> Result<(), Vec<Window>> {
-    let there: Vec<Window> = shown().into_iter().map(|(w, _)| w).collect();
+    let there = there(false);
     let mut now = over(pid);
     now.retain(|w| lay.contains(w));
     let same = now.iter().eq(lay.iter().filter(|w| there.contains(w)));

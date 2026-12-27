@@ -1,56 +1,33 @@
 //! Where the window stands, and whether the person can see all of it.
 
-use std::ptr::NonNull;
-
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSEvent, NSPanel, NSScreen};
-use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGFloat};
-use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use objc2_core_graphics::*;
+use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
 
-use super::inside;
 use crate::clock;
+use crate::screen::{above, from_top, inside, pointers_level};
 
 /// Whether another window lies over any of it, whoever's it is and whether or not clicks go through it. Not the pointer,
 /// which is a window too: the window server's own. Any program can put one at the same level.
 pub(super) fn covered(panel: &NSPanel) -> bool {
     let Ok(number) = u32::try_from(panel.windowNumber()) else { return true };
-    let above = CGWindowListOption::OptionOnScreenAboveWindow;
     // It can't be known, so it can't be trusted.
-    let Some(all) = CGWindowListCopyWindowInfo(above, number) else { return true };
-    let own = panel.frame();
-    // SAFETY: it is a list of such dictionaries, as its documentation says.
-    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
+    let Some(all) = above(number) else { return true };
+    let own = from_top(panel.frame());
     all.iter().any(|w| {
-        let number = |key| w.get(key).and_then(|v| v.downcast_ref::<CFNumber>().and_then(CFNumber::as_f64));
-        // SAFETY: names that the system defines and never changes.
-        let (alpha, layer, owner, bounds) = unsafe {
-            (
-                number(kCGWindowAlpha),
-                number(kCGWindowLayer),
-                number(kCGWindowOwnerPID),
-                w.get(kCGWindowBounds),
-            )
-        };
-        let pointer = f64::from(CGWindowLevelForKey(CGWindowLevelKey::CursorWindowLevelKey));
-        if alpha == Some(0.0) || layer == Some(pointer) && owner.is_some_and(is_window_server) {
+        if !w.seen || w.level == pointers_level() && is_window_server(w.pid) {
             return false;
         }
-        let mut r = CGRect::default();
-        let bounds = bounds.as_ref().and_then(|b| b.downcast_ref::<CFDictionary>());
-        // SAFETY: the dictionary is one the system made for this call, and the place is ours.
-        let known = unsafe { CGRectMakeWithDictionaryRepresentation(bounds, NonNull::from(&mut r).as_ptr()) };
-        let covers = !known || meets(&r, &from_top(own));
+        let covers = w.at.is_none_or(|r| meets(&r, &own));
         if covers {
-            clock::trace(&format!("question: a window lies over it, at level {layer:?}"));
+            clock::trace(&format!("question: a window lies over it, at level {}", w.level));
         }
         covers
     })
 }
 
 /// Whether this process is macOS's window server, by the program it runs and not by a name that it gives itself.
-#[expect(clippy::cast_possible_truncation, reason = "a process number that came as a number of another kind")]
-fn is_window_server(pid: f64) -> bool {
+fn is_window_server(pid: i32) -> bool {
     unsafe extern "C" {
         fn proc_pidpath(pid: i32, to: *mut u8, size: u32) -> i32;
     }
@@ -59,7 +36,7 @@ fn is_window_server(pid: f64) -> bool {
     // `PROC_PIDPATHINFO_MAXSIZE` in `libproc.h`.
     let mut path = [0; 4096];
     // SAFETY: the place is ours and as large as is said.
-    let long = unsafe { proc_pidpath(pid as i32, path.as_mut_ptr(), 4096) };
+    let long = unsafe { proc_pidpath(pid, path.as_mut_ptr(), 4096) };
     usize::try_from(long).is_ok_and(|long| path.get(..long) == Some(PROGRAM.as_bytes()))
 }
 
@@ -67,13 +44,6 @@ fn meets(a: &CGRect, b: &CGRect) -> bool {
     let apart = |a: CGFloat, long: CGFloat, b: CGFloat, wide: CGFloat| a + long <= b || b + wide <= a;
     !apart(a.origin.x, a.size.width, b.origin.x, b.size.width)
         && !apart(a.origin.y, a.size.height, b.origin.y, b.size.height)
-}
-
-/// AppKit counts from the bottom of the first screen, the window server from its top.
-fn from_top(mut r: CGRect) -> CGRect {
-    let high = CGDisplayBounds(CGMainDisplayID()).size.height;
-    r.origin.y = high - r.origin.y - r.size.height;
-    r
 }
 
 /// Where a window of this size goes: a little above the middle of the screen that has the keyboard, and beside the pointer

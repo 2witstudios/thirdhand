@@ -89,18 +89,7 @@ pub(crate) fn read<T: Tree>(
     windows: &[T::El],
     scope: Scope,
 ) -> Result<(Vec<Control>, bool, bool), Lost> {
-    let mut walk = Walk {
-        tree,
-        kept,
-        scope,
-        seen: 0,
-        cut: false,
-        loading: false,
-        out: Vec::new(),
-        rows: HashSet::new(),
-        words: Vec::new(),
-        named: false,
-    };
+    let mut walk = Walk::new(tree, kept, scope);
     let small = std::mem::take(&mut walk.kept.small);
     for w in windows {
         if small.contains(w) {
@@ -189,7 +178,12 @@ struct Walk<'a, T: Tree> {
     named: bool,
 }
 
-impl<T: Tree> Walk<'_, T> {
+impl<'a, T: Tree> Walk<'a, T> {
+    fn new(tree: &'a T, kept: &'a mut Kept<T::El>, scope: Scope) -> Self {
+        let (out, rows, words) = (Vec::new(), HashSet::new(), Vec::new());
+        Walk { tree, kept, scope, seen: 0, cut: false, loading: false, out, rows, words, named: false }
+    }
+
     fn go(&mut self, el: &T::El, at: &Spot) -> Result<(), Lost> {
         if self.seen >= MOST || at.depth >= DEEPEST {
             self.cut = true;

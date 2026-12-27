@@ -1,20 +1,15 @@
 //! Keys for one app. They are handed to its process and never go through the keyboard, so none can land in
 //! another app or in the system.
 
-use std::collections::HashMap;
-use std::sync::mpsc;
-
-use block2::RcBlock;
 use engine::chord::Chord;
 use engine::hands::{Answer, Moment};
 use engine::view::Control;
 use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID};
-use objc2_foundation::NSOperationQueue;
 
 use crate::act::No;
 use crate::ax::El;
 use crate::session::Session;
-use crate::{front, quirks};
+use crate::{front, on_main, quirks};
 
 /// The number of a key that has a name. These are where they are on every keyboard.
 pub(crate) fn named(key: &str) -> Option<u16> {
@@ -48,19 +43,6 @@ pub(crate) fn is_for_a_dialog(s: &Session, chord: &Chord, until: Moment) -> Resu
     Ok(chord.commands() && !edits && s.in_dialog(until)?)
 }
 
-/// A key of the person's keyboard, and whether shift has to be held.
-type Key = (u16, bool);
-
-/// Where each character is on the keyboard in use. macOS tells it only to the main thread. Empty if that is
-/// busy or it can't be told.
-fn layout() -> HashMap<char, Key> {
-    let (tell, told) = mpsc::channel();
-    let ask = RcBlock::new(move || drop(tell.send(quirks::layout())));
-    // SAFETY: the block holds nothing but the sending end of a channel, which may go to another thread.
-    unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&ask) };
-    told.recv_timeout(quirks::MAIN_THREAD).unwrap_or_default()
-}
-
 /// Presses them, where the permit says they land.
 pub(crate) fn press(
     s: &mut Session,
@@ -73,7 +55,9 @@ pub(crate) fn press(
         Some(code) => (code, false, None),
         None => {
             let letter = chord.key.chars().next().ok_or(No::Cannot("there is no such key"))?;
-            match (layout().get(&letter), chord.commands()) {
+            // Empty if the main thread is busy or it can't be told.
+            let layout = on_main::ask(quirks::layout, quirks::MAIN_THREAD).unwrap_or_default();
+            match (layout.get(&letter), chord.commands()) {
                 (Some(&(code, shift)), _) => (code, shift, Some(letter)),
                 // It isn't on this keyboard, so it is only written.
                 (None, false) => (0, false, Some(letter)),
