@@ -103,6 +103,22 @@ fn g6_a_menu_that_shows_things_can_hold_one_that_does_not() {
 }
 
 #[test]
+fn g8_a_clock_goes_on_and_a_time_that_was_chosen_does_not() {
+    let after = |role: Role, was: &str, is: &'static str| {
+        let desk = desk(vec![w(role, "").holds(was), w(Role::Button, "Send").does(did("sent"))]);
+        while_asked(&desk, &click("Send"), |world| {
+            world.by_itself(1, Duration::ZERO, Does::Say(2, is.into()));
+        });
+        desk.record().len()
+    };
+    assert_eq!(after(Role::Text, "12:59", "1:00"), 1);
+    assert_eq!(after(Role::Text, "9:04:59 AM", "9:05:01 AM"), 1);
+    assert_eq!(after(Role::Text, "14:00", "15:00"), 0, "that much time didn't pass");
+    assert_eq!(after(Role::Text, "", "14:00"), 0, "there was no clock");
+    assert_eq!(after(Role::Field, "14:00", "14:01"), 0, "it was filled in");
+}
+
+#[test]
 fn g7_a_letter_on_a_row_can_be_a_command() {
     let row = Control { selected: true, ..c(2, Role::Row, "Ana, hello") };
     let all = view(vec![row.clone()], Some(2), None);
