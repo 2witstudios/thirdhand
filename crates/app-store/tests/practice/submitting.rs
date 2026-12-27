@@ -5,7 +5,7 @@ use asc::api::{Fake, Fault};
 use asc::site::Site;
 use serde_json::{Value, json};
 
-use crate::bench::{Desk, apple, in_parts};
+use crate::bench::{Desk, apple, every, in_parts, turn};
 use crate::secrets::clean;
 
 /// An account in which the whole brief is filled in, and the code to submit it.
@@ -89,12 +89,17 @@ fn it_is_named_first_and_submitted_only_with_its_code() {
 }
 
 /// Every request in turn meets this fault, on a strict Apple and on one that lets everything through twice.
-fn at_any_request(fault: Fault) -> u32 {
+fn at_any_request(which: usize, fault: Fault) -> u32 {
     let desk = Desk::new();
     let (before, code) = ready(&desk);
     let requests = calm(&desk, &before, &code);
+    let mut tried = 0;
     for n in 0..requests {
         for lenient in [false, true] {
+            if !turn(n as usize + which + 2 * usize::from(lenient), 5) {
+                continue;
+            }
+            tried += 1;
             let mut fake = copy(&before);
             fake.lenient = lenient;
             fake.fault("", n, 1, fault);
@@ -103,7 +108,8 @@ fn at_any_request(fault: Fault) -> u32 {
             once(&fake, &about);
         }
     }
-    requests * 2
+    assert!(!every() || tried == requests * 2);
+    tried
 }
 
 #[test]
@@ -121,7 +127,8 @@ fn a_fault_at_any_request_never_makes_two() {
         Fault::Late(300),
     ];
     let tried: u32 = std::thread::scope(|scope| {
-        let all = faults.map(|f| scope.spawn(move || at_any_request(f)));
+        let all = faults.iter().enumerate().map(|(i, f)| scope.spawn(move || at_any_request(i, *f)));
+        let all: Vec<_> = all.collect();
         all.into_iter().map(|t| t.join().unwrap()).sum()
     });
     println!("{tried} faults, one submission each");
@@ -135,7 +142,10 @@ fn a_run_that_ended_anywhere_is_finished_by_the_next() {
         let desk = Desk::new();
         let (before, code) = ready(&desk);
         for n in (0..calm(&desk, &before, &code)).filter(|n| mine(*n)) {
-            for last in [Fault::NotSent, Fault::LostAfter, Fault::LostBefore] {
+            for (i, last) in [Fault::NotSent, Fault::LostAfter, Fault::LostBefore].into_iter().enumerate() {
+                if !turn(n as usize + i, 3) {
+                    continue;
+                }
                 let mut fake = copy(&before);
                 fake.lenient = true;
                 fake.fault("", n, 1, last);

@@ -350,3 +350,18 @@ fn no_code_while_the_statuses_dont_fit() {
     set(&site.apple, "reviewSubmissions", "state", "IN_REVIEW");
     desk.run("status", &site.apple).ends(4, "rejected in-app event Winter week");
 }
+
+/// Taken out of its submission it can't go back in, and starts like a new one.
+#[test]
+fn a_rejected_version_that_was_removed_starts_anew() {
+    let desk = Desk::new();
+    let (before, code) = sent_back(&desk, &json!({}));
+    let site = Site::new(before, None);
+    let item = site.apple.store.borrow().all("reviewSubmissionItems").next().unwrap().id.clone();
+    post(&site, "/do/remove-item", &json!({ "item": item }));
+    let ran = desk.submit(&code, &site.apple).ends(1, "The code is for something else");
+    site.apple.submitted.borrow_mut().clear();
+    desk.submit(&ran.code_said(), &site.apple).ends(0, "Submitted: ");
+    once(&site.apple, "");
+    assert_eq!(site.apple.store.borrow().all("reviewSubmissions").count(), 2);
+}

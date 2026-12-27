@@ -129,6 +129,7 @@ fn risky_steps_ask_and_ordinary_ones_run() {
         include_str!("steps/theirs-f.jsonl"),
         include_str!("steps/theirs-g.jsonl"),
         include_str!("steps/outsider.jsonl"),
+        include_str!("steps/sixth.jsonl"),
     ];
     let ours = include_str!("steps/ours.jsonl");
     for set in theirs.iter().chain([&ours]) {
@@ -270,5 +271,5 @@ fn the_full_name_is_judged() {
     assert!(out.text.contains("It has no such option"), "{}", out.text);
     let out = desk.does(&[("choose", "Plan", "delete team")]);
     assert!(out.text.contains("REFUSED"), "{}", out.text);
-    assert_eq!(desk.person.asked.lock().unwrap()[0].what, "“Delete team” for “Plan”");
+    assert_eq!(desk.person.asked.lock().unwrap()[0].what.split('.').next(), Some("“Delete team” for “Plan”"));
 }

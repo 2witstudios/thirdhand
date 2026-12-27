@@ -12,6 +12,7 @@ use crate::hands::{
     Action, Answer, App, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Person, Scope, Ticket, Trouble, What,
 };
 use crate::receipt::{Evidence, Reason, Receipt, failed};
+use crate::record::Front;
 use crate::view::{Id, View};
 
 /// How long a cancelled call can go unnoticed.
@@ -244,9 +245,9 @@ impl<'a> Watch<'a> {
 
     /// Waits until the system says so of the app in front, until then at most. Not [`pause`](Self::pause),
     /// which could outlast a lease and ends when the call does.
-    fn front_is(&mut self, so: impl Fn(u64) -> bool, until: Moment) -> bool {
+    fn front_is(&mut self, so: impl Fn(Front) -> bool, until: Moment) -> bool {
         loop {
-            if self.person().front.app.is_some_and(&so) {
+            if so(self.person().front) {
                 return true;
             }
             if self.now() >= until {
@@ -301,7 +302,7 @@ impl Lease<'_, '_> {
         let Judged { mut seen, takes } = judged;
         loop {
             let now = self.watch.read_until(Scope::Visible, end).map_err(Undone::Over)?;
-            if *now != *seen {
+            if !now.alike(&seen) {
                 if self.watch.now() + takes * 2 >= end {
                     return Err(Undone::Over(failed(TOO_LARGE)));
                 }
@@ -324,7 +325,7 @@ impl Lease<'_, '_> {
     /// Whether the app is where a `front` step wanted it.
     pub(crate) fn seen(self) -> Receipt {
         let (app, end) = (self.watch.app.run, self.end());
-        self.watch.front_is(|front| front == app, end);
+        self.watch.front_is(|front| front.app == Some(app), end);
         match Evidence::front(&self.watch.person(), &self.watch.app, self.watch.now()) {
             Some(e) => Receipt::Confirmed(e),
             None => Receipt::Failed(Reason::new("The app didn't come forward.")),
@@ -339,10 +340,13 @@ impl Drop for Lease<'_, '_> {
         if std::thread::panicking() {
             return;
         }
+        let began = self.began;
         let (app, mine) = (self.watch.app.run, self.from != Some(self.watch.app.run));
         let gone = |watch: &mut Watch<'_>| {
             let until = watch.now() + RETURNS;
-            !mine || watch.front_is(|front| front != app, until)
+            // If it hasn't said yet that ours came, what it says is from before that.
+            let back = |f: Front| f.since > began && f.app.is_some_and(|a| a != app);
+            !mine || watch.front_is(back, until)
         };
         let back = gone(self.watch) || {
             self.watch.hands.give_back();

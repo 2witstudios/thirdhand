@@ -116,6 +116,18 @@ impl Ran {
     }
 }
 
+/// Whether every pair of a fault and a request is tried, which takes minutes of a processor. app-store.yml does so on
+/// each pull request that touches this.
+pub(crate) fn every() -> bool {
+    std::env::var_os("EVERY_FAULT").is_some()
+}
+
+/// Whether this pair has its turn. Otherwise one in so many has: the faults change from one request to the next, so
+/// that each request still meets some and each fault is still met.
+pub(crate) fn turn(pair: usize, of: usize) -> bool {
+    every() || pair.is_multiple_of(of)
+}
+
 /// Shares the work of a long test among four threads: each takes the moments that leave its number.
 pub(crate) fn in_parts(work: impl Fn(&dyn Fn(u32) -> bool) + Sync) {
     std::thread::scope(|scope| {

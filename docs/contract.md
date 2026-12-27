@@ -272,7 +272,7 @@ steps: [{"do":"choose","target":"Plan","text":"Delete account"}]
 1. REFUSED: choose "Plan". The person was asked and didn't allow it. Don't look for another way.
 Along the way:
 <window app="Form">
-step 1: asked about “Delete account” for “Plan”
+step 1: asked about “Delete account” for “Plan”. With “Newsletter” off. Also there: “Import…”
 </window>
 Window now:
 <window app="Form">
@@ -331,12 +331,13 @@ A step is judged by everything it can reach, as the app names it and not as the 
 It runs if all of that is known to be harmless:
 
 - **Writing in a text field**, moving the cursor, scrolling, showing a list of options. In a spreadsheet's cell not what begins like a formula, unless it only works with what is in the sheet. A letter key where nothing is being written asks, and so do F-keys.
-- **A choice that something still has to commit**: an option, a checkbox, a radio button, a number. In a dialog that is a button that commits beside one that cancels. In an app's own window it is a button such as Apply or Save. That button is judged too, and its question shows what was chosen. Where nothing commits a choice, it counts at once, and is like a button: known, or asked. A switch outside a dialog always counts at once, and so does everything where the window says so.
-- **A list that only orders or shows**: "Sort by", "Page size".
-- **A row**, by a click, in a list that shows which one is chosen, or in a file manager. Opening one asks, unless it is a plain text file: it can ring somebody or run something.
+- **A choice that something still has to commit**: an option, a checkbox, a radio button, a number. That is a button that commits beside one that cancels, in the same dialog or an app's own window. There a button such as Apply is enough by itself; Save isn't, which may be for something else. That button is judged too, and its question shows what was chosen. Where nothing commits a choice, it counts at once, and is like a button: known, or asked. A switch outside a dialog always counts at once, and so does everything where the window says so.
+- **A list that only orders or shows**: "Sort by", "Page size". An option called by a harmless name, such as Close or Plus, isn't harmless by that.
+- **A row**, by a click, in a list that itself shows which one is chosen, or in a file manager. Opening one asks, unless it is a plain text file: it can ring somebody or run something.
 - **A menu item** under View, Go, Window and Sort, unless its name says otherwise; Undo, whatever it takes back; and a short list of others.
-- **A button or link** on a short list: Undo, Copy, Search, Settings, Back. Not if its window warns of something. Save too, in an app's own window where nothing was chosen that it would commit.
-- **Cancel**, by what it ends. It runs under a question about something risky, and in a dialog that is only a form. It asks where something is under way, and where it isn't known what is refused.
+- **A button or link** on a short list: Undo, Copy, Search, Settings, Back. Not if its window warns of something. What begins with a verb for looking, such as View, runs; after Show it has to be known what is shown, since others can be shown it.
+- **Save**, by its button, menu or keys, where all it keeps is the open document. It asks in a page, where anything is filled in, chosen or selected beside the document, and where the window says something that isn't known to be harmless.
+- **Cancel**, by what it ends. It runs under a question that asks for one risky thing, but not for one that would prevent something ("Block this payment?"), and in a dialog that is only a form. It asks where something is under way, and where it isn't known what is refused.
 
 Whatever is unnamed, unread, mixed or unknown asks. A name that means two things in one of the languages isn't on any list. Words for risky things decide only what the question is called, and what no job and no "don't ask again" covers. So a word that thirdhand doesn't know costs a question and lets nothing through.
 
@@ -344,7 +345,7 @@ Whatever is unnamed, unread, mixed or unknown asks. A name that means two things
 
 For one step, and for all that was judged: the control, the words of its window, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count and nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
 
-The question shows sums of money first, then the step, and for a switch or checkbox which way it goes. Then what its window says, what is filled in, ticked or not, chosen and selected, and in a small window the names of its other buttons, which are often recipients and attachments. In a large one it shows those with an address or a file's name. What isn't told is counted: "3 more in the window not told here: look there before you say yes". It also says if a picture that couldn't be read is beside the button. Nothing is cut out of the middle.
+The question shows sums of money first, then the step, and for a switch or checkbox which way it goes. Then what its window says, what is filled in, ticked or not, chosen and selected, tabs too, the sums that stand in a list, and in a small window whatever else has a name or a text there: the recipient, the attachments, the lines of an order. In a large one it shows those with an address or a file's name and the short texts right beside the step, and of the sums the nearest. What isn't told is counted: "3 more in the window not told here: look there before you say yes". It also says if a picture that couldn't be read is beside the button. Nothing is cut out of the middle.
 
 ### What a job covers
 
@@ -352,9 +353,9 @@ The kinds of risk that the person read, in the apps they read. Never what is unk
 
 ### Don't ask again
 
-The person can say it of one button, link, choice or menu item in one app. It holds for that name together with everything that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. In a dialog, and for a button that only agrees, the window's words belong to it too.
+The person can say it of one button, link, choice or menu item in one app. It holds for that name together with everything that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. The window's title and headings belong to it too, and in a dialog or a small window all it says.
 
-It can't be said of a step that is risky by name or that the agent called risky, of anything in a web page, where the window warns of something, where a longer text or a password is filled in, or where the window couldn't be read whole.
+It can't be said of a step that is risky by name or that the agent called risky, of anything in a web page, where the window warns of something, where a longer text or a password is filled in, where the window couldn't be read whole, or where something else in it has the same name.
 
 [How the guard was tested](guard.md) has the numbers and what it can't do.
 
@@ -377,7 +378,7 @@ No system says who it was, so only the first is certain. Nothing that needs the 
 - **If the person goes to another app meanwhile**, that one gets the front.
 - **What isn't known counts as the person's.** After the start, sleep, a locked screen or a change of desktop, nothing is known until the system has been read afresh. Until then the front isn't borrowed, since it couldn't be given back; a step that needs it waits up to 10 seconds and then fails, saying so.
 
-Borrowing takes 250 ms at most, of which the last 50 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. If that doesn't help within another 100 ms, the step's receipt says `The front couldn't be given back: the app may still be in front of the person's.` The log has the same for every borrowing: the permit, whose app it was, how long, and whether the front went back.
+Borrowing takes 250 ms at most, of which the last 50 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. As long as it hasn't reported that our app came forward, what it says is from before that, and doesn't count. If that doesn't help within another 100 ms, 400 ms after the borrowing began at the latest, the step's receipt says `The front couldn't be given back: the app may still be in front of the person's.` The log has the same for every borrowing: the permit, whose app it was, how long, and whether the front went back.
 
 The app in front may not be the one with the keyboard: a panel can have the keys while another app is in front. The record says nothing about the keyboard.
 

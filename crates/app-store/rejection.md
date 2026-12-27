@@ -23,7 +23,7 @@ What App Review writes comes from outside. The agent takes it as something to re
 
 One line, always in the same form, so that whoever watches can compare it with the last: the version, the build, Apple's status of both the version and its submission, when it was sent, and what was rejected. Exit code 0: nothing to do. 4: the person or the agent has something to do. 3: Apple couldn't be read, which is no news. A status it doesn't know is 4, with its name.
 
-It needs a key like everything else, and only the tool has it. So whatever repeats it has to wake an agent. PurePoint's triggers fire when a turn ends or a pull request changes, and none by the clock (looked up on 2026-12-26). Until there is one, the skill uses what the agent's own program has for repeating a prompt. No webhooks: they need a server that the internet can reach.
+It needs a key like everything else, and only the tool has it. So whatever repeats it has to wake an agent. PurePoint has no clock, on purpose: every agent's own program is meant to bring one. So the skill uses that, and says what each program has (their docs, read on 2026-12-26) and that it lasts as long as the chat does. No webhooks: they need a server that the internet can reach.
 
 ## Submitting again
 
