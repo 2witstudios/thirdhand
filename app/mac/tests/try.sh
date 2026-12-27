@@ -46,7 +46,7 @@ there() { # <version>: that one is there, whole, and answers
   is "$1 answers" "$("$hand" running)" "$1"; is "it is in the app" "$(version $app)" "$1"; codesign --verify --deep --strict $app
 }
 
-echo "== installing"
+echo "== installing, on macOS $(sw_vers -productVersion)"
 ditto "$w/old/thirdhand.app" $app
 is "install" "$("$hand" install)" "claude mcp add"
 there "$old"
