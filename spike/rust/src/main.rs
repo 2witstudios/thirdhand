@@ -112,9 +112,9 @@ fn tree(s: &Session, how: &str) {
         let ns = clock() - t;
         for v in &found {
             let v = ax::described(v);
-            n.0 += v.matches("<AXUIElement ").count();
+            n.0 += v.matches("AXRole =").count();
             n.1 += v.matches("AXStaticText").count();
-            if shown.len() < 6000 { shown.extend(v.chars().take(6000)) }
+            if shown.is_empty() { shown.extend(v.chars().take(150_000)) }
         }
         println!("{how}\t{ns}\t{}\t{}\t{wrong}", n.0, n.1);
     }

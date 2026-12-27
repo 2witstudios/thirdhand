@@ -168,6 +168,27 @@ def hands(what):
             v = sorted(v); print(f"{what:6} {k:13} n={len(v):3} median {v[len(v)//2]/1e6:7.1f} ms  slowest 5% from {v[int(len(v)*.95)]/1e6:7.1f}", flush=True)
         print(what, "lines", d["counts"], flush=True)
 
+def one_question():
+    """The testing page, a long page and a form in one question, with the call's own limits, against one thing after another."""
+    d = {}; rng = random.Random(9)
+    def ways(what):
+        def go(pid):
+            t = Tool("rust", pid); d[what] = {}
+            for i in rounds(25, 12, what):
+                for how in rng.sample(["walk", "plain", "errors", "depth3", "depth6", "most20"], 6):
+                    t.send(f"tree {how}"); lines = t.until(".", 60)
+                    for l in lines[:2]: d[what].setdefault(how, []).append(l.split("\t")[1:])
+                    if not i: (OUT / f"one-{what}-{how}.txt").write_text("\n".join(l[6:] for l in lines[2:]))
+            t.end()
+            for how, rows in d[what].items():
+                ms = sorted(int(r[0]) / 1e6 for r in rows); print(f"{what:6} {how:7} median {ms[len(ms)//2]:8.1f} ms  most {ms[-1]:8.1f}  things {sorted({r[1] for r in rows})[:4]} {sorted({r[3] for r in rows})}", flush=True)
+        return go
+    long = OUT / "long.html"; long.write_text("<!doctype html><title>Hand Store</title><h1>Description</h1>" + "".join(f"<p>Line {i} <a href='#{i}'>Link {i}</a> <input aria-label='Box {i}'></p>" for i in range(700)) + "<input type=password value=hunter2>")
+    try:
+        chrome(1, "bench/web/page.html", ways("page")); chrome(1, long, ways("long"))
+        pid, _ = app("HandEntry"); time.sleep(1); ways("form")(pid); os.kill(pid, 9)
+    finally: save("one", d)
+
 def fields():
     rng = random.Random(13); d = {w: [] for w in TWO}
     with saving("set", d):
@@ -271,4 +292,4 @@ def memory():
         for t in apart: t.join()
     if bad: raise SystemExit("; ".join(bad))
 
-{"read": read, "act": act, "events": events, "memory": memory, "fresh": fresh, "set": fields, "chrome": only_chrome, "cost": cost, "tree": tree, "hands-list": lambda: hands("list"), "hands-form": lambda: hands("form"), "hands-page": lambda: hands("page")}[sys.argv[1]](); progress("finished")
+{"read": read, "act": act, "events": events, "memory": memory, "fresh": fresh, "set": fields, "chrome": only_chrome, "cost": cost, "tree": tree, "one": one_question, "hands-list": lambda: hands("list"), "hands-form": lambda: hands("form"), "hands-page": lambda: hands("page")}[sys.argv[1]](); progress("finished")

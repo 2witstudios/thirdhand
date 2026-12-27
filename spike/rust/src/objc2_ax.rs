@@ -41,6 +41,7 @@ unsafe extern "C" {
     static kAXUIElementCopyHierarchyArrayAttributesKey: &'static CFString;
     static kAXUIElementCopyHierarchyMaxDepthKey: &'static CFString;
     static kAXUIElementCopyHierarchyMaxArrayCountKey: &'static CFString;
+    static kAXUIElementCopyHierarchyReturnAttributeErrorsKey: &'static CFString;
 }
 pub fn described(v: &CFType) -> String { objc2_core_foundation::CFCopyDescription(Some(v)).map(|s| s.to_string()).unwrap_or_default() }
 
@@ -91,13 +92,18 @@ impl El {
     pub fn hierarchy(&self, names: &Names, how: &str) -> Result<CFRetained<CFType>, i32> {
         let mut out: *const CFType = null();
         let follow = CFArray::from_retained_objects(&[CFString::from_static_str("AXChildren"), CFString::from_static_str("AXRows")]);
-        let most = CFNumber::new_i64(1000);
+        // `depth3`, `most20`, `errors`, or a few of them joined by a plus.
+        let given = |name: &str| how.split('+').find_map(|h| h.strip_prefix(name)).map(|n| CFNumber::new_i64(n.parse().unwrap_or(1)));
         // SAFETY: the keys are strings that live as long as the process; `out` is ours, and what it is given belongs to us.
         unsafe {
-            let keys = [kAXUIElementCopyHierarchyArrayAttributesKey, kAXUIElementCopyHierarchyMaxDepthKey, kAXUIElementCopyHierarchyMaxArrayCountKey];
-            let values: [&CFType; 3] = [follow.as_ref(), most.as_ref(), most.as_ref()];
+            let (mut keys, mut values): (Vec<&CFString>, Vec<&CFType>) = (Vec::new(), Vec::new());
+            let (depth, most, yes) = (given("depth"), given("most"), CFBoolean::new(true));
+            if how == "window" { keys.push(kAXUIElementCopyHierarchyArrayAttributesKey); values.push(follow.as_ref()) }
+            if let Some(d) = &depth { keys.push(kAXUIElementCopyHierarchyMaxDepthKey); values.push(d.as_ref()) }
+            if let Some(m) = &most { keys.push(kAXUIElementCopyHierarchyMaxArrayCountKey); values.push(m.as_ref()) }
+            if how.contains("errors") { keys.push(kAXUIElementCopyHierarchyReturnAttributeErrorsKey); values.push(yes.as_ref()) }
             let options = CFDictionary::<CFString, CFType>::from_slices(&keys, &values);
-            let options: *const CFDictionary = if how == "plain" { null() } else { options.as_opaque() };
+            let options: *const CFDictionary = if keys.is_empty() { null() } else { options.as_opaque() };
             let e = AXUIElementCopyHierarchy(&*self.0, names.0.as_opaque(), options, &mut out);
             if e != 0 { return Err(e) }
             NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p)).ok_or(0)
