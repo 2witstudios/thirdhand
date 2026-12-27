@@ -22,7 +22,7 @@ fn still(action: &Action, then: &View, now: &View) -> bool {
     let Verdict::Ask(question) = guard.judge(&common::table(&Caller::default()), case(then), None) else {
         panic!("it runs")
     };
-    let yes = guard.ask(&Yes, question, &|| false).unwrap();
+    let yes = guard.ask(&Yes, &mut common::table(&Caller::default()), question, &|| false).unwrap();
     matches!(guard.judge(&common::table(&Caller::default()), case(now), Some(&yes)), Verdict::Go(_))
 }
 

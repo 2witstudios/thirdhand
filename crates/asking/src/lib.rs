@@ -58,7 +58,7 @@ pub trait Program: Sync {
 
     /// Carries out a tool, on a thread of its own. It has to end soon after [`Chat::ended`]. If it
     /// panics, the agent hears that it failed.
-    fn run(&self, what: &Self::Use, caller: Self::Caller, chat: &Chat<'_>) -> Done;
+    fn run(&self, what: &Self::Use, caller: Self::Caller, chat: &Chat<'_, Self::Caller>) -> Done;
 }
 
 /// The answer to a tool.

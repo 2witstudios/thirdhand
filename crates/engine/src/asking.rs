@@ -192,10 +192,13 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
     if untold > 0 {
         all += &format!(". {untold} more in the window not told here: look there before you say yes");
     }
+    if view.loading {
+        all += ". Its page is still loading, so not all of it is there yet";
+    }
     if view.cut {
         all += ". The window has more in it than could be read";
     }
-    whole &= !unread && untold == 0 && !view.cut && on != Cursor::Unseen && !all.contains(SHORTENED);
+    whole &= !unread && untold == 0 && !view.partial() && on != Cursor::Unseen && !all.contains(SHORTENED);
     Words { text: all, whole }
 }
 
@@ -245,7 +248,7 @@ impl Exactly {
     pub(crate) fn of(app: &App, action: &Action, view: &View, found: &Found, at: Moment) -> Exactly {
         let mut all = KEYS.build_hasher();
         let mut clocks = Vec::new();
-        (app.run, &app.key, &found.risks, &found.title, view.cut).hash(&mut all);
+        (app.run, &app.key, &found.risks, &found.title, view.partial()).hash(&mut all);
         found.says.iter().for_each(|text| text.hash(&mut all));
         action.control().map(|c| c.id).hash(&mut all);
         match action {

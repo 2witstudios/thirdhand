@@ -267,7 +267,7 @@ fn sent(app: &App, field: Option<&Control>, buttons: &[Control], view: &View) ->
             let mut found = Found::new(risk, format!("press Return in {}, which can send it off", title(c)));
             // It does what one of the page's buttons does, and nothing says which.
             found.takes(any_of(app, buttons, view));
-            if !told(&c.label) || c.in_page() && view.cut {
+            if !told(&c.label) || c.in_page() && view.partial() {
                 found.risks.push(Risk::Unread);
             }
             found

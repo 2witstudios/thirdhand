@@ -195,10 +195,9 @@ impl<'a> Run<'a> {
         // The question says all there is to say, which can be more than the agent may hear.
         let what = if self.told.whole { question.what.as_str() } else { "do this" };
         let seen = vec![format!("asked to {what}")];
-        let yes = self.guard.ask(self.call.person, question, &|| self.watch.check().is_err());
+        let yes = self.guard.ask(self.call.person, self.table, question, &|| self.watch.check().is_err());
         self.watch.check()?;
         let yes = yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen)))?;
-        self.table.hear(&yes);
         Ok(yes)
     }
 
@@ -350,8 +349,9 @@ impl<'a> Run<'a> {
             let something = self.watch.pause(quiet)?;
             self.look(Scope::Visible)?;
             let old: HashSet<&str> = was.texts().collect();
-            // "Loading…": the app says it isn't done.
-            let loading = self.told.texts().any(|t| t.ends_with('…') && !old.contains(t));
+            // "Loading…": the app says it isn't done, or its browser does.
+            let loading = self.told.loading && !was.loading
+                || self.told.texts().any(|t| t.ends_with('…') && !old.contains(t));
             let now = self.watch.now();
             if !loading && (now >= calm || !something && self.seen.same(&last)) || now >= busy {
                 return Ok(());

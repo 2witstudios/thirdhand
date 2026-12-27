@@ -2,7 +2,7 @@
 
 use crate::asking::Exactly;
 use crate::risk::Risk;
-use crate::rules::Rule;
+use crate::rules::{Caller, Rule};
 
 /// What the person is asked. The app's own words are in it: show them as text, never as anything else.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -83,4 +83,9 @@ pub trait Ask: Sync {
     /// Puts a question to the person, for as long as they have where it is asked. Gives up as soon as
     /// `over` is true.
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said;
+
+    /// The rules that came along with their last answer, if any did. From then on they hold, and none from before.
+    fn newest(&self) -> Option<Caller> {
+        None
+    }
 }
