@@ -117,9 +117,8 @@ pub(crate) struct Words {
 /// whatever doesn't fit is counted. `gone`: what this call filled in and the window no longer shows.
 pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found, gone: &[String]) -> Words {
     let around = about(app, action, view);
-    let Draft { sums, listed, set, there, mut untold, mut unread, picture } =
+    let Draft { sums, listed, set, there, mut untold, unread, picture } =
         Draft::of(app, action, view, around, found);
-    unread.extend_from_slice(gone);
     let mut all = found.title.clone();
     let on: Vec<String> = places(app, action, view).iter().filter_map(Place::told).collect();
     if !on.is_empty() {
@@ -157,20 +156,27 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found, gone
         if some.is_empty() { String::new() } else { format!(". {intro} {}", some.join(", ")) }
     };
     all += &part("The window says", &says);
-    let mut goes = String::new();
+    let mut tail = String::new();
     // It can be anything, so it is never only counted.
     for (intro, some) in [
-        ("With", &set),
+        ("With", &set[..]),
+        ("Filled in before and out of sight now:", gone),
         ("Couldn't be read:", &unread),
         ("In a list there:", &listed),
         ("Also there:", &there),
     ] {
-        goes += &part(intro, some);
+        tail += &part(intro, some);
     }
     if picture {
-        goes += ". Beside it is a picture that couldn't be read";
+        tail += ". Beside it is a picture that couldn't be read";
     }
-    all += &goes;
+    all += &tail;
+    // In a receipt nothing stands before it.
+    let mut goes = tail.strip_prefix(". With ").or(tail.strip_prefix(". ")).unwrap_or_default().to_owned();
+    if !sums.is_empty() {
+        let end = if goes.is_empty() { "" } else { ". " };
+        goes += &format!("{end}Sums: {}", sums.join(", "));
+    }
     if untold > 0 {
         all += &format!(". {untold} more in the window not told here: look there before you say yes");
         goes += &format!(". {untold} more not told here");
@@ -181,8 +187,7 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found, gone
     }
     let read = !picture && unread.is_empty() && !view.cut && on != Cursor::Unseen;
     let whole = read && untold == 0 && !all.contains(SHORTENED);
-    let sums = if sums.is_empty() { String::new() } else { format!(". {}", sums.join(", ")) };
-    Words { text: all, goes: (sums + &goes).trim_start_matches(". ").to_owned(), whole }
+    Words { text: all, goes, whole }
 }
 
 /// All that was judged: whatever differs, something else would be agreed to.

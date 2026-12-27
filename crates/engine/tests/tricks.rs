@@ -45,12 +45,12 @@ fn question(verdict: Verdict) -> Question {
 struct Meanwhile(Arc<Fake>, Vec<Does>, AtomicBool);
 
 impl Ask for Meanwhile {
-    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
         if !self.2.swap(true, Ordering::SeqCst) {
             self.1.iter().for_each(|d| self.0.world().by_itself(1, Duration::ZERO, d.clone()));
             self.0.pass(Duration::from_millis(10));
         }
-        Said::Once
+        common::only_this(question)
     }
 }
 
@@ -78,7 +78,7 @@ fn a_yes_is_not_for_another_control_or_other_words_in_a_field() {
     assert_eq!(record, ["A"], "{}", out.text);
     for meanwhile in [vec![Does::Show(2, false), Does::Show(3, true)], vec![Does::Say(4, "b".into())]] {
         let (out, record) = while_asked(list(), meanwhile, "Delete");
-        assert!(matches!(out.receipts[..], [Receipt::Failed(_)]) && record.is_empty(), "{}", out.text);
+        assert!(matches!(out.receipts[..], [Receipt::Refused(_)]) && record.is_empty(), "{}", out.text);
     }
 }
 
@@ -254,7 +254,7 @@ fn a_yes_is_not_for_other_words_beside_a_button_that_names_itself() {
     assert_eq!(record, ["deleted"], "{}", out.text);
     for meanwhile in [Does::Say(2, "Delete all 400 files?".into()), Does::Say(4, "Everyone".into())] {
         let (out, record) = while_asked(window(), vec![meanwhile], "Delete");
-        assert!(matches!(out.receipts[..], [Receipt::Failed(_)]) && record.is_empty(), "{}", out.text);
+        assert!(matches!(out.receipts[..], [Receipt::Refused(_)]) && record.is_empty(), "{}", out.text);
     }
 }
 

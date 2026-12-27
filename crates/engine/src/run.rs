@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 
 use crate::asking::places;
+use crate::draft::along;
 use crate::engine::{CHANGED, Call, Seat};
 use crate::filled::{Filled, gone, holds};
 use crate::front::OneFront;
@@ -17,7 +18,7 @@ use crate::step::Step;
 use crate::table::Table;
 use crate::text::same_text;
 use crate::told::Told;
-use crate::view::{Control, Id, Tick, View};
+use crate::view::{Control, Id, Role, Tick, View};
 use crate::watch::{Acted, Seen, Undone, Watch};
 
 /// Before a question whose first yes no longer counts.
@@ -28,6 +29,8 @@ pub(crate) struct Left {
     pub(crate) step: usize,
     pub(crate) id: Id,
     pub(crate) line: String,
+    /// The same as a draft says it.
+    pub(crate) said: Option<String>,
     value: (String, Option<Tick>),
 }
 
@@ -284,11 +287,11 @@ impl<'a> Run<'a> {
     pub(crate) fn do_and_see(&mut self, make: &Make<'_, 'a>) -> Result<Receipt, Receipt> {
         let acted = self.carry_out(make)?;
         self.before_last = Some(Told::of(&acted.before, &self.watch.app, self.table));
-        if !acted.goes.is_empty() {
+        if acted.action.commits() && !acted.goes.is_empty() {
             // It can be more than the agent may hear.
             let whole = self.before_last.as_ref().is_some_and(|told| told.whole);
-            let goes = if whole { acted.goes.as_str() } else { "what isn't all shown to you" };
-            self.noted.push((self.at, format!("it went with {goes}")));
+            let goes = if whole { acted.goes.as_str() } else { "more than you may see" };
+            self.noted.push((self.at, format!("along with it went {goes}")));
         }
         let receipt = self.see(&acted);
         self.remember(&acted, &receipt);
@@ -327,18 +330,22 @@ impl<'a> Run<'a> {
         if acted.action.commits() {
             // What the app did to its fields just now is its answer.
             let seen = &self.seen;
+            // Behind another tab it is still there.
+            let tab = acted.action.control().is_some_and(|c| c.role == Role::Tab);
             self.filled.retain_mut(|f| {
                 f.sent_off = true;
-                holds(&f.action, seen) == Some(true)
+                holds(&f.action, seen).unwrap_or(tab)
             });
         }
         let control = |view: &View| acted.action.control().and_then(|c| view.get(c.id)).cloned();
         let (Some(control), Some(told)) = (control(&self.seen), control(&self.told)) else { return };
         let fills = matches!(acted.action, Action::Write(..) | Action::Set(..) | Action::Pick { .. });
-        if fills && !acted.action.commits() {
+        let said = along(&control);
+        if (fills || control.tick.is_some()) && !acted.action.commits() {
             self.filled.retain(|f| f.action.control().map(|c| c.id) != Some(control.id));
             if !matches!(receipt, Receipt::Failed(_)) {
-                self.filled.push(Filled { step: self.at, action: acted.action.clone(), sent_off: false });
+                let (step, action) = (self.at, acted.action.clone());
+                self.filled.push(Filled { step, action, said: said.clone(), sent_off: false });
             }
         }
         if fills || control.tick.is_some() {
@@ -348,6 +355,7 @@ impl<'a> Run<'a> {
                 step: self.at,
                 id: control.id,
                 line: self.seat.borrow().refs.line(&told),
+                said,
                 value,
             });
         }

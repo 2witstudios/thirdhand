@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::fmt::Write;
 
 use crate::receipt::Receipt;
-use crate::run::Run;
+use crate::run::{Left, Run};
 use crate::step::Step;
 use crate::text::{clip, fence, flat, harmless, one_line};
 use crate::told::Told;
@@ -184,7 +184,11 @@ fn along(run: &Run<'_>, receipts: &[Receipt], first: &Told) -> Vec<String> {
     }
     let gone = run.said.iter().filter(|(_, t)| !shown.contains(t.as_str()));
     all.extend(gone.map(|(n, t)| (*n, format!("it said \"{}\"", one_line(t)))));
-    let elsewhere = run.left.iter().filter(|l| run.told.get(l.id).is_none());
+    // What went along with a later step is told there.
+    let went = |l: &Left| {
+        l.said.as_ref().is_some_and(|s| run.noted.iter().any(|(n, t)| *n > l.step && t.contains(s)))
+    };
+    let elsewhere = run.left.iter().filter(|l| run.told.get(l.id).is_none() && !went(l));
     all.extend(run.noted.iter().cloned());
     all.extend(elsewhere.map(|l| (l.step, format!("left {}", l.line))));
     all.sort_by_key(|(n, _)| *n);

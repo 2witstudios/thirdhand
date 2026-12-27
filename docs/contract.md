@@ -74,6 +74,15 @@ Two of these need explaining.
 
 **A button has no state to read.** "Customer created" appearing after a click may be its doing, or a message that arrived just then. Only the app's own word ties the two together. Where the platform can't get that word, the receipt is `sent` and lists what appeared. The agent can settle it with a `wait` for the text it expects.
 
+### What went along
+
+A step that commits takes along what stands around it: what is filled in, ticked, chosen and selected, whom and what else its window names, and the sums. **One draft says it**, read just before the step. The question to the person tells it, and if it is another one after their yes, they are asked once more, told that it changed. The receipt repeats it under "Along the way", for every step the person was asked about and every one that sends, pays, deletes, publishes, shares, uploads or installs.
+
+- What couldn't be read is said to be: a password by the name of its field, a picture, a window that was too large.
+- What this call filled in and the window no longer shows, such as behind another tab, is told as "Filled in before and out of sight now". Nobody can say whether it is still so.
+- A field that is empty isn't told.
+- If anything in it is on a website that is closed to the agent, it hears only `along with it went more than you may see`.
+
 ### Later is later
 
 A receipt speaks of the moment it was made. If a field or checkbox a step set shows something else at the end of the call, the receipt says so: `confirmed … Since then it has changed.`
@@ -103,9 +112,7 @@ steps: [{"do":"type","target":"Full name","text":"Ada Lovelace"},{"do":"choose",
 4. confirmed: click "Continue". The app took it, and the window changed.
 Along the way:
 <window app="Form">
-step 1: left [e1] textfield "Full name" = "Ada Lovelace"
-step 2: left [e3] popupbutton "Plan" = "Team"
-step 3: left [e4] checkbox "Newsletter" on
+step 4: along with it went “Full name”: “Ada Lovelace”, “Plan”: “Team”, “Newsletter” on. Also there: “Import…”
 </window>
 Window now:
 <window app="Form">
@@ -137,6 +144,8 @@ steps: [{"do":"type","target":"Name","text":"Ivo"},{"do":"type","target":"Email"
 Along the way:
 <window app="Contacts">
 step 3: it said "Added Ivo"
+step 3: along with it went “Name”: “Ivo”, “Email”: “ivo@example.com”, “Team”: “Sales”
+step 7: along with it went “Name”: “Sam”, “Email”: “sam@example.com”, “Team”: “Sales”. Also there: “Added Ivo”
 </window>
 Window now:
 <window app="Contacts">
@@ -183,7 +192,7 @@ steps: [{"do":"type","target":"Full name","text":"Ada Lovelace"},{"do":"click","
 2. confirmed: click "Continue". The app took it, and the window changed.
 Along the way:
 <window app="Form">
-step 1: left [e1] textfield "Full name" = "Ada Lovelace"
+step 2: along with it went “Full name”: “Ada Lovelace”, “Plan”: “Free”, “Newsletter” off. Also there: “Import…”
 </window>
 Window now:
 <window app="Form">
@@ -206,7 +215,7 @@ steps: [{"do":"type","target":"Full name","text":"Ada Lovelace"},{"do":"click","
 2. SENT, NOT CONFIRMED: click "Continue". The app didn't say it took it. The window changed afterwards, which may have another cause. Check before you call it done.
 Along the way:
 <window app="Form">
-step 1: left [e1] textfield "Full name" = "Ada Lovelace"
+step 2: along with it went “Full name”: “Ada Lovelace”, “Plan”: “Free”, “Newsletter” off. Also there: “Import…”
 </window>
 Window now:
 <window app="Form">
@@ -420,7 +429,7 @@ Whatever is unnamed, unread, mixed or unknown asks. A name that means two things
 
 ### What a yes is for
 
-For one step, and for all that was judged: the control, the words of its window, the website, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count and nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
+For one step, and for all that was judged: the control, the words of its window, the website, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count, and the person is asked once more about what is there now. If it changes again, nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
 
 The question shows sums of money first, then the step, and for a switch or checkbox which way it goes. On a website it says which, and for a frame also those around it: "Pay now" on pay.example.net, in shop.example.com. For a menu's item it says what has the cursor. Then what its window says, what is filled in, ticked or not, chosen and selected, tabs too, the sums that stand in a list, and in a small window whatever else has a name or a text there: the recipient, the attachments, the lines of an order. In a large one it shows those with an address or a file's name and the short texts right beside the step, and of the sums the nearest.
 

@@ -83,7 +83,7 @@ fn the_question_and_the_receipt_say_the_same() {
     let (out, asked) = act(&desk, vec![], &send());
     assert_eq!(asked.len(), 1);
     has(&asked[0], &GOES);
-    let line = out.text.lines().find(|l| l.contains("step 1: it went with ")).unwrap();
+    let line = out.text.lines().find(|l| l.contains("step 1: along with it went ")).unwrap();
     has(line, &GOES);
     assert_eq!(desk.record(), ["sent to ana@example.org"]);
     // Nobody has to be asked for it to be told.
@@ -104,7 +104,7 @@ fn what_changed_is_asked_about_again() {
     assert_eq!(asked.len(), 2, "{}", out.text);
     assert!(!asked[0].starts_with(ONCE_MORE) && asked[1].starts_with(ONCE_MORE));
     has(&asked[1], &["“To”: “everyone@example.org”"]);
-    has(&out.text, &["it went with $2.50. With “To”: “everyone@example.org”"]);
+    has(&out.text, &["along with it went “To”: “everyone@example.org”", "Sums: $2.50"]);
     assert_eq!(desk.record(), ["sent to everyone@example.org"]);
 }
 
@@ -122,19 +122,21 @@ fn what_keeps_changing_is_not_done() {
 /// What this call filled in, and the window no longer shows, may go along too.
 #[test]
 fn what_was_filled_in_and_is_out_of_sight_is_said_to_be() {
-    let widgets = || {
-        let field = w(Role::Field, "Reference").hears(vec![Does::Show(2, false)]);
-        vec![
-            w(Role::Window, "New message"),
-            field,
-            w(Role::Button, "Send").does(vec![Does::Record("sent".into())]),
-        ]
-    };
-    let steps = json!([{"do": "type", "target": "Reference", "text": "Invoice 7"}, {"do": "click", "target": "Send"}]);
-    let desk = desk(widgets());
+    let widgets = vec![
+        w(Role::Window, "New message"),
+        w(Role::Tab, "Details").does(vec![Does::Show(3, false)]),
+        w(Role::Field, "Reference"),
+        w(Role::Button, "Send").does(vec![Does::Record("sent".into())]),
+    ];
+    let steps = json!([
+        {"do": "type", "target": "Reference", "text": "Invoice 7"},
+        {"do": "click", "target": "Details"},
+        {"do": "click", "target": "Send"},
+    ]);
+    let desk = desk(widgets);
     let (out, asked) = act(&desk, vec![], &steps);
     assert_eq!(asked.len(), 1, "{}", out.text);
-    let gone = "Couldn't be read: “Reference”: “Invoice 7”";
+    let gone = "Filled in before and out of sight now: “Reference”: “Invoice 7”";
     has(&asked[0], &[gone]);
     has(&out.text, &[gone]);
 }
@@ -154,5 +156,59 @@ fn a_receipt_does_not_tell_of_a_closed_page() {
     desk.fake.world().apps[0].app.kind = Kind::Browser;
     let (out, _) = act(&desk, vec![], &send());
     assert!(!out.text.contains("secret"), "{}", out.text);
-    has(&out.text, &["it went with what isn't all shown to you"]);
+    has(&out.text, &["along with it went more than you may see"]);
+}
+
+/// Generated windows, in which one thing changes while the person thinks. What they said yes to last is what goes, and
+/// the receipt says the same. What there is, is read here from the window itself.
+#[test]
+fn whatever_changes_is_never_sent_unseen() {
+    let (mut twice, mut n) = (0, 7_u64);
+    let mut roll = |most: u64| {
+        n = n.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        (n >> 33) % most
+    };
+    for _ in 0..1_000 {
+        let thing = |i: usize, kind: u64, x: u64| match kind {
+            0 => w(Role::Field, &format!("Field {i}")).holds(&format!("text {x}")),
+            1 => w(Role::Popup, &format!("Choice {i}"))
+                .offers(&["One", "Two"])
+                .holds(["One", "Two"][x as usize % 2]),
+            2 => w(Role::Text, "").holds(&format!("Total {i}: ${x}.00")),
+            3 => w(Role::Button, &format!("person{x}@example.org")),
+            4 => w(Role::Button, &format!("scan {i} {x}.pdf")),
+            _ => {
+                let mut row = w(Role::Row, &format!("Guest {i} {x}"));
+                row.control.selected = true;
+                row
+            }
+        };
+        let things: Vec<(u64, u64)> = (0..1 + roll(8)).map(|_| (roll(6), roll(50))).collect();
+        let mut widgets = vec![w(Role::Window, "Order")];
+        widgets.extend(things.iter().enumerate().map(|(i, (kind, x))| thing(i, *kind, *x)));
+        widgets.push(w(Role::Button, "Send").does(vec![Does::Record("sent".into())]));
+        let (at, x) = (roll(things.len() as u64) as usize, roll(50));
+        let new = thing(at, things[at].0, x).control;
+        let id = at as u64 + 2;
+        let change = if new.role.writes() || matches!(new.role, Role::Popup | Role::Text) {
+            Does::Say(id, new.value)
+        } else {
+            Does::Rename(id, new.label)
+        };
+        let desk = desk(widgets);
+        let (out, asked) = act(&desk, vec![change], &send());
+        assert_eq!(desk.record(), ["sent"], "{}", out.text);
+        let there: Vec<String> = {
+            let world = desk.fake.world();
+            let all = world.apps[0].widgets.iter().map(|w| &w.control);
+            let all = all.filter(|c| !matches!(c.role, Role::Window) && c.label != "Send");
+            all.map(|c| if c.value.is_empty() { c.label.clone() } else { c.value.clone() }).collect()
+        };
+        let there: Vec<&str> = there.iter().map(|t| t.split(": ").last().unwrap()).collect();
+        has(asked.last().unwrap(), &there);
+        has(&out.text, &there);
+        twice += usize::from(asked.len() == 2);
+    }
+    // One roll in fifty comes to the same thing.
+    assert!((700..1_000).contains(&twice), "{twice}");
 }

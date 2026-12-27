@@ -2,16 +2,17 @@
 
 use crate::hands::{Action, Scope};
 use crate::receipt::{self, Receipt, failed};
-use crate::risk::quoted;
 use crate::run::{Make, Run};
 use crate::text::same_but_for_spacing;
 use crate::view::View;
 
-/// A field a step filled in, and what it held then.
+/// What a step filled in, chose or ticked.
 #[derive(Clone)]
 pub(crate) struct Filled {
     pub(crate) step: usize,
     pub(crate) action: Action,
+    /// What it held then, as a draft says it.
+    pub(crate) said: Option<String>,
     /// Held its text after a step that may have sent it off. Whatever is there later may be a new form.
     pub(crate) sent_off: bool,
 }
@@ -80,16 +81,7 @@ impl<'a> Run<'a> {
 /// What this call filled in and the window no longer shows, so that nobody can say whether it is still so.
 pub(crate) fn gone(filled: &[Filled], view: &View) -> Vec<String> {
     let gone = filled.iter().filter(|f| holds(&f.action, view).is_none());
-    let told = |f: &Filled| {
-        let what = match &f.action {
-            Action::Write(_, text) => text.clone(),
-            Action::Set(_, n) => n.to_string(),
-            Action::Pick { option, .. } => option.label.clone(),
-            _ => return None,
-        };
-        Some(format!("{}: {}", quoted(&f.action.control()?.label), quoted(&what)))
-    };
-    gone.filter_map(told).collect()
+    gone.filter_map(|f| f.said.clone()).collect()
 }
 
 pub(crate) fn still_filled(filled: &[Filled], view: &View) -> bool {

@@ -17,9 +17,9 @@ use serde_json::{Value, json};
 struct Slow<'a, F: Fn(&Fake) + Sync>(&'a Fake, F, Said);
 
 impl<F: Fn(&Fake) + Sync> Ask for Slow<'_, F> {
-    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
         (self.1)(self.0);
-        self.2
+        if self.2 == Said::Once { common::only_this(question) } else { self.2 }
     }
 }
 
@@ -62,7 +62,8 @@ fn a_yes_to_keys_is_for_what_was_selected() {
         app
     };
     let steps = json!([{"do": "press", "target": "delete"}]);
-    let said = "so their yes was for something else";
+    // Asked about the other one, they say no.
+    let said = "asked about Something changed since your yes, so once more: ";
     let select = |fake: &Fake| {
         let mut world = fake.world();
         for (i, w) in world.apps[0].widgets.iter_mut().enumerate() {
@@ -87,7 +88,7 @@ fn a_yes_is_for_the_whole_name_however_long() {
     let (ok, text) = act(&desk, &steps, Said::Once, |fake| {
         fake.world().apps[0].widgets[0].control.label = long("everyone");
     });
-    assert!(!ok && text.contains("so their yes was for something else"), "{text}");
+    assert!(!ok && text.contains(common::ONCE_MORE), "{text}");
     assert!(desk.record().is_empty());
     assert!(act(&desk, &steps, Said::Once, |_| ()).0);
     assert_eq!(desk.record(), ["sent"]);

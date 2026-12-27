@@ -169,10 +169,8 @@ impl Guard {
             return Verdict::Never(no);
         }
         let mut found = risk::of(&app, &action, view, marked);
-        // Nobody could tell another time whether it is the same.
-        if let Some(habit) = found.as_mut().and_then(|f| f.habit.as_mut()).filter(|_| !gone.is_empty()) {
-            habit.exactly = None;
-        }
+        let around = found.as_mut().and_then(|f| f.habit.as_mut()?.exactly.as_mut());
+        around.into_iter().for_each(|all| all.extend(gone.iter().map(|one| format!("out of sight {one}"))));
         let deed = deed(&app, &action, view, found.as_ref());
         // Being there comes first, and is asked by itself: until then nothing of the place is told, not even why
         // something can't be done there. Where it goes is a part of the step, and told with the whole address.

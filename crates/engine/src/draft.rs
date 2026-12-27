@@ -31,7 +31,7 @@ pub(crate) struct Draft {
     pub(crate) there: Vec<String>,
     /// How many more there are that this doesn't tell.
     pub(crate) untold: usize,
-    /// What couldn't be read: a password, or what this call filled in and the window no longer shows.
+    /// What couldn't be read: a password.
     pub(crate) unread: Vec<String>,
     /// Whether a picture beside it couldn't be read.
     pub(crate) picture: bool,
