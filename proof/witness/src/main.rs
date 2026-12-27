@@ -172,8 +172,9 @@ impl Person {
 /// Notes each change of the front, the pointer, the clipboard and open menus, about every 5 ms.
 fn watch(ours: [u32; 2], story: &Mutex<Story>, over: &AtomicBool) {
     let (mut front, mut pointer, mut copies, mut menu) = (0, hands::pointer(), hands::clipboard_changes(), None);
+    let mut last = now();
     while !over.load(Ordering::Relaxed) {
-        let mut seen = Vec::new();
+        let (before, mut seen) = (std::mem::replace(&mut last, now()), Vec::new());
         let f = hands::front();
         if f != front {
             front = f;
@@ -195,7 +196,13 @@ fn watch(ours: [u32; 2], story: &Mutex<Story>, over: &AtomicBool) {
             seen.push(Seen::Menu(m));
         }
         let at = now();
-        lock(story).seen.extend(seen.into_iter().map(|s| (at, s)));
+        let mut story = lock(story);
+        story.seen.extend(seen.into_iter().map(|s| (at, s)));
+        // A machine this busy may hold the watcher up. Its round is some 10 ms otherwise.
+        if at - before > 20_000 {
+            story.blind.push((before, at));
+        }
+        drop(story);
         wait(5);
     }
 }
