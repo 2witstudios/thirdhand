@@ -23,7 +23,7 @@ const LOOK_ANYWAY: Duration = Duration::from_millis(200);
 const RETURNS: [Duration; 2] = [Duration::from_millis(100), Duration::from_millis(300)];
 /// What is kept of the time to borrow the front, for giving it back.
 const SPARED: Duration = Duration::from_millis(80);
-const BUSY: &str = "the person is busy at the computer. Try again in a few seconds.";
+pub(crate) const BUSY: &str = "the person is busy at the computer. Try again in a few seconds.";
 const TOO_LARGE: &str =
     "Its window changed as it came forward, and is too large to be judged again in the time there is.";
 const UNKNOWN: &str = "the system doesn't say which app is, so it couldn't be given back.";

@@ -81,9 +81,9 @@ impl FrontRecord {
     }
 
     /// The system says this app is in front, in a report or because it was read afresh. `called` is how long ago the
-    /// person last did something that can bring an app forward: pressed a mouse button, or a key together with one like
-    /// Command or Alt, or any key in a launcher. Typing in the app in front can't, and whoever types is the one to give
-    /// the front back to. A platform that can't tell says when they last touched anything.
+    /// person last did something that can bring an app forward: pressed a mouse button, switched apps with keys such as
+    /// Command and Tab, or pressed a key in a launcher. No other key can, also none with Command: whoever types or saves is
+    /// the one to give the front back to. A platform that can't tell what a key was leaves it out.
     ///
     /// Returns the app to bring back to the front, if this one is there by our doing and wasn't to stay.
     #[must_use = "the app to bring back to the front"]

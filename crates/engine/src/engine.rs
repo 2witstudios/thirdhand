@@ -53,6 +53,8 @@ pub struct Limits {
     pub still: Duration,
     /// The same before an app is started or a file opened, which can bring it in front though it isn't asked to.
     pub opening: Duration,
+    /// The same for one who doesn't pause that long in the time there is for it.
+    pub gap: Duration,
     /// For their hands to be still.
     pub their_turn: Duration,
     /// For another agent to be done with an app.
@@ -74,6 +76,7 @@ impl Default for Limits {
             borrow: ms(250),
             still: ms(700),
             opening: ms(1000),
+            gap: ms(350),
             their_turn: ms(10_000),
             turn: ms(60_000),
         }
@@ -219,12 +222,13 @@ impl Engine {
         self.ruled(call, |call, table| {
             let app = self.admitted(call, table, name)?;
             let running = app.running;
-            let app = if running { app } else { self.open(call, table, name, app, file)? };
+            let mut note = None;
+            let app = if running { app } else { self.open(call, table, name, (app, file), &mut note)? };
             self.seated(call, app, |call, mut watch, refs| {
                 // Not while another agent is at work in it.
                 if let Some(file) = file.filter(|_| running) {
                     let app = watch.app.clone();
-                    watch.app = self.open(call, table, name, app, Some(file)).map_err(failed)?;
+                    watch.app = self.open(call, table, name, (app, Some(file)), &mut note).map_err(failed)?;
                 }
                 let seen = watch.read(Scope::Whole)?;
                 let mut told = Told::of(&seen, &watch.app, table);
@@ -243,6 +247,7 @@ impl Engine {
                     Some((asked, c)) => whole::look(app, &told, c, &refs.line(c), asked),
                     None => report::look(app, &told, &refs.lines(&told), filter),
                 };
+                let text = note.map(|n| format!("{n}\n")).unwrap_or_default() + &text;
                 Ok(Outcome { text, ..Outcome::default() })
             })
         })

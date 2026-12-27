@@ -97,7 +97,22 @@ fn an_app_is_opened_when_the_persons_hands_have_been_still_for_a_second() {
     assert!(!out.failed, "{}", out.text);
     let started = desk.fake.world().journal.is_empty() && desk.fake.now() >= until + ms(1_000);
     assert!(started && desk.fake.now() < until + ms(1_200), "{:?}", desk.fake.now());
-    // They go on and on: it isn't opened.
+    // They go on for ten seconds and longer: the next short pause has to do, and the answer says so.
+    for (pause, opened) in [(400, true), (300, false)] {
+        let desk = closed();
+        let pauses = (0..100).map(|n| (Moment(ms(n * 1_000)), Moment(ms((n + 1) * 1_000 - pause))));
+        desk.fake.world().busy.extend(pauses);
+        let out = open(&desk);
+        let when = desk.fake.now().0;
+        assert_eq!(desk.fake.world().apps[0].app.running, opened, "{}", out.text);
+        assert_eq!(out.text.starts_with("It was opened in a short pause, since"), opened, "{}", out.text);
+        assert!(
+            !opened || out.text.contains("Full name") && when > ms(10_000) && when < ms(11_500),
+            "{when:?}"
+        );
+        assert!(opened || when >= ms(20_000), "{when:?}");
+    }
+    // They never pause: it isn't opened.
     let desk = closed();
     desk.fake.world().busy.push((Moment::default(), Moment(ms(600_000))));
     let out = open(&desk);

@@ -8,8 +8,10 @@ use crate::rules::OFF;
 use crate::table::Table;
 use crate::text::{clip, harmless, one_line};
 use crate::view::View;
-use crate::watch::{Doubts, Watch};
+use crate::watch::{BUSY, Doubts, Watch};
 
+const FRONT: &str = "Opening it can bring it in front";
+const HURRIED: &str = "It was opened in a short pause, since the person went on typing or clicking. If it came in front, a key or two of theirs may have gone to it.";
 const STARTING: &str = "It was opened, and is still starting: it has no window yet. Look again in a moment.";
 
 impl Engine {
@@ -41,14 +43,14 @@ impl Engine {
         Ok(Outcome { text: clip(&lines.join("\n"), 15_000), ..Outcome::default() })
     }
 
-    /// Starts an app, or opens a file in it, and waits for the window.
+    /// Starts an app, or opens a file in it, and waits for the window. `note` is what the agent has to know of how.
     pub(crate) fn open(
         &self,
         call: &Going<'_>,
         table: &mut Table,
         name: &str,
-        app: App,
-        file: Option<&str>,
+        (app, file): (App, Option<&str>),
+        note: &mut Option<&'static str>,
     ) -> Result<App, String> {
         let halt = || self.halted(call);
         let doubts = Doubts::default();
@@ -84,7 +86,14 @@ impl Engine {
         let app = permit.app().clone();
         let noted = table.noted();
         let mut watch = Watch::new(&*self.hands, app, &self.limits, &halt, &doubts);
-        watch.until_still(self.limits.opening, "Opening it can bring it in front").map_err(words)?;
+        if let Err(why) = watch.until_still(self.limits.opening, FRONT) {
+            // Whoever types for minutes loses a key or two, and has the front back. That is better than no work at all.
+            if watch.unready(self.limits.gap).is_some_and(|why| why != BUSY) {
+                return Err(words(why));
+            }
+            watch.until_still(self.limits.gap, FRONT).map_err(words)?;
+            *note = Some(HURRIED);
+        }
         table.note(0, permit.by(), true);
         watch.start(permit).inspect_err(|_| table.take_back(noted)).map_err(words)?;
         let end = watch.now() + self.limits.open;
