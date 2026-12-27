@@ -11,7 +11,6 @@ use engine::{Call, Engine, Limits};
 use hands::Hands;
 use hands::contract::Stage;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
-use windows::Win32::UI::WindowsAndMessaging::*;
 use windows_hands::Windows;
 
 mod person;
