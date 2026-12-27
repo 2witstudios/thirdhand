@@ -21,7 +21,7 @@ What the shared code (`crates/server`) does for it, and what each platform still
 
 The claims about updating are for the Mac. `app/windows` joins agents to the next process, and has none of the rest:
 
-- **Stop doesn't reach the other running copies.** All copies share one note, `~/.thirdhand/stopped`, which each reads only when it starts. A yes to go on in one copy takes away what would stop another at its next start. `Host::stopping_also` and `Host::look_at_note` are there for it, with a note for each copy.
+- **Stop doesn't reach the other running copies.** All copies share one note, `~/.thirdhand/stopped`, which each reads only when it starts. A yes to go on in one copy takes away what would stop another at its next start. `Host::stopping_also` and `Host::look_at_note` are there for it, with a note for each copy. Then the stop key also needs a way to tell the person that another copy couldn't be told: `thirdhand stop` says so, the key can't yet.
 - **`quit` ends the process at once**, in the middle of other agents' calls, and perhaps before their last answer is out. It has to serve each connection to its end first.
 - **The pipe checks the person, and not the program** at the other end. While thirdhand isn't running, another program of the same person can take the pipe's name. `GetNamedPipeServerProcessId` says which it is.
 - **The pipe's name follows from the program's path**, so an agent finds the next version only in the same place.
