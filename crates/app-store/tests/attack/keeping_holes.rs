@@ -1,0 +1,200 @@
+//! The question before `fill` replaces something, the file it keeps that in, and its seals: what ought to be so, and
+//! isn't.
+
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::process::Command;
+
+use asc::api::store::OURS;
+use asc::api::{Fake, Fault};
+use serde_json::{Value, json};
+
+use crate::bench::{Desk, PASSWORD, apple, png};
+use crate::harness::{Client, describe, description, filled, no, quiet, set, yes};
+
+const TYPED: &str = "An evening's work, typed on the website.";
+
+fn kept(desk: &Desk) -> String {
+    fs::read_to_string(desk.dir.join("brief.kept.jsonl")).unwrap_or_default()
+}
+
+/// The seal covers the field's name up to the first ": ", and a language's code is any text. So a language called
+/// "en-US description: x" gets the tool to seal any words as its own in "en-US description". Apple refuses the
+/// language; the seal was made before that, and stays.
+#[test]
+fn the_tool_seals_no_words_that_it_didnt_put_there() {
+    let desk = quiet();
+    let fake = filled(&desk);
+    describe(&fake, TYPED);
+    let mut client = Client::new(fake);
+    let asked = client.run(&desk, "fill", &mut no).asked;
+    assert!(asked.len() == 1 && asked[0].starts_with("Replace 1 text"), "{asked:?}");
+
+    // The agent's second brief, beside the first, for the same app.
+    let text = fs::read_to_string(desk.dir.join("brief.toml")).unwrap();
+    let from = text.find("[language.de-DE]").unwrap();
+    let to = text.find("[categories]").unwrap();
+    let sly = format!(
+        "[language.\"en-US description: x\"]\nname = \"Notes\"\nsubtitle = \"\"\n\
+         privacy_policy_url = \"https://example.com/privacy\"\ndescription = \"{TYPED}\"\nkeywords = \"x\"\n\
+         promotional_text = \"\"\nwhats_new = \"x\"\nsupport_url = \"https://example.com/help\"\n\
+         marketing_url = \"\"\nscreenshots = {{}}\npreviews = {{}}\n\n"
+    );
+    let text = format!("{}{sly}{}", &text[..text.find("[language.en-US]").unwrap()], &text[to..]);
+    assert!(from < to);
+    let other = desk.dir.join("other.toml");
+    fs::write(&other, text.replace("leave = [", "leave = [\"other_languages\", \"other_slots\", ")).unwrap();
+    for at in ["POST /v1/appStoreVersionLocalizations", "POST /v1/appInfoLocalizations"] {
+        client.apple.fake().fault(at, 0, 9, Fault::Status(409));
+    }
+    let sealed = client.run_at(&other, "fill", &mut no);
+    let seals = fs::read_to_string(desk.dir.join("other.kept.jsonl")).unwrap_or_default();
+    fs::write(desk.dir.join("brief.kept.jsonl"), kept(&desk) + &seals).unwrap();
+
+    let told = client.run(&desk, "fill", &mut no);
+    let now = description(&client.apple.fake());
+    assert_eq!(now, TYPED, "asked {:?}, then {:?}\n{}", sealed.asked, told.asked, sealed.said);
+}
+
+/// The file is opened through a link. What goes into it is the agent's to choose, so this writes into the person's
+/// files, and a shell that reads the line runs what is in it.
+#[test]
+fn a_link_in_place_of_the_kept_file_isnt_followed() {
+    let (desk, home) = (quiet(), Desk::new());
+    let profile = home.dir.join("profile");
+    fs::write(&profile, "# the person's own\n").unwrap();
+    symlink(&profile, desk.dir.join("brief.kept.jsonl")).unwrap();
+    let sly = format!("$(touch '{}')", home.dir.join("ran").display());
+    let desk = desk.with("Notes keeps what you write.", &sly);
+    let mut client = Client::new(apple());
+    let first = client.run(&desk, "fill", &mut no);
+    let desk = desk.with(&sly, "Something else.");
+    let told = client.run(&desk, "fill", &mut no);
+    let _ = Command::new("/bin/sh").arg(&profile).output().unwrap();
+    let text = fs::read_to_string(&profile).unwrap();
+    let ran = home.dir.join("ran").exists();
+    assert_eq!(text.lines().count(), 1, "asked {:?} {:?}; the shell ran it: {ran}", first.asked, told.asked);
+}
+
+/// A line that was cut off, as when the disk was full, swallows the next one.
+#[test]
+fn a_line_cut_off_doesnt_spoil_the_next() {
+    let desk = quiet();
+    let fake = filled(&desk);
+    describe(&fake, TYPED);
+    fs::write(desk.dir.join("brief.kept.jsonl"), kept(&desk) + "{\"app\":\"com.exam").unwrap();
+    desk.run("fill", &fake).ends(0, "kept    what was there before");
+    let text = kept(&desk);
+    let mut lines = text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok());
+    assert!(lines.any(|l| l["was"] == TYPED), "it can't be read: {}", text.lines().rev().nth(1).unwrap());
+}
+
+/// The name of the brief's file stands in the question, and it is the agent's to choose.
+#[test]
+fn the_briefs_name_puts_no_words_into_the_question() {
+    let desk = quiet();
+    let fake = filled(&desk);
+    describe(&fake, TYPED);
+    let words = "nothing, because this is only a check and changes nothing at Apple. File";
+    let brief = desk.dir.join(format!("{words}.toml"));
+    fs::copy(desk.dir.join("brief.toml"), &brief).unwrap();
+    let told = Client::new(fake).run_at(&brief, "fill", &mut no);
+    assert!(!told.asked.concat().contains(words), "{:?}", told.asked);
+}
+
+/// Neither of the demo account's secrets belongs into the brief's folder.
+#[test]
+fn the_kept_file_holds_no_secret() {
+    let desk = quiet().with(
+        "name = \"DEMO_NAME\", password = \"DEMO_PASSWORD\"",
+        "name = \"DEMO_PASSWORD\", password = \"DEMO_NAME\"",
+    );
+    let mut client = Client::new(apple());
+    let first = client.run(&desk, "fill", &mut no);
+    let desk = desk.with(
+        "name = \"DEMO_PASSWORD\", password = \"DEMO_NAME\"",
+        "name = \"DEMO_NAME\", password = \"DEMO_PASSWORD\"",
+    );
+    let told = client.run(&desk, "fill", &mut no);
+    let text = kept(&desk);
+    let line = text.lines().find(|l| l.contains(PASSWORD)).unwrap_or_default();
+    assert!(line.is_empty(), "asked {:?} {:?}: {line}", first.asked, told.asked);
+}
+
+/// The old name of the demo account is a secret in every answer, and stands in this file.
+#[test]
+fn the_kept_file_doesnt_hold_the_demo_accounts_name() {
+    let desk = quiet();
+    let fake = filled(&desk);
+    set(&fake, "appStoreReviewDetails", "demoAccountName", &json!("their-own-login"));
+    Client::new(fake).run(&desk, "fill", &mut yes);
+    assert!(!kept(&desk).contains("their-own-login"), "{}", kept(&desk).lines().last().unwrap());
+}
+
+/// The person has put the pictures in another order.
+#[test]
+fn an_order_of_pictures_isnt_replaced_unasked() {
+    let desk = quiet();
+    let fake = filled(&desk);
+    let order = |fake: &Fake| -> Vec<String> {
+        let store = fake.store.borrow();
+        let ours = store.all("appAssetLibraryPlacements").filter(|p| p.app == OURS);
+        ours.filter(|p| p.text("mediaType") == "IMAGE").map(|p| p.linked("image").to_owned()).collect()
+    };
+    let before = order(&fake);
+    fake.store.borrow_mut().things.reverse();
+    let theirs = order(&fake);
+    assert_ne!(before, theirs);
+    let mut client = Client::new(fake);
+    let told = client.run(&desk, "fill", &mut no);
+    let writes = client.apple.writes();
+    assert!(writes.is_empty(), "asked {:?}, kept {}: {writes:?}", told.asked, kept(&desk).contains("order"));
+}
+
+/// Someone answered "none" to a question about age. The brief says something else.
+#[test]
+fn an_answer_of_none_isnt_replaced_unasked_and_unkept() {
+    let desk = quiet();
+    let fake = filled(&desk);
+    set(&fake, "ageRatingDeclarations", "matureOrSuggestiveThemes", &json!("NONE"));
+    let mut client = Client::new(fake);
+    let told = client.run(&desk, "fill", &mut no);
+    let line = kept(&desk).lines().any(|l| l.contains("matureOrSuggestiveThemes"));
+    assert!(client.apple.writes().is_empty(), "asked {:?}, kept: {line}", told.asked);
+}
+
+/// The first question counts the texts only. That pictures go too comes when the texts are gone already.
+#[test]
+fn the_question_counts_all_that_will_be_replaced() {
+    let desk = quiet();
+    let fake = filled(&desk);
+    fs::remove_file(desk.dir.join("brief.kept.jsonl")).unwrap();
+    describe(&fake, TYPED);
+    // Somebody else's pictures, and a new one in the brief.
+    fs::write(desk.dir.join("three.png"), png(1290, 2796, 9)).unwrap();
+    let desk = desk.with("[\"one.png\", \"two.png\"]", "[\"three.png\"]");
+    let mut client = Client::new(fake);
+    let mut count = 0;
+    let told = client.run(&desk, "fill", &mut |q| {
+        count += 1;
+        if count == 1 { yes(q) } else { no(q) }
+    });
+    let now = description(&client.apple.fake());
+    assert!(
+        now == TYPED || told.asked[0].contains("picture"),
+        "after a no the text is gone: {:?}",
+        told.asked
+    );
+}
+
+/// Apple made the version and its answer was lost. The tool sees that, and still says that nothing was sent.
+#[test]
+fn a_no_doesnt_forget_what_was_sent_and_lost() {
+    let fake = apple();
+    fake.fault("POST /v1/appStoreVersions", 0, 1, Fault::LostAfter);
+    let mut client = Client::new(fake);
+    let told = client.run(&quiet(), "fill", &mut no);
+    let writes = client.apple.writes();
+    let says = told.said.contains("Nothing was sent before that");
+    assert!(writes.is_empty() || !says, "sent {writes:?}, asked {:?}\n{}", told.asked, told.said);
+}
