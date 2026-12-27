@@ -12,9 +12,9 @@ use objc2_foundation::{NSDictionary, NSString};
 use super::sight::{covered, on_a_screen, place};
 use super::summon::{KEYS, summons};
 use super::words::{head, measure, plain, write};
-use super::{Buttons, Key, Pressed, Shared, Stand, anew, tell};
-use crate::clock;
+use super::{Buttons, Key, Pressed, Shared, Stand, tell};
 use crate::hotkeys::HotKey;
+use crate::{clock, lock};
 
 const WIDTH: CGFloat = 480.0;
 const MARGIN: CGFloat = 20.0;
@@ -235,9 +235,7 @@ impl Panel {
         let Some(view) = self.view() else { return };
         clock::trace(if has { "question: it has the focus" } else { "question: the focus left" });
         view.ivars().buttons.borrow_mut().focus(has, clock::now());
-        if has {
-            anew(&view.ivars().shared);
-        }
+        lock(&view.ivars().shared.0).focused = has;
         view.setNeedsDisplay(true);
     }
 

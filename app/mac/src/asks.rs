@@ -5,8 +5,8 @@ use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
 use mac_app::{agent, place, socket};
-use server::PATIENCE;
 use server::link::{self, GONE, Want};
+use server::{LONGEST, PATIENCE};
 
 type Said = Result<String, String>;
 
@@ -34,8 +34,8 @@ fn wants(want: Want) -> Said {
 /// Asks the process that stays. Nothing if it doesn't answer: then it hangs, or has just ended.
 pub(crate) fn ask(want: Want, socket: &UnixStream) -> Option<Said> {
     let limit = Duration::from_secs(match want {
-        // The person is asked, and it waits for a moment without calls.
-        Want::Back | Want::Resume => PATIENCE.as_secs() + 60,
+        // The longest question to the person, up to 20 s for a moment without calls, and some room.
+        Want::Back | Want::Resume => (PATIENCE * LONGEST).as_secs() + 60,
         Want::Leave => 40,
         _ => 5,
     });

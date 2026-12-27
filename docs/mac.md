@@ -355,7 +355,8 @@ window decides nothing.
 - Any window over it counts, of whatever program, at whatever level, and also one that clicks go through. Only the pointer
   is let through, which is a window of the window server's, known by the program that process runs and not by the level.
   A window that says it can't be seen (`alpha` 0) isn't counted: many tools keep one over the whole screen.
-- The time starts anew when it gets the focus, five minutes at most in all.
+- It counts no time itself. The server does, and hears whether the focus is in it: as long as it is, the minute doesn't
+  run out, five minutes at most in all. One that waits for its turn doesn't count the focus of the one that is up.
 
 **The combination** writes no letter on any layout, as it has no Option in it. VoiceOver's all have Control and Option
 together. Space is in the same place under the same name everywhere. macOS lists its own combinations
