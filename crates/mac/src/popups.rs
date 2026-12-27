@@ -98,9 +98,10 @@ fn open(s: &Session, el: &El, from: Moment, until: Moment) -> (Result<Answer, No
     };
     let over = settle(s.pid, el, &mut seen, end, &mut none);
     // What the person did while it was open went into it.
-    let moved = moved || touch::idle() < clock::now().since(from) || shows() != before;
+    let moved =
+        moved || touch::idle() < clock::now().since(from) || is_another(before.as_ref().ok(), shows().ok());
     clock::trace(&format!(
-        "a list: read {} after {:?}, seen {seen}, over {over} after {:?}",
+        "a list: read {} after {:?}, seen {seen}, over {over} after {:?}, touched {moved}",
         !held.is_empty(),
         shown.since(from),
         clock::now().since(from)
@@ -114,6 +115,12 @@ fn open(s: &Session, el: &El, from: Moment, until: Moment) -> (Result<Answer, No
         _ => Ok(Answer::Silent),
     };
     (read, held, over)
+}
+
+/// Whether the list shows another option than before. If one of the two couldn't be read, that says nothing: when the list has
+/// taken all its time to shut, none is left to ask, and its options were thrown away for that (runs 52183608792 and 52182148784).
+fn is_another(before: Option<&String>, now: Option<String>) -> bool {
+    before.zip(now).is_some_and(|(before, now)| *before != now)
 }
 
 /// Shuts the list as soon as it is there. True once it was seen and is gone, or there is `none`; not in time isn't never.
@@ -210,4 +217,17 @@ pub(crate) fn fold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer
     }
     s.unfolded(None, Vec::new());
     Ok(Answer::Shown)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_cant_be_read_is_no_other_option() {
+        let (free, team) = ("Free".to_owned(), "Team".to_owned());
+        assert!(is_another(Some(&free), Some(team.clone())));
+        assert!(!is_another(Some(&free), Some(free.clone())));
+        assert!(!is_another(Some(&free), None) && !is_another(None, Some(team)));
+    }
 }
