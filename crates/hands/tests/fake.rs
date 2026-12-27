@@ -100,10 +100,30 @@ fn the_interface_is_small() {
     assert_eq!(body.matches("\n    fn ").count(), 9);
 }
 
-/// Reads and menus take as long as they like.
-struct Patient(Form);
+/// What is wrong with a platform.
+#[derive(Clone, Copy, PartialEq)]
+enum Fault {
+    /// Reads and menus take as long as they like.
+    Patient,
+    /// It asks the app whether it is in front before it gives the front back.
+    AsksTheApp,
+}
 
-impl Stage for Patient {
+struct Faulty(Form, Fault);
+
+impl Faulty {
+    fn until(&self, until: Moment) -> Moment {
+        if self.1 == Fault::Patient { self.now() + LONGEST_CALL } else { until }
+    }
+
+    /// What the contract tests say of it.
+    fn caught(fault: Fault) -> Vec<String> {
+        let run = |test: hands::contract::Test| test(&Faulty(Form::new(Manner::Promised), fault)).err();
+        ALL.iter().filter_map(|(name, test)| run(*test).map(|why| format!("{name}: {why}"))).collect()
+    }
+}
+
+impl Stage for Faulty {
     fn hands(&self) -> &dyn Hands {
         self
     }
@@ -112,7 +132,7 @@ impl Stage for Patient {
     }
 }
 
-impl Hands for Patient {
+impl Hands for Faulty {
     fn now(&self) -> Moment {
         self.0.0.now()
     }
@@ -122,11 +142,11 @@ impl Hands for Patient {
     fn find(&self, name: &str) -> Option<App> {
         self.0.0.find(name)
     }
-    fn read(&self, app: &App, scope: Scope, _: Moment) -> Result<View, Trouble> {
-        self.0.0.read(app, scope, self.now() + LONGEST_CALL)
+    fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble> {
+        self.0.0.read(app, scope, self.until(until))
     }
-    fn menu(&self, app: &App, which: Menu<'_>, _: Moment) -> Result<Vec<MenuItem>, Trouble> {
-        self.0.0.menu(app, which, self.now() + LONGEST_CALL)
+    fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
+        self.0.0.menu(app, which, self.until(until))
     }
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
         self.0.0.act(permit, until)
@@ -138,19 +158,24 @@ impl Hands for Patient {
         self.0.0.person()
     }
     fn give_back(&self) {
-        self.0.0.give_back();
+        let app = self.find("Contract").unwrap();
+        let answers = || self.read(&app, Scope::Visible, self.now() + Duration::from_millis(1)).is_ok();
+        if self.1 != Fault::AsksTheApp || answers() {
+            self.0.0.give_back();
+        }
     }
 }
 
 #[test]
 fn a_platform_that_waits_longer_than_it_is_told_is_caught() {
-    let caught: Vec<_> = ALL
-        .iter()
-        .filter_map(|(name, test)| {
-            test(&Patient(Form::new(Manner::Promised))).err().map(|why| format!("{name}: {why}"))
-        })
-        .collect();
+    let caught = Faulty::caught(Fault::Patient);
     assert_eq!(caught, ["reading an app that hangs is over when it has to be: reading: 250ms became 1.5s"]);
+}
+
+#[test]
+fn a_platform_that_asks_the_app_who_is_in_front_is_caught() {
+    let name = "the front goes back on time from an app that hangs";
+    assert_eq!(Faulty::caught(Fault::AsksTheApp), [format!("{name}: an app that hangs kept the front")]);
 }
 
 #[test]

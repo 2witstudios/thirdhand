@@ -19,6 +19,8 @@
 //!
 //! What the form wrote down decides, never what it shows.
 
+mod hanging;
+
 use std::time::Duration;
 
 use engine::guard::{Caller, Case, Guard, Trust, Verdict};
@@ -42,7 +44,7 @@ pub type Result = std::result::Result<(), String>;
 pub type Test = fn(&dyn Stage) -> Result;
 
 /// Every test, by name.
-pub const ALL: [(&str, Test); 18] = [
+pub const ALL: [(&str, Test); 19] = [
     ("reads every control, and no secret", reads),
     ("a control keeps its number", numbers_stay),
     ("an app is found by name, and not made up", finds),
@@ -57,7 +59,7 @@ pub const ALL: [(&str, Test); 18] = [
     ("the cursor goes where it is put, and presses nothing", puts_the_cursor),
     ("a line break in a text is never the Return key", keeps_to_one_line),
     ("an action is over when it has to be", in_time),
-    ("reading an app that hangs is over when it has to be", hangs),
+    ("reading an app that hangs is over when it has to be", hanging::hangs),
     ("options say whose they are, and a pick is told", picks),
     ("options close without a pick", folds),
     ("what isn't what was judged isn't used", changed),
@@ -65,6 +67,7 @@ pub const ALL: [(&str, Test); 18] = [
     ("waiting ends at the first event, or on time", waits),
     ("menus are read by path and by keys", menus),
     ("what works only in front says so, and the front goes back", fronts),
+    ("the front goes back on time from an app that hangs", hanging::gives_back),
 ];
 
 type Checked<T> = std::result::Result<T, String>;
@@ -251,27 +254,6 @@ fn in_time(s: &dyn Stage) -> Result {
     let _ = s.hands().read(&app, Scope::Whole, from);
     let took = s.hands().now().since(from);
     ensure(took <= over, || format!("reading was to be over at once, and took {took:?}"))
-}
-
-fn hangs(s: &dyn Stage) -> Result {
-    let (h, app) = (s.hands(), app(s)?);
-    let nap = control(&view(s)?, "Nap")?;
-    let limit = Duration::from_millis(250);
-    let _ = h.act(permit(s, Action::Press(nap))?, h.now() + limit);
-    until(s, "the nap", |_| Ok(s.told().iter().any(|t| t == "Nap")))?;
-    let from = h.now();
-    let read = h.read(&app, Scope::Visible, from + limit);
-    let took = h.now().since(from);
-    ensure(matches!(read, Err(Trouble::Hung)), || format!("it hangs, and was read: {read:?}"))?;
-    // A little over is the machine's doing.
-    let over = limit + Duration::from_millis(100);
-    ensure(took <= over, || format!("reading: {limit:?} became {took:?}"))?;
-    let from = h.now();
-    // Its menus may be known without asking it.
-    let _ = h.menu(&app, Menu::Under(&["File".into()]), from + limit);
-    let took = h.now().since(from);
-    ensure(took <= over, || format!("its menus: {limit:?} became {took:?}"))?;
-    until(s, "the end of the nap", |_| Ok(h.read(&app, Scope::Visible, h.now() + LONGEST_CALL).is_ok()))
 }
 
 fn picks(s: &dyn Stage) -> Result {
