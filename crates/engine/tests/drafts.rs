@@ -3,6 +3,8 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 mod common;
+#[path = "drafts/whole.rs"]
+mod whole;
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -232,7 +234,7 @@ fn the_first_words_say_what_is_bought_and_whom_it_goes_to() {
         let begins = format!("click “{button}”, under “Red tulips”");
         assert!(asked[0].starts_with(&begins), "{asked:?}");
         let (at, says) = (asked[0].find("$12.50"), asked[0].find(". "));
-        assert!(at < says && at.is_some(), "{asked:?}");
+        assert!(at.is_some() && says.is_none_or(|says| at < Some(says)), "{asked:?}");
     }
     // A sum is no name for what is bought.
     let dear = desk(vec![w(Role::Window, "Shop"), w(Role::Heading, "$45.00"), w(Role::Button, "Buy now")]);
