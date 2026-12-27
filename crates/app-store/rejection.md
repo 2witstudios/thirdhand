@@ -37,7 +37,7 @@ The rejected version stays in its submission, and that same submission is sent a
 
 If something else in the submission was rejected, or was mended by the person and not sent, the tool does nothing. It names the thing; mending, removing and sending it is the person's. What App Review accepted beside a rejected version goes along when it is sent again, so it is one of the lines the person says yes to.
 
-If Apple took the mark and doesn't show it, the submission is sent after a few more looks. The practice copy tries both.
+**What must not be mixed up.** Before the rejection the submission was waiting too, so "waiting" with the old time is believed only after several looks. If Apple took the mark and doesn't show it, the submission is sent after a few more looks. But once Apple has shown the mark and it is gone, a person pressed Edit: then nothing is sent. The next run can't tell that from a mark that never arrived, so the skill says to ask first.
 
 ## What the practice copy has
 
@@ -54,4 +54,4 @@ If Apple took the mark and doesn't show it, the submission is sent after a few m
 
 ## To find out on the real site
 
-The order of the calls; which states the item and the version go through; whether the time is renewed; whether `fill` can write to a rejected version before Edit was clicked on the website; whether a reply alone reopens a "Metadata Rejected".
+The order of the calls; which states the item and the version go through; whether the time is renewed; whether `fill` can write to a rejected version before Edit was clicked on the website; whether a reply alone reopens a "Metadata Rejected"; whether a mark that was taken and doesn't show can be sent twice. If not, a run that ended in between can only be finished on the website, and the tool says Apple's refusal.

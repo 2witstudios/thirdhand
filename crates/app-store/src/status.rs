@@ -5,12 +5,12 @@ use serde_json::Value;
 
 use crate::apple::Apple;
 use crate::brief::Brief;
-use crate::stand::{one_line, see, state};
+use crate::stand::{at, date, one_line, see, state};
 use crate::trouble::Trouble;
 
 /// In these nobody has to do anything: it is being prepared, Apple is at work, or it is through. Any other is
 /// somebody's, one that nobody knows too.
-const CALM: [&str; 9] = [
+const CALM: [&str; 11] = [
     "PREPARE_FOR_SUBMISSION",
     "READY_FOR_REVIEW",
     "DEVELOPER_REJECTED",
@@ -20,6 +20,8 @@ const CALM: [&str; 9] = [
     "PROCESSING_FOR_DISTRIBUTION",
     "READY_FOR_DISTRIBUTION",
     "REPLACED_WITH_NEW_VERSION",
+    "CANCELING",
+    "COMPLETING",
 ];
 
 /// Says it. 4 when the person or the agent has something to do.
@@ -40,9 +42,11 @@ pub(crate) fn status(
             let or_none = |s: &str| if s.is_empty() { "NONE".to_owned() } else { s.to_owned() };
             let about = seen.submission().unwrap_or(&Value::Null);
             let (version, submission) = (state(&seen.version), state(about));
-            let sent = about["attributes"]["submittedDate"].as_str().unwrap_or("NONE");
+            let sent = date(about).unwrap_or("NONE");
             let rejected = or_none(&seen.rejected());
-            let calm = CALM.contains(&version) && (submission.is_empty() || CALM.contains(&submission));
+            let calm = CALM.contains(&version)
+                && (submission.is_empty() || CALM.contains(&at(about)))
+                && rejected == "NONE";
             let (version, submission) = (or_none(version), or_none(submission));
             let line = format!(
                 "{name} build {}: version {version}, submission {submission}, sent {sent}, rejected {rejected}",

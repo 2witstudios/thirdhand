@@ -87,6 +87,15 @@ fn what_somebody_has_to_do_and_what_nobody_knows() {
             "{said}"
         );
     }
+    // On their way out, which takes Apple a moment.
+    for status in ["CANCELING", "COMPLETING"] {
+        let site = Site::new(copy(&before), None);
+        post(&site, "/do/add-for-review", &json!({ "version": version(&site.apple).id }));
+        for s in site.apple.store.borrow_mut().things.iter_mut().filter(|t| t.kind == "reviewSubmissions") {
+            s.attributes.insert("state".to_owned(), json!(status));
+        }
+        assert!(line(&desk, &site.apple, 0).contains(&format!("submission {status}")));
+    }
     assert!(line(&desk, &apple(), 4).ends_with("com.example.notes 1.1: Apple has no such version"));
 }
 

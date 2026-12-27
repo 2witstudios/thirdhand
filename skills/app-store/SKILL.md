@@ -89,9 +89,9 @@ Only when `fill` and `store` end with 0.
 1. **`app-store submit …`** changes nothing. It compares the whole brief with Apple once more, names the app, version, build and when it goes out, and ends with a code. If anything differs, there is no code.
 2. Ask the person whether the App Privacy answers are published and still true, because the tool can't see them. Then show them every `submit` line and get a yes to submitting. A yes to the brief isn't one.
 3. **`app-store submit <full path>/brief.toml <code>`** submits exactly that, once. It makes a draft, puts the version in, compares everything again, and only then sends it. Then it waits for Apple's status and compares once more.
-4. Report the last line as it is: Apple's status, the build, the submission's ID and the time. Only exit code 0 means that App Review has what the brief says. "Submitted" with exit code 1 means that it has something else: say what differs, and let the person decide whether to take it back.
+4. Report the last line as it is: Apple's status, the build, the submission's ID and the time. Only exit code 0 means that App Review has what the brief says. "Submitted" with exit code 1 means that it has something else: say what differs or what went with it, and let the person decide whether to take it back.
 
-After exit code 3, or if it was interrupted anywhere, run it again **with the same code**, unless the person took the version out of the draft or back from review meanwhile: then ask first. It looks first and goes on from what Apple shows, so it doesn't make a second submission. The code no longer fits once the brief, the build or the release timing changes, or anything was submitted: ask the person again.
+After exit code 3, or if it was interrupted anywhere, run it again **with the same code**, unless the person took the version out of the draft or back from review meanwhile, or pressed Edit on it: then ask first. It looks first and goes on from what Apple shows, so it doesn't make a second submission. The code no longer fits once the brief, the build or the release timing changes, or anything was submitted: ask the person again.
 
 - A version that was submitted before is said with Apple's status, and nothing is sent.
 - After a rejection: the next two parts.
@@ -109,7 +109,8 @@ com.example.notes 1.1 build 57: version REJECTED, submission UNRESOLVED_ISSUES, 
 | Ends with | Means | Do |
 |---|---|---|
 | 0 | Nobody has to do anything now | If the line differs from the last one, tell the person what is new. Otherwise say nothing |
-| 4 | Somebody has something to do, or Apple shows a status this tool doesn't know | Tell the person at once, with the line |
+| 4 | Somebody has something to do, or Apple shows a status this tool doesn't know | If the line differs from the last one, tell the person at once, with the line. Otherwise say nothing |
+| 1, 2 | The brief can't be read, or has open questions | Mend the brief; ask the person |
 | 3 | Apple couldn't be read | No news. Look again next time; tell the person after several in a row |
 
 Offer to look every half hour until the version is on the store, and set it up only when the person says yes. PurePoint's triggers start when a turn ends or a pull request changes, not by the clock. So use what your own program has for repeating a prompt, for example `/loop 30m` in Claude Code, and say that it ends with this chat. If it has nothing like that, say so, and look whenever the person asks. Tell them in this chat, so that it also reaches their phone if they get PurePoint's notifications there.

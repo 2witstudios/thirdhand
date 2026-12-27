@@ -8,6 +8,7 @@ mod filling;
 mod moments;
 mod pages;
 mod racing;
+mod reopened;
 mod resubmitting;
 mod secrets;
 mod selling;

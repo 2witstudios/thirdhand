@@ -1,6 +1,7 @@
 //! Submitting again after a rejection: in the same submission, once for each yes, and only what is mended.
 
 use std::cell::Cell;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use asc::api::{Fake, Fault};
 use asc::site::Site;
@@ -11,21 +12,22 @@ use crate::racing::{Between, type_something, version};
 use crate::submitting::{copy, finish, once, post, ready, submission};
 
 /// How Apple may behave where nobody knows: renews the time it was sent, shows the mark, takes things twice.
-const APPLES: [(bool, bool, bool); 3] = [(true, true, false), (false, false, true), (true, false, false)];
+pub(crate) const APPLES: [(bool, bool, bool); 3] =
+    [(true, true, false), (false, false, true), (true, false, false)];
 
 /// The first, and one of the others in turn: for the long tests, which go through every request.
-fn two(n: u32) -> [(bool, bool, bool); 2] {
+pub(crate) fn two(n: u32) -> [(bool, bool, bool); 2] {
     [APPLES[0], APPLES[1 + n as usize % 2]]
 }
 
-fn like(before: &Fake, (renews, shows_mended, lenient): (bool, bool, bool)) -> Fake {
+pub(crate) fn like(before: &Fake, (renews, shows_mended, lenient): (bool, bool, bool)) -> Fake {
     let mut fake = copy(before);
     (fake.renews, fake.shows_mended, fake.lenient) = (renews, shows_mended, lenient);
     fake
 }
 
 /// An account whose version App Review rejected in this way, and the code to submit it again.
-fn sent_back(desk: &Desk, how: &Value) -> (Fake, String) {
+pub(crate) fn sent_back(desk: &Desk, how: &Value) -> (Fake, String) {
     let (fake, code) = ready(desk);
     let site = Site::new(fake, None);
     desk.submit(&code, &site.apple).ends(0, "Submitted: ");
@@ -37,7 +39,7 @@ fn sent_back(desk: &Desk, how: &Value) -> (Fake, String) {
 }
 
 /// How many requests a run without trouble makes.
-fn calm(desk: &Desk, before: &Fake, code: &str) -> u32 {
+pub(crate) fn calm(desk: &Desk, before: &Fake, code: &str) -> u32 {
     let fake = copy(before);
     let ran = desk.submit(code, &fake).ends(0, "Submitted: ");
     assert!(ran.said.contains("wrote   the mark that the version is mended"), "{}", ran.said);
@@ -82,7 +84,7 @@ fn a_fault_at_any_request_never_makes_two_reviews() {
     let desk = Desk::new();
     let (before, code) = sent_back(&desk, &json!({}));
     let requests = calm(&desk, &before, &code);
-    let (store, tried) = (before.store.borrow().clone(), std::sync::atomic::AtomicU32::new(0));
+    let (store, tried) = (before.store.borrow().clone(), AtomicU32::new(0));
     in_parts(|mine| {
         let desk = Desk::new();
         let before = Fake::new();
@@ -95,7 +97,7 @@ fn a_fault_at_any_request_never_makes_two_reviews() {
                     let about = format!("{fault:?} at {n}, {apple:?}");
                     finish(&desk, &code, &fake, &about);
                     once(&fake, &about);
-                    tried.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    tried.fetch_add(1, Ordering::Relaxed);
                 }
             }
         }
@@ -221,6 +223,7 @@ fn someone_else_sends_it_meanwhile() {
     let desk = Desk::new();
     let (before, code) = sent_back(&desk, &json!({}));
     let (requests, store) = (calm(&desk, &before, &code), before.store.borrow().clone());
+    let sent = AtomicU32::new(0);
     in_parts(|mine| {
         let desk = Desk::new();
         let before = Fake::new();
@@ -234,10 +237,13 @@ fn someone_else_sends_it_meanwhile() {
                             return;
                         }
                         if website {
-                            let ours = json!({ "version": version(&site.apple).id });
-                            site.answer("POST", "/do/add-for-review", &[], ours.to_string().as_bytes());
+                            let ours = json!({ "version": version(&site.apple).id }).to_string();
+                            site.answer("POST", "/do/add-for-review", &[], ours.as_bytes());
                             let whole = submission(&site).to_string();
-                            site.answer("POST", "/do/submit", &[], whole.as_bytes());
+                            let done = site.answer("POST", "/do/submit", &[], whole.as_bytes()).0 == 200;
+                            // Refused only when this run was faster.
+                            assert_eq!(site.apple.submitted.borrow().len(), 1);
+                            sent.fetch_add(u32::from(done), Ordering::Relaxed);
                         } else {
                             desk.submit(&code, &site.apple).ends(0, "Submitted: ");
                         }
@@ -248,6 +254,7 @@ fn someone_else_sends_it_meanwhile() {
             }
         }
     });
+    assert!(sent.into_inner() > requests, "the person was hardly ever first");
 }
 
 #[test]

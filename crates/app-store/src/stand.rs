@@ -81,7 +81,9 @@ pub(crate) struct Stand {
     pub(crate) sent: BTreeSet<String>,
     /// Whether App Review sent its submission back.
     pub(crate) again: bool,
-    /// What App Review accepted in the same submission.
+    /// When its submission was last sent, as Apple shows it.
+    pub(crate) date: Option<String>,
+    /// What else is in the same submission.
     pub(crate) beside: Vec<String>,
 }
 
@@ -111,6 +113,19 @@ pub(crate) fn state(thing: &Value) -> &str {
     about["appVersionState"].as_str().or(about["state"].as_str()).unwrap_or("")
 }
 
+/// Apple's status of a submission. One that was sent before is no draft, whatever Apple calls it.
+pub(crate) fn at(submission: &Value) -> &str {
+    match state(submission) {
+        "READY_FOR_REVIEW" if date(submission).is_some() => "UNRESOLVED_ISSUES",
+        other => other,
+    }
+}
+
+/// When a submission was last sent.
+pub(crate) fn date(submission: &Value) -> Option<&str> {
+    submission["attributes"]["submittedDate"].as_str()
+}
+
 /// Text from Apple, on one line.
 pub(crate) fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -122,8 +137,8 @@ pub(crate) fn see(apple: &Apple<'_>, app: &Value, brief: &Brief) -> Result<Optio
     let of = |what: &str| apple.list(&format!("/v1/apps/{}/{what}?filter[platform]={platform}", id(app)));
     // The submissions first: if one is sent meanwhile, the version says so.
     let all = of("reviewSubmissions")?;
-    let when = |s: &Value| format!("{} {}", id(s), s["attributes"]["submittedDate"].as_str().unwrap_or(""));
-    let sent = all.iter().filter(|s| state(s) != "READY_FOR_REVIEW").map(when).collect();
+    let when = |s: &Value| format!("{} {}", id(s), date(s).unwrap_or(""));
+    let sent = all.iter().filter(|s| !draft(s)).map(when).collect();
     let kinds: Vec<&str> = KINDS.iter().map(|k| k.0).collect();
     let mut open = Vec::new();
     for submission in all.into_iter().filter(|s| state(s) != "COMPLETE") {
@@ -171,15 +186,16 @@ pub(crate) fn stand(apple: &Apple<'_>, app: &Value, brief: &Brief) -> Result<Sta
     })?;
     let next = seen.next()?;
     let holder = seen.holder();
-    let again = holder.is_some_and(|h| state(&h.submission) == "UNRESOLVED_ISSUES");
-    let beside = holder.into_iter().flat_map(|h| &h.items).filter(|i| again && !i.ours);
+    let again = holder.is_some_and(|h| at(&h.submission) == "UNRESOLVED_ISSUES");
+    let beside = holder.into_iter().flat_map(|h| &h.items).filter(|i| !i.ours);
     let beside = beside.map(|i| i.name.clone()).collect();
+    let date = holder.and_then(|h| date(&h.submission)).map(str::to_owned);
     let Seen { version, build, sent, .. } = seen;
-    Ok(Stand { next, version, build, sent, again, beside })
+    Ok(Stand { next, version, build, sent, again, date, beside })
 }
 
 fn draft(submission: &Value) -> bool {
-    state(submission) == "READY_FOR_REVIEW"
+    at(submission) == "READY_FOR_REVIEW"
 }
 
 fn names<'a>(items: impl Iterator<Item = &'a Item>) -> String {
@@ -207,8 +223,17 @@ impl Seen {
     fn next(&self) -> Result<Next, Trouble> {
         let person = |what: &str| Err(Trouble::Person(what.to_owned()));
         let wait = |what: &str| Ok(Next::Wait(what.to_owned()));
+        let other_rejected = || {
+            let what = Some(self.rejected()).filter(|r| !r.is_empty());
+            person(&format!(
+                "App Review rejected something else in its submission, so both wait: {}. The person mends it or \
+                 removes it on App Store Connect, under App Review, where the message is too",
+                what.as_deref().unwrap_or("Apple doesn't show what")
+            ))
+        };
         let holder = self.holder();
-        let at = holder.map_or("", |h| state(&h.submission));
+        let at = holder.map_or("", |h| at(&h.submission));
+        let other = holder.is_some_and(|h| h.items.iter().any(|i| !i.ours && state(&i.thing) == "REJECTED"));
         match (state(&self.version), at) {
             (
                 "PENDING_APPLE_RELEASE"
@@ -218,14 +243,8 @@ impl Seen {
                 | "REPLACED_WITH_NEW_VERSION",
                 _,
             ) => Ok(Next::Past),
-            ("ACCEPTED", _) => person(&format!(
-                "App Review accepted this version and rejected something else in its submission, so both wait: {}. \
-                 The person mends it or removes it on App Store Connect, under App Review, where the message is too",
-                Some(self.rejected())
-                    .filter(|r| !r.is_empty())
-                    .as_deref()
-                    .unwrap_or("Apple doesn't show what")
-            )),
+            ("ACCEPTED", _) => other_rejected(),
+            ("WAITING_FOR_REVIEW" | "IN_REVIEW", "UNRESOLVED_ISSUES") if other => other_rejected(),
             (
                 "REJECTED" | "METADATA_REJECTED" | "READY_FOR_REVIEW" | "PREPARE_FOR_SUBMISSION",
                 "UNRESOLVED_ISSUES",

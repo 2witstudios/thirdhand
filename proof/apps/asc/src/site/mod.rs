@@ -137,6 +137,7 @@ impl Site {
             "build" => self.build(said),
             "remove-picture" => self.remove_picture(said),
             "add-for-review" => self.add_for_review(said),
+            "edit-item" => self.edit_item(said),
             "remove-item" => self.remove_item(said),
             "submit" => self.submit(said),
             "remove-from-review" => self.remove_from_review(said),

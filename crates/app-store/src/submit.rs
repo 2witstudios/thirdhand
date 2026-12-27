@@ -21,7 +21,7 @@ use crate::apple::Apple;
 use crate::look::{IN_A_DRAFT, Ready, id, look};
 use crate::plan::{Plan, link};
 use crate::shop;
-use crate::stand::{Next, Stand, Step, stand, state};
+use crate::stand::{Next, Stand, Step, date, stand, state};
 use crate::trouble::Trouble;
 
 /// How often to look for what Apple doesn't show yet, more and more slowly: about ten minutes in all.
@@ -55,7 +55,7 @@ pub(crate) fn submit(
     };
     let stand = stand(apple, app, &ready.brief)?;
     if matches!(stand.next, Next::Submitted(_) | Next::Past) {
-        return over(apple, app, ready, &stand, say);
+        return over(apple, app, ready, &stand, &[], say);
     }
     let plan = compare(apple, app, ready)?;
     let ends = crate::report(&plan, 0, say);
@@ -78,6 +78,10 @@ pub(crate) fn submit(
     let code_of = |stand: &Stand| code_in(from.unwrap_or(hour), stand);
     let ours = code_of(&stand);
     if from.is_none() {
+        // What Apple shows doesn't fit together, so nobody can say what a code would stand for.
+        if let Next::Wait(what) = &stand.next {
+            return Err(Trouble::Failed(format!("{what}. Look again in some minutes")));
+        }
         let name = name(ready, build);
         say(&format!("submit  {name}, for {}. {}", ready.brief.app.platform, goes_out(&stand.version)));
         if state(&stand.version) == "DEVELOPER_REJECTED" {
@@ -104,9 +108,8 @@ pub(crate) fn submit(
         return Ok(1);
     }
     apple.may_submit();
-    let inside = held(&stand);
-    match go(apple, app, ready, (&ours, &code_of), inside, say)? {
-        End::Over(stand) => over(apple, app, ready, &stand, say),
+    match go(apple, app, ready, (&ours, &code_of), &stand, say)? {
+        End::Over(now) => over(apple, app, ready, &now, &stand.beside, say),
         End::Differs(plan, closed) => {
             let ends = crate::report(&plan, apple.writes(), say);
             let how = if closed { IN_A_DRAFT } else { "" };
@@ -142,12 +145,13 @@ fn goes_out(version: &Value) -> String {
 }
 
 /// Says how a version stands that was submitted, by this run or before, in Apple's words and with Apple's build. Only
-/// one that is as the brief says ends well.
+/// one that is as the brief says ends well. `named` is what the person has heard about that is in the submission too.
 fn over(
     apple: &Apple<'_>,
     app: &Value,
     ready: &Ready,
     stand: &Stand,
+    named: &[String],
     say: &mut dyn FnMut(&str),
 ) -> Result<u8, Trouble> {
     let is = format!("{} is {} at Apple.", name(ready, &stand.build), state(&stand.version));
@@ -157,7 +161,15 @@ fn over(
         say(&format!("{is} It was submitted before.{but}"));
         return Ok(u8::from(!same));
     };
-    let at = submission["attributes"]["submittedDate"].as_str().unwrap_or("at a time Apple doesn't show");
+    let at = date(submission).unwrap_or("at a time Apple doesn't show");
+    // Put there by someone else between the last look and the submission, or before.
+    let more: Vec<&str> = stand.beside.iter().filter(|b| !named.contains(b)).map(String::as_str).collect();
+    let slipped = !more.is_empty() && apple.writes() > 0;
+    if slipped {
+        say(&format!("This went with it and wasn't named before: {}", more.join(", ")));
+    } else if !more.is_empty() {
+        say(&format!("In the same submission: {}", more.join(", ")));
+    }
     let proof = format!("Submitted: {is} Submission {}, sent {at}.", id(submission));
     let plan = match compare(apple, app, ready) {
         Ok(plan) => plan,
@@ -171,21 +183,21 @@ fn over(
     };
     if plan.done() {
         say(&proof);
-        return Ok(0);
+        return Ok(u8::from(slipped));
     }
     crate::report(&plan, apple.writes(), say);
     say(&format!("What App Review has isn't what the brief says. {proof}"));
     Ok(1)
 }
 
-/// Takes the steps, until Apple shows that it is submitted or something is in the way. `inside` says whether the
-/// version was seen in a draft: whoever takes it out then doesn't want it back in.
+/// Takes the steps, until Apple shows that it is submitted or something is in the way. `first` is how it stood when
+/// the code was checked.
 fn go(
     apple: &Apple<'_>,
     app: &Value,
     ready: &Ready,
     (code, code_of): (&str, &dyn Fn(&Stand) -> String),
-    mut inside: bool,
+    first: &Stand,
     say: &mut dyn FnMut(&str),
 ) -> Result<End, Trouble> {
     // The steps this run has sent, and Apple's words if it refused the last one.
@@ -193,6 +205,12 @@ fn go(
     // Whether everything was compared since the version is in the draft, or since it was marked as mended. And whether
     // Apple took that mark.
     let (mut compared, mut marked, mut looks) = (false, false, 0);
+    // Whether the version was seen in a submission, and whether it was seen marked as mended there. Whoever takes it
+    // out or opens it again after that doesn't want it sent.
+    let ready_now = |s: &Stand| s.again && matches!(s.next, Next::Step(Step::Submit(_)));
+    let (mut inside, mut shown) = (held(first), ready_now(first));
+    // How often in a row Apple has shown a submission that may be the one from before the rejection.
+    let mut old = 0;
     loop {
         // Whatever ends this after a step was sent, that step may have been the last one.
         let unknown = |e: Trouble| match sent.last() {
@@ -202,14 +220,28 @@ fn go(
         let mut now = stand(apple, app, &ready.brief).map_err(unknown)?;
         compared &= held(&now);
         inside |= held(&now);
+        shown |= ready_now(&now);
+        let undone = match now.next {
+            Next::Step(Step::Draft | Step::Add(_)) => inside,
+            Next::Step(Step::Mend(..)) => shown || gone(&sent),
+            _ => false,
+        };
+        old = match &now.next {
+            Next::Submitted(s) if first.again && date(s) == first.date.as_deref() => old + 1,
+            _ => 0,
+        };
         // Perhaps Apple doesn't show the mark that it took. Then the submission is what comes next.
         if let Next::Step(Step::Mend(_, submission)) = &now.next
             && marked
+            && !shown
             && looks >= DOUBTS
         {
             now.next = Next::Step(Step::Submit(submission.clone()));
         }
         let wait = match &now.next {
+            Next::Submitted(_) if (1..DOUBTS).contains(&old) => {
+                "Apple shows the time of the submission before".to_owned()
+            }
             Next::Submitted(_) | Next::Past => return Ok(End::Over(now)),
             Next::Wait(what) => what.clone(),
             Next::Step(_) if code_of(&now) != code => {
@@ -220,9 +252,9 @@ fn go(
                     state(&now.version)
                 )));
             }
-            Next::Step(Step::Draft | Step::Add(_)) if inside => {
+            Next::Step(_) if undone => {
                 if looks == LOOKS && !gone(&sent) {
-                    let what = "This run submitted nothing: someone took the version out of its submission";
+                    let what = "This run submitted nothing: someone took the version out of its submission, or opened it again";
                     return Ok(End::Changed(what.to_owned()));
                 }
                 format!("Apple doesn't show {}", Step::Submit(Value::Null).name())

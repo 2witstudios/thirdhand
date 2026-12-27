@@ -68,6 +68,7 @@ fn no_request_stops_it() {
         "add-for-review",
         "submit",
         "remove-item",
+        "edit-item",
         "remove-from-review",
         "reply",
         "nothing",

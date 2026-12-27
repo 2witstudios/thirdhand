@@ -145,6 +145,25 @@ impl Site {
         Ok(json!({ "submission": draft }))
     }
 
+    /// Opens something again that was rejected and marked as mended.
+    pub(super) fn edit_item(&self, said: &Value) -> Result<Value, Refused> {
+        self.signed()?;
+        let mut store = self.apple.store.borrow_mut();
+        let item = known(&mut store, "reviewSubmissionItems", text(said, "item"))?;
+        let of = store.find("reviewSubmissions", item.linked("reviewSubmission")).unwrap().text("state")
+            == "UNRESOLVED_ISSUES";
+        let marked = item.text("state") == "READY_FOR_REVIEW" || item.links.contains_key("resolved");
+        if !of || !marked {
+            return refuse("", "This can't be edited now");
+        }
+        store.find("reviewSubmissionItems", &item.id).unwrap().links.remove("resolved");
+        set(&mut store, "reviewSubmissionItems", &item.id, "state", "REJECTED");
+        if !item.linked("appStoreVersion").is_empty() {
+            follow(&mut store, item.linked("appStoreVersion"), "REJECTED");
+        }
+        Ok(json!({}))
+    }
+
     /// Takes something rejected out of its submission, for good.
     pub(super) fn remove_item(&self, said: &Value) -> Result<Value, Refused> {
         self.signed()?;
@@ -169,7 +188,8 @@ impl Site {
             return refuse("", "There is nothing in this submission");
         }
         if submission.text("state") == "UNRESOLVED_ISSUES"
-            && inside(&store, &submission.id).any(|i| i.text("state") == "REJECTED")
+            && inside(&store, &submission.id)
+                .any(|i| i.text("state") == "REJECTED" && !i.links.contains_key("resolved"))
         {
             return refuse("", "Edit what was rejected and add it for review again, or remove it");
         }

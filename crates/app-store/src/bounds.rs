@@ -127,12 +127,15 @@ impl Bounds {
             return Err(Trouble::OutOfBounds(format!("{line}, with something else about the app")));
         }
         // Not to take one back or something out of one, for example.
-        let only = match data["type"].as_str() {
-            Some("reviewSubmissions") => json!({ "submitted": true }),
-            Some("reviewSubmissionItems") => json!({ "resolved": true }),
+        let only = match parts[..] {
+            [_, _, "reviewSubmissions", _] => json!({ "submitted": true }),
+            [_, _, "reviewSubmissionItems", _] => json!({ "resolved": true }),
             _ => Value::Null,
         };
-        if method == "PATCH" && !only.is_null() && data["attributes"] != only {
+        if method != "GET"
+            && !only.is_null()
+            && *body != json!({ "data": { "type": parts[2], "id": parts[3], "attributes": only } })
+        {
             return Err(Trouble::OutOfBounds(format!("{line}, for something else than submitting")));
         }
         if let Some(id) = data["id"].as_str() {
@@ -277,6 +280,13 @@ mod tests {
         ours.check("PATCH", "/v1/reviewSubmissionItems/i", &said(json!({ "resolved": true }))).unwrap();
         for other in [json!({ "removed": true }), json!({ "resolved": true, "removed": true }), Value::Null] {
             no(&ours, "PATCH", "/v1/reviewSubmissionItems/i", &said(other));
+        }
+        for sly in [
+            json!({ "data": { "attributes": { "removed": true } } }),
+            json!({ "data": { "type": "reviewSubmissionItems", "id": "i", "attributes": { "resolved": true },
+                "relationships": {} } }),
+        ] {
+            no(&ours, "PATCH", "/v1/reviewSubmissionItems/i", &sly);
         }
         let content = json!({ "data": { "type": "apps", "id": "1", "attributes": { "contentRightsDeclaration": "x" } } });
         no(&ours, "PATCH", "/v1/apps/1", &content);
