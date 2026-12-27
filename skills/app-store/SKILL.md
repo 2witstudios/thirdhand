@@ -82,6 +82,29 @@ Skip this when Apple already has the build. The brief needs `[project]` and a bu
    - A build made on another Mac: bring its `made/` folder next to the brief, and upload from here. The tool checks that it is the brief's and unchanged.
 5. Then fill in the version, as above. `fill` attaches the build.
 
+### On a hosted Mac
+
+For an app that runs on this Mac, or when there is no Mac. The app's repository gets this workflow, started by hand only. Uploading and everything after it stays here.
+
+```yaml
+name: Build for the App Store
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: macos-26
+    environment: app-store
+    steps:
+      - uses: actions/checkout@<commit>
+      - uses: 2witstudios/thirdhand/skills/app-store/on-github@<commit>
+        with: { brief: store/build.toml, key: "${{ secrets.ASC_KEY }}" }
+```
+
+1. `store/build.toml` is a brief with `[app]`, `[access]`, `[release]` and `[project]` only. The rest, such as the contact for App Review, isn't needed there and doesn't belong in a repository. App, platform, version and build are the same as in the brief here.
+2. The person puts the key into an environment named `app-store` that needs their approval for each run, and only if signing is `cloud`. Whoever can change the workflow or the project's build scripts on an approved branch can read it: say so before they decide. Write whole commit numbers for `<commit>`, never a branch.
+3. Get a yes before starting it: hosted Macs cost minutes in a private repository, and cloud signing can add to the account. In a public repository anyone can download the package.
+4. `gh run download <run> -n made -D <folder of the brief>/made`, then `app-store upload …` from here.
+
 ## Submitting
 
 Only when `fill` and `store` end with 0.

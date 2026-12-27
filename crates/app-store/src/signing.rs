@@ -34,6 +34,22 @@ const KNOWN: &[(&[&str], &str, &str)] = &[
         "Check the key's ID, the issuer ID and that the key wasn't revoked",
     ),
     (
+        &["given access to cloud-managed"],
+        "the key may not use the certificate Apple keeps",
+        "Cloud signing needs a key with the role Admin, or App Manager with access to cloud-managed \
+         distribution certificates. The Account Holder or an Admin gives it",
+    ),
+    (
+        &["does not have permission to create"],
+        "the account may not make certificates or profiles for this team",
+        "The Account Holder or an Admin gives the role for it, or makes them",
+    ),
+    (
+        &["does not have permission to modify or create app IDs"],
+        "the account may not make or change the app's bundle ID",
+        "The Account Holder or an Admin gives the role for it, or makes the bundle ID",
+    ),
+    (
         &["maximum number of certificates"],
         "the team has as many certificates as Apple allows",
         "The person decides which old one to revoke, or uses signing = \"cloud\", which needs none here",
@@ -42,6 +58,16 @@ const KNOWN: &[(&[&str], &str, &str)] = &[
         &["requires a development team"],
         "no team is chosen",
         "Say project.team_id in the brief. It is on developer.apple.com/account under Membership",
+    ),
+    (
+        &["No development team is set"],
+        "no team is chosen",
+        "Say project.team_id in the brief. It is on developer.apple.com/account under Membership",
+    ),
+    (
+        &["No team matching Team ID"],
+        "the account isn't in this team",
+        "Check project.team_id. The person looks which team the key or the account belongs to",
     ),
     // A Mac app without a team is archived all the same, signed to run on that Mac only.
     (
@@ -53,6 +79,26 @@ const KNOWN: &[(&[&str], &str, &str)] = &[
         &["conflicting provisioning settings"],
         "the project mixes automatic and manual signing",
         "In Signing & Capabilities, take out the fixed certificate or turn automatic signing off",
+    ),
+    (
+        &["conflicting settings for automatic signing"],
+        "the project mixes automatic and manual signing",
+        "In Signing & Capabilities, take out the fixed certificate or turn automatic signing off",
+    ),
+    (
+        &["conflicting code signing identity"],
+        "the project mixes automatic and manual signing",
+        "In Signing & Capabilities, take out the fixed certificate or turn automatic signing off",
+    ),
+    (
+        &["cannot specify an explicit provisioning profile"],
+        "the project mixes automatic and manual signing",
+        "In Signing & Capabilities, take out the fixed certificate or turn automatic signing off",
+    ),
+    (
+        &["rovisioning profile", "is Xcode managed, but"],
+        "Xcode made this provisioning profile, and signing by hand can't use it",
+        "Make one on developer.apple.com and name it under project.profiles, or use signing = \"cloud\"",
     ),
     (
         &["errSecInternalComponent"],
@@ -70,6 +116,37 @@ const KNOWN: &[(&[&str], &str, &str)] = &[
         "Check app.bundle_id and project.team_id. The person decides on another bundle ID",
     ),
     (
+        &["development team", "not support the", "apability"],
+        "this kind of account may not use what the app asks for",
+        "A free account can't use every capability. The person joins the Apple Developer Program, or the \
+         capability comes out of the app",
+    ),
+    (
+        &["Automatic signing can't add the", "entitlement"],
+        "the app asks for something Apple gives only on request",
+        "The person asks Apple for that entitlement, or it comes out of the app's entitlements file",
+    ),
+    (
+        &["rovisioning profile", "belongs to team", "does not match"],
+        "the provisioning profile is another team's",
+        "Check project.team_id and project.profiles",
+    ),
+    (
+        &["rovisioning profile", "has app ID", "does not match"],
+        "the provisioning profile is for another bundle ID",
+        "Name the right one for each bundle ID under project.profiles",
+    ),
+    (
+        &["rovisioning profile", "does not match the current platform"],
+        "the provisioning profile is for another platform",
+        "Make one for app.platform and name it under project.profiles",
+    ),
+    (
+        &["rovisioning profile", "is not a", "profile."],
+        "the provisioning profile isn't one for the App Store",
+        "Make one of the type App Store Connect and name it under project.profiles",
+    ),
+    (
         &["rovisioning profile", "doesn't include", "entitlement"],
         "the provisioning profile doesn't allow what the app asks for",
         "Turn the capability on for the bundle ID, then make the profile again. signing = \"cloud\" does both",
@@ -85,13 +162,18 @@ const KNOWN: &[(&[&str], &str, &str)] = &[
         "Make the profile again with the certificate this Mac has, or use signing = \"cloud\"",
     ),
     (
+        &["rovisioning profile", "doesn't include any certificate for which"],
+        "the provisioning profile was made for another certificate",
+        "Make the profile again with the certificate this Mac has, or use signing = \"cloud\"",
+    ),
+    (
         &["rovisioning profile", "expired"],
         "the provisioning profile has expired",
         "Make it again on developer.apple.com, or use signing = \"cloud\"",
     ),
     (
         &["certificate", "revoked"],
-        "the certificate was revoked",
+        "the certificate was revoked or has expired",
         "Make a new one, or use signing = \"cloud\"",
     ),
     (
@@ -106,6 +188,22 @@ const KNOWN: &[(&[&str], &str, &str)] = &[
          \"cloud\", which needs none here",
     ),
     (
+        &["igning certificate", "with a private key was found"],
+        "this Mac has no certificate to sign for the store",
+        "The person installs the team's distribution certificate with its private key, or uses signing = \
+         \"cloud\", which needs none here",
+    ),
+    (
+        &["rivate key", "signing certificate", "issing"],
+        "this Mac has the certificate without its private key",
+        "The person brings the key from the Mac that made it, as a .p12 file, or uses signing = \"cloud\"",
+    ),
+    (
+        &["its private key is not installed in your keychain"],
+        "this Mac has the certificate without its private key",
+        "The person brings the key from the Mac that made it, as a .p12 file, or uses signing = \"cloud\"",
+    ),
+    (
         &["No profiles for"],
         "there is no App Store provisioning profile for this app",
         "signing = \"cloud\" lets Xcode make one. With \"local\", make it on developer.apple.com and name it \
@@ -116,6 +214,16 @@ const KNOWN: &[(&[&str], &str, &str)] = &[
         "there is no App Store provisioning profile for this app",
         "signing = \"cloud\" lets Xcode make one. With \"local\", make it on developer.apple.com and name it \
          under project.profiles",
+    ),
+    (
+        &["No profile for team"],
+        "this Mac has no provisioning profile of that name",
+        "Check the name under project.profiles, or download the profile from developer.apple.com",
+    ),
+    (
+        &["No profile matching"],
+        "this Mac has no provisioning profile of that name",
+        "Check the name under project.profiles, or download the profile from developer.apple.com",
     ),
     (
         &["No Accounts"],
@@ -168,51 +276,4 @@ pub(crate) fn errors(log: &str) -> Vec<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn each_problem_has_its_name() {
-        for (log, says) in [
-            (
-                "error: exportArchive: No profiles for 'com.example.notes' were found",
-                "no App Store provisioning",
-            ),
-            ("error: exportArchive No Team Found in Archive", "no team is chosen"),
-            (
-                "error: Signing for \"Notes\" requires a development team. Select a development team in the \
-                 Signing & Capabilities editor.",
-                "no team is chosen",
-            ),
-            (
-                "error: exportArchive No signing certificate \"iOS Distribution\" found",
-                "no certificate to sign for the store",
-            ),
-            (
-                "error: Provisioning profile \"Notes\" doesn\u{2019}t include the aps-environment entitlement.",
-                "doesn't allow what the app asks for",
-            ),
-            (
-                "error: exportArchive Cloud signing permission error",
-                "may not use the certificate Apple keeps",
-            ),
-            (
-                "error: Your team has no devices from which to generate a provisioning profile.",
-                "registered device",
-            ),
-            ("Notes.app: errSecInternalComponent", "locked for this session"),
-        ] {
-            let named = name(log);
-            assert!(named.len() == 1 && named[0].contains(says), "{log}: {named:?}");
-        }
-        assert_eq!(name("** ARCHIVE SUCCEEDED **"), Vec::<String>::new());
-        // The words of one problem have to be in one line.
-        assert!(name("the certificate is good\nthe build was revoked").is_empty());
-    }
-
-    #[test]
-    fn what_isnt_known_is_quoted_once() {
-        let log = "a.swift:1:2: error: no such thing\nnote: x\na.swift:1:2: error: no such thing\n";
-        assert_eq!(errors(log), ["a.swift:1:2: error: no such thing"]);
-    }
-}
+mod tests;
