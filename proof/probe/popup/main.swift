@@ -291,6 +291,8 @@ case "leave-menu", "leave-misled", "leave-asked", "leave-front":
     kill(getpid(), a[1] == "leave-asked" ? SIGTERM : SIGKILL); sleep(3)
 case "risks": risks(a[2])
 case "held": held(pid_t(a[2])!, Int(a[3])!, a[4])
+case "start": start(a[2] == "true", a[3], a.count > 4 ? a[4] : nil)
+case "shown": shown(a[2])
 case "late": late(Int(a[2])!)
 // Ends as a phase begins, once the menu has been seen open.
 case "die":

@@ -19,8 +19,7 @@ jobs:
       - run: defaults write com.apple.CrashReporter DialogType none
       - if: "!cancelled()"
         run: |
-          proof/run.sh late 120 python3 proof/probe/popups.py late
-          proof/run.sh held 400 python3 proof/probe/popups.py held appkit swiftui
+          proof/run.sh chrome-start 900 python3 proof/probe/chrome_start.py
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: popups, path: "proof/out\nbench/out/kept-*.json", retention-days: 7 }
