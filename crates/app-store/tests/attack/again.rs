@@ -1,4 +1,4 @@
-//! The second look, the worst first. Each says what ought to be so, and fails because it isn't.
+//! What the second look found, the worst first.
 
 use std::fs;
 
@@ -115,7 +115,7 @@ fn the_build_goes_to_the_group_that_was_named() {
             let fake = apple.fake();
             set(&fake, "betaGroups", "name", &json!("Family"));
             let group = json!({"name": "Friends", "isInternalGroup": false, "hasAccessToAllBuilds": false,
-                "publicLinkEnabled": true});
+                "publicLinkEnabled": false});
             let of = json!({"app": to("apps", OURS)});
             other = fake.store.borrow_mut().add(OURS, "betaGroups", group, of);
         }
@@ -254,7 +254,8 @@ fn the_person_hears_that_the_answers_about_age_change() {
     let mut client = Client::new(fake);
     let told = client.run(&desk, "fill", &mut yes);
     let sent = client.apple.writes().iter().any(|w| w.contains("ageRatingDeclarations"));
-    assert!(sent && told.asked.concat().contains("age"), "{:?}", told.asked);
+    let says = told.asked.concat().contains("You state about age no, until now yes, for gambling.");
+    assert!(sent && says, "{:?}", told.asked);
 }
 
 /// Apple: "apps and app updates in phased release can be manually downloaded from the App Store by anyone at any time."
@@ -264,7 +265,7 @@ fn a_phased_update_isnt_said_to_reach_only_some() {
     let desk = quiet();
     let told = Client::new(filled(&desk)).run(&desk, "submit", &mut no);
     let asked = told.asked.concat();
-    assert!(!asked.contains("phased") || asked.contains("anyone") || asked.contains("automatic"), "{asked}");
+    assert!(asked.contains("Phased: automatic updates in steps, by hand at once for anyone."), "{asked}");
 }
 
 /// With a public link, whoever has it gets the build, not only "its testers".

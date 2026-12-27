@@ -26,7 +26,7 @@ version = ""             # what people see, such as 1.10
 #: build = "57"             # the build number, higher than any before
 #: release = "SCHEDULED"    # MANUAL, AFTER_APPROVAL or SCHEDULED
 #: date = 2027-01-10T09:00:00Z   # only for SCHEDULED: a full hour, with its time zone
-#: phased = false           # to a growing share of people over seven days. Updates only
+#: phased = false           # automatic updates in steps over seven days; by hand anyone gets it at once. Updates only
 #: copyright = "2026 Example Ltd"
 
 # How the app is built. Only `app-store build` needs it.

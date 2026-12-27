@@ -150,28 +150,34 @@ fn two_copies_at_once_keep_both_and_replace_nothing_unkept() {
     }
     let said = [one.hear(), two.hear()];
     let kept = one.kept();
-    assert!(kept.contains("Typed on the website."), "{said:?}");
+    // Each has a file of its own.
+    assert_eq!(kept.matches("Typed on the website.").count(), 2, "{said:?}");
     assert!(kept.lines().all(|l| serde_json::from_str::<Value>(l).is_ok()));
     let parts = fs::read_dir(&one.keeps).unwrap().flatten();
     assert!(parts.map(|f| f.path()).all(|p| p.extension().unwrap() == "jsonl"));
 }
 
-/// Two copies of the tool, both with a yes to `submit`.
+/// Two copies of the tool, both with a yes to `submit`: at the same moment, and when the other is done already.
 #[test]
 fn two_copies_at_once_submit_once() {
     let desk = quiet();
-    let mut one = Client::new(filled(&desk));
-    let mut two = one.beside();
-    let submit = call(&desk, "submit");
-    let asked = [&mut one, &mut two].map(|c| {
-        c.say(&line(1, &submit));
-        c.hear()["result"].take()
-    });
-    for (c, asked) in [&mut one, &mut two].into_iter().zip(&asked) {
-        c.say(&line(2, &back(&submit, asked, &yes(""))));
+    for together in [true, false] {
+        let mut one = Client::new(filled(&desk));
+        let mut two = one.beside();
+        let submit = call(&desk, "submit");
+        let asked = [&mut one, &mut two].map(|c| {
+            c.say(&line(1, &submit));
+            c.hear()["result"].take()
+        });
+        one.say(&line(2, &back(&submit, &asked[0], &yes(""))));
+        let first = (!together).then(|| one.hear());
+        let before = one.apple.writes();
+        two.say(&line(2, &back(&submit, &asked[1], &yes(""))));
+        let said = [first.unwrap_or_else(|| one.hear()), two.hear()];
+        assert_eq!(one.apple.fake().submitted.borrow().len(), 1, "{said:?}");
+        // Apple would refuse the second one. It isn't even sent.
+        assert!(together || one.apple.writes() == before, "{said:?}\n{:?}", one.apple.writes());
     }
-    let said = [one.hear(), two.hear()];
-    assert_eq!(one.apple.fake().submitted.borrow().len(), 1, "{said:?}");
 }
 
 /// Each write of a `fill` lost in turn, arrived or not. What is said at the end is what Apple has.
@@ -203,6 +209,8 @@ fn no_picture_goes_without_a_folder_of_its_own() {
     let desk = quiet();
     let mut client = Client::new(apple());
     fs::create_dir_all(&client.keeps).unwrap();
+    // The folder around it is as it should be.
+    fs::set_permissions(client.keeps.parent().unwrap(), fs::Permissions::from_mode(0o700)).unwrap();
     fs::set_permissions(&client.keeps, fs::Permissions::from_mode(0o777)).unwrap();
     let told = client.run(&desk, "fill", &mut no);
     assert_eq!((told.asked.len(), client.apple.writes().len()), (0, 0), "{}", told.said);
@@ -228,7 +236,8 @@ fn a_lost_write_is_never_told_as_nothing_elsewhere() {
                 let told = client.run(&desk, command, &mut yes);
                 let writes = client.apple.writes().len();
                 // `submit` compares first, and has changed nothing until then.
-                let after = told.said.replace("Nothing was changed. Not submitted.", "");
+                let before = if command == "submit" { "Nothing was changed. Not submitted." } else { "-" };
+                let after = told.said.replacen(before, "", 1);
                 let nothing = ["Nothing was", "submitted nothing"].iter().any(|n| after.contains(n));
                 assert!(writes == 0 || !nothing, "{command} {at}: {writes} {}", told.said);
                 assert_eq!(told.asked.len(), 1, "{command} {at}: {:?}\n{}", told.asked, told.said);
