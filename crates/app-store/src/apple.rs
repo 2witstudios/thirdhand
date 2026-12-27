@@ -95,6 +95,11 @@ impl<'a> Apple<'a> {
         self.bounds.borrow_mut().open(SUBMIT);
     }
 
+    /// For sealing what this tool wrote. It doesn't give the key away.
+    pub(crate) fn seal(&self) -> [u8; 32] {
+        self.key.seal()
+    }
+
     /// Something Apple said that may not be shown.
     pub fn keep_secret(&self, value: &Value) {
         self.secrets.borrow_mut().add(value.as_str().unwrap_or(""));

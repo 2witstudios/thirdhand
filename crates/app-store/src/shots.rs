@@ -181,7 +181,7 @@ fn place(
     ready: &Ready,
     plan: &mut Plan,
 ) -> Result<(), Trouble> {
-    let there = apple.list(&format!(
+    let (there, with) = apple.list_with(&format!(
         "/v1/appStoreVersionLocalizations/{}/placements?filter[placementType]={}&sort=placementGroupPosition&include={}",
         id(locale),
         kind.placement,
@@ -227,13 +227,18 @@ fn place(
             }
             let act = Act::send("DELETE", format!("/v1/appAssetLibraryPlacements/{}", id(p)), Value::Null);
             let what = format!("{what}: placement {}", id(p));
-            plan.writes.push(Write::one(what, json!("another picture"), Value::Null, act));
+            plan.writes.push(Write::one(what, json!(shown(&asset(p), &with)), Value::Null, act));
         }
         for (name, asset_) in names.iter().zip(&want) {
             if !kept.iter().any(|k| asset(k) == asset_["id"]) {
                 let body = placement(kind, slot, asset_, locale);
                 let act = Act::send("POST", "/v1/appAssetLibraryPlacements".to_owned(), body);
-                plan.writes.push(Write::one(format!("{what}: {name}"), Value::Null, json!("placed"), act));
+                plan.writes.push(Write::one(
+                    format!("{what}: {name}"),
+                    Value::Null,
+                    json!(shown(&asset_["id"], want.iter().copied())),
+                    act,
+                ));
             }
         }
         let now: Vec<Value> = kept.iter().map(|k| asset(k)).collect();
@@ -252,6 +257,13 @@ fn place(
         }
     }
     Ok(())
+}
+
+/// A picture's file name and id, by which it is found again in the app's library. It stays there when it is taken out.
+fn shown<'a>(asset: &Value, among: impl IntoIterator<Item = &'a Value>) -> String {
+    let there = among.into_iter().find(|a| a["id"] == *asset);
+    let name = there.and_then(|a| a["attributes"]["fileName"].as_str()).unwrap_or("a picture");
+    format!("{name} ({})", asset.as_str().unwrap_or(""))
 }
 
 fn placement(kind: &Kind, slot: &str, asset: &Value, locale: &Value) -> Value {

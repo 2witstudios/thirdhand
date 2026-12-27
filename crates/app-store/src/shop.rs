@@ -17,7 +17,7 @@ use crate::fill::{self, Bound};
 use crate::look::id;
 use crate::moment::day;
 use crate::person::Yes;
-use crate::plan::{Act, Plan, Waiting, Want, Write, link};
+use crate::plan::{Act, Change, Plan, Waiting, Want, Write, link};
 use crate::trouble::Trouble;
 
 /// What is open in the brief. Every part is said or left alone.
@@ -311,6 +311,7 @@ pub(crate) fn store(
     }
     let named: BTreeSet<String> =
         plan.writes.iter().flat_map(|w| &w.changes).map(|c| c.to_string()).collect();
+    let seen = plan.writes.iter().flat_map(|w| &w.changes).map(Change::exact).collect();
     if let Yes::Person(person) = yes {
         let live_now = live(apple, app)?;
         let when = if live_now {
@@ -348,7 +349,7 @@ pub(crate) fn store(
     }
     apple.may_change_store();
     // The yes was for these and nothing else.
-    let plan = fill::until_same(apple, &mut || look(apple, app, brief), Bound::Seen(&named), say)?;
+    let plan = fill::until_same(apple, &mut || look(apple, app, brief), Bound::Seen(&seen), say)?;
     Ok((plan, String::new()))
 }
 

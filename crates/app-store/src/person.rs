@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use crate::brief::Brief;
+use crate::kept::Kept;
 use crate::plan::{Act, Write};
 use crate::trouble::Trouble;
 
@@ -39,16 +40,23 @@ pub(crate) fn name(brief: &Brief) -> String {
     format!("{} {}{build}", brief.app.bundle_id, brief.release.version)
 }
 
-/// What to ask about these writes of `fill`: those that reach people or can't be taken back. Each question comes with
-/// the changes that a yes to it covers.
-pub(crate) fn about<'w>(brief: &Brief, writes: &[&'w Write]) -> BTreeMap<String, Vec<&'w Write>> {
+/// What to ask about these writes of `fill`: those that reach people, can't be taken back, or replace what somebody
+/// else did. Each question comes with the writes that a yes to it covers. `fresh`: this run made the version, so what
+/// is in it is Apple's copy of the last one.
+pub(crate) fn about<'w>(
+    brief: &Brief,
+    writes: &[&'w Write],
+    kept: &Kept,
+    fresh: bool,
+) -> BTreeMap<String, Vec<&'w Write>> {
     let mut all = BTreeMap::<String, Vec<&'w Write>>::new();
-    let mut pictures = BTreeMap::<&str, Vec<&'w Write>>::new();
+    let (mut replacing, mut texts, mut pictures) = (Vec::new(), 0, 0);
     let name = name(brief);
     for write in writes {
         let (Act::Send { method, path, .. }, Some(change)) = (&write.act, write.changes.first()) else {
             continue;
         };
+        let foreign = if fresh { 0 } else { kept.foreign(write).len() };
         if path.starts_with("/v1/betaGroups/") {
             let group = change.what.trim_start_matches("TestFlight group ");
             let ask =
@@ -61,17 +69,29 @@ pub(crate) fn about<'w>(brief: &Brief, writes: &[&'w Write]) -> BTreeMap<String,
                  can't be changed for this build."
             );
             all.entry(ask).or_default().push(write);
-        } else if *method == "DELETE" && path.starts_with("/v1/appAssetLibraryPlacements/") {
-            let slot = change.what.split(": placement").next().unwrap_or("");
-            pictures.entry(slot).or_default().push(write);
+        } else if foreign > 0 {
+            let place = *method == "DELETE" && path.starts_with("/v1/appAssetLibraryPlacements/");
+            *(if place { &mut pictures } else { &mut texts }) += foreign;
+            replacing.push(*write);
         }
     }
-    for (slot, writes) in pictures {
+    if !replacing.is_empty() {
+        let count = |n: usize, one: &str, more: &str| match n {
+            0 => None,
+            1 => Some(format!("1 {one}")),
+            n => Some(format!("{n} {more}")),
+        };
+        let both =
+            [count(texts, "text or setting", "texts and settings"), count(pictures, "picture", "pictures")];
         let ask = format!(
-            "Take {} out of {name}, {slot}, because the brief doesn't have them? Apple's copy may be the only one.",
-            if writes.len() == 1 { "1 picture".to_owned() } else { format!("{} pictures", writes.len()) }
+            "Replace {} in {} {}, which this tool didn't put there? They are kept in {} beside the brief, so that \
+             they can be put back.",
+            both.into_iter().flatten().collect::<Vec<_>>().join(" and "),
+            brief.app.bundle_id,
+            brief.release.version,
+            kept.name()
         );
-        all.insert(ask, writes);
+        all.insert(ask, replacing);
     }
     all
 }

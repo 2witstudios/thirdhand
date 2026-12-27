@@ -41,7 +41,7 @@ Before they do it, tell the person this, in these words or plainer ones:
 2. **`app-store check <full path>/brief.toml`** sends nothing. It doesn't look at `[project]`, which `build` checks itself. It answers with every open question at once, except that a part begun without one of its required lines has to be mended first. Ask the person all of them together, write the answers, and check again.
 3. **`app-store compare …`** shows what Apple has beside the brief, and changes nothing. Lines with `then` come after the others: before the version exists, they are measured against the one before it. It may add questions that only Apple's side shows: a language the brief doesn't mention, a picture of the wrong size. Show the person what will change, and get a yes.
    TestFlight groups come last, and their testers get the build at once.
-4. **`app-store fill …`** writes what differs, waits for Apple, and reads all of it back.
+4. **`app-store fill …`** writes what differs, waits for Apple, and reads all of it back. What it replaces is kept first, in `brief.kept.jsonl` beside the brief; to put something back, copy it from there into the brief. If `compare` shows words there that aren't from an earlier brief, somebody typed them: name them to the person before you fill.
 5. **Report** what was written, what differs and what is open. Then what the tool can't see, below.
 
 | Ends with | Means | Do |
