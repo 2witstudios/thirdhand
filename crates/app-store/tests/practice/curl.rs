@@ -128,10 +128,25 @@ fn a_planted_curl_is_never_started() {
     run.args(["compare", desk.dir.join("brief.toml").to_str().unwrap()]).current_dir(&desk.dir);
     run.env("PATH", format!("{}:.:/usr/bin:/bin", desk.dir.display()));
     run.env("ASC_KEY", asc::api::key()).env("DEMO_NAME", "reviewer-1").env("DEMO_PASSWORD", "correct-horse");
-    crate::program::nowhere(&mut run);
-    let ran = run.output().unwrap();
+    // The way out is this test, which sees the system's own ask for Apple, and gives it nothing.
+    let way = TcpListener::bind("127.0.0.1:0").unwrap();
+    crate::program::through(&mut run, way.local_addr().unwrap().port());
+    way.set_nonblocking(true).unwrap();
+    let mut tool = run.stdout(std::process::Stdio::null()).spawn().unwrap();
+    let mut asked = None;
+    for _ in 0..200 {
+        asked = way.accept().ok();
+        if asked.is_some() || desk.dir.join("told").exists() {
+            break;
+        }
+        thread::sleep(std::time::Duration::from_millis(50));
+    }
+    tool.kill().unwrap();
+    tool.wait().unwrap();
     assert!(!desk.dir.join("told").exists(), "the planted one was started");
-    // The system's was, and found no way out.
-    let said = String::from_utf8_lossy(&ran.stdout).into_owned();
-    assert!(said.contains("no connection") && !ran.status.success(), "{ran:?}");
+    let (mut asked, _) = asked.expect("the system's own is started");
+    asked.set_nonblocking(false).unwrap();
+    let mut start = [0; 8];
+    asked.read_exact(&mut start).unwrap();
+    assert_eq!(&start, b"CONNECT ");
 }
