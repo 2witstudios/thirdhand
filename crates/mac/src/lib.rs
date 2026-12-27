@@ -45,7 +45,9 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// Whether the person lets this program use Accessibility. Without it nothing here works. They can take it back at any
-/// time, and nothing announces that, so whoever serves agents asks before each call.
+/// time, so whoever serves agents asks before each call. The answer can be old in a process that runs already: it was, a
+/// moment after the permission was given and 1 s after it was taken, when a trial wrote that into macOS's own database
+/// (run 52120092898). With the real switch it isn't measured.
 pub fn is_allowed() -> bool {
     // SAFETY: takes nothing, and only gives an answer.
     unsafe { objc2_application_services::AXIsProcessTrusted() }

@@ -297,3 +297,9 @@ combination, which tells them apart by number. By Apple's header (`CarbonEvents.
 combination hears of it, unless one asked to have it alone: then only that one does, and the others aren't told. So it is
 tried first whether anybody else has it, and `Shared` is the answer then. That is also the answer while a second copy of
 thirdhand runs, where both hear of it. Not measured: the key while VoiceOver is on, whose own keys are Control and Option.
+
+## Started by launchd
+
+Measured by the lane that builds the app, on macOS 26 with a program that launchd started through `SMAppService` (run
+52120092898): the front was borrowed and given back five times, 3 to 38 ms each way by macOS's reports. The second process
+that shuts an open list counts as thirdhand for macOS and has its permission.
