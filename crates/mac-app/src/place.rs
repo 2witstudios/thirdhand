@@ -40,12 +40,33 @@ pub fn folder() -> Result<PathBuf, String> {
     Ok(at)
 }
 
-/// There while the person has stopped everything.
-pub fn note(folder: &Path) -> PathBuf {
-    folder.join("stopped")
+/// The app that people use.
+const STABLE: &str = "dev.purepoint.thirdhand";
+/// The one that is tried out beside it.
+const TEST: &str = "dev.purepoint.thirdhand.test";
+
+/// The note of this copy, there while the person has stopped it, and those of the others.
+pub fn notes(folder: &Path, id: &str) -> (PathBuf, Vec<PathBuf>) {
+    // The stable one's is where the prototype had it, so that a stop outlives the change from one to the other.
+    let note =
+        |id: &str| folder.join(if id == STABLE { "stopped".to_owned() } else { format!("{id}.stopped") });
+    (note(id), [STABLE, TEST].into_iter().filter(|other| *other != id).map(note).collect())
 }
 
 /// Where this copy is joined.
 pub fn socket(folder: &Path, id: &str) -> PathBuf {
     folder.join(format!("{id}.sock"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_copy_has_a_note_and_knows_the_others() {
+        let notes = |id| notes(Path::new("/f"), id);
+        let (stable, test) = (Path::new("/f/stopped"), Path::new("/f/dev.purepoint.thirdhand.test.stopped"));
+        assert_eq!(notes(STABLE), (stable.to_owned(), vec![test.to_owned()]));
+        assert_eq!(notes(TEST), (test.to_owned(), vec![stable.to_owned()]));
+    }
 }

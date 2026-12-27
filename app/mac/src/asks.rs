@@ -13,11 +13,15 @@ pub(crate) fn ask(want: &str) -> Option<Said> {
 }
 
 fn wants(want: Want) -> Said {
+    if want == Want::Mcp {
+        let join = || {
+            let to = socket::join()?;
+            to.try_clone().map(|from| (from, to)).map_err(|e| e.to_string())
+        };
+        return server::relay((std::io::stdin(), std::io::stdout()), join).map(|()| String::new());
+    }
     let there = if want == Want::Quit { socket::connect()? } else { Some(socket::join()?) };
     let Some(mut to) = there else { return Ok("it wasn't running".to_owned()) };
     let from = to.try_clone().map_err(|e| e.to_string())?;
-    if want == Want::Mcp {
-        return link::relay((std::io::stdin(), std::io::stdout()), (from, to)).map(|()| String::new());
-    }
     link::ask(want, &mut BufReader::new(from), &mut to)
 }

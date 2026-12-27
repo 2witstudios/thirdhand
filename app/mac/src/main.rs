@@ -4,6 +4,8 @@
 #[cfg(target_os = "macos")]
 mod asks;
 #[cfg(target_os = "macos")]
+mod callers;
+#[cfg(target_os = "macos")]
 mod stays;
 
 const HELP: &str = "thirdhand: lets agents use this Mac's apps in the background, over MCP.

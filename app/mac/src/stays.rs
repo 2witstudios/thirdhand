@@ -1,15 +1,21 @@
 //! The process that stays.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::net::Shutdown;
+use std::os::unix::net::UnixStream;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use engine::guard::{Question, Said};
 use engine::{Engine, Limits};
 use mac_app::ends::{Ear, News};
-use mac_app::{place, socket};
+use mac_app::{introduce, place, socket};
 use mac_hands::question::{Pressed, confirm};
 use mac_hands::{Mac, front};
 use objc2::MainThreadMarker;
-use server::{Host, PATIENCE, Peer, Served, Strangers, Window};
+use server::{Host, PATIENCE, Peer, Served, Window};
+
+use crate::callers::Callers;
 
 /// The question window. With `refuse_all` nobody is asked, and the answer is no.
 struct Screen {
@@ -38,47 +44,99 @@ impl Window for Screen {
     }
 }
 
+/// The agents that are connected. Each is served on a thread of its own.
+#[derive(Default)]
+struct Open {
+    all: Mutex<All>,
+    less: Condvar,
+}
+
+#[derive(Default)]
+struct All {
+    sockets: HashMap<u64, UnixStream>,
+    ending: bool,
+}
+
+impl Open {
+    fn all(&self) -> MutexGuard<'_, All> {
+        self.all.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Hears nobody any more, and waits until all that was under way has ended and been answered.
+    fn close(&self) {
+        let mut all = self.all();
+        all.ending = true;
+        for socket in all.sockets.values() {
+            let _ = socket.shutdown(Shutdown::Read);
+        }
+        drop(self.less.wait_timeout_while(all, LAST, |all| !all.sockets.is_empty()));
+    }
+}
+
+/// How long the calls under way get to end when the process does. A step takes 1.5 s at most.
+const LAST: Duration = Duration::from_secs(5);
+
+struct Stays {
+    host: Host,
+    hands: Arc<Mac>,
+    open: Open,
+}
+
+impl Stays {
+    fn serve(&self, number: u64, socket: UnixStream) {
+        let token = introduce::peer(&socket);
+        let peer = Peer { process: None, token };
+        let (Ok(from), Ok(to)) = (socket.try_clone(), socket.try_clone()) else { return };
+        let mut all = self.open.all();
+        if all.ending {
+            return;
+        }
+        all.sockets.insert(number, socket);
+        drop(all);
+        let served = self.host.serve(from, to, peer);
+        self.open.all().sockets.remove(&number);
+        self.open.less.notify_all();
+        if served == Served::Quit {
+            self.end();
+        }
+    }
+
+    /// Leaves everything as the person had it. Not by Stop, which would hold after the next start too.
+    fn end(&self) -> ! {
+        self.open.close();
+        front::give_back();
+        self.hands.rest();
+        std::process::exit(0)
+    }
+}
+
 pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
     let main = MainThreadMarker::new().ok_or("this has to be the main thread")?;
-    let folder = place::folder()?;
+    let (folder, id) = (place::folder()?, place::id()?);
+    let (note, others) = place::notes(&folder, &id);
     let taken = socket::take()?;
     // Before the host looks at the note, so that a stop in between is heard.
     let ear = Ear::on(&folder)?;
     front::watch(main);
     let hands = Arc::new(Mac::default());
     let engine = Engine::new(Arc::clone(&hands) as _, Limits::default());
-    let host = Host::new(engine, Box::new(Screen { refuse_all }), Box::new(Strangers), place::note(&folder));
-    let host = Arc::new(host);
-    let serves = (Arc::clone(&host), Arc::clone(&hands));
+    let who = Box::new(Callers::hear(&id));
+    let host = Host::new(engine, Box::new(Screen { refuse_all }), who, note).stopping_also(others);
+    let stays = Arc::new(Stays { host, hands, open: Open::default() });
+    let serves = Arc::clone(&stays);
     std::thread::spawn(move || {
-        for to in taken.listener.incoming().flatten() {
-            let (host, hands) = (Arc::clone(&serves.0), Arc::clone(&serves.1));
-            std::thread::spawn(move || {
-                let Ok(from) = to.try_clone() else { return };
-                if host.serve(from, to, Peer::default()) == Served::Quit {
-                    end(&hands);
-                }
-            });
+        for (number, socket) in (0..).zip(taken.listener.incoming().flatten()) {
+            let stays = Arc::clone(&serves);
+            std::thread::spawn(move || stays.serve(number, socket));
         }
     });
     std::thread::spawn(move || {
         loop {
             match ear.next() {
-                News::End => end(&hands),
-                News::Folder => {
-                    if place::note(&folder).try_exists().unwrap_or(true) && !host.is_stopped() {
-                        host.stop();
-                    }
-                }
+                News::End => stays.end(),
+                News::Folder => stays.host.look_at_note(),
             }
         }
     });
     front::turn(main)
-}
-
-/// Leaves everything as the person had it.
-fn end(hands: &Mac) -> ! {
-    front::give_back();
-    hands.rest();
-    std::process::exit(0)
 }
