@@ -69,30 +69,30 @@ fn a_choice_goes_before_giving_back() {
             }
         };
         let (mut stayed, mut said) = (true, String::new());
-        if round == Alone {
-            switch_to(shown(lent));
-            wait(&form.hands, "the agent's app", || form.front() == Some(lent));
-            chooses();
-            pass(1000);
-        } else {
-            let over = AtomicBool::new(false);
-            std::thread::scope(|s| {
-                let chose = s.spawn(|| {
-                    while form.front() != Some(lent) && !over.load(SeqCst) {
-                        std::thread::yield_now();
-                    }
-                    let lent = !over.load(SeqCst);
-                    if lent {
-                        chooses();
-                    }
-                    lent
-                });
-                said = engine.act(&call, "Contract", if round == Long { &long } else { &short }).text;
-                over.store(true, SeqCst);
-                assert!(chose.join().unwrap(), "it was never lent: {said}");
+        let over = AtomicBool::new(false);
+        std::thread::scope(|s| {
+            // In every round they press the keys in the very moment the agent's app comes forward.
+            let chose = s.spawn(|| {
+                person::goes_first();
+                while form.front() != Some(lent) && !over.load(SeqCst) {
+                    std::hint::spin_loop();
+                }
+                let lent = !over.load(SeqCst);
+                if lent {
+                    chooses();
+                }
+                lent
             });
-            pass(200);
-        }
+            if round == Alone {
+                switch_to(shown(lent));
+                pass(1000);
+            } else {
+                said = engine.act(&call, "Contract", if round == Long { &long } else { &short }).text;
+            }
+            over.store(true, SeqCst);
+            assert!(chose.join().unwrap(), "it was never in front: {said}");
+        });
+        pass(200);
         let listed = switching();
         if round == Long {
             let (before, end) = (keys(), form.hands.now() + Duration::from_secs(5));

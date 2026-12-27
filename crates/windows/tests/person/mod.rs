@@ -7,8 +7,9 @@ use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
 };
 use windows::Win32::System::Threading::{
-    AttachThreadInput, GetCurrentThreadId, OpenProcess, PROCESS_NAME_WIN32,
-    PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    AttachThreadInput, GetCurrentThread, GetCurrentThreadId, OpenProcess, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW, SetThreadPriority,
+    THREAD_PRIORITY_HIGHEST,
 };
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
@@ -198,6 +199,12 @@ pub(crate) fn press(key: VIRTUAL_KEY, up: bool) {
     let input = INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } };
     // SAFETY: the input is passed with its size.
     unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
+}
+
+/// A thread that plays the person waits for no other: what it looks for is there for some milliseconds.
+pub(crate) fn goes_first() {
+    // SAFETY: about this thread alone.
+    let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST) };
 }
 
 pub(crate) fn tap(key: VIRTUAL_KEY) {
