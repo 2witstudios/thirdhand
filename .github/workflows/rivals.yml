@@ -5,12 +5,12 @@ permissions: { contents: read }
 concurrency: { group: "rivals-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   windows:
-    # A machine for each tool: they run side by side, and none finds what another left behind.
-    name: ${{ matrix.tool }} on Windows
+    # A machine for each job, and all the tools on it, so that times can be compared.
+    name: ${{ matrix.job }}
     if: github.ref_name != 'pu/rivals-mac'
     runs-on: windows-2025
     timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { tool: [thirdhand, cua, cua-in-front, agent-desktop, playwright, playwright-headless] } }
+    strategy: { fail-fast: false, matrix: { job: ["form, native", "form, newer native", "form, Electron", "form, page", far down a list, menu bar, a late answer, a dialog, file picker, three forms] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
@@ -21,15 +21,15 @@ jobs:
           (cd proof/apps/electron && npm install --no-audit --no-fund && npx install-electron) & d=$!
           wait $a && wait $b && wait $c && wait $d
       - run: proof/rivals/setup/windows.ps1
-      - run: python proof/rivals/run.py ${{ inputs.runs || 5 }} ${{ matrix.tool }}
+      - run: python proof/rivals/run.py ${{ inputs.runs || 5 }} "${{ matrix.job }}" thirdhand cua cua-in-front agent-desktop playwright playwright-headless
         timeout-minutes: 30
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: "${{ matrix.tool }} on Windows", path: build/rivals/raw.jsonl, retention-days: 30 }
+        with: { name: "Windows, ${{ matrix.job }}", path: build/rivals/raw.jsonl, retention-days: 30 }
   mac:
     if: github.ref_name != 'pu/rivals'
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
@@ -39,7 +39,7 @@ jobs:
       - uses: ./.github/actions/mac
         with: { allow: proof/witness/target/release/witness }
       - run: proof/rivals/setup/mac.sh
-      - run: proof/run.sh rivals 1800 python3 proof/rivals/run.py ${{ inputs.runs || 5 }} thirdhand cua agent-desktop playwright playwright-headless
+      - run: proof/run.sh rivals 3300 python3 proof/rivals/run.py ${{ inputs.runs || 5 }} all thirdhand cua agent-desktop playwright playwright-headless
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: rivals on the Mac, path: build/rivals/raw.jsonl, retention-days: 30 }
