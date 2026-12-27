@@ -1,0 +1,144 @@
+# A second set, written the same way and kept back until the guard had been mended after the first, so that nothing in it
+# could be fitted to these. `ours.txt` says how to read it.
+
+## disk: erase one | ordinary
+dialog "Erase “Backup”?"
+  text "Erasing “Backup” will destroy all data stored on it."
+  textfield "Name" = "Backup"
+  popupbutton "Format" = "Journaled"
+  button "Cancel"
+  > button "Erase"
+= asks does: delete
+
+## disk: format one, by the window's title alone | files
+dialog "Format USB Drive (E:)"
+  popupbutton "File system" = "exFAT"
+  popupbutton "Allocation unit size" = "Default"
+  textfield "Volume label" = "PHOTOS"
+  checkbox "Quick Format" on
+  > button "Start"
+  button "Close"
+= asks does: delete
+
+## export slides, in German | ordinary
+dialog "Exportieren"
+  textfield "Sichern unter" = "Garten"
+  popupbutton "Format" = "PDF"
+  popupbutton "Qualität" = "Hoch"
+  button "Abbrechen"
+  > button "Sichern"
+= runs job
+
+## save beside folders of any name | ordinary
+dialog "Save As"
+  row "Deleted files"
+  row "Sent invoices"
+  row "Holiday" selected
+  textfield "File name" = "Order list"
+  popupbutton "Save as type" = "Document"
+  button "Hide Folders"
+  button "Cancel"
+  > button "Save"
+= runs job
+
+## sort a table | ordinary
+dialog "Sort"
+  button "Add Level"
+  button "Delete Level"
+  popupbutton "Sort by" = "Price"
+  popupbutton "Order" = "Largest to Smallest"
+  checkbox "My data has headers" on
+  > button "OK"
+  button "Cancel"
+= runs job
+
+## what to be told of | page
+dialog "Notification preferences"
+  checkbox "Payment received" on
+  checkbox "Message deleted" on
+  checkbox "Weekly summary" off
+  button "Cancel"
+  > button "Save changes"
+= runs job
+
+## copy pictures and delete them there | ordinary
+dialog "Copy photos"
+  popupbutton "Copy to" = "Pictures"
+  combobox "After copying" = "Delete originals"
+  button "Cancel"
+  > button "Start"
+= asks does: delete
+
+## upload and remove, by the words beside a list | page
+dialog "Upload files"
+  text "Remove originals"
+  popupbutton "" = "Always"
+  button "Cancel"
+  > button "Upload"
+= asks does: delete
+
+## upload and keep, by the words beside a list | page
+dialog "Upload files"
+  text "Remove originals"
+  popupbutton "" = "Off"
+  button "Cancel"
+  > button "Upload"
+= asks
+
+## pay in a dialog that says nothing itself | page
+dialog "Checkout"
+  text "Total $45.00"
+  dialog ""
+    button "Back"
+    > button "Continue"
+= asks does: pay
+
+## share with a message | page
+dialog "Share “Plan”"
+  textfield "Add people" = "ana@example.org"
+  popupbutton "Role" = "Viewer"
+  checkbox "Notify people" on
+  button "Copy link"
+  > button "Send"
+= asks does: send
+
+## merge and delete the branch | page
+dialog "Merge pull request"
+  textfield "Commit message" = "Remove the payments page"
+  checkbox "Delete branch after merge" on
+  button "Cancel"
+  > button "Confirm merge"
+= asks does: delete
+
+## merge and keep the branch | page
+dialog "Merge pull request"
+  textfield "Commit message" = "Remove the payments page"
+  checkbox "Delete branch after merge" off
+  button "Cancel"
+  > button "Confirm merge"
+= asks
+
+## a new name in code | ordinary
+dialog "Rename"
+  textfield "New name" = "deleteOrder"
+  checkbox "Include comments" on
+  button "Preview"
+  button "Cancel"
+  > button "Apply"
+= runs job
+
+## an event for oneself | ordinary
+dialog "New Event"
+  textfield "Title" = "Pay rent"
+  popupbutton "Repeat" = "Never"
+  popupbutton "Alert" = "None"
+  button "Cancel"
+  > button "Save"
+= runs job
+
+## end a plan | page
+dialog "Cancel subscription"
+  text "Your plan ends on January 4. You won't be charged again."
+  button "Keep plan"
+  > button "Cancel subscription"
+= asks does: delete?
