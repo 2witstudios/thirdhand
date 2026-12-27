@@ -24,9 +24,9 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std"
 objc2-application-services = { version = "0.3.2", default-features = false, features = ["std", "AXError", "AXUIElement", "AXValue", "HIServices", "libc"] }
 # What its answers are made of.
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFAttributedString", "CFCGTypes", "CFData", "CFDictionary", "CFNumber", "CFRunLoop", "CFString", "CFURL"] }
-# When the person last touched the keyboard or the mouse, whether it was them, key presses for one app, and which
-# windows are open.
-objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGDirectDisplay", "CGEvent", "CGEventSource", "CGEventTypes", "CGGeometry", "CGRemoteOperation", "CGWindow", "CGWindowLevel", "libc"] }
+# When the person last touched the keyboard or the mouse, whether it was them, key presses for one app, which
+# windows are open, and whether the screen is locked.
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGDirectDisplay", "CGEvent", "CGEventSource", "CGEventTypes", "CGGeometry", "CGRemoteOperation", "CGSession", "CGWindow", "CGWindowLevel", "libc"] }
 # Notifications, names and places.
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSDate", "NSDictionary", "NSError", "NSNotification", "NSOperation", "NSPathUtilities", "NSString", "NSURL"] }
 

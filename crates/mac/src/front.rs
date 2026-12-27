@@ -25,7 +25,7 @@ use crate::{called, clock, ears, lock, quirks, touch, windows};
 pub mod back;
 
 /// Programs that are in front while macOS itself asks the person something, or the screen is locked. No app
-/// is in front then.
+/// is in front then. The login window is also named when the app in front has ended and no other came.
 const SYSTEM: [&str; 3] =
     ["com.apple.loginwindow", "com.apple.SecurityAgent", "com.apple.UserNotificationCenter"];
 
@@ -296,10 +296,13 @@ pub(crate) fn lost_by(run: u64) -> Option<Moment> {
 pub(crate) fn nobody_can_come(until: Moment) -> Option<&'static str> {
     const ASKS: &str =
         "macOS is asking the person something, and nothing can come forward until they answer. Tell them.";
+    if quirks::locked() {
+        return Some("the screen is locked, and nothing can come forward");
+    }
     match *lock(&ASKING) {
-        Some("com.apple.loginwindow") => return Some("the screen is locked, and nothing can come forward"),
+        // It isn't locked, so the app in front has ended and no other came.
+        Some("com.apple.loginwindow") | None => {}
         Some(_) => return Some(ASKS),
-        None => {}
     }
     let typed = El::typed_into(until).and_then(NSRunningApplication::runningApplicationWithProcessIdentifier);
     let asks = typed?.bundleIdentifier().is_some_and(|key| key.to_string() == ASKS_UNSEEN);

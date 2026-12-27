@@ -84,10 +84,13 @@ For the record of the desk (HAND-2.7). Measured on hosted macOS 15 and 26 (runs 
 | A second question of the same kind while one is open | nothing seen | |
 | The question is answered | an activation notification for the app that was there before; macOS puts it back by itself | within 100 ms |
 | The screen is locked | an activation notification for `loginwindow` | macOS 15: 52 and 68 ms after the keys. `com.apple.screenIsLocked`, which Apple doesn't document, came only after 1.2 and 1.6 s |
+| The same, asked of the session (`CGSessionCopyCurrentDictionary`) | `CGSSessionScreenIsLocked`, which Apple doesn't document either, is there | 67 ms after the call to lock on macOS 15 and 123 ms on 26, once each (run 52172868782) |
+| The app in front is quit and no other comes | macOS 15: an activation notification for `loginwindow`, as in a lock. macOS 26: one for Finder | 20 to 33 ms (5 of 5), 50 to 89 ms (4 of 5, once 1.8 s) |
 | It is unlocked | an activation notification for the app in front, and `com.apple.screenIsUnlocked` | together, seen once (macOS 26) |
 | The display sleeps, wakes | `screensDidSleepNotification`, `screensDidWakeNotification` | 122 and 190 ms after the command to sleep |
 
 - On macOS 26 the display's sleep also locked the screen: `loginwindow` came 0.8 s after the notice about the sleep.
+- So `loginwindow` in front doesn't mean that the screen is locked; only the session says that. On macOS 26 `loginwindow` came 0.8 s later than the session said so. Without a lock the name isn't there at all. Mostly the answer takes under 5 ms, and at worst it took 44 ms, or 184 ms during a lock (asked every 2 ms).
 - The menu bar's app stays the old one during a question and a lock. It is no sign of either.
 - Not measured: a lock by keys on macOS 26 (the keys sent didn't lock it), another user's session, and how much of this a person at the computer changes.
 

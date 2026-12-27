@@ -8,7 +8,10 @@ use std::time::Duration;
 
 use engine::hands::Moment;
 use objc2_application_services::AXUIElement;
-use objc2_core_foundation::{CFArray, CFBoolean, CFData, CFDictionary, CFRetained, CFString, CFType};
+use objc2_core_foundation::{
+    CFArray, CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType,
+};
+use objc2_core_graphics::CGSessionCopyCurrentDictionary;
 
 /// How long to wait for the main thread to give the list of apps. It answers at once unless it is busy, and
 /// nothing slow may run there; the front was reported 1 s late when something did (`docs/mac.md`).
@@ -175,6 +178,23 @@ pub(crate) fn whole(el: &AXUIElement, names: &CFArray) -> Option<CFRetained<CFDi
     Some(unsafe { CFRetained::cast_unchecked(given) })
 }
 
+/// Whether the screen is locked, as this session says. If it says nothing at all, it is taken to be. Who is in front
+/// doesn't tell: macOS 15 names the login window also when the app in front has ended, and macOS 26 names it 0.8 s after
+/// the session has said that it is locked (run 52172868782).
+pub(crate) fn locked() -> bool {
+    let said = CGSessionCopyCurrentDictionary();
+    // SAFETY: its documentation says that the keys are strings, and the value is looked at before it is used.
+    said.is_none_or(|said| locked_by(&*unsafe { CFRetained::cast_unchecked(said) }))
+}
+
+/// The same by what the session said. Apple doesn't document this name. It is there only while the screen is locked.
+fn locked_by(said: &CFDictionary<CFString, CFType>) -> bool {
+    said.get(&CFString::from_static_str("CGSSessionScreenIsLocked")).is_some_and(|is| {
+        let no = is.downcast_ref::<CFBoolean>().map(|is| !is.as_bool());
+        no.or_else(|| Some(is.downcast_ref::<CFNumber>()?.as_i64()? == 0)) != Some(true)
+    })
+}
+
 /// Where each character is on the keyboard in use: the key, and whether shift is held for it. Only the main
 /// thread may ask. No framework we use has these calls, so they are named here; all are documented by Apple
 /// or in its headers.
@@ -285,5 +305,17 @@ mod tests {
         assert!(symbol(c"/usr/lib/libSystem.B.dylib", c"dlsym").is_some());
         // No process has this number, so nothing is brought forward.
         assert!(!bring_without_windows(u64::MAX));
+    }
+
+    #[test]
+    fn it_is_locked_if_the_session_says_so() {
+        let says = |name, is: &CFType| {
+            locked_by(&CFDictionary::from_slices(&[&*CFString::from_static_str(name)], &[is]))
+        };
+        let key = "CGSSessionScreenIsLocked";
+        assert!(says(key, CFBoolean::new(true).as_ref()) && says(key, CFNumber::new_i32(1).as_ref()));
+        assert!(!says(key, CFBoolean::new(false).as_ref()) && !says(key, CFNumber::new_i32(0).as_ref()));
+        // Unlocked, it isn't there.
+        assert!(!says("kCGSSessionOnConsoleKey", CFBoolean::new(true).as_ref()));
     }
 }
