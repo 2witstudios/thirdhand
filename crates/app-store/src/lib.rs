@@ -19,6 +19,7 @@ mod shop;
 mod shots;
 mod signing;
 mod stand;
+mod status;
 mod submit;
 pub mod trouble;
 mod upload;
@@ -48,6 +49,8 @@ app-store build   <brief.toml>   archives and exports the app with Xcode, on a M
 app-store upload  <brief.toml>   uploads what build made, unless Apple has it, and waits until it is processed
 app-store submit  <brief.toml>   compares all of it and names what would be submitted, with a code for it. Changes
                                  nothing. With that code after it, submits it for review, once
+app-store status  <brief.toml>   Apple's status of the version, in one line. Changes nothing. Ends with 0 when nobody
+                                 has to do anything, 4 when somebody has, 3 when Apple couldn't be read
 
 Ends with 0: all as the brief says. 1: something differs, is missing or failed. 2: questions for the person,
 nothing more was written. 3: nobody knows whether the last write arrived; run it again, it looks first.
@@ -61,6 +64,8 @@ pub struct Outside<'a> {
     pub wire: Option<&'a dyn Wire>,
     /// How long to wait.
     pub pace: Pace,
+    /// This moment, in seconds since 1970.
+    pub now: &'a dyn Fn() -> u64,
 }
 
 impl std::fmt::Debug for Outside<'_> {
@@ -105,7 +110,7 @@ fn command_of(
     secrets: &RefCell<Secrets>,
     say: &mut dyn FnMut(&str),
 ) -> Result<u8, Trouble> {
-    if !["check", "compare", "fill", "build", "upload", "store", "submit"].contains(&command) {
+    if !["check", "compare", "fill", "build", "upload", "store", "submit", "status"].contains(&command) {
         say(USAGE);
         return Ok(2);
     }
@@ -116,7 +121,8 @@ fn command_of(
         Err(e) => return Ok(questions(&[e], say)),
     };
     let dir = path.parent().unwrap_or(Path::new("."));
-    let making = ["build", "upload"].contains(&command);
+    // These need nothing of the store page.
+    let making = ["build", "upload", "status"].contains(&command);
     let files = match if making { Ok(Files::new()) } else { check::check(&brief, dir) } {
         Ok(files) => files,
         Err(found) => return Ok(questions(&found, say)),
@@ -158,6 +164,9 @@ fn command_of(
     let demo = demo.map(|d| Ok::<_, Trouble>((secret(&d.name)?, secret(&d.password)?))).transpose()?;
     let curl = Curl { keep_from: brief.secret_names() };
     let apple = Apple::new(outside.wire.unwrap_or(&curl), APPLE, key, outside.pace, secrets);
+    if command == "status" {
+        return Ok(status::status(&apple, &brief.app.bundle_id, brief.app.apple_id.as_deref(), &brief, say));
+    }
     let app = apple.open(&brief.app.bundle_id, brief.app.apple_id.as_deref())?;
     if command == "upload" {
         let file = Place::of(&brief, dir).package(&brief);
@@ -174,7 +183,7 @@ fn command_of(
     }
     let ready = Ready { brief, files, demo, locked: command == "submit" };
     if command == "submit" {
-        return submit::submit(&apple, &app, &ready, &text, code, say);
+        return submit::submit(&apple, &app, &ready, &text, code, (outside.now)(), say);
     }
     let mut shop = shop::look(&apple, &app, &ready.brief)?;
     let mut plan = if command == "compare" || !shop.questions.is_empty() {

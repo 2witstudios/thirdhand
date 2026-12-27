@@ -5,7 +5,7 @@
 
 use std::sync::OnceLock;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 static FILE: OnceLock<Option<Value>> = OnceLock::new();
 
@@ -60,6 +60,14 @@ fn compare(api: &Value, method: &str, path: &str, body: &Value, status: u16, ans
     for name in query.split('&').filter_map(|q| q.split_once('=')).map(|q| q.0) {
         if name != "cursor" && !known.contains(&name) {
             found.push(format!("no such parameter: {name}"));
+        }
+    }
+    for p in theirs["parameters"].as_array().into_iter().flatten() {
+        let start = format!("{}=", p["name"].as_str().unwrap());
+        let choices = p["schema"]["items"]["enum"].as_array().cloned().unwrap_or_default();
+        let said = query.split('&').filter_map(|q| q.strip_prefix(&start)).flat_map(|v| v.split(','));
+        for value in said.filter(|v| !choices.is_empty() && !choices.contains(&json!(v))) {
+            found.push(format!("{start}{value} isn't a choice"));
         }
     }
     let wanted = &theirs["requestBody"]["content"]["application/json"]["schema"];

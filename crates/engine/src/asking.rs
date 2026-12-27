@@ -1,0 +1,159 @@
+//! The question a step comes to: all that is agreed to, the sums of money first, and a number that changes
+//! whenever any of it does.
+
+use std::collections::HashSet;
+use std::hash::{BuildHasher, Hash, Hasher, RandomState};
+use std::sync::LazyLock;
+
+use crate::draft::{Draft, along};
+use crate::hands::{Action, App, Moment};
+use crate::names::pastes;
+use crate::reach::{Cursor, cursor};
+use crate::risk::{Found, quoted};
+use crate::says::scope;
+use crate::view::{Control, Role, View};
+
+/// Different each time the engine starts, so nobody can prepare two windows that get the same number.
+static KEYS: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+
+/// About how much of what goes along fits in a question, in characters. The name and the sums always do.
+const FITS: usize = 700;
+
+/// The controls that a step is about: those of its window.
+fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
+    let at = match action {
+        Action::Menu(_) | Action::Keys(..) => match cursor(view) {
+            Cursor::In(c) => Some(c),
+            _ => None,
+        },
+        a => a.control().cloned(),
+    };
+    scope(app, view, at.as_ref())
+}
+
+/// What the person reads. Whatever doesn't fit is said not to; nothing is cut in the middle.
+pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> String {
+    let around = about(app, action, view);
+    let Draft { sums, listed, set, there, mut untold, picture } = Draft::of(app, action, view, around, found);
+    let mut all = found.title.clone();
+    if !sums.is_empty() && all.trim_matches(['“', '”']) != sums[0] {
+        all = format!("{}: {all}", sums.join(", "));
+    }
+    let mut room = FITS;
+    let mut add = |intro: &str, things: Vec<String>| {
+        let mut some = Vec::new();
+        for thing in things {
+            let long = thing.chars().count() + 2;
+            if long > room {
+                untold += 1;
+            } else {
+                room -= long;
+                some.push(thing);
+            }
+        }
+        if !some.is_empty() {
+            all += &format!(". {intro} {}", some.join(", "));
+        }
+    };
+    add("The window says", found.says.iter().map(|t| quoted(t)).collect());
+    add("With", set);
+    add("In a list there:", listed);
+    add("Also there:", there);
+    if picture {
+        all += ". Beside it is a picture that couldn't be read";
+    }
+    if untold > 0 {
+        all += &format!(". {untold} more in the window not told here: look there before you say yes");
+    }
+    if view.cut {
+        all += ". The window has more in it than could be read";
+    }
+    all
+}
+
+/// All that was judged: whatever differs, something else would be agreed to.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct Exactly {
+    all: u64,
+    /// What the clocks showed, in seconds, and when that was.
+    clocks: Vec<Clock>,
+    at: Moment,
+}
+
+impl Exactly {
+    pub(crate) fn of(app: &App, action: &Action, view: &View, found: &Found, at: Moment) -> Exactly {
+        let mut all = KEYS.build_hasher();
+        let mut clocks = Vec::new();
+        (app.run, &app.key, &found.risks, &found.title, view.cut).hash(&mut all);
+        found.says.iter().for_each(|text| text.hash(&mut all));
+        action.control().map(|c| c.id).hash(&mut all);
+        match action {
+            Action::Pick { option, .. } => option.label.hash(&mut all),
+            // It is done to whatever has the cursor.
+            Action::Menu(item) => (&item.path, view.focus).hash(&mut all),
+            Action::Press(c) if pastes(&c.label) => view.focus.hash(&mut all),
+            Action::Keys(chord, _) => (chord.to_string(), view.focus, view.default).hash(&mut all),
+            _ => {}
+        }
+        let around = about(app, action, view);
+        let says: HashSet<&str> = found.says.iter().map(String::as_str).collect();
+        for c in view.controls.iter().filter(|c| c.selected && c.role == Role::Row) {
+            (c.id, &c.label).hash(&mut all);
+        }
+        for c in around {
+            // A time that is part of what is asked has to stay as it is.
+            let told = says.contains(c.value.as_str()) || along(c).is_some();
+            let time = if c.role == Role::Text && !told { clock(&c.value) } else { None };
+            clocks.extend(time);
+            let value = if time.is_some() { "a clock" } else { &c.value };
+            // An option can be another each time its list is shown, and says the same.
+            let id = c.of.is_none().then_some(c.id);
+            (id, &c.label, value, c.tick.map(|t| t as u8), c.selected, c.secure).hash(&mut all);
+        }
+        Exactly { all: all.finish(), clocks, at }
+    }
+
+    /// Whether this is what it came to by now. A clock goes on, and no further than time does.
+    pub(crate) fn still(&self, now: &Exactly) -> bool {
+        let passed = now.at.since(self.at).as_secs() + 60;
+        let near = |(a, b): (&Clock, &Clock)| {
+            // Without "am" or "pm" it may show the same again after half a day.
+            let round = if a.half || b.half { A_DAY } else { A_DAY / 2 };
+            a.half == b.half && (b.at + A_DAY - a.at) % round <= passed
+        };
+        self.all == now.all && self.clocks.iter().zip(&now.clocks).all(near)
+    }
+}
+
+const A_DAY: u64 = 24 * 60 * 60;
+
+/// A time of day.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Clock {
+    /// In seconds.
+    at: u64,
+    /// Whether it says which half of the day.
+    half: bool,
+}
+
+/// The time of day, if that is all it says.
+pub(crate) fn clock(text: &str) -> Option<Clock> {
+    let digits = text.trim().trim_end_matches([' ', '.', 'A', 'P', 'M', 'a', 'p', 'm']);
+    // "5:1" is odds, or a score.
+    if digits.split(':').skip(1).any(|p| p.len() != 2) {
+        return None;
+    }
+    let half = text.trim()[digits.len()..].to_lowercase();
+    let parts: Vec<u64> = digits.split(':').map(str::parse).collect::<Result<_, _>>().ok()?;
+    let (h, m, s) = match parts[..] {
+        [h @ 0..24, m @ 0..60] => (h, m, 0),
+        [h @ 0..24, m @ 0..60, s @ 0..60] => (h, m, s),
+        _ => return None,
+    };
+    let h = match () {
+        () if half.contains('p') && h < 12 => h + 12,
+        () if half.contains('a') && h == 12 => 0,
+        () => h,
+    };
+    Some(Clock { at: (h * 60 + m) * 60 + s, half: !half.trim().is_empty() })
+}

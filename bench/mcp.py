@@ -33,4 +33,7 @@ class Client:
         return not r["isError"], r["content"][0]["text"], round((time.perf_counter() - t) * 1000)
     def look(self, app="", **k): return self.tool("look", app=app, **k)
     def act(self, app, *steps): return self.tool("act", app=app, steps=[s if isinstance(s, dict) else dict(zip(("do", "target", "text"), s)) for s in steps])
-    def close(self): self.p.stdin.close(); self.p.wait(5)
+    def close(self):
+        self.p.stdin.close()
+        try: self.p.wait(5)
+        finally: self.p.kill()  # one that doesn't end would keep whoever reads our output waiting

@@ -1,23 +1,28 @@
 //! The only way to an action. [`Hands::act`](crate::hands::Hands::act) takes a [`Permit`], and nothing
 //! outside this file can make one.
 //!
-//! A verdict comes from who is asking (trust), what the person agreed to beforehand (a job) and what
-//! will really happen (the step, as the app names it).
+//! A verdict comes from who is asking (trust), what the person agreed to beforehand (a job, a habit) and
+//! what will really happen (the step, as the app names it). Whatever isn't known to be harmless is asked.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::asking::{self, Exactly};
 use crate::hands::{Action, App, Kind, Moment, Ticket};
 use crate::job::Job;
+use crate::money::amounts;
+use crate::names;
+use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{self, Risk};
-use crate::text::clip;
-use crate::view::{Id, Role, View};
+use crate::says::scope;
+use crate::text::{clip, plainly};
+use crate::view::{Control, Role, View};
 
 /// How far the person trusts an agent. Ordered: a child gets the lower of its own and its parent's.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
 pub enum Trust {
     /// It has no tools.
     Off,
-    /// The person is asked about risky steps.
+    /// The person is asked about every step that isn't known to be harmless.
     #[default]
     Ask,
     /// Nothing asks.
@@ -35,6 +40,9 @@ pub struct Caller {
     pub only: Option<Vec<String>>,
     /// What the person agreed to beforehand.
     pub job: Option<Job>,
+    /// The [`Question::habit`] of each question the person doesn't want to be asked again. Kept by the
+    /// platform, since it outlives the engine.
+    pub habits: Vec<String>,
 }
 
 /// What an agent without any trust hears.
@@ -52,13 +60,17 @@ struct Leave {
     basis: Basis,
     /// What it answers, if it was more than an ordinary step.
     question: Option<Question>,
+    /// The job that counted it.
+    job: Option<Job>,
 }
 
 /// Why something was allowed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Basis {
-    /// It is an ordinary step.
+    /// It is known to be harmless.
     Ordinary,
+    /// The person said not to ask about this button any more.
+    Habit,
     /// A job the person approved covers it.
     Job,
     /// The person was asked, and said yes.
@@ -88,10 +100,12 @@ impl Permit {
         self.0.basis
     }
 
-    /// The leave in a permit that wasn't used, for the same question once more.
-    pub(crate) fn unspent(self) -> Option<Yes> {
-        let Leave { question, basis, .. } = *self.0;
-        question.map(|question| Yes { question, basis })
+    /// The person's yes in a permit that wasn't used, for the same question once more. A job gets its count
+    /// back, and is asked again: it can have ended in the meantime.
+    pub(crate) fn unspent(self) -> (Action, Option<Yes>) {
+        let Leave { question, basis, job, action, .. } = *self.0;
+        job.iter().for_each(Job::unused);
+        (action, question.filter(|_| basis == Basis::Person).map(|question| Yes { question, always: false }))
     }
 }
 
@@ -104,20 +118,35 @@ pub struct Question {
     pub window: String,
     /// What sort of step it is.
     pub risk: Risk,
-    /// What will happen, in the app's words.
+    /// All that is agreed to, in the app's words, sums of money first. It says so if something didn't fit.
     pub what: String,
     /// Who asks.
     pub caller: String,
-    /// What keys would act on: the control they go to, and what is selected.
-    on: Vec<(Id, String)>,
+    /// If the person may say not to ask again about this very button: what to keep, and to hand back in
+    /// [`Caller::habits`]. Readable, so that they can look through what they allowed and take it back. There
+    /// is none for a step that is risky by name, may send off a text, or can't be read.
+    pub habit: Option<String>,
+    /// Stands for everything it is about: words, fields, ticks, what is chosen and selected.
+    exactly: Exactly,
 }
 
-/// What the person said to a question. A yes to more than the one step, such as to a job, will be a
-/// word of its own here.
+impl Question {
+    /// Whether a yes to this is one to that, which would be asked now.
+    fn still(&self, now: &Question) -> bool {
+        // What is read is made of what was judged, and has the clocks in it.
+        let same = Question { exactly: now.exactly.clone(), what: now.what.clone(), ..self.clone() };
+        same == *now && self.exactly.still(&now.exactly)
+    }
+}
+
+/// What the person said to a question. A yes to a whole job will be a word of its own here.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Said {
     /// Yes, this once.
     Once,
+    /// Yes, and don't ask again: whoever asked keeps the question's [`habit`](Question::habit) from now on.
+    /// Only for a question that has one; to any other it is a yes for this once.
+    Always,
     /// No.
     No,
     /// Nothing, in the time they had.
@@ -131,7 +160,7 @@ impl Said {
     fn no(self) -> &'static str {
         match self {
             Said::No => "The person was asked and didn't allow it. Don't look for another way.",
-            Said::Once | Said::Nothing => {
+            Said::Once | Said::Always | Said::Nothing => {
                 "The person was asked and didn't answer, which counts as a no. Don't look for another way."
             }
             Said::Nobody => "The person couldn't be asked, which counts as a no. Don't look for another way.",
@@ -146,11 +175,18 @@ pub trait Ask: Sync {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said;
 }
 
-/// Leave to do what one question asks, from the person or from a permit that wasn't used.
+/// The person's leave to do what one question asks.
 #[derive(Debug)]
 pub struct Yes {
     question: Question,
-    basis: Basis,
+    always: bool,
+}
+
+impl Yes {
+    /// What needn't be asked again from now on.
+    pub(crate) fn habit(&self) -> Option<&String> {
+        self.question.habit.as_ref().filter(|_| self.always)
+    }
 }
 
 /// What the guard says.
@@ -192,35 +228,38 @@ impl Guard {
         if let Err(why) = self.admits(caller, &app) {
             return Verdict::Never(why);
         }
-        if let Some(why) = forbidden(&app, &action) {
+        if let Some(why) = forbidden(&app, &action, view) {
             return Verdict::Never(why.to_owned());
         }
-        let (mut basis, mut asked) = (Basis::Ordinary, None);
-        match risk::of(&app, &action, view, marked) {
-            None => {}
-            Some(_) if caller.trust == Trust::Full => basis = Basis::Full,
-            Some((risk, what)) => {
-                let window = view.controls.iter().find(|c| matches!(c.role, Role::Window | Role::Dialog));
-                let question = Question {
-                    app: app.name.clone(),
-                    window: window.map_or(String::new(), |w| clip(&w.label, 100)),
-                    risk,
-                    what,
-                    caller: clip(&caller.name, 40),
-                    on: under(&action, view),
-                };
-                basis = if let Some(yes) = yes.filter(|y| y.question == question) {
-                    yes.basis
-                } else if caller.job.as_ref().is_some_and(|j| j.covers(&app, risk, now)) {
-                    Basis::Job
-                } else {
-                    return Verdict::Ask(question);
-                };
-                asked = Some(question);
-            }
+        let (mut basis, mut asked, mut job) = (Basis::Ordinary, None, None);
+        if let Some(found) = risk::of(&app, &action, view, marked) {
+            let question = Question {
+                app: plainly(&app.name),
+                window: title(&app, &action, view),
+                risk: found.risks[0],
+                what: asking::words(&app, &action, view, &found),
+                caller: clip(&plainly(&caller.name), 40),
+                habit: found.habit.as_ref().map(|h| serde_json::json!(h).to_string()),
+                exactly: Exactly::of(&app, &action, view, &found, now),
+            };
+            basis = if caller.trust == Trust::Full {
+                Basis::Full
+            } else if yes.is_some_and(|y| y.question.still(&question)) {
+                Basis::Person
+            } else if question.habit.as_ref().is_some_and(|h| caller.habits.contains(h)) {
+                Basis::Habit
+            } else if let Some(covers) =
+                caller.job.as_ref().filter(|j| j.covers(&app, &costs(&found, &question), now))
+            {
+                job = Some(covers.clone());
+                Basis::Job
+            } else {
+                return Verdict::Ask(question);
+            };
+            asked = Some(question);
         }
         let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
-        Verdict::Go(Permit(Box::new(Leave { app, action, ticket, basis, question: asked })))
+        Verdict::Go(Permit(Box::new(Leave { app, action, ticket, basis, question: asked, job })))
     }
 
     /// Asks the person. An error is what to tell the agent.
@@ -231,7 +270,9 @@ impl Guard {
         over: &dyn Fn() -> bool,
     ) -> Result<Yes, &'static str> {
         match person.ask(&question, over) {
-            Said::Once if !over() => Ok(Yes { question, basis: Basis::Person }),
+            Said::Once | Said::Always if over() => Err(Said::Nothing.no()),
+            Said::Once => Ok(Yes { question, always: false }),
+            Said::Always => Ok(Yes { question, always: true }),
             said => Err(said.no()),
         }
     }
@@ -252,27 +293,50 @@ pub struct Case<'a> {
     pub now: Moment,
 }
 
-/// Keys act on whatever is selected, which the person can change while they think.
-fn under(action: &Action, view: &View) -> Vec<(Id, String)> {
-    let Action::Keys(_, at) = action else { return Vec::new() };
-    let selected = view.controls.iter().filter(|c| c.selected);
-    at.iter().chain(selected).map(|c| (c.id, c.label.clone())).collect()
+/// The risks a job has to cover: a sum of money in the question is one, whatever the step is called.
+fn costs(found: &risk::Found, question: &Question) -> Vec<Risk> {
+    let mut risks = found.risks.clone();
+    if !amounts(&question.what).is_empty() && !risks.contains(&Risk::Pay) {
+        risks.push(Risk::Pay);
+    }
+    risks
+}
+
+/// The title of the window it is about.
+fn title(app: &App, action: &Action, view: &View) -> String {
+    let around = scope(app, view, action.control());
+    let window = around.iter().find(|c| matches!(c.role, Role::Window | Role::Dialog));
+    window.map_or(String::new(), |w| clip(&plainly(&w.label), 100))
 }
 
 /// What nobody's trust allows.
-fn forbidden(app: &App, action: &Action) -> Option<&'static str> {
-    let secret = "thirdhand doesn't type passwords. Ask the person to.";
-    match action {
-        Action::Write(c, _) | Action::Set(c, _) if c.secure => Some(secret),
-        // Keys that go somewhere else or send what the person typed there are judged as such.
-        Action::Keys(chord, Some(c))
-            if c.secure && !["tab", "return", "escape"].contains(&chord.key.as_str()) =>
-        {
-            Some(secret)
+fn forbidden(app: &App, action: &Action, view: &View) -> Option<&'static str> {
+    let secret = |c: &Control| c.secure || c.role.writes() && names::password(&c.label);
+    if let Action::Start(_) = action
+        && !app.running
+        && !app.installed
+    {
+        return Some("It isn't where apps are installed, so it won't be opened.");
+    }
+    // A menu can type as well as any keys do, whatever its item is called.
+    if let (Action::Menu(_), Cursor::In(c)) = (action, cursor(view))
+        && secret(&c)
+    {
+        return Some(
+            "The cursor is in a password field, where thirdhand does nothing. Click somewhere else first.",
+        );
+    }
+    reach(app, action, view).iter().find_map(|thing| match thing {
+        Thing::Written(Cursor::In(c)) | Thing::Set(c, _) | Thing::Picked { of: c, .. } if secret(c) => {
+            Some("thirdhand doesn't type passwords. Ask the person to.")
         }
-        Action::Start(_) if !app.running && !app.installed => {
-            Some("It isn't where apps are installed, so it won't be opened.")
+        // Another computer's screen, or a field in a frame: whatever has the cursor there, it isn't told.
+        Thing::Written(Cursor::In(c)) if !c.role.acts() || c.role == Role::Image => Some(
+            "The cursor is in something thirdhand can't see into, so nothing is typed. Click a field first.",
+        ),
+        Thing::Written(Cursor::Unseen) => {
+            Some("The cursor is somewhere that isn't shown, so nothing is typed. Click the field first.")
         }
         _ => None,
-    }
+    })
 }

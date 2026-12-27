@@ -3,9 +3,9 @@
 use crate::guard::{Case, Permit, Verdict};
 use crate::hands::{Action, Scope};
 use crate::receipt::{Reason, Receipt, failed};
-use crate::run::{Make, Run};
+use crate::run::{Make, Run, still_filled};
 use crate::turns::{NoTurn, Turn, Turns};
-use crate::watch::{Acted, Lease, Undone};
+use crate::watch::{Acted, Judged, Lease, Seen, Undone};
 
 /// Held while the front is borrowed: one app at a time, or the wrong window would be given back.
 pub(crate) type OneFront = Turns<()>;
@@ -14,17 +14,30 @@ impl<'a> Run<'a> {
     /// Does in front what won't work from behind. Our turn may take a while to come, so what was judged
     /// before that is read and judged once more. The leave it had still counts, if it is the same.
     pub(crate) fn in_front(&mut self, permit: Permit, make: &Make<'_, 'a>) -> Result<Acted, Undone> {
-        let leave = permit.unspent();
+        let (_, yes) = permit.unspent();
         let _one = self.turn().map_err(Undone::Over)?;
         self.look(Scope::Visible).map_err(Undone::Over)?;
         let action = make(self).map_err(Undone::Over)?;
         if action.commits() && !self.still_filled() {
             return Err(Undone::Changed);
         }
-        let Verdict::Go(permit) = self.judge(action, leave.as_ref()) else { return Err(Undone::Changed) };
+        let began = self.watch.now();
+        let Verdict::Go(permit) = self.judge(action, yes.as_ref()) else { return Err(Undone::Changed) };
+        let judged = Judged { seen: self.seen.clone(), takes: self.watch.now().since(began) };
         let forward = self.forward().map_err(Undone::Over)?;
+        let (app, marked, filled) = (self.watch.app.clone(), self.marked, &self.filled);
+        let judge = |permit: Permit, view: &Seen, now| {
+            let (action, yes) = permit.unspent();
+            let sound = !action.commits() || still_filled(filled, view);
+            let case = Case { app: app.clone(), action, view, marked, now };
+            match self.guard.judge(&self.caller, case, yes.as_ref()) {
+                Verdict::Go(permit) if sound => Some(permit),
+                _ => None,
+            }
+        };
         let times = self.watch.borrowed.borrow().len();
-        let acted = self.watch.borrow(forward, &self.seen).and_then(|lease| lease.act(permit, &self.seen));
+        let acted =
+            self.watch.borrow(forward, &self.seen).and_then(|lease| lease.act(permit, judged, &judge));
         self.note_kept(times);
         acted
     }
@@ -61,7 +74,7 @@ impl<'a> Run<'a> {
             marked: false,
             now: self.watch.now(),
         };
-        match self.guard.judge(&self.call.caller, case, None) {
+        match self.guard.judge(&self.caller, case, None) {
             Verdict::Go(permit) => Ok(permit),
             _ => Err(Receipt::Refused(Reason::new("The app may not be brought forward."))),
         }

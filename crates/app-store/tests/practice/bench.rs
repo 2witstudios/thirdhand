@@ -1,6 +1,6 @@
 //! A brief with its files, and a run of the tool on the practice copy.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
@@ -21,6 +21,8 @@ pub(crate) const FAST: Pace = Pace { look: Duration::ZERO, limited: Duration::ZE
 /// A folder with a brief and its pictures, gone afterwards.
 pub(crate) struct Desk {
     pub(crate) dir: PathBuf,
+    /// Its clock, in seconds.
+    pub(crate) now: Cell<u64>,
 }
 
 /// Every secret the brief names.
@@ -40,7 +42,7 @@ impl Desk {
         let n = COUNT.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("app-store-test-{}-{n}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
-        let desk = Desk { dir };
+        let desk = Desk { dir, now: Cell::new(1_000_000_000) };
         for (name, side) in [("one", 1), ("two", 2), ("eins", 3)] {
             fs::write(desk.dir.join(format!("{name}.png")), png(1290, 2796, side)).unwrap();
         }
@@ -77,7 +79,7 @@ impl Desk {
     }
 
     fn run_args(&self, args: &[&str], wire: &dyn Wire, env: &dyn Fn(&str) -> Option<String>) -> Ran {
-        let outside = Outside { env, wire: Some(wire), pace: FAST };
+        let outside = Outside { env, wire: Some(wire), pace: FAST, now: &|| self.now.get() };
         let mut said = String::new();
         let mut args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
         args.insert(1, self.dir.join("brief.toml").display().to_string());
@@ -112,6 +114,18 @@ impl Ran {
         assert!(self.said.contains(says), "no \"{says}\" in:\n{}", self.said);
         self
     }
+}
+
+/// Whether every pair of a fault and a request is tried, which takes minutes of a processor. app-store.yml does so on
+/// each pull request that touches this.
+pub(crate) fn every() -> bool {
+    std::env::var_os("EVERY_FAULT").is_some()
+}
+
+/// Whether this pair has its turn. Otherwise one in so many has: the faults change from one request to the next, so
+/// that each request still meets some and each fault is still met.
+pub(crate) fn turn(pair: usize, of: usize) -> bool {
+    every() || pair.is_multiple_of(of)
 }
 
 /// Shares the work of a long test among four threads: each takes the moments that leave its number.

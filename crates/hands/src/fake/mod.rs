@@ -50,7 +50,12 @@ impl Fake {
 
 impl Hands for Fake {
     fn now(&self) -> Moment {
-        self.world().now
+        let mut world = self.world();
+        let thinks = Duration::from_millis(world.thinks);
+        if !thinks.is_zero() {
+            world.pass(thinks);
+        }
+        world.now
     }
 
     fn apps(&self) -> Vec<App> {
@@ -68,12 +73,6 @@ impl Hands for Fake {
 
     fn read(&self, app: &App, _: Scope, until: Moment) -> Result<View, Trouble> {
         let mut world = self.world();
-        world.reads += 1;
-        if world.hung_reads.contains(&world.reads) {
-            let longest = until.since(world.now).min(LONGEST_CALL);
-            world.pass(longest);
-            return Err(Trouble::Hung);
-        }
         world.reach(app.run, until)?;
         world.view(app.run).ok_or(Trouble::Gone)
     }
@@ -122,8 +121,15 @@ impl World {
     /// Asks an app something, which takes a moment.
     fn reach(&mut self, run: u64, until: Moment) -> Result<(), Trouble> {
         let moment = Duration::from_micros(500);
-        if self.now + moment > until || !self.answers(run, until) {
+        self.reads += 1;
+        let hung = self.hung_reads.contains(&self.reads);
+        if hung {
+            self.pass(until.since(self.now).min(LONGEST_CALL));
+        }
+        // One that wakes too late to answer by then hangs as well.
+        if hung || !self.answers(run, until) || self.now + moment > until {
             self.pass_until(until, moment);
+            self.met.0 += 1;
             return Err(Trouble::Hung);
         }
         self.pass(moment);

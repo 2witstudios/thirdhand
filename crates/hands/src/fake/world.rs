@@ -1,6 +1,6 @@
 //! Time, the front, and what apps do with what they were told.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use super::app::{Does, FakeApp, Known};
@@ -79,18 +79,24 @@ pub struct World {
     /// How often the system doesn't do it when the front is to go back.
     pub clings: usize,
     pub(super) record: FrontRecord,
-    /// Who was in front when last looked at, and since when.
-    pub(super) changed: (Option<u64>, Moment),
+    /// Who came to the front and when, as far as the system hasn't said so yet.
+    pub(super) changes: VecDeque<(Option<u64>, Moment)>,
     /// When the person has their hands on the keyboard, from and to.
     pub busy: Vec<(Moment, Moment)>,
     /// How the nth action goes wrong, counted from 1.
     pub twists: HashMap<usize, Twist>,
     /// Which reads get no answer, counted from 1.
     pub hung_reads: HashSet<usize>,
+    /// What an app does as it comes forward.
+    pub coming: Vec<Does>,
+    /// How many reads got no answer, and how often an app did something as it came forward.
+    pub met: (usize, usize),
     /// Milliseconds by which the nth event comes late, so that they arrive out of order.
     pub late: HashMap<usize, u64>,
     /// Milliseconds an app takes to come forward.
     pub sluggish: u64,
+    /// Milliseconds the engine thinks before it asks what time it is.
+    pub thinks: u64,
     pub acts: usize,
     pub reads: usize,
     /// What was done, by whose leave.

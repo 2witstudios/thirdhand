@@ -10,12 +10,34 @@ pub(crate) fn one_line(s: &str) -> String {
     clip(&flat(s), LONGEST)
 }
 
+/// Whether it is only what a plain English keyboard writes, so that nothing in it can hide or be written
+/// another way. Most of what apps say is, and needs no closer look.
+pub(crate) fn simple(s: &str) -> bool {
+    s.bytes().all(|b| matches!(b, b' '..=b'~'))
+}
+
 /// Without anything that starts a new line, or turns what follows around so that it reads as something else.
 pub(crate) fn flat(s: &str) -> String {
+    if simple(s) {
+        return s.to_owned();
+    }
     let breaks = ['\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'];
     let turns = |c: char| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}') || c.is_control();
     let one = s.replace("\r\n", "⏎").replace(breaks, "⏎");
     one.chars().filter(|c| !turns(*c)).collect()
+}
+
+/// All of a text, in a question to the person: on one line, with nothing unseen in it, and no way to end
+/// the quotes around it.
+pub(crate) fn plainly(s: &str) -> String {
+    if simple(s) {
+        return s.to_owned();
+    }
+    flat(s)
+        .chars()
+        .filter(|c| !invisible(*c))
+        .map(|c| if "“”„‟❝❞〝〞〟＂ˮ״″‶«»".contains(c) { '"' } else { c })
+        .collect()
 }
 
 /// At most this many characters, and a sign that there was more.

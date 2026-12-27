@@ -1,39 +1,40 @@
-//! Whether a step is one for the person to decide, going by what will really happen.
-//!
-//! Names can hide what they mean. So whatever can't be read, such as a button without a name or one
-//! word in two alphabets, counts as risky too.
+//! Whether a step is one for the person to decide. It is, unless all it reaches is known to do no harm;
+//! the risk only says what the question is called, and what no job and no habit may cover.
 
-use std::collections::HashMap;
 use std::fmt;
-use std::sync::LazyLock;
 
-use crate::chord::Chord;
+use crate::choosing::{choice, opened, pick, row};
+use crate::habit::habit;
 use crate::hands::{Action, App, Kind};
-use crate::text::{clip, invisible};
+use crate::known::OPENS;
+use crate::letters::{disguised, readable, spaced};
+use crate::names::{self, answers};
+use crate::reach::{Cursor, Thing, cursor, reach};
+use crate::text::plainly;
+use crate::using::{chooses, command, saves_more, used};
 use crate::view::{Control, Role, View};
-use crate::words::{HARMLESS, SPACED, UNSPACED};
 
 /// Why a person should decide.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
 pub enum Risk {
-    /// It goes to other people.
-    Send,
-    /// Something is lost.
-    Delete,
     /// It costs money.
     Pay,
+    /// Something is lost.
+    Delete,
     /// Others can see it or get it.
     Publish,
+    /// It goes to other people.
+    Send,
     /// It puts a program on the computer, or lets one run.
     Install,
     /// It opens a file, which can run it.
     Open,
     /// It goes to an address, which can carry data out.
     Go,
-    /// What it does can't be seen.
-    Unclear,
     /// The agent says so.
     Marked,
+    /// It isn't known to do no harm.
+    Unclear,
 }
 
 impl fmt::Display for Risk {
@@ -46,64 +47,189 @@ impl fmt::Display for Risk {
             Risk::Install => "installs or runs something",
             Risk::Open => "opens a file",
             Risk::Go => "goes to an address",
-            Risk::Unclear => "can't be told from its name",
+            Risk::Unclear => "isn't known to be harmless",
             Risk::Marked => "is risky, the agent says",
         })
     }
 }
 
-/// Buttons that say nothing by themselves; the window says what they agree to.
-const VAGUE: &str = "ok, okay, yes, confirm, accept, agree, i agree, allow, proceed, continue, done, finish, next, apply, go, \
-    ja, bestätigen, weiter, zustimmen, fertig, akzeptieren, erlauben, oui, confirmer, accepter, continuer, valider, autoriser, terminer, \
-    sí, si, sim, confirmar, aceptar, aceitar, continuar, permitir, conferma, accetta, continua, consenti, procedi, \
-    bevestigen, doorgaan, akkoord, toestaan, tak, potwierdź, zgadzam się, tamam, evet, onayla, да, ок, подтвердить, продолжить, разрешить, \
-    确定, 確定, 确认, 確認, 是, 好, 同意, 继续, 允许, はい, 続ける, 許可, 同意する, 확인, 예, 계속, 허용, 동의, نعم, موافق, تأكيد, כן, אישור, हाँ, ठीक है";
-/// Signs that stand on ordinary buttons, such as a calculator's.
-const SIGNS: &str = "+-−–×÷*/=%.,:;<>()[]{}√π∞±^&|~#$€£¥°'\"!?@_\\→←↑↓↔‹›«»▲▼◀▶△▽◁▷⏎⌫⏪⏩⏸⏯⏹⋯…•☰≡⌘⇧⌥✓✔";
-/// Keys with a modifier that do no harm when no menu says what they stand for.
-const TAME: [&str; 32] = [
-    "s", "c", "v", "x", "a", "z", "y", "f", "g", "n", "t", "b", "i", "u", "l", "+", "-", "=", "0", "1", "2",
-    "3", "left", "right", "up", "down", "home", "end", "pageup", "pagedown", "tab", "escape",
-];
-/// In an app that runs what it opens.
-const OPENS: [&str; 16] = [
-    "open",
-    "run",
-    "extract",
-    "launch",
-    "öffnen",
-    "ausführen",
-    "ouvrir",
-    "exécuter",
-    "abrir",
-    "ejecutar",
-    "executar",
-    "apri",
-    "esegui",
-    "openen",
-    "открыть",
-    "выполнить",
-];
-
-/// Why a person should decide on this, and what it is in the app's words. Nothing if it is ordinary.
-pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Option<(Risk, String)> {
-    let found = match action {
-        Action::Press(c) => press(app, c, view),
-        Action::Open(c) if app.kind == Kind::Files => Some((Risk::Open, quoted(&c.label))),
-        Action::Open(c) => button(c).then(|| press(app, c, view)).flatten(),
-        Action::Pick { option, .. } => name(&option.label),
-        Action::Menu(item) => menu(app, &item.path),
-        Action::Keys(chord, at) => keys(app, chord, at.as_ref(), view),
-        Action::Start(Some(file)) if app.kind == Kind::Files => Some((Risk::Open, quoted(file))),
-        Action::Start(_) | Action::Front | Action::Focus(_) | Action::Write(..) | Action::Set(..) => None,
-        Action::Unfold(_) | Action::Fold(_) => None,
-    };
-    found.or_else(|| marked.then(|| (Risk::Marked, called(action))))
+/// Why a person should decide on something.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct Found {
+    /// Every risk in it: those of its name first, then those the window speaks of. A job has to cover them all.
+    pub(crate) risks: Vec<Risk>,
+    /// What it is called.
+    pub(crate) title: String,
+    /// What the window says that this agrees to, refuses or is about.
+    pub(crate) says: Vec<String>,
+    /// What a "don't ask again" would be for, from the app inwards. Nothing if there can't be one.
+    pub(crate) habit: Option<Vec<String>>,
 }
 
-/// All of it, since a yes is for what it says to the last letter. It can't end its own quotes.
-fn quoted(s: &str) -> String {
-    format!("“{}”", s.replace(['“', '”'], "\""))
+impl Found {
+    /// Whether nothing worse is known of it than that it isn't known.
+    pub(crate) fn is_only_unknown(&self) -> bool {
+        self.risks == [Risk::Unclear]
+    }
+
+    pub(crate) fn new(risk: Risk, title: impl Into<String>) -> Found {
+        Found { risks: vec![risk], title: title.into(), says: Vec::new(), habit: None }
+    }
+
+    /// Nothing if there are no risks. What is only unknown comes last, and each once.
+    pub(crate) fn all(mut risks: Vec<Risk>, title: String) -> Option<Found> {
+        risks.sort_by_key(|r| if matches!(r, Risk::Marked | Risk::Unclear) { *r as u8 } else { 0 });
+        let mut seen = Vec::new();
+        risks.retain(|r| {
+            !seen.contains(r) && {
+                seen.push(*r);
+                true
+            }
+        });
+        (!risks.is_empty()).then_some(Found { risks, title, says: Vec::new(), habit: None })
+    }
+}
+
+/// Why a person should decide on this. Nothing if all of it is known to do no harm.
+pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Option<Found> {
+    let mut found: Vec<Found> = Vec::new();
+    for one in reach(app, action, view).iter().filter_map(|t| judged(app, t, view)) {
+        if !found.contains(&one) {
+            found.push(one);
+        }
+    }
+    if marked {
+        let title = if found.is_empty() { called(action) } else { String::new() };
+        found.push(Found::new(Risk::Marked, title));
+    }
+    let habit = if let [one] = &found[..] { one.habit.clone() } else { None };
+    let risks: Vec<Risk> = found.iter().flat_map(|f| f.risks.iter().copied()).collect();
+    let titles: Vec<&str> = found.iter().map(|f| f.title.as_str()).filter(|t| !t.is_empty()).collect();
+    let mut all = Found::all(risks, titles.join(" and "))?;
+    all.habit = habit;
+    for text in found.into_iter().flat_map(|f| f.says) {
+        if !all.says.contains(&text) {
+            all.says.push(text);
+        }
+    }
+    Some(all)
+}
+
+fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
+    match thing {
+        Thing::Used(c) if chooses(c) => choice(app, c, None, view),
+        Thing::Used(c) => used(app, c, view),
+        Thing::Chosen(c) if names::agrees(&c.label) || answers(&c.label).is_some() => used(app, c, view),
+        // In a file manager a click only selects.
+        Thing::Chosen(c) if c.role == Role::Row && app.kind == Kind::Files && !c.page => None,
+        Thing::Chosen(c) if c.role == Role::Row => row(app, c, view),
+        Thing::Chosen(c) if c.role == Role::MenuButton => used(app, c, view),
+        Thing::Chosen(c) => choice(app, c, None, view),
+        Thing::Set(c, to) => choice(app, c, *to, view),
+        Thing::Opened(c) if names::plain_text(&c.label) && app.kind == Kind::Files => None,
+        Thing::Opened(c) if app.kind == Kind::Files || names::file(&c.label) => {
+            Some(Found::new(Risk::Open, format!("open {}", title(c))))
+        }
+        Thing::Opened(c) => opened(app, c, view),
+        Thing::Command { of, option } => command(app, of, option, view),
+        Thing::Picked { of, option } => pick(app, of, option, view),
+        Thing::Item(path) => item(app, path, view),
+        Thing::Written(Cursor::In(c)) if c.role.writes() => None,
+        Thing::Written(_) => Some(Found::new(Risk::Unclear, "type where no text field is known to be")),
+        Thing::Sent(field) => Some(sent(app, field.as_ref())),
+        Thing::Address(c) => {
+            let to = if c.value.trim().is_empty() { &c.label } else { &c.value };
+            Some(Found::new(Risk::Go, format!("go to {}, by {}", host(to), quoted(to))))
+        }
+        Thing::Removed(all) => {
+            let names: Vec<String> = all.iter().map(title).collect();
+            let what = if names.is_empty() { "whatever is selected".to_owned() } else { names.join(", ") };
+            Some(Found::new(Risk::Delete, format!("delete {what}")))
+        }
+        Thing::File(path) => Some(Found::new(Risk::Open, format!("open {}", quoted(path)))),
+        Thing::Formula(text) => Some(Found::new(
+            Risk::Unclear,
+            format!("write the formula {}, which may carry data out", quoted(text)),
+        )),
+        Thing::Dark(why) => Some(Found::new(Risk::Unclear, *why)),
+    }
+}
+
+/// The names of keys, menus and buttons with which an app that keeps files opens them.
+pub(crate) fn opens(label: &str) -> bool {
+    OPENS.has(&spaced(&readable(label)))
+}
+
+/// Whether a person who reads the name knows what it says.
+pub(crate) fn told(label: &str) -> bool {
+    !blank(label) && !disguised(&spaced(&readable(label)))
+}
+
+pub(crate) fn blank(label: &str) -> bool {
+    readable(label).trim().is_empty()
+}
+
+fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
+    let last = path.last().map_or("", String::as_str);
+    // "Edit > Undo Delete" brings it back; "Format > Font" erases no disk.
+    let (undoes, about) = match path {
+        [menu, _, ..] => (names::undoes(menu, last), usize::from(names::formats(menu))),
+        _ => (false, 0),
+    };
+    let named = if undoes { &[] } else { &path[about..] };
+    let mut risks: Vec<Risk> = named.iter().flat_map(|p| names::risks(p)).collect();
+    if names::file(last) || app.kind == Kind::Files && path.iter().any(|p| opens(p)) {
+        risks.push(Risk::Open);
+    }
+    let inner = &path[..path.len().saturating_sub(1)];
+    // A menu that shows things can have another in it that doesn't: View > Developer.
+    let shows = |p: &String| names::looking(p) || names::harmless(p);
+    let looks = inner.first().is_some_and(|p| names::looking(p)) && inner.iter().all(shows)
+        || inner.iter().any(|p| names::sorts(p));
+    let saves = names::saves(last) || path.len() == 2 && names::saves_in(&path[0], last);
+    let on = if let Cursor::In(c) = cursor(view) { Some(c) } else { None };
+    let known = !blank(last)
+        && (looks || undoes || names::harmless(last) || saves && !saves_more(app, view, on.as_ref()));
+    if risks.is_empty() && !known {
+        risks.push(Risk::Unclear);
+    }
+    let mut found = Found::all(risks, quoted(&path.join(" > ")))?;
+    if found.risks == [Risk::Unclear] && path.iter().all(|p| told(p)) {
+        let what = ["menu".to_owned()].into_iter().chain(path.iter().cloned()).collect();
+        // It is done to what is selected, wherever that is.
+        found.habit = habit(app, view, &view.controls, None, what);
+    }
+    Some(found)
+}
+
+fn sent(app: &App, field: Option<&Control>) -> Found {
+    match field {
+        Some(c) => {
+            let sends = app.kind == Kind::Messenger || c.page || c.role == Role::Area;
+            let risk = if sends { Risk::Send } else { Risk::Unclear };
+            Found::new(risk, format!("Return in {}, which has {}", title(c), quoted(&c.value)))
+        }
+        None if app.kind == Kind::Messenger => {
+            Found::new(Risk::Send, "Return, which may send what is written")
+        }
+        None => Found::new(Risk::Unclear, "Return, with nothing that shows what it does"),
+    }
+}
+
+/// The app's words, which can't end their own quotes.
+pub(crate) fn quoted(s: &str) -> String {
+    format!("“{}”", plainly(s))
+}
+
+/// What to call a control when asking about it.
+pub(crate) fn title(c: &Control) -> String {
+    let value = c.value.trim();
+    match (blank(&c.label), value.is_empty() || value == c.label || c.role.writes()) {
+        (true, true) => format!("a {} with no name", c.role.word()),
+        (true, false) => format!("a {} that says {}", c.role.word(), quoted(value)),
+        (false, true) => quoted(&c.label),
+        (false, false) => format!("{}, {}", quoted(&c.label), quoted(value)),
+    }
 }
 
 fn called(action: &Action) -> String {
@@ -111,242 +237,24 @@ fn called(action: &Action) -> String {
         Action::Menu(item) => quoted(&item.path.join(" > ")),
         Action::Keys(chord, _) => chord.to_string(),
         Action::Pick { option, .. } => quoted(&option.label),
-        a => a.control().map_or(String::new(), |c| quoted(&c.label)),
+        a => a.control().map_or(String::new(), title),
     }
 }
 
-fn button(c: &Control) -> bool {
-    matches!(
-        c.role,
-        Role::Button | Role::Link | Role::MenuItem | Role::Option | Role::MenuButton | Role::Image
-    )
-}
-
-fn press(app: &App, c: &Control, view: &View) -> Option<(Risk, String)> {
-    match c.role {
-        // Choosing one of these shows or marks something. What is in a row was written by anyone.
-        Role::Row | Role::Tab | Role::Radio | Role::Disclosure | Role::Slider | Role::Stepper => return None,
-        Role::Field | Role::Area | Role::Combo => return None,
-        _ => {}
-    }
-    if let Some(risk) = name(&c.label) {
-        return Some(risk);
-    }
-    if app.kind == Kind::Files && button(c) && opens(&c.label) {
-        return Some((Risk::Open, quoted(&c.label)));
-    }
-    if matches!(c.role, Role::Checkbox | Role::Switch | Role::Image) {
-        return None;
-    }
-    let says = readable(&c.label);
-    if says.chars().all(char::is_whitespace) {
-        return Some((Risk::Unclear, "a button with no name".to_owned()));
-    }
-    if !says.chars().any(char::is_alphanumeric)
-        && !says.chars().all(|s| SIGNS.contains(s) || s.is_whitespace())
-    {
-        return Some((Risk::Unclear, quoted(&c.label)));
-    }
-    if entries(VAGUE).any(|v| v == spaced(&says).trim()) {
-        let around = view.around(c.id).iter().filter(|t| t.speaks() || t.role == Role::Window);
-        let mut said = around.flat_map(|t| [&t.label, &t.value]);
-        return said.find_map(|t| {
-            name(t).map(|(r, _)| {
-                (r, format!("{}, where the window says {}", quoted(&c.label), quoted(&clip(t, 200))))
-            })
-        });
-    }
-    None
-}
-
-fn menu(app: &App, path: &[String]) -> Option<(Risk, String)> {
-    let whole = quoted(&path.join(" > "));
-    // The menu's own name says where it is, not what it does. A menu inside it does: Share > Mail.
-    let telling = if path.len() > 1 { &path[1..] } else { path };
-    let risk = telling.iter().rev().find_map(|p| name(p)).map(|(r, _)| r);
-    let opened = app.kind == Kind::Files && telling.iter().any(|p| opens(p));
-    risk.or(opened.then_some(Risk::Open)).map(|r| (r, whole))
-}
-
-/// Keys no menu item stands for.
-fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Option<(Risk, String)> {
-    let because = |risk, what: &str| Some((risk, format!("{what} ({chord})")));
-    let writing = at.is_some_and(|c| c.role.writes());
-    let files = app.kind == Kind::Files;
-    match chord.key.as_str() {
-        // In a text field it removes a character; in a list, whatever is selected.
-        "delete" | "backspace" if !writing || chord.cmd => return because(Risk::Delete, "delete"),
-        "delete" | "backspace" => return None,
-        "return" | "o" | "down" if files && (chord.is("return") || chord.commands()) => {
-            return because(Risk::Open, "open what is selected");
+/// Where an address leads, whatever else it says: `https://bank.example.com:x@evil.example.com/` leads to
+/// evil.example.com, and so does `evil.example.com/?https://bank.example.com`.
+fn host(address: &str) -> String {
+    let clear = readable(address);
+    let clear = clear.trim();
+    let scheme = |s: &str| s.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
+    let rest = match clear.split_once(':') {
+        // Browsers don't care how many slashes there are, or which.
+        Some((s, rest)) if ["http", "https"].iter().any(|web| s.eq_ignore_ascii_case(web)) => {
+            rest.trim_start_matches(['/', '\\'])
         }
-        "d" if files && chord.commands() => return because(Risk::Delete, "delete"),
-        "return" | "space" => {}
-        _ if !chord.commands() => return None,
-        "s" if chord.alt => return because(Risk::Send, "send"),
-        k if TAME.contains(&k) && !chord.alt => return None,
-        _ => return because(Risk::Unclear, "keys that no menu explains"),
-    }
-    if let Some(on) = at.filter(|c| button(c)) {
-        return press(app, on, view);
-    }
-    if chord.is("space") {
-        return None;
-    }
-    if app.kind == Kind::Messenger || chord.commands() {
-        return because(Risk::Send, "send");
-    }
-    if let Some(risk) = view.default.and_then(|b| view.get(b)).and_then(|b| press(app, b, view)) {
-        return Some(risk);
-    }
-    match at.filter(|_| app.kind == Kind::Browser && writing) {
-        Some(c) if !c.page => Some((Risk::Go, format!("go to {}", quoted(&c.value)))),
-        Some(c) if c.role == Role::Area => because(Risk::Send, "send or post"),
-        _ => None,
-    }
-}
-
-fn opens(label: &str) -> bool {
-    spaced(&readable(label)).split(' ').any(|w| OPENS.contains(&w))
-}
-
-/// The risk a name speaks of.
-pub(crate) fn name(label: &str) -> Option<(Risk, String)> {
-    let clear = readable(label);
-    let words = spaced(&clear);
-    if words.split(' ').any(two_alphabets) {
-        return Some((Risk::Unclear, quoted(label)));
-    }
-    let lexicon = &*LEXICON;
-    let risk = lexicon.find(&words).or_else(|| lexicon.find(&spaced(&humps(&clear)))).or_else(|| {
-        // "D E L E T E"
-        let letters: Vec<&str> = words.split_whitespace().collect();
-        let spelled = letters.len() > 2 && letters.iter().all(|l| l.chars().count() == 1);
-        spelled.then(|| lexicon.find(&format!(" {} ", letters.concat()))).flatten()
-    });
-    risk.map(|r| (r, quoted(label)))
-}
-
-struct Lexicon {
-    /// By an entry's first word, or for stems its first letters.
-    whole: HashMap<&'static str, Vec<(Risk, &'static str)>>,
-    stems: Vec<(Risk, &'static str)>,
-    /// Names that are risky only when there is nothing else in them.
-    alone: Vec<(Risk, &'static str)>,
-    anywhere: Vec<(Risk, &'static str)>,
-    harmless: Vec<String>,
-}
-
-static LEXICON: LazyLock<Lexicon> = LazyLock::new(|| {
-    let mut l = Lexicon {
-        whole: HashMap::new(),
-        stems: Vec::new(),
-        alone: Vec::new(),
-        anywhere: Vec::new(),
-        harmless: Vec::new(),
+        Some((s, rest)) if scheme(s) => rest.strip_prefix("//").unwrap_or(clear),
+        _ => clear,
     };
-    for (risk, list) in SPACED {
-        for entry in entries(list) {
-            match (entry.strip_suffix('*'), entry.strip_prefix('=')) {
-                (Some(stem), _) => l.stems.push((*risk, stem)),
-                (_, Some(name)) => l.alone.push((*risk, name)),
-                _ => {
-                    l.whole.entry(entry.split(' ').next().unwrap_or(entry)).or_default().push((*risk, entry))
-                }
-            }
-        }
-    }
-    l.anywhere = UNSPACED.iter().flat_map(|(risk, list)| entries(list).map(move |e| (*risk, e))).collect();
-    l.harmless = entries(HARMLESS).map(|e| format!(" {e} ")).collect();
-    // The longer phrase first, so "order by" doesn't break up "in order by".
-    l.harmless.sort_by_key(|e| std::cmp::Reverse(e.len()));
-    l
-});
-
-impl Lexicon {
-    /// Looks in words with one space around each.
-    fn find(&self, words: &str) -> Option<Risk> {
-        if let Some((risk, _)) = self.alone.iter().find(|(_, e)| *e == words.trim()) {
-            return Some(*risk);
-        }
-        let mut words = words.to_owned();
-        for phrase in &self.harmless {
-            if words.contains(phrase.as_str()) {
-                words = words.replace(phrase.as_str(), " | ");
-            }
-        }
-        let has = |entry: &str| {
-            words
-                .match_indices(entry)
-                .any(|(at, _)| words[..at].ends_with(' ') && words[at + entry.len()..].starts_with(' '))
-        };
-        let whole = words.split(' ').filter_map(|w| self.whole.get(w)).flatten().find(|(_, e)| has(e));
-        let stem = || self.stems.iter().find(|(_, s)| words.split(' ').any(|w| w.starts_with(s)));
-        let inside = || self.anywhere.iter().find(|(_, e)| words.contains(e));
-        whole.or_else(stem).or_else(inside).map(|(r, _)| *r)
-    }
-}
-
-fn entries(list: &'static str) -> impl Iterator<Item = &'static str> {
-    list.split(',').map(str::trim).filter(|e| !e.is_empty())
-}
-
-/// Without characters that take no room, and with wide letters made ordinary.
-fn readable(label: &str) -> String {
-    let wide = |c: char| match c {
-        '\u{ff01}'..='\u{ff5e}' => char::from_u32(c as u32 - 0xfee0).unwrap_or(c),
-        '’' => '\'',
-        c if c.is_whitespace() => ' ',
-        c => c,
-    };
-    label.chars().filter(|c| c.is_whitespace() || !invisible(*c)).map(wide).collect()
-}
-
-/// Its words in small letters, with exactly one space before, between and after them.
-fn spaced(label: &str) -> String {
-    let lower = label.to_lowercase();
-    let known: String = lower
-        .chars()
-        .map(|c| PICTURES.iter().find(|p| p.0 == c).map_or(c.to_string(), |p| format!(" {} ", p.1)))
-        .collect();
-    // Marks above a letter can be written as characters of their own, which aren't letters.
-    let part = |c: char| c.is_alphanumeric() || c == '\'' || ('\u{300}'..='\u{36f}').contains(&c) || joins(c);
-    let words: Vec<&str> = known.split(|c| !part(c)).filter(|w| !w.is_empty()).collect();
-    format!(" {} ", words.join(" "))
-}
-
-/// Vowel signs of Indic scripts and Thai, which Rust doesn't count as letters.
-fn joins(c: char) -> bool {
-    matches!(c, '\u{900}'..='\u{903}' | '\u{93a}'..='\u{94f}' | '\u{e31}'..='\u{e4e}')
-}
-
-const PICTURES: [(char, &str); 8] = [
-    ('🗑', "delete"),
-    ('📤', "send"),
-    ('📨', "send"),
-    ('✉', "send"),
-    ('🛒', "buy"),
-    ('💳', "pay"),
-    ('💸', "pay"),
-    ('🚀', "publish"),
-];
-
-/// "deleteAccount" as "delete Account".
-fn humps(label: &str) -> String {
-    let mut out = String::new();
-    let mut small = false;
-    for c in label.chars() {
-        if small && c.is_uppercase() {
-            out.push(' ');
-        }
-        small = c.is_lowercase();
-        out.push(c);
-    }
-    out
-}
-
-/// Letters that look the same in two alphabets can spell a word that isn't the one it looks like.
-fn two_alphabets(word: &str) -> bool {
-    let latin = word.chars().any(|c| c.is_ascii_alphabetic() || ('\u{c0}'..='\u{24f}').contains(&c));
-    latin && word.chars().any(|c| ('\u{370}'..='\u{52f}').contains(&c) && c != 'µ')
+    let host = rest.split(['/', '?', '#', '\\']).next().unwrap_or(rest);
+    plainly(host.rsplit('@').next().unwrap_or(host).trim())
 }

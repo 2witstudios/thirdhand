@@ -1,5 +1,9 @@
 name: Windows
-on: { push: { branches: ["**"] }, workflow_dispatch: }
+# The prototype's. Only when it or its tests have changed: hosted machines are shared.
+on:
+  push:
+    paths: ["windows/**", "bench/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: "windows-${{ github.ref }}", cancel-in-progress: true }
 env: { PYTHONUTF8: 1 }

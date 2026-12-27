@@ -33,15 +33,19 @@ impl Job {
         }
     }
 
-    /// Whether it covers a step, which is then counted.
-    pub(crate) fn covers(&self, app: &App, risk: Risk, now: Moment) -> bool {
+    /// Whether it covers all the risks of a step, which is then counted.
+    pub(crate) fn covers(&self, app: &App, risks: &[Risk], now: Moment) -> bool {
         let meant = self.apps.iter().any(|a| a.eq_ignore_ascii_case(&app.key));
         let less = |n: u32| n.checked_sub(1);
         // What can't be seen or was marked by the agent wasn't part of what the person read.
         meant
-            && !matches!(risk, Risk::Unclear | Risk::Marked)
-            && self.risks.contains(&risk)
+            && risks.iter().all(|r| !matches!(r, Risk::Unclear | Risk::Marked) && self.risks.contains(r))
             && now < self.until
             && self.left.fetch_update(Ordering::Relaxed, Ordering::Relaxed, less).is_ok()
+    }
+
+    /// Takes back the count of a step that wasn't done.
+    pub(crate) fn unused(&self) {
+        self.left.fetch_add(1, Ordering::Relaxed);
     }
 }

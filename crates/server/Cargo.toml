@@ -8,6 +8,8 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
+# messages, and the question that goes through the client
+asking.workspace = true
 engine.workspace = true
 # MCP is JSON
 serde_json = "1"
