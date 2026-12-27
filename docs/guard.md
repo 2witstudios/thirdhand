@@ -175,7 +175,13 @@ Changed in the tests of this review and the eighth, with the reason beside each:
 - **What stops a button by its name stops a link and a tab of that name.**
 - **Where a link leads is in the question, and is held to the rule for it**, by a click, `open` and Return.
 
-The first of them found one more by itself: a name in two scripts was only unknown, whatever else it said, so "delete: never" let it past at Full. Being hidden adds to what a name says now.
+`every_way.rs` has three more, for the same names:
+
+- **Knowing less is never milder**: with the name, a text, a box, an address or the rest of the window unreadable, what was asked about is asked about, and what a rule stopped is stopped by the rule for `unclear`. This failed in 385 cases on that code. Outside a dialog it leaves out known harmless names and links that are only looked at, since no long page is read whole.
+- **A step gets one answer by any way**: a click, `open`, Return, Space and the default button; saving by the button and by the menu.
+- **What is ordinary stays free**, also under "pay: never": products with prices, plain links, tabs, saving a plain document.
+
+The first of all these found one more by itself: a name in two scripts was only unknown, whatever else it said, so "delete: never" let it past at Full. Being hidden adds to what a name says now.
 
 Found on the way, by its author: a control in the tools for developers could never be used, since the platform was told another place for it than it had read. Now that it can, those tools belong to each frame of the page beside them as well.
 
