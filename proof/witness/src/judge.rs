@@ -25,6 +25,9 @@ const BACK: u64 = SETTLE;
 /// A longer time without a look could hide something.
 const BLIND: u64 = 500_000;
 
+/// How a line begins that is no step of the agent's, but what thirdhand said of the last one.
+const SAID: &str = "thirdhand said";
+
 struct Loss {
     at: u64,
     what: String,
@@ -79,6 +82,7 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
         "blind_ms": blind / 1000,
         "gaps": story.blind.iter().map(|(from, to)| json!([ms(*from), (to - from) / 1000])).collect::<Vec<_>>(),
         "lost": losses.iter().map(|l| json!({ "at_ms": ms(l.at), "what": l.what, "during": story.step(l.at) })).collect::<Vec<_>>(),
+        "said": story.steps.iter().filter(|(_, s)| s.starts_with(SAID)).map(|(at, s)| json!([ms(*at), s])).collect::<Vec<_>>(),
         "openings": openings.iter().map(|(o, keys)| json!({ "by": o.by, "at_ms": ms(o.from), "ms": (o.to - o.from) / 1000, "keys": keys, "seen": o.seen, "during": story.step(o.from) })).collect::<Vec<_>>(),
         "borrowed": borrowed.iter().map(|b| json!({ "what": b.what, "by": b.by, "at_ms": ms(b.from), "ms": (b.to - b.from) / 1000, "during": story.step(b.from) })).collect::<Vec<_>>(),
     });
