@@ -1,0 +1,49 @@
+name: Windows
+on: { push: { branches: ["**"] }, workflow_dispatch: }
+permissions: { contents: read }
+concurrency: { group: "windows-${{ github.ref }}", cancel-in-progress: true }
+env: { PYTHONUTF8: 1 }
+# Both kinds are free for a public repository. The Server one has the classic Notepad, the Windows 11 one is what people use.
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: windows/build.ps1
+      - name: Safety rules
+        run: cd windows; cargo test --release --target-dir ../build/target --bin thirdhand
+      - uses: actions/upload-artifact@v4
+        with: { name: "build-${{ matrix.os }}", path: build/windows, retention-days: 3 }
+  test:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 7
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], suite: [bench/test.py, bench/web/test.py, bench/quick.py, bench/typing.py] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: "build-${{ matrix.os }}", path: build/windows }
+      - name: What this machine is
+        run: |
+          Add-Type -A System.Windows.Forms
+          "session $((Get-Process -Id $PID).SessionId), interactive $([Environment]::UserInteractive), screen $([Windows.Forms.SystemInformation]::VirtualScreen.Size)"
+          "$((Get-CimInstance Win32_OperatingSystem).Caption) $((Get-CimInstance Win32_OperatingSystem).BuildNumber)"
+          "Chrome $((Get-Item 'C:\Program Files*\Google\Chrome\Application\chrome.exe' | Select-Object -First 1).VersionInfo.ProductVersion)"
+          "Notepad: $((Get-AppxPackage *Notepad*).Version) $((Get-Command notepad.exe).Source)"
+      - name: Test
+        timeout-minutes: 5
+        run: python ${{ matrix.suite }}
+      - name: Keep what a failure left
+        if: failure()
+        run: |
+          New-Item -ItemType Directory -Force bench/out/kept | Out-Null
+          Copy-Item ~/.thirdhand/log.jsonl bench/out/kept -ErrorAction SilentlyContinue
+          python -c "import sys; sys.path.insert(0, 'bench'); import here; here.keep('at the end')"
+          "$('${{ matrix.suite }}' -replace '\W', '-')" | ForEach-Object { "NAME=kept-${{ matrix.os }}-$_" >> $env:GITHUB_ENV }
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: "${{ env.NAME }}", path: bench/out/kept, retention-days: 7 }

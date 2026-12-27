@@ -1,11 +1,20 @@
 """What differs between the Mac and Windows for the tests: where things are built, and starting and ending apps.
 Nothing is ended that wasn't started here, except on the Mac, where the tests own TextEdit and Calculator."""
-import ctypes, os, pathlib, subprocess, sys, threading, time
+import ctypes, json, os, pathlib, subprocess, sys, threading, time
 ROOT = pathlib.Path(__file__).resolve().parent.parent; OUT = ROOT / "bench/out"; OUT.mkdir(exist_ok=True); APP = "HandFixture"; WINDOWS = sys.platform == "win32"
 sh = lambda *a: subprocess.run([str(x) for x in a], capture_output=True, text=True)
+CI = "CI" in os.environ; KEPT = OUT / "kept"
+def keep(name, **records):
+    """On a hosted machine, keep what a failed check leaves: the apps' records and a picture of the screen. Never on a person's."""
+    if not CI: return
+    at = KEPT / "".join(c if c.isascii() and c.isalnum() else "-" for c in name)[:60]; at.mkdir(parents=True, exist_ok=True)
+    for f in OUT.glob("*.json"): (at / f.name).write_bytes(f.read_bytes())
+    for k, v in records.items(): (at / f"{k}.json").write_text(json.dumps(v, indent=1), "utf-8")
+    picture(at / "screen.png")
 
 if WINDOWS:
     BUILT = ROOT / "build" / os.environ.get("PROFILE", "windows"); BIN = BUILT / "thirdhand.exe"; FIXTURE = BUILT / "HandFixture.exe"
+    WITNESS = BUILT / "witness.exe"
     EDITOR, SHELL, SCRIPTS, SCRIPT = "Notepad", "Command Prompt", "powershell_ise", ("ran.cmd", "@echo ran> \"{mark}\"\n")
     ours = {}
     def names():
@@ -24,6 +33,9 @@ if WINDOWS:
         what = {"Calculator": "calc.exe", "Notepad": "notepad.exe"}[name]; si = subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4)
         subprocess.Popen([what, *file], startupinfo=si)
     def load(): return 0
+    def picture(to):
+        sh("powershell", "-NoProfile", "-Command", "Add-Type -A System.Windows.Forms,System.Drawing; $s=[Windows.Forms.SystemInformation]::VirtualScreen; $b=New-Object Drawing.Bitmap $s.Width,$s.Height; "
+           f"[Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location,[Drawing.Point]::Empty,$s.Size); $b.Save('{to}')")
     def close(name):
         """Ask an app the tests opened to close, as its close button does."""
         if name in ours: p = ours.pop(name); p.terminate(); p.wait(); return
@@ -63,7 +75,7 @@ if WINDOWS:
     def editor_free():
         """Notepad reopens the tabs it had, unsaved ones too, so it is used only when the person said so."""
         tabs = pathlib.Path(os.environ["LOCALAPPDATA"], "Packages/Microsoft.WindowsNotepad_8wekyb3d8bbwe/LocalState/TabState")
-        return not running(EDITOR) and ("NOTEPAD_OK" in os.environ or not (tabs.exists() and any(tabs.iterdir())))
+        return not running(EDITOR) and (CI or "NOTEPAD_OK" in os.environ or not (tabs.exists() and any(tabs.iterdir())))
     def copy_app(to): import shutil; to = to.with_suffix(".exe"); shutil.copy(FIXTURE, to); return to
     CHROME_ID = "chrome.exe"
     def chrome_up(profile, url):
@@ -86,6 +98,7 @@ if WINDOWS:
     def remove_app(at): at.unlink()
 else:
     BUNDLE = ROOT / "build/thirdhand.app"; BIN = BUNDLE / "Contents/MacOS/thirdhand"; FIXTURE = ROOT / "build/HandFixture.app"
+    WITNESS = ROOT / "build/witness"
     EDITOR, SHELL, SCRIPTS, SCRIPT = "TextEdit", "Terminal", "Script Editor", ("ran.command", "#!/bin/sh\ntouch '{mark}'\n")
     def pids(name): return set(sh("pgrep", "-x", name).stdout.split())
     def running(name): return bool(pids(name))
@@ -93,6 +106,7 @@ else:
     def app_up(name, *args): sh("open", "-g", "-n", ROOT / f"build/{name}.app", "--args", *args)
     def system_up(name, *file): sh("open", "-g", "-a", name, *file)
     def load(): return round(os.getloadavg()[0])
+    def picture(to): sh("screencapture", "-x", to)
     def close(name): sh("pkill", "-x", name); time.sleep(.3)
     def opened(name, before): pass
     def editor_free(): return not running(EDITOR)

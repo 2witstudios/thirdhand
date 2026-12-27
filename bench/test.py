@@ -4,7 +4,10 @@ import here
 from here import APP, BIN, EDITOR, OUT
 from mcp import Client, Watch, quiet, start
 STATE = OUT / "test-state.json"; WINDOWS = here.WINDOWS; bad = []
-def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {saw}"), flush=True); ok or bad.append(name)
+def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {saw}"), flush=True); ok or (bad.append(name), here.keep(name))
+def skip(why):
+    """On a hosted machine nothing may be left out quietly."""
+    check(f"not left out: {why}", False) if here.CI else print(f"skip  {why}")
 def state(): return json.loads(STATE.read_text("utf-8"))
 def fixture(mode="form"):
     here.close(APP); STATE.unlink(missing_ok=True); here.app_up(APP, mode, STATE)
@@ -106,7 +109,7 @@ r = subprocess.run([BIN, "resume"], capture_output=True, text=True); check("an a
 (pathlib.Path.home() / ".thirdhand/stopped").unlink()
 
 print("- staying behind"); fixture()
-if not quiet(2, 20): print("skip  someone is using the computer")
+if not quiet(2, 20): skip("someone is using the computer")
 else:
     with Watch() as w: c.act(APP, {"do": "front"}, ("click", "Newsletter"), {"do": "wait", "target": "never there", "seconds": 2}); time.sleep(.3)
     s = w.stay(APP); check(f"the front is given back before a wait ({w.samples} samples, there for {s or 0:.2f} s)", s is not None and s < 1, w.longest)
@@ -114,8 +117,8 @@ else:
     s = w.stay(APP); check(f"an app that asks for the front does not stay there ({w.samples} samples, there for {s or 0:.2f} s)", state()["status"] == "came forward" and (s or 0) < .5, (out, w.longest))
 
 print("- saving")
-if not here.editor_free(): print(f"skip  {EDITOR} is in use, or holds tabs of the person's")
-elif not quiet(2, 20): print("skip  someone is using the computer")
+if not here.editor_free(): skip(f"{EDITOR} is in use, or holds tabs of the person's")
+elif not quiet(2, 20): skip("someone is using the computer")
 else:
     w = Watch().__enter__()
     before = here.pids(EDITOR); note = OUT / "test-note.txt"; note.write_text("one"); out = c.look(EDITOR, file=str(note))[1]; here.opened(EDITOR, before); check("a file opens and shows", '"one"' in out, out)

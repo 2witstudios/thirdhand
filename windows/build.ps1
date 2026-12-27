@@ -7,5 +7,5 @@ try { cargo build --release --target-dir "$root\build\target"; if ($LASTEXITCODE
 $exe = "$root\build\windows\thirdhand.exe"
 if (Test-Path $exe) { & $exe quit | Out-Null; Start-Sleep -Milliseconds 400 }
 New-Item -ItemType Directory -Force "$root\build\windows" | Out-Null
-Copy-Item "$root\build\target\release\thirdhand.exe", "$root\build\target\release\HandFixture.exe" "$root\build\windows"
+Copy-Item "$root\build\target\release\thirdhand.exe", "$root\build\target\release\HandFixture.exe", "$root\build\target\release\witness.exe" "$root\build\windows"
 foreach ($n in "HandOrders", "HandEntry", "HandSettings") { Copy-Item "$root\build\target\release\HandFixture.exe" "$root\build\windows\$n.exe" }

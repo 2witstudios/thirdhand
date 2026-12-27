@@ -1,9 +1,9 @@
 """Working in a web page in Chrome, behind another app. The page's own record decides, not what the window shows."""
 import pathlib, sys, time; sys.path[:0] = [str(pathlib.Path(__file__).parent.parent), str(pathlib.Path(__file__).parent)]
-from mcp import *; from web import CHROME_ID, Web, front_app; from here import WINDOWS
+from mcp import *; from web import CHROME_ID, Web, front_app; from here import WINDOWS, keep
 if WINDOWS: from here import minimise
 bad = []
-def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:1500]}"), flush=True); ok or bad.append(name)
+def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:1500]}"), flush=True); ok or (bad.append(name), keep(name, page=w.state, front=front_app()))
 start(refuse_all=True); c = Client(); w = Web(); a = str(w.pid); was = front_app(); watch = Watch().__enter__()
 def told(**want):
     end = time.time() + 1
