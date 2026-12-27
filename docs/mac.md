@@ -144,7 +144,9 @@ came back to the same 1404 KB each time on macOS 26, and to 1452 to 1472 KB on 1
   all, then the first half and "loading", the second at 4.4 s and still "loading", and done at 7.4 s, when a picture had failed.
 - **A new tab:** so a window of Chrome's or Electron's that shows no page is still loading too, for 10 s at most: the page of a
   tab may have crashed. Not yet tried on a hosted Mac.
-- **Safari** isn't measured yet. A window of Safari's without a page isn't said to be loading, since its start page may be one.
+- **Safari** has no page either for a moment before a new one comes: 0.6 s after it was asked for one, on macOS 26 (run
+  52125777032). Its window has the button `ReloadButton` then, and none on the start page. So a window without a page counts as
+  loading only if it has that button, whatever language Safari speaks. After 10 s without a page it is told as it is.
 
 ## Dialogs
 
