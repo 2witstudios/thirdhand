@@ -103,20 +103,23 @@ The same for windows with nothing out of view, 12 reads each (run 52065890289). 
 - Chrome doesn't say of a text field that it is of no special sort; that is just left out, also when reasons are asked
   for. Such a field is asked by itself, since it could be one for a password.
 
-The finished reader against the prototype, taking turns on the same machine (run 52079428438, version 60793fd). Medians,
-and from where the slowest 5% begin:
+The finished reader against the prototype, taking turns on the same machine, medians. The same reader twice: attempt 3 of
+run 52079428438 (version 60793fd), then attempt 4 (5585144, which only adds measuring points).
 
-| | macOS 15, prototype → now | macOS 26, prototype → now |
+| Prototype → now | macOS 15 | macOS 26 |
 |---|---|---|
-| The testing page in Chrome | 12.3 → 8.8 ms; 38 → 32 | 11.1 → 7.1 ms; 21 → 13 |
-| A long page | 128 → 70 ms; 220 → 135 | 167 → 88 ms; 547 → 177 |
-| A form in AppKit | 3.0 → 3.3 ms; 11.7 → 7.3 | 2.3 → 2.6 ms; 4.0 → 4.9 |
-| The list of 60 rows, first read | 629 → 311 ms; 951 → 373 | 917 → 289 ms; 1408 → 530 |
-| The same, second read | 665 → 181 ms; 1015 → 327 | 1160 → 194 ms; 2227 → 266 |
+| The testing page in Chrome | 12.3 → 8.8 ms, 11.9 → 7.4 ms | 11.1 → 7.1 ms, 14.9 → 8.5 ms |
+| A long page | 128 → 70 ms, 112 → 66 ms | 167 → 88 ms, 130 → 66 ms |
+| A form in AppKit | 3.0 → 3.3 ms, 1.9 → 2.1 ms | 2.3 → 2.6 ms, 2.5 → 3.2 ms |
+| The list of 60 rows, first read | 629 → 311 ms, 334 → 194 ms | 917 → 289 ms, 939 → 325 ms |
+| The same, second read | 665 → 181 ms, 392 → 110 ms | 1160 → 194 ms, 1185 → 218 ms |
 
-Not there yet: the testing page is 36% faster on macOS 26, but 28% and not a third on macOS 15, and the small form is
-0.3 ms slower. Of the page's 37 lines the hands tell 36: the option that a shut list shows is left out on purpose.
-Links aren't asked for their addresses yet, which will cost something on pages.
+On the testing page that is 28% and 38% on macOS 15, 36% and 43% on 26: a third, with little to spare on 15. The small
+form is 0.2 to 0.7 ms slower. Of the page's 37 lines the hands tell 36: the option that a shut list shows is left out on
+purpose. Links aren't asked for their addresses yet, which will cost something on pages.
+
+Of a read of the testing page about 5 ms on macOS 15 and 7 ms on 26 pass until Chrome has answered the two large
+questions, and under 1 ms goes into making sense of it (attempt 4). So only asking for less can make it faster.
 
 - The big question goes out together with the first one, so that the app needn't wait for us in between.
 - What is asked for by itself, and what is in a row, is asked for everything at once. SwiftUI makes what is out of view
