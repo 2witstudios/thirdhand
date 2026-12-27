@@ -49,13 +49,13 @@ class Thirdhand(Tool):
 
 
 class Cua(Tool):
-    name = "Cua Driver"; command = ("cua-driver", "mcp", "--legacy-mcp")
+    extra = {}; name = "Cua Driver"; command = ("cua-driver", "mcp", "--legacy-mcp")
     FIELD, LIST, POPUP = ("Edit", "List", "ComboBox") if WINDOWS else ("AXTextField", "AXTable", "AXPopUpButton")
     def steps(self, app, *steps, look="Saved"):
         """It stops at the first failure, also when the person changes windows meanwhile. Its guide: steps before a failure did run, those after it did not. So it goes on from there."""
         text, steps = "", list(steps)
         for _ in range(4):
-            ok, more = self.s.call("run_steps", app=NAMES[app.name], steps=steps, observe={"query": look}); text += more
+            ok, more = self.s.call("run_steps", app=NAMES[app.name], steps=steps, observe={"query": look}, **self.extra); text += more
             failed = re.search(r"step (\d+) of \d+ failed", more)
             if not failed or "input interrupted" not in more: break
             steps = steps[int(failed[1]) - 1:]
@@ -85,9 +85,9 @@ class Cua(Tool):
     def file_picker(self, job, app): return self.steps(app, {"click": {"name": "Attach…"}}, {"wait_for": {"name": "Cancel"}, "click": {"name": "Cancel"}}, look="Attach")
 
 
-class CuaByKey(Cua):
-    """Its guide: "Use the app's keyboard interface via `press_key` if available". A page's shut list goes to the option that begins with a letter."""
-    only = ("form, Electron", "form, page")
+class CuaInFront(Cua):
+    """From behind it can't send Chrome a key, says so, and offers this: "set \"foreground_fallback\":true on run_steps (the window is activated and the pointer may move)"."""
+    name = "Cua Driver, allowed the front"; extra = {"foreground_fallback": True}; only = ("form, Electron", "form, page")
     def plan_from_a_list(self, option): return [{"press_key": {"role": self.POPUP, "name": "Plan", "key": option[0].lower()}}]
 
 
@@ -157,4 +157,4 @@ class Playwright(Tool):
 
 class PlaywrightUnseen(Playwright): name = "Playwright MCP, --headless"; command = ("playwright-mcp", "--headless")
 
-TOOLS = {"thirdhand": Thirdhand, "cua": Cua, "cua-by-key": CuaByKey, "agent-desktop": AgentDesktop, "playwright": Playwright, "playwright-headless": PlaywrightUnseen}
+TOOLS = {"thirdhand": Thirdhand, "cua": Cua, "cua-in-front": CuaInFront, "agent-desktop": AgentDesktop, "playwright": Playwright, "playwright-headless": PlaywrightUnseen}
