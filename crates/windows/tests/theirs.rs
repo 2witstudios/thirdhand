@@ -64,6 +64,11 @@ fn as_the_person() {
             });
             pass(&hands, 100);
         }
+        // An app comes forward by itself: whoever sent the last input may do that, and Shift calls no app.
+        "brings" => {
+            tap(VK_SHIFT);
+            person::to_front(shown(run(1)));
+        }
         "presses" => {
             let key = VIRTUAL_KEY(u16::try_from(run(1)).unwrap());
             tap(key);
@@ -299,7 +304,7 @@ fn what_they_start_after_an_app_has_ended_stays() {
         let (engine, call) = at_full();
         engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
         let since = form.hands.person().front.since;
-        switch_to(shown(other));
+        person(&format!("brings {other}"));
         wait(&form.hands, "their app again", || {
             form.hands.person().front.since != since && form.front() == Some(theirs)
         });
