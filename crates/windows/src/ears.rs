@@ -9,7 +9,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
-use hands::{Event, Moment, Ticket, What};
+use hands::{Event, Moment, What};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::{
@@ -25,9 +25,9 @@ use windows::Win32::UI::Input::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY,
-    EVENT_OBJECT_INVOKED, EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND, GetMessageW, HWND_MESSAGE, MSG,
-    OBJID_CARET, OBJID_CURSOR, PostThreadMessageW, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT, WNDCLASSW,
+    EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND, GetMessageW, HWND_MESSAGE, MSG, OBJID_CARET,
+    OBJID_CURSOR, PostThreadMessageW, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT,
+    WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT, WNDCLASSW,
 };
 use windows::core::w;
 
@@ -46,8 +46,6 @@ struct Line {
     events: Vec<Event>,
     /// How many things were heard, ever.
     count: u64,
-    /// A press whose control will say that it was invoked.
-    awaited: Option<(isize, Ticket)>,
 }
 
 /// A process that can be asked whether it still runs. While this is held its number isn't given to another.
@@ -132,7 +130,7 @@ pub(crate) fn listen(pid: u32) -> bool {
         request(pid, false);
     }
     let Some(process) = Process::open(pid).filter(|p| !p.over()) else { return false };
-    lines.insert(pid, Line { process, events: Vec::new(), count: 0, awaited: None });
+    lines.insert(pid, Line { process, events: Vec::new(), count: 0 });
     request(pid, true);
     true
 }
@@ -191,13 +189,6 @@ fn next(pid: u32, heard: u64, most: Duration) -> u64 {
     all.get(&pid).map_or(heard, |l| l.count)
 }
 
-/// Has the control in this window say when it was invoked.
-pub(crate) fn expect(pid: u32, window: isize, ticket: Ticket) {
-    if let Some(line) = lines().get_mut(&pid) {
-        line.awaited = Some((window, ticket));
-    }
-}
-
 fn tell(pid: u32, what: What) {
     let mut lines = lines();
     let Some(line) = lines.get_mut(&pid) else { return };
@@ -234,7 +225,8 @@ pub(crate) fn switched_since(tick: u64) -> bool {
 fn run(ready: &Sender<()>) {
     // SAFETY: the class and its name live as long as the program, and the window belongs to this thread.
     let window = unsafe {
-        let class = WNDCLASSW { lpfnWndProc: Some(hands), lpszClassName: w!("thirdhand ears"), ..Default::default() };
+        let class =
+            WNDCLASSW { lpfnWndProc: Some(hands), lpszClassName: w!("thirdhand ears"), ..Default::default() };
         RegisterClassW(&class);
         let (ex, style, parent) = (WINDOW_EX_STYLE(0), WINDOW_STYLE(0), Some(HWND_MESSAGE));
         CreateWindowExW(ex, class.lpszClassName, None, style, 0, 0, 0, 0, parent, None, None, None)
@@ -260,7 +252,8 @@ fn run(ready: &Sender<()>) {
     while unsafe { GetMessageW(&mut m, None, 0, 0) }.0 > 0 {
         if m.message == LISTEN && m.hwnd.is_invalid() {
             let pid = m.wParam.0 as u32;
-            let old = if m.lParam.0 == 0 { hooks.insert(pid, hook(FIRST, LAST, pid)) } else { hooks.remove(&pid) };
+            let old =
+                if m.lParam.0 == 0 { hooks.insert(pid, hook(FIRST, LAST, pid)) } else { hooks.remove(&pid) };
             if let Some(old) = old {
                 // SAFETY: a hook this thread set.
                 let _ = unsafe { UnhookWinEvent(old) };
@@ -286,7 +279,7 @@ unsafe extern "system" fn heard(
     event: u32,
     window: HWND,
     object: i32,
-    child: i32,
+    _: i32,
     _: u32,
     _: u32,
 ) {
@@ -300,18 +293,7 @@ unsafe extern "system" fn heard(
         return;
     }
     let pid = crate::desk::process_of(window.0 as isize);
-    if event == EVENT_OBJECT_INVOKED && child == 0 {
-        let said = lines().get_mut(&pid).and_then(|l| l.awaited.take_if(|(w, _)| *w == window.0 as isize));
-        if let Some((_, ticket)) = said {
-            tell(pid, What::Handled(ticket));
-        }
-    }
     tell(pid, What::Changed);
-}
-
-/// Says that an app took an action, which only its own answer to a call can be the reason for.
-pub(crate) fn handled(pid: u32, ticket: Ticket) {
-    tell(pid, What::Handled(ticket));
 }
 
 /// The person's hands. Only that a key or button was pressed, and whether it is one that changes windows.

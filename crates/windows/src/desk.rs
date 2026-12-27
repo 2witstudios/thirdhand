@@ -1,17 +1,22 @@
 //! The windows on the desktop, and which app each belongs to.
 
-use std::time::Duration;
-
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use hands::{LONGEST_CALL, Moment};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
+use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, EnumWindows, GWL_STYLE, GetClassNameW, GetForegroundWindow, GetParent, GetWindowLongW,
-    GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG,
-    SendMessageTimeoutW, WM_NULL,
+    EnumChildWindows, EnumWindows, GUITHREADINFO, GWL_STYLE, GetClassNameW, GetClientRect, GetDlgCtrlID,
+    GetForegroundWindow, GetGUIThreadInfo, GetParent, GetWindowLongW, GetWindowTextW,
+    GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL,
 };
 use windows::core::{BOOL, Interface};
+
+use crate::{clock, quirks};
 
 /// A visible window that stands by itself.
 #[derive(Clone, Debug)]
@@ -91,9 +96,9 @@ pub(crate) fn post(to: isize, message: u32, w: usize, l: isize) -> bool {
 ///
 /// While it answers, an app can't call out to others, so only ask what it can answer by itself:
 /// whatever may open a dialog is posted.
-pub(crate) fn ask(to: isize, message: u32, w: usize, l: isize) -> Option<usize> {
+pub(crate) fn ask(to: isize, message: u32, w: usize, l: isize, until: Moment) -> Option<usize> {
     let mut answer = 0usize;
-    let most = Duration::from_millis(1000).as_millis() as u32;
+    let most = clock::left(until).min(LONGEST_CALL).as_millis().max(1) as u32;
     // SAFETY: pointers in `l` are to text the system copies for messages of this kind, and outlive the call.
     let done: LRESULT = unsafe {
         SendMessageTimeoutW(at(to), message, WPARAM(w), LPARAM(l), SMTO_ABORTIFHUNG, most, Some(&mut answer))
@@ -102,8 +107,8 @@ pub(crate) fn ask(to: isize, message: u32, w: usize, l: isize) -> Option<usize> 
 }
 
 /// Whether the app behind a window still answers.
-pub(crate) fn answers(handle: isize) -> bool {
-    ask(handle, WM_NULL, 0, 0).is_some()
+pub(crate) fn answers(handle: isize, until: Moment) -> bool {
+    ask(handle, WM_NULL, 0, 0, until).is_some()
 }
 
 extern "system" fn collect(h: HWND, into: LPARAM) -> BOOL {
@@ -174,4 +179,70 @@ fn folders() -> windows::core::Result<Vec<isize>> {
     }
     real.retain(|h| !other.contains(h));
     Ok(real)
+}
+
+/// Whether an app of this class draws everything itself. Its windows take no classic messages.
+pub(crate) fn draws_itself(class: &str) -> bool {
+    let own = ["ApplicationFrameWindow", "Windows.UI", "Microsoft.UI", "WinUI", "Mozilla", "HwndWrapper"];
+    own.iter().any(|c| class.starts_with(c))
+}
+
+/// A control's number in its window.
+pub(crate) fn id_in_parent(handle: isize) -> usize {
+    // SAFETY: takes a handle.
+    unsafe { GetDlgCtrlID(at(handle)) as usize }
+}
+
+/// The window with the focus of the thread this window belongs to.
+pub(crate) fn focus_of(handle: isize) -> Option<isize> {
+    let mut info = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+    // SAFETY: the structure says its own size.
+    unsafe { GetGUIThreadInfo(thread_of(handle), &mut info) }.ok()?;
+    (!info.hwndFocus.is_invalid()).then_some(info.hwndFocus.0 as isize)
+}
+
+/// Two threads that share their focus and keys, for as long as this lives.
+pub(crate) struct Joined(u32, u32);
+
+impl Joined {
+    pub(crate) fn new(one: u32, other: u32) -> Option<Joined> {
+        // SAFETY: takes numbers.
+        (one != other && unsafe { AttachThreadInput(one, other, true) }.as_bool())
+            .then_some(Joined(one, other))
+    }
+}
+
+impl Drop for Joined {
+    fn drop(&mut self) {
+        // SAFETY: undoes what `new` did.
+        let _ = unsafe { AttachThreadInput(self.0, self.1, false) };
+    }
+}
+
+/// Puts an app's own focus on one of its windows. The app stays behind.
+pub(crate) fn focus_on(handle: isize) -> bool {
+    if focus_of(handle) == Some(handle) {
+        return true;
+    }
+    // SAFETY: takes nothing.
+    let me = unsafe { GetCurrentThreadId() };
+    let Some(joined) = Joined::new(me, thread_of(handle)) else { return false };
+    // SAFETY: takes a handle.
+    let _ = unsafe { SetFocus(Some(at(handle))) };
+    drop(joined);
+    crate::ears::until(process_of(handle), quirks::FRONT, || focus_of(handle) == Some(handle))
+}
+
+/// Clicks in a window at this place of the screen, if it is in view there. The pointer doesn't move.
+pub(crate) fn click(handle: isize, x: i32, y: i32) -> bool {
+    let (mut p, mut inside) = (POINT { x, y }, RECT::default());
+    // SAFETY: both structures are ours.
+    let known = unsafe {
+        ScreenToClient(at(handle), &mut p).as_bool() && GetClientRect(at(handle), &mut inside).is_ok()
+    };
+    if !known || p.x < 0 || p.y < 0 || p.x >= inside.right || p.y >= inside.bottom {
+        return false;
+    }
+    let place = (p.y << 16 | p.x & 0xFFFF) as isize;
+    post(handle, WM_LBUTTONDOWN, 1, place) && post(handle, WM_LBUTTONUP, 0, place)
 }

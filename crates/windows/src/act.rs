@@ -1,0 +1,215 @@
+//! One action on one control, by the way its toolkit hears.
+
+use std::sync::mpsc::channel;
+
+use hands::{Action, Answer, Control, Moment, Role};
+use windows::Win32::UI::Accessibility::*;
+use windows::core::BSTR;
+
+use crate::classic::{self, Sort};
+use crate::read::Node;
+use crate::session::Session;
+use crate::uia::Element;
+use crate::{No, clock, desk, front, keys, menus};
+
+pub(crate) fn act(s: &mut Session, action: &Action, until: Moment) -> Result<Answer, No> {
+    let windows = s.windows();
+    let top = windows.first().ok_or(No::Gone)?.handle;
+    if matches!(action, Action::Front) {
+        return if front::bring(s.pid, top) {
+            Ok(Answer::Shown)
+        } else {
+            Err(No::Cannot("it didn't come forward"))
+        };
+    }
+    if !desk::answers(top, until) {
+        return Err(No::Hung);
+    }
+    if !s.in_front() {
+        front::hush(s.pid, &windows);
+    }
+    match action {
+        Action::Press(c) => press(&s.same(c)?, until),
+        Action::Open(c) => by(&s.same(c)?, &[Way::Invoke, Way::Default], until),
+        Action::Focus(c) => focus(s, c),
+        Action::Write(c, text) => write(s, c, text, until),
+        Action::Set(c, number) => set(&s.same(c)?, *number, until),
+        Action::Unfold(c) => unfold(s, c, until),
+        Action::Fold(c) => fold(s, c, until),
+        Action::Pick { of, option } => pick(s, of, option, until),
+        Action::Menu(item) => menus::choose(&windows, item, s.in_front(), until),
+        Action::Keys(chord, at) => keys::press(s, &windows, chord, at.as_ref()),
+        // Handled before: the first needs no running app.
+        Action::Start(_) | Action::Front => Err(No::Gone),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Way {
+    Invoke,
+    Toggle,
+    Select,
+    Expand,
+    Collapse,
+    Default,
+}
+
+/// Uses the first of these ways the control has. An app that opens a dialog may answer only when that
+/// closes, so another thread does it and this one goes on in time.
+fn by(node: &Node, ways: &[Way], until: Moment) -> Result<Answer, No> {
+    let (tell, done) = channel();
+    let (element, ways) = (node.element.clone(), ways.to_vec());
+    std::thread::spawn(move || {
+        let done = ways.into_iter().find_map(|w| go(&element, w));
+        let _ = tell.send(done.map(|r| r.map_err(|e| e.code().0 as u32)));
+    });
+    match done.recv_timeout(clock::left(until)) {
+        Ok(None) => Err(No::Cannot("it offers no way to do that from behind")),
+        // It gave up waiting inside: the same as no answer.
+        Ok(Some(Err(UIA_E_TIMEOUT))) | Err(_) => Ok(Answer::Silent),
+        Ok(Some(Err(UIA_E_ELEMENTNOTENABLED))) => Err(No::Disabled),
+        Ok(Some(Err(UIA_E_ELEMENTNOTAVAILABLE))) => Err(No::Gone),
+        Ok(Some(Err(_))) => Err(No::Cannot("it refused")),
+        Ok(Some(Ok(()))) => Ok(Answer::Shown),
+    }
+}
+
+/// Nothing if the control doesn't have this way.
+fn go(e: &Element, way: Way) -> Option<windows::core::Result<()>> {
+    // SAFETY: ordinary calls on interfaces the control gave out.
+    unsafe {
+        Some(match way {
+            Way::Invoke => e.can::<IUIAutomationInvokePattern>(UIA_InvokePatternId)?.Invoke(),
+            Way::Toggle => e.can::<IUIAutomationTogglePattern>(UIA_TogglePatternId)?.Toggle(),
+            Way::Select => e.can::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId)?.Select(),
+            Way::Expand => e.can::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId)?.Expand(),
+            Way::Collapse => {
+                e.can::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId)?.Collapse()
+            }
+            Way::Default => {
+                let old = e.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId)?;
+                if old.CurrentDefaultAction().is_ok_and(|a| !a.is_empty()) {
+                    old.DoDefaultAction()
+                } else {
+                    return None;
+                }
+            }
+        })
+    }
+}
+
+fn press(node: &Node, until: Moment) -> Result<Answer, No> {
+    if let Some((Sort::Button, own)) = classic::sort(node) {
+        return classic::press(node, own);
+    }
+    let role = node.control.role;
+    // Selected through UI Automation, these show it and don't tell their app. A click does both.
+    let host = desk::class(node.host).to_lowercase();
+    let clicked = ["systabcontrol32", "listbox"].iter().any(|c| host.contains(c));
+    if matches!(role, Role::Tab | Role::Row) && clicked && click(node) {
+        return Ok(Answer::Shown);
+    }
+    let ways: &[Way] = match role {
+        Role::Row | Role::Tab | Role::Radio | Role::Option => {
+            &[Way::Select, Way::Invoke, Way::Toggle, Way::Default]
+        }
+        _ => &[Way::Invoke, Way::Toggle, Way::Expand, Way::Select, Way::Default],
+    };
+    by(node, ways, until)
+}
+
+/// A click sent to the window the control is drawn in. The pointer stays where it is.
+fn click(node: &Node) -> bool {
+    // SAFETY: an ordinary call.
+    let Ok(r) = (unsafe { node.element.0.CurrentBoundingRectangle() }) else { return false };
+    desk::click(node.host, (r.left + r.right) / 2, (r.top + r.bottom) / 2)
+}
+
+fn focus(s: &Session, c: &Control) -> Result<Answer, No> {
+    let node = s.same(c)?;
+    if classic::sort(&node).is_some() {
+        return classic::focus(&node);
+    }
+    if !s.in_front() {
+        return Err(No::Front);
+    }
+    // SAFETY: an ordinary call.
+    unsafe { node.element.0.SetFocus() }.map_err(|_| No::Cannot("it doesn't take the cursor"))?;
+    Ok(Answer::Shown)
+}
+
+fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, No> {
+    let node = s.same(c)?;
+    if node.control.secure {
+        return Err(No::Cannot("it holds a password"));
+    }
+    if let Some((Sort::Edit, own)) = classic::sort(&node) {
+        // Keys that come next go here. Where that fails they are refused, so nothing is lost.
+        let _ = classic::focus(&node);
+        return classic::write(&node, text, own, until);
+    }
+    let Some(value) = node.element.can::<IUIAutomationValuePattern>(UIA_ValuePatternId) else {
+        return Err(No::Cannot("it takes no text from behind"));
+    };
+    // SAFETY: an ordinary call.
+    unsafe { value.SetValue(&BSTR::from(text)) }.map(|()| Answer::Shown).or_else(silent)
+}
+
+fn silent(e: windows::core::Error) -> Result<Answer, No> {
+    if e.code().0 as u32 == UIA_E_TIMEOUT { Ok(Answer::Silent) } else { Err(No::Cannot("it refused")) }
+}
+
+fn set(node: &Node, number: f64, until: Moment) -> Result<Answer, No> {
+    if let Some((Sort::Slider, own)) = classic::sort(node) {
+        return classic::set(node, number, own, until);
+    }
+    let Some(range) = node.element.can::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId) else {
+        return Err(No::Cannot("it takes no number from behind"));
+    };
+    // SAFETY: ordinary calls.
+    unsafe {
+        let (from, to) = (range.CurrentMinimum(), range.CurrentMaximum());
+        if let (Ok(from), Ok(to)) = (from, to)
+            && from < to
+            && !(from..=to).contains(&number)
+        {
+            return Err(No::Cannot("that number is outside its range"));
+        }
+        range.SetValue(number).map(|()| Answer::Shown).or_else(silent)
+    }
+}
+
+fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
+    let node = s.same(c)?;
+    if node.open || s.unfolded.contains(&c.id) {
+        return Ok(Answer::Shown);
+    }
+    if matches!(classic::sort(&node), Some((Sort::Popup, _))) && classic::unfold(&node, until) {
+        s.unfolded.push(c.id);
+        return Ok(Answer::Shown);
+    }
+    by(&node, &[Way::Expand], until)
+}
+
+fn fold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
+    let node = s.same(c)?;
+    if s.unfolded.contains(&c.id) {
+        s.unfolded.retain(|id| *id != c.id);
+        classic::fold(&node);
+    }
+    if node.open { by(&node, &[Way::Collapse], until) } else { Ok(Answer::Shown) }
+}
+
+fn pick(s: &mut Session, of: &Control, option: &Control, until: Moment) -> Result<Answer, No> {
+    let popup = s.same(of)?;
+    let node = s.same(option)?;
+    if option.of != Some(of.id) {
+        return Err(No::Changed);
+    }
+    if classic::is_option(&node) {
+        let own = classic::sort(&popup).is_some_and(|(_, own)| own);
+        s.unfolded.retain(|id| *id != of.id);
+        return classic::pick(&node, own, until);
+    }
+    by(&node, &[Way::Select, Way::Invoke, Way::Default], until)
+}

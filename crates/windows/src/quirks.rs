@@ -1,0 +1,17 @@
+//! Every wait for a time instead of an event, with the reason, and when it can go.
+
+use std::time::Duration;
+
+/// Windows, all versions. Some changes are announced by nothing, such as which window has the focus of
+/// a thread in the background. While waiting for one, look again this often.
+/// Test: `the_contract`. Goes when each of them has an event.
+pub(crate) const UNANNOUNCED: Duration = Duration::from_millis(15);
+
+/// Windows, all versions. A classic button takes the focus as it is pressed, and its window comes
+/// forward with it, some time after the press was sent. Windows are kept from it for this long.
+/// Test: `the_contract`, which looks at the front after each. Goes if presses can be told apart as done.
+pub(crate) const HUSH: Duration = Duration::from_millis(600);
+
+/// Windows, all versions. The front changes hands within a few milliseconds, or not at all.
+/// Not a wait by itself: it ends with the event.
+pub(crate) const FRONT: Duration = Duration::from_millis(300);

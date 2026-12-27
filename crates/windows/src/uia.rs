@@ -1,0 +1,168 @@
+//! UI Automation: one request brings a whole window with everything we ask of its controls.
+
+use std::sync::OnceLock;
+
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncrementMTAUsage};
+use windows::Win32::System::Ole::{
+    SafeArrayDestroy, SafeArrayGetElement, SafeArrayGetLBound, SafeArrayGetUBound,
+};
+use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::UI::Accessibility::*;
+use windows::core::{BSTR, Interface, Result};
+
+/// A control, as the system hands it out.
+#[derive(Clone)]
+pub(crate) struct Element(pub(crate) IUIAutomationElement);
+// SAFETY: every thread is in the process's one multithreaded apartment, which `start` keeps open.
+unsafe impl Send for Element {}
+// SAFETY: as above.
+unsafe impl Sync for Element {}
+
+pub(crate) struct Uia {
+    pub(crate) api: IUIAutomation,
+    /// A control with everything in it.
+    pub(crate) whole: IUIAutomationCacheRequest,
+}
+// SAFETY: as for `Element`.
+unsafe impl Send for Uia {}
+// SAFETY: as for `Element`.
+unsafe impl Sync for Uia {}
+
+const ASKED: &[UIA_PROPERTY_ID] = &[
+    UIA_RuntimeIdPropertyId,
+    UIA_ControlTypePropertyId,
+    UIA_NamePropertyId,
+    UIA_HasKeyboardFocusPropertyId,
+    UIA_IsEnabledPropertyId,
+    UIA_HelpTextPropertyId,
+    UIA_IsPasswordPropertyId,
+    UIA_NativeWindowHandlePropertyId,
+    UIA_IsOffscreenPropertyId,
+    UIA_ClassNamePropertyId,
+    UIA_AcceleratorKeyPropertyId,
+    UIA_ValueValuePropertyId,
+    UIA_ValueIsReadOnlyPropertyId,
+    UIA_ToggleToggleStatePropertyId,
+    UIA_SelectionItemIsSelectedPropertyId,
+    UIA_ExpandCollapseExpandCollapseStatePropertyId,
+    UIA_RangeValueValuePropertyId,
+    UIA_WindowIsModalPropertyId,
+    UIA_IsInvokePatternAvailablePropertyId,
+    UIA_IsTogglePatternAvailablePropertyId,
+    UIA_IsSelectionItemPatternAvailablePropertyId,
+    UIA_IsExpandCollapsePatternAvailablePropertyId,
+    UIA_IsValuePatternAvailablePropertyId,
+    UIA_IsTextPatternAvailablePropertyId,
+    UIA_IsRangeValuePatternAvailablePropertyId,
+];
+
+static UIA: OnceLock<Result<Uia>> = OnceLock::new();
+
+/// UI Automation, if this Windows has it. Every one has.
+pub(crate) fn uia() -> Result<&'static Uia> {
+    UIA.get_or_init(make).as_ref().map_err(Clone::clone)
+}
+
+pub(crate) fn start() {
+    let _ = uia();
+}
+
+fn make() -> Result<Uia> {
+    // SAFETY: ordinary calls. The apartment made first stays open for the whole process.
+    unsafe {
+        CoIncrementMTAUsage()?;
+        let api: IUIAutomation = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)?;
+        if let Ok(a) = api.cast::<IUIAutomation2>() {
+            // An app that hangs must not hold a call for the 20 seconds it otherwise takes.
+            a.SetConnectionTimeout(1000)?;
+            a.SetTransactionTimeout(1300)?;
+            // Its own idea of helping: the focus before each action, and with it the front.
+            a.SetAutoSetFocus(false)?;
+        }
+        let whole = api.CreateCacheRequest()?;
+        for p in ASKED {
+            whole.AddProperty(*p)?;
+        }
+        whole.SetTreeFilter(&api.ControlViewCondition()?)?;
+        whole.SetTreeScope(TreeScope_Subtree)?;
+        Ok(Uia { api, whole })
+    }
+}
+
+impl Element {
+    fn get(&self, id: UIA_PROPERTY_ID) -> VARIANT {
+        // SAFETY: reads what was brought already.
+        unsafe { self.0.GetCachedPropertyValue(id) }.unwrap_or_default()
+    }
+
+    pub(crate) fn yes(&self, id: UIA_PROPERTY_ID) -> bool {
+        bool::try_from(&self.get(id)).unwrap_or(false)
+    }
+
+    pub(crate) fn int(&self, id: UIA_PROPERTY_ID) -> i32 {
+        i32::try_from(&self.get(id)).unwrap_or(0)
+    }
+
+    pub(crate) fn number(&self, id: UIA_PROPERTY_ID) -> f64 {
+        f64::try_from(&self.get(id)).unwrap_or(0.0)
+    }
+
+    pub(crate) fn text(&self, id: UIA_PROPERTY_ID) -> String {
+        BSTR::try_from(&self.get(id)).map(|b| b.to_string()).unwrap_or_default()
+    }
+
+    /// A password field says so. One that can't be asked counts as one.
+    pub(crate) fn secure(&self) -> bool {
+        bool::try_from(&self.get(UIA_IsPasswordPropertyId)).unwrap_or(true)
+    }
+
+    /// Its own window, 0 if it is drawn in another's.
+    pub(crate) fn window(&self) -> isize {
+        // SAFETY: reads what was brought already.
+        unsafe { self.0.CachedNativeWindowHandle() }.map_or(0, |h| h.0 as isize)
+    }
+
+    pub(crate) fn kids(&self) -> Vec<Element> {
+        // SAFETY: reads what was brought already.
+        unsafe {
+            let Ok(all) = self.0.GetCachedChildren() else { return Vec::new() };
+            (0..all.Length().unwrap_or(0)).filter_map(|i| all.GetElement(i).ok()).map(Element).collect()
+        }
+    }
+
+    /// The system's number for it, which it keeps for as long as it lives.
+    pub(crate) fn number_in_system(&self) -> Vec<i32> {
+        // SAFETY: the array is ours to read and to destroy, and only read within its bounds.
+        unsafe {
+            let Ok(a) = self.0.GetRuntimeId() else { return Vec::new() };
+            let bounds = (SafeArrayGetLBound(a, 1).unwrap_or(0), SafeArrayGetUBound(a, 1).unwrap_or(-1));
+            let one = |i: i32| {
+                let mut n = 0i32;
+                let _ = SafeArrayGetElement(a, &i, (&raw mut n).cast());
+                n
+            };
+            let all = (bounds.0..=bounds.1).map(one).collect();
+            let _ = SafeArrayDestroy(a);
+            all
+        }
+    }
+
+    /// The same control as it is now, or nothing if it is gone.
+    pub(crate) fn again(&self) -> Result<Element> {
+        // SAFETY: an ordinary call.
+        unsafe { self.0.BuildUpdatedCache(&uia()?.whole) }.map(Element)
+    }
+
+    /// Something it can do, if it can.
+    pub(crate) fn can<T: Interface>(&self, pattern: UIA_PATTERN_ID) -> Option<T> {
+        // SAFETY: an ordinary call; the type is checked by the interface's own query.
+        unsafe { self.0.GetCurrentPatternAs::<T>(pattern) }.ok()
+    }
+}
+
+/// A window with everything in it.
+pub(crate) fn window(handle: isize) -> Result<Element> {
+    let uia = uia()?;
+    // SAFETY: an ordinary call; a window that is gone gives an error.
+    unsafe { uia.api.ElementFromHandleBuildCache(crate::desk::at(handle), &uia.whole) }.map(Element)
+}

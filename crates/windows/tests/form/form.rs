@@ -1,0 +1,227 @@
+//! The window, its controls and what they tell it.
+
+use std::io::Write;
+use std::sync::OnceLock;
+
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+use windows::Win32::UI::Controls::{ICC_BAR_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx};
+use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::{HSTRING, PCWSTR, w};
+
+const NAME: usize = 1;
+const NEWS: usize = 2;
+const PLAN: usize = 3;
+const VOLUME: usize = 4;
+const GO: usize = 5;
+const OFF: usize = 6;
+const BEFORE: usize = 7;
+const READY: usize = 8;
+const SAVE: usize = 9;
+const EXPORT: usize = 10;
+const SECRET: usize = 11;
+
+static BOOK: OnceLock<String> = OnceLock::new();
+
+fn told(line: &str) {
+    let Some(book) = BOOK.get() else { return };
+    let file = std::fs::OpenOptions::new().append(true).create(true).open(book);
+    if let Ok(mut file) = file {
+        let _ = file.write_all(format!("{line}\n").as_bytes());
+    }
+}
+
+fn ask(h: HWND, message: u32, w: usize, l: isize) -> isize {
+    // SAFETY: the messages used here carry numbers, or text that outlives the call.
+    unsafe { SendMessageW(h, message, Some(WPARAM(w)), Some(LPARAM(l))) }.0
+}
+
+fn text(h: HWND) -> String {
+    let mut b = [0u16; 512];
+    // SAFETY: the buffer is passed with its length.
+    let n = unsafe { GetWindowTextW(h, &mut b) };
+    String::from_utf16_lossy(&b[..n.max(0) as usize])
+}
+
+fn write(window: HWND, id: usize, words: &str) {
+    // SAFETY: a control of ours.
+    let _ = unsafe { SetDlgItemTextW(window, id as i32, &HSTRING::from(words)) };
+}
+
+fn command(window: HWND, id: usize, code: u32, control: HWND) {
+    match (id, code) {
+        (NAME, EN_CHANGE) => told(&format!("Name={}", text(control))),
+        (NEWS, BN_CLICKED) => {
+            told(if ask(control, BM_GETCHECK, 0, 0) == 1 { "News=on" } else { "News=off" });
+        }
+        (PLAN, CBN_SELCHANGE) => {
+            told(if ask(control, CB_GETCURSEL, 0, 0) == 1 { "Plan=Team" } else { "Plan=Free" });
+        }
+        (GO, BN_CLICKED) => {
+            told("Go");
+            write(window, READY, "Went");
+        }
+        (OFF, BN_CLICKED) => told("Off"),
+        (BEFORE, BN_CLICKED) => {
+            told("Before");
+            write(window, BEFORE, "After");
+        }
+        (SAVE, _) => told("Save"),
+        (EXPORT, _) => told("Export"),
+        _ => {}
+    }
+}
+
+unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    match message {
+        WM_COMMAND => command(h, w.0 & 0xFFFF, (w.0 >> 16) as u32, HWND(l.0 as _)),
+        // TBM_GETPOS
+        WM_HSCROLL => told(&format!("Volume={}", ask(HWND(l.0 as _), WM_USER, 0, 0))),
+        WM_INITMENUPOPUP => {
+            // SAFETY: a menu of ours, which came with the message.
+            unsafe {
+                let on = if GetForegroundWindow() == h { MF_ENABLED } else { MF_GRAYED };
+                let _ = EnableMenuItem(HMENU(w.0 as _), SAVE as u32, MF_BYCOMMAND | on);
+            }
+        }
+        // SAFETY: ends this program's own loop.
+        WM_DESTROY => unsafe { PostQuitMessage(0) },
+        // SAFETY: passed on as it came.
+        _ => return unsafe { DefWindowProcW(h, message, w, l) },
+    }
+    LRESULT(0)
+}
+
+fn menu() -> windows::core::Result<HMENU> {
+    // SAFETY: menus made here; each belongs to the next once added, the last to the window.
+    unsafe {
+        let (bar, file, export) = (CreateMenu()?, CreatePopupMenu()?, CreatePopupMenu()?);
+        AppendMenuW(export, MF_STRING, EXPORT, w!("As &text"))?;
+        AppendMenuW(file, MF_STRING | MF_GRAYED, SAVE, w!("&Save\tCtrl+S"))?;
+        AppendMenuW(file, MF_SEPARATOR, 0, None)?;
+        AppendMenuW(file, MF_POPUP, export.0 as usize, w!("&Export"))?;
+        AppendMenuW(bar, MF_POPUP, file.0 as usize, w!("&File"))?;
+        Ok(bar)
+    }
+}
+
+fn add(window: HWND, class: PCWSTR, words: &str, style: i32, id: usize, y: i32) -> HWND {
+    let (x, width, height) = if class == w!("Static") && id == 0 { (10, 80, 22) } else { (100, 200, 24) };
+    let height = if id == PLAN { 200 } else { height };
+    let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(style as u32);
+    // SAFETY: the parent is ours, and the class is one of the system's.
+    let made = unsafe {
+        let (none, id) = (WINDOW_EX_STYLE(0), Some(HMENU(id as _)));
+        CreateWindowExW(
+            none,
+            class,
+            &HSTRING::from(words),
+            style,
+            x,
+            y,
+            width,
+            height,
+            Some(window),
+            id,
+            None,
+            None,
+        )
+    };
+    made.unwrap_or_default()
+}
+
+fn fill(window: HWND) {
+    let (label, tab) = (w!("Static"), WS_TABSTOP.0 as i32);
+    let border = WS_BORDER.0 as i32;
+    add(window, label, "Name", 0, 0, 10);
+    add(window, w!("Edit"), "", tab | border | ES_AUTOHSCROLL, NAME, 10);
+    add(window, w!("Button"), "News", tab | BS_AUTOCHECKBOX, NEWS, 40);
+    add(window, label, "Plan", 0, 0, 70);
+    let plan = add(window, w!("ComboBox"), "", tab | CBS_DROPDOWNLIST, PLAN, 70);
+    for option in [w!("Free"), w!("Team")] {
+        ask(plan, CB_ADDSTRING, 0, option.0 as isize);
+    }
+    ask(plan, CB_SETCURSEL, 0, 0);
+    add(window, label, "Volume", 0, 0, 100);
+    let volume = add(window, w!("msctls_trackbar32"), "", tab, VOLUME, 100);
+    // TBM_SETPOS; it goes from 0 to 100 by itself.
+    ask(volume, WM_USER + 5, 1, 50);
+    add(window, label, "Secret", 0, 0, 130);
+    add(window, w!("Edit"), "hunter2", tab | border | ES_PASSWORD, SECRET, 130);
+    add(window, w!("Button"), "Go", tab | BS_DEFPUSHBUTTON, GO, 160);
+    let off = add(window, w!("Button"), "Off", tab, OFF, 190);
+    // SAFETY: a control of ours.
+    let _ = unsafe { EnableWindow(off, false) };
+    add(window, w!("Button"), "Before", tab, BEFORE, 220);
+    add(window, label, "Ready", 0, READY, 250);
+}
+
+/// As the app a person is using.
+fn come_forward(window: HWND) {
+    // SAFETY: takes handles and numbers, and the threads are parted again.
+    unsafe {
+        let (me, them) = (GetCurrentThreadId(), GetWindowThreadProcessId(GetForegroundWindow(), None));
+        let joined = me != them && AttachThreadInput(me, them, true).as_bool();
+        let _ = SetForegroundWindow(window);
+        if joined {
+            let _ = AttachThreadInput(me, them, false);
+        }
+    }
+}
+
+pub(crate) fn run(book: String) {
+    let front = book == "--front";
+    if !front {
+        let _ = BOOK.set(book);
+    }
+    let bars =
+        INITCOMMONCONTROLSEX { dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32, dwICC: ICC_BAR_CLASSES };
+    // SAFETY: the window and its class are this thread's, and live until the loop ends.
+    unsafe {
+        let _ = InitCommonControlsEx(&bars);
+        let module = GetModuleHandleW(None).unwrap_or_default();
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(proc),
+            lpszClassName: w!("ContractForm"),
+            hInstance: module.into(),
+            hbrBackground: HBRUSH((COLOR_WINDOW.0 + 1) as usize as _),
+            ..Default::default()
+        };
+        RegisterClassW(&class);
+        let title = if front { w!("Someone's app") } else { w!("Contract") };
+        let (x, menu) = if front { (420, None) } else { (20, menu().ok()) };
+        let (style, plain) = (WS_OVERLAPPEDWINDOW, WINDOW_EX_STYLE(0));
+        let made = CreateWindowExW(
+            plain,
+            class.lpszClassName,
+            title,
+            style,
+            x,
+            20,
+            360,
+            360,
+            None,
+            menu,
+            None,
+            None,
+        );
+        let Ok(window) = made else { return };
+        if front {
+            let _ = ShowWindow(window, SW_SHOW);
+            come_forward(window);
+        } else {
+            fill(window);
+            let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+        }
+        let mut m = MSG::default();
+        while GetMessageW(&mut m, None, 0, 0).0 > 0 {
+            if !IsDialogMessageW(window, &m).as_bool() {
+                let _ = TranslateMessage(&m);
+                DispatchMessageW(&m);
+            }
+        }
+    }
+}

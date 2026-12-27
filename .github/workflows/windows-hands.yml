@@ -1,0 +1,27 @@
+name: Windows hands
+# Only when something it tests has changed: hosted machines are shared.
+on:
+  push:
+    paths: ["crates/windows/**", "crates/hands/**", "crates/engine/src/**", "Cargo.lock", "rust-toolchain.toml", ".github/clear-desktop.ps1", ".github/workflows/windows-hands.yml"]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "windows-hands-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  contract:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: The Rust version this repository names
+        run: rustup toolchain install
+      - name: Build, lints and what needs no desktop
+        run: |
+          cargo clippy -p windows-hands --all-targets --locked --quiet -- -D warnings; if ($LASTEXITCODE) { exit 1 }
+          cargo test -p windows-hands --locked
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: The contract
+        timeout-minutes: 4
+        run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture
