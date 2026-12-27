@@ -47,7 +47,7 @@ impl Program for Shop {
         if given.is_some_and(|g| g == "nobody") { Err("Nobody may.".to_owned()) } else { Ok(says.to_owned()) }
     }
 
-    fn run(&self, to: &String, caller: String, chat: &Chat<'_>) -> Done {
+    fn run(&self, to: &String, caller: String, chat: &Chat<'_, String>) -> Done {
         assert_ne!(to, "nonsense");
         let question = Question::new(&format!("Set the price to {to}?"), "Shop");
         let question = question.map(|q| if self.job { q.for_the_job() } else { q });

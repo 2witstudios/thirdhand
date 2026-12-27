@@ -88,7 +88,7 @@ impl Yes {
 
 impl Table {
     /// Takes in what the person said yes to.
-    pub(crate) fn hear(&mut self, yes: &Yes) {
+    fn hear(&mut self, yes: &Yes) {
         let Question { now, always, for_job, .. } = &*yes.question;
         now.iter().for_each(|rule| self.agreed(rule.clone(), false));
         let (more, job) = match yes.said {
@@ -219,16 +219,27 @@ impl Guard {
         go(app, action, ruling.by, said)
     }
 
-    /// Asks the person. An error is what to tell the agent.
+    /// Asks the person, and goes on by the rules that came with their answer and what they said yes to. An error is what to
+    /// tell the agent.
     pub fn ask(
         &self,
         person: &dyn Ask,
+        table: &mut Table,
         question: Box<Question>,
         over: &dyn Fn() -> bool,
     ) -> Result<Yes, String> {
-        match person.ask(&question, over) {
+        let said = person.ask(&question, over);
+        // Also after a no: a rule can have changed while they thought.
+        if let Some(caller) = person.newest() {
+            table.renew(caller);
+        }
+        match said {
             Said::Once | Said::Job | Said::Always if over() => Err(Said::Nothing.no()),
-            said @ (Said::Once | Said::Job | Said::Always) => Ok(Yes { question, said }),
+            said @ (Said::Once | Said::Job | Said::Always) => {
+                let yes = Yes { question, said };
+                table.hear(&yes);
+                Ok(yes)
+            }
             said => Err(said.no()),
         }
     }
