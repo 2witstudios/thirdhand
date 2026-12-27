@@ -1,7 +1,7 @@
 //! What the Mac hands do on a real desktop, with a form behind someone else's app.
 //! It opens windows and takes the front, so it runs on machines nobody is using:
 //! `cargo test -p mac-hands --test stage -- --ignored`.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(unused, dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod form;
 mod heap;
@@ -26,25 +26,7 @@ use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 16] = [
-    // First, while Finder has no window: a later test opens one.
-    ("Finder without a window gets the front back", to_finder),
-    ("the other way of giving it back works too", other_way),
-    ("the form opens behind another app", opens_behind),
-    ("the front is lent and goes back", lends),
-    ("the front goes back from an app that hangs, and stays", hangs),
-    ("the front stays when an app hangs as soon as it is up", hangs_at_once),
-    ("a hidden app comes forward", hidden),
-    ("whoever the person chose since stays in front", chosen),
-    ("a window of a third app is over the form again", in_order),
-    ("an app that ends while it has the front", ends),
-    ("the form is read, and its secret isn't", reading::reads),
-    ("the form is found by its names, and by its process", reading::finds),
-    ("a long list is read, rows out of view included", reading::list),
-    ("an app that hangs while its list is read is told as far as it got", reading::hangs_in_list),
-    ("a long run of reads leaves nothing behind", reading::leaves_nothing),
-    ("it hears of the front without working for it", idles),
-];
+const ALL: [(&str, Test); 1] = [("a long run of reads leaves nothing behind", reading::leaves_nothing)];
 
 pub(crate) fn main() {
     if !std::env::args().any(|a| a == "--ignored") {

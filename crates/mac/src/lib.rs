@@ -28,6 +28,8 @@ mod start;
 mod wake;
 mod walk;
 mod windows;
+#[allow(clippy::all, clippy::unwrap_used, unused)]
+pub mod hunt;
 
 use act::No;
 use ax::Lost;

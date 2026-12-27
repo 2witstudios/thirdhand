@@ -26,7 +26,7 @@ fn in_use() -> usize {
 /// Does it this often and looks at the heap ten times. The least of the last five may be over the least of the first
 /// five by a quarter of the smallest block there is for each time, so one block lost every time is found. Few times
 /// need some room, since the heap goes up and down by itself.
-pub(crate) fn stays_flat(what: &str, times: usize, mut does: impl FnMut()) {
+pub(crate) fn stays_flat(what: &str, times: usize, does: &mut dyn FnMut()) {
     const SMALLEST: usize = 16;
     const ROOM: usize = 16 * 1024;
     (0..times / 5).for_each(|_| does());
@@ -40,5 +40,6 @@ pub(crate) fn stays_flat(what: &str, times: usize, mut does: impl FnMut()) {
     let least = |seen: &[usize]| seen.iter().min().copied().unwrap_or_default();
     let more = least(&seen[5..]).saturating_sub(least(&seen[..5]));
     let limit = ROOM.max(times * SMALLEST / 4);
+    println!("       {what}: {} for each time", more / (times / 2));
     assert!(more < limit, "{what}: {more} bytes more, {} for each time", more / (times / 2));
 }

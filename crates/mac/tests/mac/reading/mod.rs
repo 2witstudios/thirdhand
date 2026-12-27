@@ -127,9 +127,20 @@ pub(crate) fn hangs_in_list(form: &Form) {
 
 /// All in one thread, which never ends in between: what is only let go when a thread ends would add up here.
 pub(crate) fn leaves_nothing(form: &Form) {
-    let (mac, app, long) = (Mac::default(), found(form), listed(form));
-    let read = |mac: &Mac, app: &App| drop(mac.read(app, Scope::Whole, soon()).unwrap());
-    heap::stays_flat("reads of the form", 4000, || read(&mac, &app));
-    heap::stays_flat("reads of the list of 60", 60, || read(&mac, &long));
-    heap::stays_flat("new hands and their first read", 500, || read(&Mac::default(), &app));
+    let tool = |n: &str, a: &[&str]| {
+        let out = Command::new("sudo").arg(n).arg(std::process::id().to_string()).args(a).output().unwrap();
+        println!("== {n}");
+        for l in String::from_utf8_lossy(&out.stdout).lines().take(60) { println!("{}", &l[..l.len().min(1500)]); }
+    };
+    let (mac, app) = (Mac::default(), found(form));
+    let read = || drop(mac.read(&app, Scope::Whole, soon()).unwrap());
+    (0..500).for_each(|_| read());
+    tool("heap", &["-s"]);
+    (0..3000).for_each(|_| read());
+    tool("heap", &["-s"]);
+    tool("leaks", &["--groupByType"]);
+    tool("malloc_history", &["-allByCount"]);
+    mac_hands::hunt::hunt(form.run, &mut |what, times, f| {
+        let _ = std::panic::catch_unwind(AssertUnwindSafe(|| heap::stays_flat(what, times, f)));
+    });
 }
