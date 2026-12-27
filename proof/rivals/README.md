@@ -21,6 +21,8 @@ Each begins with the app open behind the person's windows and in its first state
 
 They were chosen to cover each thing the test apps have, and each toolkit at least once, one simple job each and one long one. Left out: "Delete everything", because asking the person is our own rule and no fault in a tool that has none.
 
+**An eleventh, added after the first results, on the Mac only:** choose a radio that a page builds itself. We had found that our new hands press it and nothing happens, 0 of 30 times ([run 52186480206](https://github.com/2witstudios/thirdhand/actions/runs/52186480206)), and wanted to know whether the others manage. So it was picked knowing that we may lose it, and isn't counted among the ten. The page is `proof/apps/web/own.html`, with a radio built as Chrome's own settings build theirs; right is `chosen` "Own two". Each tool first acts on the control by its name. If nothing changed, it takes the next way its guide has, and the raw file says which one did it. A click at a point gets that point from the page, as one who sees the window would. thirdhand is the prototype here as in the other ten, not the new hands.
+
 ## What is noted
 
 For each job and tool, five runs, with the simulated person (`proof/witness`) at work in front:

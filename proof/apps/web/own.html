@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8"><title>Proof own</title>
+<style>body{font:14px system-ui;margin:16px}</style>
+<own-group role="radiogroup" aria-label="Own radios"><own-radio label="Own one" checked></own-radio><own-radio label="Own two"></own-radio></own-group>
+<script>
+const log = (what, control = '', value = null) => fetch('/log', { method: 'POST', body: JSON.stringify({ at: Math.round((performance.timeOrigin + performance.now()) * 1000), what, control, value }), keepalive: true })
+// Radios of the page's own, built as Chrome's settings build theirs (cr_radio_button.html.ts and cr_radio_group.ts in
+// Chromium): the role is on a div in a shadow root, the name on a hidden span beside it, and only the group listens for the click.
+customElements.define('own-radio', class extends HTMLElement {
+  static observedAttributes = ['checked']
+  constructor() {
+    super()
+    this.attachShadow({ mode: 'open' }).innerHTML = `<style>:host{display:flex;gap:8px;margin:8px}#button{width:16px;height:16px;border:2px solid;border-radius:50%}
+      :host([checked]) .disc{width:8px;height:8px;margin:4px;border-radius:50%;background:currentColor}</style>
+      <div aria-checked=false aria-describedby=slotted-content aria-disabled=false aria-labelledby=label class=disc-wrapper id=button role=radio tabindex=-1><div class=disc></div></div>
+      <div id=labelWrapper><span id=label aria-hidden=true>${this.getAttribute('label')}</span><span id=slotted-content><slot></slot></span></div>`
+  }
+  attributeChangedCallback() {
+    const button = this.shadowRoot.getElementById('button'), on = this.hasAttribute('checked')
+    button.setAttribute('aria-checked', on); button.tabIndex = on ? 0 : -1
+  }
+})
+document.querySelector('own-group').addEventListener('click', e => {
+  const radio = e.composedPath().find(n => n.localName === 'own-radio'); if (!radio || radio.hasAttribute('checked')) return
+  document.querySelectorAll('own-radio').forEach(r => r.toggleAttribute('checked', r === radio)); log('chosen', 'Own radios', radio.getAttribute('label'))
+})
+requestAnimationFrame(() => {
+  // Where someone who sees the window would click, from its top left corner.
+  const at = document.querySelector('own-radio:not([checked])').shadowRoot.getElementById('button').getBoundingClientRect()
+  log('place', 'Own two', { x: at.x + at.width / 2 + (outerWidth - innerWidth) / 2, y: at.y + at.height / 2 + outerHeight - innerHeight, width: outerWidth }); log('ready')
+})
+</script>

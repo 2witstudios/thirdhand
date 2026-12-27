@@ -6,26 +6,26 @@ import itertools, json, pathlib, sys, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path[:0] = [str(HERE), str(ROOT / "proof/apps"), str(ROOT / "proof/witness")]
 from check import SYSTEM, WINDOWS, App, HOSTED, here
 from drive import Witness
-from routes import JOBS, TOOLS, forms
+from routes import JOBS, PAGES, TOOLS, forms
 
 RAW = ROOT / "build/rivals/raw.jsonl"
 
 def right(job, app, answer):
     """By the app's own record, and for a question by the tool's answer too."""
     def told(what): return [r["control"] if what == "menu" else r["value"] for r in app.rows() if r["what"] == what]
-    app.told({"far down a list": "selected", "menu bar": "menu", "a late answer": "answered", "a dialog": "renamed", "file picker": "attached"}.get(job, "saved"), seconds=1.5)
+    app.told({"far down a list": "selected", "menu bar": "menu", "a late answer": "answered", "a dialog": "renamed", "file picker": "attached", "radio of its own": "chosen"}.get(job, "saved"), seconds=1.5)
     if "form" in job: return told("saved") == [p for p, _ in forms(job)]
     if job == "a late answer": return len(told("answered")) == 1 and "All is well" in answer
-    return told(*{"far down a list": ["selected"], "menu bar": ["menu"], "a dialog": ["renamed"], "file picker": ["attached"]}[job]) == {"far down a list": ["Parcel 1150"], "menu bar": ["Actions > Refresh"], "a dialog": ["Nova"], "file picker": [None]}[job]
+    return told(*{"far down a list": ["selected"], "menu bar": ["menu"], "a dialog": ["renamed"], "file picker": ["attached"], "radio of its own": ["chosen"]}[job]) == {"far down a list": ["Parcel 1150"], "menu bar": ["Actions > Refresh"], "a dialog": ["Nova"], "file picker": [None], "radio of its own": ["Own two"]}[job]
 
 def once(tool, job, seed):
-    app = App(JOBS[job][WINDOWS], witnessed=True); w = Witness(seed)
+    app = App(JOBS[job][WINDOWS], witnessed=True, page=PAGES.get(job, "page.html")); w = Witness(seed)
     try:
-        time.sleep(1); w.step("open"); tool.open(app); time.sleep(.5); s = tool.s; calls, characters, pictures = s.calls, s.characters, s.pictures
+        time.sleep(1); w.step("open"); tool.open(app); time.sleep(.5); tool.ways = []; s = tool.s; calls, characters, pictures = s.calls, s.characters, s.pictures
         w.step(job); t = time.perf_counter(); answer = tool.do(job, app); ms = round((time.perf_counter() - t) * 1000)
         ok = right(job, app, answer); time.sleep(.5); w.step("nothing"); report = w.end()
         return {"system": SYSTEM, "tool": tool.name, "version": s.about["serverInfo"], "job": job, "run": seed, "right": ok, "unsuited": not ok and bool(tool.refusal) and tool.refusal in answer, "ms": ms, "calls": s.calls - calls, "characters": s.characters - characters,
-                "pictures": s.pictures - pictures, "answer": answer, "record": [r for r in app.rows() if r["what"] not in ("key", "focus", "focus lost")][-40:], "person": report}
+                "pictures": s.pictures - pictures, "answer": answer, "ways": tool.ways, "record": [r for r in app.rows() if r["what"] not in ("key", "focus", "focus lost")][-40:], "person": report}
     finally: w.p.kill(); app.close()
 
 def main(runs, jobs, names):
@@ -38,7 +38,7 @@ def main(runs, jobs, names):
             tool = TOOLS[name]()
             for seed in runs:
                 r = once(tool, job, seed); raw.write(json.dumps(r, ensure_ascii=False) + "\n"); raw.flush(); lost = r["person"]["lost"]
-                print("right" if r["right"] else "won't" if r["unsuited"] else "WRONG", f"{tool.name}: {job}, {r['ms']} ms, {r['calls']} calls, {r['characters']} characters; lost {len(lost)}", *sorted({l['what'][:90] for l in lost})[:3], flush=True)
+                print("right" if r["right"] else "won't" if r["unsuited"] else "WRONG", f"{tool.name}: {job}, {r['ms']} ms, {r['calls']} calls, {r['characters']} characters; lost {len(lost)}", *r["ways"], *sorted({l['what'][:90] for l in lost})[:3], flush=True)
                 if not r["right"]: print("      answer:", r["answer"][-900:].replace("\n", " | "), "\n      record:", str(r["record"][-6:])[:500], flush=True)
             tool.close()
 

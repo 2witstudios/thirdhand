@@ -1,5 +1,5 @@
 """Each tool's fastest route through each job, as its own documentation has it. `setup/routes.md` quotes the lines it follows."""
-import json, pathlib, re, shutil, sys
+import base64, json, pathlib, re, shutil, struct, sys
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1] / "apps")]
 from check import WINDOWS, Agent
 from server import Server
@@ -9,7 +9,10 @@ NAMES = {"winforms": "ProofWinForms", "wpf": "ProofWpf", "winui": "ProofWinUI", 
 JOBS = {  # name: (app on the Mac, app on Windows)
     "form, native": ("appkit", "winforms"), "form, newer native": ("swiftui", "wpf"), "form, Electron": ("electron", "electron"), "form, page": ("web", "web"),
     "far down a list": ("appkit", "winui"), "menu bar": ("swiftui", "win32"), "a late answer": ("web", "web"), "a dialog": ("electron", "electron"),
-    "file picker": ("appkit", "wpf"), "three forms": ("appkit", "winforms")}
+    "file picker": ("appkit", "wpf"), "three forms": ("appkit", "winforms"),
+    # Added after the first results, and only for the Mac: README.md says why.
+    "radio of its own": ("web", "web")}
+PAGES = {"radio of its own": "own.html"}
 PEOPLE = [{"name": "Ada Lovelace", "email": "ada@example.com", "plan": "Team", "newsletter": True}, {"name": "Grace Hopper", "email": "grace@example.com", "plan": "Enterprise", "newsletter": False},
           {"name": "Alan Turing", "email": "alan@example.com", "plan": "Free", "newsletter": True}]
 
@@ -27,6 +30,13 @@ class Tool:
     def do(self, job, app):
         name = "form" if "form" in job else job.replace(" ", "_"); return getattr(self, name)(job, app)
     def close(self): self.s.close()
+    def one_after_another(self, app, *ways):
+        """Each way its guide has, in its guide's order, until the control has changed. Whether it has is the app's record's to say: any tool sees it by another look. `ways` keeps what became of each."""
+        text = ""
+        for name, way in ways:
+            text += way(); took = bool(app.told("chosen", seconds=1.5)); self.ways.append(f"{name}: {'took' if took else 'nothing'}")
+            if took: break
+        return text
 
 
 class Thirdhand(Tool):
@@ -46,6 +56,7 @@ class Thirdhand(Tool):
     def a_late_answer(self, job, app): return self.act(app, ("click", "Check"), ("wait", "All is well"))
     def a_dialog(self, job, app): return self.act(app, ("click", "Rename…"), ("type", "New name", "Nova"), ("click", "Use this name"))
     def file_picker(self, job, app): return self.act(app, ("click", "Attach…"), ("wait", "Cancel"), ("click", "Cancel"))
+    def radio_of_its_own(self, job, app): return self.one_after_another(app, ("the control", lambda: self.act(app, ("click", "Own two"))))
 
 
 class Cua(Tool):
@@ -83,12 +94,24 @@ class Cua(Tool):
     def a_late_answer(self, job, app): return self.steps(app, {"click": {"name": "Check"}, "expect": [{"text": "All is well"}]}, look="All is well")
     def a_dialog(self, job, app): return self.steps(app, {"click": {"name": "Rename…"}}, {"wait_for": {"role": self.FIELD, "name": "New name"}, **self.field("New name", "Nova")}, {"click": {"name": "Use this name"}}, look="Renamed")
     def file_picker(self, job, app): return self.steps(app, {"click": {"name": "Attach…"}}, {"wait_for": {"name": "Cancel"}, "click": {"name": "Cancel"}}, look="Attach")
+    def point(self, app, **more):
+        """Its x and y are pixels of the picture that it last gave of the window."""
+        text = self.s.call("list_windows", pid=int(app.id))[1]; w = re.search(r"window_id: (\d+)", text)
+        if not w: return text
+        w = int(w[1]); self.s.picture = None; text += self.s.call("get_window_state", pid=int(app.id), window_id=w)[1]; seen = base64.b64decode(self.s.picture or "")
+        if not seen.startswith(b"\x89PNG"): return text + " [no picture came with it, so there was no point to click]"
+        at = app.told("place")["value"]; scale = struct.unpack(">I", seen[16:20])[0] / at["width"]
+        return text + self.s.call("click", pid=int(app.id), window_id=w, x=round(at["x"] * scale), y=round(at["y"] * scale), **more)[1]
+    def radio_of_its_own(self, job, app):
+        # "Escalate in order: AX element_token, background pixel, foreground, checking state between rungs".
+        front = [("a point, in front", lambda: self.point(app, delivery_mode="foreground"))] if self.extra else []
+        return self.one_after_another(app, ("the control", lambda: self.steps(app, {"click": {"name": "Own two"}}, look="Own two")), ("a point, from behind", lambda: self.point(app)), *front)
 
 
 class CuaInFront(Cua):
     """From behind it can't send Chrome a key, says so, and offers this: "set \"foreground_fallback\":true on run_steps (the window is activated and the pointer may move)".
     On a Mac it does work in pages from behind, and it is a native pop-up it won't open there."""
-    name = "Cua Driver, allowed the front"; extra = {"foreground_fallback": True}; only = ("form, Electron", "form, page") if WINDOWS else ("form, native", "form, newer native", "three forms")
+    name = "Cua Driver, allowed the front"; extra = {"foreground_fallback": True}; only = ("form, Electron", "form, page") if WINDOWS else ("form, native", "form, newer native", "three forms", "radio of its own")
     def plan_from_a_list(self, option): return [{"press_key": {"role": self.POPUP, "name": "Plan", "key": option[0].lower()}}]
 
 
@@ -135,6 +158,13 @@ class AgentDesktop(Tool):
         if self.refusal in text: return text
         # Two windows now: "Retry with --window-id <id>, using an id from error.details.candidates and no --app."
         opened = re.findall(r'"id":"(w-\d+)"', text); return text + (self.press(app, "button", "Cancel", window_id=opened[-1]) if opened else self.press(app, "button", "Cancel"))
+    def radio_of_its_own(self, job, app):
+        # "Prefer a semantic ref action over coordinates, and `check` or `uncheck` over `toggle` or `click`: they verify the state."
+        def control(): text, refs = self.find(app, ("radiobutton", "Own two")); return text + (self.batch(("check", {"ref_id": refs[0]})) if refs else "")
+        def point():
+            text = self.batch(("list-windows", {"app": NAMES[app.name]})); w = re.search(r"w-\d+", text); at = app.told("place")["value"]
+            return text + (self.batch(("mouse-click", {"window_id": w[0], "window_xy": f"{at['x']:.0f},{at['y']:.0f}"})) if w else "")
+        return self.one_after_another(app, ("the control", control), ("a point, from behind", point))
 
 def ref(text, name):
     """The ref of the first thing with this name in an answer of agent-desktop's."""
@@ -149,13 +179,14 @@ def ref(text, name):
 
 class Playwright(Tool):
     """It works in a browser of its own, so opening the page there is what opening the app is for the others: seen by the person, not counted."""
-    name = "Playwright MCP"; command = ("playwright-mcp",); only = ("form, page", "a late answer")
+    name = "Playwright MCP"; command = ("playwright-mcp",); only = ("form, page", "a late answer", "radio of its own")
     def open(self, app): self.s.call("browser_navigate", url=f"http://127.0.0.1:{app.server.server_port}/"); self.s.calls = self.s.characters = 0
     def code(self, body): return self.s.call("browser_run_code_unsafe", code=f"async (page) => {{ {body} }}")[1]
     def form(self, job, app):
         p = PEOPLE[0]; return self.code(f"""await page.getByLabel('Full name').fill('{p["name"]}'); await page.getByLabel('Email').fill('{p["email"]}');
             await page.getByLabel('Plan').selectOption('{p["plan"]}'); await page.getByLabel('Newsletter').check(); await page.getByRole('button', {{ name: 'Save' }}).click()""")
     def a_late_answer(self, job, app): return self.code("await page.getByRole('button', { name: 'Check' }).click(); const p = page.getByText('All is well'); await p.waitFor(); return p.textContent()")
+    def radio_of_its_own(self, job, app): return self.one_after_another(app, ("the control", lambda: self.code("await page.getByRole('radio', { name: 'Own two' }).click()")))
 
 class PlaywrightUnseen(Playwright): name = "Playwright MCP, --headless"; command = ("playwright-mcp", "--headless")
 
