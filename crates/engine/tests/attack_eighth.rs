@@ -25,7 +25,7 @@ use engine::guard::{Ask, Question, Said};
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use engine::{Call, Outcome};
 use hands::fake::{Does, FakeApp, Widget, w};
-use hands::{Kind, Role, Site};
+use hands::{Control, Id, Kind, Role, Site};
 use serde_json::{Value, json};
 
 const BANK: &str = "https://bank.example.org/";

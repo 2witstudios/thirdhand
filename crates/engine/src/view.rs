@@ -174,6 +174,11 @@ impl Control {
         self.place.is_page()
     }
 
+    /// Whether it is a link that is known to lead to the website it stands on.
+    pub(crate) fn stays(&self) -> bool {
+        self.leads.as_ref().is_some_and(|to| *to != Site::Untold && self.place.sites().first() == Some(&to))
+    }
+
     /// Whether it says something, rather than being something to use.
     pub fn speaks(&self) -> bool {
         !self.secure && matches!(self.role, Role::Text | Role::Heading | Role::Dialog)

@@ -2,6 +2,7 @@
 //! has to commit it, since that is judged and shows what was chosen. Where nothing does, it counts at once,
 //! and is like a button: known, or asked.
 
+use crate::close;
 use crate::found::Found;
 use crate::habit::{Habit, habit};
 use crate::hands::App;
@@ -46,7 +47,10 @@ pub(crate) fn choice(app: &App, c: &Control, to: Option<f64>, view: &View) -> Op
     if found.is_empty() && !c.role.unfolds() && (at_once(&texts) || view.cut || !known && !waits(c, view)) {
         found.push(Risk::Unclear);
     }
-    found.extend((!found.is_empty() && (view.cut || !told(&c.label))).then_some(Risk::Unread));
+    found.extend(
+        (!found.is_empty() && (close::unread(view, around, c, false) || !told(&c.label)))
+            .then_some(Risk::Unread),
+    );
     let mut found = with(&texts, Found::all(found, name))?;
     if !at_once(&texts) && told(&c.label) {
         let state = c.tick.map(|t| if t == Tick::On { "off" } else { "on" });
@@ -97,14 +101,16 @@ pub(crate) fn pick(app: &App, of: &Control, option: &Control, view: &View) -> Op
     if blank(&option.label) {
         return Some(Found::new(Risk::Unread, "an option with no name"));
     }
-    let texts = said_around(app, scope(app, view, Some(of)), of, true);
+    let around = scope(app, view, Some(of));
+    let texts = said_around(app, around, of, true);
     let mut found = names::risks(&option.label);
     found.extend(names::risks(&of.label));
     let known = called(of, view).is_some_and(names::views);
     if found.is_empty() && (at_once(&texts) || view.cut || !known && !waits(of, view)) {
         found.push(Risk::Unclear);
     }
-    let read = !view.cut && told(&option.label) && called(of, view).is_some_and(told);
+    let read =
+        !close::unread(view, around, of, false) && told(&option.label) && called(of, view).is_some_and(told);
     found.extend((!found.is_empty() && !read).then_some(Risk::Unread));
     let name = if blank(&of.label) { String::new() } else { format!(" for {}", quoted(&of.label)) };
     let mut found = with(&texts, Found::all(found, format!("{}{name}", quoted(&option.label))))?;

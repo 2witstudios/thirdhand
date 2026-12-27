@@ -1,8 +1,9 @@
 //! What it comes to when a button is used, or a command is chosen from one.
 
 use crate::choosing::at_once;
+use crate::close;
 use crate::deeds::acts;
-use crate::draft::{NEAR, SMALL, nameless, other};
+use crate::draft::{SMALL, nameless, other};
 use crate::found::Found;
 use crate::habit::habit;
 use crate::hands::{self, App};
@@ -13,7 +14,7 @@ use crate::price::Prices;
 use crate::reach::MANY;
 use crate::risk::{Risk, blank, legible, opens, quoted, title, told};
 use crate::saving::{saves_more, sets};
-use crate::says::{agreed, asked_of, decides, question, refused, risks, said_around, scope, sentence};
+use crate::says::{agreed, asked_beside, asked_of, refused, risks, said_around, scope, sentence};
 use crate::view::{Control, Role, Tick, View};
 
 /// Whether using it chooses it, or turns it on or off.
@@ -44,7 +45,8 @@ pub(crate) fn any_of(app: &App, all: &[Control], view: &View) -> Vec<Found> {
     let names = all.iter().flat_map(|c| names::risks(&c.label).into_iter().chain(names::risks(&c.value)));
     let mut found: Vec<Risk> = names.chain(texts.iter().flat_map(|t| risks(t))).collect();
     found.push(Risk::Unclear);
-    found.extend((view.cut || !all.iter().all(legible)).then_some(Risk::Unread));
+    let read = |c: &Control| legible(c) && !close::unread(view, &view.controls, c, false);
+    found.extend((!all.iter().all(read)).then_some(Risk::Unread));
     Found::all(found, String::new()).into_iter().collect()
 }
 
@@ -138,7 +140,7 @@ const SOURCES: [(Source, Finds); 11] = [
     (Source::Refused, |s| s.refused()),
     (Source::Saved, |s| s.saved()),
     (Source::Warnings, |s| s.warnings()),
-    (Source::Unread, |s| Fact::from((s.unread() || !legible(s.c)).then_some(Risk::Unread))),
+    (Source::Unread, |s| Fact::from(s.unread())),
     (Source::Unknown, |s| Fact::from(s.unnamed.then_some(Risk::Unclear))),
     (Source::Address, |s| s.address()),
 ];
@@ -216,8 +218,11 @@ impl<'v> Step<'v> {
             texts: said_around(app, around, c, false),
             prices: Prices::of(view, around, c, agrees || names::commits(&c.label)),
         };
-        step.unsure = (step.dialog || view.dialog(c.id).is_some()) && step.unread();
-        step.topic &= !step.unsure;
+        step.unsure = (step.dialog || view.dialog(c.id).is_some()) && step.partly();
+        // A sum is what something costs that is for sale here, and elsewhere what the link comes to.
+        let sum = |t: &str| !amounts(t).is_empty();
+        let sold = c.role != Role::Link || c.stays() || !(sum(&c.label) || sum(&c.value));
+        step.topic &= !step.unsure && sold;
         step.unnamed = step.name().risks.is_empty() && step.value().risks.is_empty();
         step.kind = match answer {
             _ if step.topic && (c.role != Role::Link || c.leads.is_some()) => Kind::Looks,
@@ -255,8 +260,8 @@ impl<'v> Step<'v> {
 
     /// Where a link leads, unless it stays on its own website.
     fn address(&self) -> Fact<'v> {
-        let to = self.c.leads.iter().filter(|_| self.c.role == Role::Link);
-        let to: Vec<Site> = to.filter(|site| self.c.place.sites().first() != Some(site)).cloned().collect();
+        let to = self.c.leads.iter().filter(|_| self.c.role == Role::Link && !self.c.stays());
+        let to: Vec<Site> = to.cloned().collect();
         let unread = to.contains(&Site::Untold).then_some(Risk::Unread);
         Fact { risks: to.iter().map(|_| Risk::Go).chain(unread).collect(), to, ..Fact::default() }
     }
@@ -326,11 +331,23 @@ impl<'v> Step<'v> {
     /// Nobody knows what a picture says that couldn't be read.
     fn picture(&self) -> Fact<'v> {
         let all = self.kind == Kind::Agrees && (self.dialog || self.small);
-        Fact::from(nameless(self.around, self.c.id, all, true).then_some(Risk::Unread))
+        let close = self.kind == Kind::Agrees || close::unread(self.view, self.around, self.c, true);
+        let risk = if close { Risk::Unread } else { Risk::Unclear };
+        Fact::from(nameless(self.around, self.c.id, all, true).then_some(risk))
+    }
+
+    /// What wasn't read and would count for this step: its name, what is close, and for an answer all that is there.
+    fn unread(&self) -> Option<Risk> {
+        let answers = matches!(self.kind, Kind::Agrees | Kind::Refuses);
+        let any = answers && (self.view.cut || nameless(self.around, self.c.id, true, false));
+        if any || !legible(self.c) || close::unread(self.view, self.around, self.c, false) {
+            return Some(Risk::Unread);
+        }
+        self.partly().then_some(Risk::Unclear)
     }
 
     /// Whether something that could be about it wasn't read. A platform tells no empty text.
-    fn unread(&self) -> bool {
+    fn partly(&self) -> bool {
         self.view.cut || nameless(self.around, self.c.id, self.dialog || self.small, false)
     }
 
@@ -352,20 +369,6 @@ impl<'v> Step<'v> {
         let says = self.sentences();
         Fact { risks: asked_of(&says, &self.prices), says, ..Fact::default() }
     }
-}
-
-/// Whether something beside a link or a tab makes it an answer: anything in its dialog that asks, warns or has a sum, or
-/// a sentence near it on a page that asks for a decision, speaks of a risk or has a sum.
-fn asked_beside(around: &[Control], c: &Control, view: &View) -> bool {
-    let says = |o: &Control, asks: &dyn Fn(&str) -> bool| {
-        o.id != c.id && !o.role.acts() && o.in_page() == c.in_page() && (asks(&o.label) || asks(&o.value))
-    };
-    let at = around.iter().position(|o| o.id == c.id).unwrap_or(0);
-    let near = &around[at.saturating_sub(NEAR)..around.len().min(at + NEAR + 1)];
-    let decision = |t: &str| question(t) && (decides(t) || !amounts(t).is_empty());
-    let warns = |t: &str| question(t) || !risks(t).is_empty() || !amounts(t).is_empty();
-    near.iter().any(|o| says(o, &decision))
-        || view.dialog(c.id).is_some_and(|all| all.iter().any(|o| says(o, &warns)))
 }
 
 /// A command from a button that opens a list of them: Share, then Mail. It is a button like any other, with

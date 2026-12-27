@@ -2,6 +2,7 @@
 //! for nothing, and "Cancel" if it is known what it refuses.
 
 use crate::deeds::gives;
+use crate::draft::NEAR;
 use crate::hands::{App, Kind};
 use crate::known::{ASKS, ASKS_LAST, CONDITIONS, CONDITIONS_UNSPACED, PREVENTS, SAYS, SAYS_UNSPACED};
 use crate::letters::{readable, spaced};
@@ -139,6 +140,20 @@ pub(crate) fn decides(text: &str) -> bool {
     let words = spaced(&readable(text));
     let begins = |e: &str| words[1..].strip_prefix(e).is_some_and(|rest| rest.starts_with(' '));
     question(text) && (!risks(text).is_empty() || ASKS.all().chain(ASKS_LAST.all()).any(begins))
+}
+
+/// Whether something beside a link or a tab makes it an answer: anything in its dialog that asks, warns or has a sum, or
+/// a sentence near it on a page that asks for a decision, speaks of a risk or has a sum.
+pub(crate) fn asked_beside(around: &[Control], c: &Control, view: &View) -> bool {
+    let says = |o: &Control, asks: &dyn Fn(&str) -> bool| {
+        o.id != c.id && !o.role.acts() && o.in_page() == c.in_page() && (asks(&o.label) || asks(&o.value))
+    };
+    let at = around.iter().position(|o| o.id == c.id).unwrap_or(0);
+    let near = &around[at.saturating_sub(NEAR)..around.len().min(at + NEAR + 1)];
+    let decision = |t: &str| question(t) && (decides(t) || !amounts(t).is_empty());
+    let warns = |t: &str| question(t) || !risks(t).is_empty() || !amounts(t).is_empty();
+    near.iter().any(|o| says(o, &decision))
+        || view.dialog(c.id).is_some_and(|all| all.iter().any(|o| says(o, &warns)))
 }
 
 pub(crate) fn question(text: &str) -> bool {
