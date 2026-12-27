@@ -56,6 +56,10 @@ pub(crate) const MENU_CLOSES: Duration = Duration::from_millis(400);
 /// used profile came 0.41 s after, and we heard of it only 0.78 s after (macOS 15, run 52172861270). This is twice that [guess].
 pub(crate) const COMES_AGAIN: Duration = Duration::from_millis(1500);
 
+/// How often the windows are looked at while an app is being started. Nothing says when its first one is on the screen: as
+/// macOS said that the app had finished, it wasn't yet (macOS 15 and 26, run 52181220417).
+pub(crate) const LOOKS_AGAIN: Duration = Duration::from_millis(100);
+
 /// How long after the press a list can come up and be shut again, however soon the app has answered. It came after 46 ms at most
 /// in 83 openings on macOS 15, and after 117 ms in 71 on macOS 26, and was shut some 30 ms after it was told to (run 52164472338).
 pub(crate) const LIST_COMES: Duration = Duration::from_millis(200);

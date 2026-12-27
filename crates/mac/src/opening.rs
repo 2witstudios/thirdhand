@@ -43,6 +43,11 @@ impl Openings {
         self.0.iter_mut().filter(|o| o.key == key && o.up.is_none()).for_each(|o| o.up = Some(at));
     }
 
+    /// Whether one is still ours.
+    pub(crate) fn any(&self, now: Moment) -> bool {
+        self.0.iter().any(|o| now <= o.until())
+    }
+
     /// It has come forward: by which permit, and until when that is our doing. It can come more than once while it starts.
     pub(crate) fn came(&mut self, key: &str, now: Moment) -> Option<(Ticket, Moment)> {
         self.0.retain(|o| now <= o.until());

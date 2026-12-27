@@ -139,6 +139,7 @@ pub(crate) fn opening(key: &str, run: u64, ticket: Ticket) {
         record().get_or_insert_default().behind(run, ticket, now + STARTS);
     } else {
         lock(&OPENING).asked(key, ticket, now);
+        called::look_on(|| lock(&OPENING).any(clock::now()));
     }
 }
 
@@ -257,8 +258,6 @@ pub fn watch(main: MainThreadMarker) {
         let app = app.and_then(|a| a.downcast::<NSRunningApplication>().ok());
         if let Some(key) = app.and_then(|a| a.bundleIdentifier()) {
             lock(&OPENING).up(&key.to_string(), clock::now());
-            // Its window can be new. Without knowing that it was there, a click in it wouldn't count as their calling the app.
-            std::thread::spawn(called::before);
         }
         // Someone may be waiting for an app to be there.
         ears::ring();
