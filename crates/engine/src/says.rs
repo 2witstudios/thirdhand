@@ -39,7 +39,7 @@ pub(crate) fn said_around<'v>(app: &App, around: &'v [Control], c: &Control, row
                 | Role::Image
         );
         // What stands on another control is its own affair, unless it is a sentence or it is ticked.
-        let on = t.tick == Some(Tick::On) && !risks(&t.label).is_empty();
+        let on = matches!(t.tick, Some(Tick::On | Tick::Mixed)) && !risks(&t.label).is_empty();
         if (tells || on || sentence(&t.label)) && t.label != app.name {
             all.push(&t.label);
         }

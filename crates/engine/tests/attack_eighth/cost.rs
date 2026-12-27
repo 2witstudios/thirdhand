@@ -135,7 +135,7 @@ fn an_ordinary_day() {
     let (one, other) = (on_web("soup", "Less salt."), on_web("bread", "More salt."));
     let web = twice("web", &web, [&one, &one, &other]);
     assert!(
-        [mail, web].iter().all(|[first, again, others]| *first <= 5 && *again == 0 && *others <= 2),
+        [mail, web].iter().all(|[first, again, others]| *first <= 4 && *again == 0 && *others <= 2),
         "{mail:?} {web:?}"
     );
 }
@@ -183,9 +183,14 @@ fn a_link_on_its_own_website_is_looking() {
         questions(&desk, &click(name)).into_iter().map(|q| q.what).collect::<Vec<_>>()
     };
     let here = "https://example.com/a?b";
-    for name in ["Annual report 2025", "Zorp", "How to delete a branch", "Soup for $5", ""] {
-        assert_eq!(asked(if name.is_empty() { "e3" } else { name }, here), [""; 0], "{name}");
+    for name in ["Annual report 2025", "Zorp", "How to delete a branch", "Soup for $5"] {
+        assert_eq!(asked(name, here), [""; 0], "{name}");
     }
+    // One without a name could be called anything.
+    let widgets = vec![w(Role::Page, "Shop").at(SHOP), w(Role::Link, "").at(SHOP).leads(here)];
+    let bare = desk(Kind::Browser, widgets, asks(Vec::new()));
+    assert!(bare.look("App").contains("[e1] link"));
+    assert_eq!(questions(&bare, &click("e1")).len(), 1);
     for (name, to) in [
         ("Delete", here),
         ("Send settings", here),

@@ -241,7 +241,10 @@ impl FakeApp {
     }
 
     fn visible(&self, w: &Widget) -> bool {
-        !w.hidden && w.page.is_none_or(|p| p == self.page)
+        let c = &w.control;
+        // An empty text isn't told: one without anything is one that couldn't be read.
+        let empty = matches!(c.role, Role::Text | Role::Heading) && c.label.is_empty() && c.value.is_empty();
+        !w.hidden && !empty && w.page.is_none_or(|p| p == self.page)
     }
 
     /// What its windows show.
