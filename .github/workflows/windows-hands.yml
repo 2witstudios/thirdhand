@@ -109,7 +109,7 @@ jobs:
       - name: Electron
         if: contains(matrix.apps, 'electron')
         working-directory: proof-apps/proof/apps/electron
-        run: npm install --no-audit --no-fund
+        run: npm install --no-audit --no-fund; npx install-electron
       - uses: actions/download-artifact@v4
         with: { name: "suites-${{ matrix.os }}" }
       - name: Clear the desktop

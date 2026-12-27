@@ -65,7 +65,8 @@ fn under(
             !new.is_empty()
         });
         if new.is_empty() {
-            return Err(No::Cannot("its menu showed nothing"));
+            // Notepad takes 3 s for its first one on a slow machine, and answers nothing meanwhile.
+            return Err(No::Hung);
         }
         before.extend(new.iter().map(|n| n.key.clone()));
         level = new;

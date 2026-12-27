@@ -143,11 +143,12 @@ impl Hands for Windows {
         let list = if menus::has_bar(&windows) {
             menus::list(&windows, which, until)
         } else {
+            if !session.in_front() && matches!(which, Menu::Under(_)) {
+                // It is opened to be read, and some bring their window forward with it.
+                front::hush(session.pid, &windows);
+            }
             bars::list(session.pid, &|| session.windows(), which, until)
         };
-        if let Err(why) = &list {
-            clock::trace(&format!("menu: {why:?}"));
-        }
         list.map_err(No::reading)
     }
 

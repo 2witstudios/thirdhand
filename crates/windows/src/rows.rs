@@ -3,13 +3,13 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use hands::{Control, Role};
+use hands::{Control, Moment, Role};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
 
-use crate::clock;
 use crate::read::{Around, Node, Walk, bare, sort};
 use crate::uia::Element;
+use crate::{clock, quirks};
 
 /// Of a very long table, this many rows.
 const ROWS: usize = 300;
@@ -60,7 +60,7 @@ fn kept_back(list: &Element, kids: &mut Vec<Element>) -> bool {
         }
     }
     for item in all {
-        match made.remove(&item.number_in_system()).or_else(|| item.again().ok()) {
+        match made.remove(&item.number_in_system()).or_else(|| in_time(&item, end)) {
             Some(now) => kids.push(now),
             None => complete = false,
         }
@@ -68,6 +68,17 @@ fn kept_back(list: &Element, kids: &mut Vec<Element>) -> bool {
     kids.extend(made.into_values());
     kids.extend(rest);
     complete
+}
+
+/// A row as it is now. While its list is being built it can't be asked for a moment.
+fn in_time(item: &Element, end: Moment) -> Option<Element> {
+    loop {
+        match item.again() {
+            Ok(now) => return Some(now),
+            Err(_) if clock::left(end).is_zero() => return None,
+            Err(_) => std::thread::park_timeout(quirks::UNANNOUNCED),
+        }
+    }
 }
 
 pub(crate) fn is_row(e: &Element) -> bool {
