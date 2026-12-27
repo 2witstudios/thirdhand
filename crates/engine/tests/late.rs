@@ -76,3 +76,29 @@ fn what_was_so_already_is_not_waited_for() {
     let took = desk.fake.world().now.0;
     assert!(took < Duration::from_millis(400), "{took:?}");
 }
+
+/// A list beside the record it opens: the row is chosen at once, and the fields are the last record's for a while.
+#[test]
+fn a_field_isnt_filled_before_the_row_clicked_has_opened() {
+    for role in [Role::Row, Role::Tab] {
+        for ms in [0, 50, 200, 700, 900] {
+            let opens = Does::Later(ms, Box::new(Does::Clear(2)));
+            let mut app = FakeApp::new(
+                1,
+                "People",
+                vec![
+                    w(Role::Window, "People"),
+                    w(Role::Field, "Phone").holds("555"),
+                    w(role, "Ana").does(vec![opens]),
+                ],
+            );
+            app.manner = Manner::Handled;
+            let desk = Desk::new(vec![app]);
+            desk.person.yes.store(true, std::sync::atomic::Ordering::SeqCst);
+            let out = desk.does(&[("click", "Ana", ""), ("type", "Phone", "777")]);
+            desk.fake.pass(Duration::from_secs(2));
+            let holds = desk.fake.world().apps[0].widgets[1].control.value.clone();
+            assert_eq!(holds, "777", "{role:?} {ms}: {}", out.text);
+        }
+    }
+}
