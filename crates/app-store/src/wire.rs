@@ -2,14 +2,13 @@
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
-#[cfg(windows)]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
 #[cfg(windows)]
 use std::sync::atomic::{AtomicU32, Ordering};
 #[cfg(windows)]
-use std::{env, fs, process};
+use std::{fs, process};
 
 use serde_json::Value;
 
@@ -79,7 +78,12 @@ pub trait Wire {
 
 /// The system's own `curl`: its certificates and proxies are the person's, and it adds no crypto to ship.
 #[derive(Debug)]
-pub struct Curl(pub Programs);
+pub struct Curl {
+    /// Where `curl` is.
+    pub programs: Programs,
+    /// The tool's own folder, for the parts of files on their way.
+    pub keeps: Option<PathBuf>,
+}
 
 impl Wire for Curl {
     fn send(&self, request: &Request) -> Sent {
@@ -95,7 +99,7 @@ impl Wire for Curl {
         match &request.body {
             Body::None => {}
             Body::Json(text) => config += &format!("data-raw = {}\n", quote(text)),
-            Body::Part { file, offset, length } => match cut(file, *offset, *length) {
+            Body::Part { file, offset, length } => match cut(self.keeps.as_deref(), file, *offset, *length) {
                 Ok(slice) => {
                     config += &format!("data-binary = {}\n", quote(&format!("@{}", slice.path())));
                     part = Some(slice);
@@ -104,7 +108,7 @@ impl Wire for Curl {
             },
         }
         let limit = if part.is_some() { "3600" } else { "60" };
-        let mut curl = self.0.command("curl");
+        let mut curl = self.programs.command("curl");
         // `-q` first: a person's own settings for curl could log everything.
         curl.args(["-q", "--silent", "--globoff", "--connect-timeout", "20", "--max-time", limit]);
         curl.args(["--write-out", "\n%{http_code} %header{retry-after}", "--config", "-"]);
@@ -162,8 +166,8 @@ struct Slice(Option<File>);
 
 #[cfg(unix)]
 impl Slice {
-    fn new() -> std::io::Result<Slice> {
-        Ok(Slice(Some(nameless()?.0)))
+    fn new(folder: Option<&Path>) -> std::io::Result<Slice> {
+        Ok(Slice(Some(nameless(folder)?)))
     }
 
     fn file(&self) -> std::io::Result<&File> {
@@ -180,22 +184,25 @@ impl Slice {
     }
 }
 
-/// Part of a file, in a file of its own that is gone afterwards.
+/// Part of a file, in a file of its own that is gone afterwards. While we hold it others can only read it.
 #[cfg(windows)]
-struct Slice(PathBuf, File);
+struct Slice(PathBuf, Option<File>);
 
 #[cfg(windows)]
 impl Slice {
-    fn new() -> std::io::Result<Slice> {
+    fn new(folder: Option<&Path>) -> std::io::Result<Slice> {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        const SHARE_READ: u32 = 1;
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let n = COUNT.fetch_add(1, Ordering::Relaxed);
-        let path = env::temp_dir().join(format!("app-store-{}-{n}.slice", process::id()));
-        let file = File::create_new(&path)?;
-        Ok(Slice(path, file))
+        let path = crate::kept::ours(folder)?.join(format!("app-store-{}-{n}.slice", process::id()));
+        let mut options = File::options();
+        let file = options.read(true).write(true).create_new(true).share_mode(SHARE_READ).open(&path)?;
+        Ok(Slice(path, Some(file)))
     }
 
     fn file(&self) -> std::io::Result<&File> {
-        Ok(&self.1)
+        self.1.as_ref().ok_or_else(|| std::io::Error::other("it was given away"))
     }
 
     fn path(&self) -> String {
@@ -210,12 +217,14 @@ impl Slice {
 #[cfg(windows)]
 impl Drop for Slice {
     fn drop(&mut self) {
+        // Held open, it can't be deleted.
+        self.1 = None;
         let _ = fs::remove_file(&self.0);
     }
 }
 
-fn cut(mut from: &File, offset: u64, length: u64) -> std::io::Result<Slice> {
-    let slice = Slice::new()?;
+fn cut(folder: Option<&Path>, mut from: &File, offset: u64, length: u64) -> std::io::Result<Slice> {
+    let slice = Slice::new(folder)?;
     let mut to = slice.file()?;
     from.seek(SeekFrom::Start(offset))?;
     if std::io::copy(&mut from.take(length), &mut to)? != length {

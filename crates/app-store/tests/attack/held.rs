@@ -224,7 +224,7 @@ fn no_child_can_find_the_key() {
                 cat > /dev/null; printf '\\n401 '\n";
     plant(&desk, "curl", look);
     let secrets = json!({"ASC_KEY": key(), "DEMO_NAME": "reviewer-1", "DEMO_PASSWORD": PASSWORD}).to_string();
-    let curl = Curl(Programs::or_from(desk.dir.clone()));
+    let curl = Curl { programs: Programs::or_from(desk.dir.clone()), keeps: Some(desk.keeps()) };
     let (mut from, to) = std::io::pipe().unwrap();
     let ask = line(1, &call(&desk, "compare")).to_string() + "\n";
     // It answers only while someone is there.

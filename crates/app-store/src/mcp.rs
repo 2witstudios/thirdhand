@@ -133,7 +133,7 @@ impl Program for Tools<'_> {
         let brief = what.brief.display().to_string();
         let command = format!("app-store {} {brief}", what.what);
         let person = InChat { chat, asked: Cell::new(0), command, hidden: &self.hidden };
-        let curl = Curl(Programs::default());
+        let curl = Curl { programs: Programs::default(), keeps: self.keeps.clone() };
         let wire = Wanted { wire: self.wire.map_or(&curl as &dyn Wire, |w| w), chat };
         let secret = |name: &str| self.secrets.get(name).cloned();
         let outside = Outside {

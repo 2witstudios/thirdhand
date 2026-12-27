@@ -83,7 +83,7 @@ pub struct Outside<'a> {
     pub hidden: Secrets,
     /// The programs it starts.
     pub programs: Programs,
-    /// The folder for what it replaces. Only this tool uses it: never one that the brief names.
+    /// The folder for what it replaces, and for copies of what it sends. Only this tool uses it: never one that the brief names.
     pub keeps: Option<PathBuf>,
 }
 
@@ -205,14 +205,21 @@ fn command_of(
     let review = brief.review.as_ref().filter(|_| !making);
     let demo = review.and_then(|r| r.demo_secrets.as_ref());
     let demo = demo.map(|d| Ok::<_, Trouble>((secret(&d.name)?, secret(&d.password)?))).transpose()?;
-    let curl = Curl(outside.programs.clone());
+    let curl = Curl { programs: outside.programs.clone(), keeps: outside.keeps.clone() };
     let apple = Apple::new(outside.wire.unwrap_or(&curl), APPLE, key, outside.pace, secrets);
     if command == "status" {
         return Ok(status::status(&apple, &brief.app.bundle_id, brief.app.apple_id.as_deref(), &brief, say));
     }
     let app = apple.open(&brief.app.bundle_id, brief.app.apple_id.as_deref())?;
     if command == "upload" {
-        upload::upload(&apple, &app, &brief, Place::of(&brief, dir).package(&brief), yes, say)?;
+        upload::upload(
+            &apple,
+            &app,
+            &brief,
+            Place::of(&brief, dir).package(&brief),
+            (yes, outside.keeps.as_deref()),
+            say,
+        )?;
         return Ok(0);
     }
     if command == "store" {

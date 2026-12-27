@@ -46,10 +46,7 @@ pub(crate) fn keep(
     };
     let text: String = replaced.iter().map(line).collect();
     let name = format!("{}-{}", brief.app.bundle_id, moment::said(now).replace(':', "-"));
-    let done = folder.ok_or_else(|| Error::other("this account has no home folder")).and_then(|folder| {
-        ours(folder)?;
-        write(folder, &name, &text)
-    });
+    let done = ours(folder).and_then(|folder| write(folder, &name, &text));
     done.map_err(|e| {
         let place = folder.map(|f| format!("{}: ", f.display())).unwrap_or_default();
         Trouble::Failed(format!(
@@ -59,7 +56,8 @@ pub(crate) fn keep(
 }
 
 /// Makes the folder, or makes sure that it is one, the person's alone, and no link to elsewhere.
-fn ours(folder: &Path) -> Result<()> {
+pub(crate) fn ours(folder: Option<&Path>) -> Result<&Path> {
+    let folder = folder.ok_or_else(|| Error::other("this account has no home folder"))?;
     let mut new = DirBuilder::new();
     new.recursive(true);
     #[cfg(unix)]
@@ -79,7 +77,17 @@ fn ours(folder: &Path) -> Result<()> {
             return Err(Error::other("others can open this folder"));
         }
     }
-    Ok(())
+    Ok(folder)
+}
+
+/// Whether the folder is of whoever made this file in it.
+#[cfg(unix)]
+pub(crate) fn same_owner(folder: &Path, file: &File) -> Result<()> {
+    use std::os::unix::fs::MetadataExt as _;
+    if file.metadata()?.uid() == fs::symlink_metadata(folder)?.uid() {
+        return Ok(());
+    }
+    Err(Error::other("this folder is someone else's"))
 }
 
 fn write(folder: &Path, name: &str, text: &str) -> Result<PathBuf> {
@@ -97,12 +105,7 @@ fn write(folder: &Path, name: &str, text: &str) -> Result<PathBuf> {
     let (mut file, path): (File, PathBuf) =
         first.take().unwrap_or_else(|| Err(Error::other("too many files of this second")))?;
     #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt as _;
-        if file.metadata()?.uid() != fs::symlink_metadata(folder)?.uid() {
-            return Err(Error::other("this folder is someone else's"));
-        }
-    }
+    same_owner(folder, &file)?;
     file.write_all(text.as_bytes())?;
     file.sync_all()?;
     let mut there = String::new();

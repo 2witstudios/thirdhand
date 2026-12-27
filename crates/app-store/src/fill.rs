@@ -47,7 +47,7 @@ pub(crate) fn fill(
     if !plan.questions.is_empty() || plan.writes.is_empty() {
         return Ok(plan);
     }
-    let mut own = Own::new()?;
+    let mut own = Own::new(keeps);
     let changes = plan.writes.iter().flat_map(|w| &w.changes).chain(&plan.later);
     for media in changes.filter_map(|c| ready.files.get(c.what.strip_prefix(UPLOAD)?)) {
         own.take(media)?;
@@ -68,7 +68,7 @@ pub(crate) enum Bound<'a> {
     /// Only these changes, word for word.
     Seen(&'a BTreeSet<String>),
     /// What was planned, with files only from here.
-    Planned(&'a Told, &'a Own),
+    Planned(&'a Told, &'a Own<'a>),
 }
 
 /// Looks, writes what differs, and looks again until nothing does.
@@ -166,7 +166,7 @@ fn make(apple: &Apple<'_>, act: &Act, bound: &Bound<'_>) -> Result<(), Trouble> 
 
 fn upload(
     apple: &Apple<'_>,
-    (media, own): (&Media, &Own),
+    (media, own): (&Media, &Own<'_>),
     library: &str,
     reserved: Option<&Value>,
 ) -> Result<(), Trouble> {
@@ -196,7 +196,7 @@ fn upload(
 /// Sends a file in the parts Apple asked for.
 pub(crate) fn send_parts(
     apple: &Apple<'_>,
-    (media, own): (&Media, &Own),
+    (media, own): (&Media, &Own<'_>),
     parts: &Value,
 ) -> Result<(), Trouble> {
     let parts = parts.as_array().filter(|p| !p.is_empty());

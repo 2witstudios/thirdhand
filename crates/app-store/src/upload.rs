@@ -4,6 +4,7 @@
 //! beginning got lost is never begun again by itself: it stops and says so.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::thread::sleep;
 
 use serde_json::{Value, json};
@@ -57,7 +58,7 @@ pub(crate) fn upload(
     app: &Value,
     brief: &Brief,
     file: Result<Media, Trouble>,
-    yes: Yes<'_>,
+    (yes, keeps): (Yes<'_>, Option<&Path>),
     say: &mut dyn FnMut(&str),
 ) -> Result<(), Trouble> {
     let build = brief.release.build.as_deref().unwrap_or("");
@@ -84,7 +85,7 @@ pub(crate) fn upload(
     let (mut way, mut sent, mut lost) = (Way::default(), false, 0);
     let (mut looks, mut works) = (0, 0);
     // What is sent, once there is something to send and the person agreed to it.
-    let (mut own, mut doubt) = (None::<Own>, None);
+    let (mut own, mut doubt) = (None::<Own<'_>>, None);
     loop {
         let stage = stage(apple, app, brief, &old).map_err(|e| match e {
             Trouble::Failed(e) | Trouble::Person(e) if way.unsure => {
@@ -129,7 +130,7 @@ pub(crate) fn upload(
             stage => {
                 let file = file.as_ref().map_err(Clone::clone)?;
                 if own.is_none() {
-                    own.insert(Own::new()?).take(file)?;
+                    own.insert(Own::new(keeps)).take(file)?;
                     if let Yes::Person(person) = yes {
                         let told = testers(apple, app)?;
                         person.agrees(&question(app, brief, file, &told))?;
@@ -335,7 +336,7 @@ fn send(
     apple: &Apple<'_>,
     brief: &Brief,
     place: &Value,
-    (file, own): (&Media, &Own),
+    (file, own): (&Media, &Own<'_>),
     way: &mut Way,
 ) -> Result<bool, Trouble> {
     let kind = project::package(&brief.app.platform).1;

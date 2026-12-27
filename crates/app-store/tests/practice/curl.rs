@@ -3,6 +3,7 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::path::Path;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
@@ -36,9 +37,14 @@ fn server(answer: &'static str) -> (String, JoinHandle<Vec<u8>>) {
 }
 
 fn send(url: &str, method: &str, body: Body) -> Sent {
+    send_from(&Desk::new().keeps(), url, method, body)
+}
+
+/// `keeps` is the tool's own folder.
+fn send_from(keeps: &Path, url: &str, method: &str, body: Body) -> Sent {
     let headers = vec![("Authorization".to_owned(), "Bearer t.o-k_en".to_owned())];
     let request = Request { method: method.to_owned(), url: url.to_owned(), headers, body };
-    Curl(Programs::default()).send(&request)
+    Curl { programs: Programs::default(), keeps: Some(keeps.to_owned()) }.send(&request)
 }
 
 #[test]
@@ -65,6 +71,39 @@ fn part_of_a_file_arrives_byte_for_byte() {
     assert!(heard.join().unwrap().ends_with(&bytes[1000..71_000]));
     let short = send(&url, "PUT", Body::Part { file, offset: 99_000, length: 2000 });
     assert!(matches!(short, Sent::NotSent(_)), "{short:?}");
+}
+
+/// Parts are cut in the tool's own folder. A link there, or in place of it, is never followed, and nothing stays.
+#[cfg(unix)]
+#[test]
+fn a_link_planted_for_a_part_isnt_followed() {
+    use std::os::unix::fs::{DirBuilderExt, symlink};
+    let desk = Desk::new();
+    let (film, theirs, keeps) = (desk.dir.join("film"), desk.dir.join("theirs"), desk.keeps());
+    fs::write(&film, [7; 5000]).unwrap();
+    fs::write(&theirs, "the person's").unwrap();
+    let file = Arc::new(fs::File::open(&film).unwrap());
+    let part = || Body::Part { file: Arc::clone(&file), offset: 0, length: 5000 };
+    let (url, heard) = server("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    assert!(matches!(send_from(&keeps, &url, "PUT", part()), Sent::Answered(_)));
+    assert!(heard.join().unwrap().ends_with(&[7; 5000]));
+    assert_eq!(fs::read_dir(&keeps).unwrap().count(), 0, "nothing stays");
+    // Nothing listens at this address, so that only the reason tells whether it came as far as `curl`.
+    let refused = |why: &str| {
+        let sent = send_from(&keeps, "http://127.0.0.1:9/", "PUT", part());
+        assert!(matches!(&sent, Sent::NotSent(said) if said.contains(why)), "{sent:?}");
+        assert_eq!(fs::read_to_string(&theirs).unwrap(), "the person's");
+    };
+    for n in 0..2000 {
+        symlink(&theirs, keeps.join(format!("app-store-{}-{n}.part", std::process::id()))).unwrap();
+    }
+    refused("exists");
+    // A folder of the person's alone, so that only the link is wrong with it.
+    let elsewhere = desk.dir.join("elsewhere");
+    fs::DirBuilder::new().mode(0o700).create(&elsewhere).unwrap();
+    fs::remove_dir_all(&keeps).unwrap();
+    symlink(&elsewhere, &keeps).unwrap();
+    refused("something else than a folder");
 }
 
 #[test]

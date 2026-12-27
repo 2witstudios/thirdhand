@@ -5,35 +5,45 @@ use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::process;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::{env, process};
 
 use sha2::{Digest, Sha256};
 
 use crate::check::Media;
+use crate::kept;
 use crate::picture;
 use crate::trouble::Trouble;
 use crate::wire::Body;
 
 /// Copies of the files to send, one behind the other in one file: a brief can name more than a program may open.
-pub(crate) struct Own {
-    file: Arc<File>,
+pub(crate) struct Own<'a> {
+    /// The tool's own, for the file. It is made with the first copy.
+    folder: Option<&'a Path>,
+    file: Option<Arc<File>>,
     /// Where each begins, by its mark.
     at: BTreeMap<String, u64>,
 }
 
-impl Own {
-    pub(crate) fn new() -> Result<Own, Trouble> {
-        let (file, _) = nameless().map_err(|e| Trouble::Failed(format!("no room for what is sent: {e}")))?;
-        Ok(Own { file: Arc::new(file), at: BTreeMap::new() })
+impl<'a> Own<'a> {
+    pub(crate) fn new(folder: Option<&'a Path>) -> Own<'a> {
+        Own { folder, file: None, at: BTreeMap::new() }
     }
 
     /// Fails when the file isn't any more what `media` says.
     pub(crate) fn take(&mut self, media: &Media) -> Result<(), Trouble> {
         let failed = |e: io::Error| Trouble::Failed(format!("{}: {e}", media.path.display()));
-        let begins = (&*self.file).seek(SeekFrom::End(0)).map_err(failed)?;
-        if copied(&media.path, &mut &*self.file).map_err(failed)?.mark != media.mark {
+        let all = if let Some(all) = &self.file {
+            all
+        } else {
+            let new = nameless(self.folder).map_err(|e| {
+                Trouble::Failed(format!("no safe place for what is sent, so nothing was: {e}"))
+            })?;
+            self.file.insert(Arc::new(new))
+        };
+        let begins = (&**all).seek(SeekFrom::End(0)).map_err(failed)?;
+        if copied(&media.path, &mut &**all).map_err(failed)?.mark != media.mark {
             return Err(Trouble::OutOfBounds(format!(
                 "{} was changed after it was looked at. It wasn't sent",
                 media.path.display()
@@ -46,19 +56,23 @@ impl Own {
     /// Part of one of them.
     pub(crate) fn part(&self, media: &Media, offset: u64, length: u64) -> Result<Body, Trouble> {
         let inside = offset.checked_add(length).is_some_and(|end| end <= media.size);
-        let begins = self.at.get(&media.mark).filter(|_| inside).ok_or_else(|| {
-            Trouble::OutOfBounds("Apple asked for something else than the file that was looked at".to_owned())
-        })?;
-        Ok(Body::Part { file: Arc::clone(&self.file), offset: begins + offset, length })
+        let begins = self.at.get(&media.mark).filter(|_| inside);
+        let (Some(begins), Some(file)) = (begins, &self.file) else {
+            return Err(Trouble::OutOfBounds(
+                "Apple asked for something else than the file that was looked at".to_owned(),
+            ));
+        };
+        Ok(Body::Part { file: Arc::clone(file), offset: begins + offset, length })
     }
 }
 
 /// A new file that nobody else can open: it has no name on a Mac or on Linux, and is locked on Windows. It is gone
-/// with us. The path is where it was made.
-pub(crate) fn nameless() -> io::Result<(File, PathBuf)> {
+/// with us. It is made in the tool's own folder, where nobody else can have put something in its place.
+pub(crate) fn nameless(folder: Option<&Path>) -> io::Result<File> {
     static COUNT: AtomicU32 = AtomicU32::new(0);
     let n = COUNT.fetch_add(1, Ordering::Relaxed);
-    let path = env::temp_dir().join(format!("app-store-{}-{n}.part", process::id()));
+    let folder = kept::ours(folder)?;
+    let path = folder.join(format!("app-store-{}-{n}.part", process::id()));
     let mut options = OpenOptions::new();
     options.read(true).write(true).create_new(true);
     #[cfg(unix)]
@@ -71,8 +85,11 @@ pub(crate) fn nameless() -> io::Result<(File, PathBuf)> {
     }
     let file = options.open(&path)?;
     #[cfg(unix)]
-    fs::remove_file(&path)?;
-    Ok((file, path))
+    {
+        fs::remove_file(&path)?;
+        kept::same_owner(folder, &file)?;
+    }
+    Ok(file)
 }
 
 /// A file inside this folder, and no link on the way to it: a name in a brief gives nothing away that lies elsewhere.

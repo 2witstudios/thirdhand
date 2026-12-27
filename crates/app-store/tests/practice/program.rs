@@ -32,7 +32,8 @@ pub(crate) fn through(run: &mut Command, port: u16) {
 fn the_tool() {
     let Ok(command) = std::env::var("TOOL_COMMAND") else { return };
     let brief = std::env::var("TOOL_BRIEF").unwrap();
-    let programs = Programs::or_from(Path::new(&brief).parent().unwrap().to_owned());
+    let folder = Path::new(&brief).parent().unwrap();
+    let programs = Programs::or_from(folder.to_owned());
     let env = |name: &str| std::env::var(name).ok();
     let now = &app_store::moment::now;
     let outside = Outside {
@@ -43,7 +44,7 @@ fn the_tool() {
         person: None,
         hidden: app_store::secrets::Secrets::default(),
         programs,
-        keeps: None,
+        keeps: Some(folder.join("own").join("kept")),
     };
     exit(run(&[command, brief], &outside, &mut |line| println!("{line}")).into());
 }
