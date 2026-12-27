@@ -337,8 +337,8 @@ impl<'a> Run<'a> {
                 return Receipt::Confirmed(evidence);
             }
             let hope = receipt::may_come(acted, &self.seen, &self.watch.heard);
-            // With no hope of proof, still see what comes of it.
-            let answered = !hope && changed;
+            // With no hope of proof, still see what comes of it. What has a state to show is as asked then.
+            let answered = !hope && (changed || !receipt::by_word(acted));
             if answered || self.watch.now() >= end {
                 return receipt::unconfirmed(acted, &self.seen, &self.watch.heard, changed);
             }
