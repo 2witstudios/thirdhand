@@ -221,7 +221,7 @@ final class App: NSObject, NSApplicationDelegate {
         case "alert":
             let a = NSAlert()
             a.messageText = "An alert"
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.abortModal() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { a.buttons[0].performClick(nil) }
             a.runModal()
         case "files":
             let p = NSOpenPanel()

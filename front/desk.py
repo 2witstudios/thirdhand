@@ -47,9 +47,6 @@ try:
                 late.setdefault(name, []).append(round((wait("event", name, since=since, limit=0)[0] - (on[0] if on else since)) / 1e6, 1))
         tell({"case": what, "ms from the window on the screen to the event": late, "the first time": first})
 
-    asks("CFUserNotification", lambda: host.do("question"), lambda: None, 3)
-    asks("administrator", lambda: start_and_leave("osascript", "-e", 'do shell script "true" with administrator privileges'), lambda: kill("osascript", "SecurityAgent"))
-
     def downloaded():
         q = Path("/tmp/Downloaded.app")
         shutil.rmtree(q, ignore_errors=True)
@@ -57,6 +54,8 @@ try:
         subprocess.run(["xattr", "-w", "com.apple.quarantine", "0081;00000000;Test;", str(q)], check=True)
         start_and_leave("open", str(q))
     asks("a downloaded app", downloaded, lambda: kill("CoreServicesUIAgent"))
+    scene("CFUserNotification", lambda: host.do("question"), 3)
+    asks("administrator", lambda: start_and_leave("osascript", "-e", 'do shell script "true" with administrator privileges'), lambda: kill("osascript", "SecurityAgent", "authorizationhost"))
     subprocess.run(["screencapture", "-x", OUT / "desk.png"], timeout=10)
 
     scene("displays sleep", lambda: subprocess.run(["pmset", "displaysleepnow"]), 3)
