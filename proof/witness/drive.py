@@ -73,8 +73,12 @@ def run(c, seed, page=None, times=itertools.count(1)):
     except BaseException: here.keep(f"stopped-seed-{seed}"); raise
     finally: w.p.kill()  # or it would go on typing, and keep whoever started us waiting
 
+def lost_copies(n):
+    """Said apart from the other keys: who loses one pastes the older text later, without noticing."""
+    return f", {n} of them a Copy" if n else ""
+
 def show(report):
-    for o in report["openings"]: print(f"       {o['by']} had a list open for {o['ms']} ms{'' if o['seen'] else ' at most, while nobody looked'}, and it took {o['keys']} keys, during: {o['during']}")
+    for o in report["openings"]: print(f"       {o['by']} had a list open for {o['ms']} ms{'' if o['seen'] else ' at most, while nobody looked'}, and it took {o['keys']} keys{lost_copies(o['copies'])}, during: {o['during']}")
     for x in report["said"]: print(f"       at {x[0]} ms {x[1]}")
     for b in report["borrowed"]: print(f"       {b['by']} had { {'menu': 'a menu open', 'window': 'a window over theirs', 'order': 'their windows in another order'}.get(b['what'], 'the ' + b['what']) } for {b['ms']} ms, during: {b['during']}")
     for l in report["lost"][:12]: print(f"       LOST at {l['at_ms']} ms, during: {l['during']}: {l['what']}")
@@ -83,7 +87,7 @@ def by_gap(report, gaps):
     """How many keys each opening took, apart for those in a full pause and in a short gap. thirdhand tells which once it is over."""
     for at, what in report["said"]:
         before = [o for o in report["openings"] if o["at_ms"] <= at]
-        if "was open for" in what and before: gaps["took a short one" in what].append(before[-1]["keys"])
+        if "was open for" in what and before: gaps["took a short one" in what].append(before[-1])
 
 def good(runs, first):
     bad = 0; start(refuse_all=True); c = Client(); page = None if WINDOWS else App("web"); all, gaps = [], {True: [], False: []}
@@ -101,9 +105,10 @@ def good(runs, first):
         if bad == 3: print("three have failed: no need to go on"); break
         seed = next(seeds, None)
     if page: page.close()
+    took = lambda some: f"{sum(o['keys'] for o in some)} keys, {sum(o['copies'] for o in some)} of them a Copy"
     keys, ms = sum(o["keys"] for o in all), [o["ms"] for o in all] or [0]; fine = keys <= KEYS_ON_AVERAGE * len(all)
-    print("ok  " if fine else "FAIL", f"lists were opened {len(all)} times, {max(ms)} ms at most, and took {keys} keys")
-    for short, took in gaps.items(): print(f"     {len(took)} openings {'in a short gap, as no pause came within 10 s' if short else 'in a full pause'} took {sum(took)} keys, {sum(map(bool, took))} of them any")
+    print("ok  " if fine else "FAIL", f"lists were opened {len(all)} times, {max(ms)} ms at most, and took {took(all)}")
+    for short, some in gaps.items(): print(f"     {len(some)} openings {'in a short gap, as no pause came within 10 s' if short else 'in a full pause'} took {took(some)}; {sum(o['keys'] > 0 for o in some)} of them took any")
     print(f"{held_up} more runs counted neither way: the watcher was held up for over {HELD_UP_MS} ms"); return bad + (not fine)
 
 def broken():

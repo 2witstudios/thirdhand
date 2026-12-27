@@ -1,0 +1,283 @@
+//! The windows on the desktop, and which app each belongs to.
+
+use engine::hands::{LONGEST_CALL, Moment};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+use windows::Win32::Graphics::Gdi::ScreenToClient;
+use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
+use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
+use windows::Win32::UI::WindowsAndMessaging::{
+    ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GA_ROOTOWNER, GUITHREADINFO, GWL_STYLE,
+    GetAncestor, GetClassNameW, GetClientRect, GetDesktopWindow, GetDlgCtrlID, GetForegroundWindow,
+    GetGUIThreadInfo, GetParent, GetWindowLongW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
+    PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NULL,
+};
+use windows::core::{BOOL, Interface, w};
+
+use crate::{clock, quirks};
+
+/// A visible window that stands by itself.
+#[derive(Clone, Debug)]
+pub(crate) struct Win {
+    pub(crate) handle: isize,
+    pub(crate) pid: u32,
+    pub(crate) class: String,
+}
+
+/// The desktop's own, and those that only accompany another.
+const NOT_APPS: [&str; 8] = [
+    "Progman",
+    "WorkerW",
+    "Shell_TrayWnd",
+    "Shell_SecondaryTrayWnd",
+    "tooltips_class32",
+    "IME",
+    "MSCTFIME UI",
+    // A pop-up's list, which is read with its pop-up.
+    "ComboLBox",
+];
+
+pub(crate) fn at(handle: isize) -> HWND {
+    HWND(handle as _)
+}
+
+pub(crate) fn class(handle: isize) -> String {
+    let mut b = [0u16; 256];
+    // SAFETY: the buffer is passed with its length; a window that is gone gives nothing.
+    let n = unsafe { GetClassNameW(at(handle), &mut b) };
+    String::from_utf16_lossy(&b[..n.max(0) as usize])
+}
+
+pub(crate) fn title(handle: isize) -> String {
+    let mut b = [0u16; 1024];
+    // SAFETY: as above. The system keeps titles itself, so this doesn't wait for the app.
+    let n = unsafe { GetWindowTextW(at(handle), &mut b) };
+    String::from_utf16_lossy(&b[..n.max(0) as usize])
+}
+
+pub(crate) fn process_of(handle: isize) -> u32 {
+    let mut pid = 0;
+    // SAFETY: writes to a number of ours.
+    unsafe { GetWindowThreadProcessId(at(handle), Some(&mut pid)) };
+    pid
+}
+
+pub(crate) fn thread_of(handle: isize) -> u32 {
+    // SAFETY: takes no pointers.
+    unsafe { GetWindowThreadProcessId(at(handle), None) }
+}
+
+pub(crate) fn style(handle: isize) -> u32 {
+    // SAFETY: takes no pointers; a window that is gone gives 0.
+    unsafe { GetWindowLongW(at(handle), GWL_STYLE) as u32 }
+}
+
+pub(crate) fn parent(handle: isize) -> Option<isize> {
+    // SAFETY: takes no pointers.
+    unsafe { GetParent(at(handle)) }.ok().map(|h| h.0 as isize)
+}
+
+/// The window in front, unless the front is just changing hands.
+pub(crate) fn front() -> Option<isize> {
+    // SAFETY: takes nothing.
+    let h = unsafe { GetForegroundWindow() };
+    (!h.is_invalid()).then_some(h.0 as isize)
+}
+
+/// The desktop itself.
+pub(crate) fn shell() -> isize {
+    // SAFETY: the name outlives the call.
+    unsafe { FindWindowW(w!("Progman"), None) }.map_or(0, |h| h.0 as isize)
+}
+
+/// Whether this is the desktop, in either of its two forms: all windows lie over it.
+pub(crate) fn is_desktop(handle: isize) -> bool {
+    handle == shell() || class(handle) == "WorkerW"
+}
+
+/// What holds the windows of all apps.
+pub(crate) fn all() -> HWND {
+    // SAFETY: takes nothing.
+    unsafe { GetDesktopWindow() }
+}
+
+/// Puts a message in a window's queue. The app takes it as if it came from the system.
+pub(crate) fn post(to: isize, message: u32, w: usize, l: isize) -> bool {
+    // SAFETY: only messages that carry numbers are sent this way.
+    unsafe { PostMessageW(Some(at(to)), message, WPARAM(w), LPARAM(l)) }.is_ok()
+}
+
+/// Asks a window something and gives its answer, if there is one in time.
+///
+/// While it answers, an app can't call out to others, so only ask what it can answer by itself:
+/// whatever may open a dialog is posted.
+pub(crate) fn ask(to: isize, message: u32, w: usize, l: isize, until: Moment) -> Option<usize> {
+    let mut answer = 0usize;
+    let most = clock::left(until).min(LONGEST_CALL).as_millis().max(1) as u32;
+    // SAFETY: pointers in `l` are to text the system copies for messages of this kind, and outlive the call.
+    let done: LRESULT = unsafe {
+        SendMessageTimeoutW(at(to), message, WPARAM(w), LPARAM(l), SMTO_ABORTIFHUNG, most, Some(&mut answer))
+    };
+    (done.0 != 0).then_some(answer)
+}
+
+/// Whether the app behind a window still answers.
+pub(crate) fn answers(handle: isize, until: Moment) -> bool {
+    ask(handle, WM_NULL, 0, 0, until).is_some()
+}
+
+/// Whether a window is on the screen, minimised ones included.
+pub(crate) fn shown(handle: isize) -> bool {
+    // SAFETY: takes a handle; for a window that is gone it says no.
+    unsafe { IsWindowVisible(at(handle)) }.as_bool()
+}
+
+extern "system" fn collect(h: HWND, into: LPARAM) -> BOOL {
+    // SAFETY: `into` is the list the enumeration was begun with, and nobody else uses it meanwhile.
+    unsafe { (*(into.0 as *mut Vec<isize>)).push(h.0 as isize) };
+    true.into()
+}
+
+fn inside(handle: isize) -> Vec<isize> {
+    let mut all: Vec<isize> = Vec::new();
+    // SAFETY: the list outlives the enumeration, which is over when this returns.
+    let _ = unsafe { EnumChildWindows(Some(at(handle)), Some(collect), LPARAM(&raw mut all as isize)) };
+    all
+}
+
+/// The process of the app a window belongs to. One host draws the frame of every Store app; the app is
+/// inside it.
+pub(crate) fn owner(handle: isize) -> u32 {
+    let pid = process_of(handle);
+    if class(handle) != "ApplicationFrameWindow" {
+        return pid;
+    }
+    let app = |w: &isize| process_of(*w) != pid && class(*w) == "Windows.UI.Core.CoreWindow";
+    inside(handle).into_iter().find(app).map_or(pid, process_of)
+}
+
+/// The process of the app that a window is there for. Another process may show it: Chrome's file dialogs
+/// come from a helper, and are owned by Chrome's window.
+pub(crate) fn app_of(handle: isize) -> u32 {
+    // SAFETY: an ordinary call.
+    owner(unsafe { GetAncestor(at(handle), GA_ROOTOWNER) }.0 as isize)
+}
+
+/// Every app's visible windows, the topmost first.
+pub(crate) fn windows() -> Vec<Win> {
+    let mut all: Vec<isize> = Vec::new();
+    // SAFETY: as in `inside`.
+    let _ = unsafe { EnumWindows(Some(collect), LPARAM(&raw mut all as isize)) };
+    let shown = |h: &isize| {
+        let mut cloaked = 0u32;
+        // SAFETY: four bytes, as this attribute has. Windows on another desktop are cloaked.
+        unsafe {
+            let _ = DwmGetWindowAttribute(at(*h), DWMWA_CLOAKED, (&raw mut cloaked).cast(), 4);
+            cloaked == 0 && IsWindowVisible(at(*h)).as_bool()
+        }
+    };
+    let all = all.into_iter().filter(shown);
+    let all = all.map(|handle| Win { handle, pid: owner(handle), class: class(handle) });
+    all.filter(|w| !NOT_APPS.contains(&w.class.as_str())).collect()
+}
+
+/// An app's own windows.
+pub(crate) fn windows_of(pid: u32, shows_folders: bool) -> Vec<Win> {
+    let mut mine = windows();
+    mine.retain(|w| w.pid == pid);
+    if shows_folders && !mine.is_empty() {
+        let folders = folders().unwrap_or_default();
+        mine.retain(|w| folders.contains(&w.handle));
+    }
+    mine
+}
+
+/// The file manager's windows that show a real folder. Its others are settings, the Run dialog and such.
+fn folders() -> windows::core::Result<Vec<isize>> {
+    let (mut real, mut other) = (Vec::new(), Vec::new());
+    // SAFETY: ordinary calls on interfaces that live until the end of the block.
+    unsafe {
+        let shell: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_ALL)?;
+        for i in 0..shell.Count()? {
+            let Ok(tab) = shell.Item(&i.into()).and_then(|d| d.cast::<IWebBrowser2>()) else { continue };
+            let place = tab.LocationURL().unwrap_or_default().to_string();
+            // A window counts only if every tab in it is a folder.
+            if place.starts_with("file:///") { &mut real } else { &mut other }.push(tab.HWND()?.0);
+        }
+    }
+    real.retain(|h| !other.contains(h));
+    Ok(real)
+}
+
+/// Whether an app of this class draws everything itself. Its windows take no classic messages.
+pub(crate) fn draws_itself(class: &str) -> bool {
+    let own = ["ApplicationFrameWindow", "Windows.UI", "Microsoft.UI", "WinUI", "Mozilla", "HwndWrapper"];
+    own.iter().any(|c| class.starts_with(c))
+}
+
+/// A control's number in its window.
+pub(crate) fn id_in_parent(handle: isize) -> usize {
+    // SAFETY: takes a handle.
+    unsafe { GetDlgCtrlID(at(handle)) as usize }
+}
+
+/// The window with the focus of the thread this window belongs to.
+pub(crate) fn focus_of(handle: isize) -> Option<isize> {
+    let mut info = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+    // SAFETY: the structure says its own size.
+    unsafe { GetGUIThreadInfo(thread_of(handle), &mut info) }.ok()?;
+    (!info.hwndFocus.is_invalid()).then_some(info.hwndFocus.0 as isize)
+}
+
+/// Two threads that share their focus and keys, for as long as this lives.
+pub(crate) struct Joined(u32, u32);
+
+impl Joined {
+    pub(crate) fn new(one: u32, other: u32) -> Option<Joined> {
+        // SAFETY: takes numbers.
+        (one != other && unsafe { AttachThreadInput(one, other, true) }.as_bool())
+            .then_some(Joined(one, other))
+    }
+}
+
+impl Drop for Joined {
+    fn drop(&mut self) {
+        // SAFETY: undoes what `new` did.
+        let _ = unsafe { AttachThreadInput(self.0, self.1, false) };
+    }
+}
+
+/// Puts an app's own focus on one of its windows. The app stays behind.
+pub(crate) fn focus_on(handle: isize) -> bool {
+    if focus_of(handle) == Some(handle) {
+        return true;
+    }
+    // SAFETY: takes nothing.
+    let me = unsafe { GetCurrentThreadId() };
+    let Some(joined) = Joined::new(me, thread_of(handle)) else { return false };
+    // SAFETY: takes a handle.
+    let _ = unsafe { SetFocus(Some(at(handle))) };
+    drop(joined);
+    crate::ears::until(process_of(handle), quirks::FRONT, || focus_of(handle) == Some(handle))
+}
+
+/// Clicks in a window at this place of the screen, if it is in view there. The pointer doesn't move.
+pub(crate) fn click(handle: isize, x: i32, y: i32) -> bool {
+    let (mut p, mut inside) = (POINT { x, y }, RECT::default());
+    // SAFETY: both structures are ours.
+    let known = unsafe {
+        ScreenToClient(at(handle), &mut p).as_bool() && GetClientRect(at(handle), &mut inside).is_ok()
+    };
+    if !known || p.x < 0 || p.y < 0 || p.x >= inside.right || p.y >= inside.bottom {
+        return false;
+    }
+    let place = (p.y << 16 | p.x & 0xFFFF) as isize;
+    post(handle, WM_LBUTTONDOWN, 1, place) && post(handle, WM_LBUTTONUP, 0, place)
+}
+
+/// Whether it is a classic password field.
+pub(crate) fn hides_text(handle: isize) -> bool {
+    class(handle).to_lowercase().contains("edit") && style(handle) & ES_PASSWORD as u32 != 0
+}

@@ -63,6 +63,45 @@ fn an_apps_record_is_made_only_with_a_yes() {
     }
 }
 
+/// A yes to every Create would make a second app with another name, and that can't be taken back.
+#[test]
+fn a_yes_for_the_job_is_not_to_be_had() {
+    let mut desk = new_app("Tasks");
+    desk.caller.job = Some("job".into());
+    desk.person.yes.store(true, std::sync::atomic::Ordering::SeqCst);
+    let create = || desk.act("App", &json!([{"do": "click", "target": "Create"}]));
+    create();
+    let name = |w: &Widget| w.control.label == "Name";
+    let at = desk.fake.world().apps[0].widgets.iter().position(name).unwrap();
+    let named = desk.fake.world().apps[0].widgets[at].clone().holds("Notes");
+    desk.fake.world().apps[0].widgets[at] = named;
+    create();
+    let asked = desk.person.asked.lock().unwrap();
+    assert_eq!(asked.len(), 2);
+    assert!(asked.iter().all(|q| q.for_job.is_none() && q.always.is_some()), "{asked:?}");
+    assert!(asked[1].what.contains("“Notes”"), "{}", asked[1].what);
+}
+
+/// It agrees to whatever its dialog says, as OK does.
+#[test]
+fn what_the_dialog_names_counts_for_create() {
+    let choice = |name| on(w(Role::Checkbox, name));
+    for (inside, risk) in [
+        (w(Role::Text, "Total: $99.00"), Risk::Pay),
+        (w(Role::Text, "This can't be undone."), Risk::Delete),
+        (choice("Delete the old record"), Risk::Delete),
+        (choice("Send invitations"), Risk::Send),
+    ] {
+        for button in ["Create", "OK", "Zorp"] {
+            let desk = site("New App", vec![w(Role::Field, "Name").holds("Tasks"), inside.clone()], button);
+            desk.act("App", &json!([{"do": "click", "target": button}]));
+            let asked = desk.person.asked.lock().unwrap();
+            assert_eq!(asked[0].risk, risk, "{button}: {}", asked[0].what);
+            assert!(asked[0].for_job.is_none(), "{button}");
+        }
+    }
+}
+
 #[test]
 fn the_yes_makes_it() {
     let desk = new_app("Tasks");

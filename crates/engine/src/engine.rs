@@ -228,16 +228,17 @@ impl Engine {
                     let app = watch.app.clone();
                     watch.app = self.open(call, table, name, app, Some(file)).map_err(failed)?;
                 }
-                let seen = watch.read(Scope::Whole)?;
+                let mut seen = watch.read(Scope::Whole)?;
                 let mut told = Told::of(&seen, &watch.app, table);
                 if let Some(page) = told.asks_for(filter) {
                     self.enter(call, table, &watch.app, &page).map_err(failed)?;
                     // It can have gone to another website in the meantime.
-                    told = Told::of(&watch.read(Scope::Whole)?, &watch.app, table);
+                    seen = watch.read(Scope::Whole)?;
+                    told = Told::of(&seen, &watch.app, table);
                 }
                 table.read(&told);
                 let mut seat = seat.borrow_mut();
-                seat.refs.learn(&told);
+                seat.refs.learn(&told, &seen);
                 let text = report::look(&watch.app.name, &told, &seat.refs.lines(&told), filter);
                 Ok(Outcome { text, ..Outcome::default() })
             })

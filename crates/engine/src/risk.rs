@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use crate::choosing::{choice, opened, pick, row};
+use crate::choosing::{choice, command, opened, pick, row};
 use crate::deeds::acts;
 use crate::found::Found;
 use crate::habit::habit;
@@ -18,7 +18,7 @@ use crate::reach::{Cursor, Thing, reach};
 use crate::rules::What;
 use crate::saving::{at_cursor, save_button, saves};
 use crate::text::plainly;
-use crate::using::{any_of, chooses, command, used, used_in};
+use crate::using::{any_of, chooses, used, used_in};
 use crate::view::{Control, Role, View};
 
 /// Why a person should decide.

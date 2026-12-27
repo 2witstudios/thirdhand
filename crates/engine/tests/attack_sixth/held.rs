@@ -88,6 +88,7 @@ fn held_two_agents_do_not_share_a_yes() {
         action: Action::Press(send.clone()),
         view: &all,
         marked: false,
+        stood: false,
         now: Moment::default(),
     };
     let Verdict::Ask(question) = guard.judge(&common::table(&named("one")), case(), None) else {

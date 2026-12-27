@@ -27,7 +27,8 @@ pub fn heading(question: &Question) -> String {
 
 /// Why it is asked, if something in it was recognised. Else the step says all there is to say.
 fn reason(question: &Question) -> Option<String> {
-    (question.risk != Risk::Unclear).then(|| format!("It {}.", question.risk))
+    let risk = Some(question.risk.to_string()).filter(|_| question.risk != Risk::Unclear);
+    risk.or(question.hint.map(str::to_owned)).map(|words| format!("It {words}."))
 }
 
 /// What would be done, as a sentence of its own, and what goes along with it.

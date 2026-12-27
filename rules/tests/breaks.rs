@@ -132,9 +132,11 @@ fn more_lines_in_one_part_than_allowed() {
         fill("crates/xcode-build/src", 3);
         tree.write("crates/xcode-build/src/rest.rs", &"// a\n".repeat(300));
         // A platform's crate and its app are counted together.
-        fill("crates/windows/src", 10);
+        fill("crates/windows/src", 12);
+        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(200));
         fill("app/windows/src", 5);
-        fill("crates/mac/src", 10);
+        fill("crates/mac/src", 12);
+        tree.write("crates/mac/src/rest.rs", &"// a\n".repeat(200));
         fill("app/mac", 5);
         tree
     };
@@ -145,9 +147,9 @@ fn more_lines_in_one_part_than_allowed() {
     one_more(
         "windows",
         "crates/windows/src/last.rs",
-        "6001 shipped lines in crates/windows/ and app/windows/,",
+        "7001 shipped lines in crates/windows/ and app/windows/,",
     );
-    one_more("mac", "app/mac/last.swift", "6001 shipped lines in crates/mac/ and app/mac/,");
+    one_more("mac", "app/mac/last.swift", "7001 shipped lines in crates/mac/ and app/mac/,");
     one_more("rest", "app/last.swift", "12501 shipped lines in the shared code,");
 }
 

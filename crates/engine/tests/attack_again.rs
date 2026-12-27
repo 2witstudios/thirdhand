@@ -65,7 +65,7 @@ fn with_job(risk: Risk) -> Caller {
     common::may("test.app", &[risk].iter().map(what).collect::<Vec<_>>())
 }
 fn judge(kind: Kind, caller: &Caller, action: Action, view: &View) -> Verdict {
-    let case = Case { app: app(kind), action, view, marked: false, now: Moment::default() };
+    let case = Case { app: app(kind), action, view, marked: false, stood: false, now: Moment::default() };
     Guard::default().judge(&common::table(caller), case, None)
 }
 /// Whether it would be done without a question.
