@@ -96,7 +96,14 @@ class Walk:
         return self.driven("execute/sync", {"script": script, "args": list(args)})
     def chrome(self, method): return self.driven("goog/cdp/execute", {"cmd": method, "params": {}})
     def driven(self, how, said):
-        """Connected only for this."""
+        """Connected only for this. A new Chrome has tabs of its own that come and go: a script that met one of those never ran, so it is given again."""
+        end = time.time() + 5
+        while True:
+            try: return self.driven_once(how, said)
+            except RuntimeError as e:
+                if '"no such window"' not in str(e) or time.time() > end: raise
+            time.sleep(.2)
+    def driven_once(self, how, said):
         wants = {"browserName": "chrome", "goog:chromeOptions": {"debuggerAddress": f"127.0.0.1:{PORT}"}}
         at = f"{DRIVER}/session/{call('POST', DRIVER + '/session', {'capabilities': {'alwaysMatch': wants}})['value']['sessionId']}"
         try: return call("POST", f"{at}/{how}", said)["value"]
