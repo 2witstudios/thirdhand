@@ -11,7 +11,7 @@ use windows::{
         },
         UI::{
             Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, MapVirtualKeyW, SendInput, VIRTUAL_KEY, VK_LCONTROL},
-            WindowsAndMessaging::{EnumWindows, GWL_EXSTYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetCursorPos, WS_EX_TOPMOST},
+            WindowsAndMessaging::{EnumWindows, GWL_EXSTYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetCursorPos, WS_EX_NOACTIVATE, WS_EX_TOPMOST},
         },
     },
     core::{BOOL, PWSTR},
@@ -121,18 +121,21 @@ pub fn windows(ours: [u32; 2]) -> Lying {
     for window in shown() {
         let (mut class, mut area, pid) = ([0u16; 16], RECT::default(), owner(window));
         // SAFETY: each writes only to the buffer passed, which has a length of its own.
-        let (class, always_on_top) = unsafe {
+        let (class, style) = unsafe {
             GetWindowRect(window, &mut area).ok();
             let n = GetClassNameW(window, &mut class) as usize;
-            (String::from_utf16_lossy(&class[..n]), GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0)
+            (String::from_utf16_lossy(&class[..n]), GetWindowLongW(window, GWL_EXSTYLE) as u32)
         };
         if MENUS.contains(&class.as_str()) {
             menu = if menu == 0 { pid } else { menu };
         } else if ours.contains(&pid) {
-            own.push((pid, area.top));
+            // winit has one in each process that never takes keys or clicks.
+            if style & WS_EX_NOACTIVATE.0 == 0 {
+                own.push((pid, area.top));
+            }
             let over = above.iter().find(|(a, _)| a.left < area.right && area.left < a.right && a.top < area.bottom && area.top < a.bottom);
             cover = if cover == 0 { over.map_or(0, |o| o.1) } else { cover };
-        } else if !always_on_top {
+        } else if style & WS_EX_TOPMOST.0 == 0 {
             above.push((area, pid));
         }
     }
