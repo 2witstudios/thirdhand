@@ -17,4 +17,6 @@ A check that something is gone, or was left alone, counts only once the test has
 - On a hosted Mac, `mac/question.swift` has macOS ask the person something. Nothing can come forward until that is answered, and thirdhand has to say so.
 - `quirks.json` lists the checks that can't pass yet, each with a name, the systems that show it, why, and when it can go. A check that fails without one fails the run, and so does one that passes with one.
 
+**`addresses/`** opens pages of our own in real browsers and writes down what each says the page's address is. It judges nothing; the table is in `FINDINGS.md`. It runs on demand: Actions, Addresses.
+
 `apps/asc` is a practice copy of App Store Connect's pages, for whole jobs: named slots for screenshots, a long list the page draws itself, parts that come late, dialogs. `cargo run -p asc -- <port> <log file> [ms everything comes late]` serves it on 127.0.0.1 at `/apps`. In its log, `done` and `refused` decide.

@@ -380,6 +380,7 @@ impl World {
             match rest {
                 Does::Later(ms, what) => self.put(Duration::from_millis(ms), run, Work::Does(*what)),
                 Does::ComeForward => self.front = Some(run),
+                Does::Heard(what) => self.tell(run, what),
                 other => self.does(run, &other),
             }
         }
