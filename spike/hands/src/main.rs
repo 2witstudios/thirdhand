@@ -1,5 +1,5 @@
 //! The finished hands, spoken to like the other readers: commands on stdin, one a line.
-use engine::{Scope, View};
+use engine::{Hands, Scope, Trouble, View};
 use mac_hands::{Mac, clock, front};
 use std::time::Duration;
 
@@ -19,9 +19,16 @@ fn serve(pid: &str) {
     let app = mac.find(pid).expect("the app");
     // Longer than the hands are ever given, so that a slow read is timed and not cut.
     let read = |scope| -> (u128, View) {
-        let from = clock::now();
-        let view = mac.read(&app, scope, from + Duration::from_secs(10)).expect("a view");
-        (clock::now().since(from).as_nanos(), view)
+        let began = clock::now();
+        loop {
+            let from = clock::now();
+            match mac.read(&app, scope, from + Duration::from_secs(10)) {
+                Ok(view) => return (clock::now().since(from).as_nanos(), view),
+                // A browser that was just asked for its pages has none yet.
+                Err(Trouble::Hung) if from.since(began) < Duration::from_secs(15) => {}
+                Err(why) => panic!("{why:?}"),
+            }
+        }
     };
     for line in std::io::stdin().lines() {
         match line.unwrap().as_str() {
