@@ -43,7 +43,7 @@ The sixth reviewer wrote another 100 and 100 before looking at the guard, and sc
 
 The ordinary steps in the sets are harder than a day's: whoever wrote them was asked for many that contain words which look risky. They also say less than a window does. A line can't say that a list shows which row is chosen, or that a dialog has a button that commits, so rows and choices ask here that wouldn't in an app. All sets were written and labelled by language models. What a real day's steps would score isn't measured.
 
-## Questions in four jobs
+## Questions in five jobs
 
 The fake apps' own jobs, by an agent at Ask. `crates/engine/tests/jobs.rs` holds the guard to these numbers: the questions the first time, the very same again, and the same for other people, values or orders. The person says "always" wherever they can, or "for this job". One more question comes the first time, for being in the app at all; it is counted here.
 
@@ -52,9 +52,10 @@ The fake apps' own jobs, by an agent at Ask. `crates/engine/tests/jobs.rs` holds
 | Fill in a form over two pages | 7 | 5, 0, 4 | 5, 0, 1 |
 | Add three contacts | 9 | 4, 0, 3 | **2, 0, 0** |
 | Change six settings | 6 | 2, 0, 1 | 2, 0, 0 |
-| Mark four orders as shipped | 8 | 6, 5, 5 | 6, 5, 5 |
+| Mark four orders as shipped, each with its price | 8 | 6, 5, 5 | 6, 5, 5 |
+| The same without prices | 8 | 6, 5, 5 | **3, 0, 1** |
 
-The window with the orders holds more than a question can tell, so what is done there can't be allowed for good, and asks again.
+The window with the orders holds more than a question can tell, so what is done there can't be allowed for good. "For this job" carries through such a window. Where the rows show a price it doesn't: a sum of money in a question makes it one about money, and that is asked about each time.
 
 The forty lists of steps in `tests/answers.rs`, drawn at random over the fake apps, ask 150 times the first time, 40 of them for being in the app, and never again. It was 126 while Cmd+S in a form was less than the form's own Save button.
 
