@@ -1,0 +1,21 @@
+name: What a page's controls name, and which click reaches them
+# A probe, for this branch only: never merged.
+on: { push: { branches: [pu/mac-press-names] } }
+permissions: { contents: read }
+concurrency: { group: press-names, cancel-in-progress: true }
+jobs:
+  probe:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: swiftc -O -swift-version 5 probe/main.swift -o "$RUNNER_TEMP/probe"
+      - name: Allow Accessibility
+        run: |
+          [ "$RUNNER_ENVIRONMENT" = github-hosted ]
+          sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$RUNNER_TEMP/probe', 1, 2, 4, 1, 0, 'UNUSED', 0);"; sudo pkill -x tccd || true
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
+      - run: |
+          "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version
+          "$RUNNER_TEMP/probe" "$PWD/probe/page.html"

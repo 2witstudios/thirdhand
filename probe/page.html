@@ -1,0 +1,53 @@
+<!doctype html><meta charset=utf-8><title>F=0</title>
+<style>body{font:12px sans-serif;columns:3;margin:6px}body>*{margin:3px 0;break-inside:avoid}</style>
+<label data-n="Native one"><input type=radio name=n checked>Native one</label><br>
+<label data-n="Native two"><input type=radio name=n>Native two</label><br>
+<label><input type=checkbox id=nc>Native check</label><br>
+<label><input type=checkbox id=refuse>Refusing check</label><br>
+<button id=b1>Button own</button><br>
+<button>Button none</button><br>
+<a href="#x" id=l1>Link here</a><br>
+<a id=l2>Link without address</a><br>
+<div id=d1>Div own</div>
+<div role=button id=d2 tabindex=0>Role own</div>
+<div role=button tabindex=0>Role none</div>
+<div class=group><button data-n="Button in group">Button in group</button></div>
+<div class=group><div role=button tabindex=0 data-n="Role in group">Role in group</div></div>
+<div class=group><div><div><div><div role=button tabindex=0 data-n="Role deep in group">Role deep in group</div></div></div></div></div>
+<div class=group><div role=button data-n="Role in group without focus">Role in group without focus</div></div>
+<div class=group><div data-n="Text in group">Text in group</div></div>
+<div class=group><a href="#y" data-n="Link in group">Link in group</a></div>
+<div class=group role=tablist><div role=tab tabindex=0 data-n="Tab in group">Tab in group</div></div>
+<div class=group role=listbox><div role=option tabindex=0 data-n="Option in group">Option in group</div></div>
+<div class=group><div role=checkbox aria-checked=false tabindex=0 data-n="Tick in group">Tick in group</div></div>
+<div class=group><div role=switch aria-checked=false tabindex=0 data-n="Switch in group">Switch in group</div></div>
+<div class=group role=radiogroup><div role=radio aria-checked=false tabindex=0 data-n="Radio in group">Radio in group</div></div>
+<div role=radio aria-checked=false tabindex=0 id=r1>Radio own</div>
+<shadow-own data-n="Shadow own"></shadow-own>
+<own-group role=radiogroup aria-label="Own radios"><own-radio label="Own one" checked></own-radio><own-radio label="Own two"></own-radio></own-group>
+<script>
+let F = 0, C = 0, last = "", trusted = "";
+const tell = () => document.title = `F=${F} C=${C} last=${last} trusted=${trusted}`;
+const fx = n => { F++; last = n; tell(); };
+addEventListener("click", e => { C++; trusted = e.isTrusted; tell(); }, true);
+const own = (id, n, on = "click") => document.getElementById(id).addEventListener(on, () => fx(n));
+own("nc", "Native check", "change"); own("b1", "Button own"); own("l1", "Link here"); own("l2", "Link without address"); own("d1", "Div own"); own("d2", "Role own"); own("r1", "Radio own");
+document.querySelectorAll("[name=n]").forEach(r => r.addEventListener("change", () => fx(r.parentNode.dataset.n)));
+document.getElementById("refuse").addEventListener("click", e => { e.preventDefault(); fx("Refusing check"); });
+document.querySelectorAll(".group").forEach(g => g.addEventListener("click", e => { const n = e.target.closest("[data-n]"); if (n) fx(n.dataset.n); }));
+customElements.define("shadow-own", class extends HTMLElement { connectedCallback() {
+  this.attachShadow({ mode: "open" }).innerHTML = "<div role=button tabindex=0>Shadow own</div>"; this.shadowRoot.firstChild.addEventListener("click", () => fx("Shadow own")); } });
+// As in proof/press/page.html: built like the radios of Chrome's settings.
+customElements.define("own-radio", class extends HTMLElement {
+  static observedAttributes = ["checked"];
+  constructor() { super(); this.attachShadow({ mode: "open" }).innerHTML = `<style>:host{display:flex;gap:8px;margin:8px}#button{width:16px;height:16px;border:2px solid;border-radius:50%}</style>
+      <div aria-checked=false aria-disabled=false aria-labelledby=label id=button role=radio tabindex=-1><div class=disc></div></div>
+      <div><span id=label aria-hidden=true>${this.getAttribute("label")}</span><slot></slot></div>`; }
+  attributeChangedCallback() { const b = this.shadowRoot.getElementById("button"), on = this.hasAttribute("checked"); b.setAttribute("aria-checked", on); b.tabIndex = on ? 0 : -1; }
+});
+document.querySelector("own-group").addEventListener("click", e => { const radio = e.composedPath().find(n => n.localName === "own-radio");
+  if (radio) { document.querySelectorAll("own-radio").forEach(r => r.toggleAttribute("checked", r === radio)); fx(radio.getAttribute("label")); } });
+// The whole page behind one listener, as many frameworks have it.
+const root = { "#document": document, "#body": document.body }[location.hash];
+if (root) root.addEventListener("click", e => { const t = e.target.textContent; if (t.endsWith(" none")) fx(t); });
+</script>
