@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use crate::{App, Chord, Control, File, Id, Kind, Moment, Place, Role, Tick};
+use crate::{App, Chord, Control, File, Id, Kind, Moment, Place, Role, Site, Tick};
 
 /// What the app itself holds to be true of a control.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -102,6 +102,8 @@ pub struct FakeApp {
     /// The button that Return presses.
     pub default: Option<Id>,
     pub files: Vec<File>,
+    /// Whether it has more than is ever read.
+    pub cut: bool,
     pub manner: Manner,
     /// Milliseconds it takes to do anything.
     pub lag: u64,
@@ -170,6 +172,12 @@ impl Widget {
         self
     }
 
+    /// A link to this address.
+    pub fn leads(mut self, address: &str) -> Widget {
+        self.control.leads = Site::linked(address, "");
+        self
+    }
+
     /// Part of a frame with this address, in the page with that one.
     pub fn framed(mut self, address: &str, around: &str) -> Widget {
         self.control.place = Place::page(address, Some(&Place::page(around, None)));
@@ -205,6 +213,7 @@ impl FakeApp {
             focus: None,
             default: None,
             files: Vec::new(),
+            cut: false,
             manner: Manner::Promised,
             lag: 20,
             hangs: Moment::default(),
@@ -235,7 +244,10 @@ impl FakeApp {
     }
 
     fn visible(&self, w: &Widget) -> bool {
-        !w.hidden && w.page.is_none_or(|p| p == self.page)
+        let c = &w.control;
+        // An empty text isn't told: one without anything is one that couldn't be read.
+        let empty = matches!(c.role, Role::Text | Role::Heading) && c.label.is_empty() && c.value.is_empty();
+        !w.hidden && !empty && w.page.is_none_or(|p| p == self.page)
     }
 
     /// What its windows show.

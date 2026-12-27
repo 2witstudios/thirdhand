@@ -61,7 +61,7 @@ fn b4_the_delete_key_says_what_and_is_for_that_only() {
     let out = while_asked(&desk, &json!([{"do": "press", "target": "delete"}]), |world| {
         world.by_itself(1, Duration::ZERO, Does::Rename(2, "Tax records".into()));
     });
-    let gone = desk.fake.world().journal.iter().any(|e| e.basis == Basis::Person);
+    let gone = desk.fake.world().journal.iter().any(|e| e.by.iter().any(|by| by.id == "person"));
     assert!(!gone, "a yes about “Old draft” was used on “Tax records”: {}", out.text);
     assert!(asked.what.contains("Old draft"), "the question is only: {}", asked.what);
 }

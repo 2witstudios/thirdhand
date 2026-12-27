@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::asked::{Say, line};
 use crate::secrets::Secrets;
 
 /// The longest beginning of a question. It stands before every part.
@@ -14,6 +15,8 @@ const ABOUT: usize = 130;
 const SENTENCE: usize = 155;
 /// The longest piece of a name.
 const PIECE: usize = 90;
+/// How much of a long text a card shows at each end. When a card is too full, that is the next one for all texts.
+pub(crate) const ENDS: [usize; 3] = [200, 60, 25];
 
 /// Whether a sign may stand in quotes as it is: letters and digits of the languages that the store has, and plain
 /// punctuation. Not every letter: some look like quotes, such as U+02BA, and some like nothing.
@@ -111,12 +114,30 @@ impl Quotes {
 
     /// A name in quotes, in pieces if it is very long.
     pub(crate) fn pieces(&self, name: &str) -> Vec<String> {
-        pieces(&self.0.hide(name).replace("[hidden]", "(hidden)"))
+        pieces(&self.0.hide(name).replace("[hidden]", "(hidden)"), (false, false), None)
     }
 
     /// The same as one text.
     pub(crate) fn shown(&self, name: &str) -> String {
         self.pieces(name).join(" ")
+    }
+
+    /// What a text will be, after `what`: all of it if it is hardly longer than both `ends`: up to 500 characters
+    /// for 200. Of a longer one the ends, how long it is, and where all of it is. A line break in it shows as `⏎`: the sign itself would be written out.
+    pub(crate) fn text(&self, what: &str, text: &str, file: &str, ends: usize) -> Vec<Say> {
+        let hidden: Vec<char> =
+            self.0.hide(text).replace("[hidden]", "(hidden)").replace("\r\n", "\n").chars().collect();
+        // Each piece fills a line of the card, after these words and with its signs.
+        let say = |words: String, part: &[char], more| {
+            let room = asking::LONGEST_QUESTION.saturating_sub(words.chars().count() + 6).max(PIECE);
+            Say::List(words, pieces(&part.iter().collect::<String>(), more, Some(room)))
+        };
+        if hidden.len() <= 2 * ends + 100 {
+            return vec![say(format!("{what} with"), &hidden, (false, false))];
+        }
+        let begin = format!("{what} with {} characters from {file}, which begin", text.chars().count());
+        let end = &hidden[hidden.len() - ends..];
+        vec![say(begin, &hidden[..ends], (false, true)), say("They end".to_owned(), end, (true, false))]
     }
 
     /// A sentence with a name in it, and the name after it when it is too long for one.
@@ -150,22 +171,28 @@ impl Quotes {
 
 /// A name in quotes, in pieces if it is very long. What isn't plain is written out, and so is what could pass for
 /// something else: a letter of another script than the rest, a mark without its letter, and the second of two signs
-/// that each look like half a quote.
-fn pieces(name: &str) -> Vec<String> {
+/// that each look like half a quote. `more` is whether something was before or comes after. In a `text` a line break is
+/// an ordinary thing, a piece can be this long, and it ends with a word.
+fn pieces(name: &str, more: (bool, bool), text: Option<usize>) -> Vec<String> {
     let together = together(name);
     let (mut all, mut last) = (vec![String::new()], None::<char>);
-    for c in name.chars() {
+    let mut rest = name.chars().peekable();
+    while let Some(c) = rest.next() {
         let theirs = script(c).is_some_and(|s| !together.contains(&s));
         let alone = mark(c) && last.and_then(script) != script(c);
         let twice = half(c) && last.is_some_and(half);
         let sign = if plain(c) && !theirs && !alone && !twice {
             c.to_string()
+        } else if c == '\n' && text.is_some() {
+            if rest.peek().is_none_or(|c| *c == '\n') { "⏎" } else { "⏎ " }.to_owned()
         } else {
             format!("<U+{:04X}>", u32::from(c))
         };
         last = Some(c);
-        if all.last().is_some_and(|p| p.chars().count() + sign.len() > PIECE) {
-            all.push(String::new());
+        if let Some(p) = all.last_mut().filter(|p| p.chars().count() + sign.len() > text.unwrap_or(PIECE)) {
+            let word = p.rfind(' ').map(|n| n + 1).filter(|n| text.is_some() && n * 2 > p.len());
+            let next = word.map(|n| p.split_off(n)).unwrap_or_default();
+            all.push(next);
         }
         if let Some(piece) = all.last_mut() {
             *piece += &sign;
@@ -173,90 +200,22 @@ fn pieces(name: &str) -> Vec<String> {
     }
     let end = all.len() - 1;
     let quoted = |(n, piece): (usize, &String)| {
-        let (before, after) = (if n > 0 { "…" } else { "" }, if n < end { "…" } else { "" });
+        let (before, after) =
+            (if n > 0 || more.0 { "…" } else { "" }, if n < end || more.1 { "…" } else { "" });
         format!("\"{before}{piece}{after}\"")
     };
     all.iter().enumerate().map(quoted).collect()
 }
 
-/// Something to say: a sentence, or the beginning of one that ends with a list.
-#[derive(Clone, Debug)]
-pub(crate) enum Say {
-    /// Whole, and short enough to fit into any part.
-    Line(String),
-    /// Goes on in the next sentence, or in the next part, when it is long.
-    List(String, Vec<String>),
-}
-
-pub(crate) fn line(text: impl Into<String>) -> Say {
-    Say::Line(text.into())
-}
-
-/// A list, or nothing if it is empty.
-pub(crate) fn list(what: impl Into<String>, all: Vec<String>) -> Option<Say> {
-    (!all.is_empty()).then(|| Say::List(what.into(), all))
-}
-
-/// One question, or its parts: what it is about, then what there is to say. All parts are asked before anything is done.
-pub(crate) fn question(about: &str, said: &[Say]) -> Vec<String> {
-    let long = |text: &str| text.chars().count();
-    let all: Vec<String> = said
-        .iter()
-        .map(|s| match s {
-            Say::Line(text) => text.clone(),
-            Say::List(what, all) => format!("{what} {}.", all.join(", ")),
-        })
-        .collect();
-    let whole = format!("{about} {}", all.join(" "));
-    if long(&whole) <= asking::LONGEST_QUESTION {
-        return vec![whole.trim_end().to_owned()];
-    }
-    let room = asking::LONGEST_QUESTION.saturating_sub(long(about) + " (10 of 99) ".len());
-    let mut parts = vec![String::new()];
-    // Puts it at the end of the last part, or into a new one.
-    let mut put = |between: &str, text: &str, after: usize, anew: &str| {
-        if let Some(part) = parts.last_mut() {
-            let between = if part.is_empty() { "" } else { between };
-            if part.is_empty() || long(part) + between.len() + long(text) + after <= room {
-                *part += &format!("{between}{text}");
-                return;
-            }
-            if between == ", " {
-                part.push('.');
-            }
-        }
-        parts.push(format!("{anew}{text}"));
-    };
-    for one in said {
-        match one {
-            Say::Line(text) => put(" ", text, 0, ""),
-            Say::List(what, all) => {
-                for (n, item) in all.iter().enumerate() {
-                    let end = if n + 1 == all.len() { "." } else { "" };
-                    let (text, between) = if n == 0 {
-                        (format!("{what} {item}{end}"), " ")
-                    } else {
-                        (format!("{item}{end}"), ", ")
-                    };
-                    put(between, &text, 1, &if n == 0 { String::new() } else { format!("{what} ") });
-                }
-            }
-        }
-    }
-    numbered(about, &parts)
-}
-
-/// These parts and no others.
-pub(crate) fn numbered(about: &str, parts: &[String]) -> Vec<String> {
-    let all = parts.len();
-    parts.iter().enumerate().map(|(n, part)| format!("{about} ({} of {all}) {part}", n + 1)).collect()
-}
-
 /// `matureOrSuggestiveThemes` as a person would write it.
 pub(crate) fn words(name: &str) -> String {
+    if name == "whats_new" {
+        return "What's New".to_owned();
+    }
     let apart =
         |c: char| if c.is_ascii_uppercase() { format!(" {}", c.to_ascii_lowercase()) } else { c.into() };
-    name.chars().map(apart).collect::<String>().replace('_', " ").trim().to_owned()
+    let said = name.chars().map(apart).collect::<String>().replace('_', " ").trim().to_owned();
+    said.strip_suffix(" url").map(|s| format!("{s} URL")).unwrap_or(said)
 }
 
 #[cfg(test)]
@@ -335,27 +294,9 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_too_long_to_be_asked_and_nothing_is_left_out() {
-        let odd = "″".repeat(300);
-        let quotes = Quotes(Secrets::default());
-        let (about, mut said) =
-            quotes.about_app(&odd, &"x".repeat(155), |app| format!("Submit {app} to App Review?"));
-        said.extend(quotes.named(&odd, "The group:", |n| format!("Give build 57 to TestFlight group {n}.")));
-        let many: Vec<String> = (0..200).map(|n| format!("item{n}")).collect();
-        said.extend(list("Of these:", many.clone()));
-        let asked = question(&about, &said);
-        assert!(
-            asked.len() > 9 && asked.iter().all(|q| asking::Question::new(q, "x").is_some()),
-            "{asked:?}"
-        );
-        let asked = asked.concat();
-        assert_eq!(asked.matches("<U+2033>").count(), 600);
-        assert!(many.iter().all(|m| asked.contains(m.as_str())));
-    }
-
-    #[test]
     fn words_of_a_name() {
         assert_eq!(words("matureOrSuggestiveThemes"), "mature or suggestive themes");
-        assert_eq!(words("support_url"), "support url");
+        assert_eq!(words("support_url"), "support URL");
+        assert_eq!(words("whats_new"), "What's New");
     }
 }
