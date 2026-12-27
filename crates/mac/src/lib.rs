@@ -38,7 +38,7 @@ mod walk;
 mod windows;
 
 use act::No;
-pub use allowed::{Allowed, allowed, may_use};
+pub use allowed::{Allowed, allowed, knock, may_use};
 use ax::Lost;
 use session::Session;
 
@@ -70,7 +70,7 @@ impl Mac {
     /// The same, if macOS lets us use the app. Asked before each call into it: one that it refuses can bring up a question of
     /// macOS's own, and keys that are sent to such an app are dropped without an error.
     fn permitted(&self, app: &App) -> Result<Arc<Mutex<Session>>, Trouble> {
-        if may_use(&app.key) { self.session(app) } else { Err(Trouble::Cannot(allowed::NOT_ALLOWED)) }
+        if may_use(&app.key) { self.session(app) } else { Err(session::trouble(Lost::Refused)) }
     }
 
     /// Undoes what was asked of apps so that they would show their pages. Before the program ends.
@@ -81,7 +81,7 @@ impl Mac {
     fn carry_out(&self, permit: &Permit, until: Moment) -> Result<Answer, No> {
         let app = permit.app();
         if !may_use(&app.key) {
-            return Err(No::Cannot(allowed::NOT_ALLOWED));
+            return Err(No::NotAllowed);
         }
         if let Action::Start(file) = permit.action() {
             return start::start(app, file.as_deref(), permit.ticket(), until);
@@ -147,12 +147,7 @@ impl Hands for Mac {
             let done = self.carry_out(&permit, until);
             // Bringing it forward asks macOS and not the app.
             let asked = !matches!(permit.action(), Action::Front | Action::Start(_));
-            if asked
-                && !matches!(
-                    done,
-                    Ok(Answer::Silent) | Err(No::Hung | No::Gone | No::Cannot(allowed::NOT_ALLOWED))
-                )
-            {
+            if asked && !matches!(done, Ok(Answer::Silent) | Err(No::Hung | No::Gone | No::NotAllowed)) {
                 front::answered(permit.app().run);
             }
             done.map_err(|no| no.trouble(permit))

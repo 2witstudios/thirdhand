@@ -8,7 +8,10 @@ use objc2_app_kit::NSRunningApplication;
 use objc2_application_services::{AXIsProcessTrusted, AXIsProcessTrustedWithOptions};
 use objc2_core_foundation::{CFDictionary, CFString};
 
-use crate::quirks;
+use objc2_foundation::NSString;
+
+use crate::ax::El;
+use crate::{clock, quirks};
 
 /// Told to the agent when macOS doesn't let us use an app. Nothing was done then.
 pub(crate) const NOT_ALLOWED: &str = "macOS doesn't allow this app";
@@ -82,7 +85,18 @@ fn may(key: &str, asked: impl Fn(Option<&str>) -> bool) -> bool {
     (one.is_some() && asked(one)) || asked(None)
 }
 
-/// The same for an app that runs.
+/// Asks this app one harmless thing though macOS may not allow it, and gives no answer. By other makers' reports, the first
+/// such call has macOS ask the person whether we may, if they set the app to "Ask First" (`docs/mac.md`). So it is for a
+/// window that has just told them what for: once, and never for an agent. Nothing else goes past [`may_use`]. It can take
+/// [`quirks::KNOCK`], so not on the main thread.
+pub fn knock(key: &str) {
+    let all = NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(key));
+    if let Some(app) = all.firstObject() {
+        let _ = El::app(app.processIdentifier()).get("AXRole", clock::now() + quirks::KNOCK);
+    }
+}
+
+/// [`may_use`] for an app that runs, by its number.
 pub(crate) fn may_use_pid(pid: i32) -> bool {
     let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid);
     may_use(&app.and_then(|a| a.bundleIdentifier()).map(|key| key.to_string()).unwrap_or_default())
