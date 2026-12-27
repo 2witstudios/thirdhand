@@ -118,6 +118,8 @@ fn a_card_without_their_yes_is_the_end_of_it() {
         (unanswered("timeout"), "didn't answer"),
         (unanswered("withdrawn"), "didn't answer"),
         (unanswered("nobody"), "couldn't be asked"),
+        // The call has asked as often as it can. Asked once more, PurePoint would end it.
+        (unanswered("limit"), "couldn't be asked"),
         (answer("accept", &json!({"allow": "once"}), &Value::Null), "couldn't be asked"),
         (answer("accept", &json!({"allow": "always"}), &person), "couldn't be asked"),
         (
