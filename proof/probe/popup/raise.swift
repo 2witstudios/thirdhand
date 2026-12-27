@@ -1,7 +1,9 @@
 // Which windows an app that isn't in front can raise, and over whose.   popup lift <pid> [main]   popup order   popup click <x> <y>
+//   popup back <pid with a pop-up> now|again|forward|without <lowest pid> <second pid> <first pid>     opens the list, shuts it, puts the windows back
 import AppKit
 
-func order() { say(["order": onScreen().filter { $0.layer == 0 }.map { Int($0.pid) }, "in front": Int(front())]) }
+func order() { say(["order": pids(), "in front": Int(front())]) }
+func pids() -> [Int] { onScreen().filter { $0.layer == 0 }.map { Int($0.pid) } }
 /// As the prototype does it. `main` also asks for the window to be the app's main one first.
 func lift(_ pid: pid_t, main: Bool) {
     let app = AXUIElementCreateApplication(pid); guard let w = (get(app, "AXWindows") as? [AXUIElement])?.first else { return say(["answer": "no window"]) }
@@ -10,4 +12,51 @@ func lift(_ pid: pid_t, main: Bool) {
 }
 func click(_ x: Double, _ y: Double) {
     for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] { CGEvent(mouseEventSource: source, mouseType: kind, mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left)!.post(tap: .cghidEventTap); usleep(60_000) }
+}
+
+/// Every change of the order, and of who is in front, with its time. Looks about every 2 ms.
+final class Timeline {
+    private let lock = NSLock(), began: Double; private var on = true, was = "", all: [[String: Any]] = []
+    init(_ began: Double) {
+        self.began = began
+        DispatchQueue.global(qos: .userInteractive).async { [self] in
+            while lock.withLock({ on }) { let o = pids(), f = Int(front()), menu = onScreen().contains { $0.layer == 101 }; note("\(o) \(f) \(menu)", ["order": o, "in front": f, "list": menu]); usleep(2_000) }
+        }
+    }
+    private func note(_ key: String, _ row: [String: Any]) { lock.withLock { if key != was { was = key; all.append(row.merging(["ms": ms(began)]) { $1 }) } } }
+    func end() -> [[String: Any]] { lock.withLock { on = false; return all } }
+}
+
+/// One opening, and one way to put the windows back. Each raise with the call, its answer and the order 0, 50, 100 and 300 ms after.
+/// `now` goes on as soon as a window is over the app's, as the prototype does, so its later looks are taken beside the next raise.
+func back(_ app: pid_t, _ way: String, _ lowest: pid_t, _ second: pid_t, _ first: pid_t) {
+    let p = popup(app), before = pids(), began = now(), line = Timeline(began), group = DispatchGroup(), lock = NSLock()
+    var raises: [[String: Any]] = []
+    func note(_ row: [String: Any], since: Double) {
+        let i = lock.withLock { raises.append(row); return raises.count - 1 }
+        for wait in [0, 50, 100, 300] {
+            group.enter()
+            DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + max(0, Double(wait) / 1000 - (now() - since))) { let o = pids(); lock.withLock { raises[i]["after \(wait)"] = o }; group.leave() }
+        }
+    }
+    func raise(_ pid: pid_t) {
+        let at = ms(began), windows = get(AXUIElementCreateApplication(pid), "AXWindows") as? [AXUIElement] ?? []
+        guard let w = windows.first else { return note(["raised": Int(pid), "at": at, "answer": "no window"], since: now()) }
+        let answer = press(w, "AXRaise"), done = now(); note(["raised": Int(pid), "call": "AXRaise", "at": at, "answer": Int(answer), "took": Int((done - began) * 1000) - at], since: done)
+        _ = until(0.15, 1000) { pids().prefix { $0 != Int(app) }.contains(Int(pid)) }
+    }
+    func bring(_ pid: pid_t) {
+        let at = ms(began), said = NSRunningApplication(processIdentifier: pid)?.activate(options: []) ?? false, done = now(), came = until(0.5, 1000) { front() == pid }
+        note(["brought forward": Int(pid), "call": "activate", "at": at, "answer": said, "came": came, "after": ms(done)], since: done)
+    }
+    DispatchQueue.global().async { _ = press(p) }
+    let opened = until(1.5, 1000) { menuShown(app) }; usleep(20_000); shutMenu(app, p); usleep(50_000)
+    switch way {
+    case "again": raise(lowest); raise(second); raise(first); usleep(500_000); raise(second); raise(first)
+    case "forward": raise(lowest); bring(second); bring(first); raise(first)
+    case "without": raise(second); raise(first)
+    default: raise(lowest); raise(second); raise(first)
+    }
+    let took = ms(began); group.wait(); usleep(700_000)
+    say(["opened": opened, "before": before, "raises": raises, "took": took, "end": pids(), "in front": Int(front()), "changes": line.end()])
 }

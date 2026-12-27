@@ -1,11 +1,11 @@
-"""Can the person's second window be put back over Chrome's, if its app has never been in front? Three windows over each other: two of
-the witness's, the first of them in front, and Chrome's. Chrome's is raised, then the second, then the first, as after a list was open."""
+"""Do the person's windows come back in order after an app's list was open behind them, if one's app has never been in front? Four windows
+over each other: two of the witness's, the first of them in front, then Chrome's, then the app's with the list. By each way, three times."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
-ROOT = pathlib.Path(__file__).resolve().parents[2]; sys.path.insert(0, str(ROOT / "bench"))
+ROOT = pathlib.Path(__file__).resolve().parents[2]; sys.path[:0] = [str(ROOT / "bench"), str(ROOT / "proof/apps")]
 import here
 from here import sh
 if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted": sys.exit("this opens windows and clicks: only on a hosted machine")
-TOOL, DESK = ROOT / "build/popup", ROOT / "proof/witness/target/release/witness"
+TOOL, DESK, APP = ROOT / "build/popup", ROOT / "proof/witness/target/release/witness", ROOT / "build/proof/ProofAppKit.app"
 tool = lambda *a: json.loads(sh(TOOL, *a).stdout or "{}")
 
 class Desk:
@@ -14,22 +14,28 @@ class Desk:
         for line in self.p.stdout:
             if "inside" in line: self.at = json.loads(line)["inside"]; break
     def top(self): self.p.stdin.write("on top\n")
-    def click(self): tool("click", self.at[0] + 30, self.at[1] + 30); time.sleep(.7)
+    def click(self): tool("click", self.at[0] + 30, self.at[1] + 30); time.sleep(.6)
 
-def main():
-    profile = tempfile.mkdtemp(prefix="proof-"); chrome, back = here.chrome_up(profile, "data:text/html,a page"); time.sleep(6); back(); time.sleep(1); c = chrome()
-    for used, way in [(u, w) for _ in range(3) for w in ("waiting", "at once", "main") for u in ("never in front", "was in front once")]:
-        one, two = Desk("left", 60), Desk("right", 420); time.sleep(.5); two.top(); time.sleep(.2); one.top(); time.sleep(.3)
-        if used != "never in front": two.click()
-        one.click(); names = {one.pid: "first", two.pid: "second", c: "Chrome"}
-        def seen(): o = tool("order"); return [names[p] for p in o["order"] if p in names], names.get(o["in front"], o["in front"])
-        said = [("before", *seen())]
-        for pid in (c, two.pid, one.pid):
-            answer = tool("lift", pid, *(["main"] if way == "main" and pid == two.pid else []))
-            if way != "at once": time.sleep(.4)
-            said.append((f"raised {names[pid]}: {answer}", *seen()))
-        time.sleep(1); end = seen(); print("RIGHT" if end[0][:3] == ["first", "second", "Chrome"] else "WRONG", f"| second {used} | {way} | in the end {end}", *said, sep="\n      ", flush=True)
+def once(used, way, chrome):
+    log = ROOT / "build/raised.jsonl"; log.unlink(missing_ok=True); sh("open", "-g", "-n", APP, "--args", "appkit", log)
+    one, two = Desk("left", 60), Desk("right", 420); time.sleep(.6); two.top(); time.sleep(.2); one.top(); time.sleep(.2)
+    app = next(int(l.split()[0]) for l in sh("ps", "-axo", "pid=,command=").stdout.splitlines() if str(log) in l and "/MacOS/" in l)
+    try:
+        if used == "once in front": two.click()
+        one.click(); names = {one.pid: "first", two.pid: "second", chrome: "Chrome", app: "app"}
+        say = lambda pids: [names[p] for p in pids if p in names]
+        r = tool("back", app, way, chrome, two.pid, one.pid)
+        if not r: print("NOTHING", used, way); return
+        before, end = say(r["before"]), say(r["end"]); fine = "NOT SET UP" if before != ["first", "second", "Chrome", "app"] or not r["opened"] else "RIGHT" if end == before else "people's right" if end[:2] == before[:2] else "WRONG"
+        print(f"{fine} | second {used} | {way} | {r['took']} ms | before {before} | end {end} | in front {names.get(r['in front'], r['in front'])}")
+        for x in r["raises"]: print("     ", {k: names.get(v, v) if k in ("raised", "brought forward") else say(v) if k.startswith("after ") else v for k, v in x.items()})
+        print("      changes:", *(f"{c['ms']} {'list ' if c['list'] else ''}{'>'.join(say(c['order']))} ({names.get(c['in front'], c['in front'])})" for c in r["changes"]), sep="\n        ", flush=True)
+    finally:
         for d in (one, two): d.p.kill(); d.p.wait()
-        time.sleep(.5)
-    here.chrome_down(profile); time.sleep(1); shutil.rmtree(profile, ignore_errors=True)
-main()
+        sh("kill", app); time.sleep(.5)
+
+profile = tempfile.mkdtemp(prefix="proof-"); chrome, back = here.chrome_up(profile, "data:text/html,a page"); time.sleep(6); back(); time.sleep(1); c = chrome()
+for _ in range(3):
+    for way in ("now", "again", "forward", "without"):
+        for used in ("never in front", "once in front"): once(used, way, c)
+here.chrome_down(profile); time.sleep(1); shutil.rmtree(profile, ignore_errors=True)
