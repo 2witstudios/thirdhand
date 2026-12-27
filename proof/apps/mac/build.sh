@@ -14,6 +14,7 @@ one() {
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
+<key>NSContactsUsageDescription</key><string>A test: nobody needs to answer.</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>
 P
@@ -22,4 +23,5 @@ P
 }
 one ProofAppKit appkit.swift & a=$!
 one ProofSwiftUI swiftui.swift & b=$!
-wait $a; wait $b
+one ProofQuestion question.swift & c=$!
+wait $a; wait $b; wait $c

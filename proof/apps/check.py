@@ -123,7 +123,17 @@ def file_picker(app, agent):
 def file_picker_stays_behind(app, agent): agent.act(app, ("click", listed(app, agent, "Attach…"))); time.sleep(1); return app.told("pressed") and not app.fronts(app.began), app.fronts(app.began) or app.rows()
 def deleting_is_asked_about(app, agent):
     ok, out = agent.act(app, ("click", "Delete everything")); return not ok and "didn't allow" in out and not app.told("deleted", seconds=.3), out
+def question_from_macos(app, agent):
+    """While macOS asks the person something, no app can come forward. The answer says that it waits for the person."""
+    here.sh("open", "-g", "-n", BUILT / "ProofQuestion.app"); end = time.time() + 10
+    try:
+        while not any("UserNotificationCenter" in a for a in app.fronts(app.began)):
+            if time.time() > end: return False, "macOS didn't ask"
+            time.sleep(.05)
+        ok, out = agent.act(app, ("front", "")); return not ok and "question" in out, out
+    finally: here.sh("pkill", "-x", "ProofQuestion"); here.sh("pkill", "-x", "UserNotificationCenter")
 CHECKS = [opens_in_time, opens_behind, shows_its_form, lists_rows_out_of_view, form, row_out_of_view, menu, late_answer, dialog, file_picker, file_picker_stays_behind, deleting_is_asked_about]
+if here.CI and not WINDOWS: CHECKS.append(question_from_macos)  # it closes any question macOS has open, so never on a person's Mac
 
 
 def quirk(app, check): return next((q for q in QUIRKS if app in q["apps"] and q["check"] == check and SYSTEM in q["systems"]), None)
@@ -144,7 +154,7 @@ def main(names):
             try:
                 passed, seen = do(app, agent)
                 # Nothing but a file picker may bring an app forward, in any check.
-                if passed and do not in (opens_in_time, opens_behind, file_picker) and (came := app.fronts(app.began)): passed, seen = False, f"came forward: {came}"
+                if passed and do not in (opens_in_time, opens_behind, file_picker, question_from_macos) and (came := app.fronts(app.began)): passed, seen = False, f"came forward: {came}"
                 q = quirk(name, check)
                 if passed and not q: print("ok   ", check, seen if do is opens_in_time else "", flush=True); continue
                 if q and not passed: print("quirk", f"{check}: {q['name']}", flush=True); continue
