@@ -83,3 +83,22 @@ This has to be answered on a hosted Mac before any of it is built. If an agent c
 What would close them, if the tests bear it out: the app introduces only a process it started itself, from its own bundle, with an environment it made itself and the home from the user's account; and thirdhand also checks the introduced process by its token, against PurePoint's team and the identifier `pu-engine`.
 
 One thing no introduction closes. PurePoint counts a process it can't trace to an agent as the person, for example one started through `launchctl` or `ssh localhost`, and its contract says so. An agent with a full shell can answer the real daemon that way.
+
+## 6. thirdhand's own window on Windows, and what it can't keep out
+
+The window takes a click only from the person's own mouse, pen or finger. A click that another program made, a message sent to the window, a key, and UI Automation all answer nothing. A key the person was already typing doesn't either. On hosted machines each of these ways is tried against it, and first against an ordinary form, where it has to press a button.
+
+**The limit: a program with the person's own rights.** Windows keeps apart what belongs to different people, not what one person runs. The ways above don't answer the question, and the window doesn't take a click while something lies over it. But such a program can go around it:
+
+- write into thirdhand's memory, or load code of its own into it
+- end thirdhand, or start a changed copy of it
+- show a window that looks like thirdhand's, so that the person presses something they don't understand
+- do the thing itself: work the other app directly, without thirdhand
+
+So the question holds back an agent that uses thirdhand's tools, and stray clicks and keys. It doesn't hold back a hostile program that already runs as the person. No window of ours could, and running thirdhand with more rights than the person has would only make it a better target.
+
+**Not tested yet:**
+
+- **A real click on Allow.** Hosted machines have no real mouse. It is on the owner's list of checks by hand.
+- **Remote Desktop.** Whether a click made at the other end counts as the person's isn't known. If it doesn't count, nobody can say yes that way until there is another way to answer.
+- **People who use only the keyboard, or software that clicks for them,** can't say yes here yet. For them every question ends as a no.
