@@ -33,7 +33,8 @@ final class PopUps {
     }
 
     /// A page's own list. Any other pop-up on a page is a button that brings up more of the page.
-    static func isList(_ n: Node) -> Bool { !n.page || menu(of: n) != nil }
+    /// While it is shut, it has the option it shows as its only child, and no menu.
+    static func isList(_ n: Node) -> Bool { !n.page || AX.elements(n.el.ax, "AXChildren").contains { ["AXMenu", "AXMenuItem"].contains(AX.string($0, "AXRole")) } }
     private static func menu(of n: Node) -> AXUIElement? { AX.elements(n.el.ax, "AXChildren").first { AX.string($0, "AXRole") == "AXMenu" } }
     private func shown(_ n: Node) -> String { AX.string(n.el.ax, "AXValue") }
 
