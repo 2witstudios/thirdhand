@@ -30,7 +30,6 @@ jobs:
       - { name: Read, timeout-minutes: 7, run: python3 -u spike/measure.py fresh }
       - { name: Set, if: "!cancelled()", timeout-minutes: 2, run: python3 -u spike/measure.py set }
       - { name: Chrome, if: "!cancelled()", timeout-minutes: 3, run: python3 -u spike/measure.py chrome }
-      - { name: Memory, if: "!cancelled()", timeout-minutes: 4, run: python3 -u spike/measure.py memory }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "raw-${{ matrix.os }}", path: bench/out/ }
