@@ -37,6 +37,17 @@ fn chose(came: Moment, before: Hands, now: Hands) -> bool {
     clicked || paused && now.key < now.at.since(before.at)
 }
 
+/// The app that came is theirs from here on: it isn't taken back any more, and the next lending goes back to it.
+fn kept(came: Front) {
+    if let Some(run) = came.app {
+        record().get_or_insert_default().kept(run);
+    }
+    if let Who::Us(ticket) = came.by {
+        lock(&OPENING).over(ticket);
+    }
+    windows::forget();
+}
+
 /// Asks again and again until this app is back, and stops for good once another has come, the front was lent anew or the
 /// person has gone on in the one that is there. The first request was passed over once (macOS 15, run 52157249970).
 pub fn see_it_back(to: u64, came: Front) {
@@ -53,7 +64,8 @@ pub fn see_it_back(to: u64, came: Front) {
                 return;
             }
             if chose(came.since, before, hands) {
-                return clock::trace("the front: they went on in the app that came, so it stays");
+                clock::trace("the front: they went on in the app that came, so it stays");
+                return kept(came);
             }
             before = hands;
             if !known {

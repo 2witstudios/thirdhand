@@ -30,3 +30,18 @@ fn it_is_theirs_once_they_click_or_begin_to_type_in_it() {
         "they began before they can have seen it"
     );
 }
+
+#[test]
+fn the_app_they_went_on_in_is_theirs() {
+    let (theirs, app, ticket) = (7, 8, Ticket(3));
+    let front = {
+        let mut record = record();
+        let record = record.get_or_insert_default();
+        let _ = record.came(theirs, Moment(ms(1_000)), Duration::MAX);
+        record.behind(app, ticket, Moment(ms(60_000)));
+        assert_eq!(record.came(app, Moment(ms(10_000)), Duration::MAX), Some(theirs));
+        record.front()
+    };
+    kept(front);
+    assert_eq!((now().app, now().theirs, now().by), (Some(app), Some(app), Who::Person));
+}
