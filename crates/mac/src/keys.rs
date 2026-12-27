@@ -68,6 +68,19 @@ pub(crate) fn press(
     at: Option<&Control>,
     until: Moment,
 ) -> Result<Answer, No> {
+    // Before anything is looked at, since the main thread may be a while.
+    let (code, shift, letter) = match named(&chord.key) {
+        Some(code) => (code, false, None),
+        None => {
+            let letter = chord.key.chars().next().ok_or(No::Cannot("there is no such key"))?;
+            match (layout().get(&letter), chord.commands()) {
+                (Some(&(code, shift)), _) => (code, shift, Some(letter)),
+                // It isn't on this keyboard, so it is only written.
+                (None, false) => (0, false, Some(letter)),
+                (None, true) => return Err(No::Cannot("this keyboard has no such key")),
+            }
+        }
+    };
     if is_for_a_dialog(s, chord, until)? {
         return Err(No::Cannot(
             "a file window or a dialog is open, and these keys could reach the window behind it. Use what the dialog shows",
@@ -106,18 +119,6 @@ pub(crate) fn press(
     if front && El::typed_into(until) != Some(s.pid) {
         return Err(No::Changed);
     }
-    let (code, shift, letter) = match named(&chord.key) {
-        Some(code) => (code, false, None),
-        None => {
-            let letter = chord.key.chars().next().ok_or(No::Cannot("there is no such key"))?;
-            match (layout().get(&letter), chord.commands()) {
-                (Some(&(code, shift)), _) => (code, shift, Some(letter)),
-                // It isn't on this keyboard, so it is only written.
-                (None, false) => (0, false, Some(letter)),
-                (None, true) => return Err(No::Cannot("this keyboard has no such key")),
-            }
-        }
-    };
     let mut held = CGEventFlags::empty();
     for (on, flag) in [
         (chord.cmd, CGEventFlags::MaskCommand),

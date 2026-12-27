@@ -211,6 +211,21 @@ Measured on macOS 15 and 26 with an app that enables Save only in front (runs 52
 So the hands ask from behind, wait the second out there, and then say that they need the front. Until it comes, the same
 menus are answered from memory, because asking would start the second anew.
 
+## Rows are used again for other rows
+
+AppKit takes the views of a row that is scrolled away for another row (`prepareForReuse`), so the button told in Anna's row can
+be Bob's by the time it is pressed. Whether it stays the same thing to Accessibility is measured by the contract test "a control
+used again for another row isn't pressed".
+
+- A control's number holds for one row, and for as long as that row says the same: its texts, names, links and fields. What a
+  button is called and whether something is ticked isn't part of that, nor what we wrote into a field of it ourselves.
+- Right before a control in a row is used, its row is read afresh. Another row, other words, or words that can't be read, and
+  it is `Changed`: nothing is done, and the old number is gone for everybody.
+- **What that costs:** in a row whose words change all the time, such as a download's progress, a number from an earlier look
+  is of no use. The agent has to name it, or look again.
+- Outside tables nothing tells one row from another. A page that uses the parts of a list again without calling it a table
+  isn't noticed [guess: Chrome gives such parts the same number].
+
 ## Browsers build their pages for accessibility only when asked
 
 Chrome shows no page at all until something asks for it (`AXEnhancedUserInterface`; Electron apps have
@@ -264,7 +279,12 @@ window decides nothing.
   itself: until it is clicked or called it says that it takes none. A click into it gives it that, or
   Control-Shift-Command-Space from anywhere. Neither is an answer, and the app in front stays in front.
 - It takes no answer until it has had the focus for 0.7 s, where it was put, with no other window over it and nobody
-  typing. So with a mouse it takes two clicks: one into the window, one on the answer.
+  typing. So with a mouse it takes two clicks: one into the window, one on the answer. A Tab before that chooses nothing.
+- It comes up beside the pointer, not under it. A button that the pointer lies on as the answers begin to count takes no
+  click until the pointer has left it once.
+- Any window over it counts, of whatever program, at whatever level, and also one that clicks go through. Only the pointer
+  is let through, which is a window of the window server's, known by the program that process runs and not by the level.
+  A window that says it can't be seen (`alpha` 0) isn't counted: many tools keep one over the whole screen.
 - The time starts anew when it gets the focus, five minutes at most in all.
 
 **The combination** writes no letter on any layout, as it has no Option in it. VoiceOver's all have Control and Option
@@ -324,6 +344,10 @@ combination hears of it, unless one asked to have it alone: then only that one d
 tried first whether anybody else has it, and `Shared` is the answer then. That is also the answer while a second copy of
 thirdhand runs, where both hear of it. Not measured: the key while VoiceOver is on, whose own keys are Control and Option.
 
+Not measured either: a program with the Accessibility permission can switch off macOS's own combinations while it is in front
+(`PushSymbolicHotKeyMode`), as remote desktops may. If that holds for ours too, the stop key does nothing there, though it
+was said to work.
+
 ## Started by launchd
 
 Measured by the lane that builds the app, on macOS 26 with a program that launchd started through `SMAppService` (run
@@ -348,7 +372,10 @@ Measured by quitting, forcing and killing the app in front, 5 times each on both
 That is decided, so don't add one: no event tap, no global monitor for keys, not even one that throws away all but
 Command-Tab.
 
-A click shows in macOS's own counts, and counts as calling an app. The counts also say when the last key was pressed, but not
+A click shows in macOS's own counts, and counts as calling an app, but not if it was in a window of the app they had in front:
+they went on working there. For that the windows are noted before each step, and the click is taken to have been where the
+pointer is when the other app comes. So an app that a link in their own window opens goes back once, if we did something in
+it just before. The counts also say when the last key was pressed, but not
 which. While Spotlight is open, the keyboard is said to be Spotlight's, though the app in front stays the same, and its
 keys count as any others (both systems, the same run).
 

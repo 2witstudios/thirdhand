@@ -43,7 +43,7 @@ impl<T: Tree> Walk<'_, T> {
         let value = if states { "" } else { &c.value };
         if unread {
             self.words.push((el.clone(), None));
-        } else if !c.secure && !(c.label.is_empty() && value.is_empty()) {
+        } else if !(c.secure || c.label.is_empty() && value.is_empty()) {
             self.words.push((el.clone(), Some(format!("{}\n{value}", c.label))));
         }
     }

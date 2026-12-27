@@ -18,16 +18,17 @@ use hands::{App, Hands, LONGEST_CALL, Moment, Role, Scope, Ticket, Trouble, View
 use mac_hands::{Mac, clock, front, quirks};
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSRunningApplication;
-use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};
+use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint};
 use objc2_core_graphics::{
-    CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation,
-    CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID,
+    CGDisplayBounds, CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation,
+    CGEventType, CGMainDisplayID, CGMouseButton, CGWindowListCopyWindowInfo, CGWindowListOption,
+    kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID,
 };
 use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 17] = [
+const ALL: [(&str, Test); 18] = [
     // First, while Finder has no window: a later test opens one.
     ("Finder without a window gets the front back", to_finder),
     ("the other way of giving it back works too", other_way),
@@ -38,6 +39,7 @@ const ALL: [(&str, Test); 17] = [
     ("a hidden app comes forward", hidden),
     ("whoever the person chose since stays in front", chosen),
     ("whoever they switch to with Command-Tab stays, though it was just ours", switched),
+    ("an app that comes by itself goes back, though they just clicked in their own", clicked_in_their_own),
     ("a window of a third app is over the form again", in_order),
     ("an app that ends while it has the front", ends),
     ("the form is read, and its secret isn't", reading::reads),
@@ -226,6 +228,29 @@ fn command_tab() {
     send(TAB, true, CGEventFlags::MaskCommand, 50);
     send(TAB, false, CGEventFlags::MaskCommand, 150);
     send(COMMAND, false, CGEventFlags::empty(), 0);
+}
+
+/// They go on working in their own window, and our app comes forward by itself just then: that click didn't call it.
+fn clicked_in_their_own(form: &Form) {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    let high = CGDisplayBounds(CGMainDisplayID()).size.height;
+    // In the middle of it. The form lies just behind, at the same place.
+    let at = CGPoint::new(300.0, high - 330.0);
+    for _ in 0..5 {
+        assert!(lend(form));
+        give_back(form.theirs);
+        for what in [CGEventType::MouseMoved, CGEventType::LeftMouseDown, CGEventType::LeftMouseUp] {
+            let event = CGEvent::new_mouse_event(source.as_deref(), what, at, CGMouseButton::Left);
+            CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+            std::thread::park_timeout(Duration::from_millis(20));
+        }
+        assert!(quirks::bring_without_windows(form.run.into()));
+        form::wait("the form to come", || shows(form.run).then_some(()));
+        form::wait("it to go back", || shows(form.theirs).then_some(()));
+        stays(form.theirs);
+        assert_eq!(front::now().theirs, Some(form.theirs.into()));
+        std::thread::park_timeout(Duration::from_millis(600));
+    }
 }
 
 fn switched(form: &Form) {

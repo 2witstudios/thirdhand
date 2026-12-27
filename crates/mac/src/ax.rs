@@ -263,6 +263,8 @@ impl El {
     fn done(error: AXError, until: Moment) -> Result<(), Lost> {
         match error {
             AXError::CannotComplete | AXError::Failure => Err(Lost::Late),
+            // Only of the action itself does it say that there is none. These are about something else, and it may be done.
+            AXError::NoValue | AXError::AttributeUnsupported => Err(Lost::Unclear),
             other => Self::answer(other, until),
         }
     }

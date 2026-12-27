@@ -7,7 +7,8 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use engine::view::{Control, Id};
 
 /// What a row says, part by part. Nothing for a part that couldn't say.
-pub(super) type Words<E> = Vec<(E, Option<String>)>;
+pub(super) type Words<E> = Vec<Said<E>>;
+type Said<E> = (E, Option<String>);
 
 /// What a row held when it was last read.
 pub(super) struct Held<E> {
@@ -90,7 +91,7 @@ impl<E: Clone + Eq + Hash> Kept<E> {
     /// whoever has the old one finds nothing.
     pub(super) fn keep(&mut self, row: &E, mut controls: Vec<Control>, words: Words<E>) -> Vec<Control> {
         let mut wrote = false;
-        let mut same = |(was, now): (&(E, Option<String>), &(E, Option<String>))| {
+        let mut same = |(was, now): (&Said<E>, &Said<E>)| {
             let ours = was.0 == now.0 && self.written.as_ref() == Some(&now.0);
             wrote |= ours && was.1 != now.1;
             now.1.is_some() && (was.1 == now.1 || ours)

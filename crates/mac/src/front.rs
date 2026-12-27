@@ -3,8 +3,7 @@
 
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 
 use block2::RcBlock;
 use engine::hands::{Moment, Ticket};
@@ -16,12 +15,10 @@ use objc2_app_kit::{
     NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidLaunchApplicationNotification,
     NSWorkspaceDidTerminateApplicationNotification, NSWorkspaceDidWakeNotification,
 };
-use objc2_core_foundation::CGPoint;
-use objc2_core_graphics::{CGEvent, CGEventSource, CGEventSourceStateID, CGEventType};
-use objc2_foundation::{NSNotification, NSNotificationName};
+use objc2_foundation::{NSNotification, NSNotificationName, NSOperationQueue};
 
 use crate::ax::El;
-use crate::{clock, ears, lock, quirks, switcher, windows};
+use crate::{called, clock, ears, lock, quirks, touch, windows};
 
 /// Programs that are in front while macOS itself asks the person something, or the screen is locked. No app
 /// is in front then.
@@ -30,15 +27,6 @@ const SYSTEM: [&str; 3] =
 
 /// Asks the person whether a downloaded app may run, and takes the keyboard without being reported in front.
 const ASKS_UNSEEN: &str = "com.apple.CoreServicesUIAgent";
-
-/// What the person does at the keyboard and the mouse, the buttons last.
-const TOUCHES: [CGEventType; 5] = [
-    CGEventType::KeyDown,
-    CGEventType::FlagsChanged,
-    CGEventType::LeftMouseDown,
-    CGEventType::RightMouseDown,
-    CGEventType::OtherMouseDown,
-];
 
 static RECORD: Mutex<Option<FrontRecord>> = Mutex::new(None);
 /// Rings whenever macOS says something about the front.
@@ -62,59 +50,11 @@ impl Last {
     }
 }
 
-/// An app that is being opened behind the others: the name the system has for it, the permit, and when that was asked.
-static OPENING: Mutex<Option<(String, Ticket, Moment)>> = Mutex::new(None);
+/// The apps that are being opened behind the others: the name the system has for each, the permit, and when that was asked.
+static OPENING: Mutex<Vec<(String, Ticket, Moment)>> = Mutex::new(Vec::new());
 
 fn record() -> MutexGuard<'static, Option<FrontRecord>> {
     RECORD.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// How long since the person last did any of these.
-fn since_any(kinds: &[CGEventType]) -> Duration {
-    let since =
-        |what| CGEventSource::seconds_since_last_event_type(CGEventSourceStateID::HIDSystemState, what);
-    let least = kinds.iter().copied().map(since).fold(f64::INFINITY, f64::min);
-    Duration::try_from_secs_f64(least).unwrap_or(Duration::MAX)
-}
-
-/// How long since the person last touched the keyboard or pressed a mouse button.
-pub fn idle() -> Duration {
-    since_any(&TOUCHES)
-}
-
-/// Where the pointer was when it was last looked at, and since when it is known to be there.
-static POINTER: Mutex<Option<(CGPoint, Moment)>> = Mutex::new(None);
-
-/// Where the pointer is.
-pub(crate) fn pointer() -> CGPoint {
-    CGEvent::location(CGEvent::new(None).as_deref())
-}
-
-/// How long the person's hands have been still for certain, their pointer too: a hand on its way to a click would
-/// land in the app that comes forward. macOS counts movement late, so where the pointer is counts as well.
-pub(crate) fn still() -> Duration {
-    let said =
-        since_any(&[CGEventType::MouseMoved, CGEventType::LeftMouseDragged, CGEventType::RightMouseDragged]);
-    let scrolled = since_any(&[CGEventType::ScrollWheel]);
-    let seen = seen_still(&mut lock(&POINTER), pointer(), clock::now());
-    seen.max(said.saturating_sub(quirks::COUNTS_LATE)).min(scrolled).min(idle())
-}
-
-/// How long the pointer was seen where it is now.
-fn seen_still(was: &mut Option<(CGPoint, Moment)>, is: CGPoint, now: Moment) -> Duration {
-    match was {
-        Some((at, since)) if *at == is => now.since(*since),
-        _ => {
-            *was = Some((is, now));
-            Duration::ZERO
-        }
-    }
-}
-
-/// How long since the person last pressed a mouse button. No key counts as their calling an app: thirdhand listens to
-/// none, so it can't tell which one it was. The app switcher does, by its window ([`switcher`]).
-pub(crate) fn since_click() -> Duration {
-    since_any(&TOUCHES[2..])
 }
 
 /// macOS says that this app is in front now.
@@ -127,7 +67,13 @@ fn note(app: Option<&NSRunningApplication>) {
         u64::try_from(app.processIdentifier()).ok().filter(|run| *run > 0 && system.is_none())
     });
     let at = clock::now();
-    let called = if run.is_some() && switcher::is_up() { Duration::ZERO } else { since_click() };
+    // Before the record is taken, which others wait for. Looking closer takes a moment, and not for one we just asked for.
+    let expected = lock(&EXPECTED).take_if(|(app, _)| Some(*app) == run);
+    let expected = expected.is_some_and(|(_, asked)| at.since(asked) < SETTLES);
+    let called = match run {
+        Some(_) if !expected => called::since(now().app),
+        _ => touch::since_click(),
+    };
     let back = {
         let mut record = record();
         let record = record.get_or_insert_default();
@@ -166,25 +112,33 @@ fn note(app: Option<&NSRunningApplication>) {
 
 /// The permit this app was opened by, and when, if we did that. Said once.
 fn opened(key: &str) -> Option<(Ticket, Moment)> {
-    let (_, ticket, asked) = lock(&OPENING).take_if(|(name, ..)| name == key)?;
+    let mut opening = lock(&OPENING);
+    let n = opening.iter().position(|(name, ..)| name == key)?;
+    let (_, ticket, asked) = opening.remove(n);
     Some((ticket, asked))
 }
 
 /// This app is about to be started, or to open a file, behind the others. If it comes forward by that, the front goes
 /// back. One that isn't running has no number yet, so it is known by its name.
 pub(crate) fn opening(key: &str, run: u64, ticket: Ticket) {
-    switcher::before();
+    called::before();
     let now = clock::now();
     if run > 0 {
         record().get_or_insert_default().behind(run, ticket, now + STARTS);
     } else {
-        *lock(&OPENING) = Some((key.to_owned(), ticket, now));
+        // Several agents can each open one. Those that didn't come forward by now won't by that.
+        let mut opening = lock(&OPENING);
+        opening.retain(|(name, _, asked)| name != key && now.since(*asked) < STARTS);
+        opening.push((key.to_owned(), ticket, now));
     }
 }
 
 /// Something is about to be done to this app from behind, which can make it come forward.
 pub(crate) fn behind(run: u64, ticket: Ticket) {
-    switcher::before();
+    // It can't come forward while it is there, and the time it has the front for is short.
+    if now().app != Some(run) {
+        called::before();
+    }
     record().get_or_insert_default().behind(run, ticket, clock::now() + SETTLES);
 }
 
@@ -212,6 +166,24 @@ fn gone(pid: i32) {
 /// Looks at what macOS has now. Only on the main thread.
 fn look() {
     note(NSWorkspace::sharedWorkspace().frontmostApplication().as_deref());
+}
+
+/// The same from any thread. The main one is waited for only for a moment: elsewhere macOS can give an old answer, and it
+/// would be written down as what is so now. If it doesn't come in time, it isn't known, and nothing is written down.
+fn look_from_anywhere() {
+    if MainThreadMarker::new().is_some() {
+        return look();
+    }
+    let (tell, told) = mpsc::channel();
+    let ask = RcBlock::new(move || {
+        look();
+        let _ = tell.send(());
+    });
+    // SAFETY: the block holds nothing but the sending end of a channel, which may go to another thread.
+    unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&ask) };
+    if told.recv_timeout(quirks::WHO_IS_IN_FRONT).is_err() {
+        clock::trace("the front: the main thread is busy, so who has it isn't known");
+    }
 }
 
 /// Reports may have been missed, so what was known isn't any more.
@@ -317,8 +289,12 @@ pub(crate) fn raise_all(pid: i32) {
     }
 }
 
+/// The app that was asked for last, until it comes, and when that was.
+static EXPECTED: Mutex<Option<(u64, Moment)>> = Mutex::new(None);
+
 /// Asks macOS, and not the app, to bring it forward. The answer says nothing; the report does.
 fn ask(run: u64) {
+    *lock(&EXPECTED) = Some((run, clock::now()));
     let app = i32::try_from(run).ok().and_then(NSRunningApplication::runningApplicationWithProcessIdentifier);
     if let Some(app) = app {
         app.activateWithOptions(NSApplicationActivationOptions::empty());
@@ -332,7 +308,7 @@ pub fn lend(run: u64, ticket: Ticket, until: Moment) -> bool {
     if let Ok(pid) = i32::try_from(run) {
         windows::remember(pid);
     }
-    switcher::before();
+    called::before();
     record().get_or_insert_default().borrowing(run, ticket);
     ask(run);
     let mut record = record();
@@ -358,7 +334,7 @@ pub fn give_back() {
     let again = ASKED.swap(true, SeqCst);
     // Not the first time, since what macOS answers can be older than its last report.
     if again {
-        look();
+        look_from_anywhere();
     }
     let back = record().get_or_insert_default().giving_back(clock::now());
     match back {
@@ -367,17 +343,5 @@ pub fn give_back() {
         }
         Some(back) => ask(back),
         None => {}
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_pointer_is_still_from_when_it_was_first_seen_there() {
-        let (mut was, at) = (None, |ms| Moment(Duration::from_millis(ms)));
-        let mut look = |x, ms| seen_still(&mut was, CGPoint::new(x, 0.0), at(ms)).as_millis();
-        assert_eq!([look(1.0, 100), look(1.0, 400), look(2.0, 500), look(2.0, 1200)], [0, 300, 0, 700]);
     }
 }

@@ -14,6 +14,10 @@ use objc2_core_foundation::{CFArray, CFBoolean, CFData, CFDictionary, CFRetained
 /// nothing slow may run there; the front was reported 1 s late when something did (`docs/mac.md`).
 pub(crate) const MAIN_THREAD: Duration = Duration::from_millis(250);
 
+/// How long to wait for the main thread to say who is in front, as the front is asked back a second time. The person is
+/// waiting for it, and there is another way to ask that needs no answer first.
+pub(crate) const WHO_IS_IN_FRONT: Duration = Duration::from_millis(50);
+
 /// The longest that the call made on purpose waits for an app. The answer isn't needed, only that macOS sees the call.
 pub(crate) const KNOCK: Duration = Duration::from_millis(500);
 

@@ -28,6 +28,32 @@ fn running() -> Vec<Retained<NSRunningApplication>> {
     })
 }
 
+/// When a process began, in seconds and what is left in millionths. Nothing if it can't be known.
+pub(crate) type Began = Option<(u64, u64)>;
+
+/// When the process with this number began.
+pub(crate) fn started(pid: i32) -> Began {
+    /// `proc_bsdinfo` in `sys/proc_info.h`, of which only the end matters here.
+    #[repr(C)]
+    struct Info([u32; 30], u64, u64);
+    unsafe extern "C" {
+        fn proc_pidinfo(pid: i32, what: i32, arg: u64, to: *mut Info, size: i32) -> i32;
+    }
+    /// `PROC_PIDTBSDINFO`.
+    const ABOUT: i32 = 3;
+    let mut info = Info([0; 30], 0, 0);
+    let size = i32::try_from(size_of::<Info>()).ok()?;
+    // SAFETY: the place is ours and as large as is said, and any bytes make such numbers.
+    let given = unsafe { proc_pidinfo(pid, ABOUT, 0, &raw mut info, size) };
+    (given == size).then_some((info.1, info.2))
+}
+
+/// Whether the process with this number is the app with this name.
+pub(crate) fn is(pid: i32, key: &str) -> bool {
+    let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid);
+    app.is_some_and(|app| text(app.bundleIdentifier()) == key)
+}
+
 fn text(s: Option<Retained<NSString>>) -> String {
     s.map(|s| s.to_string()).unwrap_or_default()
 }
@@ -122,5 +148,16 @@ mod tests {
         assert!(app.installed && !app.running && app.kind == Kind::Ordinary);
         assert_eq!(installed_as("no app has this name"), None);
         assert_eq!(installed_as("../TextEdit"), None);
+    }
+
+    #[test]
+    fn a_process_is_known_by_when_it_began() {
+        let own = i32::try_from(std::process::id()).unwrap();
+        let (began, _) = started(own).unwrap();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        assert!((now - 3600..=now).contains(&began), "{began} and it is {now}");
+        assert_eq!(started(own), started(own));
+        assert_eq!(started(i32::MAX), None);
+        assert!(!is(own, "com.apple.finder"));
     }
 }

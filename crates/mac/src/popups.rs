@@ -10,7 +10,7 @@ use engine::view::{Control, Role};
 use crate::act::{self, No};
 use crate::ax::{El, Lost};
 use crate::session::Session;
-use crate::{clock, ears, front, helper, keys, quirks, windows};
+use crate::{clock, ears, front, helper, keys, quirks, touch, windows};
 
 const ON_A_PAGE: &str = "this list can't be read without opening it over the person's work";
 
@@ -57,14 +57,17 @@ fn open(s: &Session, el: &El, until: Moment) -> (Result<Answer, No>, Vec<El>) {
     let most = until.min(from + clock::left(until) * 2 / 3);
     let (tell, told) = channel();
     let its = el.clone();
+    let before = el.get("AXValue", until).map(|v| v.text());
     // It answers only once the list is shut.
     std::thread::spawn(move || {
         let _ = tell.send(its.perform("AXPress", until));
         ears::ring();
     });
     // A click that is on its way would go into this app, so then it is broken off.
-    let hand = front::pointer();
-    let moved = || front::pointer() != hand;
+    // So would a key, which can choose an option there.
+    let hand = touch::pointer();
+    let moved = || touch::pointer() != hand || touch::idle() < clock::now().since(from);
+    let shows = || el.get("AXValue", until).map(|v| v.text());
     let (mut menu, mut held) = (None, Vec::new());
     while held.is_empty() && !moved() && !clock::left(most).is_zero() {
         menu = s.menu_of(el, most);
@@ -86,6 +89,8 @@ fn open(s: &Session, el: &El, until: Moment) -> (Result<Answer, No>, Vec<El>) {
         }
     }
     let shut = said.is_some() && !windows::menu_is_open(s.pid);
+    // What the person did while it was open went into it.
+    let moved = moved || touch::idle() < clock::now().since(from) || shows() != before;
     clock::trace(&format!(
         "a list: read {} after {:?}, shut {shut} after {:?}",
         !held.is_empty(),

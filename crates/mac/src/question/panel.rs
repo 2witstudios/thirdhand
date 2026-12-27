@@ -237,9 +237,10 @@ impl Panel {
         view.setNeedsDisplay(true);
     }
 
-    /// Whether all of it is there to be read: where it was put, and under nothing.
+    /// Whether all of it is there to be read: where it was put, on a screen, and under nothing.
     fn stands(&self) -> bool {
-        self.isVisible() && self.frame() == self.ivars().place.get() && !covered(self)
+        let r = self.frame();
+        self.isVisible() && r == self.ivars().place.get() && on_a_screen(self.mtm(), &r) && !covered(self)
     }
 }
 
@@ -381,6 +382,9 @@ pub(super) fn look() {
         window.setFrame_display(r, true);
         window.orderFrontRegardless();
     }
+    let pointer = window.convertPointFromScreen(NSEvent::mouseLocation());
+    let pointer = view.convertPoint_fromView(pointer, None);
+    view.ivars().buttons.borrow_mut().pointer(pointer, clock::now());
     view.setNeedsDisplay(true);
 }
 

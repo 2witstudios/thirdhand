@@ -10,7 +10,7 @@ use objc2_core_foundation::{CFBoolean, CFNumber, CFString, CFType};
 
 use crate::ax::{El, Lost};
 use crate::session::{self, Session};
-use crate::{clock, ears, front, keys, menus, popups, quirks};
+use crate::{clock, ears, front, keys, menus, popups, quirks, touch};
 
 /// Why something wasn't done. Nothing was asked of the app yet, or it said that it has no such thing: after that nobody
 /// knows, and the answer is `Silent`.
@@ -71,18 +71,23 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         Action::Pick { of, option } => popups::pick(s, of, option, until),
         Action::Menu(item) => menus::choose(s, item, until),
         Action::Keys(chord, at) => keys::press(s, chord, at.as_ref(), until),
-        Action::Front => lend(s.pid, permit, until),
-        // Done without a session, since nothing may be running yet.
-        Action::Start(_) => Err(No::Gone),
+        // Done without these: nothing may be running yet, and the person can begin again while the app is asked things.
+        Action::Front | Action::Start(_) => Err(No::Gone),
     }
 }
 
-/// Lends the app the front. Whether it has it is for macOS to say.
-fn lend(pid: i32, permit: &Permit, until: Moment) -> Result<Answer, No> {
+/// Lends the app the front. Whether it has it is for macOS to say. Not if the person did anything since the engine saw that
+/// they pause, which was just before `began`: what they type now would go to this app.
+pub(crate) fn lend(pid: i32, permit: &Permit, began: Moment, until: Moment) -> Result<Answer, No> {
     if let Some(why) = front::nobody_can_come(until) {
         return Err(No::Cannot(why));
     }
     let run = u64::try_from(pid).map_err(|_| No::Gone)?;
+    let since = clock::now().since(began);
+    if touch::still() < since || clock::left(until).is_zero() {
+        clock::trace("the front: not asked for, the person has begun again or the time is over");
+        return Err(No::Changed);
+    }
     if front::lend(run, permit.ticket(), until) { Ok(Answer::Shown) } else { Err(No::Hung) }
 }
 

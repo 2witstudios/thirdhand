@@ -1,7 +1,7 @@
 //! What of an app's windows is worth telling, in reading order. Knows nothing of Accessibility: it is told
 //! what each thing says of itself, so its rules are tested on windows that aren't real.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::hash::Hash;
 use std::rc::Rc;
 
