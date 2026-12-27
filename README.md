@@ -33,7 +33,9 @@ It is not a sandbox. Name-based checks can miss things, and an agent that also h
 
 ## Tests
 
-`python3 bench/test.py` needs nobody at the screen: it runs the app with `--refuse-all`, which answers every question no. `python3 bench/goal.py` times Claude on six jobs. `bench/web/test.py` and `bench/web/goal.py` do the same in a separate Chrome with an empty profile. Both open and close TextEdit and Calculator, so save your work in them first.
+Every push runs the suites on GitHub's hosted Macs, with macOS 15 and 26: `bench/test.py` (apps), `bench/typing.py` (someone types while an agent works) and `bench/web/test.py` (a page in Chrome). A failed one leaves its log, thirdhand's own record and pictures of the hosted screen with the run.
+
+They open windows, take the front and end TextEdit and Calculator, so on any other machine they refuse to start unless given `--nobody-here`. No question to the person can be answered yes in them. `bench/goal.py` and `bench/web/goal.py` time Claude on whole jobs.
 
 ## License
 

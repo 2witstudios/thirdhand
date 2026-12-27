@@ -1,7 +1,14 @@
 """A small MCP client for thirdhand, for tests and benchmarks."""
-import ctypes, itertools, json, pathlib, subprocess, threading, time
+import ctypes, faulthandler, itertools, json, os, pathlib, subprocess, sys, threading, time
 ROOT = pathlib.Path(__file__).resolve().parent.parent; APP = ROOT / "build/thirdhand.app"; BIN = APP / "Contents/MacOS/thirdhand"
 FIXTURE = ROOT / "build/HandFixture.app"; OUT = ROOT / "bench/out"; OUT.mkdir(exist_ok=True)
+
+HOSTED = os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+if not (HOSTED or "--nobody-here" in sys.argv): sys.exit("this opens windows and can take the front. Run it on a hosted machine, through a workflow, or with --nobody-here")
+faulthandler.enable() # a suite ended for taking too long says where it was
+def picture(name):
+    """The hosted screen as it is at a failure. Never of a screen someone uses."""
+    if HOSTED and "PROOF_OUT" in os.environ and sys.platform == "darwin": subprocess.run(["screencapture", "-x", pathlib.Path(os.environ["PROOF_OUT"], "".join(ch if ch.isalnum() else "-" for ch in name)[:60] + ".png")])
 
 _cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics").CGEventSourceSecondsSinceLastEventType
 _cg.restype, _cg.argtypes = ctypes.c_double, [ctypes.c_int32, ctypes.c_uint32]

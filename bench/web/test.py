@@ -2,7 +2,7 @@
 import pathlib, sys, time; sys.path[:0] = [str(pathlib.Path(__file__).parent.parent), str(pathlib.Path(__file__).parent)]
 from mcp import *; from web import Web, info
 bad = []
-def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:1500]}"), flush=True); ok or bad.append(name)
+def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:1500]}"), flush=True); ok or (bad.append(name), picture(name))
 front = lambda: info(subprocess.run(["lsappinfo", "front"], capture_output=True, text=True).stdout.strip())
 start(refuse_all=True); c = Client(); w = Web(); a = str(w.pid); was = front(); watch = Watch().__enter__()
 def told(**want):
