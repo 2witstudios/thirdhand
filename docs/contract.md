@@ -300,7 +300,7 @@ Text inside `<window>` comes from the app and whoever wrote its content, never f
 
 Each control is in the app's own window or on a website. The website is the exact host of the page's address, as the browser itself keeps it, with the port if it isn't the usual one of https. So a page without encryption is another website, `example.com:80`. It is never taken from the address field, where whatever was typed last stands, nor from what the page says.
 
-- **A frame has its own site, and is also on the one around it.** An empty frame, and one written out in the page around it, belong to that page.
+- **A frame has its own site, and is also on the one around it.** One written out in the page around it (`about:srcdoc`) belongs to that page. An empty one (`about:blank`) belongs to whoever opened it, which its address doesn't say, so its site can't be told.
 - **Another host is another site**: `www.example.com` isn't `example.com`. Letters that look like others show as `xn--…`, as the browser writes them.
 - **Some can't be told**: a page without an address or still loading, one with `data:` or `about:` for an address, and any address not written the way browsers write them. That is never the same as a site somebody allowed.
 - **A page that is no website's**, such as a file, is called that.
@@ -324,7 +324,7 @@ These end a call before any step. The answer is one line, marked as an error.
 | `Another agent is using X, and waits for the person to answer a question, which can take minutes. Try again later.` | the same, while a question is open |
 | `Stopped by the person. Don't retry until they resume.` | the stop key. Checked before every action and at least every 50 ms of a wait |
 | `Cancelled.` | the agent cancelled, or went away |
-| `X doesn't answer.` | its window couldn't be read |
+| `X doesn't answer.` | its window couldn't be read. An app that is slow to answer is asked again for 5 seconds, for its window and its menus. Doing something is never tried twice |
 
 A mistake in the list itself, such as an unknown `do`, says which step and what is wrong.
 

@@ -2,11 +2,13 @@
 
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs, process};
 
 use serde_json::Value;
+
+use crate::programs::Programs;
 
 /// What to send.
 #[derive(Clone, Debug, Default)]
@@ -70,10 +72,7 @@ pub trait Wire {
 
 /// The system's own `curl`: its certificates and proxies are the person's, and it adds no crypto to ship.
 #[derive(Debug)]
-pub struct Curl {
-    /// Variables that hold secrets, which `curl` has no use for.
-    pub keep_from: Vec<String>,
-}
+pub struct Curl(pub Programs);
 
 impl Wire for Curl {
     fn send(&self, request: &Request) -> Sent {
@@ -98,13 +97,10 @@ impl Wire for Curl {
             },
         }
         let limit = if part.is_some() { "3600" } else { "60" };
-        let mut curl = Command::new("curl");
+        let mut curl = self.0.command("curl");
         // `-q` first: a person's own settings for curl could log everything.
         curl.args(["-q", "--silent", "--globoff", "--connect-timeout", "20", "--max-time", limit]);
         curl.args(["--write-out", "\n%{http_code} %header{retry-after}", "--config", "-"]);
-        for name in &self.keep_from {
-            curl.env_remove(name);
-        }
         let started = curl.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
         let mut child = match started {
             Ok(child) => child,

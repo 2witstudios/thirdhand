@@ -111,7 +111,7 @@ fn more_shipped_lines_than_allowed() {
     for i in 1..rules::MOST_SHIPPED / rules::LONGEST_FILE {
         tree.write(&format!("crates/server/src/m{i}.rs"), &full);
     }
-    says(&tree.breaks("app/last.swift", &full), "12001 shipped lines");
+    says(&tree.breaks("app/last.swift", &full), "12001 shipped lines in the shared code,");
 }
 
 /// The App Store tools and each platform have a limit of their own. All of them can be full at once.
@@ -142,7 +142,7 @@ fn more_lines_in_one_part_than_allowed() {
         "6001 shipped lines in crates/windows/ and app/windows/,",
     );
     one_more("mac", "app/mac/last.swift", "6001 shipped lines in crates/mac/ and app/mac/,");
-    one_more("rest", "app/last.swift", "12001 shipped lines, ");
+    one_more("rest", "app/last.swift", "12001 shipped lines in the shared code,");
 }
 
 #[test]

@@ -7,6 +7,7 @@ mod curl;
 mod filling;
 mod moments;
 mod pages;
+mod program;
 mod racing;
 mod reopened;
 mod resubmitting;

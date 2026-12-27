@@ -44,10 +44,9 @@ impl Place {
             _ => None,
         };
         let site = match (Site::of(address), &within) {
-            // An empty frame, and one written out in the page around it, are that page's own work.
-            (Site::Untold, Some(around)) if ["about:blank", "about:srcdoc"].contains(&bare(address)) => {
-                around.site.clone()
-            }
+            // Written out in the page around it. An empty one isn't that page's: it belongs to whoever sent it
+            // there, and no address says who that was.
+            (Site::Untold, Some(around)) if bare(address) == "about:srcdoc" => around.site.clone(),
             (site, _) => site,
         };
         Place::Page(Arc::new(Page { site, within }))
