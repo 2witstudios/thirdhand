@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::brief::{Brief, Project};
 use crate::check::{Media, basics};
-use crate::own::{inside, open};
+use crate::own::inside;
 use crate::trouble::Trouble;
 
 /// How a build may be signed.
@@ -124,8 +124,8 @@ impl Place {
         let [one] = &packages[..] else {
             return Err(format!("Xcode exported {} .{end} files, and it takes one", packages.len()));
         };
-        let media = open(one).map_err(|e| format!("{}: {e}", one.display()))?;
         let file = one.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let media = inside(&self.export(), &file).map_err(|e| format!("{}: {e}", one.display()))?;
         let text = serde_json::to_string_pretty(&made(brief, file, &media)).unwrap_or_default();
         fs::write(self.receipt(), text).map_err(|e| format!("made.json: {e}"))?;
         Ok(media)
@@ -142,7 +142,7 @@ impl Place {
         // Only a name, never a way out of the folder.
         let name = Path::new(&was.file).file_name().unwrap_or_default();
         let file = self.export().join(name);
-        let media = inside(&self.export(), &name.to_string_lossy()).and_then(|f| open(&f));
+        let media = inside(&self.export(), &name.to_string_lossy());
         let media = media.map_err(|e| Trouble::Failed(format!("{}: {e}. {again}", file.display())))?;
         let want = made(brief, name.to_string_lossy().into_owned(), &media);
         if was != want {

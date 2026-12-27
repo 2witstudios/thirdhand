@@ -10,11 +10,12 @@ use std::thread::sleep;
 use serde_json::{Value, json};
 
 use crate::apple::Apple;
+use crate::ask;
 use crate::check::Media;
 use crate::kept;
 use crate::look::{Ready, look};
 use crate::own::Own;
-use crate::person::{self, Yes};
+use crate::person::Yes;
 use crate::plan::{Act, Plan, Write};
 use crate::told::{self, Told, UPLOAD};
 use crate::trouble::Trouble;
@@ -53,11 +54,11 @@ pub(crate) fn fill(
         own.take(media)?;
     }
     if let Yes::Person(person) = yes {
-        person.agrees(&person::fill(app, &ready.brief, &plan))?;
+        person.agrees(&ask::fill(app, &ready.brief, &plan))?;
     }
     let replaced = told::replaced(&plan);
     if !replaced.is_empty() {
-        let file = kept::keep(keeps, &ready.brief, &replaced, apple, now)?;
+        let file = kept::keep(keeps, &ready.brief, &replaced, now)?;
         say(&format!("kept    what is replaced: {}", file.display()));
     }
     until_same(apple, &mut || look(apple, app, ready), &Bound::Planned(&Told::of(&plan), &own), say)
@@ -81,7 +82,8 @@ pub(crate) fn until_same(
     // The changes Apple accepted, the writes it refused, and those that got lost.
     let (mut accepted, mut refused) = (BTreeSet::<String>::new(), BTreeSet::<String>::new());
     let mut missing: BTreeMap<String, u32> = BTreeMap::new();
-    let (mut lost, mut looks) = (0, 0);
+    let (mut lost, mut looks, mut moved) = (0, 0, 0);
+    let told = if let Bound::Planned(told, _) = bound { Some(*told) } else { None };
     loop {
         // Whatever ends this while a write is missing, that write may have arrived.
         let plan = look().map_err(|e| match missing.keys().next() {
@@ -116,7 +118,7 @@ pub(crate) fn until_same(
         }
         let strange = match bound {
             Bound::Seen(seen) => now.iter().flat_map(|w| &w.changes).find(|c| !seen.contains(&c.exact())),
-            Bound::Planned(told, _) => now.iter().find_map(|w| told.lacks(w)),
+            Bound::Planned(told, _) => now.iter().find_map(|w| told.lacks(w, &plan)),
         };
         if let Some(new) = strange {
             return Err(Trouble::OutOfBounds(format!(
@@ -125,6 +127,18 @@ pub(crate) fn until_same(
             )));
         }
         for write in now {
+            let holds = write.stood.as_ref().map_or(Ok(true), |s| s.holds(apple, told))?;
+            if !holds {
+                // The next look tells what it is now, and whether that was planned.
+                moved += 1;
+                if moved > LOOKS {
+                    let name = write.name();
+                    return Err(Trouble::Failed(format!("Apple shows {name} in two ways. Stopped there")));
+                }
+                sleep(apple.pace.look);
+                break;
+            }
+            told.iter().for_each(|t| t.sends(write));
             match make(apple, &write.act, bound) {
                 Ok(()) => {
                     accepted.extend(write.changes.iter().map(|c| c.what.clone()));

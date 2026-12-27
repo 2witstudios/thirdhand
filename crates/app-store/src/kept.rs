@@ -6,12 +6,10 @@ use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{Error, ErrorKind, Read as _, Result, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
-use serde_json::json;
+use serde_json::{Value, json};
 
-use crate::apple::Apple;
 use crate::brief::Brief;
 use crate::moment;
-use crate::plan::Change;
 use crate::trouble::Trouble;
 
 /// Where they are kept for this person. None when the system doesn't say where their folder is.
@@ -27,21 +25,18 @@ pub fn folder() -> Option<PathBuf> {
     Some(own.join("app-store").join("kept"))
 }
 
-/// Keeps what Apple has for each of these, and gives the file. Comes before the first write: what can't be kept isn't
+/// Keeps what Apple has for each of these, word for word, and gives the file. Comes before the first write: what can't be kept isn't
 /// replaced.
 pub(crate) fn keep(
     folder: Option<&Path>,
     brief: &Brief,
-    replaced: &[&Change],
-    apple: &Apple<'_>,
+    replaced: &[(String, Value)],
     now: u64,
 ) -> std::result::Result<PathBuf, Trouble> {
     let app = format!("{} {}", brief.app.bundle_id, brief.app.platform);
-    let line = |c: &&Change| {
-        // A secret has one use, and a file isn't it.
-        let was = if c.is_secret() { json!("not kept") } else { apple.hidden(&c.have) };
+    let line = |(what, was): &(String, Value)| {
         let line = json!({ "at": moment::said(now), "app": app, "version": brief.release.version,
-            "replaced": c.what, "was": was });
+            "replaced": what, "was": was });
         format!("{line}\n")
     };
     let text: String = replaced.iter().map(line).collect();

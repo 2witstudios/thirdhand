@@ -34,8 +34,9 @@ fn description(fake: &Fake) -> String {
     store.under(&version.id, "appStoreVersionLocalizations")[0].text("description").to_owned()
 }
 
-const ASKED: &str = "Fill in \"Notes\" (com.example.notes) 1.1 for IOS? Replace 2 texts and settings. What goes is kept on \
-                     this computer first. Give App Review the demo account.";
+const ASKED: &str = "Fill in \"Notes\" (com.example.notes) 1.1 for IOS? Replace 1 text or setting: \
+                     description (en-US). What goes is kept on this computer first. The old demo account can't be kept. \
+                     Give App Review the demo account.";
 
 #[test]
 fn what_is_there_is_replaced_only_with_a_yes_and_kept() {
@@ -60,7 +61,7 @@ fn what_is_there_is_replaced_only_with_a_yes_and_kept() {
     // Whoever wrote it: the tool's own words are asked about and kept too, in a file of their own.
     let desk = desk.with("Notes keeps what you write.", "Notes keeps it all.");
     let told = client.run(&desk, "fill", &mut yes).ends(0, "");
-    assert!(told.asked[0].contains("Replace 1 text or setting."), "{:?}", told.asked);
+    assert!(told.asked[0].contains("Replace 1 text or setting: description (en-US)."), "{:?}", told.asked);
     assert!(description(&client.apple.fake()).starts_with("Notes keeps it all."));
     assert_eq!(fs::read_dir(&client.keeps.0).unwrap().count(), 2);
     let last = kept(&client.keeps.0).pop().unwrap();
@@ -156,8 +157,9 @@ fn an_order_and_a_none_are_told_and_kept() {
     }
     let mut client = Client::new(fake);
     let told = client.run(&desk, "fill", &mut yes).ends(0, "");
+    let states = "You state about age INFREQUENT, until now NONE, for mature or suggestive themes.";
     assert!(
-        told.asked[0].contains("Replace 1 text or setting and 2 orders of pictures."),
+        told.asked[0].contains("Replace 2 orders of pictures.") && told.asked[0].contains(states),
         "{:?}",
         told.asked
     );

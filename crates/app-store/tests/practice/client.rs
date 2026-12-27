@@ -125,7 +125,11 @@ impl Client {
             let mut again = call.clone();
             again["requestState"] = result["requestState"].clone();
             again["inputResponses"] = json!({"allow": yes(&text)});
-            if !text.contains("(1 of 2)") {
+            // The last part, or the only one.
+            let part = text
+                .split_once(" (")
+                .and_then(|_| text.split('(').find_map(|p| p.split_once(')')?.0.split_once(" of ")));
+            if part.is_none_or(|(n, all)| n == all) {
                 client.apple.fake().log.borrow_mut().clear();
                 let own = client.to.try_clone().unwrap();
                 *client.apple.hangs_up.lock().unwrap() = Some((requests, own));

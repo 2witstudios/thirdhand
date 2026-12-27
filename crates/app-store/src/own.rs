@@ -2,9 +2,10 @@
 //! the file it came from could swap it after the person was asked.
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Seek as _, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path};
 use std::process;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -43,7 +44,9 @@ impl<'a> Own<'a> {
             self.file.insert(Arc::new(new))
         };
         let begins = (&**all).seek(SeekFrom::End(0)).map_err(failed)?;
-        if copied(&media.path, &mut &**all).map_err(failed)?.mark != media.mark {
+        // Whatever it opens has to be the same, byte for byte.
+        let from = File::open(&media.path).map_err(failed)?;
+        if copied(&from, &media.path, &mut &**all).map_err(failed)?.mark != media.mark {
             return Err(Trouble::OutOfBounds(format!(
                 "{} was changed after it was looked at. It wasn't sent",
                 media.path.display()
@@ -92,31 +95,84 @@ pub(crate) fn nameless(folder: Option<&Path>) -> io::Result<File> {
     Ok(file)
 }
 
-/// A file inside this folder, and no link on the way to it: a name in a brief gives nothing away that lies elsewhere.
-pub(crate) fn inside(dir: &Path, name: &str) -> io::Result<PathBuf> {
-    let mut path = dir.to_owned();
-    for part in Path::new(name).components() {
-        path.push(part);
-        let plain = matches!(part, std::path::Component::Normal(_));
-        if !plain || fs::symlink_metadata(&path).map_err(missing)?.is_symlink() {
-            return Err(io::Error::other("a link, or outside the brief's folder. Put the file itself there"));
-        }
+/// Opens a file inside this folder, by no link on the way to it, and says what was opened: a name in a brief gives
+/// nothing away that lies elsewhere, also when somebody puts a link there in the same moment.
+pub(crate) fn inside(dir: &Path, name: &str) -> io::Result<Media> {
+    let parts: Option<Vec<&OsStr>> = Path::new(name)
+        .components()
+        .map(|part| if let Component::Normal(part) = part { Some(part) } else { None })
+        .collect();
+    let file = opened(dir, &parts.filter(|p| !p.is_empty()).ok_or_else(elsewhere)?)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::other("no file"));
     }
-    if path.is_file() { Ok(path) } else { Err(io::Error::other("no file")) }
+    copied(&file, &dir.join(name), &mut io::sink())
+}
+
+fn elsewhere() -> io::Error {
+    io::Error::other("a link, or outside the brief's folder. Put the file itself there")
+}
+
+/// Each folder is opened in the one before, so that nothing can be exchanged in between.
+#[cfg(unix)]
+fn opened(dir: &Path, parts: &[&OsStr]) -> io::Result<File> {
+    use rustix::fs::{Mode, OFlags, openat};
+    use rustix::io::Errno;
+    let gone = |e: io::Error| if e.kind() == io::ErrorKind::NotFound { missing() } else { e };
+    let mut at = File::open(dir).map_err(gone)?;
+    for (n, part) in parts.iter().enumerate() {
+        // Without waiting, should it be a pipe.
+        let kind = if n + 1 < parts.len() { OFlags::DIRECTORY } else { OFlags::NONBLOCK };
+        let how = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | kind;
+        at = File::from(openat(&at, *part, how, Mode::empty()).map_err(|e| match e {
+            Errno::LOOP | Errno::NOTDIR => elsewhere(),
+            Errno::NOENT => missing(),
+            e => e.into(),
+        })?);
+    }
+    Ok(at)
+}
+
+/// Windows opens a link itself with this. The folders on the way are looked at before and after.
+#[cfg(windows)]
+fn opened(dir: &Path, parts: &[&OsStr]) -> io::Result<File> {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    let straight = || {
+        let mut path = dir.to_owned();
+        for part in parts {
+            path.push(part);
+            if fs::symlink_metadata(&path).map_err(not_there)?.is_symlink() {
+                return Err(elsewhere());
+            }
+        }
+        Ok(path)
+    };
+    let path = straight()?;
+    if path.is_dir() {
+        return Err(io::Error::other("no file"));
+    }
+    let file =
+        OpenOptions::new().read(true).custom_flags(OPEN_REPARSE_POINT).open(&path).map_err(not_there)?;
+    if straight().is_err() || file.metadata()?.is_symlink() {
+        return Err(elsewhere());
+    }
+    Ok(file)
+}
+
+#[cfg(windows)]
+fn not_there(e: io::Error) -> io::Error {
+    if e.kind() == io::ErrorKind::NotFound { missing() } else { e }
 }
 
 /// In the same words on every system.
-fn missing(e: io::Error) -> io::Error {
-    if e.kind() == io::ErrorKind::NotFound { io::Error::other("there is no such file") } else { e }
+fn missing() -> io::Error {
+    io::Error::other("there is no such file")
 }
 
-pub(crate) fn open(path: &Path) -> io::Result<Media> {
-    copied(path, &mut io::sink())
-}
-
-/// Reads a file once, and copies what it reads.
-pub(crate) fn copied(path: &Path, to: &mut dyn io::Write) -> io::Result<Media> {
-    let (mut hash, mut file) = (Hasher(Sha256::new(), Vec::new(), to), File::open(path)?);
+/// Reads a file once, and copies what it reads. `path` is where it lies.
+pub(crate) fn copied(mut file: &File, path: &Path, to: &mut dyn io::Write) -> io::Result<Media> {
+    let mut hash = Hasher(Sha256::new(), Vec::new(), to);
     let size = io::copy(&mut file, &mut hash)?;
     let mark = hash.0.finalize().iter().take(10).fold(String::from("thirdhand-"), |mut s, b| {
         s += &format!("{b:02x}");

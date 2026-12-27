@@ -1,6 +1,6 @@
-//! An outsider's attacks on `app-store mcp`. Everything in `holes` and `keeping_holes` was open once and is closed
-//! now; what is in `held` couldn't be broken. `again` is the second look: its tests fail
-//! as long as what they claim is true. `again_held` is what held then.
+//! An outsider's attacks on `app-store mcp`. Everything in `holes`, `keeping_holes` and `again` was open once and is
+//! closed now. What is in `held` and `again_held` couldn't be broken. Each was seen to fail once with its protection
+//! taken out.
 #![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::panic, dead_code, unreachable_pub)]
 

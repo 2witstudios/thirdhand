@@ -1,11 +1,14 @@
 //! What Apple has beside what the brief says, and the requests that would close the gap.
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use serde_json::{Map, Value, json};
 
 use crate::check::Media;
 use crate::moment::moment;
+use crate::place::Place;
+use crate::stood::{Read, Stood};
 
 /// The comparison of a whole brief.
 #[derive(Debug, Default)]
@@ -22,8 +25,12 @@ pub struct Plan {
     pub later: Vec<Change>,
     /// What differs and only `app-store store` may write.
     pub store: Vec<Change>,
-    /// Every place for pictures that isn't as the brief says: what is in it, and what will be.
-    pub(crate) slots: Vec<Change>,
+    /// Every place for pictures that the brief speaks of: what is in it, and what will be.
+    pub(crate) places: Vec<Place>,
+    /// The languages that Apple doesn't have yet.
+    pub(crate) languages: BTreeSet<String>,
+    /// What a new version has from the one before, and already is as the brief says.
+    pub(crate) copied: BTreeSet<String>,
 }
 
 /// Something that isn't there yet.
@@ -42,6 +49,8 @@ pub struct Write {
     pub changes: Vec<Change>,
     /// How.
     pub act: Act,
+    /// What it goes by. None for a file that goes to the app's library, where nothing is replaced.
+    pub(crate) stood: Option<Stood>,
 }
 
 /// How a change is made.
@@ -72,6 +81,8 @@ pub enum Act {
 pub struct Change {
     /// Such as `en-US description`.
     pub what: String,
+    /// Apple's id of the thing that it is part of. None when there is no such thing yet.
+    pub of: Option<String>,
     /// What Apple has.
     pub have: Value,
     /// What the brief says.
@@ -98,14 +109,14 @@ impl Change {
 
     /// All of it, word for word. What is shown can be cut short.
     pub(crate) fn exact(&self) -> String {
-        json!([self.what, self.have, self.want]).to_string()
+        json!([self.what, self.of, self.have, self.want]).to_string()
     }
 }
 
 impl Write {
     /// One request that makes one change.
-    pub fn one(what: String, have: Value, want: Value, act: Act) -> Write {
-        Write { changes: vec![Change { what, have, want }], act }
+    pub(crate) fn one(change: Change, act: Act, stood: Option<Stood>) -> Write {
+        Write { changes: vec![change], act, stood }
     }
 
     /// What it changes, to tell whether a write that Apple accepted had to be planned again.
@@ -122,12 +133,13 @@ impl Plan {
     /// Compares the attributes of one thing. Returns those that differ, for a request to set.
     pub fn compare(&mut self, have: &Value, wants: Vec<Want<'_>>) -> (Vec<Change>, Map<String, Value>) {
         let (mut changes, mut attributes) = (Vec::new(), Map::new());
+        let of = have["id"].as_str().map(str::to_owned);
         for Want(what, name, want) in wants {
             let now = &have["attributes"][name];
             if alike(name, now, &want) {
                 self.same.push(what);
             } else {
-                changes.push(Change { what, have: now.clone(), want: want.clone() });
+                changes.push(Change { what, of: of.clone(), have: now.clone(), want: want.clone() });
                 // An empty text in the brief means that there is none.
                 attributes.insert(name.to_owned(), if want == "" { Value::Null } else { want });
             }
@@ -135,23 +147,32 @@ impl Plan {
         (changes, attributes)
     }
 
-    /// Compares a thing that exists, and plans one request for all that differs.
-    pub fn patch(&mut self, have: &Value, wants: Vec<Want<'_>>) {
+    /// Compares a thing that exists, and plans one request for all that differs. `read` is where it came from.
+    pub(crate) fn patch(&mut self, have: &Value, wants: Vec<Want<'_>>, read: Read) {
         let (changes, attributes) = self.compare(have, wants);
         if !changes.is_empty() {
             let (kind, id) = (&have["type"], &have["id"]);
             let path = format!("/v1/{}/{}", kind.as_str().unwrap_or(""), id.as_str().unwrap_or(""));
+            let stood = Some(Stood::thing(read, have, attributes.keys().map(String::as_str)));
             let body = json!({ "data": { "type": kind, "id": id, "attributes": attributes } });
-            self.writes.push(Write { changes, act: Act::Send { method: "PATCH", path, body } });
+            self.writes.push(Write { changes, act: Act::Send { method: "PATCH", path, body }, stood });
         }
     }
 
     /// Plans a thing that doesn't exist yet, under its parent. `also` is what it needs besides the values.
-    pub fn create(&mut self, kind: &str, also: Value, parent: (&str, &Value), wants: Vec<Want<'_>>) {
+    /// `stood` is where there would be one.
+    pub(crate) fn create(
+        &mut self,
+        kind: &str,
+        also: Value,
+        parent: (&str, &Value),
+        wants: Vec<Want<'_>>,
+        stood: Stood,
+    ) {
         let (mut changes, mut attributes) = self.compare(&Value::Null, wants);
         if changes.is_empty() {
             let what = format!("{} {kind}", also["locale"].as_str().unwrap_or("the")).trim().to_owned();
-            changes.push(Change { what, have: Value::Null, want: json!("one") });
+            changes.push(Change { what, of: None, have: Value::Null, want: json!("one") });
         }
         attributes.retain(|_, v| !v.is_null());
         attributes.extend(also.as_object().cloned().unwrap_or_default());
@@ -160,7 +181,16 @@ impl Plan {
             data["attributes"] = Value::Object(attributes);
         }
         let act = Act::Send { method: "POST", path: format!("/v1/{kind}"), body: json!({ "data": data }) };
-        self.writes.push(Write { changes, act });
+        self.writes.push(Write { changes, act, stood: Some(stood) });
+    }
+
+    /// All of this belongs to a version that isn't there yet. Apple makes it, with ids that nobody knows, and copies
+    /// what the version before has.
+    pub(crate) fn of_the_next(&mut self) {
+        let nobodys = self.writes.iter_mut().flat_map(|w| &mut w.changes).chain(&mut self.later);
+        nobodys.for_each(|c| c.of = None);
+        self.places.iter_mut().for_each(|p| p.of = None);
+        self.copied.extend(self.same.iter().cloned());
     }
 
     /// Takes in the comparison of price, countries and content rights, which only `store` may write.
@@ -239,6 +269,7 @@ fn short(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stood::Was;
 
     #[test]
     fn alike_means_word_for_word() {
@@ -259,7 +290,8 @@ mod tests {
     fn a_new_thing_without_values_still_says_what_it_is() {
         let mut plan = Plan::default();
         let parent = json!({ "type": "appStoreVersions", "id": "v" });
-        plan.create("texts", json!({ "locale": "fr-FR" }), ("version", &parent), vec![]);
+        let stood = Stood(Read::List("/v1/texts".to_owned()), Was::Without("locale", "fr-FR".to_owned()));
+        plan.create("texts", json!({ "locale": "fr-FR" }), ("version", &parent), vec![], stood);
         assert_eq!(plan.writes[0].name(), "fr-FR texts");
     }
 
@@ -268,6 +300,7 @@ mod tests {
         let text = "x".repeat(100);
         let change = Change {
             what: "en-US description".to_owned(),
+            of: None,
             have: json!(format!("{text}old")),
             want: json!(format!("{text}new")),
         };

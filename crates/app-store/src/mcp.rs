@@ -4,7 +4,6 @@
 //! a variable or an argument. Whoever brought the key is believed when it says that the person answered: without the
 //! key nothing can be done here, and with it nobody would need this tool to do harm. `asking.md` has the reasons.
 
-use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
@@ -21,8 +20,6 @@ use crate::trouble::Trouble;
 use crate::wire::{Curl, Request, Sent, Wire};
 use crate::{Outside, run};
 
-/// The most parts that a command's question may come in. Nobody reads the tenth.
-const MOST: usize = 5;
 /// These change nothing.
 const LOOKS: [&str; 3] = ["check", "compare", "status"];
 const WORKS: [&str; 5] = ["fill", "store", "build", "upload", "submit"];
@@ -132,7 +129,7 @@ impl Program for Tools<'_> {
         let _alone = alone.filter(|_| works);
         let brief = what.brief.display().to_string();
         let command = format!("app-store {} {brief}", what.what);
-        let person = InChat { chat, asked: Cell::new(0), command, hidden: &self.hidden };
+        let person = InChat { chat, command, hidden: &self.hidden };
         let curl = Curl { programs: Programs::default(), keeps: self.keeps.clone() };
         let wire = Wanted { wire: self.wire.map_or(&curl as &dyn Wire, |w| w), chat };
         let secret = |name: &str| self.secrets.get(name).cloned();
@@ -171,7 +168,6 @@ impl Wire for Wanted<'_> {
 /// The person, where the agent's chat is.
 struct InChat<'a> {
     chat: &'a Chat<'a>,
-    asked: Cell<usize>,
     command: String,
     hidden: &'a Secrets,
 }
@@ -187,10 +183,6 @@ impl Person for InChat<'_> {
         };
         if !self.chat.says_it_asks() {
             return Err(themselves("this needs the person's yes, and they can't be asked from here"));
-        }
-        self.asked.set(self.asked.get() + questions.len());
-        if self.asked.get() > MOST {
-            return Err(themselves(&format!("this needs more than {MOST} answers from the person")));
         }
         // All of them have to fit before the first is asked.
         let all: Option<Vec<Question>> =

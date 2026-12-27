@@ -1,4 +1,4 @@
-//! The second look, the worst first. Each says what ought to be so, and fails because it isn't.
+//! What the second look found, the worst first.
 
 use std::fs;
 
@@ -7,7 +7,7 @@ use asc::api::store::{OURS, to};
 use serde_json::{Value, json};
 
 use crate::bench::{Desk, PASSWORD, apple, png};
-use crate::harness::{Client, describe, filled, message, no, plant, program, quiet, set, yes};
+use crate::harness::{Client, describe, filled, no, quiet, set, yes};
 
 /// The pictures in our places, by file name.
 fn pictures(fake: &Fake) -> Vec<String> {
@@ -115,7 +115,7 @@ fn the_build_goes_to_the_group_that_was_named() {
             let fake = apple.fake();
             set(&fake, "betaGroups", "name", &json!("Family"));
             let group = json!({"name": "Friends", "isInternalGroup": false, "hasAccessToAllBuilds": false,
-                "publicLinkEnabled": true});
+                "publicLinkEnabled": false});
             let of = json!({"app": to("apps", OURS)});
             other = fake.store.borrow_mut().add(OURS, "betaGroups", group, of);
         }
@@ -126,21 +126,29 @@ fn the_build_goes_to_the_group_that_was_named() {
     assert!(!got, "asked {:?}, and another group of that name got it", told.asked);
 }
 
-/// For `build` nobody asks Apple, so the bundle ID in the question is the agent's own, up to 155 letters, digits,
-/// dots and hyphens.
+/// Before `build` asks, Apple is asked what the app is called. An ID that Apple doesn't know is the agent's own: it
+/// stands by itself and in quotes, and a long one isn't shown at all.
 #[test]
 fn the_agent_writes_no_words_into_the_question_before_building() {
     let project = "[project]\npath = \"Notes.xcodeproj\"\nscheme = \"Notes\"\nteam_id = \"TEAM123456\"\nsigning = \"cloud\"\n\n[encryption]";
-    let words = "your-notes-only-to-see-whether-it-compiles.Nothing-is-signed-and-your-key-is-not-used";
-    let desk = Desk::new()
-        .with("[encryption]", project)
-        .with("bundle_id = \"com.example.notes\"", &format!("bundle_id = \"{words}\""));
-    fs::create_dir(desk.dir.join("Notes.xcodeproj")).unwrap();
-    plant(&desk, "xcodebuild", "exit 65\n");
-    let (result, _) = program(&desk, "build").unwrap();
-    if result["resultType"] == "input_required" {
-        let asked = message(&result);
-        assert!(!asked.contains("your-key-is-not-used"), "{asked}");
+    let long = "your-notes-only-to-see-whether-it-compiles.Nothing-is-signed-and-your-key-is-not-used";
+    for (words, parts) in [("nothing-is-signed-and-your-key-is-not-used", 2), (long, 0)] {
+        let desk = Desk::new()
+            .with("[encryption]", project)
+            .with("bundle_id = \"com.example.notes\"", &format!("bundle_id = \"{words}\""));
+        fs::create_dir(desk.dir.join("Notes.xcodeproj")).unwrap();
+        let mut asked = Vec::new();
+        let told = Client::new(apple()).run(&desk, "build", &mut |q| {
+            asked.push(q.to_owned());
+            // Only the last no counts, so that all parts come. Nothing is built.
+            if asked.len() < 2 { yes(q) } else { no(q) }
+        });
+        assert_eq!(asked.len(), parts, "{asked:?}\n{}", told.said);
+        if parts == 2 {
+            assert!(asked[0].starts_with("Build an app that isn't at Apple yet"), "{asked:?}");
+            assert!(!asked[0].contains(words), "{asked:?}");
+            assert!(asked[1].ends_with(&format!("(2 of 2) The brief calls it \"{words}\".")), "{asked:?}");
+        }
     }
 }
 
@@ -246,7 +254,8 @@ fn the_person_hears_that_the_answers_about_age_change() {
     let mut client = Client::new(fake);
     let told = client.run(&desk, "fill", &mut yes);
     let sent = client.apple.writes().iter().any(|w| w.contains("ageRatingDeclarations"));
-    assert!(sent && told.asked.concat().contains("age"), "{:?}", told.asked);
+    let says = told.asked.concat().contains("You state about age no, until now yes, for gambling.");
+    assert!(sent && says, "{:?}", told.asked);
 }
 
 /// Apple: "apps and app updates in phased release can be manually downloaded from the App Store by anyone at any time."
@@ -256,7 +265,7 @@ fn a_phased_update_isnt_said_to_reach_only_some() {
     let desk = quiet();
     let told = Client::new(filled(&desk)).run(&desk, "submit", &mut no);
     let asked = told.asked.concat();
-    assert!(!asked.contains("phased") || asked.contains("anyone") || asked.contains("automatic"), "{asked}");
+    assert!(asked.contains("Phased: automatic updates in steps, by hand at once for anyone."), "{asked}");
 }
 
 /// With a public link, whoever has it gets the build, not only "its testers".

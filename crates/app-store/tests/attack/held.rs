@@ -155,6 +155,10 @@ fn trouble_after_the_yes_never_submits_twice() {
                     let count = fake.submitted.borrow().len();
                     assert_eq!(told.asked.len(), 1);
                     assert!(count <= 1, "{fault:?} at {at}: {count}");
+                    // Apple refuses a second one by itself, so what counts is that no step is sent twice.
+                    let writes = fake.writes();
+                    let steps: std::collections::BTreeSet<&String> = writes.iter().collect();
+                    assert_eq!(steps.len(), writes.len(), "{fault:?} at {at}: {writes:?}");
                     assert!(
                         count == 1 || !told.said.contains("Submitted: "),
                         "{fault:?} at {at}\n{}",
@@ -291,15 +295,15 @@ fn whatever_gets_a_no_isnt_done() {
     }
 }
 
-/// Seals are for one field of one app: those for the same words elsewhere make nothing the tool's own.
+/// The brief has these very words, in another language. In this one they are somebody's own all the same.
 #[test]
-fn a_seal_for_the_same_words_elsewhere_counts_for_nothing() {
+fn the_same_words_in_another_language_are_no_excuse() {
     let words = "The same words in both.";
     let desk = quiet().with("Notizen bewahrt, was du schreibst. Schöne Grüße!", words);
     let fake = filled(&desk);
     describe(&fake, words);
     let told = Client::new(fake).run(&desk, "fill", &mut no).ends(4, "Nothing was sent");
-    assert!(told.asked[0].contains("Replace 1 text or setting."), "{:?}", told.asked);
+    assert!(told.asked[0].contains("Replace 1 text or setting: description (en-US)."), "{:?}", told.asked);
 }
 
 /// A file in the folder's place, a link to nowhere or to elsewhere, and a folder that can't be written or that others

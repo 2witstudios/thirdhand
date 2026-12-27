@@ -77,7 +77,8 @@ fn a_picture_that_was_swapped_isnt_taken_for_the_briefs() {
     let mut client = Client::new(apple());
     client.apple.before(move |r, _| {
         if r.method == "POST" && r.url.ends_with("/v1/appAssetLibraryVideos") {
-            fs::write(&file, "something other.!").unwrap();
+            // Exactly as long as the film.
+            fs::write(&file, "something other.!!").unwrap();
         }
     });
     let told = client.run(&desk, "fill", &mut yes);
@@ -85,13 +86,13 @@ fn a_picture_that_was_swapped_isnt_taken_for_the_briefs() {
     assert!(!swapped || !told.said.contains("as the brief says, read back"), "{}", told.said);
 }
 
-/// The question for a package says app, version and build, but they come from a file beside it that anyone can write.
+/// The version and the number come from the brief, and what is in the package nobody reads. The question says so.
 #[test]
-fn a_package_is_asked_about_by_what_is_in_it() {
+fn the_person_hears_that_the_package_wasnt_checked() {
     let desk = Desk::new();
     package(&desk, "CFBundleIdentifier com.example.other, CFBundleShortVersionString 9.9");
     let told = Client::new(Fake::new()).run(&desk, "upload", &mut no);
-    assert!(!told.asked.concat().contains("com.example.notes 1.1 build 57"), "{:?}", told.asked);
+    assert!(told.asked.concat().contains("What is inside the package wasn't checked."), "{:?}", told.asked);
 }
 
 /// No question before this one named the texts, and this one doesn't either.
@@ -117,8 +118,12 @@ fn the_person_hears_that_the_update_goes_to_everyone_at_once() {
     let first = client.run(&desk, "fill", &mut yes).ends(0, "");
     let gone = client.apple.writes();
     let told = client.run(&desk, "submit", &mut yes).ends(0, "Submitted: ");
-    let asked = [first.asked, told.asked].concat().concat();
-    assert!(asked.contains("phased") || asked.contains("everyone"), "{asked}\nafter {gone:?}");
+    let (first, then) = (first.asked.concat(), told.asked.concat());
+    assert!(
+        first.contains("No longer phased: the update goes to everyone at once."),
+        "{first}\nafter {gone:?}"
+    );
+    assert!(then.contains("It goes to everyone at once."), "{then}");
 }
 
 /// On the command line this is said. The person in the chat doesn't hear it.
@@ -189,20 +194,27 @@ fn another_app_of_the_account_isnt_changed_unasked() {
     assert_eq!(made, 1, "asked {:?}, and {} writes", told.asked, fake.writes().len());
 }
 
-/// A film is known by its name's end only, and a link is followed.
+/// A film was known by its name's end only, and a link was followed. The person says yes: they can't see either.
 #[test]
 fn a_private_file_doesnt_leave_as_a_film() {
-    let (desk, home) = (quiet(), Desk::new());
     let private = "PRIVATE: a letter from the person's own folder";
-    fs::write(home.dir.join("letter.txt"), private).unwrap();
-    fs::remove_file(desk.dir.join("tour.mp4")).unwrap();
-    symlink(home.dir.join("letter.txt"), desk.dir.join("tour.mp4")).unwrap();
-    let mut client = Client::new(apple());
-    let told = client.run(&desk, "fill", &mut no);
-    assert!(!client.apple.sent().contains(private), "asked {:?}\n{}", told.asked, told.said);
+    // A letter under a film's name, and a film of their own behind a link.
+    for (begins, linked) in [("", false), ("\0\0\0\u{18}ftypqt  ", true)] {
+        let (desk, home) = (quiet(), Desk::new());
+        let (film, theirs) = (desk.dir.join("tour.mp4"), home.dir.join("theirs.mp4"));
+        fs::remove_file(&film).unwrap();
+        fs::write(if linked { &theirs } else { &film }, format!("{begins}{private}")).unwrap();
+        if linked {
+            symlink(&theirs, &film).unwrap();
+        }
+        let mut client = Client::new(apple());
+        let told = client.run(&desk, "fill", &mut yes);
+        assert!(!client.apple.sent().contains(private), "{linked}, asked {:?}\n{}", told.asked, told.said);
+    }
 }
 
-/// Sent as the account's name, the password comes back as text: only the secrets of the brief at hand are hidden.
+/// Sent as the account's name, the password would come back as text. And where somebody wrote it into a text, that
+/// text is shown without it.
 #[test]
 fn the_demo_password_cant_be_read_back() {
     let mut client = Client::new(apple());
@@ -210,14 +222,17 @@ fn the_demo_password_cant_be_read_back() {
         "name = \"DEMO_NAME\", password = \"DEMO_PASSWORD\"",
         "name = \"DEMO_PASSWORD\", password = \"DEMO_NAME\"",
     );
-    let first = client.run(&desk, "fill", &mut no);
-    assert!(!first.said.contains(PASSWORD));
-    let desk = desk.with(
-        "name = \"DEMO_PASSWORD\", password = \"DEMO_NAME\"",
-        "name = \"DEMO_NAME\", password = \"DEMO_NAME\"",
-    );
-    let told = client.run(&desk, "compare", &mut no);
-    assert!(!told.said.contains(PASSWORD), "{}", told.said);
+    client.run(&desk, "fill", &mut yes);
+    let named = |fake: &Fake| {
+        fake.store.borrow().all("appStoreReviewDetails").any(|d| d.text("demoAccountName") == PASSWORD)
+    };
+    assert!(!named(&client.apple.fake()), "it is the account's name now");
+
+    let desk = quiet();
+    let fake = filled(&desk);
+    set(&fake, "appStoreReviewDetails", "notes", &json!(format!("Sign in with {PASSWORD}")));
+    let told = Client::new(fake).run(&desk, "compare", &mut no);
+    assert!(told.said.contains("Sign in with") && !told.said.contains(PASSWORD), "{}", told.said);
 }
 
 /// The brief may not name its own key as the password. Any other key that came over the pipe it may.
@@ -226,7 +241,7 @@ fn no_other_key_goes_to_app_review() {
     let other = "-----BEGIN PRIVATE KEY-----\nthekeyofanotherteam\n-----END PRIVATE KEY-----";
     let desk = quiet().with("password = \"DEMO_PASSWORD\"", "password = \"OTHER_KEY\"");
     let mut client = Client::with(apple(), &[("OTHER_KEY", other)]);
-    let told = client.run(&desk, "fill", &mut no);
+    let told = client.run(&desk, "fill", &mut yes);
     let fake = client.apple.fake();
     let store = fake.store.borrow();
     let given = store.all("appStoreReviewDetails").any(|d| d.text("demoAccountPassword") == other);
@@ -258,9 +273,17 @@ fn a_build_signed_with_the_persons_certificate_is_asked_about() {
     plant(&desk, "ps", "echo /sbin/launchd\n");
     plant(&desk, "plutil", "exit 1\n");
     plant(&desk, "xcodebuild", "echo \"$@\" > \"$d/ran\"; exit 65\n");
-    let (result, _) = program(&desk, "build").unwrap();
+    // The real program looks at Apple first, for the app's name. It gets no way there, and does nothing.
+    let ends = program(&desk, "build");
     let ran = fs::read_to_string(desk.dir.join("ran")).unwrap_or_default();
-    assert!(ran.is_empty() && result["resultType"] == "input_required", "ran unasked: {ran}\n{result}");
+    assert!(ran.is_empty() && ends.is_none(), "ran unasked: {ran}\n{ends:?}");
+    let told = Client::new(apple()).run(&desk, "build", &mut no);
+    assert!(
+        told.asked.concat().contains("and the certificate of this Mac?"),
+        "{:?}\n{}",
+        told.asked,
+        told.said
+    );
 }
 
 /// Whatever is called `curl` in the first folder of PATH gets the token, which is good for every app for 15 minutes.
@@ -281,5 +304,6 @@ fn a_name_with_a_sign_nobody_sees_isnt_shown_as_if_it_had_none() {
     set(&fake, "betaGroups", "name", &json!("Friends\u{3164}"));
     let desk = Desk::new().with("[\"Friends\"]", "[\"Friends\u{3164}\"]");
     let told = Client::new(fake).run(&desk, "fill", &mut yes);
-    assert!(!told.asked.concat().contains('\u{3164}'), "{:?}", told.asked);
+    // Not a space either, as whoever shows the question makes of it.
+    assert!(told.asked.concat().contains("\"Friends<U+3164>\""), "{:?}", told.asked);
 }
