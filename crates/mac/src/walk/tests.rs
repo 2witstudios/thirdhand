@@ -9,12 +9,17 @@ struct Fake {
     rows: HashMap<u32, Rows<u32>>,
     lost: HashMap<u32, Lost>,
     asked: Cell<usize>,
+    /// How many answers there is time for, if that is few.
+    time: Cell<Option<usize>>,
 }
 
 impl Tree for Fake {
     type El = u32;
     fn facts(&self, el: &u32) -> Result<Facts<u32>, Lost> {
         self.asked.set(self.asked.get() + 1);
+        if self.time.get().is_some_and(|most| self.asked.get() > most) {
+            return Err(Lost::Late);
+        }
         self.lost.get(el).map_or_else(|| Ok(self.all[el].clone()), |l| Err(*l))
     }
     fn rows(&self, el: &u32) -> Result<Rows<u32>, Lost> {
@@ -124,6 +129,35 @@ fn rows_out_of_view_stay_as_they_were_between_steps() {
     let ids = |all: &[Control]| all.iter().map(|c| c.id).collect::<Vec<_>>();
     assert_eq!(ids(&first), ids(&second));
     assert_eq!(ids(&first), ids(&third));
+}
+
+#[test]
+fn what_is_in_view_comes_first_and_the_rest_as_far_as_the_time_goes() {
+    let mut w = Fake::default();
+    w.has(0, "AXWindow", "", "", &[1, 9]);
+    w.has(1, "AXTable", "People", "", &[]);
+    w.rows.insert(1, Rows { all: (2..=5).collect(), in_view: vec![3] });
+    for n in 2..=5 {
+        w.has(n, "AXRow", &format!("Row {n}"), "", &[]);
+    }
+    w.has(9, "AXButton", "Go", "", &[]);
+    let mut kept = Kept::new();
+    let mut read = |w: &Fake, time| {
+        w.asked.set(0);
+        w.time.set(time);
+        let (all, cut) = super::read(w, &mut kept, &[0], Scope::Whole).unwrap();
+        (all.iter().skip(1).map(|c| c.words().to_owned()).collect::<Vec<_>>(), cut)
+    };
+    // The window, the table, the row in view and the button; then one more row.
+    let short = ["Row 2", "Row 3", "the app was too slow: 2 rows out of view not shown", "Go"];
+    assert_eq!(read(&w, Some(5)), (short.map(String::from).to_vec(), true));
+    let whole = ["Row 2", "Row 3", "Row 4", "Row 5", "Go"];
+    assert_eq!(read(&w, None), (whole.map(String::from).to_vec(), false));
+    w.has(4, "AXRow", "New 4", "", &[]);
+    let (again, cut) = read(&w, Some(5));
+    assert_eq!(again[2..5], ["Row 4", "Row 5", "the app was too slow: 2 rows out of view as last read"]);
+    assert!(cut);
+    assert_eq!(super::read(&w, &mut kept, &[0], Scope::Whole), Err(Lost::Late), "nothing in view was read");
 }
 
 #[test]

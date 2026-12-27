@@ -4,9 +4,12 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
-use hands::{Control, Id, Role, Scope, Tick};
+use hands::{Control, Id, Role, Scope};
 
 use crate::ax::Lost;
+
+mod told;
+use told::{control, slow};
 
 /// The most things to look at in one read. Beyond that the view is cut.
 const MOST: usize = 4000;
@@ -71,7 +74,8 @@ impl<E: Clone + Eq + Hash> Kept<E> {
 
     /// Forgets what wasn't in the last read, once that is more than twice what was: apps make and drop
     /// things all day.
-    fn tidy(&mut self, controls: &[Control]) {
+    fn tidy(&mut self, controls: &[Control], rows: &HashSet<E>) {
+        self.rows.retain(|row, _| rows.contains(row));
         if self.ids.len() > 2 * controls.len() + 1000 {
             let there: HashSet<Id> = controls.iter().map(|c| c.id).collect();
             self.ids.retain(|_, id| there.contains(id));
@@ -79,23 +83,40 @@ impl<E: Clone + Eq + Hash> Kept<E> {
     }
 }
 
-/// Reads these windows. Says too whether some of it was left out.
+/// Reads these windows: first all that is in view, then the rows that aren't, since an app may have to
+/// build each of those anew for every question. Without the time for them they are told as they were, or
+/// counted. Says too whether some of it was left out.
 pub(crate) fn read<T: Tree>(
     tree: &T,
     kept: &mut Kept<T::El>,
     windows: &[T::El],
     scope: Scope,
 ) -> Result<(Vec<Control>, bool), Lost> {
-    if scope == Scope::Whole {
-        kept.rows.clear();
-    }
-    let mut walk = Walk { tree, kept, scope, seen: 0, out: Vec::new() };
+    let mut walk = Walk { tree, kept, scope, seen: 0, out: Vec::new(), rows: HashSet::new() };
     for w in windows {
         walk.go(w, &Place::default())?;
     }
-    let (out, cut) = (walk.out, walk.seen >= MOST);
-    kept.tidy(&out);
+    let (out, late) = walk.fill()?;
+    let cut = late || walk.seen >= MOST;
+    let rows = walk.rows;
+    kept.tidy(&out, &rows);
     Ok((out, cut))
+}
+
+/// A part of the view.
+enum Part<E> {
+    Told(Control),
+    /// Rows out of view, still to be read, and where they are.
+    Later(Vec<E>, Place),
+}
+
+impl<E> Part<E> {
+    fn told(&self) -> Option<&Control> {
+        match self {
+            Part::Told(c) => Some(c),
+            Part::Later(..) => None,
+        }
+    }
 }
 
 /// Where in the window something is.
@@ -109,6 +130,8 @@ struct Place {
     page: bool,
     parent: String,
     of: Option<Id>,
+    /// In a table's row. Tables in there are read with it.
+    row: bool,
 }
 
 struct Walk<'a, T: Tree> {
@@ -116,7 +139,9 @@ struct Walk<'a, T: Tree> {
     kept: &'a mut Kept<T::El>,
     scope: Scope,
     seen: usize,
-    out: Vec<Control>,
+    out: Vec<Part<T::El>>,
+    /// Every row there is, so that those that are gone aren't kept.
+    rows: HashSet<T::El>,
 }
 
 impl<T: Tree> Walk<'_, T> {
@@ -164,32 +189,98 @@ impl<T: Tree> Walk<'_, T> {
             page,
             parent: std::mem::take(&mut f.role),
             of: if c.role.unfolds() { Some(c.id) } else { at.of },
+            row: at.row || table.is_some(),
         };
         let nameless = told && c.role.acts() && c.label.is_empty() && c.value.is_empty();
         if told {
-            self.out.push(c);
+            self.out.push(Part::Told(c));
         }
         if matches!(inside.parent.as_str(), "AXMenuBar" | "AXScrollBar") {
             return Ok(());
         }
         for child in &f.children {
-            let Some(in_view) = &table else {
-                self.go(child, &inside)?;
-                continue;
-            };
-            let was = self.kept.rows.get(child).filter(|_| self.scope == Scope::Visible);
-            if let Some(was) = was.filter(|_| !in_view.contains(child)) {
-                self.out.extend_from_slice(was);
-                continue;
+            match &table {
+                Some(in_view) if !at.row && !in_view.contains(child) => self.later(child, &inside),
+                Some(_) if !at.row => {
+                    let row = self.row(child, &inside)?;
+                    self.out.extend(row.into_iter().map(Part::Told));
+                }
+                _ => self.go(child, &inside)?,
             }
-            let from = self.out.len();
-            self.go(child, &inside)?;
-            self.kept.rows.insert(child.clone(), self.out[from..].to_vec());
         }
         if nameless {
             self.name_by_words(first);
         }
         Ok(())
+    }
+
+    /// Puts off a row that is out of view.
+    fn later(&mut self, row: &T::El, at: &Place) {
+        match self.out.last_mut() {
+            Some(Part::Later(rows, _)) => rows.push(row.clone()),
+            _ => self.out.push(Part::Later(vec![row.clone()], at.clone())),
+        }
+    }
+
+    /// What a row holds, which is kept too.
+    fn row(&mut self, row: &T::El, at: &Place) -> Result<Vec<Control>, Lost> {
+        let before = std::mem::take(&mut self.out);
+        let done = self.go(row, at);
+        let held = std::mem::replace(&mut self.out, before);
+        done?;
+        let held: Vec<Control> = held.iter().filter_map(Part::told).cloned().collect();
+        self.kept.rows.insert(row.clone(), held.clone());
+        Ok(held)
+    }
+
+    /// Reads what was put off, as far as the time goes. Says too whether that was too short.
+    fn fill(&mut self) -> Result<(Vec<Control>, bool), Lost> {
+        let (mut out, mut late) = (Vec::new(), false);
+        for part in std::mem::take(&mut self.out) {
+            let (rows, at) = match part {
+                Part::Told(c) => {
+                    out.push(c);
+                    continue;
+                }
+                Part::Later(rows, at) => (rows, at),
+            };
+            let (mut old, mut missing) = (0, 0);
+            for row in &rows {
+                let was = self.kept.rows.get(row);
+                if let Some(was) = was.filter(|_| self.scope == Scope::Visible) {
+                    out.extend_from_slice(was);
+                    continue;
+                }
+                if !late {
+                    match self.row(row, &at) {
+                        Err(Lost::Late) => late = true,
+                        Err(lost) => return Err(lost),
+                        Ok(held) => {
+                            out.extend(held);
+                            continue;
+                        }
+                    }
+                }
+                match self.kept.rows.get(row) {
+                    Some(was) => {
+                        old += 1;
+                        out.extend_from_slice(was);
+                    }
+                    None => missing += 1,
+                }
+            }
+            if old + missing > 0 {
+                out.push(Control {
+                    id: self.kept.id(&rows[0], true),
+                    role: Role::Text,
+                    value: slow(old, missing),
+                    page: at.page,
+                    depth: at.told,
+                    ..Control::default()
+                });
+            }
+        }
+        Ok((out, late))
     }
 
     /// Takes a table's rows for its children, those out of view included: paging through a list costs an
@@ -208,15 +299,16 @@ impl<T: Tree> Walk<'_, T> {
             let from = view.first().and_then(|v| f.children.iter().position(|r| r == v)).unwrap_or(0);
             let to = (from + ROWS).min(all);
             f.children = f.children[from..to].to_vec();
-            self.out.push(Control {
+            self.out.push(Part::Told(Control {
                 id: self.kept.id(el, true),
                 role: Role::Text,
                 value: format!("table of {all} rows; these are {} to {to}", from + 1),
                 page: at.page,
                 depth: at.told,
                 ..Control::default()
-            });
+            }));
         }
+        self.rows.extend(f.children.iter().cloned());
         Ok(Some(view.into_iter().collect()))
     }
 
@@ -224,6 +316,7 @@ impl<T: Tree> Walk<'_, T> {
     fn name_by_words(&mut self, at: usize) {
         let words: Vec<&str> = self.out[at + 1..]
             .iter()
+            .filter_map(Part::told)
             .filter(|c| !c.secure)
             .map(Control::words)
             .filter(|w| !w.is_empty())
@@ -233,89 +326,16 @@ impl<T: Tree> Walk<'_, T> {
         if name.is_empty() {
             return;
         }
-        self.out[at].label = name;
+        if let Part::Told(c) = &mut self.out[at] {
+            c.label = name;
+        }
         if few {
             let mut n = 0;
             self.out.retain(|c| {
                 n += 1;
-                n <= at + 1 || c.role != Role::Text
+                n <= at + 1 || c.told().is_none_or(|c| c.role != Role::Text)
             });
         }
-    }
-}
-
-/// What something is to an agent. Its number comes later.
-fn control<E>(f: &Facts<E>, page: bool, at: &Place) -> Control {
-    let role = role(&f.role, &f.subrole, at);
-    // A field that can't say whether it holds a secret is taken to.
-    let secure = f.subrole == "AXSecureTextField" || (f.unclear && role.writes());
-    let ticked = || match f.value.as_str() {
-        "1" => Tick::On,
-        "0" => Tick::Off,
-        _ => Tick::Mixed,
-    };
-    let tick = matches!(role, Role::Checkbox | Role::Switch | Role::Radio | Role::Disclosure).then(ticked);
-    // A heading's value is its level, and a tab's says whether it is chosen.
-    let holds = !secure && tick.is_none() && !matches!(role, Role::Heading | Role::Tab);
-    let mut value = if holds { f.value.clone() } else { String::new() };
-    let mut label = f.label.clone();
-    if label.is_empty() {
-        // Named only by what they are.
-        label = match f.subrole.as_str() {
-            "AXCloseButton" => "close window",
-            "AXIncrementArrow" => "increase",
-            "AXDecrementArrow" => "decrease",
-            _ => "",
-        }
-        .into();
-    }
-    // A page gives an option's words as its value.
-    if page && label.is_empty() && matches!(role, Role::Option | Role::MenuItem) {
-        label = std::mem::take(&mut value);
-    }
-    Control {
-        id: Id(0),
-        role,
-        label,
-        value,
-        tick,
-        selected: f.selected || (role == Role::Tab && f.value == "1"),
-        disabled: f.disabled,
-        secure,
-        page,
-        of: at.of.filter(|_| matches!(role, Role::Option | Role::MenuItem)),
-        depth: at.told,
-    }
-}
-
-fn role(role: &str, subrole: &str, at: &Place) -> Role {
-    match (role, subrole) {
-        ("AXWindow", "AXDialog" | "AXSystemDialog") | ("AXSheet", _) => Role::Dialog,
-        ("AXWindow", _) => Role::Window,
-        ("AXStaticText", _) => Role::Text,
-        ("AXHeading", _) => Role::Heading,
-        ("AXWebArea", _) => Role::Page,
-        ("AXCheckBox", "AXSwitch") | ("AXSwitch", _) => Role::Switch,
-        ("AXCheckBox", _) => Role::Checkbox,
-        ("AXRadioButton", "AXTabButton") => Role::Tab,
-        ("AXRadioButton", _) => Role::Radio,
-        ("AXButton" | "AXColorWell", _) => Role::Button,
-        ("AXLink", _) => Role::Link,
-        ("AXRow", _) => Role::Row,
-        ("AXPopUpButton", _) => Role::Popup,
-        ("AXMenuButton", _) => Role::MenuButton,
-        // An item of a menu that belongs to a control is one of its options.
-        ("AXMenuItem", _) if at.of.is_some() => Role::Option,
-        ("AXMenuItem", _) => Role::MenuItem,
-        ("AXOption", _) => Role::Option,
-        ("AXTextField", _) => Role::Field,
-        ("AXTextArea", _) => Role::Area,
-        ("AXComboBox", _) => Role::Combo,
-        ("AXSlider", _) => Role::Slider,
-        ("AXIncrementor", _) => Role::Stepper,
-        ("AXDisclosureTriangle", _) => Role::Disclosure,
-        ("AXImage", _) => Role::Image,
-        _ => Role::Group,
     }
 }
 
