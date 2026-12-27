@@ -13,7 +13,7 @@ use crate::names::{self, answers};
 use crate::place::Site;
 use crate::price::owing;
 use crate::reach::{Thing, reach};
-use crate::risk::{Risk, blank, quoted, quoted_to};
+use crate::risk::{Risk, blank, quoted, quoted_to, title};
 use crate::says::scope;
 use crate::view::{Control, Id, Role, Tick, View};
 
@@ -310,7 +310,11 @@ pub(crate) fn along(c: &Control) -> Option<String> {
 /// The same, with at most this much of a text.
 pub(crate) fn along_to(c: &Control, most: usize) -> Option<String> {
     let quoted = |s: &str| quoted_to(s, most);
-    let name = quoted(if c.label.trim().is_empty() { &c.value } else { &c.label });
+    let name = if blank(&c.label) && blank(&c.value) {
+        title(c)
+    } else {
+        quoted(if c.label.trim().is_empty() { &c.value } else { &c.label })
+    };
     let more = !c.value.trim().is_empty() && !c.label.trim().is_empty() && c.value != c.label;
     let whole = || if more { format!("{name}: {}", quoted(&c.value)) } else { name.clone() };
     if c.secure {

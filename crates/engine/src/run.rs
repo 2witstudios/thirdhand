@@ -164,6 +164,7 @@ impl<'a> Run<'a> {
                 }
                 *again = true;
                 question.what.insert_str(0, AGAIN);
+                question.first.insert_str(0, AGAIN);
             }
             // An open list would have the person's keys for as long as they think.
             let unfolded = self.unfolded.clone();

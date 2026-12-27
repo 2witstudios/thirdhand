@@ -15,9 +15,9 @@ use crate::money::amounts;
 use crate::names::{file, pastes};
 use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
-use crate::risk::{Risk, SHORTENED, quoted, title};
+use crate::risk::{Risk, SHORTENED, blank, quoted, title};
 use crate::rules::Where;
-use crate::says::scope;
+use crate::says::{behind_too, scope};
 use crate::text::{clip, plainly};
 use crate::view::{Control, Role, View};
 
@@ -47,8 +47,7 @@ fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
 /// What can go along with it. Whatever a dialog sends off after "Send without a subject?" stands behind it.
 fn draws_on<'v>(case: &Case<'v>, found: &Found) -> &'v [Control] {
     let around = about(&case.app, &case.action, case.view);
-    let asks = around.first().is_some_and(|c| c.role == Role::Dialog);
-    if asks && found.reaches() { &case.view.controls } else { around }
+    if found.reaches() { behind_too(case.view, around) } else { around }
 }
 
 /// Where a step is done: wherever anything is that it reaches. What isn't a control is where the cursor is. Without
@@ -116,8 +115,8 @@ pub(crate) struct Words {
     pub(crate) first: String,
     /// The part of it that says what goes along, for the receipt. Empty if nothing does.
     pub(crate) goes: String,
-    /// Whether that is all there is: nothing only counted, shortened or unread.
-    pub(crate) whole: bool,
+    /// Why no lasting yes can be given to it: something isn't told here, or it doesn't say what it is done to.
+    pub(crate) lacks: Option<&'static str>,
 }
 
 /// What the person reads: what is done, where, to whom and for how much, and what goes along. Whoever gets it and the
@@ -144,8 +143,8 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
         done += ", with the cursor on something that isn't shown";
     }
     // From here on it is what goes along, which the receipt repeats.
-    let mut whole = secrets.is_empty() && !unread;
-    let mut to = under.map_or(String::new(), |heading| format!(", under {heading}"));
+    let mut whole = secrets.is_empty() && !unread && !set.iter().any(|c| blank(c.words()));
+    let mut to = under.as_ref().map_or(String::new(), |heading| format!(", under {heading}"));
     if !sums.is_empty() && found.title.trim_matches(['“', '”']) != sums[0] {
         // What it stands under needn't be told once more as what the sum is for.
         to += &format!(", for {}", sums.join(", "))
@@ -157,7 +156,14 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
         whole &= everyone;
     } else if found.risks[0] == Risk::Send {
         to += ", and it isn't shown to whom";
+        whole = false;
     }
+    // What a dialog has as its heading is what it asks.
+    let asks = about(app, action, view).first().is_some_and(|c| c.role == Role::Dialog);
+    let of_what = !(whom.is_empty() && names.is_empty())
+        || !(asks || under.is_none())
+        || set.iter().any(|c| action.control().is_none_or(|itself| itself.id != c.id))
+        || found.names_it();
     let along = |selected: bool, most| {
         set.iter().filter(|c| c.selected == selected).filter_map(|c| along_to(c, most)).collect::<Vec<_>>()
     };
@@ -213,7 +219,12 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
     let goes = to + &goes;
     let goes = goes.trim_start_matches([',', '.', ' ']);
     let goes = goes.strip_prefix("With ").or_else(|| goes.strip_prefix("On the screen: ")).unwrap_or(goes);
-    Words { goes: goes.to_owned(), text, first, whole }
+    let lacks = match () {
+        () if !whole => Some("not all of it is told here"),
+        () if !of_what => Some("it doesn't say what it is done to"),
+        () => None,
+    };
+    Words { goes: goes.to_owned(), text, first, lacks }
 }
 
 /// How long it is with a comma after each.

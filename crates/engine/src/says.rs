@@ -2,7 +2,7 @@
 //! for nothing, and "Cancel" if it is known what it refuses.
 
 use crate::deeds::{gives, loses};
-use crate::draft::NEAR;
+use crate::draft::{NEAR, SMALL};
 use crate::hands::{App, Kind};
 use crate::known::{ASKS, ASKS_LAST, CONDITIONS, CONDITIONS_UNSPACED, PREVENTS, SAYS, SAYS_UNSPACED};
 use crate::letters::{readable, spaced};
@@ -33,6 +33,17 @@ pub(crate) fn scope<'v>(app: &App, view: &'v View, c: Option<&Control>) -> &'v [
         Some(c) if app.kind != Kind::Browser && !c.in_page() => view.around(c.id),
         _ => &view.controls,
     }
+}
+
+/// What a question in a window is about: all that stands behind it, too. A dialog has it behind itself, and so has a
+/// small window where nothing can be filled in, which some systems put a question in.
+pub(crate) fn behind_too<'v>(view: &'v View, around: &'v [Control]) -> &'v [Control] {
+    let asks = around.first().is_some_and(|w| match w.role {
+        Role::Dialog => true,
+        Role::Window => around.len() <= SMALL && !around.iter().any(|c| c.role.writes()),
+        _ => false,
+    });
+    if asks { &view.controls } else { around }
 }
 
 /// Everything said there that could be about this control, in whatever role it is said. What is in a list was

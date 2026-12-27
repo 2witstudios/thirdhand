@@ -5,6 +5,13 @@ cd "$(dirname "$0")"
 
 fmt() { cargo fmt --all --check; }
 lint() { cargo clippy --workspace --all-targets --locked --quiet -- -D warnings; }
+# What only Windows compiles, looked at from here. It needs no Windows and no linker, but the target:
+# rustup target add x86_64-pc-windows-msvc
+windows() {
+  on=x86_64-pc-windows-msvc
+  if ! rustup target list --installed 2> /dev/null | grep -q "^$on\$"; then echo "left out: $on isn't installed"; return; fi
+  cargo clippy --target $on -p windows-hands -p thirdhand-windows --all-targets --locked --quiet -- -D warnings
+}
 rules() { cargo run --quiet --locked -p rules; }
 tests() { run --workspace; }
 # The same in two parts, which CI does on two machines.
@@ -39,7 +46,7 @@ secrets() (
 
 # Every part runs, so one failure doesn't hide another.
 failed=
-for part in ${*:-fmt lint rules tests supply secrets}; do
+for part in ${*:-fmt lint windows rules tests supply secrets}; do
   echo "== $part"
   "$part" || failed="$failed $part"
 done

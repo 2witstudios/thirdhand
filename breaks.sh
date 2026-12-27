@@ -18,15 +18,14 @@ break_it() {
     long) yes '// one more line' | head -401 > crates/engine/src/long.rs; part=rules says='401 lines, and 400 is the most' ;;
     dependencies) for i in itoa ryu fnv hex either semver strsim smallvec bitflags cfg-if memchr; do add "$i = \"*\" # a reason"; done; part='locked rules' says='direct dependencies, and 10 is the most' ;;
     reason) add 'itoa = "1"'; part='locked rules' says='"itoa" has no reason' ;;
-    # Every limit is reached by these lines alone, whatever is there already.
-    shipped) more crates/engine 30; part=rules says='shipped lines in the shared code, and 11800 is the most' ;;
-    shipped-apart) more crates/app-store 21; part=rules says='shipped lines in crates/app-store/, and 8000 is the most' ;;
-    shipped-xcode) more crates/xcode-build 4; part=rules says='shipped lines in crates/xcode-build/, and 1500 is the most' ;;
-    shipped-asking) more crates/asking 4; part=rules says='shipped lines in crates/asking/, and 1300 is the most' ;;
+    shipped) too_many crates/engine MOST_SHIPPED 'the shared code' ;;
+    shipped-apart) too_many crates/app-store '"crates/app-store/"' crates/app-store/ ;;
+    shipped-xcode) too_many crates/xcode-build '"crates/xcode-build/"' crates/xcode-build/ ;;
+    shipped-asking) too_many crates/asking '"crates/asking/"' crates/asking/ ;;
     # Under [dev-dependencies]: cargo itself refuses a circle under [dependencies], and not here.
     direction) printf '\n[dev-dependencies]\n# A reason.\napp-store = { path = "../app-store" }\n' >> crates/xcode-build/Cargo.toml; part='locked rules' says='and on no crate of ours it may' ;;
-    shipped-windows) more app/windows 18; part=rules says='shipped lines in crates/windows/ and app/windows/, and 7000 is the most' ;;
-    shipped-mac) more app/mac 18; part=rules says='shipped lines in crates/mac/ and app/mac/, and 7000 is the most' ;;
+    shipped-windows) too_many app/windows '"app/windows/"' 'crates/windows/ and app/windows/' ;;
+    shipped-mac) too_many app/mac '"app/mac/"' 'crates/mac/ and app/mac/' ;;
     licence) mkdir -p crates/copyleft/src; echo '//! Ours to use, not to pass on.' > crates/copyleft/src/lib.rs
       printf '[package]\nname = "copyleft"\nversion = "0.2.0"\nedition = "2024"\nlicense = "GPL-3.0-only"\n[lints]\nworkspace = true\n' > crates/copyleft/Cargo.toml; part='locked supply' says='GPL-3.0' ;;
     # RUSTSEC-2020-0071
@@ -40,9 +39,13 @@ break_it() {
     *) echo "no break called $1; there are: $all" >&2; exit 2 ;;
   esac
 }
-# Adds this many of the longest files to a folder's source.
-more() {
-  mkdir -p $1/src/m; for i in $(seq $2); do yes '// one more line' | head -400 > $1/src/m/$i.rs; done
+# Fills a folder's source past its limit, whatever is there already. The limit is the number at the end of the line of the
+# rules that has $2 in it, and $3 is what the rules call that part.
+too_many() {
+  most=$(grep -F "$2" rules/src/lib.rs | sed -n 's/.* \([0-9][0-9_]*\)[;),]*$/\1/p' | tr -d _)
+  [ "$most" -gt 0 ] || { echo "the rules have no limit for $3"; exit 2; }
+  mkdir -p "$1/src/m"; for i in $(seq $((most / 400 + 1))); do yes '// one more line' | head -400 > "$1/src/m/$i.rs"; done
+  part=rules says="shipped lines in $3, and $most is the most"
 }
 hide() {
   mkdir -p crates/engine/src/build; printf '%s\n' "$2" > crates/engine/src/build/$1
