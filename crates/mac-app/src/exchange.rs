@@ -21,8 +21,12 @@ const PROGRAM: &str = "Contents/MacOS/thirdhand";
 /// Held while the app is exchanged, so that nobody starts the old one in between.
 pub struct Turn(#[expect(dead_code, reason = "it holds the lock")] File);
 
-/// Whose turn it is. Waits for nobody: if another exchange is under way, this one isn't.
+/// Whose turn it is. Waits up to ten seconds for another exchange, or for somebody who has the process that stays started.
 pub fn turn() -> Said<Turn> {
+    crate::socket::until(|| take_turn().ok()).map_or_else(take_turn, Ok)
+}
+
+fn take_turn() -> Said<Turn> {
     let (folder, id) = (place::folder()?, place::id()?);
     let at = folder.join(format!("{id}.exchange"));
     let file = File::create(&at).map_err(|e| format!("{}: {e}", at.display()))?;

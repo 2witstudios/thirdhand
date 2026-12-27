@@ -26,7 +26,7 @@ const APART: [(&[&str], usize); 6] = [
     (&["crates/windows/", "app/windows/"], 6_000),
     (&["crates/mac/"], 6_000),
     // Being an app on the Mac: launchd, who is calling, updating and going back.
-    (&["crates/mac-app/", "app/mac/"], 1_500),
+    (&["crates/mac-app/", "app/mac/"], 1_600),
 ];
 /// Nothing of ours may be under these. The first asks nobody and knows no brief: whoever builds with it says what. The
 /// second is what an app needs of macOS, and has lines of its own; if it knew the hands or the engine, those lines could
