@@ -143,6 +143,9 @@ pub fn windows(ours: [u32; 2]) -> Lying {
     Lying { menu: named(menu), cover: named(cover), own }
 }
 
+/// The watcher isn't held up here.
+pub fn first_in_line() {}
+
 /// Windows opens a new window on top.
 pub fn raise() {}
 

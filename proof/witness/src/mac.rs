@@ -31,6 +31,17 @@ unsafe extern "C" {
     fn GetProcessPID(psn: *const ProcessSerialNumber, pid: *mut i32) -> i32;
 }
 
+unsafe extern "C" {
+    fn pthread_set_qos_class_self_np(class: u32, relative: i32) -> i32;
+}
+
+/// This thread goes before others when the machine is busy.
+pub fn first_in_line() {
+    const USER_INTERACTIVE: u32 = 0x21;
+    // SAFETY: only this thread's own class changes. Refused, it stays as it was.
+    unsafe { pthread_set_qos_class_self_np(USER_INTERACTIVE, 0) };
+}
+
 fn source() -> Option<CGEventSource> {
     CGEventSource::new(CGEventSourceStateID::HIDSystemState).ok()
 }

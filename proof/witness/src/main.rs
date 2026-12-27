@@ -177,6 +177,7 @@ fn order(own: &[(u32, i32)], ours: [u32; 2]) -> Vec<usize> {
 
 /// Notes each change of the front, the pointer, the clipboard and open menus, about every 5 ms.
 fn watch(ours: [u32; 2], story: &Mutex<Story>, over: &AtomicBool) {
+    hands::first_in_line();
     let (mut front, mut pointer, mut copies, mut menu) = (0, hands::pointer(), hands::clipboard_changes(), None);
     let (mut cover, mut lie) = (None, Vec::new());
     let mut last = now();

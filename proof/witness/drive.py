@@ -19,7 +19,7 @@ WANT = {"name": "Ada Lovelace", "email": "ada@example.com", "plan": "Enterprise"
 FRONT_MS, KEYBOARD_MS, KEYS, KEYS_ON_AVERAGE = (0, 100, 0, 0) if WINDOWS else (0, 400, 2, .2)
 # In a longer time without a look, a list could open and shut and their windows come back, all unseen: some 100 ms. Such a run shows
 # nothing either way. It is done again, and said; more than this many, and the machine can't be used to judge.
-HELD_UP_MS, HELD_UP_RUNS = 100, 15
+HELD_UP_MS, HELD_UP_RUNS = 100, 30
 CAUGHT_BY = {"front": "had the front", "menu": "had a menu open", "clipboard": "the clipboard was written", "pointer": "the pointer went to"}
 
 

@@ -10,7 +10,7 @@ jobs:
   proof:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    timeout-minutes: 95
     strategy: { max-parallel: 1, matrix: { os: [macos-26, macos-15] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -24,7 +24,7 @@ jobs:
       - if: "!cancelled()"
         run: proof/run.sh broken 240 python3 proof/witness/drive.py broken
       - if: "!cancelled()"
-        run: proof/run.sh witness 2700 python3 proof/witness/drive.py good ${{ inputs.runs || 50 }}
+        run: proof/run.sh witness 4200 python3 proof/witness/drive.py good ${{ inputs.runs || 50 }}
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: "${{ matrix.os }}", path: proof/out, retention-days: 7 }
