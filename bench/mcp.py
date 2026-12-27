@@ -20,17 +20,25 @@ def quiet(seconds=5, patience=90):
         time.sleep(.2)
     return True
 
+_as = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"); _paths = {}
+def front_app():
+    """The app in front, by path and process. Asked of macOS directly: starting `lsappinfo` for it took 40 ms, and missed short visits."""
+    psn, pid = (ctypes.c_uint32 * 2)(), ctypes.c_int32()
+    if _as.GetFrontProcess(psn) or _as.GetProcessPID(psn, ctypes.byref(pid)): return "none"
+    p = pid.value
+    if p not in _paths: _paths[p] = subprocess.run(["ps", "-o", "comm=", "-p", str(p)], capture_output=True, text=True).stdout.strip()
+    return f"{_paths[p]} {p}"
+
 class Watch:
-    """Which app is in front, sampled all the while: `longest` is each app's longest stay in seconds, by bundle path and process."""
+    """Which app is in front, sampled about every 2 ms: `longest` is each app's longest stay in seconds, by path and process."""
     def __enter__(self): self.longest, self.samples, self.on = {}, 0, True; self.t = threading.Thread(target=self._run, daemon=True); self.t.start(); return self
     def __exit__(self, *_): self.on = False; self.t.join()
     def _run(self):
         was, since = None, 0
         while self.on:
-            a = subprocess.run(["lsappinfo", "front"], capture_output=True, text=True).stdout.strip()
-            now = " ".join(x.split("=")[-1].strip('"') for x in subprocess.run(["lsappinfo", "info", "-only", "bundlepath", "-only", "pid", a], capture_output=True, text=True).stdout.split("\n") if x)
+            now = front_app()
             if now != was: was, since = now, time.time()
-            self.longest[now] = max(self.longest.get(now, 0), time.time() - since); self.samples += 1
+            self.longest[now] = max(self.longest.get(now, 0), time.time() - since); self.samples += 1; time.sleep(.002)
     def stay(self, name): return max([s for a, s in self.longest.items() if name in a], default=None)
 
 def start(refuse_all=False):

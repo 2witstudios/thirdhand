@@ -1,10 +1,9 @@
 """Working in a web page in Chrome, behind another app. The page's own record decides, not what the window shows."""
 import pathlib, sys, time; sys.path[:0] = [str(pathlib.Path(__file__).parent.parent), str(pathlib.Path(__file__).parent)]
-from mcp import *; from web import Web, info
+from mcp import *; from web import Web
 bad = []
 def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:1500]}"), flush=True); ok or (bad.append(name), picture(name))
-front = lambda: info(subprocess.run(["lsappinfo", "front"], capture_output=True, text=True).stdout.strip())
-start(refuse_all=True); c = Client(); w = Web(); a = str(w.pid); was = front(); watch = Watch().__enter__()
+start(refuse_all=True); c = Client(); w = Web(); a = str(w.pid); was = front_app(); watch = Watch().__enter__()
 def told(**want):
     end = time.time() + 1
     while time.time() < end and any(w.state[k] != v for k, v in want.items()): time.sleep(.02)
@@ -12,7 +11,7 @@ def told(**want):
 def step(name, want, *steps):
     ok, out, ms = c.act(a, *steps); check(f"{name} ({ms} ms)", ok and told(**want), (out, {k: w.state[k] for k in want})); return out
 try:
-    check("another app is in front", "Chrome" not in was, was)
+    check(f"another app is in front ({was})", "Chrome" not in was and was != "none", was)
     ok, out, ms = c.look(a); check(f"the first look has the page ({ms} ms)", 'webarea "Hand Store"' in out and '"Below the fold"' in out, out)
     ok, out, ms = c.look(a); check(f"later looks are quick ({ms} ms)", ms < 300)
     check("two copies of an app can be told apart", a in c.look()[1] or c.look()[1].count("com.google.Chrome") == 1)
@@ -31,6 +30,6 @@ try:
     ok, out, _ = c.act(a, ("click", "Add for Review")); check("sending for review is asked about", not ok and "didn't allow" in out and w.state["submitted"] == 0, out)
     e = w.state["events"]; check("the page sees ordinary input", not w.state["webdriver"] and all(x["trusted"] for x in e) and all(x["x"] > 0 and x["y"] > 0 for x in e if x["t"] == "click"), e[-10:])
     ok, _, _ = c.act(a, {"do": "wait", "target": "never there", "seconds": 3}); watch.__exit__()
-    s = watch.stay(a); check(f"Chrome never came forward, waits included ({watch.samples} samples)", watch.samples > 50 and s is None, watch.longest)
+    s = watch.stay(f" {a}"); check(f"Chrome never came forward, waits included ({watch.samples} samples)", watch.samples > 1000 and s is None, watch.longest)
 finally: w.close(); start()
 print(f"{len(bad)} failed"); sys.exit(bool(bad))
