@@ -74,3 +74,38 @@ fn a_version_goes_from_the_brief_through_a_rejection_to_the_store() {
     assert_eq!(post(&site, "/do/add-for-review", &add).0, 422);
     assert_eq!(site.apple.store.borrow().all("reviewSubmissions").count(), drafts, "no empty draft is left");
 }
+
+/// The app itself was at fault: a reply on the website, a new build, and the tool sends it again.
+#[test]
+fn a_rejected_build_is_answered_replaced_and_sent_again() {
+    let (desk, site) = (Desk::new(), Site::new(apple(), None));
+    let person = |path: &str, said: Value| {
+        let (status, answer) = post(&site, path, &said);
+        assert_eq!(status, 200, "{path}: {answer}");
+    };
+    desk.run("fill", &site.apple).ends(0, "");
+    let code = desk.run("submit", &site.apple).ends(1, "").code_said();
+    desk.submit(&code, &site.apple).ends(0, "Submitted: ");
+    desk.run("status", &site.apple).ends(0, "version WAITING_FOR_REVIEW");
+    person("/practice/reject", json!({ "text": "Guideline 2.1. The app crashed when we tapped New Note." }));
+    desk.run("status", &site.apple).ends(4, "version REJECTED, submission UNRESOLVED_ISSUES");
+
+    let submission = app(&site)["submissions"][0]["id"].clone();
+    person(
+        "/do/reply",
+        json!({ "submission": submission, "text": "Build 58 mends the crash.", "files": [] }),
+    );
+    person("/practice/arrive", json!({ "app": OURS, "platform": "IOS", "version": "1.1", "build": "58" }));
+    let desk = desk.with("build = \"57\"", "build = \"58\"");
+    desk.run("submit", &site.apple).ends(1, "differs build");
+    desk.run("fill", &site.apple).ends(0, "read back from Apple");
+    let ran = desk.run("submit", &site.apple).ends(1, "1.1 build 58");
+    desk.submit(&ran.code_said(), &site.apple).ends(0, "1.1 build 58 is WAITING_FOR_REVIEW");
+    desk.run("status", &site.apple).ends(0, "build 58: version WAITING_FOR_REVIEW");
+    assert_eq!(site.apple.submitted.borrow().len(), 2);
+
+    person("/practice/approve", json!({}));
+    desk.run("status", &site.apple).ends(0, "version READY_FOR_DISTRIBUTION");
+    desk.run("submit", &site.apple).ends(0, "It was submitted before");
+    assert_eq!(app(&site)["submissions"][0]["items"][0]["state"], "APPROVED");
+}

@@ -18,3 +18,7 @@ Submissions can't be repeated at will, and never for practice on the real site. 
 | App Review | Draft, submit, remove; a thread that comes late and is cut short, a reply with files, sending again |
 
 `walk.py` goes through all of it in a real Chrome without a window, on GitHub's Linux machines. [differences.md](differences.md) lists where this copy isn't like the real site.
+
+## Sorting App Review's messages
+
+[messages.json](messages.json) holds twenty invented messages, each with the way that the skill's table gives. To measure the skill, give an agent `skills/app-store/SKILL.md` and the texts without the ways, let it sort them, and compare. It needs a model, so no check runs it.

@@ -116,6 +116,8 @@ pub(crate) fn follow(store: &mut Store, version: &str, state: &str) {
     if open(state) && store.all("appStoreVersions").any(busy) {
         return;
     }
+    // The details know only one kind of rejection.
+    let state = if state == "METADATA_REJECTED" { "REJECTED" } else { state };
     for info in store.things.iter_mut().filter(of) {
         if !live.contains(&info.text("state")) {
             info.attributes.insert("state".to_owned(), json!(state));
