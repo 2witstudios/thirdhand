@@ -60,8 +60,16 @@ def held(*names):
         print(f"- {name}: {len(good)} of {len(all)} openings lost one unbroken run of keys", flush=True)
 
 def late():
-    p, _ = field("plain")
-    for l in lines("late", 40): print("  ", json.dumps(l), flush=True)
+    """How late another process knows of a key, and what it then says of how long ago it was."""
+    p, _ = field("plain"); ways = {}
+    for w in ("plain", "app", "event"): ways[w] = subprocess.Popen([str(TOOL), "known", w], stdout=open(OUT / f"known-{w}.txt", "w"))
+    time.sleep(2); sent = [l["sent"] for l in lines("tap", 40)]; time.sleep(1.5)
+    for w, q in ways.items():
+        q.kill(); rows = [json.loads(l) for l in (OUT / f"known-{w}.txt").read_text().splitlines() if l.endswith("}")]
+        for what in ("counter", "since"):
+            at = [next((r[what] - s for r in rows if what in r and r[what] > s - 30), 9999) for s in sent]; v = sorted(at)
+            wrong = sorted(abs(r["says"] - (r["since"] - max((s for s in sent if s < r["since"] + 30), default=0))) for r in rows if what == "since" and what in r)
+            print(f"- asked by {w}, {what}: known after median {statistics.median(v):.0f}, slowest 5% {v[int(len(v) * .95)]:.0f}, longest {v[-1]:.0f} ms" + (f"; then wrong about when by at most {wrong[-1]:.0f} ms" if wrong else ""), flush=True)
     p.kill()
 
 def trials(*names):

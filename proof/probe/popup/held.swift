@@ -1,7 +1,6 @@
 // From when to when an opening has the person's keyboard, and how late macOS says that they pressed a key.
-//   popup held <pid> <times> <file of the field in front>     popup late <times>
+//   popup held <pid> <times> <file of the field in front>     popup tap <times>     popup known plain|app|event
 import AppKit
-import IOKit
 
 /// Letters in a fixed round, one every 12 ms, so what is missing can be told from what arrived.
 func held(_ pid: pid_t, _ times: Int, _ file: String) {
@@ -29,17 +28,23 @@ func held(_ pid: pid_t, _ times: Int, _ file: String) {
     }
 }
 
-/// One key at a random moment, and how long until each way to ask knows of it. -1: not within 1.5 s.
-func late(_ times: Int) {
-    let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOHIDSystem"))
-    func idle() -> Double { (IORegistryEntryCreateCFProperty(service, "HIDIdleTime" as CFString, nil, 0)?.takeRetainedValue() as? NSNumber).map { $0.doubleValue / 1e9 } ?? 99 }
-    func since(_ s: CGEventSourceStateID) -> Double { CGEventSource.secondsSinceLastEventType(s, eventType: .keyDown) }
-    for i in 0..<times {
-        usleep(UInt32.random(in: 700_000...1_700_000)); let was = CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown), at = now(); key("a", true)
-        var knew: [String: Int] = [:]
-        let ways: [(String, () -> Bool)] = [("since, combined", { since(.combinedSessionState) < now() - at + 0.05 }), ("since, hid", { since(.hidSystemState) < now() - at + 0.05 }), ("counter", { CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown) != was }),
-            ("the key is down, hid", { CGEventSource.keyState(.hidSystemState, key: 0) }), ("the key is down, combined", { CGEventSource.keyState(.combinedSessionState, key: 0) }), ("idle time", { idle() < now() - at + 0.05 })]
-        _ = until(1.5, 1000) { for (n, w) in ways where knew[n] == nil && w() { knew[n] = ms(at) }; return knew.count == ways.count }
-        key("a", false); say(["key": i, "known after": Dictionary(uniqueKeysWithValues: ways.map { ($0.0, knew[$0.0] ?? -1) })])
+/// Presses a key at random moments, and says when each was sent. Another process says when it knew.
+func tap(_ times: Int) {
+    for _ in 0..<times { usleep(UInt32.random(in: 700_000...1_700_000)); key("a", true); say(["sent": Date().timeIntervalSince1970 * 1000]); key("a", false) }
+}
+/// How thirdhand asks: from a process that gets no events. As a plain tool, as an app with a running loop, and with an event of its own made before each question.
+func known(_ way: String) {
+    let ask = {
+        var last = CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown), since = 99.0
+        while true {
+            if way == "event" { _ = CGEvent(source: nil) }
+            let c = CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown), s = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown), t = Date().timeIntervalSince1970 * 1000
+            if c != last { last = c; say(["counter": t]) }
+            if s < since - 0.05 { say(["since": t, "says": s * 1000]) }
+            since = s; usleep(2_000)
+        }
     }
+    say(["ready": way])
+    if way == "plain" { ask() }
+    Thread.detachNewThread(ask); NSApplication.shared.setActivationPolicy(.accessory); NSApplication.shared.run()
 }

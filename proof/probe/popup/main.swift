@@ -294,7 +294,8 @@ case "held": held(pid_t(a[2])!, Int(a[3])!, a[4])
 case "start": start(a[2] == "true", a[3], a.count > 4 ? a[4] : nil)
 case "shown": shown(a[2])
 case "quit": NSRunningApplication.runningApplications(withBundleIdentifier: a[2]).forEach { $0.terminate() }; say([:])
-case "late": late(Int(a[2])!)
+case "tap": tap(Int(a[2])!)
+case "known": known(a[2])
 // Ends as a phase begins, once the menu has been seen open.
 case "die":
     let pid = pid_t(a[2])!, p = popup(pid); if a.count > 4 { guardian(pid) }; let cover = Covered(pid)
