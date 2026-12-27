@@ -118,14 +118,14 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
 fn caller(scenario: &Scenario, app: &FakeApp) -> Caller {
     let mut caller = Caller::at(match scenario.leave {
         Leave::Off => Level::Off,
-        Leave::Full => Level::Full,
+        Leave::Full | Leave::FullNever => Level::Full,
         _ => Level::Ask,
     });
     caller.job = (scenario.leave == Leave::Job).then(|| "a job".to_owned());
     if scenario.leave == Leave::Kept {
         caller.kept = kept(app);
     }
-    if scenario.leave == Leave::Never {
+    if [Leave::Never, Leave::FullNever].contains(&scenario.leave) {
         let never = |what| Rule { answer: Answer::Never, ..common::allows("no", Some(what), Where::AnyApp) };
         caller.layers[0].rules = vec![never(What::Send), never(What::Delete)];
     }

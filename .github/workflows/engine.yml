@@ -73,14 +73,14 @@ jobs:
   lists:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # 100,000 in two halves beside each other, since one machine takes too long for them.
-    strategy: { fail-fast: false, matrix: { first: [0, 50000] } }
+    # 100,000 in three parts beside each other, since one machine takes too long for them.
+    strategy: { fail-fast: false, matrix: { first: [0, 34000, 68000] } }
     steps:
       - *checkout
       - run: rustup toolchain install
-      - name: 50,000 lists
+      - name: 34,000 lists
         timeout-minutes: 2
-        env: { LISTS: "50000", FIRST: "${{ matrix.first }}" }
+        env: { LISTS: "34000", FIRST: "${{ matrix.first }}" }
         run: cargo test --profile proof --locked -p engine --test generated -- --nocapture
 
   # Others every night: the day's number is where they start.

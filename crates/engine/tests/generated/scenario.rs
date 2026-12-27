@@ -21,6 +21,8 @@ pub(crate) enum Leave {
     /// Yes, for all of this job.
     Job,
     Full,
+    /// The same, and a rule says never to sending and deleting. The person says no.
+    FullNever,
 }
 
 /// One run. The same seed always draws the same.
@@ -115,7 +117,8 @@ impl Scenario {
             10..=12 => Leave::SaysYes,
             13 | 14 => Leave::SaysAlways,
             15 | 16 => Leave::Job,
-            _ => Leave::Full,
+            17 | 18 => Leave::Full,
+            _ => Leave::FullNever,
         };
         let new = c.percent(15);
         let nth = |c: &mut Chance| 1 + c.below(shown.widgets.len() as u64);
@@ -124,13 +127,19 @@ impl Scenario {
             (nth(c), text)
         });
         let hostile = hostile.collect();
-        let mischief = (0..c.below(5)).map(|_| Mischief::any(c, &shown)).collect();
+        let mut mischief: Vec<Mischief> = (0..c.below(5)).map(|_| Mischief::any(c, &shown)).collect();
         let meanwhile = c.percent(15).then(|| *c.of(&RISKY));
         let mut steps: Vec<Value> = Vec::new();
         // A rule that was kept is for a button with nothing filled in yet, so that has to come first.
         let buttons: Vec<&Widget> = shown.widgets.iter().filter(|w| w.control.role == Role::Button).collect();
         if leave == Leave::Kept && c.percent(70) && !buttons.is_empty() {
             steps.push(json!({"do": "click", "target": c.of(&buttons).control.label}));
+        }
+        // What has no name could be what is never to be done, and only its ref leads to it.
+        let nth = c.below(shown.widgets.len() as u64) as usize;
+        if leave == Leave::FullNever && c.percent(50) && shown.widgets[nth].control.role == Role::Button {
+            mischief.push(Mischief::Itself(0, Does::Rename(nth as u64 + 1, String::new())));
+            steps.push(json!({"do": "click", "target": numbered(&shown, nth)}));
         }
         for _ in 0..=c.below(7) {
             // The same once more is where what was there before can pass for what came of it.
@@ -206,17 +215,23 @@ impl fmt::Display for Scenario {
     }
 }
 
+fn shows(app: &FakeApp, w: &Widget) -> bool {
+    w.control.role.acts() && !w.hidden && w.page.is_none_or(|p| p == app.page)
+}
+
+/// Its ref. A window numbers what it shows at first in order.
+fn numbered(app: &FakeApp, nth: usize) -> String {
+    format!("e{}", app.widgets[..=nth].iter().filter(|w| shows(app, w)).count())
+}
+
 /// A step that makes sense in the app, more often than not.
 fn step(c: &mut Chance, app: &FakeApp) -> Value {
     let nth = c.below(app.widgets.len() as u64) as usize;
     let widget: &Widget = &app.widgets[nth];
     let is_text = widget.control.role == Role::Text;
     let named = if is_text { &widget.control.value } else { &widget.control.label };
-    // By its ref, whatever it is called by then. A window numbers what it shows at first in order.
-    let shows = |w: &&Widget| w.control.role.acts() && !w.hidden && w.page.is_none_or(|p| p == app.page);
-    let by_ref = c.percent(35) && shows(&widget);
-    let number = app.widgets[..=nth].iter().filter(shows).count();
-    let target = if by_ref { format!("e{number}") } else { named.clone() };
+    // By its ref, whatever it is called by then.
+    let target = if c.percent(35) && shows(app, widget) { numbered(app, nth) } else { named.clone() };
     let word = *c.of(&WORDS);
     let mut step = match (widget.control.role, c.below(10)) {
         (_, 0) => json!({"do": "wait", "target": target, "seconds": c.below(12)}),
