@@ -21,10 +21,20 @@ jobs:
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
       - name: Allow Accessibility
         run: |
-          stage=$(cargo test -p mac-hands --locked --test stage --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
-          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$stage', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          for test in stage question; do
+            program=$(cargo test -p mac-hands --locked --test $test --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
+            sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          done
           sudo pkill -x tccd || true
       - name: The stage
         timeout-minutes: 3
         env: { THIRDHAND_TRACE: 1 }
         run: cargo test -p mac-hands --locked --test stage -- --ignored
+      - name: No program answers the question
+        if: "!cancelled()"
+        timeout-minutes: 3
+        env: { THIRDHAND_PICTURES: "${{ runner.temp }}" }
+        run: cargo test -p mac-hands --locked --test question -- --ignored
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: "!cancelled()"
+        with: { name: "question-${{ matrix.os }}", path: "${{ runner.temp }}/*.png", retention-days: 30 }

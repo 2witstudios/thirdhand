@@ -14,20 +14,25 @@ hands.workspace = true
 block2 = "0.6.2"
 # Talking to Apple's frameworks.
 objc2 = "0.6.3"
-# Which app is in front, and bringing one forward.
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSApplication", "NSResponder", "NSRunningApplication", "NSWorkspace"] }
+# Which app is in front, bringing one forward, and the window that asks the person.
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "objc2-core-foundation", "objc2-core-graphics", "NSAccessibility", "NSAccessibilityConstants", "NSAccessibilityProtocols", "NSApplication", "NSAttributedString", "NSBezierPath", "NSColor", "NSEvent", "NSFont", "NSGraphics", "NSPanel", "NSResponder", "NSRunningApplication", "NSScreen", "NSStringDrawing", "NSView", "NSWindow", "NSWorkspace"] }
 # Asking apps what they show, through Accessibility.
 objc2-application-services = { version = "0.3.2", default-features = false, features = ["std", "AXError", "AXUIElement", "AXValue", "HIServices", "libc"] }
 # What its answers are made of.
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFAttributedString", "CFDictionary", "CFNumber", "CFString"] }
-# When the person last touched the keyboard or the mouse.
-objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGEventSource", "CGEventTypes"] }
+# When the person last touched the keyboard or the mouse, whether it was them, and which windows lie over ours.
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "libc", "CGDirectDisplay", "CGEvent", "CGEventSource", "CGEventTypes", "CGGeometry", "CGRemoteOperation", "CGWindow", "CGWindowLevel"] }
 # Notifications, names and places.
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSDictionary", "NSNotification", "NSOperation", "NSPathUtilities", "NSString", "NSURL"] }
 
 # It has a `main` of its own: macOS tells the main thread who is in front, and the usual one is busy.
 [[test]]
 name = "stage"
+harness = false
+
+# The same: the window that asks is on the main thread.
+[[test]]
+name = "question"
 harness = false
 
 # The workspace's lints, except that this crate may use `unsafe`, with a reason beside each block.
