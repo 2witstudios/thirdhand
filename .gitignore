@@ -5,5 +5,4 @@ __pycache__/
 .DS_Store
 target/
 proof/out/
-target/
 node_modules/
