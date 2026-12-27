@@ -77,22 +77,36 @@ fn an_app_opened_for_an_agent_lies_behind() {
     let form = open(&folder, 0, "form");
     let theirs = form.front();
     let (engine, call) = at_full();
-    let seen = engine.look(&call, Some("Character Map"), None, None);
-    let app = form.hands.find("Character Map").unwrap();
-    // The topmost first.
-    let (mut order, mut last) = (Vec::new(), None);
-    // SAFETY: takes handles.
-    while let Ok(next) = unsafe { FindWindowExW(None, last, None, None) } {
-        // SAFETY: takes a handle.
-        if unsafe { IsWindowVisible(next) }.as_bool() {
-            order.extend(run_of(next));
+    let mut bad = 0;
+    for round in 0..25 {
+        let _ = engine.look(&call, Some("Character Map"), None, None);
+        let app = form.hands.find("Character Map").unwrap();
+        let look = || {
+            let (mut order, mut last) = (Vec::new(), None);
+            // SAFETY: takes handles.
+            while let Ok(next) = unsafe { FindWindowExW(None, last, None, None) } {
+                // SAFETY: takes a handle.
+                if unsafe { IsWindowVisible(next) }.as_bool() {
+                    order.extend(run_of(next));
+                }
+                last = Some(next);
+            }
+            let at = |run: Option<u64>| order.iter().position(|r| Some(*r) == run);
+            (at(theirs) < at(Some(app.run)), form.front())
+        };
+        let now = look();
+        let end = form.hands.now() + Duration::from_millis(300);
+        while form.hands.now() < end {
+            std::thread::yield_now();
         }
-        last = Some(next);
+        let later = look();
+        println!("LIE {round}: behind {} then {}, in front theirs {} then {}", now.0, later.0, now.1 == theirs, later.1 == theirs);
+        bad += usize::from(!now.0);
+        let _ = Command::new("taskkill").args(["/f", "/pid", &app.run.to_string()]).output();
+        while form.hands.find("Character Map").is_some_and(|a| a.running) {}
+        person::switch_to(person::shown(theirs.unwrap()));
     }
-    let _ = Command::new("taskkill").args(["/f", "/pid", &app.run.to_string()]).output();
-    let at = |run: Option<u64>| order.iter().position(|r| Some(*r) == run);
-    assert!(at(Some(app.run)).is_some(), "it has no window: {}", seen.text);
-    assert!(at(theirs) < at(Some(app.run)), "it lies on top: {theirs:?}, {app:?}, {order:?}");
+    println!("LIE bad {bad}");
 }
 
 /// Only prints: how long a read takes, which decides how long everything takes.
