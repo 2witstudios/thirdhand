@@ -139,7 +139,9 @@ enum AX {
         // choose from has no subrole: one that is there to be read says so.
         if page, role == "AXStaticText", parent == choices { role = "AXOption" }
         let id = text(v[10]), files = files || fileWindows.contains(id)
-        let file = files && textRoles.contains(role) && subrole != "AXSearchField" && !fileFields.contains(id)
+        // As an icon, a file is a picture that has its name for an identifier.
+        let icon = role == "AXImage" && !id.isEmpty && [v[2], v[3]].contains { text($0) == id }
+        let file = files && (icon || textRoles.contains(role) && subrole != "AXSearchField" && !fileFields.contains(id))
         if file { role = "AXRow" }
         let own = page && (role == "AXList" && subrole.isEmpty || role == "AXGroup" && parent == choices) ? choices : role
         let secure = subrole == "AXSecureTextField"
@@ -152,7 +154,7 @@ enum AX {
         if label.isEmpty { label = text(v[8]) }
         if label.isEmpty { label = bySubrole[subrole] ?? "" }
         // A page gives an option's words as its value.
-        if file || page && label.isEmpty && (role == "AXOption" || role == "AXMenuItem") { label = value; value = "" }
+        if file && label.isEmpty || file && !icon || page && label.isEmpty && (role == "AXOption" || role == "AXMenuItem") { label = value; value = "" }
         var kids = v[9] as? [AXUIElement] ?? [], table = false, shownRows: Set<El> = []
         if role == "AXTable" || role == "AXOutline" {
             // All rows, not just those scrolled into view: paging through a list costs an agent a turn a page.

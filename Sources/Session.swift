@@ -150,7 +150,7 @@ final class Session {
 
     func click(_ n: Node, action wanted: String? = nil, _ halt: @escaping () throws -> Void) throws {
         guard n.enabled else { throw Fail("\(Session.describe(n)) is disabled") }
-        if n.file { return try select(n, halt) }
+        if n.file { _ = try Files.select(n.el.ax, halt); return }
         let have = AX.actions(n.el.ax)
         if wanted == nil, textRoles.contains(n.role), Session.takesText(n) {
             guard AXUIElementSetAttributeValue(n.el.ax, "AXFocused" as CFString, kCFBooleanTrue) == .success
@@ -166,33 +166,6 @@ final class Session {
         }
         if wanted == nil, AXUIElementSetAttributeValue(n.el.ax, "AXSelected" as CFString, kCFBooleanTrue) == .success { return }
         throw Fail("\(Session.describe(n)) can't be clicked in the background (it offers: \(have.joined(separator: ", ")))")
-    }
-
-    /// A file in the system's window for choosing one. Its list says that this failed when it worked, so only what is
-    /// selected afterwards counts.
-    private func select(_ n: Node, _ halt: () throws -> Void) throws {
-        var one = n.el.ax
-        for _ in 0..<6 {
-            if AX.settable(one, "AXSelected") {
-                AXUIElementSetAttributeValue(one, "AXSelected" as CFString, kCFBooleanTrue)
-                return try hold(n, halt) { AX.get(one, "AXSelected") as? Bool == true }
-            }
-            guard let up = AX.get(one, "AXParent") else { break }
-            let list = up as! AXUIElement
-            if AX.settable(list, "AXSelectedChildren") {
-                AXUIElementSetAttributeValue(list, "AXSelectedChildren" as CFString, [one] as CFArray)
-                return try hold(n, halt) { let now = AX.elements(list, "AXSelectedChildren"); return now.count == 1 && CFEqual(now[0], one) }
-            }
-            one = list
-        }
-        throw Fail("\(Session.describe(n)) can't be selected in this view of the window")
-    }
-    private func hold(_ n: Node, _ halt: () throws -> Void, _ so: () -> Bool) throws {
-        let end = Date().addingTimeInterval(1)
-        while !so() {
-            guard Date() < end else { throw Fail("the window doesn't show \(Session.describe(n)) as selected") }
-            try halt(); usleep(20_000)
-        }
     }
 
     /// Sliders and steppers: set outright if the app allows it, else step there.

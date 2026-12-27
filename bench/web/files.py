@@ -32,13 +32,14 @@ try:
     for name, number in (("icons", 3), ("a list", 2), ("columns", 1)):
         view(number); w = Web(); a = str(w.pid); opened(); print(f"...  {name}: " + inside()[:150].replace("\n", " /"), flush=True)
         ok, out, _ = c.act(a, ("press", "cmd+shift+g")); check("a key isn't given to the app's menu instead", not ok and "Nothing was pressed" in out and "Find in page" not in out, out)
-        never_written(name); ok, out, _ = c.act(a, ("click", file.name)); check(f"{name}: a file is selected by a click, and read back", ok, out[:400] + inside())
+        never_written(name); ok, out, _ = c.act(a, ("click", file.name)); check(f"{name}: a file is selected by a click, and read back", ok and re.search(r'button "Open"(?! disabled)', c.look(a)[1]), out[:400] + inside())
         check("Chrome never came forward", not front_app().endswith(f" {w.pid}"), front_app()); cancelled()
         if number > 1: w.close(); w = None
     ok, out, _ = c.act(a, ("menu", "File > Save Page As…")); check("the window for saving opens", ok and window("Save"), out)
-    shown = c.look(a)[1].partition('\nwindow "')[0]; field = re.search(r'\[(e\d+)\] textfield "(?!search)([^"]*)"', shown); check("it has a field for the new name", field, shown)
+    shown = c.look(a)[1].partition('\nwindow "')[0]; field = re.search(r'\[(e\d+)\] textfield(?! "search")(.*)', shown); check("it has a field for the new name", field, shown)
     if field: ok, out, _ = c.act(a, ("type", field[1], "a new name")); check("the new name can be typed", ok, (field[0], out))
-    never_written("the window for saving") if refs(file.name) else print("-    the window for saving shows no files yet: " + " / ".join(l.strip() for l in shown.splitlines()[-25:]))
+    c.act(a, ("click", "show more options")); until(lambda: refs(file.name), 3)
+    never_written("the window for saving") if refs(file.name) else print("-    the window for saving shows no files yet: " + " / ".join(l.strip() for l in inside().splitlines()[-25:]))
     cancelled(); check("the names on disk at the end", there() == (True, True, []), there())
 finally:
     if w: w.close()
