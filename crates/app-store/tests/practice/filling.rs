@@ -104,7 +104,7 @@ fn a_brief_with_gaps_is_a_list_of_questions() {
         ("notes,write,paper", &"schön,".repeat(16), "bytes, and 100 is the most"),
         ("date = 2027-01-10T09:00:00Z", "date = 2027-01-10", "a time zone"),
         ("\"SCHEDULED\"", "\"MANUAL\"", "release.date: only for"),
-        ("\"one.png\"", "\"gone.png\"", "gone.png: No such file"),
+        ("\"one.png\"", "\"gone.png\"", "gone.png: there is no such file"),
         ("\"one.png\"", "\"two.png\"", "the same picture is already in this slot"),
         ("[\"tour.mp4\"]", "[\"one.png\"]", "previews are videos"),
         ("+1 202", "202", "a number with + and the country"),
@@ -131,6 +131,26 @@ fn the_empty_brief_of_the_skill_asks_for_everything() {
     assert_eq!(*fake.log.borrow(), Vec::<String>::new());
 }
 
+/// Notepad ends lines in two signs and can put a mark before the first. Apple gets the same, and so nothing new.
+#[test]
+fn a_brief_written_on_windows_says_the_same() {
+    let (desk, fake) = (Desk::new(), apple());
+    let desk = desk
+        .with("notes = \"", "notes = \"\"\"First line.\nSecond line. ")
+        .with("\ndemo_needed", "\"\"\ndemo_needed");
+    desk.run("fill", &fake).ends(0, "read back");
+    let path = desk.dir.join("brief.toml");
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(!text.contains('\r'));
+    fs::write(&path, format!("\u{feff}{}", text.replace('\n', "\r\n"))).unwrap();
+    desk.run("fill", &fake).ends(0, "Nothing was changed.");
+    let notes = fake.store.borrow().all("appStoreReviewDetails").next().unwrap().text("notes").to_owned();
+    assert!(notes.starts_with("First line.\nSecond line."), "{notes:?}");
+    // What is wrong is still said with its line.
+    fs::write(&path, "\u{feff}leave = []\r\n\r\n[app]\r\nname = 1\r\n").unwrap();
+    desk.run("check", &fake).ends(2, "line 4 of the brief");
+}
+
 /// With its examples in place, it holds every part there is, and nothing the tool doesn't know.
 #[test]
 fn the_empty_brief_of_the_skill_shows_every_part() {
@@ -141,7 +161,7 @@ fn the_empty_brief_of_the_skill_shows_every_part() {
     // What is left to ask is what the examples can't say: which app, which key, and the files themselves.
     for question in &found {
         let known = ["app.", "access.", "release.version"].iter().any(|p| question.starts_with(p));
-        assert!(known || question.contains("No such file"), "{question}");
+        assert!(known || question.contains("there is no such file"), "{question}");
     }
 }
 

@@ -250,6 +250,8 @@ pub const PARTS: &[&str] = &[
 impl Brief {
     /// Reads the text. The error says where and what, but not what stands there: it could be a secret.
     pub fn read(text: &str) -> Result<Brief, String> {
+        // Some editors on Windows begin a file with a mark and end its lines in two signs. Neither is the person's.
+        let text = &text.strip_prefix('\u{feff}').unwrap_or(text).replace("\r\n", "\n");
         let mut brief: Brief = toml::from_str(text).map_err(|e| {
             let line = e.span().map_or(0, |s| text[..s.start.min(text.len())].matches('\n').count() + 1);
             let what = e.message();
@@ -266,7 +268,7 @@ impl Brief {
             }
         }
         if let Some(review) = &mut brief.review {
-            review.notes = review.notes.trim().to_owned();
+            review.notes = review.notes.replace("\r\n", "\n").trim().to_owned();
         }
         Ok(brief)
     }

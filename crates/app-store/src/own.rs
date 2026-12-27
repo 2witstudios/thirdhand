@@ -98,11 +98,16 @@ pub(crate) fn inside(dir: &Path, name: &str) -> io::Result<PathBuf> {
     for part in Path::new(name).components() {
         path.push(part);
         let plain = matches!(part, std::path::Component::Normal(_));
-        if !plain || fs::symlink_metadata(&path)?.is_symlink() {
+        if !plain || fs::symlink_metadata(&path).map_err(missing)?.is_symlink() {
             return Err(io::Error::other("a link, or outside the brief's folder. Put the file itself there"));
         }
     }
     if path.is_file() { Ok(path) } else { Err(io::Error::other("no file")) }
+}
+
+/// In the same words on every system.
+fn missing(e: io::Error) -> io::Error {
+    if e.kind() == io::ErrorKind::NotFound { io::Error::other("there is no such file") } else { e }
 }
 
 pub(crate) fn open(path: &Path) -> io::Result<Media> {
