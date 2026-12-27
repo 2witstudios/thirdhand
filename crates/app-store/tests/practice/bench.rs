@@ -79,7 +79,13 @@ impl Desk {
     }
 
     fn run_args(&self, args: &[&str], wire: &dyn Wire, env: &dyn Fn(&str) -> Option<String>) -> Ran {
-        let outside = Outside { env, wire: Some(wire), pace: FAST, now: &|| self.now.get() };
+        let outside = Outside {
+            env,
+            wire: Some(wire),
+            pace: FAST,
+            now: &|| self.now.get(),
+            programs: app_store::programs::Programs::default(),
+        };
         let mut said = String::new();
         let mut args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
         args.insert(1, self.dir.join("brief.toml").display().to_string());

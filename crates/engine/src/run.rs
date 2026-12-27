@@ -60,7 +60,7 @@ pub(crate) struct Run<'a> {
 
 impl<'a> Run<'a> {
     pub(crate) fn new(
-        watch: Watch<'a>,
+        mut watch: Watch<'a>,
         seat: &'a RefCell<Seat>,
         call: &'a Call<'a>,
         guard: &'a Guard,
