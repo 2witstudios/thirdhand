@@ -7,7 +7,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use crate::place;
+use crate::{exchange, place};
 
 /// This copy's socket, for as long as the lock beside it is held.
 pub struct Taken {
@@ -53,19 +53,44 @@ fn start() -> Result<(), String> {
     Err(format!("macOS didn't start it. {}", String::from_utf8_lossy(&done.stderr).trim()))
 }
 
-/// Joins the process that stays, and has it started if there is none.
+/// Joins the process that stays, and has it started if there is none. While the app is being exchanged, only once that
+/// is over.
 pub fn join() -> Result<UnixStream, String> {
     if let Some(socket) = connect()? {
         return Ok(socket);
     }
+    let mut turn = exchange::turn();
+    for _ in 0..TRIES {
+        if turn.is_ok() {
+            break;
+        }
+        pause();
+        turn = exchange::turn();
+    }
+    let _turn = turn?;
+    started()
+}
+
+/// The same for whoever exchanges the app.
+pub fn started() -> Result<UnixStream, String> {
+    if let Some(socket) = connect()? {
+        return Ok(socket);
+    }
     start()?;
-    let (_keep, never) = std::sync::mpsc::channel::<()>();
-    for _ in 0..400 {
-        // Nothing says that a socket is there.
-        let _ = never.recv_timeout(Duration::from_millis(25));
+    for _ in 0..TRIES {
+        pause();
         if let Some(socket) = connect()? {
             return Ok(socket);
         }
     }
     Err("its background process didn't start".to_owned())
+}
+
+/// Ten seconds of pauses.
+const TRIES: u32 = 400;
+
+/// Nothing says that a socket is there, or that an exchange is over.
+fn pause() {
+    let (_keep, never) = std::sync::mpsc::channel::<()>();
+    let _ = never.recv_timeout(Duration::from_millis(25));
 }

@@ -40,6 +40,24 @@ pub fn folder() -> Result<PathBuf, String> {
     Ok(at)
 }
 
+/// What the next one to start tells its first agent.
+pub fn news(folder: &Path, id: &str) -> PathBuf {
+    folder.join(format!("{id}.news"))
+}
+
+/// The app this program is in.
+pub fn app() -> PathBuf {
+    PathBuf::from(NSBundle::mainBundle().bundlePath().to_string())
+}
+
+/// Where the version before this one is kept.
+pub fn before(id: &str) -> Result<PathBuf, String> {
+    let library = home().ok_or("this account has no home folder")?.join("Library/Application Support");
+    let at = library.join("thirdhand").join(id);
+    std::fs::create_dir_all(&at).map_err(|e| format!("{}: {e}", at.display()))?;
+    Ok(at)
+}
+
 /// The app that people use.
 const STABLE: &str = "dev.purepoint.thirdhand";
 /// The one that is tried out beside it.

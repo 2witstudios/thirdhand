@@ -6,6 +6,8 @@ mod asks;
 #[cfg(target_os = "macos")]
 mod callers;
 #[cfg(target_os = "macos")]
+mod changes;
+#[cfg(target_os = "macos")]
 mod stays;
 
 const HELP: &str = "thirdhand: lets agents use this Mac's apps in the background, over MCP.
@@ -15,6 +17,9 @@ const HELP: &str = "thirdhand: lets agents use this Mac's apps in the background
   thirdhand stop      refuse everything until resumed (also ctrl+option+escape)
   thirdhand resume    asks you on screen first
   thirdhand quit
+  thirdhand install   have macOS start it when it is needed
+  thirdhand update    to the newest version, once nothing is being done
+  thirdhand back      to the version before, if you say so on screen
 
   claude mcp add thirdhand -- /Applications/thirdhand.app/Contents/MacOS/thirdhand mcp";
 
@@ -34,7 +39,8 @@ fn main() {
         #[cfg(target_os = "macos")]
         ["serve", "--refuse-all"] => stays::serve(true),
         #[cfg(target_os = "macos")]
-        [want] => asks::ask(want).unwrap_or_else(|| Err(HELP.to_owned())),
+        all => changes::change(all).or_else(|| asks::ask(all)).unwrap_or_else(|| Err(HELP.to_owned())),
+        #[cfg(not(target_os = "macos"))]
         _ => Err(HELP.to_owned()),
     };
     match done {

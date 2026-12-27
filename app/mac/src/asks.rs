@@ -8,7 +8,8 @@ use server::link::{self, Want};
 type Said = Result<String, String>;
 
 /// Does what was asked for on the command line. Nothing if there is no such thing.
-pub(crate) fn ask(want: &str) -> Option<Said> {
+pub(crate) fn ask(args: &[&str]) -> Option<Said> {
+    let [want] = args else { return None };
     Want::named(want).map(wants)
 }
 

@@ -44,13 +44,14 @@ jobs:
 
   mac-sign:
     name: Sign for the Mac, and have Apple check it
-    needs: [version, mac]
+    needs: mac
     if: github.event_name == 'push'
     runs-on: macos-26
     timeout-minutes: 45
     environment: release
     permissions: { contents: read }
-    env: { ZIP: "thirdhand-${{ needs.version.outputs.version }}-mac.zip" }
+    # Always the same name, so that `thirdhand update` finds the newest.
+    env: { ZIP: thirdhand-mac.zip }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }

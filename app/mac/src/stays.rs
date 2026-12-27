@@ -37,9 +37,7 @@ impl Window for Screen {
         }
     }
 
-    fn resume(&self, over: &dyn Fn() -> bool) -> bool {
-        let words = "You stopped it. Allow only if it was you who asked for this just now.";
-        let heading = "Let agents use this Mac's apps again?";
+    fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {
         !self.refuse_all && confirm(heading, words, None, PATIENCE, over) == Pressed::Once
     }
 }
@@ -122,6 +120,11 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
     let engine = Engine::new(Arc::clone(&hands) as _, Limits::default());
     let who = Box::new(Callers::hear(&id));
     let host = Host::new(engine, Box::new(Screen { refuse_all }), who, note).stopping_also(others);
+    let news = place::news(&folder, &id);
+    let host = match std::fs::read_to_string(&news) {
+        Ok(text) if std::fs::remove_file(&news).is_ok() => host.tell_once(text),
+        _ => host,
+    };
     let stays = Arc::new(Stays { host, hands, open: Open::default() });
     let serves = Arc::clone(&stays);
     std::thread::spawn(move || {

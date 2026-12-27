@@ -2,7 +2,9 @@
 //! hearing that it should end.
 #![cfg(target_os = "macos")]
 
+pub mod agent;
 pub mod ends;
+pub mod exchange;
 pub mod introduce;
 pub mod loose;
 pub mod place;

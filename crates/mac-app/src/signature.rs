@@ -3,13 +3,16 @@
 //! A process is named by its audit token, never by its number. The system gives numbers out again; a token also holds a
 //! version that changes with that, and whenever the process runs another program.
 
+use std::path::Path;
 use std::ptr::{NonNull, null, null_mut};
 
-use objc2_core_foundation::{CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType, Type};
+use objc2_core_foundation::{
+    CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType, CFURL, Type,
+};
 use objc2_security::{
     SecCSFlags, SecCode, SecRequirement, SecStaticCode, kSecCSCheckAllArchitectures, kSecCSCheckNestedCode,
     kSecCSSigningInformation, kSecCSStrictValidate, kSecCodeInfoEntitlementsDict, kSecCodeInfoFlags,
-    kSecCodeInfoTeamIdentifier, kSecGuestAttributeAudit,
+    kSecCodeInfoPList, kSecCodeInfoTeamIdentifier, kSecGuestAttributeAudit,
 };
 
 /// A process, for as long as it runs the program it runs now.
@@ -48,6 +51,25 @@ impl Wanted {
              and certificate leaf[field.1.2.840.113635.100.6.1.13] exists \
              and certificate leaf[subject.OU] = \"{team}\" and identifier \"{identifier}\" {more}"
         ))
+    }
+
+    /// A newer or older version of this very program: what macOS itself goes by when it decides whether a permission still
+    /// counts. For a release that is our identifier and our team, and then Apple must have checked it too. A program
+    /// that was signed for nobody has no other version.
+    pub fn another_of_this() -> Result<Wanted, String> {
+        let own = on_disk(&*this()?)?;
+        let mut found = null_mut();
+        // SAFETY: one pointer is written.
+        let said = unsafe {
+            SecCode::copy_designated_requirement(&own, SecCSFlags::empty(), NonNull::from(&mut found))
+        };
+        let own: CFRetained<SecRequirement> = owned(found.cast_const(), said, "it has no signature")?;
+        let mut text = null();
+        // SAFETY: the same.
+        let said = unsafe { own.copy_string(SecCSFlags::empty(), NonNull::from(&mut text)) };
+        let text = owned::<CFString>(text, said, "its requirement can't be read")?;
+        let checked = if own_team().is_some() { " and notarized" } else { "" };
+        Wanted::told(&format!("({text}){checked}"))
     }
 
     /// The same in Apple's language for requirements.
@@ -148,12 +170,36 @@ pub fn process(token: &Token, wanted: &Wanted) -> Result<(), String> {
     runs_as(&*running(token)?, wanted)
 }
 
-/// The team that signed this very program. None for one that was built here and there.
-pub fn own_team() -> Option<String> {
+/// An app on the disk, which has to be the one wanted in the same way. Gives its version.
+pub fn app(at: &Path, wanted: &Wanted) -> Result<String, String> {
+    let url = CFURL::from_directory_path(at).ok_or("that isn't a path")?;
+    let mut found = null();
+    // SAFETY: one pointer is written.
+    let said =
+        unsafe { SecStaticCode::create_with_path(&url, SecCSFlags::empty(), NonNull::from(&mut found)) };
+    let code = owned(found, said, "there is no app")?;
+    is(&code, wanted)?;
+    let facts = facts(&code)?;
+    // SAFETY: a constant of Apple's.
+    let about = facts.get(unsafe { kSecCodeInfoPList }).and_then(|p| p.downcast::<CFDictionary>().ok());
+    // SAFETY: Info.plist is a property list: the keys are strings, and the values objects.
+    let about: Option<CFRetained<CFDictionary<CFString, CFType>>> =
+        about.map(|a| unsafe { CFRetained::cast_unchecked(a) });
+    let version = about.and_then(|a| a.get(&CFString::from_static_str("CFBundleShortVersionString")));
+    let version = version.and_then(|v| v.downcast::<CFString>().ok());
+    version.map(|v| v.to_string()).ok_or_else(|| "it doesn't say its version".to_owned())
+}
+
+fn this() -> Result<CFRetained<SecCode>, String> {
     let mut found = null_mut();
     // SAFETY: one pointer is written.
     let said = unsafe { SecCode::copy_self(SecCSFlags::empty(), NonNull::from(&mut found)) };
-    let own = owned(found.cast_const(), said, "").ok()?;
+    owned(found.cast_const(), said, "this program has no signature")
+}
+
+/// The team that signed this very program. None for one that was built here and there.
+pub fn own_team() -> Option<String> {
+    let own = this().ok()?;
     let facts = facts(&*on_disk(&own).ok()?).ok()?;
     // SAFETY: a constant of Apple's.
     let team = facts.get(unsafe { kSecCodeInfoTeamIdentifier })?.downcast::<CFString>().ok()?;
