@@ -140,7 +140,7 @@ impl<'p, P: Program> Connection<'p, P> {
                 let asked = params["protocolVersion"].as_str().unwrap_or_default();
                 let version = rpc::LEGACY.iter().find(|v| **v == asked).unwrap_or(&rpc::LEGACY[0]);
                 // They can be asked only the old way, which isn't spoken here: the window asks instead.
-                let about = Client { name: rpc::name(&params["clientInfo"]), asks: false };
+                let about = Client { name: rpc::name(&params["clientInfo"]), asks: false, plans: false };
                 *lock(&self.began) = Some(about);
                 let result = json!({"protocolVersion": version, "capabilities": rpc::capabilities(&self.about),
                     "serverInfo": rpc::server(&self.about), "instructions": self.about.instructions});
@@ -210,10 +210,10 @@ impl<'p, P: Program> Connection<'p, P> {
         let (talk, what) = (Arc::new(Talk::new(self.next(), waiting)), Arc::new(what));
         lock(&self.calls).insert(key, Arc::clone(&talk));
         lock(&self.talks).insert(talk.number, (Arc::clone(&talk), Arc::clone(&what)));
-        let asks = about.asks;
+        let (asks, plans) = (about.asks, about.plans);
         scope.spawn(move || {
             let (token, send) = (|| self.token(), |reply| self.reply(reply));
-            let chat = Chat { talk: &talk, asks, token: &token, send: &send };
+            let chat = Chat { talk: &talk, asks, plans, token: &token, send: &send };
             // Without an answer the agent would wait for ever, and the call would keep its place.
             let run = AssertUnwindSafe(|| self.program.run(&what, caller, &chat));
             let out = catch_unwind(run).unwrap_or_else(|_| Done {

@@ -16,6 +16,7 @@ mod made_up;
 mod meanwhile;
 mod moments;
 mod pages;
+mod planning;
 mod program;
 mod questions;
 mod racing;

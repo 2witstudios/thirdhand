@@ -3,8 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::asked::{Say, line};
 use crate::brief::Privacy;
-use crate::words::{Say, line};
 
 /// Types of data, as Apple groups them.
 pub const DATA: [(&str, &[&str]); 16] = [

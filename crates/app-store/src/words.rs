@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::asked::{Say, line};
 use crate::secrets::Secrets;
 
 /// The longest beginning of a question. It stands before every part.
@@ -179,79 +180,6 @@ fn pieces(name: &str) -> Vec<String> {
     all.iter().enumerate().map(quoted).collect()
 }
 
-/// Something to say: a sentence, or the beginning of one that ends with a list.
-#[derive(Clone, Debug)]
-pub(crate) enum Say {
-    /// Whole, and short enough to fit into any part.
-    Line(String),
-    /// Goes on in the next sentence, or in the next part, when it is long.
-    List(String, Vec<String>),
-}
-
-pub(crate) fn line(text: impl Into<String>) -> Say {
-    Say::Line(text.into())
-}
-
-/// A list, or nothing if it is empty.
-pub(crate) fn list(what: impl Into<String>, all: Vec<String>) -> Option<Say> {
-    (!all.is_empty()).then(|| Say::List(what.into(), all))
-}
-
-/// One question, or its parts: what it is about, then what there is to say. All parts are asked before anything is done.
-pub(crate) fn question(about: &str, said: &[Say]) -> Vec<String> {
-    let long = |text: &str| text.chars().count();
-    let all: Vec<String> = said
-        .iter()
-        .map(|s| match s {
-            Say::Line(text) => text.clone(),
-            Say::List(what, all) => format!("{what} {}.", all.join(", ")),
-        })
-        .collect();
-    let whole = format!("{about} {}", all.join(" "));
-    if long(&whole) <= asking::LONGEST_QUESTION {
-        return vec![whole.trim_end().to_owned()];
-    }
-    let room = asking::LONGEST_QUESTION.saturating_sub(long(about) + " (10 of 99) ".len());
-    let mut parts = vec![String::new()];
-    // Puts it at the end of the last part, or into a new one.
-    let mut put = |between: &str, text: &str, after: usize, anew: &str| {
-        if let Some(part) = parts.last_mut() {
-            let between = if part.is_empty() { "" } else { between };
-            if part.is_empty() || long(part) + between.len() + long(text) + after <= room {
-                *part += &format!("{between}{text}");
-                return;
-            }
-            if between == ", " {
-                part.push('.');
-            }
-        }
-        parts.push(format!("{anew}{text}"));
-    };
-    for one in said {
-        match one {
-            Say::Line(text) => put(" ", text, 0, ""),
-            Say::List(what, all) => {
-                for (n, item) in all.iter().enumerate() {
-                    let end = if n + 1 == all.len() { "." } else { "" };
-                    let (text, between) = if n == 0 {
-                        (format!("{what} {item}{end}"), " ")
-                    } else {
-                        (format!("{item}{end}"), ", ")
-                    };
-                    put(between, &text, 1, &if n == 0 { String::new() } else { format!("{what} ") });
-                }
-            }
-        }
-    }
-    numbered(about, &parts)
-}
-
-/// These parts and no others.
-pub(crate) fn numbered(about: &str, parts: &[String]) -> Vec<String> {
-    let all = parts.len();
-    parts.iter().enumerate().map(|(n, part)| format!("{about} ({} of {all}) {part}", n + 1)).collect()
-}
-
 /// `matureOrSuggestiveThemes` as a person would write it.
 pub(crate) fn words(name: &str) -> String {
     let apart =
@@ -332,25 +260,6 @@ mod tests {
         let mut secrets = Secrets::default();
         secrets.add("de\u{301}mo");
         assert_eq!(Quotes(secrets).shown("My de\u{301}mo app"), "\"My (hidden) app\"");
-    }
-
-    #[test]
-    fn nothing_is_too_long_to_be_asked_and_nothing_is_left_out() {
-        let odd = "″".repeat(300);
-        let quotes = Quotes(Secrets::default());
-        let (about, mut said) =
-            quotes.about_app(&odd, &"x".repeat(155), |app| format!("Submit {app} to App Review?"));
-        said.extend(quotes.named(&odd, "The group:", |n| format!("Give build 57 to TestFlight group {n}.")));
-        let many: Vec<String> = (0..200).map(|n| format!("item{n}")).collect();
-        said.extend(list("Of these:", many.clone()));
-        let asked = question(&about, &said);
-        assert!(
-            asked.len() > 9 && asked.iter().all(|q| asking::Question::new(q, "x").is_some()),
-            "{asked:?}"
-        );
-        let asked = asked.concat();
-        assert_eq!(asked.matches("<U+2033>").count(), 600);
-        assert!(many.iter().all(|m| asked.contains(m.as_str())));
     }
 
     #[test]

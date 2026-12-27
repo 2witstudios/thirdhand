@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
+use crate::asked::{Asked, Say, each, line, list};
 use crate::brief::Brief;
 use crate::lists::listed;
 use crate::moment::moment;
@@ -12,11 +13,11 @@ use crate::parts::OPEN;
 use crate::person::about;
 use crate::plan::{Change, Plan};
 use crate::told::{self, AGE, DEMO, Kind, group, kind};
-use crate::words::{Quotes, Say, line, list, question, words};
+use crate::words::{Quotes, words};
 
 /// What reaches people comes first, then what the person states to Apple, then what is replaced or taken out, and last
 /// what only fills empty places: nobody reads the seventh part as they read the first.
-pub(crate) fn fill(app: &Value, brief: &Brief, plan: &Plan, quotes: &Quotes) -> Vec<String> {
+pub(crate) fn fill(app: &Value, brief: &Brief, plan: &Plan, quotes: &Quotes) -> Asked {
     let release = &brief.release;
     let build = release.build.as_deref().unwrap_or("");
     let changes: Vec<&Change> = plan.writes.iter().flat_map(|w| &w.changes).chain(&plan.later).collect();
@@ -62,10 +63,19 @@ pub(crate) fn fill(app: &Value, brief: &Brief, plan: &Plan, quotes: &Quotes) -> 
     said.extend(texts("Replace", &replaced, brief));
     let sum = |count: fn(&crate::place::Place) -> usize| plan.places.iter().map(count).sum::<usize>();
     let (gone, added, mixed) = (sum(|p| p.gone()), sum(|p| p.come()), sum(|p| usize::from(p.mixed())));
-    said.extend(count(gone, "picture", "pictures").map(|n| line(format!("Replace {n}."))));
-    said.extend(
-        count(mixed, "order of pictures", "orders of pictures").map(|n| line(format!("Replace {n}."))),
-    );
+    let by_place = |does: &str, count: fn(&crate::place::Place) -> usize, one: &str, more: &str| {
+        let each = plan.places.iter().filter_map(|p| Some((self::count(count(p), one, more)?, &p.what)));
+        each.map(|(n, place)| format!("{does} {n}, {place}.")).collect::<Vec<_>>()
+    };
+    said.extend(count(gone, "picture", "pictures").map(|n| {
+        let lines = by_place("Replace", |p| p.gone(), "picture", "pictures");
+        Say::Many(vec![line(format!("Replace {n}."))], lines)
+    }));
+    said.extend(count(mixed, "order of pictures", "orders of pictures").map(|n| {
+        let mixed = plan.places.iter().filter(|p| p.mixed());
+        let lines = mixed.map(|p| format!("Replace the order of pictures, {}.", p.what)).collect();
+        Say::Many(vec![line(format!("Replace {n}."))], lines)
+    }));
     if !told::replaced(plan).is_empty() {
         said.push(line("What goes is kept on this computer first."));
         // Nothing gives a password back, and a secret isn't written down.
@@ -78,10 +88,18 @@ pub(crate) fn fill(app: &Value, brief: &Brief, plan: &Plan, quotes: &Quotes) -> 
         said.push(line("Apple makes this version, with the texts of the one before."));
     }
     said.extend(put.iter().map(|_| line(format!("Put build {build} into the version."))));
-    said.extend(list("The store page gets another language:", plan.languages.iter().cloned().collect()));
+    let another = "The store page gets another language:";
+    said.extend(each(another, plan.languages.iter().cloned().collect()).map(|language| {
+        let codes = plan.languages.iter().map(|code| format!("{another} {code}."));
+        let theirs = of(Kind::Text).into_iter().filter(|c| covered(c)).map(|c| alone("Fill", c, brief));
+        Say::Many(vec![language], codes.chain(theirs).collect())
+    }));
     said.extend(texts("Fill", &empty, brief));
-    said.extend(count(added, "picture", "pictures").map(|n| line(format!("Add {n}."))));
-    question(&about, &said)
+    said.extend(count(added, "picture", "pictures").map(|n| {
+        let lines = by_place("Add", |p| p.come(), "picture", "pictures");
+        Say::Many(vec![line(format!("Add {n}."))], lines)
+    }));
+    Asked::new(about, said)
 }
 
 fn count(n: usize, one: &str, more: &str) -> Option<String> {
@@ -103,7 +121,21 @@ const NAMES: usize = 110;
 
 /// How many, and which: each by its name if that isn't too much to read. Otherwise texts are told by their language,
 /// and what belongs to no language still by its name.
-fn texts(does: &str, all: &[&Change], brief: &Brief) -> Vec<Say> {
+fn texts(does: &str, all: &[&Change], brief: &Brief) -> Option<Say> {
+    let lines: Vec<String> = all.iter().map(|c| alone(does, c, brief)).collect();
+    (!all.is_empty()).then(|| Say::Many(counted(does, all, brief), lines))
+}
+
+/// One of them, by itself.
+fn alone(does: &str, change: &Change, brief: &Brief) -> String {
+    let the = if does == "Fill" { "the empty" } else { "the" };
+    match language(change, brief) {
+        Some(code) => format!("{does} {the} {}, {code}.", words(change.what[code.len()..].trim())),
+        None => format!("{does} {the} {}.", words(&change.what)),
+    }
+}
+
+fn counted(does: &str, all: &[&Change], brief: &Brief) -> Vec<Say> {
     let empty = if does == "Fill" { "empty " } else { "" };
     let mut names: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     for change in all {
@@ -159,7 +191,7 @@ fn ages(changes: &[&Change], quotes: &Quotes) -> Vec<Say> {
     let way = |((want, until), names): (&(String, String), &Vec<String>)| {
         let what = format!("You state about age {want}{until} for");
         if what.chars().count() <= 80 {
-            return vec![Say::List(what, names.clone())];
+            return vec![Say::Each(what, names.clone())];
         }
         // Few answers are free text, and each of those is one of a kind.
         let mut said = vec![Say::List("You state another answer about age for".to_owned(), names.clone())];

@@ -47,6 +47,8 @@ pub(crate) struct Client {
     pub(crate) to: PipeWriter,
     pub(crate) from: BufReader<PipeReader>,
     pub(crate) asks: bool,
+    /// It shows a whole plan on one card.
+    pub(crate) plans: bool,
     pub(crate) keeps: Keeps,
 }
 
@@ -98,12 +100,15 @@ impl Client {
                 .unwrap()
                 .serve(BufReader::new(theirs), out);
         });
-        Client { apple, to, from: BufReader::new(from), asks: true, keeps }
+        Client { apple, to, from: BufReader::new(from), asks: true, plans: false, keeps }
     }
 
     pub(crate) fn send(&mut self, id: u32, params: &Value) {
         let mut params = params.clone();
-        let mark = if self.asks { json!({"dev.purepoint/person-only": {}}) } else { json!({}) };
+        let mut mark = if self.asks { json!({"dev.purepoint/person-only": {}}) } else { json!({}) };
+        if self.plans {
+            mark["dev.purepoint/person-only-plan"] = json!({});
+        }
         params["_meta"] = json!({"io.modelcontextprotocol/protocolVersion": "2026-07-28",
             "io.modelcontextprotocol/clientCapabilities": {"elicitation": {}, "extensions": mark},
             "io.modelcontextprotocol/clientInfo": {"name": "tests"}});
@@ -176,7 +181,12 @@ impl Client {
             let question = &result["inputRequests"]["allow"]["params"];
             // Nothing sent to Apple can be allowed for a job or for good.
             assert_eq!(question["requestedSchema"]["properties"]["allow"]["enum"], json!(["once"]));
-            let text = question["message"].as_str().unwrap().to_owned();
+            let mut text = question["message"].as_str().unwrap().to_owned();
+            let plan = &question["_meta"]["dev.purepoint/person-only"]["plan"];
+            assert!(self.plans || plan.is_null());
+            for line in plan.as_array().into_iter().flatten() {
+                text += &format!("\n{}", line.as_str().unwrap());
+            }
             let mut again = call.clone();
             again["requestState"] = result["requestState"].clone();
             again["inputResponses"] = json!({"allow": person(&text)});

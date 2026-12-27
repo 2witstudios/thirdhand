@@ -6,11 +6,12 @@ use std::collections::BTreeSet;
 use serde_json::{Value, json};
 
 use crate::apple::Apple;
+use crate::asked::{Asked, line, list};
 use crate::look::{Ready, SLOTS, id};
 use crate::person;
 use crate::stand::{Stand, state};
 use crate::trouble::Trouble;
-use crate::words::{Quotes, line, list};
+use crate::words::Quotes;
 
 /// Apple changes these itself while a version is submitted.
 const MOVES: [&str; 3] = ["appStoreState", "appVersionState", "state"];
@@ -73,13 +74,7 @@ fn plain(thing: &Value) -> String {
 
 /// What the person says yes to. Texts and pictures don't fit, so it says where they can be read as Apple has them. If
 /// they change after this, nothing is submitted.
-pub(crate) fn question(
-    ready: &Ready,
-    app: &Value,
-    stand: &Stand,
-    all: &Whole,
-    quotes: &Quotes,
-) -> Vec<String> {
+pub(crate) fn question(ready: &Ready, app: &Value, stand: &Stand, all: &Whole, quotes: &Quotes) -> Asked {
     let (brief, version) = (&ready.brief, &ready.brief.release.version);
     let (about, mut said) = person::about(app, quotes, |app| {
         format!("Submit {app} {version} build {} for {} to App Review?", stand.build, brief.app.platform)
@@ -103,7 +98,7 @@ pub(crate) fn question(
     }
     said.extend(list("With it goes:", stand.beside.iter().flat_map(|b| quotes.pieces(b)).collect()));
     said.push(line(format!("Texts and pictures: {}.", person::website(app))));
-    crate::words::question(&about, &said)
+    Asked::new(about, said)
 }
 
 /// What the store calls the app, in all its languages.

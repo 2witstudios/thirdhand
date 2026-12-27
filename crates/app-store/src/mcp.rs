@@ -13,6 +13,7 @@ use asking::{About, Answer, Chat, Done, IN_CHAT, Program, Question, Word};
 use serde_json::{Value, json};
 
 use crate::apple::Pace;
+use crate::asked::Asked;
 use crate::person::Person;
 use crate::programs::Programs;
 use crate::secrets::Secrets;
@@ -23,6 +24,8 @@ use crate::{Outside, run};
 /// These change nothing.
 const LOOKS: [&str; 4] = ["check", "compare", "status", "declared"];
 const WORKS: [&str; 6] = ["fill", "store", "build", "upload", "submit", "declare"];
+/// How often one call may ask the person. A card that couldn't be shown counts.
+const QUESTIONS: usize = 16;
 /// The longest text of a page.
 const PAGE: usize = 200_000;
 
@@ -181,7 +184,7 @@ struct InChat<'a> {
 }
 
 impl Person for InChat<'_> {
-    fn agrees(&self, questions: &[String]) -> Result<(), Trouble> {
+    fn agrees(&self, asked: &Asked) -> Result<(), Trouble> {
         let themselves = |why: &str| {
             Trouble::Person(format!(
                 "{why}. Nothing of this was done. The person can run it in their own terminal, with their own key \
@@ -192,24 +195,41 @@ impl Person for InChat<'_> {
         if !self.chat.says_it_asks() {
             return Err(themselves("this needs the person's yes, and they can't be asked from here"));
         }
+        let card = asked.plan().filter(|_| self.chat.says_it_shows_plans());
+        let card =
+            card.and_then(|(about, lines)| Some((Question::plan(about, "App Store", &lines)?, about, lines)));
+        let shown = card.is_some();
+        if let Some((card, about, lines)) = card
+            && let Some(answer) = self.chat.ask_plan(&card, IN_CHAT, &|| false)
+        {
+            return settled(answer, &format!("{about} {}", lines.join(" ")));
+        }
         // Secrets were hidden in the names that stand in them, not here: in the tool's own words they would leave holes
         // that give them away. All of them have to fit before the first is asked.
-        let all: Option<Vec<Question>> = questions.iter().map(|q| Question::new(q, "App Store")).collect();
+        let parts = asked.parts();
+        let all: Option<Vec<Question>> = parts.iter().map(|q| Question::new(q, "App Store")).collect();
         let all = all.ok_or_else(|| themselves("what to ask the person doesn't fit into a question"))?;
-        for (question, text) in all.iter().zip(questions) {
-            let how = match self.chat.ask(question, IN_CHAT, &|| false) {
-                Answer::Yes(Word::Once) => continue,
-                Answer::No => "The person was asked and didn't allow it",
-                Answer::Nothing => "The person was asked and didn't answer, which counts as a no",
-                // No other yes is offered.
-                Answer::Nobody | Answer::Yes(_) => "The person couldn't be asked, which counts as a no",
-            };
-            return Err(Trouble::Person(format!(
-                "{how}. Nothing was sent. Don't look for another way. The question was: {text}"
-            )));
+        // One more would end the call, after they had said yes to all the others.
+        if all.len() + usize::from(shown) > QUESTIONS {
+            return Err(themselves("the person would have to be asked more often than one call can"));
         }
-        Ok(())
+        let mut each = all.iter().zip(&parts);
+        each.try_for_each(|(question, text)| settled(self.chat.ask(question, IN_CHAT, &|| false), text))
     }
+}
+
+/// Goes on only with their yes.
+fn settled(answer: Answer, text: &str) -> Result<(), Trouble> {
+    let how = match answer {
+        Answer::Yes(Word::Once) => return Ok(()),
+        Answer::No => "The person was asked and didn't allow it",
+        Answer::Nothing => "The person was asked and didn't answer, which counts as a no",
+        // No other yes is offered.
+        Answer::Nobody | Answer::Yes(_) => "The person couldn't be asked, which counts as a no",
+    };
+    Err(Trouble::Person(format!(
+        "{how}. Nothing was sent. Don't look for another way. The question was: {text}"
+    )))
 }
 
 fn tools() -> Value {

@@ -1,0 +1,172 @@
+//! A client that shows a whole plan on one card: a line for each change, and one yes for all of them.
+
+use std::collections::BTreeSet;
+
+use app_store::check::AGE;
+use asc::api::Fake;
+use asc::api::store::OURS;
+use serde_json::{Value, json};
+
+use crate::asking::all;
+use crate::bench::{Desk, apple};
+use crate::client::{Client, answer, nobody, yes};
+use crate::uploading::built;
+
+fn planner(fake: Fake) -> Client {
+    Client { plans: true, ..Client::new(fake) }
+}
+
+fn unanswered(why: &str) -> Value {
+    answer("cancel", &Value::Null, &json!({"dev.purepoint/unanswered": why}))
+}
+
+#[test]
+fn a_whole_brief_is_one_card_with_a_line_for_each_change() {
+    let told = planner(apple()).run(&Desk::new(), "fill", &mut yes).ends(0, "");
+    let [card] = &told.asked[..] else { panic!("{:?}", told.asked) };
+    let lines: Vec<&str> = card.lines().collect();
+    assert_eq!(lines[0], "Fill in \"Notes\" (com.example.notes) 1.1 for IOS?");
+    assert_eq!(lines.len(), 59, "{card}");
+    let ages = lines.iter().filter(|l| l.starts_with("You state about age ")).count();
+    // Apple has the one about gambling already.
+    assert_eq!(ages, AGE.len() - 1, "{card}");
+    assert_eq!(lines.iter().collect::<BTreeSet<_>>().len(), lines.len(), "one stands there twice: {card}");
+    // What reaches people comes first, then what the person states, then what is replaced, then what fills a gap.
+    let order = [
+        "How it goes out: SCHEDULED.",
+        "Give build 57 to TestFlight group \"Friends\": its testers get it at once.",
+        "Tell Apple that build 57 uses no encryption that needs export papers: a legal statement, for good, and the \
+         first about this build.",
+        "Give App Review the demo account.",
+        "You state about age INFREQUENT for mature or suggestive themes.",
+        "You state about age no for user generated content.",
+        "Replace the description, de-DE.",
+        "Replace the primary category.",
+        "What goes is kept on this computer first.",
+        "Fill the empty subtitle, en-US.",
+        "Add 2 pictures, en-US screenshots IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE.",
+    ];
+    let at = order.map(|o| lines.iter().position(|l| *l == o).unwrap_or_else(|| panic!("no {o} in {card}")));
+    assert!(at.is_sorted(), "{at:?} {card}");
+}
+
+/// In parts a new language is one word for all its texts, and orders are counted. A card has room for each.
+#[test]
+fn a_new_language_and_an_order_are_told_one_by_one() {
+    let fake = apple();
+    fake.store.borrow_mut().things.retain(|t| t.text("locale") != "de-DE");
+    let told = planner(fake).run(&Desk::new(), "fill", &mut yes);
+    for line in [
+        "The store page gets another language: de-DE.",
+        "Fill the empty description, de-DE.",
+        "Fill the empty name, de-DE.",
+    ] {
+        assert!(told.asked[0].lines().any(|l| l == line), "no {line} in {}", told.asked[0]);
+    }
+
+    let (desk, fake) = (Desk::new(), apple());
+    desk.run("fill", &fake).ends(0, "");
+    fake.store.borrow_mut().things.reverse();
+    let told = planner(fake).run(&desk, "fill", &mut yes).ends(0, "");
+    let orders: Vec<&str> = told.asked[0].lines().filter(|l| l.contains("order of")).collect();
+    assert_eq!(
+        orders,
+        ["de-DE", "en-US"].map(|l| format!(
+            "Replace the order of pictures, {l} screenshots IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE."
+        ))
+    );
+}
+
+#[test]
+fn one_yes_is_for_all_of_it_and_then_nothing_is_left_to_ask() {
+    for (command, desk, fake) in all() {
+        let mut client = planner(fake);
+        let told = client.run(&desk, command, &mut yes).ends(0, "");
+        assert_eq!(told.asked.len(), 1, "{command}: {:?}", told.asked);
+        assert!(told.asked[0].lines().count() > 1, "{command}");
+        let writes = client.apple.fake().writes().len();
+        client.run(&desk, command, &mut nobody).ends(0, "");
+        assert_eq!(client.apple.fake().writes().len(), writes);
+    }
+}
+
+/// Nobody was asked, so they are asked in parts. Those say the same as if there had been no card.
+#[test]
+fn a_card_that_cant_be_shown_is_asked_in_parts() {
+    let plain = Client::new(apple()).run(&Desk::new(), "fill", &mut yes).asked;
+    for why in ["plan", "invalid"] {
+        let mut first = true;
+        let mut person = |text: &str| if std::mem::take(&mut first) { unanswered(why) } else { yes(text) };
+        let told = planner(apple()).run(&Desk::new(), "fill", &mut person).ends(0, "");
+        assert_eq!(told.asked[1..], plain[..], "{why}");
+        // Their no to a part is one to all of it.
+        let mut first = true;
+        let no = answer("decline", &Value::Null, &json!({"dev.purepoint/answered-by": "person"}));
+        let mut person = |_: &str| if std::mem::take(&mut first) { unanswered(why) } else { no.clone() };
+        let mut client = planner(apple());
+        let told = client.run(&Desk::new(), "fill", &mut person).ends(4, "didn't allow it");
+        assert_eq!((told.asked.len(), client.apple.fake().writes().len()), (2, 0));
+    }
+}
+
+/// Anything else than their yes is a no, and isn't asked again in another way.
+#[test]
+fn a_card_without_their_yes_is_the_end_of_it() {
+    let person = json!({"dev.purepoint/answered-by": "person"});
+    for (said, why) in [
+        (answer("decline", &Value::Null, &person), "didn't allow it"),
+        (unanswered("timeout"), "didn't answer"),
+        (unanswered("withdrawn"), "didn't answer"),
+        (unanswered("nobody"), "couldn't be asked"),
+        (answer("accept", &json!({"allow": "once"}), &Value::Null), "couldn't be asked"),
+        (answer("accept", &json!({"allow": "always"}), &person), "couldn't be asked"),
+        (
+            answer("accept", &json!({"allow": "once"}), &json!({"dev.purepoint/unanswered": "plan"})),
+            "couldn't be asked",
+        ),
+    ] {
+        for (command, desk, fake) in all() {
+            let before = fake.writes().len();
+            let mut client = planner(fake);
+            let told = client.run(&desk, command, &mut |_| said.clone()).ends(4, why);
+            assert_eq!(told.asked.len(), 1, "{command}: {said}");
+            assert_eq!(client.apple.fake().writes().len(), before, "{command}: {said}");
+        }
+    }
+}
+
+/// Whoever can show a plan and can't keep it from its agents asks nobody.
+#[test]
+fn a_plan_alone_is_no_way_to_the_person() {
+    let mut client = Client { asks: false, ..planner(apple()) };
+    client.run(&Desk::new(), "fill", &mut nobody).ends(4, "can't be asked from here");
+}
+
+/// One call can ask sixteen times, and a card that couldn't be shown was one of them.
+#[test]
+fn sixteen_parts_are_asked_and_after_a_card_only_fifteen() {
+    let mut seen = Vec::new();
+    for n in 1..60 {
+        let fake = || {
+            let fake = Fake::new();
+            for n in 0..n {
+                let about = json!({ "name": format!("{n:02}{}", "x".repeat(80)), "isInternalGroup": false,
+                    "hasAccessToAllBuilds": true });
+                let app = json!({ "app": asc::api::store::to("apps", OURS) });
+                fake.store.borrow_mut().add(OURS, "betaGroups", about, app);
+            }
+            fake
+        };
+        let desk = built();
+        let parts = Client::new(fake()).run(&desk, "upload", &mut yes).asked.len();
+        let mut first = true;
+        let mut person = |q: &str| if std::mem::take(&mut first) { unanswered("plan") } else { yes(q) };
+        let after = planner(fake()).run(&desk, "upload", &mut person).asked.len() - 1;
+        if parts == 0 {
+            break;
+        }
+        assert_eq!(after, if parts > 15 { 0 } else { parts }, "{n} groups");
+        seen.push(parts);
+    }
+    assert_eq!(seen.last(), Some(&16), "{seen:?}");
+}
