@@ -1,10 +1,13 @@
 //! What is set in a window: ticked, chosen or filled in. Whoever presses the button that commits it does all of that.
 
+use crate::draft::whom;
 use crate::hands::{App, Kind};
 use crate::letters::{readable, spaced};
 use crate::list::List;
-use crate::names::{agrees, risks, searches};
-use crate::risk::blank;
+use crate::names::{self, agrees, risks, searches};
+use crate::price::Prices;
+use crate::risk::{Risk, blank};
+use crate::says;
 use crate::view::{Control, Role, Tick};
 
 /// Said of a deed, these say that it isn't done.
@@ -16,6 +19,18 @@ static NOTHING: List = List::new(
     ingen, inget, av, fra, aldri, nei, nigdy, brak, wyłączone, asla, hayır, yok, kapalı, никогда, нет, выключено, أبدا, لا, \
     إيقاف, אף פעם, לא, कभी नहीं, नहीं, 从不, 從不, 永不, 否, 无, 無, 关闭, 關閉, しない, いいえ, なし, オフ, 안 함, 아니요, 없음, 끔",
 );
+
+/// And these say that it is.
+static YES: List = List::new(
+    "\
+    always, on, enabled, immer, ein, an, aktiviert, toujours, activé, siempre, activado, sempre, ativado, attivato, altijd, aan, \
+    alltid, på, altid, til, zawsze, włączone, her zaman, açık, всегда, включено, دائما, תמיד, हमेशा, 始终, 始終, 总是, 總是, \
+    开启, 開啟, 常に, オン, 항상, 켬",
+);
+
+fn yes(text: &str) -> bool {
+    YES.is(&spaced(&readable(text))) || agrees(text)
+}
 
 fn nothing(text: &str) -> bool {
     NOTHING.is(&spaced(&readable(text)))
@@ -30,9 +45,10 @@ pub(crate) fn sets(c: &Control) -> bool {
     c.of.is_none() && (chosen || c.secure || holds && !c.value.trim().is_empty())
 }
 
-/// Whether it is only text that is written there.
+/// Whether it is only text that is written there: also in a field with a list of people, or of what is looked for.
 pub(crate) fn writes_only(c: &Control) -> bool {
     matches!(c.role, Role::Field | Role::Area)
+        || c.role == Role::Combo && (whom(&c.label) || searches(&c.label))
 }
 
 /// Whether it is set so that nothing is done: a box that isn't ticked, and “Delete original” with “Never”.
@@ -53,6 +69,30 @@ pub(crate) fn about(all: &[Control], at: usize) -> Option<&str> {
     before.map(Control::words)
 }
 
+/// What the name of a list speaks of with this chosen in it. "Format" is a thing there and no deed, unless "Yes" is.
+pub(crate) fn listed<'a>(name: &'a str, chosen: &str) -> &'a str {
+    if names::thing(name) && !yes(chosen) { "" } else { name }
+}
+
+/// What it comes to that this is set, under a text that says what it is about. Nobody agrees to what is off.
+pub(crate) fn does(set: &Control, about: Option<&str>, prices: &Prices<'_>) -> Vec<Risk> {
+    if idle(set) {
+        return Vec::new();
+    }
+    let label = if set.role.writes() && names::detail(&set.label) { "" } else { &set.label };
+    let lists = matches!(set.role, Role::Popup | Role::Combo);
+    let label = if lists { listed(label, &set.value) } else { label };
+    let about = about.map_or("", |t| listed(t, if set.tick.is_some() { &set.label } else { &set.value }));
+    let mut found = Vec::new();
+    for text in [label, &set.value, about] {
+        found.extend(says::risks(text));
+        found.extend(prices.cost(text).then_some(Risk::Pay));
+        // A choice also does what making it would. What is written in a field is only text.
+        found.extend(names::risks(text).into_iter().filter(|_| !writes_only(set)));
+    }
+    found
+}
+
 /// All that is in a dialog there, each with its place.
 pub(crate) fn in_dialogs(all: &[Control]) -> impl Iterator<Item = (usize, &Control)> {
     let mut dialog = None;
@@ -68,7 +108,7 @@ pub(crate) fn in_dialogs(all: &[Control]) -> impl Iterator<Item = (usize, &Contr
 /// The option that writing this into a field with a list chooses, if it speaks of a deed. A browser's own field takes an
 /// address, and one that looks for something only looks.
 pub(crate) fn chosen_by(app: &App, c: &Control, text: &str) -> Option<Control> {
-    let lists = c.role == Role::Combo && !searches(&c.label) && (app.kind != Kind::Browser || c.in_page());
+    let lists = c.role == Role::Combo && !writes_only(c) && (app.kind != Kind::Browser || c.in_page());
     let label = Some(text.to_owned()).filter(|t| lists && !risks(t).is_empty())?;
     Some(Control { role: Role::Option, label, place: c.place.clone(), of: Some(c.id), ..Control::default() })
 }

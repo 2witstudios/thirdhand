@@ -441,7 +441,7 @@ It runs if all of that is known to be harmless:
 - **A menu item** under View, Go, Window and Sort, unless its name says otherwise; Undo, whatever it takes back; and a short list of others.
 - **A link to its own website**, as above.
 - **A button** on a short list: Undo, Copy, Search, Settings, Back. Not if its window warns of something. What begins with a verb for looking, such as View, runs; after Show it has to be known what is shown, since others can be shown it.
-- **Nothing else in a dialog.** A button there whose name isn't known, such as Create, agrees to what the dialog says, as OK does: a sum makes it `pay`, "This can't be undone" `delete` and a ticked “Send invitations” `send`.
+- **Nothing else in a dialog.** A button there whose name isn't known, such as Create, agrees to what the dialog says, as OK does: a sum makes it `pay`, "This can't be undone" `delete` and a ticked “Send invitations” `send`. Save and Apply go by what the dialog says in words and by what is ticked, chosen or selected in it, and not by its other buttons.
 - **Saving**, where all it keeps is the open document. Cmd+S, Save in the File menu and the window's Save button are one thing, judged by one function, and "always" for one is for all three. It asks in a page, where the window has a sum of money or a sentence that isn't known to be harmless, and where a button saves what is filled in, chosen or selected beside the document. "Save draft" binds nobody to what is filled in.
 - **Cancel**, by what it ends. It runs under a question that asks for one risky thing, but not for one that would prevent something ("Block this payment?"), and in a dialog that is only a form. It asks where something is under way, and where it isn't known what is refused.
 

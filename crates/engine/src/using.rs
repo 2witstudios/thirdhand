@@ -15,7 +15,7 @@ use crate::reach::MANY;
 use crate::risk::{Risk, blank, legible, opens, title, told};
 use crate::saving::saves_more;
 use crate::says::{agreed, asked_beside, asked_of, refused, risks, said_around, scope, sentence};
-use crate::set::{about, idle, in_dialogs, sets, writes_only};
+use crate::set::{about, does, idle, in_dialogs, sets, writes_only};
 use crate::view::{Control, Role, View};
 
 /// Whether using it chooses it, or turns it on or off.
@@ -80,10 +80,8 @@ pub(crate) fn used_in(app: &App, c: &Control, view: &View, around: &[Control]) -
     let shown = !(view.partial() || step.more || names::agrees(&c.label) && all.says.is_empty());
     if !only_goes && kept(c) && shown && !at_once(&step.texts) && told(&c.label) {
         let what = vec![c.role.word().to_owned(), c.label.clone()];
-        // Save and Apply keep what is there already. Whatever is filled in for another button is what it makes.
-        let makes = step.kind == Kind::Makes
-            && !names::commits(&c.label)
-            && around.iter().any(|o| o.id != c.id && sets(o));
+        // Whatever is filled in for a button that isn't known is what it makes.
+        let makes = step.kind == Kind::Makes && around.iter().any(|o| o.id != c.id && sets(o));
         found.habit = habit(app, view, around, Some(c.id), what).map(|h| Habit { makes, ..h });
     }
     found.says = all.says.into_iter().map(str::to_owned).collect();
@@ -99,6 +97,8 @@ enum Kind {
     /// "Create", or any other name in a dialog that isn't known: it agrees to that as well, and is asked about whatever
     /// that is.
     Makes,
+    /// "Apply", or "Save" in a dialog: it keeps what the dialog says and what is set there.
+    Keeps,
     /// "Cancel".
     Refuses,
     /// It saves the open document, and that is all.
@@ -162,13 +162,14 @@ impl Kind {
             Source::Name => self == Kind::Looks,
             // What its window says of an answer is all told by what it agrees to, or refuses.
             Source::Warnings => !matches!(self, Kind::Makes | Kind::Does),
-            Source::Agreed | Source::Filled => !matches!(self, Kind::Agrees | Kind::Makes),
-            Source::Chosen => !matches!(self, Kind::Agrees | Kind::Makes | Kind::Does),
+            Source::Agreed => !matches!(self, Kind::Agrees | Kind::Makes | Kind::Keeps),
+            Source::Filled => !matches!(self, Kind::Agrees | Kind::Makes),
+            Source::Chosen => matches!(self, Kind::Refuses | Kind::Saves | Kind::Known | Kind::Looks),
             // Icons without a name are everywhere, and none of them changes what "Copy" or "Cancel" does.
-            Source::Picture => !matches!(self, Kind::Agrees | Kind::Makes | Kind::Does),
+            Source::Picture => matches!(self, Kind::Refuses | Kind::Saves | Kind::Known | Kind::Looks),
             Source::Refused => self != Kind::Refuses,
             Source::Saved => self != Kind::Saves,
-            Source::Unknown => !matches!(self, Kind::Makes | Kind::Does),
+            Source::Unknown => !matches!(self, Kind::Makes | Kind::Keeps | Kind::Does),
             // Whatever wasn't read can be the question, or a warning. In a dialog nothing is one of these two then; no
             // long page is ever read whole.
             Source::Unread => matches!(self, Kind::Known | Kind::Looks),
@@ -240,8 +241,9 @@ impl<'v> Step<'v> {
             Some(_) => Kind::Refuses,
             None if names::saves(&c.label) && !step.more && !saves_more(app, around, Some(c)) => Kind::Saves,
             None if step.is_known() => Kind::Known,
-            None if view.dialog(c.id).is_some() && step.named.is_empty() => Kind::Makes,
-            None => Kind::Does,
+            None if view.dialog(c.id).is_none() || !step.named.is_empty() => Kind::Does,
+            None if names::commits(&c.label) => Kind::Keeps,
+            None => Kind::Makes,
         };
         step
     }
@@ -309,7 +311,10 @@ impl<'v> Step<'v> {
 
     /// Everything the window says, in lists too: that is what an answer agrees to.
     fn agreed(&self) -> Fact<'v> {
-        let says = said_around(self.app, self.around, self.c, true);
+        // Nothing is done in what is only listed there, nor by the name of a list: "Format".
+        let keeps = self.kind == Kind::Keeps;
+        let mut says = said_around(self.app, self.around, self.c, !keeps);
+        says.retain(|t| !keeps || !names::thing(t));
         Fact { risks: agreed(&says, &self.prices), says, ..Fact::default() }
     }
 
@@ -319,25 +324,9 @@ impl<'v> Step<'v> {
         let mut found = Vec::new();
         for set in self.around.iter().filter(|o| o.id != self.c.id && (sets(o) || other(o))) {
             found.push(Risk::Unclear);
-            found.extend(self.does(set, None));
+            found.extend(does(set, None, &self.prices));
         }
         Fact::from(found)
-    }
-
-    /// What it comes to that this is set, under a text that says what it is about. Nobody agrees to what is off.
-    fn does(&self, set: &Control, about: Option<&str>) -> Vec<Risk> {
-        if idle(set) {
-            return Vec::new();
-        }
-        let label = if set.role.writes() && names::detail(&set.label) { "" } else { &set.label };
-        let mut found = Vec::new();
-        for text in [label, &set.value, about.unwrap_or("")] {
-            found.extend(risks(text));
-            found.extend(self.prices.cost(text).then_some(Risk::Pay));
-            // A choice also does what making it would. What is written in a field is only text.
-            found.extend(names::risks(text).into_iter().filter(|_| !writes_only(set)));
-        }
-        found
     }
 
     /// A button also does what is chosen in every dialog that is open there: "Send" beside a ticked "Delete original", or
@@ -345,14 +334,17 @@ impl<'v> Step<'v> {
     /// field, or the name of a row.
     fn chosen(&self) -> Fact<'v> {
         let all = &self.view.controls;
-        let is = |o: &Control| sets(o) && !writes_only(o) && o.role != Role::Row && o.id != self.c.id;
+        let is = |o: &Control| sets(o) && !writes_only(o) && o.id != self.c.id;
+        let is = |o: &Control| is(o) && (o.role != Role::Row || self.kind == Kind::Keeps);
         let open = in_dialogs(all).filter(|(_, o)| is(o) && self.view.dialog(self.c.id).is_some());
         Fact::from(open.flat_map(|(at, set)| {
             let unread = set.tick.is_some() && blank(&set.label) && !idle(set);
             // An answer has every text around it already.
-            let told = || self.kind != Kind::Does && self.around.iter().any(|o| o.id == set.id);
+            let told = || {
+                matches!(self.kind, Kind::Agrees | Kind::Makes) && self.around.iter().any(|o| o.id == set.id)
+            };
             let about = about(all, at).filter(|_| !told());
-            self.does(set, about).into_iter().chain(unread.then_some(Risk::Unread))
+            does(set, about, &self.prices).into_iter().chain(unread.then_some(Risk::Unread))
         }))
     }
 

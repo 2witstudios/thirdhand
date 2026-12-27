@@ -27,6 +27,10 @@ fn deletes(view: &View, name: &str) -> bool {
     click(view, &named(Role::Button, name)).stopped.contains(&What::Delete)
 }
 
+fn deletes_beside(c: &Control, name: &str) -> bool {
+    deletes(&dialog(std::slice::from_ref(c), &named(Role::Button, name)), name)
+}
+
 /// The names of buttons that say what they do, that agree, and that nobody knows.
 const BUTTONS: [&str; 4] = ["Send", "Apply", "Create", "OK"];
 
@@ -88,6 +92,7 @@ fn what_is_not_set_there_does_not() {
     cases.push((vec![text(6, "Delete original"), set(Role::Popup, "", "Off")], send));
     cases.push((vec![Control { selected: true, ..at(5, 3, Role::Row, "Delete original") }], send));
     cases.push((vec![at(5, 3, Role::Button, "Delete draft")], send));
+    cases.push((vec![set(Role::Combo, "To", "Delete requests team")], send));
     cases.push((vec![set(Role::Field, "Subject", "Delete all of it")], send));
     // A box that has a name of its own isn't about the text before it.
     cases.push((vec![text(6, "Delete original"), tick(Role::Checkbox, "Keep a copy", Tick::On)], send));
@@ -168,6 +173,7 @@ fn writing_what_a_list_has_is_choosing_it() {
     assert!(writes(&combo("After sending"), "Keep original"));
     // One that looks for something, and one that only holds text.
     assert!(writes(&combo("Search"), "Delete original"));
+    assert!(writes(&combo("To"), "Payment and refund team, delete@example.org"));
     let address = Control { place: hands::Place::App, ..combo("Address") };
     assert!(writes(&address, "Delete original"));
     assert!(writes(&set(Role::Field, "Subject", ""), "Delete original"));
@@ -176,6 +182,61 @@ fn writing_what_a_list_has_is_choosing_it() {
         runs(&c, Action::Keys(hands::Chord::parse("e").unwrap(), None))
     };
     assert!(!key("Delet") && key("Lat"));
+}
+
+/// A list is called by a thing, and "Format" is a deed only on a button, or where the value says yes to it.
+#[test]
+fn the_name_of_a_list_is_no_deed() {
+    for name in ["Save", "Apply", "OK", "Create", "Send"] {
+        for (list, value, does) in [
+            ("Format", "JPEG", false),
+            ("Format", "Yes", true),
+            ("Order", "Newest first", false),
+            ("Format disk", "Startup", true),
+        ] {
+            let what = if list == "Order" { What::Pay } else { What::Delete };
+            let c = named(Role::Button, name);
+            let stopped = |beside: &[Control]| click(&dialog(beside, &c), &c).stopped.contains(&what);
+            assert_eq!(stopped(&[set(Role::Popup, list, value)]), does, "{name} beside {list} = {value}");
+            // The text before one without a name is its name. OK agrees to every text there.
+            let apart = [text(6, &format!("{list}:")), set(Role::Popup, "", value)];
+            if name != "OK" && name != "Create" {
+                assert_eq!(stopped(&apart), does, "{name} beside {list}: {value}");
+            }
+        }
+    }
+    // The same where it is chosen.
+    let delete = never(&[Some(What::Delete)], Where::AnyApp);
+    let of = set(Role::Popup, "Format", "");
+    let option = Control { of: Some(of.id), ..at(60, 4, Role::Option, "JPEG") };
+    let view = dialog(&[of.clone(), option.clone()], &named(Role::Button, "Save"));
+    assert!(matches!(judge(&delete, &view, Action::Pick { of, option }), Verdict::Go(_)));
+}
+
+/// What keeps what is set does nothing of what only stands there: other buttons, a sidebar's rows, a text in a field.
+/// OK and a name nobody knows agree to those as well.
+#[test]
+fn what_keeps_goes_by_what_is_said_and_set() {
+    let row = |selected| Control { selected, ..at(5, 3, Role::Row, "Trash") };
+    let cases = [
+        (at(5, 3, Role::Button, "Restore defaults and erase"), false),
+        (row(false), false),
+        (set(Role::Field, "Delete after", "Erase all of it"), false),
+        (row(true), true),
+        (text(5, "This will erase the disk."), true),
+        (tick(Role::Checkbox, "Delete original", Tick::On), true),
+    ];
+    for (beside, deletes) in cases {
+        for name in ["Save", "Save changes", "Apply"] {
+            let c = named(Role::Button, name);
+            let came = click(&dialog(&[beside.clone()], &c), &c);
+            assert_eq!(came.stopped.contains(&What::Delete), deletes, "{name} beside {}", beside.line());
+            assert!(came.asked.is_some(), "{name} beside {}", beside.line());
+        }
+        for name in ["OK", "Create"] {
+            assert!(deletes_beside(&beside, name), "{name} beside {}", beside.line());
+        }
+    }
 }
 
 /// Save and Apply keep what is there, so one yes is for all of them in a job. Create makes it, and with something else

@@ -168,7 +168,7 @@ impl Draft {
 }
 
 /// Whether a field of this name says who gets it.
-fn whom(field: &str) -> bool {
+pub(crate) fn whom(field: &str) -> bool {
     WHOM.has(&spaced(&readable(field)))
 }
 
