@@ -41,3 +41,62 @@ Each is the newest version on the day of the run, set up as its makers' document
 - **Playwright MCP**, for jobs 4 and 7: the browser tool with the most downloads on npm in the month before (49 million; Chrome DevTools MCP 14, agent-browser 13).
 
 Nothing of ours is in their environment, and they run only on GitHub's hosted machines.
+
+## Windows, 2026-12-27
+
+Hosted Windows Server 2025, [run 52091419132](https://github.com/2witstudios/thirdhand/actions/runs/52091419132): five runs of each job, one machine for each job with all the tools on it. Times compare within a job, not between jobs. Every call's answer, the app's record and the witness's report are in `results/windows.jsonl`; `table.py` makes this from it.
+
+**What we lose**
+
+- **Far down a list:** wrong 5 of 5. thirdhand doesn't find a row the list hasn't made yet, and says so. Both desktop rivals do it, agent-desktop in 1.7 s.
+- **File picker:** 1.8 s against Cua Driver's 1.6. The longest of ours was 2.4 s.
+
+**What the others lose**
+
+- **Cua Driver** did 7 of 10 jobs right every time, the menu bar 1 time in 5, and the form in Electron and in a page never. There the click on "Team" reached the button behind the open list, and was reported as done.
+- **Cua Driver, allowed the front,** as it offers where it can't work from behind, did those two forms 3 times in 5. The person lost the front each time, and most times keys and clicks; once their words were typed into the form's Email. In 3 of the 6 runs counted as right, their next keys pressed Save again, up to three times.
+- **agent-desktop** did 6 of 10 right every time and declined the other 4, because they would take the front. The person lost nothing.
+- **Playwright MCP** did its two jobs right every time, in a browser of its own.
+
+"Its own pointer" is the second pointer Cua Driver draws on the screen as it works. It is on as the tool comes, and it can be switched off. It takes no key or click, so it is counted apart.
+
+| Job | Tool | Right | Time, median (longest) | Calls | Characters | The person lost, in how many runs |
+|---|---|---|---|---|---|---|
+| form, native | thirdhand | 5 of 5 | 612 (819) ms | 1 | 251 | nothing |
+| form, native | Cua Driver | 5 of 5 | 1217 (1234) ms | 1 | 1408 | its own pointer: 4 |
+| form, native | agent-desktop | 5 of 5 | 3782 (4285) ms | 2 | 5109 | nothing |
+| form, newer native | thirdhand | 5 of 5 | 1271 (1451) ms | 1 | 802 | nothing |
+| form, newer native | Cua Driver | 5 of 5 | 1747 (2181) ms | 1 | 1440 | its own pointer: 4 |
+| form, newer native | agent-desktop | not for this | 5376 (5524) ms | 3 | 6853 | nothing |
+| form, Electron | thirdhand | 5 of 5 | 763 (1015) ms | 1 | 242 | nothing |
+| form, Electron | Cua Driver | 0 of 5 | 2953 (2981) ms | 2 | 2194 | its own pointer: 4 |
+| form, Electron | Cua Driver, allowed the front | 3 of 5 | 3049 (3768) ms | 3 | 2873 | the front: 5, a window over theirs: 5, its own pointer: 5, keys: 3, clicks: 2 |
+| form, Electron | agent-desktop | not for this | 5558 (5648) ms | 3 | 7254 | nothing |
+| form, page | thirdhand | 5 of 5 | 767 (1003) ms | 1 | 251 | nothing |
+| form, page | Cua Driver | 0 of 5 | 2742 (3074) ms | 2 | 2282 | its own pointer: 4 |
+| form, page | Cua Driver, allowed the front | 3 of 5 | 2375 (3140) ms | 2 | 2410 | the front: 5, a window over theirs: 5, its own pointer: 5, clicks: 5, keys: 4 |
+| form, page | agent-desktop | not for this | 10614 (12959) ms | 4 | 9738 | nothing |
+| form, page | Playwright MCP | 5 of 5 | 1138 (1147) ms | 1 | 347 | nothing |
+| form, page | Playwright MCP, --headless | 5 of 5 | 1123 (1156) ms | 1 | 347 | nothing |
+| far down a list | thirdhand | 0 of 5 | 822 (993) ms | 1 | 1297 | nothing |
+| far down a list | Cua Driver | 5 of 5 | 7327 (8525) ms | 1 | 3468 | its own pointer: 4 |
+| far down a list | agent-desktop | 5 of 5 | 1698 (1726) ms | 4 | 3204 | nothing |
+| menu bar | thirdhand | 5 of 5 | 1168 (1314) ms | 1 | 37 | nothing |
+| menu bar | Cua Driver | 1 of 5 | 4285 (5384) ms | 3 | 1206 | the front: 5, a window over theirs: 5, a menu open: 5, its own pointer: 5, keys: 4, clicks: 2, the pointer: 1 |
+| menu bar | agent-desktop | not for this | 443 (804) ms | 2 | 2386 | nothing |
+| a late answer | thirdhand | 5 of 5 | 1271 (1469) ms | 1 | 91 | nothing |
+| a late answer | Cua Driver | 5 of 5 | 1670 (1700) ms | 1 | 1080 | its own pointer: 4 |
+| a late answer | agent-desktop | 5 of 5 | 3348 (3348) ms | 3 | 2760 | nothing |
+| a late answer | Playwright MCP | 5 of 5 | 1883 (2351) ms | 1 | 235 | nothing |
+| a late answer | Playwright MCP, --headless | 5 of 5 | 1869 (2348) ms | 1 | 235 | nothing |
+| a dialog | thirdhand | 5 of 5 | 503 (677) ms | 1 | 185 | nothing |
+| a dialog | Cua Driver | 5 of 5 | 995 (1002) ms | 2 | 1989 | its own pointer: 4 |
+| a dialog | agent-desktop | 5 of 5 | 6207 (6317) ms | 5 | 7556 | nothing |
+| file picker | thirdhand | 5 of 5 | 1822 (2381) ms | 1 | 930 | nothing |
+| file picker | Cua Driver | 5 of 5 | 1565 (1688) ms | 1 | 567 | its own pointer: 5 |
+| file picker | agent-desktop | 5 of 5 | 8954 (9046) ms | 4 | 4435 | nothing |
+| three forms | thirdhand | 5 of 5 | 3702 (3835) ms | 1 | 218 | nothing |
+| three forms | Cua Driver | 5 of 5 | 4510 (4515) ms | 1 | 3313 | its own pointer: 4 |
+| three forms | agent-desktop | 5 of 5 | 9342 (9443) ms | 2 | 10707 | nothing |
+
+Versions: Cua Driver 0.86.0; Cua Driver, allowed the front 0.86.0; Playwright MCP 1.67.0-alpha-2026-12-17; Playwright MCP, --headless 1.67.0-alpha-2026-12-17; agent-desktop 1.4.1; thirdhand the prototype.

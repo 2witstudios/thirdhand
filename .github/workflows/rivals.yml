@@ -1,5 +1,5 @@
 name: Rivals
-on: { workflow_dispatch: { inputs: { runs: { description: Runs of each job, default: "5" } } }, push: { branches: [pu/rivals, pu/rivals-mac], paths: [proof/rivals/**, .github/workflows/rivals.yml] } }
+on: { workflow_dispatch: { inputs: { runs: { description: Runs of each job, default: "5" } } }, push: { branches: [pu/rivals-mac], paths: [proof/rivals/**, .github/workflows/rivals.yml] } }
 env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
 concurrency: { group: "rivals-${{ github.ref }}", cancel-in-progress: true }
