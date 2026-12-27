@@ -167,8 +167,8 @@ fn answers_are_the_engines_own_and_failures_are_marked() {
     let person = common::Person::default();
     struct No;
     impl engine::guard::Ask for No {
-        fn ask(&self, _: &engine::guard::Question, _: &dyn Fn() -> bool) -> bool {
-            false
+        fn ask(&self, _: &engine::guard::Question, _: &dyn Fn() -> bool) -> engine::guard::Said {
+            engine::guard::Said::No
         }
     }
     let caller = engine::guard::Caller { name: "tests".into(), ..Default::default() };

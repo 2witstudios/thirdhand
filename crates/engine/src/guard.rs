@@ -10,7 +10,7 @@ use crate::hands::{Action, App, Kind, Moment, Ticket};
 use crate::job::Job;
 use crate::risk::{self, Risk};
 use crate::text::clip;
-use crate::view::{Role, View};
+use crate::view::{Id, Role, View};
 
 /// How far the person trusts an agent. Ordered: a child gets the lower of its own and its parent's.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
@@ -108,13 +108,42 @@ pub struct Question {
     pub what: String,
     /// Who asks.
     pub caller: String,
+    /// What keys would act on: the control they go to, and what is selected.
+    on: Vec<(Id, String)>,
+}
+
+/// What the person said to a question. A yes to more than the one step, such as to a job, will be a
+/// word of its own here.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Said {
+    /// Yes, this once.
+    Once,
+    /// No.
+    No,
+    /// Nothing, in the time they had.
+    Nothing,
+    /// They couldn't be asked.
+    Nobody,
+}
+
+impl Said {
+    /// Why nothing is done.
+    fn no(self) -> &'static str {
+        match self {
+            Said::No => "The person was asked and didn't allow it. Don't look for another way.",
+            Said::Once | Said::Nothing => {
+                "The person was asked and didn't answer, which counts as a no. Don't look for another way."
+            }
+            Said::Nobody => "The person couldn't be asked, which counts as a no. Don't look for another way.",
+        }
+    }
 }
 
 /// The person, as far as the engine can reach them.
 pub trait Ask: Sync {
-    /// Puts a question to the person, and is true only if they said yes. No answer in a minute is a no.
-    /// Gives up as soon as `over` is true.
-    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> bool;
+    /// Puts a question to the person, for as long as they have where it is asked. Gives up as soon as
+    /// `over` is true.
+    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said;
 }
 
 /// Leave to do what one question asks, from the person or from a permit that wasn't used.
@@ -178,6 +207,7 @@ impl Guard {
                     risk,
                     what,
                     caller: clip(&caller.name, 40),
+                    on: under(&action, view),
                 };
                 basis = if let Some(yes) = yes.filter(|y| y.question == question) {
                     yes.basis
@@ -193,9 +223,17 @@ impl Guard {
         Verdict::Go(Permit(Box::new(Leave { app, action, ticket, basis, question: asked })))
     }
 
-    /// Asks the person.
-    pub fn ask(&self, person: &dyn Ask, question: Question, over: &dyn Fn() -> bool) -> Option<Yes> {
-        (person.ask(&question, over) && !over()).then_some(Yes { question, basis: Basis::Person })
+    /// Asks the person. An error is what to tell the agent.
+    pub fn ask(
+        &self,
+        person: &dyn Ask,
+        question: Question,
+        over: &dyn Fn() -> bool,
+    ) -> Result<Yes, &'static str> {
+        match person.ask(&question, over) {
+            Said::Once if !over() => Ok(Yes { question, basis: Basis::Person }),
+            said => Err(said.no()),
+        }
     }
 }
 
@@ -212,6 +250,13 @@ pub struct Case<'a> {
     pub marked: bool,
     /// The time, for a job that ends.
     pub now: Moment,
+}
+
+/// Keys act on whatever is selected, which the person can change while they think.
+fn under(action: &Action, view: &View) -> Vec<(Id, String)> {
+    let Action::Keys(_, at) = action else { return Vec::new() };
+    let selected = view.controls.iter().filter(|c| c.selected);
+    at.iter().chain(selected).map(|c| (c.id, c.label.clone())).collect()
 }
 
 /// What nobody's trust allows.

@@ -7,6 +7,8 @@ pub(crate) const MODERN: &str = "2026-07-28";
 /// Those that begin with `initialize`, the newest first.
 pub(crate) const LEGACY: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const META: &str = "io.modelcontextprotocol/";
+/// What a client can do that keeps a question from its agents, and what marks such a question.
+pub(crate) const PERSON_ONLY: &str = "dev.purepoint/person-only";
 
 pub(crate) const INVALID_REQUEST: i32 = -32600;
 pub(crate) const NO_SUCH_METHOD: i32 = -32601;
@@ -26,7 +28,7 @@ pub(crate) struct Request {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct About {
     pub(crate) client: String,
-    /// It says that it can put a question to its user.
+    /// It says that it can put a question to the person alone.
     pub(crate) asks: bool,
 }
 
@@ -83,10 +85,12 @@ pub(crate) fn read(m: &Value) -> Result<Message, Wrong> {
     Ok(Message::Request(Request { id, method, params, about }))
 }
 
-/// Whether a client can show its user a form. Saying nothing about the kinds means forms.
+/// Whether a client can show a form that only the person answers. Saying nothing about the kinds of
+/// question means forms.
 fn asks(can: &Map<String, Value>) -> bool {
     let kinds = can.get("elicitation").and_then(Value::as_object);
-    kinds.is_some_and(|k| k.is_empty() || k.contains_key("form"))
+    let marks = can.get("extensions").is_some_and(|e| e[PERSON_ONLY].is_object());
+    marks && kinds.is_some_and(|k| k.is_empty() || k.contains_key("form"))
 }
 
 /// What a client calls itself, short and on one line.

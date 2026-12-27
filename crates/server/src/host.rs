@@ -6,21 +6,22 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use engine::guard::{Ask, Caller, Question, Trust};
+use engine::guard::{Ask, Caller, Question, Said, Trust};
 use engine::{Call, Engine, Outcome};
 use serde_json::Value;
 
 use crate::link::{self, Want};
 use crate::mcp::Connection;
-use crate::question::PATIENCE;
+use crate::question::{IN_CHAT, PATIENCE};
 
 /// The platform's own window for questions: where the person answers, and no program can.
 pub trait Window: Send + Sync {
-    /// Puts a question to the person; true only if they said yes. Closes it when `over` is true, which
+    /// Puts a question to the person, and gives what they said. Closes it when `over` is true, which
     /// also happens when they take too long.
-    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> bool;
+    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said;
 
-    /// Asks the person who stopped thirdhand whether agents may go on. The same rules.
+    /// Asks the person who stopped thirdhand whether agents may go on; true only if they said yes. It
+    /// closes in the same way.
     fn resume(&self, over: &dyn Fn() -> bool) -> bool;
 }
 
@@ -42,8 +43,9 @@ pub trait Who: Send + Sync {
 pub struct Known {
     /// What the engine goes by.
     pub caller: Caller,
-    /// Whether a yes that comes through the client is the person's. Any program can say that it asks
-    /// its user and then answer itself, so this is never taken from what the client says.
+    /// Whether an answer that comes through the client with the person's name on it is the person's. Any
+    /// program can write that, so this is never taken from what the client says. What it takes to know
+    /// is in `docs/questions.md`.
     pub speaks_for_person: bool,
 }
 
@@ -75,7 +77,9 @@ pub struct Host {
     /// There while the person has stopped everything, so that starting again doesn't undo it.
     note: PathBuf,
     stopped: AtomicBool,
-    pub(crate) patience: Duration,
+    /// How long a question waits in our own window, and in a chat.
+    patience: Duration,
+    pub(crate) in_chat: Duration,
 }
 
 impl Host {
@@ -84,12 +88,14 @@ impl Host {
         // A note that can't be looked for may be there.
         let stopped = note.try_exists().unwrap_or(true);
         engine.stop(stopped);
-        Host { engine, window, who, note, stopped: AtomicBool::new(stopped), patience: PATIENCE }
+        let stopped = AtomicBool::new(stopped);
+        Host { engine, window, who, note, stopped, patience: PATIENCE, in_chat: IN_CHAT }
     }
 
-    /// Has questions wait for less than [`PATIENCE`]. Never for more.
-    pub fn waiting_at_most(self, patience: Duration) -> Host {
-        Host { patience: patience.min(PATIENCE), ..self }
+    /// Has questions wait for less than [`PATIENCE`] in the window, and than [`IN_CHAT`] in a chat.
+    /// Never for more.
+    pub fn waiting_at_most(self, patience: Duration, in_chat: Duration) -> Host {
+        Host { patience: patience.min(PATIENCE), in_chat: in_chat.min(IN_CHAT), ..self }
     }
 
     /// The person's stop. It holds even where it can't be noted.
@@ -110,7 +116,7 @@ impl Host {
         if !self.is_stopped() {
             return Ok("not stopped");
         }
-        if !in_time(self.patience, &|| false, |over| self.window.resume(over)) {
+        if in_time(self.patience, &|| false, |over| self.window.resume(over)) != Some(true) {
             return Err("the person kept it stopped");
         }
         if std::fs::remove_file(&self.note).is_err() && self.note.try_exists().unwrap_or(true) {
@@ -176,16 +182,21 @@ impl Host {
 pub(crate) struct OwnWindow<'a>(&'a dyn Window, Duration);
 
 impl Ask for OwnWindow<'_> {
-    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> bool {
-        in_time(self.1, over, |over| self.0.ask(question, over))
+    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
+        in_time(self.1, over, |over| self.0.ask(question, over)).unwrap_or(Said::Nothing)
     }
 }
 
-/// Asks, and takes only a yes that came before the time was up.
-fn in_time(most: Duration, over: &dyn Fn() -> bool, ask: impl FnOnce(&dyn Fn() -> bool) -> bool) -> bool {
+/// Asks, and takes only what came before the time was up.
+fn in_time<T>(
+    most: Duration,
+    over: &dyn Fn() -> bool,
+    ask: impl FnOnce(&dyn Fn() -> bool) -> T,
+) -> Option<T> {
     let began = Instant::now();
     let late = || began.elapsed() >= most;
-    ask(&|| over() || late()) && !late()
+    let said = ask(&|| over() || late());
+    (!late()).then_some(said)
 }
 
 /// A tool with what it was given.

@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use engine::guard::{Ask, Caller, Question, Trust};
+use engine::guard::{Ask, Caller, Question, Said, Trust};
 use engine::receipt::Receipt;
 use engine::{Call, Engine, Limits, Outcome};
 use hands::fake::{Fake, FakeApp};
@@ -18,9 +18,9 @@ pub struct Person {
 }
 
 impl Ask for Person {
-    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> bool {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
         self.asked.lock().unwrap().push(question.clone());
-        self.yes.load(Ordering::SeqCst)
+        if self.yes.load(Ordering::SeqCst) { Said::Once } else { Said::No }
     }
 }
 

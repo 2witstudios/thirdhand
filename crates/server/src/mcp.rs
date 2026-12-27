@@ -1,6 +1,7 @@
 //! One client: its requests in, the answers out, several at once.
 
 use std::collections::HashMap;
+use std::hash::{BuildHasher, RandomState};
 use std::io::{BufRead, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -28,11 +29,12 @@ pub(crate) struct Connection<'h> {
     out: Mutex<Box<dyn Write + Send>>,
     /// Tools in use, by the request that waits for the answer.
     calls: Mutex<HashMap<String, Arc<Talk>>>,
-    /// Those that may be waiting for the client's user, by their token.
-    talks: Mutex<HashMap<String, Arc<Talk>>>,
+    /// All that aren't over, by a number of their own.
+    talks: Mutex<HashMap<u64, Arc<Talk>>>,
     /// What an older client said when it began.
     began: Mutex<Option<About>>,
-    tokens: AtomicU64,
+    count: AtomicU64,
+    chance: RandomState,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -48,7 +50,8 @@ impl<'h> Connection<'h> {
             calls: Mutex::default(),
             talks: Mutex::default(),
             began: Mutex::default(),
-            tokens: AtomicU64::new(1),
+            count: AtomicU64::new(1),
+            chance: RandomState::new(),
         }
     }
 
@@ -76,6 +79,21 @@ impl<'h> Connection<'h> {
     fn send(&self, message: &Value) {
         // If nobody is there any more, reading ends as well.
         let _ = link::say(&mut *lock(&self.out), message);
+    }
+
+    pub(crate) fn in_chat(&self) -> std::time::Duration {
+        self.host.in_chat
+    }
+
+    fn next(&self) -> u64 {
+        self.count.fetch_add(1, Ordering::Relaxed)
+    }
+
+    /// Something no other agent on this connection can guess: a number, hashed with a key that the
+    /// system drew at random.
+    pub(crate) fn token(&self) -> String {
+        let n = self.next();
+        [0, 1].map(|half| format!("{:016x}", self.chance.hash_one((n, half)))).concat()
     }
 
     fn refuse(&self, id: &Value, code: i32, why: &str) {
@@ -155,9 +173,10 @@ impl<'h> Connection<'h> {
             return self.refuse(&waiting.id, INVALID_REQUEST, "That `id` is in use");
         }
         if let Some(token) = params.get("requestState") {
-            let known = lock(&self.talks).get(token.as_str().unwrap_or_default()).cloned();
+            let token = token.as_str().unwrap_or_default();
             // Only the request that was asked about can be gone on with, and only once.
-            let Some(talk) = known.filter(|t| t.tool == tool && t.open()) else {
+            let known = lock(&self.talks).values().find(|t| t.tool == tool && t.holds(token)).cloned();
+            let Some(talk) = known else {
                 return self.refuse(
                     &waiting.id,
                     INVALID_PARAMS,
@@ -166,11 +185,8 @@ impl<'h> Connection<'h> {
             };
             lock(&self.calls).insert(key, Arc::clone(&talk));
             if let Some(reply) = talk.resume(waiting, &params["inputResponses"]) {
-                let over = matches!(reply, Reply::Done { .. });
+                lock(&self.talks).remove(&talk.number);
                 self.reply(reply);
-                if over {
-                    lock(&self.talks).remove(&talk.token);
-                }
             }
             return;
         }
@@ -186,23 +202,19 @@ impl<'h> Connection<'h> {
             return self.reply(Reply::Done { waiting, text, failed: true });
         }
         let known = self.host.who.is(&self.peer, &about.client);
-        let token = self.tokens.fetch_add(1, Ordering::Relaxed).to_string();
-        let talk = Arc::new(Talk::new(token.clone(), tool, waiting));
+        let talk = Arc::new(Talk::new(self.next(), tool, waiting));
         lock(&self.calls).insert(key, Arc::clone(&talk));
-        lock(&self.talks).insert(token, Arc::clone(&talk));
+        lock(&self.talks).insert(talk.number, Arc::clone(&talk));
         let through = about.asks && known.speaks_for_person;
         scope.spawn(move || {
-            let (own, theirs) = (
-                self.host.window(),
-                Through { connection: self, talk: Arc::clone(&talk), patience: self.host.patience },
-            );
-            let person: &dyn Ask = if through { &theirs } else { &own };
+            let chat = Through { connection: self, talk: Arc::clone(&talk), window: self.host.window() };
+            let person: &dyn Ask = if through { &chat } else { &chat.window };
             let call = Call { caller: known.caller, person, cancelled: &|| talk.ended() };
             let out = self.host.tool(&talk.tool, &call);
             let reply = talk.finish(out.text, out.failed);
             // Kept if nobody was there to be told: they may still come back.
             if reply.is_some() || talk.ended() {
-                lock(&self.talks).remove(&talk.token);
+                lock(&self.talks).remove(&talk.number);
             }
             if let Some(reply) = reply {
                 self.reply(reply);
