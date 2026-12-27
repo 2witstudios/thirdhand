@@ -9,6 +9,8 @@ use std::time::Duration;
 use engine::hands::{Moment, Scope};
 use engine::view::{Control, File, Id, Role, View};
 
+use windows::Win32::UI::Accessibility::{UIA_NamePropertyId, UIA_PaneControlTypeId};
+
 use crate::desk::Win;
 use crate::read::{self, Key, Node, Walk};
 use crate::rows::{Lists, Tables};
@@ -78,7 +80,7 @@ pub(crate) fn walk(
         let read = windows.iter().try_for_each(|w| {
             // None of a window that closed since they were listed.
             let Some(root) = root(w, near, full.contains(&w.handle), until)? else { return Ok(()) };
-            walk.full.extend((!root.kids().is_empty()).then_some(w.handle));
+            walk.full.extend(says(&root).then_some(w.handle));
             read::everything(&mut walk, &root);
             Ok(())
         });
@@ -87,14 +89,21 @@ pub(crate) fn walk(
     done.recv_timeout(clock::left(until)).unwrap_or(Err(No::Hung))
 }
 
-/// Where reading a window begins. Nothing if it closed. One that was `full` and has nothing in it is asked again.
+/// Whether there is anything in it but frames without a name.
+fn says(e: &uia::Element) -> bool {
+    let named =
+        |k: &uia::Element| read::sort(k) != UIA_PaneControlTypeId || !k.text(UIA_NamePropertyId).is_empty();
+    e.kids().iter().any(|k| named(k) || says(k))
+}
+
+/// Where reading a window begins. Nothing if it closed. One that was `full` and says nothing is asked again.
 fn root(w: &Win, near: bool, full: bool, until: Moment) -> Result<Option<uia::Element>, No> {
     let mut root = None;
     let most = quirks::CLOSING.min(clock::left(until));
-    let empty = |near| uia::window(w.handle, near).is_ok_and(|root| root.kids().is_empty());
+    let empty = |near| uia::window(w.handle, near).is_ok_and(|root| !says(&root));
     let known = ears::until(w.pid, most, || {
         root = desk::answers(w.handle, until).then(|| uia::window(w.handle, near).ok()).flatten();
-        let lost = |root: &uia::Element| full && root.kids().is_empty() && empty(false);
+        let lost = |root: &uia::Element| full && !says(root) && empty(false);
         root.as_ref().is_some_and(|root| !lost(root)) || !desk::shown(w.handle)
     });
     if known || root.is_some() { Ok(root) } else { Err(No::Hung) }

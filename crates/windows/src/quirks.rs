@@ -31,7 +31,7 @@ pub(crate) const FRONT: Duration = Duration::from_millis(300);
 pub(crate) const RESTORED: Duration = Duration::from_millis(150);
 
 /// Windows, all versions. While an app closes one of its windows, asking for it fails for a moment,
-/// just as if the app hung. Chrome gives an empty window for a moment as a list opens. This long it is asked
+/// just as if the app hung. As a list of Chrome's closes, the window under it is empty, too. This long it is asked
 /// again. Ends when the window answers or is gone. Test: the suites' drop-downs. Goes if they can be told apart.
 pub(crate) const CLOSING: Duration = Duration::from_millis(500);
 
