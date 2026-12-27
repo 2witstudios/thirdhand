@@ -51,6 +51,24 @@ fn what_is_unread_counts_only_as_close_as_five_things() {
     }
 }
 
+/// In a window about one thing every text is about it. One that wasn't read makes it unclear from anywhere there, also
+/// for who may do the rest, and nothing is said to be at "never".
+#[test]
+fn what_is_unread_in_a_small_window_makes_it_unclear() {
+    let may = common::table(&common::may("test.app", &[What::Send, What::Delete]));
+    for (name, count, asks) in
+        [("Send", 20, true), ("Delete", 20, true), ("Send", 60, false), ("Delete", 60, false)]
+    {
+        let c = named(Role::Button, name);
+        let mut view = plain(&[], &c);
+        view.controls.extend((0..count).map(|i| text(100 + i, "Up to date")));
+        let came = |view: &View| matches!(judge(&may, view, Action::Press(c.clone())), Verdict::Ask(_));
+        assert!(!came(&view), "{name}: all was read");
+        view.controls.last_mut().unwrap().label.clear();
+        assert_eq!(came(&view), asks, "{name} with {count} texts");
+    }
+}
+
 /// In its own group it counts from anywhere, and in one beside it only if it is close.
 #[test]
 fn what_is_unread_in_its_own_group_counts() {
