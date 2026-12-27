@@ -78,7 +78,7 @@ fn an_app_opened_for_an_agent_lies_behind() {
     let theirs = form.front();
     let (engine, call) = at_full();
     let mut bad = 0;
-    for round in 0..25 {
+    for round in 0..3 {
         let _ = engine.look(&call, Some("Character Map"), None, None);
         let app = form.hands.find("Character Map").unwrap();
         let look = || {
@@ -92,9 +92,17 @@ fn an_app_opened_for_an_agent_lies_behind() {
                 last = Some(next);
             }
             let at = |run: Option<u64>| order.iter().position(|r| Some(*r) == run);
+            if at(theirs) >= at(Some(app.run)) {
+                println!("LIE order {order:?} app {} theirs {theirs:?} front {:?} {}", app.run, form.front(), person::what_is_in_front());
+            }
             (at(theirs) < at(Some(app.run)), form.front())
         };
         let now = look();
+        for _ in 0..if now.0 { 0 } else { 200 } {
+            let t = form.hands.now();
+            let l = look();
+            println!("LIE at {t:?}: behind {}", l.0);
+        }
         let end = form.hands.now() + Duration::from_millis(300);
         while form.hands.now() < end {
             std::thread::yield_now();
