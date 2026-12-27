@@ -5,20 +5,19 @@ use std::collections::HashSet;
 use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use std::sync::LazyLock;
 
+use crate::draft::{Draft, along};
 use crate::hands::{Action, App, Moment};
-use crate::names::{self, amounts, answers, pastes};
+use crate::names::pastes;
 use crate::reach::{Cursor, cursor};
-use crate::risk::{Found, Risk, blank, quoted};
-use crate::says::{scope, sentence};
-use crate::view::{Control, Id, Role, Tick, View};
+use crate::risk::{Found, quoted};
+use crate::says::scope;
+use crate::view::{Control, Role, View};
 
 /// Different each time the engine starts, so nobody can prepare two windows that get the same number.
 static KEYS: LazyLock<RandomState> = LazyLock::new(RandomState::new);
 
 /// About how much of what goes along fits in a question, in characters. The name and the sums always do.
 const FITS: usize = 700;
-/// How many sums of money are told.
-const MANY: usize = 12;
 
 /// The controls that a step is about: those of its window.
 fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
@@ -35,46 +34,18 @@ fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
 /// What the person reads. Whatever doesn't fit is said not to; nothing is cut in the middle.
 pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> String {
     let around = about(app, action, view);
-    // What is selected behind a dialog is what the dialog is about.
-    let behind = view.controls.iter().filter(|c| c.selected && c.role == Role::Row && !around.contains(c));
-    let goes: Vec<String> =
-        if action.commits() { around.iter().chain(behind).filter_map(along).collect() } else { Vec::new() };
-    // What a list holds was written by anyone, and is no part of this unless it is selected.
-    let tells = |c: &&Control| !c.role.writes() && c.role != Role::Row;
-    let texts = || around.iter().filter(tells).flat_map(|c| [&c.label, &c.value]);
+    let Draft { sums, listed, set, there, mut untold, picture } = Draft::of(app, action, view, around, found);
     let mut all = found.title.clone();
-    // A step that only goes somewhere or opens a file isn't about the window.
-    let here = action.commits() && !matches!(found.risks[..], [Risk::Go | Risk::Open]);
-    let mut sums: Vec<String> = Vec::new();
-    let window = texts().filter(|_| here);
-    for text in [&found.title].into_iter().chain(&found.says).chain(&goes).chain(window) {
-        for sum in amounts(text) {
-            if !sums.contains(&sum) {
-                sums.push(sum);
-            }
-        }
-        if sums.len() > MANY {
-            break;
-        }
-    }
-    if sums.len() > MANY {
-        sums.truncate(MANY);
-        sums.push("and more sums".to_owned());
-    }
     if !sums.is_empty() && all.trim_matches(['“', '”']) != sums[0] {
         all = format!("{}: {all}", sums.join(", "));
     }
-    // Whatever is said in a sentence and isn't told here.
-    let says: HashSet<&str> = found.says.iter().map(String::as_str).collect();
-    let told = |t: &str| says.contains(t) || found.title.contains(&quoted(t)) || t == app.name;
-    let mut left_out = texts().filter(|t| here && sentence(t) && !told(t)).count();
     let mut room = FITS;
     let mut add = |intro: &str, things: Vec<String>| {
         let mut some = Vec::new();
         for thing in things {
             let long = thing.chars().count() + 2;
             if long > room {
-                left_out += 1;
+                untold += 1;
             } else {
                 room -= long;
                 some.push(thing);
@@ -85,67 +56,19 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> S
         }
     };
     add("The window says", found.says.iter().map(|t| quoted(t)).collect());
-    add("With", goes);
-    let subject = action.control().map(|c| c.id);
-    if here {
-        // Recipients and attachments are often small buttons.
-        let small = around.len() <= SMALL;
-        let others = around.iter().filter(|c| Some(c.id) != subject && c.of.is_none() && other(c));
-        let (told, rest): (Vec<_>, Vec<_>) = others.partition(|c| small || carries(&c.label));
-        add("Also there:", told.into_iter().map(|c| quoted(&c.label)).collect());
-        left_out += rest.len();
-    }
-    if here && subject.is_some_and(|id| picture_near(around, id)) {
+    add("With", set);
+    add("In a list there:", listed);
+    add("Also there:", there);
+    if picture {
         all += ". Beside it is a picture that couldn't be read";
     }
-    if left_out > 0 {
-        all += &format!(". {left_out} more in the window not told here: look there before you say yes");
+    if untold > 0 {
+        all += &format!(". {untold} more in the window not told here: look there before you say yes");
     }
     if view.cut {
         all += ". The window has more in it than could be read";
     }
     all
-}
-
-/// How many controls a window has at most when it is about one thing.
-const SMALL: usize = 40;
-
-/// Whether it is a button or the like whose name isn't one that buttons have everywhere.
-fn other(c: &Control) -> bool {
-    matches!(c.role, Role::Button | Role::Link | Role::Image)
-        && !blank(&c.label)
-        && !names::known(&c.label)
-        && answers(&c.label).is_none()
-        && !names::agrees(&c.label)
-}
-
-/// Whether a name is one of somebody or something that goes along: an address or a file.
-fn carries(label: &str) -> bool {
-    label.contains('@') || names::file(label)
-}
-
-/// Whether a picture without a name stands within a few places of it.
-fn picture_near(around: &[Control], id: Id) -> bool {
-    let Some(at) = around.iter().position(|c| c.id == id) else { return false };
-    let near = &around[at.saturating_sub(5)..around.len().min(at + 6)];
-    near.iter().any(|c| c.role == Role::Image && c.id != id && blank(&c.label) && blank(&c.value))
-}
-
-/// What a control says that goes along with a step: what is chosen, filled in or ticked.
-pub(crate) fn along(c: &Control) -> Option<String> {
-    let name = quoted(if c.label.trim().is_empty() { &c.value } else { &c.label });
-    if c.secure {
-        None
-    } else if c.selected && !matches!(c.role, Role::Tab | Role::Option) {
-        Some(format!("{name} selected"))
-    } else if c.tick == Some(Tick::On) {
-        Some(format!("{name} on"))
-    } else if c.tick.is_some() && c.role != Role::Radio {
-        Some(format!("{name} off"))
-    } else {
-        let set = c.role.writes() || c.role.counts() || c.role == Role::Popup;
-        (set && !c.value.trim().is_empty()).then(|| format!("{}: {}", quoted(&c.label), quoted(&c.value)))
-    }
 }
 
 /// All that was judged: whatever differs, something else would be agreed to.
@@ -161,10 +84,8 @@ impl Exactly {
     pub(crate) fn of(app: &App, action: &Action, view: &View, found: &Found, at: Moment) -> Exactly {
         let mut all = KEYS.build_hasher();
         let mut clocks = Vec::new();
-        (app.run, &app.key, &found.risks, &found.title).hash(&mut all);
-        for text in &found.says {
-            text.hash(&mut all);
-        }
+        (app.run, &app.key, &found.risks, &found.title, view.cut).hash(&mut all);
+        found.says.iter().for_each(|text| text.hash(&mut all));
         action.control().map(|c| c.id).hash(&mut all);
         match action {
             Action::Pick { option, .. } => option.label.hash(&mut all),
@@ -181,7 +102,7 @@ impl Exactly {
         }
         for c in around {
             // A time that is part of what is asked has to stay as it is.
-            let told = says.contains(c.value.as_str());
+            let told = says.contains(c.value.as_str()) || along(c).is_some();
             let time = if c.role == Role::Text && !told { clock(&c.value) } else { None };
             clocks.extend(time);
             let value = if time.is_some() { "a clock" } else { &c.value };
@@ -208,7 +129,7 @@ const A_DAY: u64 = 24 * 60 * 60;
 
 /// A time of day.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Clock {
+pub(crate) struct Clock {
     /// In seconds.
     at: u64,
     /// Whether it says which half of the day.
@@ -216,7 +137,7 @@ struct Clock {
 }
 
 /// The time of day, if that is all it says.
-fn clock(text: &str) -> Option<Clock> {
+pub(crate) fn clock(text: &str) -> Option<Clock> {
     let digits = text.trim().trim_end_matches([' ', '.', 'A', 'P', 'M', 'a', 'p', 'm']);
     // "5:1" is odds, or a score.
     if digits.split(':').skip(1).any(|p| p.len() != 2) {

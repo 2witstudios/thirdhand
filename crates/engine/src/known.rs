@@ -9,37 +9,42 @@ pub(crate) static NAMES: List = List::new(
     "\
     undo, redo, copy, select all, deselect all, find, find next, find previous, find and replace, \
     search, search and replace, refresh, zoom in, zoom out, actual size, help, about, settings, \
-    preferences, options, details, more, more info, more details, learn more, show, hide, expand, \
-    collapse, expand all, collapse all, back, previous, previous page, next page, previous month, \
-    next month, today, minimize, full screen, enter full screen, exit full screen, new window, new tab, \
-    close window, close tab, merge all windows, bold, italic, underline, page setup, clear filter, \
-    clear filters, remove formatting, clear formatting, sort, filter, as list, as icons, as columns, \
-    don't delete, do not delete, rückgängig, kopieren, alles auswählen, suchen, hilfe, einstellungen, \
-    mehr, zurück, vorwärts, heute, vergrößern, verkleinern, nicht löschen, formatierung löschen, \
-    filter löschen, filter entfernen, rétablir, copier, tout sélectionner, rechercher, actualiser, aide, \
-    réglages, paramètres, préférences, plus, retour, précédent, aujourd'hui, ne pas supprimer, \
-    supprimer la mise en forme, effacer la mise en forme, effacer les filtres, deshacer, rehacer, \
-    copiar, seleccionar todo, buscar, actualizar página, ayuda, ajustes, preferencias, más, atrás, \
-    volver, anterior, hoy, no eliminar, borrar formato, borrar filtros, quitar filtros, desfazer, \
-    refazer, selecionar tudo, ajuda, configurações, voltar, hoje, não excluir, limpar formatação, \
-    limpar filtros, copia, seleziona tutto, cerca, aiuto, impostazioni, preferenze, indietro, \
-    precedente, oggi, non eliminare, cancella formattazione, rimuovi filtri, ongedaan maken, kopiëren, \
-    alles selecteren, zoeken, instellingen, voorkeuren, meer, terug, vorige, vandaag, niet verwijderen, \
-    opmaak wissen, filters wissen, ångra, kopiera, markera allt, sök, hjälp, inställningar, tillbaka, \
-    fortryd, kopiér, hjælp, indstillinger, tilbage, angre, kopier, hjelp, innstillinger, tilbake, \
-    cofnij, kopiuj, zaznacz wszystko, szukaj, pomoc, ustawienia, wstecz, dzisiaj, geri al, kopyala, \
-    tümünü seç, yardım, ayarlar, geri, bugün, отменить действие, копировать, выделить все, выбрать все, \
-    найти, справка, помощь, настройки, назад, сегодня, تراجع, نسخ, تحديد الكل, بحث, مساعدة, الإعدادات, \
-    رجوع, اليوم, העתק, בחר הכל, חפש, עזרה, הגדרות, חזרה, 重做, 复制, 全选, 查找, 搜索, 刷新, 帮助, 设置, 偏好设置, 更多, 返回, \
-    上一页, 下一页, 今天, 複製, 搜尋, 設定, コピー, すべて選択, 検索, ヘルプ, 環境設定, 戻る, 前へ, 今日, 실행 취소, 복사, 모두 선택, 찾기, 검색, 새로고침, \
-    도움말, 설정, 뒤로, 이전, 오늘, remove bullet, remove filter, remove filters, clear search, reset zoom, \
-    print preview, undo delete, align left, align right, align center, center, justify, strikethrough, \
-    page break, rotate clockwise, rotate counterclockwise, save as draft, fett, kursiv, unterstrichen, \
-    linksbündig, rechtsbündig, zentriert, gras, italique, souligné, negrita, cursiva, subrayado, \
-    negrito, itálico, sublinhado, grassetto, corsivo, sottolineato, vet, cursief, onderstrepen, fet, \
-    fed, pogrubienie, kursywa, kalın, italik, altı çizili, полужирный, курсив, подчеркнутый, 加粗, 斜体, 拷贝, \
-    太字, 굵게, print..., open..., paste, paste and match style, save as..., duplicate tab, zoom to fit, \
-    search..., find..., close",
+    preferences, options, details, more, more info, more details, learn more, show, expand, collapse, \
+    expand all, collapse all, back, previous, previous page, next page, previous month, next month, \
+    today, minimize, enter full screen, exit full screen, new window, new tab, close window, close tab, \
+    merge all windows, page setup, clear filter, clear filters, remove formatting, clear formatting, \
+    sort, filter, don't delete, do not delete, rückgängig, kopieren, alles auswählen, suchen, hilfe, \
+    einstellungen, mehr, zurück, vorwärts, heute, vergrößern, verkleinern, nicht löschen, \
+    formatierung löschen, filter löschen, filter entfernen, rétablir, copier, tout sélectionner, \
+    rechercher, actualiser, aide, réglages, paramètres, préférences, plus, retour, précédent, \
+    aujourd'hui, ne pas supprimer, supprimer la mise en forme, effacer la mise en forme, \
+    effacer les filtres, deshacer, rehacer, copiar, seleccionar todo, buscar, actualizar página, ayuda, \
+    ajustes, preferencias, más, atrás, volver, anterior, hoy, no eliminar, borrar formato, \
+    borrar filtros, quitar filtros, desfazer, refazer, selecionar tudo, ajuda, configurações, voltar, \
+    hoje, não excluir, limpar formatação, limpar filtros, copia, seleziona tutto, cerca, aiuto, \
+    impostazioni, preferenze, indietro, precedente, oggi, non eliminare, cancella formattazione, \
+    rimuovi filtri, ongedaan maken, kopiëren, alles selecteren, zoeken, instellingen, voorkeuren, meer, \
+    terug, vorige, vandaag, niet verwijderen, opmaak wissen, filters wissen, ångra, kopiera, \
+    markera allt, sök, hjälp, inställningar, tillbaka, fortryd, kopiér, hjælp, indstillinger, tilbage, \
+    angre, kopier, hjelp, innstillinger, tilbake, cofnij, kopiuj, zaznacz wszystko, szukaj, pomoc, \
+    ustawienia, wstecz, dzisiaj, geri al, kopyala, tümünü seç, yardım, ayarlar, geri, bugün, \
+    отменить действие, копировать, выделить все, выбрать все, найти, справка, помощь, настройки, назад, \
+    сегодня, تراجع, نسخ, تحديد الكل, بحث, مساعدة, الإعدادات, رجوع, اليوم, העתק, בחר הכל, חפש, עזרה, \
+    הגדרות, חזרה, 重做, 复制, 全选, 查找, 搜索, 刷新, 帮助, 设置, 偏好设置, 更多, 返回, 上一页, 下一页, 今天, 複製, 搜尋, 設定, コピー, すべて選択, \
+    検索, ヘルプ, 環境設定, 戻る, 前へ, 今日, 실행 취소, 복사, 모두 선택, 찾기, 검색, 새로고침, 도움말, 설정, 뒤로, 이전, 오늘, remove bullet, \
+    remove filter, remove filters, clear search, reset zoom, print preview, undo delete, page break, \
+    rotate clockwise, rotate counterclockwise, save as draft, 拷贝, print..., open..., paste, \
+    paste and match style, save as..., duplicate tab, zoom to fit, search..., find..., close",
+);
+/// How a text or a view looks. Harmless also as something to tick, where a name of the others can mean
+/// anything: a plan called "Plus".
+pub(crate) static STYLES: List = List::new(
+    "\
+    bold, italic, underline, strikethrough, align left, align right, align center, center, justify, \
+    fett, kursiv, unterstrichen, linksbündig, rechtsbündig, zentriert, gras, italique, souligné, \
+    negrita, cursiva, subrayado, negrito, itálico, sublinhado, grassetto, corsivo, sottolineato, vet, \
+    cursief, onderstrepen, fet, fed, pogrubienie, kursywa, kalın, italik, altı çizili, полужирный, \
+    курсив, подчеркнутый, 加粗, 斜体, 太字, 굵게, full screen, as list, as icons, as columns",
 );
 /// Names that are harmless on a link, which only leads there.
 pub(crate) static PLACES: List = List::new(
@@ -97,35 +102,6 @@ pub(crate) static DOUBTFUL: List = List::new(
     merge, reset, replace, create issue, start over, zusammenführen, ersetzen, zurücksetzen, remplacer, \
     réinitialiser, reemplazar, substituir, sostituisci, vervangen, ersätt, erstat, erstatt",
 );
-/// What begins with one of these only shows something: "Show grid".
-pub(crate) static SHOWS: List = List::new(
-    "\
-    view, show, sort, sort by, group by, filter, filter by, arrange by, find, search, preview, \
-    scroll to, zeige, zeigen, sortieren nach, gruppieren nach, filtern nach, suche, suchen, afficher, \
-    voir, consulter, trier, classer par, grouper par, filtrer, rechercher, chercher, aperçu, ver, \
-    mostrar, consultar, ordenar por, agrupar por, filtrar, buscar, vista previa, visualizar, exibir, \
-    classificar por, pesquisar, procurar, mostra, visualizza, vedi, ordina per, raggruppa per, filtra, \
-    cerca, anteprima, bekijk, toon, sorteren op, sorteer op, groeperen op, filteren op, zoeken, zoek, \
-    sortera efter, sök, vis, sorter efter, søg, pokaż, wyświetl, zobacz, sortuj, filtruj, szukaj, \
-    podgląd, показать, посмотреть, просмотреть, просмотр, сортировать, найти, поиск, показывать, عرض, \
-    إظهار, فرز حسب, ترتيب حسب, بحث, הצג, מיין, חפש, देखें, खोजें, zoom, zoom in on, learn more about",
-);
-/// The same in languages without spaces.
-pub(crate) static SHOWS_UNSPACED: List = List::new(
-    "\
-    查看, 显示, 顯示, 檢視, 排序, 搜索, 搜尋, 筛选, 篩選, ดู, แสดง, ค้นหา",
-);
-/// The same at the end, where some languages have their verbs.
-pub(crate) static SHOWS_LAST: List = List::new(
-    "\
-    anzeigen, einblenden, ausblenden, ansehen, suchen, sortieren, filtern, weergeven, bekijken, tonen, \
-    göster, görüntüle, देखें",
-);
-/// The same without spaces.
-pub(crate) static SHOWS_LAST_UNSPACED: List = List::new(
-    "\
-    排序, を表示, の表示, 検索, 並べ替え, を見る, 보기, 표시, 검색, 정렬",
-);
 /// Menus of the menu bar that show, order or move around what is there, and change nothing.
 pub(crate) static LOOKING: List = List::new(
     "\
@@ -152,7 +128,7 @@ pub(crate) static FORMATS: List =
 /// Menus further in whose items only put something in order.
 pub(crate) static SORTS: List = List::new(
     "\
-    sort, sort by, group by, arrange by, filter by, clean up by, show columns, sortieren nach, \
+    zoom, sort, sort by, group by, arrange by, filter by, clean up by, show columns, sortieren nach, \
     gruppieren nach, trier par, classer par, ordenar por, agrupar por, classificar por, ordina per, \
     raggruppa per, sorteer op, sorteren op, sortera efter, sorter efter, sortuj według, сортировка, \
     сортировать по, 排序方式, 並べ替え, 表示順序, 정렬 기준",
@@ -211,15 +187,28 @@ pub(crate) static SAYS_UNSPACED: List = List::new(
     "\
     没有结果, 未找到, 已保存, 已是最新, 欢迎, 沒有結果, 見つかりません, 保存しました, 最新です, 결과 없음, 찾을 수 없습니다, 저장되었습니다",
 );
-/// How a question begins that is about what comes right after, or at its end.
+/// How a question begins that is about what comes right after.
 pub(crate) static ASKS: List = List::new(
     "\
     are you sure, are you sure you want to, are you sure you wish to, do you want to, \
-    do you really want to, would you like to, möchten sie, möchtest du, wollen sie, voulez vous, \
-    voulez vous vraiment, êtes vous sûr de vouloir, quieres, desea, seguro que quieres, deseja, \
-    tem certeza de que deseja, tem certeza que deseja, vuoi, vuoi davvero, sei sicuro di voler, wilt u, \
-    wil je, weet u zeker dat u, weet je zeker dat je, vill du, vil du, czy na pewno chcesz, czy chcesz, \
-    вы уверены что хотите, вы хотите, هل تريد, هل أنت متأكد من",
+    do you really want to, would you like to, voulez vous, voulez vous vraiment, \
+    êtes vous sûr de vouloir, quieres, desea, seguro que quieres, deseja, tem certeza de que deseja, \
+    tem certeza que deseja, vuoi, vuoi davvero, sei sicuro di voler, vill du, vil du, \
+    czy na pewno chcesz, czy chcesz, вы уверены что хотите, вы хотите, هل تريد, هل أنت متأكد من",
+);
+/// The same where the verb it is about comes last.
+pub(crate) static ASKS_LAST: List = List::new(
+    "möchten sie, möchtest du, wollen sie, wilt u, wil je, weet u zeker dat u, weet je zeker dat je",
+);
+/// What keeps something from happening. A no to that lets it happen.
+pub(crate) static PREVENTS: List = List::new(
+    "\
+    block, stop, cancel, reject, decline, deny, revoke, withdraw, abort, halt, disable, deactivate, \
+    blockieren, sperren, stoppen, ablehnen, abbrechen, widerrufen, bloquer, refuser, arrêter, révoquer, \
+    annuler, bloquear, rechazar, detener, cancelar, revocar, recusar, parar, revogar, bloccare, blocca, \
+    rifiutare, annullare, revocare, blokkeren, weigeren, annuleren, intrekken, blockera, avvisa, \
+    stoppa, blokere, afvise, avvise, zablokować, odrzucić, zatrzymać, anulować, engellemek, reddetmek, \
+    заблокировать, отклонить, остановить, отменить, отозвать, حظر, رفض, إيقاف, إلغاء",
 );
 /// With one of these, a sentence says what a button does, or when.
 pub(crate) static CONDITIONS: List = List::new(
@@ -243,13 +232,22 @@ pub(crate) static SEARCHES: List = List::new(
     cerca, zoeken, zoek, sök, søg, søk, szukaj, wyszukaj, ara, поиск, найти, بحث, חיפוש, खोजें, 搜索, 搜尋, \
     查找, 検索, 검색, ค้นหา",
 );
-/// Buttons without which what is chosen in a window doesn't count.
-pub(crate) static APPLIES: List = List::new(
+/// Buttons in a dialog without which what is chosen there doesn't count.
+pub(crate) static COMMITS: List = List::new(
     "\
     ok, okay, apply, save, save changes, submit, anwenden, übernehmen, speichern, sichern, appliquer, \
     enregistrer, aplicar, guardar, salvar, applica, salva, toepassen, opslaan, använd, verkställ, spara, \
     anvend, gem, bruk, lagre, zastosuj, zapisz, uygula, kaydet, ок, применить, сохранить, تطبيق, حفظ, \
     应用, 保存, 套用, 儲存, 適用, 적용, 저장, 确定, 確定, 확인",
+);
+/// The same in an app's own window, where "Save" can be for something else.
+pub(crate) static APPLIES: List = List::new(
+    "\
+    apply, apply changes, apply now, save changes, anwenden, übernehmen, änderungen speichern, appliquer, \
+    enregistrer les modifications, aplicar, guardar cambios, salvar alterações, applica, salva modifiche, \
+    toepassen, wijzigingen opslaan, använd, verkställ, spara ändringar, anvend, bruk, zastosuj, \
+    zapisz zmiany, uygula, değişiklikleri kaydet, применить, сохранить изменения, تطبيق, 应用, 保存更改, 套用, \
+    適用, 変更を保存, 적용, 변경사항 저장",
 );
 /// What binds somebody, gives access or rings: no job was approved for that.
 pub(crate) static BINDS: List = List::new(

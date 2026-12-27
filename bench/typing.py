@@ -4,7 +4,6 @@ import json, os, pathlib, subprocess, sys, time; sys.path.append(str(pathlib.Pat
 import here
 from here import APP, OUT, WINDOWS
 from mcp import Client, start
-if not ("CI" in os.environ or "--nobody-here" in sys.argv): sys.exit("this takes the front and the keyboard. Run it in CI, or with --nobody-here")
 STATE = OUT / "typing-state.json"; WANT = {"status": "created", "name": "Ada Lovelace", "email": "ada@example.com", "plan": "Team yearly", "newsletter": True}
 start(refuse_all=True); c = Client(); bad = []
 def fixture():

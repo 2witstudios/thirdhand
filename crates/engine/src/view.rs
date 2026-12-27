@@ -223,6 +223,39 @@ impl View {
         self.files == other.files && self.controls == other.controls
     }
 
+    /// Whether nothing in it is another, whenever it was read.
+    pub fn alike(&self, other: &View) -> bool {
+        let but_when = |v: &View| (v.focus, v.default, v.cut);
+        self.same(other) && but_when(self) == but_when(other)
+    }
+
+    /// The rows of the list this one is in, with what is in them: what follows one another without anything else
+    /// in between.
+    pub fn list(&self, id: Id) -> &[Control] {
+        let Some(at) = self.controls.iter().position(|c| c.id == id) else { return &[] };
+        let depth = self.controls[at].depth;
+        let part = |c: &&Control| c.depth > depth || c.depth == depth && c.role == Role::Row;
+        let before = self.controls[..at].iter().rev().take_while(part).count();
+        let after = self.controls[at..].iter().take_while(part).count();
+        &self.controls[at - before..at + after]
+    }
+
+    /// What is [`around`](Self::around) this one, without what is in dialogs of its own there.
+    pub fn own(&self, id: Id) -> Vec<&Control> {
+        let mut inner: Option<u8> = None;
+        let mut own = Vec::new();
+        for (i, c) in self.around(id).iter().enumerate() {
+            if inner.is_some_and(|depth| c.depth > depth) {
+                continue;
+            }
+            inner = (i > 0 && c.role == Role::Dialog).then_some(c.depth);
+            if inner.is_none() {
+                own.push(c);
+            }
+        }
+        own
+    }
+
     /// The controls of the window this one is in, itself included. A dialog that says nothing belongs to
     /// what is around it.
     pub fn around(&self, id: Id) -> &[Control] {
