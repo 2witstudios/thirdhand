@@ -3,12 +3,12 @@
 //! find → judge → do → see. `steps` says what each kind of step does on that way.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::asking::places;
 use crate::engine::{CHANGED, Going, Seat};
 use crate::filled::{Filled, holds};
-use crate::front::OneFront;
+use crate::front::{Back, OneFront};
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
 use crate::hands::{Action, Moment, Scope};
 use crate::place::{Place, Site};
@@ -47,8 +47,8 @@ pub(crate) struct Run<'a> {
     /// The websites the step is done on, once that was judged.
     pub(crate) on: Option<Vec<Site>>,
     pub(crate) filled: Vec<Filled>,
-    /// The steps after which the front couldn't be given back.
-    pub(crate) kept_front: HashSet<usize>,
+    /// The steps after which the system didn't say that the front was back.
+    pub(crate) kept_front: HashMap<usize, Back>,
     pub(crate) left: Vec<Left>,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
@@ -88,7 +88,7 @@ impl<'a> Run<'a> {
             marked: false,
             on: None,
             filled: Vec::new(),
-            kept_front: HashSet::new(),
+            kept_front: HashMap::new(),
             left: Vec::new(),
             unfolded: None,
             stays_in_front: false,

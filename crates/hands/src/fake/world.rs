@@ -86,6 +86,8 @@ pub struct World {
     pub late_reports: u64,
     /// How often the system doesn't do it when the front is to go back.
     pub clings: usize,
+    /// Whether apps that are asked to come forward stay where they are, and nobody says so.
+    pub refuses: bool,
     pub(super) record: FrontRecord,
     /// Who came to the front and when, as far as the system hasn't said so yet.
     pub(super) changes: VecDeque<(Option<u64>, Moment)>,

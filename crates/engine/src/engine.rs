@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::find::Refs;
-use crate::front::OneFront;
+use crate::front::{Borrowed, OneFront};
 use crate::guard::{Ask, Guard, Question, Said, Verdict};
 use crate::hands::{App, Hands, Scope};
 use crate::jobs::Jobs;
@@ -24,7 +24,7 @@ use crate::table::{Ruled, Table};
 use crate::text::shown;
 use crate::told::Told;
 use crate::turns::{NoTurn, Turns};
-use crate::watch::{Borrowed, Doubts, Watch};
+use crate::watch::{Doubts, Watch};
 
 /// How long to wait for what. None of these is a pause: each ends as soon as there is an answer.
 #[derive(Clone, Debug)]

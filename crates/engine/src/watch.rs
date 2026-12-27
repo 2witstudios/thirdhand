@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use crate::engine::Limits;
+use crate::front::{Back, Borrowed};
 use crate::guard::Permit;
 use crate::hands::{
     Action, Answer, App, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Person, Scope, Ticket, Trouble, What,
@@ -52,19 +53,6 @@ impl Heard {
     pub(crate) fn handled(&self, ticket: Ticket) -> bool {
         self.0.contains(&ticket)
     }
-}
-
-/// One time the front was borrowed.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Borrowed {
-    /// By which permit. The platform's record names the same.
-    pub ticket: Ticket,
-    /// The person's app at the time, by its run.
-    pub from: Option<u64>,
-    /// From when the app was called forward to when the system said it no longer is in front.
-    pub took: Duration,
-    /// Whether the system said so. If not, the app may still be in front.
-    pub back: bool,
 }
 
 /// One app, watched for the length of one call.
@@ -375,6 +363,13 @@ impl Drop for Lease<'_, '_> {
         let back = gone(self.watch) || {
             self.watch.hands.give_back();
             gone(self.watch)
+        };
+        let front = self.watch.person().front;
+        let came = front.since > began || front.app.is_none_or(|a| a == app);
+        let back = match (back, came) {
+            (true, _) => Back::Returned,
+            (false, true) => Back::Kept,
+            (false, false) => Back::NeverCame,
         };
         let took = self.watch.now().since(self.began);
         let Lease { from, ticket, .. } = *self;

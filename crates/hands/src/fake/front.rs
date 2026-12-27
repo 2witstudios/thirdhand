@@ -45,6 +45,10 @@ impl World {
             self.pass_until(until, LONGEST_CALL);
             return if self.front == Some(run) { Ok(Answer::Handled) } else { Err(Trouble::Hung) };
         }
+        if self.refuses {
+            self.pass_until(until, Duration::from_millis(5));
+            return Ok(Answer::Handled);
+        }
         self.comes(run);
         self.pass_until(until, Duration::from_millis(5 + self.sluggish));
         self.arrives(run);
