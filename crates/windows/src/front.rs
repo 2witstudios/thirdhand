@@ -232,12 +232,15 @@ pub(crate) fn lay_on_its_app(window: isize) {
     if unsafe { GetAncestor(at(window), GA_ROOT) } != at(window) {
         return;
     }
-    let pid = desk::app_of(window);
-    if !state(|s| s.kept(pid)) || desk::front().is_some_and(|w| desk::app_of(w) == pid) {
+    let (pid, front) = (desk::app_of(window), desk::front());
+    if !state(|s| s.kept(pid)) || front.is_some_and(|w| desk::app_of(w) == pid) {
         return;
     }
     let all = desk::windows();
-    let Some(under) = all.iter().find(|w| w.handle != window && desk::app_of(w.handle) == pid) else {
+    // Below the one in front: a menu's shadow is a window too, and may lie on top already.
+    let behind = all.iter().position(|w| Some(w.handle) == front).map_or(0, |at| at + 1);
+    let Some(under) = all[behind..].iter().find(|w| w.handle != window && desk::app_of(w.handle) == pid)
+    else {
         return;
     };
     // SAFETY: handles and numbers. It waits for no app.

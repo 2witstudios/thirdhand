@@ -154,7 +154,9 @@ impl Walk {
         if shuts {
             return;
         }
-        let kids = self.kids(e, &inside);
+        // A list slides open, its end first, and an option is out of view until it has. All of them count.
+        let all = if open && self.held.is_some() { e.again().ok() } else { None };
+        let kids = self.kids(all.as_ref().unwrap_or(e), &inside);
         if !inside.row && kids.iter().any(is_row) {
             self.table(e.number_in_system(), kids, &inside);
         } else {
