@@ -102,3 +102,21 @@ pub(crate) fn shown(run: u64) -> HWND {
         last = Some(next);
     }
 }
+
+pub(crate) fn dump() {
+    use windows::Win32::UI::Accessibility::*;
+    unsafe {
+        let a: IUIAutomation = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER).unwrap();
+        match a.GetFocusedElement() {
+            Ok(e) => println!("  focused {:?} {:?} {:?}", e.CurrentClassName(), e.CurrentName(), e.CurrentControlType()),
+            Err(e) => println!("  focused {e:?}"),
+        }
+        println!("  in front {} {}", kind_in_front(), title_in_front());
+        let Ok(top) = a.ElementFromHandle(GetForegroundWindow()) else { return println!("  no element") };
+        let all = top.FindAll(TreeScope_Subtree, &a.CreateTrueCondition().unwrap()).unwrap();
+        for i in 0..all.Length().unwrap().min(40) {
+            let e = all.GetElement(i).unwrap();
+            println!("    {:?} {:?} focus {:?} selected {:?}", e.CurrentClassName().unwrap_or_default(), e.CurrentName().unwrap_or_default(), e.CurrentHasKeyboardFocus().map(|b| b.0), e.GetCurrentPropertyValue(UIA_SelectionItemIsSelectedPropertyId).map(|v| v.to_string()));
+        }
+    }
+}
