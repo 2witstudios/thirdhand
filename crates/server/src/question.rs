@@ -7,9 +7,9 @@ use std::time::Duration;
 use asking::{Answer, Button, Chat, Place, Rule, Word, flat};
 use engine::guard::{Ask, Question, Said};
 use engine::place::Site;
-use engine::rules::Where;
+use engine::rules::{Caller, Where};
 
-use crate::host::OwnWindow;
+use crate::host::{Calls, OwnWindow};
 
 pub use asking::IN_CHAT;
 
@@ -85,7 +85,7 @@ fn rule(question: &Question) -> Option<Rule> {
 
 /// Asks where the agent's chat is, or in our own window what can't be asked there.
 pub(crate) struct Through<'a> {
-    pub(crate) chat: &'a Chat<'a>,
+    pub(crate) chat: &'a Chat<'a, Calls>,
     pub(crate) in_chat: Duration,
     pub(crate) window: OwnWindow<'a>,
 }
@@ -100,5 +100,9 @@ impl Ask for Through<'_> {
             Answer::No => Said::No,
             Answer::Unanswered(why) => Said::Unanswered(why.words()),
         }
+    }
+
+    fn newest(&self) -> Option<Caller> {
+        self.chat.newest().map(|calls| calls.caller)
     }
 }

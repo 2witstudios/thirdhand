@@ -144,6 +144,10 @@ impl Ask for Asking<'_> {
         self.note.store(false, Ordering::SeqCst);
         said
     }
+
+    fn newest(&self) -> Option<Caller> {
+        self.person.newest()
+    }
 }
 
 /// Turns look and act into work on a platform.
@@ -275,12 +279,12 @@ impl Engine {
                 }
                 Err(Verdict::Ask(question)) => {
                     let what = question.what.clone();
-                    let yes = self.guard.ask(call.person, question, &|| self.halted(call).is_some());
+                    let yes = self.guard.ask(call.person, table, question, &|| self.halted(call).is_some());
                     if let Some(why) = self.halted(call) {
                         return Err(why.to_owned());
                     }
                     // With each yes there is one thing less to ask.
-                    table.hear(&yes.map_err(|no| format!("This was asked: {what}. {no}"))?);
+                    yes.map_err(|no| format!("This was asked: {what}. {no}"))?;
                 }
                 Err(Verdict::Go(_)) => return Ok(()),
             }
