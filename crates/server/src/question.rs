@@ -41,8 +41,7 @@ fn line(question: &Question) -> Option<asking::Question> {
     let window = flat(window).replace(['“', '”'], "\"");
     let place = if window.is_empty() { String::new() } else { format!(", in the window “{window}”") };
     let line = format!("{} {}{place}. It {risk}.", heading(question), flat(what));
-    // A yes to a whole job would be a second word here.
-    asking::Question::new(&line, &question.app, &[Word::Once])
+    asking::Question::new(&line, &question.app)
 }
 
 /// Asks where the agent's chat is, or in our own window what can't be asked there.
@@ -56,11 +55,11 @@ impl Ask for Through<'_> {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
         let Some(line) = line(question) else { return self.window.ask(question, over) };
         match self.chat.ask(&line, self.in_chat, over) {
-            Answer::Said(Word::Once) => Said::Once,
+            Answer::Yes(Word::Once) => Said::Once,
             Answer::No => Said::No,
             Answer::Nothing => Said::Nothing,
             // No other word is offered.
-            Answer::Nobody | Answer::Said(_) => Said::Nobody,
+            Answer::Nobody | Answer::Yes(_) => Said::Nobody,
         }
     }
 }

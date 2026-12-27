@@ -21,7 +21,7 @@ const UNANSWERED: &str = "dev.purepoint/unanswered";
 /// The longest question and app name that a chat takes.
 const LONGEST: (usize, usize) = (300, 100);
 
-/// How far an answer reaches. A question says which of these it offers; any other is no answer to it.
+/// How far a yes reaches. One that the question didn't offer is no answer to it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Word {
     /// Yes, this once.
@@ -30,8 +30,6 @@ pub enum Word {
     Job,
     /// Yes, and don't ask again.
     Always,
-    /// No, and don't ask again.
-    Never,
 }
 
 impl Word {
@@ -40,7 +38,6 @@ impl Word {
             Word::Once => "once",
             Word::Job => "job",
             Word::Always => "always",
-            Word::Never => "never",
         }
     }
 }
@@ -48,9 +45,9 @@ impl Word {
 /// What came back.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Answer {
-    /// The person chose this, which the question offered.
-    Said(Word),
-    /// The person said no.
+    /// The person said yes, this far.
+    Yes(Word),
+    /// The person said no. "Never" comes as this too: whoever showed the question keeps it, as the rule it brought.
     No,
     /// Nothing, in the time they had.
     Nothing,
@@ -64,21 +61,42 @@ pub struct Question {
     message: String,
     app: String,
     offers: Vec<Word>,
+    rule: Option<Value>,
 }
 
 impl Question {
     /// On one line, about this app, if any. The chat says itself who asks and on which machine. Nothing if it doesn't
-    /// fit: nobody can agree to what they weren't shown.
-    pub fn new(message: &str, app: &str, offers: &[Word]) -> Option<Question> {
+    /// fit: nobody can agree to what they weren't shown. It offers a yes for this once.
+    pub fn new(message: &str, app: &str) -> Option<Question> {
         let fits = message.chars().count() <= LONGEST.0;
-        fits.then(|| Question { message: flat(message), app: flat(app), offers: offers.to_vec() })
+        let (message, app) = (flat(message), flat(app));
+        fits.then(|| Question { message, app, offers: vec![Word::Once], rule: None })
+    }
+
+    /// Offers a yes for all of this job as well.
+    #[must_use]
+    pub fn for_the_job(mut self) -> Question {
+        self.offers.push(Word::Job);
+        self
+    }
+
+    /// Offers "always" and "never" as well. Either makes this rule, which is an object without its answer; whoever
+    /// shows the question tells the person what it says, and keeps it.
+    #[must_use]
+    pub fn for_good(mut self, rule: Value) -> Question {
+        self.offers.push(Word::Always);
+        self.rule = Some(rule);
+        self
     }
 
     /// As it is sent. Only the person can answer it.
     fn request(&self) -> Value {
         let app = &self.app;
         let fits = !app.trim().is_empty() && app.chars().count() <= LONGEST.1;
-        let mark = if fits { json!({"app": app}) } else { json!({}) };
+        let mut mark = if fits { json!({"app": app}) } else { json!({}) };
+        if let Some(rule) = &self.rule {
+            mark["rule"] = rule.clone();
+        }
         let offers: Vec<&str> = self.offers.iter().map(|w| w.text()).collect();
         let allow = json!({"type": "string", "enum": offers});
         let schema = json!({"type": "object", "properties": {KEY: allow}, "required": [KEY]});
@@ -108,7 +126,7 @@ fn said(responses: &Value, offers: &[Word]) -> Answer {
     match answer["action"].as_str() {
         Some("accept") if person => {
             let word = offers.iter().find(|w| answer["content"][KEY] == w.text());
-            word.map_or(Answer::Nobody, |w| Answer::Said(*w))
+            word.map_or(Answer::Nobody, |w| Answer::Yes(*w))
         }
         Some("decline") if person => Answer::No,
         // The time was up, or whatever asked was stopped.

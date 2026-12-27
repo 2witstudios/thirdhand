@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 
 /// Changes a price, if the person says so.
 struct Shop {
-    offers: Vec<Word>,
+    job: bool,
+    always: bool,
     most: Duration,
 }
 
@@ -38,7 +39,9 @@ impl Program for Shop {
     }
 
     fn run(&self, to: &String, caller: String, chat: &Chat<'_>) -> Done {
-        let question = Question::new(&format!("Set the price to {to}?"), "Shop", &self.offers);
+        let question = Question::new(&format!("Set the price to {to}?"), "Shop");
+        let question = question.map(|q| if self.job { q.for_the_job() } else { q });
+        let question = question.map(|q| if self.always { q.for_good(json!({"what": "publish"})) } else { q });
         let answer = match question {
             Some(q) if chat.says_it_asks() => format!("{:?}", chat.ask(&q, self.most, &|| chat.ended())),
             Some(_) => "can't ask".to_owned(),
@@ -97,13 +100,13 @@ fn yes(word: &str) -> Value {
     json!({"action": "accept", "content": {"allow": word}, "_meta": {"dev.purepoint/answered-by": "person"}})
 }
 
-fn shop(offers: &[Word]) -> Shop {
-    Shop { offers: offers.to_vec(), most: Duration::from_secs(5) }
+fn shop() -> Shop {
+    Shop { job: false, always: false, most: Duration::from_secs(5) }
 }
 
 #[test]
 fn it_is_known_by_what_the_program_says() {
-    let mut c = Client::new(shop(&[Word::Once]), true);
+    let mut c = Client::new(shop(), true);
     let about = c.ask("server/discover", json!({}));
     assert_eq!(about["capabilities"], json!({"tools": {}, "extensions": {"com.example/shop": {}}}));
     assert_eq!(about["instructions"], "`price` changes a price.");
@@ -112,34 +115,45 @@ fn it_is_known_by_what_the_program_says() {
     assert_eq!(c.ask("tools/list", json!({}))["tools"], json!([{"name": "price"}]));
 }
 
-/// Every word that is offered comes back as itself, and one that isn't offered is nobody's.
+/// A yes that is offered comes back as itself, and one that isn't offered is nobody's.
 #[test]
 fn only_what_is_offered_is_an_answer() {
-    let all = [(Word::Once, "once"), (Word::Job, "job"), (Word::Always, "always"), (Word::Never, "never")];
-    for (offered, _) in all {
-        let mut c = Client::new(shop(&[offered]), true);
-        for (word, text) in all {
+    let words = [(Word::Once, "once"), (Word::Job, "job"), (Word::Always, "always")];
+    for (job, always) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut c = Client::new(Shop { job, always, ..shop() }, true);
+        let offered = [true, job, always];
+        for ((word, text), offered) in words.into_iter().zip(offered) {
             let (question, said) = c.price(yes(text));
-            let answer = if word == offered { Answer::Said(word) } else { Answer::Nobody };
+            let answer = if offered { Answer::Yes(word) } else { Answer::Nobody };
             assert_eq!(said, format!("tests: {answer:?}"));
             assert_eq!(question["message"], "Set the price to 4.99?");
+            let named = words.iter().zip([true, job, always]).filter(|w| w.1).map(|w| w.0.1);
+            assert_eq!(
+                question["requestedSchema"]["properties"]["allow"]["enum"],
+                json!(named.collect::<Vec<_>>())
+            );
+            // "always" may only be offered with the rule that it makes, and the rule only with "always".
+            let mark = &question["_meta"]["dev.purepoint/person-only"];
+            let rule = if always { json!({"what": "publish"}) } else { Value::Null };
+            assert_eq!((&mark["app"], &mark["rule"]), (&json!("Shop"), &rule));
         }
+        // Never is a no like any other here. It is no word of its own.
+        let mut no = yes("never");
+        assert_eq!(c.price(no.clone()).1, "tests: Nobody");
+        no["action"] = json!("decline");
+        assert_eq!(c.price(no).1, "tests: No");
+        // Without the person's name on it, no word is one.
+        let mut unsigned = yes("once");
+        unsigned["_meta"] = json!({});
+        assert_eq!(c.price(unsigned).1, "tests: Nobody");
     }
-    let mut c = Client::new(shop(&all.map(|a| a.0)), true);
-    let (question, said) = c.price(yes("job"));
-    let offers = &question["requestedSchema"]["properties"]["allow"]["enum"];
-    assert_eq!((offers, said.as_str()), (&json!(["once", "job", "always", "never"]), "tests: Said(Job)"));
-    // Without the person's name on it, no word is one.
-    let mut unsigned = yes("once");
-    unsigned["_meta"] = json!({});
-    assert_eq!(c.price(unsigned).1, "tests: Nobody");
 }
 
 #[test]
 fn a_program_learns_that_it_cannot_ask() {
-    let mut c = Client::new(shop(&[Word::Once]), false);
+    let mut c = Client::new(shop(), false);
     assert_eq!(c.price(Value::Null).1, "tests: can't ask");
-    let mut slow = Client::new(Shop { most: Duration::from_millis(20), ..shop(&[Word::Once]) }, true);
+    let mut slow = Client::new(Shop { most: Duration::from_millis(20), ..shop() }, true);
     let call = json!({"name": "price", "arguments": {"to": "4.99"}});
     let state = slow.ask("tools/call", call.clone())["requestState"].clone();
     std::thread::sleep(Duration::from_millis(200));
@@ -150,8 +164,8 @@ fn a_program_learns_that_it_cannot_ask() {
 
 #[test]
 fn a_question_is_shown_whole_or_not_at_all() {
-    assert!(Question::new(&"a".repeat(300), "", &[Word::Once]).is_some());
-    assert_eq!(Question::new(&"a".repeat(301), "", &[Word::Once]), None);
-    let sly = Question::new("Set it\nto 1\u{202e}?", "Shop", &[Word::Once]);
-    assert_eq!(sly, Question::new("Set it to 1 ?", "Shop", &[Word::Once]));
+    assert!(Question::new(&"a".repeat(300), "").is_some());
+    assert_eq!(Question::new(&"a".repeat(301), ""), None);
+    let sly = Question::new("Set it\nto 1\u{202e}?", "Shop");
+    assert_eq!(sly, Question::new("Set it to 1 ?", "Shop"));
 }
