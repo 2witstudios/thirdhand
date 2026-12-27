@@ -74,3 +74,19 @@ fn a_title_that_only_names_a_thing_stops_nothing() {
         }
     }
 }
+
+/// The guard's description says "a card".
+#[test]
+fn a_card_by_any_name_is_erased() {
+    let titles = ["Format Card", "Format SSD", "Format microSD", "Quick Format E:", "Format phone storage"];
+    let missed: Vec<_> = titles.into_iter().filter(|t| !stops(t, "Start", What::Delete)).collect();
+    assert!(missed.is_empty(), "{missed:?}");
+}
+
+/// Only a drive's letter is one: it stands before a colon.
+#[test]
+fn a_letter_that_is_no_drive_erases_nothing() {
+    let titles = ["Format Column A", "Format Axis Y", "Format Plan B", "Format as: Text"];
+    let stopped: Vec<_> = titles.into_iter().filter(|t| stops(t, "OK", What::Delete)).collect();
+    assert!(stopped.is_empty(), "{stopped:?}");
+}

@@ -17,7 +17,7 @@ use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{Risk, SHORTENED, blank, quoted, title};
 use crate::rules::Where;
-use crate::says::{behind_too, scope};
+use crate::says::{behind_too, names_it, questions, scope};
 use crate::text::{clip, plainly};
 use crate::view::{Control, Role, View};
 
@@ -158,12 +158,20 @@ pub(crate) fn words(case: &Case<'_>, found: &Found) -> Words {
         to += ", and it isn't shown to whom";
         whole = false;
     }
-    // What a dialog has as its heading is what it asks.
-    let asks = about(app, action, view).first().is_some_and(|c| c.role == Role::Dialog);
-    let of_what = !(whom.is_empty() && names.is_empty())
-        || !(asks || under.is_none())
-        || set.iter().any(|c| action.control().is_none_or(|itself| itself.id != c.id))
-        || found.names_it();
+    // A question says itself what it is about, or it is who gets it or what is selected. What else stands in its window
+    // says it for no other: "Don't ask again", or the word that has to be typed.
+    let window = about(app, action, view);
+    let deed = found.acts_on();
+    let beside = |is: &dyn Fn(&Control) -> bool| {
+        set.iter().any(|c| action.control().is_none_or(|itself| itself.id != c.id) && is(c))
+    };
+    let dialog = window.first().is_some_and(|w| w.role == Role::Dialog);
+    let of_what = if deed && dialog || window.iter().any(questions) {
+        !whom.is_empty() || beside(&|c| c.selected && c.role == Role::Row) || window.iter().any(names_it)
+    } else {
+        let told = !(whom.is_empty() && names.is_empty()) || under.is_some() || beside(&|_| true);
+        !deed || told
+    };
     let along = |selected: bool, most| {
         set.iter().filter(|c| c.selected == selected).filter_map(|c| along_to(c, most)).collect::<Vec<_>>()
     };

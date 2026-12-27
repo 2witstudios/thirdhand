@@ -49,7 +49,7 @@ pub(crate) fn worded(label: &str) -> Vec<Risk> {
 }
 
 fn spoken(clear: &str, words: &str) -> Vec<Risk> {
-    let loses = loses(words);
+    let loses = loses(clear, words);
     if !loses && (HARMLESS.is(words) || NAMES.is(words) || STYLES.is(words))
         || !loses && one(clear) && shows(words) && !RISKY.begins(words)
     {

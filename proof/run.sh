@@ -17,7 +17,8 @@ suite=$!
   kill -ABRT "$suite"; sleep 2; kill -KILL "$suite" ) 2>/dev/null &
 limiter=$!
 wait "$suite"; code=$?
-pkill -P "$limiter"; kill "$limiter" 2>/dev/null
+kill "$limiter" $(pgrep -P "$limiter") 2>/dev/null  # itself first: with only its sleep ended it would go on to say that time is up
+wait "$limiter" 2>/dev/null  # or bash reports its end, with the words above in it
 if [ "$code" != 0 ]; then
   screencapture -x "$out/end.png"
   cp ~/.thirdhand/log.jsonl "$out/thirdhand.jsonl" 2>/dev/null
