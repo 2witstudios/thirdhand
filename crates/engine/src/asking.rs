@@ -53,18 +53,18 @@ fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
 
 /// Whether it confirms something: by its own name, or because its dialog or small window says so. There every button does
 /// it but a plain no. On a page a line can be about anything: a heading counts there, and what stands close to the button.
-/// "OK" and its like say nothing of their own, so for them it is any line.
+/// "OK" and its like say nothing of their own, so for them it is any line, also outside a dialog that the page draws.
 pub(crate) fn confirming(case: &Case<'_>, button: &str) -> bool {
     let used = used(&case.app, &case.action, case.view);
-    let id = used.as_ref().map(|c| c.id);
-    let own = id.and_then(|id| case.view.dialog(id)).unwrap_or(scope(&case.app, case.view, used.as_ref()));
-    let any = asks(own) || everywhere(button);
-    let at = own.iter().position(|c| Some(c.id) == id);
-    let close = |i: usize| at.is_some_and(|at| i.abs_diff(at) <= NEAR);
-    let says = |(i, c): (usize, &Control)| {
-        !c.role.acts() && (any || c.role == Role::Heading || close(i)) && confirms(c.words())
-    };
-    confirms(button) || !matches!(answers(button), Some(Answers::Refuses)) && own.iter().enumerate().any(says)
+    let around = scope(&case.app, case.view, used.as_ref());
+    let own = used.as_ref().and_then(|c| case.view.dialog(c.id)).unwrap_or_default();
+    let says = |c: &Control| !c.role.acts() && confirms(c.words());
+    let any = asks(around) || everywhere(button);
+    let at = around.iter().position(|c| used.as_ref().is_some_and(|u| u.id == c.id));
+    let near = |i: usize| at.is_some_and(|at| i.abs_diff(at) <= NEAR);
+    let there = |(i, c): (usize, &Control)| says(c) && (any || c.role == Role::Heading || near(i));
+    let said = own.iter().any(says) || around.iter().enumerate().any(there);
+    confirms(button) || said && !matches!(answers(button), Some(Answers::Refuses))
 }
 
 /// What can go along with it. Whatever a dialog sends off after "Send without a subject?" stands behind it.
