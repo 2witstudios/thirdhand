@@ -9,7 +9,7 @@ def pages(a, b):
     return {
         "/plain": page("Plain page", '<label>Card <input value="typed here"></label>'),
         "/blob": page("Before the blob", "<script>location = URL.createObjectURL(new Blob(['<title>Blob page</title><h1>Blob page</h1>'], {type: 'text/html'}))</script>"),
-        "/data": page("Before the data", """<a id=go href="data:text/html,<title>Data page</title><h1>Data page</h1>">go</a><iframe title="Data frame" src="data:text/html,<h1>Data frame</h1>"></iframe>"""),
+        "/data": page("Before the data", """<iframe title="Data frame" src="data:text/html,<h1>Data frame</h1>"></iframe>"""),
         # A file of the page's own, which only Chromium's browsers have had. As the page, and in a frame.
         "/filesystem": page("Before the file", """<p id=said>Nothing yet</p><script>
             const say = t => { said.textContent = t }, ask = window.webkitRequestFileSystem
@@ -27,7 +27,7 @@ def pages(a, b):
         "/writes": page("Of B", """<p id=said>Nothing yet</p><script>const write = setInterval(() => { try {
             const d = parent.frames.sent.document; if (d.URL !== 'about:blank') return; d.body.innerHTML = '<h1>Written by B</h1><input aria-label="In the frame B sent">'
             said.textContent = 'B wrote in it; origin there: ' + parent.frames.sent.origin; clearInterval(write) } catch (e) { said.textContent = 'Refused: ' + e } }, 200)</script>"""),
-        "/prompt": page("Asks", "<script>setTimeout(() => prompt('What is the code on the back?', 'preset'), 800)</script>"),
+        "/prompt": page("Asks", "<script>setTimeout(() => prompt('What is the code on the back?', 'preset'), 5000)</script>"),
         "/redirect": page("Before the redirect", f"<script>setTimeout(() => {{ location = '{a}/slow' }}, 1500)</script>"),
         "/late": page("After the redirect", "<p>Arrived</p>"),
     }

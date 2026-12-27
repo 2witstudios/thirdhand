@@ -1,6 +1,6 @@
 // What a browser's own record says of its pages, a JSON line whenever that changes.
 //   record <pid> <seconds> [all]     with `all`, every named thing outside the pages too
-//   record press <pid> <title>       presses this item of its menu bar
+//   record press <pid> <title>       presses the first item of its menu bar with this in its title
 import AppKit
 import ApplicationServices
 
@@ -31,7 +31,7 @@ final class Record {
 
 let a = CommandLine.arguments
 if a[1] == "press" {
-    func find(_ e: AXUIElement, _ depth: Int) -> AXUIElement? { if str(e, "AXTitle") == a[3], depth > 1 { return e }; for k in kids(e) { if let f = find(k, depth + 1) { return f } }; return nil }
+    func find(_ e: AXUIElement, _ depth: Int) -> AXUIElement? { if depth > 1, str(e, "AXTitle").contains(a[3]) { return e }; for k in kids(e) { if let f = find(k, depth + 1) { return f } }; return nil }
     let bar = get(AXUIElementCreateApplication(pid_t(a[2])!), "AXMenuBar") as! AXUIElement
     if let item = find(bar, 0) { print("enabled \(str(item, "AXEnabled")), pressed: \(AXUIElementPerformAction(item, "AXPress" as CFString).rawValue)") } else { print("no such item") }
     exit(0)

@@ -1,6 +1,6 @@
 name: Addresses
 # What browsers say the address of a page is. On demand: it is a table to read, not a check.
-on: { workflow_dispatch: , push: { branches: [pu/addresses] } }
+on: { workflow_dispatch: , push: { branches: [pu/addresses, pu/addresses-windows] } }
 permissions: { contents: read }
 concurrency: { group: "addresses-${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -17,6 +17,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: "windows ${{ matrix.browser }}", path: proof/out/addresses, retention-days: 7 }
   mac:
+    if: github.ref_name != 'pu/addresses-windows'
     runs-on: macos-26
     timeout-minutes: 20
     env: { PYTHONUNBUFFERED: 1 }
