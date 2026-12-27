@@ -2,6 +2,7 @@ use std::cell::Cell;
 
 use super::*;
 
+#[path = "unread.rs"]
 mod unread;
 
 /// A window that isn't real: what stands at each number, and what is in it.

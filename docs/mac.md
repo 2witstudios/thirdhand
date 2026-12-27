@@ -181,6 +181,9 @@ menu bar.
 
 - `AXValue` set on a pop-up answers "success" and does nothing. The answer is no proof that something was chosen, so
   the value is read afterwards and a wrong one is said.
+- **Shut again, AppKit's list says of nothing inside it any more**, from the first moment on (macOS 15, 6 of 6, run
+  52121756823). But the options read while it was open go on saying their names, and pressing one of them 2.8 s later chose
+  it, and the app was told (6 of 6). So the hands keep them until one is chosen. Not measured: SwiftUI's lists.
 - A list in AppKit or SwiftUI that was never open lists no items. Its options are read by opening it once: with the
   front, in a pause of the person's, shut again at once. One pointer movement breaks it off. From then on an item is
   pressed while the list is shut, with its name read again just before.

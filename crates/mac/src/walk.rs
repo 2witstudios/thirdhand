@@ -84,11 +84,21 @@ pub(crate) struct Kept<E> {
     small: HashSet<E>,
     /// The control whose options were asked for. Apps go on listing them after they are closed.
     pub(crate) unfolded: Option<Id>,
+    /// Its options as they were while it was open. AppKit's lists say of nothing inside them once they are shut, but the
+    /// options themselves go on answering, and can be pressed.
+    pub(crate) held: Vec<E>,
 }
 
 impl<E: Clone + Eq + Hash> Kept<E> {
     pub(crate) fn new() -> Self {
-        Kept { ids: HashMap::new(), next: 1, rows: HashMap::new(), small: HashSet::new(), unfolded: None }
+        Kept {
+            ids: HashMap::new(),
+            next: 1,
+            rows: HashMap::new(),
+            small: HashSet::new(),
+            unfolded: None,
+            held: Vec::new(),
+        }
     }
 
     /// Its number, for as long as it lives. `note` is for what we say about it ourselves.
@@ -260,7 +270,7 @@ impl<T: Tree> Walk<'_, T> {
         if c.role == Role::Text && !unread && !at.under.is_empty() && at.under.contains(c.words()) {
             return Ok(());
         }
-        let (told, first) = (is_told(&c, unread), self.out.len());
+        let (id, told, first) = (c.id, is_told(&c, unread), self.out.len());
         let nameless = told && !unread && c.role.acts() && c.label.is_empty() && c.value.is_empty();
         if told {
             self.out.push(Part::Told(c));
@@ -276,6 +286,12 @@ impl<T: Tree> Walk<'_, T> {
                     self.out.extend(row.into_iter().map(Part::Told));
                 }
                 _ => self.go(child, &inside)?,
+            }
+        }
+        let its = |p: &Part<T::El>| p.told().is_some_and(|o| o.of == Some(id));
+        if self.kept.unfolded == Some(id) && !self.out[first..].iter().any(its) {
+            for option in self.kept.held.clone() {
+                self.go(&option, &inside)?;
             }
         }
         if f.unread.inside {
@@ -365,4 +381,5 @@ impl<T: Tree> Walk<'_, T> {
 }
 
 #[cfg(test)]
+#[path = "../tests/unit/walk.rs"]
 mod tests;
