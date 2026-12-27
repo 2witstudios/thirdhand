@@ -2,6 +2,7 @@
 
 use app_store::check::AGE;
 use app_store::lists::LANGUAGES;
+use app_store::privacy::{DATA, PURPOSES};
 use serde_json::{Map, Value, json};
 
 use super::record::{BUNDLES, CATEGORIES, PEOPLE, PLATFORMS};
@@ -47,7 +48,7 @@ impl Site {
                     "versions": versions.iter().map(said).collect::<Vec<_>>() })
             })
             .collect();
-        json!({ "apps": apps, "agreement": self.agreement.get(), "platforms": PLATFORMS, "people": PEOPLE,
+        json!({ "apps": apps, "agreement": self.agreement.get(), "may": self.may("new-app"), "platforms": PLATFORMS, "people": PEOPLE,
             "bundles": BUNDLES.iter().filter(free).collect::<Vec<_>>(),
             "languages": LANGUAGES[..] })
     }
@@ -66,6 +67,8 @@ impl Site {
             .map(|s| {
                 let mut out = said(s);
                 out["versions"] = json!(versions(store, &s.id));
+                let draft = store.all("practiceDraft").find(|d| d.text("submission") == s.id);
+                out["draft"] = json!(draft.map_or("", |d| d.text("text")));
                 let item = |i: Thing| {
                     let event = store.all("appEvents").find(|e| e.id == i.linked("appEvent"));
                     json!({ "id": i.id, "state": i.text("state"), "version": i.linked("appStoreVersion"),
@@ -77,10 +80,12 @@ impl Site {
             .collect();
         json!({
             "app": said(app), "agreement": self.agreement.get(), "versions": versions_,
+            "may": self.may("privacy-publish"), "mayComply": self.may("compliance"),
+            "compliance": answers::compliance(store, &app.id),
             "info": { "id": info.id, "editable": open(info.text("state")), "names": names,
                 "category": info.linked("primaryCategory"), "categories": CATEGORIES,
                 "age": store.under(&info.id, "ageRatingDeclaration").first().map(said) },
-            "questions": { "age": AGE, "data": answers::DATA, "purposes": answers::PURPOSES,
+            "questions": { "age": AGE, "data": DATA, "purposes": PURPOSES,
                 "encryption": answers::ENCRYPTION },
             "privacy": said(&privacy), "submissions": submissions,
         })

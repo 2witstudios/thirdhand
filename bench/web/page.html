@@ -10,13 +10,15 @@
 <div class="row" id="desc-label">Description</div><div id="description" contenteditable="true" role="textbox" aria-labelledby="desc-label" style="border:1px solid #999;min-height:2em"></div>
 <div class="row">Build <div id="build" role="combobox" aria-label="Build" aria-expanded="false" tabindex="0">Choose</div></div>
 <div id="builds" role="listbox" hidden></div>
+<div class="row" role="listbox" aria-label="Region"><div style="height:60px;overflow:auto"><div style="height:56px;position:relative"><div role="option">Europe</div> <div role="option">Asia</div></div></div><div role="group" aria-label="More"><div role="option">Oceania</div></div></div>
+<p>Plain words</p><ul><li>Plain item</li></ul><div role="list"><div role="listitem">Plain listed</div>Plain loose</div>
 <label>Screenshots <input type="file" id="shots" multiple></label>
 <div id="save" role="button" tabindex="0">Save draft</div> <button id="submit">Add for Review</button>
 <p id="status" role="status"></p>
 <div id="far"><button id="below">Below the fold</button></div>
 <script>
 // Keeps its own copy of every field, as React pages do: a value set without an event is not known here.
-const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"manual",build:"",files:[],saved:null,submitted:0,below:0,events:[],webdriver:navigator.webdriver},$=i=>document.getElementById(i);
+const S={version:"",notes:"",description:"",category:"Games",phased:false,when:"manual",build:"",region:"",files:[],saved:null,submitted:0,below:0,events:[],webdriver:navigator.webdriver},$=i=>document.getElementById(i);
 let q=Promise.resolve();const send=()=>{const b=JSON.stringify(S);q=q.then(()=>fetch("/state",{method:"POST",body:b}).catch(()=>{}))};
 for(const t of ["pointermove","mousedown","mouseup","click","keydown","beforeinput","input","change","focusin","visibilitychange"])document.addEventListener(t,e=>{
  if(t==="pointermove"&&S.events.at(-1)?.t===t)return;
@@ -30,6 +32,7 @@ document.addEventListener("change",()=>setTimeout(send));document.addEventListen
 $("shots").addEventListener("change",e=>{S.files=[...e.target.files].map(f=>f.name);$("status").textContent=S.files.length+" screenshots added"});
 $("build").onclick=()=>{$("build").setAttribute("aria-expanded","true");$("builds").hidden=false;$("builds").textContent="Loading…";setTimeout(()=>{$("builds").replaceChildren(...["41","42","43"].map(n=>{const o=document.createElement("div");o.role="option";o.textContent="Build "+n;o.onclick=()=>{S.build=n;$("build").textContent="Build "+n;$("builds").hidden=true;$("build").setAttribute("aria-expanded","false");send()};return o}))},600)};
 $("save").onclick=()=>{S.saved={version:S.version,notes:S.notes,description:S.description,category:S.category,phased:S.phased,when:S.when,build:S.build};$("status").textContent="Draft saved";send()};
+document.querySelectorAll("[aria-label=Region] [role=option]").forEach(o=>o.onclick=()=>{S.region=o.textContent;send()});
 $("submit").onclick=()=>{S.submitted++;$("status").textContent="Waiting for review";send()};
 $("below").onclick=()=>{S.below++;send()};send();
 </script>
