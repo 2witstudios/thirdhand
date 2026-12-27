@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use super::{Refused, Site, answers, known, refuse, text};
-use crate::api::review::follow;
+use crate::api::review::{follow, inside};
 use crate::api::rules::open;
 use crate::api::store::{Store, Thing, to};
 
@@ -16,7 +16,14 @@ fn set(store: &mut Store, kind: &str, id: &str, name: &str, value: &str) {
 
 /// The versions a submission is about.
 pub(super) fn versions(store: &Store, submission: &str) -> Vec<String> {
-    store.under(submission, "items").iter().map(|i| i.linked("appStoreVersion").to_owned()).collect()
+    let all = inside(store, submission).map(|i| i.linked("appStoreVersion").to_owned());
+    all.filter(|v| !v.is_empty()).collect()
+}
+
+/// The rejected thing in a submission that is this, or is about this version.
+fn rejected(store: &Store, id: &str) -> Option<Thing> {
+    let mut all = store.all("reviewSubmissionItems").filter(|i| i.text("state") == "REJECTED");
+    all.find(|i| i.id == id || i.linked("appStoreVersion") == id).cloned()
 }
 
 /// What a version still needs, in the order of the pages.
@@ -96,16 +103,24 @@ impl Site {
     pub(super) fn add_for_review(&self, said: &Value) -> Result<Value, Refused> {
         self.signed()?;
         let mut store = self.apple.store.borrow_mut();
-        let version = known(&mut store, "appStoreVersions", text(said, "version"))?;
+        let again = rejected(&store, text(said, "item"));
+        if let Some(item) = again.as_ref().filter(|i| i.linked("appStoreVersion").is_empty()) {
+            drop(store);
+            return self.settle(item, "resolved");
+        }
+        let id = again.as_ref().map_or(text(said, "version"), |i| i.linked("appStoreVersion"));
+        let version = known(&mut store, "appStoreVersions", id)?;
         if !open(version.text("appVersionState")) {
             return refuse("", "This version can't be added in this status");
-        }
-        if version.text("appVersionState") == "REJECTED" {
-            return refuse("", "This version is in a submission with unresolved issues. Resubmit that one");
         }
         let still = missing(&mut store, &version);
         if !still.is_empty() {
             return Err(still.into_iter().map(|text| (String::new(), text)).collect());
+        }
+        // It goes back into the submission it was rejected in.
+        if let Some(item) = rejected(&store, &version.id) {
+            drop(store);
+            return self.settle(&item, "resolved");
         }
         let draft = store
             .all("reviewSubmissions")
@@ -130,6 +145,37 @@ impl Site {
         Ok(json!({ "submission": draft }))
     }
 
+    /// Opens something again that was rejected and marked as mended.
+    pub(super) fn edit_item(&self, said: &Value) -> Result<Value, Refused> {
+        self.signed()?;
+        let mut store = self.apple.store.borrow_mut();
+        let item = known(&mut store, "reviewSubmissionItems", text(said, "item"))?;
+        let of = store.find("reviewSubmissions", item.linked("reviewSubmission")).unwrap().text("state")
+            == "UNRESOLVED_ISSUES";
+        let marked = item.text("state") == "READY_FOR_REVIEW" || item.links.contains_key("resolved");
+        if !of || !marked {
+            return refuse("", "This can't be edited now");
+        }
+        store.find("reviewSubmissionItems", &item.id).unwrap().links.remove("resolved");
+        set(&mut store, "reviewSubmissionItems", &item.id, "state", "REJECTED");
+        if !item.linked("appStoreVersion").is_empty() {
+            follow(&mut store, item.linked("appStoreVersion"), "REJECTED");
+        }
+        Ok(json!({}))
+    }
+
+    /// Takes something rejected out of its submission, for good.
+    pub(super) fn remove_item(&self, said: &Value) -> Result<Value, Refused> {
+        self.signed()?;
+        let item = rejected(&self.apple.store.borrow(), text(said, "item"));
+        item.map_or_else(|| refuse("", "This can't be removed now"), |i| self.settle(&i, "removed"))
+    }
+
+    fn settle(&self, item: &Thing, how: &str) -> Result<Value, Refused> {
+        self.api("PATCH", &["reviewSubmissionItems", &item.id], json!({ "attributes": { how: true } }))?;
+        Ok(json!({ "submission": item.linked("reviewSubmission") }))
+    }
+
     /// Sends a draft, or sends a rejected one again.
     pub(super) fn submit(&self, said: &Value) -> Result<Value, Refused> {
         self.signed()?;
@@ -138,10 +184,16 @@ impl Site {
         if !["READY_FOR_REVIEW", "UNRESOLVED_ISSUES"].contains(&submission.text("state")) {
             return refuse("", "This submission was sent already");
         }
-        let all = versions(&store, &submission.id);
-        if all.is_empty() {
+        if inside(&store, &submission.id).next().is_none() {
             return refuse("", "There is nothing in this submission");
         }
+        if submission.text("state") == "UNRESOLVED_ISSUES"
+            && inside(&store, &submission.id)
+                .any(|i| i.text("state") == "REJECTED" && !i.links.contains_key("resolved"))
+        {
+            return refuse("", "Edit what was rejected and add it for review again, or remove it");
+        }
+        let all = versions(&store, &submission.id);
         let mut still = Vec::new();
         for id in all {
             let version = known(&mut store, "appStoreVersions", &id)?;
@@ -205,15 +257,45 @@ impl Site {
         Ok(json!({}))
     }
 
-    /// App Review rejects what waits for it.
+    /// The person puts an in-app event into the submission that isn't sent yet, beside the version.
+    pub(super) fn beside(&self, said: &Value) -> Result<(), Refused> {
+        let mut store = self.apple.store.borrow_mut();
+        let draft = store.all("reviewSubmissions").find(|s| s.text("state") == "READY_FOR_REVIEW").cloned();
+        let Some(of) = draft else { return refuse("", "There is no draft submission") };
+        let name = json!({ "referenceName": text(said, "name"), "eventState": "READY_FOR_REVIEW" });
+        let event = store.add(&of.app, "appEvents", name, json!({ "app": to("apps", &of.app) }));
+        let links = json!({ "reviewSubmission": to("reviewSubmissions", &of.id),
+            "appEvent": to("appEvents", &event) });
+        store.add(&of.app, "reviewSubmissionItems", json!({ "state": "READY_FOR_REVIEW" }), links);
+        Ok(())
+    }
+
+    /// App Review rejects what waits for it: the version, only its texts (`texts`), or what is beside it (`beside`).
     pub(super) fn reject(&self, said: &Value) -> Result<(), Refused> {
         let mut store = self.apple.store.borrow_mut();
         let of = waiting(&store)?;
         let words = if text(said, "text").is_empty() { REJECTION } else { text(said, "text") };
         message(&mut store, &of, "Apple", words, &["Screenshot-1.png".to_owned()]);
         set(&mut store, "reviewSubmissions", &of.id, "state", "UNRESOLVED_ISSUES");
-        for id in versions(&store, &of.id) {
-            follow(&mut store, &id, "REJECTED");
+        let (texts, beside) = (said["texts"] == true, said["beside"] == true);
+        for item in inside(&store, &of.id).filter(|i| i.text("state") != "ACCEPTED") {
+            let version = item.linked("appStoreVersion");
+            let no = version.is_empty() == beside;
+            set(
+                &mut store,
+                "reviewSubmissionItems",
+                &item.id,
+                "state",
+                if no { "REJECTED" } else { "ACCEPTED" },
+            );
+            if !version.is_empty() {
+                let state = match (no, texts) {
+                    (false, _) => "ACCEPTED",
+                    (true, true) => "METADATA_REJECTED",
+                    (true, false) => "REJECTED",
+                };
+                follow(&mut store, version, state);
+            }
         }
         Ok(())
     }
@@ -223,6 +305,9 @@ impl Site {
         let mut store = self.apple.store.borrow_mut();
         let of = waiting(&store)?;
         set(&mut store, "reviewSubmissions", &of.id, "state", "COMPLETE");
+        for item in inside(&store, &of.id) {
+            set(&mut store, "reviewSubmissionItems", &item.id, "state", "APPROVED");
+        }
         for id in versions(&store, &of.id) {
             for old in store.things.iter_mut().filter(|t| {
                 t.kind == "appStoreVersions" && t.app == of.app && t.text("platform") == of.text("platform")

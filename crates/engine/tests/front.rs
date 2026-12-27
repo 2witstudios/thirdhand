@@ -4,6 +4,7 @@
 
 mod common;
 
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use common::{Desk, confirmed};
@@ -13,8 +14,11 @@ use hands::fake::{Does, ELSEWHERE, apps};
 
 const KEPT: &str = "The front couldn't be given back";
 
+/// Saving it asks, since a plan is chosen in it, and the person says yes.
 fn form() -> Desk {
-    Desk::new(vec![apps::form(1), apps::settings(2)])
+    let desk = Desk::new(vec![apps::form(1), apps::settings(2)]);
+    desk.person.yes.store(true, Ordering::SeqCst);
+    desk
 }
 
 fn ms(ms: u64) -> Duration {
@@ -96,7 +100,14 @@ fn a_system_that_reports_late_is_waited_for() {
     assert_eq!(confirmed(&out), 1, "{}", out.text);
     assert!(out.borrowed[0].back && out.borrowed[0].took >= ms(30), "{:?}", out.borrowed);
     assert!(is_theirs(&desk));
+    // Later than there is time to wait for: what it says then is from before, and proves nothing.
+    let desk = form();
+    (desk.fake.world().late_reports, desk.fake.world().clings) = (234, 9);
+    let out = desk.does(&[("press", "cmd+s", "")]);
+    assert!(out.text.contains(KEPT) && !out.borrowed[0].back, "{}", out.text);
     // Coming forward, too, is what the system says.
+    let desk = form();
+    desk.fake.world().late_reports = 30;
     let out = desk.does(&[("front", "", "")]);
     assert_eq!(confirmed(&out), 1, "{}", out.text);
 }
@@ -117,11 +128,12 @@ fn it_is_not_borrowed_from_nobody() {
 fn what_takes_long_to_judge_is_not_judged_in_front() {
     // The window is as it was judged: no more to think about.
     let desk = form();
-    desk.fake.world().thinks = 15;
+    desk.fake.world().thinks = 60;
     let out = desk.does(&[("press", "cmd+s", "")]);
     assert_eq!(confirmed(&out), 1, "{}", out.text);
-    // It says something new whenever it is looked at.
-    let desk = form();
+    // It says something new whenever it is looked at. A yes would be for what it said before.
+    let mut desk = form();
+    desk.caller.trust = engine::guard::Trust::Full;
     desk.fake.world().thinks = 60;
     for at in 0..400 {
         desk.fake.world().by_itself(1, ms(at * 10), Does::Say(2, format!("New {at}")));

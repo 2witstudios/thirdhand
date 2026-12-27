@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::asking::{self, Exactly};
 use crate::hands::{Action, App, Kind, Moment, Ticket};
 use crate::job::Job;
+use crate::money::amounts;
 use crate::names;
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{self, Risk};
@@ -295,7 +296,7 @@ pub struct Case<'a> {
 /// The risks a job has to cover: a sum of money in the question is one, whatever the step is called.
 fn costs(found: &risk::Found, question: &Question) -> Vec<Risk> {
     let mut risks = found.risks.clone();
-    if !names::amounts(&question.what).is_empty() && !risks.contains(&Risk::Pay) {
+    if !amounts(&question.what).is_empty() && !risks.contains(&Risk::Pay) {
         risks.push(Risk::Pay);
     }
     risks
@@ -326,7 +327,7 @@ fn forbidden(app: &App, action: &Action, view: &View) -> Option<&'static str> {
         );
     }
     reach(app, action, view).iter().find_map(|thing| match thing {
-        Thing::Written(Cursor::In(c)) | Thing::Set(c) | Thing::Picked { of: c, .. } if secret(c) => {
+        Thing::Written(Cursor::In(c)) | Thing::Set(c, _) | Thing::Picked { of: c, .. } if secret(c) => {
             Some("thirdhand doesn't type passwords. Ask the person to.")
         }
         // Another computer's screen, or a field in a frame: whatever has the cursor there, it isn't told.
