@@ -1,7 +1,8 @@
 // Chooses options in another app's pop-up, one way at a time, while someone else works in front. Prints a JSON line for each.
 //   popup facts <pid>                      what the closed pop-up offers, and what setting it does
-//   popup <way> <pid> <times>              ways: open, shut, typed, plain, page, front, ordered, once; with 05 after it, in a pause of half a second
+//   popup <way> <pid> <times>              ways: open, shut, typed, plain, page, front, ordered, once, glimpse, died; with 05 after it, in a pause of half a second
 //   popup trial <pid>                     what choosing by typing needs, in front and behind
+//   popup lasting appkit|swiftui          how long a shut menu's items can be pressed, and after what changes
 //   popup leave-menu|leave-misled|leave-asked|leave-front <pid> [guard]     ends in the middle, with a helper that notices or without
 //   popup right|state <pid>                what a later process finds and can mend
 //   popup believe|active <pid>                    says it is active and ends without taking that back
@@ -81,10 +82,12 @@ func onScreen() -> [(id: UInt32, pid: pid_t, layer: Int)] {
 func menuShown(_ pid: pid_t) -> Bool { onScreen().contains { $0.pid == pid && $0.layer == 101 } }
 /// The windows that lie over the app's own, front first.
 func above(_ pid: pid_t) -> [(id: UInt32, pid: pid_t, layer: Int)] { Array(onScreen().filter { $0.layer == 0 }.prefix { $0.pid != pid }) }
-func raise(_ windows: [(id: UInt32, pid: pid_t, layer: Int)]) {
-    for w in windows.reversed() {
+/// Puts them back on top, and says for each what that answered.
+@discardableResult func raise(_ windows: [(id: UInt32, pid: pid_t, layer: Int)]) -> [String] {
+    windows.reversed().map { w in
         let theirs = get(AXUIElementCreateApplication(w.pid), "AXWindows") as? [AXUIElement] ?? []
-        if let it = theirs.first(where: { var id: UInt32 = 0; _ = windowOf($0, &id); return id == w.id }) { _ = press(it, "AXRaise") }
+        guard let it = theirs.first(where: { var id: UInt32 = 0; _ = windowOf($0, &id); return id == w.id }) else { return "\(w.pid) not among \(theirs.count)" }
+        return "\(w.pid)\(front() == w.pid ? " (front)" : "") \(press(it, "AXRaise"))"
     }
 }
 func shutMenu(_ pid: pid_t, _ p: AXUIElement) {
@@ -190,13 +193,20 @@ func choose(_ way: String, _ pid: pid_t, _ p: AXUIElement, _ option: String) -> 
     case "shut":
         guard let item = remembered[option] else { note = "no item was remembered"; break }
         let r = press(item); note = "answer \(r), menu open: \(menu(p) != nil)"; done = until(1) { str(p, "AXValue") == option }
+    // The first opening by itself, and one whose opener dies with the menu open and a helper beside it.
+    case "glimpse": let theirs = above(pid); remembered = [:]; remember(pid, p); let open = ms(began), answers = raise(theirs), all = ms(began); done = remembered.count == 3
+        let backAt = [0, 50, 250].map { m -> Int in usleep(UInt32(m) * 1000); return above(pid).count }
+        note = "open for \(open - waited) ms, all of it \(all - waited) ms; of \(theirs.count) windows over it, back after 0, 50, 300 ms: \(backAt), raised: \(answers)"
+    case "died":
+        let theirs = above(pid).count, it = Process(); it.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]); it.arguments = ["leave-menu", "\(pid)", "guard"]; it.standardOutput = FileHandle.nullDevice; try! it.run(); it.waitUntilExit()
+        let ended = now(); done = until(3, 2000) { !menuShown(pid) && above(pid).count >= theirs }; note = "right again \(ms(ended)) ms after it died"
     case "once": (done, note) = once(pid, p, option)
     case "front", "ordered": (done, note) = inFront(pid, p, option, ordered: way.hasPrefix("ordered"))
     case "typed", "plain", "page": (done, note) = byTyping(pid, p, option, activate: way.hasPrefix("typed"))
     default: fatalError(way)
     }
     let took = ms(began); usleep(100_000)
-    return ["did": way, "option": option, "ok": done && str(p, "AXValue") == option, "shows": str(p, "AXValue"), "ms": took, "waited": waited, "note": note, "believes": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false]
+    return ["did": way, "option": option, "ok": done && (["glimpse", "died"].contains { way.hasPrefix($0) } || str(p, "AXValue") == option), "shows": str(p, "AXValue"), "ms": took, "waited": waited, "note": note, "believes": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false]
 }
 
 func facts(_ pid: pid_t, _ p: AXUIElement) {
@@ -263,7 +273,9 @@ case "up": key(Character(a[2]), false)
 case "flags": say(["shift down": CGEventSource.flagsState(.combinedSessionState).contains(.maskShift), "secure input": IsSecureEventInputEnabled()])
 case "facts": facts(pid_t(a[2])!, popup(pid_t(a[2])!))
 case "trial": trial(pid_t(a[2])!, popup(pid_t(a[2])!))
-case "guard": _ = readLine(); _ = putRight(pid_t(a[2])!)
+case "guard": let pid = pid_t(a[2])!, theirs = above(pid); _ = readLine(); _ = putRight(pid); raise(theirs)
+case "lists": lists(a[2])
+case "lasting": lasting(a[2])
 case "right": say(putRight(pid_t(a[2])!))
 // Ends in the middle: killed, or asked to (SIGTERM) with a handler that closes the menu.
 case "leave-menu", "leave-misled", "leave-asked", "leave-front":

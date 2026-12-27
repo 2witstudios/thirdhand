@@ -21,6 +21,11 @@ def facts():
             print("   its own record:", [r["value"] for r in app.rows() if r["what"] == "changed"], flush=True)
         finally: app.close()
 
+def lasting(*kinds):
+    for kind in kinds:
+        print(f"- {kind}")
+        for l in lines("lasting", kind): print("  ", json.dumps(l, ensure_ascii=False), flush=True)
+
 def trials(*names):
     for name in names:
         app = App(name, witnessed=True); one("tidy"); p, _ = field("plain"); print(f"- {name}")
@@ -32,14 +37,15 @@ def ways(name, *which):
         app = App(name, witnessed=True); log = OUT / "reports.txt"; reports = subprocess.Popen([str(TOOL), "reports", str(log)]); time.sleep(.5)
         tool = lines(way, app.id, TIMES); ready = next(tool)
         if "ready" not in ready: print(f"- {name} {way}: {ready}"); reports.kill(); app.close(); continue
-        print("  ", one("tidy")); w = Witness(1); began, done, wrong, misled, notes = time.time(), [], [], 0, []
+        print("  ", one("tidy")); w = Witness(1); at = len(app.rows()); began, done, wrong, misled, notes = time.time(), [], [], 0, []
         for l in tool:
             if "next" in l:
-                w.step(f"{way} {l['next']}"); at = len(app.rows())
+                w.step(f"{way} {l['next']}")
                 if l["next"] == 5: picture = subprocess.Popen(["sh", "-c", f"sleep .35; screencapture -x {KEPT / f'{name}-{way}.png'}"])
             elif "did" in l:
-                end = time.time() + 1; told = False
+                end = time.time() + 1; told = way.startswith(("glimpse", "died"))  # the record is read on from where the last choice ended
                 while l["ok"] and not told and time.time() < end: told = any(r["what"] == "changed" and r["value"] == l["option"] for r in app.rows()[at:]); told or time.sleep(.02)
+                at = len(app.rows())
                 done.append((l["ok"] and told, l["ms"], l["waited"])); misled += l["believes"]; notes.append(l["note"])
                 w.step("between")
                 if not (l["ok"] and told): wrong.append({**l, "told": told})
@@ -72,4 +78,4 @@ def breaks(*which):
         sh("open", "-a", "TextEdit"); time.sleep(1.5); print(f"    they went to another app: {state()}"); sh("pkill", "-x", "TextEdit")
         print(f"    the next one to start: {one('right', app.id)}; {state()}", flush=True); p.kill(); app.close()
 
-if __name__ == "__main__": {"facts": facts, "trials": trials, "ways": ways, "breaks": breaks}[sys.argv[1]](*sys.argv[2:])
+if __name__ == "__main__": {"facts": facts, "lasting": lasting, "trials": trials, "ways": ways, "breaks": breaks}[sys.argv[1]](*sys.argv[2:])

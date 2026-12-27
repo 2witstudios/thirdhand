@@ -1,16 +1,15 @@
 name: Pop-ups
-on: { push: { branches: [pu/popups] } }
+on: { push: { branches: [pu/popups, pu/popups-lasting] } }
 permissions: { contents: read }
-concurrency: { group: popups, cancel-in-progress: true }
+concurrency: { group: "popups-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   popups:
     runs-on: macos-26
-    strategy: { fail-fast: false, matrix: { part: [appkit, others] } }
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: |
-          mkdir -p build; (cd proof/witness && cargo build --release) & a=$!; swiftc -O -swift-version 5 proof/probe/popup.swift -o build/popup & b=$!
+          mkdir -p build; (cd proof/witness && cargo build --release) & a=$!; swiftc -O -swift-version 5 proof/probe/popup/*.swift -o build/popup & b=$!
           proof/apps/mac/build.sh & c=$!; (cd proof/apps/electron && npm install --no-audit --no-fund && npx install-electron) & d=$!; wait $a && wait $b && wait $c && wait $d
       - uses: ./.github/actions/mac
         with: { allow: proof/witness/target/release/witness }
@@ -18,20 +17,12 @@ jobs:
           sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$PWD/build/popup', 1, 2, 4, 1, 0, 'UNUSED', 0);"; sudo pkill -x tccd || true
       # A suite that is stopped must not leave a notice over the next one's windows.
       - run: defaults write com.apple.CrashReporter DialogType none
-      - if: "!cancelled() && matrix.part == 'appkit'"
-        run: proof/run.sh trials 150 python3 proof/probe/popups.py trials appkit swiftui
-      - if: "!cancelled() && matrix.part == 'appkit'"
-        run: defaults write -g AppleKeyboardUIMode -int 2; proof/run.sh trials-all-controls 90 python3 proof/probe/popups.py trials appkit; defaults delete -g AppleKeyboardUIMode
-      - if: "!cancelled() && matrix.part == 'appkit'"
-        run: proof/run.sh appkit 780 python3 proof/probe/popups.py ways appkit shut once once05 ordered ordered05 front05 open
-      - if: "!cancelled() && matrix.part == 'others'"
-        run: proof/run.sh swiftui 330 python3 proof/probe/popups.py ways swiftui shut once05 ordered05
-      - if: "!cancelled() && matrix.part == 'others'"
-        run: proof/run.sh web 330 python3 proof/probe/popups.py ways web page05 shut ordered05
-      - if: "!cancelled() && matrix.part == 'others'"
-        run: proof/run.sh electron 330 python3 proof/probe/popups.py ways electron page05 shut ordered05
-      - if: "!cancelled() && matrix.part == 'others'"
-        run: proof/run.sh breaks 60 python3 proof/probe/popups.py breaks leave-front
+      - if: "!cancelled()"
+        run: proof/run.sh lasting-appkit 240 python3 proof/probe/popups.py lasting appkit
+      - if: "!cancelled()"
+        run: proof/run.sh lasting-swiftui 240 python3 proof/probe/popups.py lasting swiftui
+      - if: "!cancelled()"
+        run: proof/run.sh appkit 480 python3 proof/probe/popups.py ways appkit glimpse glimpse05 died shut once05
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: "popups-${{ matrix.part }}", path: "proof/out\nbench/out/kept-*.json", retention-days: 7 }
+        with: { name: popups, path: "proof/out\nbench/out/kept-*.json", retention-days: 7 }
