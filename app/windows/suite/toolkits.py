@@ -112,7 +112,7 @@ def nothing_opens_over_the_person(app, agent, seconds=8):
     if long: print("       above and below the person's window:", *orders[:40], sep="\n       ")
     # The person's window was in front, and now that it has closed Windows picks the next one. Neither is the app's doing.
     time.sleep(.3); app.began = time.time()
-    hardly = "" if keys >= seconds * 4 else f"the person typed only {keys} keys; in front: {here.came_up(app.watch.moves, since)}; "
+    hardly = "" if keys >= seconds * 4 else f"the person typed only {keys} keys; in front: {here.came_up(app.watch.moves, asked)}; "
     lost = keys and json.loads(typed)["typed"] != json.loads(typed)["arrived"]
     return done and not hardly and not long and not came and not lost and all(ok for ok, _ in outs), f"{hardly}{'' if done else 'it took longer than the person typed; '}over the person's window, ms: {long}; came forward: {came}; {typed}{[o[:120] for _, o in outs]}"
 def nor_on_a_busy_computer(app, agent):
