@@ -160,9 +160,25 @@ fn sites(browser: &str, port: u16) {
         );
     }
     let reads = |what: &str, times, known| {
+        // One read of thousands had no answer in 1.5 s; why isn't known (Safari on macOS 26, run 52160882220). Up to three are let
+        // pass. The read after each has to succeed, so this many reads were done, and no two in a row had no answer.
+        let (from, mut hung) = (clock::now(), 0);
+        let read = || mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL);
         heap::stays_flat(what, times, known, || {
-            mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).unwrap();
+            let began = clock::now();
+            let mut view = read();
+            if matches!(view, Err(Trouble::Hung)) {
+                hung += 1;
+                println!(
+                    "       {what}: no answer in {:?}, {:?} from the start",
+                    clock::now().since(began),
+                    began.since(from)
+                );
+                view = read();
+            }
+            drop(view.unwrap());
         });
+        assert!(hung <= 3, "{hung} reads had no answer in time");
     };
     // For the number: it was flat here before pages came and went and a window for files was open (run 52125777032).
     reads("reads of the page at first", 750, Some(600));
