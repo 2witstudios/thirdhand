@@ -100,7 +100,7 @@ final class PopUps {
         }
         guard brokenOff || !all.isEmpty else { throw Fail("\(Session.describe(n)) opened no list") }
         remarks.append("the list of \(Session.describe(n)) was open for \(Int(Date().timeIntervalSince(began) * 1000)) ms" + (still ? "" : ", though the person didn't stop typing"))
-        if !Screen.putBack(theirs, over: pid) { remarks.append("the person's windows are not in the order they were in before it") }
+        if !Screen.putBack(theirs, over: pid, hand: hand) { remarks.append("the person's windows are not in the order they were in before it") }
         if brokenOff { return nil }
         if !n.page { opened[n.el] = all.map(\.el) }
         return all

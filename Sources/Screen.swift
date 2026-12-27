@@ -22,14 +22,16 @@ enum Screen {
     static func over(_ pid: pid_t) -> [Window] { shown().filter { $0.level == 0 }.map(\.window).prefix { $0.pid != pid } + [] }
 
     /// Puts these windows over the app's own again, in this order, and looks whether they are. If not, once more. False if they still aren't.
-    @discardableResult static func putBack(_ windows: [Window], over pid: pid_t) -> Bool {
+    /// `hand` is where the person's pointer was before: if it moved and another of their windows is on top, they clicked it, and the order is theirs.
+    @discardableResult static func putBack(_ windows: [Window], over pid: pid_t, hand: CGPoint? = nil) -> Bool {
+        func chosen() -> Bool { hand != nil && Front.pointer != hand && over(pid).first.map { $0 != windows.first && windows.contains($0) } == true }
         /// Those of them that are still there. What the person opened meanwhile is theirs to place.
         func back() -> Bool {
             let there = Set(shown().map(\.window.id))
             return over(pid).filter(windows.contains) == windows.filter { there.contains($0.id) }
         }
-        for _ in 0..<2 where !back() { raise(windows, over: pid); wait(0.3, back) }
-        return back()
+        for _ in 0..<2 where !chosen() && !back() { raise(windows, over: pid); wait(0.3, back) }
+        return chosen() || back()
     }
 
     /// Only a window's own app can raise it, and each does so when it gets to it.
