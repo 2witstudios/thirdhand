@@ -76,7 +76,10 @@ pub struct Person {
     pub asked: Mutex<Vec<Question>>,
     /// Never answers: the question stays until it is over.
     pub away: AtomicBool,
-    pub resumes: AtomicUsize,
+    /// What it was asked about thirdhand itself.
+    pub confirms: Mutex<Vec<String>>,
+    /// Hasn't let it use the apps yet.
+    pub forbids: AtomicBool,
     pub pace: Arc<Pace>,
 }
 
@@ -94,9 +97,16 @@ impl Window for TheirWindow {
             _ => Said::No,
         }
     }
-    fn resume(&self, _: &dyn Fn() -> bool) -> bool {
-        self.0.resumes.fetch_add(1, Ordering::SeqCst);
+    fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool {
+        assert!(words.ends_with("Allow only if it was you who asked for this just now."));
+        self.0.confirms.lock().unwrap().push(heading.to_owned());
+        while self.0.away.load(Ordering::SeqCst) && !over() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         self.0.yes.load(Ordering::SeqCst)
+    }
+    fn missing(&self) -> Option<&'static str> {
+        self.0.forbids.load(Ordering::SeqCst).then_some("The person has to allow it.")
     }
 }
 
