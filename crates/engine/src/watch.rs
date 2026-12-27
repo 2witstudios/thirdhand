@@ -18,6 +18,14 @@ use crate::view::{Id, View};
 const NOTICE: Duration = Duration::from_millis(50);
 /// When nothing is heard, look anyway: apps don't announce everything.
 const LOOK_ANYWAY: Duration = Duration::from_millis(200);
+/// How long to wait for the system to say that the front is back, before asking once more.
+const RETURNS: Duration = Duration::from_millis(100);
+/// What is kept of the time to borrow the front, for giving it back.
+const SPARED: Duration = Duration::from_millis(50);
+const BUSY: &str =
+    "It works only in front, and the person is busy at the computer. Try again in a few seconds.";
+const UNKNOWN: &str =
+    "It works only in front, and the system doesn't say which app is, so it couldn't be given back.";
 
 /// What the window showed. Read from the app, and from nowhere else.
 #[derive(Clone, Debug)]
@@ -56,8 +64,14 @@ impl Heard {
 /// One time the front was borrowed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Borrowed {
-    /// From when the app came forward to when the front was given back.
+    /// By which permit. The platform's record names the same.
+    pub ticket: Ticket,
+    /// The person's app at the time, by its run.
+    pub from: Option<u64>,
+    /// From when the app was called forward to when the system said it no longer is in front.
     pub took: Duration,
+    /// Whether the system said so. If not, the app may still be in front.
+    pub back: bool,
 }
 
 /// One app, watched for the length of one call.
@@ -185,20 +199,25 @@ impl<'a> Watch<'a> {
         }
     }
 
-    /// Whether the person's hands have been still for long enough.
-    pub(crate) fn still(&self) -> bool {
-        self.person().idle >= self.limits.still
+    /// Why the front can't be borrowed now, if it can't: the person's hands have to be still, and it has to
+    /// be known whom to give it back to.
+    pub(crate) fn unready(&self) -> Option<&'static str> {
+        let Person { front, idle } = self.person();
+        if front.theirs.is_none() {
+            return Some(UNKNOWN);
+        }
+        (idle < self.limits.still).then_some(BUSY)
     }
 
-    /// Waits for that, until then at most.
+    /// Waits until it can, until then at most.
     pub(crate) fn until_still(&mut self, patience: Moment) -> Result<(), Receipt> {
-        while !self.still() {
+        while let Some(why) = self.unready() {
             if self.now() >= patience {
-                let why = "It works only in front, and the person is busy at the computer. Try again in a few seconds.";
                 return Err(failed(why));
             }
             let rest = self.limits.still.saturating_sub(self.person().idle);
-            self.pause(self.now() + rest.max(Duration::from_millis(1)))?;
+            let rest = if why == BUSY { rest.max(Duration::from_millis(1)) } else { NOTICE };
+            self.pause(self.now() + rest)?;
         }
         Ok(())
     }
@@ -208,13 +227,28 @@ impl<'a> Watch<'a> {
     /// The lease holds on to the watch, and [`Watch::pause`] and everything built on it needs the watch
     /// too: waiting with the front borrowed doesn't compile.
     pub(crate) fn borrow<'w>(&'w mut self, forward: Permit, before: &Seen) -> Result<Lease<'w, 'a>, Undone> {
-        if !self.still() {
+        if self.unready().is_some() {
             return Err(Undone::Changed);
         }
-        let began = self.now();
-        let lease = Lease { watch: self, began };
-        lease.watch.act_until(forward, before, began + lease.watch.limits.borrow)?;
+        let (began, from, ticket) = (self.now(), self.person().front.theirs, forward.ticket());
+        let lease = Lease { watch: self, began, from, ticket };
+        lease.watch.act_until(forward, before, lease.end())?;
         Ok(lease)
+    }
+
+    /// Waits until the system says so of the app in front, until then at most. Not [`pause`](Self::pause),
+    /// which could outlast a lease and ends when the call does.
+    fn front_is(&mut self, so: impl Fn(u64) -> bool, until: Moment) -> bool {
+        loop {
+            if self.person().front.app.is_some_and(&so) {
+                return true;
+            }
+            if self.now() >= until {
+                return false;
+            }
+            // Whatever becomes of the app, the front is what counts here.
+            let _ = self.listen(until.min(self.now() + Duration::from_millis(10)));
+        }
     }
 }
 
@@ -233,13 +267,20 @@ pub(crate) enum Undone {
 pub(crate) struct Lease<'w, 'a> {
     watch: &'w mut Watch<'a>,
     began: Moment,
+    from: Option<u64>,
+    ticket: Ticket,
 }
 
 impl Lease<'_, '_> {
+    /// When to stop, so that the front is back within the limit.
+    fn end(&self) -> Moment {
+        self.began + self.watch.limits.borrow.saturating_sub(SPARED)
+    }
+
     /// Does one thing in front. An app takes a moment to notice that it is there; past the limit on
     /// borrowing, it is given up.
     pub(crate) fn act(self, mut permit: Permit, before: &Seen) -> Result<Acted, Undone> {
-        let end = self.began + self.watch.limits.borrow;
+        let end = self.end();
         loop {
             match self.watch.act_until(permit, before, end) {
                 Err(Undone::NeedsFront(unused)) if self.watch.now() < end => permit = unused,
@@ -255,7 +296,9 @@ impl Lease<'_, '_> {
     }
 
     /// Whether the app is where a `front` step wanted it.
-    pub(crate) fn seen(&self) -> Receipt {
+    pub(crate) fn seen(self) -> Receipt {
+        let (app, end) = (self.watch.app.run, self.end());
+        self.watch.front_is(|front| front == app, end);
         match Evidence::front(&self.watch.person(), &self.watch.app, self.watch.now()) {
             Some(e) => Receipt::Confirmed(e),
             None => Receipt::Failed(Reason::new("The app didn't come forward.")),
@@ -266,7 +309,21 @@ impl Lease<'_, '_> {
 impl Drop for Lease<'_, '_> {
     fn drop(&mut self) {
         self.watch.hands.give_back();
+        // A second panic would end the whole program, so nothing more is tried then.
+        if std::thread::panicking() {
+            return;
+        }
+        let (app, mine) = (self.watch.app.run, self.from != Some(self.watch.app.run));
+        let gone = |watch: &mut Watch<'_>| {
+            let until = watch.now() + RETURNS;
+            !mine || watch.front_is(|front| front != app, until)
+        };
+        let back = gone(self.watch) || {
+            self.watch.hands.give_back();
+            gone(self.watch)
+        };
         let took = self.watch.now().since(self.began);
-        self.watch.borrowed.borrow_mut().push(Borrowed { took });
+        let Lease { from, ticket, .. } = *self;
+        self.watch.borrowed.borrow_mut().push(Borrowed { ticket, from, took, back });
     }
 }
