@@ -25,7 +25,7 @@ enum Screen {
     static func putBack(_ windows: [Window], over pid: pid_t) {
         guard let first = windows.first, over(pid) != windows else { return }
         // One of an app that isn't in front goes no higher than under those of the app that is, so these go first.
-        for w in windows.filter({ $0.pid == first.pid }).reversed() + windows.filter({ $0.pid != first.pid }).reversed() {
+        for w in (windows.filter { $0.pid != first.pid } + windows.filter { $0.pid == first.pid }).reversed() {
             guard let it = AX.elements(AXUIElementCreateApplication(w.pid), "AXWindows").first(where: { var id = CGWindowID(); return number($0, &id) == .success && id == w.id }) else { continue }
             AXUIElementPerformAction(it, "AXRaise" as CFString)
             wait(0.15) { over(pid).contains(w) }
