@@ -4,6 +4,7 @@
 mod common;
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use common::{Desk, has, read};
@@ -241,4 +242,17 @@ fn a_flood_of_calls_is_held_back() {
     has(&read(&c.answer(ids[32])).1, "Too many calls at once");
     c.die();
     assert!(c.end.recv_timeout(Duration::from_secs(2)).is_ok());
+}
+
+#[test]
+fn without_the_systems_leave_nothing_is_tried_and_each_call_looks_again() {
+    let desk = Desk::new(vec![apps::form(1)]);
+    let mut c = desk.client();
+    for forbids in [true, false, true] {
+        desk.person.forbids.store(forbids, Ordering::SeqCst);
+        let (ok, text) = c.look("Form");
+        assert_eq!((ok, text == "The person has to allow it."), (!forbids, forbids), "{text}");
+    }
+    assert!(!c.act("Form", json!([{"do": "click", "target": "Import"}])).0);
+    assert!(desk.record().is_empty() && desk.person.asked.lock().unwrap().is_empty());
 }
