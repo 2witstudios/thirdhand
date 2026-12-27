@@ -20,9 +20,13 @@ type Left = (Result<String, String>, (BufReader<PipeReader>, PipeWriter));
 
 /// Asks it to leave.
 fn leave(desk: &Desk) -> Receiver<Left> {
+    wants(desk, Want::Leave)
+}
+
+fn wants(desk: &Desk, want: Want) -> Receiver<Left> {
     let (from, mut to, _) = desk.connect(None);
     let ((said, says), mut from) = (channel(), BufReader::new(from));
-    std::thread::spawn(move || said.send((link::ask(Want::Leave, &mut from, &mut to), (from, to))));
+    std::thread::spawn(move || said.send((link::ask(want, &mut from, &mut to), (from, to))));
     says
 }
 
@@ -97,4 +101,16 @@ fn what_became_of_an_update_is_told_once() {
     let first = c.look("Form").1;
     assert!(first.starts_with("It went back to 0.2.0.\n\n"), "{first}");
     assert!(!c.look("Form").1.contains("went back"));
+}
+
+#[test]
+fn going_back_to_the_version_before_takes_the_persons_yes() {
+    let desk = Desk::new(vec![apps::form(1)]);
+    let (said, _kept) = wants(&desk, Want::Back).recv_timeout(LONG).unwrap();
+    assert_eq!(said, Err("the person didn't agree to go back".into()));
+    assert!(desk.client().look("Form").0, "it goes on");
+    desk.person.yes.store(true, Ordering::SeqCst);
+    let (said, _kept) = wants(&desk, Want::Back).recv_timeout(LONG).unwrap();
+    assert!(said.is_ok() && !desk.client().look("Form").0);
+    has(&desk.person.confirms.lock().unwrap()[1], "Go back to the version of thirdhand before");
 }

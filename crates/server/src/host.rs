@@ -21,6 +21,8 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// What agents and people hear while it is being exchanged for another version.
 const UPDATING: &str = "thirdhand is being updated, so nothing was done. Try again in a few seconds.";
+const GO_ON: &str = "Let agents use this computer's apps again?";
+const GO_BACK: &str = "Go back to the version of thirdhand before this one?";
 /// How long an update waits for a moment without calls or questions.
 const LULL: Duration = Duration::from_secs(20);
 
@@ -30,9 +32,8 @@ pub trait Window: Send + Sync {
     /// also happens when they take too long.
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said;
 
-    /// Asks the person who stopped thirdhand whether agents may go on; true only if they said yes. It
-    /// closes in the same way.
-    fn resume(&self, over: &dyn Fn() -> bool) -> bool;
+    /// Asks the person about thirdhand itself; true only if they said yes. It closes in the same way.
+    fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool;
 }
 
 /// The other end of a connection, as the system knows it.
@@ -159,13 +160,31 @@ impl Host {
         self.stopped.load(Ordering::SeqCst)
     }
 
+    /// Asks the person, who may be surprised by it: any program can want this.
+    fn confirmed(&self, heading: &str, words: &str) -> bool {
+        let words = format!("{words} Allow only if it was you who asked for this just now.");
+        in_time(self.patience, &|| false, |over| self.window.confirm(heading, &words, over)) == Some(true)
+    }
+
+    /// Lets nothing new begin once nothing is being done, if the person agrees where they have to.
+    fn leave(&self, want: Want) -> Result<&'static str, &'static str> {
+        if want == Want::Back {
+            let _asks = self.work.begin().ok_or(UPDATING)?;
+            if !self.confirmed(GO_BACK, "The newer one may protect you from more.") {
+                return Err("the person didn't agree to go back");
+            }
+        }
+        let busy = "an agent is using this computer just now, or a question is open";
+        if self.work.close(LULL) { Ok("nothing is being done") } else { Err(busy) }
+    }
+
     /// Goes on, if the person says so.
     fn resume(&self) -> Result<&'static str, &'static str> {
         if !self.is_stopped() {
             return Ok("not stopped");
         }
         let _asks = self.work.begin().ok_or(UPDATING)?;
-        if in_time(self.patience, &|| false, |over| self.window.resume(over)) != Some(true) {
+        if !self.confirmed(GO_ON, "You stopped it.") {
             return Err("the person kept it stopped");
         }
         if std::fs::remove_file(&self.note).is_err() && self.note.try_exists().unwrap_or(true) {
@@ -202,11 +221,10 @@ impl Host {
                 Ok("stopped")
             }
             Want::Resume => self.resume(),
-            Want::Leave => {
-                let closed = self.work.close(LULL);
-                let busy = "an agent is using this computer just now, or a question is open";
-                let _ = link::answer(&mut to, if closed { Ok("nothing is being done") } else { Err(busy) });
-                if closed {
+            Want::Leave | Want::Back => {
+                let left = self.leave(want);
+                let _ = link::answer(&mut to, left);
+                if left.is_ok() {
                     while asking::line(&mut from).is_some() {}
                     self.work.open();
                 }

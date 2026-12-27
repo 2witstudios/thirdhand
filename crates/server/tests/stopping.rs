@@ -144,7 +144,7 @@ fn stop_refuses_everything_until_the_person_says_otherwise() {
     assert!(desk.host.is_stopped() && !c.look("Form").0);
     desk.person.yes.store(true, Ordering::SeqCst);
     assert_eq!(control(&desk, "resume"), (true, "resumed".into()));
-    assert_eq!(desk.person.resumes.load(Ordering::SeqCst), 2);
+    assert_eq!(desk.person.confirms.lock().unwrap().len(), 2);
     assert!(c.look("Form").0);
     assert!(!Desk::host(&desk.fake, &desk.person, &desk.note).is_stopped());
 }
