@@ -23,6 +23,8 @@ pub enum Want {
     Mcp,
     /// To say whether it is stopped.
     Status,
+    /// To say which version it is.
+    Version,
     /// To do nothing more for any agent.
     Stop,
     /// To go on, if the person says so.
@@ -32,9 +34,10 @@ pub enum Want {
 }
 
 impl Want {
-    const ALL: [(Want, &'static str); 5] = [
+    const ALL: [(Want, &'static str); 6] = [
         (Want::Mcp, "mcp"),
         (Want::Status, "status"),
+        (Want::Version, "version"),
         (Want::Stop, "stop"),
         (Want::Resume, "resume"),
         (Want::Quit, "quit"),

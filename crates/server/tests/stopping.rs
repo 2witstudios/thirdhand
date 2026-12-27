@@ -150,6 +150,13 @@ fn stop_refuses_everything_until_the_person_says_otherwise() {
 }
 
 #[test]
+fn the_version_is_told_also_while_it_is_stopped() {
+    let desk = form();
+    desk.host.stop();
+    assert_eq!(control(&desk, "version"), (true, env!("CARGO_PKG_VERSION").into()));
+}
+
+#[test]
 fn quitting_is_answered_first() {
     let desk = form();
     let (from, mut to, end) = desk.connect(None);

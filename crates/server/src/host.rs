@@ -16,6 +16,8 @@ use crate::link::{self, Want};
 use crate::question::{IN_CHAT, PATIENCE, Through};
 use crate::tools;
 
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// The platform's own window for questions: where the person answers, and no program can.
 pub trait Window: Send + Sync {
     /// Puts a question to the person, and gives what they said. Closes it when `over` is true, which
@@ -153,6 +155,7 @@ impl Host {
                 return Served::Done;
             }
             Want::Status => Ok(if self.is_stopped() { "stopped" } else { "ready" }),
+            Want::Version => Ok(VERSION),
             Want::Stop => {
                 self.stop();
                 Ok("stopped")
@@ -197,7 +200,7 @@ impl Program for Client<'_> {
         About {
             name: "thirdhand",
             title: "Third Hand",
-            version: env!("CARGO_PKG_VERSION"),
+            version: VERSION,
             instructions: tools::INSTRUCTIONS,
             tools: tools::list(),
             extensions: json!({"dev.purepoint/computer-use": {}}),
