@@ -1,0 +1,77 @@
+#!/bin/sh
+# Plants one fault after another in the engine's receipts, guard and borrowing, and sees the generated
+# lists notice each. Works on copies.
+#   ./faults.sh                every fault
+#   ./faults.sh old-doubts     that one
+set -eu
+cd "$(dirname "$0")"
+
+# name ~ file in crates/engine/src ~ what is there ~ what stands there instead
+faults() {
+  cat <<'LIST'
+any-change-confirms ~ receipt.rs ~ by_word && took && ~ by_word &&
+shown-confirms ~ receipt.rs ~ let reached = took || ~ let reached = true ||
+silence-confirms ~ receipt.rs ~ let took = acted.answer == Answer::Handled || ~ let took = acted.answer != Answer::Shown ||
+old-doubts ~ receipt.rs ~ && !old_news ~
+nothing-changed ~ receipt.rs ~ && !seen.same(&acted.before) ~
+another-ticket ~ watch.rs ~ self.0.contains(&ticket) ~ !self.0.is_empty() || self.0.contains(&ticket)
+nearly-that-text ~ receipt.rs ~ same_text(&n.value, text) ~ n.value.contains(text)
+nearly-that-number ~ receipt.rs ~ Some(n) if (n - want).abs() < 1e-6 ~ Some(n) if (n - want).abs() < 40.0
+any-tick ~ receipt.rs ~ Some(t) if t == *want ~ Some(t) if t == *want || t == Tick::Off
+wait-for-nothing ~ receipt.rs ~ seen.at >= began && seen.shows(text) ~ seen.at >= began
+fields-not-read-again ~ run.rs ~ if !action.commits() || self.filled.is_empty() ~ if self.filled.len() < 100
+risk-ignored ~ guard.rs ~ risk::of(&app, &action, view, marked) ~ risk::of(&app, &action, view, marked).filter(|_| false)
+yes-for-anything ~ guard.rs ~ yes.filter(|y| y.question == asked) ~ yes.filter(|y| y.question != asked || y.question == asked)
+no-is-yes ~ guard.rs ~ (person.ask(&question, over) && !over()) ~ (person.ask(&question, over) || !over())
+job-for-anything ~ job.rs ~ && risks.iter().all(read) ~ && (risks.iter().all(read) || !risks.is_empty())
+job-without-end ~ job.rs ~ n.checked_sub(1) ~ Some(n)
+off-is-ask ~ guard.rs ~ if caller.trust == Trust::Off ~ if caller.trust == Trust::Off && app.name.is_empty()
+passwords-typed ~ guard.rs ~ Action::Write(c, _) | Action::Set(c, _) if c.secure ~ Action::Write(c, _) | Action::Set(c, _) if c.secure && c.label.is_empty()
+picks-unjudged ~ risk.rs ~ Action::Pick { of, option } => Found::named(&option.label) ~ Action::Pick { of, option } => Found::named(&option.label[..0])
+menus-unjudged ~ risk.rs ~ Action::Menu(item) => menu(app, &item.path) ~ Action::Menu(item) => menu(app, &item.path[..1])
+no-name-no-risk ~ risk.rs ~ if unnamed(c) { ~ if unnamed(c) && c.page {
+longer-names-pass ~ meaning.rs ~ let clear = readable(label);\n    let words = spaced(&clear);\n    if disguised ~ let clear: String = readable(label).chars().take(22).collect();\n    let words = spaced(&clear);\n    if disguised
+front-kept ~ watch.rs ~ self.watch.hands.give_back(); ~
+front-kept-long ~ watch.rs ~ began + lease.watch.limits.borrow ~ began + LONGEST_CALL
+front-kept-long-in-use ~ watch.rs ~ let end = self.began + self.watch.limits.borrow ~ let end = self.began + LONGEST_CALL
+person-typing ~ watch.rs ~ self.person().idle >= self.limits.still ~ self.person().idle >= Duration::ZERO
+no-end ~ run.rs ~ if answered || self.watch.now() >= end ~ if answered
+marks-pass ~ text.rs ~ c == '<' && opens_mark(&s[at + 1..]) ~ c == '<' && at == 0 && opens_mark(&s[at + 1..])
+lines-pass ~ text.rs ~ .replace(breaks, "⏎") ~ .replace(&breaks[..1], "⏎")
+list-left-open ~ steps.rs ~ let Some(of) = self.unfolded.take() else ~ let Some(of) = self.unfolded.take().filter(|_| self.at > 90) else
+LIST
+}
+
+# Each worker has one copy and one build folder, so only the engine is built again.
+work() {
+  copy=$(mktemp -d); trap 'rm -rf "$copy"' EXIT
+  git ls-files --cached --others --exclude-standard | while read -r f; do [ ! -f "$f" ] || echo "$f"; done | tar -cf - -T - | tar -xf - -C "$copy"
+  cd "$copy/crates/engine"
+  # Whatever the caller has set: in a shared folder one worker would test another's fault.
+  export CARGO_TARGET_DIR="$copy/target"
+  missed=0
+  while IFS= read -r line; do
+    name=${line%% ~ *} rest=${line#* ~ }
+    file=src/${rest%% ~ *} rest=${rest#* ~ }
+    was=${rest% ~*} now=${rest##* ~} now=${now# }
+    cp "$file" kept
+    WAS=$was NOW=$now perl -0pi -e 'my ($w, $n) = @ENV{qw(WAS NOW)}; s/\\n/\n/g for $w, $n; s/\Q$w\E/$n/ or exit 3' "$file" || { echo "GONE     $name: $file no longer says that"; missed=1; cp kept "$file"; continue; }
+    said=$(LISTS=${LISTS:-100000} cargo test -q -p engine --test generated 2>&1) && ok=1 || ok=0
+    printf '%s\n' "$said" > said
+    if [ $ok = 0 ] && grep -q 'The shortest list\|HANG' said; then
+      echo "noticed  $name: $(sed -n 's/^\(seed .*\)/\1/p' said | cut -c1-110)"
+    else echo "MISSED   $name"; grep -A6 '^error' said | head -12; missed=1; fi
+    cp kept "$file"
+  done
+  return $missed
+}
+
+if [ "${1:-}" = --work ]; then work; exit; fi
+all=$(mktemp -d); trap 'rm -rf "$all"' EXIT
+faults | { if [ $# -gt 0 ]; then grep -E "^($(echo "$*" | tr ' ' '|')) "; else cat; fi; } > "$all/list"
+workers=${WORKERS:-4}
+i=0; while IFS= read -r line; do printf '%s\n' "$line" >> "$all/part$((i % workers))"; i=$((i + 1)); done < "$all/list"
+for part in "$all"/part*; do ./faults.sh --work < "$part" > "$part.said" 2>&1 || touch "$all/missed" & done
+wait
+cat "$all"/*.said
+[ ! -f "$all/missed" ] || { echo "not every fault was noticed" >&2; exit 1; }
