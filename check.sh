@@ -33,7 +33,10 @@ run() (
   [ "$(grep -lE "^(test result: ok|not run: )" "$said"/*.log | wc -l)" -eq "$(wc -l < "$said/programs")" ] || exit 1
   echo "== the ten slowest tests"
   sed -n 's/^test \(.*\) \.\.\. ok <\([0-9.]*\)s>$/\2 s  \1/p' "$said"/*.log | sort -rn | head
-  cargo test "$@" --locked --quiet --doc
+  cargo test "$@" --locked --quiet --doc || exit 1
+  # Last, so that nobody misses it. Where they do run, on a hosted Mac, `crates/mac/tests/hosted.sh` fails if one says this.
+  left=$(grep -l "^not run: " "$said"/*.log | sed 's/.*\///; s/-[0-9a-f]*\.log$//' | sort | tr '\n' ' ')
+  [ -z "$left" ] || echo "== not run here, $(echo "$left" | wc -w | tr -d ' '): $left"
 )
 supply() { cargo deny --log-level error --workspace check; }
 # Of what git tracks or would: nothing can hide in a folder called `build`.
