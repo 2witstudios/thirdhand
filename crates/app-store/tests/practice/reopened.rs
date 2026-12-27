@@ -83,6 +83,8 @@ fn a_version_that_someone_opens_again_isnt_sent() {
             }
             opened += 1;
             assert!(early.get() || !sent.get(), "{about}");
+            // Opened at the very request that sends it: Apple's refusal is what is said.
+            assert!(!ran.said.contains("refused the submission") || ran.code == 1, "{about}");
             assert!(site.apple.submitted.borrow().is_empty() && [1, 3].contains(&ran.code), "{about}");
             assert_eq!(version(&site.apple).text("appVersionState"), "REJECTED", "{about}");
         }
@@ -229,6 +231,46 @@ fn a_mended_submission_is_no_draft() {
     assert!(ran.said.contains("starts a new review") && ran.said.contains("within the hour"), "{}", ran.said);
     assert_eq!(site.apple.submitted.borrow().len(), 1);
     desk.submit(&ran.code_said(), &site.apple).ends(0, "Submitted: ");
+}
+
+/// The statuses don't fit together for a moment after the comparison, and a text changes in it: compared again.
+#[test]
+fn it_is_compared_again_after_a_muddle() {
+    let desk = Desk::new();
+    let (before, code) = sent_back(&desk, &json!({}));
+    let fake = begun(&desk, &before, &code);
+    let looks = Cell::new(0);
+    let other = |_, url: &str| {
+        if url.contains("/reviewSubmissions?") {
+            looks.set(looks.get() + 1);
+            match looks.get() {
+                3 => {
+                    set(&fake, "appStoreVersions", "appVersionState", "DEVELOPER_REJECTED");
+                    type_something(&fake);
+                }
+                4 => set(&fake, "appStoreVersions", "appVersionState", "READY_FOR_REVIEW"),
+                _ => {}
+            }
+        }
+    };
+    desk.submit(&code, &Between::new(&fake, &other)).ends(1, "this changed after it was compared");
+    assert!(fake.submitted.borrow().is_empty());
+}
+
+/// If Apple took the mark and doesn't show it, a few looks come before the submission is tried.
+#[test]
+fn a_mark_that_doesnt_show_is_waited_for() {
+    let desk = Desk::new();
+    let (before, code) = sent_back(&desk, &json!({}));
+    let fake = like(&before, APPLES[1]);
+    let looks = Cell::new(0);
+    let other = |_, url: &str| {
+        if fake.writes().len() == 1 && url.contains("/reviewSubmissions?") {
+            looks.set(looks.get() + 1);
+        }
+    };
+    desk.submit(&code, &Between::new(&fake, &other)).ends(0, "Submitted: ");
+    assert!(looks.get() >= 8, "{}", looks.get());
 }
 
 /// A text changes between the first comparison and the mark: nothing is marked.

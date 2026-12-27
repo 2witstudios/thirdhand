@@ -306,7 +306,8 @@ fn other_things_in_the_submission_are_named() {
     // The person takes it out and sends the rest themselves.
     post(&site, "/do/remove-item", &event(&site));
     post(&site, "/do/submit", &submission(&site));
-    desk.run("submit", &site.apple).ends(0, "is WAITING_FOR_REVIEW at Apple");
+    let ran = desk.run("submit", &site.apple).ends(0, "is WAITING_FOR_REVIEW at Apple");
+    assert!(!ran.said.contains("In the same submission"), "it was taken out: {}", ran.said);
 
     // Only the version was rejected: the event goes along, and that is part of what is named.
     let site = again();
@@ -314,6 +315,15 @@ fn other_things_in_the_submission_are_named() {
     let ran = desk
         .run("submit", &site.apple)
         .ends(1, "With it goes what App Review accepted: in-app event Winter week");
+    // The yes was for this event, not for another one.
+    let rename = |name: &str| {
+        let mut store = site.apple.store.borrow_mut();
+        let event = store.things.iter_mut().find(|t| t.kind == "appEvents").unwrap();
+        event.attributes.insert("referenceName".to_owned(), json!(name));
+    };
+    rename("Summer week");
+    desk.submit(&ran.code_said(), &site.apple).ends(1, "The code is for something else");
+    rename("Winter week");
     desk.submit(&ran.code_said(), &site.apple).ends(0, "Submitted: ");
     once(&site.apple, "");
 

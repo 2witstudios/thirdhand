@@ -219,16 +219,15 @@ fn go(
             None => e,
         };
         let mut now = stand(apple, app, &ready.brief).map_err(unknown)?;
-        compared &= held(&now);
         inside |= held(&now);
         shown |= ready_now(&now);
         let undone = match now.next {
             Next::Step(Step::Draft | Step::Add(_)) => inside,
-            Next::Step(Step::Mend(..)) => shown || gone(&sent),
+            Next::Step(Step::Mend(..)) => shown,
             _ => false,
         };
         // Whoever opened it may change it, and put it back.
-        compared &= !undone;
+        compared &= held(&now) && !undone;
         old = match &now.next {
             Next::Submitted(s) if first.again && date(s) == first.date.as_deref() => old + 1,
             _ => 0,
