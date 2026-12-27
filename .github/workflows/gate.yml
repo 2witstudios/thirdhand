@@ -1,0 +1,23 @@
+name: Who introduces the daemon
+on: { push: { branches: [pu/mac-gate], paths: ["gate/**", ".github/workflows/gate.yml"] } }
+permissions: { contents: read }
+concurrency: { group: mac-gate, cancel-in-progress: true }
+jobs:
+  gate:
+    runs-on: macos-26
+    timeout-minutes: 10
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Get PurePoint as a person would, and build the two helpers
+        run: |
+          mkdir -p gate/out
+          gh release download v0.21.0 -R 2witstudios/PurePoint -p 'PurePoint-*.dmg' -O "$RUNNER_TEMP/p.dmg"
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/p.dmg"
+          ditto "$RUNNER_TEMP/dmg/PurePoint.app" /Applications/PurePoint.app
+          clang -Wall -Wextra -Werror -Wno-unused-result -O1 -framework Security -framework CoreFoundation -lbsm gate/look.c -o gate/out/look
+          clang -Wall -Wextra -Werror gate/impostor.c -o gate/out/impostor
+      - { name: Try, timeout-minutes: 6, run: python3 -u gate/gate.py }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: gate, path: gate/out, retention-days: 30 }
