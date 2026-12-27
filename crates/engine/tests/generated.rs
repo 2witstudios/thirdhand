@@ -26,6 +26,7 @@ mod truth;
 #[path = "common/ways.rs"]
 mod ways;
 
+use std::io::Write;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -90,7 +91,8 @@ fn no_list_of_steps_gets_a_false_word_out_of_it() {
             for (seed, since) in &at {
                 let seed = seed.load(Ordering::Relaxed);
                 if seed != u64::MAX && since.lock().unwrap().elapsed() > Duration::from_secs(20) {
-                    println!("HANG: seed {seed}\n{}", Scenario::from(seed));
+                    // Straight out: what a test prints is lost when it ends like this.
+                    let _ = writeln!(std::io::stderr(), "HANG: seed {seed}\n{}", Scenario::from(seed));
                     std::process::exit(1);
                 }
             }

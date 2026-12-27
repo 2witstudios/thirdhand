@@ -71,7 +71,7 @@ work() {
     said=$(LISTS=${LISTS:-100000} cargo test --profile proof -q -p engine --test generated 2>&1) && ok=1 || ok=0
     printf '%s\n' "$said" > said
     if [ $ok = 0 ] && grep -q 'The shortest list\|HANG' said; then
-      echo "noticed  $name: $(sed -n 's/^\(seed .*\)/\1/p' said | cut -c1-110)"
+      echo "noticed  $name: $(sed -n 's/^\(HANG: \)\{0,1\}\(seed .*\)/\1\2/p' said | cut -c1-110)"
     else echo "MISSED   $name"; grep -A6 '^error' said | head -12; missed=1; fi
     cp kept "$file"
   done
