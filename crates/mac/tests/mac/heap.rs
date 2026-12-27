@@ -24,8 +24,9 @@ fn in_use() -> usize {
 }
 
 /// Does it this often and looks at the heap ten times. The least of the last five may be over the least of the first
-/// five by a quarter of the smallest block there is for each time, so one block lost every time is found. Few times
-/// need some room, since the heap goes up and down by itself.
+/// five by a quarter of the smallest block there is for each time, so one block lost every time is found. The largest
+/// step from one look to the next is left out: what is lost each time shows in every step, and macOS takes 16 KB for
+/// itself once in a while and goes on with that (run 52107151201). Few times need some room.
 pub(crate) fn stays_flat(what: &str, times: usize, mut does: impl FnMut()) {
     const SMALLEST: usize = 16;
     const ROOM: usize = 16 * 1024;
@@ -38,7 +39,8 @@ pub(crate) fn stays_flat(what: &str, times: usize, mut does: impl FnMut()) {
         .collect();
     println!("       {what}, {times} times: {:?} KB", seen.iter().map(|s| s / 1024).collect::<Vec<_>>());
     let least = |seen: &[usize]| seen.iter().min().copied().unwrap_or_default();
-    let more = least(&seen[5..]).saturating_sub(least(&seen[..5]));
+    let step = seen.windows(2).map(|two| two[1].saturating_sub(two[0])).max().unwrap_or_default();
+    let more = least(&seen[5..]).saturating_sub(least(&seen[..5])).saturating_sub(step);
     let limit = ROOM.max(times * SMALLEST / 4);
     assert!(more < limit, "{what}: {more} bytes more, {} for each time", more / (times / 2));
 }

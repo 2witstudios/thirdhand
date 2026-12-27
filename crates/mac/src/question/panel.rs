@@ -1,6 +1,6 @@
 //! The window itself. All of this is on the main thread.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -34,19 +34,28 @@ struct Asking {
     shared: Shared,
 }
 
+/// What the window knows of itself.
+struct Own {
+    /// Where it was put.
+    place: Cell<CGRect>,
+    /// Whether someone clicked it or pressed the combination. Only then does it take the focus: macOS may hand that to
+    /// any window that would, as it did once when another one closed (run 52107151201).
+    called: Cell<bool>,
+}
+
 define_class!(
     // SAFETY: a panel asks nothing of those that build on it, and this one has no `Drop`.
     #[unsafe(super(NSPanel))]
     #[thread_kind = MainThreadOnly]
     #[name = "ThirdhandQuestion"]
-    #[ivars = std::cell::Cell<CGRect>]
+    #[ivars = Own]
     struct Panel;
 
     impl Panel {
         // One without a frame wouldn't get the keys otherwise.
         #[unsafe(method(canBecomeKeyWindow))]
         fn can_become_key(&self) -> bool {
-            true
+            self.ivars().called.get()
         }
 
         #[unsafe(method(becomeKeyWindow))]
@@ -60,6 +69,7 @@ define_class!(
         fn resigned_key(&self) {
             // SAFETY: as above.
             let _: () = unsafe { msg_send![super(self), resignKeyWindow] };
+            self.ivars().called.set(false);
             self.focused(false);
         }
     }
@@ -91,6 +101,7 @@ define_class!(
 
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, event: &NSEvent) {
+            focus();
             self.mouse(true, event);
         }
 
@@ -227,7 +238,7 @@ impl Panel {
 
     /// Whether all of it is there to be read: where it was put, and under nothing.
     fn stands(&self) -> bool {
-        self.isVisible() && self.frame() == self.ivars().get() && !covered(self)
+        self.isVisible() && self.frame() == self.ivars().place.get() && !covered(self)
     }
 }
 
@@ -297,7 +308,7 @@ fn panel(
     view.setAccessibilityLabel(Some(&NSString::from_str(&all)));
 
     let how = NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel;
-    let window = Panel::alloc(main).set_ivars(std::cell::Cell::new(r));
+    let window = Panel::alloc(main).set_ivars(Own { place: Cell::new(r), called: Cell::new(false) });
     // SAFETY: a panel is made with these.
     let window: Retained<Panel> = unsafe {
         msg_send![super(window), initWithContentRect: r, styleMask: how,
@@ -344,7 +355,8 @@ fn asking() -> Option<Retained<Panel>> {
 
 /// Gives it the focus. That is no answer.
 pub(super) fn focus() {
-    if let Some(window) = asking() {
+    if let Some(window) = asking().filter(|w| !w.isKeyWindow()) {
+        window.ivars().called.set(true);
         window.makeKeyWindow();
     }
 }
@@ -362,9 +374,9 @@ pub(super) fn look() {
     }
     if !window.stands() {
         view.ivars().buttons.borrow_mut().again(clock::now());
-        let was = window.ivars().get();
+        let was = window.ivars().place.get();
         let r = if on_a_screen(main, &was) { was } else { place(main, was.size) };
-        window.ivars().set(r);
+        window.ivars().place.set(r);
         window.setFrame_display(r, true);
         window.orderFrontRegardless();
     }

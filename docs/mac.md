@@ -239,7 +239,8 @@ offered. Its name and what it means come from the server (`server::longer`): in 
 window decides nothing.
 
 - Return and Escape are a no whatever is chosen. So is a window that something closed. Tab chooses, Space presses.
-- It comes up without the focus, so nothing that someone is typing ends up in it. A click into it gives it that, or
+- It comes up without the focus, so nothing that someone is typing ends up in it, and macOS can't give it that by
+  itself: until it is clicked or called it says that it takes none. A click into it gives it that, or
   Control-Shift-Command-Space from anywhere. Neither is an answer, and the app in front stays in front.
 - It takes no answer until it has had the focus for 0.7 s, where it was put, with no other window over it and nobody
   typing. So with a mouse it takes two clicks: one into the window, one on the answer.
