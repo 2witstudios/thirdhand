@@ -6,7 +6,7 @@
 use crate::again::once;
 use crate::letters::{disguised, humps, readable, spaced, unmasked};
 use crate::lexicon::{Hit, NAMES as RISKY};
-use crate::list::List;
+use crate::list::{List, distinct};
 use crate::money::amounts;
 use crate::names::{agrees, answers, one, place, worded};
 use crate::phrases::THINGS_UNSPACED;
@@ -149,7 +149,7 @@ pub(crate) fn acts(label: &str) -> bool {
     let answer = [&clear, first, bare(&words)]
         .into_iter()
         .any(|name| (answers(name).is_some() || agrees(name)) && !TURNS.is(&spaced(name)));
-    let ways = [clear.clone(), humps(&clear), unmasked(&clear)].map(|way| spaced(&way));
+    let ways = distinct([clear.clone(), humps(&clear), unmasked(&clear)].map(|way| spaced(&way)));
     answer
         || sums.iter().any(|sum| spaced(sum) == words)
         || !sums.is_empty() && PAYS.has(&words)

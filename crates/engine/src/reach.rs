@@ -5,6 +5,7 @@ use crate::chord::Chord;
 use crate::hands::{Action, App, Kind};
 use crate::names::{Answers, answers, file, formula, on_page, paper, pastes, searches};
 use crate::says::{question, scope};
+use crate::set::chosen_by;
 use crate::view::{Control, Role, View};
 
 /// One thing that an action comes to, as the window shows it now.
@@ -110,12 +111,7 @@ fn reached(app: &App, action: &Action, view: &View) -> Vec<Thing> {
     match action {
         Action::Press(c) => press(&now(c, view), view),
         Action::Open(c) => open(app, &now(c, view), view),
-        Action::Write(c, text) => {
-            let mut all = vec![Thing::Written(Cursor::In(now(c, view)))];
-            // It is worked out as soon as the cursor leaves, and can carry data out.
-            all.extend(formula(&now(c, view).label, text).then(|| Thing::Formula(text.clone())));
-            all
-        }
+        Action::Write(c, text) => written(app, now(c, view), text.clone(), view),
         Action::Set(c, to) => vec![Thing::Set(now(c, view), Some(*to))],
         // In a page anything can call itself a list, and showing it presses it.
         Action::Unfold(c) if now(c, view).in_page() => vec![Thing::Chosen(now(c, view))],
@@ -204,7 +200,7 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
     match key {
         "escape" => return escape(app, on, view),
         // What is in the field was maybe written key by key.
-        "tab" => return on.and_then(|c| worked_out(c, "")).into_iter().collect(),
+        "tab" => return on.and_then(|c| worked_out(c, c.value.clone())).into_iter().collect(),
         "delete" | "backspace" if chord.commands() || !writing && at != Cursor::Unseen => {
             let selected = view.controls.iter().filter(|c| c.selected && c.role != Role::Tab);
             let mut all: Vec<Control> =
@@ -263,7 +259,7 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
     match on {
         // F5 runs what is written, and F9 sends it.
         Some(c) if writing && key.chars().count() == 1 => {
-            [Thing::Written(Cursor::In(c.clone()))].into_iter().chain(worked_out(c, key)).collect()
+            written(app, c.clone(), format!("{}{key}", c.value), view)
         }
         // A picture of another computer, or a field that the platform can't see into.
         Some(c) if !c.role.acts() || c.role == Role::Image => vec![Thing::Written(Cursor::In(c.clone()))],
@@ -273,9 +269,15 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
     }
 }
 
-/// The formula that a cell holds, with this key after it. Whoever writes it letter by letter comes by here.
-fn worked_out(c: &Control, key: &str) -> Option<Thing> {
-    let text = format!("{}{key}", c.value);
+/// What it comes to that a field holds this text then: also choosing it, in one with a list.
+fn written(app: &App, c: Control, text: String, view: &View) -> Vec<Thing> {
+    let picked = chosen_by(app, &c, &text, view).map(|option| Thing::Picked { of: c.clone(), option });
+    let formula = worked_out(&c, text);
+    [Thing::Written(Cursor::In(c))].into_iter().chain(picked).chain(formula).collect()
+}
+
+/// The formula that a cell holds with this in it. It is worked out as soon as the cursor leaves, and can carry data out.
+fn worked_out(c: &Control, text: String) -> Option<Thing> {
     (c.role.writes() && formula(&c.label, &text)).then_some(Thing::Formula(text))
 }
 
@@ -353,7 +355,7 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
             let line = c.role == Role::Area && (chord.shift && messenger || paper);
             let line = line && !chord.commands();
             let field = c.role != Role::Area && !chord.commands();
-            all.extend(worked_out(c, ""));
+            all.extend(worked_out(c, c.value.clone()));
             match () {
                 () if line => {}
                 () if field

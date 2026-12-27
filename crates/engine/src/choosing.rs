@@ -13,6 +13,7 @@ use crate::money::amounts;
 use crate::names::{self, Answers, answers};
 use crate::risk::{Risk, blank, legible, quoted, title, told};
 use crate::says::{question, risks, said_around, scope, sentence};
+use crate::set::listed;
 use crate::using::{kept, used};
 use crate::view::{Control, Role, Tick, View};
 
@@ -107,7 +108,7 @@ pub(crate) fn pick(app: &App, of: &Control, option: &Control, view: &View) -> Op
     let around = scope(app, view, Some(of));
     let texts = said_around(app, around, of, true);
     let mut found = names::risks(&option.label);
-    found.extend(names::risks(&of.label));
+    found.extend(names::risks(listed(&of.label, &option.label)));
     let known = called(of, view).is_some_and(names::views);
     if found.is_empty() && (at_once(&texts) || view.partial() || !known && !waits(of, view)) {
         found.push(Risk::Unclear);

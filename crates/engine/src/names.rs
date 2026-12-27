@@ -35,7 +35,8 @@ pub(crate) fn worded(label: &str) -> Vec<Risk> {
     let clear = readable(label);
     let words = spaced(&clear);
     let mut risks = spoken(&clear, &words);
-    let hidden = spoken(&unmasked(&clear), &spaced(&unmasked(&clear)));
+    let bare = unmasked(&clear);
+    let hidden = if bare == clear { Vec::new() } else { spoken(&bare, &spaced(&bare)) };
     // Whoever hides what it is called may hide more than can be read.
     if disguised(&words) {
         risks.extend(hidden.into_iter().chain([Risk::Unread]));
@@ -55,8 +56,9 @@ fn spoken(clear: &str, words: &str) -> Vec<Risk> {
         return Vec::new();
     }
     let mut risks = said(&RISKY, words);
-    if risks.is_empty() {
-        risks = said(&RISKY, &spaced(&humps(clear)));
+    let apart = humps(clear);
+    if risks.is_empty() && apart != clear {
+        risks = said(&RISKY, &spaced(&apart));
     }
     if risks.is_empty() {
         risks.extend(spelled(words).and_then(|letters| RISKY.spelled(&letters)));
@@ -72,13 +74,18 @@ fn spoken(clear: &str, words: &str) -> Vec<Risk> {
 
 /// The risks in these words, without what only names a thing: "Send settings", "付款日期".
 pub(crate) fn said(lexicon: &Lexicon, words: &str) -> Vec<Risk> {
-    let thing = |rest: &str| THINGS.all().chain(THINGS_UNSPACED.all()).any(|t| t == rest.trim());
+    let thing = |rest: &str| THINGS.is(rest) || THINGS_UNSPACED.is(rest);
     let mut risks = Vec::new();
     for words in std::iter::once(words.to_owned()).chain(once(words)) {
         let hits = lexicon.find(&words).into_iter();
         risks.extend(hits.filter(|(r, hit)| *r == Risk::Delete || !thing(&words[hit.to..])).map(|(r, _)| r));
     }
     distinct(risks)
+}
+
+/// Whether it is only the name of a thing where it is no button's: "Format", "Order".
+pub(crate) fn thing(label: &str) -> bool {
+    RISKY.alone(&spaced(&readable(label)))
 }
 
 /// Whether its only risky words are ones that mostly mean something milder: "Reset", "Merge". They still
@@ -163,7 +170,8 @@ fn opens_more(clear: &str) -> bool {
 pub(crate) fn one(clear: &str) -> bool {
     let bare = clear.trim().trim_end_matches(['.', ':']);
     // "View/Sign": a sign with no space beside it is as long as the space it turns into.
-    if bare.contains(|c: char| !c.is_whitespace() && c != '-' && spaced(&c.to_string()).trim().is_empty()) {
+    let word = |c: char| c.is_ascii_alphanumeric() || c.is_whitespace() || c == '-';
+    if bare.contains(|c: char| !word(c) && spaced(&c.to_string()).trim().is_empty()) {
         return false;
     }
     spaced(bare).trim().chars().count()

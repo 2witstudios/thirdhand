@@ -2,10 +2,12 @@
 //! what a question is called, and whether choosing a row, tab or option asks.
 
 use crate::list::List;
-use crate::risk::Risk::{self, Delete, Install, Pay, Publish, Send};
+use crate::risk::Risk::{self, Delete, Install, Pay, Publish, Send, Share};
 
 /// What a window says of a step that its button only agrees to, besides the words of [`crate::words`].
 pub(crate) const AROUND: &[(Risk, &str)] = &[
+    // Somebody gets in, or a program does.
+    (Share, "full access"),
     (
         Delete,
         "deleted, removed, erased, lost, permanently, can't be undone, cannot be undone, irreversible, unsaved changes, discarded, will be cleared, overwritten, wiped, destroyed, terminated, uninstalled, already exists, \
