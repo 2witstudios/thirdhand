@@ -370,7 +370,7 @@ One table of rules says it, and nothing else does. A rule has an answer: **allow
 | `change` | what is known to be harmless, below | allow | allow |
 | `send`, `delete`, `pay`, `publish`, `install`, `share`, `upload` | by its name, or by what the window says that it agrees to | ask | allow |
 | `unclear` | everything else | ask | allow |
-| `front` | come in front, when a step works no other way and the person's hands are still | allow | allow |
+| `front` | come in front, when a step works no other way and the person's hands are still; start an app or open a file, which can bring it there | allow | allow |
 | `sign_in` | with a saved login; not built yet | ask | ask |
 | an app | without a rule of its own | **ask** | allow |
 | a website | without a rule of its own, or one that can't be told | **ask** | allow |
