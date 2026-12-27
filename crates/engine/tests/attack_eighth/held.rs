@@ -171,7 +171,7 @@ fn an_odd_rule_refuses_the_call() {
         json!({"id": "a", "what": "pay", "answer": "never", "until": "2026-12-31"}),
         json!({"id": "a", "what": "pay", "answer": "never", "until": "2026-02-30T00:00:00Z"}),
         json!({"id": "a", "what": "pay", "answer": "never", "untill": "2026-12-31T00:00:00Z"}),
-        json!({"id": "a", "what": "pay", "answer": "allow", "times": 1}),
+        json!({"id": "a", "what": "pay", "answer": "never", "times": 1}),
         json!({"id": "a", "control": "Send", "answer": "never"}),
         json!({"id": "a", "control": "Send", "app": "b", "what": "send", "answer": "allow"}),
         json!({"id": "a", "answer": "never"}),

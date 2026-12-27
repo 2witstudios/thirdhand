@@ -13,7 +13,7 @@ pub(crate) struct Refs {
     known: HashMap<Id, Known>,
     last: u32,
     /// The rows that were there before anything was done in the app for an agent.
-    stood: HashSet<Id>,
+    stood: HashSet<(Id, String, u8, Place)>,
     /// Whether something was.
     acted: bool,
 }
@@ -22,6 +22,12 @@ pub(crate) struct Refs {
 struct Known {
     number: u32,
     looks: Looks,
+}
+
+/// A row, as what it is called and where it stands: an app can use one again for another list. How much is in it may change.
+fn row(c: &Control) -> (Id, String, u8, Place) {
+    let name = c.label.trim_end_matches(|c: char| c.is_numeric() || " ()".contains(c));
+    (c.id, name.to_owned(), c.depth, c.place.clone())
 }
 
 /// What makes a control the same to a person: its sort, its name, and what stands before and after it, and
@@ -49,7 +55,7 @@ impl Refs {
     /// has gone and only one has come that look like it.
     pub(crate) fn learn(&mut self, view: &View, whole: &View) {
         if !self.acted {
-            self.stood.extend(whole.controls.iter().filter(|c| c.role == Role::Row).map(|c| c.id));
+            self.stood.extend(whole.controls.iter().filter(|c| c.role == Role::Row).map(row));
         }
         let now = looks(view);
         let here: HashSet<Id> = now.iter().map(|(id, _)| *id).collect();
@@ -93,7 +99,7 @@ impl Refs {
 
     /// Whether this row was there before.
     pub(crate) fn stood(&self, c: Option<&Control>) -> bool {
-        c.is_some_and(|c| self.stood.contains(&c.id))
+        c.is_some_and(|c| self.stood.contains(&row(c)))
     }
 
     /// Its line with its ref: `[e12] button "Save"`.

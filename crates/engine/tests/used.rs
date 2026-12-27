@@ -56,6 +56,28 @@ fn a_rule_is_known_by_where_it_came_from() {
     assert!(!out.text.contains("REFUSED"), "{}", out.text);
 }
 
+/// The person can write a rule for this computer that counts once. It comes in the first layer, and is used up like one
+/// that is kept, by the next step at the latest.
+#[test]
+fn a_rule_of_this_computer_can_count_once() {
+    let desk = |id: &str| {
+        let mut desk = form(vec![once(id, What::Publish)]);
+        desk.caller.layers[0].rules.push(once("pays", What::Unclear));
+        desk
+    };
+    for other in ["another", "pays"] {
+        let one = import(&desk(other), 1);
+        assert_eq!((one.failed, one.used.get("pays")), (false, Some(&1)), "{}", one.text);
+        let desk = desk(other);
+        let two = import(&desk, 2);
+        assert_eq!(desk.person.asked.lock().unwrap().len(), 1, "{}", two.text);
+        assert_eq!(two.used.get("pays"), Some(&1));
+    }
+    // Nothing is said of it where it let nothing through.
+    let out = desk("another").act("Form", &json!([{"do": "type", "target": "Full name", "text": "Ana"}]));
+    assert_eq!(out.used.get("pays"), None);
+}
+
 /// A desktop that does this to every step but one that only brings an app forward.
 fn instead(desk: &mut Desk, act: fn(&Fake, Permit, Moment) -> Result<Answer, Trouble>) {
     let act = Box::new(move |fake: &Fake, permit: Permit, until| {

@@ -202,7 +202,7 @@ impl Table {
         if answer == Answer::Ask {
             let covers = |r: &&Rule, button: &Button| {
                 let there = r.place.as_ref().is_none_or(|w| w.names(&need.spot) || w.is_any(&need.spot));
-                r.what == need.what && there && r.presses(button) && self.lives(r, date)
+                r.what == need.what && there && r.presses(button) && self.lives(r, From::Kept, date)
             };
             let kept = self.caller.kept.iter().find(|r| covers(r, &exactly)).map(|r| by(From::Kept, r));
             let said = || self.yeses().iter().find(|r| covers(r, button)).map(|r| by(From::Here, r));
@@ -222,7 +222,7 @@ impl Table {
         date: u64,
     ) -> impl Iterator<Item = (Answer, By)> {
         self.layers().filter_map(move |(from, l)| {
-            let rule = in_layer(l, need, button, named, date)?;
+            let rule = in_layer(l, need, button, named, &|r| self.lives(r, from, date))?;
             // A level's rules are the same for everyone.
             let its = l.rules.iter().any(|r| std::ptr::eq(r, rule));
             Some((rule.answer, By { from: if its { from } else { From::Here }, id: rule.id.clone() }))
@@ -257,15 +257,14 @@ impl Table {
         let does = |r: &Rule| r.what.is_some_and(|what| deed.whats.contains(&what));
         let this = |r: &&Rule| r.exactly.is_some() && r.presses(&button) && there(r) && does(r);
         let (date, yeses) = (self.date(), self.yeses());
-        self.caller.kept.iter().chain(&yeses).filter(this).any(|r| self.lives(r, date))
+        self.caller.kept.iter().chain(&yeses).filter(this).any(|r| self.lives(r, From::Kept, date))
             && self.rule_at(deed, date).answer == Answer::Allow
     }
 
-    fn lives(&self, rule: &Rule, date: u64) -> bool {
+    fn lives(&self, rule: &Rule, from: From, date: u64) -> bool {
         // Each call was lent one time, for one step with all its parts: showing a list, choosing, closing it.
         let another = |r: &Ruled| r.step > 0 && r.step != self.step;
-        // Only those that are kept are lent.
-        let names = |r: &Ruled| r.by.iter().any(|b| b.from == From::Kept && b.id == rule.id);
+        let names = |r: &Ruled| r.by.iter().any(|b| b.from == from && b.id == rule.id);
         let spent = || self.log.borrow().iter().any(|r| another(r) && r.allowed && names(r));
         rule.counts_at(date) && rule.times.is_none_or(|n| n > 0 && !spent())
     }
@@ -320,8 +319,14 @@ impl Table {
     }
 }
 
-/// The rule of a layer that counts.
-fn in_layer<'l>(layer: &'l Layer, need: &Need, button: &Button, named: bool, date: u64) -> Option<&'l Rule> {
+/// The rule of a layer that counts, of those that live.
+fn in_layer<'l>(
+    layer: &'l Layer,
+    need: &Need,
+    button: &Button,
+    named: bool,
+    lives: &dyn Fn(&Rule) -> bool,
+) -> Option<&'l Rule> {
     let strictest = |rules: &'l [Rule], fits: &dyn Fn(&Rule) -> bool| {
         // A rule for a button can leave out what it does: a person can't know what we call it. It says nothing of
         // being in its place.
@@ -329,8 +334,7 @@ fn in_layer<'l>(layer: &'l Layer, need: &Need, button: &Button, named: bool, dat
             Some(_) => need.what.is_some() && (r.what.is_none() || r.what == need.what),
             None => r.what == need.what,
         };
-        let lives = |r: &&Rule| about(r) && r.counts_at(date);
-        rules.iter().filter(lives).filter(|r| fits(r)).max_by_key(|r| r.answer)
+        rules.iter().filter(|r| about(r) && lives(r) && fits(r)).max_by_key(|r| r.answer)
     };
     let at = |r: &Rule, is: &dyn Fn(&Where) -> bool| r.place.as_ref().is_some_and(is);
     // The closest of these: for this very place, for every place, and what holds where there is none. Those that hold
