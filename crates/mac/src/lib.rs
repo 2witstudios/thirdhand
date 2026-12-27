@@ -42,6 +42,13 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Whether the person lets this program use Accessibility. Without it nothing here works. They can take it back at any
+/// time, and nothing announces that, so whoever serves agents asks before each call.
+pub fn is_allowed() -> bool {
+    // SAFETY: takes nothing, and only gives an answer.
+    unsafe { objc2_application_services::AXIsProcessTrusted() }
+}
+
 /// This computer's desktop. [`front::watch`] comes first.
 #[derive(Default)]
 pub struct Mac {
