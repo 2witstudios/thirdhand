@@ -21,6 +21,8 @@ pub const MOST_SHIPPED: usize = 12_400;
 /// Parts that are counted by themselves, the folders of each, and their limits. A platform's crate and its
 /// app are one part, so moving lines from one to the other gains nothing. Theirs went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
+/// Windows' went to 6,500 when the tests under `app/windows/suite` were no longer counted, some 900 lines that
+/// nobody gets. That leaves room for the mends of what was found wrong before the release.
 const APART: [(&[&str], usize); 6] = [
     (&["crates/app-store/"], 8_000),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
@@ -28,7 +30,7 @@ const APART: [(&[&str], usize); 6] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 7_000),
+    (&["crates/windows/", "app/windows/"], 6_500),
     (&["crates/mac/", "app/mac/"], 7_000),
 ];
 /// Asks nobody and knows no brief: whoever builds with it says what. So nothing of ours may be under it.
@@ -96,9 +98,11 @@ pub fn check(root: &Path) -> Vec<String> {
     found
 }
 
-/// The fake desktop is counted too, though nobody gets it, and has a limit of its own.
+/// The fake desktop is counted too, though nobody gets it, and has a limit of its own. An app's tests, in
+/// its folder `suite`, aren't, but for Rust: that could be built into the program from there.
 fn ships(path: &str) -> bool {
-    path.starts_with("app/") || path.starts_with("crates/") && path.contains("/src/")
+    let tests = path.split('/').nth(2) == Some("suite") && !path.ends_with(".rs");
+    path.starts_with("app/") && !tests || path.starts_with("crates/") && path.contains("/src/")
 }
 
 /// What git tracks, and what it would if it were added. Going by a folder's name would let anything hide
