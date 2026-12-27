@@ -51,7 +51,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSMenuI
     func menu(_ title: String, _ name: String, _ action: Selector, _ key: String, _ with: NSEvent.ModifierFlags = .command) {
         let bar = NSMenu(), top = NSMenuItem(), menu = NSMenu(title: title)
         let item = NSMenuItem(title: name, action: action, keyEquivalent: key); item.keyEquivalentModifierMask = with; item.target = self
-        menu.addItem(item); top.submenu = menu; bar.addItem(top); NSApp.mainMenu = bar
+        menu.addItem(item); top.submenu = menu; bar.addItem(NSMenuItem()); bar.addItem(top); NSApp.mainMenu = bar // the first is always the app's own
     }
     /// Many apps save only in front. This one then answers nobody for a while, as TextEdit did at its first save on a new Mac.
     func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action != #selector(save) || NSApp.isActive }
