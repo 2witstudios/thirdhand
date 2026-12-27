@@ -9,6 +9,8 @@ mod common;
 mod day;
 #[path = "attack_ninth/known.rs"]
 mod known;
+#[path = "attack_ninth/last.rs"]
+mod last;
 #[path = "attack_ninth/links.rs"]
 mod links;
 #[path = "attack_ninth/nevers.rs"]
