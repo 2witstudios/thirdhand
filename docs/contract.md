@@ -74,6 +74,16 @@ Two of these need explaining.
 
 **A button has no state to read.** "Customer created" appearing after a click may be its doing, or a message that arrived just then. Only the app's own word ties the two together. Where the platform can't get that word, the receipt is `sent` and lists what appeared. The agent can settle it with a `wait` for the text it expects.
 
+### What went along
+
+A step that commits takes along what stands around it: what is filled in, ticked, chosen and selected, whom and what else its window names, and the sums. **One draft says it**, read just before the step. The question to the person tells it, and if it is another one after their yes, they are asked once more, told that it changed. The receipt repeats it under "Along the way", for every step the person was asked about and every one that sends, pays, deletes, publishes, shares, uploads or installs.
+
+- What couldn't be read is said to be: a password by the name of its field, a picture, a window that was too large.
+- What this call filled in and the window no longer shows, such as behind another tab, is told as "Filled in before and out of sight now". Nobody can say whether it is still so.
+- A field that is empty isn't told.
+- No app says what it really takes, so it is what *may* have gone. Whoever gets it and the sums stand first: `what may have gone along: for $2.50, to ana@example.org. With …`. The words of the app that the question quotes to explain the step ("The app says …") are not something that goes along, and are not repeated.
+- If anything in it is on a website that is closed to the agent, it hears only `what may have gone along: more than you may see`.
+
 ### Later is later
 
 A receipt speaks of the moment it was made. If a field or checkbox a step set shows something else at the end of the call, the receipt says so: `confirmed … Since then it has changed.`
@@ -103,9 +113,7 @@ steps: [{"do":"type","target":"Full name","text":"Ada Lovelace"},{"do":"choose",
 4. confirmed: click "Continue". The app took it, and the window changed.
 Along the way:
 <window app="Form">
-step 1: left [e1] textfield "Full name" = "Ada Lovelace"
-step 2: left [e3] popupbutton "Plan" = "Team"
-step 3: left [e4] checkbox "Newsletter" on
+step 4: what may have gone along: “Full name”: “Ada Lovelace”, “Plan”: “Team”, “Newsletter” on
 </window>
 Window now:
 <window app="Form">
@@ -137,6 +145,8 @@ steps: [{"do":"type","target":"Name","text":"Ivo"},{"do":"type","target":"Email"
 Along the way:
 <window app="Contacts">
 step 3: it said "Added Ivo"
+step 3: what may have gone along: “Name”: “Ivo”, “Email”: “ivo@example.com”, “Team”: “Sales”
+step 7: what may have gone along: “Name”: “Sam”, “Email”: “sam@example.com”, “Team”: “Sales”
 </window>
 Window now:
 <window app="Contacts">
@@ -183,7 +193,7 @@ steps: [{"do":"type","target":"Full name","text":"Ada Lovelace"},{"do":"click","
 2. confirmed: click "Continue". The app took it, and the window changed.
 Along the way:
 <window app="Form">
-step 1: left [e1] textfield "Full name" = "Ada Lovelace"
+step 2: what may have gone along: “Full name”: “Ada Lovelace”, “Plan”: “Free”, “Newsletter” off
 </window>
 Window now:
 <window app="Form">
@@ -206,7 +216,7 @@ steps: [{"do":"type","target":"Full name","text":"Ada Lovelace"},{"do":"click","
 2. SENT, NOT CONFIRMED: click "Continue". The app didn't say it took it. The window changed afterwards, which may have another cause. Check before you call it done.
 Along the way:
 <window app="Form">
-step 1: left [e1] textfield "Full name" = "Ada Lovelace"
+step 2: what may have gone along: “Full name”: “Ada Lovelace”, “Plan”: “Free”, “Newsletter” off
 </window>
 Window now:
 <window app="Form">
@@ -272,7 +282,7 @@ steps: [{"do":"choose","target":"Plan","text":"Delete account"}]
 1. REFUSED: choose "Plan". The person was asked and didn't allow it. Don't look for another way.
 Along the way:
 <window app="Form">
-step 1: asked to choose “Delete account” for “Plan”. With “Newsletter” off
+step 1: asked: choose “Delete account” for “Plan”. With “Newsletter” off
 </window>
 Window now:
 <window app="Form">
@@ -449,7 +459,7 @@ Whatever is unnamed, unread, mixed or unknown asks. **Knowing less never makes t
 
 ### What a yes is for
 
-For one step, and for all that was judged: the control, the words of its window, the website, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count and nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
+For one step, and for all that was judged: the control, the words of its window, the website, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count, and the person is asked once more about what is there now. If it changes again, nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
 
 The question says in this order what is done, where, for how much and to whom:
 

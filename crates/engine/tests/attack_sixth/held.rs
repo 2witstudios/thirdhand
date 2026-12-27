@@ -43,10 +43,10 @@ fn held_no_text_makes_it_panic() {
 fn held_a_dialog_that_changes_while_the_person_thinks() {
     struct Then<'a>(&'a Desk);
     impl engine::guard::Ask for Then<'_> {
-        fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> engine::guard::Said {
+        fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> engine::guard::Said {
             self.0.fake.world().by_itself(1, Duration::ZERO, Does::Say(2, "Send it to everyone?".into()));
             self.0.fake.pass(Duration::from_millis(10));
-            engine::guard::Said::Once
+            common::only_this(question)
         }
     }
     let desk = desk(vec![

@@ -70,9 +70,12 @@ fn a_yes_is_not_for_what_the_control_has_become_since() {
     let rename = |label: &str| desk.fake.world().apps[0].widgets[at].control.label = label.to_owned();
     rename("Delete everything");
     let answer = json!({"requestState": r["requestState"], "inputResponses": says("once")});
-    let (ok, text) = read(&ask(&mut c, answer.clone()));
-    assert!(!ok);
-    has(&text, "so their yes was for something else");
+    // They are asked about that, and say no.
+    let r = ask(&mut c, answer.clone())["result"].clone();
+    let message = r["inputRequests"]["allow"]["params"]["message"].as_str().unwrap();
+    has(message, "Something changed since your yes, so once more: click “Delete everything”");
+    let no = json!({"requestState": r["requestState"], "inputResponses": says("no")});
+    has(&read(&ask(&mut c, no)).1, NO);
     assert!(desk.record().is_empty());
     // Nor does the same yes do for it once it is back.
     rename("Import…");

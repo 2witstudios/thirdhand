@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::fmt::Write;
 
+use crate::filled::Filled;
 use crate::receipt::Receipt;
 use crate::run::Run;
 use crate::step::Step;
@@ -175,9 +176,12 @@ fn along(run: &Run<'_>, receipts: &[Receipt], first: &Told) -> Vec<String> {
     }
     let gone = run.said.iter().filter(|(_, t)| !shown.contains(t.as_str()));
     all.extend(gone.map(|(n, t)| (*n, format!("it said \"{}\"", one_line(t)))));
-    let elsewhere = run.left.iter().filter(|l| run.told.get(l.id).is_none());
-    all.extend(run.offered.iter().cloned());
-    all.extend(elsewhere.map(|l| (l.step, format!("left {}", l.line))));
+    // What went along with a later step is told there.
+    let went =
+        |f: &Filled| f.said().is_some_and(|s| run.noted.iter().any(|(n, t)| *n > f.step && t.contains(&s)));
+    let elsewhere = run.set.iter().filter(|f| run.told.get(f.left.id).is_none() && !went(f));
+    all.extend(run.noted.iter().cloned());
+    all.extend(elsewhere.map(|f| (f.step, format!("left {}", f.line))));
     all.sort_by_key(|(n, _)| *n);
     let mut lines: Vec<String> =
         all.into_iter().map(|(n, t)| format!("step {n}: {}", one_line_long(&t))).collect();

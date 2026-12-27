@@ -9,7 +9,7 @@ use crate::draft::{Draft, along, along_to};
 use crate::found::Found;
 use crate::hands::{Action, App, Kind, Moment};
 use crate::list::distinct;
-use crate::names::{leaves, on_page, pastes};
+use crate::names::{file, leaves, on_page, pastes};
 use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{Risk, SHORTENED, quoted, title};
@@ -104,15 +104,19 @@ pub(crate) struct Words {
     pub(crate) text: String,
     /// How it begins: what is done, where, for how much and to whom.
     pub(crate) first: String,
+    /// The part of it that says what goes along, for the receipt. Empty if nothing does.
+    pub(crate) goes: String,
     /// Whether that is all there is: nothing only counted, shortened or unread.
     pub(crate) whole: bool,
 }
 
 /// What the person reads: what is done, where, to whom and for how much, and what goes along. Whoever gets it and the
 /// sums are always in there. A long text is shortened, and said to be. The other buttons of the window aren't told.
-pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> Words {
+/// `gone`: what this call filled in and the window no longer shows.
+pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found, gone: &[String]) -> Words {
     let around = about(app, action, view);
-    let Draft { sums, whom, names, set, mut untold, unread } = Draft::of(app, action, view, around, found);
+    let Draft { sums, whom, names, set, mut untold, unread, secrets, gone } =
+        Draft::of(app, action, view, around, found, gone);
     let mut all = done(action, &found.title);
     let here: Vec<String> = places(app, action, view).iter().filter_map(Place::told).collect();
     // One that says where it goes says enough.
@@ -129,7 +133,9 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
     } else if on == Cursor::Unseen {
         all += ", with the cursor on something that isn't shown";
     }
-    let mut whole = true;
+    // From here on it is what goes along, which the receipt repeats.
+    let itself = all.len();
+    let mut whole = secrets.is_empty() && !unread;
     if !sums.is_empty() && found.title.trim_matches(['“', '”']) != sums[0] {
         all += &format!(", for {}", sums.join(", "));
     }
@@ -139,6 +145,7 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
         whole &= everyone;
     }
     let first = all.clone();
+    let mut goes = all[itself..].to_owned();
     let says: Vec<String> = found.says.iter().map(|t| quoted(t)).collect();
     let length = |all: &[String]| all.iter().map(|t| t.chars().count() + 2).sum::<usize>();
     let full: Vec<String> = set.iter().filter_map(|c| along_to(c, LONG)).collect();
@@ -161,36 +168,48 @@ pub(crate) fn words(app: &App, action: &Action, view: &View, found: &Found) -> W
         }
         some
     };
-    let names = names.iter().map(|t| quoted(t)).collect();
+    let (files, names) = names.iter().map(|t| quoted(t)).partition(|t| file(t));
     // What was filled in and chosen comes before what the window says, which can be anyone's.
-    let (names, set, chosen, says) = (fit(names), fit(set), fit(chosen), fit(says));
-    let says_so = if here.is_empty() { "The app says" } else { "The page says" };
+    let (files, names, set, chosen, says) = (fit(files), fit(names), fit(set), fit(chosen), fit(says));
+    if !says.is_empty() {
+        let says_so = if here.is_empty() { "The app says" } else { "The page says" };
+        all += &format!(". {says_so} {}", says.join(", "));
+    }
     // Where nobody knows what it does, nor does anybody know whether these have to do with it.
-    let along = if found.is_only_unknown() {
+    let mut along = if found.is_only_unknown() {
         let chosen = chosen.into_iter().map(|c| format!("{c} selected"));
-        vec![("On the screen:", chosen.chain(set).chain(names).collect())]
+        vec![("On the screen:", set.into_iter().chain(chosen).chain(files).chain(names).collect())]
     } else {
-        vec![("Selected:", chosen), ("With", set), ("Also in the window:", names)]
+        let files_too = "Files shown there, which may go along:";
+        vec![("With", set), ("Selected:", chosen), (files_too, files), ("Also in the window:", names)]
     };
-    for (intro, some) in [(says_so, says)].into_iter().chain(along) {
-        if !some.is_empty() {
-            all += &format!(". {intro} {}", some.join(", "));
-        }
+    // These can be anything, so they are never only counted.
+    along.extend([("Filled in before and out of sight now:", gone), ("Couldn't be read:", secrets)]);
+    for (intro, some) in along.into_iter().filter(|(_, some)| !some.is_empty()) {
+        goes += &format!(". {intro} {}", some.join(", "));
     }
     if unread {
-        all += ". Beside it is something that couldn't be read";
+        goes += ". Beside it is something that couldn't be read";
     }
+    all += &goes[first.len() - itself..];
     if untold > 0 {
         all += &format!(". {untold} more in the window not told here: look there before you say yes");
+        goes += &format!(". {untold} more not told here");
     }
-    if view.loading {
-        all += ". Its page is still loading, so not all of it is there yet";
+    let partial = [
+        (view.loading, ". Its page is still loading, so not all of it is there yet"),
+        (view.cut, ". The window has more in it than could be read"),
+    ];
+    for (_, why) in partial.iter().filter(|(is, _)| *is) {
+        all += why;
+        goes += why;
     }
-    if view.cut {
-        all += ". The window has more in it than could be read";
-    }
-    whole &= !unread && untold == 0 && !view.partial() && on != Cursor::Unseen && !all.contains(SHORTENED);
-    Words { text: all, first, whole }
+    whole &= untold == 0 && !view.partial() && on != Cursor::Unseen && !all.contains(SHORTENED);
+    // In a receipt nothing stands before it.
+    let goes = goes.trim_start_matches([',', '.', ' ']);
+    let goes =
+        ["With ", "On the screen: "].iter().find_map(|t| goes.strip_prefix(t)).unwrap_or(goes).to_owned();
+    Words { text: all, first, goes, whole }
 }
 
 /// What is done, with a verb: "click “Send”".
@@ -236,10 +255,17 @@ pub(crate) struct Exactly {
 }
 
 impl Exactly {
-    pub(crate) fn of(app: &App, action: &Action, view: &View, found: &Found, at: Moment) -> Exactly {
+    pub(crate) fn of(
+        app: &App,
+        action: &Action,
+        view: &View,
+        found: &Found,
+        gone: &[String],
+        at: Moment,
+    ) -> Exactly {
         let mut all = KEYS.build_hasher();
         let mut clocks = Vec::new();
-        (app.run, &app.key, &found.risks, &found.title, view.partial()).hash(&mut all);
+        (app.run, &app.key, &found.risks, &found.title, view.partial(), gone).hash(&mut all);
         found.says.iter().for_each(|text| text.hash(&mut all));
         action.control().map(|c| c.id).hash(&mut all);
         match action {
