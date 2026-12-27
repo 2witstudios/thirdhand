@@ -223,8 +223,7 @@ fn focus(s: &Session, c: &Control, until: Moment) -> Result<Answer, No> {
         return Err(No::Front);
     }
     // SAFETY: an ordinary call.
-    unsafe { node.element.0.SetFocus() }.map_err(|_| No::Cannot("it doesn't take the cursor"))?;
-    Ok(Answer::Shown)
+    unsafe { node.element.0.SetFocus() }.map_or_else(|e| after(&e), |()| Ok(Answer::Shown))
 }
 
 fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, No> {

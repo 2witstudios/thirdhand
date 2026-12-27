@@ -139,10 +139,12 @@ pub(crate) fn focus(pid: u32, node: &Node, until: Moment) -> Result<Answer, No> 
         return Ok(Answer::Shown);
     }
     let old = node.element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
-    let refused = No::Cannot("it doesn't take the cursor");
+    let old = old.ok_or(No::Cannot("it doesn't take the cursor"))?;
     // SAFETY: an ordinary call. 1 is "take the focus".
-    if unsafe { old.ok_or(refused)?.Select(1) }.is_err() && !has_focus(node) {
-        return Err(refused);
+    if let Err(e) = unsafe { old.Select(1) }
+        && !has_focus(node)
+    {
+        return after(&e);
     }
     if !ears::until(pid, clock::left(until), || has_focus(node)) {
         // It took the call, so the cursor may still come.

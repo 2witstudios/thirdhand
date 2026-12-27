@@ -154,6 +154,36 @@ fn send(keys: &Keys) -> Result<Answer, No> {
     match sent as usize {
         0 => Err(No::Cannot("Windows blocked the keys")),
         some if some == all.len() => Ok(Answer::Shown),
-        _ => Ok(Answer::Silent),
+        some => {
+            // What went down goes up again, or the person's next key comes with our Control.
+            let up = &all[owed(all.len(), some)..];
+            // SAFETY: as above.
+            unsafe { SendInput(up, size_of::<INPUT>() as i32) };
+            Ok(Answer::Silent)
+        }
+    }
+}
+
+/// Where the releases that are still owed begin, if only so many were sent. The keys go up in the opposite order
+/// to the one they went down in.
+fn owed(all: usize, sent: usize) -> usize {
+    sent.max(all - sent)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn whatever_went_down_goes_up_again() {
+        let all = ["ctrl", "shift", "s", "s up", "shift up", "ctrl up"];
+        for sent in 1..all.len() {
+            let mut held = Vec::new();
+            for key in all[..sent].iter().chain(&all[super::owed(all.len(), sent)..]) {
+                match key.strip_suffix(" up") {
+                    Some(up) => assert_eq!(held.pop(), Some(up), "after {sent}"),
+                    None => held.push(*key),
+                }
+            }
+            assert!(held.is_empty(), "after {sent}: {held:?}");
+        }
     }
 }
