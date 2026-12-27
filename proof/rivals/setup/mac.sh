@@ -7,9 +7,12 @@ export DO_NOT_TRACK=1
 db="/Library/Application Support/com.apple.TCC/TCC.db"
 # What a person allows in System Settings. A hosted machine is thrown away afterwards, and lets root write it.
 allow() { sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('$1', '$2', $3, 2, 4, 1, 0, 'UNUSED', 0);"; }
+# https://cua.ai/docs/cua-driver, "Install". Without its guide to the permissions, which would wait for a person. It may clear old
+# permissions of its own, so they are given afterwards.
+export CUA_DRIVER_RS_TELEMETRY_ENABLED=0
+/bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)" install --no-permissions
+"$HOME/.local/bin/cua-driver" telemetry disable
 for service in kTCCServiceAccessibility kTCCServiceScreenCapture; do allow $service com.trycua.driver 0; done
-# https://cua.ai/docs/cua-driver, "Install". Without its closing test, which would wait for a person to allow it.
-/bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)" install --no-connect --no-test
 echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 # https://github.com/vercel-labs/agent-desktop, "Install"
 npm install -g agent-desktop
