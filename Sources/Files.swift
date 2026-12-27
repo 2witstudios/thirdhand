@@ -139,8 +139,9 @@ enum Files {
             for k in e.kids.reversed() { nearest(k, steps, numbers, of, &best, depth + 1) }
             return
         }
-        // The folders at the top of the disk are joined from two volumes, and can have two numbers.
-        let it = number(url), step = of.last { numbers[$0] != nil && numbers[$0] == it || $0 == 1 && steps[1] == "/" + name && url.path == steps[1] }
+        // The folders at the top of the disk are joined from two volumes, and have two numbers. Going by the name leads at
+        // worst nowhere: the file itself is told by its number.
+        let it = number(url), step = of.last { numbers[$0] != nil && numbers[$0] == it || $0 == 1 && steps.count > 2 && steps[1] == "/" + name }
         if let step, step > best?.step ?? 0 { best = (step, el) }
     }
 
