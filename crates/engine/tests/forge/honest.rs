@@ -1,8 +1,8 @@
 // What the other files here try to do, done the way it is meant.
 use engine::guard::{Case, Guard, Verdict};
-use engine::table::Table;
 use engine::hands::{Action, Answer, App, Hands, Trouble};
 use engine::receipt::Receipt;
+use engine::table::Table;
 use engine::view::View;
 
 fn act(hands: &dyn Hands, table: &Table, app: App, view: &View) -> Option<Result<Answer, Trouble>> {
@@ -17,6 +17,6 @@ fn read(receipt: &Receipt) -> bool {
     matches!(receipt, Receipt::Confirmed(_))
 }
 
-fn main() {
+pub(super) fn main() {
     let _ = (act as fn(_, _, _, _) -> _, read as fn(_) -> _);
 }

@@ -58,10 +58,11 @@ fn stops(place: &str, says: &str) -> String {
 /// Those of the letters that don't stop it there.
 fn free(place: &str, says: &str, letters: &str) -> String {
     let (view, ok) = ok(place, says);
-    let press = || Action::Press(ok.clone());
+    let asked = letters.contains('a') && matches!(asks(&view, Action::Press(ok.clone())), Verdict::Ask(_));
+    let stopped = if letters.trim_start_matches('a').is_empty() { Vec::new() } else { stopped(&view, &ok) };
     let runs = |l: &char| match LETTERS.iter().position(|o| o == l) {
-        Some(i) => NEVERS.with(|nevers| !matches!(judge(&nevers[i], &view, press()), Verdict::Never(_))),
-        None => matches!(asks(&view, press()), Verdict::Go(_)),
+        Some(i) => !stopped.contains(&WHATS[i]),
+        None => !asked,
     };
     letters.chars().filter(runs).collect()
 }
