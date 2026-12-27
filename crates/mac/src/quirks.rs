@@ -49,6 +49,12 @@ pub(crate) const MENU_KNOWN: Duration = Duration::from_secs(25);
 /// key (measured by the proof lane, runs 52070513944 and 52072326259).
 pub(crate) const MENU_CLOSES: Duration = Duration::from_millis(400);
 
+/// How long after the press a list can come up and be shut again, however soon the app has answered. It came after 46 ms at most
+/// in 83 openings on macOS 15, and after 117 ms in 71 on macOS 26, and was shut some 30 ms after it was told to (run 52164472338).
+pub(crate) const LIST_COMES: Duration = Duration::from_millis(200);
+/// For how long one that didn't come by then is looked out for, so that it doesn't stay over the person's work [guess].
+pub(crate) const LIST_LATE: Duration = Duration::from_secs(10);
+
 /// How long a browser that was just asked for its pages may take to bring them. Usually 2.3 s; one just started on
 /// a slow machine took more than 4 (`FINDINGS.md`). Until then its page counts as loading.
 pub(crate) const PAGES: Duration = Duration::from_secs(10);

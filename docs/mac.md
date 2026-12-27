@@ -52,13 +52,15 @@ Started 16 times on macOS 15 (proof lane, run 52145268837), Chrome came after 0.
 notice; it orders its first window front itself. Four of five cold starts came after more than 3 s, which was the limit once, and
 kept the front. With this rule all of 16 went back, 1.27 s in front at the longest (run 52157364535). One of them came once more, 0.29 s
 after the notice, so the 0.5 s have held, by 0.2 s; with `THIRDHAND_TRACE` the hands say it of every app they start. Until the notice
-macOS puts no other app in front, however often and whichever way it is asked (0 of 20, the same run). A Chrome started without a
-window comes 0.56 to 1.08 s after the notice, as its window opens (5 of 5), which this rule wouldn't cover. The front is back 0.05 to
-1.05 s after Chrome came, mostly just after the notice, so macOS seems to put the change off until then [guess].
+macOS puts no other app in front, however often and whichever way it is asked (0 of 20, the same run). A Chrome that runs
+without a window came 0.56 to 1.08 s after the notice, as a file opened in it, 0.1 s after the notice (5 of 5). That is within the 3 s that
+such a call has of its own. The front is back 0.05 to 1.05 s after Chrome came, mostly just after the notice, so macOS seems to put the change off until then [guess].
 It goes back each time the app comes in that time, not only once. It is over early when the person calls the app, when the app ends and
-when macOS says that it didn't start. Two weak places, both from reading the code: a Command-Tab to the starting app that the hands
+when macOS says that it didn't start. Three weak places, all from reading the code: a Command-Tab to the starting app that the hands
 missed looks like the app's own doing and is taken back; and with a start that takes more than 10 s, any click within the last second
-counts as calling the app, because the windows from before are kept no longer than that to say what was clicked.
+counts as calling the app, because the windows from before are kept no longer than that to say what was clicked;
+and New Window, chosen in the menu of an app that runs without one, counts only for the 0.5 s of any other step, so an app that takes longer
+to open it would keep the front [not tried].
 
 **An app that came by our doing and stays is asked back again**, 0.1, 0.4, 1, 2.2 and 4.6 s after the first request, the other
 way (SkyLight). On macOS 15 one kept the front for 10 s after a single request (run 52157249970); why isn't known yet. It stops as soon
@@ -155,10 +157,12 @@ no other part of a read left anything. So every call into the hands has such a p
 SwiftUI makes most of it anew for each read: 212 things, whose numbers are forgotten every 30 reads. Over 390 reads it
 came back to the same 1404 KB each time on macOS 26, and to 1452 to 1472 KB on 15 (run 52106499755).
 
-**Open, before a release for the Mac: on macOS 15 a read of Chrome loses about 300 bytes** (222 KB in 750 reads, run 52157249970;
-`leaks` found the blocks, and nothing points to them). It was flat in the run before (52125777032), and is flat for the test form on 15
-and for Chrome and Safari on macOS 26. At one read a second for 8 hours that is about 8.5 MB. What asks for the blocks isn't known yet.
-The browsers' test prints the number each time, and is red for Chrome on 15 above 600.
+**Open, before a release for the Mac: on macOS 15 our memory grows with each read of a browser**, by 295 and 155 bytes for Chrome and 109
+for Safari (runs 52157249970 and 52159119342, 750 reads each). It was flat for Chrome in an earlier run (52125777032), and is flat for the
+test form on 15 and for both browsers on macOS 26. At 300 bytes and one read a second for 8 hours that is about 8.5 MB. What grows isn't
+known yet. `leaks` can't say: it takes Rust's hash tables for lost, since their pointers lead into the middle of a block. Next is the same
+number of reads with Apple's calls alone, which tells whether it is ours. The browsers' test prints the number each time, and is red
+above 600 on 15, and above 4 anywhere else.
 
 ## Pages that are still loading
 
@@ -218,6 +222,11 @@ menu bar.
   another process learns of a key within 13 ms (40 keys). Not measured: the same for mouse events, and macOS 15. The
   engine still waits 0.7 s.
 - If thirdhand ends while a list is open, a second process shuts it.
+- **That the app has answered the press says nothing of the list.** The answer came about 0.5 ms after the press,
+  and the list up to 46 ms after it on macOS 15 (83 openings) and up to 117 ms on macOS 26 (71, run 52164472338). Taken for shut
+  too soon, one stood there for 0.3 s after the front had gone back. So a list counts as shut only once it was seen and is gone. If
+  that isn't so within 200 ms, the agent hears that it may still open, no other list is opened, and the hands look out for it for 10 s [guess] and
+  shut it as soon as it comes up. They stop once the person clicks, because a menu of that app can be theirs by then.
 - A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
   was decided on; it isn't built yet, and the hands say that they can't.
 
@@ -257,6 +266,11 @@ used again for another row isn't pressed".
 - Only `AXTable` and `AXOutline` count as tables. AppKit's collection views use their items again too, and aren't noticed either;
   none was measured yet.
 - Two rows that say exactly the same, with something to read in each, can't be told apart.
+
+## A browser can leave a read unanswered
+
+One read of so many had no answer in 1.5 s, on Safari's page just after it was up (macOS 26, run 52160882220); the cause is unknown. The
+hands say so, and the test of the memory lets three of them pass, each printed, if the next read succeeds.
 
 ## A button in a closed window
 
@@ -419,7 +433,9 @@ in the menu bar; anywhere else the person went on with something of their own. F
 after the front went back, and as one opens, and the click is taken to have been where the pointer is when the app comes. What
 that gets wrong, each time by taking the front back once: a click on the Dock and away from it at once, a Dock that hides,
 and a link in their own window that opens the app. And the other way round: if they click in their own window and then move
-the pointer onto one of the app that comes, or into the menu bar, the click counts, and that app keeps the front. The counts also say when the last key was pressed, but not
+the pointer onto one of the app that comes, or into the menu bar, the click counts, and that app keeps the front. The same if a window of theirs opens
+over that app's after the last such note, and they click in it before the next one: the note says that the app's window lies there. If
+the app comes by itself just then, it stays in front of what they clicked in, and they have to switch back. The counts also say when the last key was pressed, but not
 which. While Spotlight is open, the keyboard is said to be Spotlight's, though the app in front stays the same, and its
 keys count as any others (both systems, the same run).
 

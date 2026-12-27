@@ -179,12 +179,6 @@ impl Session {
         Ok(el)
     }
 
-    /// The menu of its own that this has, as a list has.
-    pub(crate) fn menu_of(&self, el: &El, until: Moment) -> Option<El> {
-        let inside = el.get("AXChildren", until).ok()?.elements();
-        inside.into_iter().find(|c| c.get("AXRole", until).is_ok_and(|r| r.text() == "AXMenu"))
-    }
-
     /// Whether this is a list of the browser's own, which a page's other pop-ups aren't. Shut, one in Chrome has
     /// just its chosen option inside, and a menu only while it is open.
     pub(crate) fn is_browsers_list(&self, el: &El, until: Moment) -> Result<bool, No> {

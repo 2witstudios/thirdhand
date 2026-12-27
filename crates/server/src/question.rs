@@ -2,8 +2,9 @@
 //!
 //! What is sent there and what counts as a yes is in the crate `asking`, and told in `docs/questions.md`.
 
+use std::cell::Cell;
 use std::sync::{Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use asking::{Answer, Button, Chat, Place, Rule, Why, Word, flat};
 use engine::guard::{Ask, Question, Said};
@@ -11,12 +12,14 @@ use engine::place::Site;
 use engine::risk::Risk;
 use engine::rules::{Caller, Where};
 
-use crate::host::{Calls, OwnWindow};
+use crate::host::{Calls, Window};
 
 pub use asking::IN_CHAT;
 
-/// No answer in this time, in our own window, is a no.
+/// No answer in this time, in our own window, is a no. It doesn't run while the person's focus is in the window,
 pub const PATIENCE: Duration = Duration::from_secs(60);
+/// and this many times that is the most in all.
+const LONGEST: u32 = 5;
 /// The most of one step that our own window shows.
 const SHOWN: usize = 1000;
 
@@ -108,6 +111,36 @@ fn rule(question: &Question) -> Option<Rule> {
         Some(what) => Rule::Both(what.word().to_owned(), place, button),
         None => Rule::Place(place),
     })
+}
+
+/// The platform's window, which no longer counts once the time is up.
+pub(crate) struct OwnWindow<'a>(pub(crate) &'a dyn Window, pub(crate) Duration);
+
+impl Ask for OwnWindow<'_> {
+    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
+        in_time(self.0, self.1, over, |over| self.0.ask(question, over)).unwrap_or(Said::Nothing)
+    }
+}
+
+/// Asks in this window, and takes only what came before the time was up: this long after the person's focus was last in
+/// it, or after the start, and [`LONGEST`] times that in all.
+pub(crate) fn in_time<T>(
+    window: &dyn Window,
+    most: Duration,
+    over: &dyn Fn() -> bool,
+    ask: impl FnOnce(&dyn Fn() -> bool) -> T,
+) -> Option<T> {
+    let began = Instant::now();
+    let since = Cell::new(began);
+    let late = || {
+        let late = since.get().elapsed() >= most || began.elapsed() >= most * LONGEST;
+        if !late && window.reached() {
+            since.set(Instant::now());
+        }
+        late
+    };
+    let said = ask(&|| over() || late());
+    (!late()).then_some(said)
 }
 
 /// Asks where the agent's chat is, or in our own window what can't be asked there.

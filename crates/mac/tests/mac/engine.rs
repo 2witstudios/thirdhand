@@ -15,8 +15,12 @@ use engine::guard::{Ask, Question, Said};
 use engine::receipt::Receipt;
 use engine::rules::{Caller, Level};
 use engine::{Call, Engine, Limits, Outcome};
+use form::Form;
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
+use objc2_core_graphics::{
+    CGEvent, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGWindowLevelKey,
+};
 use serde_json::{Value, json};
 
 /// Nobody is there to answer. At Full only what always asks comes to them.
@@ -46,7 +50,11 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let folder = std::env::temp_dir().join(format!("thirdhand-engine-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let tests: [(&str, Test); 2] = [("the form", works), ("a Chrome just started", starts)];
+        let tests: [(&str, Test); 3] = [
+            ("the form", works),
+            ("a list that comes late is shut, and the agent hears that it may", late),
+            ("a Chrome just started", starts),
+        ];
         let failed = tests.into_iter().filter(|(name, test)| {
             let ok = catch_unwind(AssertUnwindSafe(|| test(&folder))).is_ok();
             println!("{} {name}", if ok { "ok    " } else { "FAILED" });
@@ -111,6 +119,66 @@ fn works(folder: &Path) {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The app is busy when its list is asked for, so the list comes long after the front has gone back.
+fn late(folder: &Path) {
+    for (n, (name, after)) in [("Late", 300), ("Later", 800)].into_iter().enumerate() {
+        let form = form::open(folder, n + 1);
+        let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+        engine.look(&call(), Some("Contract"), None, None);
+        // The time in front can be over before the list is asked for. Then nothing may come up, and it is asked for again.
+        let (out, changes) = (0..5)
+            .map(|_| choose_and_watch(&engine, &form, name))
+            .find(|(out, changes)| {
+                let asked = !out.text.contains("The app doesn't answer.");
+                assert!(asked || changes.is_empty(), "it was asked for, and nobody was told: {changes:?}");
+                asked
+            })
+            .expect("the list was never asked for in five times");
+        let [came, went] = changes[..] else { panic!("it has to come up once, and go: {changes:?}") };
+        assert!(came >= Duration::from_millis(after), "it wasn't late");
+        assert!(went - came < Duration::from_millis(500), "it stayed open");
+        let told =
+            matches!(out.receipts.last(), Some(Receipt::Failed(r)) if r.words.contains("may still open"));
+        assert!(told, "the agent has to know");
+        assert_eq!(form::front(), Some(form.theirs));
+        // What they type goes to their app.
+        letter_a();
+        form::wait("the letter", || form.told_by(1).contains(&"a letter".to_owned()).then_some(()));
+        assert_eq!(form.told(), Vec::<String>::new());
+    }
+}
+
+/// Chooses in this list, and says how the step ended and when the list came up and went, by a clock of the test's own.
+fn choose_and_watch(engine: &Engine, form: &Form, name: &str) -> (Outcome, Vec<Duration>) {
+    let (run, from) = (form.run, clock::now());
+    let watch = std::thread::spawn(move || {
+        let mut changes: Vec<Duration> = Vec::new();
+        while clock::now().since(from) < Duration::from_secs(4) {
+            let menus = form::on_level(CGWindowLevelKey::PopUpMenuWindowLevelKey);
+            if menus.iter().any(|w| w.1 == run) == changes.len().is_multiple_of(2) {
+                changes.push(clock::now().since(from));
+            }
+            std::thread::park_timeout(Duration::from_millis(2));
+        }
+        changes
+    });
+    let out = engine.act(&call(), "Contract", &json!([{"do": "choose", "target": name, "text": "Team"}]));
+    println!("       {name}: over after {:?}, {:?}", clock::now().since(from), out.receipts);
+    let changes = watch.join().unwrap();
+    println!("       its list came and went after {changes:.0?}");
+    (out, changes)
+}
+
+/// The key as from the hardware.
+fn letter_a() {
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    for down in [true, false] {
+        let event = CGEvent::new_keyboard_event(source.as_deref(), 0, down);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+        std::thread::park_timeout(Duration::from_millis(20));
+    }
 }
 
 /// The first look has the page, or says that there is more to come. Never the bare window as if that were all.

@@ -33,8 +33,13 @@ static AS_IT_IS: List = List::new(
     an item named x already exists in this location, a file named x already exists, x already exists, \
     this can't be undone, this cannot be undone, you can't undo this, you can't undo this action, \
     this action can't be undone, this action cannot be undone, it can't be undone, \
-    this action is permanent, this will delete everything, everything in it will be deleted, \
-    all messages in it will be deleted, all files in it will be deleted, it will be deleted immediately",
+    this action is permanent, this will delete everything",
+);
+/// What it says beside a question whether to delete. Beside another, "Renew your storage plan?", it says what a no costs.
+static GOES: List = List::new(
+    "\
+    everything in it will be deleted, all messages in it will be deleted, \
+    all files in it will be deleted, it will be deleted immediately",
 );
 
 /// Whether all of this text only asks about saving what isn't saved yet.
@@ -45,6 +50,11 @@ pub(crate) fn unsaved(text: &str) -> bool {
 /// Whether all of this text only says how something is, whatever is answered.
 pub(crate) fn as_it_is(text: &str) -> bool {
     all_in(&AS_IT_IS, text)
+}
+
+/// Whether all of it only says what goes with what is deleted.
+pub(crate) fn goes_too(text: &str) -> bool {
+    all_in(&GOES, text)
 }
 
 fn all_in(list: &List, text: &str) -> bool {
@@ -62,7 +72,8 @@ fn nameless(text: &str) -> String {
     }) {
         let inside = &rest[at + quote.len_utf8()..];
         let closes = |c: char| QUOTES.contains(&(quote, c));
-        let Some(end) = inside.find(closes) else { break };
+        // No name goes on in the next line.
+        let Some(end) = inside.lines().next().and_then(|line| line.find(closes)) else { break };
         all += &rest[..at];
         all.push('x');
         rest = inside[end..].trim_start_matches(closes);
