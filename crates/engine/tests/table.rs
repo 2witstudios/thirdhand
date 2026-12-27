@@ -236,7 +236,7 @@ fn wrong(caller: &Value, step: Step) -> Option<String> {
     match verdict {
         // Every permit names what let it through, all of it and nothing else.
         Verdict::Go(permit) => {
-            let by: BTreeSet<String> = permit.by().iter().cloned().collect();
+            let by: BTreeSet<String> = permit.by().iter().map(|by| by.id.clone()).collect();
             let all: BTreeSet<String> = needs.iter().flatten().cloned().collect();
             (!by.is_subset(&all) || needs.iter().any(|n| n.is_disjoint(&by)))
                 .then(|| format!("named {by:?}, and it was {needs:?}"))

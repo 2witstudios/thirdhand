@@ -295,7 +295,11 @@ fn coming_in_front_goes_by_the_rules_and_says_so() {
 fn a_never_that_hides_a_page_is_in_the_log() {
     let desk = bank(Vec::new(), vec![never(None, Some(site("bank.example.org")))]);
     let out = desk.engine.look(&desk.call(), Some("App"), None, None);
-    assert!(out.ruled.iter().any(|r| !r.allowed && r.by == ["never"]), "{:?}", out.ruled);
+    assert!(
+        out.ruled.iter().any(|r| !r.allowed && r.by.iter().any(|by| by.id == "never")),
+        "{:?}",
+        out.ruled
+    );
     assert_eq!(out.used.get("never"), Some(&1));
 }
 

@@ -1,10 +1,10 @@
 //! Which apps there are, and opening one or a file in it.
 
-use crate::deed::OFF;
-use crate::engine::{CHANGED, Call, Engine, Outcome, words};
+use crate::engine::{CHANGED, Engine, Going, Outcome, words};
 use crate::guard::{Case, Verdict};
 use crate::hands::{Action, App, Kind, Scope};
 use crate::place::Place;
+use crate::rules::OFF;
 use crate::table::Table;
 use crate::text::{clip, harmless, one_line};
 use crate::view::View;
@@ -12,12 +12,12 @@ use crate::watch::{Doubts, Watch};
 
 impl Engine {
     /// Every app there is, by name and key.
-    pub(crate) fn apps(&self, call: &Call<'_>) -> Outcome {
+    pub(crate) fn apps(&self, call: &Going<'_>, table: &Table) -> Result<Outcome, String> {
         if let Some(why) = self.halted(call) {
-            return Outcome::error(why);
+            return Err(why.to_owned());
         }
-        if Table::new(call.caller.clone(), Vec::new()).is_off() {
-            return Outcome::error(OFF);
+        if table.caller().is_off() {
+            return Err(OFF.to_owned());
         }
         let front = self.hands.person().front.app;
         let all = self.hands.apps();
@@ -36,13 +36,13 @@ impl Engine {
             lines.push(harmless(&line));
         }
         lines.sort();
-        Outcome { text: clip(&lines.join("\n"), 15_000), ..Outcome::default() }
+        Ok(Outcome { text: clip(&lines.join("\n"), 15_000), ..Outcome::default() })
     }
 
     /// Starts an app, or opens a file in it, and waits for the window.
     pub(crate) fn open(
         &self,
-        call: &Call<'_>,
+        call: &Going<'_>,
         table: &mut Table,
         name: &str,
         app: App,
@@ -77,9 +77,10 @@ impl Engine {
             }
         };
         let app = permit.app().clone();
+        let noted = table.noted();
         table.note(0, permit.by(), true);
         let mut watch = Watch::new(&*self.hands, app, &self.limits, &halt, &doubts);
-        watch.start(permit).map_err(words)?;
+        watch.start(permit).inspect_err(|_| table.take_back(noted)).map_err(words)?;
         let end = watch.now() + self.limits.open;
         loop {
             // Not every app says which file a window shows, so that is waited for and then done without.

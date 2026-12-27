@@ -6,12 +6,15 @@
 //! 3. Of the layers, the strictest counts.
 //! 4. A yes of the person's turns an "ask" into an "allow", and never a "never".
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use crate::hands::{App, Kind};
+use crate::jobs::Jobs;
 use crate::letters::readable;
 use crate::place::{Place, Site};
-use crate::rules::{AT_MOST, Answer, Caller, Layer, Level, NO_DATE, Rule, What, Where, today};
+use crate::rules::{Answer, By, Caller, From, Layer, Rule, What, Where, today};
 use crate::text::plain;
 use crate::told::Told;
 
@@ -53,9 +56,9 @@ pub(crate) struct Deed {
 pub(crate) struct Ruling {
     pub(crate) answer: Answer,
     /// The rules that made it so: all that allowed it, or the ones that didn't.
-    pub(crate) by: Vec<String>,
+    pub(crate) by: Vec<By>,
     /// Those that allowed a part of it, whatever came of the rest.
-    pub(crate) lets: Vec<String>,
+    pub(crate) lets: Vec<By>,
     /// What the person has to be asked about, or what is never allowed.
     pub(crate) open: Vec<Need>,
 }
@@ -65,8 +68,8 @@ pub(crate) struct Ruling {
 pub struct Ruled {
     /// The step it was for, counted from 1; 0 for being in the app or on a website at all.
     pub step: usize,
-    /// The rules, by their names. `person` is their yes in this call, and `job` one for the whole job.
-    pub by: Vec<String>,
+    /// The rules. Of those from here `person` is their yes in this call, and `job` one for the whole job.
+    pub by: Vec<By>,
     /// Whether they let it through.
     pub allowed: bool,
 }
@@ -74,14 +77,14 @@ pub struct Ruled {
 /// The rules for one call, with what the person says on the way.
 pub struct Table {
     caller: Caller,
-    /// What they have agreed to: for this call, and before that for this job.
+    /// What they have agreed to for this call.
     said: Vec<Rule>,
-    /// The part of it that holds for the whole job.
-    job: Vec<Rule>,
-    pub(crate) log: Vec<Ruled>,
+    /// What they have agreed to for the whole job, and how often they had stopped everything when the call began. It is
+    /// looked at each time, since it can end in the middle of the call.
+    jobs: Option<(Arc<Jobs>, u64)>,
+    log: RefCell<Vec<Ruled>>,
     /// The step being done, counted from 1.
     pub(crate) step: usize,
-    clock: Box<dyn Fn() -> u64>,
 }
 
 /// The websites that need an answer of their own. In an app that is no browser, a page that is no website's is the
@@ -92,28 +95,40 @@ pub(crate) fn sites(app: &App, place: &Place) -> Vec<Site> {
 }
 
 impl Table {
-    /// The rules for this caller, with what they were allowed for this job before.
-    pub fn new(caller: Caller, job: Vec<Rule>) -> Table {
-        Table { caller, said: job, job: Vec::new(), log: Vec::new(), step: 0, clock: Box::new(today) }
+    /// The rules for this caller, with what the person said yes to.
+    pub fn new(caller: Caller, said: Vec<Rule>) -> Table {
+        Table { caller, said, jobs: None, log: RefCell::default(), step: 0 }
     }
 
-    /// The same, going by this clock.
-    pub(crate) fn by(self, clock: impl Fn() -> u64 + 'static) -> Table {
-        Table { clock: Box::new(clock), ..self }
+    /// The rules for a call that began after this many stops.
+    pub(crate) fn during(mut caller: Caller, jobs: &Arc<Jobs>, stops: u64) -> Table {
+        // Nobody could say when such a yes ends, so there is none.
+        caller.job = caller.job.filter(|_| !caller.until_closed || jobs.clocks().is_some());
+        Table { jobs: Some((Arc::clone(jobs), stops)), ..Table::new(caller, Vec::new()) }
+    }
+
+    fn date(&self) -> u64 {
+        self.jobs.as_ref().map_or_else(today, |(jobs, _)| jobs.date())
+    }
+
+    /// The person's yeses that count now.
+    fn yeses(&self) -> Vec<Rule> {
+        let job = self.jobs.iter().flat_map(|(jobs, _)| jobs.of(&self.caller));
+        self.said.iter().cloned().chain(job).collect()
+    }
+
+    fn layers(&self) -> impl Iterator<Item = (From, &Layer)> {
+        let sent = self.caller.layers.iter().enumerate().map(|(i, l)| (From::Layer(i), l));
+        sent.chain(self.caller.own.iter().map(|l| (From::Here, l)))
     }
 
     pub(crate) fn caller(&self) -> &Caller {
         &self.caller
     }
 
-    /// Whether there is anything at all that it may do.
-    pub(crate) fn is_off(&self) -> bool {
-        self.caller.layers.is_empty() || self.caller.layers.iter().any(|l| l.level == Level::Off)
-    }
-
     /// What it says of a step.
     pub(crate) fn rule(&self, deed: &Deed) -> Ruling {
-        self.rule_at(deed, (self.clock)())
+        self.rule_at(deed, self.date())
     }
 
     pub(crate) fn rule_at(&self, deed: &Deed, date: u64) -> Ruling {
@@ -123,9 +138,9 @@ impl Table {
         let whats = std::iter::once(None).chain(deed.whats.iter().copied().map(Some));
         let needs = whats.flat_map(|what| spots().map(move |spot| Need { what, spot }));
         // Nobody speaks for it.
-        let none = if self.caller.layers.is_empty() { Answer::Never } else { Answer::Allow };
+        let none = if self.layers().next().is_none() { Answer::Never } else { Answer::Allow };
         let mut all = Ruling { answer: none, by: Vec::new(), lets: Vec::new(), open: Vec::new() };
-        let add = |to: &mut Vec<String>, by: &[String]| {
+        let add = |to: &mut Vec<By>, by: &[By]| {
             by.iter().for_each(|id| {
                 if !to.contains(id) {
                     to.push(id.clone())
@@ -160,27 +175,34 @@ impl Table {
             let site = matches!(r.place, Some(Where::Site(_) | Where::Under(_)));
             site && r.answer != Answer::Allow && matches!(r.what, None | Some(What::See))
         };
-        let mut rules = self.caller.layers.iter().flat_map(|l| &l.rules);
+        let mut rules = self.layers().flat_map(|(_, l)| &l.rules);
         self.rule(unknown).answer == Answer::Allow && !rules.any(closes)
     }
 
     /// What it says of one thing in one place. Nothing if only a rule about places would count, and there is none.
-    fn answer(&self, need: &Need, button: &Button, named: bool, date: u64) -> Option<(Answer, Vec<String>)> {
+    fn answer(&self, need: &Need, button: &Button, named: bool, date: u64) -> Option<(Answer, Vec<By>)> {
         let exactly = Button { anyhow: None, ..button.clone() };
-        let answers = self.caller.layers.iter().filter_map(|l| in_layer(l, need, &exactly, named, date));
-        let answers: Vec<&Rule> = answers.collect();
-        let answer = answers.iter().map(|r| r.answer).max()?;
+        let by = |from, r: &Rule| By { from, id: r.id.clone() };
+        let answers = self.layers().filter_map(|(from, l)| {
+            let rule = in_layer(l, need, &exactly, named, date)?;
+            // A level's rules are the same for everyone.
+            let its = l.rules.iter().any(|r| std::ptr::eq(r, rule));
+            Some((rule.answer, by(if its { from } else { From::Here }, rule)))
+        });
+        let answers: Vec<(Answer, By)> = answers.collect();
+        let answer = answers.iter().map(|a| a.0).max()?;
         if answer == Answer::Ask {
             let covers = |r: &&Rule, button: &Button| {
                 let there = r.place.as_ref().is_none_or(|w| w.names(&need.spot) || w.is_any(&need.spot));
                 r.what == need.what && there && r.presses(button) && self.lives(r, date)
             };
-            let kept = self.caller.kept.iter().find(|r| covers(r, &exactly));
-            if let Some(yes) = kept.or_else(|| self.said.iter().find(|r| covers(r, button))) {
-                return Some((Answer::Allow, vec![yes.id.clone()]));
+            let kept = self.caller.kept.iter().find(|r| covers(r, &exactly)).map(|r| by(From::Kept, r));
+            let said = || self.yeses().iter().find(|r| covers(r, button)).map(|r| by(From::Here, r));
+            if let Some(yes) = kept.or_else(said) {
+                return Some((Answer::Allow, vec![yes]));
             }
         }
-        Some((answer, answers.iter().filter(|r| r.answer == answer).map(|r| r.id.clone()).collect()))
+        Some((answer, answers.into_iter().filter(|a| a.0 == answer).map(|a| a.1).collect()))
     }
 
     /// Whether they said "always" to this very button, with all that is around it.
@@ -192,67 +214,67 @@ impl Table {
             |r: &Rule| r.place.as_ref().is_some_and(|w| spots.iter().any(|s| w.names(s) || w.is_any(s)));
         let does = |r: &Rule| r.what.is_some_and(|what| deed.whats.contains(&what));
         let this = |r: &&Rule| r.exactly.is_some() && r.presses(&button) && there(r) && does(r);
-        let date = (self.clock)();
-        self.caller.kept.iter().chain(&self.said).filter(this).any(|r| self.lives(r, date))
+        let (date, yeses) = (self.date(), self.yeses());
+        self.caller.kept.iter().chain(&yeses).filter(this).any(|r| self.lives(r, date))
             && self.rule_at(deed, date).answer == Answer::Allow
     }
 
     fn lives(&self, rule: &Rule, date: u64) -> bool {
         // Each call was lent one time, for one step with all its parts: showing a list, choosing, closing it.
         let another = |r: &Ruled| r.step > 0 && r.step != self.step;
-        let spent = || self.log.iter().any(|r| another(r) && r.allowed && r.by.contains(&rule.id));
+        // Only those that are kept are lent.
+        let names = |r: &Ruled| r.by.iter().any(|b| b.from == From::Kept && b.id == rule.id);
+        let spent = || self.log.borrow().iter().any(|r| another(r) && r.allowed && names(r));
         rule.counts_at(date) && rule.times.is_none_or(|n| n > 0 && !spent())
     }
 
     /// The person agreed to it, for this call or for the whole job.
-    pub(crate) fn agreed(&mut self, mut rule: Rule, for_job: bool) {
-        if for_job && self.caller.until_closed {
-            // Without a date nobody could say when it ends.
-            let date = (self.clock)();
-            rule.until = Some(if date == NO_DATE { 0 } else { date + AT_MOST });
-        }
-        if for_job {
-            self.job.push(Rule { id: "job".into(), ..rule.clone() });
-        }
-        self.said.push(rule);
-    }
-
-    /// What they agreed to for the whole job in this call.
-    pub(crate) fn for_job(&self) -> &[Rule] {
-        &self.job
-    }
-
-    /// Notes which rules counted. That a page may be read is noted once, however often it is.
-    pub(crate) fn note(&mut self, step: usize, by: &[String], allowed: bool) {
-        // One that let it come forward and do the step let one step through.
-        let mut ruled = Ruled { step, by: Vec::new(), allowed };
-        by.iter().for_each(|id| {
-            if !ruled.by.contains(id) {
-                ruled.by.push(id.clone())
+    pub(crate) fn agreed(&mut self, rule: Rule, for_job: bool) {
+        match &self.jobs {
+            Some((jobs, stops)) if for_job => {
+                jobs.keep(&self.caller, Rule { id: "job".into(), ..rule }, *stops);
             }
-        });
-        if !by.is_empty() && (step > 0 || !self.log.contains(&ruled)) {
-            self.log.push(ruled);
+            _ => self.said.push(rule),
         }
+    }
+
+    /// Notes which rules counted. That a page may be read is noted once, however often it is. A rule that lets a step
+    /// through is noted before the step is done: if that breaks off, nobody can say that it wasn't.
+    pub(crate) fn note(&self, step: usize, by: &[By], allowed: bool) {
+        let mut log = self.log.borrow_mut();
+        let ruled = Ruled { step, by: by.to_vec(), allowed };
+        if !by.is_empty() && (step > 0 || !log.contains(&ruled)) {
+            log.push(ruled);
+        }
+    }
+
+    /// How much is noted.
+    pub(crate) fn noted(&self) -> usize {
+        self.log.borrow().len()
+    }
+
+    /// Takes back what was noted since: it is certain that nothing was done by it.
+    pub(crate) fn take_back(&self, noted: usize) {
+        self.log.borrow_mut().truncate(noted);
     }
 
     /// Notes which rules let a window be read, and which didn't.
-    pub(crate) fn read(&mut self, told: &Told) {
+    pub(crate) fn read(&self, told: &Told) {
         self.note(0, &told.by, true);
         told.withheld.iter().for_each(|w| self.note(0, &w.ruling.by, false));
     }
 
-    /// For how many steps each rule counted that came with the call: at least one, also if they only read by it.
-    pub(crate) fn used(&self) -> BTreeMap<String, u64> {
-        let theirs = || self.caller.layers.iter().flat_map(|l| &l.rules).chain(&self.caller.kept);
+    /// For how many steps each rule counted that came with the call: at least one, also if they only read by it. And
+    /// all that was noted.
+    pub(crate) fn used(self) -> (BTreeMap<String, u64>, Vec<Ruled>) {
+        let log = self.log.into_inner();
         let mut used: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
-        for ruled in &self.log {
-            for id in ruled.by.iter().filter(|id| theirs().any(|r| r.id == **id)) {
-                let steps = used.entry(id.clone()).or_default();
-                steps.extend((ruled.step > 0).then_some(ruled.step));
+        for ruled in &log {
+            for by in ruled.by.iter().filter(|by| by.from != From::Here) {
+                used.entry(by.id.clone()).or_default().extend((ruled.step > 0).then_some(ruled.step));
             }
         }
-        used.into_iter().map(|(id, steps)| (id, steps.len().max(1) as u64)).collect()
+        (used.into_iter().map(|(id, steps)| (id, steps.len().max(1) as u64)).collect(), log)
     }
 }
 

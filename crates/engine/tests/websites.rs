@@ -156,7 +156,7 @@ fn an_always_is_a_rule_and_comes_back_with_its_name() {
     let first = look(&desk);
     assert!(
         first.used.keys().all(|id| id == "here")
-            && first.ruled.iter().any(|r| r.by.iter().any(|id| id == "person")),
+            && first.ruled.iter().any(|r| r.by.iter().any(|by| by.id == "person")),
         "{:?}",
         first.ruled
     );

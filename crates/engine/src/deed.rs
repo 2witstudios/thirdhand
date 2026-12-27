@@ -8,13 +8,10 @@ use crate::names::on_page;
 use crate::place::Site;
 use crate::reach::{Thing, reach};
 use crate::risk::{Found, Risk};
-use crate::rules::{Answer, LONGEST, Rule, What, Where};
+use crate::rules::{Answer, By, LONGEST, OFF, Rule, What, Where};
 use crate::saving::save_button;
 use crate::table::{Button, Deed, Need, Ruling, Table, named, sites};
 use crate::view::View;
-
-/// What an agent hears that may do nothing.
-pub(crate) const OFF: &str = "Agents may not use apps on this computer.";
 
 /// What the person said themselves, by this name in the log.
 pub(crate) const PERSON: &str = "person";
@@ -172,7 +169,7 @@ pub(crate) fn never(app: &App, ruling: &Ruling) -> No {
 
 /// What holds whatever the rules say of an app.
 pub(crate) fn barred(table: &Table, app: &App) -> Option<No> {
-    if table.is_off() {
+    if table.caller().is_off() {
         Some(No::new(OFF, "off"))
     } else if matches!(app.kind, Kind::Unknown | Kind::OffLimits) {
         Some(No::new(format!("{app} is off limits to agents."), "always/off_limits"))
@@ -187,11 +184,11 @@ pub struct No {
     /// For the agent.
     pub why: String,
     /// The rules that say so.
-    pub by: Vec<String>,
+    pub by: Vec<By>,
 }
 
 impl No {
     pub(crate) fn new(why: impl Into<String>, by: &str) -> No {
-        No { why: why.into(), by: vec![by.to_owned()] }
+        No { why: why.into(), by: vec![By::here(by)] }
     }
 }

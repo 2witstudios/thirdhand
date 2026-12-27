@@ -465,7 +465,7 @@ Neither is offered where one rule couldn't say it: where two things have to be a
 
 **Never** can be kept wherever a rule can say it, also where "always" can't: for a place, or for one button by its name, whatever stands around it.
 
-A sum of money anywhere in the question needs `pay` as well, whatever the step is called, unless "always" was said to that very button with that sum. A "never" for `pay` stays one then too. A step that was sent has used up a rule that counts, whatever became of it.
+A sum of money anywhere in the question needs `pay` as well, whatever the step is called, unless "always" was said to that very button with that sum. A "never" for `pay` stays one then too. A step that was sent has used up a rule that counts, whatever became of it. So has one that broke off because thirdhand itself failed, since it may have been done. If it can't be told which rules counted, `used` is left out of the answer and is never empty instead: empty says that none did. A rule is known by where it came from and its id, so one of this computer's own with the same id as one that was sent isn't told of.
 
 ### The log
 

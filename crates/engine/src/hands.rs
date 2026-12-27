@@ -1,4 +1,4 @@
-//! What the engine needs from a platform: nine operations. Everything else is decided in this crate.
+//! What the engine needs from a platform: eleven operations. Everything else is decided in this crate.
 //!
 //! The interface stands here and not with the platforms because `act` takes a [`Permit`], which only
 //! the guard can make. The `hands` crate passes it on to them, with the tests that say what each
@@ -25,6 +25,12 @@ pub trait Hands: Sync {
     /// The date in seconds since 1970, for rules that end at one.
     fn date(&self) -> u64 {
         today()
+    }
+
+    /// How long the computer has been on, by a clock that goes on while it sleeps and that nobody can set. Nothing if
+    /// there is none: then nobody can say how long ago a yes was, and none is offered that ends after a time.
+    fn uptime(&self) -> Option<Duration> {
+        None
     }
 
     /// The running apps that have windows.

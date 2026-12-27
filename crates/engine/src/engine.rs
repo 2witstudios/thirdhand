@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -85,6 +86,14 @@ pub struct Call<'a> {
     pub cancelled: &'a dyn Fn() -> bool,
 }
 
+/// A call that is under way.
+pub(crate) struct Going<'a> {
+    pub(crate) person: &'a dyn Ask,
+    cancelled: &'a dyn Fn() -> bool,
+    /// How often the person had stopped everything when it began.
+    stops: u64,
+}
+
 /// What came of a call.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Outcome {
@@ -145,16 +154,20 @@ pub struct Engine {
     chairs: Mutex<HashMap<u64, Arc<Chair>>>,
     one_front: OneFront,
     stopped: AtomicBool,
-    jobs: Jobs,
+    jobs: Arc<Jobs>,
 }
 
 /// What was asked about isn't what would be done now.
 pub(crate) const CHANGED: &str =
     "The window changed while the person was asked, so their yes was for something else.";
 
+const BROKE_OFF: &str =
+    "thirdhand itself failed at this, and may have done part of it. Look before going on.";
+
 impl Engine {
     /// An engine for a platform.
     pub fn new(hands: Arc<dyn Hands + Send + Sync>, limits: Limits) -> Engine {
+        let jobs = Arc::new(Jobs::new(Arc::clone(&hands)));
         Engine {
             hands,
             guard: Guard::default(),
@@ -162,19 +175,27 @@ impl Engine {
             chairs: Mutex::default(),
             one_front: OneFront::default(),
             stopped: AtomicBool::new(false),
-            jobs: Jobs::default(),
+            jobs,
         }
     }
 
-    /// The person's stop: nothing more is done, in any app, until they resume. What they allowed for a job ends with it.
+    /// The person's stop: nothing more is done, in any app, until they resume. It ends every call that runs and all that
+    /// was allowed for a job, for good.
     pub fn stop(&self, stopped: bool) {
         self.stopped.store(stopped, Ordering::SeqCst);
-        self.jobs.stop();
+        if stopped {
+            self.jobs.stop();
+        }
     }
 
-    pub(crate) fn halted(&self, call: &Call<'_>) -> Option<&'static str> {
+    pub(crate) fn halted(&self, call: &Going<'_>) -> Option<&'static str> {
         if self.stopped.load(Ordering::SeqCst) {
             return Some("Stopped by the person. Don't retry until they resume.");
+        }
+        if self.jobs.stops() != call.stops {
+            return Some(
+                "Stopped by the person while this ran. They let agents go on since, but not with this.",
+            );
         }
         (call.cancelled)().then_some("Cancelled.")
     }
@@ -187,11 +208,13 @@ impl Engine {
         file: Option<&str>,
         filter: Option<&str>,
     ) -> Outcome {
-        let Some(name) = app.filter(|a| !a.trim().is_empty()) else { return self.apps(call) };
+        let Some(name) = app.filter(|a| !a.trim().is_empty()) else {
+            return self.ruled(call, |call, table| self.apps(call, table));
+        };
         if file.is_some_and(|f| !full_path(f)) {
             return Outcome::error("`file` has to be a full path. An address isn't one. Nothing was done.");
         }
-        self.ruled(call, |table| {
+        self.ruled(call, |call, table| {
             let app = self.admitted(call, table, name)?;
             let running = app.running;
             let app = if running { app } else { self.open(call, table, name, app, file)? };
@@ -217,20 +240,25 @@ impl Engine {
         })
     }
 
-    /// Does something by the rules that hold for this call, and keeps what was allowed for the whole job.
-    fn ruled(&self, call: &Call<'_>, work: impl FnOnce(&mut Table) -> Result<Outcome, String>) -> Outcome {
-        let hands = Arc::clone(&self.hands);
-        let (before, stops) = self.jobs.of(&call.caller, &*self.hands);
-        let mut table = Table::new(call.caller.clone(), before).by(move || hands.date());
-        let outcome = work(&mut table).unwrap_or_else(Outcome::error);
-        self.jobs.keep(&call.caller, table.for_job(), stops, &*self.hands);
-        Outcome { used: table.used(), ruled: table.log, ..outcome }
+    /// Does something by the rules that hold for this call. Whatever happens, there is an answer, and it says which rules
+    /// counted.
+    fn ruled(
+        &self,
+        call: &Call<'_>,
+        work: impl FnOnce(&Going<'_>, &mut Table) -> Result<Outcome, String>,
+    ) -> Outcome {
+        let going = Going { person: call.person, cancelled: call.cancelled, stops: self.jobs.stops() };
+        let mut table = Table::during(call.caller.clone(), &self.jobs, going.stops);
+        let outcome = catch_unwind(AssertUnwindSafe(|| work(&going, &mut table)));
+        let outcome = outcome.unwrap_or_else(|_| Err(BROKE_OFF.to_owned())).unwrap_or_else(Outcome::error);
+        let (used, ruled) = table.used();
+        Outcome { used, ruled, ..outcome }
     }
 
     /// Whether the agent may be in this app, or on this page of it. Asks the person if a rule says to.
     pub(crate) fn enter(
         &self,
-        call: &Call<'_>,
+        call: &Going<'_>,
         table: &mut Table,
         app: &App,
         place: &Place,
@@ -261,7 +289,7 @@ impl Engine {
 
     /// Does steps in an app, and answers with a receipt for each and the window as it is then.
     pub fn act(&self, call: &Call<'_>, app: &str, steps: &Value) -> Outcome {
-        self.ruled(call, |table| {
+        self.ruled(call, |call, table| {
             let steps = step::parse(steps)?;
             let found = self.admitted(call, table, app)?;
             if !found.running {
@@ -286,7 +314,7 @@ impl Engine {
     }
 
     /// The app a name means, if this agent may use it.
-    pub(crate) fn admitted(&self, call: &Call<'_>, table: &mut Table, name: &str) -> Result<App, String> {
+    pub(crate) fn admitted(&self, call: &Going<'_>, table: &mut Table, name: &str) -> Result<App, String> {
         if let Some(why) = self.halted(call) {
             return Err(why.to_owned());
         }
@@ -298,9 +326,9 @@ impl Engine {
     /// Runs `work` as the only one using the app.
     fn seated<T>(
         &self,
-        call: &Call<'_>,
+        call: &Going<'_>,
         app: App,
-        work: impl FnOnce(&Call<'_>, Watch<'_>, &RefCell<Seat>) -> Result<T, Receipt>,
+        work: impl FnOnce(&Going<'_>, Watch<'_>, &RefCell<Seat>) -> Result<T, Receipt>,
     ) -> Result<T, String> {
         let chair = {
             let mut chairs = self.chairs.lock().unwrap_or_else(PoisonError::into_inner);
@@ -328,7 +356,7 @@ impl Engine {
             return Err("thirdhand lost its place. Try again.".to_owned());
         };
         let person = Asking { person: call.person, note: &chair.asking };
-        let call = Call { caller: call.caller.clone(), person: &person, cancelled: call.cancelled };
+        let call = Going { person: &person, ..*call };
         work(&call, Watch::new(&*self.hands, app, &self.limits, &halt, doubts), seat).map_err(words)
     }
 }

@@ -16,7 +16,7 @@ use crate::place::{Place, Site};
 pub use crate::question::{Ask, Question, Said};
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{self, Found, Risk};
-use crate::rules::{Answer, Caller, Rule, What, Where};
+use crate::rules::{Answer, By, Caller, Rule, What, Where};
 use crate::says::scope;
 use crate::table::{Button, Deed, Need, Ruling, Table};
 use crate::text::{clip, plainly};
@@ -32,7 +32,7 @@ struct Leave {
     app: App,
     action: Action,
     ticket: Ticket,
-    by: Vec<String>,
+    by: Vec<By>,
     /// What the person said yes to, if it was that.
     yes: Option<Box<Question>>,
 }
@@ -60,7 +60,7 @@ impl Permit {
 
     /// The rules that let it through, by their names: those of a level, such as `ask/change`, those that came with
     /// the call, and `person` or `job` for what the person said themselves.
-    pub fn by(&self) -> &[String] {
+    pub fn by(&self) -> &[By] {
         &self.0.by
     }
 
@@ -118,7 +118,7 @@ pub struct Guard {
 
 impl Guard {
     /// Whether an agent may be in an app, or on a page in it, and read it. Which rules say so.
-    pub(crate) fn enters(&self, table: &Table, app: &App, place: &Place) -> Result<Vec<String>, Verdict> {
+    pub(crate) fn enters(&self, table: &Table, app: &App, place: &Place) -> Result<Vec<By>, Verdict> {
         match barred(table, app) {
             Some(no) => Err(Verdict::Never(no)),
             None => arrives(table, app, &reading(app, place)),
@@ -135,7 +135,7 @@ impl Guard {
         };
         // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
         if let Action::Fold(_) = action {
-            return go(app, action, vec![TIDIES.to_owned()], None);
+            return go(app, action, vec![By::here(TIDIES)], None);
         }
         if let Some(no) = barred(table, &app) {
             return Verdict::Never(no);
@@ -211,7 +211,7 @@ impl Guard {
                 if !yes.is_some_and(|y| y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }
-                ruling.by = [ruling.lets, vec![PERSON.to_owned()]].concat();
+                ruling.by = [ruling.lets, vec![By::here(PERSON)]].concat();
                 said = Some(Box::new(question));
             }
         }
@@ -235,7 +235,7 @@ impl Guard {
 
 /// Whether an agent may be in all these places, one after another: one question is about one of them. The rules that
 /// say so.
-fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<String>, Verdict> {
+fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
     let ruling = table.rule(deed);
     let need = match (ruling.answer, ruling.open.first()) {
         (Answer::Ask, Some(need)) => need.clone(),

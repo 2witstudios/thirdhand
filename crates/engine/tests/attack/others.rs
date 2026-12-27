@@ -14,7 +14,7 @@ fn d1_a_job_does_not_outlive_its_end_while_waiting_for_the_front() {
     desk.fake.world().suffer(1, &Mischief::Busy(0, 5_000));
     let out = desk.does(&[("click", "Send", "")]);
     let world = desk.fake.world();
-    let late = world.journal.iter().find(|e| e.by.iter().any(|by| by == "kept") && e.at > end);
+    let late = world.journal.iter().find(|e| e.by.iter().any(|by| by.id == "kept") && e.at > end);
     assert!(late.is_none(), "done at {:?} by a job that ended at {end:?}: {}", late.unwrap().at, out.text);
 }
 

@@ -4,14 +4,15 @@
 
 mod common;
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::Desk;
+use common::odd::Odd;
 use engine::guard::{Ask, Question, Said};
 use engine::rules::{AT_MOST, Answer, Caller, Rule, What, Where};
-use engine::{Call, Outcome};
+use engine::{Call, Engine, Limits, Outcome};
 use hands::fake::{FakeApp, apps, w};
 use hands::{Kind, Place, Role, Site};
 use serde_json::json;
@@ -70,25 +71,51 @@ fn it_holds_12_hours_from_the_yes() {
 #[test]
 fn it_goes_on_while_the_computer_sleeps() {
     let desk = begun();
-    desk.fake.world().date += AT_MOST as i64 - 60;
+    desk.fake.world().slept += Duration::from_secs(AT_MOST - 60);
     assert_eq!(asked(&desk, program(1)), 0);
-    desk.fake.world().date += 60;
+    desk.fake.world().slept += Duration::from_secs(60);
     assert_eq!(asked(&desk, program(1)), 2);
 }
 
-/// Then nobody can say how long ago the yes was.
+/// Then nobody can say how long ago the yes was. Clocks are put right by a little all the time, which is nothing.
 #[test]
-fn a_clock_that_was_set_back_ends_it() {
+fn a_clock_that_was_set_ends_it() {
     let desk = begun();
-    desk.fake.world().date -= 2;
-    assert_eq!([asked(&desk, program(1)), asked(&desk, program(1))], [2, 0]);
+    for (by, asks) in [(-60, 0), (60, 0), (61, 2), (-61, 2)] {
+        desk.fake.world().date += by;
+        assert_eq!([asked(&desk, program(1)), asked(&desk, program(1))], [asks, 0], "{by}");
+    }
     // Also if nothing was done in between, so that the date is still a later one.
     desk.fake.pass(Duration::from_secs(8 * 60 * 60));
     desk.fake.world().date -= 6 * 60 * 60;
     assert_eq!(asked(&desk, program(1)), 2);
     // And it doesn't come back with the right time.
-    desk.fake.world().date += 6 * 60 * 60 + 2;
-    assert_eq!(asked(&desk, program(1)), 0);
+    desk.fake.world().date += 6 * 60 * 60;
+    assert_eq!(asked(&desk, program(1)), 2);
+}
+
+/// A platform without a clock that goes on during sleep, or one whose date can't be right: such a yes isn't offered.
+#[test]
+fn without_a_clock_nothing_is_offered_that_ends() {
+    // The second is what `date` says where the computer's clock is before 2026.
+    for date in [None, Some(u64::MAX)] {
+        let mut desk = Desk::new(vec![apps::form(1)]);
+        let hands = Odd { uptime: date.is_some(), date, ..Odd::new(&desk.fake) };
+        desk.engine = Engine::new(Arc::new(hands), Limits::default());
+        for until_closed in [true, false] {
+            let person = says(Said::Job);
+            let steps = json!([{"do": "click", "target": "Import"}]);
+            let caller = || Caller { until_closed, ..program(1) };
+            for _ in 0..2 {
+                let call = Call { caller: caller(), person: &person, cancelled: &|| false };
+                assert!(!desk.engine.act(&call, "Form", &steps).failed);
+            }
+            let asked = person.1.into_inner().unwrap();
+            assert!(asked.iter().all(|q| q.for_job.is_some() != until_closed));
+            // One whose job somebody else ends has no need of a clock.
+            assert_eq!(asked.len(), if until_closed { 4 } else { 2 });
+        }
+    }
 }
 
 #[test]

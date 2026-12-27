@@ -1,6 +1,8 @@
 //! An engine on a desktop that isn't real, and a person who answers as told.
 #![allow(dead_code, unreachable_pub, clippy::unwrap_used, clippy::panic)]
 
+pub mod odd;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 

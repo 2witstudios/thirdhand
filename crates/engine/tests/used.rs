@@ -1,0 +1,123 @@
+//! What goes back of the rules that came with a call: each that let something through, by where it came from, also if
+//! the step broke off, and none that didn't.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use std::sync::Arc;
+
+use common::odd::Odd;
+use common::{Desk, allows, confirmed, here};
+use engine::rules::{Caller, From, Layer, Level, Rule, What, Where};
+use engine::{Engine, Limits, Outcome};
+use hands::fake::{Fake, FakeApp, apps, w};
+use hands::{Action, Answer, Hands, Moment, Permit, Role, Trouble};
+use serde_json::json;
+
+const APP: &str = "test.app";
+
+/// Allowed one time.
+fn once(id: &str, what: What) -> Rule {
+    Rule { times: Some(1), ..allows(id, Some(what), Where::AnyApp) }
+}
+
+fn form(kept: Vec<Rule>) -> Desk {
+    let mut desk = Desk::new(vec![apps::form(1)]);
+    desk.caller = Caller { kept, ..here() };
+    desk
+}
+
+fn import(desk: &Desk, times: usize) -> Outcome {
+    desk.act("Form", &vec![json!({"do": "click", "target": "Import"}); times].into())
+}
+
+/// The same id in another place is another rule: it isn't said to have counted, and doesn't use the first one up.
+#[test]
+fn a_rule_is_known_by_where_it_came_from() {
+    let same = |answer| Rule { answer, ..allows("one", Some(What::Change), Where::AnyApp) };
+    // One of this computer's own has the id of one that was kept and is about something else.
+    let mut desk = form(vec![once("one", What::Publish)]);
+    desk.caller.own = vec![Layer { name: String::new(), level: Level::Full, rules: Vec::new() }];
+    desk.caller.own[0].rules = vec![same(engine::rules::Answer::Allow)];
+    let types = json!([{"do": "type", "target": "Full name", "text": "Ana"}]);
+    let out = desk.act("Form", &types);
+    assert_eq!(confirmed(&out), 1, "{}", out.text);
+    assert_eq!(out.used.keys().collect::<Vec<_>>(), ["here"], "{:?}", out.ruled);
+    let own =
+        |out: &Outcome| out.ruled.iter().flat_map(|r| &r.by).any(|b| b.id == "one" && b.from == From::Here);
+    assert!(own(&out), "{:?}", out.ruled);
+    // Nor is one that is lent spent by a layer's.
+    let mut desk = form(vec![once("one", What::Unclear)]);
+    desk.caller.layers[0].rules.push(same(engine::rules::Answer::Allow));
+    let steps =
+        json!([{"do": "type", "target": "Full name", "text": "Ana"}, {"do": "click", "target": "Import"}]);
+    let out = desk.act("Form", &steps);
+    assert_eq!(out.receipts.len(), 2);
+    assert!(!out.text.contains("REFUSED"), "{}", out.text);
+}
+
+/// A desktop that does this to every step but one that only brings an app forward.
+fn instead(desk: &mut Desk, act: fn(&Fake, Permit, Moment) -> Result<Answer, Trouble>) {
+    let act = Box::new(move |fake: &Fake, permit: Permit, until| {
+        if *permit.action() == Action::Front { fake.act(permit, until) } else { act(fake, permit, until) }
+    });
+    let hands = Odd { act, ..Odd::new(&desk.fake) };
+    desk.engine = Engine::new(Arc::new(hands), Limits::default());
+}
+
+/// A step that breaks off may have been done, and nobody can say. Where nothing was done for certain, nothing was used.
+#[test]
+fn what_was_lent_counts_where_a_step_broke_off() {
+    let breaks = |fake: &Fake, permit, until| {
+        let _ = fake.act(permit, until);
+        panic!("as asked")
+    };
+    let mut desk = form(vec![once("once", What::Unclear)]);
+    instead(&mut desk, breaks);
+    let out = import(&desk, 1);
+    assert!(out.failed && out.text.contains("may have done part of it"), "{}", out.text);
+    assert_eq!((out.used.get("once"), out.used.get("here")), (Some(&1), Some(&1)), "{:?}", out.ruled);
+    let mut desk = form(vec![once("once", What::Unclear)]);
+    instead(&mut desk, |_, _, _| Err(Trouble::Gone));
+    let out = import(&desk, 1);
+    assert!(out.failed && !out.used.contains_key("once"), "{:?}", out.ruled);
+}
+
+/// In front it is two rules: one lets the app come, and one lets the step be done there.
+#[test]
+fn coming_forward_and_what_is_done_there_count_apart() {
+    let shy = || {
+        let mut app = FakeApp::new(1, "App", vec![w(Role::Window, "App"), w(Role::Button, "Zorp")]);
+        app.app.key = APP.into();
+        app.widgets[1].shy = true;
+        let mut desk = Desk::new(vec![app]);
+        let asks =
+            |what| Rule { answer: engine::rules::Answer::Ask, ..allows("asks", Some(what), Where::AnyApp) };
+        desk.caller =
+            Caller { kept: vec![once("comes", What::Front), once("does", What::Unclear)], ..here() };
+        desk.caller.layers[0].rules.push(asks(What::Front));
+        desk.fake.pass(std::time::Duration::from_secs(5));
+        desk
+    };
+    let zorp = json!([{"do": "click", "target": "Zorp"}]);
+    let counts = |desk: &Desk| {
+        let out = desk.act("App", &zorp);
+        (out.used.get("comes").copied(), out.used.get("does").copied())
+    };
+    let desk = shy();
+    assert_eq!(counts(&desk), (Some(1), Some(1)));
+    assert_eq!(desk.fake.world().front, Some(99));
+    // It came forward, and then there was nothing to use any more.
+    let mut desk = shy();
+    instead(&mut desk, |fake, permit, until| {
+        if fake.world().front == Some(1) { Err(Trouble::Gone) } else { fake.act(permit, until) }
+    });
+    assert_eq!(counts(&desk), (Some(1), None));
+    let mut desk = shy();
+    instead(&mut desk, |fake, permit, until| {
+        assert_ne!(fake.world().front, Some(1), "as asked");
+        fake.act(permit, until)
+    });
+    assert_eq!(counts(&desk), (Some(1), Some(1)));
+    assert_eq!(desk.fake.world().front, Some(99));
+}

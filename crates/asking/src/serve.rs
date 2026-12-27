@@ -192,6 +192,7 @@ impl<'p, P: Program> Connection<'p, P> {
         if lock(&self.calls).contains_key(&key) {
             return self.refuse(&waiting.id, INVALID_REQUEST, "That `id` is in use");
         }
+        let caller = self.program.caller(&about.name, params["_meta"].get(rpc::CALLER));
         if let Some(token) = params.get("requestState") {
             let token = token.as_str().unwrap_or_default();
             // Only the request that was asked about can be gone on with, and only once.
@@ -204,12 +205,16 @@ impl<'p, P: Program> Connection<'p, P> {
                 );
             };
             lock(&self.calls).insert(key, Arc::clone(&talk));
-            if let Some(reply) = talk.resume(waiting, &params["inputResponses"]) {
+            if let Some(reply) = talk.resume(waiting, caller.map(|_| &params["inputResponses"])) {
                 lock(&self.talks).remove(&talk.number);
                 self.reply(reply);
             }
             return;
         }
+        let caller = match caller {
+            Ok(caller) => caller,
+            Err(why) => return self.reply(Reply::Done { waiting, done: failed(&why) }),
+        };
         let mut talks = lock(&self.talks);
         if talks.len() >= MOST {
             // Answers nobody came back for make room first.
@@ -221,7 +226,6 @@ impl<'p, P: Program> Connection<'p, P> {
             let done = failed("Too many calls at once. Wait for one to finish.");
             return self.reply(Reply::Done { waiting, done });
         }
-        let caller = self.program.caller(&about.name, params["_meta"].get(rpc::CALLER));
         let (talk, what) = (Arc::new(Talk::new(self.next(), waiting)), Arc::new(what));
         lock(&self.calls).insert(key, Arc::clone(&talk));
         lock(&self.talks).insert(talk.number, (Arc::clone(&talk), Arc::clone(&what)));

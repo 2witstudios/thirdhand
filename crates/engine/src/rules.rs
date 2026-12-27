@@ -97,6 +97,32 @@ pub struct Rule {
     pub times: Option<u64>,
 }
 
+/// Where a rule is from.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum From {
+    /// The layer in this place of those that the caller has.
+    Layer(usize),
+    /// What the person said always to, as it was sent.
+    Kept,
+    /// This computer: a layer of its own, a level, what always holds, and what the person said here.
+    Here,
+}
+
+/// A rule that let something through or stopped it. By its id alone, one of this computer's own could be taken for one
+/// that was sent.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[allow(missing_docs)]
+pub struct By {
+    pub from: From,
+    pub id: String,
+}
+
+impl By {
+    pub(crate) fn here(id: &str) -> By {
+        By { from: From::Here, id: id.to_owned() }
+    }
+}
+
 /// How much an agent may do where no rule says otherwise. Each is a table of its own.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub enum Level {
@@ -169,6 +195,8 @@ pub struct Caller {
     pub until_closed: bool,
     /// All who have a say. The strictest counts.
     pub layers: Vec<Layer>,
+    /// This computer's own, beside those that were sent with the call.
+    pub own: Vec<Layer>,
     /// What the person said always to. Each turns an "ask" into an "allow".
     pub kept: Vec<Rule>,
 }
@@ -183,9 +211,28 @@ impl Caller {
     /// Somebody of whom only this is known.
     pub fn at(level: Level) -> Caller {
         let layer = Layer { name: "this computer".into(), level, rules: Vec::new() };
-        Caller { name: String::new(), job: None, until_closed: false, layers: vec![layer], kept: Vec::new() }
+        let name = String::new();
+        Caller {
+            name,
+            job: None,
+            until_closed: false,
+            layers: vec![layer],
+            own: Vec::new(),
+            kept: Vec::new(),
+        }
     }
 }
+
+impl Caller {
+    /// Whether it may do nothing at all.
+    pub fn is_off(&self) -> bool {
+        let mut all = self.layers.iter().chain(&self.own).map(|l| l.level).peekable();
+        all.peek().is_none() || all.any(|level| level == Level::Off)
+    }
+}
+
+/// What an agent hears that may do nothing.
+pub const OFF: &str = "Agents may not use apps on this computer.";
 
 /// How long a yes holds at most that was given to a program until it closes, in seconds: 12 hours.
 pub const AT_MOST: u64 = 12 * 60 * 60;

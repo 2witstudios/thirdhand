@@ -42,8 +42,9 @@ impl Program for Shop {
         (tool == "price").then(|| to.ok_or_else(|| "`price` needs `to`.".to_owned()))
     }
 
-    fn caller(&self, says: &str, _: Option<&Value>) -> String {
-        says.to_owned()
+    /// It believes everyone but who says that nobody may.
+    fn caller(&self, says: &str, given: Option<&Value>) -> Result<String, String> {
+        if given.is_some_and(|g| g == "nobody") { Err("Nobody may.".to_owned()) } else { Ok(says.to_owned()) }
     }
 
     fn run(&self, to: &String, caller: String, chat: &Chat<'_>) -> Done {
@@ -65,13 +66,15 @@ struct Client {
     to: PipeWriter,
     from: BufReader<PipeReader>,
     marks: bool,
+    /// What it says of the agent.
+    caller: Value,
 }
 
 impl Client {
     fn new(shop: Shop, marks: bool) -> Client {
         let ((theirs, to), (from, out)) = (pipe().unwrap(), pipe().unwrap());
         std::thread::spawn(move || asking::serve(&shop, BufReader::new(theirs), out));
-        Client { to, from: BufReader::new(from), marks }
+        Client { to, from: BufReader::new(from), marks, caller: json!("somebody") }
     }
 
     fn ask(&mut self, method: &str, mut params: Value) -> Value {
@@ -82,7 +85,7 @@ impl Client {
         };
         params["_meta"] = json!({"io.modelcontextprotocol/protocolVersion": "2026-07-28",
             "io.modelcontextprotocol/clientCapabilities": can,
-            "io.modelcontextprotocol/clientInfo": {"name": "tests"}});
+            "io.modelcontextprotocol/clientInfo": {"name": "tests"}, "dev.purepoint/caller": self.caller});
         writeln!(self.to, "{}", json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}))
             .unwrap();
         let mut line = String::new();
@@ -161,6 +164,22 @@ fn only_what_is_offered_is_an_answer() {
         unsigned["_meta"] = json!({});
         assert_eq!(c.price(unsigned).1, "tests: Nobody");
     }
+}
+
+/// The program says whom it listens to, with every request: also with one that brings an answer. What was asked about
+/// ends as if the person couldn't be asked, and the agent hears why.
+#[test]
+fn whoever_is_not_listened_to_brings_no_answer() {
+    let mut c = Client::new(shop(), true);
+    let call = json!({"name": "price", "arguments": {"to": "4.99"}});
+    let mut again = call.clone();
+    again["requestState"] = c.ask("tools/call", call.clone())["requestState"].clone();
+    again["inputResponses"] = json!({"allow": yes("once")});
+    c.caller = json!("nobody");
+    let refused = c.ask("tools/call", again)["content"][0]["text"].clone();
+    assert_eq!(refused, "Nobody may. The answer that came with it doesn't count.\n\ntests: Nobody");
+    let refused = c.ask("tools/call", call);
+    assert_eq!((&refused["content"][0]["text"], &refused["isError"]), (&json!("Nobody may."), &json!(true)));
 }
 
 #[test]

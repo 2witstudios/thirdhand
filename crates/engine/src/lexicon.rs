@@ -6,7 +6,6 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::LazyLock;
 
 use crate::list::{Starts, entries};
-use crate::more::{MORE, MORE_UNSPACED};
 use crate::phrases::{AROUND, HARMLESS, HARMLESS_UNSPACED};
 use crate::risk::Risk;
 use crate::words::{SPACED, UNSPACED};
@@ -48,9 +47,9 @@ pub(crate) struct Lexicon {
 type Risky = &'static [(Risk, &'static str)];
 
 /// For a control's name.
-pub(crate) static NAMES: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[SPACED, MORE]));
+pub(crate) static NAMES: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[SPACED]));
 /// For what a window says around it.
-pub(crate) static WINDOWS: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[SPACED, MORE, AROUND]));
+pub(crate) static WINDOWS: LazyLock<Lexicon> = LazyLock::new(|| Lexicon::new(&[SPACED, AROUND]));
 
 fn places(words: &str, entry: &str, at: At) -> impl Iterator<Item = usize> {
     let end = words.trim_end().len();
@@ -79,8 +78,7 @@ impl Lexicon {
             }
         }
         HARMLESS.all().for_each(|e| l.add(e, None));
-        let risky = UNSPACED.iter().chain(MORE_UNSPACED);
-        let risky = risky.flat_map(|(risk, list)| entries(list).map(move |e| (Some(*risk), e)));
+        let risky = UNSPACED.iter().flat_map(|(risk, list)| entries(list).map(move |e| (Some(*risk), e)));
         for (risk, entry) in risky.chain(HARMLESS_UNSPACED.all().map(|e| (None, e))) {
             let at = if entry.starts_with('=') { At::Alone } else { At::Anywhere };
             let words = entry.trim_start_matches('=');

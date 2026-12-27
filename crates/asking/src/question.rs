@@ -228,6 +228,8 @@ struct State {
     /// What the open question offers, and what came back.
     offers: Vec<Word>,
     answer: Option<Answer>,
+    /// Why what came back didn't count.
+    refused: Option<String>,
     /// The answer to the tool, when nobody was there to be told.
     kept: Option<Done>,
     /// The client doesn't want it any more, or is gone.
@@ -260,22 +262,29 @@ impl Talk {
     }
 
     /// Comes back with what the person said, and uses the token up. Gives the tool's answer, if it is
-    /// done already.
-    pub(crate) fn resume(&self, waiting: Waiting, responses: &Value) -> Option<Reply> {
+    /// done already. An error is why whoever brought it isn't listened to: then the person couldn't be asked.
+    pub(crate) fn resume(&self, waiting: Waiting, responses: Result<&Value, String>) -> Option<Reply> {
         let mut state = self.state();
         state.token = None;
         if let Some(done) = state.kept.take() {
             return Some(Reply::Done { waiting, done });
         }
-        state.answer = Some(said(responses, &state.offers));
+        state.answer = Some(responses.as_ref().map_or(Answer::Nobody, |r| said(r, &state.offers)));
+        state.refused = responses.err();
         state.waiting = Some(waiting);
         self.bell.notify_all();
         None
     }
 
     /// The tool is done.
-    pub(crate) fn finish(&self, done: Done) -> Option<Reply> {
+    pub(crate) fn finish(&self, mut done: Done) -> Option<Reply> {
         let mut state = self.state();
+        if let Some(why) = state.refused.take() {
+            done = Done {
+                text: format!("{why} The answer that came with it doesn't count.\n\n{}", done.text),
+                ..done
+            };
+        }
         if state.ended {
             return None;
         }

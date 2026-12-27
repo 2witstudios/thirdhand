@@ -111,7 +111,10 @@ fn the_platforms_window_asks_when_the_client_cannot() {
     let hello = json!({"protocolVersion": "2025-11-25", "capabilities": {"elicitation": {}}, "clientInfo": {"name": "old"}});
     let id = c.plain("initialize", hello);
     c.answer(id);
-    let id = c.plain("tools/call", json!({"name": "act", "arguments": arguments()}));
+    let mut caller = c.caller.clone().unwrap();
+    caller["name"] = json!("old");
+    let meta = json!({"dev.purepoint/caller": caller});
+    let id = c.plain("tools/call", json!({"name": "act", "arguments": arguments(), "_meta": meta}));
     assert!(read(&c.answer(id)).0);
     let asked = desk.person.asked.lock().unwrap();
     assert_eq!((asked.len(), asked[all].caller.as_str(), desk.record().len()), (all + 1, "old", 1));

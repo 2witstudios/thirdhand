@@ -30,7 +30,7 @@ impl Caller {
         let of = |key| text(said, key)?.ok_or_else(|| format!("A `job` needs its `{key}`."));
         let job = text(said, "job")?.map(|job| Ok::<_, String>([of("machine")?, of("agent")?, job]));
         let job = job.transpose()?.map(|parts| Value::from(parts.to_vec()).to_string());
-        Ok(Caller { name: word("name")?, job, until_closed: false, layers, kept })
+        Ok(Caller { name: word("name")?, job, until_closed: false, layers, own: Vec::new(), kept })
     }
 }
 

@@ -50,8 +50,9 @@ pub trait Program: Sync {
     fn read(&self, tool: &str, given: &Value) -> Option<Result<Self::Use, String>>;
 
     /// Who calls. `says` is what the client calls itself, and `given` what it says of the agent and its rules
-    /// (`dev.purepoint/caller`). Neither proves anything.
-    fn caller(&self, says: &str, given: Option<&Value>) -> Self::Caller;
+    /// (`dev.purepoint/caller`). Neither proves anything. It is asked with every request to use a tool, also one that
+    /// brings an answer. An error is why nothing is done for it, and what the agent hears.
+    fn caller(&self, says: &str, given: Option<&Value>) -> Result<Self::Caller, String>;
 
     /// Carries out a tool, on a thread of its own. It has to end soon after [`Chat::ended`]. If it
     /// panics, the agent hears that it failed.

@@ -112,7 +112,7 @@ fn rules_that_cannot_be_read_refuse_the_call() {
         c.caller = Some(bad);
         let (ok, text) = read(&c.ask("tools/call", import()));
         assert!(!ok);
-        has(&text, "The rules for this agent can't be read, so nothing was done.");
+        has(&text, "The rules for this agent can't be read, so nothing is done.");
     }
     assert!(desk.record().is_empty());
 }
