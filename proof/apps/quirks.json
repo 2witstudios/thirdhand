@@ -29,9 +29,6 @@
   {"name": "Electron's page isn't there at the first look", "apps": ["electron"], "checks": ["shows_its_form"], "systems": ["macOS 26"],
    "why": "Electron builds its page for accessibility only once asked, and that takes some seconds. The first look returns the empty window as if it were all. For Chrome it waits.",
    "goes": "when a look waits for Electron's page too, or says that it isn't there yet"},
-  {"name": "Chrome comes forward by itself when it starts", "apps": ["web"], "checks": ["opens_behind"], "systems": ["macOS 26"],
-   "why": "Started with `open -g`, which asks for it to stay behind, a new Chrome takes the front all the same. Not a gap in thirdhand, which didn't start it.",
-   "goes": "when a way is found to start a Chrome of its own behind"},
   {"name": "a question from macOS is not named", "apps": ["appkit", "swiftui", "electron", "web"], "checks": ["question_from_macos"], "systems": ["macOS 26"],
    "why": "While macOS asks the person something, no app comes forward. The step says only that, not that a question is open and waits for the person.",
    "goes": "when a step that can't get the front looks for macOS's own question and says so"}
