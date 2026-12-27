@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::channel;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, Once, PoisonError};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, Once, PoisonError};
 use std::time::Duration;
 
 use engine::guard::{Question, Said};
@@ -50,12 +50,17 @@ impl Window for Screen {
         }
         // Only once, since an agent may try again and again.
         ASKED.call_once(permission::ask);
-        Some(NOT_ALLOWED)
+        Some(&NOT_ALLOWED)
     }
 }
 
-const NOT_ALLOWED: &str = "macOS doesn't let Third Hand use other apps, so nothing was done. Only the person can change \
-    that: in System Settings, Privacy & Security, Accessibility, they turn on Third Hand. Ask them to, and then try again.";
+static NOT_ALLOWED: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "Third Hand doesn't have macOS's permission to use other apps, so nothing was done. Only the person can give \
+         it: in System Settings, Privacy & Security, {}. Ask them to, and then try again.",
+        permission::to_do()
+    )
+});
 
 /// The agents that are connected. Each is served on a thread of its own.
 #[derive(Default)]
