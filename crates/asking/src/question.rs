@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::Done;
+use crate::answer::{Answer, Why, Word, said};
 use crate::rpc::PERSON_ONLY;
 
 /// How long to wait in a chat. PurePoint gives the person ten minutes; the rest is for its word to get here.
@@ -14,91 +15,11 @@ pub const IN_CHAT: Duration = Duration::from_secs(10 * 60 + 30);
 /// How long a stop or a cancelled call can go unnoticed while a question is open.
 const NOTICE: Duration = Duration::from_millis(50);
 /// The one question in a request for input, and the one thing it asks for.
-const KEY: &str = "allow";
-/// Who gave an answer.
-const ANSWERED_BY: &str = "dev.purepoint/answered-by";
-/// Why there is none.
-const UNANSWERED: &str = "dev.purepoint/unanswered";
+pub(crate) const KEY: &str = "allow";
 /// The longest question that a chat takes, in characters.
 pub const LONGEST_QUESTION: usize = 300;
 /// That, and the longest app name.
 const LONGEST: (usize, usize) = (LONGEST_QUESTION, 100);
-
-/// How far a yes reaches. One that the question didn't offer is no answer to it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Word {
-    /// Yes, this once.
-    Once,
-    /// Yes, for all of this job.
-    Job,
-    /// Yes, and don't ask again.
-    Always,
-}
-
-impl Word {
-    fn text(self) -> &'static str {
-        match self {
-            Word::Once => "once",
-            Word::Job => "job",
-            Word::Always => "always",
-        }
-    }
-}
-
-/// What came back.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Answer {
-    /// The person said yes, this far.
-    Yes(Word),
-    /// The person said no. "Never" comes as this too: whoever showed the question keeps it, as the rule it brought.
-    No,
-    /// Neither. That allows nothing, and isn't a no by them.
-    Unanswered(Why),
-}
-
-/// Why there is no answer from the person.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Why {
-    /// The time was up.
-    Timeout,
-    /// Whatever asked was stopped, or something asked before it got no yes.
-    Withdrawn,
-    /// Their chat can't show a plan.
-    Plan,
-    /// The question had a mistake in it, which is ours.
-    Invalid,
-    /// The call had asked too much already.
-    Limit,
-    /// They couldn't be asked, or nothing shows that the answer is theirs.
-    Nobody,
-}
-
-impl Why {
-    const ALL: [(Why, &'static str); 5] = [
-        (Why::Timeout, "timeout"),
-        (Why::Withdrawn, "withdrawn"),
-        (Why::Plan, "plan"),
-        (Why::Invalid, "invalid"),
-        (Why::Limit, "limit"),
-    ];
-
-    /// What came back for it. A word that isn't known is no answer either.
-    fn read(word: &Value) -> Why {
-        Why::ALL.iter().find(|(_, w)| word == w).map_or(Why::Nobody, |(why, _)| *why)
-    }
-
-    /// What the agent hears, without a full stop.
-    pub fn words(self) -> &'static str {
-        match self {
-            Why::Timeout => "The person was asked and didn't answer in time",
-            Why::Withdrawn => "The question was withdrawn before the person answered it",
-            Why::Plan => "The person's chat can't show a whole plan, so they weren't asked",
-            Why::Invalid => "The person wasn't asked, because this tool made a mistake in the question",
-            Why::Limit => "The person wasn't asked, because this call had asked too many questions already",
-            Why::Nobody => "The person couldn't be asked",
-        }
-    }
-}
 
 /// The rule that an "always" or "never" makes, without its answer: for a kind of step, a place, or both.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -237,22 +158,6 @@ fn unseen(c: char) -> bool {
     matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
         | '\u{180b}'..='\u{180f}' | '\u{2800}' | '\u{3164}' | '\u{ffa0}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
         | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
-}
-
-/// What an answer that came through the client says. Only one with the person's name on it is theirs, and only what was
-/// offered is one.
-fn said(responses: &Value, offers: &[Word]) -> Answer {
-    let answer = &responses[KEY];
-    let person = answer["_meta"][ANSWERED_BY] == "person";
-    match answer["action"].as_str() {
-        Some("accept") if person => {
-            let word = offers.iter().find(|w| answer["content"][KEY] == w.text());
-            word.map_or(Answer::Unanswered(Why::Nobody), |w| Answer::Yes(*w))
-        }
-        Some("decline") if person => Answer::No,
-        Some("cancel") => Answer::Unanswered(Why::read(&answer["_meta"][UNANSWERED])),
-        _ => Answer::Unanswered(Why::Nobody),
-    }
 }
 
 /// A request that waits for an answer.
