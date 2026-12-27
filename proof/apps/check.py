@@ -82,7 +82,11 @@ class App:
         self.watch.__exit__()
         if self.process: self.process.terminate(); self.process.wait()
         elif self.server: here.chrome_down(self.profile); self.server.shutdown(); time.sleep(.5); shutil.rmtree(self.profile, ignore_errors=True)
-        else: here.sh("kill", self.id); time.sleep(.3)
+        else:
+            here.sh("kill", self.id); end = time.time() + 5
+            while not here.sh("kill", "-0", self.id).returncode:  # one still there would lie over the next one's windows
+                if time.time() > end: here.sh("kill", "-9", self.id)
+                time.sleep(.05)
 
 
 class Agent:
@@ -172,6 +176,8 @@ def main(names):
         for do in CHECKS:
             check = do.__name__; app = App(name)
             try:
+                # One quirk is judged once: where a first look lacks the page, the other checks begin when it is there.
+                if do not in (opens_in_time, opens_behind, shows_its_form) and quirk(name, "shows_its_form"): listed(app, agent, "Save")
                 passed, seen = do(app, agent)
                 # Nothing but a file picker may bring an app forward, in any check.
                 if passed and do not in (opens_in_time, opens_behind, file_picker, question_from_macos) and (came := app.fronts(app.began)): passed, seen = False, f"came forward: {came}"
