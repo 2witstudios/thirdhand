@@ -74,7 +74,7 @@ fn view(controls: Vec<Control>, focus: Option<u64>, default: Option<u64>) -> Vie
     View { controls: all, focus: focus.map(Id), default: default.map(Id), ..View::default() }
 }
 fn judge(kind: Kind, caller: &Caller, action: Action, view: &View) -> Verdict {
-    let case = Case { app: app(kind), action, view, marked: false, now: Moment::default() };
+    let case = Case { app: app(kind), action, view, marked: false, stood: false, now: Moment::default() };
     Guard::default().judge(&common::table(caller), case, None)
 }
 /// Whether it would be done without a question.

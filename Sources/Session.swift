@@ -151,6 +151,7 @@ final class Session {
     func click(_ n: Node, action wanted: String? = nil, _ halt: @escaping () throws -> Void) throws {
         guard n.enabled else { throw Fail("\(Session.describe(n)) is disabled") }
         if n.file { _ = try Files.select(n.el.ax, halt); return }
+        if Files.takes(n, ax) { throw Fail("“\(n.label)” takes whatever is selected. Use `choose` on it with the file's full path as `text`; nothing was pressed") }
         let have = AX.actions(n.el.ax)
         if wanted == nil, textRoles.contains(n.role), Session.takesText(n) {
             guard AXUIElementSetAttributeValue(n.el.ax, "AXFocused" as CFString, kCFBooleanTrue) == .success

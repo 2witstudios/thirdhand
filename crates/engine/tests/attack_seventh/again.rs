@@ -141,6 +141,7 @@ fn a_title_is_not_where_a_row_leads() {
             action: hands::Action::Open(view.get(id).unwrap().clone()),
             view: &view,
             marked: false,
+            stood: false,
             now: hands::Moment::default(),
         };
         let table = engine::table::Table::new(desk.caller.clone(), Vec::new());

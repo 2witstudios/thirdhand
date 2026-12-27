@@ -74,7 +74,7 @@ impl<'a> Run<'a> {
         let seen = watch.read(Scope::Whole)?;
         let told = Told::of(&seen, &watch.app, table);
         table.read(&told);
-        seat.borrow_mut().refs.learn(&told);
+        seat.borrow_mut().refs.learn(&told, &seen);
         Ok(Run {
             watch,
             seat,
@@ -132,7 +132,7 @@ impl<'a> Run<'a> {
     fn tell(&mut self) {
         self.told = Told::of(&self.seen, &self.watch.app, self.table);
         self.table.read(&self.told);
-        self.seat.borrow_mut().refs.learn(&self.told);
+        self.seat.borrow_mut().refs.learn(&self.told, &self.seen);
     }
 
     /// The control a step means. The one before may still be bringing it up.
@@ -227,6 +227,7 @@ impl<'a> Run<'a> {
             view: &self.seen,
             // The agent's "risky" is about what is done there, and not about coming forward for it.
             marked: self.marked && !matches!(action, Action::Front),
+            stood: self.seat.borrow().refs.stood(action.control()),
             now: self.watch.now(),
             action,
         };
@@ -239,6 +240,7 @@ impl<'a> Run<'a> {
         loop {
             tries += 1;
             let permit = self.permit(make)?;
+            self.seat.borrow_mut().refs.acts();
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
             let undone = if self.stays_in_front {
