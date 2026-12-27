@@ -12,7 +12,7 @@ fn a_text_is_shown_whole_or_with_both_its_ends() {
         planner(apple()).run(&desk, "fill", &mut yes).ends(0, "").asked.remove(0)
     };
     let whole = card(&format!("One.\\n\\nTwo\\u23CE. {}", "x".repeat(480)));
-    assert!(whole.contains("Replace the description, de-DE, with \"One.⏎⏎Two<U+23CE>. xxx"), "{whole}");
+    assert!(whole.contains("Replace the description, de-DE, with \"One.⏎⏎ Two<U+23CE>. xxx"), "{whole}");
     assert!(whole.matches("xxxxxxxxxx").count() >= 45 && !whole.contains("characters from"), "{whole}");
     let long = card(&format!("{}{}{}", "a".repeat(200), "b".repeat(101), "c".repeat(200)));
     assert!(
