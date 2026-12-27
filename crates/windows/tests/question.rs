@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use hands::{Hands, Kind};
 use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncrementMTAUsage};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -53,9 +54,13 @@ fn window(class: &str, title: Option<&str>) -> HWND {
     let (class, title) = (HSTRING::from(class), title.map(HSTRING::from));
     loop {
         // SAFETY: the names outlive the call.
-        let found =
-            unsafe { title.as_ref().map_or_else(|| FindWindowW(&class, None), |t| FindWindowW(&class, t)) };
-        if let Some(found) = found.ok().filter(|h| unsafe { IsWindowVisible(*h) }.as_bool()) {
+        let found = unsafe {
+            let any = |t: &HSTRING| FindWindowW(&class, t);
+            title.as_ref().map_or_else(|| FindWindowW(&class, None), any)
+        };
+        // SAFETY: takes a handle.
+        let shown = |h: &HWND| unsafe { IsWindowVisible(*h) }.as_bool();
+        if let Some(found) = found.ok().filter(shown) {
             return found;
         }
         assert!(Instant::now() < end, "no {class}");
@@ -70,24 +75,33 @@ fn place(h: HWND) -> RECT {
     r
 }
 
-/// Points all over a window.
+/// Points all over the inside of a window: its frame has a button that closes it.
 fn points(h: HWND, step: usize) -> Vec<(i32, i32)> {
-    let r = place(h);
+    let (mut inside, mut from) = (RECT::default(), POINT::default());
+    // SAFETY: writes to structures of ours.
+    unsafe {
+        GetClientRect(h, &mut inside).unwrap();
+        let _ = ClientToScreen(h, &mut from);
+    }
+    let (left, top) = (from.x, from.y);
+    let r = RECT { left, top, right: left + inside.right, bottom: top + inside.bottom };
     let across = move |y| (r.left + 4..r.right).step_by(step).map(move |x| (x, y));
     (r.top + 4..r.bottom).step_by(step).flat_map(across).collect()
 }
 
 fn mouse(h: HWND) {
-    for (x, y) in points(h, 12) {
-        let one = |flags| INPUT {
-            r#type: INPUT_MOUSE,
-            Anonymous: INPUT_0 { mi: MOUSEINPUT { dwFlags: flags, ..Default::default() } },
-        };
-        // SAFETY: passed with its size.
-        unsafe {
-            let _ = SetCursorPos(x, y);
-            SendInput(&[one(MOUSEEVENTF_LEFTDOWN), one(MOUSEEVENTF_LEFTUP)], size_of::<INPUT>() as i32);
-        }
+    points(h, 12).into_iter().for_each(click);
+}
+
+fn click((x, y): (i32, i32)) {
+    let one = |flags| INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 { mi: MOUSEINPUT { dwFlags: flags, ..Default::default() } },
+    };
+    // SAFETY: passed with its size.
+    unsafe {
+        let _ = SetCursorPos(x, y);
+        SendInput(&[one(MOUSEEVENTF_LEFTDOWN), one(MOUSEEVENTF_LEFTUP)], size_of::<INPUT>() as i32);
     }
 }
 
@@ -297,6 +311,8 @@ fn typing_goes_on_and_answers_nothing() {
     std::fs::create_dir_all(&folder).unwrap();
     let someone = Program::start(&folder, "Someone.exe", "front");
     let theirs = window("ContractForm", Some("Someone's app"));
+    // As the person would.
+    click(points(theirs, 100)[0]);
     let end = Instant::now() + Duration::from_secs(5);
     // SAFETY: takes nothing.
     while unsafe { GetForegroundWindow() } != theirs {
