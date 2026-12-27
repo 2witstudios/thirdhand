@@ -211,7 +211,7 @@ fn starting_an_app_or_opening_a_file_follows_the_rule_for_coming_in_front() {
         assert!(desk.fake.world().apps[0].app.running, "{}", out.text);
         let asked = desk.person.asked.lock().unwrap();
         assert_eq!(asked.len(), 2, "{asked:?}");
-        assert!(asked.iter().all(|q| q.what.contains("It can come in front of you")), "{asked:?}");
+        assert!(asked.iter().all(|q| q.what.contains(". It can come in front of you")), "{asked:?}");
     }
     // One that runs is read without coming in front.
     let mut desk = desk();
