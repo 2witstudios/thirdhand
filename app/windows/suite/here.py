@@ -63,7 +63,7 @@ def came_up(moves, since):
     return [(round((t - since) * 1000), round((moves[i + 1][0] - t) * 1000), pathlib.PureWindowsPath(a).name or a) for i, (t, a) in enumerate(moves[:-1]) if moves[i + 1][0] > since]
 def astray(name, tries):
     """One line in every run, to count by: how many of the person's keys didn't reach their window. And for each such try, and each in
-    which something came up, what came up and when. It happens in Chrome on ARM, and what makes it happen isn't known."""
+    which something came up, what came up and when. There should be none."""
     lost = [0 if t["typed"] == t["arrived"] else max(1, len(t["typed"]) - len(t["arrived"])) for t in tries]
     print(f"       KEYS {name}: {sum(n > 0 for n in lost)} of {len(tries)} tries lost any, {sum(lost)} of {sum(len(t['typed']) for t in tries)} keys", flush=True)
     for t, n in zip(tries, lost):

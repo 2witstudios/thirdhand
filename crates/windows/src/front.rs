@@ -268,13 +268,13 @@ pub(crate) fn opened(pid: u32, theirs: Option<isize>, since: u64) {
     }
 }
 
-/// Takes back the right to come forward from an app that has just been in front. It keeps that until the person
-/// next uses the keyboard, and Chrome comes forward by itself when its page is given the focus: if another
+/// Takes back the right to come forward from an app that has just been in front or was clicked in. It keeps
+/// that until the person next uses the keyboard, and Chrome comes forward by itself when its page is given the focus: if another
 /// window has taken the front meanwhile, what the person types next would go into the page. Only then, as
 /// this would also take the right from an app the person has just started.
 fn no_more(pid: u32) {
     let may = state(|s| {
-        // Of one that was in front before we looked nothing is known. A click gives it anew.
+        // Of one that was in front before we looked nothing is known.
         let kept = !s.until.get(&pid).is_some_and(|t| ears::touched_since(*t));
         s.now != pid && (ears::clicked_last(pid) || kept)
     });
@@ -284,10 +284,9 @@ fn no_more(pid: u32) {
     // Windows grants the right to one program at a time. We have no use for it.
     // SAFETY: takes a number.
     let ours = || unsafe { AllowSetForegroundWindow(GetCurrentProcessId()) }.is_ok();
-    // It may be granted only by who has it, or who gave the last input: a move of the mouse by nothing.
-    if ours() || clicks::moved_by_nothing() && ours() {
-        state(|s| s.until.insert(pid, 0));
-    }
+    // It may be granted only by who has it, or who gave the last input: a move of the mouse by nothing. Not
+    // noted as done: not every change of the front is reported, and the app may have been there again.
+    let _ = ours() || clicks::moved_by_nothing() && ours();
 }
 
 /// Keeps an app's windows from coming forward by themselves while something is done in them.

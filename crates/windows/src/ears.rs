@@ -227,9 +227,9 @@ pub(crate) fn touched_since(tick: u64) -> bool {
     ears().touched.load(SeqCst) > tick
 }
 
-/// Whether an app got the last of what the person did. Said once.
+/// Whether an app got the last of what the person did.
 pub(crate) fn clicked_last(pid: u32) -> bool {
-    ears().clicked.compare_exchange(pid, 0, SeqCst, SeqCst).is_ok()
+    ears().clicked.load(SeqCst) == pid
 }
 
 /// Whether the person may have chosen a window since then.
