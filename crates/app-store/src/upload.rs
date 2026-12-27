@@ -10,6 +10,7 @@ use std::thread::sleep;
 use serde_json::{Value, json};
 
 use crate::apple::{Apple, encode};
+use crate::asked::{Asked, each, line};
 use crate::brief::Brief;
 use crate::check::Media;
 use crate::fill::send_parts;
@@ -17,10 +18,11 @@ use crate::groups::{Group, Told, nobody_else, testers};
 use crate::look::id;
 use crate::own::Own;
 use crate::person::{self, Yes};
+use crate::phrase::platform;
 use crate::plan::link;
 use crate::project;
 use crate::trouble::Trouble;
-use crate::words::{Quotes, line, list, question as parts};
+use crate::words::Quotes;
 
 /// How often to look for something that was sent and doesn't show: a minute at the usual pace.
 const SHOWS: u32 = 12;
@@ -172,27 +174,28 @@ pub(crate) fn upload(
 
 /// What the person says yes to. The version and the number are what Apple is told. What is in the package only its
 /// builder knows: this tool built it, or somebody put it there.
-fn question(app: &Value, brief: &Brief, file: &Media, testers: &[Group], quotes: &Quotes) -> Vec<String> {
+fn question(app: &Value, brief: &Brief, file: &Media, testers: &[Group], quotes: &Quotes) -> Asked {
     let build = brief.release.build.as_deref().unwrap_or("");
     let (about, mut said) = person::about(app, quotes, |app| {
         format!(
             "Upload build {build} of version {} of {app} for {}?",
-            brief.release.version, brief.app.platform
+            brief.release.version,
+            platform(&brief.app.platform)
         )
     });
     let (open, closed): (Vec<_>, Vec<_>) = testers.iter().partition(|t| t.2);
     let names =
         |all: Vec<&Group>| -> Vec<String> { all.into_iter().flat_map(|t| quotes.pieces(&t.1)).collect() };
-    said.extend(list(
+    said.extend(each(
         "These TestFlight groups get it at once, and anyone with their public link:",
         names(open),
     ));
-    said.extend(list("These TestFlight groups get it at once:", names(closed)));
+    said.extend(each("These TestFlight groups get it at once:", names(closed)));
     said.push(line("That uses up this build number."));
     let mark = file.mark.trim_start_matches("thirdhand-");
     said.push(line(format!("The package has {} bytes and the fingerprint {mark}.", file.size)));
     said.push(line("What is inside the package wasn't checked."));
-    parts(&about, &said)
+    Asked::new(about, said)
 }
 
 /// Refuses when Apple has another package under this number, and says why when nobody can tell.

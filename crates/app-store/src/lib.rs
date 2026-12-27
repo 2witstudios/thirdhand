@@ -3,6 +3,7 @@
 
 pub mod apple;
 mod ask;
+pub mod asked;
 pub mod bounds;
 pub mod brief;
 pub mod check;
@@ -18,6 +19,7 @@ pub mod moment;
 mod own;
 mod parts;
 pub mod person;
+mod phrase;
 pub mod picture;
 mod place;
 pub mod plan;
@@ -269,9 +271,9 @@ fn command_of(
         }
         return Ok(ends);
     }
-    let ready = Ready { brief, files, demo, locked: command == "submit" };
+    let ready = Ready { brief, files, demo, locked: command == "submit", source: (path.to_owned(), text) };
     if command == "submit" {
-        return submit::submit(&apple, &app, &ready, &text, yes, (outside.now)(), say);
+        return submit::submit(&apple, &app, &ready, &ready.source.1, yes, (outside.now)(), say);
     }
     let mut shop = shop::look(&apple, &app, &ready.brief)?;
     let mut plan = if command == "compare" || !shop.questions.is_empty() {
