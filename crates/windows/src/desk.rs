@@ -9,7 +9,9 @@ use windows::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
 use windows::Win32::System::Threading::{
     AttachThreadInput, GetCurrentThreadId, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, SetFocus, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
+};
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
     ES_PASSWORD, EnumChildWindows, EnumWindows, FindWindowW, GA_ROOTOWNER, GUITHREADINFO, GWL_STYLE,
@@ -112,10 +114,18 @@ const CHOOSING: &str = "ForegroundStaging";
 /// The lists of Alt+Tab and Win+Tab themselves, on Windows 11.
 const LIST: &str = "XamlExplorerHostIslandWindow";
 
-/// Whether the person is just choosing a window with Alt+Tab.
-pub(crate) fn choosing() -> bool {
+/// Whether Windows is just letting the person choose a window, with Alt+Tab or Win+Tab.
+pub(crate) fn listed() -> bool {
     // SAFETY: takes nothing.
-    class(unsafe { GetForegroundWindow() }.0 as isize) == CHOOSING
+    [CHOOSING, LIST].contains(&class(unsafe { GetForegroundWindow() }.0 as isize).as_str())
+}
+
+/// Whether the person is choosing a window, or may be about to: before its list is there, the app in front is
+/// there once more for some ms. Alt with Ctrl is how many keyboards write a letter.
+pub(crate) fn choosing() -> bool {
+    // SAFETY: takes a key's number.
+    let held = |k: VIRTUAL_KEY| unsafe { GetAsyncKeyState(k.0.into()) } < 0;
+    listed() || held(VK_LWIN) || held(VK_RWIN) || held(VK_MENU) && !held(VK_CONTROL)
 }
 
 /// Whether the person is in one of Windows' own lists of apps: any key there can start one or bring one

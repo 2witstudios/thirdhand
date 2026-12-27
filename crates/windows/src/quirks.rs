@@ -78,6 +78,11 @@ pub(crate) const RELEASE: Duration = Duration::from_secs(2);
 /// leaves room for a busy computer. Not a wait, as above. Goes with [`CLICK`].
 pub(crate) const STRAYS: Duration = Duration::from_millis(100);
 
+/// Windows 11 and Server 2025. After Alt+Tab, the app that was in front before can be there once more for some
+/// 7 ms before the chosen one. Only then does the app the front was lent to keep it this long. Test:
+/// `a_choice_goes_before_giving_back`. Goes if Windows says what was chosen.
+pub(crate) const CHOSEN: Duration = Duration::from_millis(50);
+
 /// Windows, all versions. An app comes forward by itself up to this long after something was done in it. For so
 /// long no app may, if the person isn't there; see `held`. Not a wait: nothing stands still for it, and it ends
 /// with their next key or click. Test: `what_an_app_raises_later_goes_back`, and the suites. Goes if Windows can

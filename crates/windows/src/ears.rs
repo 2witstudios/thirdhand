@@ -1,7 +1,7 @@
 //! What apps announce and what the person's hands do, heard on one thread of its own.
 //!
 //! Apps announce changes through accessibility events, which the system hands to a thread that asked
-//! for them. The person's keys and clicks come as raw input: that there was one, never which.
+//! for them. The person's keys and clicks come as raw input. Which one is asked only for changing windows.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::SeqCst};
@@ -17,7 +17,8 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_ESCAPE, VK_LWIN, VK_MENU, VK_RWIN,
+    VK_SHIFT,
 };
 use windows::Win32::UI::Input::{
     GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK,
@@ -27,7 +28,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY,
     EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH,
     EVENT_SYSTEM_FOREGROUND, GetMessageW, HWND_MESSAGE, MSG, OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW,
-    PostThreadMessageW, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT,
+    PostThreadMessageW, RI_KEY_BREAK, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT,
     WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT, WNDCLASSW,
 };
 use windows::core::w;
@@ -83,6 +84,8 @@ struct Ears {
     switched: AtomicU64,
     /// The app they last clicked in, unless they have pressed a key since.
     clicked: AtomicU32,
+    /// Whether the last key they pressed was Escape, which leaves a list of windows without a choice.
+    escaped: AtomicBool,
     /// Since when we listen.
     began: AtomicU64,
     started: AtomicBool,
@@ -258,6 +261,11 @@ pub(crate) fn since_called() -> Duration {
     Duration::from_millis(tick().saturating_sub(ears().switched.load(SeqCst)))
 }
 
+/// Whether they left it at that: Escape was the last key.
+pub(crate) fn escaped() -> bool {
+    ears().escaped.load(SeqCst)
+}
+
 /// Whether the person may have chosen a window since then.
 pub(crate) fn switched_since(tick: u64) -> bool {
     ears().switched.load(SeqCst) >= tick
@@ -365,6 +373,8 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             if key.ExtraInformation as usize != OURS {
                 touched([VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher());
                 ears().clicked.store(0, SeqCst);
+                let was = ears().escaped.load(SeqCst) && u32::from(key.Flags) & RI_KEY_BREAK != 0;
+                ears().escaped.store(was || key.VKey == VK_ESCAPE.0, SeqCst);
             }
         } else if got != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE.0 {
             // SAFETY: the type says which of the union it is.
@@ -385,6 +395,6 @@ fn touched(switches: bool) {
     ears().touched.store(tick(), SeqCst);
     held::let_go();
     if switches {
-        ears().switched.store(tick(), SeqCst);
+        ears().switched.store(tick(), SeqCst)
     }
 }

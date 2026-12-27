@@ -169,24 +169,35 @@ pub(crate) fn give_back() {
     let lent = state(|s| matches!(s.record.front().by, Who::Us(_)));
     if let Some(window) = back.and_then(|run| if lent { Some(back_to(run)) } else { window_of(run) }) {
         if desk::choosing() {
-            drop(std::thread::spawn(move || after_the_choice(window)));
+            let turn = state(|s| s.turns);
+            drop(std::thread::spawn(move || after_the_choice(window, turn)));
         } else {
             ask_for(window);
         }
     }
 }
 
-/// The person is just choosing a window with Alt+Tab, and what they choose goes before what they had. Only if
-/// the front stays with the app it was lent to is it given back.
-fn after_the_choice(window: isize) {
-    let lent = state(|s| s.record.front().app);
-    let now = loop {
-        match desk::front() {
-            Some(now) => break now,
-            None => std::thread::park_timeout(quirks::UNANNOUNCED),
+/// The person is just choosing a window with Alt+Tab, and what they choose goes before what they had. To ask for
+/// the front while the list is up closes it, and they would be back where they were. If they choose the app
+/// that the front was lent to, it is theirs. If they chose nothing, the front is given back.
+fn after_the_choice(window: isize, turn: u64) {
+    let (lent, mut listed, mut since) = (state(|s| s.record.front().app), false, clock::now());
+    // Between the list and what they chose, the app before can be there once more.
+    while desk::choosing() || desk::front().is_none() || listed && clock::now().since(since) < quirks::CHOSEN
+    {
+        if desk::listed() {
+            (listed, since) = (true, clock::now());
         }
-    };
-    if Some(u64::from(desk::app_of(now))) == lent {
+        std::thread::park_timeout(quirks::UNANNOUNCED);
+    }
+    let there = desk::front().is_some_and(|w| Some(u64::from(desk::app_of(w))) == lent);
+    if !there || state(|s| s.turns) != turn {
+        return;
+    }
+    if listed && !ears::escaped() {
+        // Read as if for the first time: whoever is there is the person's.
+        missed();
+    } else {
         ask_for(window);
     }
 }

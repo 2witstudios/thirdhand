@@ -113,8 +113,9 @@ fn a_choice_goes_before_giving_back() {
     let (engine, call) = at_full();
     let pass = |ms| pass(&form.hands, ms);
     let steps = serde_json::json!([{ "do": "front" }, { "do": "wait", "target": "Never", "seconds": 1 }]);
-    let mut elsewhere = Vec::new();
-    for n in 0..6 {
+    // Without thirdhand it was never the one they had, in 48 tries. Then they leave the list with Escape.
+    let mut wrong = Vec::new();
+    for n in 0..8 {
         wait(&form.hands, "their app", || {
             switch_to(shown(theirs));
             form.front() == Some(theirs)
@@ -139,18 +140,25 @@ fn a_choice_goes_before_giving_back() {
             over.store(true, SeqCst);
             assert!(chooses.join().unwrap(), "it was never lent: {said}");
             pass(200);
+            let listed = person::switching();
+            if n > 5 {
+                tap(VK_ESCAPE);
+            }
             press(VK_MENU, true);
             wait(&form.hands, "what they chose", || chosen().is_some());
             let first = chosen();
             pass(700);
-            println!("chosen: {first:?}; {theirs} is theirs, {lent} was lent the front, {third:?} the third");
-            assert!(form.front() == first, "it didn't stay: {:?}. {said}", form.front());
-            elsewhere.push(first != Some(theirs));
+            let last = form.front();
+            println!(
+                "{n}: the list was up {listed}, {first:?} came, then {last:?}; {theirs} is theirs, {lent} was lent"
+            );
+            let right = if n > 5 { last == Some(theirs) } else { first != Some(theirs) && last == first };
+            if !listed || !right {
+                wrong.push(n);
+            }
         });
     }
-    // Which one Alt+Tab picks can't be asked, and it can be the one the front goes back to. But two and three
-    // steps down the list are never the same one. If going back went before their choice, both would be.
-    assert!(elsewhere.chunks(2).all(|two| two.contains(&true)), "they were sent back: {elsewhere:?}");
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 /// The one input of ours that goes to no window in front: a mouse move by nothing. It takes back the right
