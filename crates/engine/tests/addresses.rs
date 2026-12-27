@@ -59,12 +59,12 @@ fn whose_it_cannot_be_told() {
         "https://git hub.com/",
         "https://github.com\\@evil.example.com/",
         "https://github..com/",
-        "https://github.com./",
+        "https://github.com../",
         "https://[::1/",
         "https://[]/",
         "https://%67ithub.com/",
         "javascript:https://github.com",
-        "view-source:https://github.com/",
+        "view-source:view-source:https://github.com/",
         "sch eme:x",
     ] {
         assert_eq!(Site::of(address), Site::Untold, "{address}");

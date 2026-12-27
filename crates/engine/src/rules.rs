@@ -184,8 +184,21 @@ impl Caller {
     }
 }
 
-/// The date by the computer's clock, in seconds since 1970. A clock that can't be right ends every rule.
+/// The date, if the computer's clock can't be right.
+pub(crate) const NO_DATE: u64 = u64::MAX;
+/// The start of 2026, before which nobody ran this.
+const EARLIEST: u64 = 1_767_225_600;
+
+impl Rule {
+    /// Whether it hasn't ended. Without a date nothing is allowed until some time, and nothing else ends.
+    pub(crate) fn counts_at(&self, date: u64) -> bool {
+        self.until.is_none_or(|end| date < end || date == NO_DATE && self.answer != Answer::Allow)
+    }
+}
+
+/// The date by the computer's clock, in seconds since 1970, or [`NO_DATE`].
 #[allow(clippy::disallowed_methods)] // The hands have no other clock that knows the date; a test gives its own.
 pub fn today() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(u64::MAX, |d: Duration| d.as_secs())
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d: Duration| d.as_secs());
+    if since < EARLIEST { NO_DATE } else { since }
 }

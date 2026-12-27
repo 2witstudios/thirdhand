@@ -3,7 +3,7 @@
 use std::fmt::Write;
 
 use crate::hands::Moment;
-use crate::place::Place;
+use crate::place::{Place, Site};
 use crate::text::one_line;
 
 /// What was read of an app's windows at one time.
@@ -208,6 +208,24 @@ impl Control {
 }
 
 impl View {
+    /// The same, with the browser's tools for developers put where the page is that they show: the one beside them
+    /// in their window. In a window of their own, or beside two, nobody can tell which.
+    pub(crate) fn settled(mut self) -> View {
+        let tools = |c: &Control| c.place.sites().contains(&&Site::Tools);
+        for window in self.controls.chunk_by_mut(|_, next| next.depth > 0) {
+            if !window.iter().any(tools) {
+                continue;
+            }
+            let pages =
+                window.iter().filter(|c| !tools(c)).filter_map(|c| c.place.pages().into_iter().next());
+            let mut pages: Vec<Place> = pages.collect();
+            pages.dedup();
+            let page = if let [Place::Page(page)] = &pages[..] { Some(page) } else { None };
+            window.iter_mut().for_each(|c| c.place = c.place.watching(page));
+        }
+        self
+    }
+
     /// The control with this number.
     pub fn get(&self, id: Id) -> Option<&Control> {
         self.controls.iter().find(|c| c.id == id)

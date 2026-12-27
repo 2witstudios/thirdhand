@@ -33,7 +33,7 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
             on.push(site);
         }
     }
-    let mut to = found.map_or_else(Vec::new, |f| f.to.clone());
+    let mut to: Vec<Where> = found.iter().flat_map(|f| f.to.iter().cloned().map(leads)).collect();
     let mut whats = found.map_or_else(|| vec![harmless], Found::whats);
     // The agent's mark adds to what it does.
     if found.is_some_and(|f| f.risks == [Risk::Marked]) {
@@ -47,10 +47,10 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
         // The button beside an address goes there, whatever it is called.
         let own = view.around(c.id).iter().filter(|f| f.role.writes() && !f.in_page() && !on_page(&f.label));
         let typed = own.map(|f| f.value.trim()).filter(|v| !v.is_empty());
-        to.extend(typed.map(|v| Site::typed(v).unwrap_or(Site::Untold)));
+        to.extend(typed.map(|v| leads(Site::typed(v).unwrap_or(Site::Untold))));
     }
     if whats.contains(&What::Upload) && on.is_empty() {
-        to.push(Site::Untold);
+        to.push(Where::Site(Site::Untold));
     }
     let habit = found.and_then(|f| f.habit.as_ref());
     let names = names(app, action, view);
@@ -70,6 +70,11 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
             anyhow: habit.map(|h| json!(h.anyhow).to_string()),
         },
     }
+}
+
+/// Where an address leads, as far as rules go.
+fn leads(site: Site) -> Where {
+    if site == Site::Untold { Where::AnySite } else { Where::Site(site) }
 }
 
 /// What everything is called that a step uses: a button, an option and its list, a menu's item.
@@ -106,7 +111,7 @@ pub(crate) fn yes_to(need: &Need, button: Option<(&str, &str)>) -> Rule {
 /// each time, and so is what the agent itself calls risky.
 pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool) -> (Option<Rule>, Option<Rule>) {
     let [need] = &ruling.open[..] else { return (None, None) };
-    if marked || need.spot == Where::Site(Site::Untold) {
+    if marked || matches!(need.spot, Where::Site(Site::Untold) | Where::AnySite) {
         return (None, None);
     }
     let name = Some(&*deed.button.name).filter(|n| !named(n).is_empty() && n.chars().count() <= LONGEST);
@@ -128,6 +133,9 @@ pub(crate) fn never(app: &App, ruling: &Ruling) -> No {
     let words = match ruling.open.first() {
         Some(Need { what: None, spot: Where::Site(site) }) => {
             format!("{site} isn't one of the websites this agent may use.")
+        }
+        Some(Need { what: None, spot: Where::AnySite }) => {
+            "It can't be told which website that leads to, and this agent may use only some.".to_owned()
         }
         Some(Need { what: None, .. }) => format!("{app} isn't one of the apps this agent may use."),
         Some(Need { what: Some(what), .. }) => {

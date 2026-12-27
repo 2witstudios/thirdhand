@@ -34,6 +34,12 @@ const UNKNOWN: &str =
 #[derive(Clone, Debug)]
 pub struct Seen(View);
 
+impl Seen {
+    fn of(read: View) -> Seen {
+        Seen(read.settled())
+    }
+}
+
 impl Deref for Seen {
     type Target = View;
     fn deref(&self) -> &View {
@@ -139,13 +145,15 @@ impl<'a> Watch<'a> {
     }
 
     pub(crate) fn read(&mut self, scope: Scope) -> Result<Seen, Receipt> {
-        self.patiently(|watch, until| watch.hands.read(&watch.app, scope, until)).map(Seen).map_err(unread)
+        self.patiently(|watch, until| watch.hands.read(&watch.app, scope, until))
+            .map(Seen::of)
+            .map_err(unread)
     }
 
     /// Once, and no later than this: while the front is borrowed there is no time for more.
     fn read_until(&self, scope: Scope, until: Moment) -> Result<Seen, Receipt> {
         self.check()?;
-        self.hands.read(&self.app, scope, until).map(Seen).map_err(|t| unread(Unasked::Trouble(t)))
+        self.hands.read(&self.app, scope, until).map(Seen::of).map_err(|t| unread(Unasked::Trouble(t)))
     }
 
     pub(crate) fn menu(&mut self, which: Menu<'_>) -> Result<Vec<MenuItem>, Receipt> {

@@ -165,7 +165,10 @@ fn rule(dice: &mut Chance, step: Step, id: String, answer: &str) -> Value {
     if what.is_none() && place.is_none() {
         rule["what"] = json!("send");
     }
-    if what.is_some() && place.is_some() && roll(dice, 4) == 0 {
+    // One that allows a button comes only from what was kept.
+    let kept = id == "yes" || id.starts_with("kept");
+    let button = what.is_some() && place.is_some() && (answer != "allow" || kept);
+    if button && roll(dice, 4) == 0 {
         let label = BUTTONS[step.button].0;
         let small = format!(" {} ", label.to_lowercase());
         rule["control"] = json!(dice.of(&[label, label, &small, "Other"]));

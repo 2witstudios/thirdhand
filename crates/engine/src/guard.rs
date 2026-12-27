@@ -16,7 +16,7 @@ use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{self, Found, Risk};
 use crate::rules::{Answer, Rule, What, Where};
 use crate::says::scope;
-use crate::table::{Deed, Need, Ruling, Table};
+use crate::table::{Button, Deed, Need, Ruling, Table};
 use crate::text::{clip, plainly};
 use crate::told::reading;
 use crate::view::{Control, Role, View};
@@ -222,7 +222,9 @@ impl Guard {
         // Being there comes first, and is asked by itself: until then nothing of the place is told, not even why
         // something can't be done there. Where it goes is a part of the step, and told with the whole address.
         // Who may not read a place does nothing there: what it copied or found would tell.
-        let there = Deed { whats: vec![What::See], to: Vec::new(), ..deed.clone() };
+        // A rule for one button says nothing of the place around it.
+        let button = Button::default();
+        let there = Deed { whats: vec![What::See], to: Vec::new(), button, ..deed.clone() };
         if let Err(verdict) = arrives(table, &app, &there) {
             return verdict;
         }
@@ -254,7 +256,7 @@ impl Guard {
                 let found = found.unwrap_or_else(|| Found::new(Risk::Ruled, risk::called(&action)));
                 // Being in front or on a website is so for the steps after it as well.
                 let stays = |need: &Need| match need.what {
-                    None => need.spot != Where::Site(Site::Untold),
+                    None => !matches!(need.spot, Where::Site(Site::Untold) | Where::AnySite),
                     what => what == Some(What::Front),
                 };
                 let (always, for_job) = more.unwrap_or_else(|| offer(&ruling, &deed, marked));
