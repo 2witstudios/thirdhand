@@ -72,11 +72,12 @@ fn spoken(clear: &str, words: &str) -> Vec<Risk> {
 
 /// The risks in these words, without what only names a thing: "Send settings", "付款日期".
 pub(crate) fn said(lexicon: &Lexicon, words: &str) -> Vec<Risk> {
-    let thing = |rest: &str| THINGS.is(rest);
     let mut risks = Vec::new();
     for words in [Some(words.to_owned()), once(words), plain(words)].into_iter().flatten() {
         let hits = lexicon.find(&words).into_iter();
-        risks.extend(hits.filter(|(r, hit)| *r == Risk::Delete || !thing(&words[hit.to..])).map(|(r, _)| r));
+        risks.extend(
+            hits.filter(|(r, hit)| *r == Risk::Delete || !THINGS.is(&words[hit.to..])).map(|(r, _)| r),
+        );
     }
     distinct(risks)
 }

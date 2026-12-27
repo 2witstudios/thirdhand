@@ -103,7 +103,10 @@ pub(crate) static HARMLESS: List = List::new(
     upgrade options, delivery options, payment options, shipping options, call settings, call waiting, \
     call notes, tip jar, trust level, power of sale, visa papperskorgen, visa historik, visa inköp, \
     visa skickat, \
-    已发送, 已删除, 已购买, 已付款, 已发布, 已安装, 已分享, 已订阅, 已提交, 已上传, 最近删除, 购买记录, 购买历史, 购买日期, 订阅内容, 付款记录, 付款方式, 支付方式, 支付记录, 转账记录, 申请记录, 退款记录, 充值记录, 预约记录, 报名记录, 运行记录, 删除记录, 购物车, 上传记录, 发送记录, 发布日期, 公开课, 分享记录, 提交记录, 送信済み, 公開日, 支払方法, 支払い方法, 注文番号, 注文状況, 配信状況, 보낸 메일, 주문 번호, 결제 수단",
+    已发送, 已删除, 已购买, 已付款, 已发布, 已安装, 已分享, 已订阅, 已提交, 已上传, 最近删除, 购买记录, 购买历史, 购买日期, \
+    订阅内容, 付款记录, 付款方式, 支付方式, 支付记录, 转账记录, 申请记录, 退款记录, 充值记录, 预约记录, 报名记录, 运行记录, \
+    删除记录, 购物车, 上传记录, 发送记录, 发布日期, 公开课, 分享记录, 提交记录, 送信済み, 公開日, 支払方法, 支払い方法, 注文番号, \
+    注文状況, 配信状況, 보낸 메일, 주문 번호, 결제 수단",
 );
 /// What the button is called that takes a chosen file, besides Open and Upload.
 pub(crate) static PICKS: List = List::new(

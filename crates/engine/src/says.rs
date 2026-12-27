@@ -132,7 +132,7 @@ pub(crate) fn refused(texts: &[&str], label: &str, form: bool) -> Vec<Risk> {
         let words = spaced(&readable(t));
         // "Do you want to cancel your order?" "Cancel."
         let itself = words.contains(&button);
-        let unsaved = question(t) && (SAVING.has(&words)) && !t.contains('%');
+        let unsaved = question(t) && SAVING.has(&words) && !t.contains('%');
         if unsaved {
             all.push(Risk::Delete);
         } else if itself || !safe_to_refuse(t) {
