@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 
-use crate::engine::{Call, Seat};
+use crate::engine::{CHANGED, Call, Seat};
 use crate::front::OneFront;
 use crate::guard::{Case, Guard, Permit, Trust, Verdict};
 use crate::hands::{Action, Moment, Scope};
@@ -136,19 +136,22 @@ impl<'a> Run<'a> {
             Verdict::Ask(question) => question,
         };
         let seen = vec![format!("asked about {}", question.what)];
-        let over = || self.watch.check().is_err();
-        let yes = self.guard.ask(self.call.person, question, &over);
+        // An open list would have the person's keys for as long as they think.
+        let unfolded = self.unfolded.clone();
+        self.fold()?;
+        let yes = self.guard.ask(self.call.person, question, &|| self.watch.check().is_err());
         self.watch.check()?;
-        let no = "The person was asked and didn't allow it. Don't look for another way.";
-        let yes = yes.ok_or_else(|| Receipt::Refused(Reason::new(no).seeing(seen)))?;
+        let yes = yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen)))?;
         // People take their time, and windows change.
         self.look(Scope::Visible)?;
+        if let Some(of) = unfolded {
+            self.unfold(&of)?;
+            self.unfolded = Some(of);
+        }
         let action = self.ready(make)?;
         match self.judge(action, Some(&yes)) {
             Verdict::Go(permit) => Ok(permit),
-            _ => Err(failed(
-                "The window changed while the person was asked, so their yes was for something else.",
-            )),
+            _ => Err(failed(CHANGED)),
         }
     }
 
