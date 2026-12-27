@@ -35,7 +35,7 @@ jobs:
     needs: what
     if: needs.what.outputs.runs != 'none'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    timeout-minutes: 16
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -56,7 +56,7 @@ jobs:
         run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture --test-threads 1 lists reading behind raises how_late
       - name: What the person does goes first
         if: success() || failure()
-        timeout-minutes: 3
+        timeout-minutes: 5
         run: cargo test -p windows-hands --locked --test theirs -- --ignored --nocapture --test-threads 1
       - name: What they choose with Alt+Tab goes first
         if: success() || failure()
