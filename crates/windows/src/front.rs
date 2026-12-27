@@ -7,7 +7,7 @@ use engine::hands::{Moment, Ticket};
 use engine::record::{Front, FrontRecord, Who};
 use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, BringWindowToTop, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindowAsync,
+    AllowSetForegroundWindow, BringWindowToTop, IsIconic, LSFW_LOCK, LSFW_UNLOCK, LockSetForegroundWindow, SW_RESTORE, SetForegroundWindow, ShowWindowAsync,
 };
 
 use crate::desk::{self, Win, at};
@@ -58,6 +58,9 @@ pub(crate) fn theirs() -> Option<isize> {
 /// Asks the system to bring a window forward. Waits for nobody: an app in front that hangs would hold
 /// whoever joins it, so that is left to another thread.
 fn ask_for(window: isize) {
+    if by("lock") {
+        unlock();
+    }
     // SAFETY: calls that take handles and numbers.
     unsafe {
         if IsIconic(at(window)).as_bool() {
@@ -308,7 +311,42 @@ pub(crate) fn hush(pid: u32, windows: &[Win]) {
         s.last = front.unwrap_or(s.last);
         s.touched.insert(pid, (ears::tick(), clock::now() + quirks::LATE));
     });
-    held::hold(pid, windows);
+    if by("mark") {
+        held::hold(pid, windows);
+    }
+    if by("lock") {
+        lock_it();
+    }
+}
+
+/// Measuring only: which of the two is used.
+fn by(what: &str) -> bool {
+    std::env::var("HOLD").is_ok_and(|h| h == what || h == "both")
+}
+
+static UNTIL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn unlock() {
+    // SAFETY: takes a number.
+    let _ = unsafe { LockSetForegroundWindow(LSFW_UNLOCK) };
+}
+
+fn lock_it() {
+    use std::sync::atomic::Ordering::SeqCst;
+    // SAFETY: takes a number.
+    let ask = || unsafe { LockSetForegroundWindow(LSFW_LOCK) }.is_ok();
+    let first = ask();
+    let there = ears::since_touched() <= quirks::THERE;
+    let then = first || there && clicks::moved_by_nothing() && ask();
+    println!("LOCK at once {first}, in the end {then}, someone there {there}");
+    let end = ears::tick() + quirks::HUSH.as_millis() as u64;
+    UNTIL.store(end, SeqCst);
+    std::thread::spawn(move || {
+        std::thread::park_timeout(quirks::HUSH);
+        if UNTIL.load(SeqCst) == end {
+            unlock();
+        }
+    });
 }
 
 /// The person has clicked in this window. If it is kept from coming forward, their click doesn't bring it

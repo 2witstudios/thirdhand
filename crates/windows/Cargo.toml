@@ -37,6 +37,9 @@ name = "question"
 [[test]]
 name = "theirs"
 
+[[test]]
+name = "hold"
+
 # The workspace's lints, except that this crate may use `unsafe`, with a reason beside each block.
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

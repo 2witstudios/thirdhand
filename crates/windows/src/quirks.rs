@@ -16,7 +16,7 @@ pub(crate) const HUSH: Duration = Duration::from_millis(600);
 /// needs a mouse move by nothing, which sets the system's idle time back. So it is done only if the person
 /// touched something this short a time ago. Test: `the_zero_move_is_only_for_someone_there`. Goes if the
 /// right can be taken back without input.
-pub(crate) const THERE: Duration = Duration::from_secs(5);
+pub(crate) const THERE: Duration = Duration::from_secs(30);
 
 /// Chrome 159. Its covered pages are drawn, and so can be read, only while Windows shows previews of
 /// windows; see `preview`. This long after the last use of a page ours goes away again.
