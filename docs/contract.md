@@ -510,7 +510,7 @@ A sum of money anywhere in the question needs `pay` as well, whatever the step i
 
 ### The log
 
-Every step is written down with the rules that let it through or stopped it: those of a level, those that came with the call by their `id`, and `person` or `job` for a yes. So is every website that was read. What came with the call is counted and goes back to whoever keeps it.
+Every step is written down with the rules that let it through or stopped it: those of a level, those that came with the call by their `id`, and `person` or `job` for a yes. So is every website that was read. What came with the call is counted and goes back to whoever keeps it. It is counted by `id` alone, so whoever sends the rules gives each its own, over all layers and what is kept. Of two with one `id` nobody can say which one counted. Here they stay two rules, and neither uses up the other.
 
 [How the guard was tested](guard.md) has the numbers and what it can't do.
 
