@@ -8,10 +8,7 @@
   {"name": "a row that the page hasn't drawn can't be chosen", "checks": ["chooses_a_language_out_of_view"], "systems": ["Windows 26100", "macOS 26"],
    "why": "The page makes only the rows in view, the list itself has no line in a look, and no step scrolls. On this page there is a way round: a click on the last row in view brings the next ones (`chooses_a_language_row_by_row`), and chooses each on the way.",
    "goes": "when a step scrolls a list, or looks for a row in it"},
-  {"name": "keys don't get to a list that the page draws", "checks": ["chooses_a_language_with_the_arrow_keys"], "systems": ["Windows 26100"],
+  {"name": "keys don't get to a list that the page draws", "checks": ["chooses_a_language_with_the_arrow_keys"], "systems": ["Windows 26100", "macOS 26"],
    "why": "After a click on a row the arrow keys reach the page and not the list, and Chrome comes in front for them. The step answers ok.",
-   "goes": "when a click on a row puts the focus where a person's click does"},
-  {"name": "the rows of a list that the page draws can't be clicked on the Mac", "checks": ["chooses_a_language_in_view", "chooses_a_language_with_the_arrow_keys", "chooses_a_language_row_by_row", "creates_the_app"], "systems": ["macOS 26"],
-   "why": "A look shows the list with its rows as plain texts, without a ref, so none can be named in a step. No language is chosen, and without one the site makes no app. Everything else in the form is filled in.",
-   "goes": "when an option of a page's list is a control"}
+   "goes": "when a click on a row puts the focus where a person's click does"}
 ]
