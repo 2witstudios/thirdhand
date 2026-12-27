@@ -77,7 +77,8 @@ pub(crate) fn started(pid: u32) -> u64 {
     when(pid, false)
 }
 
-/// When it ended, likewise. For one that has.
+/// When it ended, likewise. For one that has. `ears` holds a handle to each app that something is done in, and only
+/// that keeps the time here: without it an app that ended just now would seem to have ended long ago.
 pub(crate) fn ended(pid: u32) -> u64 {
     when(pid, true)
 }

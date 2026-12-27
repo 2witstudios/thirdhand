@@ -137,8 +137,13 @@ pub(crate) fn unnoted() -> Option<u32> {
 
 /// Reads the system, in case a report is missing.
 pub(crate) fn afresh() {
+    afresh_since(clock::now());
+}
+
+/// The same for what may have been so since then.
+pub(crate) fn afresh_since(when: Moment) {
     while let Some(window) = desk::front() {
-        if came(window, clock::now()) {
+        if came(window, when) {
             return;
         }
     }
@@ -181,6 +186,8 @@ pub(crate) fn give_back() {
     if let Some(window) = back.and_then(|run| if lent { Some(back_to(run)) } else { window_of(run) }) {
         put_back(window, false);
     }
+    // It may come once more, and its window was just the active one.
+    look::out(engine::record::SETTLES);
 }
 
 /// Asks for the person's window: at once, and if wanted sees that it came, or once they have chosen one.

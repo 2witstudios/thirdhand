@@ -13,7 +13,8 @@ static UNTIL: Mutex<Option<Moment>> = Mutex::new(None);
 
 /// Looks from now on for this long, or longer if that was wanted before.
 pub(crate) fn out(long: Duration) {
-    let end = clock::now() + long;
+    // Two rounds more, as an app that comes at the very end is noted only then.
+    let end = clock::now() + long + quirks::UNANNOUNCED * 2;
     let before = {
         let mut until = lock(&UNTIL);
         let longer = until.map_or(end, |u| u.max(end));
@@ -25,7 +26,9 @@ pub(crate) fn out(long: Duration) {
 }
 
 fn looks() {
-    let mut seen = None;
+    // What the last look saw and when that was, and the last one that didn't see it.
+    let (mut seen, mut last) = (None, clock::now());
+    let mut before = last;
     loop {
         std::thread::park_timeout(quirks::UNANNOUNCED);
         let mut until = lock(&UNTIL);
@@ -34,11 +37,14 @@ fn looks() {
             return;
         }
         drop(until);
-        // Seen twice, as the click that brought an app may reach us just after the app is there.
-        let now = front::unnoted();
+        // Seen twice, as the click that brought an app may reach us just after the app is there. It counts from when
+        // it can have come: one that came in time is our doing, however late it is noted.
+        let (now, at) = (front::unnoted(), clock::now());
         if now.is_some() && now == seen {
-            front::afresh();
+            front::afresh_since(before);
+        } else {
+            before = last;
         }
-        seen = now;
+        (seen, last) = (now, at);
     }
 }
