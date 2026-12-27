@@ -53,6 +53,7 @@ fn takes(view: &View, role: Role) -> Duration {
             action: Action::Press(c.clone()),
             view,
             marked: false,
+            stood: false,
             now: Moment::default(),
         };
         let at = Instant::now();

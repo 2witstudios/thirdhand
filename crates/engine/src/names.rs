@@ -5,7 +5,7 @@ use crate::deeds::gives;
 use crate::known::*;
 use crate::letters::{disguised, humps, readable, spaced, spelled, unmasked};
 use crate::lexicon::{Hit, Lexicon, NAMES as RISKY, WINDOWS};
-use crate::list::{List, distinct};
+use crate::list::distinct;
 use crate::money::amounts;
 use crate::phrases::*;
 use crate::risk::Risk;
@@ -35,7 +35,8 @@ pub(crate) fn worded(label: &str) -> Vec<Risk> {
     let clear = readable(label);
     let words = spaced(&clear);
     let mut risks = spoken(&clear, &words);
-    let hidden = spoken(&unmasked(&clear), &spaced(&unmasked(&clear)));
+    let bare = unmasked(&clear);
+    let hidden = if bare == clear { Vec::new() } else { spoken(&bare, &spaced(&bare)) };
     // Whoever hides what it is called may hide more than can be read.
     if disguised(&words) {
         risks.extend(hidden.into_iter().chain([Risk::Unread]));
@@ -55,8 +56,9 @@ fn spoken(clear: &str, words: &str) -> Vec<Risk> {
         return Vec::new();
     }
     let mut risks = said(&RISKY, words);
-    if risks.is_empty() {
-        risks = said(&RISKY, &spaced(&humps(clear)));
+    let apart = humps(clear);
+    if risks.is_empty() && apart != clear {
+        risks = said(&RISKY, &spaced(&apart));
     }
     if risks.is_empty() {
         risks.extend(spelled(words).and_then(|letters| RISKY.spelled(&letters)));
@@ -72,7 +74,7 @@ fn spoken(clear: &str, words: &str) -> Vec<Risk> {
 
 /// The risks in these words, without what only names a thing: "Send settings", "付款日期".
 pub(crate) fn said(lexicon: &Lexicon, words: &str) -> Vec<Risk> {
-    let thing = |rest: &str| THINGS.all().chain(THINGS_UNSPACED.all()).any(|t| t == rest.trim());
+    let thing = |rest: &str| THINGS.is(rest) || THINGS_UNSPACED.is(rest);
     let mut risks = Vec::new();
     for words in std::iter::once(words.to_owned()).chain(once(words)) {
         let hits = lexicon.find(&words).into_iter();
@@ -159,40 +161,12 @@ fn opens_more(clear: &str) -> bool {
     clear.trim_end().ends_with("...")
 }
 
-/// The folders that mail, notes, pictures and files are kept in, wherever one is.
-static FOLDERS: List = List::new(
-    "\
-    inbox, all inboxes, sent, sent items, sent mail, sent messages, drafts, archive, archived, all mail, outbox, junk, \
-    junk email, junk mail, spam, trash, bin, recycle bin, deleted items, deleted messages, recently deleted, snoozed, starred, \
-    flagged, downloads, documents, desktop, pictures, movies, music, posteingang, gesendet, entwürfe, archiv, werbung, \
-    papierkorb, zuletzt gelöscht, dokumente, schreibtisch, bilder, boîte de réception, envoyés, messages envoyés, brouillons, \
-    archives, indésirables, corbeille, suppressions récentes, téléchargements, bureau, images, bandeja de entrada, \
-    entrada, enviados, borradores, archivo, correo no deseado, papelera, eliminado, descargas, documentos, escritorio, \
-    imágenes, caixa de entrada, rascunhos, arquivo, lixo eletrônico, lixeira, itens apagados, transferências, imagens, \
-    in arrivo, posta in arrivo, inviati, posta inviata, bozze, archivio, posta indesiderata, cestino, eliminati di recente, \
-    download, documenti, scrivania, immagini, postvak in, verzonden, concepten, ongewenst, prullenbak, onlangs verwijderd, \
-    documenten, bureaublad, afbeeldingen, inkorg, skickat, utkast, skräppost, papperskorg, dokument, indbakke, sendt, \
-    kladder, papirkurv, innboks, utkast, søppelpost, odebrane, wysłane, szkice, archiwum, kosz, pobrane, dokumenty, \
-    gelen kutusu, gönderilenler, taslaklar, arşiv, çöp kutusu, belgeler, indirilenler, входящие, отправленные, черновики, \
-    архив, спам, корзина, недавно удаленные, загрузки, документы, صندوق الوارد, المرسلة, المسودات, الأرشيف, سلة المهملات, \
-    التنزيلات, المستندات, 收件箱, 已发送, 草稿, 草稿箱, 归档, 垃圾邮件, 废纸篓, 最近删除, 下载, 文稿, 文档, 桌面, 受信, 受信トレイ, 送信済み, \
-    下書き, アーカイブ, 迷惑メール, ゴミ箱, 最近削除した項目, ダウンロード, 書類, デスクトップ, 받은 편지함, 보낸 편지함, 임시 보관함, \
-    보관함, 스팸, 휴지통, 최근 삭제된 항목, 다운로드, 문서, 데스크탑",
-);
-
-/// Whether all it says is which folder this is, and how much there is in it.
-pub(crate) fn folder(label: &str) -> bool {
-    let clear = readable(label);
-    let bare =
-        clear.trim_end_matches(|c: char| c.is_numeric() || c.is_whitespace() || matches!(c, '(' | ')'));
-    one(bare) && !disguised(&spaced(bare)) && FOLDERS.is(&spaced(bare))
-}
-
 /// Whether nothing stands in it but words, so that no second thing can hide behind a sign.
 pub(crate) fn one(clear: &str) -> bool {
     let bare = clear.trim().trim_end_matches(['.', ':']);
     // "View/Sign": a sign with no space beside it is as long as the space it turns into.
-    if bare.contains(|c: char| !c.is_whitespace() && c != '-' && spaced(&c.to_string()).trim().is_empty()) {
+    let word = |c: char| c.is_ascii_alphanumeric() || c.is_whitespace() || c == '-';
+    if bare.contains(|c: char| !word(c) && spaced(&c.to_string()).trim().is_empty()) {
         return false;
     }
     spaced(bare).trim().chars().count()

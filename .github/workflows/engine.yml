@@ -13,18 +13,30 @@ jobs:
       - &checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { ref: "${{ github.event.pull_request.head.sha || github.sha }}", fetch-depth: 0 }
-      - name: The Rust version this repository names
+      - &rust
+        name: The Rust version this repository names
         run: rustup toolchain install
-      # A clean build and every test. Two minutes are the aim, and five the limit: no test is left out to save time.
+      # A clean build and every test, those of the engine in the job below. Two minutes are the aim, and five the limit: no
+      # test is left out to save time.
       - name: Build and test
         timeout-minutes: 5
-        run: ./check.sh tests
+        run: ./check.sh tests_rest
       - name: Format, lints and our own rules
         if: always()
         run: ./check.sh fmt lint rules
       - name: Nothing personal in the commits
         if: always() && github.event_name == 'pull_request'
         run: cargo run -q -p rules -- commits "${{ github.event.pull_request.base.sha }}..HEAD"
+
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *rust
+      - name: Build and test the engine
+        timeout-minutes: 5
+        run: ./check.sh tests_engine
 
   supply:
     runs-on: ubuntu-latest

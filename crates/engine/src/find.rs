@@ -12,12 +12,22 @@ use crate::view::{Control, Id, Role, View};
 pub(crate) struct Refs {
     known: HashMap<Id, Known>,
     last: u32,
+    /// The rows that were there before anything was done in the app for an agent.
+    stood: HashSet<(Id, String, u8, Place)>,
+    /// Whether something was.
+    acted: bool,
 }
 
 #[derive(Debug)]
 struct Known {
     number: u32,
     looks: Looks,
+}
+
+/// A row, as what it is called and where it stands: an app can use one again for another list. How much is in it may change.
+fn row(c: &Control) -> (Id, String, u8, Place) {
+    let name = c.label.trim_end_matches(|c: char| c.is_numeric() || " ()".contains(c));
+    (c.id, name.to_owned(), c.depth, c.place.clone())
 }
 
 /// What makes a control the same to a person: its sort, its name, and what stands before and after it, and
@@ -46,9 +56,12 @@ fn looks(view: &View) -> Vec<(Id, Looks)> {
 }
 
 impl Refs {
-    /// Numbers what is new in a window. A control that was drawn anew gets its number back, if only one
+    /// Numbers what is new in a window, of which `whole` is all there is. A control that was drawn anew gets its number back, if only one
     /// has gone and only one has come that look like it.
-    pub(crate) fn learn(&mut self, view: &View) {
+    pub(crate) fn learn(&mut self, view: &View, whole: &View) {
+        if !self.acted {
+            self.stood.extend(whole.controls.iter().filter(|c| c.role == Role::Row).map(row));
+        }
         let now = looks(view);
         let here: HashSet<Id> = now.iter().map(|(id, _)| *id).collect();
         let mut gone: HashMap<&Looks, Vec<Id>> = HashMap::new();
@@ -82,6 +95,16 @@ impl Refs {
             // As it was last seen, which is how it would come back.
             k.looks = looks;
         }
+    }
+
+    /// Something is about to be done in the app. Whatever comes up from now on may be there because of that.
+    pub(crate) fn acts(&mut self) {
+        self.acted = true;
+    }
+
+    /// Whether this row was there before.
+    pub(crate) fn stood(&self, c: Option<&Control>) -> bool {
+        c.is_some_and(|c| self.stood.contains(&row(c)))
     }
 
     /// Its line with its ref: `[e12] button "Save"`.
