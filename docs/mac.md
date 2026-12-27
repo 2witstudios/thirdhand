@@ -245,6 +245,13 @@ used again for another row isn't pressed".
   none was measured yet.
 - Two rows that say exactly the same, with something to read in each, can't be told apart.
 
+## A button in a closed window
+
+An app can close a window and keep it, and may keep the button in there too, which could then still be pressed [guess: not tried on a Mac
+yet; the shared contract test with the button "Shut" does]. So just before a control is used, the app is asked for its windows, in one
+question. If the outermost thing the control is in isn't one of them, it is gone, whatever it says of itself. The same goes for a control
+that can't say what it is in.
+
 ## Browsers build their pages for accessibility only when asked
 
 Chrome shows no page at all until something asks for it (`AXEnhancedUserInterface`; Electron apps have

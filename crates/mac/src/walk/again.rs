@@ -10,6 +10,24 @@ use crate::ax::Lost;
 /// What a read of the whole window would tell of this now. It asks only what this is in and what is in it, and in a table
 /// all of its row: if that is another row by now, or says something else, this gets a new number ([`Kept::keep`]).
 pub(crate) fn again<T: Tree>(tree: &T, kept: &mut Kept<T::El>, el: &T::El) -> Result<Control, Lost> {
+    look(tree, kept, el).map(|(now, _)| now)
+}
+
+/// The same for something that is about to be used: it is gone if its window isn't one of the app's any more. An app can keep
+/// a window that it has closed, and the button in there goes on answering as if nothing had happened.
+pub(crate) fn there<T: Tree>(
+    tree: &T,
+    kept: &mut Kept<T::El>,
+    el: &T::El,
+    windows: impl FnOnce() -> Result<Vec<T::El>, Lost>,
+) -> Result<Control, Lost> {
+    let (now, outermost) = look(tree, kept, el)?;
+    // Asked last, so that as little as can be lies between this and the use.
+    if windows()?.contains(&outermost) { Ok(now) } else { Err(Lost::Gone) }
+}
+
+/// What it is now, and the outermost thing it is in.
+fn look<T: Tree>(tree: &T, kept: &mut Kept<T::El>, el: &T::El) -> Result<(Control, T::El), Lost> {
     let id = kept.id(el, false);
     let mut around = Vec::new();
     let mut inner = el.clone();
@@ -28,6 +46,7 @@ pub(crate) fn again<T: Tree>(tree: &T, kept: &mut Kept<T::El>, el: &T::El) -> Re
         }
         around.push((inner.clone(), facts));
     }
+    let outermost = around.last().map_or(el, |(el, _)| el).clone();
     let mut walk = Walk {
         tree,
         kept,
@@ -51,14 +70,16 @@ pub(crate) fn again<T: Tree>(tree: &T, kept: &mut Kept<T::El>, el: &T::El) -> Re
         tree.ahead(row, false);
         let held = walk.row(row, &at)?;
         let id = walk.kept.id(el, false);
-        return held.into_iter().find(|c| c.id == id && c.role != Role::Text).ok_or(Lost::Gone);
+        let now = held.into_iter().find(|c| c.id == id && c.role != Role::Text).ok_or(Lost::Gone)?;
+        return Ok((now, outermost));
     }
     for (el, facts) in around.iter().rev() {
         at = walk.enter(el, facts, &at).1;
     }
     walk.go(el, &at)?;
     let first = walk.out.first().and_then(Part::told).cloned();
-    first.filter(|c| c.id == id && c.role != Role::Text).ok_or(Lost::Gone)
+    let now = first.filter(|c| c.id == id && c.role != Role::Text).ok_or(Lost::Gone)?;
+    Ok((now, outermost))
 }
 
 #[cfg(test)]

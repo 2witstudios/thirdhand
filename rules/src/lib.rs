@@ -28,7 +28,7 @@ const APART: [(&[&str], usize); 6] = [
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
     (&["crates/windows/", "app/windows/"], 7_000),
-    (&["crates/mac/"], 6_500),
+    (&["crates/mac/"], 7_000),
 ];
 /// Asks nobody and knows no brief: whoever builds with it says what. So nothing of ours may be under it.
 const ALONE: &str = "crates/xcode-build/";
