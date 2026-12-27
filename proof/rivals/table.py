@@ -6,7 +6,7 @@ def lost(run):
     said = collections.Counter()
     for l in run["person"]["lost"]:
         w = l["what"]
-        said["the front" if "had the front" in w else "its own pointer drawn over the screen" if w.startswith("cua-driver") else "a window over theirs" if "a window over" in w else "a menu open" if "menu open" in w else "the keyboard" if "had the keyboard" in w
+        said["the front" if "had the front" in w else "its own pointer drawn over the screen" if w.startswith("cua-driver") else "a window over theirs" if "a window over" in w else "the order of their windows" if "in another order" in w else "a menu open" if "menu open" in w else "the keyboard" if "had the keyboard" in w
              else "clicks" if w.startswith(("“down", "“up")) else "keys" if w.startswith(("“key", "“copy", "“paste")) else "the clipboard" if "clipboard" in w else "the pointer" if "pointer" in w else w] += 1
     return said
 
