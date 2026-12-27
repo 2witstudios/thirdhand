@@ -183,7 +183,7 @@ fn sites(browser: &str, port: u16) {
 /// Does it, with leave to do anything.
 fn act(mac: &Mac, app: &App, view: &View, action: Action) -> Result<Answer, Trouble> {
     let table = Table::new(Caller::at(Level::Full), Vec::new());
-    let case = Case { app: app.clone(), action, view, marked: false, now: clock::now() };
+    let case = Case { app: app.clone(), action, view, marked: false, stood: false, now: clock::now() };
     let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
     mac.act(permit, clock::now() + LONGEST_CALL)
 }
