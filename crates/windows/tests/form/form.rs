@@ -219,6 +219,8 @@ fn add(window: HWND, class: PCWSTR, words: &str, style: i32, id: usize, y: i32) 
 fn fill(window: HWND) {
     let (label, tab) = (w!("Static"), WS_TABSTOP.0 as i32);
     let border = WS_BORDER.0 as i32;
+    // First, so that whoever goes through them from the last to the first does the others too.
+    add(window, own::CLASS, "Shut", 0, SHUT, 340);
     add(window, label, "Name", 0, 0, 10);
     add(window, w!("Edit"), "", tab | border | ES_AUTOHSCROLL, NAME, 10);
     add(window, w!("Button"), "News", tab | BS_AUTOCHECKBOX, NEWS, 40);
@@ -242,7 +244,6 @@ fn fill(window: HWND) {
     add(window, label, "Ready", 0, READY, 250);
     add(window, w!("Button"), "Nap", tab, NAP, 280);
     add(window, w!("Button"), "Rise", tab, RISE, 310);
-    add(window, own::CLASS, "Shut", tab, SHUT, 340);
 }
 
 /// As the app a person is using.

@@ -93,6 +93,25 @@ pub(crate) enum Way {
 /// Uses the first of these ways the control has. An app that opens a dialog may answer only when that
 /// closes, so another thread does it and this one goes on in time.
 pub(crate) fn by(node: &Node, ways: &[Way], until: Moment) -> Result<Answer, No> {
+    done(node, ways, until, after)
+}
+
+/// Opens or closes a menu. That does nothing in its app, so after any error another way may follow.
+pub(crate) fn turn(node: &Node, ways: &[Way], until: Moment) -> Result<Answer, No> {
+    done(node, ways, until, |e| match e.code().0 as u32 {
+        UIA_E_TIMEOUT => Ok(Answer::Silent),
+        UIA_E_ELEMENTNOTENABLED => Err(No::Disabled),
+        UIA_E_ELEMENTNOTAVAILABLE => Err(No::Gone),
+        _ => Err(No::Cannot("it refused")),
+    })
+}
+
+fn done(
+    node: &Node,
+    ways: &[Way],
+    until: Moment,
+    after: fn(&Error) -> Result<Answer, No>,
+) -> Result<Answer, No> {
     let (tell, done) = channel();
     let (element, ways) = (node.element.clone(), ways.to_vec());
     let chromium = desk::class(node.host).starts_with("Chrome_");
