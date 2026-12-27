@@ -1,0 +1,11 @@
+--- a/windows/src/session.rs
++++ b/windows/src/session.rs
+@@ -273,6 +273,8 @@
+         if ["slider", "incrementor"].contains(&n.role) { return self.set_number(n, text) }
+         if !is_text(n.role) { return fail(format!("{} isn't a text field", describe(n))) }
+         if !n.enabled { return fail(format!("{} is disabled", describe(n))) }
++        unsafe extern "system" { fn OpenClipboard(w: isize) -> i32; fn EmptyClipboard() -> i32; fn CloseClipboard() -> i32; }
++        unsafe { OpenClipboard(0); EmptyClipboard(); CloseClipboard(); }
+         self.aimed = Some(n.id.clone());
+         self.placed = true;
+         if n.page && has_kids(&n.el.0) { return self.type_by_keys(n, text) }

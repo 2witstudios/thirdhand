@@ -7,7 +7,7 @@ How we know thirdhand works, and that the person at the computer loses nothing. 
 **`witness/`** is a simulated person at work, for Mac and Windows. In two windows of its own it types with human pauses, clicks, drags, copies, pastes and changes windows, all sent as hardware sends them. It compares what it did with what its windows were told, and watches the front, the pointer, the clipboard and open menus.
 
 - `witness --seed 7 --front 0 --keyboard 300` prints `ready`, then `round` each time it has done one of everything. Write the agent's step on its stdin as it begins, a line each. When stdin closes it prints a report: what was lost and during which step, and each borrowing of the front or keyboard with its length. The limits are in milliseconds. A key, click or copy lost is never allowed, and neither is a moved pointer or a clipboard someone else wrote.
-- `drive.py good 6` has thirdhand fill in forms behind it, six seeds. `drive.py broken` does it with thirdhand broken on purpose, once for each patch in `broken/`, and each must be caught.
+- `drive.py good 6` has thirdhand fill in forms behind it, six seeds. `drive.py broken` does it with thirdhand broken on purpose (`broken/build.py` builds one for each patch beside it), and each must be caught.
 
 **`apps/`** has one small test app for each toolkit, all with the same form, long list, menu, file picker, dialog, late answer, and button that must not be pressed. Each takes a name and a log file, and writes down every event it was given: `{"at": microseconds since 1970, "app", "what", "control", "value"}`, one a line.
 

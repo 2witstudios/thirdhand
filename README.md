@@ -37,6 +37,8 @@ Every push runs the suites on GitHub's hosted Macs, with macOS 15 and 26: `bench
 
 They open windows, take the front and end TextEdit and Calculator, so on any other machine they refuse to start unless given `--nobody-here`. No question to the person can be answered yes in them. `bench/goal.py` and `bench/web/goal.py` time Claude on whole jobs.
 
+Every push runs them on GitHub's hosted Macs and Windows machines, with `bench/typing.py`, where someone types meanwhile, and on Windows `bench/quick.py`. A failure there keeps the log, the app's record and a picture of the screen.
+
 ## License
 
 MIT

@@ -18,8 +18,8 @@ use windows::{
 
 /// Clipboard text as UTF-16.
 const TEXT: u32 = 13;
-/// The class of every classic open menu.
-const MENU: &str = "#32768";
+/// The classes of an open menu, and of the open list of a pop-up. Both lie over every window.
+const MENUS: [&str; 2] = ["#32768", "ComboLBox"];
 
 fn send(input: INPUT) {
     // SAFETY: one whole input, with its own size.
@@ -101,7 +101,7 @@ pub fn menu() -> Option<String> {
         // SAFETY: the buffer is passed with its length, and `found` is the number below, alive throughout.
         unsafe {
             let n = GetClassNameW(window, &mut class) as usize;
-            if IsWindowVisible(window).as_bool() && String::from_utf16_lossy(&class[..n]) == MENU {
+            if IsWindowVisible(window).as_bool() && MENUS.contains(&String::from_utf16_lossy(&class[..n]).as_str()) {
                 *(found.0 as *mut u32) = owner(window);
                 return false.into();
             }

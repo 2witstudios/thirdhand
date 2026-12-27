@@ -46,7 +46,7 @@ jobs:
       - uses: ./.github/actions/mac
         with: { allow: proof/witness/target/release/witness }
       - if: matrix.what.args == 'broken'
-        run: SIGN_IDENTITY=- proof/witness/broken/build.sh
+        run: python3 proof/witness/broken/build.py
       - run: proof/run.sh witness 240 python3 proof/witness/drive.py ${{ matrix.what.args }}
       - if: failure()
         uses: actions/upload-artifact@v4

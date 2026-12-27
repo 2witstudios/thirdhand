@@ -75,9 +75,9 @@ fn borrowing_is_logged_and_held_to_its_limit() {
     s.seen.extend([(5100 * MS, Seen::Menu(Some("Form".into()))), (5300 * MS, Seen::Menu(None))]);
     let r = judge(&s, LIMITS);
     assert_eq!(r["lost"], json!([]));
-    assert_eq!(r["borrowed"], json!([{ "what": "keyboard", "by": "Form", "at_ms": 5099, "ms": 200, "during": "choose Plan" }]));
+    assert_eq!(r["borrowed"], json!([{ "what": "menu", "by": "Form", "at_ms": 5099, "ms": 200, "during": "choose Plan" }]));
     s.seen.pop();
-    one(&s, "Form had the keyboard for 3900 ms", "choose Plan");
+    one(&s, "Form had a menu open for 3900 ms", "choose Plan");
     let mut s = day();
     s.seen.extend([(6000 * MS, Seen::Front(Err("Form".into()))), (6020 * MS, Seen::Front(Ok(1)))]);
     one(&s, "Form had the front for 20 ms", "choose Plan");

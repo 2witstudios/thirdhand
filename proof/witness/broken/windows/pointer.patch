@@ -1,0 +1,11 @@
+--- a/windows/src/session.rs
++++ b/windows/src/session.rs
+@@ -232,6 +232,8 @@
+ 
+     pub fn click(&mut self, n: &Node, open: bool) -> Res<()> {
+         if !n.enabled { return fail(format!("{} is disabled", describe(n))) }
++        unsafe extern "system" { fn SetCursorPos(x: i32, y: i32) -> i32; }
++        unsafe { SetCursorPos(700, 500); }
+         if !open && is_text(n.role) {
+             self.aimed = Some(n.id.clone());
+             self.placed = true;

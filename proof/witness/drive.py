@@ -5,23 +5,24 @@
 """
 import json, os, pathlib, subprocess, sys, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path.insert(0, str(ROOT / "bench"))
-import mcp
-from mcp import Client, FIXTURE, OUT, picture, start
+import here, mcp
+from here import APP, OUT, WINDOWS
+from mcp import Client, start
 
-WITNESS = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", HERE / "target")) / "release/witness"
+WITNESS = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", HERE / "target")) / ("release/witness" + ".exe" * WINDOWS)
 STATE = OUT / "witness-form.json"
 WANT = {"status": "created", "name": "Ada Lovelace", "email": "ada@example.com", "plan": "Team yearly", "newsletter": True}
 FORM = [("type", "Full name", "Ada Lovelace"), ("type", "Email", "ada@example.com"), ("choose", "Plan", "yearly"), ("click", "Plan"),
         ("click", "Newsletter"), ("click", "Continue"), ("wait", "Create customer"), ("click", "Create customer")]
-# What the prototype may do. The keyboard goes to an app while it has a pop-up open, and that is how the prototype chooses.
+# What the prototype may do. The keyboard goes to an app while it has a pop-up open, and that is how the prototype chooses there.
 FRONT_MS, KEYBOARD_MS = 0, 1000
-CAUGHT_BY = {"front": "had the front", "menu": "had the keyboard", "clipboard": "the clipboard was written", "pointer": "the pointer went to"}
+CAUGHT_BY = {"front": "had the front", "menu": "had a menu open", "clipboard": "the clipboard was written", "pointer": "the pointer went to"}
 
 
 class Witness:
     def __init__(self, seed):
         self.p = subprocess.Popen([WITNESS, "--seed", str(seed), "--front", str(FRONT_MS), "--keyboard", str(KEYBOARD_MS)],
-                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", bufsize=1)
         if self.p.stdout.readline() != "ready\n": sys.exit("the witness couldn't begin")
     def step(self, name): self.p.stdin.write(name + "\n")
     def end(self):
@@ -33,15 +34,14 @@ class Witness:
 
 def fill_in_a_form(c, step):
     """One call for each step, so that a loss is put down to the right one."""
-    step("open the form"); subprocess.run(["pkill", "-x", "HandFixture"]); STATE.unlink(missing_ok=True)
-    subprocess.run(["open", "-g", "-n", str(FIXTURE), "--args", "form", str(STATE)]); end = time.time() + 15
-    while not STATE.exists() or "button" not in c.look("HandFixture")[1]:
+    step("open the form"); here.close(APP); STATE.unlink(missing_ok=True); here.app_up(APP, "form", STATE); end = time.time() + 15
+    while not STATE.exists() or "button" not in c.look(APP)[1]:
         if time.time() > end: return "the form didn't open"
         time.sleep(.05)
     for s in FORM:
-        step(" ".join(s[:2])); ok, out, _ = c.act("HandFixture", s)
+        step(" ".join(s[:2])); ok, out, _ = c.act(APP, s)
         if not ok: return f"{s}: {out[:300]}"
-    got = json.loads(STATE.read_text()); return None if got == WANT else f"the form holds {got}"
+    got = json.loads(STATE.read_text("utf-8")); return None if got == WANT else f"the form holds {got}"
 
 
 def run(c, seed, forms=2):
@@ -57,18 +57,20 @@ def good(runs, first):
     for seed in range(first, first + runs):
         report, wrong = run(c, seed); ok = report["ok"] and not wrong; bad += not ok
         print("ok  " if ok else "FAIL", f"seed {seed}: {report['seconds']:.0f} s, {report['did']}, slowest {report['slowest_ms']} ms", *wrong, flush=True); show(report)
-        if not ok: picture(f"seed-{seed}")
+        if not ok: here.keep(f"seed-{seed}", report=report)
     return bad
 
 def broken():
     bad = 0
     for name, words in CAUGHT_BY.items():
-        mcp.APP = ROOT / f"build/broken/{name}/thirdhand.app"; mcp.BIN = mcp.APP / "Contents/MacOS/thirdhand"
+        at = ROOT / "build/broken" / name; here.BUNDLE = at / "thirdhand.app"
+        here.BIN = mcp.BIN = at / "thirdhand.exe" if WINDOWS else here.BUNDLE / "Contents/MacOS/thirdhand"
         start(refuse_all=True); c = Client(); report, _ = run(c, 1, forms=1); c.close()
+        subprocess.run([here.BIN, "quit"], capture_output=True)
         ok = not report["ok"] and any(words in l["what"] for l in report["lost"]); bad += not ok
         print("ok  " if ok else "FAIL", f"thirdhand with a broken {name} is caught", flush=True); show(report)
     return bad
 
 if __name__ == "__main__":
     bad = broken() if sys.argv[1] == "broken" else good(int(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 1)
-    subprocess.run(["pkill", "-x", "HandFixture"]); print(f"{bad} failed"); sys.exit(bool(bad))
+    here.close(APP); print(f"{bad} failed"); sys.exit(bool(bad))

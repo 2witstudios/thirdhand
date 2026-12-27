@@ -2,7 +2,8 @@
 use crate::story::{Did, Got, NOBODY, Seen, Story};
 use serde_json::{Value, json};
 
-/// The longest an agent may have the front, or the keyboard, in milliseconds. A key or click lost is never allowed.
+/// The longest an agent may have the front, or the keyboard, in milliseconds. An open menu counts as the keyboard,
+/// which it has on the Mac. A key or click lost is never allowed.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     pub front: u64,
@@ -35,7 +36,7 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     for b in &borrowed {
         let (ms, limit) = ((b.to - b.from) / 1000, if b.what == "front" { limits.front } else { limits.keyboard });
         if ms > limit {
-            losses.push(Loss { at: b.from, what: format!("{} had the {} for {ms} ms; {limit} is allowed", b.by, b.what) });
+            losses.push(Loss { at: b.from, what: format!("{} {} for {ms} ms; {limit} is allowed", b.by, if b.what == "menu" { "had a menu open".into() } else { format!("had the {}", b.what) }) });
         }
     }
     if slowest / 1000 > limits.keyboard.max(250) {
@@ -111,14 +112,14 @@ fn borrowings(story: &Story, losses: &mut Vec<Loss>) -> Vec<Borrowed> {
                 }
             }
             Seen::Menu(open) => {
-                end(&mut menu, "keyboard", *at);
+                end(&mut menu, "menu", *at);
                 menu = open.clone().map(|by| (*at, by));
             }
             _ => {}
         }
     }
     end(&mut front, "front", story.ended);
-    end(&mut menu, "keyboard", story.ended);
+    end(&mut menu, "menu", story.ended);
     // A window that says it lost the keyboard, though the person didn't leave it. With the front gone too, that is the same event.
     let mut away: [Option<u64>; 2] = [None, None];
     for g in story.got.iter().filter(|g| g.at >= story.began) {
