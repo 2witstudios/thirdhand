@@ -358,6 +358,11 @@ window decides nothing.
 - It counts no time itself. The server does, and hears whether the focus is in it: as long as it is, the minute doesn't
   run out, five minutes at most in all. One that waits for its turn doesn't count the focus of the one that is up.
 
+`question::tell` is the same window for something the person should know, with the same rules. Its last button closes it, and Return and
+Escape press that one. The one before it does something, such as opening System Settings, and leaves the window open.
+`question::forward` puts whichever of the two is up over everything again, on the screen where they are. That gives no focus and
+no answer, and the 0.7 s begin again.
+
 **The combination** writes no letter on any layout, as it has no Option in it. VoiceOver's all have Control and Option
 together. Space is in the same place under the same name everywhere. macOS lists its own combinations
 (`CopySymbolicHotKeys`), and the test on hosted Macs sees that this isn't one of them. Another app may have it for
