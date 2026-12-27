@@ -1,7 +1,7 @@
 //! What one name means: whether it is known to do no harm, and what it is called if it isn't.
 
 use crate::again::once;
-use crate::deeds::gives;
+use crate::deeds::{gives, loses};
 use crate::known::*;
 use crate::letters::{disguised, humps, readable, spaced, spelled, unmasked};
 use crate::lexicon::{Hit, Lexicon, NAMES as RISKY, WINDOWS};
@@ -49,7 +49,7 @@ pub(crate) fn worded(label: &str) -> Vec<Risk> {
 }
 
 fn spoken(clear: &str, words: &str) -> Vec<Risk> {
-    let loses = LOSES.has(words) || LOSES_UNSPACED.holds(words);
+    let loses = loses(clear, words);
     if !loses && (HARMLESS.is(words) || NAMES.is(words) || STYLES.is(words))
         || !loses && one(clear) && shows(words) && !RISKY.begins(words)
     {
