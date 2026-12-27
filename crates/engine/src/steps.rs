@@ -95,7 +95,7 @@ impl<'a> Run<'a> {
     }
 
     /// A press on a control in the background sometimes gets lost, so it is asked twice.
-    fn unfold(&mut self, of: &Control) -> Result<(), Receipt> {
+    pub(crate) fn unfold(&mut self, of: &Control) -> Result<(), Receipt> {
         for _ in 0..2 {
             let marked = std::mem::take(&mut self.marked);
             let acted = self.carry_out(&|_| Ok(Action::Unfold(of.clone())));

@@ -1,6 +1,8 @@
 //! A host on a desktop that isn't real, but whose waits take as long as they say, and clients for it.
 #![allow(dead_code, unreachable_pub, clippy::unwrap_used, clippy::panic)]
 
+pub mod asking;
+
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, PipeWriter, Write, pipe};
 use std::path::PathBuf;
@@ -9,7 +11,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use engine::guard::{Caller, Question, Trust};
+use engine::guard::{Caller, Question, Said, Trust};
 use engine::{Engine, Limits};
 use hands::fake::{Fake, FakeApp};
 use hands::*;
@@ -75,12 +77,12 @@ pub struct Person {
 pub struct TheirWindow(pub Arc<Person>);
 
 impl Window for TheirWindow {
-    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> bool {
+    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
         self.0.asked.lock().unwrap().push(question.clone());
         while self.0.away.load(Ordering::SeqCst) && !over() {
             std::thread::sleep(Duration::from_millis(5));
         }
-        self.0.yes.load(Ordering::SeqCst)
+        if self.0.yes.load(Ordering::SeqCst) { Said::Once } else { Said::No }
     }
     fn resume(&self, _: &dyn Fn() -> bool) -> bool {
         self.0.resumes.fetch_add(1, Ordering::SeqCst);
@@ -139,7 +141,8 @@ impl Desk {
     /// One whose user is the person, says whoever knows.
     pub fn friend(&self) -> Client {
         let mut client = Client::new(self.connect(Some(FRIEND)));
-        client.can = json!({"elicitation": {}});
+        client.can =
+            json!({"elicitation": {"form": {}, "url": {}}, "extensions": {"dev.purepoint/person-only": {}}});
         client
     }
 

@@ -1,0 +1,106 @@
+//! What may happen while the person thinks, which can take minutes.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use common::Desk;
+use engine::Call;
+use engine::guard::{Ask, Question, Said};
+use hands::fake::{Does, Fake, FakeApp, apps, w};
+use hands::{Kind, Role};
+use serde_json::{Value, json};
+
+/// Does something to the desktop before they answer.
+struct Slow<'a, F: Fn(&Fake) + Sync>(&'a Fake, F, Said);
+
+impl<F: Fn(&Fake) + Sync> Ask for Slow<'_, F> {
+    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
+        (self.1)(self.0);
+        self.2
+    }
+}
+
+fn act(desk: &Desk, steps: &Value, said: Said, meanwhile: impl Fn(&Fake) + Sync) -> (bool, String) {
+    let person = Slow(&desk.fake, meanwhile, said);
+    let name = desk.fake.world().apps[0].app.name.clone();
+    let out = desk.engine.act(
+        &Call { caller: desk.caller.clone(), person: &person, cancelled: &|| false },
+        &name,
+        steps,
+    );
+    (!out.failed, out.text)
+}
+
+/// Whether any list of options is showing.
+fn open(fake: &Fake) -> bool {
+    fake.world().apps[0].widgets.iter().any(|w| w.open)
+}
+
+#[test]
+fn no_list_is_left_open_while_the_person_thinks() {
+    let desk = Desk::new(vec![apps::form(1)]);
+    let steps = json!([{"do": "choose", "target": "Plan", "text": "Delete account"}]);
+    for said in [Said::No, Said::Once] {
+        let (ok, text) = act(&desk, &steps, said, |fake| assert!(!open(fake), "it has their keys"));
+        assert_eq!(ok, said == Said::Once, "{text}");
+        assert!(!open(&desk.fake));
+    }
+    let world = desk.fake.world();
+    assert!(world.apps[0].widgets.iter().any(|w| w.knows.value == "Delete account"));
+}
+
+#[test]
+fn a_yes_to_keys_is_for_what_was_selected() {
+    let files = || {
+        let rows = ["Old notes", "Tax return"].map(|n| w(Role::Row, n));
+        let mut app = FakeApp::new(1, "Files", rows.to_vec());
+        app.app.kind = Kind::Files;
+        app.widgets[0].control.selected = true;
+        app
+    };
+    let steps = json!([{"do": "press", "target": "delete"}]);
+    let said = "so their yes was for something else";
+    let select = |fake: &Fake| {
+        let mut world = fake.world();
+        for (i, w) in world.apps[0].widgets.iter_mut().enumerate() {
+            w.control.selected = i == 1;
+        }
+    };
+    let (_, text) = act(&Desk::new(vec![files()]), &steps, Said::Once, select);
+    assert!(text.contains(said), "{text}");
+    let (_, text) = act(&Desk::new(vec![files()]), &steps, Said::Once, |_| ());
+    assert!(!text.contains(said) && !text.contains("REFUSED"), "{text}");
+}
+
+#[test]
+fn a_yes_is_for_the_whole_name_however_long() {
+    let long = |end: &str| format!("Send to {}{end}", "ana, ".repeat(100));
+    let app =
+        FakeApp::new(1, "Post", vec![w(Role::Button, &long("ben")).does(vec![Does::Record("sent".into())])]);
+    let desk = Desk::new(vec![app]);
+    let look = desk.look("Post");
+    let button = look.split(['[', ']']).nth(1).unwrap().to_owned();
+    let steps = json!([{"do": "click", "target": button}]);
+    let (ok, text) = act(&desk, &steps, Said::Once, |fake| {
+        fake.world().apps[0].widgets[0].control.label = long("everyone");
+    });
+    assert!(!ok && text.contains("so their yes was for something else"), "{text}");
+    assert!(desk.record().is_empty());
+    assert!(act(&desk, &steps, Said::Once, |_| ()).0);
+    assert_eq!(desk.record(), ["sent"]);
+}
+
+#[test]
+fn the_agent_hears_why_it_was_no_yes() {
+    let desk = Desk::new(vec![apps::form(1)]);
+    let steps = json!([{"do": "click", "target": "Import", "risky": true}]);
+    for (said, words) in [
+        (Said::No, "The person was asked and didn't allow it. "),
+        (Said::Nothing, "The person was asked and didn't answer, which counts as a no. "),
+        (Said::Nobody, "The person couldn't be asked, which counts as a no. "),
+    ] {
+        let (ok, text) = act(&desk, &steps, said, |_| ());
+        assert!(!ok && text.contains(&format!("{words}Don't look for another way.")), "{text}");
+    }
+    assert!(desk.record().is_empty());
+}
