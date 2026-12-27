@@ -85,12 +85,12 @@ if WINDOWS:
         return not running(EDITOR) and (CI or "NOTEPAD_OK" in os.environ or not (tabs.exists() and any(tabs.iterdir())))
     def copy_app(to): import shutil; to = to.with_suffix(".exe"); shutil.copy(FIXTURE, to); return to
     CHROME_ID = "chrome.exe"
-    def chrome_up(profile, url):
+    def chrome_up(profile, url, *more):
         """A Chrome of our own, behind the app in front. 4 is "show, don't activate"."""
         exe = next((p for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if (p := pathlib.Path(os.environ.get(v, ""), "Google/Chrome/Application/chrome.exe")).exists()), None)
         if not exe: raise SystemExit("Chrome isn't installed")
         u = ctypes.windll.user32; u.GetForegroundWindow.restype = ctypes.c_void_p; was = u.GetForegroundWindow()
-        ours[profile] = subprocess.Popen([exe, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-sync", url], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4))
+        ours[profile] = subprocess.Popen([exe, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-sync", *more, url], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4))
         # With a profile of its own, the process started is the browser itself.
         return lambda: ours[profile].pid, lambda: u.SetForegroundWindow(ctypes.c_void_p(was))
     def put_away(*programs):
@@ -129,9 +129,9 @@ else:
     def copy_app(to): import shutil; shutil.rmtree(to, ignore_errors=True); shutil.copytree(FIXTURE, to); return to
     def remove_app(at): import shutil; shutil.rmtree(at)
     CHROME_ID = "com.google.Chrome"
-    def chrome_up(profile, url):
+    def chrome_up(profile, url, *more):
         app = front_app(); name = app[:app.index(".app/") + 4] if ".app/" in app else ""
-        sh("open", "-g", "-n", "-a", "/Applications/Google Chrome.app", "--args", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--disable-sync", url)
+        sh("open", "-g", "-n", "-a", "/Applications/Google Chrome.app", "--args", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--disable-sync", *more, url)
         return (lambda: next(int(l.split()[0]) for l in sh("ps", "-axo", "pid=,command=").stdout.splitlines() if profile in l and "/MacOS/Google Chrome " in l),
                 lambda: sh("open", name if name.endswith(".app") and "Chrome" not in name else "/System/Library/CoreServices/Finder.app"))
     def chrome_down(profile): sh("pkill", "-f", profile)

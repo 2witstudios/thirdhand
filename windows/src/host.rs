@@ -232,12 +232,12 @@ impl Host {
         }
         s.app.windows = s.app.windows_now();
         s.wake();
-        if opened { s.settle(1.0, None); s.read(false) } else { s.read(false) }
+        if opened { s.settle(1.0, None); s.read(false) }
         if s.lines.is_empty() { return Ok("(no window, or the app shows nothing to accessibility)".into()) }
         let mut shown = s.lines.clone();
         if let Some(q) = filter.map(str::to_lowercase).filter(|q| !q.is_empty()) {
             shown.retain(|l| l.to_lowercase().contains(&q));
-            if shown.is_empty() { return Ok(format!("nothing matches \"{q}\" ({} lines in all)", s.lines.len())) }
+            if shown.is_empty() { return Ok(format!("nothing matches \"{q}\" ({} lines in all){}", s.lines.len(), s.unready())) }
         }
         Ok(fence(&s, &shown, "look with a `filter`") + if s.truncated { "\n(cut short: the window is very large; use `filter`)" } else { "" })
     }
@@ -245,7 +245,6 @@ impl Host {
     fn act(&self, s: &mut Session, plan: &[Step], call: &Call) -> Res<String> {
         s.app.windows = s.app.windows_now();
         s.wake();
-        s.read(false);
         let (before, count) = (s.lines.iter().cloned().collect::<HashSet<_>>(), s.lines.len());
         let mut old = s.lines.clone();
         let files = s.documents();
@@ -313,7 +312,7 @@ impl Host {
         head += &recap(s, &heard, &set);
         // A small window is cheaper to show whole than to have the agent ask for it.
         if s.lines.len() <= 40 { return Ok(head + "Window now:\n" + &fence(s, &s.lines, "")) }
-        Ok(if changed.is_empty() { head } else { head + "New or changed:\n" + &fence(s, &changed, "look with a `filter` for the rest") })
+        Ok(if changed.is_empty() { head + s.unready() } else { head + "New or changed:\n" + &fence(s, &changed, "look with a `filter` for the rest") })
     }
 
     fn run(&self, step: &Step, s: &mut Session, call: &Call, front: &mut Front, before: &HashSet<String>) -> Res<Option<Key>> {
@@ -445,7 +444,7 @@ fn fence(s: &Session, lines: &[String], advice: &str) -> String {
     let body = clean(shown.join("\n"));
     let name: String = s.app.name.chars().filter(|c| !"<>\"\n".contains(*c)).collect();
     let more = if shown.len() < lines.len() { format!("\n({} more lines; {advice})", lines.len() - shown.len()) } else { String::new() };
-    format!("<window app=\"{name}\">\n{body}\n</window>{more}")
+    format!("<window app=\"{name}\">\n{body}\n</window>{more}{}", s.unready())
 }
 
 /// What was asked, never the text typed.

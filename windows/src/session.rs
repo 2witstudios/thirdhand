@@ -24,6 +24,8 @@ pub struct Session {
     aimed: Option<Key>,
     /// No key has been pressed in it since.
     placed: bool,
+    /// It has once been waited for a page.
+    waited: bool,
     /// Keeps the app from coming forward while it is worked on.
     pub quiet: Option<sys::Quiet>,
     /// What the pop-up just clicked offers.
@@ -124,31 +126,42 @@ fn modern(class: &str) -> bool {
 impl Session {
     pub fn new(app: App) -> Session {
         let files = sys::argument_files(app.pid);
-        Session { app, refs: HashMap::new(), next: 1, lines: vec![], nodes: vec![], truncated: false, rows: Rows::new(), fresh: None, aimed: None, placed: false, quiet: None, offered: None, files, written: BTreeMap::new() }
+        Session { app, refs: HashMap::new(), next: 1, lines: vec![], nodes: vec![], truncated: false, rows: Rows::new(), fresh: None, aimed: None, placed: false, waited: false, quiet: None, offered: None, files, written: BTreeMap::new() }
     }
 
     /// Chrome and the apps built on it.
     fn web(&self) -> Option<&sys::Win> { self.app.windows.iter().find(|w| w.class.starts_with("Chrome_WidgetWin")) }
 
-    /// Chrome leaves a page out until something reads its window, and draws none in a window that is covered.
+    /// Reads the window. Chrome leaves a page out until something reads its window, and draws none in a window that is
+    /// covered: then it is asked again until the page is there.
     pub fn wake(&mut self) {
-        let Some(w) = self.web().map(|w| w.hwnd) else { return };
+        let Some(w) = self.web().map(|w| w.hwnd) else { return self.read(false) };
         // A minimised window takes what is done to it and shows none of it.
         let _quiet = (!self.app.in_front()).then(|| sys::Quiet::new(&self.app.windows));
         let folded = sys::unfold(w);
         let new = sys::uncover(self.app.pid);
-        if folded { sys::uncover_again(self.app.pid); nap(200) } else if !new { return }
-        let (end, mut size) = (Instant::now() + Duration::from_secs(3), 0);
+        if folded { sys::uncover_again(self.app.pid); nap(200) }
+        self.read(false);
+        if !folded && !new && !self.pageless() { return }
+        // Just started on a slow machine, a page takes more than three seconds. One that didn't come in ten may never: later calls wait less.
+        let limit = if self.waited { 3 } else { 10 };
+        self.waited = true;
+        let (end, mut size) = (Instant::now() + Duration::from_secs(limit), 0);
         let mut again = Instant::now() + Duration::from_millis(700);
         while Instant::now() < end {
-            self.read(false);
-            let now = if self.nodes.iter().any(|n| n.page && n.role != "webarea") { self.nodes.len() } else { 0 };
+            let now = if self.pageless() { 0 } else { self.nodes.len() };
             if now > 0 && now == size { return }
             // Nothing in it at all: an empty page, or one that wasn't told.
             if now == 0 && Instant::now() > again { sys::uncover_again(self.app.pid); again += Duration::from_secs(1) }
             size = now;
             nap(50);
+            self.read(false);
         }
+    }
+    fn pageless(&self) -> bool { self.web().is_some() && !self.nodes.iter().any(|n| n.page && n.role != "webarea") }
+    /// Goes with every window shown, or a browser without its page would look complete.
+    pub fn unready(&self) -> &'static str {
+        if self.pageless() && !self.lines.is_empty() { "\n(The page isn't readable yet: this is only the browser's own window. Look again. If it stays so, the page may be empty.)" } else { "" }
     }
 
     /// Something is about to change the window.

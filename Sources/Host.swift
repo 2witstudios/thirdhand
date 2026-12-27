@@ -151,7 +151,6 @@ final class Host: NSObject, NSApplicationDelegate {
             guard Date() < end else { throw Fail("another agent is using \(s.app.localizedName ?? "this app")") }
         }
         defer { s.lock.unlock() }
-        try s.wake()
         return try body(s)
     }
 
@@ -192,12 +191,14 @@ final class Host: NSObject, NSApplicationDelegate {
         }
         return try with(try session(name), call) { s in
             // Some apps come forward as they start, asked not to or not.
-            if opened { front.keep(from: s); try s.settle(1); front.keep(from: s) } else { try s.read() }
+            if opened { front.keep(from: s); try s.settle(1) } else { try s.read() }
+            try s.wake()
+            if opened { front.keep(from: s) }
             if s.lines.isEmpty { return "(no window, or the app shows nothing to accessibility)" }
             var shown = s.lines
             if let q = filter?.lowercased(), !q.isEmpty {
                 shown = s.lines.filter { $0.lowercased().contains(q) }
-                if shown.isEmpty { return "nothing matches \"\(q)\" (\(s.lines.count) lines in all)" }
+                if shown.isEmpty { return "nothing matches \"\(q)\" (\(s.lines.count) lines in all)" + s.unready }
             }
             return Host.fence(s, shown, "look with a `filter`") + (s.truncated ? "\n(cut short: the window is very large; use `filter`)" : "")
         }
@@ -205,6 +206,7 @@ final class Host: NSObject, NSApplicationDelegate {
 
     private func act(_ s: Session, _ plan: [Step], _ call: Call) throws -> String {
         try s.read(light: true)
+        try s.wake()
         let before = Set(s.lines), count = s.lines.count
         var old = s.lines
         let files = AX.documents(s.ax)
@@ -266,7 +268,7 @@ final class Host: NSObject, NSApplicationDelegate {
         head += recap()
         // A small window is cheaper to show whole than to have the agent ask for it.
         if s.lines.count <= 40 { return head + "Window now:\n" + Host.fence(s, s.lines, "") }
-        return changed.isEmpty ? head : head + "New or changed:\n" + Host.fence(s, changed, "look with a `filter` for the rest")
+        return changed.isEmpty ? head + s.unready : head + "New or changed:\n" + Host.fence(s, changed, "look with a `filter` for the rest")
     }
 
     private static func recap(_ all: [(Int, String)]) -> String {
@@ -283,7 +285,7 @@ final class Host: NSObject, NSApplicationDelegate {
         let shown = lines.prefix { size += $0.count + 1; return size <= 16_000 }
         let body = clean(shown.joined(separator: "\n"))
         let name = (s.app.localizedName ?? "?").filter { !"<>\"\n".contains($0) }
-        return "<window app=\"\(name)\">\n\(body)\n</window>" + (shown.count < lines.count ? "\n(\(lines.count - shown.count) more lines; \(advice))" : "")
+        return "<window app=\"\(name)\">\n\(body)\n</window>" + (shown.count < lines.count ? "\n(\(lines.count - shown.count) more lines; \(advice))" : "") + s.unready
     }
 
     private func run(_ step: Step, _ s: Session, _ call: Call, before: Set<String>) throws -> El? {

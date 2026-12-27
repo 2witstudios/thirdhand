@@ -27,28 +27,37 @@ final class Session {
         AXUIElementSetAttributeValue(ax, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     }
 
-    /// Chrome and its relatives leave their pages out until asked by another name. Asked once a run: it slows
-    /// them a little, and window managers move their windows less smoothly, so it is undone when thirdhand quits.
-    private var asked = false
+    /// Chrome and its relatives leave their pages out until asked by another name. That slows them a little, and
+    /// window managers move their windows less smoothly, so it is undone when thirdhand quits.
+    /// Called after a read, and does nothing if that has a page in it. Its answer says nothing: Chrome reports an
+    /// error and does it. One that has just started isn't listening yet and forgets it. So it is read back, and asked again.
     func wake() throws {
-        guard !asked, Guard.chromium.contains(where: { (app.bundleIdentifier ?? "").lowercased().hasPrefix($0) }) else { return }
-        asked = true
-        // Someone else, such as VoiceOver, has asked already: not ours to undo.
-        if AX.get(ax, "AXEnhancedUserInterface") as? Bool == true { return }
-        AXUIElementSetAttributeValue(ax, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) // reports an error and works
-        woke = true
-        // The page comes a second or two later, in pieces. Just started on a slow machine, it takes more than four.
-        let end = Date().addingTimeInterval(10)
+        guard pageless else { return }
+        // The page comes about two seconds after Chrome has heard, in pieces, and later on a slow machine.
+        // One that didn't come then may never: later calls wait less, and without a window not at all.
+        let end = Date().addingTimeInterval(!waited ? 10 : lines.isEmpty ? 0 : 4)
+        waited = true
+        func told() -> Bool { AX.get(ax, "AXEnhancedUserInterface") as? Bool == true }
         var size = 0
         while Date() < end {
+            // Someone else, such as VoiceOver, may have asked already: not ours to undo. Said again to a Chrome
+            // that has heard, it would start its two seconds anew.
+            if !told() {
+                AXUIElementSetAttributeValue(ax, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+                if told() { woke = true }
+            }
             usleep(100_000); try read()
-            let now = nodes.contains { $0.page } ? nodes.count : 0
+            let now = pageless ? 0 : nodes.count
             if now > 0, now == size { return }
             size = now
         }
     }
-    private var woke = false
+    private var waited = false, woke = false
     func rest() { if woke { AXUIElementSetAttributeValue(ax, "AXEnhancedUserInterface" as CFString, kCFBooleanFalse) } }
+    private lazy var browser = Guard.chromium.contains { (app.bundleIdentifier ?? "").lowercased().hasPrefix($0) }
+    private var pageless: Bool { browser && !nodes.contains { $0.page && $0.role != "AXWebArea" } }
+    /// Goes with every window shown, or a browser without its page would look complete.
+    var unready: String { pageless && !lines.isEmpty ? "\n(The page isn't readable yet: this is only the browser's own window. Look again. If it stays so, the page may be empty.)" : "" }
 
     private let rows = Rows()
 
