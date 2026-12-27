@@ -423,7 +423,9 @@ in the menu bar; anywhere else the person went on with something of their own. F
 after the front went back, and as one opens, and the click is taken to have been where the pointer is when the app comes. What
 that gets wrong, each time by taking the front back once: a click on the Dock and away from it at once, a Dock that hides,
 and a link in their own window that opens the app. And the other way round: if they click in their own window and then move
-the pointer onto one of the app that comes, or into the menu bar, the click counts, and that app keeps the front. The counts also say when the last key was pressed, but not
+the pointer onto one of the app that comes, or into the menu bar, the click counts, and that app keeps the front. The same if a window of theirs opens
+over that app's after the last such note, and they click in it before the next one: the note says that the app's window lies there. If
+the app comes by itself just then, it stays in front of what they clicked in, and they have to switch back. The counts also say when the last key was pressed, but not
 which. While Spotlight is open, the keyboard is said to be Spotlight's, though the app in front stays the same, and its
 keys count as any others (both systems, the same run).
 

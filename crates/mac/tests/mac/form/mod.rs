@@ -30,6 +30,14 @@ impl Form {
     pub(crate) fn told_by(&self, which: usize) -> Vec<String> {
         std::fs::read_to_string(&self.books[which]).unwrap_or_default().lines().map(str::to_owned).collect()
     }
+
+    /// Waits until the window of the app in front lies over the form's, and says how long that took.
+    pub(crate) fn theirs_over_it(&self, since: &str) {
+        let (from, both) = (clock::now(), [self.run, self.theirs]);
+        let top = || lying().into_iter().find(|w| both.contains(&w.1)).filter(|w| w.1 == self.theirs);
+        wait("their window over the form", top);
+        println!("       their window over the form {:.0?} after {since}", clock::now().since(from));
+    }
 }
 
 impl Drop for Form {
@@ -121,9 +129,8 @@ pub(crate) fn open(folder: &Path, n: usize) -> Form {
     let theirs = start("Someone", &their_book, &["-n"]);
     let form = Form { run, theirs, books: [book, their_book] };
     wait("the other app in front", || (front() == Some(theirs)).then_some(()));
-    // An app can be in front before its window is there, and a click would land in the form (run 52160882220).
-    let over = || lying().into_iter().find(|w| [run, theirs].contains(&w.1)).filter(|w| w.1 == theirs);
-    wait("its window over the form", over);
+    // An app can be in front before its window is there, so a click for it would land in the form.
+    form.theirs_over_it("it was in front");
     form
 }
 

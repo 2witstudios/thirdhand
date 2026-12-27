@@ -267,10 +267,16 @@ fn clicked_in_their_own(form: &Form) {
     let high = CGDisplayBounds(CGMainDisplayID()).size.height;
     // In the middle of it. The form lies just behind, at the same place.
     let at = CGPoint::new(300.0, high - 330.0);
-    for _ in 0..5 {
+    for n in 1..=5 {
         assert!(lend(form));
         give_back(form.theirs);
+        // Whoever has the front again can still lie under the form for a moment.
+        form.theirs_over_it("the front was back");
         click(at);
+        // Written down before it comes, so that a click that went to the form is known as one.
+        let clicks = |which| form.told_by(which).iter().filter(|t| *t == "click").count();
+        form::wait("the click", || (clicks(0) + clicks(1) == n).then_some(()));
+        assert_eq!([clicks(0), clicks(1)], [0, n], "the form, and their window, were clicked so often");
         comes_and_goes_back(form.run, form.theirs);
         stays(form.theirs);
         assert_eq!(front::now().theirs, Some(form.theirs.into()));
