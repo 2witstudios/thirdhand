@@ -56,7 +56,6 @@ struct Stays {
     hands: Arc<Mac>,
     open: Open,
     allows: Arc<Allows<Real>>,
-    refuse_all: bool,
 }
 
 impl Stays {
@@ -75,14 +74,6 @@ impl Stays {
         self.open.less.notify_all();
         if served == Served::Quit {
             self.end();
-        }
-    }
-
-    /// Somebody opened the app.
-    fn opened(self: &Arc<Self>) {
-        let stays = Arc::clone(self);
-        if !self.refuse_all {
-            std::thread::spawn(move || stays.allows.opened(stays.host.is_stopped()));
         }
     }
 
@@ -109,7 +100,7 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
     });
     let hands = Arc::new(Mac::default());
     let engine = Engine::new(Arc::clone(&hands) as _, Limits::default());
-    let allows = Arc::new(Allows::new(Real(Arc::clone(&hands)), folder.join("asked")));
+    let allows = Arc::new(Allows::new(Real { hands: Arc::clone(&hands), refuse_all }, folder.join("asked")));
     let screen = Screen { refuse_all, allows: Arc::clone(&allows) };
     let who = Box::new(Callers::hear(&id));
     let host = Host::new(engine, Box::new(screen), who, note).stopping_also(others);
@@ -126,7 +117,7 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
     });
     let news: Vec<String> = went_back.into_iter().chain(no_key).collect();
     let host = if news.is_empty() { host } else { host.tell_once(news.join("\n\n")) };
-    let stays = Arc::new(Stays { host, hands, open: Open::default(), allows, refuse_all });
+    let stays = Arc::new(Stays { host, hands, open: Open::default(), allows });
     let stops = Arc::clone(&stays);
     std::thread::spawn(move || {
         for () in pressed {
@@ -134,8 +125,10 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
             let _ = stops.host.stop();
         }
     });
-    let shows = Arc::clone(&stays);
-    reopened::hear(main, move || shows.opened());
+    // However it was opened, the news come by this file.
+    let opened = place::opened(&folder, &id);
+    let again = opened.clone();
+    reopened::hear(main, move || drop(place::write(&again)));
     let serves = Arc::clone(&stays);
     std::thread::spawn(move || {
         for (number, socket) in (0..).zip(taken.listener.incoming().flatten()) {
@@ -144,11 +137,11 @@ pub(crate) fn serve(refuse_all: bool) -> Result<String, String> {
         }
     });
     std::thread::spawn(move || {
-        let file = place::opened(&folder, &id);
         loop {
             // Also before anything is heard: it can have been opened while this one started.
-            if std::fs::remove_file(&file).is_ok() {
-                stays.opened();
+            if std::fs::remove_file(&opened).is_ok() {
+                let stays = Arc::clone(&stays);
+                std::thread::spawn(move || stays.allows.opened(stays.host.is_stopped()));
             }
             match ear.next() {
                 News::End => {

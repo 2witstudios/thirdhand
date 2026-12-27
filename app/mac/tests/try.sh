@@ -74,14 +74,47 @@ echo "== installing, on macOS $(sw_vers -productVersion)"
 ditto "$w/old/thirdhand.app" $app
 is "install" "$("$hand" install)" "claude mcp add"
 there "$old"
-is "without the permission nothing is tried" "$(ask 3)" "they turn on Third Hand"
+is "without the permission" "$("$hand" status)" "doesn't let it use any app yet"
 "$hand" quit > /dev/null
 csreq -r "=$(codesign -d -r- $app 2> /dev/null | sed -n 's/^#* *designated => //p')" -b "$w/req"
 sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, csreq, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$id', 0, 2, 4, 1, X'$(xxd -p "$w/req" | tr -d '\n')', 0, 'UNUSED', 0);"
 sudo pkill -x tccd || true; sleep 1
-is "with it, right after quitting" "$(ask 5)" com.apple.finder
+is "with it, right after quitting" "$("$hand" status)" "lets it use every app"
+is "where it is" "$("$hand" status)" "Third Hand is $app"
+is "an agent is served" "$(ask 5)" com.apple.finder
 # It has the permission now, and app-store in the same app has to run without it.
 is "app-store" "$($app/Contents/Helpers/app-store.app/Contents/MacOS/app-store 2>&1)" "app-store check"
+
+echo "== opening it"
+cat > "$w/windows.swift" <<'SWIFT'
+import CoreGraphics
+let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+let ours = all.filter { $0["kCGWindowOwnerPID"] as? Int == Int(CommandLine.arguments[1]) }
+print(ours.count)
+SWIFT
+swiftc -o "$w/windows" "$w/windows.swift"
+# The process that stays, by launchd.
+process() { launchctl print "gui/$(id -u)/$id" | sed -n 's/^[[:space:]]*pid = //p'; }
+windows() { # <how many of ours are up> <when>. One that shouldn't come gets 3 s to come all the same.
+  local n
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    n=$("$w/windows" "$(process)" || true)
+    [ "$1" = 0 ] || [ "$n" != "$1" ] || break
+    sleep 0.25
+  done
+  is "windows $2" "$n" "$1"
+}
+again() { "$hand" quit > /dev/null; "$hand" running > /dev/null; }
+windows 0 "after an agent started it"
+again; windows 0 "after a command started it"
+open $app; windows 1 "once it is opened while it runs"
+[ -z "${PICTURES:-}" ] || { mkdir -p "$PICTURES"; screencapture -x "$PICTURES/opened.png"; }
+open $app; sleep 1; windows 1 "when it is opened again"
+"$hand" quit > /dev/null; open $app; windows 1 "once it is opened while it doesn't run"
+again; windows 0 "after the next start"
+# Which way it came: by the process that runs, or by another one that macOS starts.
+(open $app; for _ in $(seq 60); do pgrep -x thirdhand | wc -l; sleep 0.02; done) | sort -rn | sed -n '1s/^ */processes at most while it is opened: /p'
+"$hand" quit > /dev/null
 
 echo "== the stop key"
 is "before" "$("$hand" status)" ready
@@ -90,7 +123,6 @@ is "after" "$("$hand" status)" stopped
 "$hand" quit > /dev/null; rm "$HOME/.thirdhand/stopped"
 
 echo "== stopping one that can't be asked"
-process() { launchctl print "gui/$(id -u)/$id" | sed -n 's/^[[:space:]]*pid = //p'; }
 # Quitting notes a stop again, so the note goes after that.
 go_on() { "$hand" quit > /dev/null; rm -f "$HOME/.thirdhand/stopped"; "$hand" running > /dev/null; is "it goes on" "$("$hand" status)" ready; }
 go_on; rm "$HOME/.thirdhand/$id.sock"
@@ -107,7 +139,8 @@ is "nothing outside Applications registers" "$("$w/new/thirdhand.app/Contents/Ma
 echo "== updating"
 is "update" "$("$hand" update "$w/new.zip")" "$new is here, and $old is kept"
 there "$new"; is "kept" "$(version "$kept")" "$old"
-is "the permission holds" "$(ask 3)" com.apple.finder
+is "the permission holds" "$("$hand" status)" "lets it use every app"
+is "an agent is served" "$(ask 3)" com.apple.finder; windows 0 "nor after an update"
 is "not an older one" "$("$hand" update "$w/old.zip" 2>&1 || true)" "isn't newer"
 is "back by itself" "$("$hand" update "$w/bad.zip" 2>&1 || true)" "went back to $new by itself"
 there "$new"; is "the next agent is told" "$(ask 3)" "went back to $new by itself"

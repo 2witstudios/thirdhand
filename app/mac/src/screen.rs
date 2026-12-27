@@ -12,7 +12,7 @@ use mac_hands::question::{self, Pressed, confirm, tell};
 use mac_hands::{Allowed, Mac, allowed, knock, may_use};
 use server::Window;
 
-use crate::allows::{Allows, Macos, refused, status};
+use crate::allows::{Allows, Macos, status};
 
 /// The window. With `refuse_all` nobody is asked, and the answer is no.
 pub(crate) struct Screen {
@@ -20,8 +20,11 @@ pub(crate) struct Screen {
     pub(crate) allows: Arc<Allows<Real>>,
 }
 
-/// macOS as it is.
-pub(crate) struct Real(pub(crate) Arc<Mac>);
+/// macOS as it is. With `refuse_all` nothing is shown.
+pub(crate) struct Real {
+    pub(crate) hands: Arc<Mac>,
+    pub(crate) refuse_all: bool,
+}
 
 /// Opens System Settings where the permission is given. What is done there is the person's.
 fn settings() {
@@ -31,10 +34,10 @@ fn settings() {
 
 impl Macos for Real {
     fn now(&self) -> Duration {
-        self.0.now().0
+        self.hands.now().0
     }
     fn idle(&self) -> Duration {
-        self.0.person().idle
+        self.hands.person().idle
     }
     fn may_use(&self, key: &str) -> bool {
         may_use(key)
@@ -53,7 +56,8 @@ impl Macos for Real {
     }
     fn window(&self, heading: &str, words: &str, leads: bool, over: &dyn Fn() -> bool) -> bool {
         let lead = leads.then_some(("Open System Settings", settings as fn()));
-        tell(heading, words, lead, if leads { "Not Now" } else { "OK" }, over) == Pressed::Dont
+        let close = if leads { "Not Now" } else { "OK" };
+        !self.refuse_all && tell(heading, words, lead, close, over) == Pressed::Dont
     }
     fn forward(&self) -> bool {
         question::forward()
@@ -101,11 +105,11 @@ impl Window for Screen {
                 permission::to_do()
             ));
         }
-        if self.refuse_all { Err(refused(app, false)) } else { self.allows.ask(app, level, over) }
+        self.allows.ask(app, level, over)
     }
 
     fn allowed(&self) -> Option<String> {
-        let open = self.allows.macos.0.apps().into_iter().map(|app| (may_use(&app.key), app));
+        let open = self.allows.macos.hands.apps().into_iter().map(|app| (may_use(&app.key), app));
         Some(status(allowed(), &open.collect::<Vec<_>>(), permission::to_do()))
     }
 }

@@ -187,7 +187,7 @@ fn ready(allowed: Allowed, stopped: bool) -> (&'static str, String) {
 }
 
 /// What the agent hears of an app that isn't allowed. Nothing was done then.
-pub(crate) fn refused(app: &App, shown: bool) -> String {
+fn refused(app: &App, shown: bool) -> String {
     let shown = if shown { " They were just shown where." } else { "" };
     format!(
         "macOS doesn't let Third Hand use {app} yet, so nothing was done. Only the person can allow it: in System Settings, \

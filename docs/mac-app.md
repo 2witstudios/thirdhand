@@ -76,6 +76,20 @@ Tried on macOS 15.8.3 and 26.7.3 (ARM), first with a small app in thirdhand's sh
 
 **launchd lets 10 s pass between two starts** of an agent unless its file says otherwise. An update right after `thirdhand quit` failed because of that, so the file now says 1 s, and an update waits its turn for up to 10 s.
 
+## macOS's permission, from 27.3 on
+
+The person allows single apps there, or all of them, and macOS shows no window about it by itself. None of this was seen on a real 27.3: no hosted Mac has it. The logic is in `app/mac/src/allows.rs`, and its tests have a macOS and a clock that are made up.
+
+- **Asked for when it is needed.** An agent's first step in an app that isn't allowed brings up a window of ours: which app, and what to do in System Settings. The rules come first, so no agent brings it up for an app it may not use anyway. Nothing has been done with the app by then.
+- **The call waits** for up to 45 s, as long as the window is open and the person has touched the Mac in the last minute. A stop ends the wait at once, and so does an agent that goes. No other app, no front and no input is held meanwhile. Once the permission is there, the app and the rules are looked at again, and the call goes on.
+- **If it isn't given**, the agent hears that the permission is missing, whether the person was just shown where to give it, and that nothing was done.
+- **The window comes at most every 10 minutes** for the same permission, for all agents and copies together, also after a new start. Whether it is allowed is looked at each time all the same. What says so are files in `~/.thirdhand/asked`. Any program can change them: then the window comes once more, or an agent is only told.
+- **Opening Third Hand in Applications** always shows it if something is missing. Else a short sentence says that nothing is, or that the person has stopped it. A window that is up already comes forward. On an older macOS its own window comes. Right after "Not Now" an opening shows nothing for a minute, unless the Mac was touched since: then a program opened it, and not a person.
+- **No other start shows anything**: not by an agent, a command, launchd or an update.
+- `thirdhand status` says what macOS allows, and where the app is.
+
+If a process of thirdhand runs already, macOS can tell that one that the app was opened (`crates/mac-app/src/reopened.rs`). Else it starts the program without a word, which has the other started. Both leave the same file in `~/.thirdhand`. A program could write it too, and gets no more by that than by opening the app.
+
 ## What it can't keep out
 
 - **An older release that somebody has.** The question for going back names both versions, and `back` exchanges only for the one that was agreed to. That guards against an accident, not against a program that brings an older release along: it is signed by us too. It can be put where the version before is kept, or be opened by itself. By its signature macOS's permission should hold for it as well; that wasn't tried. Remembering the lowest version somewhere safe would help only against releases that already look there.

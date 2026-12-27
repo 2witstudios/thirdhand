@@ -399,7 +399,8 @@ by us: hosted machines have 15 and 26. Where it comes from is on HAND-7.1's page
 - `AXIsProcessTrusted` says yes as soon as one app is allowed. So each app is asked about by its bundle identifier, before it
   is read, used or listened to, and before it is started. The key for that is looked up while running, since older systems
   don't have it. There the old question stays.
-- If the answer is no, nothing is done, and the agent is told "macOS doesn't allow this app". No call goes to the app: at
+- If the answer is no, nothing is done. The app asks the person for it first ([mac-app.md](mac-app.md)). If it is taken away in the
+  middle of a call, the agent is told "macOS doesn't allow this app". No call goes to the app: at
   "Ask First" one would bring up a question of macOS's, and keys sent to it are dropped without an error.
 - `knock` is the one exception: one harmless call, so that macOS asks the person at "Ask First". Only thirdhand's own window
   makes it, once as it opens.
