@@ -14,6 +14,7 @@ use windows::Win32::UI::Accessibility::{UIA_NamePropertyId, UIA_PaneControlTypeI
 use crate::desk::Win;
 use crate::read::{self, Key, Node, Walk};
 use crate::rows::{Lists, Tables};
+use windows::Win32::UI::Accessibility::UIA_ClassNamePropertyId;
 use crate::{No, apps, classic, clock, desk, ears, order, pages, preview, quirks, uia};
 
 /// Two reads in a row, with nothing done or heard between, are one read.
@@ -81,7 +82,21 @@ pub(crate) fn walk(
             // None of a window that closed since they were listed.
             let Some(root) = root(w, near, full.contains(&w.handle), until)? else { return Ok(()) };
             walk.full.extend(says(&root).then_some(w.handle));
+            let had = walk.nodes.len();
             read::everything(&mut walk, &root);
+            let got = walk.nodes.len() - had;
+            let mut line = format!("{:x} {} was full {} nodes {got} cut {}", w.handle, w.class, full.contains(&w.handle), walk.cut);
+            if got < 2 && full.contains(&w.handle) && w.class.starts_with("Chrome") {
+                fn tree(e: &uia::Element, deep: usize, into: &mut String) {
+                    into.push_str(&format!(" ({} {:?} {:?}", read::sort(e).0, e.text(UIA_ClassNamePropertyId), e.number_in_system()));
+                    if deep < 7 { e.kids().iter().for_each(|k| tree(k, deep + 1, into)); }
+                    into.push(')');
+                }
+                tree(&root, 0, &mut line);
+                line.push_str(" AGAIN AT ONCE");
+                if let Ok(now) = uia::window(w.handle, near) { tree(&now, 0, &mut line); }
+            }
+            walk.tr.push(line);
             Ok(())
         });
         let _ = tell.send(read.map(|()| walk));
@@ -98,14 +113,17 @@ fn says(e: &uia::Element) -> bool {
 
 /// Where reading a window begins. Nothing if it closed. One that was `full` and says nothing is asked again.
 fn root(w: &Win, near: bool, full: bool, until: Moment) -> Result<Option<uia::Element>, No> {
+    let (since, mut times) = (clock::now(), 0u32);
     let mut root = None;
     let most = quirks::CLOSING.min(clock::left(until));
     let empty = |near| uia::window(w.handle, near).is_ok_and(|root| !says(&root));
     let known = ears::until(w.pid, most, || {
         root = desk::answers(w.handle, until).then(|| uia::window(w.handle, near).ok()).flatten();
         let lost = |root: &uia::Element| full && !says(root) && empty(false);
-        root.as_ref().is_some_and(|root| !lost(root)) || !desk::shown(w.handle)
+        let again = root.as_ref().is_some_and(|root| lost(root)); times += u32::from(again);
+        root.is_some() && !again || !desk::shown(w.handle)
     });
+    if times > 0 { trace(format!("ASKED AGAIN {} {times} times, known {known}, shown {}, {:?}", w.class, desk::shown(w.handle), clock::now().since(since))); }
     if known || root.is_some() { Ok(root) } else { Err(No::Hung) }
 }
 
@@ -198,7 +216,7 @@ impl Session {
             self.await_page(&windows, &mut all, until);
         }
         let loading = pages::loading(&all, &windows);
-        let Walk { mut nodes, cut, tables, hidden, named, full, .. } = all;
+        let Walk { mut nodes, cut, tables, hidden, named, full, tr, .. } = all;
         self.full = full;
         let long = tables.values().any(|t| t.len() > LONG);
         self.tables = (long && !(whole && hidden)).then_some(tables);
@@ -213,6 +231,25 @@ impl Session {
                 (id, n)
             })
             .collect();
+        {
+            let what = |n: &Node| format!("{:?} {:?} {:?}/{}", n.control.role, n.control.label, n.key.0, n.key.1);
+            let alike = |n: &Node, all: &[(Id, Node)]| all.iter().any(|(_, o)| o.control.role == n.control.role && o.control.label == n.control.label && n.control.role.acts());
+            let mut said = Vec::new();
+            for (id, n) in self.nodes.iter().filter(|(_, n)| !ids.contains_key(&n.key)) {
+                if n.control.role == Role::Option || n.control.role == Role::Text { continue; }
+                let why = if n.of.is_some() { "its pop-up closed" }
+                    else if !windows.iter().any(|w| w.handle == desk::root(n.host)) { "its window is gone from the list" }
+                    else if alike(n, &numbered) { "its RUNTIME ID changed" }
+                    else if cut { "the read was cut" } else { "not in this read" };
+                said.push(format!("DROPPED {id:?} {}: {why}", what(n)));
+            }
+            for (id, n) in numbered.iter().filter(|(_, n)| !self.ids.contains_key(&n.key)) {
+                if n.control.role == Role::Option || n.control.role == Role::Text || self.ids.is_empty() { continue; }
+                said.push(format!("NEW NUMBER {id:?} {}", what(n)));
+            }
+            let short = said.len();
+            if short > 0 { said.truncate(6); trace(format!("read {scope:?} began {at:?} cut {cut} loading {loading} waking {waking}: {short} changes: {}\n   windows: {}", said.join("; "), tr.join(" || "))); }
+        }
         let mut controls = Vec::new();
         self.nodes.clear();
         for (id, mut node) in numbered {
@@ -317,7 +354,10 @@ impl Session {
 
     /// The control as it is now, if it still is what was judged.
     pub(crate) fn same(&self, control: &Control) -> Result<Node, No> {
-        let node = self.nodes.get(&control.id).ok_or(No::Gone)?;
+        let Some(node) = self.nodes.get(&control.id) else {
+            trace(format!("GONE {:?} {:?} {:?}: no such number", control.id, control.role, control.label));
+            return Err(No::Gone);
+        };
         let read = || {
             read::again(node).filter(|n| !n.element.unmade()).or_else(|| {
                 node.element.realize();
@@ -325,7 +365,11 @@ impl Session {
             })
         };
         let now = if classic::is_option(node) { classic::again(node) } else { read() };
-        let now = now.ok_or(No::Gone)?;
+        let Some(now) = now else {
+            let k = node.element.again().map(|e| (e.number_in_system(), read::sort(&e).0));
+            trace(format!("GONE {:?} {:?} {:?}: had key {:?}, now {k:?}", control.id, control.role, control.label, node.key));
+            return Err(No::Gone);
+        };
         let is = &now.control;
         if is.role != control.role || is.label != control.label || is.secure != control.secure {
             return Err(No::Changed);
@@ -346,5 +390,13 @@ impl Session {
             Some(File { path: p.to_string_lossy().into_owned(), written })
         };
         self.files.iter().filter(shown).filter_map(file).collect()
+    }
+}
+
+/// Throwaway.
+pub(crate) fn trace(line: String) {
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open("C:/thirdhand-trace.txt") {
+        let _ = writeln!(f, "{:?} {line}", clock::now());
     }
 }
