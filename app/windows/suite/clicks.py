@@ -25,8 +25,8 @@ def click(x, y):
     """Gives the window that lay there as the button went down. A person holds it for some 50 ms."""
     u.SetCursorPos(x, y); there = at(x, y); u.mouse_event(2, 0, 0, 0, MARK); time.sleep(.05); u.mouse_event(4, 0, 0, 0, MARK); return there
 class Person:
-    def __init__(self):
-        self.said = []; self.p = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "person.py")], stdout=subprocess.PIPE, text=True)
+    def __init__(self, *more):
+        self.said = []; self.p = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "person.py"), *more], stdout=subprocess.PIPE, text=True)
         self.window = json.loads(self.p.stdout.readline())["value"]; threading.Thread(target=lambda: [self.said.append(json.loads(l)) for l in self.p.stdout], daemon=True).start()
     def got(self, since): return [s["value"] for s in list(self.said) if s["what"] == "click" and s["at"] >= since]
     def front(self):

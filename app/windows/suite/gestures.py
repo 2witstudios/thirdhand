@@ -98,3 +98,29 @@ def nothing_stays_taken(first, agent):
             app.close(); agent.__init__()
     finally: check.OUT = kept; person.p.terminate(); del agent.PATIENCE; agent.__init__()
     print(f"       clicked: ended {tries} times, and {held} times the click hadn't been sent again", flush=True); time.sleep(.3); first.began = time.time(); return tries > 3 and not wrong, wrong or f"only {tries} tries"
+
+def drags(app, agent):
+    name = ctypes.create_unicode_buffer(80); counts = Counter()
+    for turn in range(8):
+        more = ["captures"] * (turn % 2); person = Person(*more); time.sleep(.5)
+        try:
+            for n in range(12):
+                pause = (0, .01, .03, .06)[n % 4]; time.sleep(.3)
+                if not person.front(): continue
+                saw = []
+                def how(x, y):
+                    u.SetCursorPos(x, y); there = clicks.at(x, y); began = time.perf_counter()
+                    for flags, data, what, _ in HANDS["drag"][0]:
+                        p = clicks.t.POINT(); u.GetCursorPos(ctypes.byref(p)); h = clicks.at(p.x, p.y); u.GetClassNameW(h, name, 80)
+                        saw.append((what or "move", round((time.perf_counter() - began) * 1000), p.x, p.y, "theirs" if h == person.window else name.value[:40]))
+                        u.mouse_event(flags, 12 if flags == 1 else 0, 0, data, MARK); time.sleep(pause)
+                    return there
+                before = ran(app); _, hit = during(person, app, lambda k: k != "SysShadow", SPOT, refresh(agent, app), how)
+                if not hit: counts["not counted"] += 1; continue
+                time.sleep(.2); got = mouse(person, hit["since"]); kinds = [g[0] for g in got]
+                key = ("captures" if more else "plain", pause, "whole" if kinds in (["down", "up"], []) else "+".join(kinds) or "none", f"ran {ran(app) - before}")
+                counts[key] += 1
+                if kinds not in (["down", "up"], []) or ran(app) - before != 1: print("DRAG", key, "got", got, "saw", saw, "still down", pressed(), flush=True)
+        finally: person.p.terminate()
+    for k, n in sorted(counts.items(), key=str): print("COUNT", n, k, flush=True)
+    app.began = time.time(); return True, ""
