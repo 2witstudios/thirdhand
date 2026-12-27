@@ -318,10 +318,28 @@ fn whoever_comes_back_finds_nothing_held() {
     std::fs::create_dir_all(&folder).unwrap();
     let form = open(&folder, 0, "form");
     let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
+    let full = engine::rules::Caller::at(engine::rules::Level::Full);
+    let call = Call { caller: full, person: &Nobody, cancelled: &|| false };
     let mut wrong = Vec::new();
     for ended in [false, true] {
         person(&format!("scene {other} {theirs}"));
         pass(&form.hands, 30_500);
+        // They clicked in this app last, so it may come forward, and it tries to. Nothing keeps the screen on.
+        let (before, end) = (last_input(), form.hands.now() + Duration::from_millis(900));
+        engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "Rise" }]));
+        let mut came = Duration::ZERO;
+        while form.hands.now() < end {
+            let from = form.hands.now();
+            std::thread::yield_now();
+            if form.front() == Some(other) {
+                came += form.hands.now().since(from);
+            }
+        }
+        println!("nobody there, and it rose: in front for {came:?}, input {}", last_input() != before);
+        if !came.is_zero() || last_input() != before {
+            wrong.push((ended, format!("in front for {came:?}")));
+        }
         let me = std::env::current_exe().unwrap();
         let args = ["--ignored", "--exact", "works_until_it_is_ended"];
         let told = form.told().len();
