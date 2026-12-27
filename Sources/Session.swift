@@ -258,10 +258,8 @@ final class Session {
         while Front.typing, Date() < end { usleep(20_000) }
         let field = AX.get(ax, "AXFocusedUIElement").map { $0 as! AXUIElement }.flatMap { textRoles.contains(AX.string($0, "AXRole")) && AX.string($0, "AXSubrole") != "AXSecureTextField" ? $0 : nil }
         let held = field.map { AX.string($0, "AXValue") }, keys = Front.keys
-        let theirs = Held()
         defer {
             usleep(50_000)
-            theirs.passOn()
             if let field, let held, AX.string(field, "AXValue") != held {
                 let end = Date().addingTimeInterval(0.7)
                 while Front.keys == keys, Date() < end { usleep(20_000) }
