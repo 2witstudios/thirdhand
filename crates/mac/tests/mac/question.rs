@@ -3,6 +3,7 @@
 //! `cargo test -p mac-hands --test question -- --ignored`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod notice;
 mod stop;
 mod system;
 
@@ -49,6 +50,10 @@ fn asks(book: &Path, how: &str) {
     let stop = person::stop_key(main, || eprintln!("the stop key"));
     eprintln!("the stop key is {stop:?}");
     let (book, offer, short) = (book.to_owned(), how != "plain", how == "short");
+    if how == "tell" {
+        std::thread::spawn(move || notice::tells(&book));
+        front::turn(main);
+    }
     std::thread::spawn(move || {
         // As the server counts, and shorter: it goes on while the focus is in it, and not for ever.
         let began = clock::now();
@@ -365,6 +370,7 @@ fn tries() {
     assert!(!log.contains("until"), "{log}");
     println!("ok     without the offer there is no third button");
     drop(asker);
+    notice::tries(&folder);
     stop::tries(&folder);
     // Nobody answers.
     let asker = Asker::start(&folder, "short", "short");

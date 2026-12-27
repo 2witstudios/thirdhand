@@ -1,18 +1,19 @@
 //! The window itself. All of this is on the main thread.
 
 use std::cell::{Cell, RefCell};
+use std::sync::atomic::Ordering::SeqCst;
 
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::*;
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGEvent, CGEventField};
-use objc2_foundation::{NSDictionary, NSString};
+use objc2_foundation::NSString;
 
 use super::sight::{covered, on_a_screen, place};
 use super::summon::{KEYS, summons};
-use super::words::{head, measure, plain, write};
-use super::{Buttons, Key, Pressed, Shared, Stand, tell};
+use super::words::{head, measure, plain, read_out, write};
+use super::{Buttons, Key, Pressed, Shared, Stand, UP, comes_to, inside};
 use crate::hotkeys::HotKey;
 use crate::{clock, lock};
 
@@ -185,7 +186,7 @@ impl View {
 
     fn said(&self, said: Option<Pressed>) {
         if let Some(said) = said {
-            tell(&self.ivars().shared, Stand::Over(said));
+            comes_to(&self.ivars().shared, Stand::Over(said));
         }
         self.setNeedsDisplay(true);
     }
@@ -243,23 +244,6 @@ impl Panel {
     fn stands(&self) -> bool {
         let r = self.frame();
         self.isVisible() && r == self.ivars().place.get() && on_a_screen(self.mtm(), &r) && !covered(self)
-    }
-}
-
-/// Has a screen reader say it, if one is on.
-fn read_out(text: &str) {
-    let Some(main) = MainThreadMarker::new() else { return };
-    // SAFETY: names that AppKit defines and never changes. The words are text, as the first of them asks for.
-    unsafe {
-        let what = NSDictionary::from_slices::<NSString>(
-            &[NSAccessibilityAnnouncementKey],
-            &[NSString::from_str(text).as_ref()],
-        );
-        NSAccessibilityPostNotificationWithUserInfo(
-            NSApplication::sharedApplication(main).as_ref(),
-            NSAccessibilityAnnouncementRequestedNotification,
-            Some(&what),
-        );
     }
 }
 
@@ -350,7 +334,8 @@ pub(super) fn show(heading: &str, words: &str, offered: &[(Pressed, &'static str
         read_out(&all.to_string());
     }
     ASKING.set(Some((window, summons)));
-    tell(shared, Stand::Up);
+    UP.store(true, SeqCst);
+    comes_to(shared, Stand::Up);
 }
 
 fn asking() -> Option<Retained<Panel>> {
@@ -365,6 +350,21 @@ pub(super) fn focus() {
     }
 }
 
+/// Puts it over everything again, and on the screen where they are.
+pub(super) fn forward() {
+    let (Some(main), Some(window)) = (MainThreadMarker::new(), asking()) else { return };
+    let was = window.ivars().place.get();
+    let here = NSScreen::mainScreen(main).is_some_and(|s| inside(&s.frame(), was.origin));
+    let r = if here { was } else { place(main, was.size) };
+    window.ivars().place.set(r);
+    window.setFrame_display(r, true);
+    window.orderFrontRegardless();
+    if let Some(view) = window.view() {
+        view.ivars().buttons.borrow_mut().again(clock::now());
+        view.setNeedsDisplay(true);
+    }
+}
+
 /// Every now and then: whether it still stands, and whether it can be answered now.
 pub(super) fn look() {
     let (Some(main), Some(window)) = (MainThreadMarker::new(), asking()) else {
@@ -373,7 +373,7 @@ pub(super) fn look() {
     let Some(view) = window.view() else { return };
     if !window.isVisible() {
         // Something closed it, and that is a no.
-        tell(&view.ivars().shared, Stand::Over(Pressed::Dont));
+        comes_to(&view.ivars().shared, Stand::Over(Pressed::Dont));
         return;
     }
     if !window.stands() {
@@ -393,6 +393,7 @@ pub(super) fn look() {
 /// Takes it away.
 pub(super) fn close() {
     if let Some((window, _)) = ASKING.take() {
+        UP.store(false, SeqCst);
         window.close();
     }
 }
