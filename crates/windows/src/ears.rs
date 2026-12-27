@@ -32,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::w;
 
-use crate::{clock, desk, front, order};
+use crate::{clicks, clock, desk, front, order};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -81,6 +81,8 @@ struct Ears {
     touched: AtomicU64,
     /// When they last clicked or pressed a key that changes windows: that may have been them choosing one.
     switched: AtomicU64,
+    /// The app they last clicked in, unless they have pressed a key since.
+    clicked: AtomicU32,
     started: AtomicBool,
 }
 
@@ -225,6 +227,11 @@ pub(crate) fn touched_since(tick: u64) -> bool {
     ears().touched.load(SeqCst) > tick
 }
 
+/// Whether an app got the last of what the person did. Said once.
+pub(crate) fn clicked_last(pid: u32) -> bool {
+    ears().clicked.compare_exchange(pid, 0, SeqCst, SeqCst).is_ok()
+}
+
 /// Whether the person may have chosen a window since then.
 pub(crate) fn switched_since(tick: u64) -> bool {
     ears().switched.load(SeqCst) >= tick
@@ -331,6 +338,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             let key = unsafe { raw.data.keyboard };
             if key.ExtraInformation as usize != OURS {
                 touched([VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey));
+                ears().clicked.store(0, SeqCst);
             }
         } else if got != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE.0 {
             // SAFETY: the type says which of the union it is.
@@ -338,6 +346,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             // 1, 4 and 16: the left, right and middle button went down.
             if buttons & 21 != 0 {
                 touched(buttons & 1 != 0);
+                ears().clicked.store(desk::app_of(clicks::under_the_pointer()), SeqCst);
             }
         }
     }

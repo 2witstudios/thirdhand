@@ -274,8 +274,9 @@ pub(crate) fn opened(pid: u32, theirs: Option<isize>, since: u64) {
 /// this would also take the right from an app the person has just started.
 fn no_more(pid: u32) {
     let may = state(|s| {
-        // Of one that was in front before we looked nothing is known.
-        s.now != pid && !s.until.get(&pid).is_some_and(|t| ears::touched_since(*t))
+        // Of one that was in front before we looked nothing is known. A click gives it anew.
+        let kept = !s.until.get(&pid).is_some_and(|t| ears::touched_since(*t));
+        s.now != pid && (ears::clicked_last(pid) || kept)
     });
     if !may || desk::front().is_none() {
         return;

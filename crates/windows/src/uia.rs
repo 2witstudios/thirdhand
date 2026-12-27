@@ -24,8 +24,8 @@ pub(crate) struct Uia {
     pub(crate) whole: IUIAutomationCacheRequest,
     /// The same, without what is out of view.
     near: IUIAutomationCacheRequest,
-    /// A control, and nothing that is in it.
-    alone: IUIAutomationCacheRequest,
+    /// A row that its list keeps back.
+    row: IUIAutomationCacheRequest,
 }
 // SAFETY: as for `Element`.
 unsafe impl Send for Uia {}
@@ -62,6 +62,20 @@ const ASKED: &[UIA_PROPERTY_ID] = &[
     UIA_IsVirtualizedItemPatternAvailablePropertyId,
 ];
 
+/// What can be known of a row that isn't made yet. For each thing it can't say, WPF takes longer.
+const OF_A_ROW: &[UIA_PROPERTY_ID] = &[
+    UIA_RuntimeIdPropertyId,
+    UIA_ControlTypePropertyId,
+    UIA_NamePropertyId,
+    UIA_IsEnabledPropertyId,
+    UIA_IsPasswordPropertyId,
+    UIA_IsOffscreenPropertyId,
+    UIA_ClassNamePropertyId,
+    UIA_SelectionItemIsSelectedPropertyId,
+    UIA_IsSelectionItemPatternAvailablePropertyId,
+    UIA_IsVirtualizedItemPatternAvailablePropertyId,
+];
+
 static UIA: OnceLock<Result<Uia>> = OnceLock::new();
 
 /// UI Automation, if this Windows has it. Every one has.
@@ -91,18 +105,19 @@ fn make() -> Result<Uia> {
         let all = api.ControlViewCondition()?;
         let shown = api.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &false.into())?;
         let shown = api.CreateAndCondition(&all, &shown)?;
-        let request = |filter: &IUIAutomationCondition, scope| {
+        let request = |filter: &IUIAutomationCondition, scope, asked: &[UIA_PROPERTY_ID]| {
             let request = api.CreateCacheRequest()?;
-            for p in ASKED {
+            for p in asked {
                 request.AddProperty(*p)?;
             }
             request.SetTreeFilter(filter)?;
             request.SetTreeScope(scope)?;
             Ok::<_, windows::core::Error>(request)
         };
-        let (whole, near) = (request(&all, TreeScope_Subtree)?, request(&shown, TreeScope_Subtree)?);
-        let alone = request(&all, TreeScope_Element)?;
-        Ok(Uia { api, whole, near, alone })
+        let (whole, near) =
+            (request(&all, TreeScope_Subtree, ASKED)?, request(&shown, TreeScope_Subtree, ASKED)?);
+        let row = request(&all, TreeScope_Element, OF_A_ROW)?;
+        Ok(Uia { api, whole, near, row })
     }
 }
 
@@ -170,10 +185,10 @@ impl Element {
         unsafe { self.0.BuildUpdatedCache(&uia()?.whole) }.map(Element)
     }
 
-    /// It alone, as it is now, without what is in it.
-    pub(crate) fn alone(&self) -> Result<Element> {
+    /// The same row, with what one that isn't made yet can say.
+    pub(crate) fn as_a_row(&self) -> Result<Element> {
         // SAFETY: an ordinary call.
-        unsafe { self.0.BuildUpdatedCache(&uia()?.alone) }.map(Element)
+        unsafe { self.0.BuildUpdatedCache(&uia()?.row) }.map(Element)
     }
 
     /// Whether its list keeps it back: named, but not made yet.

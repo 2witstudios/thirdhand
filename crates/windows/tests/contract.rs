@@ -357,6 +357,8 @@ fn a_choice_goes_before_giving_back() {
     form.apps.push(third.unwrap());
     let third = Some(u64::from(form.apps.last().unwrap().id()));
     wait(&form.hands, "the third app", || form.front() == third);
+    // SAFETY: takes a handle and words. Alt+Tab names the windows by these.
+    unsafe { SetWindowTextW(shown(form.front().unwrap()), windows::core::w!("Third")) }.unwrap();
     let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
     let full = engine::rules::Caller::at(engine::rules::Level::Full);
     let call = Call { caller: full, person: &Nobody, cancelled: &|| false };
@@ -367,34 +369,29 @@ fn a_choice_goes_before_giving_back() {
         }
     };
     let steps = serde_json::json!([{ "do": "front" }, { "do": "wait", "target": "Never", "seconds": 1 }]);
-    for _ in 0..5 {
+    for n in 0..6 {
         wait(&form.hands, "their app", || {
             switch_to(shown(theirs));
             form.front() == Some(theirs)
         });
         pass(1000);
         std::thread::scope(|s| {
-            let chosen = s.spawn(|| {
+            s.spawn(|| {
                 wait(&form.hands, "the app it is lent to", || form.front() == Some(lent));
-                let order = person::in_order();
                 press(VK_MENU, false);
-                for _ in 0..2 {
+                for _ in 0..1 + n % 3 {
                     press(VK_TAB, false);
                     press(VK_TAB, true);
                 }
-                order
             });
             let said = engine.act(&call, "Contract", &steps).text;
-            let held = person::kind_in_front();
-            // Tab twice, from the first. A console that opens by itself here can lie in between.
-            let order = chosen.join().unwrap();
             pass(200);
+            let chosen = person::selected();
             press(VK_MENU, true);
-            wait(&form.hands, "what they chose", || form.front().is_some());
-            let first = form.front();
-            pass(500);
-            let (now, chosen) = (form.front(), order.get(2).copied());
-            assert!(now == chosen, "{now:?}, {first:?} first, {held}, {theirs}, {lent}, {order:?}: {said}");
+            pass(700);
+            let front = person::title_in_front();
+            println!("chosen {chosen:?}, in front {front:?}");
+            assert!(!front.is_empty() && chosen.contains(&front), "{chosen:?}, not {front:?}: {said}");
         });
     }
 }

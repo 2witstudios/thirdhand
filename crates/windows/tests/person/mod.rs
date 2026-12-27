@@ -1,8 +1,9 @@
 //! What the person does, and what they have in front.
 
 use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncrementMTAUsage};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+use windows::Win32::UI::Accessibility::{CUIAutomation8, IUIAutomation};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::w;
@@ -34,26 +35,22 @@ pub(crate) fn choosing() -> bool {
     kind_in_front() == "ForegroundStaging"
 }
 
-/// Whose windows Alt+Tab goes through, in its order: that of the desktop, from the top.
-pub(crate) fn in_order() -> Vec<u64> {
-    let mut runs = Vec::new();
-    // SAFETY: calls that take a handle and write to numbers of ours. A window that has gone ends it.
+/// The title of the window that Alt+Tab has selected, while its keys are held.
+pub(crate) fn selected() -> String {
+    // SAFETY: ordinary calls. What isn't there gives an error.
     unsafe {
-        let mut next = GetTopWindow(None);
-        while let Ok(window) = next {
-            let mut cloaked = 0u32;
-            let to = std::ptr::from_mut(&mut cloaked).cast();
-            let _ = DwmGetWindowAttribute(window, DWMWA_CLOAKED, to, size_of::<u32>() as u32);
-            let tool = GetWindowLongW(window, GWL_EXSTYLE) as u32 & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0);
-            let owned = GetWindow(window, GW_OWNER).is_ok();
-            let seen = IsWindowVisible(window).as_bool() && cloaked == 0 && GetWindowTextLengthW(window) > 0;
-            if seen && !owned && tool == 0 {
-                runs.extend(run_of(window));
-            }
-            next = GetWindow(window, GW_HWNDNEXT);
-        }
+        let _ = CoIncrementMTAUsage();
+        let ears: Result<IUIAutomation, _> = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER);
+        let name = ears.and_then(|a| a.GetFocusedElement()).and_then(|e| e.CurrentName());
+        name.map(|n| n.to_string()).unwrap_or_default()
     }
-    runs
+}
+
+pub(crate) fn title_in_front() -> String {
+    let mut name = [0; 200];
+    // SAFETY: the buffer is passed with its length; no window gives nothing.
+    let n = unsafe { GetWindowTextW(GetForegroundWindow(), &mut name) };
+    String::from_utf16_lossy(&name[..n.max(0) as usize])
 }
 
 /// A click of the person's, near the lower right corner, where the form has nothing.

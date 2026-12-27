@@ -63,9 +63,8 @@ fn named(list: &Element, mut all: Vec<Element>, until: Moment) -> Option<(Vec<El
             // An app asked for the first time may take that long to begin.
             end = patience();
         }
-        // Read right away: what stands for a row that isn't made may be gone after the next search. There is
-        // nothing in it yet, and looking for that takes four fifths of the time.
-        all.push(next.alone().unwrap_or_else(|_| next.clone()));
+        // Read right away: what stands for a row that isn't made may be gone after the next search.
+        all.push(next.as_a_row().unwrap_or_else(|_| next.clone()));
         last = Some(next);
     }
     Some((all, false))
