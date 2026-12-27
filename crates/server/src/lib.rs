@@ -12,6 +12,7 @@ mod host;
 pub mod link;
 mod question;
 mod tools;
+mod work;
 
 pub use host::{Host, Known, Peer, Served, Strangers, Who, Window};
 pub use question::{IN_CHAT, PATIENCE, heading, longer, words};

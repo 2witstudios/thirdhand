@@ -15,8 +15,14 @@ use serde_json::{Value, json};
 use crate::link::{self, Want};
 use crate::question::{IN_CHAT, PATIENCE, Through};
 use crate::tools;
+use crate::work::Work;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// What agents and people hear while it is being exchanged for another version.
+const UPDATING: &str = "thirdhand is being updated, so nothing was done. Try again in a few seconds.";
+/// How long an update waits for a moment without calls or questions.
+const LULL: Duration = Duration::from_secs(20);
 
 /// The platform's own window for questions: where the person answers, and no program can.
 pub trait Window: Send + Sync {
@@ -84,6 +90,7 @@ pub struct Host {
     /// The same for the other copies on this computer.
     others: Vec<PathBuf>,
     stopped: AtomicBool,
+    work: Work,
     /// How many have connected.
     connections: AtomicU64,
     /// How long a question waits in our own window, and in a chat.
@@ -99,8 +106,9 @@ impl Host {
         engine.stop(stopped);
         let stopped = AtomicBool::new(stopped);
         let connections = AtomicU64::new(1);
-        let others = Vec::new();
-        Host { engine, window, who, note, others, stopped, connections, patience: PATIENCE, in_chat: IN_CHAT }
+        let (others, work) = (Vec::new(), Work::default());
+        let (patience, in_chat) = (PATIENCE, IN_CHAT);
+        Host { engine, window, who, note, others, stopped, work, connections, patience, in_chat }
     }
 
     /// Has the person's stop reach the other copies on this computer too, by their notes. Each copy has one of its
@@ -147,6 +155,7 @@ impl Host {
         if !self.is_stopped() {
             return Ok("not stopped");
         }
+        let _asks = self.work.begin().ok_or(UPDATING)?;
         if in_time(self.patience, &|| false, |over| self.window.resume(over)) != Some(true) {
             return Err("the person kept it stopped");
         }
@@ -184,6 +193,16 @@ impl Host {
                 Ok("stopped")
             }
             Want::Resume => self.resume(),
+            Want::Leave => {
+                let closed = self.work.close(LULL);
+                let busy = "an agent is using this computer just now, or a question is open";
+                let _ = link::answer(&mut to, if closed { Ok("nothing is being done") } else { Err(busy) });
+                if closed {
+                    while asking::line(&mut from).is_some() {}
+                    self.work.open();
+                }
+                return Served::Done;
+            }
             Want::Quit => Ok("ended"),
         };
         let _ = link::answer(&mut to, result);
@@ -253,6 +272,9 @@ impl Program for Client<'_> {
     }
 
     fn run(&self, what: &Tool, caller: Calls, chat: &Chat<'_, Calls>) -> Done {
+        let Some(_running) = self.host.work.begin() else {
+            return Done { text: UPDATING.into(), failed: true, used: None };
+        };
         let through = Through {
             chat,
             in_chat: self.host.in_chat,

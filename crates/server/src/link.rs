@@ -29,17 +29,22 @@ pub enum Want {
     Stop,
     /// To go on, if the person says so.
     Resume,
+    /// To be exchanged for another version: to begin nothing new once nothing is being done any more. That holds for as
+    /// long as whoever wanted it keeps the connection, so if they come to grief everything goes on. What had just ended
+    /// may still be on its way to its agent, so the platform serves each connection to its end before the process ends.
+    Leave,
     /// To end.
     Quit,
 }
 
 impl Want {
-    const ALL: [(Want, &'static str); 6] = [
+    const ALL: [(Want, &'static str); 7] = [
         (Want::Mcp, "mcp"),
         (Want::Status, "status"),
         (Want::Version, "version"),
         (Want::Stop, "stop"),
         (Want::Resume, "resume"),
+        (Want::Leave, "leave"),
         (Want::Quit, "quit"),
     ];
 
