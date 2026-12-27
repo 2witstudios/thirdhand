@@ -9,7 +9,7 @@ use crate::lexicon::{Hit, NAMES as RISKY};
 use crate::list::{List, distinct};
 use crate::money::amounts;
 use crate::names::{agrees, answers, one, place, worded};
-use crate::phrases::THINGS_UNSPACED;
+use crate::phrases::{LOSES, LOSES_UNSPACED, THINGS_UNSPACED};
 use crate::risk::Risk;
 
 /// Verbs that do something and speak of no risk by themselves: what they come to isn't known. Only as the first word.
@@ -58,6 +58,9 @@ const GIVES: [(&str, &str); 14] = [
     ("set", "owner"),
     ("set", "admin"),
 ];
+/// What is erased by formatting it, as is whatever has a drive's letter. Cells and text only look different after it.
+static DRIVES: List =
+    List::new("drive, drives, disk, disks, volume, partition, usb, stick, sd card, memory card");
 /// A name that begins with one of these and says one thing is a title: "How to pay", "How do I delete my account?", "The
 /// history of trade". Nothing that a control does is called so. "Come" and "comment" would be Italian and French for "how",
 /// and are deeds in English: "Come buy now".
@@ -101,6 +104,15 @@ pub(crate) fn gives(words: &str) -> bool {
             .strip_prefix(verb)
             .is_some_and(|rest| rest.starts_with(' ') && rest.contains(&format!(" {what} ")))
     })
+}
+
+/// Whether something is gone after it: "Don't save", "Format USB Drive (E:)".
+pub(crate) fn loses(words: &str) -> bool {
+    let formats = bare(words)[1..].strip_prefix("format ").is_some_and(|what| {
+        let letter = what.split_whitespace().last().is_some_and(|w| w.len() == 1 && w >= "a");
+        letter || DRIVES.has(&format!(" {what}"))
+    });
+    formats || LOSES.has(words) || LOSES_UNSPACED.holds(words)
 }
 
 /// Whether this is a verb that does something by itself.

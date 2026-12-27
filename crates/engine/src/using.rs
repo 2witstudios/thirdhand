@@ -355,12 +355,14 @@ impl<'v> Step<'v> {
         Fact { risks: refused(&all, &self.c.label, form), says: self.sentences(), ..Fact::default() }
     }
 
-    /// "Replace the old one?" In a large window that is about something else.
+    /// "Replace the old one?", or a dialog called "Delete recurring event". In a large window a question is about something
+    /// else.
     fn saved(&self) -> Fact<'v> {
         if !self.dialog {
             return Fact::default();
         }
         let says = self.sentences();
-        Fact { risks: asked_of(&says, &self.prices), says, ..Fact::default() }
+        let title = self.around.first().map_or_else(Vec::new, |dialog| risks(&dialog.label));
+        Fact { risks: [asked_of(&says, &self.prices), title].concat(), says, ..Fact::default() }
     }
 }

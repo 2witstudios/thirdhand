@@ -1,7 +1,7 @@
 //! What a window says around a button that only answers it. "OK" runs if every word there is known to ask
 //! for nothing, and "Cancel" if it is known what it refuses.
 
-use crate::deeds::gives;
+use crate::deeds::{gives, loses};
 use crate::draft::NEAR;
 use crate::hands::{App, Kind};
 use crate::known::{ASKS, ASKS_LAST, CONDITIONS, CONDITIONS_UNSPACED, PREVENTS, SAYS, SAYS_UNSPACED};
@@ -9,7 +9,7 @@ use crate::letters::{readable, spaced};
 use crate::lexicon::WINDOWS;
 use crate::money::amounts;
 use crate::names::{harmless, said, under_way};
-use crate::phrases::{LOSES, LOSES_UNSPACED, SAVING, SAVING_UNSPACED};
+use crate::phrases::{SAVING, SAVING_UNSPACED};
 use crate::price::Prices;
 use crate::risk::Risk;
 use crate::set::sets;
@@ -50,7 +50,7 @@ pub(crate) fn risks(text: &str) -> Vec<Risk> {
     if gives(&words) || ASKS.all().any(|asks| words[1..].strip_prefix(asks).is_some_and(gives)) {
         risks.push(Risk::Share);
     }
-    if (LOSES.has(&words) || LOSES_UNSPACED.holds(&words)) && !risks.contains(&Risk::Delete) {
+    if loses(&words) && !risks.contains(&Risk::Delete) {
         risks.push(Risk::Delete);
     }
     risks

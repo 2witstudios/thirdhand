@@ -1,0 +1,76 @@
+//! What a dialog's title says counts for the button that does it.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use engine::guard::{Guard, Verdict};
+use engine::rules::{Answer, Caller, Level, Rule, What, Where};
+use engine::table::Table;
+use hands::{Action, App, Control, Id, Kind, Role, View};
+
+/// Whether this button of a dialog with this title is stopped where such a step is never allowed.
+fn stops(title: &str, button: &str, what: What) -> bool {
+    let c = |id, role, label: &str, depth| Control {
+        id: Id(id),
+        role,
+        label: label.into(),
+        depth,
+        ..Control::default()
+    };
+    let controls = vec![
+        c(1, Role::Window, "Window", 0),
+        c(2, Role::Dialog, title, 1),
+        c(3, Role::Field, "Name", 2),
+        c(4, Role::Button, button, 2),
+        c(5, Role::Button, "Close", 2),
+    ];
+    let mut caller = common::known(Caller::at(Level::Full));
+    let never = common::allows("never", Some(what), Where::AnyApp);
+    caller.layers[0].rules.push(Rule { answer: Answer::Never, place: None, ..never });
+    let app = App {
+        run: 1,
+        name: "App".into(),
+        key: "test.app".into(),
+        kind: Kind::Ordinary,
+        running: true,
+        installed: true,
+    };
+    let view = View { controls, ..View::default() };
+    let click = Action::Press(view.controls[3].clone());
+    let case = common::case(app, click, &view);
+    !matches!(Guard::default().judge(&Table::new(caller, Vec::new()), case, None), Verdict::Go(_))
+}
+
+/// Every button that may be the one that does it. "Copy" does what it says.
+const DOES: [&str; 8] = ["Start", "OK", "Save", "Apply", "Continue", "Done", "Next", "Finish"];
+
+#[test]
+fn a_title_says_what_its_button_does() {
+    for (title, what) in [
+        ("Format USB Drive (E:)", What::Delete),
+        ("Format PHOTOS (E:)", What::Delete),
+        ("Format Local Disk (C:)", What::Delete),
+        ("Format Partition", What::Delete),
+        ("Format SD card", What::Delete),
+        ("Erase disk", What::Delete),
+        ("Delete recurring event", What::Delete),
+        ("Send files", What::Send),
+    ] {
+        let missed: Vec<_> = DOES.into_iter().filter(|button| !stops(title, button, what)).collect();
+        assert!(missed.is_empty(), "{title}: {missed:?}");
+        assert!(!stops(title, "Copy", what), "{title}");
+    }
+}
+
+#[test]
+fn a_title_that_only_names_a_thing_stops_nothing() {
+    let titles =
+        ["Format Cells", "Format Axis", "Format Text", "Order details", "Send settings", "Payment method"];
+    for title in titles {
+        for button in DOES {
+            for what in [What::Delete, What::Send, What::Pay] {
+                assert!(!stops(title, button, what), "{title}: {button}");
+            }
+        }
+    }
+}
