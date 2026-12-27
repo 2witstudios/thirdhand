@@ -7,7 +7,9 @@ Before a risky step the person is asked. This page says where, what counts as th
 | Who calls | Where | How long |
 |---|---|---|
 | A client that is vouched for ([`Who`](../crates/server/src/host.rs) says `speaks_for_person`), and names the extension `dev.purepoint/person-only` | in the chat of the agent that called, by way of PurePoint | 10 minutes, and half a minute for its word to arrive |
-| Everyone else | in thirdhand's own window | 1 minute |
+| Everyone else | in thirdhand's own window | 1 minute, and longer while the person is at it |
+
+In the window the minute doesn't run out while the person's focus is in it, since whoever answers with keys or has it read out needs longer. A minute after the focus has gone, or five minutes after the question came, it ends without an answer. A window that can't say where the focus is ends after the minute.
 
 Any program can name the extension. That alone changes nothing.
 
