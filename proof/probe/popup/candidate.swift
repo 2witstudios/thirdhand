@@ -29,6 +29,9 @@ final class Covered {
 struct Seen { let item: AXUIElement, name: String, enabled: Bool }
 func readList(_ p: AXUIElement) -> [Seen] { menu(p).map(kids)?.map { Seen(item: $0, name: name($0), enabled: get($0, "AXEnabled") as? Bool ?? true) } ?? [] }
 
+/// From before the name is read again until the press, or the last letter, has been handed over: when a change would go unseen.
+var gapMs = 0.0
+
 /// What it did, in words an agent would be told, and whether it says that it chose. `at` is called as each phase begins.
 func candidate(_ pid: pid_t, _ p: AXUIElement, _ option: String, at: (String) -> Void = { _ in }) -> (chosen: Bool, says: String) {
     let page = isPage(p), theirs = above(pid)
@@ -46,8 +49,9 @@ func candidate(_ pid: pid_t, _ p: AXUIElement, _ option: String, at: (String) ->
     guard let it = list.first(where: { $0.name == option }) else { return (false, "no “\(option)”; there are \(list.map(\.name))") }
     guard it.enabled else { return (false, "“\(option)” is disabled") }
     // An item is a place in the list, so what stands there now has to be read again.
+    let looked = now()
     guard name(it.item) == option else { return (false, "the list changed: “\(name(it.item))” is there now") }
-    at("gap"); let answer = press(it.item); at("pressed")
+    at("gap"); let answer = press(it.item); gapMs = (now() - looked) * 1000; at("pressed")
     if until(1, 2000, { str(p, "AXValue") == option }) { return (true, "chose “\(option)”") }
     return (false, "pressed “\(option)” (\(answer)), but it shows “\(str(p, "AXValue"))”")
 }
@@ -58,7 +62,7 @@ func byLetters(_ pid: pid_t, _ p: AXUIElement, _ option: String, at: (String) ->
     let left = typedLast + 1.2 - now(); if left > 0 { usleep(UInt32(left * 1e6)) }
     AXUIElementSetAttributeValue(p, "AXFocused" as CFString, kCFBooleanTrue)
     guard until(0.3, 5000, { get(p, "AXFocused") as? Bool == true }) else { return (false, "it can't be focused") }
-    at("gap"); type(option.lowercased(), to: pid, gap: 5000); typedLast = now()
+    at("gap"); let looked = now(); type(option.lowercased(), to: pid, gap: 5000); typedLast = now(); gapMs = (typedLast - looked) * 1000
     if until(1, 5000, { str(p, "AXValue") == option }) { return (true, "chose “\(option)”") }
     return (false, "typed “\(option)”, but it shows “\(str(p, "AXValue"))”")
 }

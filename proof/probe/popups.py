@@ -55,7 +55,7 @@ def ways(name, *which):
         app = App(name, witnessed=True); log = OUT / "reports.txt"; reports = subprocess.Popen([str(TOOL), "reports", str(log)]); time.sleep(.5)
         tool = lines(way, app.id, TIMES); ready = next(tool)
         if "ready" not in ready: print(f"- {name} {way}: {ready}"); reports.kill(); app.close(); continue
-        print("  ", one("tidy")); w = Witness(1); at = len(app.rows()); began, done, wrong, misled, notes, covers = time.time(), [], [], 0, [], []
+        print("  ", one("tidy")); w = Witness(1); at = len(app.rows()); began, done, wrong, misled, notes, covers, gaps = time.time(), [], [], 0, [], [], []
         for l in tool:
             if "next" in l:
                 w.step(f"{way} {l['next']}")
@@ -64,7 +64,7 @@ def ways(name, *which):
                 end = time.time() + 1; told = way.startswith(("glimpse", "died"))  # the record is read on from where the last choice ended
                 while l["ok"] and not told and time.time() < end: told = any(r["what"] == "changed" and r["value"] == l["option"] for r in app.rows()[at:]); told or time.sleep(.02)
                 at = len(app.rows())
-                done.append((l["ok"] and told, l["ms"], l["waited"])); misled += l["believes"]; notes.append(l["note"]); covers.append(l["cover"])
+                done.append((l["ok"] and told, l["ms"], l["waited"])); misled += l["believes"]; notes.append(l["note"]); covers.append(l["cover"]); gaps.append(l["gap"])
                 w.step("between")
                 if not (l["ok"] and told): wrong.append({**l, "told": told})
             else: print("  ", l)
@@ -74,7 +74,7 @@ def ways(name, *which):
         over = [b for b in r["borrowed"] if b["what"] == "window"]; front = [b for b in r["borrowed"] if b["what"] == "front"]; keyboard = [b for b in r["borrowed"] if b["what"] == "keyboard"]
         two = [c for c in covers if c["windows"] == 2]; mid = lambda v: f"{statistics.median(v):.0f}, at most {max(v)}" if v else "none"
         print(f"- {name} {way}, their two windows: over the app's at the start of {len(two)} of {len(covers)}, and in the same order after {sum(c['in order after'] for c in two)} of those; "
-              f"the front one covered {mid([c['front'] for c in covers if c['front'] >= 0])} ms, the other {mid([m for c in two for m in c['others']])} ms; a menu open {mid([c['menu'] for c in covers])} ms")
+              f"the front one covered {mid([c['front'] for c in covers if c['front'] >= 0])} ms, the other {mid([m for c in two for m in c['others']])} ms; a menu open {mid([c['menu'] for c in covers])} ms; the gap {statistics.median(gaps):.2f} ms, slowest 5% {sorted(gaps)[int(len(gaps) * .95)]:.2f}")
         print(f"- {name} {way}: {sum(d[0] for d in done)} of {len(done)} chosen; {ms[len(ms) // 2]} ms, slowest 5% {ms[int(len(ms) * .95)]} ms, waited {statistics.mean(d[2] for d in done) if done else 0:.0f} ms on average\n"
               f"    keys {r['did']['keys']}: {never('key', 'copy', 'paste')} lost, {count(lambda l: 'which they didn' in l['what'])} out of order or not theirs, slowest {r['slowest_ms']} ms; {never('down', 'up')} halves of clicks lost\n"
               f"    a window over theirs {len(over)} times, {sum(b['ms'] for b in over)} ms of {r['seconds'] * 1000:.0f}; in front {len(front)} times, {sum(b['ms'] for b in front)} ms; their window lost the keyboard {len(keyboard)} times more, {sum(b['ms'] for b in keyboard)} ms\n"

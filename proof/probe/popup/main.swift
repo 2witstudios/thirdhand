@@ -208,7 +208,7 @@ func choose(_ way: String, _ pid: pid_t, _ p: AXUIElement, _ option: String) -> 
     default: fatalError(way)
     }
     let took = ms(began); usleep(300_000)
-    return ["cover": cover.end(), "did": way, "option": option, "ok": done && (["glimpse", "died"].contains { way.hasPrefix($0) } || str(p, "AXValue") == option), "shows": str(p, "AXValue"), "ms": took, "waited": waited, "note": note, "believes": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false]
+    return ["cover": cover.end(), "gap": gapMs, "did": way, "option": option, "ok": done && (["glimpse", "died"].contains { way.hasPrefix($0) } || str(p, "AXValue") == option), "shows": str(p, "AXValue"), "ms": took, "waited": waited, "note": note, "believes": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false]
 }
 
 func facts(_ pid: pid_t, _ p: AXUIElement) {
