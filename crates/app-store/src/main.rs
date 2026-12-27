@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use app_store::apple::Pace;
 use app_store::mcp::Tools;
+use app_store::programs::Programs;
 use app_store::secrets::Secrets;
 use app_store::{Outside, run};
 
@@ -21,6 +22,8 @@ fn main() -> ExitCode {
         now: &app_store::moment::now,
         person: None,
         hidden: Secrets::default(),
+        programs: Programs::default(),
+        keeps: app_store::kept::folder(),
     };
     ExitCode::from(run(&args, &outside, &mut |line| println!("{line}")))
 }
@@ -35,7 +38,9 @@ fn mcp() -> ExitCode {
              programs can read. There is none: {e}"
         )
     });
-    let tools = secrets.and_then(|s| Tools::new(&s, None, Pace::default(), &app_store::moment::now));
+    let tools = secrets.and_then(|s| {
+        Tools::new(&s, None, Pace::default(), &app_store::moment::now, app_store::kept::folder())
+    });
     match tools {
         Ok(tools) => {
             tools.serve(stdin().lock(), stdout());

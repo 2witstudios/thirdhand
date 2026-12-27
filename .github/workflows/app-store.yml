@@ -58,10 +58,19 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: rustup toolchain install
-      - run: cargo build --locked -p app-store
+      - name: The recipe for building an app away from the Mac it runs on
+        id: recipe
+        uses: ./skills/app-store/on-github
+        with: { brief: crates/app-store/tests/practice-app/mac.toml }
+      - name: It kept Xcode's words, and no package, because nothing was signed
+        run: |
+          cd "$MADE/MAC_OS-2.0.1-12"
+          grep -q "ARCHIVE SUCCEEDED" xcodebuild.archive.log
+          [ "$(ls)" = xcodebuild.archive.log ]
+        env: { MADE: "${{ steps.recipe.outputs.made }}" }
       - name: Archive the practice app for iPhone and Mac
         timeout-minutes: 10
-        run: crates/app-store/tests/practice-app/prove.sh "$PWD/target/debug/app-store"
+        run: crates/app-store/tests/practice-app/prove.sh "$TOOL"
+        env: { TOOL: "${{ steps.recipe.outputs.tool }}" }
       - if: failure()
         run: tail -n 60 crates/app-store/tests/practice-app/made/*/*.log

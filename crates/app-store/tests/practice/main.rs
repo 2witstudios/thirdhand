@@ -11,6 +11,8 @@ mod filling;
 mod keeping;
 mod moments;
 mod pages;
+mod program;
+mod questions;
 mod racing;
 mod reopened;
 mod resubmitting;

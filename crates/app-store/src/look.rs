@@ -111,6 +111,7 @@ pub fn look(apple: &Apple<'_>, app: &Value, ready: &Ready) -> Result<Plan, Troub
     }
     plan.questions.append(&mut next.questions);
     plan.later.append(&mut next.later);
+    plan.slots.append(&mut next.slots);
     plan.later.extend(next.writes.into_iter().flat_map(|w| w.changes));
     Ok(plan)
 }

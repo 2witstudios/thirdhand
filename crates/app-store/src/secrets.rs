@@ -8,7 +8,6 @@ use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{Signature, SigningKey};
 use p256::pkcs8::DecodePrivateKey;
 use serde_json::json;
-use sha2::{Digest, Sha256};
 
 /// Apple refuses a token that lives longer than 20 minutes.
 const LIFE: u64 = 15 * 60;
@@ -45,13 +44,6 @@ impl fmt::Debug for Secrets {
     }
 }
 
-/// What only someone with this seal can make of a text, and nobody can guess the text from.
-pub(crate) fn sealed(seal: &[u8; 32], text: &str) -> String {
-    let inner = Sha256::new().chain_update(seal).chain_update(text).finalize();
-    let outer = Sha256::new().chain_update(seal).chain_update(inner).finalize();
-    outer.iter().map(|b| format!("{b:02x}")).collect()
-}
-
 /// An App Store Connect API key.
 pub struct Key {
     signer: SigningKey,
@@ -74,12 +66,6 @@ impl Key {
         let secret = SecretKey::from_pkcs8_pem(pem.trim())
             .map_err(|_| "it isn't the contents of an App Store Connect key file (.p8)".to_owned())?;
         Ok(Key { signer: secret.into(), id: id.to_owned(), issuer: issuer.map(str::to_owned) })
-    }
-
-    /// A secret of its own that only this key gives, and always the same: for telling what was made with it.
-    pub(crate) fn seal(&self) -> [u8; 32] {
-        let signature: Signature = self.signer.sign(b"app-store: what this tool wrote itself");
-        Sha256::digest(signature.to_bytes()).into()
     }
 
     /// A signed token, good from `now` (in seconds since 1970) for a quarter of an hour.
@@ -138,15 +124,5 @@ mod tests {
     fn a_wrong_key_is_not_quoted() {
         let error = Key::read("hunter2hunter2", "K", None).unwrap_err();
         assert!(!error.contains("hunter2"), "{error}");
-    }
-
-    #[test]
-    fn a_seal_is_the_keys_own_and_stays_the_same() {
-        let key = |seed: u8, id: &str| {
-            let signer = SigningKey::from_slice(&[seed; 32]).unwrap();
-            Key { signer, id: id.to_owned(), issuer: None }.seal()
-        };
-        assert_eq!(key(1, "a"), key(1, "b"));
-        assert_ne!(key(1, "a"), key(2, "a"));
     }
 }

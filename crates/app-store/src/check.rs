@@ -1,18 +1,14 @@
 //! Reads the brief against itself and the files it names, before anything is sent. Every gap is said at once.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
-use std::fs::File;
-use std::io;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 use crate::brief::{Brief, Language, PARTS, Release, Review};
 use crate::moment::{full_hour, moment};
-use crate::own::inside;
-use crate::picture::{self, Picture};
+use crate::own::{inside, open};
+use crate::picture::Picture;
 use crate::shop;
 
 /// Apple's questions about age. Each takes one of `OFTEN` or, where it says false, yes or no.
@@ -138,7 +134,7 @@ pub fn check(brief: &Brief, dir: &Path) -> Result<Files, Vec<String>> {
         }
     }
     if let Some(review) = &brief.review {
-        reviewer(review, &brief.access.key_secret, &mut found);
+        reviewer(review, &mut found);
     }
     if found.is_empty() { Ok(files) } else { Err(found) }
 }
@@ -150,6 +146,11 @@ pub(crate) fn basics(brief: &Brief, found: &mut Vec<String>) {
     }
     if !variable(&brief.access.key_secret) {
         found.push(format!("access.key_secret: {NOT_A_NAME}"));
+    } else if !brief.access.key_secret.ends_with("KEY") {
+        found.push(
+            "access.key_secret: a key's name ends in KEY, so that no other secret is taken for one"
+                .to_owned(),
+        );
     }
     for (place, said) in [
         ("app.bundle_id", Some(&brief.app.bundle_id)),
@@ -307,36 +308,6 @@ fn unfit(part: &str, media: &Media) -> Option<String> {
     }
 }
 
-pub(crate) fn open(path: &Path) -> io::Result<Media> {
-    let (mut hash, mut file) = (Hasher(Sha256::new(), Vec::new()), File::open(path)?);
-    let size = io::copy(&mut file, &mut hash)?;
-    let mark = hash.0.finalize().iter().take(10).fold(String::from("thirdhand-"), |mut s, b| {
-        let _ = write!(s, "{b:02x}");
-        s
-    });
-    let begins = hash.1.get(4..8).unwrap_or_default();
-    let film = [b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip"].iter().any(|k| *k == begins);
-    Ok(Media { path: path.to_owned(), size, mark, picture: picture::read(&hash.1), film })
-}
-
-/// Hashes a file of any length and keeps its beginning.
-struct Hasher(Sha256, Vec<u8>);
-
-impl io::Write for Hasher {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.update(bytes);
-        // Longer than whatever cameras and editors put before the picture.
-        if self.1.len() < 1 << 24 {
-            self.1.extend_from_slice(bytes);
-        }
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
 fn ages(brief: &Brief, found: &mut Vec<String>) {
     let Some(answers) = &brief.age_rating else {
         return ask(brief, "age_rating", "age_rating", false, found);
@@ -358,7 +329,7 @@ fn ages(brief: &Brief, found: &mut Vec<String>) {
     }
 }
 
-fn reviewer(review: &Review, key: &String, found: &mut Vec<String>) {
+fn reviewer(review: &Review, found: &mut Vec<String>) {
     for (part, text) in
         [("first_name", &review.first_name), ("last_name", &review.last_name), ("email", &review.email)]
     {
@@ -376,9 +347,13 @@ fn reviewer(review: &Review, key: &String, found: &mut Vec<String>) {
     let demo = review.demo_secrets.as_ref();
     if demo.is_some_and(|d| !variable(&d.name) || !variable(&d.password)) {
         found.push(format!("review.demo_secrets: {NOT_A_NAME}"));
-    }
-    if demo.is_some_and(|d| [&d.name, &d.password].contains(&key)) {
-        found.push("review.demo_secrets: this is the key's name. App Review would get the key".to_owned());
+    } else if demo.is_some_and(|d| !d.name.ends_with("DEMO_NAME") || !d.password.ends_with("DEMO_PASSWORD")) {
+        // App Review gets both, and Apple gives the name back to whoever asks.
+        found.push(
+            "review.demo_secrets: the account's name comes from a secret whose name ends in DEMO_NAME, its password \
+             from one that ends in DEMO_PASSWORD. Each secret has this one use, and no other is sent"
+                .to_owned(),
+        );
     }
     if review.demo_needed != review.demo_secrets.is_some() {
         found.push(

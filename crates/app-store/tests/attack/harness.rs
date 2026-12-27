@@ -2,9 +2,11 @@
 
 use std::fs;
 use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Read, Seek, SeekFrom, Write, pipe};
+use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use app_store::brief::Brief;
@@ -53,7 +55,7 @@ impl Wire for Apple {
         }
         // Read when it is sent, as the real one does.
         if let Body::Part { file, offset, length } = &request.body {
-            let mut from = fs::File::open(file).unwrap();
+            let mut from: &fs::File = file;
             from.seek(SeekFrom::Start(*offset)).unwrap();
             from.take(*length).read_to_end(&mut self.files.lock().unwrap()).unwrap();
         }
@@ -83,6 +85,14 @@ pub struct Client {
     pub apple: Apple,
     pub to: PipeWriter,
     pub from: BufReader<PipeReader>,
+    /// Where the tool keeps what it replaces.
+    pub keeps: PathBuf,
+}
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(self.keeps.parent().unwrap());
+    }
 }
 
 pub struct Told {
@@ -141,11 +151,22 @@ impl Client {
             secrets[name] = json!(secret(name).unwrap());
         }
         more.iter().for_each(|(name, value)| secrets[*name] = json!(value));
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let n = COUNT.fetch_add(1, Ordering::Relaxed);
+        let own = std::env::temp_dir().join(format!("app-store-attack-{}-{n}", std::process::id()));
+        let keeps = own.join("kept");
+        let folder = keeps.clone();
         std::thread::spawn(move || {
-            let tools = Tools::new(&secrets.to_string(), Some(&wire), FAST, &|| 1_000_000_000).unwrap();
+            let tools =
+                Tools::new(&secrets.to_string(), Some(&wire), FAST, &|| 1_000_000_000, Some(folder)).unwrap();
             tools.serve(BufReader::new(theirs), out);
         });
-        Client { apple, to, from: BufReader::new(from) }
+        Client { apple, to, from: BufReader::new(from), keeps }
+    }
+
+    /// All that it kept, as text.
+    pub fn kept(&self) -> String {
+        kept(&self.keeps)
     }
 
     pub fn say(&mut self, line: &Value) {
@@ -177,6 +198,11 @@ impl Client {
             self.say(&line(1, &back(&call, &result, &answer)));
         }
     }
+}
+
+/// All that was kept in this folder, as text.
+pub fn kept(keeps: &Path) -> String {
+    crate::bench::kept(keeps).iter().map(|l| format!("{l}\n")).collect()
 }
 
 pub fn message(result: &Value) -> String {
@@ -249,7 +275,7 @@ pub fn package(desk: &Desk, content: &str) -> std::path::PathBuf {
     fs::create_dir_all(place.export()).unwrap();
     let file = place.export().join("Notes.ipa");
     fs::write(&file, content).unwrap();
-    place.keep(&brief, None).unwrap();
+    place.keep(&brief).unwrap();
     file
 }
 
@@ -260,27 +286,46 @@ pub fn plant(desk: &Desk, name: &str, script: &str) {
     fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-/// Uses a tool of the real program, which gets its secrets over a real pipe. The first answer, and all it wrote.
-/// It takes the system's own `curl`, so a proxy that nobody runs keeps every request on this machine.
-pub fn program(desk: &Desk, command: &str) -> (Value, String) {
+/// Uses a tool of the real program, which gets its secrets over a real pipe. Its first answer and all it wrote, or
+/// nothing once it asks for a way to Apple: the way out of here is this test, which gives it none.
+pub fn program(desk: &Desk, command: &str) -> Option<(Value, String)> {
     let secrets = json!({"ASC_KEY": key(), "DEMO_NAME": "reviewer-1", "DEMO_PASSWORD": PASSWORD});
     let file = desk.dir.join("secrets");
     fs::write(&file, secrets.to_string()).unwrap();
+    let way = TcpListener::bind("127.0.0.1:0").unwrap();
+    way.set_nonblocking(true).unwrap();
     let mut run = Command::new("/bin/sh");
     let bin = env!("CARGO_BIN_EXE_app-store");
-    run.args(["-c", "exec 4<&0; cat \"$1\" | \"$2\" mcp 3<&0 0<&4 4<&-", "sh"]).arg(&file).arg(bin);
+    run.args(["-c", "exec 4<&0; cat \"$1\" | exec \"$2\" mcp 3<&0 0<&4 4<&-", "sh"]).arg(&file).arg(bin);
     run.env("PATH", format!("{}:{}", desk.dir.display(), std::env::var("PATH").unwrap()));
     for name in ["https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"] {
-        run.env(name, "http://127.0.0.1:9");
+        run.env(name, format!("http://{}", way.local_addr().unwrap()));
     }
-    run.env_remove("no_proxy").env_remove("NO_PROXY");
+    run.env("HOME", &desk.dir).env_remove("no_proxy").env_remove("NO_PROXY");
     let mut run = run.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     let mut to = run.stdin.take().unwrap();
     writeln!(to, "{}", line(1, &call(desk, command))).unwrap();
-    let mut said = String::new();
-    BufReader::new(run.stdout.take().unwrap()).read_line(&mut said).unwrap();
-    drop(to);
-    let out = run.wait_with_output().unwrap();
-    let result = serde_json::from_str::<Value>(&said).unwrap()["result"].take();
-    (result, said + &String::from_utf8_lossy(&out.stderr))
+    let (tell, heard) = std::sync::mpsc::channel();
+    let mut from = BufReader::new(run.stdout.take().unwrap());
+    std::thread::spawn(move || {
+        let mut said = String::new();
+        let _ = from.read_line(&mut said);
+        let _ = tell.send(said);
+    });
+    for _ in 0..400 {
+        if way.accept().is_ok() {
+            run.kill().unwrap();
+            run.wait().unwrap();
+            return None;
+        }
+        if let Ok(said) = heard.recv_timeout(std::time::Duration::from_millis(25)) {
+            drop(to);
+            let out = run.wait_with_output().unwrap();
+            let result = serde_json::from_str::<Value>(&said).unwrap()["result"].take();
+            return Some((result, said + &String::from_utf8_lossy(&out.stderr)));
+        }
+    }
+    run.kill().unwrap();
+    run.wait().unwrap();
+    panic!("nothing within ten seconds");
 }

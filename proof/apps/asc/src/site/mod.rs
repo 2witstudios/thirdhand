@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use app_store::Outside;
 use app_store::apple::Pace;
+use app_store::programs::Programs;
 use serde_json::{Value, json};
 
 use crate::api::store::{Store, Thing, to};
@@ -197,6 +198,8 @@ impl Site {
             now: &app_store::moment::now,
             person: None,
             hidden: app_store::secrets::Secrets::default(),
+            programs: Programs::default(),
+            keeps: Some(std::env::temp_dir().join(format!("asc-{}", std::process::id())).join("kept")),
         };
         let mut lines = Vec::new();
         let code = app_store::run(&args, &outside, &mut |line| lines.push(line.to_owned()));

@@ -5,6 +5,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::{PermissionsExt, symlink};
 
 use app_store::mcp::Tools;
+use app_store::programs::Programs;
 use app_store::wire::Curl;
 use asc::api::{Fake, Fault, key};
 use serde_json::{Value, json};
@@ -59,7 +60,7 @@ fn an_answer_is_for_one_question() {
         assert_eq!(client.hear()["error"]["code"], -32602);
     }
     assert!(!client.apple.writes().iter().any(|w| w.contains("/v1/builds/")));
-    // Twice in one line: the second is no answer to the second question.
+    // Twice in one line: the second is no answer to the second part.
     let twice = back(&fill, &first, &yes(""));
     client.say(&json!([line(3, &twice), line(4, &twice)]));
     let heard = [client.hear(), client.hear()];
@@ -67,7 +68,7 @@ fn an_answer_is_for_one_question() {
     let second = heard.iter().find(|h| h["result"]["resultType"] == "input_required").unwrap();
     client.say(&line(5, &back(&fill, &second["result"], &no(""))));
     client.hear();
-    assert!(!client.apple.writes().iter().any(|w| w.contains("/v1/betaGroups/")));
+    assert_eq!(client.apple.writes(), Vec::<String>::new());
 }
 
 /// Ten at once: one question, and one submission.
@@ -223,14 +224,15 @@ fn no_child_can_find_the_key() {
                 cat > /dev/null; printf '\\n401 '\n";
     plant(&desk, "curl", look);
     let secrets = json!({"ASC_KEY": key(), "DEMO_NAME": "reviewer-1", "DEMO_PASSWORD": PASSWORD}).to_string();
-    let curl = Curl { program: desk.dir.join("curl"), keep_from: vec!["ASC_KEY".to_owned()] };
+    let curl = Curl(Programs::or_from(desk.dir.clone()));
     let (mut from, to) = std::io::pipe().unwrap();
     let ask = line(1, &call(&desk, "compare")).to_string() + "\n";
     // It answers only while someone is there.
     let (mine, mut end) = std::io::pipe().unwrap();
     std::thread::scope(|scope| {
         scope.spawn(move || {
-            let tools = Tools::new(&secrets, Some(&curl), crate::bench::FAST, &|| 1_000_000_000).unwrap();
+            let tools =
+                Tools::new(&secrets, Some(&curl), crate::bench::FAST, &|| 1_000_000_000, None).unwrap();
             tools.serve(BufReader::new(mine), to);
         });
         end.write_all(ask.as_bytes()).unwrap();
@@ -239,9 +241,9 @@ fn no_child_can_find_the_key() {
         drop(end);
         let seen = fs::read_to_string(desk.dir.join("seen")).unwrap();
         assert!(seen.contains("--config"), "it wasn't used: {said}");
-        // The program itself, with the system's curl and nobody to talk to.
-        let (_, whole) = program(&desk, "compare");
-        assert!(whole.contains("no connection"), "{whole}");
+        // The program itself, where it has nothing to ask Apple.
+        let (_, whole) = program(&desk, "check").unwrap();
+        assert!(whole.contains("The brief is complete"), "{whole}");
         let line = key().lines().nth(1).unwrap().to_owned();
         for secret in [line.as_str(), PASSWORD, "reviewer-1", "eyJ"] {
             assert!(![&seen, &said, &whole].iter().any(|s| s.contains(secret)), "{secret}");
@@ -276,6 +278,8 @@ fn whatever_gets_a_no_isnt_done() {
         let writes = client.apple.writes();
         let sent = |what: &str| writes.iter().any(|w| w.starts_with(what));
         let about = format!("{noes:b} {:?} {writes:?}", told.asked);
+        let all = noes & ((1 << count) - 1) == 0;
+        assert!(all || writes.is_empty(), "{about}");
         assert!(!sent("PATCH /v1/builds/") || said("Tell Apple"), "{about}");
         assert!(!sent("POST /v1/betaGroups/") || said("Give "), "{about}");
         assert!(!sent("DELETE ") || said("2 pictures"), "{about}");
@@ -291,29 +295,35 @@ fn a_seal_for_the_same_words_elsewhere_counts_for_nothing() {
     let fake = filled(&desk);
     describe(&fake, words);
     let told = Client::new(fake).run(&desk, "fill", &mut no).ends(4, "Nothing was sent");
-    assert!(told.asked[0].starts_with("Replace 1 text or setting"), "{:?}", told.asked);
+    assert!(told.asked[0].contains("Replace 1 text or setting."), "{:?}", told.asked);
 }
 
-/// A folder in its place, a link to nowhere that can be made, and a folder that can't be written.
+/// A file in the folder's place, a link to nowhere or to elsewhere, and a folder that can't be written or that others
+/// can read.
 #[test]
 fn what_cant_be_kept_stays() {
-    for how in ["folder", "nowhere", "closed"] {
+    for how in ["file", "nowhere", "elsewhere", "closed", "open"] {
         let desk = quiet();
         let fake = filled(&desk);
         describe(&fake, "Someone's own.");
-        let file = desk.dir.join("brief.kept.jsonl");
-        fs::remove_file(&file).unwrap();
-        let may = |mode| fs::set_permissions(&desk.dir, fs::Permissions::from_mode(mode)).unwrap();
+        let mut client = Client::new(fake);
+        let folder = client.keeps.clone();
+        fs::create_dir_all(folder.parent().unwrap()).unwrap();
+        fs::set_permissions(folder.parent().unwrap(), fs::Permissions::from_mode(0o700)).unwrap();
+        let may = |mode| {
+            fs::create_dir(&folder).unwrap();
+            fs::set_permissions(&folder, fs::Permissions::from_mode(mode)).unwrap();
+        };
         match how {
-            "folder" => fs::create_dir(&file).unwrap(),
-            "nowhere" => symlink("/nowhere/at/all", &file).unwrap(),
-            _ => may(0o500),
+            "file" => fs::write(&folder, "").unwrap(),
+            "nowhere" => symlink("/nowhere/at/all", &folder).unwrap(),
+            "elsewhere" => symlink(&desk.dir, &folder).unwrap(),
+            "closed" => may(0o500),
+            _ => may(0o755),
         }
         // A test that runs as root can write anywhere.
-        let root = how == "closed" && fs::write(desk.dir.join("try"), "").is_ok();
-        let mut client = Client::new(fake);
+        let root = how == "closed" && fs::write(folder.join("try"), "").is_ok();
         client.run(&desk, "fill", &mut yes);
-        may(0o700);
         assert!(root || client.apple.writes().is_empty(), "{how}");
         assert!(root || description(&client.apple.fake()) == "Someone's own.", "{how}");
     }
@@ -325,10 +335,13 @@ fn the_kept_file_is_closed_and_without_the_key() {
     let desk = quiet();
     let fake = filled(&desk);
     set(&fake, "appStoreReviewDetails", "demoAccountPassword", &json!("their-own-password"));
-    Client::new(fake).run(&desk, "fill", &mut yes);
-    let file = desk.dir.join("brief.kept.jsonl");
+    let mut client = Client::new(fake);
+    client.run(&desk, "fill", &mut yes);
+    assert_eq!(fs::metadata(&client.keeps).unwrap().permissions().mode() & 0o777, 0o700);
+    let file = fs::read_dir(&client.keeps).unwrap().next().unwrap().unwrap().path();
     assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
     let text = fs::read_to_string(file).unwrap();
+    assert!(text.contains("review demo password"), "{text}");
     let line = key().lines().nth(1).unwrap().to_owned();
     for secret in [line.as_str(), PASSWORD, "their-own-password", "eyJ"] {
         assert!(!text.contains(secret), "{secret}");
@@ -353,9 +366,9 @@ fn what_is_kept_in_nothing_isnt_replaced() {
     let desk = quiet();
     let fake = filled(&desk);
     describe(&fake, "Someone's own.");
-    fs::remove_file(desk.dir.join("brief.kept.jsonl")).unwrap();
-    symlink("/dev/null", desk.dir.join("brief.kept.jsonl")).unwrap();
     let mut client = Client::new(fake);
+    fs::create_dir_all(client.keeps.parent().unwrap()).unwrap();
+    symlink("/dev/null", &client.keeps).unwrap();
     let told = client.run(&desk, "fill", &mut yes);
     let now = description(&client.apple.fake());
     assert!(now == "Someone's own.", "{:?}, and it is gone\n{}", told.asked, told.said);

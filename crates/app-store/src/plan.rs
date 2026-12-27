@@ -22,8 +22,8 @@ pub struct Plan {
     pub later: Vec<Change>,
     /// What differs and only `app-store store` may write.
     pub store: Vec<Change>,
-    /// The order of the pictures in every slot that is as the brief says.
-    pub(crate) orders: Vec<Change>,
+    /// Every place for pictures that isn't as the brief says: what is in it, and what will be.
+    pub(crate) slots: Vec<Change>,
 }
 
 /// Something that isn't there yet.
@@ -86,6 +86,16 @@ impl Act {
 }
 
 impl Change {
+    /// Whether something is there that would be gone. "NONE" and "no" are answers too: nothing shows who gave them.
+    pub(crate) fn replaces(&self) -> bool {
+        !self.have.is_null() && self.have != ""
+    }
+
+    /// Whether it is part of the demo account. That goes to App Review and is shown to nobody, the old one included.
+    pub(crate) fn is_secret(&self) -> bool {
+        ["review demo name", "review demo password"].contains(&self.what.as_str())
+    }
+
     /// All of it, word for word. What is shown can be cut short.
     pub(crate) fn exact(&self) -> String {
         json!([self.what, self.have, self.want]).to_string()
@@ -188,7 +198,7 @@ fn alike(name: &str, have: &Value, want: &Value) -> bool {
 
 impl fmt::Display for Change {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.what.contains("password") {
+        if self.is_secret() {
             return write!(f, "{}: Apple has another one, or none", self.what);
         }
         if let (Value::String(a), Value::String(b)) = (&self.have, &self.want)

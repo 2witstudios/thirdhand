@@ -7,7 +7,7 @@ pub mod brief;
 mod build;
 pub mod check;
 pub mod fill;
-mod kept;
+pub mod kept;
 mod keyfile;
 mod live;
 pub mod look;
@@ -18,6 +18,7 @@ mod parts;
 pub mod person;
 pub mod picture;
 pub mod plan;
+pub mod programs;
 pub mod project;
 pub mod secrets;
 mod shop;
@@ -26,21 +27,22 @@ mod signing;
 mod stand;
 mod status;
 mod submit;
+mod told;
 pub mod trouble;
 mod upload;
 mod whole;
 pub mod wire;
 
 use std::cell::RefCell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::apple::{APPLE, Apple, Pace};
 use crate::brief::Brief;
 use crate::check::Files;
-use crate::kept::Kept;
 use crate::look::Ready;
 use crate::person::{Person, Yes};
 use crate::plan::Plan;
+use crate::programs::Programs;
 use crate::project::Place;
 use crate::secrets::{Key, Secrets};
 use crate::trouble::Trouble;
@@ -79,6 +81,10 @@ pub struct Outside<'a> {
     pub person: Option<&'a dyn Person>,
     /// More that may never be shown than what the brief names.
     pub hidden: Secrets,
+    /// The programs it starts.
+    pub programs: Programs,
+    /// The folder for what it replaces. Only this tool uses it: never one that the brief names.
+    pub keeps: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for Outside<'_> {
@@ -187,14 +193,8 @@ fn command_of(
             };
             person.agrees(&[format!("Build {} with Xcode{with}? {but}.", person::name(&brief))])?;
         }
-        // With the key at hand, whatever the signing, what was built can be told later from what anyone wrote there.
-        let key = match (project.signing.as_str(), key()) {
-            ("cloud", key) => Some(key?),
-            (_, key) => key.ok(),
-        };
-        let seal = key.as_ref().map(|k| k.1.seal());
-        let key = key.filter(|_| project.signing == "cloud").map(|k| k.0);
-        build::build(&brief, &project, dir, (key.as_deref(), seal, outside.person.is_some()), say)?;
+        let key = (project.signing == "cloud").then(key).transpose()?.map(|k| k.0);
+        build::build(&brief, &project, dir, (key.as_deref(), &outside.programs), say)?;
         return Ok(0);
     }
     let open = if command == "upload" { project::numbers(&brief) } else { Vec::new() };
@@ -205,21 +205,14 @@ fn command_of(
     let review = brief.review.as_ref().filter(|_| !making);
     let demo = review.and_then(|r| r.demo_secrets.as_ref());
     let demo = demo.map(|d| Ok::<_, Trouble>((secret(&d.name)?, secret(&d.password)?))).transpose()?;
-    if demo.iter().any(|(name, password)| [name, password].iter().any(|s| s.contains("PRIVATE KEY"))) {
-        return Err(Trouble::OutOfBounds(
-            "review.demo_secrets: this secret is a key. App Review would get it. Nothing was sent".to_owned(),
-        ));
-    }
-    // Only the command line asks the person's own PATH.
-    let curl = Curl { keep_from: brief.secret_names(), ..Curl::default() };
+    let curl = Curl(outside.programs.clone());
     let apple = Apple::new(outside.wire.unwrap_or(&curl), APPLE, key, outside.pace, secrets);
     if command == "status" {
         return Ok(status::status(&apple, &brief.app.bundle_id, brief.app.apple_id.as_deref(), &brief, say));
     }
     let app = apple.open(&brief.app.bundle_id, brief.app.apple_id.as_deref())?;
     if command == "upload" {
-        let file = || Place::of(&brief, dir).package(&brief, &apple.seal());
-        upload::upload(&apple, &app, &brief, &file, yes, say)?;
+        upload::upload(&apple, &app, &brief, Place::of(&brief, dir).package(&brief), yes, say)?;
         return Ok(0);
     }
     if command == "store" {
@@ -238,8 +231,7 @@ fn command_of(
     let mut plan = if command == "compare" || !shop.questions.is_empty() {
         look::look(&apple, &app, &ready)?
     } else {
-        let kept = Kept::open(path, &apple, &ready.brief)?;
-        fill::fill(&apple, &app, &ready, (yes, &kept, (outside.now)()), say)?
+        fill::fill(&apple, &app, &ready, (yes, outside.keeps.as_deref(), (outside.now)()), say)?
     };
     // What was just filled in can be what kept a country closed, such as the age rating.
     if !shop.waiting.is_empty() && apple.writes() > 0 {

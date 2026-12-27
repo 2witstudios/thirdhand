@@ -14,8 +14,9 @@ use crate::harness::{Client, describe, description, filled, no, quiet, set, yes}
 
 const TYPED: &str = "An evening's work, typed on the website.";
 
+/// What was kept by a run on the command line.
 fn kept(desk: &Desk) -> String {
-    fs::read_to_string(desk.dir.join("brief.kept.jsonl")).unwrap_or_default()
+    crate::harness::kept(&desk.keeps())
 }
 
 /// The seal covers the field's name up to the first ": ", and a language's code is any text. So a language called
@@ -28,7 +29,7 @@ fn the_tool_seals_no_words_that_it_didnt_put_there() {
     describe(&fake, TYPED);
     let mut client = Client::new(fake);
     let asked = client.run(&desk, "fill", &mut no).asked;
-    assert!(asked.len() == 1 && asked[0].starts_with("Replace 1 text"), "{asked:?}");
+    assert!(asked.len() == 1 && asked[0].contains("Replace 1 text"), "{asked:?}");
 
     // The agent's second brief, beside the first, for the same app.
     let text = fs::read_to_string(desk.dir.join("brief.toml")).unwrap();
@@ -83,7 +84,7 @@ fn a_line_cut_off_doesnt_spoil_the_next() {
     let fake = filled(&desk);
     describe(&fake, TYPED);
     fs::write(desk.dir.join("brief.kept.jsonl"), kept(&desk) + "{\"app\":\"com.exam").unwrap();
-    desk.run("fill", &fake).ends(0, "kept    what was there before");
+    desk.run("fill", &fake).ends(0, "kept    what is replaced");
     let text = kept(&desk);
     let mut lines = text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok());
     assert!(lines.any(|l| l["was"] == TYPED), "it can't be read: {}", text.lines().rev().nth(1).unwrap());
@@ -115,8 +116,8 @@ fn the_kept_file_holds_no_secret() {
         "name = \"DEMO_PASSWORD\", password = \"DEMO_NAME\"",
         "name = \"DEMO_NAME\", password = \"DEMO_PASSWORD\"",
     );
-    let told = client.run(&desk, "fill", &mut no);
-    let text = kept(&desk);
+    let told = client.run(&desk, "fill", &mut yes);
+    let text = client.kept();
     let line = text.lines().find(|l| l.contains(PASSWORD)).unwrap_or_default();
     assert!(line.is_empty(), "asked {:?} {:?}: {line}", first.asked, told.asked);
 }
@@ -127,8 +128,10 @@ fn the_kept_file_doesnt_hold_the_demo_accounts_name() {
     let desk = quiet();
     let fake = filled(&desk);
     set(&fake, "appStoreReviewDetails", "demoAccountName", &json!("their-own-login"));
-    Client::new(fake).run(&desk, "fill", &mut yes);
-    assert!(!kept(&desk).contains("their-own-login"), "{}", kept(&desk).lines().last().unwrap());
+    let mut client = Client::new(fake);
+    client.run(&desk, "fill", &mut yes);
+    let text = client.kept();
+    assert!(text.contains("demo name") && !text.contains("their-own-login"), "{text}");
 }
 
 /// The person has put the pictures in another order.
@@ -148,7 +151,12 @@ fn an_order_of_pictures_isnt_replaced_unasked() {
     let mut client = Client::new(fake);
     let told = client.run(&desk, "fill", &mut no);
     let writes = client.apple.writes();
-    assert!(writes.is_empty(), "asked {:?}, kept {}: {writes:?}", told.asked, kept(&desk).contains("order"));
+    assert!(
+        writes.is_empty(),
+        "asked {:?}, kept {}: {writes:?}",
+        told.asked,
+        client.kept().contains("order")
+    );
 }
 
 /// Someone answered "none" to a question about age. The brief says something else.
@@ -159,7 +167,7 @@ fn an_answer_of_none_isnt_replaced_unasked_and_unkept() {
     set(&fake, "ageRatingDeclarations", "matureOrSuggestiveThemes", &json!("NONE"));
     let mut client = Client::new(fake);
     let told = client.run(&desk, "fill", &mut no);
-    let line = kept(&desk).lines().any(|l| l.contains("matureOrSuggestiveThemes"));
+    let line = client.kept().lines().any(|l| l.contains("matureOrSuggestiveThemes"));
     assert!(client.apple.writes().is_empty(), "asked {:?}, kept: {line}", told.asked);
 }
 
@@ -168,7 +176,6 @@ fn an_answer_of_none_isnt_replaced_unasked_and_unkept() {
 fn the_question_counts_all_that_will_be_replaced() {
     let desk = quiet();
     let fake = filled(&desk);
-    fs::remove_file(desk.dir.join("brief.kept.jsonl")).unwrap();
     describe(&fake, TYPED);
     // Somebody else's pictures, and a new one in the brief.
     fs::write(desk.dir.join("three.png"), png(1290, 2796, 9)).unwrap();

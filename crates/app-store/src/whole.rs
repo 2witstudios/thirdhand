@@ -70,11 +70,17 @@ fn plain(thing: &Value) -> String {
     about.to_string()
 }
 
-/// What the person says yes to, in as many questions as it takes, each with whole sentences. Texts and pictures don't
-/// fit, so it says where they can be read as Apple has them. If they change after this, nothing is submitted.
-pub(crate) fn questions(ready: &Ready, app: &Value, stand: &Stand, all: &Whole) -> Vec<String> {
-    let (name, platform) = (person::name(&ready.brief), &ready.brief.app.platform);
-    let mut said = Vec::new();
+/// What the person says yes to. Texts and pictures don't fit, so it says where they can be read as Apple has them. If
+/// they change after this, nothing is submitted.
+pub(crate) fn question(ready: &Ready, app: &Value, stand: &Stand, all: &Whole) -> Vec<String> {
+    let (brief, mut said) = (&ready.brief, Vec::new());
+    // The question names the app already.
+    let known = app["attributes"]["name"].as_str().unwrap_or("");
+    let others: Vec<String> = all.names.iter().filter(|n| *n != known).map(|n| person::shown(n)).collect();
+    if !others.is_empty() {
+        let also = if all.names.contains(known) { "also " } else { "" };
+        said.push(format!("On the store it is {also}called {}.", others.join(", ")));
+    }
     if state(&stand.version) == "DEVELOPER_REJECTED" {
         said.push("It was submitted before and taken back.".to_owned());
     }
@@ -84,32 +90,31 @@ pub(crate) fn questions(ready: &Ready, app: &Value, stand: &Stand, all: &Whole) 
                 .to_owned(),
         );
     }
-    if !stand.beside.is_empty() {
-        said.push(format!("With it goes: {}.", stand.beside.join(", ")));
+    let beside: Vec<String> = stand.beside.iter().map(|b| person::shown(b)).collect();
+    if !beside.is_empty() {
+        said.push(format!("With it goes: {}.", beside.join(", ")));
     }
-    said.push(format!("{}. {}", goes_out(&stand.version), reaches(all)));
-    said.push(format!("Texts, pictures, privacy answers: appstoreconnect.apple.com/apps/{}.", id(app)));
-    let mut questions = vec![format!("Submit {name} for {platform} to App Review, as {}?", names(all))];
-    for sentence in said {
-        let last = questions.last_mut().map(|q| (q.chars().count() + 1 + sentence.chars().count(), q));
-        match last {
-            Some((length, question)) if length <= asking::LONGEST_QUESTION => {
-                *question += &format!(" {sentence}")
-            }
-            _ => questions.push(format!("Submit {name}, knowing this too? {sentence}")),
-        }
-    }
-    questions
+    said.push(format!("{}.", goes_out(&stand.version)));
+    said.push(reaches(all).to_owned());
+    said.push(format!("Texts and pictures: {}.", person::website(app)));
+    let about = format!(
+        "Submit {} {} build {} for {} to App Review?",
+        person::app_name(app),
+        brief.release.version,
+        stand.build,
+        brief.app.platform
+    );
+    person::question(&about, &said)
 }
 
 /// What the store calls the app, in all its languages.
 pub(crate) fn names(all: &Whole) -> String {
-    person::some(&all.names.iter().map(|n| person::shown(n)).collect::<Vec<_>>())
+    all.names.iter().map(|n| person::shown(n)).collect::<Vec<_>>().join(", ")
 }
 
 pub(crate) fn reaches(all: &Whole) -> &'static str {
     if all.phased {
-        "It is phased: it goes to more people each day, for seven days."
+        "It is phased: to more people each day, for seven days."
     } else {
         "It goes to everyone at once."
     }

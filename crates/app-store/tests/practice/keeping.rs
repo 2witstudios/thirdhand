@@ -3,10 +3,11 @@
 use std::fs;
 
 use asc::api::Fake;
+use asc::api::store::OURS;
 use serde_json::{Value, json};
 
-use crate::bench::{Desk, PASSWORD, apple};
-use crate::client::{Client, answer, nobody, yes};
+use crate::bench::{Desk, PASSWORD, apple, kept, png};
+use crate::client::{Client, answer, yes};
 use crate::racing::type_something;
 use crate::submitting::copy;
 
@@ -23,11 +24,6 @@ fn begun_by_someone() -> (Desk, Fake) {
     (Desk::new(), fake)
 }
 
-fn kept(desk: &Desk) -> Vec<Value> {
-    let text = fs::read_to_string(desk.dir.join("brief.kept.jsonl")).unwrap_or_default();
-    text.lines().map(|l| serde_json::from_str(l).unwrap()).collect()
-}
-
 fn no(_: &str) -> Value {
     answer("decline", &Value::Null, &json!({"dev.purepoint/answered-by": "person"}))
 }
@@ -38,85 +34,60 @@ fn description(fake: &Fake) -> String {
     store.under(&version.id, "appStoreVersionLocalizations")[0].text("description").to_owned()
 }
 
-const ASKED: &str = "Replace 2 texts and settings in com.example.notes 1.1, which this tool didn't put there? They are \
-                     kept in a file beside the brief, so that they can be put back.";
+const ASKED: &str = "Fill in \"Notes\" (com.example.notes) 1.1 for IOS? Replace 2 texts and settings. What goes is kept on \
+                     this computer first. Give App Review the demo account.";
 
 #[test]
-fn someone_elses_words_are_replaced_only_with_a_yes_and_kept() {
+fn what_is_there_is_replaced_only_with_a_yes_and_kept() {
     let (desk, fake) = begun_by_someone();
     let mut client = Client::new(fake);
-    let told = client.run(&desk, "fill", &mut no).ends(4, "Nothing was sent before that.");
+    let told = client.run(&desk, "fill", &mut no).ends(4, "Nothing was sent.");
     assert_eq!(told.asked, [ASKED]);
     assert_eq!(client.apple.fake().writes(), Vec::<String>::new());
-    assert_eq!(kept(&desk), Vec::<Value>::new());
+    assert!(!client.keeps.0.exists());
 
-    let told = client.run(&desk, "fill", &mut yes).ends(0, "in brief.kept.jsonl beside the brief");
+    let place = client.keeps.0.display().to_string();
+    let told = client.run(&desk, "fill", &mut yes).ends(0, &format!("kept    what is replaced: {place}"));
     assert_eq!(told.asked, [ASKED]);
-    let lines = kept(&desk);
+    let lines = kept(&client.keeps.0);
     let was = |what: &str| lines.iter().find(|l| l["replaced"] == what).unwrap()["was"].clone();
     assert_eq!(was("en-US description"), "Someone typed this.");
-    // The brief's folder isn't where a password belongs.
+    // A secret has one use, and a file isn't it.
     assert_eq!(was("review demo password"), "not kept");
     let text = lines.iter().map(Value::to_string).collect::<String>();
     assert!(!text.contains("their-own-password") && !text.contains(PASSWORD), "{text}");
 
-    // Its own words it replaces without asking, and keeps them too.
+    // Whoever wrote it: the tool's own words are asked about and kept too, in a file of their own.
     let desk = desk.with("Notes keeps what you write.", "Notes keeps it all.");
-    client.run(&desk, "fill", &mut nobody).ends(0, "");
+    let told = client.run(&desk, "fill", &mut yes).ends(0, "");
+    assert!(told.asked[0].contains("Replace 1 text or setting."), "{:?}", told.asked);
     assert!(description(&client.apple.fake()).starts_with("Notes keeps it all."));
-    let last = kept(&desk).into_iter().rfind(|l| l["replaced"].is_string()).unwrap();
+    assert_eq!(fs::read_dir(&client.keeps.0).unwrap().count(), 2);
+    let last = kept(&client.keeps.0).pop().unwrap();
     assert!(last["was"].as_str().unwrap().starts_with("Notes keeps what you write."), "{last}");
-
-    // What somebody typed over them is somebody's again.
-    type_something(&client.apple.fake());
-    let told = client.run(&desk, "fill", &mut no).ends(4, "Nothing was sent");
-    assert!(
-        told.asked[0].starts_with("Replace 1 text or setting in com.example.notes 1.1,"),
-        "{:?}",
-        told.asked
-    );
 }
 
 /// On the command line nobody is asked, and what was there is kept all the same.
 #[test]
 fn it_is_kept_on_the_command_line_too() {
     let (desk, fake) = begun_by_someone();
-    desk.run("fill", &fake).ends(0, "kept    what was there before");
-    assert!(kept(&desk).iter().any(|l| l["was"] == "Someone typed this."));
-}
-
-/// Whoever can write the file can't make someone's text the tool's own: that takes the key.
-#[test]
-fn a_mark_that_the_tool_didnt_make_counts_for_nothing() {
-    let (desk, fake) = begun_by_someone();
-    let other = Desk::new();
-    other.run("fill", &copy(&fake)).ends(0, "");
-    // Marks of the tool's, but of other words.
-    let mut text = fs::read_to_string(other.dir.join("brief.kept.jsonl")).unwrap();
-    for made_up in [json!("Someone typed this."), json!("en-US description"), json!("0".repeat(64)), json!(1)]
-    {
-        text += &format!("{}\n", json!({ "wrote": made_up }));
-    }
-    fs::write(desk.dir.join("brief.kept.jsonl"), text + "not a line of ours\n").unwrap();
-    let mut client = Client::new(fake);
-    assert_eq!(client.run(&desk, "fill", &mut no).ends(4, "").asked, [ASKED]);
+    desk.run("fill", &fake).ends(0, "kept    what is replaced");
+    assert!(kept(&desk.keeps()).iter().any(|l| l["was"] == "Someone typed this."));
+    // An agent works where the brief lies.
+    assert!(fs::read_dir(&desk.dir).unwrap().flatten().all(|f| !f.path().ends_with("brief.kept.jsonl")));
 }
 
 #[test]
 fn what_cant_be_kept_isnt_replaced() {
     let (desk, fake) = begun_by_someone();
-    let file = desk.dir.join("brief.kept.jsonl");
-    fs::write(&file, "").unwrap();
-    let mut may = fs::metadata(&file).unwrap().permissions();
-    may.set_readonly(true);
-    fs::set_permissions(&file, may).unwrap();
-    desk.run("fill", &fake).ends(1, "couldn't be kept, so it isn't replaced");
+    fs::write(desk.dir.join("own"), "a file where the folder goes").unwrap();
+    desk.run("fill", &fake).ends(1, "couldn't be kept, so nothing was replaced or sent");
     assert_eq!(fake.writes(), Vec::<String>::new());
 }
 
 /// A yes was for those words. What somebody goes on typing far behind the part that is shown is not among them.
 #[test]
-fn words_typed_while_the_person_thinks_are_asked_about_again() {
+fn words_typed_while_the_person_thinks_arent_replaced() {
     let long = "Word for word. ".repeat(40);
     let (desk, fake) = begun_by_someone();
     let set = |fake: &Fake, text: &str| {
@@ -129,30 +100,46 @@ fn words_typed_while_the_person_thinks_are_asked_about_again() {
     set(&fake, &long);
     let mut client = Client::new(fake);
     let apple_ = client.apple.clone();
-    let mut count = 0;
     let told = client.run(&desk, "fill", &mut |q| {
-        count += 1;
-        if count == 1 {
-            set(&apple_.fake(), &format!("{long}And one more."));
-            return yes(q);
-        }
-        no(q)
+        set(&apple_.fake(), &format!("{long}And one more."));
+        yes(q)
     });
-    assert_eq!(told.ends(4, "Nothing was sent").asked.len(), 2);
+    assert_eq!(told.ends(2, "somebody else changed this meanwhile: en-US description").asked.len(), 1);
+    assert_eq!(client.apple.fake().writes(), Vec::<String>::new());
     assert!(description(&client.apple.fake()).ends_with("And one more."));
 }
 
-/// The first yes is carried out, and the no to the second says so.
+/// A picture that somebody puts beside the others while the plan is carried out isn't taken out with them.
 #[test]
-fn a_no_says_what_was_sent_before_it() {
-    let mut client = Client::new(apple());
-    let mut count = 0;
-    let told = client.run(&Desk::new(), "fill", &mut |q| {
-        count += 1;
-        if count < 3 { yes(q) } else { no(q) }
-    });
-    let told = told.ends(4, "Sent before that, and still there: ");
-    let sent = told.said.split("still there: ").nth(1).unwrap();
-    assert!(sent.contains("encryption") && sent.contains("en-US description"), "{sent}");
-    assert!(told.asked[2].contains("TestFlight"), "{:?}", told.asked);
+fn a_picture_added_meanwhile_stays() {
+    let (desk, fake) = (Desk::new(), apple());
+    desk.run("fill", &fake).ends(0, "");
+    fs::write(desk.dir.join("three.png"), png(1290, 2796, 9)).unwrap();
+    let desk = desk.with("[\"one.png\", \"two.png\"]", "[\"three.png\"]");
+    let mut client = Client::new(fake);
+    let apple_ = client.apple.clone();
+    let there = |fake: &Fake| fake.store.borrow().all("appAssetLibraryPlacements").count();
+    let mut before = 0;
+    client
+        .run(&desk, "fill", &mut |q| {
+            let fake = apple_.fake();
+            before = there(&fake);
+            // The German picture, in the English place.
+            let mut store = fake.store.borrow_mut();
+            let of = |mark: &str| {
+                let all = store.all("appAssetLibraryPlacements");
+                all.filter(|p| p.text("placementType") == "APP_SCREENSHOT").find(|p| {
+                    let text = p.linked("appStoreVersionLocalization");
+                    store.things.iter().any(|t| t.id == text && t.text("locale") == mark)
+                })
+            };
+            let (mut theirs, words) = (of("de-DE").unwrap().clone(), of("en-US").unwrap().links.clone());
+            let words = words["appStoreVersionLocalization"].clone();
+            theirs.links.insert("appStoreVersionLocalization".to_owned(), words);
+            store.add(OURS, "appAssetLibraryPlacements", json!(theirs.attributes), json!(theirs.links));
+            drop(store);
+            yes(q)
+        })
+        .ends(2, "somebody else changed this meanwhile: en-US screenshots");
+    assert_eq!(there(&client.apple.fake()), before + 1, "none is gone");
 }

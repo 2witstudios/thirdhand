@@ -275,13 +275,6 @@ impl Brief {
     pub fn leaves(&self, part: &str) -> bool {
         self.leave.contains(part)
     }
-
-    /// The environment variables with secrets, which no other program may inherit.
-    pub fn secret_names(&self) -> Vec<String> {
-        let demo = self.review.as_ref().and_then(|r| r.demo_secrets.as_ref());
-        let demo = demo.into_iter().flat_map(|d| [d.name.clone(), d.password.clone()]);
-        [self.access.key_secret.clone()].into_iter().chain(demo).collect()
-    }
 }
 
 impl Language {

@@ -1,0 +1,62 @@
+# Builds an app for the App Store on a hosted Mac, for a Mac that must not build it itself. Uploads nothing to Apple.
+# With signing = "cloud" Xcode may add a certificate, a bundle ID and profiles to the person's account.
+name: Build for the App Store
+description: Archives and exports the app a brief names, and keeps what `app-store upload` needs as an artifact.
+inputs:
+  brief:
+    description: The brief, seen from the repository's root. [app], [access], [release] and [project] are enough.
+    required: true
+  key:
+    description: The contents of the .p8 file, from a secret. Only for signing = "cloud".
+    default: ""
+  key_secret:
+    description: The name the brief gives it in access.key_secret.
+    default: ASC_KEY
+  artifact:
+    description: The artifact's name.
+    default: made
+outputs:
+  tool:
+    description: The app-store program.
+    value: ${{ steps.tool.outputs.tool }}
+  made:
+    description: The folder that was kept.
+    value: ${{ steps.build.outputs.made }}
+runs:
+  using: composite
+  steps:
+    - id: tool
+      shell: bash
+      env: { TARGET: "${{ runner.temp }}/app-store-tool" }
+      run: |
+        cd "$GITHUB_ACTION_PATH/../../.."
+        rustup toolchain install
+        cargo build --locked -p app-store --target-dir "$TARGET"
+        echo "tool=$TARGET/debug/app-store" >> "$GITHUB_OUTPUT"
+    - id: build
+      shell: bash
+      env:
+        TOOL: ${{ steps.tool.outputs.tool }}
+        BRIEF: ${{ inputs.brief }}
+        KEY: ${{ inputs.key }}
+        KEY_SECRET: ${{ inputs.key_secret }}
+        MADE: ${{ runner.temp }}/made
+      run: |
+        echo "made=$MADE" >> "$GITHUB_OUTPUT"
+        if [ -n "$KEY" ]; then export "$KEY_SECRET=$KEY"; fi
+        unset KEY
+        code=0
+        "$TOOL" build "$BRIEF" || code=$?
+        # The package, what is written beside it, and Xcode's words. The archive stays: it is large, and isn't needed.
+        rm -rf "$MADE" && mkdir -p "$MADE"
+        for from in "$(dirname "$BRIEF")"/made/*/; do
+          [ -d "$from" ] || continue
+          to="$MADE/$(basename "$from")" && mkdir "$to"
+          for part in export made.json xcodebuild.archive.log xcodebuild.export.log; do
+            if [ -e "$from$part" ]; then cp -R "$from$part" "$to/"; fi
+          done
+        done
+        exit $code
+    - if: always() && steps.build.outputs.made != ''
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with: { name: "${{ inputs.artifact }}", path: "${{ steps.build.outputs.made }}", retention-days: 7 }

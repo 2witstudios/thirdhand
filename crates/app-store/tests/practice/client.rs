@@ -1,6 +1,8 @@
 //! An agent's program that uses `app-store mcp`, and the person who answers in it.
 
 use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -44,6 +46,16 @@ pub(crate) struct Client {
     pub(crate) to: PipeWriter,
     pub(crate) from: BufReader<PipeReader>,
     pub(crate) asks: bool,
+    pub(crate) keeps: Keeps,
+}
+
+/// Where the tool keeps what it replaces. Gone afterwards.
+pub(crate) struct Keeps(pub(crate) PathBuf);
+
+impl Drop for Keeps {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(self.0.parent().unwrap());
+    }
 }
 
 /// How a use of the tool ended.
@@ -71,15 +83,19 @@ impl Client {
     pub(crate) fn new(fake: Fake) -> Client {
         let apple = Shared { fake: Arc::new(Mutex::new(fake)), hangs_up: Arc::default() };
         let ((theirs, to), (from, out)) = (pipe().unwrap(), pipe().unwrap());
-        let wire = apple.clone();
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let n = COUNT.fetch_add(1, Ordering::Relaxed);
+        let own = std::env::temp_dir().join(format!("app-store-kept-{}-{n}", std::process::id()));
+        let keeps = Keeps(own.join("kept"));
+        let (wire, folder) = (apple.clone(), keeps.0.clone());
         std::thread::spawn(move || {
             let secrets = ["ASC_KEY", "DEMO_NAME", "DEMO_PASSWORD"].map(|n| (n, secret(n).unwrap()));
             let secrets = json!(std::collections::BTreeMap::from(secrets)).to_string();
-            Tools::new(&secrets, Some(&wire), FAST, &|| 1_000_000_000)
+            Tools::new(&secrets, Some(&wire), FAST, &|| 1_000_000_000, Some(folder))
                 .unwrap()
                 .serve(BufReader::new(theirs), out);
         });
-        Client { apple, to, from: BufReader::new(from), asks: true }
+        Client { apple, to, from: BufReader::new(from), asks: true, keeps }
     }
 
     pub(crate) fn send(&mut self, id: u32, params: &Value) {
@@ -98,14 +114,27 @@ impl Client {
         serde_json::from_str::<Value>(&line).unwrap()["result"].take()
     }
 
-    /// Uses a command that asks nothing, and is gone when this many requests have arrived. Comes back once the tool
-    /// is done.
+    /// Uses a command, says yes to everything, and is gone when this many requests have arrived since. Comes back once
+    /// the tool is done.
     pub(crate) fn gone_after(self, requests: usize, call: &Value) -> Shared {
         let mut client = self;
-        client.apple.fake().log.borrow_mut().clear();
-        let own = client.to.try_clone().unwrap();
-        *client.apple.hangs_up.lock().unwrap() = Some((requests, own));
         client.send(1, call);
+        let mut result = client.hear();
+        loop {
+            let text = result["inputRequests"]["allow"]["params"]["message"].as_str().unwrap().to_owned();
+            let mut again = call.clone();
+            again["requestState"] = result["requestState"].clone();
+            again["inputResponses"] = json!({"allow": yes(&text)});
+            if !text.contains("(1 of 2)") {
+                client.apple.fake().log.borrow_mut().clear();
+                let own = client.to.try_clone().unwrap();
+                *client.apple.hangs_up.lock().unwrap() = Some((requests, own));
+                client.send(1, &again);
+                break;
+            }
+            client.send(1, &again);
+            result = client.hear();
+        }
         let Client { apple, to, mut from, .. } = client;
         drop(to);
         assert_eq!(from.read_line(&mut String::new()).unwrap(), 0);

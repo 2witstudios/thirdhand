@@ -21,7 +21,7 @@ pub(crate) fn package(desk: &Desk, content: &str) {
     let place = Place::of(&brief, &desk.dir);
     fs::create_dir_all(place.export()).unwrap();
     fs::write(place.export().join("Notes.ipa"), content).unwrap();
-    place.keep(&brief, None).unwrap();
+    place.keep(&brief).unwrap();
 }
 
 fn count(fake: &Fake, kind: &str) -> usize {

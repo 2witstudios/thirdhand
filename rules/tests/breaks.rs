@@ -107,26 +107,42 @@ fn a_file_over_400_lines() {
 fn more_shipped_lines_than_allowed() {
     let tree = Tree::new("shipped");
     let full = "// a\n".repeat(rules::LONGEST_FILE);
-    for i in 0..rules::MOST_SHIPPED / rules::LONGEST_FILE {
+    // The tree has one line already.
+    for i in 1..rules::MOST_SHIPPED / rules::LONGEST_FILE {
         tree.write(&format!("crates/server/src/m{i}.rs"), &full);
     }
-    let rest = rules::MOST_SHIPPED % rules::LONGEST_FILE;
-    says(&tree.breaks("app/last.swift", &"// a\n".repeat(rest)), "15001 shipped lines");
+    says(&tree.breaks("app/last.swift", &full), "12001 shipped lines");
 }
 
-/// The App Store tools have a limit of their own, and leave the other one alone.
+/// The App Store tools and each platform have a limit of their own. All of them can be full at once.
 #[test]
-fn more_app_store_lines_than_allowed() {
-    let tree = Tree::new("apart");
+fn more_lines_in_one_part_than_allowed() {
     let full = "// a\n".repeat(rules::LONGEST_FILE);
-    for i in 0..20 {
-        tree.write(&format!("crates/app-store/src/{i}.rs"), &full);
-    }
-    // With these it would be more than 15,000 together.
-    for i in 0..30 {
-        tree.write(&format!("app/{i}.swift"), &full);
-    }
-    says(&tree.breaks("crates/app-store/src/last.rs", "// a\n"), "8001 shipped lines in crates/app-store/");
+    let all_full = |name: &str| {
+        let tree = Tree::new(name);
+        let fill = |folder: &str, files: usize| {
+            (0..files).for_each(|i| tree.write(&format!("{folder}/{i}.rs"), &full));
+        };
+        fill("crates/server/src", 29);
+        // The tree has one line already.
+        tree.write("app/rest.rs", &"// a\n".repeat(rules::LONGEST_FILE - 1));
+        fill("crates/app-store/src", 20);
+        // A platform's crate and its app are counted together.
+        fill("crates/windows/src", 10);
+        fill("app/windows/src", 5);
+        fill("crates/mac/src", 10);
+        fill("app/mac", 5);
+        tree
+    };
+    let one_more = |name: &str, path: &str, what: &str| says(&all_full(name).breaks(path, "// a\n"), what);
+    one_more("store", "crates/app-store/src/last.rs", "8001 shipped lines in crates/app-store/,");
+    one_more(
+        "windows",
+        "crates/windows/src/last.rs",
+        "6001 shipped lines in crates/windows/ and app/windows/,",
+    );
+    one_more("mac", "app/mac/last.swift", "6001 shipped lines in crates/mac/ and app/mac/,");
+    one_more("rest", "app/last.swift", "12001 shipped lines, ");
 }
 
 #[test]

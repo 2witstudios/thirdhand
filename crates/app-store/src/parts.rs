@@ -136,7 +136,7 @@ pub(crate) fn phased(
             data["relationships"] = json!({ "appStoreVersion": { "data": link(version) } });
             let act =
                 Act::send("POST", "/v1/appStoreVersionPhasedReleases".to_owned(), json!({ "data": data }));
-            plan.writes.push(Write::one(what, json!(false), json!(true), act));
+            plan.writes.push(Write::one(what, Value::Null, json!(true), act));
         }
         (false, false) => {
             let path = format!("/v1/appStoreVersionPhasedReleases/{}", id(&have));
@@ -163,7 +163,8 @@ pub(crate) fn review(
         Some(id) => apple.read(&format!("/v1/appStoreVersions/{id}/appStoreReviewDetail"))?,
         None => Value::Null,
     };
-    // Apple gives the old password back in plain text.
+    // Apple gives the old account back in plain text.
+    apple.keep_secret(&have["attributes"]["demoAccountName"]);
     apple.keep_secret(&have["attributes"]["demoAccountPassword"]);
     let (name, password) = ready.demo.clone().unwrap_or_default();
     let wants = [

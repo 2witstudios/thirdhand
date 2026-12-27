@@ -8,6 +8,7 @@ use crate::apple::Apple;
 use crate::check::Media;
 use crate::look::{Ready, id};
 use crate::plan::{Act, Change, Plan, Waiting, Write, link};
+use crate::told::UPLOAD;
 use crate::trouble::Trouble;
 
 /// Screenshots or previews: how the brief and Apple name them.
@@ -60,6 +61,13 @@ pub(crate) fn look(
         for (code, slots) in wanted {
             if let Some(locale) = there.iter().find(|l| l["attributes"]["locale"] == code) {
                 place(apple, kind, (code, locale), slots, (&media, &assets), ready, plan)?;
+            } else {
+                // The language comes first.
+                plan.slots.extend(slots.iter().map(|(slot, names)| Change {
+                    what: format!("{code} {} {slot}", kind.ours),
+                    have: json!([]),
+                    want: json!(names),
+                }));
             }
         }
     }
@@ -164,7 +172,7 @@ fn library(
                     library: id(&library).to_owned(),
                     reserved: other.map(|(_, a)| a.clone()),
                 };
-                plan.writes.push(Write::one(format!("upload {name}"), Value::Null, json!("in the library"), act));
+                plan.writes.push(Write::one(format!("{UPLOAD}{name}"), Value::Null, json!("in the library"), act));
             }
         }
     }
@@ -208,6 +216,18 @@ fn place(
             have: json!(shown(&asset(p), &with)),
             want: Value::Null,
         };
+        let ids: Vec<Option<&Value>> = want.iter().map(|w| w.map(|a| &a["id"])).collect();
+        if have.iter().map(|p| asset(p)).collect::<Vec<_>>().iter().map(Some).ne(ids.iter().copied()) {
+            let will = names.iter().zip(&ids).map(|(name, id)| match id {
+                Some(id) => shown(id, want.iter().copied().flatten()),
+                None => name.clone(),
+            });
+            plan.slots.push(Change {
+                what: what.clone(),
+                have: json!(have.iter().map(|p| shown(&asset(p), &with)).collect::<Vec<_>>()),
+                want: json!(will.collect::<Vec<_>>()),
+            });
+        }
         if want.iter().any(Option::is_none) {
             // Its files come first. What is in the slot stays until they are ready.
             let stays = |p: &&&Value| want.iter().flatten().any(|a| a["id"] == asset(p));
@@ -218,8 +238,6 @@ fn place(
         let order: Vec<Value> = want.iter().map(|a| a["id"].clone()).collect();
         if have.iter().map(|p| asset(p)).collect::<Vec<_>>() == order {
             plan.same.push(format!("{what}: {} in order", names.len()));
-            let now = json!(have.iter().map(|p| shown(&asset(p), &with)).collect::<Vec<_>>());
-            plan.orders.push(Change { what: format!("{what}: order"), have: now.clone(), want: now });
             continue;
         }
         let mut kept: Vec<&Value> = Vec::new();

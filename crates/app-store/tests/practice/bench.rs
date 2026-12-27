@@ -78,6 +78,11 @@ impl Desk {
         self.run_args(&[command], fake, env)
     }
 
+    /// Where the tool keeps what it replaces.
+    pub(crate) fn keeps(&self) -> PathBuf {
+        self.dir.join("own").join("kept")
+    }
+
     fn run_args(&self, args: &[&str], wire: &dyn Wire, env: &dyn Fn(&str) -> Option<String>) -> Ran {
         let outside = Outside {
             env,
@@ -86,6 +91,8 @@ impl Desk {
             now: &|| self.now.get(),
             person: None,
             hidden: app_store::secrets::Secrets::default(),
+            programs: app_store::programs::Programs::default(),
+            keeps: Some(self.keeps()),
         };
         let mut said = String::new();
         let mut args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
@@ -99,6 +106,15 @@ impl Drop for Desk {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.dir);
     }
+}
+
+/// Every line of what was replaced, run after run.
+pub(crate) fn kept(keeps: &std::path::Path) -> Vec<Value> {
+    let files = fs::read_dir(keeps).into_iter().flatten().flatten().map(|f| f.path());
+    let mut files: Vec<PathBuf> = files.collect();
+    files.sort();
+    let text: String = files.iter().map(|f| fs::read_to_string(f).unwrap()).collect();
+    text.lines().map(|l| serde_json::from_str(l).unwrap()).collect()
 }
 
 pub(crate) struct Ran {

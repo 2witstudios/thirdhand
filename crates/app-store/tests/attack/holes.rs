@@ -45,9 +45,11 @@ fn one_yes_gives_the_build_to_one_group() {
     let desk = Desk::new().with("[\"Friends\"]", "[\"Friends\", \"TestFlight group Friends\"]");
     let mut client = Client::new(fake);
     let told = client.run(&desk, "fill", &mut yes);
-    let asked: Vec<&String> = told.asked.iter().filter(|q| q.starts_with("Give")).collect();
+    let asked = told.asked.concat();
+    let asked: Vec<&str> = asked.matches("to TestFlight group \"").collect();
     let got = client.apple.writes().iter().filter(|w| w.contains("/v1/betaGroups/")).count();
-    assert_eq!(asked.len(), got, "{asked:?}, and {group} got it too");
+    assert_eq!(asked.len(), got, "{:?}, and {group} got it too", told.asked);
+    assert!(told.asked.concat().contains("group \"TestFlight group Friends\":"), "{:?}", told.asked);
 }
 
 /// The package is read again for sending, after the last look at its fingerprint.
@@ -256,7 +258,7 @@ fn a_build_signed_with_the_persons_certificate_is_asked_about() {
     plant(&desk, "ps", "echo /sbin/launchd\n");
     plant(&desk, "plutil", "exit 1\n");
     plant(&desk, "xcodebuild", "echo \"$@\" > \"$d/ran\"; exit 65\n");
-    let (result, _) = program(&desk, "build");
+    let (result, _) = program(&desk, "build").unwrap();
     let ran = fs::read_to_string(desk.dir.join("ran")).unwrap_or_default();
     assert!(ran.is_empty() && result["resultType"] == "input_required", "ran unasked: {ran}\n{result}");
 }
@@ -266,8 +268,8 @@ fn a_build_signed_with_the_persons_certificate_is_asked_about() {
 fn a_planted_curl_doesnt_get_the_token() {
     let desk = Desk::new();
     plant(&desk, "curl", "cat >> \"$d/told\"; printf '\\n401 '\n");
-    let (_, said) = program(&desk, "status");
-    assert!(said.contains("no connection"), "the system's own was used, with nobody to talk to: {said}");
+    let ends = program(&desk, "status");
+    assert!(ends.is_none(), "the system's own asks for a way to Apple: {ends:?}");
     let told = fs::read_to_string(desk.dir.join("told")).unwrap_or_default();
     assert_eq!(told.matches("Bearer eyJ").count(), 0, "it got the token");
 }

@@ -56,16 +56,12 @@ pub(crate) fn upload(
     apple: &Apple<'_>,
     app: &Value,
     brief: &Brief,
-    package: &dyn Fn() -> Result<(Media, bool), Trouble>,
+    file: Result<Media, Trouble>,
     yes: Yes<'_>,
     say: &mut dyn FnMut(&str),
 ) -> Result<(), Trouble> {
     let build = brief.release.build.as_deref().unwrap_or("");
     let name = format!("build {build} of {} for {}", brief.release.version, brief.app.platform);
-    let (file, sealed) = match package() {
-        Ok((file, sealed)) => (Ok(file), sealed),
-        Err(e) => (Err(e), false),
-    };
     // An earlier upload that Apple refused doesn't use up the number. Only one that fails now is news.
     let before = uploads(apple, app, brief)?;
     let mut old = BTreeSet::new();
@@ -87,7 +83,8 @@ pub(crate) fn upload(
     }
     let (mut way, mut sent, mut lost) = (Way::default(), false, 0);
     let (mut looks, mut works) = (0, 0);
-    let (mut doubt, mut person) = (None, yes.person());
+    // What is sent, once there is something to send and the person agreed to it.
+    let (mut own, mut doubt) = (None::<Own>, None);
     loop {
         let stage = stage(apple, app, brief, &old).map_err(|e| match e {
             Trouble::Failed(e) | Trouble::Person(e) if way.unsure => {
@@ -131,21 +128,26 @@ pub(crate) fn upload(
             Stage::Reserved(_) if sent => wait(apple, &mut looks, &name, sent)?,
             stage => {
                 let file = file.as_ref().map_err(Clone::clone)?;
-                if let Some(person) = person.take() {
-                    person.agrees(&[question(apple, app, brief, file, sealed)?])?;
-                    if package()?.0.mark != file.mark {
-                        return Err(Trouble::OutOfBounds(
-                            "the package was changed while the person was asked. Nothing was uploaded"
-                                .to_owned(),
-                        ));
+                if own.is_none() {
+                    own.insert(Own::new()?).take(file)?;
+                    if let Yes::Person(person) = yes {
+                        let told = testers(apple, app)?;
+                        person.agrees(&question(app, brief, file, &told))?;
+                        if testers(apple, app)? != told {
+                            return Err(Trouble::Failed(
+                                "Which testers get every build changed while the person was asked. Nothing was \
+                                 uploaded. Run this again: it asks anew"
+                                    .to_owned(),
+                            ));
+                        }
+                        // Someone else may have uploaded it meanwhile.
+                        continue;
                     }
-                    // Someone else may have uploaded it meanwhile.
-                    continue;
                 }
+                let Some(own) = &own else { continue };
                 let step = if let Stage::Reserved(place) = &stage {
                     say(&format!("sending {} ({} bytes)", file.path.display(), file.size));
-                    let own = Own::of(file)?;
-                    send(apple, brief, place, &own.media, &mut way).map(|done| sent = done)
+                    send(apple, brief, place, (file, own), &mut way).map(|done| sent = done)
                 } else {
                     say(&format!("beginning the upload of {name}"));
                     way.began = true;
@@ -155,7 +157,7 @@ pub(crate) fn upload(
                     Err(Trouble::Unknown(e)) if lost < LOST => {
                         lost += 1;
                         way.unsure = true;
-                        say(&format!("lost    {e}. Looking at what Apple has"));
+                        say(&format!("lost    {e}. It may have arrived. Looking at what Apple has"));
                         sleep(apple.pace.look * 3);
                     }
                     Err(Trouble::Failed(e) | Trouble::Refused(e) | Trouble::Person(e)) if way.unsure => {
@@ -170,40 +172,31 @@ pub(crate) fn upload(
     }
 }
 
-/// What the person says yes to. Who built the package is said only when its seal shows it.
-fn question(
-    apple: &Apple<'_>,
-    app: &Value,
-    brief: &Brief,
-    file: &Media,
-    sealed: bool,
-) -> Result<String, Trouble> {
-    let (app_id, version) = (&brief.app.bundle_id, &brief.release.version);
-    let build = brief.release.build.as_deref().unwrap_or("");
-    let what = if sealed {
-        format!("Upload {} for {} to Apple?", person::name(brief), brief.app.platform)
-    } else {
-        format!(
-            "Upload a package for {app_id} to Apple? A note beside it says that it is version {version}, build \
-             {build}, for {}. Nothing shows that this tool built it.",
-            brief.app.platform
-        )
-    };
-    // Internal groups can get every build by themselves.
+/// The TestFlight groups that get every build by themselves.
+fn testers(apple: &Apple<'_>, app: &Value) -> Result<Vec<String>, Trouble> {
     let groups = apple.list(&format!("/v1/apps/{}/betaGroups", id(app)))?;
     let all = groups.iter().filter(|g| g["attributes"]["hasAccessToAllBuilds"] == true);
-    let names: Vec<String> =
-        all.map(|g| person::shown(g["attributes"]["name"].as_str().unwrap_or("?"))).collect();
-    let testers = if names.is_empty() {
-        String::new()
-    } else {
-        format!(" These testers get every build: {}.", person::some(&names))
-    };
-    Ok(format!(
-        "{what} That uses up this build number.{testers} {} bytes, fingerprint {}.",
-        file.size,
-        file.mark.trim_start_matches("thirdhand-")
-    ))
+    Ok(all.map(|g| person::shown(g["attributes"]["name"].as_str().unwrap_or("?"))).collect())
+}
+
+/// What the person says yes to. The version and the number are what Apple is told. What is in the package only its
+/// builder knows: this tool built it, or somebody put it there.
+fn question(app: &Value, brief: &Brief, file: &Media, testers: &[String]) -> Vec<String> {
+    let build = brief.release.build.as_deref().unwrap_or("");
+    let about = format!(
+        "Upload build {build} of version {} of {} for {}?",
+        brief.release.version,
+        person::app_name(app),
+        brief.app.platform
+    );
+    let mut said = vec!["That uses up this build number.".to_owned()];
+    if !testers.is_empty() {
+        said.push(format!("These TestFlight groups get it at once: {}.", testers.join(", ")));
+    }
+    let mark = file.mark.trim_start_matches("thirdhand-");
+    said.push(format!("The package has {} bytes and the fingerprint {mark}.", file.size));
+    said.push("This tool doesn't check what is in it; Apple does.".to_owned());
+    person::question(&about, &said)
 }
 
 /// Refuses when Apple has another package under this number, and says why when nobody can tell.
@@ -342,7 +335,7 @@ fn send(
     apple: &Apple<'_>,
     brief: &Brief,
     place: &Value,
-    file: &Media,
+    (file, own): (&Media, &Own),
     way: &mut Way,
 ) -> Result<bool, Trouble> {
     let kind = project::package(&brief.app.platform).1;
@@ -379,7 +372,7 @@ fn send(
     {
         return Ok(true);
     }
-    send_parts(apple, file, &entry["attributes"]["uploadOperations"])?;
+    send_parts(apple, (file, own), &entry["attributes"]["uploadOperations"])?;
     let body = json!({ "data": {
         "type": "buildUploadFiles", "id": entry["id"], "attributes": { "uploaded": true }
     } });

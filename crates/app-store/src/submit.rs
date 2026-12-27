@@ -24,7 +24,7 @@ use crate::plan::{Plan, link};
 use crate::shop;
 use crate::stand::{Next, Stand, Step, date, stand, state};
 use crate::trouble::Trouble;
-use crate::whole::{Whole, goes_out, names, questions, reaches, whole};
+use crate::whole::{Whole, goes_out, names, question, reaches, whole};
 
 /// How often to look for what Apple doesn't show yet, more and more slowly: about ten minutes in all.
 const LOOKS: u32 = 30;
@@ -88,7 +88,7 @@ pub(crate) fn submit(
         (Yes::Code(code), _) => given(code),
         (Yes::Person(_), Next::Wait(_)) => None,
         (Yes::Person(person), _) => {
-            person.agrees(&questions(ready, app, &stand, &all))?;
+            person.agrees(&question(ready, app, &stand, &all))?;
             Some(hour)
         }
     };
@@ -302,7 +302,10 @@ fn go(
                         say(&format!("wrote   {}", step.name()));
                     }
                     Err(Trouble::Unknown(e)) => {
-                        say(&format!("lost    {}: {e}. Looking at what Apple has", step.name()));
+                        say(&format!(
+                            "lost    {}: {e}. It may have arrived. Looking at what Apple has",
+                            step.name()
+                        ));
                     }
                     Err(Trouble::Refused(e)) => {
                         say(&format!("refused {}: {e}. Looking at what Apple has", step.name()));

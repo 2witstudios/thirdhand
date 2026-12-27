@@ -1,22 +1,23 @@
-//! Closes the gap between Apple and the brief: look, write what differs, look again, until nothing differs.
+//! Closes the gap between Apple and the brief: look, write what differs, look again, until nothing differs. What may be
+//! written is settled before the first write.
 //!
 //! After a lost connection it looks before anything else. So a write that arrived is found, and never repeated.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 use std::thread::sleep;
 
 use serde_json::{Value, json};
 
 use crate::apple::Apple;
-use crate::brief::Brief;
 use crate::check::Media;
-use crate::kept::{self, Kept};
+use crate::kept;
 use crate::look::{Ready, look};
 use crate::own::Own;
 use crate::person::{self, Yes};
-use crate::plan::{Act, Change, Plan, Write};
+use crate::plan::{Act, Plan, Write};
+use crate::told::{self, Told, UPLOAD};
 use crate::trouble::Trouble;
-use crate::wire::Body;
 
 /// How many writes may get lost before we call the connection bad.
 const LOST: u32 = 5;
@@ -25,41 +26,62 @@ const LOOKS: u32 = 30;
 /// How often to look for a lost write, with nothing else to do, before it counts as never arrived.
 const MISSING: u32 = 6;
 
-/// Fills in the version. Returns the last look, which says what is still open.
+/// Fills in the version. Reads everything, asks once for all of it, keeps what goes, and then carries out only that.
+/// Returns the last look, which says what is still open.
 pub(crate) fn fill(
     apple: &Apple<'_>,
     app: &Value,
     ready: &Ready,
-    (yes, kept, now): (Yes<'_>, &Kept<'_>, u64),
+    (yes, keeps, now): (Yes<'_>, Option<&Path>, u64),
     say: &mut dyn FnMut(&str),
 ) -> Result<Plan, Trouble> {
-    until_same(apple, &mut || look(apple, app, ready), Bound::Fills(yes, &ready.brief, kept, now), say)
+    let mut plan = look(apple, app, ready)?;
+    // What Apple is still working on can't be planned with.
+    for n in 0..LOOKS {
+        if !plan.waiting.iter().any(|w| w.soon) {
+            break;
+        }
+        sleep(apple.pace.look * (1 + n / 5));
+        plan = look(apple, app, ready)?;
+    }
+    if !plan.questions.is_empty() || plan.writes.is_empty() {
+        return Ok(plan);
+    }
+    let mut own = Own::new()?;
+    let changes = plan.writes.iter().flat_map(|w| &w.changes).chain(&plan.later);
+    for media in changes.filter_map(|c| ready.files.get(c.what.strip_prefix(UPLOAD)?)) {
+        own.take(media)?;
+    }
+    if let Yes::Person(person) = yes {
+        person.agrees(&person::fill(app, &ready.brief, &plan))?;
+    }
+    let replaced = told::replaced(&plan);
+    if !replaced.is_empty() {
+        let file = kept::keep(keeps, &ready.brief, &replaced, apple, now)?;
+        say(&format!("kept    what is replaced: {}", file.display()));
+    }
+    until_same(apple, &mut || look(apple, app, ready), &Bound::Planned(&Told::of(&plan), &own), say)
 }
 
 /// What may be written.
 pub(crate) enum Bound<'a> {
-    /// Only these changes, word for word, which the person has seen.
+    /// Only these changes, word for word.
     Seen(&'a BTreeSet<String>),
-    /// Whatever differs. What it replaces is kept. If the person can be asked, they are, before a write that reaches
-    /// people, can't be undone, or replaces what somebody else did.
-    Fills(Yes<'a>, &'a Brief, &'a Kept<'a>, u64),
+    /// What was planned, with files only from here.
+    Planned(&'a Told, &'a Own),
 }
 
 /// Looks, writes what differs, and looks again until nothing does.
 pub(crate) fn until_same(
     apple: &Apple<'_>,
     look: &mut dyn FnMut() -> Result<Plan, Trouble>,
-    bound: Bound<'_>,
+    bound: &Bound<'_>,
     say: &mut dyn FnMut(&str),
 ) -> Result<Plan, Trouble> {
     // The changes Apple accepted, the writes it refused, and those that got lost.
     let (mut accepted, mut refused) = (BTreeSet::<String>::new(), BTreeSet::<String>::new());
-    let mut missing: BTreeMap<String, (u32, Write)> = BTreeMap::new();
-    // Those that arrived although their answer got lost, and those that never showed.
-    let (mut arrived, mut perhaps) = (BTreeSet::<String>::new(), BTreeSet::<String>::new());
+    let mut missing: BTreeMap<String, u32> = BTreeMap::new();
     let (mut lost, mut looks) = (0, 0);
-    // The changes the person said yes to, whether this run made the version, and how much it replaced.
-    let (mut agreed, mut fresh, mut replaced) = (BTreeSet::<String>::new(), false, 0);
     loop {
         // Whatever ends this while a write is missing, that write may have arrived.
         let plan = look().map_err(|e| match missing.keys().next() {
@@ -69,27 +91,7 @@ pub(crate) fn until_same(
         let open: Vec<&Write> = plan.writes.iter().filter(|w| !refused.contains(&w.name())).collect();
         let settled = open.is_empty() && !plan.waiting.iter().any(|w| w.soon);
         // While a write is missing nothing else is sent: the others may need it.
-        let waits = |name: &String| open.iter().any(|w| w.name() == *name);
-        let over = missing.extract_if(.., |name, (n, _)| *n == 0 || !waits(name));
-        for (name, (_, write)) in over.collect::<Vec<_>>() {
-            if waits(&name) {
-                perhaps.insert(name);
-                continue;
-            }
-            fresh |= makes_the_version(&write);
-            arrived.extend(write.changes.iter().map(|c| c.what.clone()));
-            if let Bound::Fills(_, _, kept, _) = bound {
-                let shows = |c: &&Change| plan.same.contains(&c.what) || c.what.contains(": ");
-                kept.own(write.changes.iter().filter(shows))?;
-            }
-        }
-        if let Bound::Fills(_, _, kept, _) = bound {
-            let ours = |c: &&Change| {
-                let mut slot = accepted.union(&arrived).filter(|a| a.contains(": "));
-                slot.any(|a| kept::field(a) == kept::field(&c.what))
-            };
-            kept.own(plan.orders.iter().filter(ours))?;
-        }
+        missing.retain(|name, n| *n > 0 && open.iter().any(|w| w.name() == *name));
         if let (Some(question), Some(name)) = (plan.questions.first(), missing.keys().next()) {
             return Err(Trouble::Unknown(format!("{name}. After that, a question came up: {question}")));
         }
@@ -108,62 +110,33 @@ pub(crate) fn until_same(
                 let gone = missing.into_keys().next();
                 return gone.map_or(Ok(plan), |name| Err(Trouble::Unknown(name)));
             }
-            missing.values_mut().for_each(|(n, _)| *n = n.saturating_sub(1));
+            missing.values_mut().for_each(|n| *n = n.saturating_sub(1));
             sleep(apple.pace.look * (1 + looks / 5));
             continue;
         }
-        match bound {
-            Bound::Seen(seen) => {
-                let mut all = now.iter().flat_map(|w| &w.changes);
-                if let Some(new) = all.find(|c| !seen.contains(&c.exact())) {
-                    return Err(Trouble::OutOfBounds(format!("a change the person hasn't seen: {new}")));
-                }
-            }
-            Bound::Fills(Yes::Person(person), brief, kept, _) => {
-                let mut open = person::about(brief, &now, &plan.later, kept, fresh);
-                // One without changes is about the app as a whole, and comes once.
-                open.retain(|_, all| all.is_empty() || !all.iter().all(|c| agreed.contains(&c.exact())));
-                if !open.is_empty() {
-                    let sent: BTreeSet<&String> = accepted.union(&arrived).collect();
-                    person
-                        .agrees(&open.keys().cloned().collect::<Vec<_>>())
-                        .map_err(|e| after(e, &sent, &perhaps))?;
-                    agreed.extend(open.values().flatten().map(|c| c.exact()));
-                    if now.iter().any(|w| kept::fills(w)) {
-                        kept.know_app()?;
-                    }
-                    // That took a while: only what still differs in the same way is written.
-                    continue;
-                }
-            }
-            Bound::Fills(Yes::Code(_), _, kept, _) => {
-                if now.iter().any(|w| kept::fills(w)) {
-                    kept.know_app()?;
-                }
-            }
+        let strange = match bound {
+            Bound::Seen(seen) => now.iter().flat_map(|w| &w.changes).find(|c| !seen.contains(&c.exact())),
+            Bound::Planned(told, _) => now.iter().find_map(|w| told.lacks(w)),
+        };
+        if let Some(new) = strange {
+            return Err(Trouble::OutOfBounds(format!(
+                "a change that wasn't planned, because somebody else changed this meanwhile: {new}. Stopped there. \
+                 Run this again: it makes a new plan"
+            )));
         }
         for write in now {
-            if let Bound::Fills(_, _, kept, now) = bound {
-                let count = kept.note(write, now)?;
-                if replaced == 0 && count > 0 {
-                    say(&format!("kept    what was there before, in {} beside the brief", kept.name()));
-                }
-                replaced += count;
-            }
-            match make(apple, &write.act) {
+            match make(apple, &write.act, bound) {
                 Ok(()) => {
-                    fresh |= makes_the_version(write);
-                    perhaps.remove(&write.name());
-                    if let Bound::Fills(_, _, kept, _) = bound {
-                        kept.own(write.changes.iter())?;
-                    }
                     accepted.extend(write.changes.iter().map(|c| c.what.clone()));
                     write.changes.iter().for_each(|c| say(&format!("wrote   {c}")));
                 }
                 Err(Trouble::Unknown(e)) if lost < LOST => {
                     lost += 1;
-                    missing.insert(write.name(), (MISSING, write.clone()));
-                    say(&format!("lost    {}: {e}. Looking at what Apple has", write.name()));
+                    missing.insert(write.name(), MISSING);
+                    say(&format!(
+                        "lost    {}: {e}. It may have arrived. Looking at what Apple has",
+                        write.name()
+                    ));
                     // It may still be on its way.
                     sleep(apple.pace.look * 3);
                     break;
@@ -179,36 +152,24 @@ pub(crate) fn until_same(
     }
 }
 
-/// A no says what was sent before it: a yes to one question isn't undone by a no to the next.
-fn after(no: Trouble, sent: &BTreeSet<&String>, perhaps: &BTreeSet<String>) -> Trouble {
-    let Trouble::Person(no) = no else { return no };
-    let list =
-        |all: &mut dyn Iterator<Item = &String>| all.map(String::as_str).collect::<Vec<_>>().join(", ");
-    let sent = match list(&mut sent.iter().copied()) {
-        none if none.is_empty() && perhaps.is_empty() => " Nothing was sent before that.".to_owned(),
-        none if none.is_empty() => String::new(),
-        sent => format!(" Sent before that, and still there: {sent}"),
-    };
-    let lost = match list(&mut perhaps.iter()) {
-        none if none.is_empty() => String::new(),
-        lost => format!(" Sent, and nobody knows whether it arrived: {lost}"),
-    };
-    Trouble::Person(format!("{no}{sent}{lost}"))
-}
-
-fn makes_the_version(write: &Write) -> bool {
-    matches!(&write.act, Act::Send { path, .. } if path == "/v1/appStoreVersions")
-}
-
-fn make(apple: &Apple<'_>, act: &Act) -> Result<(), Trouble> {
-    match act {
-        Act::Send { method, path, body } => apple.write(method, path, body).map(drop),
-        Act::Upload { media, library, reserved } => upload(apple, media, library, reserved.as_ref()),
+fn make(apple: &Apple<'_>, act: &Act, bound: &Bound<'_>) -> Result<(), Trouble> {
+    match (act, bound) {
+        (Act::Send { method, path, body }, _) => apple.write(method, path, body).map(drop),
+        (Act::Upload { media, library, reserved }, Bound::Planned(_, own)) => {
+            upload(apple, (media, own), library, reserved.as_ref())
+        }
+        (Act::Upload { .. }, Bound::Seen(_)) => {
+            Err(Trouble::OutOfBounds("no file belongs to these changes".to_owned()))
+        }
     }
 }
 
-fn upload(apple: &Apple<'_>, media: &Media, library: &str, reserved: Option<&Value>) -> Result<(), Trouble> {
-    let own = Own::of(media)?;
+fn upload(
+    apple: &Apple<'_>,
+    (media, own): (&Media, &Own),
+    library: &str,
+    reserved: Option<&Value>,
+) -> Result<(), Trouble> {
     let kind = if media.picture.is_some() { "appAssetLibraryImages" } else { "appAssetLibraryVideos" };
     let place = match reserved {
         Some(place) => place.clone(),
@@ -226,14 +187,18 @@ fn upload(apple: &Apple<'_>, media: &Media, library: &str, reserved: Option<&Val
             apple.write("POST", &format!("/v1/{kind}"), &body)?["data"].take()
         }
     };
-    send_parts(apple, &own.media, &place["attributes"]["uploadOperations"])?;
+    send_parts(apple, (media, own), &place["attributes"]["uploadOperations"])?;
     let id = &place["id"];
     let body = json!({ "data": { "type": kind, "id": id, "attributes": { "uploaded": true } } });
     apple.write("PATCH", &format!("/v1/{kind}/{}", id.as_str().unwrap_or("")), &body).map(drop)
 }
 
 /// Sends a file in the parts Apple asked for.
-pub(crate) fn send_parts(apple: &Apple<'_>, media: &Media, parts: &Value) -> Result<(), Trouble> {
+pub(crate) fn send_parts(
+    apple: &Apple<'_>,
+    (media, own): (&Media, &Own),
+    parts: &Value,
+) -> Result<(), Trouble> {
     let parts = parts.as_array().filter(|p| !p.is_empty());
     let parts = parts.ok_or_else(|| Trouble::Failed("Apple didn't say where to send the file".to_owned()))?;
     for part in parts {
@@ -241,7 +206,7 @@ pub(crate) fn send_parts(apple: &Apple<'_>, media: &Media, parts: &Value) -> Res
         let headers = part["requestHeaders"].as_array().into_iter().flatten();
         let headers = headers.map(|h| (text(&h["name"]), text(&h["value"]))).collect();
         let (offset, length) = (part["offset"].as_u64().unwrap_or(0), part["length"].as_u64().unwrap_or(0));
-        let body = Body::Part { file: media.path.clone(), offset, length };
+        let body = own.part(media, offset, length)?;
         apple.put(&text(&part["method"]), &text(&part["url"]), headers, body)?;
     }
     Ok(())

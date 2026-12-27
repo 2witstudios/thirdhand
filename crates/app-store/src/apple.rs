@@ -95,11 +95,6 @@ impl<'a> Apple<'a> {
         self.bounds.borrow_mut().open(SUBMIT);
     }
 
-    /// For sealing what this tool wrote. It doesn't give the key away.
-    pub(crate) fn seal(&self) -> [u8; 32] {
-        self.key.seal()
-    }
-
     /// The same value without any secret, however deep in it.
     pub(crate) fn hidden(&self, value: &Value) -> Value {
         match value {

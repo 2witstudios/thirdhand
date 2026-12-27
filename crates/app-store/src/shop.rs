@@ -17,7 +17,7 @@ use crate::fill::{self, Bound};
 use crate::live::{Live, live};
 use crate::look::id;
 use crate::moment::day;
-use crate::person::Yes;
+use crate::person::{self, Yes};
 use crate::plan::{Act, Change, Plan, Waiting, Want, Write, link};
 use crate::trouble::Trouble;
 
@@ -316,14 +316,13 @@ pub(crate) fn store(
     if let Yes::Person(person) = yes {
         let live_now = live(apple, app)?;
         let when = match live_now {
-            Live::Yes => "It is on the App Store, so this reaches people at once, without a review.",
+            Live::Yes => "It is on the App Store: this reaches people at once, without a review.",
             Live::No => "It isn't on the App Store yet.",
             Live::Perhaps => {
                 "It is on its way to the App Store or there already, so this can reach people at once, without a review."
             }
         };
-        let ask = |c: &String| format!("Change this for {}? {c}. {when}", brief.app.bundle_id);
-        person.agrees(&named.iter().map(ask).collect::<Vec<_>>())?;
+        person.agrees(&person::store(app, brief, &plan, when))?;
         if live(apple, app)? != live_now {
             return Err(Trouble::Failed(
                 "Whether the app is on the App Store changed while the person was asked. Nothing was changed. Run \
@@ -352,7 +351,7 @@ pub(crate) fn store(
     }
     apple.may_change_store();
     // The yes was for these and nothing else.
-    let plan = fill::until_same(apple, &mut || look(apple, app, brief), Bound::Seen(&seen), say)?;
+    let plan = fill::until_same(apple, &mut || look(apple, app, brief), &Bound::Seen(&seen), say)?;
     Ok((plan, String::new()))
 }
 
