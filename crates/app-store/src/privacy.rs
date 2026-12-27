@@ -3,8 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::asked::{Say, line};
 use crate::brief::Privacy;
-use crate::words::{Say, line};
 
 /// Types of data, as Apple groups them.
 pub const DATA: [(&str, &[&str]); 16] = [
@@ -160,6 +160,15 @@ pub(crate) fn read(page: &str) -> Result<Answers, String> {
         }
     }
     begins.sort_unstable();
+    // The rest of the page may say anything but an answer: Apple can add a type of data that isn't known here.
+    let apart = |text: &str| {
+        let text = text.to_lowercase();
+        if ["linked to the user", "used for tracking"].iter().any(|shape| text.contains(shape)) {
+            return Err("the page shows an answer about something that isn't known here".to_owned());
+        }
+        Ok(())
+    };
+    apart(&page[..begins.first().map_or(page.len(), |b| b.0)])?;
     let none = page.contains("Data Not Collected");
     if begins.is_empty() {
         return if none { Ok(Answers::new()) } else { Err("the page shows no answers".to_owned()) };
@@ -173,7 +182,9 @@ pub(crate) fn read(page: &str) -> Result<Answers, String> {
         let text = page[*from..next.unwrap_or(page.len())].trim();
         let (answer, rest) = one(text).ok_or_else(|| format!("the line of {name} can't be read whole"))?;
         // After the last line comes the rest of the page.
-        if next.is_some() && !rest.trim().is_empty() {
+        if next.is_none() {
+            apart(rest)?;
+        } else if !rest.trim().is_empty() {
             return Err(format!("the line of {name} says more than the answers"));
         }
         if answers.insert(name, answer).is_some() {
@@ -201,6 +212,31 @@ fn one(text: &str) -> Option<(Answer, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Apple adds a type of data. Wherever its line stands, one more statement is on the page than was read.
+    #[test]
+    fn an_answer_about_an_unknown_type_is_never_passed_over() {
+        let new = "Edit Sleep Data Analytics. Linked to the user. Used for tracking.";
+        let not = "Edit Sleep Data Analytics. Not linked to the user. Not used for tracking.";
+        let other = ONE.replace("Crash", "Performance");
+        for new in
+            [new, not, "Edit Sleep Data Analytics. Linked to the user.", "Sleep Data. Used for tracking"]
+        {
+            for page in [
+                format!("App Privacy {new} {ONE} Help"),
+                format!("App Privacy {ONE} {new} Help"),
+                format!("App Privacy {ONE} {new} {other} Help"),
+                format!("App Privacy {new} Help"),
+                format!("App Privacy Data Not Collected {new} Help"),
+            ] {
+                assert!(read(&page).is_err(), "{page}");
+            }
+        }
+        let page = format!(
+            "Data Types {ONE} {other} Data Used to Track You Data Linked to You Data Not Linked to You"
+        );
+        assert_eq!(read(&page).unwrap().len(), 2);
+    }
 
     const ONE: &str =
         "Edit Crash Data App Functionality, Analytics. Not linked to the user. Not used for tracking.";

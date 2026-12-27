@@ -186,7 +186,7 @@ impl Guard {
                     None => !matches!(need.spot, Where::Site(Site::Untold) | Where::AnySite),
                     what => what == Some(What::Front),
                 };
-                let Words { text: mut what, whole } = what.unwrap_or_else(|| words(&found));
+                let Words { text: mut what, first, whole } = what.unwrap_or_else(|| words(&found));
                 let Offer { always, for_job, never } =
                     more.unwrap_or_else(|| offer(&ruling, &deed, marked, whole));
                 let Caller { job, until_closed, .. } = table.caller();
@@ -201,6 +201,7 @@ impl Guard {
                     window: title(&app, &action, view),
                     risk: found.risks[0],
                     what,
+                    first,
                     caller: clip(&plainly(&table.caller().name), 40),
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
                     always,
@@ -267,6 +268,7 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
         app: plainly(&app.name),
         window: String::new(),
         risk,
+        first: what.clone(),
         what,
         caller: clip(&plainly(&table.caller().name), 40),
         exactly: Exactly::place(app, &need.spot),

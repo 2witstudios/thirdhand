@@ -1,12 +1,13 @@
 //! What was found out about a step: every risk in it, what it is called and where it leads.
 
 use crate::habit::Habit;
+use crate::list::distinct;
 use crate::place::Site;
 use crate::risk::Risk;
 use crate::rules::What;
 
 /// Why a person should decide on something.
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, Default, PartialEq, Debug)]
 pub(crate) struct Found {
     /// Every risk in it: those of its name first, then those the window speaks of. All of them have to be allowed.
     pub(crate) risks: Vec<Risk>,
@@ -30,14 +31,7 @@ impl Found {
     }
 
     pub(crate) fn new(risk: Risk, title: impl Into<String>) -> Found {
-        Found {
-            risks: vec![risk],
-            title: title.into(),
-            says: Vec::new(),
-            habit: None,
-            to: Vec::new(),
-            sale: false,
-        }
+        Found { risks: vec![risk], title: title.into(), ..Found::default() }
     }
 
     /// Adds what else it may come to.
@@ -50,15 +44,8 @@ impl Found {
 
     /// Everything it does. Going to a website that can be told is being there, which is asked by itself.
     pub(crate) fn whats(&self) -> Vec<What> {
-        let mut whats: Vec<What> = Vec::new();
-        for risk in &self.risks {
-            let told = !self.to.contains(&Site::Untold);
-            let what = if *risk == Risk::Go && told { What::Change } else { risk.what() };
-            if !whats.contains(&what) {
-                whats.push(what);
-            }
-        }
-        whats
+        let told = !self.to.contains(&Site::Untold);
+        distinct(self.risks.iter().map(|r| if *r == Risk::Go && told { What::Change } else { r.what() }))
     }
 
     /// Whether something about it couldn't be read, which is more than that it isn't known.
@@ -73,14 +60,6 @@ impl Found {
         }
         let last = |r: &Risk| matches!(r, Risk::Marked | Risk::Unclear | Risk::Unread);
         risks.sort_by_key(|r| if last(r) { *r as u8 } else { 0 });
-        let mut seen = Vec::new();
-        risks.retain(|r| {
-            !seen.contains(r) && {
-                seen.push(*r);
-                true
-            }
-        });
-        let first = *risks.first()?;
-        Some(Found { risks, ..Found::new(first, title) })
+        (!risks.is_empty()).then(|| Found { risks: distinct(risks), title, ..Found::default() })
     }
 }

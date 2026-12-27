@@ -224,10 +224,11 @@ impl<'a> Run<'a> {
     pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {
         let case = Case {
             app: self.watch.app.clone(),
-            action,
             view: &self.seen,
-            marked: self.marked,
+            // The agent's "risky" is about what is done there, and not about coming forward for it.
+            marked: self.marked && !matches!(action, Action::Front),
             now: self.watch.now(),
+            action,
         };
         self.guard.judge(self.table, case, yes)
     }
