@@ -55,7 +55,7 @@ enum Files {
         }
         // The first window that an app ever opens has no sidebar yet; the next one has.
         guard let file = found else {
-            throw Fail("the window shows no \(missing), " + (began ? "which may be hidden\(kept)" : "and no way there\(kept). Click Cancel, open it again and choose once more; if that fails too, the file has to be in another folder"))
+            throw Fail("the window shows no \(missing), " + (began ? "which may be hidden\(kept)" : "and no way there\(kept). Click Cancel, open it again and choose once more. If that fails too, tell the person; don’t copy the file elsewhere"))
         }
         let selected = try select(file, halt)
         let end = Date().addingTimeInterval(2)
