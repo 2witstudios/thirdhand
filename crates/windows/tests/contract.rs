@@ -328,16 +328,15 @@ fn how_late_the_front_is_reported() {
             form.front() == run_of(window)
         });
     }
-    // It has an order of its own, so any other app will do.
+    // It has an order of its own, so any app will do: pressed right after a switch, it can choose the same.
     let tab = |_| {
-        wait(&form.hands, "an app before Alt+Tab", || form.front().is_some());
-        let was = form.front();
         press(VK_MENU, false);
         press(VK_TAB, false);
         press(VK_TAB, true);
         let from = now();
         press(VK_MENU, true);
-        wait(&form.hands, "Alt+Tab", || form.front().is_some_and(|f| Some(f) != was));
+        wait(&form.hands, "Alt+Tab to begin", person::choosing);
+        wait(&form.hands, "Alt+Tab", || form.front().is_some());
         let took = now().since(from);
         wait(&form.hands, "Alt+Tab in the record", || form.front().is_some_and(says));
         took

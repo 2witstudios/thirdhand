@@ -26,7 +26,11 @@ pub(crate) fn kind_in_front() -> String {
 pub(crate) fn in_front() -> Option<u64> {
     // SAFETY: takes nothing.
     let run = run_of(unsafe { GetForegroundWindow() });
-    run.filter(|_| kind_in_front() != "ForegroundStaging")
+    run.filter(|_| !choosing())
+}
+
+pub(crate) fn choosing() -> bool {
+    kind_in_front() == "ForegroundStaging"
 }
 
 /// A click of the person's, near the lower right corner, where the form has nothing.
