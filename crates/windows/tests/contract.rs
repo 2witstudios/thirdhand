@@ -261,9 +261,10 @@ fn how_late_the_front_is_reported() {
         let from = now();
         press(VK_MENU, true);
         wait(&form.hands, "Alt+Tab to begin", person::choosing);
-        wait(&form.hands, "Alt+Tab", || form.front().is_some());
+        // The list itself may still be there. It is no app, and the record passes over it.
+        wait(&form.hands, "Alt+Tab", || person::chosen().is_some());
         let took = now().since(from);
-        wait(&form.hands, "Alt+Tab in the record", || form.front().is_some_and(says));
+        wait(&form.hands, "Alt+Tab in the record", || person::chosen().is_some_and(says));
         took
     };
     let took = (0..10).map(tab).collect();
