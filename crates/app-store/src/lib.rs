@@ -5,12 +5,10 @@ pub mod apple;
 mod ask;
 pub mod bounds;
 pub mod brief;
-mod build;
 pub mod check;
 pub mod fill;
 mod groups;
 pub mod kept;
-mod keyfile;
 pub mod lists;
 mod live;
 pub mod look;
@@ -22,18 +20,15 @@ pub mod person;
 pub mod picture;
 mod place;
 pub mod plan;
-pub mod programs;
 pub mod project;
 pub mod secrets;
 mod shop;
 mod shots;
-mod signing;
 mod stand;
 mod status;
 mod stood;
 mod submit;
 mod told;
-pub mod trouble;
 mod upload;
 mod whole;
 pub mod wire;
@@ -42,6 +37,9 @@ mod words;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
+use xcode_build::build;
+pub use xcode_build::{programs, trouble};
+
 use crate::apple::{APPLE, Apple, Pace};
 use crate::brief::Brief;
 use crate::check::Files;
@@ -49,7 +47,7 @@ use crate::look::Ready;
 use crate::person::{Person, Yes};
 use crate::plan::Plan;
 use crate::programs::Programs;
-use crate::project::Place;
+use crate::project::{Place, wanted};
 use crate::secrets::{Key, Secrets};
 use crate::trouble::Trouble;
 use crate::wire::{Curl, Wire};
@@ -195,7 +193,12 @@ fn command_of(
             person.agrees(&person::build(app.as_ref(), &brief, &project, &quotes)?)?;
         }
         let key = (project.signing == "cloud").then(key).transpose()?.map(|k| k.0);
-        build::build(&brief, &project, dir, (key.as_deref(), &outside.programs), say)?;
+        let key = key.as_deref().map(|text| build::Key {
+            text,
+            id: &brief.access.key_id,
+            issuer: brief.access.issuer_id.as_deref().unwrap_or_default(),
+        });
+        build::build(&wanted(&brief), &project, dir, (key, &outside.programs), say)?;
         return Ok(0);
     }
     let open = if command == "upload" { project::numbers(&brief) } else { Vec::new() };
@@ -216,7 +219,7 @@ fn command_of(
             &apple,
             &app,
             &brief,
-            Place::of(&brief, dir).package(&brief),
+            Place::of(&wanted(&brief), dir).package(&wanted(&brief)).map(own::shown),
             (yes, outside.keeps.as_deref()),
             say,
         )?;

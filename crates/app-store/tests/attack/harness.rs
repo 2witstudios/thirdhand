@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use app_store::brief::Brief;
 use app_store::mcp::Tools;
-use app_store::project::Place;
+use app_store::project::{Place, wanted};
 use app_store::wire::{Body, Request, Sent, Wire};
 use asc::api::store::{OURS, Thing};
 use asc::api::{Fake, key};
@@ -279,11 +279,11 @@ pub fn quiet() -> Desk {
 /// Puts a package where `build` puts it.
 pub fn package(desk: &Desk, content: &str) -> std::path::PathBuf {
     let brief = Brief::read(&fs::read_to_string(desk.dir.join("brief.toml")).unwrap()).unwrap();
-    let place = Place::of(&brief, &desk.dir);
+    let place = Place::of(&wanted(&brief), &desk.dir);
     fs::create_dir_all(place.export()).unwrap();
     let file = place.export().join("Notes.ipa");
     fs::write(&file, content).unwrap();
-    place.keep(&brief).unwrap();
+    place.keep(&wanted(&brief)).unwrap();
     file
 }
 

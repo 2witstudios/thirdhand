@@ -3,7 +3,7 @@
 use std::fs;
 
 use app_store::brief::Brief;
-use app_store::project::Place;
+use app_store::project::{Place, wanted};
 
 use crate::bench::{Desk, Ran};
 use crate::secrets::clean;
@@ -18,10 +18,10 @@ pub(crate) fn built() -> Desk {
 
 pub(crate) fn package(desk: &Desk, content: &str) {
     let brief = Brief::read(&fs::read_to_string(desk.dir.join("brief.toml")).unwrap()).unwrap();
-    let place = Place::of(&brief, &desk.dir);
+    let place = Place::of(&wanted(&brief), &desk.dir);
     fs::create_dir_all(place.export()).unwrap();
     fs::write(place.export().join("Notes.ipa"), content).unwrap();
-    place.keep(&brief).unwrap();
+    place.keep(&wanted(&brief)).unwrap();
 }
 
 fn count(fake: &Fake, kind: &str) -> usize {

@@ -9,11 +9,11 @@ dependencies = [
  "asc",
  "asking",
  "p256",
- "rustix",
  "serde",
  "serde_json",
  "sha2",
  "toml",
+ "xcode-build",
 ]
 
 [[package]]
@@ -727,6 +727,16 @@ dependencies = [
  "group",
  "hybrid-array",
  "primefield",
+]
+
+[[package]]
+name = "xcode-build"
+version = "0.2.0"
+dependencies = [
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

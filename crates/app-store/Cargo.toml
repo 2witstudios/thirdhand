@@ -20,10 +20,8 @@ serde_json = "1"
 sha2 = "0.11"
 # The brief's format: text is always quoted, so version 1.10 stays 1.10.
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
-
-[target.'cfg(unix)'.dependencies]
-# Opens a brief's files one folder at a time, without following a link. The standard library can't.
-rustix = { version = "1", default-features = false, features = ["fs", "std"] }
+# Builds with Xcode, and opens files without following a link. It knows nothing of this crate.
+xcode-build.workspace = true
 
 [dev-dependencies]
 # The practice copy of App Store Connect that the tests talk to.

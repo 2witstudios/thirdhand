@@ -43,7 +43,7 @@ impl Programs {
     }
 
     /// Ready to be started, with nothing said to it yet.
-    pub(crate) fn command(&self, name: &str) -> Command {
+    pub fn command(&self, name: &str) -> Command {
         let other = self.instead.as_ref().map(|f| f.join(name)).filter(|p| p.is_file());
         let mut command = Command::new(other.unwrap_or_else(|| system(name)));
         command.env_clear().env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
