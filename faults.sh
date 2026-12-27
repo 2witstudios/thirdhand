@@ -30,8 +30,8 @@ choices-uncommitted ~ choosing.rs ~ || !known && !waits(c, view) ~ || !known && 
 no-end ~ run.rs ~ if answered || self.watch.now() >= end ~ if answered
 marks-pass ~ text.rs ~ c == '<' && opens_mark(&s[at + 1..]) ~ c == '<' && at == 0 && opens_mark(&s[at + 1..])
 list-left-open ~ steps.rs ~ let Some(of) = self.unfolded.clone() else ~ let Some(of) = self.unfolded.clone().filter(|_| self.at > 90) else
-any-change-confirms ~ receipt.rs ~ by_word && took && changed ~ by_word && changed
-nothing-changed ~ receipt.rs ~ by_word && took && changed ~ by_word && took
+any-change-confirms ~ receipt.rs ~ shows_elsewhere(acted) && took && changed ~ shows_elsewhere(acted) && changed
+nothing-changed ~ receipt.rs ~ shows_elsewhere(acted) && took && changed ~ shows_elsewhere(acted) && took
 fields-not-read-again ~ filled.rs ~ if !action.commits() || ~ if true || !action.commits() ||
 risk-ignored ~ guard.rs ~ .filter(|_| !looks) ~ .filter(|_| looks)
 place-not-asked ~ table.rs ~ std::iter::once(None).chain(deed.whats.iter().copied().map(Some)) ~ deed.whats.iter().copied().map(Some)
