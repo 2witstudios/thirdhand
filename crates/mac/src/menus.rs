@@ -5,7 +5,7 @@ use hands::{Answer, Chord, Menu, MenuItem, Moment};
 use crate::act::{self, No};
 use crate::ax::{El, Lost, Names, Value};
 use crate::session::Session;
-use crate::{front, keys, quirks};
+use crate::{clock, front, keys, quirks};
 
 /// Asked of every item, in the order of [`Item`].
 const FACTS: [&str; 7] = [
@@ -166,7 +166,9 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
         return Err(No::Changed);
     }
     let run = u64::try_from(s.pid).map_err(|_| No::Gone)?;
-    if !found.enabled || front::was_in_front(run, quirks::MENU_LAGS) {
+    let was = front::was_in_front(run, quirks::MENU_LAGS);
+    clock::trace(&format!("a menu item: enabled {}, its app just lost the front {was}", found.enabled));
+    if !found.enabled || was {
         return Err(No::Front);
     }
     act::perform(s, &found.el, &["AXPress"], until)
