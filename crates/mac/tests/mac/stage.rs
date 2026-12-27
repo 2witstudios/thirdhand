@@ -214,9 +214,10 @@ fn in_order(form: &Form) {
     let before = form::wait("three apps' windows", || {
         let all = lying();
         if clock::now().0.as_millis() % 1000 < 6 { println!("       {all:?} theirs {} form {} finder {finder}", form.theirs, form.run); }
-        let whose: Vec<u32> = all.iter().map(|w| w.1).collect();
-        let theirs = whose.iter().take_while(|w| **w == form.theirs).count();
-        (theirs == 2 && whose.last() == Some(&form.run) && whose.contains(&finder)).then_some(all)
+        let of = |pid| all.iter().filter(|w| w.1 == pid).copied().collect::<Vec<_>>();
+        let (theirs, finders) = (of(form.theirs), of(finder));
+        (theirs.len() == 2 && !finders.is_empty() && all.last().is_some_and(|w| w.1 == form.run))
+            .then(|| vec![theirs[0], theirs[1], finders[0], *all.last().unwrap()])
     });
     // Finder may open another one meanwhile.
     let order = || lying().into_iter().filter(|w| before.contains(w)).collect::<Vec<_>>();
