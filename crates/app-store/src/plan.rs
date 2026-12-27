@@ -20,6 +20,8 @@ pub struct Plan {
     pub waiting: Vec<Waiting>,
     /// What will differ once the writes are done. It can't be written yet.
     pub later: Vec<Change>,
+    /// What differs and only `app-store store` may write.
+    pub store: Vec<Change>,
 }
 
 /// Something that isn't there yet.
@@ -148,6 +150,7 @@ impl Plan {
             && self.questions.is_empty()
             && self.waiting.is_empty()
             && self.later.is_empty()
+            && self.store.is_empty()
     }
 }
 

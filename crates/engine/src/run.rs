@@ -15,6 +15,7 @@ use crate::view::{Control, Id, Tick, View};
 use crate::watch::{Acted, Seen, Undone, Watch};
 
 /// A field a step filled in, and what it held then.
+#[derive(Clone)]
 pub(crate) struct Filled {
     step: usize,
     action: Action,
@@ -298,13 +299,15 @@ impl<'a> Run<'a> {
                 );
                 return Err(failed(words));
             }
-            // All that changed, in the order they were filled in.
-            let changed: Vec<Action> = self.filled[first..].iter().map(|f| f.action.clone()).collect();
-            for action in &changed {
-                if holds(action, &self.seen) == Some(false) {
-                    self.set_right(action)?;
+            // All that changed, in the order they were filled in. Doing it again would note it as this
+            // step's, or drop it if it fails, and then nobody would look whether it is right.
+            let filled = self.filled.clone();
+            for f in &filled[first..] {
+                if holds(&f.action, &self.seen) == Some(false) {
+                    self.set_right(&f.action)?;
                 }
             }
+            self.filled = filled;
             self.look(Scope::Visible)?;
         }
         Ok(())

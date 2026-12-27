@@ -4,12 +4,12 @@ use app_store::wire::{Request, Sent, Wire};
 use std::cell::RefCell;
 
 use crate::bench::{Desk, FAST, PASSWORD, Ran, apple};
-use crate::fake::{Fake, Fault, key};
 use app_store::{Outside, run};
+use asc::api::{Fake, Fault, key};
 
 /// Nothing of the key, no token, no password.
 #[track_caller]
-fn clean(ran: &Ran) {
+pub(crate) fn clean(ran: &Ran) {
     let key = key();
     let lines = key.lines().filter(|l| !l.starts_with("-----"));
     for secret in lines.chain([PASSWORD, "Bearer", "eyJ", "/signed/"]) {

@@ -1,0 +1,19 @@
+[package]
+name = "asc"
+description = "A practice copy of App Store Connect: its API and its pages, over one store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+# What a request and an answer are, so that the tool talks to this instead of Apple.
+app-store = { path = "../../../crates/app-store" }
+# Checks the tool's token as Apple would.
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "pem", "std"] }
+# What the API and the pages say and hear.
+serde_json = "1"
+
+[lints]
+workspace = true
