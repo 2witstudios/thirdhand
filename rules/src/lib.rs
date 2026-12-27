@@ -16,25 +16,32 @@ pub use people::personal;
 pub const LONGEST_FILE: usize = 400;
 /// Lines in the shared code: everything that ships, but for the parts that have a limit of their own.
 pub const MOST_SHIPPED: usize = 12_500;
-/// Parts that are counted by themselves, the folders of each, and their limits. A platform's crate and its
-/// app are one part, so moving lines from one to the other gains nothing.
-const APART: [(&[&str], usize); 5] = [
+/// Parts that are counted by themselves, the folders of each, and their limits. On Windows a
+/// platform's crate and its app are one part; on the Mac the app has its own, with the crate it is made of.
+const APART: [(&[&str], usize); 6] = [
     (&["crates/app-store/"], 8_000),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
     (&["crates/hands/"], 2_500),
     (&["crates/xcode-build/"], 1_500),
     (&["crates/windows/", "app/windows/"], 6_000),
-    (&["crates/mac/", "app/mac/"], 6_000),
+    (&["crates/mac/"], 6_000),
+    // Being an app on the Mac: launchd, who is calling, updating and going back.
+    (&["crates/mac-app/", "app/mac/"], 1_500),
 ];
-/// Asks nobody and knows no brief: whoever builds with it says what. So nothing of ours may be under it.
-const ALONE: &str = "crates/xcode-build/";
+/// Nothing of ours may be under these. The first asks nobody and knows no brief: whoever builds with it says what. The
+/// second is what an app needs of macOS, and has lines of its own; if it knew the hands or the engine, those lines could
+/// be used to get round the hands' limit.
+const ALONE: [&str; 2] = ["crates/xcode-build/", MAC_APP];
+const MAC_APP: &str = "crates/mac-app/";
+/// The one place that may use it, and so the only one that knows both it and the hands.
+const KNOWS_MAC_APP: &str = "app/mac/";
 /// Direct dependencies of one crate.
 pub const MOST_DEPENDENCIES: usize = 10;
 
 /// The new code. The prototypes beside it are kept to be read, and go away.
 const OURS: [&str; 4] = ["crates/", "app/", "rules/", "proof/"];
 /// They call the system, which can't be done without `unsafe`.
-const PLATFORMS: [&str; 2] = ["crates/mac/", "crates/windows/"];
+const PLATFORMS: [&str; 3] = ["crates/mac/", "crates/mac-app/", "crates/windows/"];
 const SOURCE: [&str; 5] = ["rs", "swift", "py", "sh", "ps1"];
 /// Holds the names that `names` looks for.
 const NAMES: &str = include_str!("../names.txt");
