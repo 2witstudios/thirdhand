@@ -77,7 +77,10 @@ def calls(d):
 READS = {"warm": "Warm: one app, order shuffled each round", "processor": "Warm: the reader's own processor time", "control": "Warm, with Swift against itself and Rust through raw calls", "cold": "Cold reader: the first read of a new process", "cold app": "Cold app: the first read of a new copy of it"}
 def reads(d): return "\n".join(speed(t, d[k]) for k, t in READS.items() if d.get(k) and all(d[k].values()))
 
-SHOW = {"calls": calls, "read": reads, "act": act, "memory": memory}
+def fresh(d):
+    app = d["app"]; grown = [(b - a) / 12 / 1024 for a, b in app]
+    return speed("Fresh: the second to sixth read of a copy of the app, both of the same copy", d["fresh"]) + (f"\n\nThe app itself grows by {p(grown, .5):.0f} KB a read (median of {len(app)} copies)." if app else "")
+SHOW = {"fresh": fresh, "set": lambda d: speed("Set two fields and read them back, at most 42 reads of one copy of the app", d), "calls": calls, "read": reads, "act": act, "memory": memory}
 def show(name, d): return events(name[7:], d) if name.startswith("events-") else SHOW[name](d)
 if __name__ == "__main__":
     for f in sorted(pathlib.Path(sys.argv[1]).glob("*.json")):

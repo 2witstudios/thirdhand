@@ -39,10 +39,8 @@ impl Observer {
     pub fn take(&self) -> Heard { self.heard.take() }
 }
 
-/// One contact in HandEntry. Prints how long each part took, in ns, and when the menu opened and closed.
-pub fn contact(s: &mut Session, o: &Observer, name: &str) -> String {
-    s.read();
-    let mut took = Vec::new();
+/// Sets two fields and reads them back. Gives how long that took, in ns.
+pub fn fill(s: &Session, name: &str) -> u64 {
     let t = clock();
     for (field, text) in [("Name", name.to_string()), ("Email", format!("{name}@example.com"))] {
         let el = &s.find(field).el;
@@ -50,7 +48,13 @@ pub fn contact(s: &mut Session, o: &Observer, name: &str) -> String {
         set(el, "AXValue", &CFString::from_str(&text));
         assert_eq!(el.string("AXValue"), text);
     }
-    took.push(clock() - t);
+    clock() - t
+}
+
+/// One contact in HandEntry. Prints how long each part took, in ns, and when the menu opened and closed.
+pub fn contact(s: &mut Session, o: &Observer, name: &str) -> String {
+    s.read();
+    let mut took = vec![fill(s, name)];
 
     let (t, team) = (clock(), &s.find("Team").el);
     let menu = || team.elements("AXChildren").into_iter().find(|c| c.string("AXRole") == "AXMenu");

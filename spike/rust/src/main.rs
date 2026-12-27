@@ -57,6 +57,7 @@ fn main() {
                 let o = observer.get_or_insert_with(|| { let o = act::Observer::new(pid); assert!(o.add(&s.app, "AXValueChanged")); o });
                 println!("{}", act::contact(&mut s, o, words[1]));
             }
+            "set" => { s.read(); println!("{}", act::fill(&s, words[1])) }
             // listen <app|each> <busy|idle> <names>; the next line stops it.
             "listen" => {
                 let (each, names, stop) = (words[1] == "each", words[3].to_string(), stop.clone());

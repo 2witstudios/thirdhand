@@ -31,21 +31,24 @@ final class Observer {
     func take() -> [(UInt64, String, AXUIElement)] { defer { heard = [] }; return heard }
 }
 
-/// One contact in HandEntry. Prints how long each part took, in ns, and when the menu opened and closed.
-func contact(_ s: Session, _ o: Observer, _ name: String) throws -> String {
-    try s.read()
-    func find(_ label: String) -> AXUIElement { s.nodes.first { $0.actionable && $0.label == label }!.el.ax }
-    var took: [UInt64] = [], t = ticks()
+func find(_ s: Session, _ label: String) -> AXUIElement { s.nodes.first { $0.actionable && $0.label == label }!.el.ax }
+/// Sets two fields and reads them back. Gives how long that took, in ns.
+func fill(_ s: Session, _ name: String) -> UInt64 {
+    let t = ticks()
     for (field, text) in [("Name", name), ("Email", "\(name)@example.com")] {
-        let el = find(field)
+        let el = find(s, field)
         AXUIElementSetAttributeValue(el, "AXFocused" as CFString, kCFBooleanTrue)
         AXUIElementSetAttributeValue(el, "AXValue" as CFString, text as CFString)
         guard AX.string(el, "AXValue") == text else { die("not set") }
     }
-    took.append(ticks() - t)
+    return ticks() - t
+}
 
-    t = ticks()
-    let team = find("Team"), end = Date().addingTimeInterval(2)
+/// One contact in HandEntry. Prints how long each part took, in ns, and when the menu opened and closed.
+func contact(_ s: Session, _ o: Observer, _ name: String) throws -> String {
+    try s.read()
+    var took = [fill(s, name)], t = ticks()
+    let team = find(s, "Team"), end = Date().addingTimeInterval(2)
     func menu() -> AXUIElement? { AX.elements(team, "AXChildren").first { AX.string($0, "AXRole") == "AXMenu" } }
     AXUIElementPerformAction(team, "AXPress" as CFString)
     var item: AXUIElement?
@@ -63,7 +66,7 @@ func contact(_ s: Session, _ o: Observer, _ name: String) throws -> String {
     guard AX.string(team, "AXValue") == "Support" else { die("not chosen") }
 
     o.wait(0); _ = o.take()
-    let add = find("Add contact")
+    let add = find(s, "Add contact")
     t = ticks()
     AXUIElementPerformAction(add, "AXPress" as CFString)
     took.append(ticks() - t)
@@ -122,6 +125,7 @@ while let line = readLine() {
         case "contact":
             if observer == nil { observer = Observer(pid); guard observer!.add(s.ax, "AXValueChanged") else { die("can't listen") } }
             say(try contact(s, observer!, words[1]))
+        case "set": try s.read(); say("\(fill(s, words[1]))")
         // listen <app|each> <busy|idle> <names>; the next line stops it.
         case "listen":
             if words[2] == "busy" { let r = Session(app); Thread.detachNewThread { while true { autoreleasepool { try? r.read() } } } }

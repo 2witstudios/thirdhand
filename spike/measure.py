@@ -1,5 +1,5 @@
 """Rust against the Swift prototype at reading, acting and hearing about changes. Opens windows: hosted Macs only.
-measure.py read | act | events | memory. Each part stops at its budget with what it has; every wait has a limit and says what it waited for.
+measure.py read | act | events | memory, or fresh | set | chrome. Each part stops at its budget with what it has; every wait has a limit and says what it waited for.
 Raw data is saved to bench/out/ as it comes, and judge.py says what it means."""
 import contextlib, ctypes, http.server, json, os, pathlib, queue, random, subprocess, sys, tempfile, threading, time
 import judge
@@ -103,6 +103,35 @@ def read():
         for t in tools.values(): t.end()
         if len(hashes) != 1: raise SystemExit("a warm read differed")
 
+def fresh():
+    """The test app grows and slows with every read, whoever reads. So here nobody reads one copy of it more than 6 times, and both read the same copies."""
+    rng = random.Random(11); d = {"fresh": {w: [] for w in TWO}, "app": []}
+    with saving("fresh", d):
+        for i in rounds(330, 40, "copies of the app"):
+            pid, _ = app("HandOrders"); time.sleep(.3); tools = {w: Tool(w, pid) for w in TWO}; before = footprint(pid); hashes = set()
+            for n in range(6):
+                for w in rng.sample(TWO, 2):
+                    ns, _, h, *_ = tools[w].ask("read").split(); hashes.add(h)
+                    if n: d["fresh"][w].append(int(ns))  # the first is warming up
+            d["app"].append((before, footprint(pid)))
+            for t in tools.values(): t.end()
+            os.kill(pid, 9)
+            if len(hashes) != 1: raise SystemExit("they read different things")
+
+def fields():
+    rng = random.Random(13); d = {w: [] for w in TWO}
+    with saving("set", d):
+        end = time.time() + 60; n = 0
+        while time.time() < end and n < 400:
+            pid, _ = app("HandEntry"); time.sleep(.3); tools = {w: Tool(w, pid) for w in TWO}
+            for i in range(21):
+                for w in rng.sample(TWO, 2):
+                    ns = int(tools[w].ask(f"set {w}{i}"))
+                    if i: d[w].append(ns)
+            n += 20; progress(f"set: {n} rounds")
+            for t in tools.values(): t.end()
+            os.kill(pid, 9)
+
 def act():
     pid, state = app("HandEntry"); time.sleep(1); rng = random.Random(3); want = []; ears = Tool("rust", pid); ears.ask("listen app idle AXMenuOpened,AXMenuClosed,AXMenuItemSelected")
     d = {"parts": ["set two fields", "choose", "press", "press to event", "menu seen", "menu gone"], "runs": {w: [] for w in TWO}, "menu events": [], "choices": 0}; tools = {w: Tool(w, pid) for w in TWO}; report("## Acting")
@@ -137,6 +166,7 @@ def events():
         try: chrome(seconds) if name == "chrome" else native(name, kind, how, seconds)
         except SystemExit as e: failed.append(f"{name}: {e}"); report(f"\n**{name} failed: {e}**")
     if failed: raise SystemExit("; ".join(failed))
+def only_chrome(): report("## Change events in Chrome"); progress("listening to chrome"); chrome(32)
 def native(name, kind, how, seconds):
     a = Lines(f"changes {kind}", [BUILD / "changes", kind]); a.line(20); time.sleep(.5); changes = []
     try:
@@ -173,19 +203,19 @@ def footprint(pid):
     if libproc.proc_pid_rusage(pid, 0, ctypes.byref(buf)): raise OSError(f"no usage for {pid}")
     return buf[2 + 7]
 def memory():
-    report("## Memory\n\nEach reader has its own copy of the app, side by side, and is sampled every 10 reads: live heap from its own allocator, footprint from the system."); d, bad = {w: {"rows": []} for w in TWO}, []
+    report("## Memory\n\nEach reader has its own copy of HandEntry, side by side, and is sampled every 50 reads: live heap from its own allocator, footprint from the system."); d, bad = {w: {"rows": []} for w in TWO}, []
     def one(w, pid):
         try:
-            t = Tool(w, pid); rows, end = d[w]["rows"], time.time() + 150; ns = int(t.ask("loop 10", 30)); n = 10; said = 0
-            while n <= 2000 and time.time() < end:
-                rows.append((n, footprint(t.p.pid), int(t.ask("heap")), footprint(pid), ns / 10)); ns = int(t.ask("loop 10", 30)); n += 10
+            t = Tool(w, pid); rows, end = d[w]["rows"], time.time() + 150; ns = int(t.ask("loop 50", 30)); n = 50; said = 0
+            while n <= 10000 and time.time() < end:
+                rows.append((n, footprint(t.p.pid), int(t.ask("heap")), footprint(pid), ns / 50)); ns = int(t.ask("loop 50", 30)); n += 50
                 if time.time() - said > 15: said = time.time(); progress(f"{w}: {n} reads, {rows[-1][2] / 1024:.0f} KB live"); save("memory", d)
             leaks = run("sudo", "leaks", t.p.pid, limit=40); d[w]["leaks"] = next((l.split(": ", 1)[1] for l in leaks.splitlines() if "leaks for" in l), "no answer"); (OUT / f"leaks-{w}.txt").write_text(leaks); t.end()
         except BaseException as e: bad.append(f"{w}: {e}")
     with saving("memory", d):
-        apart = [threading.Thread(target=one, args=(w, app("HandOrders")[0])) for w in TWO]
+        apart = [threading.Thread(target=one, args=(w, app("HandEntry")[0])) for w in TWO]
         for t in apart: t.start()
         for t in apart: t.join()
     if bad: raise SystemExit("; ".join(bad))
 
-{"read": read, "act": act, "events": events, "memory": memory}[sys.argv[1]](); progress("finished")
+{"read": read, "act": act, "events": events, "memory": memory, "fresh": fresh, "set": fields, "chrome": only_chrome}[sys.argv[1]](); progress("finished")
