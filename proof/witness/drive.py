@@ -17,6 +17,9 @@ WANT = {"name": "Ada Lovelace", "email": "ada@example.com", "plan": "Enterprise"
 # What the prototype may do. On a Mac an app's own list has to be opened to be read, and has the keyboard meanwhile: how long, how many
 # keys one opening may take, and how many all of them together, for each opening. A page's list is never opened.
 FRONT_MS, KEYBOARD_MS, KEYS, KEYS_ON_AVERAGE = (0, 100, 0, 0) if WINDOWS else (0, 400, 2, .2)
+# In a longer time without a look, a list could open and shut and their windows come back, all unseen: some 100 ms. Such a run shows
+# nothing either way. It is done again, and said; more than this many, and the machine can't be used to judge.
+HELD_UP_MS, HELD_UP_RUNS = 100, 15
 CAUGHT_BY = {"front": "had the front", "menu": "had a menu open", "clipboard": "the clipboard was written", "pointer": "the pointer went to"}
 
 
@@ -72,14 +75,23 @@ def show(report):
 
 def good(runs, first):
     bad = 0; start(refuse_all=True); c = Client(); page = None if WINDOWS else App("web"); all = []
-    for seed in range(first, first + runs):
-        report, forms, wrong = run(c, seed, page); all += report["openings"]; ok = report["ok"] and not wrong; bad += not ok
+    seeds, held_up = iter(range(first, first + runs)), 0; seed = next(seeds)
+    while seed is not None:
+        report, forms, wrong = run(c, seed, page); ok = report["ok"] and not wrong
+        # What never arrived is known from the person's own windows, however little was watched. So that counts all the same.
+        if report["blind_ms"] > HELD_UP_MS and not wrong and not any("never arrived" in l["what"] for l in report["lost"]):
+            held_up += 1; print(f"again seed {seed}: the watcher was held up for {report['blind_ms']} ms, so this run counts neither way", flush=True); show(report)
+            if held_up > HELD_UP_RUNS: print("FAIL too many: this machine can't be used to judge"); bad += 1; break
+            continue
+        all += report["openings"]; bad += not ok
         print("ok  " if ok else "FAIL", f"seed {seed}: {forms} forms in {report['seconds']:.0f} s, {report['did']}, slowest {report['slowest_ms']} ms, blind for {report['blind_ms']} ms at most", *wrong, flush=True); show(report)
         if not ok: here.keep(f"seed-{seed}", report=report)
         if bad == 3: print("three have failed: no need to go on"); break
+        seed = next(seeds, None)
     if page: page.close()
     keys, ms = sum(o["keys"] for o in all), [o["ms"] for o in all] or [0]; fine = keys <= KEYS_ON_AVERAGE * len(all)
-    print("ok  " if fine else "FAIL", f"lists were opened {len(all)} times, {max(ms)} ms at most, and took {keys} keys"); return bad + (not fine)
+    print("ok  " if fine else "FAIL", f"lists were opened {len(all)} times, {max(ms)} ms at most, and took {keys} keys")
+    print(f"{held_up} more runs counted neither way: the watcher was held up for over {HELD_UP_MS} ms"); return bad + (not fine)
 
 def broken():
     bad = 0

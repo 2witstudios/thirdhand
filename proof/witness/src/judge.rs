@@ -71,7 +71,7 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     losses.sort_by_key(|l| l.at);
     let ms = |t: u64| t.saturating_sub(story.began) / 1000;
     let count = |kind: &str| story.did.iter().filter(|d| d.what.starts_with(kind)).count();
-    json!({
+    let mut report = json!({
         "ok": losses.is_empty(),
         "seconds": ms(story.ended) as f64 / 1000.0,
         "did": { "keys": count("key"), "clicks and drags": count("down"), "copies": count("copy"), "pastes": count("paste"), "switches": story.switched.len() },
@@ -81,7 +81,22 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
         "lost": losses.iter().map(|l| json!({ "at_ms": ms(l.at), "what": l.what, "during": story.step(l.at) })).collect::<Vec<_>>(),
         "openings": openings.iter().map(|(o, keys)| json!({ "by": o.by, "at_ms": ms(o.from), "ms": (o.to - o.from) / 1000, "keys": keys, "seen": o.seen, "during": story.step(o.from) })).collect::<Vec<_>>(),
         "borrowed": borrowed.iter().map(|b| json!({ "what": b.what, "by": b.by, "at_ms": ms(b.from), "ms": (b.to - b.from) / 1000, "during": story.step(b.from) })).collect::<Vec<_>>(),
-    })
+    });
+    if !losses.is_empty() {
+        report["record"] = record(story);
+    }
+    report
+}
+
+/// All that was done, told and seen, in order, to find out how something was lost.
+fn record(story: &Story) -> Value {
+    let mut all: Vec<(u64, String)> = Vec::new();
+    all.extend(story.did.iter().map(|d| (d.at, format!("did, window {}: {}", d.desk, d.what))));
+    all.extend(story.got.iter().map(|g| (g.at, format!("got, window {}: {}", g.desk, g.what))));
+    all.extend(story.seen.iter().filter(|(_, s)| !matches!(s, Seen::Pointer(..))).map(|(at, s)| (*at, format!("seen: {s:?}"))));
+    all.extend(story.steps.iter().map(|(at, s)| (*at, format!("agent: {s}"))));
+    all.sort();
+    all.into_iter().map(|(at, what)| json!([at.saturating_sub(story.began) as f64 / 1000.0, what])).collect()
 }
 
 /// Lines up what was done in one window with what it got. Answers with the longest delay.

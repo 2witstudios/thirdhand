@@ -114,6 +114,15 @@ fn an_opening_of_a_list_is_counted_apart() {
 }
 
 #[test]
+fn a_loss_comes_with_the_whole_record() {
+    let mut s = day();
+    assert_eq!(judge(&s, LIMITS)["record"], json!(null));
+    s.got.retain(|g| g.what != "key c");
+    let record = judge(&s, LIMITS)["record"].to_string();
+    assert!(record.contains("did, window 1: key c") && !record.contains("got, window 1: key c"), "{record}");
+}
+
+#[test]
 fn a_list_that_came_and_went_unseen_is_an_opening() {
     let judged = |gap: Option<u64>, opening| {
         let mut s = day();
