@@ -4,7 +4,6 @@ import json, os, pathlib, subprocess, sys, time; sys.path.append(str(pathlib.Pat
 import here
 from here import APP, OUT, WINDOWS
 from mcp import Client, start
-if not ("CI" in os.environ or "--nobody-here" in sys.argv): sys.exit("this takes the front and the keyboard. Run it in CI, or with --nobody-here")
 STATE = OUT / "typing-state.json"; WANT = {"status": "created", "name": "Ada Lovelace", "email": "ada@example.com", "plan": "Team yearly", "newsletter": True}
 start(refuse_all=True); c = Client(); bad = []
 def fixture():
@@ -15,13 +14,28 @@ def fixture():
 def beside(how, work):
     """The witness types (gap, pause, lead, seconds) while `work` goes on; gives (right, said, ms, out)."""
     gap, pause, lead, seconds = how
-    w = subprocess.Popen([here.WITNESS, *map(str, (seconds, gap, pause))], stdout=subprocess.PIPE, text=True); w.stdout.readline(); time.sleep(lead)
+    w = subprocess.Popen([here.WITNESS, *map(str, (seconds, gap, pause))], stdout=subprocess.PIPE, text=True); began = w.stdout.readline().strip()
+    if began != "typing": w.wait(); return True, {"typed": "", "arrived": "", "front": [began or "it ended at once"]}, 0, ""
+    time.sleep(lead)
     ok, out, ms = work(); said = json.loads(w.stdout.readline()); w.wait(); return ok, said, ms, out
+# What hosted machines open by themselves, such as a window that says WSL needs an update.
+STRANGERS = {"windowsterminal.exe", "hosted-compute-agent", "hosted-compute-agent.exe"}
+def idle(said):
+    """Whether the witness didn't type, or not all the time, for a reason that isn't ours. Then a try
+    says nothing about keys. If an app of ours was in front as well, it counts."""
+    others = set(said.get("front", [])) - {""}; return not said["typed"] or bool(others) and others <= STRANGERS
 def check(name, runs, work, *how, keys):
-    got = [beside(how, work) for _ in range(runs)]; typed = [g[1] for g in got]
-    wrong, lost = [g for g in got if not g[0]], [t for t in typed if t["typed"] != t["arrived"]]; ok = not wrong and all(t["typed"] for t in typed) and (not keys or not lost)
+    """As many tries as asked for with a witness that types, and up to three more in place of those where it didn't."""
+    got, without = [], 0
+    while len(got) < runs and without <= 3:
+        g = beside(how, work)
+        if g[0] and idle(g[1]): without += 1; print(f"     the witness didn't type, so this try doesn't count: {g[1]}", flush=True)
+        else: got.append(g)
+    if len(got) < runs: bad.append(name); here.keep(name, seen=got); print(f"FAIL {name}: the witness didn't type in {without} tries, so this says nothing about keys", flush=True); return
+    typed = [g[1] for g in got]
+    wrong, lost = [g for g in got if not g[0]], [t for t in typed if t["typed"] != t["arrived"]]; ok = not wrong and (not keys or not lost)
     print("ok  " if ok else "FAIL", f"{name}: {runs - len(wrong)} of {runs} forms right, {runs - len(lost)} of {runs} times every key arrived ({sorted(g[2] for g in got)} ms)", flush=True)
-    if not ok: bad.append(name); here.keep(name, seen=got); print("     saw:", [(g[1], g[3][:300]) for g in wrong[:2]] or lost[:2] or typed[:1])
+    if not ok: bad.append(name); here.keep(name, seen=got); print("     saw:", [(g[1], g[3][:300]) for g in wrong[:2]] or lost[:2])
 def form(*first):
     fixture()
     ok, out, ms = c.act(APP, *first, ("type", "Full name", "Ada Lovelace"), ("type", "Email", "ada@example.com"), ("choose", "Plan", "yearly"), ("click", "Newsletter"), ("click", "Continue"), ("wait", "Create customer"), ("click", "Create customer"))
@@ -30,6 +44,11 @@ def left(ready=[]):
     """A pop-up is clicked and nothing chosen: is the person's keyboard still theirs?"""
     ok, out, ms = c.act(APP, ("type", "Full name", "Ada"), ("click", "Plan")); time.sleep(2)
     look = c.look(APP)[1]; return ok and '"Full name" = "Ada"' in look and '"Plan" = "Free"' in look, out + look, ms
+if WINDOWS:
+    # A window that has just come to the front, as hosted machines open them, mustn't keep the witness from typing.
+    other = subprocess.Popen(["conhost.exe", "cmd.exe"], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=1)); time.sleep(1); was = here.front_app()
+    said = beside((.08, .08, 0, 1), lambda: (True, "", 0))[1]; other.terminate(); fine = len(said["typed"]) > 5 and said["typed"] == said["arrived"]
+    print("ok  " if fine else "FAIL", f"the witness types though another window was in front ({was}): {said}", flush=True); fine or bad.append("the witness")
 check("typing with pauses", 5, form, .08, 1.6, 1, 8, keys=True)
 check("typing without a pause", 5, form, .06, .06, 0, 4, keys=False)
 def opened(): fixture(); return left()

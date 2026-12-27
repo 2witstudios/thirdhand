@@ -24,12 +24,18 @@ Before: 2 runs each. After: 3 runs each.
 - **A pop-up shows its new value about 180 ms before its menu has closed, and a choice made in between is lost.** 6 of 30 quick choices went missing while the answer said ok. Waiting for the menu to go: 0 of 30, at about 0.5 s a choice instead of 0.3.
 - **Never in front, checked:** sampled through the whole suite, only TextEdit came forward, for its saves.
 
+## Hosted Macs
+
+- **2026-12-27: `open` waits for as long as macOS has a question about the app.** GitHub's image has a Chrome marked as downloaded, so the first launch asked "Are you sure you want to open it?" and the suite hung until it was cancelled. `look` opens apps the same way, so a newly downloaded app would hold up an agent's call just as long [guess: not tried].
+- **2026-12-27: while macOS has a question on the screen, no app can be brought forward.** It asked whether "Python" may find devices on local networks, because of the small server our test page comes from [guess: it looks up the computer's name as it starts]. After that, 24 of 24 saves that need the front failed with "macOS didn't bring the app forward" (macOS 26.7). The answers were right not to claim the save, and could say that a question is in the way.
+- **A Chrome just started there takes more than 4 s to show its page,** the longest we waited. The answer then had the address bar and no page, and didn't say so. We now wait up to 10 s, and go on as soon as the page is there.
+
 ## The front on macOS 26
 
 Measured on hosted macOS 26.7 on 2026-12-27, judged by the window server.
 
-- **Setting `AXFrontmost` on an app without a window says it worked and does nothing.** Finder without a window: 0 of 10. With one: 10 of 10. `NSRunningApplication.activate` worked both times, 10 of 10, in at most 60 ms. TextEdit had kept the front for up to 5.7 s because of this.
-- **`open -g` doesn't keep TextEdit behind.** Not running before, it came forward by itself 12 of 12 times, 160 to 290 ms after the command, with a file or without. `NSWorkspace` with `activates = false` didn't stop it either (6 of 6).
+- **Setting `AXFrontmost` on a Finder without a window says it worked and does nothing.** Finder without a window: 0 of 10. With one: 10 of 10. `NSRunningApplication.activate` worked both times, 10 of 10, in at most 60 ms. TextEdit had kept the front for up to 5.7 s because of this.
+- **`open -g` doesn't keep TextEdit behind.** Not running before, it came forward by itself 12 of 12 times, 160 to 290 ms after the command, with a file or without. `NSWorkspace` with `activates = false` didn't stop it either (6 of 6), with Finder in front. With a test app of ours in front it stayed behind, in one try. What decides it isn't known.
 - **An answer isn't proof.** Others report `activate` ignored on macOS 27 as well, so read who is in front afterwards.
 
 ## Web pages in Chrome
