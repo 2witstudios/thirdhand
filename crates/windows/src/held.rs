@@ -29,7 +29,8 @@ pub(crate) fn hold(pid: u32) {
         return;
     }
     // Only who has the front or gave the last input may ask for it.
-    if !(ask(LSFW_LOCK) || there && clicks::moved_by_nothing() && ask(LSFW_LOCK)) {
+    let once = std::env::var("ONCE").is_ok_and(|v| v == "1");
+    if !(ask(LSFW_LOCK) || (there || once) && clicks::moved_by_nothing() && ask(LSFW_LOCK)) {
         return;
     }
     let first = lock(&HELD).replace(now + quirks::HUSH.as_millis() as u64).is_none();

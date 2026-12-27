@@ -25,12 +25,17 @@ check("three in one plan", wrong, 10)
 ok, out, _ = c.act(APP, ("choose", "Plan", "Team"), ("choose", "Plan", "Enterprise"), ("type", "Full name", "A"), ("type", "Email", "a@b.c"), ("click", "Continue")); time.sleep(.3)
 got = json.loads(STATE.read_text("utf-8")); check("the app was told of the last one", [] if ok and got.get("plan") == "Enterprise" else [(got, out)], 1); here.close(APP)
 w = Web(); a = str(w.pid); wrong, times = [], []
+import subprocess
+subprocess.run([sys.executable, "-c", "import ctypes; u=ctypes.windll.user32; u.keybd_event(16,0,0,0); u.keybd_event(16,0,2,0)"]); idles = []
+time.sleep(35)
 try:
     c.look(a)
     for i in range(30):
+        idles.append(round(here.idle()))
         o = KINDS[i % 3]; ok, out, ms = c.act(a, ("choose", "Category", o)); times.append(ms); shown = f'"Category" = "{o}"' in c.look(a)[1]; end = time.time() + 2
         while w.state["category"] != o and time.time() < end: time.sleep(.01)
         if not ok or not shown or w.state["category"] != o: wrong.append((o, w.state["category"], out))
+    print("IDLE", idles)
     check("one at a time, in a page", wrong, 30, times)
 finally: w.close(); mcp.stop(); mcp.not_confirmed()
 print(f"{len(bad)} failed"); sys.exit(bool(bad))
