@@ -75,7 +75,8 @@ def a_made_up_click_is_left_alone(app, agent):
     finally: person.p.terminate(); agent.__init__()
     print(f"       clicked: {tries} made-up clicks, marks {dict(Counter(marks))}", flush=True); time.sleep(.3); app.began = time.time(); return MARK in marks and not wrong, wrong or "none came"
 def nothing_stays_taken(first, agent):
-    """thirdhand is ended while it holds a click. Windows then drops its hook: the next click arrives, and no button stays down."""
+    """thirdhand is ended while it holds a click. Windows then drops its hook: the next click arrives, and no button stays down.
+    The command may have run by then, so the agent hears that this isn't known."""
     if first.name != "electron": return True, ""
     k = ctypes.WinDLL("kernel32"); k.OpenProcess.restype = ctypes.c_void_p; person, wrong, held, tries = Person(), [], 0, 0; time.sleep(.5)
     import check; kept, check.OUT = check.OUT, check.OUT / "ended"; check.OUT.mkdir(exist_ok=True)  # the app that is open has its log open
@@ -89,9 +90,10 @@ def nothing_stays_taken(first, agent):
                 u.SetCursorPos(x, y); there = clicks.at(x, y); u.mouse_event(2, 0, 0, 0, MARK)
                 for h in ends: k.TerminateProcess(h, 1)
                 time.sleep(.05); u.mouse_event(4, 0, 0, 0, MARK); return there
-            agent.PATIENCE = 2; _, hit = during(person, app, lambda k: k != "SysShadow", SPOT, refresh(agent, app), how)
+            agent.PATIENCE = 2; (ok, said), hit = during(person, app, lambda k: k != "SysShadow", SPOT, refresh(agent, app), how)
             for h in ends: k.CloseHandle(h)
             if not hit: app.close(); agent.__init__(); continue
+            if not ok and "isn't known whether this was done" not in said: wrong.append(f"the agent heard: {said}")
             tries += 1; held += not any(g[0] == "down" for g in mouse(person, hit["since"])); stuck, since = pressed(), time.time(); there = clicks.click(985, 685); time.sleep(.3)
             then = [(w, b) for w, b, *_ in mouse(person, since) if w != "double"]
             if stuck or pressed() or then != [("down", 1), ("up", 1)]: wrong.append(f"still down: {stuck} {pressed()}; the next click: {then}, made on {'the person’s window' if there == person.window else 'another, not theirs: ' + here.front_app()}")

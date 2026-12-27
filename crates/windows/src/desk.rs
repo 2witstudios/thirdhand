@@ -331,7 +331,12 @@ pub(crate) fn click(handle: isize, x: i32, y: i32) -> bool {
         return false;
     }
     let place = (p.y << 16 | p.x & 0xFFFF) as isize;
-    post(handle, WM_LBUTTONDOWN, 1, place) && post(handle, WM_LBUTTONUP, 0, place)
+    // Once it is down it is pressed, whatever becomes of the rest.
+    let down = post(handle, WM_LBUTTONDOWN, 1, place);
+    if down {
+        post(handle, WM_LBUTTONUP, 0, place);
+    }
+    down
 }
 
 /// Whether it is a classic password field.

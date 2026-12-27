@@ -5,6 +5,8 @@
 
 #[cfg(windows)]
 mod form;
+#[cfg(windows)]
+mod own;
 
 fn main() {
     #[cfg(windows)]
@@ -14,7 +16,7 @@ fn main() {
         match args.next().as_deref() {
             Some("ask") => form::question(),
             Some("started") => form::started(),
-            other => form::run(other == Some("front"), other == Some("lists")),
+            other => form::run(other.unwrap_or("")),
         }
     }
 }

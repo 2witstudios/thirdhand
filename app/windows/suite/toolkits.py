@@ -10,6 +10,12 @@ full = True
 begin = mcp.start; mcp.start = lambda refuse_all=True: begin(full=full, asks=not full)
 import check
 check.QUIRKS = []; check.start = mcp.start
+def call(self, name, **args):
+    """Theirs reads no errors, and an agent does: that is how it hears that thirdhand ended while it worked."""
+    said = self.c.call(name, args, self.PATIENCE)
+    if said is None: here.close_thirdhand(); self.__init__(); return False, f"no answer in {self.PATIENCE} s"
+    return said
+check.Agent.call = call
 close = check.App.close
 def closing(app):
     """How long each app was in front, for those that shouldn't have been."""
