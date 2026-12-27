@@ -10,7 +10,7 @@ enum Files {
     }
     private static func window(_ app: AXUIElement) -> AXUIElement? { AX.sheet(app).flatMap { AX.string($0, "AXIdentifier") == "open-panel" ? $0 : nil } }
 
-    static func choose(_ path: String, with button: Node, _ app: AXUIElement, _ halt: () throws -> Void) throws {
+    static func choose(_ path: String, with button: Node, _ app: AXUIElement, _ popUps: PopUps, _ halt: @escaping () throws -> Void) throws {
         guard path.hasPrefix("/"), let real = realpath(path, nil) else { throw Fail("no file at \(path); give its full path") }
         defer { free(real) }
         let whole = String(cString: real), parts = whole.split(separator: "/").map(String.init)
@@ -20,29 +20,42 @@ enum Files {
         guard let window = window(app) else { throw Fail("the window for choosing a file is gone") }
         let kept = ". Nothing was chosen, and the window is still open"
 
-        /// Waits for a step to be in the list.
-        func seen(_ step: Int, _ seconds: Double) throws -> AXUIElement? {
-            let end = Date().addingTimeInterval(seconds), wanted = number(steps[step])
+        let numbers = steps.map(number)
+        /// Waits for one of these steps to be in the list, and gives the one that is nearest to the file.
+        func seen(_ of: ClosedRange<Int>, _ seconds: Double) throws -> (step: Int, el: AXUIElement)? {
+            let end = Date().addingTimeInterval(seconds)
             while true {
-                if let it = item(window, at: steps[step], wanted) { return it }
-                guard Date() < end else { return nil }
+                var best: (step: Int, el: AXUIElement)?
+                nearest(window, steps, numbers, of, &best)
+                if best != nil || Date() > end { return best }
                 try halt(); usleep(30_000)
             }
         }
-        var found = try seen(last, 0), missing = steps[1]
-        // The sidebar has the nearest place to begin at. It gives only names, so the next step has to be in what it shows.
+        var missing = steps[1]
+        func down(_ start: (step: Int, el: AXUIElement)?) throws -> AXUIElement? {
+            guard var at = start else { return nil }
+            while at.step < last {
+                let next = at.step + 1
+                try select(at.el, halt)
+                var it = try seen(next...next, 0.7)
+                if it == nil { unfold(at.el); it = try seen(next...next, 3) }
+                guard let it else { missing = steps[next]; return nil }
+                at = it
+            }
+            return at.el
+        }
+        // What the window shows already, then the nearest place in the sidebar. That gives only names, so the next step has
+        // to be in what it shows. The disk can be missing there; the list of the folders above always ends with it.
+        var found = try down(try seen(1...last, 0))
         for from in stride(from: last - 1, through: 0, by: -1) where found == nil {
             guard let place = place(window, called: FileManager.default.displayName(atPath: steps[from])) else { continue }
             AXUIElementSetAttributeValue(place, "AXSelected" as CFString, kCFBooleanTrue)
-            var at = try seen(from + 1, 2)
-            for step in (from + 1)..<last {
-                guard let folder = at else { break }
-                try select(folder, halt)
-                at = try seen(step + 1, 0.7)
-                if at == nil { unfold(folder); at = try seen(step + 1, 3) }
-                if at == nil { missing = steps[step + 1] }
-            }
-            found = at
+            found = try down(try seen((from + 1)...(from + 1), 2))
+        }
+        if found == nil, let above = child(window, "where popup") {
+            let list = Node(el: El(ax: above), role: "AXPopUpButton", label: AX.name(above), value: AX.string(above, "AXValue"), enabled: true, selected: false, secure: false, depth: 0)
+            try? popUps.choose(list, FileManager.default.displayName(atPath: "/"), halt); try halt()
+            found = try down(try seen(1...1, 2))
         }
         guard let file = found else { throw Fail("the window shows no \(missing), which may be hidden\(kept)") }
         let selected = try select(file, halt)
@@ -52,7 +65,7 @@ enum Files {
             try halt(); usleep(20_000)
         }
         // Both once more, just before: the list may have been drawn anew.
-        guard selected(), said(file) == number(whole) else { throw Fail("the window doesn't show \(path) as the only one selected\(kept)") }
+        guard selected(), said(file) == numbers[last] else { throw Fail("the window doesn't show \(path) as the only one selected\(kept)") }
         AXUIElementPerformAction(button.el.ax, "AXPress" as CFString)
         guard Screen.wait(3, { self.window(app) == nil }) else { throw Fail("“\(button.label)” was pressed with \(path) selected, and the window is still open") }
     }
@@ -92,7 +105,10 @@ enum Files {
 
     private static func name(_ el: AXUIElement) -> String { let n = AX.string(el, "AXFilename"); return n.isEmpty ? AX.string(el, "AXValue") : n }
     /// `file:///.file/id=…`: which file it is, whatever it is called.
-    private static func number(_ path: String) -> String? { (URL(fileURLWithPath: path) as NSURL).fileReferenceURL().map { plain($0.absoluteString) } }
+    /// Not by `fileReferenceURL()`: Swift makes a path of its answer again.
+    private static func number(_ path: String) -> String? {
+        (CFURLCreateFileReferenceURL(nil, URL(fileURLWithPath: path) as CFURL, nil)?.takeRetainedValue() as NSURL?)?.absoluteString.map(plain)
+    }
     private static func said(_ el: AXUIElement) -> String? { (AX.get(el, "AXURL") as? NSURL).flatMap(number) }
     private static func number(_ url: NSURL) -> String? { url.isFileReferenceURL() ? url.absoluteString.map(plain) : url.path.flatMap(number) }
     /// Only some views end a folder's with a stroke.
@@ -116,15 +132,22 @@ enum Files {
         return (v[0] as? String ?? "", v[1] as? NSURL, v[2] as? String, v[3] as? String ?? "", v[4] as? [AXUIElement] ?? [])
     }
 
-    /// The last column holds the newest folder, so from the end.
-    private static func item(_ el: AXUIElement, at path: String, _ wanted: String?, _ depth: Int = 0) -> AXUIElement? {
-        guard depth < 20, let e = read(el) else { return nil }
-        if let url = e.url, e.name != nil || url.isFileReferenceURL() {
-            // The folders at the top of the disk are joined from two volumes, and can have two numbers.
-            let top = path.lastIndex(of: "/") == path.startIndex && e.name == String(path.dropFirst())
-            return wanted != nil && number(url) == wanted || top ? el : nil
+    /// The entry of the window that is the furthest of these steps. The last column holds the newest folder, so from the end.
+    private static func nearest(_ el: AXUIElement, _ steps: [String], _ numbers: [String?], _ of: ClosedRange<Int>, _ best: inout (step: Int, el: AXUIElement)?, _ depth: Int = 0) {
+        guard depth < 20, best?.step != of.upperBound, let e = read(el) else { return }
+        guard let url = e.url, let name = e.name else {
+            for k in e.kids.reversed() { nearest(k, steps, numbers, of, &best, depth + 1) }
+            return
         }
-        for k in e.kids.reversed() { if let it = item(k, at: path, wanted, depth + 1) { return it } }
+        // The folders at the top of the disk are joined from two volumes, and can have two numbers.
+        let it = number(url), step = of.last { numbers[$0] != nil && numbers[$0] == it || $0 == 1 && steps[1] == "/" + name && url.path == steps[1] }
+        if let step, step > best?.step ?? 0 { best = (step, el) }
+    }
+
+    private static func child(_ el: AXUIElement, _ id: String, _ depth: Int = 0) -> AXUIElement? {
+        if AX.string(el, "AXIdentifier") == id { return el }
+        guard depth < 4 else { return nil }
+        for k in AX.elements(el, "AXChildren") { if let it = child(k, id, depth + 1) { return it } }
         return nil
     }
 

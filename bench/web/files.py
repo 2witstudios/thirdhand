@@ -31,10 +31,10 @@ def opened():
     c.act(a, ("click", (re.search(r'\[(e\d+)\] button "Screenshots', c.look(a)[1]) or [0, "Screenshots"])[1])); check("the window for a file opens", window("Cancel"), c.look(a)[1])
 def cancelled():
     ok, out, _ = c.act(a, ("click", "Cancel")); check("the window closes", until(lambda: 'button "Cancel"' not in c.look(a)[1]), out)
-def chosen(at, f):
+def chosen(at, f, open=False):
     """The page says which one it got, by its size: a wrong one can have the right name."""
-    opened(); began = time.time(); ok, out, _ = c.act(a, ("choose", "Open", str(f))); took = time.time() - began; size = f.stat().st_size
-    got = until(lambda: w.state["files"] == [f.name] and w.state["sizes"] == [size]); check(f"{at}: by its full path, {f.parent.name}/{f.name} ({took:.1f} s)", ok and got, (out[:600], w.state["files"], w.state["sizes"], size, inside()))
+    open or opened(); began = time.time(); ok, out, _ = c.act(a, ("choose", "Open", str(f))); took = time.time() - began; size = f.stat().st_size
+    got = until(lambda: w.state["files"] == [f.name] and w.state["sizes"] == [size]); check(f"{at}: by its full path, {f.parent.name}/{f.name} ({took:.1f} s)", ok and got, (out[:100], re.findall(r'row "([^"]*)', c.look(a)[1])[:14], w.state["files"], w.state["sizes"], size, inside()))
     if not ok: c.act(a, ("click", "Cancel"))
 try:
     for name, number in (("icons", 3), ("a list", 2), ("columns", 1)):
@@ -44,7 +44,8 @@ try:
         check("Chrome never came forward", not front_app().endswith(f" {w.pid}"), front_app())
         ok, out, _ = c.act(a, ("click", "Open")); check(f"{name}: Open alone is refused, whatever is selected", not ok and "nothing was pressed" in out and w.state["files"] == [], out[:400])
         for path in ("/private/tmp", str(file) + "x"): ok, out, _ = c.act(a, ("choose", "Open", path)); check(f"{name}: a file it can't show is refused, and the window stays", not ok and w.state["files"] == [] and 'button "Cancel"' in out, out[:400])
-        cancelled()
+        if number == 1: cancelled()
+        else: chosen(f"{name}, from the first window", far_one if number == 3 else right, True)
         for f in {3: (right, other), 2: (right, far_one), 1: (far_one, many[250], other)}[number]: chosen(name, f)
         check("Chrome never came forward by that", not front_app().endswith(f" {w.pid}"), front_app())
         if number > 1: w.close(); w = None
