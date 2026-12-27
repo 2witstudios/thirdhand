@@ -185,7 +185,7 @@ func trial(_ pid: pid_t, _ p: AXUIElement) {
 
 func choose(_ whole: String, _ pid: pid_t, _ p: AXUIElement, _ option: String) -> [String: Any] {
     let began = now(); var note = "", waited = 0, done = false
-    let way = way.trimmingCharacters(in: .decimalDigits), still = Double(whole.dropFirst(way.count)).map { $0 / 10 }
+    let way = whole.trimmingCharacters(in: .decimalDigits), still = Double(whole.dropFirst(way.count)).map { $0 / 10 }
     if let still { pause(still); waited = ms(began) }
     let cover = Covered(pid)
     switch way {
