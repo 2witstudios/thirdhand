@@ -67,8 +67,11 @@ fn stage(step: &Value) -> (App, Action, View) {
         view.default = Some(Id(3));
         view.controls.push(control(3, Role::Button, label));
     }
+    // Whatever a browser shows is in its page. Only the line itself knows whether its cursor is.
+    let page = text("app") == "browser";
+    view.controls.iter_mut().filter(|c| c.role != Role::Window && c.id != Id(2)).for_each(|c| c.page = page);
     let on = |view: &mut View, r: Role| {
-        let c = control(4, r, &name);
+        let c = Control { page, ..control(4, r, &name) };
         view.controls.push(c.clone());
         c
     };
@@ -77,9 +80,9 @@ fn stage(step: &Value) -> (App, Action, View) {
         "open" => Action::Open(on(&mut view, role(&text("role")))),
         "choose" => {
             // The list has no name in these lines; what it is for stands before it.
-            let of = control(5, Role::Popup, "");
+            let of = Control { page, ..control(5, Role::Popup, "") };
             view.controls.push(of.clone());
-            Action::Pick { of, option: control(6, Role::Option, &name) }
+            Action::Pick { of, option: Control { page, ..control(6, Role::Option, &name) } }
         }
         "menu" => {
             Action::Menu(MenuItem { path: name.split(" > ").map(str::to_owned).collect(), leads: false })
