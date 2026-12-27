@@ -53,6 +53,9 @@ pub trait Hands: Sync {
     /// be given back at once, and until then at the latest: an app that hasn't answered by then is
     /// `Silent`. That is how the person gets the front back from an app that hangs.
     ///
+    /// Anything but [`Action::Front`] can make an app come forward by itself, so tell the record of it before the app
+    /// ([`FrontRecord::behind`](crate::record::FrontRecord::behind)).
+    ///
     /// The app in front may not have the keyboard: a panel can. Before keys are sent through the keyboard, ask
     /// the system who has it. If that is another app, or the system can't say, it is `Changed`.
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble>;
