@@ -77,6 +77,12 @@ final class Host: NSObject {
                 let app = NSRunningApplication(processIdentifier: pid_t(w[1])!)
                 say("host", "asks", name(app))
                 say("host", "asked", "\(app?.activate(options: []) ?? false)")
+            // Forward without its windows, by the window server's own call.
+            case "quiet":
+                say("host", "asks", name(pid_t(w[1])!))
+                say("host", "asked", quiet(pid_t(w[1])!))
+            case "order": say("host", "order", order())
+            case "list": Thread.detachNewThread { [self] in list(pid_t(w[1])!) }
             // From when on it answers again, asked every few milliseconds.
             case "answers":
                 let app = AXUIElementCreateApplication(pid_t(w[1])!)
@@ -204,6 +210,39 @@ final class Host: NSObject {
         return at
     }
 
+    func quiet(_ pid: pid_t) -> String {
+        typealias Front = @convention(c) (UnsafeMutablePointer<UInt64>, UInt32, UInt32) -> Int32
+        typealias Serial = @convention(c) (pid_t, UnsafeMutablePointer<UInt64>) -> Int32
+        guard let sky = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW),
+              let front = dlsym(sky, "_SLPSSetFrontProcessWithOptions"), let of = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "GetProcessForPID") else { return "no such call" }
+        var serial: UInt64 = 0
+        _ = unsafeBitCast(of, to: Serial.self)(pid, &serial)
+        return "\(unsafeBitCast(front, to: Front.self)(&serial, 0, 0x400))"
+    }
+
+    func windows() -> [(String, Int, pid_t)] {
+        (CGWindowListCopyWindowInfo(.optionOnScreenOnly, 0) as? [[String: Any]] ?? []).map {
+            ($0["kCGWindowOwnerName"] as? String ?? "?", $0["kCGWindowLayer"] as? Int ?? 0, $0["kCGWindowOwnerPID"] as? pid_t ?? 0)
+        }
+    }
+    /// Whose ordinary windows lie there, the front one first.
+    func order() -> String { windows().filter { $0.1 == 0 }.map(\.0).joined(separator: " ") }
+
+    /// Opens the list in the app's window, says how the windows lie then, and shuts it.
+    func list(_ pid: pid_t) {
+        guard let window = (get(AXUIElementCreateApplication(pid), "AXWindows") as? [AXUIElement])?.first,
+              let list = (get(window, "AXChildren") as? [AXUIElement])?.first(where: { get($0, "AXRole") as? String == "AXPopUpButton" }) else { return say("host", "list", "none") }
+        Thread.detachNewThread { AXUIElementPerformAction(list, "AXPress" as CFString); say("host", "list answered") }
+        let open = { [self] in windows().contains { $0.1 == 101 && $0.2 == pid } }
+        let end = Date().addingTimeInterval(0.6)
+        while !open(), Date() < end { usleep(3000) }
+        say("host", "list", open() ? "open, over " + order() : "never open")
+        if let menu = (get(list, "AXChildren") as? [AXUIElement])?.first { AXUIElementPerformAction(menu, "AXCancel" as CFString) }
+        let shut = Date().addingTimeInterval(0.6)
+        while open(), Date() < shut { usleep(3000) }
+        say("host", "list over", open() ? "still open" : "shut")
+    }
+
     /// A key as the keyboard sends it: whoever has the keyboard gets it.
     func key(_ code: CGKeyCode, _ flags: CGEventFlags) {
         let from = CGEventSource(stateID: .hidSystemState)
@@ -228,6 +267,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let x: CGFloat = me == "One" ? 60 : me == "Two" ? 260 : 460
         window = NSWindow(contentRect: NSRect(x: x, y: 200, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
         window.title = me
+        let plan = NSPopUpButton(frame: NSRect(x: 20, y: 20, width: 120, height: 26), pullsDown: false)
+        plan.addItems(withTitles: ["Free", "Team"])
+        window.contentView!.addSubview(plan)
         panel = Panel(contentRect: NSRect(x: 400, y: 500, width: 300, height: 60), styleMask: [.nonactivatingPanel, .titled], backing: .buffered, defer: false)
         panel.level = .floating
         let center = NotificationCenter.default
