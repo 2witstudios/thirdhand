@@ -1,5 +1,5 @@
 """What browsers say the address of a page is, in the record they keep for accessibility. Hosted machines only.
-  addresses.py BROWSER...     chrome, edge, firefox, safari"""
+  addresses.py BROWSER... [only WHAT...]     chrome, edge, firefox, safari; WHAT is the start of a case's name"""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time, urllib.parse
 import pages
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parents[1]; WINDOWS = sys.platform == "win32"
@@ -9,20 +9,20 @@ APPS = {"chrome": ("Google Chrome", "Google/Chrome/Application/chrome.exe"), "ed
 OUT = ROOT / "proof/out/addresses"; OUT.mkdir(parents=True, exist_ok=True)
 
 def cases(browser, a, b):
-    """(what, address, seconds to look, extra arguments, what to do once the page is there: keys on Windows, a menu item on a Mac)"""
+    """(what, address, seconds to look, extra arguments, what to do once the page is there: keys on Windows, a menu item on a Mac, an address to go to on Windows)"""
     chromium = browser in ("chrome", "edge"); dotted, article = a.replace("localhost", "localhost."), urllib.parse.quote(f"{a}/article", safe="")
     yield "a plain page", f"{a}/plain", 4, [], None
     yield "a dot after the host", f"{dotted}/plain", 4, [], None
     # Chromium's browsers don't open one that is handed to them.
-    if chromium: yield "view-source", f"{a}/plain", 4, [], ("^u", "View Source")
+    if chromium: yield "view-source", f"{a}/plain", 4, [], ("", "View Source", f"view-source:{a}/plain")
     if browser == "firefox": yield "view-source", f"view-source:{a}/plain", 4, [], None
     yield "blob", f"{a}/blob", 4, [], None
     yield "a frame of data", f"{a}/data", 4, [], None
     yield "a page of data", "data:text/html,<title>Data page</title><h1>Data page</h1><input aria-label=Card>", 4, [], None
     if chromium: yield "filesystem", f"{a}/filesystem", 6, [], None
     if browser == "firefox": yield "reader view", f"about:reader?url={article}", 5, [], None
-    if browser == "edge": yield "reader view", f"{a}/article", 6, [], ("{F9}", "Immersive Reader")
-    if browser == "safari": yield "reader view", f"{a}/article", 6, [], (None, "Show Reader")
+    if browser == "edge": yield "reader view", f"{a}/article", 6, [], ("{F9}", "Immersive Reader", "")
+    if browser == "safari": yield "reader view", f"{a}/article", 6, [], ("", "Show Reader", "")
     if chromium: yield "developer tools beside it", f"{a}/plain", 8, ["--auto-open-devtools-for-tabs"], None
     if browser == "firefox": yield "developer tools beside it", f"{a}/plain", 8, ["-devtools"], None
     yield "frames", f"{a}/frames", 6, [], None
@@ -64,21 +64,23 @@ def brief(line, everything):
         for f in w["fields"]: print("              field", {k: v for k, v in f.items() if v != ""})
         if everything: print("              around it:", w["others"][:60])
 
-def do(who, title, keys, item):
+def do(who, keys, item, address):
     """Does what a person would, to a page that is there."""
-    if WINDOWS: said = ["powershell", "-NoProfile", "-Command", f"$s = New-Object -ComObject WScript.Shell; $s.AppActivate('{title}'); Start-Sleep -Milliseconds 300; $s.SendKeys('{keys}')"]
+    if WINDOWS: said = ["powershell", "-NoProfile", "-File", str(HERE / "press.ps1"), who, keys, address]
     else: said = [str(ROOT / "build/record"), "press", who, item]
-    print("    then", keys if WINDOWS else item, subprocess.run(said, capture_output=True, text=True).stdout.strip()); time.sleep(2)
+    r = subprocess.run(said, capture_output=True, text=True); print("    then", item, "-", r.stdout.strip(), r.stderr[:400]); time.sleep(2)
 
-def main(browsers):
+def main(args):
+    browsers, only = args[:args.index("only")] if "only" in args else args, tuple(args[args.index("only") + 1:]) if "only" in args else ()
     a, b = pages.serve(); print(f"A is {a}, B is {b}")
     for browser in browsers:
         for what, url, seconds, extra, then in cases(browser, a, b):
+            if only and not what.startswith(only): continue
             print(f"- {browser}, {what}: {url}", flush=True); who, end = start(browser, url, extra); name = f"{browser}-{what.replace(' ', '-').replace('()', '')}"
             try:
                 time.sleep(0 if what in MOVING else 2); everything = what == "prompt()"
                 lines = record(who, seconds, everything)
-                if then: brief(lines[-1], False); do(who, lines[-1]["windows"][0]["pages"][0]["name"], *then); lines = record(who, 3, False)
+                if then: brief(lines[-1], False); do(who, *then); lines = record(who, 3, False)
                 (OUT / f"{name}.jsonl").write_text("".join(json.dumps(l) + "\n" for l in lines), encoding="utf-8")
                 for l in lines if what in MOVING else lines[-1:]: brief(l, everything)
             except Exception as e: print("    FAILED:", repr(e)[:400])
