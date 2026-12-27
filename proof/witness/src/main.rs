@@ -50,7 +50,7 @@ struct Window {
 
 impl Window {
     fn open(desk: usize, story: &Shared<Story>) -> Result<Self, Error> {
-        let mut process = Command::new(std::env::current_exe()?).args(["desk", NAMES[desk], &(60 + 360 * desk).to_string(), "90"]).stdout(Stdio::piped()).spawn()?;
+        let mut process = Command::new(std::env::current_exe()?).args(["desk", NAMES[desk], &(60 + 360 * desk).to_string(), "90"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
         let inside = Shared::default();
         let (lines, seen, story) = (process.stdout.take().ok_or("no output")?, Arc::clone(&inside), Arc::clone(story));
         spawn(move || {
