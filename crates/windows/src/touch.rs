@@ -33,10 +33,8 @@ static SWITCHED: AtomicU64 = AtomicU64::new(0);
 static CLICKED: AtomicU32 = AtomicU32::new(0);
 /// Whether the last key they pressed was Escape, which leaves a list of windows without a choice.
 static ESCAPED: AtomicBool = AtomicBool::new(false);
-/// The buttons their finger is on, by the bits with which raw input says that one went down.
-static BUTTONS: AtomicU32 = AtomicU32::new(0);
-/// Where a screen's pointer was, for devices that say the place and not the way.
-static PLACE: AtomicU64 = AtomicU64::new(0);
+/// When each button last came up. 0 while their finger is on it.
+static LET_GO: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
 
 /// Left, right, middle and the two at the side go down with these bits, and up with the next one each.
 const DOWN: u32 = 0x155;
@@ -117,9 +115,10 @@ pub(crate) fn switched_since(tick: u64) -> bool {
     SWITCHED.load(SeqCst) >= tick
 }
 
-/// Whether their finger is on this button, by the bit with which it goes down. The system may think otherwise.
-pub(crate) fn presses(button: u32) -> bool {
-    BUTTONS.load(SeqCst) & button != 0
+/// Whether their finger has left this button since then and not come back, by the bit with which it goes down. The
+/// system may think otherwise.
+pub(crate) fn let_go_since(button: u32, tick: u64) -> bool {
+    LET_GO[button.trailing_zeros() as usize / 2].load(SeqCst) >= tick
 }
 
 unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -128,12 +127,12 @@ unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM
         let (header, into) = (size_of::<RAWINPUTHEADER>() as u32, (&raw mut raw).cast());
         // SAFETY: the buffer is as big as it is said to be, and the handle came with this message.
         let got = unsafe { GetRawInputData(HRAWINPUT(l.0 as _), RID_INPUT, Some(into), &mut size, header) };
-        // SAFETY: the type says which of the union it is.
-        match raw.header.dwType {
-            _ if got == u32::MAX => {}
-            t if t == RIM_TYPEKEYBOARD.0 => key(unsafe { &raw.data.keyboard }),
-            t if t == RIM_TYPEMOUSE.0 => mouse(unsafe { &raw.data.mouse }),
-            _ => {}
+        if got != u32::MAX && raw.header.dwType == RIM_TYPEKEYBOARD.0 {
+            // SAFETY: the type says which of the union it is.
+            key(unsafe { &raw.data.keyboard });
+        } else if got != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE.0 {
+            // SAFETY: as above.
+            mouse(unsafe { &raw.data.mouse });
         }
     }
     // SAFETY: passed on as it came.
@@ -156,20 +155,22 @@ fn mouse(mouse: &RAWMOUSE) {
     if buttons & DOWN != 0 {
         // Of a click that was held back, ours is the one that arrives.
         CLICKED.store(desk::app_of(clicks::under_the_pointer()), SeqCst);
+        ESCAPED.store(false, SeqCst);
     }
     if mouse.ulExtraInformation as usize == OURS {
         return;
     }
     let (down, up) = (buttons & DOWN, buttons >> 1 & DOWN);
-    BUTTONS.store(BUTTONS.load(SeqCst) & !up | down, SeqCst);
+    let now = tick();
+    for (n, last) in LET_GO.iter().enumerate().filter(|(n, _)| (up | down) >> (2 * n) & 1 != 0) {
+        last.store(if down >> (2 * n) & 1 != 0 { 0 } else { now }, SeqCst);
+    }
     if down != 0 {
         touched(true);
     }
-    // A screen's pointer can say its place again and again. 1 is that it says the place.
-    let place = u64::from(mouse.lLastX as u32) << 32 | u64::from(mouse.lLastY as u32);
-    let moved = if mouse.usFlags.0 & 1 == 0 { place != 0 } else { PLACE.swap(place, SeqCst) != place };
-    if moved || buttons != 0 {
-        STIRRED.store(tick(), SeqCst);
+    // 1 says that this is a place and not a way, as screens and remote desktops tell it.
+    if buttons != 0 || mouse.usFlags.0 & 1 != 0 || (mouse.lLastX, mouse.lLastY) != (0, 0) {
+        STIRRED.store(now, SeqCst);
     }
 }
 

@@ -82,6 +82,11 @@ impl<T> Taken<T> {
         stay
     }
 
+    /// Whether somebody is sending, so that a release may still be on its way.
+    pub(crate) fn sending(&self) -> bool {
+        self.sending
+    }
+
     /// Whether something still has to pass through here.
     pub(crate) fn busy(&self) -> bool {
         self.sending || !self.dropped.is_empty()

@@ -8,7 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{WM_KEYDOWN, WM_KEYUP};
 
 use crate::desk::Win;
 use crate::session::Session;
-use crate::{No, classic, desk, ears, pages};
+use crate::{No, classic, desk, pages, touch};
 
 struct Keys {
     ctrl: bool,

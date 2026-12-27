@@ -25,7 +25,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::desk::{self, at};
 use crate::taken::{Heard, Taken, What};
-use crate::{clock, ears, front, lock, order, quirks};
+use crate::{clock, ears, front, lock, order, quirks, stuck, touch};
 
 /// Something is about to open.
 const WATCH: u32 = WM_APP + 1;
@@ -156,7 +156,13 @@ unsafe extern "system" fn clicked(code: i32, what: WPARAM, l: LPARAM) -> LRESULT
         let part = Part { how, data, spot: mouse.pt, time: mouse.time, held: held() };
         let strays =
             !matches!(what, What::Wheel) && (strays_to(part.spot) || in_the_way(part.spot).is_some());
-        match lock(&TAKEN).hear(what, part, strays) {
+        if matches!(what, What::Up(_)) && stuck::loses() {
+            stuck::note(|| "theirs lost on purpose".to_owned());
+            return LRESULT(1);
+        }
+        let heard = lock(&TAKEN).hear(what, part, strays);
+        stuck::note(|| format!("theirs {what:?} at {},{}: {heard:?}", part.spot.x, part.spot.y));
+        match heard {
             Heard::Passes => {}
             Heard::Taken => return LRESULT(1),
             Heard::First => {
@@ -165,8 +171,14 @@ unsafe extern "system" fn clicked(code: i32, what: WPARAM, l: LPARAM) -> LRESULT
             }
         }
     }
-    if code >= 0 && mouse.dwExtraInfo == touch::OURS && too_late(what.0 as u32, mouse.pt) {
-        return LRESULT(1);
+    if code >= 0 && mouse.dwExtraInfo == touch::OURS {
+        let stops = too_late(what.0 as u32, mouse.pt);
+        if what.0 as u32 != WM_MOUSEMOVE {
+            stuck::note(|| format!("ours {:#x} at {},{}: stopped {stops}", what.0, mouse.pt.x, mouse.pt.y));
+        }
+        if stops {
+            return LRESULT(1);
+        }
     }
     // SAFETY: passed on as it came.
     unsafe { CallNextHookEx(None, code, what, l) }
@@ -223,7 +235,11 @@ fn send_again() {
         loop {
             let before = settled(&all, end);
             let fine = |p: &Part| before.is_some() && theirs_at(p.spot) && held() == p.held;
+            let came = all.len();
             all = lock(&TAKEN).only(all, fine);
+            stuck::note(|| {
+                format!("{} of {came} are sent, nothing in the way {}", all.len(), before.is_some())
+            });
             let press = all.iter().find(|(what, _)| matches!(what, What::Down(_)));
             *lock(&WITH) = press.map_or([false; 3], |(_, part)| part.held);
             *lock(&STOPPED) = None;
@@ -259,7 +275,7 @@ fn settled(all: &[(What, Part)], end: Moment) -> Option<u64> {
     }
 }
 
-fn input(flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32, data: u32, time: u32) -> INPUT {
+pub(crate) fn input(flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32, data: u32, time: u32) -> INPUT {
     let mi = MOUSEINPUT { dx, dy, mouseData: data, dwFlags: flags, time, dwExtraInfo: touch::OURS };
     INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }
 }
@@ -293,7 +309,16 @@ fn send(parts: &[(What, Part)]) -> bool {
         all.push(to(now, last.time));
     }
     // SAFETY: the inputs are passed with their size.
-    unsafe { SendInput(&all, size_of::<INPUT>() as i32) == all.len() as u32 }
+    let sent = unsafe { SendInput(&all, size_of::<INPUT>() as i32) == all.len() as u32 };
+    for (_, part) in parts {
+        stuck::sent(sent_as(part.how), part.data, part.time);
+    }
+    sent
+}
+
+/// Whether something is still on its way.
+pub(crate) fn sending() -> bool {
+    lock(&TAKEN).sending()
 }
 
 /// The window that lies under the mouse now.

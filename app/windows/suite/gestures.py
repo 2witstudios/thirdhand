@@ -33,6 +33,11 @@ def amiss(got, parts, name):
     if any(w == "double" for w, *_ in got) and name != "two clicks": return "a double click made of one"
     if name in ("Shift", "Control", "Alt") and any(w == "down" and name not in keys for w, _, keys, *_ in got): return "without the key that was held"
     return pressed() and f"still down: {pressed()}"
+def noted(since):
+    """The hook's own words since then. They are timed by the system's clock."""
+    from_ = ctypes.windll.kernel32.GetTickCount64() - (time.time() - since) * 1000 - 20
+    try: return [l for l in mcp.NOTES.read_text().splitlines() if int(l.split()[0]) >= from_]
+    except OSError: return "nothing"
 def refresh(agent, app): return lambda: agent.act(app, ("menu", "Actions > Refresh"))
 def ran(app): return sum(r["what"] == "menu" for r in app.rows())
 def whatever_the_mouse_does_stays_whole(app, agent):
@@ -45,7 +50,7 @@ def whatever_the_mouse_does_stays_whole(app, agent):
             before = ran(app); _, hit = during(person, app, lambda k: k != "SysShadow", SPOT, refresh(agent, app), does(parts, key, .03 * (n // len(HANDS) % 2), hold))
             if not hit: continue
             got = mouse(person, hit["since"]); seen[name] = seen.get(name, 0) + 1; again += any(g[3] == OURS for g in got); bad = amiss(got, parts, name)
-            if bad: wrong.append(f"{name}: {bad}: {got}")
+            if bad: wrong.append(f"{name}: {bad}: {got}; what became of it: {noted(hit['since'])}")
             if ran(app) - before > 1: wrong.append(f"{name}: the command ran {ran(app) - before} times; {got}")
             late += [round((next(r["at"] for r in person.said if r["what"] == "mouse" and r["at"] >= hit["since"]) - hit["since"]) * 1000)] if got else []
             missing = sum(p[2] == "down" for p in parts) - sum(g[0] == "down" for g in got)
@@ -57,6 +62,27 @@ def whatever_the_mouse_does_stays_whole(app, agent):
     # In Electron the menu always lies there for some milliseconds. None would mean that nothing was tested.
     if app.name == "electron" and not again: wrong.append("none was sent again")
     return clicks.told(app, lost, wrong)
+def a_lost_release_comes_back(app, agent):
+    """A press that was held back arrives as ours. If its release is then lost, whoever's fault it is, no button may stay
+    down; and as long as the finger is on it, it does. Here the release is lost on purpose."""
+    if app.name != "electron": return True, ""
+    mcp.more = ["--loses-releases"]
+    try: agent.__init__()
+    finally: mcp.more = []
+    person, wrong, tries = Person(), [], 0; time.sleep(.5)
+    try:
+        for n in range(16):
+            hold = (.25, 1.2)[n % 2]
+            if not person.front(): continue
+            _, hit = during(person, app, lambda k: k != "SysShadow", SPOT, refresh(agent, app), does([DOWN, UP], None, hold))
+            if not hit: continue
+            time.sleep(.8); stuck = pressed(); rows = [(r["at"], *r["value"][:2], r["value"][3]) for r in list(person.said) if r["what"] == "mouse" and r["at"] >= hit["since"]]
+            if stuck: u.mouse_event(4, 0, 0, 0, MARK)
+            if not any(r[1] == "down" and r[3] == OURS for r in rows): continue  # it wasn't held back, so nothing is lost
+            tries += 1; long = rows[-1][0] - rows[0][0]
+            if stuck or [r[1] for r in rows] != ["down", "up"] or rows[-1][3] != OURS or long < hold - .2: wrong.append(f"held {hold} s: still down {stuck}, {rows}, {long:.2f} s; {noted(hit['since'])}")
+    finally: person.p.terminate(); agent.__init__()
+    print(f"       {tries} releases were lost", flush=True); return tries > 5 and not wrong, wrong or f"only {tries}"
 def a_made_up_click_is_left_alone(app, agent):
     """A click that a program made up goes where Windows sends it, once and as it came, be that the menu."""
     if app.name != "electron": return True, ""

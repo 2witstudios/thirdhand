@@ -41,6 +41,15 @@ pub fn made_up_clicks_are_theirs() {
     crate::clicks::MADE_UP_TOO.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// For the same tests: writes down there what becomes of each part of a click, and loses the release of a press that
+/// was held back, if asked to.
+#[doc(hidden)]
+pub fn clicks_are_noted(book: &std::path::Path, loses: bool) {
+    let file = std::fs::OpenOptions::new().append(true).create(true).open(book);
+    *crate::lock(&crate::stuck::NOTES) = file.ok();
+    crate::stuck::LOSES.store(loses, std::sync::atomic::Ordering::SeqCst);
+}
+
 /// Whether this process is on a desktop. Services are not, and see nothing.
 pub fn has_a_desktop() -> bool {
     let mut session = 0;

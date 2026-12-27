@@ -73,6 +73,12 @@ pub(crate) const OPENS: Duration = Duration::from_millis(500);
 /// wait, as above. Goes with [`CLICK`].
 pub(crate) const RELEASE: Duration = Duration::from_secs(2);
 
+/// Windows, all versions. How long the system may have a button down that the person has let go, before we let it
+/// go ourselves. That is only for a press we sent. Their own release takes at most [`CLICK`] on its way through here.
+/// Not a wait: nothing stands still for it. Test: `a_lost_release_comes_back` in the toolkit suite. Goes with
+/// [`CLICK`].
+pub(crate) const STUCK: Duration = Duration::from_millis(300);
+
 /// Windows, all versions. After a window was laid behind another, a click where it was still goes to it,
 /// until Windows makes up a move of the pointer. That came after some 11 ms on Windows 11 on ARM; this
 /// leaves room for a busy computer. Not a wait, as above. Goes with [`CLICK`].

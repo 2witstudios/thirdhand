@@ -7,14 +7,13 @@ use std::time::Duration;
 use engine::hands::{Moment, Ticket};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GA_ROOT, GW_HWNDPREV, GWL_EXSTYLE, GetAncestor, GetWindow, GetWindowLongPtrW, GetWindowRect, HWND_TOP,
-    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSENDCHANGING, SWP_NOSIZE,
-    SetWindowPos, WS_EX_TOPMOST,
+    GA_ROOT, GW_HWNDPREV, GetAncestor, GetWindow, GetWindowRect, HWND_TOP, SWP_ASYNCWINDOWPOS,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSENDCHANGING, SWP_NOSIZE, SetWindowPos,
 };
 
-use crate::desk::{self, Win, at};
+use crate::desk::{self, Win, always_on_top, at};
 use crate::front::{State, state, theirs};
-use crate::{clicks, clock, ears, lock, quirks};
+use crate::{clicks, clock, ears, lock, quirks, touch};
 
 /// Puts the windows of an app that was opened for an agent behind the one in front then. Windows lays a new
 /// window on top even when it doesn't get the front, and a click meant for the person's own would land in it.
@@ -97,12 +96,6 @@ pub(crate) fn reordered() {
             lay(w.handle, below[first].handle);
         }
     }
-}
-
-/// What lies behind such a window becomes one itself.
-fn always_on_top(window: isize) -> bool {
-    // SAFETY: takes a handle and a number.
-    unsafe { GetWindowLongPtrW(at(window), GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 }
 }
 
 /// Whether a window is one that an app has opened over the person's while something is done in it.

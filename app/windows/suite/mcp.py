@@ -4,6 +4,7 @@ import collections, itertools, json, re, subprocess, threading, time
 from here import BIN, FULL, OUT, Watch, picture, quiet, serve
 program = BIN
 more = []  # what else to start it with
+NOTES = OUT / "clicks.txt"  # what became of each part of the person's clicks, by the program for a caller at Full
 # Steps that were done and not confirmed: (what, why), and how often.
 sent = collections.Counter()
 
@@ -11,7 +12,7 @@ def stop():
     for exe in (BIN, FULL): subprocess.run([exe, "quit"], capture_output=True)
 def start(full=False, asks=False):
     """Restarts the background app, and gives a client of it."""
-    global program; stop(); time.sleep(.3); program = FULL if full or asks else BIN; serve(program, *(["--asks"] if asks else [] if full else ["--refuse-all"]), *more); time.sleep(.5); return Client()
+    global program; stop(); time.sleep(.3); program = FULL if full or asks else BIN; serve(program, *(["--asks"] if asks else [] if full else ["--refuse-all"]), *(["--notes", str(NOTES)] if full or asks else []), *more); time.sleep(.5); return Client()
 def not_confirmed():
     """What an agent was told isn't confirmed, for the list of where better evidence could come from."""
     for (step, why), n in sorted(sent.items()): print(f"sent  {n}x {step}: {why}")

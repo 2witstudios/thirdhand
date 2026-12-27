@@ -98,10 +98,10 @@ pub fn check(root: &Path) -> Vec<String> {
     found
 }
 
-/// The fake desktop is counted too, though nobody gets it, and has a limit of its own. An app's tests, in
-/// its folder `suite`, aren't, but for Rust: that could be built into the program from there.
+/// The fake desktop is counted too, though nobody gets it, and has a limit of its own. The scripts among an app's
+/// tests, in its folder `suite`, aren't. Anything else there could be built into the program.
 fn ships(path: &str) -> bool {
-    let tests = path.split('/').nth(2) == Some("suite") && !path.ends_with(".rs");
+    let tests = path.split('/').nth(2) == Some("suite") && path.ends_with(".py");
     path.starts_with("app/") && !tests || path.starts_with("crates/") && path.contains("/src/")
 }
 

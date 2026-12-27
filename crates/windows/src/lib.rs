@@ -34,7 +34,9 @@ mod read;
 mod rows;
 mod session;
 mod start_menu;
+mod stuck;
 mod taken;
+mod touch;
 mod turn;
 mod uia;
 

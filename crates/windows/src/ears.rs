@@ -18,8 +18,8 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE,
-    EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_FOREGROUND, GetMessageW,
-    MSG, OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW, PostThreadMessageW, WINEVENT_OUTOFCONTEXT,
+    EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_FOREGROUND,
+    GetMessageW, MSG, OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW, PostThreadMessageW, WINEVENT_OUTOFCONTEXT,
     WINEVENT_SKIPOWNPROCESS, WM_APP,
 };
 
@@ -148,8 +148,7 @@ pub(crate) fn events(pid: u32, until: Moment) -> Vec<Event> {
     }
 }
 
-/// Goes on when `done` is true, or at the end of `most`: then false. Asked again whenever the app says
-/// something, and every now and then because not everything is said.
+/// Goes on when `done` is true, or at the end of `most`: then false. Asked at each word of the app's, and in between.
 pub(crate) fn until(pid: u32, most: Duration, mut done: impl FnMut() -> bool) -> bool {
     let end = clock::now() + most;
     let mut heard = count(pid);

@@ -46,6 +46,10 @@ fn main() {
                 if !said("--made-up-is-made-up") {
                     windows_hands::person::made_up_clicks_are_theirs();
                 }
+                let book = std::env::args().skip_while(|a| a != "--notes").nth(1);
+                if let Some(book) = book {
+                    windows_hands::person::clicks_are_noted(book.as_ref(), said("--loses-releases"));
+                }
                 stays::serve(true, Box::new(Everyone { asks: said("--asks") }))
             }
             want => stays::ask(want).unwrap_or_else(|| Err("no such thing".to_owned())),

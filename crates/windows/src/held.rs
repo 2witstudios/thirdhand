@@ -11,7 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     FOREGROUND_WINDOW_LOCK_CODE, LSFW_LOCK, LSFW_UNLOCK, LockSetForegroundWindow,
 };
 
-use crate::{clicks, desk, ears, lock, quirks};
+use crate::{clicks, desk, ears, lock, quirks, touch};
 
 /// Until when, in the system's milliseconds.
 static HELD: Mutex<Option<u64>> = Mutex::new(None);
