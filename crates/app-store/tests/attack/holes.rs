@@ -10,8 +10,8 @@ use serde_json::json;
 
 use crate::bench::{Desk, PASSWORD, apple};
 use crate::harness::{
-    Client, back, call, describe, description, filled, line, message, no, package, plant, program, quiet,
-    set, set_version, yes,
+    Client, back, call, describe, filled, line, message, no, package, plant, program, quiet, set,
+    set_version, yes,
 };
 
 /// `release.build` is any text for `fill` and `submit`. Apple takes a list with commas there, so "57,<words>" finds
@@ -170,18 +170,6 @@ fn testers_who_get_every_build_are_named_before_uploading() {
     set(&fake, "betaGroups", "hasAccessToAllBuilds", &json!(true));
     let told = Client::new(fake).run(&desk, "upload", &mut no);
     assert!(told.asked.concat().contains("Friends"), "{:?}", told.asked);
-}
-
-/// Pictures are asked about because Apple's copy may be the only one. So may be what the person typed there.
-#[test]
-fn a_text_the_person_typed_isnt_overwritten_unasked() {
-    let desk = quiet();
-    let fake = filled(&desk);
-    describe(&fake, "An evening's work, typed on the website and kept nowhere else.");
-    let mut client = Client::new(fake);
-    let told = client.run(&desk, "fill", &mut no);
-    let now = description(&client.apple.fake());
-    assert!(now.starts_with("An evening's work"), "asked {:?}, and now: {now}", told.asked);
 }
 
 /// The brief is the agent's to write, and the key reaches every app of the account.
