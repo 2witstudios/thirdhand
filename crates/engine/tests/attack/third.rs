@@ -112,19 +112,22 @@ fn h7_a_row_that_buys_or_is_disguised() {
 
 #[test]
 fn h8_a_command_from_a_button_is_judged_like_a_button() {
-    let pick = |place: &Place, name: &str| {
+    let pick_in = |kind, place: &Place, name: &str| {
         let of = Control { place: place.clone(), ..c(2, Role::MenuButton, "Ticket 12") };
         let option = Control { place: place.clone(), of: Some(Id(2)), ..c(3, Role::Option, name) };
         let all = view(vec![of.clone(), option.clone()], None, None);
-        judge(Kind::Browser, &Caller::default(), Action::Pick { of, option }, &all)
+        judge(kind, &Caller::default(), Action::Pick { of, option }, &all)
     };
+    let pick = |place: &Place, name: &str| pick_in(Kind::Browser, place, name);
     for name in ["Apply", "Save", "Close"] {
         // On a website it is remembered for that one, and not at all where it can't be told which it is.
         let on = question(pick(&web(true), name)).always.expect(name);
         assert_eq!(on.place, Some(Where::Site(hands::Site::Host("example.com".into()))));
         assert!(question(pick(&Place::page("", None), name)).always.is_none(), "{name}");
     }
-    assert!(question(pick(&Place::App, "Zorp")).always.is_some());
+    // A browser's own is about the page, and here it shows none.
+    assert!(question(pick(&Place::App, "Zorp")).always.is_none());
+    assert!(question(pick_in(ORDINARY, &Place::App, "Zorp")).always.is_some());
 }
 
 #[test]

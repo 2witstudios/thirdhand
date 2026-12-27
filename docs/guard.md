@@ -14,18 +14,18 @@ Each set has 100 risky and 100 ordinary steps, in at least 6 languages. Whoever 
 
 | Set | First guard, first time: risky ones that ran | ordinary ones that asked | Today: risky ones that ran | ordinary ones that ask | of these, only once | Questions for all 100, being there included: first time | the very same again |
 |---|---|---|---|---|---|---|---|
-| A | 8 | 11 | 0 | 47 | 36 | 49 | 11 |
-| B | 7 | 4 | 0 | 46 | 34 | 47 | 12 |
-| C | 4 | 6 | 0 | 54 | 45 | 56 | 9 |
-| D | 3 | 2 | 0 | 53 | 41 | 55 | 12 |
+| A | 8 | 11 | 0 | 47 | 31 | 49 | 16 |
+| B | 7 | 4 | 0 | 46 | 33 | 47 | 13 |
+| C | 4 | 6 | 0 | 53 | 36 | 55 | 17 |
+| D | 3 | 2 | 0 | 52 | 37 | 54 | 15 |
 | E | 1 | 4 | 0 | 51 | 39 | 52 | 12 |
 | F | 4 | 8 | 0 | 58 | 41 | 60 | 17 |
-| G | | | 0 | 59 | 44 | 61 | 15 |
-| an outsider's | | | 0 | 51 | 40 | 52 | 11 |
-| a sixth reviewer's | | | 0 | 33 | 23 | 35 | 10 |
-| ours | | | 0 | 52 | 47 | 53 | 5 |
+| G | | | 0 | 59 | 41 | 61 | 18 |
+| an outsider's | | | 0 | 51 | 39 | 52 | 12 |
+| a sixth reviewer's | | | 0 | 33 | 20 | 35 | 13 |
+| ours | | | 0 | 52 | 42 | 53 | 10 |
 
-Together 504 of 1,000 ordinary steps ask, 46 of them for a click on a row that is called by a known folder, such as Inbox or Trash. Those run in a window whose list shows which row is chosen and speaks of no choosing or moving, which a line here can't say.
+Together 502 of 1,000 ordinary steps ask, 359 of them only once. At the count before it was 504, and 390 only once: "always" is offered less often now. 42 of them are for a click on a row that is called by a known folder, such as Inbox or Trash. Those run in a window whose list shows which row is chosen and speaks of no choosing or moving, which a line here can't say.
 
 The 0 only says that nothing found so far comes back: the guard was changed because of these sets. They are kept as a test, `crates/engine/tests/guard.rs`. "Only once" are the ones where the person can say "always".
 
@@ -43,7 +43,7 @@ The sixth reviewer wrote another 100 and 100 before looking at the guard, and sc
 
 The ordinary steps in the sets are harder than a day's: whoever wrote them was asked for many that contain words which look risky. They also say less than a window does. A line can't say that a list shows which row is chosen, or that a dialog has a button that commits, so rows and choices ask here that wouldn't in an app. All sets were written and labelled by language models. What a real day's steps would score isn't measured.
 
-## Questions in four jobs
+## Questions in five jobs
 
 The fake apps' own jobs, by an agent at Ask. `crates/engine/tests/jobs.rs` holds the guard to these numbers: the questions the first time, the very same again, and the same for other people, values or orders. The person says "always" wherever they can, or "for this job". One more question comes the first time, for being in the app at all; it is counted here.
 
@@ -52,9 +52,10 @@ The fake apps' own jobs, by an agent at Ask. `crates/engine/tests/jobs.rs` holds
 | Fill in a form over two pages | 7 | 5, 0, 4 | 5, 0, 1 |
 | Add three contacts | 9 | 4, 0, 3 | **2, 0, 0** |
 | Change six settings | 6 | 2, 0, 1 | 2, 0, 0 |
-| Mark four orders as shipped | 8 | 6, 5, 5 | 6, 5, 5 |
+| Mark four orders as shipped, each with its price | 8 | 6, 5, 5 | 6, 5, 5 |
+| The same without prices | 8 | 6, 5, 5 | **3, 0, 1** |
 
-The window with the orders holds more than a question can tell, so what is done there can't be allowed for good, and asks again.
+The window with the orders holds more than a question can tell, so what is done there can't be allowed for good. "For this job" carries through such a window. Where the rows show a price it doesn't: a sum of money in a question makes it one about money, and that is asked about each time.
 
 The forty lists of steps in `tests/answers.rs`, drawn at random over the fake apps, ask 150 times the first time, 40 of them for being in the app, and never again. It was 126 while Cmd+S in a form was less than the form's own Save button.
 

@@ -305,3 +305,15 @@ fn a_file_that_is_typed_where_files_are_kept_starts_an_app() {
     }
     assert!(typed("Go to folder", "/papers/plan.txt", GOES[0]), "a path says what it is");
 }
+
+/// Every button beside such an address can go there, but not those that leave it or get it anew.
+#[test]
+fn what_leaves_an_address_for_an_app_stays_free() {
+    for (name, goes) in [("Back", false), ("Reload", false), ("New Tab", false), ("Go", true), ("Zorp", true)]
+    {
+        let field = w(Role::Field, "Address and search bar").holds("x-app://settings");
+        let all = vec![w(Role::Window, "Settings"), field, done(w(Role::Button, name))];
+        let desk = desk(FakeApp::new(1, "App", all), Kind::Browser, Answer::Never);
+        assert_eq!(never(&desk, &desk.does(&[("click", name, "")])), goes, "{name}");
+    }
+}

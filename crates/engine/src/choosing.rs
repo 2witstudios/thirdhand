@@ -7,7 +7,7 @@ use crate::deeds::acts;
 use crate::found::Found;
 use crate::habit::{Habit, habit};
 use crate::hands::App;
-use crate::known::{APPLIES, AT_ONCE, AT_ONCE_UNSPACED, SORTS, STYLES};
+use crate::known::{APPLIES, AT_ONCE, SORTS, STYLES};
 use crate::letters::{readable, spaced};
 use crate::money::amounts;
 use crate::names::{self, Answers, answers};
@@ -149,7 +149,7 @@ fn with(texts: &[&str], found: Option<Found>) -> Option<Found> {
 
 /// Whether a window says that something counts at once.
 pub(crate) fn at_once(texts: &[&str]) -> bool {
-    texts.iter().map(|t| spaced(&readable(t))).any(|w| AT_ONCE.has(&w) || AT_ONCE_UNSPACED.holds(&w))
+    texts.iter().map(|t| spaced(&readable(t))).any(|w| AT_ONCE.has(&w))
 }
 
 /// A command from a button that opens a list of them: Share, then Mail. It is a button like any other, with
