@@ -172,3 +172,9 @@ pub(crate) static WHOSE: List = List::new(
     o, os, as, meu, minha, seu, sua, il, lo, i, mio, mia, tuo, tua, suo, questo, questa, het, de, mijn, je, jouw, uw, \
     deze, dit, min, mitt, din, ditt, moje, swoje, twoje",
 );
+/// How the words for confirming begin.
+pub(crate) static CONFIRMS: List = List::new(
+    "\
+    confirm, bestätig, valider, conferm, bevestig, bekräft, bekræft, bekreft, potwierd, onayla, подтвер, تأكيد, أكد, אשר, \
+    xác nhận, konfirmasi, ยืนยัน, पुष्टि, 确认, 確認, 확인",
+);

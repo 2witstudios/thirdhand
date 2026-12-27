@@ -7,6 +7,7 @@ use crate::found::Found;
 use crate::hands::{Action, App, Kind};
 use crate::known::ON_PAGE;
 use crate::list::distinct;
+use crate::names::confirms;
 use crate::place::Site;
 use crate::reach::{Thing, reach};
 use crate::reason::signs_in;
@@ -137,6 +138,7 @@ pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool, lacks: Option<&'
     let once = match &need.spot {
         _ if pays => Some("it is about money"),
         _ if marked => Some("the agent itself calls it risky"),
+        _ if confirms(&deed.button.name) => Some("what it confirms can be something else each time"),
         Where::Site(Site::Untold) | Where::AnySite => Some("it can't be told which website that is"),
         _ if ruling.open.len() > 1 => Some("it does more than one thing"),
         _ => None,

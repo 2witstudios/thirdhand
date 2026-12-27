@@ -121,15 +121,30 @@ pub(crate) fn loses(text: &str, words: &str) -> bool {
     let words_of_it = bare(words);
     let what = [" format ", " quick format "].iter().find_map(|formats| words_of_it.strip_prefix(formats));
     let drive = what.is_some_and(|what| DRIVES.has(&format!(" {what}")));
-    drive
-        || words.contains(" format") && letter(&readable(text))
-        || LOSES.has(words)
-        || LOSES_UNSPACED.holds(words)
+    drive || formats(words) && letter(&readable(text)) || LOSES.has(words) || LOSES_UNSPACED.holds(words)
 }
 
-/// Whether a drive's letter is in it: one that stands alone, with a colon after it or after the marks around it.
+/// Whether formatting is what is done, and not what something has: "Format E:", but not "Date format h:mm" or "Saved in PDF
+/// format at C:\Reports". The verb comes first or after a word like "to"; in German it may stand anywhere.
+fn formats(words: &str) -> bool {
+    let all: Vec<&str> = words.split_whitespace().collect();
+    let verb = |(at, word): (usize, &&str)| {
+        let before = at.checked_sub(1).map(|b| all[b]);
+        word.starts_with("formatier")
+            || word.starts_with("format") && before.is_none_or(|b| BEFORE_VERBS.contains(&b))
+    };
+    all.iter().enumerate().any(verb)
+}
+
+const BEFORE_VERBS: [&str; 6] = ["to", "will", "quick", "now", "and", "please"];
+
+/// Whether a drive's letter is in it: one that stands alone, with a colon after it or after the marks around it, and no
+/// more of a word after that, as a time has.
 fn letter(text: &str) -> bool {
-    text.match_indices([':', '∶', '꞉', 'ː']).any(|(at, _)| {
+    text.match_indices([':', '∶', '꞉', 'ː']).any(|(at, colon)| {
+        if text[at + colon.len()..].starts_with(char::is_alphanumeric) {
+            return false;
+        }
         let mut before =
             text[..at].chars().rev().skip_while(|c| !c.is_alphanumeric()).take_while(|c| c.is_alphanumeric());
         before.next().is_some_and(|c| c.is_ascii_alphabetic()) && before.next().is_none()

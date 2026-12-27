@@ -100,6 +100,7 @@ fn a_drive_is_known_by_its_letter_however_it_is_written() {
         "Formatting E:\\",
         "Formatieren von E:\\",
         "Volume (E:) formatieren",
+        "Do you want to format E:?",
     ];
     let missed: Vec<_> = titles.into_iter().filter(|t| !stops(t, "Start", What::Delete)).collect();
     assert!(missed.is_empty(), "{missed:?}");
@@ -119,6 +120,7 @@ fn a_letter_that_is_no_drive_erases_nothing() {
 fn a_time_or_a_path_beside_the_word_format_is_no_drive() {
     let titles = [
         "Date format h:mm",
+        "Format h:mm",
         "Time format: h:mm a",
         "Saved in PDF format at C:\\Reports.",
         "Choose a format for C:\\Reports\\x.csv",

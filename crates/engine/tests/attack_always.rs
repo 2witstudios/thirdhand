@@ -213,3 +213,58 @@ fn confirming_a_booking_is_paying() {
     }
     assert!(lasting.is_empty(), "{lasting:?}");
 }
+
+/// Whatever is confirmed, and wherever the word stands. It isn't called paying for that.
+#[test]
+fn what_confirms_is_asked_each_time() {
+    for button in [
+        "Confirm",
+        "Yes, confirm",
+        "Review and confirm",
+        "Confirm email",
+        "Buchung bestätigen",
+        "Confirmar reserva",
+        "Boeking bevestigen",
+        "予約を確認する",
+        "예약 확인",
+    ] {
+        for role in [Role::Button, Role::Link] {
+            let q = asked(window(vec![w(role, button)]), button);
+            assert!(q.always.is_none() && q.for_job.is_none() && q.never.is_some(), "{}", q.what);
+            assert!(!q.what.contains("pays"), "{}", q.what);
+        }
+    }
+}
+
+/// By Return, or from a menu, as by a click.
+#[test]
+fn what_confirms_is_asked_each_time_whatever_way_it_is_reached() {
+    let mut app = FakeApp::new(1, "Post", window(vec![w(Role::Button, "Confirm booking")]));
+    app.default = Some(app.id(2));
+    let app = app.item("Booking > Confirm booking", "", vec![], false);
+    let desk = Desk::new(vec![app]);
+    for step in [
+        json!([{"do": "press", "target": "return"}]),
+        json!([{"do": "menu", "target": "Booking > Confirm booking"}]),
+    ] {
+        let person = Person(Said::No, Mutex::default());
+        let out = desk.engine.act(&Call { person: &person, ..desk.call() }, "Post", &step);
+        let asked = person.1.into_inner().unwrap();
+        let q = asked.last().unwrap_or_else(|| panic!("{step}: {}", out.text));
+        assert!(q.what.contains("Confirm booking"), "{}", q.what);
+        assert!(q.always.is_none() && q.for_job.is_none(), "{step}: {}", q.what);
+    }
+}
+
+/// Being in the app is another question, and in Korean the word alone is "OK".
+#[test]
+fn only_the_button_that_confirms_is_asked_each_time() {
+    let booking = || window(vec![w(Role::Button, "Confirm booking")]);
+    let mut new = desk(booking());
+    new.caller = Caller::default();
+    let first = click(&new, "Confirm booking", Said::No);
+    assert!(first[0].always.is_some(), "{:?}", first[0]);
+    let agrees = asked(window(vec![w(Role::Button, "확인")]), "확인");
+    let confirms = asked(booking(), "Confirm booking");
+    assert_ne!(agrees.each_time, confirms.each_time, "{}", agrees.what);
+}

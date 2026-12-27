@@ -216,6 +216,12 @@ pub(crate) fn everywhere(label: &str) -> bool {
     crate::own::everyday(label) || harmless(label) || answers(label).is_some()
 }
 
+/// Whether it confirms something, wherever the word stands in its name. In Korean that alone is every "OK".
+pub(crate) fn confirms(label: &str) -> bool {
+    let words = spaced(&readable(label));
+    CONFIRMS.holds(&words) && words.trim() != "확인"
+}
+
 /// Whether it binds somebody, gives access or rings, which is no kind of sending or publishing.
 pub(crate) fn binds(label: &str) -> bool {
     let words = spaced(&readable(label));
