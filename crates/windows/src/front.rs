@@ -12,7 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::desk::{self, Win, at};
-use crate::{clock, ears, lock, order, quirks};
+use crate::{clicks, clock, ears, lock, order, quirks};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -277,16 +277,14 @@ fn no_more(pid: u32) {
         // Of one that was in front before we looked nothing is known.
         s.now != pid && !s.until.get(&pid).is_some_and(|t| ears::touched_since(*t))
     });
-    let Some(front) = desk::front().filter(|_| may) else { return };
+    if !may || desk::front().is_none() {
+        return;
+    }
     // Windows grants the right to one program at a time. We have no use for it.
     // SAFETY: takes a number.
     let ours = || unsafe { AllowSetForegroundWindow(GetCurrentProcessId()) }.is_ok();
-    let joined = || {
-        // SAFETY: takes nothing. The threads are parted again at the end.
-        let _joined = desk::Joined::new(unsafe { GetCurrentThreadId() }, desk::thread_of(front));
-        ours()
-    };
-    if ours() || desk::answers(front, clock::now() + quirks::HANGS) && joined() {
+    // It may be granted only by who has it, or who gave the last input: a move of the mouse by nothing.
+    if ours() || clicks::moved_by_nothing() && ours() {
         state(|s| s.until.insert(pid, 0));
     }
 }

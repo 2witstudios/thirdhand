@@ -5,6 +5,17 @@ Stop-Process -Name WWAHost -Force -ErrorAction SilentlyContinue
 # It greets new accounts with a window that takes the front, whenever it is ready.
 reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v OneDriveSetup /f 2>$null; reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v OneDrive /f 2>$null
 Stop-Process -Name OneDrive, OneDriveSetup -Force -ErrorAction SilentlyContinue
+# GitHub's own agent on these machines asks wsl.exe something every 30 s. Where WSL isn't installed, that opens a console to
+# offer it, over whatever is in front. So wsl.exe starts nothing here.
+reg add 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe' /v Debugger /t REG_SZ /d 'cmd.exe /d /c exit 1 &' /f
+Stop-Process -Name wsl -Force -ErrorAction SilentlyContinue
+# Chrome's first start on a new machine can take over 20 s. Once, unseen and with a profile of its own, before anything is timed.
+$chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"; $since = Get-Date
+if (Test-Path $chrome) {
+  $first = Start-Process $chrome '--headless=new', "--user-data-dir=$env:RUNNER_TEMP\chrome-first", '--no-first-run', '--dump-dom', 'about:blank' -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\chrome-first.txt"
+  if (-not $first.WaitForExit(90000)) { $first.Kill($true); "Chrome's first start didn't end" }
+  "Chrome's first start: $([int]((Get-Date) - $since).TotalMilliseconds) ms"
+}
 for ($i = 0; $i -lt 40 -and -not (Get-Process explorer -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 250 }
 Add-Type -Namespace W -Name U -MemberDefinition '
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();

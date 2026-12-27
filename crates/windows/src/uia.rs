@@ -24,6 +24,8 @@ pub(crate) struct Uia {
     pub(crate) whole: IUIAutomationCacheRequest,
     /// The same, without what is out of view.
     near: IUIAutomationCacheRequest,
+    /// A control, and nothing that is in it.
+    alone: IUIAutomationCacheRequest,
 }
 // SAFETY: as for `Element`.
 unsafe impl Send for Uia {}
@@ -89,17 +91,18 @@ fn make() -> Result<Uia> {
         let all = api.ControlViewCondition()?;
         let shown = api.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &false.into())?;
         let shown = api.CreateAndCondition(&all, &shown)?;
-        let request = |filter: &IUIAutomationCondition| {
+        let request = |filter: &IUIAutomationCondition, scope| {
             let request = api.CreateCacheRequest()?;
             for p in ASKED {
                 request.AddProperty(*p)?;
             }
             request.SetTreeFilter(filter)?;
-            request.SetTreeScope(TreeScope_Subtree)?;
+            request.SetTreeScope(scope)?;
             Ok::<_, windows::core::Error>(request)
         };
-        let (whole, near) = (request(&all)?, request(&shown)?);
-        Ok(Uia { api, whole, near })
+        let (whole, near) = (request(&all, TreeScope_Subtree)?, request(&shown, TreeScope_Subtree)?);
+        let alone = request(&all, TreeScope_Element)?;
+        Ok(Uia { api, whole, near, alone })
     }
 }
 
@@ -165,6 +168,12 @@ impl Element {
     pub(crate) fn again(&self) -> Result<Element> {
         // SAFETY: an ordinary call.
         unsafe { self.0.BuildUpdatedCache(&uia()?.whole) }.map(Element)
+    }
+
+    /// It alone, as it is now, without what is in it.
+    pub(crate) fn alone(&self) -> Result<Element> {
+        // SAFETY: an ordinary call.
+        unsafe { self.0.BuildUpdatedCache(&uia()?.alone) }.map(Element)
     }
 
     /// Whether its list keeps it back: named, but not made yet.

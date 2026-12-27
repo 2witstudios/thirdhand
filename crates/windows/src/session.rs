@@ -151,9 +151,10 @@ impl Session {
         let waking = pages::wake(self.pid, &windows);
         let held = (scope == Scope::Visible).then(|| self.tables.take()).flatten();
         let whole = held.is_none();
-        // Looking again at what is in view, the rows nobody has made yet are the ones known.
-        let lists = std::mem::take(&mut self.lists);
-        let lists = if scope == Scope::Visible { lists } else { Lists::new() };
+        // Looking again at what is in view, the rows nobody has made yet are the ones known. A look at
+        // everything asks for them anew, but where the last one ran out of time it reads on.
+        let mut lists = std::mem::take(&mut self.lists);
+        lists.retain(|_, (_, all)| scope == Scope::Visible || !*all);
         let mut all = walk(windows.clone(), held, self.used.clone(), lists, until)?;
         if self.waited == Some(None) && all.page.is_some() {
             self.waited = None;
