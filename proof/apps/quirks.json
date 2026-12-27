@@ -32,7 +32,7 @@
   {"name": "a WinUI pop-up comes to the front for a moment", "apps": ["winui"], "check": "dialog", "systems": ["Windows 26100"],
    "why": "As above, with a dialog, for 140 to 150 ms.",
    "goes": "with the one above"},
-  {"name": "a file dialog comes to the front and stays", "apps": ["winforms", "wpf", "electron", "web"], "check": "file_picker_stays_behind", "systems": ["Windows 26100"],
-   "why": "The common file dialog brings its owner's window forward as it opens, though a click from behind opened it. A Win32 program's GetOpenFileName and WinUI's picker stay behind.",
+  {"name": "a file dialog opens in front of the person", "apps": ["winforms", "wpf", "electron", "web"], "check": "file_picker_stays_behind", "systems": ["Windows 26100"],
+   "why": "Clicked from behind, the app's file dialog opened in front, and was still there a second later. A Win32 program's GetOpenFileName and WinUI's picker stay behind.",
    "goes": "when the front is given back as soon as a click has moved it"}
 ]
