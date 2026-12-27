@@ -1,6 +1,7 @@
 #!/bin/sh
 # On a Mac with Xcode, without an account: archives the practice app for iPhone and Mac, checks both archives,
-# then asks for a store export, which has to fail for a reason the tool names. Uploads nothing.
+# then asks for a build signed for the store. That has to fail, in the archive or the export, for a reason the tool
+# names. Uploads nothing.
 set -eu
 cd "$(dirname "$0")"
 tool=${1:?the app-store program}
@@ -23,4 +24,4 @@ failed=0
 one phone IOS-1.10-7 1.10 7 || failed=1
 one mac MAC_OS-2.0.1-12 2.0.1 12 || failed=1
 [ $failed = 0 ] || { grep -h "error:" made/*/*.log | sort -u | head -40; exit 1; }
-echo "Both were archived with the brief's numbers, and what stops the export has a name."
+echo "Both were archived with the brief's numbers, and what stops a signed build has a name."

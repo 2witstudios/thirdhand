@@ -130,7 +130,12 @@ fn another_package_under_a_used_number_isnt_taken_for_done() {
     desk.run("upload", &fake).ends(0, "");
     package(&desk, "built again, after a change");
     desk.run("upload", &fake).ends(1, "another package than the one here");
-    desk.run("upload", &crate::bench::apple()).ends(0, "can't be told");
+    // A build that came some other way: the person has to know it.
+    desk.run("upload", &crate::bench::apple()).ends(4, "can't be told: Apple shows no file");
+    fs::remove_dir_all(desk.dir.join("made")).unwrap();
+    let writes = fake.writes().len();
+    desk.run("upload", &fake).ends(4, "can't be told: there is no package here");
+    assert_eq!(fake.writes().len(), writes);
 }
 
 #[test]
@@ -142,6 +147,32 @@ fn a_connection_that_goes_and_stays_away_ends_with_not_knowing() {
     let ran = desk.run("upload", &fake);
     assert!(fake.writes().len() == 3, "{:?}\n{}", fake.log.borrow(), ran.said);
     ran.ends(3, "Looking failed");
+}
+
+#[test]
+fn a_look_that_doesnt_show_the_lost_write_doesnt_settle_it() {
+    for at in ["POST /v1/buildUploads", "POST /v1/buildUploadFiles", "PATCH "] {
+        // The looks before the write differ in number, so the connection goes for good after each of them in turn.
+        for looks in 1..14 {
+            let (desk, mut fake) = (built(), Fake::new());
+            fake.lag = 4;
+            fake.fault(at, 0, 1, Fault::LostAfter);
+            fake.fault("GET ", looks, 99, Fault::NotSent);
+            let ran = desk.run("upload", &fake);
+            let lost = ran.said.contains("Looking at what Apple has");
+            assert_eq!(ran.code, if lost { 3 } else { 1 }, "{at} {looks}\n{}", ran.said);
+        }
+    }
+}
+
+#[test]
+fn a_refused_package_that_cant_be_told_apart_is_said_so() {
+    let (desk, mut fake) = (built(), Fake::new());
+    fake.refuses = Some("a reason");
+    desk.run("upload", &fake).ends(1, "a reason");
+    fake.refuses = None;
+    fake.store.borrow_mut().things.retain(|t| t.kind != "buildUploadFiles");
+    desk.run("upload", &fake).ends(0, "Whether it was the one here can't be told");
 }
 
 #[test]

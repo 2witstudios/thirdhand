@@ -35,7 +35,8 @@ else
 fi
 "#;
 const PLUTIL: &str = "#!/bin/sh\nfor last; do :; done\ncat \"$last\"\n";
-const PS: &str = "#!/bin/sh\n[ \"$1\" = -p ] && exec /bin/ps \"$@\"\necho /sbin/launchd\ncat \"$(dirname \"$0\")/running\" 2>/dev/null; true\n";
+const SH: &str = "#!/bin/sh\nenv >> \"$(dirname \"$0\")/env\"; echo SH >> \"$(dirname \"$0\")/env\"\nexec /bin/sh \"$@\"\n";
+const PS: &str = "#!/bin/sh\nenv >> \"$(dirname \"$0\")/env\"\n[ \"$1\" = -p ] && exec /bin/ps \"$@\"\necho /sbin/launchd\ncat \"$(dirname \"$0\")/running\" 2>/dev/null; true\n";
 
 fn desk(signing: &str) -> Desk {
     let project = format!(
@@ -43,7 +44,7 @@ fn desk(signing: &str) -> Desk {
     );
     let desk = Desk::new().with("[encryption]", &project);
     fs::create_dir(desk.dir.join("Notes.xcodeproj")).unwrap();
-    for (name, text) in [("xcodebuild", XCODEBUILD), ("plutil", PLUTIL), ("ps", PS)] {
+    for (name, text) in [("xcodebuild", XCODEBUILD), ("plutil", PLUTIL), ("ps", PS), ("sh", SH)] {
         fs::write(desk.dir.join(name), text).unwrap();
         fs::set_permissions(desk.dir.join(name), fs::Permissions::from_mode(0o755)).unwrap();
     }
@@ -127,12 +128,15 @@ fn archived_exported_and_ready_to_upload() {
 #[test]
 fn xcode_gets_the_key_as_a_file_only_and_only_while_it_runs() {
     let desk = desk("cloud");
+    // So that looking for leftovers runs its program too.
+    fs::create_dir_all(std::env::temp_dir().join("app-store-key-99999998")).unwrap();
     fs::write(desk.dir.join("fail-export"), "error: exportArchive Cloud signing permission error").unwrap();
     build(&desk).ends(1, "may not use the certificate Apple keeps");
     assert_eq!(read(&desk, "key"), key());
     assert_eq!(read(&desk, "mode"), "-rw-------\n-rw-------\n");
     assert!(!std::path::Path::new(read(&desk, "keypath").trim()).exists(), "the key's file is left");
     let line = key().lines().nth(1).unwrap().to_owned();
+    assert!(read(&desk, "env").contains("\nSH\n"), "the guard is looked at too");
     for place in ["args", "env"] {
         let text = read(&desk, place);
         for secret in [line.as_str(), "correct-horse", "reviewer-1", "ASC_KEY"] {

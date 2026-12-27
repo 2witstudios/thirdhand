@@ -60,6 +60,7 @@ Skip this when Apple already has the build. The brief needs `[project]` and a bu
    - `signing = "cloud"` mends most of it: Xcode makes the profiles, and Apple keeps the certificate. Say to the person first that it can add a certificate, a bundle ID and profiles to their account. If Apple says the key may not, the Account Holder or an Admin has to allow it.
    - Never revoke a certificate or delete a profile to make room. The person decides that.
 4. **`app-store upload …`** first looks whether Apple has this build. Then it sends it once and stays until Apple has processed it, which can take an hour. Get a yes before: a build number can be used only once.
+   - Exit code 4 and "can't be told": the build is there, but nothing shows it is the one built here. Ask the person before `fill`.
    - After exit code 3, wait ten minutes and run it again. It looks first, and only a complete upload uses up the number.
    - "Another package than the one here": Apple has an older build of this number. Ask for a higher number; don't fill in the old one.
    - A build made on another Mac: bring its `made/` folder next to the brief, and upload from here. The tool checks that it is the brief's and unchanged.

@@ -150,7 +150,7 @@ pub(crate) fn basics(brief: &Brief, found: &mut Vec<String>) {
         }
     }
     let version = &brief.release.version;
-    if version.is_empty() || !version.split('.').all(|p| p.parse::<u32>().is_ok()) {
+    if version.is_empty() || !version.split('.').all(|p| !p.starts_with('+') && p.parse::<u32>().is_ok()) {
         found.push(format!("release.version: \"{version}\" isn't numbers with dots between them"));
     }
 }

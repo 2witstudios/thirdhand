@@ -47,8 +47,15 @@ impl Drop for KeyFile {
     }
 }
 
+/// A program that gets none of our variables: the key is in one of them.
+fn bare(program: &str) -> Command {
+    let mut command = Command::new(program);
+    command.env_clear().envs(env::var_os("PATH").map(|p| ("PATH", p)));
+    command
+}
+
 fn guard(folder: &Path) -> std::io::Result<Child> {
-    let mut sh = Command::new("sh");
+    let mut sh = bare("sh");
     sh.args(["-c", "trap '' INT TERM HUP; cat > /dev/null; rm -rf \"$1\"", "sh"]).arg(folder);
     // In a group of its own, so that what stops us doesn't stop it.
     #[cfg(unix)]
@@ -61,7 +68,7 @@ fn sweep() {
     for entry in fs::read_dir(env::temp_dir()).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let Some(pid) = name.strip_prefix(NAME).and_then(|p| p.parse::<u32>().ok()) else { continue };
-        let alive = Command::new("ps").args(["-p", &pid.to_string()]).stdout(Stdio::null()).status();
+        let alive = bare("ps").args(["-p", &pid.to_string()]).stdout(Stdio::null()).status();
         if alive.is_ok_and(|s| !s.success()) || pid == process::id() {
             let _ = fs::remove_dir_all(entry.path());
         }

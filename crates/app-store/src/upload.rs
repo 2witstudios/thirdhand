@@ -51,17 +51,25 @@ pub(crate) fn upload(
     let mut old = BTreeSet::new();
     for upload in refused(&before) {
         let why = reasons(&upload["attributes"]["state"]);
-        if file.as_ref().is_ok_and(|f| holds(apple, upload, brief, f).is_ok_and(|same| same == Some(true))) {
-            return Err(Trouble::Refused(format!(
-                "this very package, before: {why}. Mend it and build again"
-            )));
-        }
-        say(&format!("Apple refused another package of this number before: {why}"));
+        let same = file.as_ref().map_or(Ok(None), |f| holds(apple, upload, brief, f))?;
+        say(&match same {
+            Some(true) => {
+                return Err(Trouble::Refused(format!(
+                    "this very package, before: {why}. Mend it and build again"
+                )));
+            }
+            Some(false) => format!("Apple refused another package of this number before: {why}"),
+            None => format!(
+                "Apple refused a package of this number before: {why}. Whether it was the one here can't be told"
+            ),
+        });
         old.insert(id(upload).to_owned());
     }
     let (mut began, mut entered, mut sent, mut lost) = (false, false, false, 0);
     let (mut looks, mut works) = (0, 0);
+    // Whether a write got lost and no look has shown it since.
     let mut unsure = false;
+    let mut doubt = None;
     loop {
         let stage = stage(apple, app, brief, &old).map_err(|e| match e {
             Trouble::Failed(e) if unsure => {
@@ -69,13 +77,19 @@ pub(crate) fn upload(
             }
             e => e,
         })?;
-        unsure = false;
-        // The number is used. By this package?
+        unsure &= matches!(stage, Stage::Nothing) || (entered && matches!(stage, Stage::Reserved(_)));
+        // The number is used. By this package? If its place got our file, yes, even before Apple lists it.
         if matches!(stage, Stage::Ready | Stage::Working) && !sent && works == 0 {
-            known(apple, app, brief, file.as_ref().ok(), &name, say)?;
+            doubt = known(apple, app, brief, file.as_ref().ok(), &name)?.filter(|_| !entered);
         }
         match stage {
             Stage::Ready => {
+                if let Some(why) = doubt {
+                    return Err(Trouble::Person(format!(
+                        "{name} is at Apple and processed, but whether it is the right one can't be told: {why}. \
+                         Is it the build you want? Then go on with app-store fill"
+                    )));
+                }
                 let how = if sent || began { "It was uploaded now" } else { "It was there already" };
                 say(&format!("{name} is at Apple and processed. {how}. Not submitted."));
                 return Ok(());
@@ -94,13 +108,13 @@ pub(crate) fn upload(
                 sleep(apple.pace.look * 6);
             }
             // It was begun or sent, and Apple doesn't show it yet.
-            Stage::Nothing if began => wait(apple, &mut looks, &name)?,
-            Stage::Reserved(_) if sent => wait(apple, &mut looks, &name)?,
+            Stage::Nothing if began => wait(apple, &mut looks, &name, sent)?,
+            Stage::Reserved(_) if sent => wait(apple, &mut looks, &name, sent)?,
             stage => {
                 let file = file.as_ref().map_err(Clone::clone)?;
                 let step = if let Stage::Reserved(place) = &stage {
                     say(&format!("sending {} ({} bytes)", file.path.display(), file.size));
-                    send(apple, brief, place, file, &mut entered).map(|done| sent = done)
+                    send(apple, brief, place, file, &mut entered, &mut unsure).map(|done| sent = done)
                 } else {
                     say(&format!("beginning the upload of {name}"));
                     began = true;
@@ -113,8 +127,12 @@ pub(crate) fn upload(
                         say(&format!("lost    {e}. Looking at what Apple has"));
                         sleep(apple.pace.look * 3);
                     }
+                    // Only the look before the sending can fail while a lost write hasn't shown.
+                    Err(Trouble::Failed(e)) if unsure => {
+                        return Err(Trouble::Unknown(format!("the upload of {name}. Looking failed: {e}")));
+                    }
                     Err(e) => return Err(e),
-                    Ok(()) if entered && !sent => wait(apple, &mut looks, &name)?,
+                    Ok(()) if entered && !sent => wait(apple, &mut looks, &name, sent)?,
                     Ok(()) => {}
                 }
             }
@@ -122,23 +140,26 @@ pub(crate) fn upload(
     }
 }
 
-/// Refuses when Apple has another package under this number, and says so when nobody can tell.
+/// Refuses when Apple has another package under this number, and says why when nobody can tell.
 fn known(
     apple: &Apple<'_>,
     app: &Value,
     brief: &Brief,
     file: Option<&Media>,
     name: &str,
-    say: &mut dyn FnMut(&str),
-) -> Result<(), Trouble> {
-    let Some(file) = file else { return Ok(()) };
+) -> Result<Option<String>, Trouble> {
+    let Some(file) = file else {
+        return Ok(Some(
+            "there is no package here that was built for this brief and is unchanged".to_owned(),
+        ));
+    };
     let all = uploads(apple, app, brief)?;
     let mut said = Vec::new();
     for upload in all.iter().filter(|u| ["PROCESSING", "COMPLETE"].contains(&state(u))) {
         said.push(holds(apple, upload, brief, file)?);
     }
     if said.contains(&Some(true)) {
-        return Ok(());
+        return Ok(None);
     }
     if said.contains(&Some(false)) {
         return Err(Trouble::Failed(format!(
@@ -146,10 +167,7 @@ fn known(
              give the brief a higher number and build again"
         )));
     }
-    say(&format!(
-        "Apple has {name}. Whether it is the package here can't be told: it wasn't uploaded by this tool"
-    ));
-    Ok(())
+    Ok(Some("Apple shows no file of it that this tool named".to_owned()))
 }
 
 /// Whether an upload is of this very file. None when it wasn't named by this tool, or Apple no longer says.
@@ -165,12 +183,13 @@ fn file_name(brief: &Brief, file: &Media) -> String {
     format!("{}.{}", file.mark, package(&brief.app.platform).0)
 }
 
-fn wait(apple: &Apple<'_>, looks: &mut u32, name: &str) -> Result<(), Trouble> {
+fn wait(apple: &Apple<'_>, looks: &mut u32, name: &str, sent: bool) -> Result<(), Trouble> {
     *looks += 1;
     if *looks > SHOWS {
+        let far = if sent { "the whole file was sent" } else { "nothing was sent that uses up the number" };
         return Err(Trouble::Unknown(format!(
             "the upload of {name}. Apple doesn't show it after several looks. Wait ten minutes and run this \
-             again: it looks first, and nothing was sent that uses up the number"
+             again: it looks first, and {far}"
         )));
     }
     sleep(apple.pace.look);
@@ -259,6 +278,7 @@ fn send(
     place: &Value,
     file: &Media,
     entered: &mut bool,
+    unsure: &mut bool,
 ) -> Result<bool, Trouble> {
     let kind = package(&brief.app.platform).1;
     let ours = file_name(brief, file);
@@ -272,7 +292,10 @@ fn send(
         )));
     }
     let entry = match mine {
-        Some(entry) => entry.clone(),
+        Some(entry) => {
+            (*entered, *unsure) = (true, false);
+            entry.clone()
+        }
         None if *entered => return Ok(false),
         None => {
             *entered = true;
