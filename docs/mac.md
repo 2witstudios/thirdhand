@@ -132,7 +132,9 @@ prototype on macOS 15 and 65% less on 26.
 **What a read leaves behind.** 336 bytes each, in a thread that goes on: the object by which macOS says whether an app
 still runs is let go only when the thread ends, or when a pool around the call does (run 52103990488, macOS 26). Alone,
 no other part of a read left anything. So every call into the hands has such a pool. The tests read a form 4000 times, a list
-60 times and a page 1500 times, and fail if a read leaves a few bytes.
+60 times and a page 1500 times, and fail if a read leaves a few bytes. The heap goes up and down with the list, since
+SwiftUI makes most of it anew for each read: 212 things, whose numbers are forgotten every 30 reads. Over 390 reads it
+came back to the same 1404 KB each time on macOS 26, and to 1452 to 1472 KB on 15 (run 52106499755).
 
 ## Nothing opens a menu behind the person
 
@@ -184,11 +186,21 @@ and that stops as soon as they click or the front is lent again.
   macOS 26, a test app).
 - **A raise answers "success" even when the window stays under.** So only the window server's list counts, read after
   each raise. If the order isn't right after one round, there is a second.
-- **A window of an app that isn't in front goes no higher than under the windows of the app that is.** So that app's
-  windows are raised first, and the others after them. The other way round, the order was wrong 6 of 6 times (proof
-  lane, run 52101372255).
-- **Not solved:** if the app in front has no window, such as Finder on a bare desktop, the windows of other apps stay
-  under the borrowed app's. That is only written to the trace so far; the receipt doesn't say it.
+- **A window of an app that isn't in front goes just under the top window of the app that is**, over that app's others
+  (proof lane, runs 52101372255 and 52102307195). So the top one is raised first, then the others under it, from the
+  lowest up.
+- **The other windows of the app in front are never raised one by one.** Each would have the keys until the top one is
+  raised again, so what the person types would go there: every time, on macOS 15 and 26 (run 52104174552). `activate`
+  with all windows puts them on top in the order they have, and the keys stay where they are, 8 of 8 (run
+  52106663818). What lay under all of them is raised before that, and what lay between the top one and the next
+  after it.
+- **The order counts once it has held for 100 ms.** An app may get to a raise late.
+- **Not solved:** a window between two lower ones of the app in front ends up over both. One of its windows that lay
+  under the borrowed app comes up with the others. If the app in front has no window, such as Finder on a bare
+  desktop, the windows of other apps stay under the borrowed app's. None of this is in the receipt yet.
+
+Once in 50 lendings in that run the borrowed app didn't come forward within 1.5 s (macOS 26). It is said when that
+happens; why it did isn't known.
 
 ## Keys that a window for files would take
 
