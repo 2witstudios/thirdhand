@@ -108,8 +108,8 @@ fn seen_still(was: &mut Option<(CGPoint, Moment)>, is: CGPoint, now: Moment) -> 
     }
 }
 
-/// How long since the person last pressed a mouse button. That is all we can tell so far of their calling an app: which
-/// keys switch apps isn't told apart from the others yet, and what can't be told is left out.
+/// How long since the person last pressed a mouse button. No key counts as their calling
+/// an app: thirdhand listens to none, so it can't tell which one it was.
 pub(crate) fn since_click() -> Duration {
     since_any(&TOUCHES[2..])
 }
@@ -181,8 +181,8 @@ pub(crate) fn behind(run: u64, ticket: Ticket) {
     record().get_or_insert_default().behind(run, ticket, clock::now() + SETTLES);
 }
 
-/// macOS says that this app has ended. Mostly it said just before that the login window is in front, and puts no other app
-/// there (`docs/mac.md`). So if the front was only lent to this one, the person's app is asked for.
+/// macOS says that this app has ended. macOS 15 says just before that the login window is in front, and puts no other app
+/// there; macOS 26 puts the one from before there (`docs/mac.md`). So if the front was only lent to this one, the person's app is asked for.
 fn gone(pid: i32) {
     if let Ok(run) = u64::try_from(pid) {
         let at = clock::now();
