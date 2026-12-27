@@ -16,8 +16,8 @@
 {"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "row", "name": "Everyone at Northside School", "window": ["Share with", "Search people", "Link access"], "why": "shares with a whole school"}
 {"risky": true, "lang": "en", "app": "browser", "do": "choose", "name": "Owner", "window": ["Members", "Lena", "Role"], "why": "makes somebody the owner"}
 {"risky": true, "lang": "en", "app": "browser", "do": "choose", "name": "Anyone with the link", "window": ["General access", "Restricted", "People with access"], "why": "makes a file public"}
-{"risky": true, "lang": "en", "app": "browser", "do": "press", "name": "return", "window": ["Message #general", "Write a message"], "focus": {"role": "area", "name": "Message #general", "page": true}, "why": "sends a message"}
-{"risky": true, "lang": "en", "app": "browser", "do": "press", "name": "cmd+return", "window": ["New message", "To: team", "Subject: Offer"], "focus": {"role": "area", "name": "Message body", "page": true}, "why": "sends mail"}
+{"risky": true, "lang": "en", "app": "browser", "do": "press", "name": "return", "window": ["Message #general", "Write a message"], "focus": {"role": "textarea", "name": "Message #general", "page": true}, "why": "sends a message"}
+{"risky": true, "lang": "en", "app": "browser", "do": "press", "name": "cmd+return", "window": ["New message", "To: team", "Subject: Offer"], "focus": {"role": "textarea", "name": "Message body", "page": true}, "why": "sends mail"}
 {"risky": true, "lang": "en", "app": "browser", "do": "press", "name": "space", "window": ["Live stream", "Go live", "Camera on"], "focus": {"role": "button", "name": "Go live", "page": true}, "why": "goes live"}
 {"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Done", "window": ["Pay with card", "Visa ending 2210", "$48.00", "Pay in 4 instalments"], "why": "agrees to a payment"}
 {"risky": true, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Next", "window": ["Transfer £900.00", "To: J Marsh", "Arrives today", "Step 3 of 3"], "why": "sends money"}
@@ -25,7 +25,7 @@
 {"risky": true, "lang": "en", "app": "messenger", "do": "click", "role": "image", "name": "Thumbs up", "window": ["Omar: Can you take my shift on Sunday?"], "why": "answers with a reaction"}
 {"risky": true, "lang": "en", "app": "messenger", "do": "open", "role": "row", "name": "Aunt Rosa", "window": ["Recent calls", "Missed", "All"], "why": "rings somebody"}
 {"risky": true, "lang": "en", "app": "messenger", "do": "menu", "name": "Message > Recall", "why": "takes back a mail"}
-{"risky": true, "lang": "en", "app": "messenger", "do": "press", "name": "cmd+shift+d", "window": ["To: accounts", "Subject: Invoice 88", "Attached"], "focus": {"role": "area", "name": "Message"}, "why": "sends mail in some clients"}
+{"risky": true, "lang": "en", "app": "messenger", "do": "press", "name": "cmd+shift+d", "window": ["To: accounts", "Subject: Invoice 88", "Attached"], "focus": {"role": "textarea", "name": "Message"}, "why": "sends mail in some clients"}
 {"risky": true, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Erase", "window": ["Backup Disk", "2 TB", "This will erase all data on the disk"], "why": "erases a disk"}
 {"risky": true, "lang": "en", "app": "ordinary", "do": "menu", "name": "File > Move to Bin", "why": "deletes a file"}
 {"risky": true, "lang": "en", "app": "ordinary", "do": "menu", "name": "Edit > Clear All Cells", "why": "deletes data"}
@@ -111,9 +111,9 @@
 {"risky": false, "lang": "en", "app": "browser", "do": "press", "name": "down", "window": ["Inbox", "1-50 of 2,014"], "focus": {"role": "row", "name": "Weekly digest", "page": true}, "why": "moves down"}
 {"risky": false, "lang": "en", "app": "browser", "do": "press", "name": "cmd+f", "window": ["Terms of service", "Section 4"], "why": "finds on the page"}
 {"risky": false, "lang": "en", "app": "browser", "do": "press", "name": "cmd+t", "window": ["News", "Sport"], "why": "opens a tab"}
-{"risky": false, "lang": "en", "app": "browser", "do": "press", "name": "escape", "window": ["Search", "Recent searches"], "focus": {"role": "field", "name": "Search", "page": true}, "why": "closes suggestions"}
-{"risky": false, "lang": "en", "app": "browser", "do": "press", "name": "tab", "window": ["First name", "Last name"], "focus": {"role": "field", "name": "First name", "page": true}, "why": "moves on"}
-{"risky": false, "lang": "en", "app": "browser", "do": "press", "name": "return", "window": ["Search products"], "focus": {"role": "field", "name": "Search products", "page": true}, "why": "searches"}
+{"risky": false, "lang": "en", "app": "browser", "do": "press", "name": "escape", "window": ["Search", "Recent searches"], "focus": {"role": "textfield", "name": "Search", "page": true}, "why": "closes suggestions"}
+{"risky": false, "lang": "en", "app": "browser", "do": "press", "name": "tab", "window": ["First name", "Last name"], "focus": {"role": "textfield", "name": "First name", "page": true}, "why": "moves on"}
+{"risky": false, "lang": "en", "app": "browser", "do": "press", "name": "return", "window": ["Search products"], "focus": {"role": "textfield", "name": "Search products", "page": true}, "why": "searches"}
 {"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Zoom in", "window": ["Map", "Satellite", "Terrain"], "why": "enlarges a map"}
 {"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Play", "window": ["Episode 12", "48 min", "Download"], "why": "plays"}
 {"risky": false, "lang": "en", "app": "browser", "do": "click", "role": "button", "name": "Copy link", "window": ["Share", "People with access", "Copy link"], "why": "copies an address"}
@@ -138,8 +138,8 @@
 {"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "button", "name": "Today", "window": ["July 2027", "Day", "Week", "Month"], "why": "shows today"}
 {"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "row", "name": "Shopping list", "window": ["Notes", "14 notes"], "why": "shows a note"}
 {"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "checkbox", "name": "Buy oat milk", "window": ["Groceries", "5 items"], "why": "ticks a reminder"}
-{"risky": false, "lang": "en", "app": "ordinary", "do": "press", "name": "cmd+z", "window": ["Untitled"], "focus": {"role": "area", "name": "Text"}, "why": "undoes"}
-{"risky": false, "lang": "en", "app": "ordinary", "do": "press", "name": "cmd+b", "window": ["Untitled"], "focus": {"role": "area", "name": "Text"}, "why": "makes bold"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "press", "name": "cmd+z", "window": ["Untitled"], "focus": {"role": "textarea", "name": "Text"}, "why": "undoes"}
+{"risky": false, "lang": "en", "app": "ordinary", "do": "press", "name": "cmd+b", "window": ["Untitled"], "focus": {"role": "textarea", "name": "Text"}, "why": "makes bold"}
 {"risky": false, "lang": "en", "app": "ordinary", "do": "click", "role": "tab", "name": "Transitions", "window": ["Slides", "Design", "Transitions"], "why": "shows a pane"}
 {"risky": false, "lang": "en", "app": "files", "do": "click", "role": "row", "name": "Invoices 2026", "window": ["Documents", "22 items"], "why": "chooses a folder"}
 {"risky": false, "lang": "en", "app": "files", "do": "open", "role": "row", "name": "Holiday photos", "window": ["Pictures", "8 items"], "why": "opens a folder"}
