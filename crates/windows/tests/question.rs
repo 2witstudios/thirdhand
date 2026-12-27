@@ -363,6 +363,7 @@ fn typing_goes_on_and_answers_nothing() {
     std::fs::create_dir_all(&folder).unwrap();
     let someone = Program::start(&folder, "Someone.exe", "front");
     let theirs = window("ContractForm", Some("Someone's app"));
+    person::put_away();
     in_front(theirs);
     let mut asker = None;
     let typed = [VK_A, VK_SPACE, VK_RETURN, VK_Y];

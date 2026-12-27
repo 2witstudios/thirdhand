@@ -101,6 +101,10 @@ pub(crate) fn close(title: &str) {
 /// Minimises all that a hosted machine has open besides the apps of the tests: a terminal, its own setup, a
 /// dialog for an account. They would lie over ours, and Alt+Tab goes to them.
 pub(crate) fn put_away() {
+    // The start menu and the search open themselves now and then. They close with this key alone.
+    if kind_in_front() == "Windows.UI.Core.CoreWindow" {
+        tap(VK_ESCAPE);
+    }
     let stays =
         ["ContractForm", "Progman", "WorkerW", "Shell_TrayWnd", "Windows.UI.Core.CoreWindow", LIST, STAGING];
     let mut last = None;
@@ -152,7 +156,16 @@ pub(crate) fn click_on_the_taskbar(app: &str) {
         let called = |e: &IUIAutomationElement| e.CurrentName().unwrap_or_default().to_string();
         let one = all.iter().find(|e| called(e).starts_with(app));
         assert!(one.is_some(), "only {:?}", all.iter().map(called).collect::<Vec<_>>());
-        let place = one.unwrap().CurrentBoundingRectangle().unwrap();
+        // The buttons move while another window comes or goes.
+        let place = || one.unwrap().CurrentBoundingRectangle().unwrap();
+        let (mut last, mut same) = (place(), 0);
+        while same < 20 {
+            std::thread::park_timeout(std::time::Duration::from_millis(20));
+            let now = place();
+            same = if now == last { same + 1 } else { 0 };
+            last = now;
+        }
+        let place = last;
         SetCursorPos((place.left + place.right) / 2, (place.top + place.bottom) / 2).unwrap();
         let click = [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP].map(button_does);
         SendInput(&click, size_of::<INPUT>() as i32);
