@@ -161,7 +161,9 @@ fn chooses(mac: &Mac, app: &App, view: &View) {
     println!("       North: {done:?}");
     let view = until(mac, app, "chosen", |v| lines(v).iter().any(|l| l.contains("North it is")));
 
-    let photo = view.controls.iter().find(|c| c.label.contains("Photo") && c.role.acts()).unwrap().clone();
+    // Safari tells what the button shows, and not its label.
+    let is = |c: &&Control| c.role.acts() && (c.label.contains("Photo") || c.label == "no file selected");
+    let photo = view.controls.iter().find(is).expect("the button for a file").clone();
     println!("       {}: {:?}", photo.line(), act(mac, app, &view, Action::Press(photo.clone())));
     let view = until(mac, app, "a file window", |v| named(v, "Cancel").is_some());
     let keys = Chord::parse("cmd+shift+g").unwrap();

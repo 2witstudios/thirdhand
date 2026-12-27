@@ -39,7 +39,7 @@ fn run(command: &mut Command) -> String {
 }
 
 /// Goes on as soon as it is so. Nothing tells these tests, so they look again every few milliseconds.
-pub(crate) fn wait<T>(what: &str, done: impl Fn() -> Option<T>) -> T {
+pub(crate) fn wait<T>(what: &str, mut done: impl FnMut() -> Option<T>) -> T {
     let end = clock::now() + Duration::from_secs(10);
     loop {
         if let Some(found) = done() {

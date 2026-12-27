@@ -238,7 +238,17 @@ fn in_order(form: &Form) {
     for _ in 0..5 {
         assert!(lend(form));
         give_back(form.theirs);
-        timed("windows as they were", || form::wait("the old order", || (order() == before).then_some(())));
+        let mut last = before.clone();
+        timed("windows as they were", || {
+            form::wait("the old order", || {
+                let now = order();
+                if now != last {
+                    println!("       {now:?}, before {before:?}");
+                    last.clone_from(&now);
+                }
+                (now == before).then_some(())
+            })
+        });
         // The next lending is another one only once this is over.
         std::thread::park_timeout(Duration::from_millis(50));
     }
