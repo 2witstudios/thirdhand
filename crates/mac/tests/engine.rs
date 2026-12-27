@@ -1,0 +1,10 @@
+//! The engine on the Mac's hands. On another system there is nothing to try, but it has to build.
+
+#[cfg(target_os = "macos")]
+#[path = "mac/engine.rs"]
+mod mac;
+
+fn main() {
+    #[cfg(target_os = "macos")]
+    mac::main();
+}

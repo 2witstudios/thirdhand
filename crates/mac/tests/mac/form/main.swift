@@ -1,0 +1,166 @@
+// The form the contract tests work on, in AppKit: `Contract <file>` shows it behind whatever is in front and
+// writes down there what it is told. `Someone <file> front` is the app that someone else is using.
+import AppKit
+import SwiftUI
+
+let args = CommandLine.arguments
+let book = args[1]
+let someone = args.count > 2 && args[2] == "front"
+
+/// Written at once and in one piece: the tests read it while the form runs, and may end it at any time.
+func told(_ line: String) {
+    let file = open(book, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0o644)
+    let bytes = Array((line.replacingOccurrences(of: "\n", with: "⏎") + "\n").utf8)
+    precondition(file >= 0 && write(file, bytes, bytes.count) == bytes.count, "the book can't be written")
+    close(file)
+}
+
+/// A list longer than its window. One row out of view has a secret in it.
+struct People: View {
+    struct Person: Identifiable { let id: Int }
+    var body: some View {
+        Table((1...60).map(Person.init)) {
+            TableColumn("Name") { Text("Person \($0.id)") }
+            TableColumn("City") { Text("City \($0.id)") }
+            TableColumn("Note") { p in
+                if p.id == 50 { SecureField("Pin", text: .constant("hunter2")) } else { Text("Note \(p.id)") }
+            }
+        }
+    }
+}
+
+final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuItemValidation {
+    let window = NSWindow(
+        contentRect: NSRect(x: 120, y: 120, width: 360, height: 420), styleMask: [.titled, .closable], backing: .buffered,
+        defer: false)
+    let second = NSWindow(
+        contentRect: NSRect(x: 200, y: 200, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+    let asked = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+    let news = NSButton(checkboxWithTitle: "News", target: nil, action: nil)
+    let plan = NSPopUpButton()
+    let volume = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)
+    let popover = NSPopover()
+    let ready = NSTextField(labelWithString: "Ready")
+
+    func applicationDidFinishLaunching(_: Notification) {
+        window.title = someone ? "Someone" : "Contract"
+        if someone { window.contentView = NSHostingView(rootView: People()) } else { fill() }
+        bar()
+        if someone {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        } else {
+            window.orderBack(nil)
+        }
+        if someone { offersSecond() }
+        // Up, and which process it is: whoever opened it through the system isn't told.
+        try? "\(getpid())".write(toFile: book + ".pid", atomically: true, encoding: .utf8)
+    }
+
+    /// Asked by a signal, it opens another window under its own, and from then on writes down which one has the keys.
+    func offersSecond() {
+        signal(SIGUSR1, SIG_IGN)
+        asked.setEventHandler { [self] in
+            second.title = "Second"
+            second.contentView = NSTextField(string: "")
+            second.orderFront(nil)
+            window.makeKeyAndOrderFront(nil)
+            NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil) {
+                told("keys to \(($0.object as? NSWindow)?.title ?? "?")")
+            }
+            told("two windows")
+        }
+        asked.resume()
+    }
+
+    func fill() {
+        let name = NSTextField(), secret = NSSecureTextField()
+        name.setAccessibilityLabel("Name")
+        name.delegate = self
+        secret.setAccessibilityLabel("Secret")
+        secret.stringValue = "hunter2"
+        news.target = self
+        news.action = #selector(newsChanged)
+        plan.addItems(withTitles: ["Free", "Team"])
+        plan.setAccessibilityLabel("Plan")
+        plan.target = self
+        plan.action = #selector(planChosen)
+        volume.setAccessibilityLabel("Volume")
+        volume.target = self
+        volume.action = #selector(volumeSet)
+        // It takes the cursor and no text.
+        let fixed = NSTextField(string: "Fixed text")
+        fixed.isEditable = false
+        fixed.isSelectable = true
+        fixed.setAccessibilityLabel("Fixed")
+        let off = button("Off", #selector(offPressed))
+        off.isEnabled = false
+        let all = NSStackView(views: [
+            name, news, plan, volume, secret, button("Go", #selector(go)), off, button("Before", #selector(before)),
+            button("Nap", #selector(nap)), ready, fixed, button("Shut", #selector(shut)),
+            button("Move", #selector(move)),
+        ])
+        all.orientation = .vertical
+        all.alignment = .leading
+        all.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+        for wide in [name, secret, volume] { wide.widthAnchor.constraint(equalToConstant: 220).isActive = true }
+        window.contentView = all
+    }
+
+    func button(_ title: String, _ action: Selector) -> NSButton { NSButton(title: title, target: self, action: action) }
+
+    func bar() {
+        let bar = NSMenu(), file = NSMenu(title: "File"), export = NSMenu(title: "Export")
+        export.addItem(withTitle: "As text", action: #selector(exported), keyEquivalent: "").target = self
+        file.addItem(withTitle: "Save", action: #selector(save), keyEquivalent: "s").target = self
+        file.addItem(withTitle: "Export", action: nil, keyEquivalent: "").submenu = export
+        for menu in [NSMenu(title: window.title), file] {
+            let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
+            item.submenu = menu
+            bar.addItem(item)
+        }
+        NSApp.mainMenu = bar
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action != #selector(save) || NSApp.isActive }
+
+    func controlTextDidChange(_ n: Notification) { told("Name=\((n.object as? NSTextField)?.stringValue ?? "?")") }
+    @objc func newsChanged() { told(news.state == .on ? "News=on" : "News=off") }
+    @objc func planChosen() { told("Plan=\(plan.titleOfSelectedItem ?? "?")") }
+    @objc func volumeSet() { told("Volume=\(volume.integerValue)") }
+    @objc func offPressed() { told("Off") }
+    @objc func save() { told("Save") }
+    @objc func exported() { told("Export") }
+    @objc func go() {
+        told("Go")
+        ready.stringValue = "Went"
+    }
+    @objc func before(_ sender: NSButton) {
+        told("Before")
+        sender.title = "After"
+    }
+    /// Shows a popover, as a mail app does to ask where something goes.
+    @objc func move(_ sender: NSButton) {
+        let inside = NSViewController()
+        inside.view = NSStackView(views: [NSTextField(labelWithString: "Move to"), button("Trash", #selector(go))])
+        popover.contentViewController = inside
+        popover.behavior = .applicationDefined
+        popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxX)
+        told("Move")
+    }
+    /// Its window is gone before anyone can be told that this was done.
+    @objc func shut() {
+        told("Shut")
+        window.close()
+    }
+    @objc func nap() {
+        told("Nap")
+        Thread.sleep(forTimeInterval: 2)
+    }
+}
+
+let app = NSApplication.shared
+let form = Form()
+app.delegate = form
+app.setActivationPolicy(.regular)
+app.run()

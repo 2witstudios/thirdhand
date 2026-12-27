@@ -1,0 +1,57 @@
+name: Mac hands
+# Hosted Macs are few and shared, so only a change to something tested here takes one.
+on:
+  push:
+    paths: ["crates/mac/**", "crates/hands/**", "crates/engine/src/**", "Cargo.lock", "rust-toolchain.toml", ".github/workflows/mac-hands.yml"]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  contract:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 17
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: The Rust version this repository names
+        run: rustup toolchain install
+      - name: Build and lints
+        run: cargo clippy -p mac-hands --all-targets --locked --quiet -- -D warnings
+      # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
+      - name: Allow Accessibility
+        run: |
+          for test in stage contract engine web question; do
+            program=$(cargo test -p mac-hands --locked --test $test --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
+            sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          done
+          # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
+          sudo pkill -x tccd || true
+      - name: The stage
+        timeout-minutes: 4
+        env: { THIRDHAND_TRACE: 1 }
+        run: cargo test -p mac-hands --locked --test stage -- --ignored
+      - name: What every platform has to do
+        if: "!cancelled()"
+        timeout-minutes: 3
+        env: { THIRDHAND_TRACE: 1 }
+        run: cargo test -p mac-hands --locked --test contract -- --ignored
+      - name: The engine on these hands
+        if: "!cancelled()"
+        timeout-minutes: 3
+        env: { THIRDHAND_TRACE: 1 }
+        run: cargo test -p mac-hands --locked --test engine -- --ignored
+      - name: Websites in real browsers
+        if: "!cancelled()"
+        timeout-minutes: 4
+        env: { THIRDHAND_TRACE: 1 }
+        run: cargo test -p mac-hands --locked --test web -- --ignored
+      - name: No program answers the question
+        if: "!cancelled()"
+        timeout-minutes: 3
+        env: { THIRDHAND_PICTURES: "${{ runner.temp }}" }
+        run: cargo test -p mac-hands --locked --test question -- --ignored
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: "!cancelled()"
+        with: { name: "question-${{ matrix.os }}", path: "${{ runner.temp }}/*.png", retention-days: 30 }

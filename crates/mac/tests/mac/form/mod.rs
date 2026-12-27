@@ -1,0 +1,121 @@
+//! Builds the form and someone else's app, and opens them: the form behind, the other one in front.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Duration;
+
+use mac_hands::clock;
+
+/// The form and the app in front of it, for one test.
+pub(crate) struct Form {
+    /// The form's process.
+    pub(crate) run: u32,
+    /// The process of the app in front.
+    pub(crate) theirs: u32,
+    /// What each of the two writes down.
+    books: [PathBuf; 2],
+}
+
+impl Form {
+    /// What the form has written down so far.
+    pub(crate) fn told(&self) -> Vec<String> {
+        self.told_by(0)
+    }
+
+    /// The same for the form, 0, or the app in front, 1.
+    pub(crate) fn told_by(&self, which: usize) -> Vec<String> {
+        std::fs::read_to_string(&self.books[which]).unwrap_or_default().lines().map(str::to_owned).collect()
+    }
+}
+
+impl Drop for Form {
+    fn drop(&mut self) {
+        // One of them may be gone already: a test may end it.
+        let _ = Command::new("kill")
+            .args(["-KILL", &self.run.to_string(), &self.theirs.to_string()])
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+}
+
+fn run(command: &mut Command) -> String {
+    let out = command.output().unwrap();
+    assert!(out.status.success(), "{command:?}: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+/// Goes on as soon as it is so. Nothing tells these tests, so they look again every few milliseconds.
+pub(crate) fn wait<T>(what: &str, mut done: impl FnMut() -> Option<T>) -> T {
+    let end = clock::now() + Duration::from_secs(10);
+    loop {
+        if let Some(found) = done() {
+            return found;
+        }
+        assert!(clock::now() < end, "not within 10 s: {what}; in front: {}", in_front());
+        std::thread::park_timeout(Duration::from_millis(5));
+    }
+}
+
+/// What the system says of the app in front. When it is asking the person something, that is a program of
+/// its own, and nothing else comes forward.
+pub(crate) fn in_front() -> String {
+    let front = run(Command::new("lsappinfo").arg("front"));
+    run(Command::new("lsappinfo").args(["info", "-only", "name,pid", &front]))
+}
+
+/// The process in front, as the system has it.
+pub(crate) fn front() -> Option<u32> {
+    let front = run(Command::new("lsappinfo").arg("front"));
+    let said = run(Command::new("lsappinfo").args(["info", "-only", "pid", &front]));
+    said.rsplit('=').next()?.trim().parse().ok()
+}
+
+/// Two apps from one program, with names of their own as every app has. Not thirdhand's: those are off limits. Gives the folder they are in.
+pub(crate) fn build(folder: &Path) {
+    let hosted = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted");
+    assert!(hosted, "this takes the front: only on a hosted machine");
+    let program = folder.join("form");
+    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mac/form/main.swift");
+    run(Command::new("swiftc").args(["-O", "-swift-version", "5", source, "-o"]).arg(&program));
+    for name in ["Contract", "Someone"] {
+        let contents = folder.join(format!("{name}.app/Contents"));
+        std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+        std::fs::copy(&program, contents.join("MacOS").join(name)).unwrap();
+        let info = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>dev.purepoint.test.{name}</string>
+<key>CFBundleName</key><string>{name}</string>
+<key>CFBundleExecutable</key><string>{name}</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+</dict></plist>
+"#
+        );
+        std::fs::write(contents.join("Info.plist"), info).unwrap();
+        run(Command::new("codesign")
+            .args(["--force", "--sign", "-"])
+            .arg(folder.join(format!("{name}.app"))));
+    }
+}
+
+/// Opens both, and waits until they are up and the other one is in front.
+pub(crate) fn open(folder: &Path, n: usize) -> Form {
+    let start = |name: &str, book: &Path, how: &[&str]| {
+        run(Command::new("open")
+            .args(how)
+            .arg(folder.join(format!("{name}.app")))
+            .arg("--args")
+            .arg(book)
+            .args(if name == "Someone" { &["front"][..] } else { &[] }));
+        let pid = book.with_extension("txt.pid");
+        wait(name, || std::fs::read_to_string(&pid).ok()?.parse().ok())
+    };
+    let book = folder.join(format!("{n}.txt"));
+    let run = start("Contract", &book, &["-n", "-g"]);
+    let their_book = folder.join(format!("{n}-someone.txt"));
+    let theirs = start("Someone", &their_book, &["-n"]);
+    let form = Form { run, theirs, books: [book, their_book] };
+    wait("the other app in front", || (front() == Some(theirs)).then_some(()));
+    form
+}

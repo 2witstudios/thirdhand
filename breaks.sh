@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")"
 
-all="format lint name unsafe long dependencies reason shipped shipped-apart shipped-xcode direction shipped-windows shipped-mac licence vulnerability secret personal hidden hidden-secret test"
+all="format lint name unsafe long dependencies reason shipped shipped-apart shipped-xcode direction shipped-windows shipped-mac shipped-mac-app direction-mac licence vulnerability secret personal hidden hidden-secret test"
 
 # What each does to the code, the part of check.sh that has to notice, and what it has to say.
 break_it() {
@@ -25,7 +25,9 @@ break_it() {
     # Under [dev-dependencies]: cargo itself refuses a circle under [dependencies], and not here.
     direction) printf '\n[dev-dependencies]\n# A reason.\napp-store = { path = "../app-store" }\n' >> crates/xcode-build/Cargo.toml; part='locked rules' says='and on no crate of ours it may' ;;
     shipped-windows) more app/windows 16; part=rules says='shipped lines in crates/windows/ and app/windows/, and 6000 is the most' ;;
-    shipped-mac) more app/mac 16; part=rules says='shipped lines in crates/mac/ and app/mac/, and 6000 is the most' ;;
+    shipped-mac) more crates/mac 16; part=rules says='shipped lines in crates/mac/, and 6000 is the most' ;;
+    shipped-mac-app) more app/mac 4; part=rules says='shipped lines in crates/mac-app/ and app/mac/, and 1500 is the most' ;;
+    direction-mac) printf '\n[dev-dependencies]\n# A reason.\nmac-app = { path = "../mac-app" }\n' >> crates/mac/Cargo.toml; part='locked rules' says='only app/mac/ may use' ;;
     licence) mkdir -p crates/copyleft/src; echo '//! Ours to use, not to pass on.' > crates/copyleft/src/lib.rs
       printf '[package]\nname = "copyleft"\nversion = "0.2.0"\nedition = "2024"\nlicense = "GPL-3.0-only"\n[lints]\nworkspace = true\n' > crates/copyleft/Cargo.toml; part='locked supply' says='GPL-3.0' ;;
     # RUSTSEC-2020-0071

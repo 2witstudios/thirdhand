@@ -1,0 +1,173 @@
+//! Exchanging thirdhand.app for a newer version, and going back to the one before. The app does it itself, since macOS
+//! lets only programs of the same team change one.
+//!
+//! Whoever calls this has made sure that nothing is being done, and holds that until it is over.
+
+use std::ffi::CString;
+use std::fs::File;
+use std::os::fd::AsRawFd;
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use crate::signature::{self, Wanted};
+use crate::{agent, place};
+
+type Said<T> = Result<T, String>;
+
+/// The program in an app.
+const PROGRAM: &str = "Contents/MacOS/thirdhand";
+
+/// Held while the app is exchanged, so that nobody starts the old one in between.
+pub struct Turn(#[expect(dead_code, reason = "it holds the lock")] File);
+
+/// Whose turn it is. Waits for nobody: if another exchange is under way, this one isn't.
+pub fn turn() -> Said<Turn> {
+    let (folder, id) = (place::folder()?, place::id()?);
+    let at = folder.join(format!("{id}.exchange"));
+    let file = File::create(&at).map_err(|e| format!("{}: {e}", at.display()))?;
+    // SAFETY: the file is open.
+    match unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } {
+        0 => Ok(Turn(file)),
+        _ => Err("thirdhand is being updated".to_owned()),
+    }
+}
+
+/// The three numbers of a version.
+fn numbers(version: &str) -> Said<Vec<u32>> {
+    let numbers: Vec<u32> = version.split('.').filter_map(|n| n.parse().ok()).collect();
+    let whole = numbers.len() == 3 && version.split('.').count() == 3;
+    whole.then_some(numbers).ok_or_else(|| format!("{version} isn't a version like 1.2.3"))
+}
+
+/// An app that may take this one's place.
+#[derive(Debug)]
+pub struct Next {
+    at: PathBuf,
+    /// Its version.
+    pub version: String,
+}
+
+/// Looks whether this app is a newer thirdhand, of the same kind and by the same people.
+pub fn newer(at: &Path, own: &str) -> Said<Next> {
+    let next = checked(at)?;
+    if numbers(&next.version)? <= numbers(own)? {
+        return Err(format!("{} isn't newer than {own}, which is here", next.version));
+    }
+    Ok(next)
+}
+
+/// The version that was here before this one.
+pub fn before() -> Said<Next> {
+    let at = kept()?;
+    if !at.exists() {
+        return Err("no version from before is kept".to_owned());
+    }
+    checked(&at)
+}
+
+fn kept() -> Said<PathBuf> {
+    Ok(place::before(&place::id()?)?.join("thirdhand.app"))
+}
+
+fn checked(at: &Path) -> Said<Next> {
+    let version = signature::app(at, &Wanted::another_of_this()?);
+    let version = version.map_err(|why| format!("{} can't take this one's place: {why}", at.display()))?;
+    Ok(Next { at: at.to_owned(), version })
+}
+
+/// Lets two apps change places, in one step: there is an app in both places all the time.
+fn swap(a: &Path, b: &Path) -> Said<()> {
+    let name = |p: &Path| CString::new(p.as_os_str().as_bytes()).map_err(|e| e.to_string());
+    let (from, to) = (name(a)?, name(b)?);
+    // SAFETY: both end with a zero.
+    if unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_SWAP) } == 0 {
+        return Ok(());
+    }
+    Err(format!("{} couldn't be exchanged: {}", a.display(), std::io::Error::last_os_error()))
+}
+
+/// Waits until all of an app is on the disk itself. Should the Mac go off right after the exchange, the disk could otherwise
+/// know that it happened, and not yet what is in the new app.
+fn settle(at: &Path) -> std::io::Result<()> {
+    if at.is_dir() {
+        for inside in std::fs::read_dir(at)? {
+            settle(&inside?.path())?;
+        }
+    }
+    File::open(at)?.sync_all()
+}
+
+/// Has the program that is in the app now do something, and gives what it said.
+fn has(app: &Path, what: &str) -> Said<String> {
+    let done = Command::new(app.join(PROGRAM)).arg(what).stdin(Stdio::null()).output();
+    let done = done.map_err(|e| e.to_string())?;
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim().to_owned();
+    if done.status.success() { Ok(text(&done.stdout)) } else { Err(text(&done.stderr)) }
+}
+
+/// Puts the next app in this one's place, and keeps this one. If the next one doesn't start, this one comes back by
+/// itself, and the error says so.
+pub fn exchange(next: &Next, own: &str, _turn: &Turn) -> Said<()> {
+    let (app, kept) = (place::app(), kept()?);
+    settle(&next.at).map_err(|e| format!("the new version couldn't be put on the disk: {e}"))?;
+    agent::unregister()?;
+    if let Err(why) = swap(&app, &next.at) {
+        agent::register()?;
+        return Err(why);
+    }
+    // From here on the program that runs this is in the other place.
+    let starts = checked(&app).and_then(|there| {
+        if there.version != next.version {
+            return Err("it was exchanged for another one meanwhile".to_owned());
+        }
+        has(&app, "register")?;
+        let says = has(&app, "running")?;
+        if says == next.version { Ok(()) } else { Err(format!("it says that it is {says}")) }
+    });
+    if let Err(why) = starts {
+        // If it can't even do this, launchd forgets it when the app that was here registers.
+        let _ = has(&app, "unregister");
+        swap(&app, &next.at)?;
+        let news =
+            format!("thirdhand {} didn't start, so it went back to {own} by itself: {why}", next.version);
+        let _ = place::folder().and_then(|f| Ok(std::fs::write(place::news(&f, &place::id()?), &news)));
+        has(&app, "register")?;
+        return Err(news);
+    }
+    if next.at != kept {
+        let _ = std::fs::remove_dir_all(&kept);
+        std::fs::rename(&next.at, &kept).map_err(|e| format!("the version before couldn't be kept: {e}"))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn versions_go_by_their_numbers() {
+        let newer = |a: &str, b: &str| numbers(a).unwrap() > numbers(b).unwrap();
+        assert!(newer("0.10.0", "0.9.9") && newer("1.0.0", "0.99.0") && !newer("0.2.0", "0.2.0"));
+        for odd in ["", "1", "1.2", "1.2.3.4", "1.2.x", "1.2.3-beta", "v1.2.3"] {
+            assert!(numbers(odd).is_err(), "{odd}");
+        }
+    }
+
+    #[test]
+    fn two_folders_change_places_or_nothing_happens() {
+        let folder = std::env::temp_dir().join(format!("thirdhand-swap-{}", std::process::id()));
+        let (a, b) = (folder.join("a.app"), folder.join("b.app"));
+        for at in [&a, &b] {
+            std::fs::create_dir_all(at).unwrap();
+            std::fs::write(at.join("name"), at.file_name().unwrap().as_encoded_bytes()).unwrap();
+        }
+        let name = |at: &Path| std::fs::read_to_string(at.join("name")).unwrap();
+        swap(&a, &b).unwrap();
+        assert_eq!((name(&a), name(&b)), ("b.app".into(), "a.app".into()));
+        assert!(swap(&a, &folder.join("none.app")).is_err());
+        assert_eq!(name(&a), "b.app");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+}

@@ -1,0 +1,240 @@
+//! What is known of one running app, and reading its windows.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use engine::hands::{Moment, Scope, Trouble};
+use engine::view::{Control, File, Id, View};
+use objc2_foundation::{NSString, NSURL};
+
+use crate::act::No;
+use crate::asking::{Asking, Early, FACTS, FIELDS, Questions, SECRET, Sorts, facts};
+use crate::ax::{El, Lost, Names, Value};
+use crate::ears::Ears;
+use crate::menus::Known;
+use crate::wake::Wake;
+use crate::walk::{self, Kept};
+use crate::{clock, quirks};
+
+/// Asked of a window as well, in the same question.
+const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
+
+pub(crate) struct Session {
+    pub(crate) pid: i32,
+    pub(crate) app: El,
+    pub(crate) ears: Ears,
+    /// The system's name for it.
+    key: String,
+    pub(crate) menus: Known,
+    wake: Wake,
+    kept: Kept<El>,
+    questions: Arc<Questions>,
+    rows: Names,
+    top: Names,
+    window: Names,
+    sorts: RefCell<Sorts>,
+}
+
+impl Session {
+    pub(crate) fn new(pid: i32, key: &str) -> Session {
+        Session {
+            pid,
+            app: El::app(pid),
+            ears: Ears::new(pid),
+            key: key.to_owned(),
+            menus: Known::default(),
+            wake: Wake::default(),
+            kept: Kept::new(),
+            questions: Arc::new(Questions::new()),
+            rows: Names::new(&["AXRows", "AXVisibleRows"]),
+            top: Names::new(&["AXFocusedWindow", "AXWindows", "AXFocusedUIElement"]),
+            window: Names::new(&[&FACTS[..], &WINDOW].concat()),
+            sorts: RefCell::default(),
+        }
+    }
+
+    pub(crate) fn read(&mut self, scope: Scope, until: Moment) -> Result<View, Trouble> {
+        clock::trace_read(|| "to read".to_owned());
+        self.wake.ask(&self.app, &self.key, until);
+        let at = clock::now();
+        let sorts = &self.sorts;
+        let early = self.kept.next().map(|w| Early::ask(w, &self.questions, &sorts.borrow(), until));
+        let top = self.app.ask(&self.top, until).map_err(trouble)?;
+        clock::trace_read(|| "told which windows".to_owned());
+        let [in_use, windows, focus] = &top[..] else { return Err(Trouble::Hung) };
+        let mut roots: Vec<El> = in_use.element().into_iter().collect();
+        roots.extend(windows.elements().into_iter().filter(|w| Some(w) != in_use.element().as_ref()));
+
+        let (mut default, mut files) = (None, Vec::new());
+        let (mut real, mut ahead) = (Vec::new(), HashMap::new());
+        for w in roots {
+            let about = match w.ask(&self.window, until) {
+                Err(Lost::Late) => return Err(Trouble::Hung),
+                Err(_) => continue,
+                Ok(about) => about,
+            };
+            let Some((of_all, [button, document])) = about.split_last_chunk() else { continue };
+            let Some(about) = facts(of_all) else { continue };
+            // Finder counts its desktop among its windows.
+            if !matches!(about.role.as_str(), "AXWindow" | "AXSheet") {
+                continue;
+            }
+            if real.is_empty() {
+                default = button.element();
+            }
+            files.extend(file(&document.text()));
+            ahead.insert(w.clone(), about);
+            real.push(w);
+        }
+
+        clock::trace_read(|| format!("{} windows known", real.len()));
+        let asking = Asking {
+            questions: &self.questions,
+            rows: &self.rows,
+            sorts: &self.sorts,
+            until,
+            ahead: RefCell::new(ahead),
+            early: RefCell::new(early),
+        };
+        let (controls, cut, loading) = walk::read(&asking, &mut self.kept, &real, scope).map_err(trouble)?;
+        let focus = self.focus(focus);
+        let default = default.map(|b| self.kept.id(&b, false));
+        clock::trace_read(|| "read".to_owned());
+        self.listen(until);
+        let mut view = View { at, controls, focus, default, files, cut, loading };
+        view.loading |= self.wake.waits(&view);
+        Ok(view)
+    }
+
+    /// Has the app say what happens in it from now on.
+    pub(crate) fn listen(&mut self, until: Moment) {
+        self.ears.listen(&self.app, until);
+    }
+
+    /// What a read would tell of this, if anything.
+    pub(crate) fn told(&mut self, el: &El, until: Moment) -> Result<Option<Control>, No> {
+        let (questions, rows, sorts) = (&self.questions, &self.rows, &self.sorts);
+        let asking =
+            Asking { questions, rows, sorts, until, ahead: RefCell::default(), early: RefCell::default() };
+        match walk::again(&asking, &mut self.kept, el) {
+            Ok(now) => Ok(Some(now)),
+            Err(Lost::Late) => Err(No::Hung),
+            Err(_) => Ok(None),
+        }
+    }
+
+    /// The control that was judged, if it still is what it was then.
+    pub(crate) fn same(&mut self, c: &Control, until: Moment) -> Result<El, No> {
+        let el = self.kept.el(c.id).ok_or(No::Gone)?;
+        let now = self.told(&el, until)?.ok_or(No::Gone)?;
+        if now.disabled {
+            return Err(No::Disabled);
+        }
+        let is = |c: &Control| (c.role, c.secure, c.of);
+        if is(&now) != is(c) || now.label != c.label || now.place != c.place {
+            return Err(No::Changed);
+        }
+        Ok(el)
+    }
+
+    /// The menu of its own that this has, as a list has.
+    pub(crate) fn menu_of(&self, el: &El, until: Moment) -> Option<El> {
+        let inside = el.get("AXChildren", until).ok()?.elements();
+        inside.into_iter().find(|c| c.get("AXRole", until).is_ok_and(|r| r.text() == "AXMenu"))
+    }
+
+    /// Whether this is a list of the browser's own, which a page's other pop-ups aren't. Shut, one in Chrome has
+    /// just its chosen option inside, and a menu only while it is open.
+    pub(crate) fn is_browsers_list(&self, el: &El, until: Moment) -> Result<bool, No> {
+        let inside = match el.get("AXChildren", until) {
+            Err(Lost::Nothing) => return Ok(false),
+            inside => inside?.elements(),
+        };
+        for c in inside {
+            if matches!(c.get("AXRole", until)?.text().as_str(), "AXMenu" | "AXMenuItem") {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Whose options are told from now on.
+    pub(crate) fn unfolded(&mut self, of: Option<Id>) {
+        self.kept.unfolded = of;
+    }
+
+    /// Whether the cursor is in a password field, or in something that can't say.
+    pub(crate) fn in_password(&self, until: Moment) -> Result<bool, No> {
+        let focus = match self.app.get("AXFocusedUIElement", until) {
+            Err(Lost::Nothing) => return Ok(false),
+            focus => focus?,
+        };
+        let Some(el) = focus.element() else { return Ok(false) };
+        let all = el.ask(&self.questions.all, until)?;
+        Ok(facts(&all)
+            .is_none_or(|f| f.subrole == SECRET || (f.unclear && FIELDS.contains(&f.role.as_str()))))
+    }
+
+    /// Whether a file window, a sheet or a dialog has the app's attention. A command key would be meant for that, and
+    /// could reach the window behind it: Chrome's own took one and typed a path into the page's search.
+    pub(crate) fn in_dialog(&self, until: Moment) -> Result<bool, No> {
+        let window = match self.app.get("AXFocusedWindow", until) {
+            Err(Lost::Nothing) => return Ok(false),
+            window => window?,
+        };
+        let Some(window) = window.element() else { return Ok(false) };
+        let is = |el: &El, name, one_of: &[&str]| match el.get(name, until) {
+            Ok(value) => Ok(value.flag() == Some(true) || one_of.contains(&value.text().as_str())),
+            Err(Lost::Late) => Err(No::Hung),
+            Err(_) => Ok(false),
+        };
+        if is(&window, "AXRole", &["AXSheet"])?
+            || is(&window, "AXModal", &[])?
+            || is(&window, "AXIdentifier", &["open-panel", "save-panel"])?
+        {
+            return Ok(true);
+        }
+        let inside = match window.get("AXChildren", until) {
+            Err(Lost::Late) => return Err(No::Hung),
+            inside => inside.map(|c| c.elements()).unwrap_or_default(),
+        };
+        for el in inside {
+            if is(&el, "AXRole", &["AXSheet"])? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// The number of what has the cursor. One that is nowhere if the app couldn't say.
+    fn focus(&mut self, focus: &Value) -> Option<Id> {
+        match focus.element() {
+            Some(el) => Some(self.kept.id(&el, false)),
+            None => focus.unclear().then_some(Id(0)),
+        }
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.wake.rest(&self.app, clock::now() + quirks::LAST_WORD);
+    }
+}
+
+/// Why a window couldn't be read.
+pub(crate) fn trouble(lost: Lost) -> Trouble {
+    match lost {
+        Lost::Late => Trouble::Hung,
+        Lost::Gone => Trouble::Gone,
+        Lost::Nothing | Lost::Unclear => Trouble::Cannot("the app doesn't say what its windows show"),
+    }
+}
+
+/// The file a window says it shows.
+fn file(document: &str) -> Option<File> {
+    let url = NSURL::URLWithString(&NSString::from_str(document)).filter(|u| u.isFileURL())?;
+    let path = url.path()?.to_string();
+    let written = std::fs::metadata(&path).and_then(|m| m.modified()).ok()?;
+    Some(File { path, written: clock::written(written) })
+}

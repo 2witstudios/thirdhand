@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Started when it is first asked for, only where the person has a desktop. It gets 10 s to end what is under way. -->
+<plist version="1.0"><dict>
+<key>Label</key><string>%ID%</string>
+<key>BundleProgram</key><string>Contents/MacOS/thirdhand</string>
+<key>ProgramArguments</key><array><string>thirdhand</string><string>serve</string></array>
+<key>MachServices</key><dict><key>%ID%.introduce</key><true/></dict>
+<key>LimitLoadToSessionType</key><string>Aqua</string>
+<key>ProcessType</key><string>Interactive</string>
+<key>ExitTimeOut</key><integer>10</integer>
+</dict></plist>

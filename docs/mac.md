@@ -1,0 +1,299 @@
+# What the Mac hands have to handle
+
+Each with where it was seen. A guess says so.
+
+## A question from macOS is open
+
+Seen on hosted macOS 26.7.3 (run 52047027691): "Allow Python to find devices on local networks?" came up by itself, and nobody answered.
+
+- `UserNotificationCenter` was the front process, though the menu bar showed another app.
+- Setting `AXFrontmost` had no effect: 24 of 24 steps that needed the front failed. Steps from behind went on as usual.
+
+What the hands will do:
+
+1. On `Front`, look first whether such a question is open. If so, answer at once with `Cannot`, in our own words: "macOS is asking the person something, and nothing can come forward until they answer. Tell them." The engine puts those words in the receipt as they are.
+2. Take it as open if the process in front is one that asks for macOS, or `CoreServicesUIAgent` has the keyboard.
+3. Never read or answer it. Programs that ask for macOS are `OffLimits`, because an answer there can give an agent rights the person didn't.
+
+Which programs ask: `UserNotificationCenter`, `SecurityAgent` for a password, and `CoreServicesUIAgent` for an app that was downloaded [each seen, see below].
+
+## Who is in front
+
+Measured on hosted macOS 15 and 26 (runs 52052570293 and 52053460920, branch `pu/mac-front-spike`).
+
+- **The record** follows `didActivateApplicationNotification`. It came 3 to 5 ms (median) after the request, 15 ms at most, and none was missed. Hiding, quitting and killing the app in front are reported too. On a quit or kill, `didDeactivate…` names no process (-1) and comes after the new app's notice, so the record never uses it.
+- **It needs a main run loop that turns.** With the main thread busy for 1 s, the notice came 1 s late and `frontmostApplication` was wrong all that time. Nothing slow runs on the main thread.
+- **Ask macOS to bring an app forward, never the app, and ask as an app.** `NSRunningApplication.activate` from a program that is itself an app (`NSApplication`) brought every hanging app forward, 32 of 32: 30 within 42 ms, the others after 85 and 299 ms. The front could be given back and stayed there after the app woke (run 52054598212). Two ways end in theft, because the app takes the front when it wakes, even if another was asked for since:
+  - `activate` from a bare process: 4 of 4 with a stopped app (run 52054939310). The same stage as an app: none of 8 (run 52055321044).
+  - `AXFrontmost`: 10 of 10. It waits for the app and gives up.
+- **Going back is quick**, also from an app that hangs: 10 ms at most (20 tries), and 26 ms on the stage with the waiting (40 tries).
+- **When the app in front ends, macOS picks the next one**, and once that wasn't the one that was there before.
+- **Judge by the record, not by the answer.** `AXFrontmost` on a hidden app answered 0 and did nothing.
+- **The app in front isn't always the one that gets the keys.** Spotlight, or a panel that doesn't activate its app, isn't in the record. The system-wide `AXFocusedApplication` names it, in under 1 ms mostly (10 ms at most seen). It has no event, so it is asked just before keys are sent. An error means "not known", and then nothing is typed. For about 0.1 s after a hanging app gave up the front, it wasn't right yet.
+
+- **A hidden app comes forward with `activate`** and is shown again (12 of 12).
+- **Finder without a window**, on macOS 26, judged by the window server (run 52054247279): `AXFrontmost` 0 of 10, though it says success; `activate` 10 of 10, in 60 ms at most; SkyLight's `_SLPSSetFrontProcessWithOptions` without windows 10 of 10, in 25 ms at most. Others saw `activate` fail there on macOS 27.2, for which there are no hosted Macs. So the front goes back by `activate`; if no report came within 100 ms, the system is read afresh, and then SkyLight is asked. If that doesn't help either, the receipt says so.
+- **An app may come forward by itself when it is opened from behind**, whichever way it is opened. The two setups disagree about TextEdit, and which difference decides it isn't known:
+
+| macOS 26, TextEdit not running | Came forward |
+|---|---|
+| Finder in front, asked by a background app that macOS itself had started. `open -g` with a file | 12 of 12, after 182 to 780 ms (runs 52053083953 and 52054247279) |
+| the same, `open -g` without a file | 6 of 6, after 158 to 205 ms (run 52054247279) |
+| the same, `NSWorkspace` told not to activate, with a file | 6 of 6, after 330 to 780 ms (run 52053083953) |
+| Our own test app in front, asked by a bare program. `open -g -j` and `NSWorkspace`, each with a file and without | 0 of 4, watched for 2.5 s (run 52054598212) |
+
+  On macOS 15, in the second setup, it stayed behind too (0 of 6). The hands plan for the worse case, and `Start` is tested with Finder in front.
+
+A Chrome that a person has set up came forward every time it was started, also when asked to stay hidden (24 of 24, proof
+lane). So starting it has to count as taking the front. The hands give the front back once, but don't ask for leave yet.
+
+Apple calls `activate` a request that macOS may refuse, so its report decides. Open: how often it refuses while a person works in another app; nobody is at a hosted Mac.
+
+## What macOS announces
+
+For the record of the desk (HAND-2.7). Measured on hosted macOS 15 and 26 (runs 52054598212, 52055247354 and 52055558745), mostly once or twice each. A list of the windows on screen, read every few milliseconds, says when something could be seen.
+
+| What happens | What announces it | When |
+|---|---|---|
+| A window, an alert, a sheet or a file dialog opens in an app | Accessibility, if we listen on that app: `AXWindowCreated` or `AXSheetCreated`, and `AXFocusedWindowChanged` | mostly 3 to 40 ms **before** it can be seen; up to 10 ms after for an alert, up to 117 ms for a file dialog |
+| It closes | `AXFocusedWindowChanged` on what is left | about the same time |
+| macOS asks something in a window of its own (`UserNotificationCenter`) | an ordinary activation notification for that program | 31 to 148 ms before it can be seen (6 times) |
+| It asks for a password (`SecurityAgent`) | the same | 58 to 201 ms before (6 times) |
+| It warns about a downloaded app (`CoreServicesUIAgent`) | **no notification**, though it takes the keyboard. Only the system-wide `AXFocusedApplication` shows it, and has to be asked | 7 ms before, twice |
+| A second question of the same kind while one is open | nothing seen | |
+| The question is answered | an activation notification for the app that was there before; macOS puts it back by itself | within 100 ms |
+| The screen is locked | an activation notification for `loginwindow` | macOS 15: 52 and 68 ms after the keys. `com.apple.screenIsLocked`, which Apple doesn't document, came only after 1.2 and 1.6 s |
+| It is unlocked | an activation notification for the app in front, and `com.apple.screenIsUnlocked` | together, seen once (macOS 26) |
+| The display sleeps, wakes | `screensDidSleepNotification`, `screensDidWakeNotification` | 122 and 190 ms after the command to sleep |
+
+- On macOS 26 the display's sleep also locked the screen: `loginwindow` came 0.8 s after the notice about the sleep.
+- The menu bar's app stays the old one during a question and a lock. It is no sign of either.
+- Not measured: a lock by keys on macOS 26 (the keys sent didn't lock it), another user's session, and how much of this a person at the computer changes.
+
+## What reading costs
+
+A window with 60 rows of four cells, 10 of them in view: 557 things in SwiftUI, each copy of the app read once in a
+fresh state. Medians of 12 copies (run 52057139696) and 8 copies (run 52059491608).
+
+| | macOS 15 | macOS 26 |
+|---|---|---|
+| Ten things about a cell or a text in view, in one question | 0.1 ms | 0.1 ms |
+| The same about one out of view | 1.3 ms | 2.1 to 2.2 ms |
+| The whole window, one thing after another | 621 ms | 745 ms |
+| Each row in one question (`AXUIElementCopyHierarchy`) | 237 ms | 228 ms |
+| The whole window in one question | 143 ms | 130 ms |
+
+- A text out of view costs as much for one attribute as for ten, and the second time as much as the first. So asking for
+  less doesn't help, and the guess is that SwiftUI builds it anew for each question.
+- What is in view is read first. Rows out of view follow, each in one question, as far as the time goes; the view says
+  how many are missing or as they were. The whole window in one question would be faster still, but it can't be ended
+  halfway, and a long table would keep the app busy meanwhile.
+- `AXUIElementCopyHierarchy` is in no header. Where it is missing or leaves something out, each thing is asked for itself.
+
+The same for windows with nothing out of view, 12 reads each (run 52065890289). Medians:
+
+| | macOS 15, each thing / one question | macOS 26 |
+|---|---|---|
+| The testing page in Chrome, 67 things | 10.5 / 6.2 ms | 7.7 / 3.9 ms |
+| A long page, 3541 things | 417 / 218 ms | 334 / 144 ms |
+| A form in AppKit, 14 things | 1.3 / 1.2 ms | 1.8 / 1.9 ms |
+
+- Its options for depth and for the length of lists did nothing: every way gave all 3541. So a window is read this way
+  only if it had at most 1500 things and no rows out of view the last time. The first read of a window asks each thing.
+- Chrome doesn't say of a text field that it is of no special sort; that is just left out, also when reasons are asked
+  for. Such a field is asked by itself, since it could be one for a password.
+
+The finished reader against the prototype, taking turns on the same machine, medians. The same reader twice: attempt 3 of
+run 52079428438 (version 60793fd), then attempt 4 (5585144, which only adds measuring points).
+
+| Prototype → now | macOS 15 | macOS 26 |
+|---|---|---|
+| The testing page in Chrome | 12.3 → 8.8 ms, 11.9 → 7.4 ms | 11.1 → 7.1 ms, 14.9 → 8.5 ms |
+| A long page | 128 → 70 ms, 112 → 66 ms | 167 → 88 ms, 130 → 66 ms |
+| A form in AppKit | 3.0 → 3.3 ms, 1.9 → 2.1 ms | 2.3 → 2.6 ms, 2.5 → 3.2 ms |
+| The list of 60 rows, first read | 629 → 311 ms, 334 → 194 ms | 917 → 289 ms, 939 → 325 ms |
+| The same, second read | 665 → 181 ms, 392 → 110 ms | 1160 → 194 ms, 1185 → 218 ms |
+
+On the testing page that is 28% and 38% on macOS 15, 36% and 43% on 26: a third, with little to spare on 15. The small
+form is 0.2 to 0.7 ms slower. Of the page's 37 lines the hands tell 36: the option that a shut list shows is left out on
+purpose. Links aren't asked for their addresses yet, which will cost something on pages.
+
+Of a read of the testing page about 5 ms on macOS 15 and 7 ms on 26 pass until Chrome has answered the two large
+questions, and under 1 ms goes into making sense of it (attempt 4). So only asking for less can make it faster.
+
+- The big question goes out together with the first one, so that the app needn't wait for us in between.
+- What is asked for by itself, and what is in a row, is asked for everything at once. SwiftUI makes what is out of view
+  anew for each question, so asking for one thing more afterwards finds nothing (run 52085436978).
+
+**The first read of an app just started** is among them: "the list of 60 rows, first read" has a new copy of the app for
+each reader, up to 14 pairs, read half a second after it opened. In attempt 4 the hands took 42% less time than the
+prototype on macOS 15 and 65% less on 26.
+
+**What a read leaves behind.** 336 bytes each, in a thread that goes on: the object by which macOS says whether an app
+still runs is let go only when the thread ends, or when a pool around the call does (run 52103990488, macOS 26). Alone,
+no other part of a read left anything. So every call into the hands has such a pool. The tests read a form 4000 times, a list
+60 times and a page 1500 times, and fail if a read leaves a few bytes. The heap goes up and down with the list, since
+SwiftUI makes most of it anew for each read: 212 things, whose numbers are forgotten every 30 reads. Over 390 reads it
+came back to the same 1404 KB each time on macOS 26, and to 1452 to 1472 KB on 15 (run 52106499755).
+
+## Pages that are still loading
+
+- **The browser's own word:** Chrome's and WebKit's pages say `AXLoaded`, asked in the same question as what is in them. In
+  their source Chrome's waits for pictures and the like too, and WebKit's only for the end of the page's own text.
+- **Chrome on macOS 26** (run 52108948710), a page sent in halves, in a new tab: from 1.1 s to 2.3 s the window had no page at
+  all, then the first half and "loading", the second at 4.4 s and still "loading", and done at 7.4 s, when a picture had failed.
+- **A new tab:** so a window of Chrome's or Electron's that shows no page is still loading too, for 10 s at most: the page of a
+  tab may have crashed. Not yet tried on a hosted Mac.
+- **Safari** isn't measured yet. A window of Safari's without a page isn't said to be loading, since its start page may be one.
+
+## Dialogs
+
+A sheet, a popover (`AXPopover`) and what a page itself calls a dialog (`role=dialog`, `role=alertdialog`) are told as
+dialogs, also without a name: "Trash" in a popover "Move to" moves something there, and in a list of folders it only shows
+them. A page can draw such a box without calling it one, and then nobody can tell it from the rest of the page.
+
+## Links, and what an app couldn't say
+
+- **Links:** the address is asked together with everything else about a thing. Only whose page it leads to goes on, never the
+  address. An app that gives a link no address says so, and then the link has none. If it can't answer, the website can't
+  be told.
+- **Left out without a word:** a text without words, a link or a page without an address, where the answer about the whole
+  window has no reason either, is asked again by itself. Then the app has to say which it is.
+- **What couldn't be read is said**, as a text without words: a text or heading whose words it couldn't give, something
+  that didn't answer at all, and what is in something that couldn't say what it has. A name that couldn't be read stays
+  empty: neither its description nor the words in it take its place. An empty text isn't told.
+- What is more than 60 deep, or comes after 4000 things, is left out, and the view says that it is cut.
+- **Not said:** that a field's value couldn't be read. The contract has no way to say it, and it looks empty.
+
+## An error means that nothing was done
+
+Once something was asked of the app, only its answer that it has no such action or value is an error. Everything else is
+`Silent`: a button that closes its own window is gone when its app wants to say so. Whether a control takes a value is
+asked before anything is done to it, so a field that takes no text doesn't get the cursor either. An app that doesn't come
+forward in time is `Hung`, though it may still come: the engine gives the front back in that case too.
+
+## Nothing opens a menu behind the person
+
+Measured by the proof lane on macOS 26: when an app in the background opens a pop-up's menu, macOS raises that app's
+window over the person's and leaves it there, the menu takes their keys, and it stays open if thirdhand ends meanwhile.
+So `Unfold` and `Pick` never open one in the background, nor does anything else here: context menus, menu buttons, the
+menu bar.
+
+- `AXValue` set on a pop-up answers "success" and does nothing. The answer is no proof that something was chosen, so
+  the value is read afterwards and a wrong one is said.
+- A list in AppKit or SwiftUI that was never open lists no items. Its options are read by opening it once: with the
+  front, in a pause of the person's, shut again at once. One pointer movement breaks it off. From then on an item is
+  pressed while the list is shut, with its name read again just before.
+- That pause is 1.0 s, by the lead's rule for how many keys may be lost. The proof lane measured on macOS 26 that an
+  opening holds the keyboard for 37 ms on average (95% range 32 to 42), only while the list can be seen, and that
+  another process learns of a key within 13 ms (40 keys). Not measured: the same for mouse events, and macOS 15. The
+  engine still waits 0.7 s.
+- If thirdhand ends while a list is open, a second process shuts it.
+- A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
+  was decided on; it isn't built yet, and the hands say that they can't.
+
+## What a menu says is up to a second old
+
+Measured on macOS 15 and 26 with an app that enables Save only in front (runs 52084056373 and 52084822378).
+
+- The first question about a menu, even for a title only, makes macOS keep the app's answers for 1.0 s. Asked from
+  behind and then brought forward, Save still says disabled for the rest of that second. Asked 1.0 s or more before,
+  or not at all, it says enabled within 10 ms of the front.
+- **A press works only if a question just before was answered with "enabled".** Without one it answers "success" and does
+  nothing: 23 of 23, also 1.2 s after the app came forward.
+- Gone back behind, an item says enabled, and can be pressed, until that second is over.
+
+So the hands ask from behind, wait the second out there, and then say that they need the front. Until it comes, the same
+menus are answered from memory, because asking would start the second anew.
+
+## Browsers build their pages for accessibility only when asked
+
+Chrome shows no page at all until something asks for it (`AXEnhancedUserInterface`; Electron apps have
+`AXManualAccessibility`). Asked once while Chrome was still starting, it forgot. So the hands ask again every 4 s for up
+to 10 s, answer reads with "not ready" until there is a page, and take it back when they end.
+
+## The person's windows after the front was lent
+
+Coming forward raises the app's windows over others. The order the person had is remembered before and put back after,
+and that stops as soon as they click or the front is lent again.
+
+- **Coming forward without the windows is no way out.** SkyLight's call with "no windows" put the app's window on top
+  at once, just as `activate` did, 6 of 6 each, and afterwards it was still over other apps' windows (run 52101824251,
+  macOS 26, a test app).
+- **A raise answers "success" even when the window stays under.** So only the window server's list counts, read after
+  each raise. If the order isn't right after one round, there is a second.
+- **A window of an app that isn't in front goes just under the top window of the app that is**, over that app's others
+  (proof lane, runs 52101372255 and 52102307195). So the top one is raised first, then the others under it, from the
+  lowest up.
+- **The other windows of the app in front are never raised one by one.** Each would have the keys until the top one is
+  raised again, so what the person types would go there: every time, on macOS 15 and 26 (run 52104174552). `activate`
+  with all windows puts them on top in the order they have, and the keys stay where they are, 8 of 8 (run
+  52106663818). What lay under all of them is raised before that, and what lay between the top one and the next
+  after it.
+- **The order counts once it has held for 100 ms.** An app may get to a raise late.
+- **Not solved:** a window between two lower ones of the app in front ends up over both. One of its windows that lay
+  under the borrowed app comes up with the others. If the app in front has no window, such as Finder on a bare
+  desktop, the windows of other apps stay under the borrowed app's. None of this is in the receipt yet.
+
+Once in 50 lendings in that run the borrowed app didn't come forward within 1.5 s (macOS 26). It is said when that
+happens; why it did isn't known.
+
+## Keys that a window for files would take
+
+While a window for files, a sheet or a modal dialog is open, command keys are refused, except select all, copy, cut,
+paste and undo. Command-Shift-G in such a window opens a field that takes any path, past the rules about files.
+
+## Options in a page's own list
+
+Some pages build a list from plain text, with nothing to press. Such a text counts as an option, and can be clicked,
+only if it lies in what the page itself calls a list, directly or in a group. Other plain text can't be clicked.
+
+## The window that asks the person
+
+`mac_hands::question::confirm`. From left to right: “Don’t allow”, “Allow once”, and “Allow until it closes” if that is
+offered. Its name and what it means come from the server (`server::longer`): in a job it is “Allow for this job”. The
+window decides nothing.
+
+- Return and Escape are a no whatever is chosen. So is a window that something closed. Tab chooses, Space presses.
+- It comes up without the focus, so nothing that someone is typing ends up in it, and macOS can't give it that by
+  itself: until it is clicked or called it says that it takes none. A click into it gives it that, or
+  Control-Shift-Command-Space from anywhere. Neither is an answer, and the app in front stays in front.
+- It takes no answer until it has had the focus for 0.7 s, where it was put, with no other window over it and nobody
+  typing. So with a mouse it takes two clicks: one into the window, one on the answer.
+- The time starts anew when it gets the focus, five minutes at most in all.
+
+**The combination** writes no letter on any layout, as it has no Option in it. VoiceOver's all have Control and Option
+together. Space is in the same place under the same name everywhere. macOS lists its own combinations
+(`CopySymbolicHotKeys`), and the test on hosted Macs sees that this isn't one of them. Another app may have it for
+itself; then a click still gives the focus. It is taken only while a question is open.
+
+**Who made a click or a key.** macOS notes the process that made an event in `kCGEventSourceUnixProcessID`. Measured on
+15.8.3 and 26.7.3 (run 52070455613), with events that a program put in at the hardware, the session or straight at our
+process, by the older calls, by `IOHIDPostEvent` and by System Events: all that arrived had the program's number, also
+when the program had written 0 there first. Accessibility's press comes with no event at all, and there is nothing
+here that takes one. An own mouse or keyboard made in software was refused, to root as well.
+
+**That a real device gives 0 is not measured.** Hosted machines have none. A real press of each button is on the
+list of checks by hand.
+
+What it can't keep out:
+
+- A program with the Accessibility permission may change the person's own click on its way, or move the pointer under
+  their finger. It could as well work the other app itself.
+- A program may show a window that looks like this one, or write into thirdhand's memory if it can.
+- Clicks through screen sharing, and those that a mouse tool or an aid makes for the person, come from a program. They
+  shouldn't count [not tested]: such a person can't say yes here yet.
+- A see-through window of another tool over the whole screen, at a higher level, keeps every answer away. The question
+  then ends as a no.
+
+**With a screen reader.** VoiceOver's own press comes from Accessibility, like an agent's, so it doesn't count. The keys do:
+the question is read out as it comes up, with the combination. Once the focus is in it, Tab says the answer it goes
+to, and Space gives it [not tested with VoiceOver on: that needs a real keyboard].
+
+## The stop key
+
+`person::stop_key` hears of Control-Option-Escape whatever app is in front, through the same handler as the question's
+combination, which tells them apart by number. By Apple's header (`CarbonEvents.h`), every program that asked for a
+combination hears of it, unless one asked to have it alone: then only that one does, and the others aren't told. So it is
+tried first whether anybody else has it, and `Shared` is the answer then. That is also the answer while a second copy of
+thirdhand runs, where both hear of it. Not measured: the key while VoiceOver is on, whose own keys are Control and Option.

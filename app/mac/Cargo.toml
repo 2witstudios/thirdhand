@@ -1,0 +1,37 @@
+[package]
+name = "thirdhand-mac"
+description = "thirdhand on the Mac: the app, its launch agent, the socket and the question window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "thirdhand"
+path = "src/main.rs"
+
+# In the app it is called app-store. That name is taken in this workspace.
+[[bin]]
+name = "thirdhand-app-store"
+path = "src/store.rs"
+
+[dependencies]
+# What it does for the engine.
+engine.workspace = true
+# our own: the tool that ships beside it
+app-store.workspace = true
+
+# Elsewhere this program is empty, and Apple's frameworks don't build there.
+[target.'cfg(target_os = "macos")'.dependencies]
+# our own: MCP
+server.workspace = true
+# our own: the hands
+mac-hands.workspace = true
+# our own: launchd, the socket and what the system tells us
+mac-app.workspace = true
+# Knowing the main thread.
+objc2 = "0.6.3"
+
+[lints]
+workspace = true

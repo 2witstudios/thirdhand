@@ -1,6 +1,6 @@
 //! What a crate depends on: few things, each with a reason beside it.
 
-use crate::{ALONE, MOST_DEPENDENCIES};
+use crate::{ALONE, KNOWS_MAC_APP, MOST_DEPENDENCIES};
 
 /// Findings in one `Cargo.toml`.
 pub(crate) fn check(path: &str, text: &str) -> Vec<String> {
@@ -21,10 +21,13 @@ pub(crate) fn check(path: &str, text: &str) -> Vec<String> {
             found.push(format!("{path}:{n}: `hands` is for tests, so only `dev-dependencies` can have it"));
         } else if inside && !line.is_empty() && !line.starts_with('#') {
             let name = line.split(['=', '.', ' ']).next().unwrap_or(line);
-            if path.starts_with(ALONE) && ours(line) {
+            if let Some(alone) = ALONE.iter().find(|alone| path.starts_with(**alone) && ours(line)) {
                 found.push(format!(
-                    "{path}:{n}: {ALONE} depends on \"{name}\", and on no crate of ours it may"
+                    "{path}:{n}: {alone} depends on \"{name}\", and on no crate of ours it may"
                 ));
+            }
+            if !path.starts_with(KNOWS_MAC_APP) && names(line, "mac-app") {
+                found.push(format!("{path}:{n}: only {KNOWS_MAC_APP} may use `mac-app`"));
             }
             if local(line) {
                 continue;
@@ -45,10 +48,15 @@ pub(crate) fn check(path: &str, text: &str) -> Vec<String> {
     found
 }
 
-/// The fake desktop, by whatever name it is used.
+/// The fake desktop.
 fn fake(line: &str) -> bool {
+    names(line, "hands")
+}
+
+/// Whether this line has that crate of ours, by whatever name it is used.
+fn names(line: &str, which: &str) -> bool {
     let line = line.split(" # ").next().unwrap_or(line);
-    !line.starts_with('#') && line.split(|c: char| !c.is_alphanumeric() && c != '-').any(|w| w == "hands")
+    !line.starts_with('#') && line.split(|c: char| !c.is_alphanumeric() && c != '-').any(|w| w == which)
 }
 
 /// One of our own crates, however it is written: the workspace names no others.

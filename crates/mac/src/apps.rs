@@ -1,0 +1,126 @@
+//! Which apps run, and which one is meant by a name.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+
+use block2::RcBlock;
+use engine::hands::App;
+use objc2::MainThreadMarker;
+use objc2::rc::Retained;
+use objc2_app_kit::{NSApplicationActivationPolicy, NSRunningApplication, NSWorkspace};
+use objc2_foundation::{NSBundle, NSOperationQueue, NSString};
+
+use crate::{clock, kinds, quirks};
+
+/// The running apps. AppKit brings its list up to date only as the main thread turns, so it is asked there.
+fn running() -> Vec<Retained<NSRunningApplication>> {
+    let list = || NSWorkspace::sharedWorkspace().runningApplications().to_vec();
+    if MainThreadMarker::new().is_some() {
+        return list();
+    }
+    let (tell, told) = mpsc::channel();
+    let ask = RcBlock::new(move || drop(tell.send(list())));
+    // SAFETY: the block holds nothing but the sending end of a channel, which may go to another thread.
+    unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&ask) };
+    told.recv_timeout(quirks::MAIN_THREAD).unwrap_or_else(|_| {
+        clock::trace("the main thread is busy: the list of apps may be old");
+        list()
+    })
+}
+
+fn text(s: Option<Retained<NSString>>) -> String {
+    s.map(|s| s.to_string()).unwrap_or_default()
+}
+
+fn path(app: &NSRunningApplication) -> PathBuf {
+    app.bundleURL().and_then(|u| u.path()).map(|p| PathBuf::from(p.to_string())).unwrap_or_default()
+}
+
+fn stem(path: &Path) -> String {
+    path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+fn describe(app: &NSRunningApplication) -> App {
+    let key = text(app.bundleIdentifier());
+    App {
+        run: app.processIdentifier().try_into().unwrap_or_default(),
+        name: text(app.localizedName()),
+        kind: kinds::of(&key),
+        running: !app.isTerminated(),
+        installed: kinds::installed(&path(app)),
+        key,
+    }
+}
+
+/// The running apps that have windows and a place in the Dock.
+pub(crate) fn all() -> Vec<App> {
+    let regular =
+        |a: &&Retained<NSRunningApplication>| a.activationPolicy() == NSApplicationActivationPolicy::Regular;
+    running().iter().filter(regular).map(|a| describe(a)).collect()
+}
+
+/// The app meant by a name: what the person calls it, what the system does, its file's, or the number of
+/// its process, by which two copies are told apart. A running one first.
+pub(crate) fn find(name: &str) -> Option<App> {
+    let same = |other: &str| !other.is_empty() && other.to_lowercase() == name.to_lowercase();
+    let meant = |a: &&Retained<NSRunningApplication>| {
+        // A program without windows isn't one an agent can use.
+        a.activationPolicy() != NSApplicationActivationPolicy::Prohibited
+            && (same(&text(a.localizedName()))
+                || same(&text(a.bundleIdentifier()))
+                || same(&stem(&path(a)))
+                || same(&a.processIdentifier().to_string()))
+    };
+    if let Some(app) = running().iter().find(meant) {
+        return Some(describe(app));
+    }
+    installed_as(name).or_else(|| known_as(name)).and_then(|path| not_running(&path))
+}
+
+/// Where the app is.
+pub(crate) fn place(app: &App) -> Option<PathBuf> {
+    let run = i32::try_from(app.run).ok().filter(|_| app.running);
+    if let Some(run) = run.and_then(NSRunningApplication::runningApplicationWithProcessIdentifier) {
+        return Some(path(&run));
+    }
+    installed_as(&app.name).or_else(|| known_as(&app.key)).filter(|p| not_running(p).as_ref() == Some(app))
+}
+
+/// An app by the system's name for it.
+fn known_as(key: &str) -> Option<PathBuf> {
+    let url =
+        NSWorkspace::sharedWorkspace().URLForApplicationWithBundleIdentifier(&NSString::from_str(key))?;
+    Some(PathBuf::from(url.path()?.to_string()))
+}
+
+/// An installed app by its file's name.
+fn installed_as(name: &str) -> Option<PathBuf> {
+    let apps = kinds::folders().into_iter().filter_map(|f| std::fs::read_dir(f).ok()).flatten().flatten();
+    let is = |p: &PathBuf| {
+        p.extension().is_some_and(|e| e == "app") && stem(p).to_lowercase() == name.to_lowercase()
+    };
+    apps.map(|e| e.path()).find(is)
+}
+
+fn not_running(path: &Path) -> Option<App> {
+    let bundle = NSBundle::bundleWithPath(&NSString::from_str(path.to_str()?))?;
+    let key = text(bundle.bundleIdentifier());
+    let kind = kinds::of(&key);
+    Some(App { run: 0, name: stem(path), key, kind, running: false, installed: kinds::installed(path) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine::hands::Kind;
+
+    #[test]
+    fn an_installed_app_is_found_by_its_files_name() {
+        let path = installed_as("textedit").unwrap();
+        let app = not_running(&path).unwrap();
+        assert_eq!((app.name.as_str(), app.key.as_str()), ("TextEdit", "com.apple.TextEdit"));
+        assert!(app.installed && !app.running && app.kind == Kind::Ordinary);
+        assert_eq!(installed_as("no app has this name"), None);
+        assert_eq!(installed_as("../TextEdit"), None);
+    }
+}

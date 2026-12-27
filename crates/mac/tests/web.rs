@@ -1,0 +1,10 @@
+//! Which website each control is on, in real browsers. On another system there is nothing to try, but it has to build.
+
+#[cfg(target_os = "macos")]
+#[path = "mac/web.rs"]
+mod mac;
+
+fn main() {
+    #[cfg(target_os = "macos")]
+    mac::main();
+}
