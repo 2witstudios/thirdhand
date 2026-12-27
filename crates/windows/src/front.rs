@@ -263,13 +263,8 @@ fn came(window: isize, when: Moment) -> bool {
             let before = std::mem::replace(&mut s.now, pid);
             s.until.insert(before, ears::tick());
         }
-        // One that has ended leaves the front to whoever the system puts there, not to the person's choice. But if that
-        // was a while ago, their own app has been back since, reported or not.
+        // One that has ended leaves the front to whoever the system puts there, not to the person's choice.
         if let Some(gone) = s.record.front().app.filter(|a| *a != u64::from(pid) && !ears::runs(*a as u32)) {
-            let long = desk::ended(gone as u32) + (quirks::FRONT.as_millis() as u64) < ears::tick();
-            if let Some(own) = s.record.front().theirs.filter(|own| long && *own != gone) {
-                let _ = s.record.came(own, Moment(when.0.saturating_sub(quirks::FRONT)), called);
-            }
             s.record.ended(gone, when);
         }
         let back = s.record.came(pid.into(), when, called);
@@ -294,8 +289,9 @@ fn came(window: isize, when: Moment) -> bool {
     if went {
         order::raise(window);
     }
+    let back = back.map(back_to);
     // What had it may be gone, and then nothing was in front but the desktop.
-    let back = back.map(back_to).map(|b| if desk::app_of(b) == 0 { desk::shell() } else { b });
+    let back = back.map(|b| if desk::app_of(b) == 0 { desk::shell() } else { b });
     if let Some(back) = back.filter(|b| desk::app_of(*b) != pid) {
         // Before anything else can be done with the front.
         let turn = state(|s| {
@@ -323,8 +319,6 @@ fn see_it_back(pid: u32, to: isize, turn: u64) {
                 return put_back(to, false);
             }
             ask_for(to);
-        } else {
-            afresh();
         }
     }
 }
