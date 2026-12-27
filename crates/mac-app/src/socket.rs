@@ -63,15 +63,7 @@ pub fn join() -> Result<UnixStream, String> {
     if let Some(socket) = connect()? {
         return Ok(socket);
     }
-    let mut turn = exchange::turn();
-    for _ in 0..TRIES {
-        if turn.is_ok() {
-            break;
-        }
-        pause();
-        turn = exchange::turn();
-    }
-    let _turn = turn?;
+    let _turn = exchange::turn()?;
     started()
 }
 
@@ -81,20 +73,16 @@ pub fn started() -> Result<UnixStream, String> {
         return Ok(socket);
     }
     start()?;
-    for _ in 0..TRIES {
-        pause();
-        if let Some(socket) = connect()? {
-            return Ok(socket);
-        }
-    }
-    Err("its background process didn't start".to_owned())
+    until(|| connect().ok().flatten()).ok_or_else(|| "its background process didn't start".to_owned())
 }
 
-/// Ten seconds of pauses.
-const TRIES: u32 = 400;
-
-/// Nothing says that a socket is there, or that an exchange is over.
-fn pause() {
+/// Looks for something for ten seconds. Nothing says that a socket is there, or that an exchange is over.
+pub(crate) fn until<T>(mut there: impl FnMut() -> Option<T>) -> Option<T> {
     let (_keep, never) = std::sync::mpsc::channel::<()>();
-    let _ = never.recv_timeout(Duration::from_millis(25));
+    (0..400).find_map(|_| {
+        there().or_else(|| {
+            let _ = never.recv_timeout(Duration::from_millis(25));
+            None
+        })
+    })
 }

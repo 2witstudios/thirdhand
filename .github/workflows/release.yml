@@ -41,10 +41,33 @@ jobs:
       - run: tar -C out -cf thirdhand.tar thirdhand.app
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: mac-unsigned, path: thirdhand.tar, if-no-files-found: error, retention-days: 7 }
+      # The same programs once more with the next number. Only the test below gets them.
+      - env: { VERSION: "${{ needs.version.outputs.version }}" }
+        run: |
+          next=${VERSION%.*}.$((${VERSION##*.} + 1))
+          sed -i '' "s/^version = \"$VERSION\"/version = \"$next\"/" Cargo.toml && cargo update -q --workspace --offline
+          app/mac/bundle/build.sh next && app/mac/bundle/sign.sh next/thirdhand.app - && tar -C next -cf next.tar thirdhand.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: mac-next, path: next.tar, if-no-files-found: error, retention-days: 7 }
+
+  mac-try:
+    name: "Install, update and go back: ${{ matrix.os }}"
+    needs: mac
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: "mac-*", merge-multiple: true }
+      - run: mkdir old new && tar -C old -xf thirdhand.tar && tar -C new -xf next.tar
+      - run: app/mac/tests/try.sh old/thirdhand.app new/thirdhand.app
 
   mac-sign:
     name: Sign for the Mac, and have Apple check it
-    needs: mac
+    needs: [mac, mac-try]
     if: github.event_name == 'push'
     runs-on: macos-26
     timeout-minutes: 45

@@ -17,10 +17,18 @@ Apple documents neither `responsibility_spawnattrs_setdisclaim` nor `responsibil
 | macOS | Started by a program with the permission | The first step left out |
 |---|---|---|
 | 27.2.1 (ARM) | runs, without the permission, and gets the key | ends before the key |
-| 26.7.3 (ARM), beside `thirdhand` in the app's folder of programs | ends before the key: it still had the permission | not tried |
-| 26, in an app of its own, and 15 | not tried yet | not tried yet |
+| 15.8.3 and 26.7.3 (ARM) | runs, without the permission, and gets the key | not tried |
 
-So `app-store` is an app of its own inside thirdhand.app, `Contents/Helpers/app-store.app`, with an identifier of its own. In thirdhand's folder of programs it kept thirdhand's permission, although macOS counted it for itself (run 52120092898). Why isn't known yet: the next trial has it in four places, with and without thirdhand's permission.
+It also depends on where it is. Tried on macOS 15.8.3 and 26.7.3, each time cut loose, with a small program in its place (run 52125227490):
+
+| Where `app-store` is | thirdhand has no permission | thirdhand has it |
+|---|---|---|
+| beside `thirdhand`, in `Contents/MacOS` | without it | **has it too**, so it ends before the key |
+| `Contents/Helpers/app-store` | without it | without it |
+| `Contents/Helpers/app-store.app`, an app of its own | without it | without it |
+| outside the app | without it | without it |
+
+So macOS takes a program in an app's own folder of programs for that app. `app-store` is an app of its own inside thirdhand.app: `Contents/Helpers/app-store.app/Contents/MacOS/app-store`. It then also has a name of its own in macOS's questions.
 
 The test is `crates/mac-app/tests/loose.rs`. It says which of the two it could see, since that depends on who starts it.
 
@@ -38,15 +46,24 @@ Each copy has a note of its own in `~/.thirdhand`: `stopped` for the stable one,
 
 ## Starting, updating and going back
 
-Tried on macOS 26.7.3 (ARM) with a small app in thirdhand's shape, run 52120092898. The certificate was made on the machine.
+Tried on macOS 15.8.3 and 26.7.3 (ARM), first with a small app in thirdhand's shape (runs 52120092898 and 52125227490), then with thirdhand.app itself in two versions. The certificate was made on the machine. `app/mac/tests/try.sh` does the second part again before each release.
 
 | Question | Answer |
 |---|---|
-| Does `SMAppService` take the launch agent of an app that was signed for nobody? | Yes, in under 0.1 s and without asking the person |
+| Does `SMAppService` take the launch agent of an app that was signed for nobody? | Yes, in 0.1 s at most and without asking the person |
 | Does the first message start it? | Yes, answered after 0.1 to 0.2 s |
+| Does a running thirdhand notice when the permission is given or taken away? | Yes, once macOS announces it. The announcement was made by the trial, not by the switch in System Settings |
 | Does the permission hold over an update, and back? | Yes, if both were signed with the same certificate |
 | And for another's app with our identifier? | No. Ours has it again once it is back |
 | Signed for nobody, a new build? | It has to be given the permission again |
-| Exchanged without registering again? | The old one runs on, and the new one is there after its end, but took 6 s to start |
-| Can a program that launchd started borrow the front? | Yes, 3 to 38 ms each way |
+| What does an agent notice that stays connected through an update? | Nothing: the next call goes to the new version. An update takes 0.3 to 0.4 s |
+| A new version that never answers? | It went back by itself after 27 to 30 s, and the next answer said so |
+| An update that is killed? | 13 moments on each system: one whole version was there each time, the old or the new one, and answered within 0.2 s |
+| Can a program that launchd started borrow the front? | Yes, 51 ms at most each way |
 | A test copy beside the stable one? | Each has its own agent and its own permission |
+
+**After a kill in between** the version before may not be kept. `thirdhand back` then says that there is none.
+
+**The Mac switched off** in the middle of an update can't be shown on hosted machines. The new version is put on the disk for good before the exchange.
+
+**launchd lets 10 s pass between two starts** of an agent unless its file says otherwise. An update right after `thirdhand quit` failed because of that, so the file now says 1 s, and an update waits its turn for up to 10 s.
