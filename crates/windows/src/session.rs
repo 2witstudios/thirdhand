@@ -89,14 +89,17 @@ pub(crate) fn walk(
 
 /// Where reading a window begins. Nothing if it closed. One that was `full` and has nothing in it is asked again.
 fn root(w: &Win, near: bool, full: bool, until: Moment) -> Result<Option<uia::Element>, No> {
+    let (since, mut times) = (clock::now(), 0u32);
     let mut root = None;
     let most = quirks::CLOSING.min(clock::left(until));
     let empty = |near| uia::window(w.handle, near).is_ok_and(|root| root.kids().is_empty());
     let known = ears::until(w.pid, most, || {
         root = desk::answers(w.handle, until).then(|| uia::window(w.handle, near).ok()).flatten();
         let lost = |root: &uia::Element| full && root.kids().is_empty() && empty(false);
-        root.as_ref().is_some_and(|root| !lost(root)) || !desk::shown(w.handle)
+        let gone = root.as_ref().is_some_and(|r| lost(r)); times += u32::from(gone);
+        root.is_some() && !gone || !desk::shown(w.handle)
     });
+    if times > 0 { trace(format!("EMPTY {times} times, known {known}, near {near}, {:?}", clock::now().since(since))); }
     if known || root.is_some() { Ok(root) } else { Err(No::Hung) }
 }
 
@@ -337,5 +340,13 @@ impl Session {
             Some(File { path: p.to_string_lossy().into_owned(), written })
         };
         self.files.iter().filter(shown).filter_map(file).collect()
+    }
+}
+
+/// Throwaway.
+pub(crate) fn trace(line: String) {
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open("C:/thirdhand-trace.txt") {
+        let _ = writeln!(f, "{:?} {line}", clock::now());
     }
 }
