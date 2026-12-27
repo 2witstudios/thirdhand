@@ -3,7 +3,7 @@
   probe.py opening          Chrome opened as the checks do it, and with one thing left out or added each time
   probe.py hands PROGRAM    Chrome opened by the new hands, which are to give the front back
 """
-import collections, json, os, pathlib, random, re, shutil, subprocess, sys, tempfile, threading, time
+import collections, http.server, json, os, pathlib, random, re, shutil, subprocess, sys, tempfile, threading, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path[:0] = [str(ROOT / "bench"), str(ROOT / "proof/apps")]
 import check, here
 KEEP = ROOT / "build/front"; KEEP.mkdir(parents=True, exist_ok=True)
@@ -131,38 +131,83 @@ def nobody():
     print()
     for key in dict.fromkeys(k for k, _ in n): print(f"{key}: Chrome came forward " + ", ".join(f"opening {k}: {came[key, k]} of {n[key, k]}" for k in (1, 2, 3)))
 
+OWN = pathlib.Path.home() / "Library/Application Support/Google/Chrome"
+def chrome_pid(): return here.sh("pgrep", "-x", "Google Chrome").stdout.split()[:1]
+def quit_it():
+    """As a person quits it, so that it can bring its windows back."""
+    end = time.time() + 10
+    while (p := chrome_pid()):
+        here._app(p[0], "terminate") if time.time() < end else here.sh("pkill", "-9", "-x", "Google Chrome"); time.sleep(.5)
+    time.sleep(1)
+def windows():
+    """The names of Chrome's windows, as anyone may read them."""
+    r = here.sh("osascript", "-e", 'tell application "System Events" to tell process "Google Chrome" to get name of every window'); return sorted(n.strip() for n in r.stdout.strip().split(",")) if not r.returncode else [f"can't be read: {r.stderr.strip()[:200]}"]
+def pages():
+    """Three pages of ours, and when each was asked for."""
+    asked = []
+    class Page(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_): pass
+        def do_GET(self):
+            asked.append((time.time(), self.path)); self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(f"<title>{self.path[1:]}</title>{self.path[1:]}".encode())
+    s = here.Pages(("127.0.0.1", 0), Page); threading.Thread(target=s.serve_forever, daemon=True).start(); at = f"http://127.0.0.1:{s.server_port}"
+    file = KEEP / "page.html"; file.write_text(f"<title>Opened</title>Opened<img src='{at}/shown'>"); return at, asked, str(file)
+def used(at, kind="opens a new tab"):
+    """A profile someone has used: past its first run, and quit with two windows open."""
+    quit_it(); shutil.rmtree(OWN, ignore_errors=True); OWN.mkdir(parents=True)
+    if kind == "goes on where they left off":  # the setting is protected against being written in: only Chrome's own first run takes it from this file
+        (OWN / "Google Chrome Initial Preferences").write_text(json.dumps({"session": {"restore_on_startup": 1}})); here.sh("open", "-g", "-a", CHROME); time.sleep(8); quit_it()
+    if kind != "never past its first run": (OWN / "First Run").touch()
+    who = [[], ["--profile-directory=Profile 1"]] if kind == "two people" else [[], []]
+    for name, extra in zip(("one", "two"), who): here.sh("open", "-g", "-n", "-a", CHROME, "--args", *FLAGS, *extra, "--new-window", f"{at}/{name}"); time.sleep(5)
+    left = windows(); quit_it(); return left
+def run(program, **env):
+    out = subprocess.run([program, "--ignored"], capture_output=True, text=True, timeout=120, env={**os.environ, "THIRDHAND_TRACE": "1", **env})
+    if out.returncode: print(out.stdout[-1500:], out.stderr[-1500:]); sys.exit("the hands' program failed")
+    return out
+
+def session(program):
+    """What comes up when Chrome is opened as today, and when it starts without a window that is asked for later: are last time's windows there, and the question who is using it?"""
+    at, asked, file = pages()
+    for kind in ("opens a new tab", "goes on where they left off", "two people", "never past its first run"):
+        for env in ({}, {"PAGE": file}):
+            seen = {}
+            for way in ("today", "later"):
+                left = used(at, kind); began = time.time(); run(program, WAY=way, **env); seen[way] = windows()
+                print(f"{kind}, {'a page' if env else 'only opened'}, {way}: left with {left}; now {seen[way]}; asked for again: {[p for t, p in asked if t >= began]}", flush=True)
+            print(f"  {'SAME' if seen['today'] == seen['later'] else 'DIFFERENT'}", flush=True)
+    quit_it()
+
 def typing(program):
-    """Someone types in a window while the hands open their Chrome: used before, and cold. How long are they without the front, and how many keys go astray?"""
-    said = Said(); table = []; page = KEEP / "page.html"; page.write_text("<title>Opened</title>Opened"); log = KEEP / "typed.jsonl"
-    def quit(): here.sh("pkill", "-x", "Google Chrome"); time.sleep(1.5)
-    here.sh("open", "-g", "-j", "-a", CHROME, "--args", *FLAGS, "about:blank"); time.sleep(6); quit()
-    ways = ["once", "activate again", "SkyLight after 100 ms", "SkyLight again", "window later"]
-    for turn in range(5):
-        for way in ways[turn:] + ways[:turn]:
-            quit(); log.unlink(missing_ok=True); here.sh("open", "-n", ROOT / "build/proof/ProofAppKit.app", "--args", "appkit", log); time.sleep(1.2)
+    """Someone types, and rests, while the hands open a page in their Chrome, which they have used and which is cold. 20 times in the pause as today, and 20 times with its window alone in the pause."""
+    said = Said(); table = []; log = KEEP / "typed.jsonl"; at, asked, file = pages(); used(at)
+    for seed in range(1, 21):
+        for way in ("today", "later")[::1 if seed % 2 else -1]:
+            quit_it(); log.unlink(missing_ok=True); here.sh("open", "-n", ROOT / "build/proof/ProofAppKit.app", "--args", "appkit", log); time.sleep(1.2)
             form = here.sh("pgrep", "-x", "ProofAppKit").stdout.split()[-1]; here.sh("sudo", "purge"); here.bring(form); time.sleep(.5)
-            watch = here.Watch().__enter__(); time.sleep(.2)
-            out = subprocess.run([program, "--ignored"], capture_output=True, text=True, timeout=60, env={**os.environ, "THIRDHAND_TRACE": "1", "WAY": way, "THEIRS": form, "PAGE": str(page)}); time.sleep(.3); watch.__exit__()
+            watch = here.Watch().__enter__(); time.sleep(.2); out = run(program, WAY=way, THEIRS=form, SEED=str(seed), PAGE=file); time.sleep(.3); watch.__exit__()
             rows = [json.loads(l) for l in log.read_text().splitlines()]; here.sh("kill", form)
-            if out.returncode: print(out.stdout[-1500:], out.stderr[-1500:]); sys.exit("the hands' program failed")
-            [print(f"  TRACE  {l}", flush=True) for l in out.stderr.splitlines() if "started app" in l]
-            ours = [(float(l.split(" ", 1)[0]), "hands: " + l.split(" ", 1)[1]) for l in out.stdout.splitlines() if l[:1].isdigit()]; began, end = ours[0][0], ours[-1][0]
-            sent = int(re.search(r"keys sent: (\d+)", ours[-1][1])[1]); got = max([len(r["value"]) for r in rows if r["what"] == "changed" and r["control"] == "Full name"], default=0)
+            lines = [(float(l.split(" ", 1)[0]), l.split(" ", 1)[1]) for l in out.stdout.splitlines() if l[:1].isdigit()]; keys = [(t, w[4:]) for t, w in lines if w.startswith("key ")]; ours = [(t, "hands: " + w) for t, w in lines if not w.startswith("key ")]
+            began = next(t for t, w in ours if w.endswith("asked for a page")); end = ours[-1][0]; pause = next(t for t, w in ours if "a pause" in w)
+            # Each letter follows the one before it in the alphabet, so the ones missing in the form are known, and when they were pressed.
+            typed = [(r["at"] / 1e6, r["value"]) for r in rows if r["what"] == "changed" and r["control"] == "Full name"]; text = typed[-1][1]; lost, waited, i = [], 0, 0
+            for t, letter in keys:
+                if t > end: break
+                if text[i:i + 1] == letter: waited = max(waited, next(u for u, v in typed if len(v) > i) - t); i += 1
+                else: lost.append((t, letter))
+            if i < len(text) - sum(t > end for t, _ in keys): print(f"  the form's text can't be followed: {text!r}")
             moves = [(t, "in front: " + short(a)) for t, a in watch.moves if t >= began]
-            without = sum(max(0, min(end, next((u for u, _ in watch.moves if u > t), end)) - max(t, began)) for t, a in watch.moves if not a.endswith(f" {form}"))
+            away = [(max(t, began), min(end, next((u for u, _ in watch.moves if u > t), end))) for t, a in watch.moves if not a.endswith(f" {form}")]; without = sum(max(0, b - a) for a, b in away)
             says = [(r["at"], f"macOS: {r['app']} {r['pid']} {r['what']}, {r['age']:.2f} s old") for r in list(said.rows) if began <= r["at"] <= end]
-            done = next((t - began for t, w in says if "Google Chrome" in w and " launched" in w), None); came = next((t - began for t, w in moves if "Google Chrome" in w), None)
-            back = next((t - began for t, w in moves if came is not None and t - began > came and w.endswith(f" {form}")), None); kept = not watch.moves[-1][1].endswith(f" {form}")
-            late = [t - began for t, w in moves if "Google Chrome" in w and done is not None and t - began > done]
-            if late: print(f"  AFTER THE NOTICE: Chrome came at {', '.join(f'{t:.2f}' for t in late)} s, the notice at {done:.2f} s", flush=True)
-            row = (way, came, done, back, without, sent - got, kept); table.append(row)
-            print(f"{'KEPT' if kept else 'back'} {way} {turn + 1}: " + words(row), flush=True)
-            for t, w in sorted(ours + moves + says): print(f"         {t - began:6.3f}  {w}", flush=True)
-    quit(); print("\nway | came | finished starting | back in front | without the front | keys astray | kept to the end")
-    for row in sorted(table, key=lambda r: ways.index(r[0])): print(" | ".join([row[0], *(f"{x:.2f}" if x is not None else "-" for x in row[1:5]), str(row[5]), "YES" if row[6] else "no"]))
+            shown = next((t for t, p in asked if t >= began and p == "/shown"), None); kept = not watch.moves[-1][1].endswith(f" {form}")
+            table.append((way, seed, without, len(lost), pause - began, shown and shown - pause, shown and shown - began, waited, kept))
+            print(f"{'KEPT' if kept else 'back'} {way} {seed}: {without:.2f} s without the front in {sum(b > a for a, b in away)} parts; lost {len(lost)}: {', '.join(f'{w} at {t - began:.2f}' for t, w in lost)}; the longest a key waited {waited:.2f} s; its pause at {pause - began:.2f} s, the page at {f'{shown - began:.2f} s' if shown else 'NEVER'}; windows {windows()}", flush=True)
+            for t, w in sorted(ours + moves + says + [(t, "a trace: " + l) for l in out.stderr.splitlines() if "started app" in l and (t := float(l.split()[0]))]): print(f"         {t - began:6.3f}  {w}", flush=True)
+    quit_it(); mid = lambda l: sorted(l)[len(l) // 2] if l else float("nan")
+    print("\nway | openings | without the front, median | longest | all | keys lost | openings with a lost key | from the request to the page, median | longest | from the pause to the page, median | not given back")
+    for way in ("today", "later"):
+        r = [x for x in table if x[0] == way]; w = [x[2] for x in r]; whole = [x[6] for x in r if x[6]]; after = [x[5] for x in r if x[5]]
+        print(f"{way} | {len(r)} | {mid(w):.2f} | {max(w):.2f} | {sum(w):.2f} | {sum(x[3] for x in r)} | {sum(x[3] > 0 for x in r)} | {mid(whole):.2f} | {max(whole, default=0):.2f} | {mid(after):.2f} | {sum(x[8] for x in r)}")
 
-def words(row):
-    _, came, done, back, without, astray, _ = row; at = lambda t: f"{t:.2f} s" if t is not None else "never"
-    return f"Chrome came at {at(came)}, had finished starting at {at(done)}, theirs was back at {at(back)}; {without:.2f} s without the front, {astray} keys astray"
-
-if __name__ == "__main__": {"opening": opening, "nobody": nobody}[sys.argv[1]]() if len(sys.argv) == 2 else {"hands": hands, "typing": typing}[sys.argv[1]](sys.argv[2])
+if __name__ == "__main__":
+    if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted": sys.exit("this ends Chrome and deletes its profile: only on a hosted machine")
+    {"opening": opening, "nobody": nobody}[sys.argv[1]]() if len(sys.argv) == 2 else {"hands": hands, "typing": typing, "session": session}[sys.argv[1]](sys.argv[2])

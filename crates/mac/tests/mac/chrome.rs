@@ -1,21 +1,20 @@
 //! One opening of Chrome, as an agent would ask for it. It opens a window, so it runs on hosted machines only.
-//! With `WAY` and `THEIRS` set, someone types into the app with that process number meanwhile, and the front is asked
-//! back in one of several ways.
+//! With `WAY` and `THEIRS` set, someone types into the app with that process number meanwhile, and Chrome's window
+//! opens in their first pause.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use engine::guard::{Case, Guard, Verdict};
 use engine::rules::{Caller, Level};
 use engine::table::Table;
 use hands::{Action, Hands, LONGEST_CALL, View};
-use mac_hands::{Mac, clock, front, quirks};
+use mac_hands::{Mac, clock, front};
 use objc2::MainThreadMarker;
-use objc2_app_kit::{
-    NSApplicationActivationOptions, NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration,
+use objc2_app_kit::{NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration};
+use objc2_core_graphics::{
+    CGEvent, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType,
 };
-use objc2_core_graphics::{CGEvent, CGEventTapLocation};
 use objc2_foundation::{NSArray, NSString, NSURL};
 
 /// A line with the time in seconds since 1970, so that it can be laid beside what others saw.
@@ -34,7 +33,8 @@ pub(crate) fn main() {
     front::watch(main);
     std::thread::spawn(|| {
         let ok = std::panic::catch_unwind(|| match std::env::var("WAY") {
-            Ok(way) => typing(&way),
+            Ok(way) if std::env::var("THEIRS").is_ok() => typing(&way),
+            Ok(way) => comes_up(&way),
             Err(_) => open(),
         }).is_ok();
         std::process::exit(i32::from(!ok));
@@ -104,68 +104,100 @@ fn process(run: u64) -> Option<objc2::rc::Retained<NSRunningApplication>> {
     NSRunningApplication::runningApplicationWithProcessIdentifier(i32::try_from(run).ok()?)
 }
 
-fn typing(way: &str) {
-    static SENT: AtomicU32 = AtomicU32::new(0);
-    let theirs: u64 = std::env::var("THEIRS").unwrap().parse().unwrap();
-    let nap = |ms| std::thread::park_timeout(Duration::from_millis(ms));
-    nap(300);
-    std::thread::spawn(move || {
-        loop {
-            for down in [true, false] {
-                let key = CGEvent::new_keyboard_event(None, 0, down).unwrap();
-                CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&key));
-                nap(5);
+/// What the witness's person types, and how long they rest: the same seed, the same rhythm.
+#[path = "../../../../proof/witness/src/plan.rs"]
+#[allow(dead_code, unreachable_pub, clippy::cast_possible_wrap, clippy::pedantic)]
+mod plan;
+
+/// The keys from a to z. Each is pressed after the one before it, so that a lost one can be named.
+const KEYS: [u16; 26] =
+    [0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16, 6];
+
+/// How long the person's keys are still before it is a pause.
+const PAUSE: f64 = 1.0;
+
+fn nap(ms: u64) {
+    let end = std::time::Instant::now() + Duration::from_millis(ms);
+    while let Some(left) = end.checked_duration_since(std::time::Instant::now()).filter(|l| !l.is_zero()) {
+        std::thread::park_timeout(left);
+    }
+}
+
+/// Types for as long as the program runs.
+fn types(seed: u64) {
+    let mut rng = plan::Rng::new(seed);
+    let mut keys = (b'a'..=b'z').zip(KEYS).cycle();
+    loop {
+        if let plan::Task::Type(phrase) = plan::phrase(&mut rng) {
+            for (_, before) in phrase {
+                nap(before);
+                let (letter, key) = keys.next().unwrap();
+                say(&format!("key {}", letter as char));
+                for down in [true, false] {
+                    let event = CGEvent::new_keyboard_event(None, key, down).unwrap();
+                    CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event));
+                    nap(5);
+                }
             }
-            SENT.fetch_add(1, SeqCst);
-            nap(50);
         }
-    });
-    nap(600);
+        nap(plan::think(&mut rng));
+    }
+}
+
+/// Since the last key, as macOS counts it.
+fn still() -> f64 {
+    CGEventSource::seconds_since_last_event_type(CGEventSourceStateID::HIDSystemState, CGEventType::KeyDown)
+}
+
+/// Opens a page in Chrome while someone types, in their first pause: Chrome and its window at once, or, with the way
+/// `later`, only the window, once Chrome has started without one.
+fn typing(way: &str) {
+    let theirs: u64 = std::env::var("THEIRS").unwrap().parse().unwrap();
+    let seed = std::env::var("SEED").unwrap().parse().unwrap();
+    nap(300);
     let mac = Mac::default();
+    std::thread::spawn(move || types(seed));
+    nap(1500);
+    assert!(still() < 3.0, "macOS doesn't count these keys");
     let mut last = front::now();
     assert_eq!(last.app, Some(theirs), "the person's app is not in front");
-    say(&format!("open it; keys sent before: {}", SENT.load(SeqCst)));
-    let late = way == "window later";
-    if late { start_without_window() } else { start(&mac, None) }
-    let (mut run, mut asked, mut since, mut finished) = (None, 0, None, false);
+    say("asked for a page");
+    if way == "later" {
+        start_without_window();
+        let done = || chrome(&mac).and_then(process).is_some_and(|p| p.isFinishedLaunching());
+        while !done() {
+            nap(2);
+        }
+        say("Chrome has finished starting");
+    }
+    while still() < PAUSE {
+        nap(2);
+    }
+    say("a pause: its window");
+    start(&mac, Some(std::env::var("PAGE").unwrap()));
     let end = clock::now() + Duration::from_secs(12);
     while clock::now() < end {
-        run = run.or_else(|| chrome(&mac));
-        if !finished && run.and_then(process).is_some_and(|p| p.isFinishedLaunching()) {
-            finished = true;
-            say("it has finished starting");
-            if late {
-                nap(100);
-                say("open its window");
-                start(&mac, Some(std::env::var("PAGE").unwrap()));
-            }
-        }
         let now = front::now();
         if now != last {
             say(&format!("the record: {now:?}"));
             last = now;
         }
-        if run.is_some() && now.app == run {
-            let at = *since.get_or_insert_with(clock::now);
-            let long = clock::now().since(at) >= Duration::from_millis(100);
-            let again = way == "activate again" || way == "SkyLight again" || way == "SkyLight after 100 ms" && long;
-            if asked == 0 || again {
-                // The hands have asked once themselves, unless they took it for Chrome's own doing.
-                if way.starts_with("SkyLight") && (way == "SkyLight again" || long) {
-                    quirks::bring_without_windows(theirs);
-                } else if let Some(app) = process(theirs) {
-                    app.activateWithOptions(NSApplicationActivationOptions::empty());
-                }
-                asked += 1;
-                if asked <= 3 {
-                    say(&format!("asked back, {asked}"));
-                }
-            }
-        } else if since.take().is_some() {
-            say(&format!("not in front any more; asked {asked} times"));
-            asked = 0;
-        }
-        nap(if asked > 0 { 10 } else { 2 });
+        nap(2);
     }
-    say(&format!("the end; keys sent: {}", SENT.load(SeqCst)));
+    say("the end");
+}
+
+/// Has Chrome come up with nobody typing: as today, or its window later. With `PAGE`, for a page.
+fn comes_up(way: &str) {
+    nap(300);
+    let mac = Mac::default();
+    if way == "later" {
+        start_without_window();
+        while !chrome(&mac).and_then(process).is_some_and(|p| p.isFinishedLaunching()) {
+            nap(2);
+        }
+        nap(1000);
+    }
+    start(&mac, std::env::var("PAGE").ok());
+    nap(6000);
 }
