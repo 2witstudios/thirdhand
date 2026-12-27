@@ -29,6 +29,10 @@ pub struct Ready {
 const OPEN: [&str; 5] =
     ["PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY"];
 
+/// What to do about a version that waits in a draft.
+pub(crate) const IN_A_DRAFT: &str = "The version is in a draft submission, where this tool changes nothing. To fill it \
+     in again, the person first takes it out of the draft: App Store Connect, App Review";
+
 /// The texts that belong to the version, by the brief's name and Apple's.
 const VERSION_TEXTS: [(&str, &str); 6] = [
     ("description", "description"),
@@ -65,10 +69,10 @@ pub fn look(apple: &Apple<'_>, app: &Value, ready: &Ready) -> Result<Plan, Troub
     }
     match ours {
         Some(version) if !is_open(version) && !ready.locked => {
-            plan.questions.push(format!(
-                "Version {} is {} and can't be changed now",
-                release.version, version["attributes"]["appVersionState"]
-            ));
+            let state = &version["attributes"]["appVersionState"];
+            let why = if state == "READY_FOR_REVIEW" { format!(". {IN_A_DRAFT}") } else { String::new() };
+            plan.questions
+                .push(format!("Version {} is {state} and can't be changed now{why}", release.version));
             return Ok(plan);
         }
         Some(version) => plan.patch(version, version_wants(brief)),

@@ -10,6 +10,7 @@ pub mod store;
 mod uploads;
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 
 use app_store::wire::{Answer, Body, Request, Sent, Wire};
 use p256::ecdsa::signature::Verifier;
@@ -69,8 +70,11 @@ pub struct Fake {
     pub refuses: Option<&'static str>,
     /// What Apple changes in a text it accepts.
     pub mangle: Option<(&'static str, &'static str)>,
-    /// Doesn't keep anyone from submitting twice. Nobody knows how strict Apple is.
+    /// Takes a second draft, and a version that is in one already. Nobody knows how strict Apple is.
     pub lenient: bool,
+    /// How many reads after a write still see everything as it was before.
+    pub stale: u32,
+    before: RefCell<Option<(u32, Store)>>,
     /// Each time something was sent to App Review: the version and its build.
     pub submitted: RefCell<Vec<String>>,
     /// Requests that are still on their way, with how many others come before each.
@@ -111,6 +115,8 @@ impl Fake {
             refuses: None,
             mangle: None,
             lenient: false,
+            stale: 0,
+            before: RefCell::default(),
             submitted: RefCell::default(),
             late: RefCell::default(),
             good: RefCell::default(),
@@ -141,6 +147,31 @@ impl Fake {
         None
     }
 
+    /// Lets everything arrive that is still on its way.
+    pub fn settle(&self) {
+        while !self.late.borrow().is_empty() {
+            self.arrive();
+        }
+    }
+
+    /// A read, perhaps of how things were.
+    fn read(&self, path: &str) -> Result<(u16, Value), Refusal> {
+        let Some((left, old)) = self.before.take().filter(|b| b.0 > 0) else {
+            return self.handle("GET", path, &Value::Null);
+        };
+        let now = self.store.replace(old);
+        let answer = self.handle("GET", path, &Value::Null);
+        self.before.replace(Some((left - 1, self.store.replace(now))));
+        answer
+    }
+
+    fn write(&self, method: &str, path: &str, body: &Value) -> Result<(u16, Value), Refusal> {
+        let before = (self.stale > 0).then(|| (self.stale, self.store.borrow().clone()));
+        let answer = self.handle(method, path, body)?;
+        self.before.replace(before);
+        Ok(answer)
+    }
+
     /// Lets those arrive whose time has come.
     fn arrive(&self) {
         let mut late = self.late.take();
@@ -150,7 +181,7 @@ impl Fake {
         let now: Vec<(u32, String, String, Value)> = now;
         for (_, method, path, body) in now {
             // Nobody hears the answer.
-            let _ = self.handle(&method, &path, &body);
+            let _ = self.write(&method, &path, &body);
         }
     }
 
@@ -286,11 +317,10 @@ impl Fake {
     /// Notes every id of a request that is the neighbour's.
     fn trespass(&self, parts: &[&str], body: &Value, line: &str) {
         let text = format!("{} {body}", parts.join(" "));
+        let words: HashSet<&str> = text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')).collect();
         let store = self.store.borrow();
-        for t in store.things.iter().filter(|t| t.app == NEIGHBOUR) {
-            if text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')).any(|w| w == t.id) {
-                self.trespasses.borrow_mut().push(line.to_owned());
-            }
+        for _ in store.things.iter().filter(|t| t.app == NEIGHBOUR && words.contains(t.id.as_str())) {
+            self.trespasses.borrow_mut().push(line.to_owned());
         }
     }
 }
@@ -351,7 +381,8 @@ impl Wire for Fake {
             Some(Fault::Status(status)) => Err((status, "PLANNED", "as the test asked".to_owned())),
             _ if request.method == "PUT" => Ok(self.put(request)),
             _ if !self.signed_in(request) => Err((401, "NOT_AUTHORIZED", "the token".to_owned())),
-            _ => self.handle(&request.method, &path, &body),
+            _ if request.method == "GET" => self.read(&path),
+            _ => self.write(&request.method, &path, &body),
         };
         let (status, mut answer) = done.unwrap_or_else(|(status, code, detail)| {
             let error =

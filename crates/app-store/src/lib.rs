@@ -18,6 +18,7 @@ pub mod secrets;
 mod shop;
 mod shots;
 mod signing;
+mod stand;
 mod submit;
 pub mod trouble;
 mod upload;

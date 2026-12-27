@@ -27,6 +27,7 @@ pub(crate) fn copy(of: &Fake) -> Fake {
 /// The brief's version with the brief's build, sent to App Review once, and nothing of anyone else's.
 #[track_caller]
 pub(crate) fn once(fake: &Fake, about: &str) {
+    fake.settle();
     let version = {
         let store = fake.store.borrow();
         let ours = |t: &&asc::api::store::Thing| t.app == OURS && t.text("versionString") == "1.1";
@@ -43,7 +44,7 @@ pub(crate) fn once(fake: &Fake, about: &str) {
 
 /// Runs it again with the same code, as whoever got exit code 3 or a crash does, until it says how it stands.
 #[track_caller]
-pub(crate) fn finish(desk: &Desk, code: &str, fake: &Fake, about: &str) {
+fn finish(desk: &Desk, code: &str, fake: &Fake, about: &str) {
     for _ in 0..3 {
         let ran = desk.submit(code, fake);
         assert!([0, 3].contains(&ran.code), "{about}: {}", ran.said);
@@ -72,7 +73,7 @@ fn it_is_named_first_and_submitted_only_with_its_code() {
     let ran =
         desk.run("submit", &fake).ends(1, "submit  com.example.notes 1.1 build 57, for IOS. After approval");
     assert!(
-        ran.said.contains("goes out: SCHEDULED on 2027-01-10") && ran.said.contains("App Privacy"),
+        ran.said.contains("goes out: SCHEDULED, not before 2027-01-10") && ran.said.contains("App Privacy"),
         "{}",
         ran.said
     );
@@ -116,7 +117,8 @@ fn a_fault_at_any_request_never_makes_two() {
         Fault::Status(503),
         Fault::Late(2),
         Fault::Late(40),
-        Fault::Late(90),
+        Fault::Late(150),
+        Fault::Late(300),
     ];
     let tried: u32 = std::thread::scope(|scope| {
         let all = faults.map(|f| scope.spawn(move || at_any_request(f)));
@@ -150,6 +152,28 @@ fn a_run_that_ended_anywhere_is_finished_by_the_next() {
     }
 }
 
+/// Every read after a write shows the time before it, for a while: neither missing things nor old states mislead it.
+#[test]
+fn a_look_into_the_past_is_waited_out() {
+    let desk = Desk::new();
+    let (before, code) = ready(&desk);
+    for stale in [1, 2, 3, 4, 5, 7, 12, 30, 90] {
+        for fault in [None, Some(Fault::LostAfter), Some(Fault::Late(3))] {
+            for write in 0..3 {
+                let mut fake = copy(&before);
+                (fake.stale, fake.lenient) = (stale, true);
+                let methods = ["POST /v1/reviewSubmissions", "POST /v1/reviewSubmissionItems", "PATCH "];
+                if let Some(fault) = fault {
+                    fake.fault(methods[write], 0, 1, fault);
+                }
+                let about = format!("{stale} {fault:?} {write}");
+                finish(&desk, &code, &fake, &about);
+                once(&fake, &about);
+            }
+        }
+    }
+}
+
 #[test]
 fn lists_that_lag_are_waited_for() {
     let desk = Desk::new();
@@ -162,13 +186,13 @@ fn lists_that_lag_are_waited_for() {
     }
 }
 
-pub(crate) fn post(site: &Site, path: &str, said: &Value) -> Value {
+fn post(site: &Site, path: &str, said: &Value) -> Value {
     let (status, answer) = site.answer("POST", path, &[], said.to_string().as_bytes());
     assert_eq!(status, 200, "{path}: {answer}");
     answer
 }
 
-pub(crate) fn submission(site: &Site) -> Value {
+fn submission(site: &Site) -> Value {
     json!({ "submission": site.apple.store.borrow().all("reviewSubmissions").last().unwrap().id })
 }
 
@@ -262,8 +286,9 @@ fn a_status_nobody_knows_is_never_done() {
             assert_eq!(fake.writes(), Vec::<String>::new());
         }
     }
+    // The version is fine, and something beside it isn't, so it goes nowhere yet.
+    desk.submit(&code, &with(json!("ACCEPTED"))).ends(4, "something else in its submission");
     for status in [
-        "ACCEPTED",
         "PENDING_APPLE_RELEASE",
         "PENDING_DEVELOPER_RELEASE",
         "PROCESSING_FOR_DISTRIBUTION",

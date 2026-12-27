@@ -121,7 +121,9 @@ impl Fake {
             links: links.clone(),
             unseen: 0,
         };
-        if !(self.lenient && kind == "reviewSubmissionItems") {
+        if kind == "reviewSubmissionItems" {
+            self.may_add(store, &new)?;
+        } else {
             editable(store, &new)?;
         }
         let parent = links.values().find_map(|l| {
