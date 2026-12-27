@@ -4,6 +4,7 @@ use engine::chord::Chord;
 use engine::hands::{Answer, Menu, MenuItem, Moment};
 
 use crate::act::{self, No};
+use crate::allowed::NOT_ALLOWED;
 use crate::ax::{El, Lost, Names, Value};
 use crate::session::Session;
 use crate::{clock, ears, front, keys, quirks};
@@ -154,7 +155,8 @@ pub(crate) struct Known {
 /// Items of the menu bar.
 pub(crate) fn read(s: &mut Session, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Lost> {
     if let Menu::Keys(chord) = which
-        && keys::is_for_a_dialog(s, chord, until).map_err(|_| Lost::Late)?
+        && keys::is_for_a_dialog(s, chord, until)
+            .map_err(|no| if no == No::Cannot(NOT_ALLOWED) { Lost::Refused } else { Lost::Late })?
     {
         // No item is meant. Pressed as keys, they are refused, and why is said.
         return Ok(Vec::new());
