@@ -5,10 +5,11 @@ use serde_json::json;
 use crate::done_on::places;
 use crate::found::Found;
 use crate::hands::{Action, App, Kind};
-use crate::known::ON_PAGE;
+use crate::known::{LEAVES, ON_PAGE};
 use crate::list::distinct;
 use crate::names::file;
 use crate::own::address;
+use crate::phrases::RELOADS;
 use crate::place::Site;
 use crate::reach::{Thing, reach};
 use crate::reason::signs_in;
@@ -94,7 +95,8 @@ fn starts(app: &App, action: &Action, view: &View) -> bool {
         Kind::Files => path(f) && (file(&f.value) || Site::for_an_app(&f.value)),
         _ => false,
     };
-    let beside = matches!(action, Action::Press(c) if c.role == Role::Button && !c.in_page()
+    let stays = |c: &Control| LEAVES.names(&c.label) || RELOADS.names(&c.label);
+    let beside = matches!(action, Action::Press(c) if c.role == Role::Button && !c.in_page() && !stays(c)
         && view.around(c.id).iter().any(typed));
     let opened = |thing: &Thing| match thing {
         Thing::Opened(c) => one(c) || c.selected && selected(),

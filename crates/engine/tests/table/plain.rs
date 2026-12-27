@@ -293,3 +293,10 @@ fn text<'a>(value: &'a Value, key: &str) -> &'a str {
 fn list(value: &Value) -> &[Value] {
     value.as_array().map_or(&[], Vec::as_slice)
 }
+
+impl Step {
+    /// Whose the pages are. A browser that shows none doesn't say, and nobody can tell.
+    fn whose(self) -> &'static [&'static str] {
+        if self.browser && self.place == 0 { &["?"] } else { PLACES[self.place].1 }
+    }
+}

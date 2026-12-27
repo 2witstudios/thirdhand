@@ -64,11 +64,6 @@ enum Way {
 }
 
 impl Step {
-    /// Whose the pages are. A browser that shows none doesn't say, and nobody can tell.
-    fn whose(self) -> &'static [&'static str] {
-        if self.browser && self.place == 0 { &["?"] } else { PLACES[self.place].1 }
-    }
-
     fn judge(self, table: &Table) -> Verdict {
         let place = PLACES[self.place].0.iter().fold(None, |on, at| Some(Place::page(at, on.as_ref())));
         let place = place.unwrap_or(Place::App);

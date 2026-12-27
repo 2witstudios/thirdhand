@@ -10,10 +10,11 @@ use std::time::Duration;
 
 use common::{Desk, allows};
 use engine::Outcome;
+use engine::guard::{Guard, Verdict};
 use engine::risk::Risk;
 use engine::rules::{Answer, Caller, Level, Rule, Where};
 use hands::fake::{Does, FakeApp, Widget, w};
-use hands::{Id, Kind, Role, Site};
+use hands::{Action, Hands, Id, Kind, Moment, Role, Scope, Site};
 
 const SHOP: &str = "https://shop.example/";
 const ASKS: &str = "What is the code on the back?";
@@ -243,11 +244,22 @@ fn a_field_beside_done_is_no_question() {
     );
 }
 
+/// Judged by itself, since the agent isn't told of such a field while any website is closed.
 #[test]
 fn what_is_typed_into_a_pages_question_is_for_a_website_that_cannot_be_told() {
-    let asks = desk(Level::Ask, [bar("bank.example"), prompt(ASKS, true)].concat()).without_never();
-    asks.does(&[("type", ASKS, "123")]);
-    assert!(asks.asked().iter().any(|q| q.contains(UNTOLD)), "{:?}", asks.asked());
+    let desk = desk(Level::Ask, [bar("bank.example"), prompt(ASKS, true)].concat());
+    let app = desk.fake.world().apps[0].app.clone();
+    let view = desk.fake.read(&app, Scope::Whole, Moment(Duration::from_secs(1))).unwrap();
+    let judge = |name: &str| {
+        let field = view.controls.iter().find(|c| c.label == name && c.role == Role::Field).unwrap();
+        let action = Action::Write(field.clone(), "123".into());
+        Guard::default().judge(
+            &common::table(&common::here()),
+            common::case(app.clone(), action, &view),
+            None,
+        )
+    };
+    assert!(matches!(judge(ASKS), Verdict::Ask(q) if q.what.contains(UNTOLD)));
 }
 
 /// The field for addresses stays one beside such a question.
