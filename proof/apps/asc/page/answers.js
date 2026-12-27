@@ -15,7 +15,7 @@ function infoPage(about) {
     const errors = changedCategory ? (await ask('category', { info: info.id, category })).errors : null
     return errors ?? made.save()
   }
-  return h('div', {}, top('App Information', save),
+  return h('div', {}, heading('App Information', save),
     readonly && h('p', { class: 'warning' }, 'Create a new version to change the name, category and age rating.'),
     info.names.map(n => h('section', { 'aria-label': n.locale }, h('h2', {}, n.locale),
       field(`Name (${n.locale})`, 'name', n.name, { max: 30, readonly, change: v => made.set('appInfoLocalizations', n.id, 'name', v) }),
@@ -86,7 +86,7 @@ function privacyPage(about) {
       setTimeout(route)
       return true
     }, true]])
-  return h('div', {}, top('App Privacy', made.save, p.collects !== null && h('button', { type: 'button', disabled: same, onclick: publish }, 'Publish')),
+  return h('div', {}, heading('App Privacy', made.save, p.collects !== null && h('button', { type: 'button', disabled: same, onclick: publish }, 'Publish')),
     h('p', { role: 'status' }, p.published ? (same ? 'Your answers are published.' : 'You have changes that aren’t published.') : 'Your answers aren’t published yet.'),
     h('section', { 'aria-label': 'Privacy Policy' }, h('h2', {}, 'Privacy Policy'), about.info.names.map(n =>
       field(`Privacy Policy URL (${n.locale})`, 'privacyPolicyUrl', n.privacyPolicyUrl, { type: 'url', readonly: !about.info.editable, change: v => made.set('appInfoLocalizations', n.id, 'privacyPolicyUrl', v) }))),

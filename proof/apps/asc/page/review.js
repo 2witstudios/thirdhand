@@ -7,7 +7,7 @@ function reviewPage(about, which) {
   const open = about.submissions.filter(s => s.state !== 'COMPLETE')
   const row = s => h('li', {}, `${names(about, s)}: ${state(s.state)} `,
     h('a', { href: `/apps/${about.app.id}/review/${s.id}` }, s.state === 'UNRESOLVED_ISSUES' ? 'Resolve' : 'View'))
-  return h('div', {}, top('App Review'),
+  return h('div', {}, heading('App Review'),
     h('section', { 'aria-label': 'In Progress' }, h('h2', {}, 'In Progress'), open.length ? h('ul', {}, open.map(row)) : h('p', {}, 'Nothing is in progress.')),
     h('section', { 'aria-label': 'Completed' }, h('h2', {}, 'Completed'), h('ul', {}, about.submissions.filter(s => s.state === 'COMPLETE').map(row))))
 }
@@ -23,7 +23,7 @@ function submissionPage(about, s) {
   }, true]])
   const send = { READY_FOR_REVIEW: 'Submit for Review', UNRESOLVED_ISSUES: 'Resubmit to App Review' }[s.state]
   const canRemove = ['READY_FOR_REVIEW', 'WAITING_FOR_REVIEW', 'IN_REVIEW'].includes(s.state)
-  return h('div', {}, top(`Submission: ${names(about, s)}`, null,
+  return h('div', {}, heading(`Submission: ${names(about, s)}`, null,
     canRemove && h('button', { type: 'button', onclick: () => act('remove-from-review', 'Remove from review?', 'If you submit it again, it waits from the beginning.', 'Remove') }, 'Remove'),
     send && h('button', { type: 'button', class: 'main', onclick: async e => {
       e.target.disabled = true

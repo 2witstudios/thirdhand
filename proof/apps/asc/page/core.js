@@ -34,6 +34,9 @@ addEventListener('input', e => {
   const t = e.target
   log('changed', nameOf(t), t.type === 'checkbox' || t.type === 'radio' ? t.checked : t.type === 'file' ? [...t.files].map(f => f.name) : t.value)
 }, true)
+// A mistake in these scripts is ours, and must not look like a slow page.
+addEventListener('error', e => log('broken', e.filename ?? '', e.message))
+addEventListener('unhandledrejection', e => log('broken', '', String(e.reason?.stack ?? e.reason)))
 addEventListener('focus', () => log('front'))
 addEventListener('blur', () => log('front lost'))
 

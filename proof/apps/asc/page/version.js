@@ -26,7 +26,7 @@ function versionPage(about, which) {
     if (errors) return dialog('Unable to Add for Review', h('div', {}, h('p', {}, 'These items are needed first:'), h('ul', {}, errors.map(x => h('li', {}, x.text)))), [['Close', () => true]])
     go(`/apps/${about.app.id}/review`)
   } }, 'Add for Review')
-  return h('div', {}, top(`${platform(v.platform)} App Version ${v.versionString}`, v.editable && made.save, pick, add),
+  return h('div', {}, heading(`${platform(v.platform)} App Version ${v.versionString}`, v.editable && made.save, pick, add),
     h('p', { role: 'status' }, state(v.appVersionState)),
     v.appVersionState === 'REJECTED' && h('p', { class: 'warning' }, h('a', { href: `/apps/${about.app.id}/review` }, 'There are unresolved issues with this version')),
     h('section', { 'aria-label': 'Previews and Screenshots' }, h('h2', {}, 'Previews and Screenshots'), screenshots(v, words)),

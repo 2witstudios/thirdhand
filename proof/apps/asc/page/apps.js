@@ -53,7 +53,7 @@ function sidebar(about, where, which) {
 }
 
 /** The top of a page: its name, and Save for everything that was changed on it. */
-function top(title, save, ...more) {
+function heading(title, save, ...more) {
   const button = save && h('button', { type: 'button', class: 'main save', disabled: true, onclick: async () => {
     button.textContent = 'Saving…'
     const errors = await save()

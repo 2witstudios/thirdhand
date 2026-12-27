@@ -25,7 +25,8 @@ def until(what, seconds=10):
             if (got := what()): return got
         except (RuntimeError, OSError) as e: last = e
         time.sleep(0.05)
-    raise AssertionError(f"not within {seconds} s: {what.__doc__ or what} {last or ''}\n{rows()[-6:]}\n{screen()}")
+    broken = [r for r in rows() if r['what'] == 'broken']
+    raise AssertionError(f"{broken} not within {seconds} s: {what.__doc__ or what} {last or ''}\n{rows()[-6:]}\n{screen()}")
 
 def rows(): return [json.loads(l) for l in open(log)]
 def person(action, **said): return call('POST', f'{home}/practice/{action}', said)
@@ -132,6 +133,7 @@ def walk():
     person('approve'); assert version()['appVersionState'] == 'READY_FOR_DISTRIBUTION'
 
     kinds = {r['what'] for r in rows()}
+    assert 'broken' not in kinds, [r for r in rows() if r['what'] == 'broken']
     assert {'ready', 'key', 'mouse', 'pressed', 'changed', 'selected', 'files', 'dialog', 'refused', 'done', 'loaded', 'read'} <= kinds, kinds
     # Chrome's own log: a script that failed quietly.
     errors = [e for e in call('POST', f'{wd}/se/log', {'type': 'browser'})['value'] if e['source'] == 'javascript']
