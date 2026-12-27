@@ -114,6 +114,21 @@ fn more_shipped_lines_than_allowed() {
     says(&tree.breaks("app/last.swift", &"// a\n".repeat(rest)), "15001 shipped lines");
 }
 
+/// The App Store tools have a limit of their own, and leave the other one alone.
+#[test]
+fn more_app_store_lines_than_allowed() {
+    let tree = Tree::new("apart");
+    let full = "// a\n".repeat(rules::LONGEST_FILE);
+    for i in 0..20 {
+        tree.write(&format!("crates/app-store/src/{i}.rs"), &full);
+    }
+    // With these it would be more than 15,000 together.
+    for i in 0..30 {
+        tree.write(&format!("app/{i}.swift"), &full);
+    }
+    says(&tree.breaks("crates/app-store/src/last.rs", "// a\n"), "8001 shipped lines in crates/app-store/");
+}
+
 #[test]
 fn dependencies_too_many_or_without_a_reason() {
     let head = "[package]\n[lints]\nworkspace = true\n[dependencies]\n";

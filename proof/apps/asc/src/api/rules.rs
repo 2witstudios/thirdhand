@@ -2,6 +2,7 @@
 
 use serde_json::{Map, Value, json};
 
+use super::review::follow;
 use super::store::{Store, Thing, to};
 use super::{Fake, Refusal};
 
@@ -120,7 +121,11 @@ impl Fake {
             links: links.clone(),
             unseen: 0,
         };
-        editable(store, &new)?;
+        if kind == "reviewSubmissionItems" {
+            self.may_add(store, &new)?;
+        } else {
+            editable(store, &new)?;
+        }
         let parent = links.values().find_map(|l| {
             let id = l["id"].as_str()?;
             store.things.iter().find(|t| t.id == id).map(|t| t.app.clone())
@@ -160,11 +165,12 @@ impl Fake {
             "appAssetLibraryPlacements" => placement(store, &new, &mut said)?,
             "appAssetLibraryPlacementOrderingRequests" => return order(store, &app, &new, links),
             "reviewSubmissions" => {
-                if store.all(kind).any(|t| {
+                let open = store.all(kind).any(|t| {
                     t.app == app
                         && t.text("platform") == new.text("platform")
                         && t.text("state") != "COMPLETE"
-                }) {
+                });
+                if open && !self.lenient {
                     return no("STATE_ERROR", "there is an open submission");
                 }
                 said.insert("state".to_owned(), json!("READY_FOR_REVIEW"));
@@ -211,42 +217,12 @@ impl Fake {
             return no("ENTITY_ERROR.ATTRIBUTE.INVALID", "already set");
         }
         if kind == "reviewSubmissions" && said.remove("submitted") == Some(json!(true)) {
-            said.insert("state".to_owned(), json!("WAITING_FOR_REVIEW"));
-            for item in store.under(id, "items") {
-                follow(store, item.linked("appStoreVersion"), "WAITING_FOR_REVIEW");
-            }
+            said.extend(self.send(store, &old)?);
         }
         let thing = store.find(kind, id).unwrap();
         thing.attributes.extend(said);
         thing.links.extend(links);
         Ok(())
-    }
-}
-
-/// Brings a version into a state, and the app's details with it, which are reviewed together.
-pub(crate) fn follow(store: &mut Store, version: &str, state: &str) {
-    let version = store.find("appStoreVersions", version).unwrap();
-    version.attributes.insert("appVersionState".to_owned(), json!(state));
-    let app = version.app.clone();
-    let live = ["READY_FOR_DISTRIBUTION", "REPLACED_WITH_NEW_INFO"];
-    let of = |t: &&mut Thing| t.kind == "appInfos" && t.app == app;
-    if !store.all("appInfos").any(|t| t.app == app && !live.contains(&t.text("state"))) {
-        return;
-    }
-    // Platforms share these details: they stay closed while another platform's version is in review.
-    let busy = |v: &Thing| {
-        let now = v.text("appVersionState");
-        v.app == app && !open(now) && !now.starts_with("READY_FOR_D") && now != "REPLACED_WITH_NEW_VERSION"
-    };
-    if open(state) && store.all("appStoreVersions").any(busy) {
-        return;
-    }
-    for info in store.things.iter_mut().filter(of) {
-        if !live.contains(&info.text("state")) {
-            info.attributes.insert("state".to_owned(), json!(state));
-        } else if state == "READY_FOR_DISTRIBUTION" {
-            info.attributes.insert("state".to_owned(), json!("REPLACED_WITH_NEW_INFO"));
-        }
     }
 }
 

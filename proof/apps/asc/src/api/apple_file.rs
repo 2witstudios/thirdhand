@@ -18,14 +18,26 @@ pub fn file() -> Option<&'static Value> {
     FILE.get_or_init(read).as_ref()
 }
 
-/// Fails the test when a request or its answer isn't as Apple describes it.
-pub fn check(method: &str, path: &str, body: &Value, status: u16, answer: &Value) {
+/// Fails the test when a request or its answer isn't as Apple describes it. `invented` is the one field of an answer
+/// that this test fills with what Apple's file doesn't know, on purpose.
+pub fn check(
+    method: &str,
+    path: &str,
+    body: &Value,
+    status: u16,
+    answer: &Value,
+    invented: Option<&'static str>,
+) {
     let Some(api) = file() else { return };
     // A server in trouble answers as it likes.
     if status >= 500 {
         return;
     }
-    let found = compare(api, method, path, body, status, answer);
+    let mut found = compare(api, method, path, body, status, answer);
+    if let Some(field) = invented {
+        let end = format!(".{field}");
+        found.retain(|f| !(f.starts_with("answered.") && f.split(": ").next().unwrap().ends_with(&end)));
+    }
     assert!(found.is_empty(), "{method} {path} → {status}\n{}\n{body}\n{answer}", found.join("\n"));
 }
 
