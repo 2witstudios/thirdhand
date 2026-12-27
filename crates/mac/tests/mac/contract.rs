@@ -13,7 +13,7 @@ use engine::rules::{Caller, Level};
 use engine::table::Table;
 use form::Form;
 use hands::contract::{ALL, Stage, Test};
-use hands::{Action, Chord, Hands, LONGEST_CALL, Menu, Permit, Scope, Trouble};
+use hands::{Action, Chord, Control, Hands, LONGEST_CALL, Menu, Permit, Scope, Trouble, View};
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 
@@ -101,12 +101,57 @@ fn saves_in_a_lease(s: &dyn Stage) -> Result<(), String> {
     Ok(())
 }
 
+/// After an error an agent does it another way, so by then nothing may have been done, not even the cursor moved.
+fn an_error_did_nothing(s: &dyn Stage) -> Result<(), String> {
+    let (h, soon) = (s.hands(), || clock::now() + LONGEST_CALL);
+    let app = h.find("Contract").ok_or("the form isn't there")?;
+    let named = |view: &View, name: &str| view.controls.iter().find(|c| c.label == name).cloned();
+    type Step = fn(Control) -> Action;
+    let steps: [(&str, Step); 6] = [
+        ("Fixed", |c| Action::Write(c, "other".into())),
+        ("Go", |c| Action::Set(c, 7.0)),
+        ("Go", Action::Open),
+        ("Volume", |c| Action::Set(c, 999.0)),
+        ("Off", Action::Press),
+        // Last, since it closes the window.
+        ("Shut", Action::Press),
+    ];
+    for (name, step) in steps {
+        let view = h.read(&app, Scope::Whole, soon()).map_err(|e| format!("{e:?}"))?;
+        let action = step(named(&view, name).ok_or(format!("no {name}"))?);
+        let what = format!("{action:?}").split('(').next().unwrap_or_default().to_owned();
+        let table = Table::new(Caller::at(Level::Full), Vec::new());
+        let case = Case { app: app.clone(), action, view: &view, marked: false, now: clock::now() };
+        let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else {
+            println!("       {what} {name}: the guard says no");
+            continue;
+        };
+        let told = s.told();
+        let done = h.act(permit, soon());
+        println!("       {what} {name}: {done:?}");
+        // What it did would show by then.
+        std::thread::park_timeout(Duration::from_millis(300));
+        if done.is_ok() {
+            continue;
+        }
+        let now = h.read(&app, Scope::Whole, soon()).map_err(|e| format!("after {name}: {e:?}"))?;
+        if s.told() != told || now.focus != view.focus || now.controls != view.controls {
+            return Err(format!("{what} {name} said {done:?}, but something was done: {:?}", s.told()));
+        }
+    }
+    // It was done, and nothing else may be said of it than that, or that nobody knows.
+    if s.told().last().is_none_or(|t| t != "Shut") { Err("it wasn't shut".into()) } else { Ok(()) }
+}
+
 /// Runs every test on a form of its own, and says whether all passed.
 fn all() -> bool {
     let folder = std::env::temp_dir().join(format!("thirdhand-contract-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     form::build(&folder);
-    let own: &[(&str, Test)] = &[("Save works within one lease", saves_in_a_lease)];
+    let own: &[(&str, Test)] = &[
+        ("Save works within one lease", saves_in_a_lease),
+        ("an error means that nothing was done", an_error_did_nothing),
+    ];
     let tests = || ALL.iter().chain(own).enumerate();
     let failed = tests().filter(|(n, (name, test))| {
         let began = clock::now();

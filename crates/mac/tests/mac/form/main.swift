@@ -87,11 +87,16 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         volume.setAccessibilityLabel("Volume")
         volume.target = self
         volume.action = #selector(volumeSet)
+        // It takes the cursor and no text.
+        let fixed = NSTextField(string: "Fixed text")
+        fixed.isEditable = false
+        fixed.isSelectable = true
+        fixed.setAccessibilityLabel("Fixed")
         let off = button("Off", #selector(offPressed))
         off.isEnabled = false
         let all = NSStackView(views: [
             name, news, plan, volume, secret, button("Go", #selector(go)), off, button("Before", #selector(before)),
-            button("Nap", #selector(nap)), ready,
+            button("Nap", #selector(nap)), ready, fixed, button("Shut", #selector(shut)),
         ])
         all.orientation = .vertical
         all.alignment = .leading
@@ -131,6 +136,11 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     @objc func before(_ sender: NSButton) {
         told("Before")
         sender.title = "After"
+    }
+    /// Its window is gone before anyone can be told that this was done.
+    @objc func shut() {
+        told("Shut")
+        window.close()
     }
     @objc func nap() {
         told("Nap")

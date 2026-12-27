@@ -1,6 +1,6 @@
 //! How something is told to an agent, from what it says of itself.
 
-use engine::place::Place;
+use engine::place::{Place, Site};
 use engine::view::{Control, Id, Role, Tick};
 
 use super::{Facts, Spot};
@@ -31,7 +31,10 @@ pub(super) fn control<E>(f: &Facts<E>, as_role: &str, place: &Place, at: &Spot) 
     let holds = !secure && tick.is_none() && !matches!(role, Role::Heading | Role::Tab);
     let mut value = if holds { f.value.clone() } else { String::new() };
     let mut label = f.label.clone();
-    if label.is_empty() {
+    if f.unread.name || f.unread.value && matches!(role, Role::Text | Role::Heading) {
+        // Something else in its place would be taken for it.
+        (label, value) = (String::new(), if role.acts() { value } else { String::new() });
+    } else if label.is_empty() {
         // Named only by what they are.
         label = match f.subrole.as_str() {
             "AXCloseButton" => "close window",
@@ -45,6 +48,7 @@ pub(super) fn control<E>(f: &Facts<E>, as_role: &str, place: &Place, at: &Spot) 
     if place.is_page() && label.is_empty() && matches!(role, Role::Option | Role::MenuItem) {
         label = std::mem::take(&mut value);
     }
+    let leads = || if f.unread.address { Some(Site::Untold) } else { Site::linked(&f.address, &at.page) };
     Control {
         id: Id(0),
         role,
@@ -55,7 +59,7 @@ pub(super) fn control<E>(f: &Facts<E>, as_role: &str, place: &Place, at: &Spot) 
         disabled: f.disabled,
         secure,
         place: place.clone(),
-        leads: None,
+        leads: (role == Role::Link).then(leads).flatten(),
         of: at.of.filter(|_| matches!(role, Role::Option | Role::MenuItem)),
         depth: at.told,
     }

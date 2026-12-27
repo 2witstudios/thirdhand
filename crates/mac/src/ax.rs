@@ -81,7 +81,8 @@ impl Value {
             let whole = n.as_i64().filter(|_| !n.is_float_type()).map(|i| i.to_string());
             whole.or_else(|| n.as_f64().map(|f| f.to_string())).unwrap_or_default()
         } else if let Some(u) = v.downcast_ref::<CFURL>() {
-            u.string().to_string()
+            // One may be written as what comes after another.
+            u.absolute_url().map(|u| u.string().to_string()).unwrap_or_default()
         } else {
             String::new()
         }
@@ -210,6 +211,23 @@ impl El {
             (e, NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p)))
         };
         Self::answer(error, until).map(|()| Value(value))
+    }
+
+    /// Whether it takes another value for this. Asked before anything is done, since an error afterwards doesn't say
+    /// whether the app did something. One that can't say may take it.
+    pub(crate) fn takes(&self, name: &'static str, until: Moment) -> Result<bool, Lost> {
+        self.hurry(until)?;
+        let mut yes = 0;
+        // SAFETY: `yes` is ours to write to.
+        let error = unsafe {
+            self.0.is_attribute_settable(&CFString::from_static_str(name), NonNull::from(&mut yes))
+        };
+        match Self::answer(error, until) {
+            Ok(()) => Ok(yes != 0),
+            Err(Lost::Nothing) => Ok(false),
+            Err(Lost::Unclear) => Ok(true),
+            Err(lost) => Err(lost),
+        }
     }
 
     /// Gives one thing about it another value.

@@ -24,7 +24,15 @@ pub(crate) fn again<T: Tree>(tree: &T, kept: &mut Kept<T::El>, el: &T::El) -> Re
         }
         around.push((inner.clone(), facts));
     }
-    let mut walk = Walk { tree, kept, scope: Scope::Visible, seen: 0, out: Vec::new(), rows: HashSet::new() };
+    let mut walk = Walk {
+        tree,
+        kept,
+        scope: Scope::Visible,
+        seen: 0,
+        cut: false,
+        out: Vec::new(),
+        rows: HashSet::new(),
+    };
     let mut at = Spot::default();
     for (el, facts) in around.iter().rev() {
         at = walk.enter(el, facts, &at).1;

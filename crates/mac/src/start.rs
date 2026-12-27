@@ -38,6 +38,7 @@ pub(crate) fn start(app: &App, file: Option<&str>, ticket: Ticket, until: Moment
     });
     front::opening(&app.key, ticket);
     let desk = NSWorkspace::sharedWorkspace();
+    let with_file = file.is_some();
     match file {
         Some(file) => {
             let files = NSArray::from_retained_slice(&[file]);
@@ -52,6 +53,8 @@ pub(crate) fn start(app: &App, file: Option<&str>, ticket: Ticket, until: Moment
     }
     match ears::wait(until, || told.try_recv().ok()) {
         Some(true) => Ok(Answer::Told),
+        // It may have started the app and failed at the file.
+        Some(false) if with_file => Ok(Answer::Silent),
         Some(false) => Err(No::Cannot("macOS didn't open it")),
         None => Ok(Answer::Silent),
     }

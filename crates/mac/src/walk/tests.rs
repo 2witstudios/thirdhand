@@ -2,6 +2,8 @@ use std::cell::Cell;
 
 use super::*;
 
+mod unread;
+
 /// A window that isn't real: what stands at each number, and what is in it.
 #[derive(Default)]
 pub(super) struct Fake {

@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
+use std::rc::Rc;
 
 use engine::hands::Scope;
 use engine::place::Place;
@@ -33,13 +34,24 @@ pub(crate) struct Facts<E> {
     /// Its name, from the best place that has one.
     pub(crate) label: String,
     pub(crate) value: String,
-    /// Where a page is from, as the browser itself keeps it.
+    /// Where a page is from or a link leads, as the browser itself keeps it. Whatever else has one, it is of no use.
     pub(crate) address: String,
     pub(crate) disabled: bool,
     pub(crate) selected: bool,
     /// It couldn't say what sort it is, so it may hold a secret.
     pub(crate) unclear: bool,
+    pub(crate) unread: Unread,
     pub(crate) children: Vec<E>,
+}
+
+/// What something has, or may have, and couldn't tell.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Unread {
+    pub(crate) name: bool,
+    pub(crate) value: bool,
+    pub(crate) address: bool,
+    /// What is in it.
+    pub(crate) inside: bool,
 }
 
 /// A table's rows.
@@ -117,7 +129,7 @@ pub(crate) fn read<T: Tree>(
     windows: &[T::El],
     scope: Scope,
 ) -> Result<(Vec<Control>, bool), Lost> {
-    let mut walk = Walk { tree, kept, scope, seen: 0, out: Vec::new(), rows: HashSet::new() };
+    let mut walk = Walk { tree, kept, scope, seen: 0, cut: false, out: Vec::new(), rows: HashSet::new() };
     let small = std::mem::take(&mut walk.kept.small);
     for w in windows {
         if small.contains(w) {
@@ -131,15 +143,16 @@ pub(crate) fn read<T: Tree>(
         }
     }
     let (out, late) = walk.fill()?;
-    let cut = late || walk.seen >= MOST;
+    let cut = late || walk.cut;
     let rows = walk.rows;
     kept.tidy(&out, &rows);
     Ok((out, cut))
 }
 
-/// Whether an agent hears of it at all.
-fn is_told(c: &Control) -> bool {
-    c.role.acts() || !c.label.is_empty() || (c.role == Role::Text && !c.value.is_empty())
+/// Whether an agent hears of it at all: of what it can use, and of what says something or couldn't say it.
+fn is_told(c: &Control, unread: bool) -> bool {
+    let speaks = matches!(c.role, Role::Text | Role::Heading | Role::Dialog);
+    c.role.acts() || !c.label.is_empty() || speaks && (unread || !c.value.is_empty())
 }
 
 /// A part of the view.
@@ -168,6 +181,8 @@ struct Spot {
     under: String,
     /// Whose it is: the app's own, or a website's.
     place: Place,
+    /// The address of the page it is in.
+    page: Rc<str>,
     parent: String,
     of: Option<Id>,
     /// In a page's list to choose from, which Chrome tells from others by leaving out its sort, or a group in it.
@@ -181,6 +196,8 @@ struct Walk<'a, T: Tree> {
     kept: &'a mut Kept<T::El>,
     scope: Scope,
     seen: usize,
+    /// Whether something was left out because there is too much, or it is too deep.
+    cut: bool,
     out: Vec<Part<T::El>>,
     /// Every row there is, so that those that are gone aren't kept.
     rows: HashSet<T::El>,
@@ -189,13 +206,18 @@ struct Walk<'a, T: Tree> {
 impl<T: Tree> Walk<'_, T> {
     fn go(&mut self, el: &T::El, at: &Spot) -> Result<(), Lost> {
         if self.seen >= MOST || at.depth >= DEEPEST {
+            self.cut = true;
             return Ok(());
         }
         self.seen += 1;
         let mut f = match self.tree.facts(el) {
             Err(Lost::Late) => return Err(Lost::Late),
-            // One thing that went away or won't answer doesn't keep the rest from being read.
-            Err(_) => return Ok(()),
+            Err(Lost::Gone) => return Ok(()),
+            // One thing that won't answer doesn't keep the rest from being read. It could be a warning.
+            Err(_) => {
+                self.unread(el, at, false);
+                return Ok(());
+            }
             Ok(facts) => facts,
         };
         if matches!(f.subrole.as_str(), "AXMinimizeButton" | "AXZoomButton" | "AXFullScreenButton") {
@@ -217,11 +239,12 @@ impl<T: Tree> Walk<'_, T> {
         if f.role == "AXMenuItem" && !unfolded && at.parent == "AXPopUpButton" {
             return Ok(());
         }
-        if c.role == Role::Text && !at.under.is_empty() && at.under.contains(c.words()) {
+        let unread = f.unread.name || f.unread.value;
+        if c.role == Role::Text && !unread && !at.under.is_empty() && at.under.contains(c.words()) {
             return Ok(());
         }
-        let (told, first) = (is_told(&c), self.out.len());
-        let nameless = told && c.role.acts() && c.label.is_empty() && c.value.is_empty();
+        let (told, first) = (is_told(&c, unread), self.out.len());
+        let nameless = told && !unread && c.role.acts() && c.label.is_empty() && c.value.is_empty();
         if told {
             self.out.push(Part::Told(c));
         }
@@ -238,18 +261,28 @@ impl<T: Tree> Walk<'_, T> {
                 _ => self.go(child, &inside)?,
             }
         }
+        if f.unread.inside {
+            self.unread(el, &inside, true);
+        }
         if nameless {
             self.name_by_words(first);
         }
         Ok(())
     }
 
+    /// Tells that something here couldn't be read. `note` if it isn't this itself, but what is in it.
+    fn unread(&mut self, el: &T::El, at: &Spot, note: bool) {
+        let id = self.kept.id(el, note);
+        let (place, depth) = (at.place.clone(), at.told);
+        self.out.push(Part::Told(Control { id, role: Role::Text, place, depth, ..Control::default() }));
+    }
+
     /// What it is to an agent, and where what is in it is.
     fn enter(&mut self, el: &T::El, f: &Facts<T::El>, at: &Spot) -> (Control, Spot) {
         // A frame is a page in a page.
-        let place = match f.role.as_str() {
-            "AXWebArea" => Place::page(&f.address, Some(&at.place)),
-            _ => at.place.clone(),
+        let (place, page) = match f.role.as_str() {
+            "AXWebArea" => (Place::page(&f.address, Some(&at.place)), Rc::from(&*f.address)),
+            _ => (at.place.clone(), Rc::clone(&at.page)),
         };
         // Chrome calls them plain text (run 52098042108).
         let option = place.is_page() && f.role == "AXStaticText" && at.options;
@@ -258,9 +291,10 @@ impl<T: Tree> Walk<'_, T> {
         let named = !c.label.is_empty() && (c.role.acts() || c.role == Role::Heading);
         let inside = Spot {
             depth: at.depth + 1,
-            told: at.told.saturating_add(u8::from(is_told(&c))),
+            told: at.told.saturating_add(u8::from(is_told(&c, f.unread.name || f.unread.value))),
             under: if named { c.label.clone() } else { at.under.clone() },
             place,
+            page,
             parent: f.role.clone(),
             options: f.role == "AXList" && f.subrole.is_empty() && !f.unclear
                 || f.role == "AXGroup" && at.options,
@@ -291,7 +325,8 @@ impl<T: Tree> Walk<'_, T> {
             let mut n = 0;
             self.out.retain(|c| {
                 n += 1;
-                n <= at + 1 || c.told().is_none_or(|c| c.role != Role::Text)
+                // One that couldn't be read is no part of the name.
+                n <= at + 1 || c.told().is_none_or(|c| c.role != Role::Text || c.words().is_empty())
             });
         }
     }

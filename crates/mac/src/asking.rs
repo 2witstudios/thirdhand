@@ -9,10 +9,10 @@ use engine::hands::Moment;
 
 use crate::ax::{El, Lost, Names, Value, Whole};
 use crate::clock;
-use crate::walk::{Facts, Rows, Tree};
+use crate::walk::{Facts, Rows, Tree, Unread};
 
 /// Asked of everything in a window, in the order of [`facts`].
-pub(crate) const FACTS: [&str; 9] = [
+pub(crate) const FACTS: [&str; 10] = [
     "AXRole",
     "AXSubrole",
     "AXTitle",
@@ -22,6 +22,7 @@ pub(crate) const FACTS: [&str; 9] = [
     "AXEnabled",
     "AXSelected",
     "AXChildren",
+    "AXURL",
 ];
 /// Asked after those where something left out without a word that it is of no special sort, as pages do.
 const NAME_OF_SORT: &str = "AXRoleDescription";
@@ -30,6 +31,8 @@ const NAME_OF_SORT: &str = "AXRoleDescription";
 const HINT: &str = "AXPlaceholderValue";
 /// Its name and what describes it.
 const TITLE: std::ops::Range<usize> = 2..4;
+const VALUE: usize = 5;
+const ADDRESS: usize = 9;
 
 /// The questions about one thing.
 pub(crate) struct Questions {
@@ -86,7 +89,8 @@ pub(crate) const SECRET: &str = "AXSecureTextField";
 
 /// Makes sense of the answers to [`FACTS`].
 pub(crate) fn facts(all: &[Value]) -> Option<Facts<El>> {
-    let [role, subrole, names @ .., value, enabled, selected, children] = all.get(..FACTS.len())? else {
+    let [role, subrole, names @ .., value, enabled, selected, children, address] = all.get(..FACTS.len())?
+    else {
         return None;
     };
     Some(Facts {
@@ -94,13 +98,29 @@ pub(crate) fn facts(all: &[Value]) -> Option<Facts<El>> {
         subrole: subrole.text(),
         label: names.iter().map(Value::text).find(|n| !n.is_empty()).unwrap_or_default(),
         value: value.text(),
-        // Asked for by itself, since only pages have one.
-        address: String::new(),
+        address: address.text(),
         disabled: enabled.flag() == Some(false),
         selected: selected.flag() == Some(true),
         unclear: role.unclear() || subrole.unclear(),
+        unread: Unread {
+            // A worse name than the one it couldn't tell would be taken for it.
+            name: names.iter().take_while(|n| n.text().is_empty()).any(Value::unclear),
+            value: value.unclear(),
+            inside: children.unclear(),
+            address: address.unclear(),
+        },
         children: children.elements(),
     })
+}
+
+/// Whether it left out, without a word, what counts for this one: the words of something that has none otherwise, or
+/// the address of a page or a link. It may have none, or it couldn't tell. Asked by itself, it says which.
+fn silent(all: &[Value], about: &Facts<El>) -> bool {
+    let missing = |range: std::ops::Range<usize>| all.get(range).is_none_or(|v| v.iter().any(Value::missing));
+    let speaks = matches!(about.role.as_str(), "AXStaticText" | "AXHeading");
+    let wordless = speaks && about.label.is_empty() && about.value.is_empty();
+    wordless && missing(TITLE.start..VALUE + 1)
+        || matches!(about.role.as_str(), "AXWebArea" | "AXLink") && missing(ADDRESS..ADDRESS + 1)
 }
 
 /// What an app calls its fields, in the language it speaks, and whether every one of that name was plain.
@@ -133,7 +153,7 @@ impl Sorts {
     /// field counts only if the app calls it what it calls its plain ones.
     fn sure(&self, all: &[Value]) -> Option<Facts<El>> {
         let named = || all.get(FACTS.len()).is_some_and(|name| self.plain(&name.text()));
-        facts(all).filter(|f| !f.role.is_empty() && (!Sorts::left_out(all) || named()))
+        facts(all).filter(|f| !f.role.is_empty() && !silent(all, f) && (!Sorts::left_out(all) || named()))
     }
 
     /// Whether this is a field that says nothing of its sort, not even that it has none.
@@ -144,31 +164,22 @@ impl Sorts {
 }
 
 impl Asking<'_> {
-    /// Adds what only some things have, so that not all are asked for it: where a page is from, and what an empty field
-    /// says in place of its name. A page that can't say has no address, and then its website can't be told.
+    /// Adds what an empty field says in place of its name, which not all are asked for.
     fn whole(&self, el: &El, all: &[Value], mut about: Facts<El>) -> Result<Facts<El>, Lost> {
         let named = all.get(TITLE).is_some_and(|t| t.iter().any(|t| !t.text().is_empty()));
-        let told = |more: Result<Value, Lost>| more.map(|v| v.text());
-        match about.role.as_str() {
-            "AXWebArea" => match told(el.get("AXURL", self.until)) {
-                Ok(address) => about.address = address,
-                Err(Lost::Late) => return Err(Lost::Late),
-                Err(_) => {}
+        if !FIELDS.contains(&about.role.as_str()) || named {
+            return Ok(about);
+        }
+        let hint = match all.get(FACTS.len() + 1) {
+            Some(hint) => hint.text(),
+            None => match el.get(HINT, self.until).map(|v| v.text()) {
+                // It has none. If it can't say, it is asked by itself for everything.
+                Err(Lost::Nothing) => String::new(),
+                hint => hint?,
             },
-            role if FIELDS.contains(&role) && !named => {
-                let hint = match all.get(FACTS.len() + 1) {
-                    Some(hint) => hint.text(),
-                    None => match told(el.get(HINT, self.until)) {
-                        // It has none. If it can't say, it is asked by itself for everything.
-                        Err(Lost::Nothing) => String::new(),
-                        hint => hint?,
-                    },
-                };
-                if !hint.is_empty() {
-                    about.label = hint;
-                }
-            }
-            _ => {}
+        };
+        if !hint.is_empty() {
+            about.label = hint;
         }
         Ok(about)
     }
@@ -265,5 +276,31 @@ mod tests {
         assert!(sorts.sure(&silent("text field")).is_none());
         // One that says its sort is known by that.
         assert!(sorts.sure(&field(Value::of(Some(SECRET)), "text field")).is_some());
+    }
+
+    /// What something says for each of [`FACTS`], where this names one of them. All else it has not.
+    fn said(role: &str, of: &str, says: fn() -> Value) -> Vec<Value> {
+        let none = || Value::why(AXError::NoValue);
+        let mut all: Vec<_> = FACTS.iter().map(|name| if *name == of { says() } else { none() }).collect();
+        all[0] = Value::of(Some(role));
+        all
+    }
+
+    #[test]
+    fn what_was_left_out_without_a_word_is_asked_again_and_what_could_not_be_told_is_known() {
+        let sure = |all: &[Value]| Sorts::default().sure(all);
+        for (role, of) in [("AXStaticText", "AXValue"), ("AXLink", "AXURL"), ("AXWebArea", "AXURL")] {
+            assert!(sure(&said(role, of, || Value::of(None))).is_none(), "{role}");
+            assert!(sure(&said(role, of, || Value::why(AXError::NoValue))).is_some(), "{role} has none");
+            let refused = sure(&said(role, of, || Value::why(AXError::Failure))).unwrap().unread;
+            assert_eq!((refused.value, refused.address), (of == "AXValue", of == "AXURL"));
+        }
+        assert!(sure(&said("AXButton", "AXURL", || Value::of(None))).is_some(), "a button has none");
+        // A description doesn't stand for a title that it couldn't tell.
+        let mut all = said("AXButton", "AXTitle", || Value::why(AXError::Failure));
+        all[3] = Value::of(Some("blue"));
+        assert!(sure(&all).unwrap().unread.name);
+        all[2] = Value::of(Some("Buy"));
+        assert!(!sure(&all).unwrap().unread.name);
     }
 }

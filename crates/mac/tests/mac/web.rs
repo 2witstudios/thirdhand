@@ -13,7 +13,7 @@ use engine::guard::{Case, Guard, Verdict};
 use engine::rules::{Caller, Level};
 use engine::table::Table;
 use hands::{
-    Action, Answer, App, Chord, Control, Hands, LONGEST_CALL, Menu, Place, Role, Scope, Trouble, View,
+    Action, Answer, App, Chord, Control, Hands, LONGEST_CALL, Menu, Place, Role, Scope, Site, Trouble, View,
 };
 use mac_hands::{Mac, clock, front};
 use objc2::MainThreadMarker;
@@ -27,6 +27,7 @@ const PAGE: &str = r#"<!doctype html><title>Shop</title><button>Buy</button>
 <div role=listbox aria-label=Region><div style="height:40px">
 <div role=option onclick="document.title='North it is'">North</div></div></div>
 <div role=listbox aria-label=Town><div role=group aria-label=Coast><div role=option>Harbour</div></div></div>
+<a href="/b">Inside</a><a href="https://pay.example.net/x">Outside</a><a href='#top'>Top</a><a role=link tabindex=0>Bare</a>
 <ul><li>Plain</li></ul><div role=list>Loose</div>
 <input type=file aria-label=Photo>
 <script>
@@ -126,6 +127,15 @@ fn sites(browser: &str, port: u16) {
         assert!(!lines(view).iter().any(|l| l.starts_with("page") && l.contains("secret")));
         let outside = view.controls.iter().filter(|c| !c.place.is_page()).count();
         assert!(outside > 0, "the browser's own controls are on no website");
+    }
+    for view in [&view, &again] {
+        let leads = |name: &str| named(view, name).unwrap_or_else(|| panic!("no {name}")).leads;
+        let host = |h: &str| Some(Site::Host(h.into()));
+        assert_eq!([leads("Inside"), leads("Outside")], [host(&own), host("pay.example.net")]);
+        assert_eq!([leads("Top"), leads("Bare")], [None, None]);
+        // The frame says so itself, and it is where that link leads.
+        assert_eq!(leads("Bank"), host("bank.example.com"));
+        assert!(!view.controls.iter().any(|c| c.speaks() && c.words().is_empty()), "all could be read");
     }
     heap::stays_flat("reads of the page", 1500, || {
         mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).unwrap();

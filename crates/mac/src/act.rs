@@ -6,13 +6,14 @@ use std::sync::mpsc::channel;
 use engine::guard::Permit;
 use engine::hands::{Action, Answer, Moment, Trouble};
 use engine::view::{Control, Role};
-use objc2_core_foundation::{CFBoolean, CFNumber, CFString};
+use objc2_core_foundation::{CFBoolean, CFNumber, CFString, CFType};
 
 use crate::ax::{El, Lost};
 use crate::session::Session;
 use crate::{clock, ears, front, keys, menus, popups, quirks};
 
-/// Why something wasn't done.
+/// Why something wasn't done. Nothing was asked of the app yet, or it said that it has no such thing: after that nobody
+/// knows, and the answer is `Silent`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum No {
     Gone,
@@ -91,7 +92,7 @@ fn press(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         }
         // Pressing one can open it, and only choosing it was judged.
         Role::Row => {
-            given(el.set("AXSelected", CFBoolean::new(true), until), "this row can't be selected from behind")
+            give(&el, "AXSelected", CFBoolean::new(true), "this row can't be selected from behind", until)
         }
         _ => perform(s, &el, &["AXPress", "AXPick"], until),
     }
@@ -124,27 +125,25 @@ pub(crate) fn perform(
     }
     match done {
         Some(Ok(())) => Ok(Answer::Told),
-        Some(Err(Lost::Gone)) => Err(No::Gone),
+        // It has no such action, so nothing was done.
         Some(Err(Lost::Nothing)) => Err(No::Cannot("it offers no way to do that from behind")),
-        Some(Err(Lost::Unclear)) => Err(No::Cannot("the app refused")),
         // A window opened in the meantime, which another part of the app could have done.
         None if opened() => Ok(Answer::Shown),
-        Some(Err(Lost::Late)) | None => Ok(Answer::Silent),
+        // It was asked. A button that closes its own window is gone when its app wants to say that it is done.
+        Some(Err(Lost::Late | Lost::Gone | Lost::Unclear)) | None => Ok(Answer::Silent),
     }
 }
 
-/// What to say once the control was given something, or not.
-fn given(done: Result<(), Lost>, no: &'static str) -> Result<Answer, No> {
-    match done {
-        Ok(()) => Ok(Answer::Shown),
-        Err(Lost::Late) => Ok(Answer::Silent),
-        Err(Lost::Gone) => Err(No::Gone),
-        Err(_) => Err(No::Cannot(no)),
+/// Gives it another value for this, if it takes one. Whatever it says after that, it may have done it.
+fn give(el: &El, name: &'static str, to: &CFType, no: &'static str, until: Moment) -> Result<Answer, No> {
+    if !el.takes(name, until)? {
+        return Err(No::Cannot(no));
     }
+    Ok(if el.set(name, to, until).is_ok() { Answer::Shown } else { Answer::Silent })
 }
 
 fn focus(el: &El, until: Moment) -> Result<Answer, No> {
-    given(el.set("AXFocused", CFBoolean::new(true), until), "it doesn't take the cursor")
+    give(el, "AXFocused", CFBoolean::new(true), "it doesn't take the cursor", until)
 }
 
 fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answer, No> {
@@ -152,11 +151,16 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
     if c.secure {
         return Err(No::Cannot("it holds a password"));
     }
+    // Before the cursor is moved into it.
+    if !el.takes("AXValue", until)? {
+        return Err(No::Cannot("it takes no text from behind"));
+    }
     // Some tell their app of a text only if they have the cursor. One that doesn't take it may still take the text.
     if el.set("AXFocused", CFBoolean::new(true), until) == Err(Lost::Late) {
-        return Err(No::Hung);
+        return Ok(Answer::Silent);
     }
-    given(el.set("AXValue", &CFString::from_str(text), until), "it takes no text from behind")
+    let done = el.set("AXValue", &CFString::from_str(text), until);
+    Ok(if done.is_ok() { Answer::Shown } else { Answer::Silent })
 }
 
 /// Sets it outright if the app lets us, and steps there otherwise.
@@ -169,26 +173,30 @@ fn set(el: &El, want: f64, until: Moment) -> Result<Answer, No> {
         return Err(No::Cannot("that number is outside its range"));
     }
     let now = || ask("AXValue");
-    let outright = el.set("AXValue", &CFNumber::new_f64(want), until);
-    let mut at = now();
-    if matches!(outright, Err(Lost::Late | Lost::Gone)) {
-        return given(outright, "");
+    // Whether anything was asked of it, and whether it is known what became of that.
+    let (mut asked, mut known) = (false, true);
+    if el.takes("AXValue", until)? {
+        let outright = el.set("AXValue", &CFNumber::new_f64(want), until);
+        if matches!(outright, Err(Lost::Late | Lost::Gone)) {
+            return Ok(Answer::Silent);
+        }
+        (asked, known) = (true, outright.is_ok());
     }
-    let mut stepped = false;
+    let mut at = now();
     while let Some(was) = at.filter(|at| *at != want) {
         let up = want > was;
         match el.perform(if up { "AXIncrement" } else { "AXDecrement" }, until) {
-            Ok(()) => {}
-            Err(Lost::Late) => return Ok(Answer::Silent),
-            Err(_) if stepped => break,
-            Err(_) => return Err(No::Cannot("it takes no number from behind")),
+            Ok(()) => known = true,
+            Err(Lost::Nothing) if !asked => return Err(No::Cannot("it takes no number from behind")),
+            Err(Lost::Nothing) => break,
+            Err(_) => return Ok(Answer::Silent),
         }
-        stepped = true;
+        asked = true;
         at = ears::wait(until, || now().filter(|at| *at != was));
         // It didn't move, or steps too far to land there. Whoever reads it next sees where it stopped.
         if at.is_none_or(|at| if up { at > want } else { at < want }) {
             break;
         }
     }
-    Ok(Answer::Shown)
+    Ok(if known || at == Some(want) { Answer::Shown } else { Answer::Silent })
 }

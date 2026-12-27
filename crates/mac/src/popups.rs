@@ -8,7 +8,7 @@ use engine::hands::{Answer, Moment};
 use engine::view::{Control, Role};
 
 use crate::act::{self, No};
-use crate::ax::El;
+use crate::ax::{El, Lost};
 use crate::session::Session;
 use crate::{clock, ears, front, helper, keys, quirks, windows};
 
@@ -40,8 +40,11 @@ pub(crate) fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answ
         return Err(No::Cannot("what would shut its list if thirdhand ended isn't running"));
     }
     let read = open(s, &el, until);
-    if read.is_ok() {
+    // While it is open the helper has to know of it.
+    if !windows::menu_is_open(s.pid) {
         helper::over();
+    }
+    if read == Ok(Answer::Shown) {
         s.unfolded(Some(c.id));
     }
     read
@@ -71,29 +74,29 @@ fn open(s: &Session, el: &El, until: Moment) -> Result<Answer, No> {
     }
     let (shown, moved) = (clock::now(), moved());
     // Broken off, it may still be about to open. So it is over only once the app has answered.
-    let mut over = false;
-    while !over && !clock::left(until).is_zero() {
+    let mut said = None;
+    while said.is_none() && !clock::left(until).is_zero() {
         if windows::menu_is_open(s.pid) {
             shut(s.pid, menu.clone().or_else(|| s.menu_of(el, until)).as_ref(), until);
         }
-        over = told.try_recv().is_ok();
-        if !over {
+        said = told.try_recv().ok();
+        if said.is_none() {
             ears::next(until.min(clock::now() + quirks::WINDOW_SERVER));
         }
     }
-    let shut = over && !windows::menu_is_open(s.pid);
+    let shut = said.is_some() && !windows::menu_is_open(s.pid);
     clock::trace(&format!(
         "a list: read {} after {:?}, shut {shut} after {:?}",
         menu.is_some(),
         shown.since(from),
         clock::now().since(from)
     ));
-    match (menu, shut) {
-        (_, true) if moved => Err(No::Changed),
-        (Some(_), true) => Ok(Answer::Shown),
-        (None, true) => Err(No::Cannot("it opened no list")),
-        // The helper still knows of it, and shuts it if we end.
-        (_, false) => Ok(Answer::Silent),
+    match menu {
+        _ if said == Some(Err(Lost::Nothing)) => Err(No::Cannot("it opens no list from behind")),
+        Some(_) if shut && !moved => Ok(Answer::Shown),
+        // Broken off, or it did something else than open a list. If one is still open, the helper knows of it, and
+        // shuts it if we end.
+        _ => Ok(Answer::Silent),
     }
 }
 

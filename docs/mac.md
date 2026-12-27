@@ -136,6 +136,26 @@ no other part of a read left anything. So every call into the hands has such a p
 SwiftUI makes most of it anew for each read: 212 things, whose numbers are forgotten every 30 reads. Over 390 reads it
 came back to the same 1404 KB each time on macOS 26, and to 1452 to 1472 KB on 15 (run 52106499755).
 
+## Links, and what an app couldn't say
+
+- **Links:** the address is asked together with everything else about a thing. Only whose page it leads to goes on, never the
+  address. An app that gives a link no address says so, and then the link has none. If it can't answer, the website can't
+  be told.
+- **Left out without a word:** a text without words, a link or a page without an address, where the answer about the whole
+  window has no reason either, is asked again by itself. Then the app has to say which it is.
+- **What couldn't be read is said**, as a text without words: a text or heading whose words it couldn't give, something
+  that didn't answer at all, and what is in something that couldn't say what it has. A name that couldn't be read stays
+  empty: neither its description nor the words in it take its place. An empty text isn't told.
+- What is more than 60 deep, or comes after 4000 things, is left out, and the view says that it is cut.
+- **Not said:** that a field's value couldn't be read. The contract has no way to say it, and it looks empty.
+
+## An error means that nothing was done
+
+Once something was asked of the app, only its answer that it has no such action or value is an error. Everything else is
+`Silent`: a button that closes its own window is gone when its app wants to say so. Whether a control takes a value is
+asked before anything is done to it, so a field that takes no text doesn't get the cursor either. An app that doesn't come
+forward in time is `Hung`, though it may still come: the engine gives the front back in that case too.
+
 ## Nothing opens a menu behind the person
 
 Measured by the proof lane on macOS 26: when an app in the background opens a pop-up's menu, macOS raises that app's
