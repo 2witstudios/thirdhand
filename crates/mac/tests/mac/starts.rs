@@ -1,6 +1,7 @@
 //! An app that the hands start, and that comes forward by that.
 
 use engine::guard::{Case, Guard, Verdict};
+use engine::record::SETTLES;
 use engine::rules::{Caller, Level};
 use engine::table::Table;
 use hands::Action;
@@ -31,10 +32,14 @@ pub(super) fn slow(form: &Form) {
     println!("       started: {:?}", mac.act(permit, soon()));
     let slow = form::wait("Slow to run", || mac.find("Slow").filter(|a| a.running));
     let slow = u32::try_from(slow.run).unwrap();
+    let mut back = None;
     for after in [3500, 5000] {
         std::thread::park_timeout(clock::left(asked + Duration::from_millis(after)));
         println!("       brought after {:?}", clock::now().since(asked));
+        // Sooner than that, it would be ours still from the first time.
+        assert!(back.is_none_or(|at| clock::now().since(at) > SETTLES), "the second time says nothing");
         comes_and_goes_back(slow, form.theirs);
+        back = Some(clock::now());
         stays(form.theirs);
     }
     std::thread::park_timeout(clock::left(asked + Duration::from_secs(9)));

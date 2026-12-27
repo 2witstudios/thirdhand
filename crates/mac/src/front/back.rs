@@ -1,0 +1,70 @@
+//! An app that came forward by our doing goes back, also when macOS lets the first request pass. As long as it stays, the
+//! person types into an app they didn't choose.
+
+use std::time::Duration;
+
+use engine::hands::Moment;
+use engine::record::{Front, TOUCHED};
+
+use super::*;
+
+/// After how long without a change it is asked for again, each time counted from the last request.
+const GAPS: [Duration; 5] = [
+    Duration::from_millis(100),
+    Duration::from_millis(300),
+    Duration::from_millis(600),
+    Duration::from_millis(1200),
+    Duration::from_millis(2400),
+];
+
+/// So long an app has to be there before what is typed can be meant for it. Until then it is what they were typing before
+/// they saw it [guess].
+const SEEN: Duration = Duration::from_millis(400);
+
+/// The person's hands at one moment: how long ago the last click and the last key were. Never which key.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Hands {
+    pub(crate) at: Moment,
+    pub(crate) click: Duration,
+    pub(crate) key: Duration,
+}
+
+/// Whether they went on in the app that has been in front since `came`, so that it is theirs now. A click since then says so. A
+/// key does only if they began to type once it could be seen: whoever goes on typing still means their own app.
+fn chose(came: Moment, before: Hands, now: Hands) -> bool {
+    let clicked = now.click < now.at.since(came);
+    let paused = before.at.since(came) >= SEEN && before.key >= TOUCHED;
+    clicked || paused && now.key < now.at.since(before.at)
+}
+
+/// Asks again and again until this app is back, and stops for good once another has come, the front was lent anew or the
+/// person has gone on in the one that is there. The first request was passed over once (macOS 15, run 52157249970).
+pub(super) fn see_it_back(to: u64, came: Front) {
+    let lent = LENT.load(SeqCst);
+    std::thread::spawn(move || {
+        let mut before = touch::hands();
+        for gap in GAPS {
+            let same = |r: &mut Option<FrontRecord>| r.get_or_insert_default().front() == came;
+            drop(CAME.wait_timeout_while(record(), gap, same));
+            // A report can be late, but not what is so now.
+            look_from_anywhere();
+            let hands = touch::hands();
+            if now() != came || LENT.load(SeqCst) != lent {
+                return;
+            }
+            if chose(came.since, before, hands) {
+                return clock::trace("the front: they went on in the app that came, so it stays");
+            }
+            before = hands;
+            let asked = quirks::bring_without_windows(to);
+            clock::trace(&format!(
+                "the front: not back after {:.0?}, asked again: {asked}",
+                hands.at.since(came.since)
+            ));
+        }
+    });
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/back.rs"]
+mod tests;

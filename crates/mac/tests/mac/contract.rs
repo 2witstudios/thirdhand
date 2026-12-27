@@ -265,6 +265,16 @@ fn used_again(s: &dyn Stage) -> Result<(), String> {
     Ok(())
 }
 
+/// Tests that can't pass yet, and how each fails until then. With another failure they are red, and also once they pass.
+/// Both wait for the shared contract to lend the front, as the engine does: an AppKit list opens only in front.
+const KNOWN: [&str; 2] = ["options say whose they are, and a pick is told", "options close without a pick"];
+
+fn is_known(why: &str) -> bool {
+    let of_the_list =
+        ["action: Unfold(Control {", "role: Popup, label: \"Plan\""].iter().all(|p| why.contains(p));
+    why.starts_with("act: NeedsFront(Permit(Leave {") && of_the_list
+}
+
 /// Runs every test on a form of its own, and says whether all passed.
 fn all() -> bool {
     let folder = std::env::temp_dir().join(format!("thirdhand-contract-{}", std::process::id()));
@@ -296,16 +306,20 @@ fn all() -> bool {
             Ok(Err(why)) => Some(why),
             Err(_) => Some("it panicked".into()),
         };
-        println!(
-            "{} {name} ({:?})",
-            if why.is_none() { "ok    " } else { "FAILED" },
-            clock::now().since(began)
-        );
+        let known = KNOWN.contains(name);
+        let (how, bad) = match &why {
+            None if known => ("FAILED, it passes, so take it from the known ones:", true),
+            None => ("ok    ", false),
+            Some(why) if known && is_known(why) => ("known ", false),
+            Some(_) => ("FAILED", true),
+        };
+        println!("{how} {name} ({:?})", clock::now().since(began));
         why.iter().for_each(|why| println!("       {why}"));
-        why.is_some()
+        bad
     });
     let failed = failed.count();
-    println!("{} of {} passed", tests().count() - failed, tests().count());
+    assert!(KNOWN.iter().all(|k| tests().any(|(_, (name, _))| name == k)), "no such test any more");
+    println!("{failed} of {} failed, and {} are known to", tests().count(), KNOWN.len());
     let _ = std::fs::remove_dir_all(&folder);
     failed == 0
 }

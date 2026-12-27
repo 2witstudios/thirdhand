@@ -58,6 +58,11 @@ when macOS says that it didn't start. Two weak places, both from reading the cod
 missed looks like the app's own doing and is taken back; and with a start that takes more than 10 s, any click within the last second
 counts as calling the app, because the windows from before are kept no longer than that to say what was clicked.
 
+**An app that came by our doing and stays is asked back again**, 0.1, 0.4, 1, 2.2 and 4.6 s after the first request, the other
+way (SkyLight). On macOS 15 one kept the front for 10 s after a single request (run 52157249970); why isn't known yet. It stops as soon
+as another app comes, the front is lent anew, or the person goes on in the app that is there: a click since it came, or a key after they
+had paused for 1 s and it had been there for 0.4 s [guess]. Whoever just goes on typing still means their own app.
+
 Apple calls `activate` a request that macOS may refuse, so its report decides. Open: how often it refuses while a person works in another app; nobody is at a hosted Mac.
 
 ## What macOS announces
@@ -146,6 +151,10 @@ no other part of a read left anything. So every call into the hands has such a p
 60 times and a page 1500 times, and fail if a read leaves a few bytes. The heap goes up and down with the list, since
 SwiftUI makes most of it anew for each read: 212 things, whose numbers are forgotten every 30 reads. Over 390 reads it
 came back to the same 1404 KB each time on macOS 26, and to 1452 to 1472 KB on 15 (run 52106499755).
+
+**Open, before a release for the Mac: on macOS 15 a read of Chrome loses about 300 bytes** (222 KB in 750 reads, run 52157249970;
+`leaks` found the blocks, and nothing points to them). It was flat in the run before (52125777032), and is flat for the test form on 15
+and for Chrome and Safari on macOS 26. At one read a second for 8 hours that is about 8.5 MB. What asks for the blocks isn't known yet.
 
 ## Pages that are still loading
 

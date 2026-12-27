@@ -2,7 +2,7 @@
 //! to an app for a moment and given back. Why it is done this way is in `docs/mac.md`.
 
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Duration;
 
@@ -22,6 +22,8 @@ use crate::ax::El;
 use crate::opening::Openings;
 use crate::{called, clock, ears, lock, quirks, touch, windows};
 
+pub(crate) mod back;
+
 /// Programs that are in front while macOS itself asks the person something, or the screen is locked. No app
 /// is in front then.
 const SYSTEM: [&str; 3] =
@@ -33,6 +35,8 @@ const ASKS_UNSEEN: &str = "com.apple.CoreServicesUIAgent";
 static RECORD: Mutex<Option<FrontRecord>> = Mutex::new(None);
 /// Rings whenever macOS says something about the front.
 static CAME: Condvar = Condvar::new();
+/// How often the front was lent.
+static LENT: AtomicUsize = AtomicUsize::new(0);
 /// Whether the front was asked back since it was lent.
 static ASKED: AtomicBool = AtomicBool::new(false);
 
@@ -122,6 +126,7 @@ fn note(app: Option<&NSRunningApplication>) {
     }
     if let Some(back) = back {
         ask(back);
+        back::see_it_back(back, front);
     }
 }
 
@@ -339,6 +344,7 @@ pub(crate) fn prepare(run: u64) {
 
 /// The same as [`lend`], after [`prepare`].
 pub(crate) fn lend_now(run: u64, ticket: Ticket, until: Moment) -> bool {
+    LENT.fetch_add(1, SeqCst);
     ASKED.store(false, SeqCst);
     record().get_or_insert_default().borrowing(run, ticket);
     ask(run);

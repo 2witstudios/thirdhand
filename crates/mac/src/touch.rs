@@ -10,6 +10,7 @@ use objc2_core_graphics::{
     CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventType, CGMouseButton,
 };
 
+use crate::front::back::Hands;
 use crate::{clock, lock, quirks};
 
 /// What the person does at the keyboard and the mouse, the buttons last.
@@ -80,6 +81,11 @@ fn seen_still(was: &mut Option<(CGPoint, Moment)>, is: CGPoint, now: Moment) -> 
             Duration::ZERO
         }
     }
+}
+
+/// Their last click and their last key.
+pub(crate) fn hands() -> Hands {
+    Hands { at: clock::now(), click: since_click(), key: since_any(&TOUCHES[..1]) }
 }
 
 /// How long since the person last pressed a mouse button. No key counts as their calling an app: thirdhand listens to
