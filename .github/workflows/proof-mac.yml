@@ -1,0 +1,22 @@
+name: Proof on the Mac
+# Hosted Macs are few and shared, so only a change to something tested here takes one, and that one does all of it.
+on:
+  workflow_dispatch:
+  push:
+    paths: [Sources/**, build.sh, bench/here.py, bench/mcp.py, proof/run.sh, proof/apps/check.py, proof/apps/quirks.json, proof/apps/mac/**, proof/apps/electron/**, proof/apps/web/**, .github/actions/mac/**, .github/workflows/proof-mac.yml]
+permissions: { contents: read }
+concurrency: { group: "proof-mac-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  proof:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy: { max-parallel: 1, fail-fast: true, matrix: { os: [macos-26, macos-15] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: ./.github/actions/mac
+      - run: proof/apps/mac/build.sh & (cd proof/apps/electron && npm install --no-audit --no-fund && npx install-electron) && wait $!
+      - run: proof/run.sh proof-apps 420 python3 proof/apps/check.py appkit swiftui electron web
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: "${{ matrix.os }}", path: proof/out, retention-days: 7 }

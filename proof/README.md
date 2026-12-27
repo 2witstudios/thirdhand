@@ -13,7 +13,8 @@ A check that something is gone, or was left alone, counts only once the test has
 
 **`apps/`** has one small test app for each toolkit, all with the same form, long list, menu, file picker, dialog, late answer, and button that must not be pressed. Each takes a name and a log file, and writes down every event it was given: `{"at": microseconds since 1970, "app", "what", "control", "value"}`, one a line.
 
-- `check.py win32 winforms wpf winui electron web` does the same checks on each through thirdhand. The app's log decides, never what its window shows.
+- `check.py appkit swiftui electron web` on a Mac, `check.py win32 winforms wpf winui electron web` on Windows: the same checks on each through thirdhand. The app's log decides, never what its window shows. `mac/build.sh` and `windows/build.ps1` build them.
+- On a hosted Mac, `mac/question.swift` has macOS ask the person something. Nothing can come forward until that is answered, and thirdhand has to say so.
 - `quirks.json` lists the checks that can't pass yet, each with a name, the systems that show it, why, and when it can go. A check that fails without one fails the run, and so does one that passes with one.
 
 `apps/asc` is a practice copy of App Store Connect's pages, for whole jobs: named slots for screenshots, a long list the page draws itself, parts that come late, dialogs. `cargo run -p asc -- <port> <log file> [ms everything comes late]` serves it on 127.0.0.1 at `/apps`. In its log, `done` and `refused` decide.
