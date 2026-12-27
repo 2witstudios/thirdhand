@@ -83,6 +83,11 @@ pub(crate) fn said(lexicon: &Lexicon, words: &str) -> Vec<Risk> {
     distinct(risks)
 }
 
+/// Whether it is only the name of a thing where it is no button's: "Format", "Order".
+pub(crate) fn thing(label: &str) -> bool {
+    RISKY.alone(&spaced(&readable(label)))
+}
+
 /// Whether its only risky words are ones that mostly mean something milder: "Reset", "Merge". They still
 /// name what is asked, but the person may say not to ask again.
 pub(crate) fn doubtful(label: &str) -> bool {

@@ -5,9 +5,23 @@ use unicode_normalization::UnicodeNormalization;
 /// Characters of a label or value an agent sees.
 const LONGEST: usize = 160;
 
+/// What ends a line, wherever text is shown.
+pub(crate) const BREAKS: [char; 7] = ['\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'];
+
 /// A label or value as part of a line.
 pub(crate) fn one_line(s: &str) -> String {
     clip(&flat(s), LONGEST)
+}
+
+/// Whether a line has only the beginning of it.
+pub(crate) fn long(s: &str) -> bool {
+    s.len() > LONGEST && flat(s).chars().nth(LONGEST).is_some()
+}
+
+/// A label or value in quotes, and how long it is if that is only the beginning.
+pub(crate) fn begun(s: &str) -> String {
+    let more = if long(s) { format!(" ({} characters)", s.chars().count()) } else { String::new() };
+    format!("\"{}\"{more}", one_line(s))
 }
 
 /// Whether it is only what a plain English keyboard writes, so that nothing in it can hide or be written
@@ -21,9 +35,8 @@ pub(crate) fn flat(s: &str) -> String {
     if simple(s) {
         return s.to_owned();
     }
-    let breaks = ['\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'];
     let turns = |c: char| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}') || c.is_control();
-    let one = s.replace("\r\n", "⏎").replace(breaks, "⏎");
+    let one = s.replace("\r\n", "⏎").replace(BREAKS, "⏎");
     one.chars().filter(|c| !turns(*c)).collect()
 }
 

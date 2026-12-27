@@ -15,15 +15,17 @@ pub use people::personal;
 /// Lines in one source file.
 pub const LONGEST_FILE: usize = 400;
 /// Lines in the shared code: everything that ships, but for the parts that have a limit of their own.
-pub const MOST_SHIPPED: usize = 12_500;
+pub const MOST_SHIPPED: usize = 11_800;
 /// Parts that are counted by themselves, the folders of each, and their limits. A platform's crate and its
 /// app are one part, so moving lines from one to the other gains nothing. Theirs went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
-const APART: [(&[&str], usize); 5] = [
+const APART: [(&[&str], usize); 6] = [
     (&["crates/app-store/"], 8_000),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
     (&["crates/hands/"], 2_500),
     (&["crates/xcode-build/"], 1_500),
+    // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
+    (&["crates/asking/"], 1_300),
     (&["crates/windows/", "app/windows/"], 7_000),
     (&["crates/mac/", "app/mac/"], 7_000),
 ];

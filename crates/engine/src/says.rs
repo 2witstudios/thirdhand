@@ -12,6 +12,7 @@ use crate::names::{harmless, said, under_way};
 use crate::phrases::{LOSES, LOSES_UNSPACED, SAVING, SAVING_UNSPACED};
 use crate::price::Prices;
 use crate::risk::Risk;
+use crate::set::sets;
 use crate::view::{Control, Role, Tick, View};
 
 /// The controls a step is judged with: those of its own window. A page can draw a window inside another
@@ -30,7 +31,7 @@ pub(crate) fn said_around<'v>(app: &App, around: &'v [Control], c: &Control, row
     for t in around.iter().filter(|t| t.id != c.id && !t.secure && (rows || t.role != Role::Row)) {
         let tells = !t.role.acts() || matches!(t.role, Role::Row | Role::Image);
         // What stands on another control is its own affair, unless it is a sentence or it is ticked.
-        let on = matches!(t.tick, Some(Tick::On | Tick::Mixed)) && !risks(&t.label).is_empty();
+        let on = sets(t) && matches!(t.tick, Some(Tick::On | Tick::Mixed)) && !risks(&t.label).is_empty();
         if (tells || on || sentence(&t.label)) && t.label != app.name {
             all.push(&t.label);
         }

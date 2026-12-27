@@ -52,6 +52,7 @@ mod run;
 mod saving;
 mod says;
 mod seen;
+mod set;
 mod shown;
 pub mod step;
 mod steps;
@@ -62,6 +63,7 @@ mod turns;
 mod using;
 pub mod view;
 pub mod watch;
+mod whole;
 mod wire;
 mod words;
 

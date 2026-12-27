@@ -25,6 +25,7 @@ use crate::text::shown;
 use crate::told::Told;
 use crate::turns::{NoTurn, Turns};
 use crate::watch::{Borrowed, Doubts, Watch};
+use crate::whole;
 
 /// How long to wait for what. None of these is a pause: each ends as soon as there is an answer.
 #[derive(Clone, Debug)]
@@ -239,7 +240,13 @@ impl Engine {
                 table.read(&told);
                 let mut seat = seat.borrow_mut();
                 seat.refs.learn(&told, &seen);
-                let text = report::look(&watch.app.name, &told, &seat.refs.lines(&told), filter);
+                let app = &watch.app.name;
+                let one = filter.and_then(whole::asks);
+                let one = one.and_then(|asked| Some((asked, seat.refs.numbered(asked.0, &told)?)));
+                let text = match one {
+                    Some((asked, c)) => whole::look(app, &told, c, &seat.refs.line(c), asked),
+                    None => report::look(app, &told, &seat.refs.lines(&told), filter),
+                };
                 Ok(Outcome { text, ..Outcome::default() })
             })
         })
