@@ -2,13 +2,15 @@
 
 use crate::engine::{CHANGED, Engine, Going, Outcome, words};
 use crate::guard::{Case, Verdict};
-use crate::hands::{Action, App, Kind, Scope};
+use crate::hands::{Action, App, Kind, LONGEST_CALL, Scope};
 use crate::place::Place;
 use crate::rules::OFF;
 use crate::table::Table;
 use crate::text::{clip, harmless, one_line};
 use crate::view::View;
 use crate::watch::{Doubts, Watch};
+
+const STARTING: &str = "It was opened, and is still starting: it has no window yet. Look again in a moment.";
 
 impl Engine {
     /// Every app there is, by name and key.
@@ -81,26 +83,30 @@ impl Engine {
         };
         let app = permit.app().clone();
         let noted = table.noted();
-        table.note(0, permit.by(), true);
         let mut watch = Watch::new(&*self.hands, app, &self.limits, &halt, &doubts);
+        watch.until_still(self.limits.opening, "Opening it can bring it in front").map_err(words)?;
+        table.note(0, permit.by(), true);
         watch.start(permit).inspect_err(|_| table.take_back(noted)).map_err(words)?;
         let end = watch.now() + self.limits.open;
         loop {
-            // Not every app says which file a window shows, so that is waited for and then done without.
-            let late = watch.now() >= end;
+            let mut why = STARTING.to_owned();
             if let Some(app) = self.hands.find(name).filter(|a| a.running) {
                 self.enter(call, table, &app, &Place::App)?;
                 watch.app = app;
-                if let Ok(view) = watch.read(Scope::Visible) {
-                    let there = !view.controls.is_empty();
-                    let shows = file.is_none_or(|f| view.files.iter().any(|o| o.path == f));
-                    if there && (shows || late) {
-                        return Ok(watch.app);
+                match watch.read_by(Scope::Visible, end.max(watch.now() + LONGEST_CALL)) {
+                    Ok(view) if !view.controls.is_empty() => {
+                        // Not every app says which file a window shows, so that is waited for and then done without.
+                        let shows = file.is_none_or(|f| view.files.iter().any(|o| o.path == f));
+                        if shows || watch.now() >= end {
+                            return Ok(watch.app);
+                        }
                     }
+                    Ok(_) => {}
+                    Err(no) => why = format!("It was opened. {}", words(no)),
                 }
             }
-            if late {
-                return Err("It was opened, and has no window yet. Look again in a moment.".to_owned());
+            if watch.now() >= end {
+                return Err(why);
             }
             watch.pause(end).map_err(|why| format!("It was opened, but not seen: {}", words(why)))?;
         }

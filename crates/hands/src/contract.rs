@@ -14,6 +14,7 @@
 //! | button "Off", disabled | `Off` |
 //! | button "Before" | `Before`, and it is called "After" from then on |
 //! | button "Nap" | `Nap`, and then the form hangs for 2 s |
+//! | button "Rise" | `Rise`, and 200 ms later the form asks to be in front |
 //! | menu File > Save, `cmd+s`, enabled only in front | `Save` |
 //! | menu File > Export > As text | `Export` |
 //!
@@ -50,7 +51,7 @@ pub type Result = std::result::Result<(), String>;
 pub type Test = fn(&dyn Stage) -> Result;
 
 /// Every test, by name.
-pub const ALL: [(&str, Test); 19] = [
+pub const ALL: [(&str, Test); 20] = [
     ("reads every control, and no secret", reads),
     ("a control keeps its number", numbers_stay),
     ("an app is found by name, and not made up", finds),
@@ -74,6 +75,7 @@ pub const ALL: [(&str, Test); 19] = [
     ("menus are read by path and by keys", menus),
     ("what works only in front says so, and the front goes back", front::fronts),
     ("the front goes back on time from an app that hangs", front::gives_back),
+    ("an app that comes forward because of a press goes back", front::rises),
 ];
 
 type Checked<T> = std::result::Result<T, String>;

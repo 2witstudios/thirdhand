@@ -44,12 +44,14 @@ pub struct Limits {
     pub settle: Duration,
     /// For a window that says it is busy.
     pub busy: Duration,
-    /// For an app to open its window.
+    /// For an app that was started to answer and show its window.
     pub open: Duration,
     /// How long the front may be borrowed.
     pub borrow: Duration,
     /// How long the person's hands have to be still before that.
     pub still: Duration,
+    /// The same before an app is started or a file opened, which can bring it in front though it isn't asked to.
+    pub opening: Duration,
     /// For their hands to be still.
     pub their_turn: Duration,
     /// For another agent to be done with an app.
@@ -67,9 +69,10 @@ impl Default for Limits {
             quiet: ms(30),
             settle: ms(400),
             busy: ms(3000),
-            open: ms(8000),
+            open: ms(10_000),
             borrow: ms(250),
             still: ms(700),
+            opening: ms(1000),
             their_turn: ms(10_000),
             turn: ms(60_000),
         }

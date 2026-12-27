@@ -104,15 +104,15 @@ impl<'a> Run<'a> {
     /// Waits until the person's hands are still and no other agent has the front. Never for the one
     /// while having the other.
     fn turn(&mut self) -> Result<Turn<'a, ()>, Receipt> {
-        let patience = self.watch.now() + self.watch.limits.their_turn;
+        let still = self.watch.limits.still;
         loop {
-            self.watch.until_still(patience)?;
+            self.watch.until_still(still, "It works only in front")?;
             let one = self.one_front.take(self.watch.limits.their_turn, &|| self.watch.halted());
             let one = one.map_err(|no| match no {
                 NoTurn::Halted(why) => failed(why),
                 NoTurn::Taken => failed("Another agent has the front. Try again in a moment."),
             })?;
-            if self.watch.unready().is_none() {
+            if self.watch.unready(still).is_none() {
                 return Ok(one);
             }
         }
