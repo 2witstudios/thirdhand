@@ -4,7 +4,7 @@ import AppKit
 import SwiftUI
 
 let args = CommandLine.arguments
-/// `Slow` is started by the hands, so it is told nothing. It takes long, and comes forward before it has finished.
+/// `Slow` is started by the hands, so it is told nothing. It takes long, and comes forward twice before it has finished.
 let slow = args.count < 2
 let book = slow ? "/dev/null" : args[1]
 let someone = args.count > 2 && args[2] == "front"
@@ -62,9 +62,11 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     func applicationWillFinishLaunching(_: Notification) {
         guard slow else { return }
         Thread.sleep(forTimeInterval: 3.5)
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
+        for more in [1.5, 0.3] {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: more))
+        }
     }
     func applicationDidFinishLaunching(_: Notification) {
         window.title = someone ? "Someone" : "Contract"

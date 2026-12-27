@@ -7,7 +7,8 @@ use hands::Action;
 
 use super::*;
 
-/// `Slow` comes forward 3.5 s after it was asked for, before macOS says that it has finished, as Chrome does.
+/// `Slow` comes forward 3.5 s after it was asked for, before macOS says that it has finished, as Chrome does. After 1.5 s it
+/// comes once more, and still hasn't finished.
 pub(super) fn slow(form: &Form) {
     let there = Path::new("/Applications/Slow.app");
     let from = folder().join("Slow.app");
@@ -32,6 +33,10 @@ pub(super) fn slow(form: &Form) {
     let came = clock::now().since(asked);
     form::wait("their app in front again", || shows(form.theirs).then_some(()));
     println!("       it came after {came:?}, and was back after {:?}", clock::now().since(asked));
+    form::wait("Slow in front once more", || shows(slow).then_some(()));
+    let again = clock::now().since(asked);
+    form::wait("their app in front again, a second time", || shows(form.theirs).then_some(()));
+    println!("       it came again after {again:?}, and was back after {:?}", clock::now().since(asked));
     // It has finished by then, and may come once more.
     stays(form.theirs);
     stays(form.theirs);
@@ -39,4 +44,5 @@ pub(super) fn slow(form: &Form) {
     signal("-KILL", slow);
     std::fs::remove_dir_all(there).unwrap();
     assert!(came > Duration::from_secs(3), "too quick to say anything");
+    assert!(again - came > Duration::from_millis(700), "that was still the first time");
 }

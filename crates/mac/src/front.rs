@@ -4,6 +4,7 @@
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError, mpsc};
+use std::time::Duration;
 
 use block2::RcBlock;
 use engine::hands::{Moment, Ticket};
@@ -85,10 +86,16 @@ fn note(app: Option<&NSRunningApplication>) {
         }
         match run {
             Some(run) => {
-                if let Some((ticket, until)) = key.and_then(|key| lock(&OPENING).came(&key, at)) {
+                let ours = key.and_then(|key| lock(&OPENING).came(&key, at));
+                if let Some((ticket, until)) = ours {
                     record.behind(run, ticket, until);
                 }
-                record.came(run, at, called)
+                let back = record.came(run, at, called);
+                // They have called it.
+                if let Some((ticket, _)) = ours.filter(|_| record.front().theirs == Some(run)) {
+                    lock(&OPENING).over(ticket);
+                }
+                back
             }
             None if system.is_some() => {
                 record.system(at);
@@ -124,6 +131,11 @@ pub(crate) fn opening(key: &str, run: u64, ticket: Ticket) {
     } else {
         lock(&OPENING).asked(key, ticket, now);
     }
+}
+
+/// macOS didn't start it.
+pub(crate) fn not_opened(ticket: Ticket) {
+    lock(&OPENING).over(ticket);
 }
 
 /// Something is about to be done to this app from behind, which can make it come forward.
@@ -220,6 +232,11 @@ pub fn watch(main: MainThreadMarker) {
     hear(ended, move |n| {
         let app = n.userInfo().and_then(|u| u.objectForKey(key));
         if let Some(app) = app.and_then(|a| a.downcast::<NSRunningApplication>().ok()) {
+            if let Some(key) = app.bundleIdentifier() {
+                let lived =
+                    app.launchDate().map(|at| Duration::from_secs_f64((-at.timeIntervalSinceNow()).max(0.0)));
+                lock(&OPENING).ended(&key.to_string(), lived.unwrap_or_default(), clock::now());
+            }
             gone(app.processIdentifier());
         }
     });

@@ -53,6 +53,10 @@ notice; it orders its first window front itself. Four of five cold starts came a
 kept the front. How much later than the notice an app can come isn't known, so the 0.5 s
 are a guess; with `THIRDHAND_TRACE` the hands say it of every app they start. The front is back 0.05 to
 1.05 s after Chrome came, mostly just after the notice, so macOS seems to put the change off until then [guess].
+It goes back each time the app comes in that time, not only once. It is over early when the person calls the app, when the app ends and
+when macOS says that it didn't start. Two weak places, both from reading the code: a Command-Tab to the starting app that the hands
+missed looks like the app's own doing and is taken back; and with a start that takes more than 10 s, any click within the last second
+counts as calling the app, because the windows from before are kept no longer than that to say what was clicked.
 
 Apple calls `activate` a request that macOS may refuse, so its report decides. Open: how often it refuses while a person works in another app; nobody is at a hosted Mac.
 
