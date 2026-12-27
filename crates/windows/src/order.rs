@@ -3,8 +3,8 @@
 use hands::Moment;
 use windows::Win32::UI::WindowsAndMessaging::{
     GA_ROOT, GW_HWNDPREV, GWL_EXSTYLE, GetAncestor, GetWindow, GetWindowLongPtrW, HWND_TOP,
-    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowPos,
-    WS_EX_TOPMOST,
+    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSENDCHANGING, SWP_NOSIZE,
+    SetWindowPos, WS_EX_TOPMOST,
 };
 
 use crate::desk::{self, Win, at};
@@ -117,6 +117,14 @@ pub(crate) fn anything_over() -> bool {
 /// Lays a window right behind another. It waits for no app.
 pub(crate) fn lay(window: isize, behind: isize) {
     let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
+    // SAFETY: handles and numbers.
+    let _ = unsafe { SetWindowPos(at(window), Some(at(behind)), 0, 0, 0, 0, how) };
+}
+
+/// The same, at once, also while its app is too busy to be asked. Whoever calls this waits for the app in the
+/// end, to which the system tells what became of its window, so it is for a thread that has time.
+pub(crate) fn lay_now(window: isize, behind: isize) {
+    let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING;
     // SAFETY: handles and numbers.
     let _ = unsafe { SetWindowPos(at(window), Some(at(behind)), 0, 0, 0, 0, how) };
 }

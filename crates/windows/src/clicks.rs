@@ -138,12 +138,14 @@ unsafe extern "system" fn clicked(code: i32, what: WPARAM, l: LPARAM) -> LRESULT
 /// it is still there in the end: then the click goes nowhere, rather than choose something.
 fn clear(spot: POINT) -> bool {
     let Some((window, _)) = in_the_way(spot) else { return true };
-    ears::until(desk::app_of(window), quirks::CLICK, || match in_the_way(spot) {
-        Some((window, theirs)) => {
-            order::lay(window, theirs);
-            false
+    let mut asked = Vec::new();
+    ears::until(desk::app_of(window), quirks::CLICK, || {
+        let Some((window, theirs)) = in_the_way(spot) else { return true };
+        if !asked.contains(&window) {
+            asked.push(window);
+            std::thread::spawn(move || order::lay_now(window, theirs));
         }
-        None => true,
+        false
     })
 }
 

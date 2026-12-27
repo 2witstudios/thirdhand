@@ -57,7 +57,7 @@ def a_click_just_then_chooses_nothing(app, agent):
             seen.append((hit.get("app"), hit.get("theirs"))) if hit else seen.append("nothing over")
             if hit and not hit["theirs"]: wrong.append(f"the click went elsewhere: {hit}")
             if any(v != plan for v in chosen) or ok and not shows: wrong.append(f"asked for {plan}, the app was told {chosen}, shows it: {shows}; {line}; {hit}")
-        for n in range(6):
+        for n in range(12):
             if not person.front(): continue
             before = sum(r["what"] == "menu" for r in app.rows())
             (ok, out), hit = during(person, app, lambda k: k != "SysShadow", lambda p, _: ((p[0] + p[2]) // 2, (p[1] + p[3]) // 2), lambda: agent.act(app, *([("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("menu", "Actions > Refresh")])))

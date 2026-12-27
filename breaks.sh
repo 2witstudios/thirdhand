@@ -21,8 +21,8 @@ break_it() {
     # Every limit is reached by these lines alone, whatever is there already.
     shipped) more crates/engine 31; part=rules says='shipped lines in the shared code, and 12000 is the most' ;;
     shipped-apart) more crates/app-store 21; part=rules says='shipped lines in crates/app-store/, and 8000 is the most' ;;
-    shipped-windows) more app/windows 16; part=rules says='shipped lines in crates/windows/ and app/windows/, and 6000 is the most' ;;
-    shipped-mac) more app/mac 16; part=rules says='shipped lines in crates/mac/ and app/mac/, and 6000 is the most' ;;
+    shipped-windows) more app/windows 18; part=rules says='shipped lines in crates/windows/ and app/windows/, and 7000 is the most' ;;
+    shipped-mac) more app/mac 18; part=rules says='shipped lines in crates/mac/ and app/mac/, and 7000 is the most' ;;
     licence) mkdir -p crates/copyleft/src; echo '//! Ours to use, not to pass on.' > crates/copyleft/src/lib.rs
       printf '[package]\nname = "copyleft"\nversion = "0.2.0"\nedition = "2024"\nlicense = "GPL-3.0-only"\n[lints]\nworkspace = true\n' > crates/copyleft/Cargo.toml; part='locked supply' says='GPL-3.0' ;;
     # RUSTSEC-2020-0071

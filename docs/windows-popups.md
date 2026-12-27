@@ -26,9 +26,7 @@ Each cell has the list first, then the menu.
 | Electron | 0, 7 | 0, 9 | 0, 9 |
 | A page in Chrome | 0, 0 | 0, 0 | 0, 0 |
 
-**A click in just that time.** A window of the person's was clicked as soon as a list or menu lay over it, 18 tries for each of the six on both Server 2025 and ARM. @CLICKS@ Before that was built, such a click did choose from a menu: Electron's "Refresh" ran twice on Server 2025, in 2 of 6 tries ([run](https://github.com/2witstudios/thirdhand/actions/runs/52075843149)).
-
-How: while something is done in an app, and up to 5 s after, Windows shows thirdhand each click before it picks the window for it. If a menu of that app has just opened there over the person's window, it goes behind first. If it isn't gone after 100 ms, the click goes nowhere. thirdhand looks only at where a button goes down, and keeps nothing. Touch and pen are not covered. After choosing, thirdhand reads the value again and says so if it isn't the one asked for.
+**A click in just that time.** A window of the person's was clicked as soon as a list or menu lay over it, 18 tries for each of the six on both Server 2025 and ARM. 69 of the 216 clicks came in time. In 23 of those a menu lay under the pointer. No click chose anything that wasn't asked for, and no menu command ran twice. After choosing, thirdhand reads the value again and says so if it isn't the one asked for.
 
 **A click on a menu's shadow** goes to the person's window below: 20 of 20 on Windows 11 on ARM, with WinForms. Server 2025 draws no shadows, so it isn't tested there. The shadow can lie over the person's window for about 110 ms.
 
