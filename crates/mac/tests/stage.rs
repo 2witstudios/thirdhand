@@ -290,7 +290,7 @@ fn reads(form: &Form) {
 
 fn finds(form: &Form) {
     let mac = Mac::default();
-    for name in ["contract", "dev.purepoint.thirdhand.test.Contract"] {
+    for name in ["contract", "dev.purepoint.test.Contract"] {
         let app = mac.find(name).unwrap_or_else(|| panic!("no {name}"));
         assert_eq!((app.name.as_str(), app.running, app.installed), ("Contract", true, false));
     }

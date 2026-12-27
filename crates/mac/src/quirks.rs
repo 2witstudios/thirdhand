@@ -29,6 +29,11 @@ pub(crate) const MENU_CLOSES: Duration = Duration::from_millis(400);
 /// a slow machine took more than 4 (`FINDINGS.md`). Until then it counts as not answering.
 pub(crate) const PAGES: Duration = Duration::from_secs(10);
 
+/// How long after asking for pages without getting any to ask again. Chrome begins about 2 s after it was asked, and
+/// [guess] being asked meanwhile starts that anew. One that was only just starting had none after 20 s (run
+/// 52076642811).
+pub(crate) const ASK_AGAIN: Duration = Duration::from_secs(4);
+
 /// How long an app may take to hear that thirdhand is done with it. Nothing waits for an answer.
 pub(crate) const LAST_WORD: Duration = Duration::from_millis(100);
 

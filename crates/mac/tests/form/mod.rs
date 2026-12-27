@@ -64,7 +64,7 @@ pub(crate) fn front() -> Option<u32> {
     said.rsplit('=').next()?.trim().parse().ok()
 }
 
-/// Two apps from one program, with names of their own as every app has. Gives the folder they are in.
+/// Two apps from one program, with names of their own as every app has. Not thirdhand's: those are off limits. Gives the folder they are in.
 pub(crate) fn build(folder: &Path) {
     let hosted = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted");
     assert!(hosted, "this takes the front: only on a hosted machine");
@@ -78,7 +78,7 @@ pub(crate) fn build(folder: &Path) {
         let info = format!(
             r#"<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>dev.purepoint.thirdhand.test.{name}</string>
+<key>CFBundleIdentifier</key><string>dev.purepoint.test.{name}</string>
 <key>CFBundleName</key><string>{name}</string>
 <key>CFBundleExecutable</key><string>{name}</string>
 <key>CFBundlePackageType</key><string>APPL</string>

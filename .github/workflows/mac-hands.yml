@@ -35,8 +35,10 @@ jobs:
       - name: What every platform has to do
         if: "!cancelled()"
         timeout-minutes: 3
+        env: { THIRDHAND_TRACE: 1 }
         run: cargo test -p mac-hands --locked --test contract -- --ignored
       - name: Websites in real browsers
         if: "!cancelled()"
         timeout-minutes: 2
+        env: { THIRDHAND_TRACE: 1 }
         run: cargo test -p mac-hands --locked --test web -- --ignored
