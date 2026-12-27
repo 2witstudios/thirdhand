@@ -2,6 +2,7 @@
 wheel, two clicks, a key held. Whatever thirdhand takes and sends again must come whole and in order, or not at all.
 Used by toolkits.py; takes the mouse."""
 import ctypes, time
+from collections import Counter
 import clicks, here, mcp
 from clicks import MARK, Person, during, u
 OURS = 0x33686E64  # the mark of what thirdhand sends
@@ -59,23 +60,26 @@ def a_made_up_click_is_left_alone(app, agent):
     mcp.more = ["--made-up-is-made-up"]
     try: agent.__init__()
     finally: mcp.more = []
-    person, wrong, tries = Person(), [], 0; time.sleep(.5)
+    person, wrong, tries, marks = Person(), [], 0, []; time.sleep(.5)
     try:
         for _ in range(12):
             if not person.front(): continue
             _, hit = during(person, app, lambda k: k != "SysShadow", SPOT, refresh(agent, app))
             if not hit: continue
             got = mouse(person, hit["since"]); tries += 1
-            if any(g[3] != MARK for g in got) or sum(g[0] == "down" for g in got) > 1: wrong.append(got)
+            marks += [g[3] for g in got]  # Windows doesn't always keep the sender's mark, but it makes up none
+            if any(g[3] == OURS for g in got) or sum(g[0] == "down" for g in got) > 1: wrong.append(got)
     finally: person.p.terminate(); agent.__init__()
-    print(f"       clicked: {tries} made-up clicks", flush=True); time.sleep(.3); app.began = time.time(); return bool(tries) and not wrong, wrong or "nothing to click"
-def nothing_stays_taken(app, agent):
+    print(f"       clicked: {tries} made-up clicks, marks {dict(Counter(marks))}", flush=True); time.sleep(.3); app.began = time.time(); return MARK in marks and not wrong, wrong or "none came"
+def nothing_stays_taken(first, agent):
     """thirdhand is ended while it holds a click. Windows then drops its hook: the next click arrives, and no button stays down."""
-    if app.name != "electron": return True, ""
+    if first.name != "electron": return True, ""
     k = ctypes.WinDLL("kernel32"); k.OpenProcess.restype = ctypes.c_void_p; person, wrong, held, tries = Person(), [], 0, 0; time.sleep(.5)
+    import check; kept, check.OUT = check.OUT, check.OUT / "ended"; check.OUT.mkdir(exist_ok=True)  # the app that is open has its log open
     try:
         for _ in range(8):
-            if not person.front(): continue
+            app = check.App("electron")  # the menu stays open in one whose thirdhand was ended
+            if not person.front(): app.close(); continue
             ends = [ctypes.c_void_p(k.OpenProcess(1, False, p)) for p in here.pids("at-full") if p != agent.c.p.pid]
             def how(x, y):
                 u.SetCursorPos(x, y); there = clicks.at(x, y); u.mouse_event(2, 0, 0, 0, MARK)
@@ -83,10 +87,10 @@ def nothing_stays_taken(app, agent):
                 time.sleep(.05); u.mouse_event(4, 0, 0, 0, MARK); return there
             agent.PATIENCE = 2; _, hit = during(person, app, lambda k: k != "SysShadow", SPOT, refresh(agent, app), how)
             for h in ends: k.CloseHandle(h)
-            if not hit: continue
+            if not hit: app.close(); agent.__init__(); continue
             tries += 1; held += not any(g[0] == "down" for g in mouse(person, hit["since"])); stuck, since = pressed(), time.time(); clicks.click(985, 685); time.sleep(.3)
             then = [(w, b) for w, b, *_ in mouse(person, since) if w != "double"]
             if stuck or pressed() or then != [("down", 1), ("up", 1)]: wrong.append(f"still down: {stuck} {pressed()}; the next click: {then}")
-            agent.__init__()
-    finally: person.p.terminate(); del agent.PATIENCE; agent.__init__()
-    print(f"       clicked: ended {tries} times, and {held} times the click hadn't been sent again", flush=True); time.sleep(.3); app.began = time.time(); return bool(tries) and not wrong, wrong or "nothing to click"
+            app.close(); agent.__init__()
+    finally: check.OUT = kept; person.p.terminate(); del agent.PATIENCE; agent.__init__()
+    print(f"       clicked: ended {tries} times, and {held} times the click hadn't been sent again", flush=True); time.sleep(.3); first.began = time.time(); return tries > 3 and not wrong, wrong or f"only {tries} tries"

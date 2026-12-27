@@ -28,15 +28,20 @@ Each cell has the list first, then the menu.
 
 **A click in just that time.** A window of the person's was clicked as soon as a list or menu lay over it, 24 tries for each of the six on both Server 2025 and ARM. The test wants every such click in the person's window, and no command run twice; on ARM, 107 of 108 menu clicks in WinForms and Electron arrived, and at the other one a window of the hosted machine's own most likely lay there ([run](https://github.com/2witstudios/thirdhand/actions/runs/52088458760)). Before that was built, such a click did choose from a menu: Electron's "Refresh" ran twice on Server 2025, in 2 of 6 tries ([run](https://github.com/2witstudios/thirdhand/actions/runs/52075843149)).
 
-How: just before a step that is known to open a list, a menu or a dialog, thirdhand asks Windows to show it each click first. It stops asking once that lies behind, after 500 ms at most. A click that comes while a menu lies there, or up to 100 ms after it was put behind, is taken and sent again right after a move that goes nowhere. Without that move Windows can still send it to the menu, although the person's window is on top again. If the menu isn't gone after 100 ms, the click goes nowhere.
+How: just before a step that is known to open a list, a menu or a dialog, thirdhand asks Windows to show it each click first. It stops asking once that lies behind, after 500 ms at most. A click that comes while a menu lies there, or up to 100 ms after it was put behind, is taken and sent again right after a move that goes nowhere. Without that move Windows can still send it to the menu, although the person's window is on top again.
 
+What the person's button and wheel do while a click is held waits behind it, so all of it arrives whole and in its order: a drag, two clicks, the right button. So did 192 of 192 tries in WinForms, WPF and Electron on both systems: the right button, both buttons, a drag, the wheel, two clicks, and one with Shift, Ctrl or Alt held ([run](https://github.com/2witstudios/thirdhand/actions/runs/52090742108)). The click goes nowhere if the menu isn't gone after 100 ms, if by then an app that thirdhand works in lies there, or if Shift, Ctrl or Alt was let go in between, as that would make it another click. Then its release goes nowhere either.
+
+- Only a click of a real mouse is taken. One that another program made up goes on as it came.
+- If thirdhand is ended while it holds a click, that click is lost. Windows stops asking it with its end, so the next one arrives.
+- If the person's window has administrator's rights and thirdhand doesn't, a click on a menu lying over it is lost: thirdhand keeps it from the menu, and Windows lets it send nothing to that window, though it says it did. A click on that window itself isn't shown to thirdhand and arrives as always ([run 1](https://github.com/2witstudios/thirdhand/actions/runs/52090507838), [run 2](https://github.com/2witstudios/thirdhand/actions/runs/52090746045)).
 - The click that is sent again counts as made up. It can't answer thirdhand's own question, and a program that refuses made-up clicks ignores it.
 - A dialog that comes by itself is not looked after this way, only put behind.
 - Touch and pen are not covered.
-- If Windows refuses to show the clicks, the step is done all the same, and nothing says so yet.
+- If Windows refuses to show the clicks, the step is done all the same. Nothing says so yet, nor that a click went nowhere.
 - thirdhand looks only at where a button goes down or up, and keeps nothing.
 
-For the pointer the asking costs 0.02 to 0.04 ms a move. With every core busy, the slowest 5 % of its moves took 0.10 to 0.13 ms, and 0.07 to 0.09 ms without it ([800 moves each way, Server 2025 and ARM](https://github.com/2witstudios/thirdhand/actions/runs/52082769387)).
+For the pointer the asking costs up to 0.05 ms a move. With every core busy, the slowest 5 % of its moves took from 0.10 ms on ARM and 0.17 ms on Server 2025, and from 0.07 and 0.12 ms without it. The longest took 4 ms ([800 moves each way on each](https://github.com/2witstudios/thirdhand/actions/runs/52090787810)).
 
 After choosing, thirdhand reads the value again and says so if it isn't the one asked for.
 

@@ -115,12 +115,14 @@ fn run() {
                 WM_TIMER
                     if !clock::left(end).is_zero()
                         && (order::anything_over() || !order::just_laid().is_empty()) => {}
-                // A release has to come through here like its press.
-                WM_TIMER if lock(&TAKEN).busy() => {}
+                // A release has to come through here like its press. Over a window with administrator's rights
+                // we never hear of it, so there is an end to this.
+                WM_TIMER if lock(&TAKEN).busy() && !clock::left(end + quirks::RELEASE).is_zero() => {}
                 WM_TIMER => {
                     let _ = KillTimer(None, timer);
                     timer = 0;
                     WATCHING.store(false, SeqCst);
+                    lock(&TAKEN).forget();
                     if let Some(hook) = hook.take() {
                         let _ = UnhookWindowsHookEx(hook);
                     }

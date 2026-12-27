@@ -79,6 +79,11 @@ impl<T> Taken<T> {
         self.sending || !self.dropped.is_empty()
     }
 
+    /// Nobody listens any more, so no release is awaited.
+    pub(crate) fn forget(&mut self) {
+        self.dropped.clear();
+    }
+
     fn goes_with_dropped(&mut self, what: What) -> bool {
         let What::Up(button) = what else { return false };
         let before = self.dropped.len();
@@ -131,6 +136,18 @@ mod tests {
         t.hear(Down(1), 3, true);
         assert_eq!(sent(&mut t), [(Down(1), 3)]);
         assert_eq!(t.hear(Up(1), 4, false), Heard::Passes);
+    }
+
+    #[test]
+    fn a_release_nobody_heard_of_is_not_awaited_for_ever() {
+        let mut t = Taken::new();
+        t.hear(Down(1), 1, true);
+        t.next();
+        t.drop_it(Down(1));
+        assert_eq!(sent(&mut t), []);
+        t.forget();
+        assert!(!t.busy());
+        assert_eq!([t.hear(Down(1), 2, false), t.hear(Up(1), 3, false)], [Heard::Passes; 2]);
     }
 
     #[test]

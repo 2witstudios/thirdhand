@@ -124,7 +124,7 @@ jobs:
     needs: build
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], apps: ["win32 winforms", "wpf winui", "electron web"] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], apps: ["win32 winforms", wpf, winui, electron, web] } }
     env: { PYTHONUTF8: 1, PROOF: proof-apps }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

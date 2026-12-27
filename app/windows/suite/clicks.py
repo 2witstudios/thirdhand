@@ -31,7 +31,10 @@ class Person:
     def got(self, since): return [s["value"] for s in list(self.said) if s["what"] == "click" and s["at"] >= since]
     def front(self):
         """To the top, with a click where nothing of the app's lies."""
-        u.SetWindowPos(t.HWND(self.window), None, 0, 0, 0, 0, 0x13); click(985, 685); time.sleep(.2); return u.GetForegroundWindow() == self.window
+        for _ in range(3):  # a hosted machine's own programs come forward now and then
+            u.SetWindowPos(t.HWND(self.window), None, 0, 0, 0, 0, 0x13); click(985, 685); time.sleep(.2)
+            if u.GetForegroundWindow() == self.window: return True
+        return False
 def during(person, app, wanted, spot, do, how=click):
     """Clicks at `spot(place)` of the first window for which `wanted(class)`, while `do` goes on. Gives what `do` gave, and the click: what lay there, and whether the person got it."""
     going, hit, pid = True, {}, int(app.id)
@@ -62,7 +65,7 @@ def a_click_just_then_chooses_nothing(app, agent):
             if hit and not hit["theirs"]: lost.append(hit)
             if any(v != plan for v in chosen) or ok and not shows: wrong.append(f"asked for {plan}, the app was told {chosen}, shows it: {shows}; {line}; {hit}")
         for n in range(12):
-            if not person.front(): continue
+            if not person.front(): seen.append("not in front"); continue
             before = sum(r["what"] == "menu" for r in app.rows())
             (ok, out), hit = during(person, app, lambda k: k != "SysShadow", lambda p, _: ((p[0] + p[2]) // 2, (p[1] + p[3]) // 2), lambda: agent.act(app, *([("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("menu", "Actions > Refresh")])))
             times = sum(r["what"] == "menu" for r in app.rows()) - before; seen.append(("menu", hit.get("app"), hit.get("theirs"))) if hit else seen.append("nothing over")

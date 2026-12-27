@@ -61,6 +61,11 @@ pub(crate) const CLICK: Duration = Duration::from_millis(100);
 /// list, a menu or a dialog. Not a wait: nothing stands still for it. Goes with [`CLICK`].
 pub(crate) const OPENS: Duration = Duration::from_millis(500);
 
+/// Windows, all versions. The release of a press that went nowhere is listened for this much longer, so that
+/// it goes nowhere either. Windows doesn't show it to us over a window with administrator's rights. Not a
+/// wait, as above. Goes with [`CLICK`].
+pub(crate) const RELEASE: Duration = Duration::from_secs(2);
+
 /// Windows, all versions. After a window was laid behind another, a click where it was still goes to it,
 /// until Windows makes up a move of the pointer. That came after some 11 ms on Windows 11 on ARM; this
 /// leaves room for a busy computer. WinForms also raises a menu once more in that time. Not a wait, as
