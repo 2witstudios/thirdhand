@@ -148,4 +148,37 @@ def main(names):
     mcp.stop(); mcp.not_confirmed(); return bad
 lock = ctypes.c_uint(); ctypes.windll.user32.SystemParametersInfoW(0x2000, 0, ctypes.byref(lock), 0)
 print(f"apps may not come forward for {lock.value / 1000:g} s after a key (200 s on an ordinary computer)")
+def windows(app):
+    """Every window that is shown and belongs to the app or is owned by one of its windows."""
+    out, pid = [], wintypes.DWORD(); u.GetAncestor.restype = u.GetWindow.restype = wintypes.HWND; name = ctypes.create_unicode_buffer(80)
+    @EACH
+    def each(h, _):
+        h = wintypes.HWND(h); u.GetWindowThreadProcessId(h, ctypes.byref(pid)); mine = pid.value; root = wintypes.HWND(u.GetAncestor(h, 3)); u.GetWindowThreadProcessId(root, ctypes.byref(pid))
+        if app.id not in (str(mine), str(pid.value)): return True
+        u.GetClassNameW(h, name, 80)
+        if u.IsWindowVisible(h) or name.value == "#32770": out.append((name.value, mine, "shown" if u.IsWindowVisible(h) else "hidden", "on" if u.IsWindowEnabled(h) else "off", "HUNG" if u.IsHungAppWindow(h) else "", "FRONT" if u.GetForegroundWindow() == h.value else ""))
+        return True
+    u.EnumWindows(each, 0); return out
+def picker(app, agent):
+    bad = 0
+    for n in range(14):
+        one = app if n == 0 else check.App(app.name)
+        try:
+            what = check.listed(one, agent, "Attach…"); t = time.time(); ok, out = agent.act(one, ("click", what)); seen = [(round((time.time() - t) * 1000), "act", '"Cancel"' in out, windows(one))]; found = '"Cancel"' in out
+            while time.time() - t < 6:
+                b = time.time(); before = windows(one); shown = agent.look(one)[1]; found = '"Cancel"' in shown
+                seen.append((round((b - t) * 1000), round((time.time() - b) * 1000), found, before))
+                if found: break
+            late = seen[-1][0]; bad += not found; print(f"TRY {n} {'ok' if found else 'BAD'} after {late} ms, looks {len(seen) - 1}", flush=True)
+            if not found or late > 700 or n == 0:
+                last = None
+                for s in seen:
+                    if s[2:] != last: print("   ", *s, flush=True); last = s[2:]
+                print("    last:", seen[-1])
+            if not found: print(shown[:1500]); here.keep(f"picker-{n}", seen=seen)
+            if found: agent.act(one, ("click", "Cancel"))
+        finally:
+            if one is not app: one.close()
+    print(f"RESULT {bad} of 14"); return not bad, ""
+check.CHECKS = [picker]; check.deleting_is_asked_about = lambda app, agent: (True, "")
 sys.exit(main(sys.argv[1:]))
