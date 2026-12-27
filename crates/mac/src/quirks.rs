@@ -74,14 +74,16 @@ pub(crate) const OPENING: Duration = Duration::from_secs(10);
 /// 52054247279). The call is Apple's own and not documented, so it is looked up each time thirdhand starts, and
 /// done without if it is gone.
 pub fn bring_without_windows(run: u64) -> bool {
+    bring(run, 0x400)
+}
+/// With these options.
+pub fn bring(run: u64, options: u32) -> bool {
     /// How the system numbered processes before they had the numbers we know.
     #[repr(C)]
     #[derive(Default)]
     struct Serial(u32, u32);
     type SetFront = unsafe extern "C" fn(*mut Serial, u32, u32) -> i32;
     type SerialOf = unsafe extern "C" fn(i32, *mut Serial) -> i32;
-    /// "No windows", as CoreProcess calls it.
-    const NO_WINDOWS: u32 = 0x400;
 
     static CALLS: OnceLock<Option<(SetFront, SerialOf)>> = OnceLock::new();
     let calls = CALLS.get_or_init(|| {
@@ -105,7 +107,7 @@ pub fn bring_without_windows(run: u64) -> bool {
     let (Some((set, of)), Ok(pid)) = (calls, i32::try_from(run)) else { return false };
     let mut serial = Serial::default();
     // SAFETY: both get a place of ours that outlives the call.
-    unsafe { of(pid, &raw mut serial) == 0 && set(&raw mut serial, 0, NO_WINDOWS) == 0 }
+    unsafe { of(pid, &raw mut serial) == 0 && set(&raw mut serial, 0, options) == 0 }
 }
 
 /// Asks something in a window for these of itself and of all that is in it, in one question. Gives what each

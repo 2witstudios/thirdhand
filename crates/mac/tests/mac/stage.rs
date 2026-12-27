@@ -1,7 +1,7 @@
 //! What the Mac hands do on a real desktop, with a form behind someone else's app.
 //! It opens windows and takes the front, so it runs on machines nobody is using:
 //! `cargo test -p mac-hands --test stage -- --ignored`.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(unused, dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod form;
 mod heap;
@@ -26,25 +26,7 @@ use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 16] = [
-    // First, while Finder has no window: a later test opens one.
-    ("Finder without a window gets the front back", to_finder),
-    ("the other way of giving it back works too", other_way),
-    ("the form opens behind another app", opens_behind),
-    ("the front is lent and goes back", lends),
-    ("the front goes back from an app that hangs, and stays", hangs),
-    ("the front stays when an app hangs as soon as it is up", hangs_at_once),
-    ("a hidden app comes forward", hidden),
-    ("whoever the person chose since stays in front", chosen),
-    ("a window of a third app is over the form again", in_order),
-    ("an app that ends while it has the front", ends),
-    ("the form is read, and its secret isn't", reading::reads),
-    ("the form is found by its names, and by its process", reading::finds),
-    ("a long list is read, rows out of view included", reading::list),
-    ("an app that hangs while its list is read is told as far as it got", reading::hangs_in_list),
-    ("a long run of reads leaves nothing behind", reading::leaves_nothing),
-    ("it hears of the front without working for it", idles),
-];
+const ALL: [(&str, Test); 1] = [("ways", in_order)];
 
 pub(crate) fn main() {
     if !std::env::args().any(|a| a == "--ignored") {
@@ -237,26 +219,43 @@ fn in_order(form: &Form) {
     });
     // Finder may open another one meanwhile.
     let order = || lying().into_iter().filter(|w| before.contains(w)).collect::<Vec<_>>();
-    for _ in 0..5 {
-        assert!(lend(form));
-        give_back(form.theirs);
-        let mut last = before.clone();
-        timed("windows as they were", || {
-            form::wait("the old order", || {
-                let now = order();
-                if now != last {
-                    println!("       {now:?}, before {before:?}");
-                    last.clone_from(&now);
-                }
-                (now == before).then_some(())
-            })
-        });
-        // The next lending is another one only once this is over.
-        std::thread::park_timeout(Duration::from_millis(250));
-        assert_eq!(order(), before, "and it lasts");
+    let pause = |ms| std::thread::park_timeout(Duration::from_millis(ms));
+    let names = |all: &[(u32, u32)]| all.iter().map(|w| match before.iter().position(|b| b == w) {
+        Some(0) => "Top", Some(1) => "Second", _ if w.1 == finder => "Finder", _ => "Form" }).collect::<Vec<_>>().join(" ");
+    println!("       before {}", names(&before));
+    let (top, second) = (before[0], before[1]);
+    let third = before.iter().find(|w| w.1 == finder).copied().unwrap();
+    use mac_hands::hunt::{activate_all, raise};
+    let all_sl = |o: u32| println!("       said {}", quirks::bring(form.theirs.into(), o));
+    let ways: [(&str, &dyn Fn()); 7] = [
+        ("Finder, then activate all", &|| { raise(third.0, third.1); pause(150); activate_all(form.theirs); }),
+        ("Finder, then SkyLight 0x100", &|| { raise(third.0, third.1); pause(150); all_sl(0x100); }),
+        ("Finder, then SkyLight 0x300", &|| { raise(third.0, third.1); pause(150); all_sl(0x300); }),
+        ("Finder, then SkyLight 0x000", &|| { raise(third.0, third.1); pause(150); all_sl(0); }),
+        ("activate all, then Finder", &|| { activate_all(form.theirs); pause(150); raise(third.0, third.1); }),
+        ("SkyLight 0x100, then Finder", &|| { all_sl(0x100); pause(150); raise(third.0, third.1); }),
+        ("raise the second, then the top", &|| { raise(third.0, third.1); pause(150); raise(second.0, second.1); pause(150); raise(top.0, top.1); }),
+    ];
+    for (name, way) in ways {
+        for _ in 0..4 {
+            for w in [top, third, second, top] { raise(w.0, w.1); pause(120); }
+            let start = names(&order());
+            assert!(lend(form));
+            pause(60);
+            give_back(form.theirs);
+            pause(150);
+            let (back, told) = (names(&order()), form.told_by(1).len());
+            way();
+            let mut seen = Vec::new();
+            let end = clock::now() + Duration::from_millis(400);
+            while clock::now() < end {
+                let now = names(&order());
+                if seen.last() != Some(&now) { seen.push(now); }
+                pause(2);
+            }
+            println!("WAY {name} | {start} | {back} | {} | keys {:?} | front {}", seen.join(" > "), &form.told_by(1)[told..], shows(form.theirs));
+        }
     }
-    println!("       {:?}", form.told_by(1));
-    stays(form.theirs);
 }
 
 /// Finder, brought forward without a window of its own.

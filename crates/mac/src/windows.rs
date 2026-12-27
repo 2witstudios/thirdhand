@@ -112,6 +112,8 @@ pub(crate) fn remember(pid: i32) {
 
 /// The front is back with this app. Puts the windows back that lay over the other's, in a thread of its own.
 pub(crate) fn put_back(theirs: i32) {
+    lock(&ORDER).take();
+    if theirs != 0 { return; }
     let Some((pid, lay, turn)) = lock(&ORDER).as_ref().map(|o| (o.pid, o.over.clone(), o.turn)) else {
         return;
     };
