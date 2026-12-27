@@ -25,6 +25,13 @@ pub(crate) const MENU_LAGS: Duration = Duration::from_millis(1500);
 /// key (measured by the proof lane, runs 52070513944 and 52072326259).
 pub(crate) const MENU_CLOSES: Duration = Duration::from_millis(400);
 
+/// How long a browser that was just asked for its pages may take to bring them. Usually 2.3 s; one just started on
+/// a slow machine took more than 4 (`FINDINGS.md`). Until then it counts as not answering.
+pub(crate) const PAGES: Duration = Duration::from_secs(10);
+
+/// How long an app may take to hear that thirdhand is done with it. Nothing waits for an answer.
+pub(crate) const LAST_WORD: Duration = Duration::from_millis(100);
+
 /// How often to look whether a menu is gone from the screen. The app says that it closed, but the window server
 /// says nothing when it has.
 pub(crate) const WINDOW_SERVER: Duration = Duration::from_millis(5);

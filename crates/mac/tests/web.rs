@@ -72,8 +72,6 @@ fn sites(browser: &str, port: u16) {
     } else {
         let home = std::env::temp_dir().join(format!("thirdhand-web-{port}"));
         open.args(["-n", "--args", "--no-first-run", "--no-default-browser-check"]);
-        // Until the hands wake it up themselves.
-        open.arg("--force-renderer-accessibility");
         open.arg(format!("--user-data-dir={}", home.display())).arg(&address);
     }
     assert!(open.status().unwrap().success());

@@ -8,9 +8,10 @@ use objc2_foundation::{NSString, NSURL};
 
 use crate::act::No;
 use crate::ax::{El, Lost, Names, Value};
-use crate::clock;
 use crate::ears::Ears;
+use crate::wake::Wake;
 use crate::walk::{self, Facts, Kept, Rows, Tree};
+use crate::{clock, quirks};
 
 /// Asked of everything in a window, in the order of [`facts`].
 const FACTS: [&str; 12] = [
@@ -34,6 +35,9 @@ pub(crate) struct Session {
     pub(crate) pid: i32,
     pub(crate) app: El,
     pub(crate) ears: Ears,
+    /// The system's name for it.
+    key: String,
+    wake: Wake,
     kept: Kept<El>,
     facts: Names,
     rows: Names,
@@ -43,11 +47,13 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    pub(crate) fn new(pid: i32) -> Session {
+    pub(crate) fn new(pid: i32, key: &str) -> Session {
         Session {
             pid,
             app: El::app(pid),
             ears: Ears::new(pid),
+            key: key.to_owned(),
+            wake: Wake::default(),
             kept: Kept::new(),
             facts: Names::new(&FACTS),
             rows: Names::new(&["AXRows", "AXVisibleRows"]),
@@ -59,6 +65,7 @@ impl Session {
 
     pub(crate) fn read(&mut self, scope: Scope, until: Moment) -> Result<View, Trouble> {
         clock::trace("to read");
+        self.wake.ask(&self.app, &self.key, until);
         let at = clock::now();
         let top = self.app.ask(&self.top, until).map_err(trouble)?;
         let [in_use, windows, focus] = &top[..] else { return Err(Trouble::Hung) };
@@ -100,7 +107,8 @@ impl Session {
         let default = default.map(|b| self.kept.id(&b, false));
         clock::trace("read");
         self.listen(until);
-        Ok(View { at, controls, focus, default, files, cut })
+        let view = View { at, controls, focus, default, files, cut };
+        if self.wake.waits(&view) { Err(Trouble::Hung) } else { Ok(view) }
     }
 
     /// Has the app say what happens in it from now on.
@@ -162,6 +170,12 @@ impl Session {
             Some(el) => Some(self.kept.id(&el, false)),
             None => focus.unclear().then_some(Id(0)),
         }
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.wake.rest(&self.app, clock::now() + quirks::LAST_WORD);
     }
 }
 

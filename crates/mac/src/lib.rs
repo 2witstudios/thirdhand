@@ -23,6 +23,7 @@ mod popups;
 pub mod quirks;
 mod session;
 mod start;
+mod wake;
 mod walk;
 
 use act::No;
@@ -51,7 +52,12 @@ impl Mac {
         if !all.contains_key(&pid) {
             all.retain(|pid, _| front::runs(*pid));
         }
-        Ok(Arc::clone(all.entry(pid).or_insert_with(|| Arc::new(Mutex::new(Session::new(pid))))))
+        Ok(Arc::clone(all.entry(pid).or_insert_with(|| Arc::new(Mutex::new(Session::new(pid, &app.key))))))
+    }
+
+    /// Undoes what was asked of apps so that they would show their pages. Before the program ends.
+    pub fn rest(&self) {
+        lock(&self.sessions).clear();
     }
 
     fn carry_out(&self, permit: &Permit, until: Moment) -> Result<Answer, No> {

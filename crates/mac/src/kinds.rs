@@ -87,6 +87,23 @@ const BROWSERS: &[&str] = &[
     "app.zen-browser",
 ];
 
+/// Those among them that are built on Chrome.
+const CHROMIUM: &[&str] = &[
+    "com.google.chrome",
+    "org.chromium",
+    "com.microsoft.edgemac",
+    "com.brave.browser",
+    "company.thebrowser",
+    "com.vivaldi",
+    "com.operasoftware.opera",
+];
+
+/// Whether it is a browser built on Chrome.
+pub(crate) fn chromium(id: &str) -> bool {
+    let id = id.to_lowercase();
+    CHROMIUM.iter().any(|known| id.starts_with(known))
+}
+
 /// What an app is, by its bundle identifier.
 pub(crate) fn of(id: &str) -> Kind {
     let id = id.to_lowercase();
