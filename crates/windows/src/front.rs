@@ -282,7 +282,7 @@ pub(crate) fn no_more(pid: u32) {
     });
     let Some(front) = desk::front() else { return };
     // With nobody there no key can go astray, and it would keep the screen from locking.
-    if !may || ears::since_touched() > quirks::THERE {
+    if !may || !there() {
         return;
     }
     // Windows grants the right to one program at a time, and the app in front has it anyway: so nothing is
@@ -324,6 +324,10 @@ fn by(what: &str) -> bool {
     std::env::var("HOLD").is_ok_and(|h| h == what || h == "both")
 }
 
+fn there() -> bool {
+    std::env::var_os("NOBODY").is_none() && ears::since_touched() <= quirks::THERE
+}
+
 static UNTIL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn unlock() {
@@ -336,7 +340,7 @@ fn lock_it() {
     // SAFETY: takes a number.
     let ask = || unsafe { LockSetForegroundWindow(LSFW_LOCK) }.is_ok();
     let first = ask();
-    let there = ears::since_touched() <= quirks::THERE;
+    let there = there();
     let then = first || there && clicks::moved_by_nothing() && ask();
     println!("LOCK at once {first}, in the end {then}, someone there {there}");
     let end = ears::tick() + quirks::HUSH.as_millis() as u64;

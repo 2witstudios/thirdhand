@@ -73,11 +73,21 @@ pub(crate) fn is_held(window: HWND) -> bool {
     unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_NOACTIVATE.0 as isize != 0 }
 }
 
-/// Minimises the window in front if it isn't of an app of the tests, as the person does with its button.
+/// Minimises what else a hosted machine has open: a terminal, and a dialog for its performance. They would
+/// lie over the apps of the tests, and Alt+Tab goes to them.
 pub(crate) fn put_away() {
-    if kind_in_front() != "ContractForm" {
-        // SAFETY: takes a handle and a number.
-        let _ = unsafe { ShowWindowAsync(GetForegroundWindow(), SW_MINIMIZE) };
+    for class in [w!("CASCADIA_HOSTING_WINDOW_CLASS"), w!("ConsoleWindowClass"), w!("#32770")] {
+        let mut last = None;
+        // SAFETY: the name outlives the call; the others take a handle and a number.
+        while let Ok(next) = unsafe { FindWindowExW(None, last, class, None) } {
+            // SAFETY: as above.
+            unsafe {
+                if IsWindowVisible(next).as_bool() && !IsIconic(next).as_bool() {
+                    let _ = ShowWindowAsync(next, SW_MINIMIZE);
+                }
+            }
+            last = Some(next);
+        }
     }
 }
 

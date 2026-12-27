@@ -161,8 +161,11 @@ fn measure() {
                 if text.contains("FAILED") { println!("{name}: {}", text.lines().take(3).collect::<Vec<_>>().join(" | ")) }
                 all.push(format!("{times}x{}.{}ms", longest / 10, longest % 10));
             }
-            println!("RESULT {how}; may come {right}; {name}: {}", all.join(" "));
+            println!("RESULT {how}, nobody {}; may come {right}; {name}: {}", std::env::var_os("NOBODY").is_some(), all.join(" "));
         }
+    }
+    if std::env::var_os("NOBODY").is_some() {
+        return;
     }
     for what in ["click in the agent's app", "Alt+Tab", "a program they start", "a dialog of theirs", "ended, then it raises itself", "works on, and it raises itself"] {
         let mut all = Vec::new();
@@ -171,7 +174,8 @@ fn measure() {
             let before = last_input();
             let me = std::env::current_exe().unwrap();
             let mut works = Command::new(me).args(["--ignored", "--exact", "works_until_it_is_ended"]).env("WORKS", "1").stdout(std::process::Stdio::null()).spawn().unwrap();
-            pass(&form.hands, 1200);
+            let told = form.told().len();
+            wait(&form.hands, "its first steps", || form.told().len() > told + 2);
             let zero = last_input() != before;
             let raises = || {
                 // SAFETY: a message with numbers.
