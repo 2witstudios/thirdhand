@@ -6,7 +6,8 @@ use serde_json::{Value, json};
 
 use crate::apple::Apple;
 use crate::brief::{Brief, Categories, Language};
-use crate::check::{AGE_EXTRA, Files};
+use crate::check::Files;
+use crate::lists::AGE_EXTRA;
 use crate::parts;
 use crate::plan::{Act, Change, Plan, Waiting, Want, Write, link};
 use crate::shots;
@@ -95,6 +96,9 @@ pub fn look(apple: &Apple<'_>, app: &Value, ready: &Ready) -> Result<Plan, Troub
     let from = ours.or(before.copied()).unwrap_or(&Value::Null);
     let words_at = format!("/v1/appStoreVersions/{}/appStoreVersionLocalizations", id(from));
     let there = if from.is_null() { Vec::new() } else { apple.list(&words_at)? };
+    if ours.is_none() && !from.is_null() {
+        next.before.push(Stood::all(Read::List(words_at.clone()), &there));
+    }
     let at = if ours.is_some() { &mut plan } else { &mut next };
     other_languages(brief, &there, "the version", at);
     languages(brief, (&there, &words_at), ("appStoreVersion", from), &VERSION_TEXTS, at);
@@ -104,6 +108,12 @@ pub fn look(apple: &Apple<'_>, app: &Value, ready: &Ready) -> Result<Plan, Troub
     info(apple, &path, ready, ours.is_some(), &mut plan, &mut next)?;
     if ours.is_none() {
         next.of_the_next();
+        // The new version gets what the one before has at that moment, so that is read once more right before.
+        plan.before = std::mem::take(&mut next.before);
+        plan.writes
+            .iter_mut()
+            .filter(|w| w.makes_the_version())
+            .for_each(|w| w.stood.extend(plan.before.clone()));
     }
     let build = parts::build(apple, app, brief, ours, &mut plan)?;
     if let Some(build) = build {
@@ -253,7 +263,7 @@ fn details(
     if let Some(answers) = &brief.age_rating {
         let path = format!("/v1/appInfos/{}/ageRatingDeclaration", id(info));
         let have = apple.read(&path)?;
-        for extra in AGE_EXTRA.iter().filter(|e| !answers.contains_key(**e)) {
+        for extra in AGE_EXTRA.iter().map(|e| e.0).filter(|e| !answers.contains_key(*e)) {
             if let Some(value) = have["attributes"][extra].as_str().filter(|v| !v.is_empty() && *v != "NONE")
             {
                 let none = if extra.ends_with("verride") || extra.ends_with("V2") { "NONE" } else { "" };
@@ -314,7 +324,7 @@ fn categories(c: &Categories, (info, infos): (&Value, &str), plan: &mut Plan) {
     if !changes.is_empty() {
         let act = Act::send("PATCH", format!("/v1/appInfos/{}", id(info)), json!({ "data": data }));
         let slots = changes.iter().map(|c| c.what.as_str());
-        let stood = Some(Stood::thing(Read::List(infos.to_owned()), info, slots));
+        let stood = vec![Stood::thing(Read::List(infos.to_owned()), info, slots)];
         plan.writes.push(Write { changes, act, stood });
     }
 }

@@ -9,6 +9,7 @@ use crate::bounds::{Bounds, STORE, SUBMIT};
 use crate::secrets::{Key, Secrets};
 use crate::trouble::Trouble;
 use crate::wire::{Answer, Body, Request, Sent, Wire, json};
+use crate::words::Quotes;
 
 /// Where Apple answers.
 pub const APPLE: &str = "https://api.appstoreconnect.apple.com";
@@ -103,6 +104,11 @@ impl<'a> Apple<'a> {
     /// Something Apple said that may not be shown.
     pub fn keep_secret(&self, value: &Value) {
         self.secrets.borrow_mut().add(value.as_str().unwrap_or(""));
+    }
+
+    /// To put names into a question.
+    pub(crate) fn quotes(&self) -> Quotes {
+        Quotes::of(&self.secrets.borrow())
     }
 
     /// How many requests changed something, or may have.

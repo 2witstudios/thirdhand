@@ -88,7 +88,7 @@ pub(crate) fn submit(
         (Yes::Code(code), _) => given(code),
         (Yes::Person(_), Next::Wait(_)) => None,
         (Yes::Person(person), _) => {
-            person.agrees(&question(ready, app, &stand, &all))?;
+            person.agrees(&question(ready, app, &stand, &all, &apple.quotes()))?;
             Some(hour)
         }
     };
@@ -101,7 +101,11 @@ pub(crate) fn submit(
         }
         let name = person::name(&ready.brief);
         say(&format!("submit  {name}, for {}. {}", ready.brief.app.platform, goes_out(&stand.version)));
-        say(&format!("submit  On the store it is called {}. {}", names(&all), reaches(&all)));
+        say(&format!(
+            "submit  On the store it is called {}. {}",
+            names(&all, &apple.quotes()),
+            reaches(&all)
+        ));
         if state(&stand.version) == "DEVELOPER_REJECTED" {
             say("submit  This version was submitted before and taken back");
         }

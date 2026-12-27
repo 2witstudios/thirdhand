@@ -1,6 +1,7 @@
 //! What the pages are told. A page draws only this, and it comes late.
 
 use app_store::check::AGE;
+use app_store::lists::LANGUAGES;
 use serde_json::{Map, Value, json};
 
 use super::record::{BUNDLES, CATEGORIES, PEOPLE, PLATFORMS};
@@ -10,9 +11,6 @@ use crate::api::review::inside;
 use crate::api::rules::{SLOTS, open};
 use crate::api::store::{Store, Thing};
 
-/// Languages a new app can begin with. The list is long, so that it has to be scrolled.
-const LANGUAGES: &str = "ar-SA ca cs da de-DE el en-AU en-CA en-GB en-US es-ES es-MX fi fr-CA fr-FR he hi hr hu id \
-                         it ja ko ms nl-NL no pl pt-BR pt-PT ro ru sk sv th tr uk vi zh-Hans zh-Hant";
 impl Site {
     /// What is at an address of the pages. None when there is nothing.
     pub(super) fn show(&self, path: &str) -> Option<Value> {
@@ -51,7 +49,7 @@ impl Site {
             .collect();
         json!({ "apps": apps, "agreement": self.agreement.get(), "platforms": PLATFORMS, "people": PEOPLE,
             "bundles": BUNDLES.iter().filter(free).collect::<Vec<_>>(),
-            "languages": LANGUAGES.split(' ').collect::<Vec<_>>() })
+            "languages": LANGUAGES[..] })
     }
 
     fn app(&self, store: &mut Store, app: &Thing) -> Value {

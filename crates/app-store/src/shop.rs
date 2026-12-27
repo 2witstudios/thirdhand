@@ -229,7 +229,7 @@ fn available(
         let change = |what: &str, want| Change { what: what.to_owned(), of: None, have: Value::Null, want };
         let changes =
             vec![change("countries", json!(want)), change("countries Apple adds later", json!(new))];
-        plan.writes.push(Write { changes, act, stood: Some(Stood::nothing(at)) });
+        plan.writes.push(Write { changes, act, stood: vec![Stood::nothing(at)] });
         return Ok(());
     }
     if now["attributes"]["availableInNewTerritories"] == new {
@@ -319,25 +319,18 @@ pub(crate) fn store(
     let named: BTreeSet<String> =
         plan.writes.iter().flat_map(|w| &w.changes).map(|c| c.to_string()).collect();
     let seen = plan.writes.iter().flat_map(|w| &w.changes).map(Change::exact).collect();
-    if let Yes::Person(person) = yes {
-        let live_now = live(apple, app)?;
-        let when = match live_now {
-            Live::Yes => "It is on the App Store: this reaches people at once, without a review.",
-            Live::No => "It isn't on the App Store yet.",
-            Live::Perhaps => {
-                "It is on its way to the App Store or there already, so this can reach people at once, without a review."
-            }
-        };
-        person.agrees(&person::store(app, brief, &plan, when))?;
-        if live(apple, app)? != live_now {
-            return Err(Trouble::Failed(
-                "Whether the app is on the App Store changed while the person was asked. Nothing was changed. Run \
-                 this again: it asks anew"
-                    .to_owned(),
-            ));
+    let on_the_store = live(apple, app)?;
+    let when = match on_the_store {
+        Live::Yes => "It is on the App Store: this reaches people at once, without a review.",
+        Live::No => "It isn't on the App Store yet.",
+        Live::Perhaps => {
+            "It is on its way to the App Store or there already, so this can reach people at once, without a review."
         }
+    };
+    if let Yes::Person(person) = yes {
+        person.agrees(&person::store(app, brief, &plan, when, &apple.quotes()))?;
     }
-    let whose = format!("{} {}", brief.app.bundle_id, id(app));
+    let whose = format!("{} {} {when}", brief.app.bundle_id, id(app));
     let ours = self::code([whose].into_iter().chain(named.iter().cloned()));
     if let Yes::Code(code) = yes
         && code != Some(&ours)
@@ -347,7 +340,7 @@ pub(crate) fn store(
                 "The code is for other changes than there are now. Nothing was changed. Show the person these:",
             );
         }
-        if live(apple, app)? != Live::No {
+        if on_the_store != Live::No {
             say("This app is on the App Store. These changes reach people at once, without a review:");
         }
         return Ok((
@@ -357,7 +350,12 @@ pub(crate) fn store(
     }
     apple.may_change_store();
     // The yes was for these and nothing else.
-    let plan = fill::until_same(apple, &mut || look(apple, app, brief), &Bound::Seen(&seen), say)?;
+    let plan = fill::until_same(
+        apple,
+        &mut || look(apple, app, brief),
+        &Bound::Seen(&seen, app, on_the_store),
+        say,
+    )?;
     Ok((plan, String::new()))
 }
 

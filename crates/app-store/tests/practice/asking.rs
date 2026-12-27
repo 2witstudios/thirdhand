@@ -156,11 +156,11 @@ fn what_changes_at_apple_while_the_person_thinks_is_looked_at_again() {
     let mut client = Client::new(fake);
     let apple_ = client.apple.clone();
     let mut released = |q: &str| {
-        assert!(q.ends_with("It isn't on the App Store yet."), "{q}");
+        assert!(q.contains("? It isn't on the App Store yet."), "{q}");
         set(&apple_.fake(), "appStoreVersions", "appVersionState", json!("READY_FOR_DISTRIBUTION"));
         yes(q)
     };
-    let says = "on the App Store changed while the person was asked";
+    let says = "Whether the app is on the App Store changed";
     client.run(&selling::other(), "store", &mut released).ends(1, says);
     assert_eq!(client.apple.fake().writes(), Vec::<String>::new());
 
