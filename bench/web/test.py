@@ -26,6 +26,10 @@ try:
     step("a drop-down, by one word", {"category": "Developer Tools"}, ("choose", "Category", "Games"), ("choose", "Category", "developer"))
     step("a checkbox and a radio button", {"phased": True, "when": "auto"}, ("click", "Phased release"), ("click", "Release automatically"))
     step("a list the page draws and loads itself", {"build": "42"}, ("click", "Build"), ("wait", "Build 42"), ("click", "Build 42"))
+    step("a list with a group around its options", {"region": "Asia"}, ("click", "Europe"), ("click", "Asia"))
+    step("a list with named groups", {"region": "Oceania"}, ("click", "Oceania"))
+    if not WINDOWS:  # there an ordinary list's items are rows, which a list to choose from has too
+        out = c.look(a)[1]; plain = [l for l in out.splitlines() if "Plain " in l]; check("words that are only there to be read can't be clicked", len(plain) >= 4 and not any("[e" in l for l in plain), plain or out)
     step("a control out of view", {"below": 1}, ("click", "Below the fold"))
     out = step("saving", {"saved": {"version": "1.2", "notes": "Faster.\nFixes.", "description": "Second", "category": "Developer Tools", "phased": True, "when": "auto", "build": "42"}}, ("click", "Save draft"))
     check("the answer has what the page said", "Draft saved" in out, out)
