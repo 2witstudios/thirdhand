@@ -5,7 +5,7 @@ Every block marked `example` is run by `crates/engine/tests/contract.rs` against
 
 ## 1. The two tools
 
-`look {app?, file?, filter?}` shows an app's window as text. Without `app` it lists the running apps. `file` is opened first; `filter` keeps only lines that contain it, or is the ref of a control whose text was cut, to get it whole (section 4).
+`look {app?, file?, filter?}` shows an app's window as text. Without `app` it lists the running apps. `file` is opened first; `filter` keeps only lines that contain it, or is the ref of a control whose text was cut, to get it whole (section 4). A ref has a small letter: `e12` is one, and `E12` a cell of a sheet.
 
 `act {app, steps}` does steps in order and answers with one receipt for each, then the window as it is afterwards.
 
@@ -434,7 +434,7 @@ A step is judged by everything it can reach, as the app names it and not as the 
 
 It runs if all of that is known to be harmless:
 
-- **Writing in a text field**, moving the cursor, scrolling, showing a list of options. In a spreadsheet's cell not what begins like a formula, unless it only works with what is in the sheet. A letter key where nothing is being written asks, and so do F-keys.
+- **Writing in a text field**, moving the cursor, scrolling, showing a list of options. In a field with a list, writing the name of something risky, “Delete original”, is choosing it there, and judged like that. In a spreadsheet's cell not what begins like a formula, unless it only works with what is in the sheet. A letter key where nothing is being written asks, and so do F-keys.
 - **A choice that something still has to commit**: an option, a checkbox, a radio button, a number. That is a button that commits beside one that cancels, in the same dialog or an app's own window. There a button such as Apply is enough by itself; Save isn't, which may be for something else. That button is judged too, and its question shows what was chosen. Where nothing commits a choice, it counts at once, and is like a button: known, or asked. A switch outside a dialog always counts at once, and so does everything where the window says so.
 - **A list that only orders or shows**: "Sort by", "Page size". An option called by a harmless name, such as Close or Plus, isn't harmless by that.
 - **A row**, by a click, in a list that itself shows which one is chosen, or in a file manager. Opening one asks, unless it is a plain text file: it can ring somebody or run something. A row whose whole name is a known folder (Inbox, Sent, Trash, Downloads…, with or without a count) runs there too, though its name may speak of deleting or sending: it only shows what is in it. Under "Move to" the same click moves something there, so the list has to show itself as one to look into, and nothing may speak against that. One of its rows is chosen. It was there before anything was done in this app for an agent, in this call or an earlier one, under the same name; what came up later may ask where something goes. It isn't in a dialog, the cursor isn't in a field, no other row is known to do something, and nothing before it in its window speaks of choosing or moving, be it a text or a button. Else it asks. Not noticed: a list like that which the person opened themselves, with nothing before it that says what it is for.

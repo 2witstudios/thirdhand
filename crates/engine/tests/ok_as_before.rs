@@ -61,7 +61,7 @@ const OTHERS: [&str; 15] = [
 ];
 /// Those that say themselves what they do are stopped by what is chosen there as well.
 const NAMED: [&str; 5] = ["Send", "Delete", "Buy now", "Share", "Reset"];
-const CHOSEN: [&str; 3] = ["ticked", "chosen", "row"];
+const CHOSEN: [&str; 3] = ["ticked", "chosen", "typed or chosen"];
 
 fn dialog_with(name: &str, place: &str, says: &str) -> (View, Control) {
     let ok = named(Role::Button, name);

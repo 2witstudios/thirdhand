@@ -115,4 +115,9 @@ fn other_filters_look_for_lines() {
     assert!(look(&desk, "e7").contains("Room e7") && look(&desk, "e7").contains("e7 is free"));
     assert!(look(&desk, "e7 is").contains("e7 is free") && !look(&desk, "e7 is").contains("Room"));
     assert!(look(&desk, "e1").contains("[e1] button \"Room e7\""));
+    // Refs are told in small letters. In capitals it is a cell of a sheet.
+    let sheet =
+        self::desk(vec![w(Role::Field, "A1").holds(&"x".repeat(500)), w(Role::Field, "E1").holds("45")]);
+    let cell = look(&sheet, "E1");
+    assert!(cell.contains("textfield \"E1\" = \"45\"") && !cell.contains("| x"), "{cell}");
 }

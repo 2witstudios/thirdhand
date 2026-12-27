@@ -10,10 +10,10 @@ const PART: usize = 12_000;
 /// Stands before each line of it, so that none can pass for a control's line.
 const MARK: &str = "| ";
 
-/// The control and the part of its text that a filter asks for: `e12`, or `e12 2` for the second part.
+/// The control and the part of its text that a filter asks for: `e12`, or `e12 2` for the second part. "E12" is a cell of a sheet.
 pub(crate) fn asks(filter: &str) -> Option<(u32, usize)> {
     let mut words = filter.split_whitespace();
-    let number = words.next()?.strip_prefix(['e', 'E'])?.parse().ok()?;
+    let number = words.next()?.strip_prefix('e')?.parse().ok()?;
     let part = words.next().map_or(Some(1), |n| n.parse().ok().filter(|n| *n > 0))?;
     words.next().is_none().then_some((number, part))
 }

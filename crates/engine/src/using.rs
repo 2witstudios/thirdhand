@@ -13,9 +13,10 @@ use crate::place::Site;
 use crate::price::Prices;
 use crate::reach::MANY;
 use crate::risk::{Risk, blank, legible, opens, title, told};
-use crate::saving::{saves_more, sets};
+use crate::saving::saves_more;
 use crate::says::{agreed, asked_beside, asked_of, refused, risks, said_around, scope, sentence};
-use crate::view::{Control, Role, Tick, View};
+use crate::set::{about, idle, in_dialogs, sets, writes_only};
+use crate::view::{Control, Role, View};
 
 /// Whether using it chooses it, or turns it on or off.
 pub(crate) fn chooses(c: &Control) -> bool {
@@ -79,8 +80,10 @@ pub(crate) fn used_in(app: &App, c: &Control, view: &View, around: &[Control]) -
     let shown = !(view.partial() || step.more || names::agrees(&c.label) && all.says.is_empty());
     if !only_goes && kept(c) && shown && !at_once(&step.texts) && told(&c.label) {
         let what = vec![c.role.word().to_owned(), c.label.clone()];
-        // Save keeps what is there already. Whatever is filled in for another button is what it makes.
-        let makes = step.kind == Kind::Makes && around.iter().any(|o| o.id != c.id && sets(o));
+        // Save and Apply keep what is there already. Whatever is filled in for another button is what it makes.
+        let makes = step.kind == Kind::Makes
+            && !names::commits(&c.label)
+            && around.iter().any(|o| o.id != c.id && sets(o));
         found.habit = habit(app, view, around, Some(c.id), what).map(|h| Habit { makes, ..h });
     }
     found.says = all.says.into_iter().map(str::to_owned).collect();
@@ -160,7 +163,7 @@ impl Kind {
             // What its window says of an answer is all told by what it agrees to, or refuses.
             Source::Warnings => !matches!(self, Kind::Makes | Kind::Does),
             Source::Agreed | Source::Filled => !matches!(self, Kind::Agrees | Kind::Makes),
-            Source::Chosen => self != Kind::Does,
+            Source::Chosen => !matches!(self, Kind::Agrees | Kind::Makes | Kind::Does),
             // Icons without a name are everywhere, and none of them changes what "Copy" or "Cancel" does.
             Source::Picture => !matches!(self, Kind::Agrees | Kind::Makes | Kind::Does),
             Source::Refused => self != Kind::Refuses,
@@ -316,30 +319,41 @@ impl<'v> Step<'v> {
         let mut found = Vec::new();
         for set in self.around.iter().filter(|o| o.id != self.c.id && (sets(o) || other(o))) {
             found.push(Risk::Unclear);
-            // Nobody agrees to a box that isn't ticked.
-            if set.tick == Some(Tick::Off) {
-                continue;
-            }
-            let label = if set.role.writes() && names::detail(&set.label) { "" } else { &set.label };
-            for text in [label, &*set.value] {
-                found.extend(risks(text));
-                // A choice also does what making it would. What is written in a field is only text.
-                found.extend(names::risks(text).into_iter().filter(|_| !set.role.writes()));
-            }
-            let costs = self.prices.cost(&set.label) || self.prices.cost(&set.value);
-            found.extend(costs.then_some(Risk::Pay));
+            found.extend(self.does(set, None));
         }
         Fact::from(found)
     }
 
-    /// A button that says itself what it does also does what is chosen in its dialog: "Send" beside a ticked "Delete
-    /// original". What else stands there is no part of it: another button, or what is written in a field.
+    /// What it comes to that this is set, under a text that says what it is about. Nobody agrees to what is off.
+    fn does(&self, set: &Control, about: Option<&str>) -> Vec<Risk> {
+        if idle(set) {
+            return Vec::new();
+        }
+        let label = if set.role.writes() && names::detail(&set.label) { "" } else { &set.label };
+        let mut found = Vec::new();
+        for text in [label, &set.value, about.unwrap_or("")] {
+            found.extend(risks(text));
+            found.extend(self.prices.cost(text).then_some(Risk::Pay));
+            // A choice also does what making it would. What is written in a field is only text.
+            found.extend(names::risks(text).into_iter().filter(|_| !writes_only(set)));
+        }
+        found
+    }
+
+    /// A button also does what is chosen in every dialog that is open there: "Send" beside a ticked "Delete original", or
+    /// in one that only asks once more. What else stands there is no part of it: another button, what is written in a
+    /// field, or the name of a row.
     fn chosen(&self) -> Fact<'v> {
-        let off = |o: &Control| o.id == self.c.id || o.role.writes() || o.tick == Some(Tick::Off);
-        let set = self.view.dialog(self.c.id).into_iter().flatten().filter(|o| sets(o) && !off(o));
-        let says: Vec<&str> = set.flat_map(|o| [&*o.label, &*o.value]).collect();
-        let costs = says.iter().any(|t| self.prices.cost(t)).then_some(Risk::Pay);
-        Fact::from(says.iter().flat_map(|t| [names::risks(t), risks(t)].concat()).chain(costs))
+        let all = &self.view.controls;
+        let is = |o: &Control| sets(o) && !writes_only(o) && o.role != Role::Row && o.id != self.c.id;
+        let open = in_dialogs(all).filter(|(_, o)| is(o) && self.view.dialog(self.c.id).is_some());
+        Fact::from(open.flat_map(|(at, set)| {
+            let unread = set.tick.is_some() && blank(&set.label) && !idle(set);
+            // An answer has every text around it already.
+            let told = || self.kind != Kind::Does && self.around.iter().any(|o| o.id == set.id);
+            let about = about(all, at).filter(|_| !told());
+            self.does(set, about).into_iter().chain(unread.then_some(Risk::Unread))
+        }))
     }
 
     /// Nobody knows what a picture says that couldn't be read.
