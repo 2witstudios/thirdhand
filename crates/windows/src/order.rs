@@ -1,15 +1,18 @@
 //! What lies over what: an app that is worked in from behind stays behind, with all that it opens.
 
+use std::sync::Mutex;
+
 use hands::Moment;
+use windows::Win32::Foundation::RECT;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GA_ROOT, GW_HWNDPREV, GWL_EXSTYLE, GetAncestor, GetWindow, GetWindowLongPtrW, HWND_TOP,
+    GA_ROOT, GW_HWNDPREV, GWL_EXSTYLE, GetAncestor, GetWindow, GetWindowLongPtrW, GetWindowRect, HWND_TOP,
     SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSENDCHANGING, SWP_NOSIZE,
     SetWindowPos, WS_EX_TOPMOST,
 };
 
 use crate::desk::{self, Win, at};
-use crate::front::{State, state};
-use crate::{clicks, clock, ears};
+use crate::front::{State, state, theirs};
+use crate::{clicks, clock, ears, lock, quirks};
 
 /// Puts the windows of an app that was opened for an agent behind the one in front then. Windows lays a new
 /// window on top even when it doesn't get the front, and a click meant for the person's own would land in it.
@@ -43,7 +46,7 @@ pub(crate) fn lay_on_its_app(window: isize) {
     if unsafe { GetAncestor(at(window), GA_ROOT) } != at(window) {
         return;
     }
-    let (pid, front) = (desk::app_of(window), desk::front());
+    let (pid, front) = (desk::app_of(window), theirs());
     if !state(|s| s.kept(pid)) || front.is_some_and(|w| desk::app_of(w) == pid) {
         return;
     }
@@ -71,7 +74,7 @@ pub(crate) fn lay_on_its_app(window: isize) {
 /// in front goes back: a list onto its app, and the app itself right behind the one in front. A click of the
 /// person's in their own window changes nothing about that. Going to the app does: see [`raise`].
 pub(crate) fn reordered() {
-    let Some(front) = desk::front().filter(|f| !always_on_top(*f) && !desk::is_desktop(*f)) else { return };
+    let Some(front) = theirs().filter(|f| !always_on_top(*f) && !desk::is_desktop(*f)) else { return };
     let theirs = desk::app_of(front);
     let kept: Vec<(u32, Vec<isize>)> = state(|s| {
         let mine = |(pid, t): &(&u32, &(u64, Moment))| **pid != theirs && t.1 > clock::now();
@@ -109,21 +112,41 @@ pub(crate) fn came_over(window: isize, theirs: isize) -> bool {
 
 /// Whether any such window lies there now.
 pub(crate) fn anything_over() -> bool {
-    let Some(theirs) = desk::front() else { return false };
+    let Some(theirs) = theirs() else { return false };
     let over = desk::windows().into_iter().take_while(|w| w.handle != theirs);
     over.into_iter().any(|w| came_over(w.handle, theirs))
 }
 
+/// Windows that were laid behind others: when, and where they are.
+static LAID: Mutex<Vec<(u64, RECT)>> = Mutex::new(Vec::new());
+
+/// Where they were laid so short ago that Windows may still send a click to them.
+pub(crate) fn just_laid() -> Vec<RECT> {
+    let mut laid = lock(&LAID);
+    laid.retain(|(at, _)| ears::tick() - at < quirks::STRAYS.as_millis() as u64);
+    laid.iter().map(|(_, place)| *place).collect()
+}
+
+fn note(window: isize) {
+    let mut place = RECT::default();
+    // SAFETY: takes a handle, and the rectangle lives here.
+    if unsafe { GetWindowRect(at(window), &mut place) }.is_ok() {
+        lock(&LAID).push((ears::tick(), place));
+    }
+}
+
 /// Lays a window right behind another. It waits for no app.
 pub(crate) fn lay(window: isize, behind: isize) {
+    note(window);
     let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
     // SAFETY: handles and numbers.
     let _ = unsafe { SetWindowPos(at(window), Some(at(behind)), 0, 0, 0, 0, how) };
 }
 
 /// The same, at once, also while its app is too busy to be asked. Whoever calls this waits for the app in the
-/// end, to which the system tells what became of its window, so it is for a thread that has time.
+/// end, so it is for a thread that has time.
 pub(crate) fn lay_now(window: isize, behind: isize) {
+    note(window);
     let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING;
     // SAFETY: handles and numbers.
     let _ = unsafe { SetWindowPos(at(window), Some(at(behind)), 0, 0, 0, 0, how) };

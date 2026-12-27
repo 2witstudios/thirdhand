@@ -244,6 +244,8 @@ fn what_an_app_raises_later_goes_back() {
             }
             over()
         };
+        // It is said to be in front a moment before it is on top.
+        wait(&form.hands, "their window on top", || !over());
         if over_before {
             // Raised before anything was done in it: that is how the person has it.
             raise();

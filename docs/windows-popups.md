@@ -26,7 +26,19 @@ Each cell has the list first, then the menu.
 | Electron | 0, 7 | 0, 9 | 0, 9 |
 | A page in Chrome | 0, 0 | 0, 0 | 0, 0 |
 
-**A click in just that time.** A window of the person's was clicked as soon as a list or menu lay over it, 18 tries for each of the six on both Server 2025 and ARM. 69 of the 216 clicks came in time. In 23 of those a menu lay under the pointer. No click chose anything that wasn't asked for, and no menu command ran twice. After choosing, thirdhand reads the value again and says so if it isn't the one asked for.
+**A click in just that time.** A window of the person's was clicked as soon as a list or menu lay over it, 24 tries for each of the six on both Server 2025 and ARM. The test wants every such click in the person's window, and no command run twice; on ARM, 107 of 108 menu clicks in WinForms and Electron arrived, and at the other one a window of the hosted machine's own most likely lay there ([run](https://github.com/2witstudios/thirdhand/actions/runs/52088458760)). Before that was built, such a click did choose from a menu: Electron's "Refresh" ran twice on Server 2025, in 2 of 6 tries ([run](https://github.com/2witstudios/thirdhand/actions/runs/52075843149)).
+
+How: just before a step that is known to open a list, a menu or a dialog, thirdhand asks Windows to show it each click first. It stops asking once that lies behind, after 500 ms at most. A click that comes while a menu lies there, or up to 100 ms after it was put behind, is taken and sent again right after a move that goes nowhere. Without that move Windows can still send it to the menu, although the person's window is on top again. If the menu isn't gone after 100 ms, the click goes nowhere.
+
+- The click that is sent again counts as made up. It can't answer thirdhand's own question, and a program that refuses made-up clicks ignores it.
+- A dialog that comes by itself is not looked after this way, only put behind.
+- Touch and pen are not covered.
+- If Windows refuses to show the clicks, the step is done all the same, and nothing says so yet.
+- thirdhand looks only at where a button goes down or up, and keeps nothing.
+
+For the pointer the asking costs 0.02 to 0.04 ms a move. With every core busy, the slowest 5 % of its moves took 0.10 to 0.13 ms, and 0.07 to 0.09 ms without it ([800 moves each way, Server 2025 and ARM](https://github.com/2witstudios/thirdhand/actions/runs/52082769387)).
+
+After choosing, thirdhand reads the value again and says so if it isn't the one asked for.
 
 **A click on a menu's shadow** goes to the person's window below: 20 of 20 on Windows 11 on ARM, with WinForms. Server 2025 draws no shadows, so it isn't tested there. The shadow can lie over the person's window for about 110 ms.
 

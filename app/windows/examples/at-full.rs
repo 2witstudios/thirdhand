@@ -23,7 +23,13 @@ fn main() {
     if std::env::var_os("GITHUB_ACTIONS").is_some() {
         let want = std::env::args().nth(1).unwrap_or_default();
         let done = match want.as_str() {
-            "serve" => stays::serve(true, Box::new(Everyone)),
+            "serve" => {
+                // One test wants made-up clicks treated as they are for everybody.
+                if std::env::args().nth(2).as_deref() != Some("--made-up-is-made-up") {
+                    windows_hands::person::made_up_clicks_are_theirs();
+                }
+                stays::serve(true, Box::new(Everyone))
+            }
             want => stays::ask(want).unwrap_or_else(|| Err("no such thing".to_owned())),
         };
         match done {

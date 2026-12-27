@@ -46,6 +46,12 @@ fn is_front(window: isize) -> bool {
     desk::front() == Some(window)
 }
 
+/// The window in front, or the last one that was: for some 100 ms after a window has gone, Windows may have
+/// none in front.
+pub(crate) fn theirs() -> Option<isize> {
+    desk::front().or_else(|| Some(state(|s| s.last)).filter(|w| desk::shown(*w)))
+}
+
 /// Asks the system to bring a window forward. Waits for nobody: an app in front that hangs would hold
 /// whoever joins it, so that is left to another thread.
 fn ask_for(window: isize) {
@@ -215,9 +221,9 @@ pub(crate) fn opened(pid: u32, theirs: Option<isize>, since: u64) {
 pub(crate) fn hush(pid: u32, windows: &[Win]) {
     let end = clock::now() + quirks::HUSH;
     let above: Vec<isize> = {
-        let front = desk::front();
-        let before = desk::windows().into_iter().take_while(|w| Some(w.handle) != front);
-        before.filter(|w| desk::app_of(w.handle) == pid).map(|w| w.handle).collect()
+        let (front, all) = (theirs(), desk::windows());
+        let first = all.iter().position(|w| Some(w.handle) == front).unwrap_or(0);
+        all[..first].iter().filter(|w| desk::app_of(w.handle) == pid).map(|w| w.handle).collect()
     };
     state(|s| {
         if !s.kept(pid) {

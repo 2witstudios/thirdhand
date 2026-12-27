@@ -33,6 +33,7 @@ mod read;
 mod rows;
 mod session;
 mod start_menu;
+mod taken;
 mod turn;
 mod uia;
 

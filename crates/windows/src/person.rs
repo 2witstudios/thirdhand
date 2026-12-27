@@ -34,6 +34,13 @@ pub fn stop_key(stop: impl Fn()) {
     }
 }
 
+/// For the tests of a hosted machine, where nobody's hand is on the mouse: a made-up click counts as the
+/// person's when it could go astray. The shipped program never calls this.
+#[doc(hidden)]
+pub fn made_up_clicks_are_theirs() {
+    crate::clicks::MADE_UP_TOO.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
 /// Whether this process is on a desktop. Services are not, and see nothing.
 pub fn has_a_desktop() -> bool {
     let mut session = 0;
