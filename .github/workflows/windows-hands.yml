@@ -53,7 +53,11 @@ jobs:
       - name: Lists tell their app, and how long reading takes
         if: success() || failure()
         timeout-minutes: 3
-        run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture --test-threads 1 lists reading behind raises how_late choice
+        run: cargo test -p windows-hands --locked --test contract -- --ignored --nocapture --test-threads 1 lists reading behind raises how_late
+      - name: What the person does goes first
+        if: success() || failure()
+        timeout-minutes: 2
+        run: cargo test -p windows-hands --locked --test theirs -- --ignored --nocapture --test-threads 1
       - name: Nobody answers for the person
         if: success() || failure()
         timeout-minutes: 3

@@ -31,8 +31,6 @@ fn a_choice_goes_before_giving_back() {
     form.apps.push(third.unwrap());
     let third = Some(u64::from(form.apps.last().unwrap().id()));
     wait(&form.hands, "the third app", || form.front() == third);
-    // SAFETY: takes a handle and words. Alt+Tab names the windows by these.
-    unsafe { SetWindowTextW(shown(form.front().unwrap()), windows::core::w!("Third")) }.unwrap();
     let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
     let full = engine::rules::Caller::at(engine::rules::Level::Full);
     let call = Call { caller: full, person: &Nobody, cancelled: &|| false };
@@ -43,6 +41,7 @@ fn a_choice_goes_before_giving_back() {
         }
     };
     let steps = serde_json::json!([{ "do": "front" }, { "do": "wait", "target": "Never", "seconds": 1 }]);
+    let mut elsewhere = 0;
     for n in 0..6 {
         wait(&form.hands, "their app", || {
             switch_to(shown(theirs));
@@ -60,14 +59,18 @@ fn a_choice_goes_before_giving_back() {
             });
             let said = engine.act(&call, "Contract", &steps).text;
             pass(200);
-            let chosen = person::selected();
             press(VK_MENU, true);
+            wait(&form.hands, "what they chose", || form.front().is_some() && !person::switching());
+            let first = form.front();
             pass(700);
-            let front = person::title_in_front();
-            println!("chosen {chosen:?}, in front {front:?}");
-            assert!(!front.is_empty() && chosen.contains(&front), "{chosen:?}, not {front:?}: {said}");
+            println!("chosen: {first:?}; {theirs} is theirs, {lent} was lent the front, {third:?} the third");
+            assert!(form.front() == first, "it didn't stay: {:?}. {said}", form.front());
+            elsewhere += usize::from(first != Some(theirs));
         });
     }
+    // Which one Alt+Tab picks can't be asked, and seldom it is the one the front goes back to. If that went
+    // before their choice, it would be so each time.
+    assert!(elsewhere > 3, "only {elsewhere} of 6 stood");
 }
 
 /// The one input of ours that goes to no window in front: a mouse move by nothing. It takes back the right
@@ -110,9 +113,6 @@ fn the_zero_move_is_only_for_someone_there() {
     };
     scene();
     assert!(sent(), "the right is still there");
-    // SAFETY: takes a number. This process is the one that sent it.
-    let ours = unsafe { AllowSetForegroundWindow(std::process::id()) };
-    println!("after the call, may we allow ourselves: {ours:?}");
     // What they do next counts as ever.
     click_in(shown(other));
     wait(&form.hands, "the app they click in after it", || form.front() == Some(other));

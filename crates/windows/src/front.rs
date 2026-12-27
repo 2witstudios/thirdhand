@@ -278,16 +278,18 @@ pub(crate) fn no_more(pid: u32) {
         let until = s.until.get(&pid).copied().unwrap_or_else(ears::began);
         s.now != pid && (ears::clicked_last(pid) || !ears::touched_since(until))
     });
+    let Some(front) = desk::front() else { return };
     // With nobody there no key can go astray, and it would keep the screen from locking.
-    if !may || ears::since_touched() > quirks::THERE || desk::front().is_none() {
+    if !may || ears::since_touched() > quirks::THERE {
         return;
     }
-    // Windows grants the right to one program at a time. We have no use for it.
+    // Windows grants the right to one program at a time, and the app in front has it anyway: so nothing is
+    // left with us that would have to be given back.
     // SAFETY: takes a number.
-    let ours = || unsafe { AllowSetForegroundWindow(GetCurrentProcessId()) }.is_ok();
+    let theirs = || unsafe { AllowSetForegroundWindow(desk::app_of(front)) }.is_ok();
     // It may be granted only by who has it, or who gave the last input: a move of the mouse by nothing. Not
     // noted as done: not every change of the front is reported, and the app may have been there again.
-    let _ = ours() || clicks::moved_by_nothing() && ours();
+    let _ = theirs() || clicks::moved_by_nothing() && theirs();
 }
 
 /// Keeps an app's windows from coming forward by themselves while something is done in them.

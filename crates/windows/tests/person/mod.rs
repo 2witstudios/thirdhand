@@ -3,9 +3,7 @@
 #![allow(dead_code)]
 
 use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncrementMTAUsage};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-use windows::Win32::UI::Accessibility::{CUIAutomation8, IUIAutomation};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::w;
@@ -37,22 +35,9 @@ pub(crate) fn choosing() -> bool {
     kind_in_front() == "ForegroundStaging"
 }
 
-/// The title of the window that Alt+Tab has selected, while its keys are held.
-pub(crate) fn selected() -> String {
-    // SAFETY: ordinary calls. What isn't there gives an error.
-    unsafe {
-        let _ = CoIncrementMTAUsage();
-        let ears: Result<IUIAutomation, _> = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER);
-        let name = ears.and_then(|a| a.GetFocusedElement()).and_then(|e| e.CurrentName());
-        name.map(|n| n.to_string()).unwrap_or_default()
-    }
-}
-
-pub(crate) fn title_in_front() -> String {
-    let mut name = [0; 200];
-    // SAFETY: the buffer is passed with its length; no window gives nothing.
-    let n = unsafe { GetWindowTextW(GetForegroundWindow(), &mut name) };
-    String::from_utf16_lossy(&name[..n.max(0) as usize])
+/// Whether the list of Alt+Tab is still up.
+pub(crate) fn switching() -> bool {
+    kind_in_front() == "XamlExplorerHostIslandWindow"
 }
 
 /// A click of the person's, near the lower right corner, where the form has nothing.
