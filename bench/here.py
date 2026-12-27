@@ -129,14 +129,13 @@ else:
     _cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics").CGEventSourceSecondsSinceLastEventType
     _cg.restype, _cg.argtypes = ctypes.c_double, [ctypes.c_int32, ctypes.c_uint32]
     def idle(): return _cg(0, 0xFFFFFFFF)
-    _as = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"); _paths = {}
+    _as = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"); _libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
     def front_app():
-        """Asked of macOS directly: starting `lsappinfo` for it took 40 ms, and missed short visits."""
+        """Asked of macOS directly: starting a program for it, or for the app's path, can take 0.3 s and miss a short visit."""
         time.sleep(.002); psn, pid = (ctypes.c_uint32 * 2)(), ctypes.c_int32()
         if _as.GetFrontProcess(psn) or _as.GetProcessPID(psn, ctypes.byref(pid)): return "none"
-        p = pid.value
-        if p not in _paths: _paths[p] = sh("ps", "-o", "comm=", "-p", p).stdout.strip()
-        return f"{_paths[p]} {p}"
+        path = ctypes.create_string_buffer(4096); _libproc.proc_pidpath(pid, path, len(path))
+        return f"{path.value.decode()} {pid.value}"
 
 def quiet(seconds=5, patience=90):
     """Wait until nobody has touched the computer for a while. False if they keep using it."""
@@ -151,13 +150,13 @@ class Pages(http.server.ThreadingHTTPServer):
     def server_bind(self): socketserver.TCPServer.server_bind(self); self.server_name, self.server_port = self.server_address[:2]
 
 class Watch:
-    """Which app is in front, sampled all the while: `longest` is each app's longest stay in seconds, by bundle path and process."""
-    def __enter__(self): self.longest, self.samples, self.moves, self.on = {}, 0, [], True; self.t = threading.Thread(target=self._run, daemon=True); self.t.start(); return self
+    """Which app is in front, sampled all the while: `longest` is each app's longest stay in seconds, by bundle path and process. `blind` is the longest it went without looking."""
+    def __enter__(self): self.longest, self.samples, self.moves, self.on, self.blind, self.looked = {}, 0, [], True, 0, time.time(); self.t = threading.Thread(target=self._run, daemon=True); self.t.start(); return self
     def __exit__(self, *_): self.on = False; self.t.join()
     def _run(self):
         was, since = None, 0
         while self.on:
-            now = front_app()
+            now = front_app(); at = time.time(); self.blind, self.looked = max(self.blind, at - self.looked), at
             if now != was: was, since = now, time.time(); self.moves.append((round(since, 3), now))
             self.longest[now] = max(self.longest.get(now, 0), time.time() - since); self.samples += 1
     def stay(self, name): return max([s for a, s in self.longest.items() if name in a], default=None)
