@@ -160,6 +160,8 @@ window "Contacts"
 </window>
 ```
 
+A click of the person's can come in the very moment in which something opens over their window. If the platform has caught it and couldn't send it on, the answer says once, below the receipts: `A click of the person's went nowhere, because it came just as something opened here. Tell them, so that they can click again.` If the system doesn't let the platform look after their clicks at all, it says that instead: one may have landed in what opened. Neither changes a receipt. What is known only after the call is in the next answer about that app.
+
 ### A field that didn't stay
 
 ```example

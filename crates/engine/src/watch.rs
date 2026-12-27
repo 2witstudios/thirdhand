@@ -2,7 +2,7 @@
 //! was read from the app, an [`Acted`] was done with a permit, a [`Lease`] is the front, borrowed.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::time::Duration;
 
 use crate::engine::Limits;
@@ -63,6 +63,8 @@ pub(crate) struct Watch<'a> {
     /// Why to stop now, if there is a reason.
     halt: &'a dyn Fn() -> Option<&'static str>,
     pub(crate) heard: Heard,
+    /// What the person has to be told of their clicks.
+    pub(crate) clicks: BTreeSet<&'static str>,
     pub(crate) borrowed: RefCell<Vec<Borrowed>>,
     /// Controls that were given something their app may not have heard of. Kept between calls.
     doubts: &'a Doubts,
@@ -88,7 +90,8 @@ impl<'a> Watch<'a> {
         halt: &'a dyn Fn() -> Option<&'static str>,
         doubts: &'a Doubts,
     ) -> Watch<'a> {
-        Watch { hands, app, limits, halt, heard: Heard::default(), borrowed: RefCell::default(), doubts }
+        let (heard, clicks, borrowed) = (Heard::default(), BTreeSet::new(), RefCell::default());
+        Watch { hands, app, limits, halt, heard, clicks, borrowed, doubts }
     }
 
     pub(crate) fn now(&self) -> Moment {
@@ -162,13 +165,15 @@ impl<'a> Watch<'a> {
         }
     }
 
-    fn listen(&mut self, until: Moment) -> Result<bool, Receipt> {
+    /// Whether something was heard of the app.
+    pub(crate) fn listen(&mut self, until: Moment) -> Result<bool, Receipt> {
         let events = self.hands.events(&self.app, until);
+        self.clicks.extend(events.iter().filter_map(|e| e.what.of_the_person()));
         for e in &events {
             match e.what {
                 What::Handled(ticket) => drop(self.heard.0.insert(ticket)),
                 What::Quit => return Err(failed("The app is no longer running.")),
-                What::Changed => {}
+                What::Changed | What::ClickLost | What::ClicksUnwatched => {}
             }
         }
         Ok(!events.is_empty())

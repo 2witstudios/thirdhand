@@ -292,6 +292,26 @@ pub enum What {
     Handled(Ticket),
     /// The app is gone.
     Quit,
+    /// A click of the person's went nowhere, because it came as something in this app opened over their window. Say so
+    /// also when it is known only later: the next answer tells it.
+    ClickLost,
+    /// Something in this app is about to open, and the system doesn't let the platform look after the person's clicks.
+    ClicksUnwatched,
+}
+
+impl What {
+    /// What the answer says of it, if it is about the person and not about the app.
+    pub(crate) fn of_the_person(self) -> Option<&'static str> {
+        match self {
+            What::ClickLost => Some(
+                "A click of the person's went nowhere, because it came just as something opened here. Tell them, so that they can click again.",
+            ),
+            What::ClicksUnwatched => Some(
+                "The system didn't let thirdhand look after the person's clicks. If they clicked just as something opened here, that may have landed in it.",
+            ),
+            What::Changed | What::Handled(_) | What::Quit => None,
+        }
+    }
 }
 
 /// The number of a permit, by which the app's answer is known to belong to it.

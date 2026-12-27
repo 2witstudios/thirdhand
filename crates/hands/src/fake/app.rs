@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use crate::{App, Chord, Control, File, Id, Kind, Moment, Place, Role, Site, Tick};
+use crate::{App, Chord, Control, File, Id, Kind, Moment, Place, Role, Site, Tick, What};
 
 /// What the app itself holds to be true of a control.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -59,6 +59,8 @@ pub enum Does {
     If(u64, String, Vec<Does>, Vec<Does>),
     /// The same, this many milliseconds later.
     Later(u64, Box<Does>),
+    /// The platform hears this, as when a click of the person's was lost.
+    Heard(What),
     /// Asks for the front, as some apps do.
     ComeForward,
     /// Answers nothing and does nothing for this many milliseconds.
@@ -325,7 +327,7 @@ impl FakeApp {
             Does::Load(ms) => self.loads = now + Duration::from_millis(*ms),
             Does::Lead(n, address) => self.lead(self.id(*n), address),
             Does::Quit => self.app.running = false,
-            Does::Later(..) | Does::ComeForward => return vec![does.clone()],
+            Does::Later(..) | Does::ComeForward | Does::Heard(_) => return vec![does.clone()],
         }
         Vec::new()
     }

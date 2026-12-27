@@ -321,6 +321,8 @@ impl Engine {
                 let was = run.before_last.clone().unwrap_or_else(|| first.clone());
                 // Cancelled or gone: what was last seen has to do.
                 let _ = run.settle(&was).and_then(|()| run.look(Scope::Whole));
+                // What became of the person's clicks can be known only now.
+                let _ = run.watch.listen(run.watch.now());
                 let text = report::act(&run, &steps, &receipts, &first);
                 // Also when what was done last only couldn't be seen: the rest was asked for, and isn't done.
                 let early = receipts.len() < steps.len();
