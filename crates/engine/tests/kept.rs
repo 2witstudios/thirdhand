@@ -46,6 +46,11 @@ fn no_rule_keeps_a_secret() {
         assert_eq!(kept(vec![w(Role::Text, name), holds("")]), None, "{name}, before it");
         assert_eq!(kept(vec![w(Role::Row, name).holds("4111 1111")]), None, "{name}, in a row");
     }
+    // The system says that it hides this one, whatever it is called.
+    let mut hides = w(Role::Field, "Zarf");
+    assert!(kept(vec![hides.clone()]).is_some());
+    hides.control.secure = true;
+    assert_eq!(kept(vec![hides]), None);
     for name in ["Name", "Barcoded", "Phone", "Street", "Tokenville", "Keyboard"] {
         assert!(kept(vec![holds(name)]).is_some(), "{name}");
     }
@@ -61,6 +66,7 @@ fn no_two_windows_give_the_same() {
         "””",
         "”, in “New contact",
         "a” “b",
+        "b” “a",
         "” field “a",
         ", this one",
         "a”, field “a",
@@ -69,8 +75,8 @@ fn no_two_windows_give_the_same() {
     ];
     let mut seen: BTreeMap<String, [&str; 4]> = BTreeMap::new();
     for n in 0..odd.len().pow(4) {
-        // Every seventh of them, so that each meets each.
-        if n % 7 != 0 {
+        // All that one field can be, and of two every seventh.
+        if n >= odd.len().pow(2) && n % 7 != 0 {
             continue;
         }
         let of = |i: u32| odd[n / odd.len().pow(i) % odd.len()];

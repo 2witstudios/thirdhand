@@ -6,6 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
 use crate::bench::{Desk, Ran};
+use crate::client::{Client, yes};
 use crate::made_up::{self, NAMES};
 use crate::program::with_stand_ins;
 use crate::secrets::clean;
@@ -238,4 +239,21 @@ fn gaps_are_questions() {
     desk("local").with("Notes.xcodeproj", "Gone.xcodeproj").run("build", &fake).ends(2, "there is no");
     desk("local").with("\"57\"", "\"57b\"").run("build", &fake).ends(2, "isn't one to three numbers");
     assert_eq!(*fake.log.borrow(), Vec::<String>::new());
+}
+
+/// Whatever yes a test gives: without a stand-in it ends right there, and the real `xcodebuild` of this Mac isn't
+/// started.
+#[test]
+#[should_panic(expected = "a test would start xcodebuild, and there is no stand-in for it")]
+fn no_test_reaches_the_real_xcode() {
+    let desk = desk("none");
+    fs::remove_file(desk.dir.join("xcodebuild")).unwrap();
+    desk.run("build", &Fake::new());
+}
+
+/// The same for a client's yes, which ends on another thread.
+#[test]
+#[should_panic(expected = "it broke")]
+fn no_yes_in_a_chat_reaches_the_real_xcode() {
+    Client::new(Fake::new()).run(&desk("none"), "build", &mut yes);
 }

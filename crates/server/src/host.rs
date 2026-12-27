@@ -2,6 +2,7 @@
 
 use std::io::{BufReader, Read, Write};
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -226,7 +227,12 @@ impl Program for Client<'_> {
     }
 
     fn run(&self, what: &Tool, caller: Calls, chat: &Chat<'_, Calls>) -> Done {
-        let through = Through { chat, in_chat: self.host.in_chat, window: self.host.window() };
+        let through = Through {
+            chat,
+            in_chat: self.host.in_chat,
+            window: self.host.window(),
+            newest: Mutex::default(),
+        };
         let asks = chat.says_it_asks() && caller.speaks_for_person;
         let person: &dyn Ask = if asks { &through } else { &through.window };
         let call = Call { caller: caller.caller, person, cancelled: &|| chat.ended() };
@@ -241,7 +247,7 @@ impl Program for Client<'_> {
 #[derive(Debug)]
 pub(crate) struct Calls {
     pub(crate) caller: Caller,
-    speaks_for_person: bool,
+    pub(crate) speaks_for_person: bool,
 }
 
 /// The platform's window, which no longer counts once the time is up.

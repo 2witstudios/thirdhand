@@ -2,52 +2,13 @@
 
 use app_store::check::AGE;
 use app_store::lists::OFTEN;
+use app_store::privacy::{DATA, PURPOSES};
 use serde_json::{Map, Value, json};
 
 use super::{Refused, Site, known, note, refuse, text};
 use crate::api::rules::open;
 use crate::api::store::{Store, Thing};
 
-/// Kinds of data, as Apple groups them.
-pub(super) const DATA: [(&str, &[&str]); 16] = [
-    (
-        "Contact Info",
-        &["Name", "Email Address", "Phone Number", "Physical Address", "Other User Contact Info"],
-    ),
-    ("Health & Fitness", &["Health", "Fitness"]),
-    ("Financial Info", &["Payment Info", "Credit Info", "Other Financial Info"]),
-    ("Location", &["Precise Location", "Coarse Location"]),
-    ("Sensitive Info", &["Sensitive Info"]),
-    ("Contacts", &["Contacts"]),
-    (
-        "User Content",
-        &[
-            "Emails or Text Messages",
-            "Photos or Videos",
-            "Audio Data",
-            "Gameplay Content",
-            "Customer Support",
-            "Other User Content",
-        ],
-    ),
-    ("Browsing History", &["Browsing History"]),
-    ("Search History", &["Search History"]),
-    ("Identifiers", &["User ID", "Device ID"]),
-    ("Purchases", &["Purchase History"]),
-    ("Usage Data", &["Product Interaction", "Advertising Data", "Other Usage Data"]),
-    ("Diagnostics", &["Crash Data", "Performance Data", "Other Diagnostic Data"]),
-    ("Surroundings", &["Environment Scanning"]),
-    ("Body", &["Hands", "Head"]),
-    ("Other Data", &["Other Data Types"]),
-];
-pub(super) const PURPOSES: [&str; 6] = [
-    "Third-Party Advertising",
-    "Developer’s Advertising or Marketing",
-    "Analytics",
-    "Product Personalization",
-    "App Functionality",
-    "Other Purposes",
-];
 /// What the encryption dialog asks first. Only the last needs nothing more.
 pub(super) const ENCRYPTION: [(&str, &str); 4] = [
     ("own", "Encryption algorithms that are proprietary or not accepted as standard"),
@@ -150,6 +111,16 @@ impl Site {
         self.set_privacy(&now.app, json!({ "published": published }))
     }
 
+    /// A statement that only the Account Holder or an Admin can make. The website route never does.
+    pub(super) fn compliance(&self, said: &Value) -> Result<Value, Refused> {
+        let mut store = self.apple.store.borrow_mut();
+        let app = known(&mut store, "apps", text(said, "app"))?.id;
+        let Some(medical) = said["medical"].as_bool() else { return refuse("medical", "Choose an answer") };
+        store.things.retain(|t| t.kind != "practiceCompliance" || t.app != app);
+        note(&mut store, &app, "practiceCompliance", json!({ "medical": medical }));
+        Ok(json!({}))
+    }
+
     /// Takes all age answers together, as the dialog's last step sends them.
     pub(super) fn age(&self, said: &Value) -> Result<Value, Refused> {
         let id = text(said, "id");
@@ -224,6 +195,12 @@ impl Site {
 
 fn answered(build: &Thing) -> bool {
     build.attributes["usesNonExemptEncryption"].is_boolean() || build.links.contains_key("document")
+}
+
+/// Whether the app is said to be a regulated medical device. Null when nobody has said it.
+pub(super) fn compliance(store: &Store, app: &str) -> Value {
+    let there = store.all("practiceCompliance").find(|c| c.app == app);
+    there.map_or(Value::Null, |c| c.attributes["medical"].clone())
 }
 
 /// What keeps a version from review, as far as declarations go.

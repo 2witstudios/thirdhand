@@ -48,8 +48,9 @@ fn fill(desk: &Desk, fake: &Fake, at: u32, then: &dyn Fn(&Fake)) -> Option<(Stri
         now: &|| 1_000_000_000,
         person: None,
         hidden: app_store::secrets::Secrets::default(),
-        programs: app_store::programs::Programs::default(),
+        programs: app_store::programs::Programs::only_from(desk.dir.clone()),
         keeps: Some(desk.keeps()),
+        page: None,
     };
     let args = ["fill".to_owned(), desk.dir.join("brief.toml").display().to_string()];
     let mut said = String::new();
