@@ -7,7 +7,8 @@ mod manifest;
 mod people;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::process::Command;
 
 pub use people::personal;
 
@@ -23,8 +24,6 @@ const OURS: [&str; 4] = ["crates/", "app/", "rules/", "proof/"];
 /// They call the system, which can't be done without `unsafe`.
 const PLATFORMS: [&str; 2] = ["crates/mac/", "crates/windows/"];
 const SOURCE: [&str; 5] = ["rs", "swift", "py", "sh", "ps1"];
-/// Made by a build or a run, or not ours.
-const SKIPPED: [&str; 7] = ["target", "build", "out", ".git", ".pu", ".claude", "node_modules"];
 /// Holds the names that `names` looks for.
 const NAMES: &str = include_str!("../names.txt");
 
@@ -36,9 +35,10 @@ struct File {
 
 /// Every rule that something under `root` breaks.
 pub fn check(root: &Path) -> Vec<String> {
-    let mut files = Vec::new();
-    collect(root, root, &mut files);
-    files.sort_by(|a, b| a.path.cmp(&b.path));
+    let files = match files(root) {
+        Ok(files) => files,
+        Err(why) => return vec![format!("the files couldn't be listed: {why}")],
+    };
     let mut found = Vec::new();
     let mut shipped = 0;
     for f in &files {
@@ -73,25 +73,28 @@ fn ships(path: &str) -> bool {
     path.starts_with("app/") || path.starts_with("crates/") && path.contains("/src/")
 }
 
-fn collect(root: &Path, dir: &Path, into: &mut Vec<File>) {
-    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
-        let path: PathBuf = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
-        // Not through links, which can lead out of the repository or in circles.
-        let Ok(kind) = entry.file_type() else { continue };
-        // In a worktree `.git` is a file.
-        if SKIPPED.contains(&name.as_str()) {
-            continue;
-        }
-        if kind.is_dir() {
-            collect(root, &path, into);
-        } else if kind.is_file()
-            && let Ok(text) = fs::read_to_string(&path)
+/// What git tracks, and what it would if it were added. Going by a folder's name would let anything hide
+/// in one called `build`.
+fn files(root: &Path) -> Result<Vec<File>, String> {
+    let list = ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate"];
+    let out = Command::new("git").arg("-C").arg(root).args(list).output().map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+    }
+    let paths = String::from_utf8_lossy(&out.stdout).into_owned();
+    let mut files = Vec::new();
+    for path in paths.split('\0').filter(|p| !p.is_empty()) {
+        // A link's own file is listed too, if it is in the repository.
+        let whole = root.join(path);
+        if whole.is_file()
+            && !whole.is_symlink()
+            && let Ok(text) = fs::read_to_string(&whole)
         {
-            let path = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
-            into.push(File { path, text });
+            files.push(File { path: path.to_owned(), text });
         }
     }
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(files)
 }
 
 /// A platform or an app named in the engine, in code, words or a file's own name.
