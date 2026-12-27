@@ -47,6 +47,7 @@ pub(crate) fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
     f(lock(&STATE).get_or_insert_default())
 }
 
+/// Measured.
 pub static TOLD: Mutex<Vec<String>> = Mutex::new(Vec::new());
 pub(crate) fn trace(words: String) {
     lock(&TOLD).push(format!("{} {words}", ears::tick()));
