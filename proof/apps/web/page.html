@@ -37,6 +37,7 @@ $('actions').onclick = () => { menu.hidden = !menu.hidden; $('actions').setAttri
 menu.firstElementChild.onclick = () => { menu.hidden = true; $('actions').setAttribute('aria-expanded', 'false'); log('menu', 'Actions > Refresh') }
 for (let n = 1001; n <= 1200; n++) { const li = document.createElement('li'); li.role = 'option'; li.textContent = `Parcel ${n}`; li.ariaSelected = 'false'; $('orders').append(li) }
 $('orders').onclick = e => { if (e.target.role !== 'option') return; document.querySelector('[aria-selected=true]')?.setAttribute('aria-selected', 'false'); e.target.ariaSelected = 'true'; log('selected', 'Parcels', e.target.textContent) }
-addEventListener('focus', () => log('front')); addEventListener('blur', () => log('front lost'))
+// A page can have the focus of a window that is behind, so this doesn't say `front`.
+addEventListener('focus', () => log('focus')); addEventListener('blur', () => log('focus lost'))
 requestAnimationFrame(() => log('ready'))
 </script>

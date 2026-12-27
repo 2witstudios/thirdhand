@@ -1,1 +1,26 @@
-[]
+[
+  {"name": "a list built as it scrolls hides its other rows", "apps": ["wpf", "winui"], "check": "lists_rows_out_of_view", "systems": ["Windows 26100"],
+   "why": "These toolkits make a row's control only when the row is near view, so a look has just those. UI Automation can find the rest (ItemContainer, VirtualizedItem.Realize).",
+   "goes": "when a look asks a list for its unmade rows, or says that it has more"},
+  {"name": "a list built as it scrolls hides its other rows", "apps": ["wpf", "winui"], "check": "row_out_of_view", "systems": ["Windows 26100"],
+   "why": "As above: a row that was never listed can't be clicked.",
+   "goes": "with the one above"},
+  {"name": "a plain list's row is chosen without the app being told", "apps": ["win32"], "check": "row_out_of_view", "systems": ["Windows 26100"],
+   "why": "Selecting a LISTBOX row by accessibility highlights it, but the app gets no LBN_SELCHANGE. The step still answers ok, so this is a false done.",
+   "goes": "when a list row is clicked by message, or its parent is sent the notification"},
+  {"name": "a drop-down without visual styles keeps its old choice", "apps": ["win32"], "check": "form", "systems": ["Windows 26100"],
+   "why": "In a program without the version 6 common controls, choosing in the open list doesn't take. The step says so. The same program with them passes.",
+   "goes": "when a COMBOBOX is set by message (CB_SETCURSEL and its CBN_SELCHANGE)"},
+  {"name": "a WinForms modal dialog stops the answer", "apps": ["winforms"], "check": "dialog", "systems": ["Windows 26100"],
+   "why": "Invoke returns only when the button's handler does, and ShowDialog holds that until the dialog closes. thirdhand gives no answer in 20 s.",
+   "goes": "when a press is not waited for past the step's time"},
+  {"name": "a WinForms modal dialog stops the answer", "apps": ["winforms"], "check": "file_picker", "systems": ["Windows 26100"],
+   "why": "As above, with the file dialog.",
+   "goes": "with the one above"},
+  {"name": "the file picker belongs to another program", "apps": ["winui"], "check": "file_picker", "systems": ["Windows 26100"],
+   "why": "WinUI's picker is drawn by a helper process, so a look at the app doesn't have it.",
+   "goes": "when a look follows a window to the one it is owned by"},
+  {"name": "Electron's menu bar is not a menu bar", "apps": ["electron"], "check": "menu", "systems": ["Windows 26100"],
+   "why": "Electron draws its own menu bar on Windows, and the menu step looks only for the system's.",
+   "goes": "when the menu step takes any control that is a menu bar to accessibility"}
+]

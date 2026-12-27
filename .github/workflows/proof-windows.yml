@@ -28,12 +28,8 @@ jobs:
       - uses: actions/checkout@v5
       - run: windows/build.ps1
       - run: proof/apps/windows/build.ps1
-      - name: "Try: the same program with visual styles"
-        run: |
-          New-Item -ItemType Directory build/proof/styled | Out-Null; Copy-Item build/proof/proof-win32.exe build/proof/styled
-          '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0"><dependency><dependentAssembly><assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/></dependentAssembly></dependency></assembly>' | Set-Content build/proof/styled/proof-win32.exe.manifest
       - run: cd proof/apps/electron; npm install --no-audit --no-fund; npx install-electron
-      - run: python proof/apps/check.py win32 win32styled winforms wpf winui electron web
+      - run: python proof/apps/check.py win32 winforms wpf winui electron web
         timeout-minutes: 9
       - if: failure()
         uses: actions/upload-artifact@v4

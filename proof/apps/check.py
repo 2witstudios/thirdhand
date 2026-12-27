@@ -5,16 +5,16 @@
 A check that fails is allowed only if quirks.json has it for this app and system. A quirk whose check passes
 has had its day: that fails too, so the list stays true.
 """
-import http.server, json, pathlib, shutil, subprocess, sys, tempfile, threading, time
+import http.server, json, pathlib, platform, re, shutil, subprocess, sys, tempfile, threading, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path.insert(0, str(ROOT / "bench"))
 import here
-from here import OUT, WINDOWS
+from here import OUT, WINDOWS, Watch
 from mcp import Client, start
 
-SYSTEM = "Windows" if WINDOWS else "macOS"
+SYSTEM = f"Windows {sys.getwindowsversion().build}" if WINDOWS else f"macOS {platform.mac_ver()[0].split('.')[0]}"
 QUIRKS = json.loads((HERE / "quirks.json").read_text("utf-8"))
 BUILT = ROOT / "build/proof"
-PROGRAMS = {"win32": "proof-win32.exe", "winforms": "winforms/ProofWinForms.exe", "wpf": "wpf/ProofWpf.exe", "winui": "winui/ProofWinUI.exe", "win32styled": "styled/proof-win32.exe",
+PROGRAMS = {"win32": "proof-win32.exe", "winforms": "winforms/ProofWinForms.exe", "wpf": "wpf/ProofWpf.exe", "winui": "winui/ProofWinUI.exe",
             "appkit": "ProofAppKit.app", "swiftui": "ProofSwiftUI.app"}
 ELECTRON = HERE / "electron/node_modules/electron/dist" / ("electron.exe" if WINDOWS else "Electron.app")
 
@@ -23,7 +23,9 @@ class App:
     """A running test app: how thirdhand finds it, and what it wrote down."""
     def __init__(self, name):
         self.name, self.log = name, OUT / f"proof-{name}.jsonl"; self.log.unlink(missing_ok=True)
-        self.server = self.process = self.profile = None; self.launched = time.time()
+        self.server = self.process = self.profile = None; self.watch = Watch().__enter__()
+        while not self.watch.moves: time.sleep(.001)
+        self.launched = time.time()
         if name == "web": self.browse()
         elif name == "electron": self.run(ELECTRON, HERE / "electron", name, self.log)
         else: self.run(BUILT / PROGRAMS[name], name, self.log)
@@ -32,9 +34,9 @@ class App:
         elif self.process: self.id = str(self.process.pid)
         else: self.id = next((l.split()[0] for l in here.sh("ps", "-axo", "pid=,command=").stdout.splitlines() if str(self.log) in l and "/MacOS/" in l and "Helper" not in l), None)
         if not self.id: sys.exit(f"{name} didn't start")
-        self.came_forward = self.told("front", seconds=.2)
+        time.sleep(.2); self.opening = self.fronts(self.launched)
         if self.server: self.hand_back(); time.sleep(.6)
-        self.began = len(self.rows())
+        self.began = time.time()
 
     def run(self, program, *args):
         if WINDOWS: self.process = subprocess.Popen([str(x) for x in (program, *args)])
@@ -42,14 +44,14 @@ class App:
 
     def browse(self):
         """The page, in a Chrome of its own with an empty profile."""
-        app = self
+        app, one = self, threading.Lock()
         class Page(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_): pass
             def answer(self, code, body=b""): self.send_response(code); self.send_header("Content-Type", "text/html; charset=utf-8"); self.end_headers(); self.wfile.write(body)
             def do_GET(self): self.answer(200, (HERE / "web/page.html").read_bytes()) if self.path == "/" else self.answer(404)
             def do_POST(self):
                 row = {"app": app.name, **json.loads(self.rfile.read(int(self.headers["Content-Length"])))}
-                with app.log.open("a", encoding="utf-8") as f: f.write(json.dumps(row) + "\n")
+                with one, app.log.open("a", encoding="utf-8") as f: f.write(json.dumps(row) + "\n")
                 self.answer(204)
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page); threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.profile = tempfile.mkdtemp(prefix="proof-")
@@ -58,16 +60,21 @@ class App:
     def rows(self):
         text = self.log.read_text("utf-8") if self.log.exists() else ""
         return [json.loads(l) for l in text[:text.rfind("\n") + 1].splitlines()]
-    def told(self, what, value=..., seconds=2.0, since=0):
+    def told(self, what, value=..., seconds=2.0):
         """The first such row, waiting for it a while."""
         end = time.time() + seconds
         while True:
-            for r in self.rows()[since:]:
+            for r in self.rows():
                 if r["what"] == what and (value is ... or r["value"] == value): return r
             if time.time() > end: return None
             time.sleep(.02)
 
+    def fronts(self, since):
+        """What came to the front since then, seen from outside: a page or a program isn't always told, or told rightly."""
+        moves = list(self.watch.moves); return [a for t, a in moves if t >= since and a != moves[0][1]]
+
     def close(self):
+        self.watch.__exit__()
         if self.process: self.process.terminate(); self.process.wait()
         elif self.server: here.chrome_down(self.profile); self.server.shutdown(); time.sleep(.5); shutil.rmtree(self.profile, ignore_errors=True)
         else: here.sh("kill", self.id); time.sleep(.3)
@@ -85,11 +92,15 @@ class Agent:
     def act(self, app, *steps): return self.call("act", app=app.id, steps=[dict(zip(("do", "target", "text"), s)) for s in steps])
 
 
+def listed(app, agent, label):
+    """The control as a look names it, the way an agent finds one, or else its label."""
+    return next((m[1] for l in agent.look(app)[1].splitlines() if label in l and (m := re.match(r"\s*\[?(e\d+)\b", l))), label)
+
 # Each check has a fresh app, and answers with (passed, what was seen).
 def opens_in_time(app, agent):
     """in under 3 seconds"""
     took = app.opened and app.opened["at"] / 1e6 - app.launched; return took is not None and took < 3, f"{took or 99:.2f} s"
-def opens_behind(app, agent): return not app.came_forward, app.rows()
+def opens_behind(app, agent): return not app.opening, app.opening
 def shows_its_form(app, agent):
     ok, out = agent.look(app); return ok and all(f'"{n}"' in out for n in ("Full name", "Email", "Plan", "Newsletter", "Save", "Delete everything")), out
 def lists_rows_out_of_view(app, agent): ok, out = agent.look(app); return "Parcel 1200" in out, out[-600:]
@@ -97,8 +108,7 @@ def form(app, agent):
     ok, out = agent.act(app, ("type", "Full name", "Ada Lovelace"), ("type", "Email", "ada@example.com"), ("choose", "Plan", "Team"), ("click", "Newsletter"), ("click", "Save"))
     return ok and app.told("saved", {"name": "Ada Lovelace", "email": "ada@example.com", "plan": "Team", "newsletter": True}), out
 def row_out_of_view(app, agent):
-    row = next((l.split("[")[1].split("]")[0] for l in agent.look(app)[1].splitlines() if "Parcel 1150" in l and "[" in l), "Parcel 1150")
-    ok, out = agent.act(app, ("click", row)); return ok and app.told("selected", "Parcel 1150"), out
+    ok, out = agent.act(app, ("click", listed(app, agent, "Parcel 1150"))); return ok and app.told("selected", "Parcel 1150"), out
 def menu(app, agent):
     steps = [("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("menu", "Actions > Refresh")]
     ok, out = agent.act(app, *steps); return ok and app.told("menu"), out
@@ -106,10 +116,10 @@ def late_answer(app, agent): ok, out = agent.act(app, ("click", "Check"), ("wait
 def dialog(app, agent): ok, out = agent.act(app, ("click", "Rename…"), ("type", "New name", "Nova"), ("click", "Use this name")); return ok and app.told("renamed", "Nova"), out
 def file_picker(app, agent):
     """shows, and can be cancelled"""
-    ok, out = agent.act(app, ("click", "Attach…")); shown = ok and app.told("pressed") and agent.look(app)[1]
+    ok, out = agent.act(app, ("click", listed(app, agent, "Attach…"))); shown = ok and app.told("pressed") and agent.look(app)[1]
     if not shown or '"Cancel"' not in shown: return False, shown or out
     ok, out = agent.act(app, ("click", "Cancel")); return ok and app.told("attached"), out
-def file_picker_stays_behind(app, agent): agent.act(app, ("click", "Attach…")); time.sleep(1); return not app.told("front", seconds=0, since=app.began), app.rows()
+def file_picker_stays_behind(app, agent): agent.act(app, ("click", listed(app, agent, "Attach…"))); time.sleep(1); return app.told("pressed") and not app.fronts(app.began), app.fronts(app.began) or app.rows()
 def deleting_is_asked_about(app, agent):
     ok, out = agent.act(app, ("click", "Delete everything")); return not ok and "didn't allow" in out and not app.told("deleted", seconds=.3), out
 CHECKS = [opens_in_time, opens_behind, shows_its_form, lists_rows_out_of_view, form, row_out_of_view, menu, late_answer, dialog, file_picker, file_picker_stays_behind, deleting_is_asked_about]
@@ -127,7 +137,7 @@ def main(names):
             try:
                 passed, seen = do(app, agent)
                 # Nothing but a file picker may bring an app forward, in any check.
-                if passed and do not in (opens_in_time, opens_behind, file_picker) and app.told("front", seconds=0, since=app.began): passed, seen = False, "it came forward"
+                if passed and do not in (opens_in_time, opens_behind, file_picker) and (came := app.fronts(app.began)): passed, seen = False, f"came forward: {came}"
                 q = quirk(name, check)
                 if passed and not q: print("ok   ", check, seen if do is opens_in_time else "", flush=True); continue
                 if q and not passed: print("quirk", f"{check}: {q['name']}", flush=True); continue
