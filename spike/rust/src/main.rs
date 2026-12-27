@@ -5,6 +5,7 @@ mod act;
 mod ax;
 mod session;
 use objc2::rc::autoreleasepool;
+use objc2_application_services::AXUIElement;
 use objc2_core_foundation::CFBoolean;
 use session::Session;
 use std::sync::Arc;
@@ -19,10 +20,17 @@ fn clock() -> u64 { time(libc::CLOCK_UPTIME_RAW) }
 /// The time of day, which the test apps stamp their changes with.
 fn wall() -> u64 { time(libc::CLOCK_REALTIME) }
 fn cpu() -> u64 { time(libc::CLOCK_PROCESS_CPUTIME_ID) }
+#[repr(C)]
+#[derive(Default)]
+struct Usage { blocks: u32, in_use: usize, most: usize, allocated: usize }
+unsafe extern "C" { fn malloc_zone_statistics(zone: *const libc::c_void, usage: *mut Usage); }
+fn live() -> usize { let mut u = Usage::default(); unsafe { malloc_zone_statistics(std::ptr::null(), &mut u) }; u.in_use }
 fn fnv(lines: &[String]) -> u64 { lines.iter().flat_map(|l| l.bytes().chain([10])).fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3)) }
 
 fn main() {
     let pid: i32 = std::env::args().nth(1).and_then(|a| a.parse().ok()).expect("a process ID");
+    // As the prototype does, so a stuck app can't hold a read for the usual six seconds a call.
+    unsafe { AXUIElement::new_system_wide().set_messaging_timeout(1.5) };
     let mut s = Session::new(pid);
     act::set(&s.app, "AXManualAccessibility", CFBoolean::new(true));
     let (mut observer, stop) = (None, Arc::new(AtomicBool::new(false)));
@@ -41,6 +49,8 @@ fn main() {
                 for _ in 0..words[1].parse().unwrap() { autoreleasepool(|_| s.read()) }
                 println!("{}", clock() - t);
             }
+            // Bytes the allocator has given out and not got back.
+            "heap" => println!("{}", live()),
             "text" => { s.read(); println!("{}\n.", s.lines.join("\n")) }
             "wake" => { act::set(&s.app, "AXEnhancedUserInterface", CFBoolean::new(true)); println!("ok") }
             "contact" => {

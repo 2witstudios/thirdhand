@@ -1,9 +1,11 @@
 // Changes itself, one thing at a time, and writes down when: `changes appkit` or `changes swiftui`.
-// Waits for a line on stdin, then prints "<kind> <time of day in ns>" just before each change, and "done".
+// Waits for a number of seconds on stdin, then prints "<kind> <time of day in ns>" just before each change, and "done".
 import AppKit
 import SwiftUI
 
-let kind = CommandLine.arguments[1], repeats = 20, gap = 0.25
+// Kept awake, so the timing is the change's and not a sleeping app's.
+let awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "timing")
+let kind = CommandLine.arguments[1], gap = 0.15
 func wall() -> UInt64 { clock_gettime_nsec_np(CLOCK_REALTIME) }
 
 final class Model: ObservableObject {
@@ -54,21 +56,27 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         other = NSWindow(contentRect: NSRect(x: 560, y: 60, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
         other.title = "Other"; other.isReleasedWhenClosed = false
         kind == "swiftui" ? swiftUI() : appKit()
-        changes += [("window title", { self.window.title = "Changes \($0)" }), ("window opens or closes", { $0 % 2 == 0 ? self.other.orderBack(nil) : self.other.orderOut(nil) })]
+        changes += [("window title", { self.window.title = "Changes \($0)" }), ("window opens", { $0 % 2 == 0 ? self.other.orderBack(nil) : self.other.orderOut(nil) })]
         window.orderBack(nil)
         print("open"); fflush(stdout)
         Thread.detachNewThread { [self] in
-            _ = readLine()
-            for (name, change) in changes {
-                for i in 1...repeats {
-                    DispatchQueue.main.async { print("\(name)\t\(wall())"); change(i) }
-                    usleep(UInt32(gap * 1e6))
+            let end = Date().addingTimeInterval(Double(readLine() ?? "") ?? 10)
+            // Whole rounds of every change, each in another order, so stopping early leaves all kinds alike.
+            var i = 0
+            while Date() < end {
+                i += 1
+                for (name, change) in changes.shuffled() {
+                    // What opens is closed again before anything else changes.
+                    let steps = name.hasSuffix("opens") ? [(name, 1), (name.replacingOccurrences(of: "opens", with: "closes"), 2)] : [(name, i)]
+                    for (name, i) in steps {
+                        DispatchQueue.main.async { print("\(name)\t\(wall())"); change(i) }
+                        usleep(UInt32((steps.count > 1 ? 2 * gap : gap) * 1e6))
+                    }
                 }
-                usleep(300_000)
             }
             // Quicker than anyone would: does each one still arrive?
             for i in 1...500 { DispatchQueue.main.async { [self] in print("500 texts, 2 ms apart\t\(wall())"); burst(i) }; usleep(2000) }
-            sleep(1)
+            usleep(700_000)
             DispatchQueue.main.async { print("done"); fflush(stdout) }
         }
     }
@@ -84,7 +92,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             ("added or removed", { m.extra = $0 % 2 == 1 }), ("slider", { m.slider = Double($0) }), ("progress", { m.progress = Double($0) }),
             ("pop-up choice", { m.pick = $0 % 2 }), ("tab", { m.tab = $0 % 2 }), ("cell text", { m.rows[2] = "Cell \($0)" }), ("cell text out of view", { m.rows[50] = "Cell \($0)" }),
             ("row selected", { m.selected = "Row \($0 % 3)" }), ("row added or removed", { if $0 % 2 == 1 { m.rows.append("New row") } else { m.rows.removeLast() } }),
-            ("long text", { m.long = "Note \($0)" }), ("sheet opens or closes", { m.sheet = $0 % 2 == 1 }),
+            ("long text", { m.long = "Note \($0)" }), ("sheet opens", { m.sheet = $0 % 2 == 1 }),
         ]
     }
 
@@ -114,7 +122,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             ("cell text", { self.rows[2] = "Cell \($0)"; table.reloadData(forRowIndexes: [2], columnIndexes: [0]) }), ("cell text out of view", { self.rows[50] = "Cell \($0)"; table.reloadData(forRowIndexes: [50], columnIndexes: [0]) }),
             ("row selected", { table.selectRowIndexes([$0 % 3], byExtendingSelection: false) }),
             ("row added or removed", { if $0 % 2 == 1 { self.rows.append("New row"); table.insertRows(at: [60]) } else { self.rows.removeLast(); table.removeRows(at: IndexSet(integer: 60)) } }),
-            ("long text", { long.string = "Note \($0)" }), ("sheet opens or closes", { $0 % 2 == 1 ? self.window.beginSheet(sheet) : self.window.endSheet(sheet) }),
+            ("long text", { long.string = "Note \($0)" }), ("sheet opens", { $0 % 2 == 1 ? self.window.beginSheet(sheet) : self.window.endSheet(sheet) }),
             ("focus", { self.window.makeFirstResponder($0 % 2 == 1 ? field : second) }),
         ]
     }

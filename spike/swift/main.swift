@@ -99,6 +99,7 @@ func listen(_ pid: pid_t, _ s: Session, _ each: Bool, _ names: [String]) {
 }
 
 guard CommandLine.arguments.count > 1, let pid = pid_t(CommandLine.arguments[1]), let app = NSRunningApplication(processIdentifier: pid) else { die("needs a process ID") }
+AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1.5) // as the prototype does
 let s = Session(app)
 var observer: Observer?
 while let line = readLine() {
@@ -114,6 +115,8 @@ while let line = readLine() {
             let t = ticks()
             for _ in 0..<Int(words[1])! { try autoreleasepool { try s.read() } }
             say("\(ticks() - t)")
+        // Bytes the allocator has given out and not got back.
+        case "heap": var u = malloc_statistics_t(); malloc_zone_statistics(nil, &u); say("\(u.size_in_use)")
         case "text": try s.read(); say(s.lines.joined(separator: "\n") + "\n.")
         case "wake": AXUIElementSetAttributeValue(s.ax, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue); say("ok")
         case "contact":

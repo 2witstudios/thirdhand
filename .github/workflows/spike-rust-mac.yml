@@ -4,10 +4,10 @@ permissions: { contents: read }
 concurrency: { group: spike-rust-mac, cancel-in-progress: true }
 jobs:
   measure:
-    name: ${{ matrix.what }} (${{ matrix.os }})
+    name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26], what: [speed, events, memory] } }
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@v5
       - name: Build
@@ -23,10 +23,11 @@ jobs:
             sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$PWD/build/$who', 1, 2, 4, 1, 0, 'UNUSED', 0);"
           done
           sudo pkill -x tccd || true; sleep 1
-      - { name: Read, if: matrix.what == 'speed', run: python3 spike/measure.py read }
-      - { name: Act, if: "!cancelled() && matrix.what == 'speed'", run: python3 spike/measure.py act }
-      - { name: Events, if: matrix.what == 'events', run: python3 spike/measure.py events }
-      - { name: Memory, if: matrix.what == 'memory', run: python3 spike/measure.py memory }
+      # Each part keeps its own budget; the limit here is for when that fails. Every part runs even if one before it didn't work.
+      - { name: Read, timeout-minutes: 4, run: python3 -u spike/measure.py read }
+      - { name: Act, if: "!cancelled()", timeout-minutes: 3, run: python3 -u spike/measure.py act }
+      - { name: Events, if: "!cancelled()", timeout-minutes: 4, run: python3 -u spike/measure.py events }
+      - { name: Memory, if: "!cancelled()", timeout-minutes: 4, run: python3 -u spike/measure.py memory }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "raw-${{ matrix.what }}-${{ matrix.os }}", path: bench/out/ }
+        with: { name: "raw-${{ matrix.os }}", path: bench/out/ }

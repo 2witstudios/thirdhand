@@ -19,13 +19,14 @@ const changes=[
  ["added or removed",i=>odd(i)?$("more").innerHTML="<p>Extra part</p>":$("more").replaceChildren()],["slider",i=>$("slider").value=i],["progress",i=>$("progress").value=i],
  ["pop-up choice",i=>$("pick").selectedIndex=i%2],["tab",i=>{$("tab1").ariaSelected=String(!odd(i));$("tab2").ariaSelected=String(odd(i))}],["cell text",i=>$("cell").textContent="Cell "+i],
  ["text out of view",i=>$("far").textContent="Far "+i],["expanded",i=>$("expand").ariaExpanded=String(odd(i))],["busy",i=>$("busy").ariaBusy=String(odd(i))],["long text",i=>$("long").value="Note "+i],
- ["alert added",i=>odd(i)?$("alerts").innerHTML="<p role=alert>Alert</p>":$("alerts").replaceChildren()],["dialog opens or closes",i=>odd(i)?$("dialog").showModal():$("dialog").close()],
+ ["alert added",i=>odd(i)?$("alerts").innerHTML="<p role=alert>Alert</p>":$("alerts").replaceChildren()],["dialog opens",i=>odd(i)?$("dialog").showModal():$("dialog").close()],
  ["focus",i=>$(odd(i)?"field":"second").focus()],["page title",i=>document.title="Changes "+i],["colour only",i=>$("box").style.color=odd(i)?"red":"blue"],
 ];
 (async()=>{
- await fetch("/ready",{method:"POST"});await fetch("/go",{method:"POST"});
- for(const[name,change]of changes){for(let i=1;i<=20;i++){log.push([name,Date.now()]);change(i);await nap(250)}await nap(300)}
+ await fetch("/ready",{method:"POST"});const end=1000*await(await fetch("/go",{method:"POST"})).text()+Date.now();
+ for(let i=1;Date.now()<end;i++)for(const[name,change]of changes.map(c=>[Math.random(),c]).sort((a,b)=>a[0]-b[0]).map(c=>c[1])){
+  const opens=name==="dialog opens";for(const[n,k]of opens?[[name,1],["dialog closes",2]]:[[name,i]]){log.push([n,Date.now()]);change(k);await nap(150)}}
  for(let i=1;i<=500;i++){log.push(["500 texts, about 4 ms apart",Date.now()]);$("text").textContent="Burst "+i;await nap(2)}
- await nap(1000);await fetch("/log",{method:"POST",body:JSON.stringify({log,hidden:document.visibilityState})});
+ await nap(700);await fetch("/log",{method:"POST",body:JSON.stringify({log,hidden:document.visibilityState})});
 })();
 </script>
