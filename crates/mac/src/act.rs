@@ -8,7 +8,7 @@ use objc2_core_foundation::{CFBoolean, CFNumber, CFString};
 
 use crate::ax::{El, Lost};
 use crate::session::Session;
-use crate::{clock, ears, front, keys, menus, quirks};
+use crate::{clock, ears, front, keys, menus, popups, quirks};
 
 /// Why something wasn't done.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -60,7 +60,9 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         Action::Focus(c) => focus(&s.same(c, until)?, until),
         Action::Write(c, text) => write(s, c, text, until),
         Action::Set(c, number) => set(&s.same(c, until)?, *number, until),
-        Action::Unfold(_) | Action::Fold(_) | Action::Pick { .. } => Err(No::Cannot(OPENS_A_MENU)),
+        Action::Unfold(c) => popups::unfold(s, c, until),
+        Action::Fold(c) => popups::fold(s, c, until),
+        Action::Pick { of, option } => popups::pick(s, of, option, until),
         Action::Menu(item) => menus::choose(s, item, until),
         Action::Keys(chord, at) => keys::press(s, chord, at.as_ref(), until),
         Action::Front => lend(s.pid, permit, until),
@@ -82,7 +84,7 @@ fn press(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
     let el = s.same(c, until)?;
     match c.role {
         // An app's own list. On a page such a thing is mostly a button that brings up more of the page.
-        Role::Popup | Role::MenuButton if !c.place.is_page() || s.has_menu(&el, until) => {
+        Role::Popup | Role::MenuButton if !c.place.is_page() || s.menu_of(&el, until).is_some() => {
             Err(No::Cannot(OPENS_A_MENU))
         }
         // Pressing one can open it, and only choosing it was judged.

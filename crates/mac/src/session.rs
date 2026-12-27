@@ -133,10 +133,15 @@ impl Session {
         Ok(el)
     }
 
-    /// Whether this has a menu of its own, as a list of the browser's has.
-    pub(crate) fn has_menu(&self, el: &El, until: Moment) -> bool {
-        let inside = el.get("AXChildren", until).map(|c| c.elements()).unwrap_or_default();
-        inside.iter().any(|c| c.get("AXRole", until).is_ok_and(|r| r.text() == "AXMenu"))
+    /// The menu of its own that this has, as a list has.
+    pub(crate) fn menu_of(&self, el: &El, until: Moment) -> Option<El> {
+        let inside = el.get("AXChildren", until).ok()?.elements();
+        inside.into_iter().find(|c| c.get("AXRole", until).is_ok_and(|r| r.text() == "AXMenu"))
+    }
+
+    /// Whose options are told from now on.
+    pub(crate) fn unfolded(&mut self, of: Option<Id>) {
+        self.kept.unfolded = of;
     }
 
     /// Whether the cursor is in a password field, or in something that can't say.

@@ -11,7 +11,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use form::Form;
 use hands::Hands;
 use hands::contract::{ALL, Stage};
-use mac_hands::{Mac, clock, front};
+use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
 
 struct Desk {
@@ -34,6 +34,9 @@ impl Stage for Desk {
 }
 
 fn main() {
+    if helper::served() {
+        return;
+    }
     if !std::env::args().any(|a| a == "--ignored") {
         println!("not run: it opens windows and takes the front. `-- --ignored` runs it on a hosted Mac");
         return;

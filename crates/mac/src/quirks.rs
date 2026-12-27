@@ -21,6 +21,17 @@ pub(crate) const DIALOG: Duration = Duration::from_millis(100);
 /// nothing when they are chosen: saves were lost without a word (`FINDINGS.md`).
 pub(crate) const MENU_LAGS: Duration = Duration::from_millis(1500);
 
+/// How long an open menu gets to shut after it was told to, before Escape is tried. Chrome's take no word but the
+/// key (measured by the proof lane, runs 52070513944 and 52072326259).
+pub(crate) const MENU_CLOSES: Duration = Duration::from_millis(400);
+
+/// How often to look whether a menu is gone from the screen. The app says that it closed, but the window server
+/// says nothing when it has.
+pub(crate) const WINDOW_SERVER: Duration = Duration::from_millis(5);
+
+/// How long our own second process may take to say that it knows of a list. It only reads a line.
+pub(crate) const HELPER: Duration = Duration::from_millis(250);
+
 /// For how long an app that we opened behind the others may come forward by itself. It was seen to after up to
 /// 0.8 s (`docs/mac.md`); starting takes longer on a busy machine.
 pub(crate) const OPENING: Duration = Duration::from_secs(10);

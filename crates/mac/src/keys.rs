@@ -119,6 +119,11 @@ pub(crate) fn press(
     Ok(Answer::Told)
 }
 
+/// Presses Escape in this app.
+pub(crate) fn escape(pid: i32) -> bool {
+    named("escape").is_some_and(|code| send(pid, code, CGEventFlags::empty(), None).is_ok())
+}
+
 /// Presses a key and lets go of it.
 fn send(pid: i32, code: u16, held: CGEventFlags, writes: Option<&str>) -> Result<(), No> {
     // Of its own, so that what the person holds down meanwhile isn't added.
