@@ -17,6 +17,7 @@ fn still(action: &Action, then: &View, now: &View) -> bool {
         action: action.clone(),
         view,
         marked: false,
+        stood: false,
         now: Moment::default(),
     };
     let Verdict::Ask(question) = guard.judge(&common::table(&Caller::default()), case(then), None) else {

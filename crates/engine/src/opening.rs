@@ -57,6 +57,7 @@ impl Engine {
             action: action.clone(),
             view: &nothing,
             marked: false,
+            stood: false,
             now: self.hands.now(),
         };
         let permit = match self.guard.judge(table, case(&app), None) {
