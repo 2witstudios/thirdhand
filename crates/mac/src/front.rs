@@ -244,10 +244,10 @@ pub(crate) fn has(pid: i32) -> bool {
     now().app.is_some_and(|run| i32::try_from(run) == Ok(pid))
 }
 
-/// Whether this app is behind now and had the front less than this long ago.
-pub(crate) fn was_in_front(run: u64, ago: Duration) -> bool {
+/// When this app lost the front, if it is behind now. Known only of the last one that did.
+pub(crate) fn lost_by(run: u64) -> Option<Moment> {
     let last = *lock(&LAST.0);
-    now().app != Some(run) && last.is_some_and(|(app, at)| app == run && clock::now().since(at) < ago)
+    last.filter(|(app, _)| *app == run && now().app != Some(run)).map(|(_, at)| at)
 }
 
 /// Why no app can come forward now, if none can: macOS is asking something, or the screen is locked.

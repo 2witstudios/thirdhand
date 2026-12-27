@@ -201,15 +201,15 @@ pub(crate) fn choose(s: &mut Session, item: &MenuItem, until: Moment) -> Result<
         return Err(No::Cannot("the cursor is in a password field"));
     }
     let run = u64::try_from(s.pid).map_err(|_| No::Gone)?;
-    let was = || front::was_in_front(run, quirks::MENU_KEPT);
     let find = || {
         let items = Reader::new(until).under(&s.app, path)?;
         items.into_iter().find(|i| i.title == *name).ok_or(No::Gone)
     };
     let mut found = find()?;
-    if found.enabled && was() {
+    let doubtful = front::lost_by(run).map(|at| at + quirks::MENU_KEPT).filter(|end| clock::now() < *end);
+    if let Some(end) = doubtful.filter(|_| found.enabled) {
         // That could be from when its app was in front.
-        ears::wait(until, || (!was()).then_some(()));
+        ears::wait(until.min(end), || None::<()>);
         found = find()?;
     }
     if found.menu.is_some() {
