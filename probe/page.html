@@ -24,6 +24,15 @@
 <div class=group role=radiogroup><div role=radio aria-checked=false tabindex=0 data-n="Radio in group">Radio in group</div></div>
 <div role=radio aria-checked=false tabindex=0 id=r1>Radio own</div>
 <shadow-own data-n="Shadow own"></shadow-own>
+<style>.dot,.dot2{display:inline-block;width:16px;height:16px;border:2px solid;border-radius:50%}</style>
+<div class=group role=radiogroup><div role=radio aria-checked=false tabindex=-1 data-n="Minus one">Minus one</div></div>
+<div class=group role=radiogroup data-n="Dot by label"><div class=dot role=radio aria-checked=false tabindex=0 aria-label="Dot by label"></div></div>
+<div class=group role=radiogroup data-n="Dot by hidden span"><div class=dot role=radio aria-checked=false tabindex=0 aria-labelledby=hs></div><span id=hs aria-hidden=true>Dot by hidden span</span></div>
+<div class=group role=radiogroup><in-shadow data-n="Shadow radio" data-role=radio></in-shadow></div>
+<div class=group><in-shadow data-n="Shadow button" data-role=button></in-shadow></div>
+<div class=group role=tablist><in-shadow data-n="Shadow tab" data-role=tab></in-shadow></div>
+<div class=group><in-shadow data-n="Shadow tick" data-role=checkbox></in-shadow></div>
+<div class=group><in-shadow data-n="Shadow native" data-role=native></in-shadow></div>
 <own-group role=radiogroup aria-label="Own radios"><own-radio label="Own one" checked></own-radio><own-radio label="Own two"></own-radio></own-group>
 <script>
 let F = 0, C = 0, last = "", trusted = "";
@@ -34,7 +43,9 @@ const own = (id, n, on = "click") => document.getElementById(id).addEventListene
 own("nc", "Native check", "change"); own("b1", "Button own"); own("l1", "Link here"); own("l2", "Link without address"); own("d1", "Div own"); own("d2", "Role own"); own("r1", "Radio own");
 document.querySelectorAll("[name=n]").forEach(r => r.addEventListener("change", () => fx(r.parentNode.dataset.n)));
 document.getElementById("refuse").addEventListener("click", e => { e.preventDefault(); fx("Refusing check"); });
-document.querySelectorAll(".group").forEach(g => g.addEventListener("click", e => { const n = e.target.closest("[data-n]"); if (n) fx(n.dataset.n); }));
+document.querySelectorAll(".group").forEach(g => g.addEventListener("click", e => { const n = e.composedPath().find(n => n.dataset?.n); if (n) fx(n.dataset.n); }));
+customElements.define("in-shadow", class extends HTMLElement { connectedCallback() { const n = this.dataset.n, r = this.dataset.role;
+  this.attachShadow({ mode: "open" }).innerHTML = r === "native" ? `<button>${n}</button>` : `<div role=${r} aria-checked=false tabindex=0>${n}</div>`; } });
 customElements.define("shadow-own", class extends HTMLElement { connectedCallback() {
   this.attachShadow({ mode: "open" }).innerHTML = "<div role=button tabindex=0>Shadow own</div>"; this.shadowRoot.firstChild.addEventListener("click", () => fx("Shadow own")); } });
 // As in proof/press/page.html: built like the radios of Chrome's settings.
