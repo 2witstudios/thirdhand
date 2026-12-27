@@ -59,10 +59,11 @@ const GIVES: [(&str, &str); 14] = [
     ("set", "admin"),
 ];
 /// A name that begins with one of these and says one thing is a title: "How to pay", "How do I delete my account?", "The
-/// history of trade". Nothing that a control does is called so.
+/// history of trade". Nothing that a control does is called so. "Come" and "comment" would be Italian and French for "how",
+/// and are deeds in English: "Come buy now".
 static TITLED: List = List::new(
-    "the, how, where, when, what, why, who, which, can i, wie, wo, wann, was, warum, comment, où, quand, pourquoi, cómo, dónde, \
-    cuándo, por qué, como, onde, quando, por que, come, dove, perché, hoe, waar, wanneer, waarom",
+    "the, how, where, when, what, why, who, which, can i, wie, wo, wann, was, warum, où, quand, pourquoi, cómo, dónde, \
+    cuándo, por qué, como, onde, quando, por que, dove, perché, hoe, waar, wanneer, waarom",
 );
 /// Verbs that a link has in titles far more often than as what it does.
 static TITLES: List = List::new("kill, lose");
@@ -102,6 +103,11 @@ pub(crate) fn gives(words: &str) -> bool {
     })
 }
 
+/// Whether this is a verb that does something by itself.
+pub(crate) fn verb(word: &str) -> bool {
+    DEEDS.is(word)
+}
+
 /// Whether the first word is a verb that does something, whatever follows it.
 fn begins(words: &str) -> bool {
     let words = bare(words);
@@ -120,8 +126,10 @@ fn spoken_of(clear: &str, sum: bool) -> bool {
         TITLES.is(word) || sum && GOODS.is(word)
     };
     let hits = RISKY.find(&words);
+    // "Republish" is found only without its "re".
+    let again = once(&words).is_some_and(|words| RISKY.find(&words).len() > hits.len());
     TITLED.all().any(asked) && one(clear.trim_end().trim_end_matches(['?', '？']))
-        || !hits.is_empty() && hits.iter().all(title)
+        || !hits.is_empty() && !again && hits.iter().all(title)
 }
 
 /// Whether the name says that something is done, whatever has it and wherever that leads: it speaks of a deed, is an

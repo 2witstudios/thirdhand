@@ -144,10 +144,7 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
         Thing::Picked { of, option } => pick(app, of, option, view),
         Thing::Item(path) => item(app, path, view),
         Thing::Written(Cursor::In(c)) if c.role.writes() => None,
-        Thing::Written(at) => {
-            let risk = if *at == Cursor::Unseen { Risk::Unread } else { Risk::Unclear };
-            Some(Found::new(risk, "type where no text field is known to be"))
-        }
+        Thing::Written(_) => Some(Found::new(Risk::Unclear, "type where no text field is known to be")),
         Thing::Sent(field, buttons) => Some(sent(app, field.as_ref(), buttons, view)),
         Thing::OneOf(all, which) => {
             let mut found = Found::new(Risk::Unclear, *which);

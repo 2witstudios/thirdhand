@@ -127,10 +127,10 @@ fn a_link_under_a_question_answers_it() {
     }
 }
 
-/// Where a product's link is asked about for another reason, nobody is told that it costs money, and "pay: never" has
-/// nothing against it.
+/// A sum on a link is a price only where the link is known to stay on its website. Until the last look it was one
+/// anywhere, so "Season ticket $45" to another website passed "pay: never".
 #[test]
-fn a_product_link_never_costs_money() {
+fn a_sum_on_a_link_that_leads_elsewhere_costs_money() {
     let name = "Red tulips, ten bulbs, $12.50";
     let mut unaddressed = link(name);
     unaddressed.control.leads = None;
@@ -141,11 +141,11 @@ fn a_product_link_never_costs_money() {
         let asks = desk(Kind::Browser, widgets(), common::known(Caller::default()));
         let (_, asked) = does(&asks, Said::No, &click(name));
         let [question] = &asked[..] else { panic!("{asked:?}") };
-        assert_ne!(question.risk, Risk::Pay, "{question:?}");
-        assert!(question.what.contains(says) && !question.what.contains(", for $"), "{}", question.what);
+        assert_eq!(question.risk, Risk::Pay, "{question:?}");
+        assert!(question.what.contains(says) && question.what.contains("$12.50"), "{}", question.what);
         let full = desk(Kind::Browser, widgets(), never(Level::Full, Some(What::Pay), Where::AnyApp));
         does(&full, Said::No, &click(name));
-        assert_eq!(full.record(), ["done"], "{says}");
+        assert!(full.record().is_empty(), "{says}");
     }
 }
 

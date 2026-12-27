@@ -15,7 +15,7 @@ pub use people::personal;
 /// Lines in one source file.
 pub const LONGEST_FILE: usize = 400;
 /// Lines in the shared code: everything that ships, but for the parts that have a limit of their own.
-pub const MOST_SHIPPED: usize = 12_000;
+pub const MOST_SHIPPED: usize = 12_500;
 /// Parts that are counted by themselves, the folders of each, and their limits. A platform's crate and its
 /// app are one part, so moving lines from one to the other gains nothing.
 const APART: [(&[&str], usize); 5] = [

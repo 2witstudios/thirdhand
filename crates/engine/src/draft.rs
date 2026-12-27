@@ -282,12 +282,17 @@ pub(crate) fn nameless(around: &[Control], it: Id, anywhere: bool, picture: bool
     let Some(at) = around.iter().position(|c| c.id == it) else { return false };
     let near =
         if anywhere { around } else { &around[at.saturating_sub(NEAR)..around.len().min(at + NEAR + 1)] };
-    let says = |c: &Control| match c.role {
+    near.iter().any(|c| c.id != it && unreadable(c, picture))
+}
+
+/// Whether this is one of those.
+pub(crate) fn unreadable(c: &Control, picture: bool) -> bool {
+    let says = match c.role {
         Role::Image => picture,
         Role::Text | Role::Heading => !picture,
         _ => !picture && matches!(c.tick, Some(Tick::On | Tick::Mixed)),
     };
-    near.iter().any(|c| c.id != it && says(c) && blank(&c.label) && blank(&c.value))
+    says && blank(&c.label) && blank(&c.value)
 }
 
 /// What a control says that goes along with a step: what is chosen, filled in or ticked.
