@@ -1,10 +1,11 @@
 //! What a window shows: its controls, in reading order, and the text an agent sees of them.
 
 use std::fmt::Write;
+use std::sync::Arc;
 
 use crate::hands::Moment;
-use crate::place::Place;
-use crate::text::one_line;
+use crate::place::{Page, Place, Site};
+use crate::text::{begun, long};
 
 /// What was read of an app's windows at one time.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -22,6 +23,9 @@ pub struct View {
     pub files: Vec<File>,
     /// Whether some controls were left out because there were too many.
     pub cut: bool,
+    /// Whether a page isn't there yet, or not all of it: the browser says that it is still loading, or shows no page
+    /// where there will be one.
+    pub loading: bool,
 }
 
 /// A control for as long as it lives, whatever it shows. The platform's own number.
@@ -59,6 +63,9 @@ pub struct Control {
     /// Whether it is in the app's own window or on a website, and on which. The page's whole address goes
     /// nowhere else, neither into its label nor its value: it can have a password in it.
     pub place: Place,
+    /// For a link: whose page its address leads to, by [`Site::linked`]. [`Site::Untold`] if it has an address that couldn't
+    /// be read; nothing if it has none, or the platform never reads them.
+    pub leads: Option<Site>,
     /// The control whose list this option belongs to.
     pub of: Option<Id>,
     /// How far inside other controls it is.
@@ -82,6 +89,7 @@ pub enum Role {
     Dialog,
     #[default]
     Group,
+    /// Something to read. One that couldn't be read is told without a name and a value, and an empty one isn't told.
     Text,
     Heading,
     Page,
@@ -164,9 +172,24 @@ impl Control {
         if self.value.is_empty() { &self.label } else { &self.value }
     }
 
+    /// Whether it is on, to be put behind its name.
+    pub(crate) fn state(&self) -> &'static str {
+        match self.tick {
+            Some(Tick::On) => " on",
+            Some(Tick::Off) => " off",
+            Some(Tick::Mixed) => " mixed",
+            None => "",
+        }
+    }
+
     /// Whether it is part of a web page.
     pub fn in_page(&self) -> bool {
         self.place.is_page()
+    }
+
+    /// Whether it is a link that is known to lead to the website it stands on.
+    pub(crate) fn stays(&self) -> bool {
+        self.leads.as_ref().is_some_and(|to| *to != Site::Untold && self.place.sites().first() == Some(&to))
     }
 
     /// Whether it says something, rather than being something to use.
@@ -174,29 +197,29 @@ impl Control {
         !self.secure && matches!(self.role, Role::Text | Role::Heading | Role::Dialog)
     }
 
+    /// Whether its line has only the beginning of what it says.
+    pub(crate) fn is_cut(&self) -> bool {
+        long(&self.label) || !self.secure && long(&self.value)
+    }
+
     /// Its line, without the ref: `checkbox "Newsletter" on`.
     pub fn line(&self) -> String {
         let mut s = self.role.word().to_owned();
         if !self.label.is_empty() {
-            let _ = write!(s, " \"{}\"", one_line(&self.label));
+            let _ = write!(s, " {}", begun(&self.label));
         }
         if self.secure {
             s.push_str(" (password)");
         } else if !self.value.is_empty() && self.value != self.label {
             let equals = if self.role == Role::Text && self.label.is_empty() { "" } else { "= " };
-            let _ = write!(s, " {equals}\"{}\"", one_line(&self.value));
+            let _ = write!(s, " {equals}{}", begun(&self.value));
         }
         if self.role == Role::Page
             && let Some(site) = self.place.sites().first()
         {
             let _ = write!(s, " on {site}");
         }
-        match self.tick {
-            Some(Tick::On) => s.push_str(" on"),
-            Some(Tick::Off) => s.push_str(" off"),
-            Some(Tick::Mixed) => s.push_str(" mixed"),
-            None => {}
-        }
+        s.push_str(self.state());
         if self.disabled {
             s.push_str(" disabled");
         }
@@ -208,6 +231,69 @@ impl Control {
 }
 
 impl View {
+    /// Whether there is more than what was read. Nothing here says then that something isn't there.
+    pub fn partial(&self) -> bool {
+        self.cut || self.loading
+    }
+
+    /// The same, with the browser's tools for developers put where the page is that they show: the one beside them
+    /// in their window. In a window of their own, or beside two, nobody can tell which.
+    pub(crate) fn settled(mut self) -> View {
+        self.drop_empty();
+        let tools = |c: &Control| c.place.sites().contains(&&Site::Tools);
+        let partial = self.partial();
+        for window in self.controls.chunk_by_mut(|_, next| next.depth > 0) {
+            if !window.iter().any(tools) {
+                continue;
+            }
+            let pages =
+                window.iter().filter(|c| !tools(c)).filter_map(|c| c.place.pages().into_iter().next());
+            let mut pages: Vec<Place> = pages.collect();
+            pages.dedup();
+            // They show what is in the frames of the page as well, so they are as much in each of those.
+            let page = if let [page] = &pages[..] { Some(page.clone()) } else { None };
+            let shown = window.iter().filter(|c| !tools(c)).flat_map(|c| c.place.sites());
+            let page = page.filter(|_| !partial).map(|page| shown.fold(page, Place::holding));
+            let page = if let Some(Place::Page(page)) = page { Some(page) } else { None };
+            window.iter_mut().for_each(|c| c.place = c.place.watching(page.as_ref()));
+        }
+        self
+    }
+
+    /// Leaves out every page that can't be told and shows nothing itself. A browser can keep one beside each page, or
+    /// around it; there is nothing in it to hear or to use, and it says nothing of the page that is there.
+    fn drop_empty(&mut self) {
+        let shows = |c: &Control| {
+            let frame = matches!(c.role, Role::Page | Role::Group);
+            !frame
+                || self.focus == Some(c.id)
+                || c.role == Role::Group && !(c.label.is_empty() && c.value.is_empty())
+        };
+        let mut empty: Vec<Arc<Page>> = Vec::new();
+        for place in self.controls.iter().flat_map(|c| c.place.pages()) {
+            if let Place::Page(page) = &place
+                && page.site == Site::Untold
+                && !empty.contains(page)
+                && !self.controls.iter().any(|c| c.place == place && shows(c))
+            {
+                empty.push(Arc::clone(page));
+            }
+        }
+        // What wasn't read may be in it.
+        if empty.is_empty() || self.partial() {
+            return;
+        }
+        let within = |c: &Control| matches!(&c.place, Place::Page(page) if empty.contains(page));
+        // Where it is the only page of its window, whatever is pressed there goes to it.
+        let mut kept = Vec::with_capacity(self.controls.len());
+        for window in self.controls.chunk_by_mut(|_, next| next.depth > 0) {
+            let others = window.iter().any(|c| c.in_page() && !within(c));
+            window.iter_mut().filter(|c| !within(c)).for_each(|c| c.place = c.place.without(&empty));
+            kept.extend(window.iter().filter(|c| c.depth == 0 || !others || !within(c)).cloned());
+        }
+        self.controls = kept;
+    }
+
     /// The control with this number.
     pub fn get(&self, id: Id) -> Option<&Control> {
         self.controls.iter().find(|c| c.id == id)
@@ -237,7 +323,7 @@ impl View {
 
     /// Whether nothing in it is another, whenever it was read.
     pub fn alike(&self, other: &View) -> bool {
-        let but_when = |v: &View| (v.focus, v.default, v.cut);
+        let but_when = |v: &View| (v.focus, v.default, v.cut, v.loading);
         self.same(other) && but_when(self) == but_when(other)
     }
 
@@ -268,26 +354,41 @@ impl View {
         own
     }
 
+    /// Whatever encloses the control that stands there, the innermost first, each with all that is in it.
+    pub(crate) fn enclosing(&self, at: usize) -> impl Iterator<Item = &[Control]> {
+        let mut depth = self.controls[at].depth;
+        (0..at).rev().filter_map(move |from| {
+            // What isn't further out than the last one stands beside it.
+            let outer = self.controls[from].depth;
+            if outer >= depth {
+                return None;
+            }
+            depth = outer;
+            let inner = self.controls[from + 1..].iter().take_while(|c| c.depth > outer).count();
+            Some(&self.controls[from..=from + inner])
+        })
+    }
+
+    /// The dialog it is in, if the innermost window around it is one, also if that says nothing.
+    pub(crate) fn dialog(&self, id: Id) -> Option<&[Control]> {
+        let at = self.controls.iter().position(|c| c.id == id)?;
+        let window = self.enclosing(at).find(|all| matches!(all[0].role, Role::Window | Role::Dialog));
+        window.filter(|all| all[0].role == Role::Dialog)
+    }
+
     /// The controls of the window this one is in, itself included. A dialog that says nothing belongs to
     /// what is around it.
     pub fn around(&self, id: Id) -> &[Control] {
-        let Some(at) = self.controls.iter().position(|c| c.id == id) else { return &self.controls };
-        let mut depth = self.controls[at].depth;
-        let mut from = at;
-        while from > 0 {
-            from -= 1;
-            let c = &self.controls[from];
-            if !matches!(c.role, Role::Window | Role::Dialog) || c.depth >= depth {
-                continue;
-            }
-            depth = c.depth;
-            let end = self.controls[from + 1..].iter().position(|c| c.depth <= depth);
-            let all = &self.controls[from..end.map_or(self.controls.len(), |n| from + 1 + n)];
-            let says = !c.label.is_empty() || all[1..].iter().any(Control::speaks);
-            if says || c.role == Role::Window {
-                return all;
-            }
-        }
-        &self.controls
+        let window = |all: &&[Control]| match all[0].role {
+            Role::Window => true,
+            Role::Dialog => !all[0].label.is_empty() || all[1..].iter().any(Control::speaks),
+            _ => false,
+        };
+        let at = self.controls.iter().position(|c| c.id == id);
+        at.and_then(|at| self.enclosing(at).find(window)).unwrap_or(&self.controls)
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/view.rs"]
+mod tests;

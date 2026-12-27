@@ -199,7 +199,7 @@ async function route() {
   const about = await get(id ? `app/${id}` : 'apps')
   if (!about || mine !== shown) return
   if (about.gone) return page(h('main', {}, h('h1', {}, 'Page not found')))
-  const draw = !id ? appsPage : { version: versionPage, info: infoPage, privacy: privacyPage, review: reviewPage }[where ?? 'version']
+  const draw = !id ? appsPage : { version: versionPage, info: infoPage, privacy: privacyPage, compliance: compliancePage, review: reviewPage }[where ?? 'version']
   page(id ? sidebar(about, where ?? 'version', which) : null, h('main', {}, banner(about), draw ? draw(about, which) : h('h1', {}, 'Page not found')))
   document.title = `${id ? about.app.name : 'Apps'} – Practice copy`
   // Once it is drawn. A page that nobody sees isn't drawn, and is ready all the same.
@@ -208,8 +208,8 @@ async function route() {
   else requestAnimationFrame(ready)
 }
 
-const banner = about => about.agreement &&
-  h('div', { class: 'warning', role: 'status' }, 'The agreement has been updated. The Account Holder has to accept it in Business. Until then you can’t add or submit apps.')
+const banner = about => [about.may === false && h('div', { class: 'warning', role: 'status' }, 'Your role can see this and not change it.'), about.agreement &&
+  h('div', { class: 'warning', role: 'status' }, 'The agreement has been updated. The Account Holder has to accept it in Business. Until then you can’t add or submit apps.')]
 
 /** Signing in is the person's. When they have, the work goes on at the same page. */
 function signedOut() {

@@ -9,10 +9,12 @@ use std::time::Duration;
 
 use common::{Desk, confirmed};
 use engine::Limits;
+use engine::front::Back;
 use hands::Hands;
 use hands::fake::{Does, ELSEWHERE, apps};
 
 const KEPT: &str = "The front couldn't be given back";
+const UNSEEN: &str = "the system didn't say that it did";
 
 /// Saving it asks, since a plan is chosen in it, and the person says yes.
 fn form() -> Desk {
@@ -32,6 +34,19 @@ fn is_theirs(desk: &Desk) -> bool {
 }
 
 #[test]
+fn it_is_borrowed_when_the_persons_hands_have_been_still_for_a_second() {
+    let desk = form();
+    let now = desk.fake.now();
+    // They type, pause for nine tenths of a second, and type on.
+    let until = now + ms(2_500);
+    desk.fake.world().busy.extend([(now, now + ms(1_100)), (now + ms(2_000), until)]);
+    let out = desk.does(&[("press", "cmd+s", "")]);
+    assert_eq!(confirmed(&out), 1, "{}", out.text);
+    let began = desk.fake.world().borrowed[0].0;
+    assert!(began >= until + ms(1_000) && began < until + ms(1_200), "{began:?}");
+}
+
+#[test]
 fn an_app_that_hangs_in_front_does_not_keep_it() {
     // At any moment of the borrowing, and before it.
     for (hangs, late) in (0..400).step_by(5).flat_map(|ms| [(ms, 0), (ms, 40)]) {
@@ -40,7 +55,11 @@ fn an_app_that_hangs_in_front_does_not_keep_it() {
         desk.fake.world().by_itself(1, ms(hangs), Does::Nap(5000));
         let out = desk.does(&[("press", "cmd+s", "")]);
         assert!(is_theirs(&desk), "hung after {hangs} ms: {}", out.text);
-        assert!(!out.text.contains(KEPT) && out.borrowed.iter().all(|b| b.back), "{}", out.text);
+        assert!(
+            !out.text.contains(KEPT) && out.borrowed.iter().all(|b| b.back == Back::Returned),
+            "{}",
+            out.text
+        );
         for borrowed in &out.borrowed {
             assert_eq!(borrowed.from, Some(ELSEWHERE));
             assert!(borrowed.took <= Limits::default().borrow, "hung after {hangs} ms: {borrowed:?}");
@@ -99,6 +118,32 @@ fn another_app_that_comes_forward_meanwhile_stays_there() {
     assert_eq!(desk.fake.world().front, Some(2));
 }
 
+/// They leave and come back while it is borrowed: then it is theirs, and nothing was to be given back.
+#[test]
+fn the_app_itself_stays_if_the_person_calls_it_meanwhile() {
+    let desk = form();
+    let same = form();
+    let _ = same.does(&[("press", "cmd+s", "")]);
+    let when = same.fake.world().borrowed[0].0.0;
+    desk.fake.world().clicked = Some(hands::Moment(when + ms(25)));
+    desk.fake.world().by_itself(2, when + ms(20), Does::ComeForward);
+    desk.fake.world().by_itself(1, when + ms(30), Does::ComeForward);
+    let out = desk.does(&[("press", "cmd+s", "")]);
+    let front = desk.fake.person().front;
+    assert_eq!((desk.fake.world().front, front.theirs), (Some(1), Some(1)), "{}", out.text);
+    assert!(!out.text.contains(KEPT) && out.borrowed[0].back == Back::Returned, "{}", out.text);
+}
+
+/// The second time it is asked for, the system may take longer to say so. That isn't a front that was kept.
+#[test]
+fn a_front_that_goes_back_late_is_not_said_to_be_kept() {
+    let desk = form();
+    (desk.fake.world().late_reports, desk.fake.world().clings) = (150, 1);
+    let out = desk.does(&[("press", "cmd+s", "")]);
+    assert!(!out.text.contains(KEPT) && out.borrowed[0].back == Back::Returned, "{:?}", out.borrowed);
+    assert!(is_theirs(&desk));
+}
+
 #[test]
 fn it_is_asked_for_twice_and_then_said() {
     for (clings, said) in [(0, false), (1, false), (2, true)] {
@@ -106,12 +151,28 @@ fn it_is_asked_for_twice_and_then_said() {
         desk.fake.world().clings = clings;
         let out = desk.does(&[("type", "Full name", "a"), ("press", "cmd+s", "")]);
         assert_eq!(out.text.contains(KEPT), said, "ignored {clings} times:\n{}", out.text);
-        assert_eq!(out.borrowed.iter().map(|b| b.back).collect::<Vec<_>>(), [!said]);
+        assert_eq!(
+            out.borrowed.iter().map(|b| b.back).collect::<Vec<_>>(),
+            [if said { Back::Kept } else { Back::Returned }]
+        );
         assert_eq!(is_theirs(&desk), !said);
         // What was done in front was done.
         assert_eq!(confirmed(&out), 2, "{}", out.text);
         let line = out.text.lines().find(|l| l.contains(KEPT));
         assert!(line.is_none_or(|l| l.starts_with("2. ")), "it belongs to the step that borrowed it");
+    }
+}
+
+/// The front was the person's all along, so nothing may be said of giving it back.
+#[test]
+fn an_app_that_refuses_to_come_keeps_nothing() {
+    for step in [("press", "cmd+s", ""), ("front", "", "")] {
+        let desk = form();
+        desk.fake.world().refuses = true;
+        let out = desk.does(&[step]);
+        assert!(!out.text.contains(KEPT) && out.text.contains(UNSEEN), "{}", out.text);
+        assert!(out.borrowed.iter().all(|b| b.back == Back::NeverCame) && !out.borrowed.is_empty());
+        assert!(is_theirs(&desk) && confirmed(&out) == 0, "{}", out.text);
     }
 }
 
@@ -121,13 +182,20 @@ fn a_system_that_reports_late_is_waited_for() {
     desk.fake.world().late_reports = 30;
     let out = desk.does(&[("press", "cmd+s", "")]);
     assert_eq!(confirmed(&out), 1, "{}", out.text);
-    assert!(out.borrowed[0].back && out.borrowed[0].took >= ms(30), "{:?}", out.borrowed);
+    assert!(out.borrowed[0].back == Back::Returned && out.borrowed[0].took >= ms(30), "{:?}", out.borrowed);
     assert!(is_theirs(&desk));
     // Later than there is time to wait for: what it says then is from before, and proves nothing.
     let desk = form();
     (desk.fake.world().late_reports, desk.fake.world().clings) = (234, 9);
     let out = desk.does(&[("press", "cmd+s", "")]);
-    assert!(out.text.contains(KEPT) && !out.borrowed[0].back, "{}", out.text);
+    assert!(out.text.contains(KEPT) && out.borrowed[0].back == Back::Kept, "{}", out.text);
+    // Later than any wait: it isn't known whether it came, and it goes back when the report is there.
+    let desk = form();
+    desk.fake.world().late_reports = 900;
+    let out = desk.does(&[("press", "cmd+s", "")]);
+    assert!(out.text.contains(UNSEEN) && out.borrowed[0].back == Back::NeverCame, "{}", out.text);
+    desk.fake.pass(ms(3_000));
+    assert!(is_theirs(&desk));
     // Coming forward, too, is what the system says.
     let desk = form();
     desk.fake.world().late_reports = 30;
@@ -156,7 +224,7 @@ fn what_takes_long_to_judge_is_not_judged_in_front() {
     assert_eq!(confirmed(&out), 1, "{}", out.text);
     // It says something new whenever it is looked at. A yes would be for what it said before.
     let mut desk = form();
-    desk.caller.trust = engine::guard::Trust::Full;
+    desk.caller = engine::rules::Caller::at(engine::rules::Level::Full);
     desk.fake.world().thinks = 60;
     for at in 0..400 {
         desk.fake.world().by_itself(1, ms(at * 10), Does::Say(2, format!("New {at}")));
@@ -168,5 +236,7 @@ fn what_takes_long_to_judge_is_not_judged_in_front() {
     let done = world.journal[before..].iter().filter(|e| !matches!(e.action, hands::Action::Front)).count();
     assert_eq!(done, 0);
     drop(world);
-    assert!(is_theirs(&desk) && !out.borrowed.is_empty() && out.borrowed.iter().all(|b| b.back));
+    assert!(
+        is_theirs(&desk) && !out.borrowed.is_empty() && out.borrowed.iter().all(|b| b.back == Back::Returned)
+    );
 }

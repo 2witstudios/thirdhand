@@ -4,12 +4,14 @@ use std::time::Duration;
 
 use crate::chord::Chord;
 use crate::find;
+use crate::guard::Verdict;
 use crate::hands::{Action, Menu, MenuItem, Scope};
 use crate::names;
 use crate::receipt::{Evidence, Reason, Receipt, failed, number};
 use crate::run::Run;
 use crate::step::{Step, Verb};
 use crate::text::plain;
+use crate::told::names_pages;
 use crate::view::{Control, Role};
 
 impl<'a> Run<'a> {
@@ -21,10 +23,10 @@ impl<'a> Run<'a> {
         let target = step.target.as_str();
         match &step.verb {
             Verb::Click => self.click(target),
-            Verb::Open => self.do_and_see(&|run| Ok(Action::Open(usable(run.find(target)?)?))),
+            Verb::Open => self.do_and_see(&|run| Ok(Action::Open(run.usable(target)?))),
             Verb::Type(text) => self.fill(target, text),
             Verb::Choose(option) => {
-                let of = usable(self.find(target)?)?;
+                let of = self.usable(target)?;
                 self.pick(&of, option)
             }
             Verb::Menu(path) => self.do_and_see(&|run| Ok(Action::Menu(run.menu_item(path)?))),
@@ -34,9 +36,16 @@ impl<'a> Run<'a> {
         }
     }
 
+    /// The control a step means, if it can be used as far as the agent may know: whether a page that it can't see has
+    /// what it looks for shows in a browser's buttons.
+    fn usable(&mut self, target: &str) -> Result<Control, Receipt> {
+        let c = self.find(target)?;
+        if self.told.get(c.id).is_some_and(|c| c.disabled) { Err(failed(DISABLED)) } else { Ok(c) }
+    }
+
     fn click(&mut self, target: &str) -> Result<Receipt, Receipt> {
         let receipt = self.do_and_see(&|run| {
-            let c = usable(run.find(target)?)?;
+            let c = run.usable(target)?;
             Ok(match (c.role, c.of) {
                 // One of the options we are showing.
                 (_, Some(of)) => match run.seen.get(of).cloned() {
@@ -56,7 +65,7 @@ impl<'a> Run<'a> {
 
     fn fill(&mut self, target: &str, text: &str) -> Result<Receipt, Receipt> {
         self.do_and_see(&|run| {
-            let c = usable(run.find(target)?)?;
+            let c = run.usable(target)?;
             if c.role.counts() {
                 return number(text).map(|n| Action::Set(c, n)).ok_or_else(|| failed("It takes a number."));
             }
@@ -80,13 +89,14 @@ impl<'a> Run<'a> {
         }
         self.unfolded = Some(of.clone());
         let picked = self.do_and_see(&|run| {
-            let showing: Vec<Control> = run.seen.options(of.id).cloned().collect();
-            let options: Vec<&Control> = showing.iter().collect();
-            let trusted = run.trusted();
-            match find::option(asked, &options, |name| !trusted && !names::risks(name).is_empty()) {
-                Some(option) => Ok(Action::Pick { of: of.clone(), option: usable(option.clone())? }),
+            let options: Vec<&Control> = run.told.options(of.id).collect();
+            let option = find::option(asked, &options, |name| !names::risks(name).is_empty());
+            match option.and_then(|o| run.seen.get(o.id)) {
+                Some(_) if option.is_some_and(|o| o.disabled) => Err(failed(DISABLED)),
+                Some(option) => Ok(Action::Pick { of: of.clone(), option: option.clone() }),
                 None => {
-                    let names = options.iter().filter(|o| !o.label.is_empty()).map(|o| o.line()).collect();
+                    let told = run.told.options(of.id);
+                    let names = told.filter(|o| !o.label.is_empty()).map(Control::line).collect();
                     let words = "It has no such option. The ones it has are listed below.";
                     Err(Receipt::Failed(Reason::new(words).seeing(names)))
                 }
@@ -106,7 +116,7 @@ impl<'a> Run<'a> {
             let end = acted?.done + self.watch.limits.unfold;
             loop {
                 self.look(Scope::Visible)?;
-                if self.seen.options(of.id).next().is_some() {
+                if self.told.options(of.id).next().is_some() {
                     return Ok(());
                 }
                 if self.watch.now() >= end {
@@ -126,8 +136,8 @@ impl<'a> Run<'a> {
         let Some(of) = &self.unfolded else { return Ok(()) };
         let uses = match &step.verb {
             Verb::Click | Verb::Choose(_) => {
-                let refs = &self.seat.borrow().refs;
-                refs.find(&step.target, &self.seen).is_ok_and(|c| c.of == Some(of.id) || c.id == of.id)
+                let refs = self.refs.borrow();
+                refs.find(&step.target, &self.told).is_ok_and(|c| c.of == Some(of.id) || c.id == of.id)
             }
             Verb::Wait(_) => true,
             _ => false,
@@ -139,7 +149,7 @@ impl<'a> Run<'a> {
     pub(crate) fn let_go(&mut self) -> Result<(), Receipt> {
         if let Some(of) = &self.unfolded {
             let at = self.at;
-            self.offered.extend(self.seen.options(of.id).map(|o| (at, o.line())));
+            self.noted.extend(self.told.options(of.id).map(|o| (at, o.line())));
         }
         self.fold()
     }
@@ -163,24 +173,36 @@ impl<'a> Run<'a> {
 
     fn menu_item(&mut self, path: &[String]) -> Result<MenuItem, Receipt> {
         let mut at: Vec<String> = Vec::new();
+        let told = names_pages(&self.watch.app, self.table);
+        // What is refused by what was asked for is refused whether it is there or not.
+        let asked = Action::Menu(MenuItem { path: path.to_vec(), leads: false });
+        if !told && let Verdict::Never(no) = self.judge(asked, None) {
+            return Err(self.refused(no));
+        }
+        // A browser's menus have the names of other pages in them, so neither they nor what is wrong are told.
+        let wrong = |words: String, names| {
+            if told {
+                Receipt::Failed(Reason::new(words).seeing(names))
+            } else {
+                failed("The menus have no such item.")
+            }
+        };
         for (i, part) in path.iter().enumerate() {
             let items = self.watch.menu(Menu::Under(&at))?;
             let last = |item: &MenuItem| item.path.last().cloned().unwrap_or_default();
             let Some(item) = items.iter().find(|item| plain(&last(item)) == plain(part)) else {
-                let names = items
-                    .iter()
-                    .map(last)
-                    .filter(|n| !n.is_empty())
-                    .map(|n| format!("menuitem \"{n}\""))
-                    .collect();
+                let names = items.iter().map(last).filter(|n| !n.is_empty());
+                let names = names.map(|n| format!("menuitem \"{n}\"")).collect();
                 let words =
                     format!("There is no item {} of that path. What is there is listed below.", i + 1);
-                return Err(Receipt::Failed(Reason::new(words).seeing(names)));
+                return Err(wrong(words, names));
             };
             match (i + 1 == path.len(), item.leads) {
                 (true, false) => return Ok(item.clone()),
-                (true, true) => return Err(failed("That is a menu, not an item in one.")),
-                (false, false) => return Err(failed("Part of that path is an item, not a menu.")),
+                (true, true) => return Err(wrong("That is a menu, not an item in one.".into(), Vec::new())),
+                (false, false) => {
+                    return Err(wrong("Part of that path is an item, not a menu.".into(), Vec::new()));
+                }
                 (false, true) => at.clone_from(&item.path),
             }
         }
@@ -205,23 +227,26 @@ impl<'a> Run<'a> {
         let began = self.watch.now();
         let end = began + limit;
         // The window before the last action, or as it was when nothing was done yet.
-        let before = self.before_last.clone().unwrap_or_else(|| self.seen.clone());
+        let before = self.before_last.clone().unwrap_or_else(|| self.told.clone());
         let already = before.shows(text);
         let mut since = began;
         loop {
-            let last = self.seen.clone();
+            let last = self.told.clone();
             self.look(Scope::Visible)?;
-            if let Some(evidence) = Evidence::text(&self.seen, began, text, already) {
+            if let Some(evidence) = Evidence::text(&self.told, began, text, already) {
                 return Ok(Receipt::Confirmed(evidence));
             }
+            if self.enter()? {
+                continue;
+            }
             let now = self.watch.now();
-            if !self.seen.same(&last) {
+            if !self.told.same(&last) {
                 since = now;
             }
             // The app has answered with something else and gone quiet: waiting on won't help.
-            let new = || self.seen.texts().filter(|t| !before.texts().any(|b| b == *t));
+            let new = || self.told.texts().filter(|t| !before.texts().any(|b| b == *t));
             let answered = new().next().is_some() && !new().any(|t| t.ends_with('…'));
-            if answered && now.since(since) > (limit / 4).max(Duration::from_secs(1)) {
+            if answered && !self.told.loading && now.since(since) > (limit / 4).max(Duration::from_secs(1)) {
                 return Err(failed("The app answered with something else, and then nothing more happened."));
             }
             if now >= end {
@@ -232,6 +257,4 @@ impl<'a> Run<'a> {
     }
 }
 
-fn usable(c: Control) -> Result<Control, Receipt> {
-    if c.disabled { Err(failed("It is disabled.")) } else { Ok(c) }
-}
+const DISABLED: &str = "It is disabled.";

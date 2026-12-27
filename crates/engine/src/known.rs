@@ -52,7 +52,8 @@ pub(crate) static PLACES: List = List::new(
     order history, order details, my orders, your orders, orders, purchase history, payment history, \
     payment methods, bid history, refund policy, return policy, returns, privacy policy, terms, \
     terms of service, release notes, install guide, installation guide, track package, compare plans, \
-    audit log, billing history, shipping, contact, contact us, faq, home, documentation, overview, \
+    trash, bin, recycle bin, papierkorb, corbeille, papelera, lixeira, cestino, prullenbak, papperskorg, papirkurv, kosz, \
+    çöp kutusu, корзина, 回收站, 垃圾桶, ゴミ箱, 휴지통, audit log, billing history, shipping, contact, contact us, faq, home, documentation, overview, \
     changelog, meine bestellungen, bestellverlauf, zahlungsarten, mes commandes, \
     historique des commandes, historique des paiements, mis compras, mis pedidos, historial de pedidos, \
     meus pedidos, histórico de pedidos, i miei ordini, cronologia ordini, bestelgeschiedenis, \
@@ -157,7 +158,7 @@ pub(crate) static NOTED: List = List::new(
 /// Buttons that refuse what the window asks.
 pub(crate) static REFUSES: List = List::new(
     "\
-    cancel, no, no thanks, not now, later, maybe later, skip, keep editing, abbrechen, nein, nein danke, \
+    cancel, no, no thanks, not now, later, maybe later, skip, skip this file, keep editing, abbrechen, nein, nein danke, \
     nicht jetzt, später, annuler, non, non merci, plus tard, pas maintenant, cancelar, no gracias, \
     ahora no, más tarde, não, agora não, mais tarde, annulla, no grazie, non ora, più tardi, annuleren, \
     annuleer, nee, niet nu, avbryt, nej, inte nu, senare, annuller, ikke nu, senere, nei, ikke nå, \
@@ -249,7 +250,7 @@ pub(crate) static APPLIES: List = List::new(
     zapisz zmiany, uygula, değişiklikleri kaydet, применить, сохранить изменения, تطبيق, 应用, 保存更改, 套用, \
     適用, 変更を保存, 적용, 변경사항 저장",
 );
-/// What binds somebody, gives access or rings: no job was approved for that.
+/// What binds somebody, gives access or rings: that is no kind of sending or publishing.
 pub(crate) static BINDS: List = List::new(
     "\
     sign, authorize, authorise, grant, approve, call, submit, apply, file, answer, join, allow, permit, \
@@ -270,6 +271,12 @@ pub(crate) static UNDER_WAY: List = List::new(
     remaining, left, in progress, please wait, verbleibend, bitte warten, restantes, restante, \
     veuillez patienter, resterend, återstår, tilbage, pozostało, kalan, осталось",
 );
+/// Fields for somebody's own address, called by a word that is a deed on a button.
+pub(crate) static DETAILS: List = List::new(
+    "\
+    email, e-mail, email address, e-mail address, your email, work email, e-mail-adresse, courriel, adresse e-mail, \
+    correo, correo electrónico, endereço de e-mail, indirizzo email, e-mailadres, e-post, e-mailová adresa, почта",
+);
 /// A browser's own field for looking on the page.
 pub(crate) static ON_PAGE: List = List::new(
     "\
@@ -278,6 +285,12 @@ pub(crate) static ON_PAGE: List = List::new(
     buscar en la página, buscar en esta página, localizar na página, procurar na página, \
     trova nella pagina, cerca nella pagina, zoeken op pagina, op pagina zoeken, sök på sidan, \
     znajdź na stronie, sayfada bul, найти на странице",
+);
+/// What leaves the page that a browser shows, or lets it be.
+pub(crate) static LEAVES: List = List::new(
+    "\
+    new tab, new window, back, forward, close tab, close window, neuer tab, neues fenster, zurück, retour, \
+    nouvel onglet, nueva pestaña, atrás, nuova scheda, indietro, nova guia, voltar, nieuw tabblad, terug",
 );
 /// Large text fields in a page where Return begins a new line. In others it may send.
 pub(crate) static PAPER: List = List::new(
@@ -291,7 +304,7 @@ pub(crate) static NO_FILES: List = List::new(
     node.js, vue.js, next.js, react.js, d3.js, three.js",
 );
 
-// What nobody's trust allows, or what is said of a whole window. A word missing here is only missed.
+// What no rule allows, or what is said of a whole window. A word missing here is only missed.
 
 /// Fields that hold a password, though they may show it. Also as part of a longer word: "Hauptpasswort".
 pub(crate) static PASSWORDS: List = List::new(
@@ -360,10 +373,27 @@ pub(crate) static OPENS: List = List::new(
     open, run, extract, launch, öffnen, ausführen, ouvrir, exécuter, abrir, ejecutar, executar, apri, \
     esegui, openen, открыть, выполнить",
 );
-/// How currencies are written without a sign.
-pub(crate) static CURRENCIES: List = List::new(
-    "\
-    kr, sek, nok, dkk, isk, eur, euro, euros, usd, dollars, dollar, gbp, chf, zł, zl, pln, kč, czk, huf, \
-    lei, ron, tl, try, руб, rub, jpy, yen, 円, 元, 원, krw, rmb, cny, inr, rs, aud, cad, nzd, sgd, hkd, \
-    brl, mxn, ils, aed, sar, zar, btc, eth, usdt",
+/// Files that are read when they are opened, and don't run. None that can have a program in it.
+pub(crate) static DOCUMENTS: List = List::new(
+    "txt, md, log, csv, tsv, rtf, pdf, png, jpg, jpeg, gif, webp, heic, tiff, bmp, mp3, m4a, wav, flac, mp4, mov, \
+    mkv, docx, xlsx, pptx, odt, ods, odp, pages, numbers, key, epub, ics, vcf, eml, json, yaml, yml, toml",
 );
+
+/// Words for giving somebody else access. Each is on a list of what is sent or made public as well.
+pub(crate) static SHARES: List = List::new(
+    "share, sharing, shared, invite, invites, grant access, give access, give them access, make owner, make admin, make editor, as admin, as administrator, as owner, as editor, transfer ownership, zugriff geben, zum administrator machen, zum eigentümer machen, donner accès, donner l accès, nommer administrateur, dar acceso, hacer administrador, dar acesso, tornar administrador, dai accesso, add people, add member, add collaborator, \
+    accept request, anyone with, teilen, freigeben, einladen, partager, inviter, compartir, invitar, condividi, \
+    condividere, invita, invitare, compartilhar, partilhar, convidar, delen, uitnodigen, dela, bjud in, \
+    invitér, udostępnij, udostępnij to, zaproś, поделиться, пригласить, paylaş, davet et, bagikan, undang, chia sẻ, \
+    mời",
+);
+pub(crate) static SHARES_UNSPACED: List =
+    List::new("共有, 招待, 分享, 共享, 邀请, 邀請, 공유, 초대, แชร์, เชิญ");
+/// Words for handing over a file.
+pub(crate) static UPLOADS: List = List::new(
+    "upload, uploads, attach, attach file, hochladen, anhängen, téléverser, mettre en ligne, joindre, subir, \
+    cargar, adjuntar, carica, caricare, allega, enviar arquivo, carregar, anexar, uploaden, bijvoegen, ladda upp, \
+    bifoga, last opp, legg ved, prześlij, załącz, загрузить, прикрепить, yükle, unggah, lampirkan, tải lên",
+);
+pub(crate) static UPLOADS_UNSPACED: List =
+    List::new("アップロード, 添付, 上传, 上傳, 附加, 업로드, 첨부, อัปโหลด, แนบ");

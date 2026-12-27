@@ -3,90 +3,92 @@
 //! find → judge → do → see. `steps` says what each kind of step does on that way.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use crate::asking::place;
-use crate::engine::{CHANGED, Call, Seat};
-use crate::filled::{Filled, holds};
-use crate::front::OneFront;
-use crate::guard::{Caller, Case, Guard, Permit, Trust, Verdict};
+use crate::asking::places;
+use crate::engine::{CHANGED, Going};
+use crate::filled::{Filled, gone};
+use crate::find::Refs;
+use crate::front::{Back, OneFront};
+use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
 use crate::hands::{Action, Moment, Scope};
-use crate::place::Place;
+use crate::place::{Place, Site};
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
 use crate::step::Step;
-use crate::text::same_text;
-use crate::view::{Control, Id, Tick, View};
+use crate::table::Table;
+use crate::told::Told;
+use crate::view::{Control, View};
 use crate::watch::{Acted, Seen, Undone, Watch};
 
-/// A control a step set, as the step left it.
-pub(crate) struct Left {
-    pub(crate) step: usize,
-    pub(crate) id: Id,
-    pub(crate) line: String,
-    value: (String, Option<Tick>),
-}
+/// Before a question whose first yes no longer counts.
+const AGAIN: &str = "Something changed since your yes, so once more: ";
 
 /// The state of a list being carried out.
 pub(crate) struct Run<'a> {
     pub(crate) watch: Watch<'a>,
-    pub(crate) seat: &'a RefCell<Seat>,
-    pub(crate) call: &'a Call<'a>,
-    /// Who asks, with what the person has said during this call.
-    pub(crate) caller: Caller,
+    pub(crate) refs: &'a RefCell<Refs>,
+    pub(crate) call: &'a Going<'a>,
+    /// What may be done, with what the person has said during this call.
+    pub(crate) table: &'a mut Table,
     pub(crate) guard: &'a Guard,
     pub(crate) one_front: &'a OneFront,
-    /// The window as last read.
+    /// The window as last read, by which everything is judged.
     pub(crate) seen: Seen,
+    /// What the agent may hear of it. Whatever it reads comes from here.
+    pub(crate) told: Told,
     /// The step being done, counted from 1.
     pub(crate) at: usize,
     pub(crate) marked: bool,
-    /// Where the step is done, once that was judged.
-    pub(crate) on: Option<Place>,
-    pub(crate) filled: Vec<Filled>,
-    /// The steps after which the front couldn't be given back.
-    pub(crate) kept_front: HashSet<usize>,
-    pub(crate) left: Vec<Left>,
+    /// The websites the step is done on, once that was judged.
+    pub(crate) on: Option<Vec<Site>>,
+    /// What the steps set, each control once.
+    pub(crate) set: Vec<Filled>,
+    /// The steps after which the system didn't say that the front was back.
+    pub(crate) kept_front: HashMap<usize, Back>,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
     /// Since a `front` step, until a `wait`.
     pub(crate) stays_in_front: bool,
     /// The window before the last step that did something, so a `wait` knows what is new.
-    pub(crate) before_last: Option<Seen>,
+    pub(crate) before_last: Option<Told>,
     /// What the app said on the way, with the step it came after.
     pub(crate) said: Vec<(usize, String)>,
-    /// Options that were showing and are closed again.
-    pub(crate) offered: Vec<(usize, String)>,
+    /// Options that were showing and are closed again, and what went along with a step.
+    pub(crate) noted: Vec<(usize, String)>,
 }
 
 impl<'a> Run<'a> {
     pub(crate) fn new(
         mut watch: Watch<'a>,
-        seat: &'a RefCell<Seat>,
-        call: &'a Call<'a>,
+        refs: &'a RefCell<Refs>,
+        call: &'a Going<'a>,
         guard: &'a Guard,
+        table: &'a mut Table,
         one_front: &'a OneFront,
     ) -> Result<Run<'a>, Receipt> {
         let seen = watch.read(Scope::Whole)?;
-        seat.borrow_mut().refs.learn(&seen);
+        let told = Told::of(&seen, &watch.app, table);
+        table.read(&told);
+        refs.borrow_mut().learn(&told, &seen);
         Ok(Run {
             watch,
-            seat,
+            refs,
             call,
-            caller: call.caller.clone(),
+            table,
             guard,
             one_front,
             seen,
+            told,
             at: 0,
             marked: false,
             on: None,
-            filled: Vec::new(),
-            kept_front: HashSet::new(),
-            left: Vec::new(),
+            set: Vec::new(),
+            kept_front: HashMap::new(),
             unfolded: None,
             stays_in_front: false,
             before_last: None,
             said: Vec::new(),
-            offered: Vec::new(),
+            noted: Vec::new(),
         })
     }
 
@@ -95,11 +97,12 @@ impl<'a> Run<'a> {
         let mut receipts: Vec<Receipt> = Vec::new();
         for (i, step) in steps.iter().enumerate() {
             (self.at, self.marked, self.on) = (i + 1, step.risky, None);
-            let was = self.seen.clone();
+            self.table.step = self.at;
+            let (was, heard) = (self.seen.clone(), self.told.clone());
             let receipt = self.step(step).unwrap_or_else(|r| r);
             let over = receipt.stops();
             receipts.push(receipt);
-            self.note(&was);
+            self.note(&heard);
             if over {
                 break;
             }
@@ -115,8 +118,15 @@ impl<'a> Run<'a> {
     /// Reads the window again.
     pub(crate) fn look(&mut self, scope: Scope) -> Result<(), Receipt> {
         self.seen = self.watch.read(scope)?;
-        self.seat.borrow_mut().refs.learn(&self.seen);
+        self.tell();
         Ok(())
+    }
+
+    /// What the agent may hear of the window, by what is allowed now.
+    fn tell(&mut self) {
+        self.told = Told::of(&self.seen, &self.watch.app, self.table);
+        self.table.read(&self.told);
+        self.refs.borrow_mut().learn(&self.told, &self.seen);
     }
 
     /// The control a step means. The one before may still be bringing it up.
@@ -124,40 +134,48 @@ impl<'a> Run<'a> {
         let end = self.watch.now() + self.watch.limits.appear;
         loop {
             self.look(Scope::Visible)?;
-            let found = self.seat.borrow().refs.find(target, &self.seen).cloned();
+            let found = self.refs.borrow().find(target, &self.told).map(|c| c.id);
+            // What the agent knows of it can be less than there is.
+            let found = found.map(|id| self.seen.get(id).cloned().unwrap_or_default());
             match found {
+                // It may be on the page of a website that nobody has been asked about.
+                Err(_) if self.enter()? => {}
                 Err(m) if m.may_come && self.watch.now() < end => drop(self.watch.pause(end)?),
                 found => return found.map_err(Receipt::from),
             }
         }
     }
 
-    /// Leave to do what `make` comes to, which is asked again whenever time has passed.
-    fn permit(&mut self, make: &Make<'_, 'a>) -> Result<Permit, Receipt> {
-        let action = self.ready(make)?;
-        let question = match self.judge(action, None) {
-            Verdict::Go(permit) => return Ok(permit),
-            Verdict::Never(why) => return Err(Receipt::Refused(Reason::new(why))),
-            Verdict::Ask(question) => question,
-        };
-        let seen = vec![format!("asked about {}", question.what)];
-        // An open list would have the person's keys for as long as they think.
-        let unfolded = self.unfolded.clone();
-        self.fold()?;
-        let yes = self.guard.ask(self.call.person, question, &|| self.watch.check().is_err());
-        self.watch.check()?;
-        let yes = yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen)))?;
-        self.caller.habits.extend(yes.habit().cloned());
-        // People take their time, and windows change.
-        self.look(Scope::Visible)?;
-        if let Some(of) = unfolded {
-            self.unfold(&of)?;
-            self.unfolded = Some(of);
-        }
-        let action = self.ready(make)?;
-        match self.judge(action, Some(&yes)) {
-            Verdict::Go(permit) => Ok(permit),
-            _ => Err(failed(CHANGED)),
+    /// Leave to do what `make` comes to, which is asked again whenever time has passed: first for being where it is
+    /// done, then for the step. What the person said, and whether they were asked again, holds for all its tries.
+    fn permit(&mut self, make: &Make<'_, 'a>, said: &mut (Option<Yes>, bool)) -> Result<Permit, Receipt> {
+        let (yes, again) = said;
+        loop {
+            let action = self.ready(make)?;
+            let mut question = match self.judge(action, yes.as_ref()) {
+                Verdict::Go(permit) => return Ok(permit),
+                Verdict::Never(no) => return Err(self.refused(no)),
+                Verdict::Ask(question) => question,
+            };
+            // The person's yes was for something else, so they are asked once more, and told so.
+            if yes.as_ref().is_some_and(|y| !y.is_for_all_steps()) {
+                if *again {
+                    return Err(failed(CHANGED));
+                }
+                *again = true;
+                question.what.insert_str(0, AGAIN);
+                question.first.insert_str(0, AGAIN);
+            }
+            // An open list would have the person's keys for as long as they think.
+            let unfolded = self.unfolded.clone();
+            self.fold()?;
+            *yes = Some(self.ask(question)?);
+            // People take their time, and windows change.
+            self.look(Scope::Visible)?;
+            if let Some(of) = unfolded {
+                self.unfold(&of)?;
+                self.unfolded = Some(of);
+            }
         }
     }
 
@@ -165,30 +183,68 @@ impl<'a> Run<'a> {
     /// on another, whoever would allow it there.
     pub(crate) fn make(&mut self, make: &Make<'_, 'a>) -> Result<Action, Receipt> {
         let action = make(self)?;
-        let now = place(&self.watch.app, &action, &self.seen);
-        if *self.on.get_or_insert_with(|| now.clone()) != now {
+        let places = places(&self.watch.app, &action, &self.seen);
+        let now: Vec<Site> = places.iter().flat_map(Place::sites).cloned().collect();
+        let first = self.on.get_or_insert_with(|| now.clone());
+        if now.iter().any(|site| !first.contains(site)) {
             return Err(failed("The page went to another website meanwhile, so this wasn't done."));
         }
         Ok(action)
     }
 
-    pub(crate) fn judge(&self, action: Action, yes: Option<&crate::guard::Yes>) -> Verdict {
+    /// Asks the person, and goes by what they said for the rest of the call.
+    pub(crate) fn ask(&mut self, question: Box<Question>) -> Result<Yes, Receipt> {
+        // The question says all there is to say, which can be more than the agent may hear.
+        let what = if self.told.whole { question.what.as_str() } else { "more than you may see" };
+        let seen = vec![format!("asked: {what}")];
+        let yes = self.guard.ask(self.call.person, self.table, question, &|| self.watch.check().is_err());
+        self.watch.check()?;
+        yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen)))
+    }
+
+    /// A rule says no.
+    pub(crate) fn refused(&mut self, no: No) -> Receipt {
+        Receipt::Refused(Reason::new(self.table.refuse(self.at, no)))
+    }
+
+    /// Asks for the website of the page in the window, if that is one to ask for. Whether it can be read now.
+    pub(crate) fn enter(&mut self) -> Result<bool, Receipt> {
+        let page = self.told.withheld.iter().find(|w| w.place.pages().len() == 1);
+        let Some(page) = page.map(|w| w.place.clone()) else { return Ok(false) };
+        match self.guard.enters(self.table, &self.watch.app, &page) {
+            Ok(_) => {}
+            Err(Verdict::Ask(question)) => drop(self.ask(question)?),
+            Err(Verdict::Never(no)) => return Err(self.refused(no)),
+            Err(Verdict::Go(_)) => return Ok(false),
+        }
+        self.look(Scope::Visible)?;
+        Ok(true)
+    }
+
+    pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {
+        let gone = gone(&self.set, &self.seen);
         let case = Case {
             app: self.watch.app.clone(),
-            action,
             view: &self.seen,
-            marked: self.marked,
+            gone: &gone,
+            // The agent's "risky" is about what is done there, and not about coming forward for it.
+            marked: self.marked && !matches!(action, Action::Front),
+            stood: self.refs.borrow().stood(action.control()),
             now: self.watch.now(),
+            action,
         };
-        self.guard.judge(&self.caller, case, yes)
+        self.guard.judge(self.table, case, yes)
     }
 
     /// Gets leave and does it, in front if it has to be.
     pub(crate) fn carry_out(&mut self, make: &Make<'_, 'a>) -> Result<Acted, Receipt> {
-        let mut tries = 0;
+        let (mut tries, mut said) = (0, (None, false));
         loop {
             tries += 1;
-            let permit = self.permit(make)?;
+            let permit = self.permit(make, &mut said)?;
+            self.refs.borrow_mut().acts();
+            let noted = self.table.noted();
+            self.table.note(self.at, permit.by(), true);
             let undone = if self.stays_in_front {
                 Undone::NeedsFront(permit)
             } else {
@@ -197,6 +253,7 @@ impl<'a> Run<'a> {
                     Err(undone) => undone,
                 }
             };
+            self.table.take_back(noted);
             let undone = match undone {
                 Undone::NeedsFront(permit) => match self.in_front(permit, make) {
                     Ok(acted) => return Ok(acted),
@@ -216,7 +273,13 @@ impl<'a> Run<'a> {
     /// Does it, and looks until something proves it or nothing will.
     pub(crate) fn do_and_see(&mut self, make: &Make<'_, 'a>) -> Result<Receipt, Receipt> {
         let acted = self.carry_out(make)?;
-        self.before_last = Some(acted.before.clone());
+        self.before_last = Some(Told::of(&acted.before, &self.watch.app, self.table));
+        if acted.action.commits() && !acted.goes.is_empty() {
+            // It can be more than the agent may hear.
+            let whole = self.before_last.as_ref().is_some_and(|told| told.whole);
+            let goes = if whole { acted.goes.as_str() } else { "more than you may see" };
+            self.noted.push((self.at, format!("what may have gone along: {goes}")));
+        }
         let receipt = self.see(&acted);
         self.remember(&acted, &receipt);
         Ok(receipt)
@@ -224,62 +287,37 @@ impl<'a> Run<'a> {
 
     pub(crate) fn see(&mut self, acted: &Acted) -> Receipt {
         let end = acted.done + self.watch.limits.prove;
+        // Whether anything changed is told of what the agent may see, and of nothing else.
+        let before = Told::of(&acted.before, &self.watch.app, self.table);
+        // It is done: whatever goes wrong now, it can't be called undone.
+        let unseen = |why: Reason| {
+            let words = format!("It was done, but not seen: {}", why.words);
+            Receipt::Sent(Reason::new(words).done().stopping())
+        };
         loop {
-            // It is done: whatever goes wrong now, it can't be called undone.
             if let Err(Receipt::Failed(why)) = self.look(Scope::Visible) {
-                let words = format!("It was done, but not seen: {}", why.words);
-                return Receipt::Sent(Reason::new(words).done().stopping());
+                return unseen(why);
             }
-            if let Some(evidence) = Evidence::find(acted, &self.seen, &self.watch.heard) {
+            let changed = !self.told.same(&before);
+            if let Some(evidence) = Evidence::find(acted, &self.seen, &self.watch.heard, changed) {
                 return Receipt::Confirmed(evidence);
             }
             let hope = receipt::may_come(acted, &self.seen, &self.watch.heard);
             // With no hope of proof, still see what comes of it.
-            let answered = !hope && !self.seen.same(&acted.before);
+            let answered = !hope && changed;
             if answered || self.watch.now() >= end {
-                return receipt::unconfirmed(acted, &self.seen, &self.watch.heard);
+                return receipt::unconfirmed(acted, &self.seen, &self.watch.heard, changed);
             }
             if let Err(Receipt::Failed(why)) = self.watch.pause(end) {
-                let words = format!("It was done, but not seen: {}", why.words);
-                return Receipt::Sent(Reason::new(words).done().stopping());
+                return unseen(why);
             }
-        }
-    }
-
-    /// Keeps what a step set, to be read again before it could be sent off, and shown at the end.
-    fn remember(&mut self, acted: &Acted, receipt: &Receipt) {
-        if acted.action.commits() {
-            // What the app did to its fields just now is its answer.
-            let seen = &self.seen;
-            self.filled.retain_mut(|f| {
-                f.sent_off = true;
-                holds(&f.action, seen) == Some(true)
-            });
-        }
-        let Some(control) = acted.action.control().and_then(|c| self.seen.get(c.id)).cloned() else { return };
-        let fills = matches!(acted.action, Action::Write(..) | Action::Set(..) | Action::Pick { .. });
-        if fills && !acted.action.commits() {
-            self.filled.retain(|f| f.action.control().map(|c| c.id) != Some(control.id));
-            if !matches!(receipt, Receipt::Failed(_)) {
-                self.filled.push(Filled { step: self.at, action: acted.action.clone(), sent_off: false });
-            }
-        }
-        if fills || control.tick.is_some() {
-            self.left.retain(|l| l.id != control.id);
-            let value = (control.value.clone(), control.tick);
-            self.left.push(Left {
-                step: self.at,
-                id: control.id,
-                line: self.seat.borrow().refs.line(&control),
-                value,
-            });
         }
     }
 
     /// Notes what the app said since, which can be gone again by the end.
     fn note(&mut self, was: &View) {
         let old: HashSet<&str> = was.texts().collect();
-        let new = self.seen.texts().filter(|t| !old.contains(t) && !t.ends_with('…'));
+        let new = self.told.texts().filter(|t| !old.contains(t) && !t.ends_with('…'));
         self.said.extend(new.map(|t| (self.at, t.to_owned())));
     }
 
@@ -293,25 +331,14 @@ impl<'a> Run<'a> {
             let something = self.watch.pause(quiet)?;
             self.look(Scope::Visible)?;
             let old: HashSet<&str> = was.texts().collect();
-            // "Loading…": the app says it isn't done.
-            let loading = self.seen.texts().any(|t| t.ends_with('…') && !old.contains(t));
+            // "Loading…": the app says it isn't done, or its browser does.
+            let loading = self.told.loading && !was.loading
+                || self.told.texts().any(|t| t.ends_with('…') && !old.contains(t));
             let now = self.watch.now();
             if !loading && (now >= calm || !something && self.seen.same(&last)) || now >= busy {
                 return Ok(());
             }
         }
-    }
-
-    /// What a step set that shows something else by now, though no later step touched it.
-    pub(crate) fn changed_since(&self, step: usize) -> bool {
-        let left = self.left.iter().find(|l| l.step == step);
-        left.is_some_and(|l| {
-            self.seen.get(l.id).is_some_and(|c| c.tick != l.value.1 || !same_text(&c.value, &l.value.0))
-        })
-    }
-
-    pub(crate) fn trusted(&self) -> bool {
-        self.caller.trust == Trust::Full
     }
 }
 

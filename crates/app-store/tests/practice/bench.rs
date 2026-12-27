@@ -26,7 +26,7 @@ pub(crate) struct Desk {
 }
 
 /// Every secret the brief names.
-fn secret(name: &str) -> Option<String> {
+pub(crate) fn secret(name: &str) -> Option<String> {
     match name {
         "ASC_KEY" => Some(key()),
         "DEMO_NAME" => Some("reviewer-1".to_owned()),
@@ -46,7 +46,7 @@ impl Desk {
         for (name, side) in [("one", 1), ("two", 2), ("eins", 3)] {
             fs::write(desk.dir.join(format!("{name}.png")), png(1290, 2796, side)).unwrap();
         }
-        fs::write(desk.dir.join("tour.mp4"), "not really a film").unwrap();
+        fs::write(desk.dir.join("tour.mp4"), "\0\0\0\x11ftypnot a film").unwrap();
         fs::write(desk.dir.join("brief.toml"), include_str!("brief.toml")).unwrap();
         desk
     }
@@ -78,13 +78,27 @@ impl Desk {
         self.run_args(&[command], fake, env)
     }
 
-    fn run_args(&self, args: &[&str], wire: &dyn Wire, env: &dyn Fn(&str) -> Option<String>) -> Ran {
+    /// Where the tool keeps what it replaces.
+    pub(crate) fn keeps(&self) -> PathBuf {
+        self.dir.join("own").join("kept")
+    }
+
+    pub(crate) fn run_args(
+        &self,
+        args: &[&str],
+        wire: &dyn Wire,
+        env: &dyn Fn(&str) -> Option<String>,
+    ) -> Ran {
         let outside = Outside {
             env,
             wire: Some(wire),
             pace: FAST,
             now: &|| self.now.get(),
-            programs: app_store::programs::Programs::default(),
+            person: None,
+            hidden: app_store::secrets::Secrets::default(),
+            programs: app_store::programs::Programs::only_from(self.dir.clone()),
+            keeps: Some(self.keeps()),
+            page: None,
         };
         let mut said = String::new();
         let mut args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
@@ -98,6 +112,15 @@ impl Drop for Desk {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.dir);
     }
+}
+
+/// Every line of what was replaced, run after run.
+pub(crate) fn kept(keeps: &std::path::Path) -> Vec<Value> {
+    let files = fs::read_dir(keeps).into_iter().flatten().flatten().map(|f| f.path());
+    let mut files: Vec<PathBuf> = files.collect();
+    files.sort();
+    let text: String = files.iter().map(|f| fs::read_to_string(f).unwrap()).collect();
+    text.lines().map(|l| serde_json::from_str(l).unwrap()).collect()
 }
 
 pub(crate) struct Ran {

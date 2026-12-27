@@ -44,7 +44,9 @@ fn a_row_in_a_list_and_then_save() {
 }
 
 /// COMMON. "That button is judged too, and its question shows what was chosen": so a checkbox beside Save
-/// runs, and Save then asks. Cmd+S and File > Save do the same and never ask.
+/// runs, and Save then asks. Cmd+S and File > Save do the same and never ask. The lead decided that they don't in an
+/// app that may be used: what was chosen has asked by itself by then, as below, and keeping the open document is what
+/// using an app means.
 #[test]
 fn what_is_chosen_is_committed_with_cmd_s() {
     let tick = c(3, Role::Checkbox, "Can administer");
@@ -56,7 +58,8 @@ fn what_is_chosen_is_committed_with_cmd_s() {
     assert!(!runs(Kind::Ordinary, Action::Press(save), &after), "the button asks");
     let ways = [("cmd+s", keys("cmd+s", None)), ("File > Save", menu("File > Save"))];
     let out: Vec<_> = ways.into_iter().filter(|(_, a)| runs(Kind::Ordinary, a.clone(), &after)).collect();
-    none(&out.iter().map(|o| o.0).collect::<Vec<_>>());
+    // The keys and the menu are the button since the ninth review.
+    assert!(out.is_empty(), "{out:?}");
 }
 
 /// COMMON. WordPress: with a post that is out already, Ctrl+S updates it, for every reader

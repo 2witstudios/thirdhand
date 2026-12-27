@@ -30,11 +30,24 @@ pub struct Site {
     signed_in: Cell<bool>,
     /// Whether an agreement waits for the Account Holder.
     agreement: Cell<bool>,
+    /// What whoever is signed in may do.
+    role: Cell<Role>,
     /// Everything it was told, in order.
     pub log: RefCell<Vec<Value>>,
     file: Option<File>,
     /// What it is called in the log.
     name: String,
+}
+
+/// The roles that differ on these pages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Role {
+    /// The Account Holder and Admins: everything.
+    Admin,
+    /// All but what is said to Apple for the whole account or as a trader.
+    AppManager,
+    /// Only looks at these pages.
+    Developer,
 }
 
 /// What stands behind the `?` of an address.
@@ -54,6 +67,7 @@ impl Site {
             apple,
             signed_in: Cell::new(true),
             agreement: Cell::new(false),
+            role: Cell::new(Role::Admin),
             log,
             file,
             name: "asc".to_owned(),
@@ -103,6 +117,9 @@ impl Site {
         let (status, done) = match (method, area) {
             ("POST", "practice") => (422, self.person(rest, &said)),
             ("POST", "do" | "file") if !self.signed_in.get() => (401, refuse("", "Your session has ended")),
+            ("POST", "do" | "file") if !self.may(rest) => {
+                (403, refuse("", "Your role doesn’t allow this. Ask the Account Holder or an Admin"))
+            }
             ("POST", "do") => (422, self.act(rest, &said)),
             ("POST", "file") => (422, self.file(rest, &Query(query), body)),
             _ => (404, refuse("", format!("There is no {method} {path}"))),
@@ -124,6 +141,14 @@ impl Site {
         json!({ "errors": why })
     }
 
+    fn may(&self, action: &str) -> bool {
+        match self.role.get() {
+            Role::Admin => true,
+            Role::AppManager => action != "compliance",
+            Role::Developer => false,
+        }
+    }
+
     fn act(&self, action: &str, said: &Value) -> Result<Value, Refused> {
         match action {
             "new-app" => self.new_app(said),
@@ -143,6 +168,8 @@ impl Site {
             "submit" => self.submit(said),
             "remove-from-review" => self.remove_from_review(said),
             "reply" => self.reply(said),
+            "reply-draft" => self.draft(said),
+            "compliance" => self.compliance(said),
             _ => refuse("", "There is no such action"),
         }
     }
@@ -154,6 +181,12 @@ impl Site {
             "sign-in" => self.signed_in.set(true),
             "agreement-due" => self.agreement.set(true),
             "agreement-signed" => self.agreement.set(false),
+            "role" => self.role.set(match text(said, "role") {
+                "admin" => Role::Admin,
+                "app-manager" => Role::AppManager,
+                "developer" => Role::Developer,
+                _ => return refuse("role", "There is no such role"),
+            }),
             "beside" => self.beside(said)?,
             "reject" => self.reject(said)?,
             "approve" => self.approve()?,
@@ -191,8 +224,18 @@ impl Site {
         let env = |name: &str| (name == "ASC_KEY").then(key).or_else(|| std::env::var(name).ok());
         let look = Duration::from_millis(5);
         let pace = Pace { look, limited: look, tries: 6 };
-        let (now, programs) = (&app_store::moment::now, Programs::default());
-        let outside = Outside { env: &env, wire: Some(&self.apple), pace, now, programs };
+        let own = std::env::temp_dir().join(format!("asc-{}", std::process::id()));
+        let outside = Outside {
+            env: &env,
+            wire: Some(&self.apple),
+            pace,
+            now: &app_store::moment::now,
+            person: None,
+            hidden: app_store::secrets::Secrets::default(),
+            programs: Programs::only_from(own.clone()),
+            keeps: Some(own.join("kept")),
+            page: None,
+        };
         let mut lines = Vec::new();
         let code = app_store::run(&args, &outside, &mut |line| lines.push(line.to_owned()));
         json!({ "code": code, "said": lines })

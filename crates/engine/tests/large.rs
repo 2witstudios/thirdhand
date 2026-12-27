@@ -3,9 +3,12 @@
 // What it takes is real time, which the fake's clock doesn't tell.
 #![allow(clippy::unwrap_used, clippy::disallowed_methods)]
 
+mod common;
+
 use std::time::{Duration, Instant};
 
-use engine::guard::{Caller, Case, Guard};
+use engine::guard::{Case, Guard};
+use engine::rules::Caller;
 use hands::{Action, App, Control, Id, Kind, Moment, Place, Role, View};
 
 const WORDS: [(Role, &str); 6] = [
@@ -49,11 +52,13 @@ fn takes(view: &View, role: Role) -> Duration {
             app: app.clone(),
             action: Action::Press(c.clone()),
             view,
+            gone: &[],
             marked: false,
+            stood: false,
             now: Moment::default(),
         };
         let at = Instant::now();
-        drop(Guard::default().judge(&Caller::default(), case, None));
+        drop(Guard::default().judge(&common::table(&Caller::default()), case, None));
         at.elapsed()
     };
     (0..4).map(once).min().unwrap()

@@ -1,0 +1,57 @@
+"""Working in a web page in Chrome, behind another app. The page's own record decides, not what the window shows."""
+import pathlib, sys, time; sys.path[:0] = [str(pathlib.Path(__file__).parent.parent), str(pathlib.Path(__file__).parent)]
+import mcp
+from mcp import *; from web import CHROME_ID, Web, front_app; from here import keep, minimise
+bad = []; did = []
+def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:1500]}"), flush=True); ok or (bad.append(name), keep(name, page=w.state, front=front_app(), when=sorted(did + getattr(globals().get("watch"), "moves", []))))
+c = start(full=True); w = Web(); a = str(w.pid); was = front_app(); watch = Watch().__enter__()
+def told(**want):
+    end = time.time() + 1
+    while time.time() < end and any(w.state[k] != v for k, v in want.items()): time.sleep(.02)
+    return all(w.state[k] == v for k, v in want.items())
+def step(name, want, *steps):
+    did.append((round(time.time(), 3), name)); ok, out, ms = c.act(a, *steps); check(f"{name} ({ms} ms)", ok and told(**want), (out, {k: w.state[k] for k in want})); return out
+def until(there):
+    end = time.time() + 5; out = c.look(a)[1]
+    while not there(out) and time.time() < end: out = c.look(a)[1]
+    return out
+try:
+    check("another app is in front", "chrome" not in was.lower(), was)
+    ok, out, ms = c.look(a); check(f"the first look has the page ({ms} ms)", 'page "Hand Store"' in out and '"Below the fold"' in out, out)
+    ok, out, ms = c.look(a); check(f"later looks are quick ({ms} ms)", ms < 300)
+    check("two copies of an app can be told apart", a in c.look()[1] or c.look()[1].count(CHROME_ID) == 1)
+    step("a text field", {"version": "1.2"}, ("type", "Version", "1.2"))
+    step("a text box, with a new line", {"notes": "Faster.\nFixes."}, ("type", "What's new", "Faster.\nFixes."))
+    step("a rich text box", {"description": "An app, für alle 👋"}, ("type", "Description", "An app, für alle 👋"))
+    step("a rich text box without emoji, on two lines", {"description": "Für alle.\nZwei"}, ("type", "Description", "Für alle.\nZwei"))
+    step("a rich text box again, replacing what it held", {"description": "Second"}, ("type", "Description", "Second"))
+    step("a drop-down", {"category": "Developer Tools"}, ("choose", "Category", "Developer Tools"))
+    step("a drop-down, by one word", {"category": "Developer Tools"}, ("choose", "Category", "Games"), ("choose", "Category", "developer"))
+    step("a checkbox and a radio button", {"phased": True, "when": "auto"}, ("click", "Phased release"), ("click", "Release automatically"))
+    step("a list the page draws and loads itself", {"build": "42"}, ("click", "Build"), ("wait", "Build 42"), ("click", "Build 42"))
+    step("a control out of view", {"below": 1}, ("click", "Below the fold"))
+    out = step("saving", {"saved": {"version": "1.2", "notes": "Faster.\nFixes.", "description": "Second", "category": "Developer Tools", "phased": True, "when": "auto", "build": "42"}}, ("click", "Save draft"))
+    check("the answer has what the page said", "Draft saved" in out, out)
+    e = w.state["events"]; check("the page sees ordinary input", not w.state["webdriver"] and all(x["trusted"] for x in e) and all(x["x"] > 0 and x["y"] > 0 for x in e if x["t"] == "click"), e[-10:])
+    ok, _, _ = c.act(a, {"do": "wait", "target": "never there", "seconds": 3}); watch.__exit__()
+    s = watch.stay(a); check(f"Chrome never came forward, waits included ({watch.samples} samples)", watch.samples > 50 and s is None, watch.longest)
+    behind = Watch().__enter__(); step("a key in a field, without the front", {"version": "1."}, ("type", "Version", "1.2"), ("press", "backspace"))
+    step("a rich text box emptied", {"description": "\n"}, ("type", "Description", ""))
+    time.sleep(.3); behind.__exit__(); check("Chrome never came forward for those either", behind.stay(a) is None, behind.moves)
+    late = Watch().__enter__(); minimise(w.pid); step("a minimised window", {"description": "Third"}, ("type", "Description", "Third"))
+    time.sleep(.3); late.__exit__(); did.extend(late.moves); check("none of that left Chrome in front", not front_app().endswith(f" {w.pid}"), front_app())
+    c = start(asks=True); c.look(a)
+    ok, out, _ = c.act(a, ("click", "Add for Review")); check("sending for review is asked about", not ok and "didn't allow" in out and "REFUSED: click" in out and "asked: use" not in out and w.state["submitted"] == 0, out)
+    # A page that isn't there yet, or not all of it, is never passed off as the whole window.
+    SAYS = "The page is still loading"; c = start(full=True)
+    ok, out, _ = c.look(a); check("a page that has loaded isn't called loading", SAYS not in out, out)
+    c.act(a, ("click", "Slow Store")); ok, out, ms = c.look(a); check(f"a page that isn't there yet is said to be loading ({ms} ms)", ok and SAYS in out and "Here at last" not in out, out)
+    w.rest.set(); out = until(lambda out: "Here at last" in out); check("a page without its picture is there, and is said to be loading", "Buy nothing" in out and SAYS in out, out)
+    ok, out, ms = c.look(a); check(f"one that keeps loading is waited for only once ({ms} ms)", ms < 300 and SAYS in out, (ms, out))
+    w.picture.set(); out = until(lambda out: SAYS not in out); check("once it has loaded, that is no longer said", "Buy nothing" in out and SAYS not in out, out)
+    # Whose each part of a page is. Only the site is told: the rest of an address can hold a password.
+    port = w.server.server_port; out = until(lambda out: "Pay now" in out and "Whose is it" in out)
+    check("a page and each frame in it say whose they are", f'page "Slow Store" on 127.0.0.1:{port}' in out and f'page "Till" on localhost:{port}' in out and 'page "Nobody" on a website that can\'t be told' in out, out)
+    check("a frame that has loaded isn't called unknown too, and no address is shown", out.count("can't be told") == 1 and "secret" not in out and not any("/slow" in line for line in out.splitlines() if line.strip().startswith("page ")), out)
+finally: w.close(); mcp.stop(); mcp.not_confirmed()
+print(f"{len(bad)} failed"); sys.exit(bool(bad))

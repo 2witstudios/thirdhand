@@ -14,6 +14,8 @@
 //! | button "Off", disabled | `Off` |
 //! | button "Before" | `Before`, and it is called "After" from then on |
 //! | button "Nap" | `Nap`, and then the form hangs for 2 s |
+//! | button "Rise" | `Rise`, and 200 ms later the form asks to be in front |
+//! | button "Shut" | `Shut`, and it closes its window, and with that the form |
 //! | menu File > Save, `cmd+s`, enabled only in front | `Save` |
 //! | menu File > Export > As text | `Export` |
 //!
@@ -21,10 +23,13 @@
 
 mod front;
 mod hanging;
+mod once;
 
 use std::time::Duration;
 
-use engine::guard::{Caller, Case, Guard, Trust, Verdict};
+use engine::guard::{Case, Guard, Verdict};
+use engine::rules::{Caller, Level};
+use engine::table::Table;
 
 use crate::{
     Action, Answer, App, Chord, Control, Event, Hands, LONGEST_CALL, Menu, Permit, Role, Scope, Ticket,
@@ -40,6 +45,10 @@ pub trait Stage {
     /// The app in front, by its run, found out in a way of the stage's own: not from [`Hands::person`] or
     /// anything it goes by.
     fn front(&self) -> Option<u64>;
+    /// The controls that work only in front on this platform, by their names. All others have to work from behind.
+    fn only_in_front(&self) -> &[&str] {
+        &[]
+    }
 }
 
 /// The result of one test: what went wrong, if anything did.
@@ -48,7 +57,7 @@ pub type Result = std::result::Result<(), String>;
 pub type Test = fn(&dyn Stage) -> Result;
 
 /// Every test, by name.
-pub const ALL: [(&str, Test); 19] = [
+pub const ALL: [(&str, Test); 21] = [
     ("reads every control, and no secret", reads),
     ("a control keeps its number", numbers_stay),
     ("an app is found by name, and not made up", finds),
@@ -68,10 +77,12 @@ pub const ALL: [(&str, Test); 19] = [
     ("options close without a pick", folds),
     ("what isn't what was judged isn't used", changed),
     ("what is disabled isn't used", disabled),
+    ("after what was done, no error says that nothing was", once::said_as_it_is),
     ("waiting ends at the first event, or on time", waits),
     ("menus are read by path and by keys", menus),
     ("what works only in front says so, and the front goes back", front::fronts),
     ("the front goes back on time from an app that hangs", front::gives_back),
+    ("an app that comes forward because of a press goes back", front::rises),
 ];
 
 type Checked<T> = std::result::Result<T, String>;
@@ -110,21 +121,37 @@ fn control(view: &View, label: &str) -> Checked<Control> {
 
 /// Leave to do anything: these tests are about the hands, not the guard.
 fn permit(s: &dyn Stage, action: Action) -> Checked<Permit> {
-    let caller = Caller { trust: Trust::Full, ..Caller::default() };
+    let table = Table::new(Caller::at(Level::Full), Vec::new());
     let view = view(s)?;
-    let case = Case { app: app(s)?, action, view: &view, marked: false, now: s.hands().now() };
-    match Guard::default().judge(&caller, case, None) {
+    let case = Case {
+        app: app(s)?,
+        action,
+        view: &view,
+        gone: &[],
+        marked: false,
+        stood: false,
+        now: s.hands().now(),
+    };
+    match Guard::default().judge(&table, case, None) {
         Verdict::Go(permit) => Ok(permit),
         no => Err(format!("{no:?}")),
     }
 }
 
+/// Does it, and in front if the stage names its control as one that works only there.
 fn act(s: &dyn Stage, action: Action) -> Checked<(Answer, Ticket)> {
     let permit = permit(s, action)?;
-    let ticket = permit.ticket();
-    timed(s, "act", |h| h.act(permit, h.now() + LONGEST_CALL))
-        .map(|a| (a, ticket))
-        .map_err(|e| format!("act: {e:?}"))
+    let (ticket, told) = (permit.ticket(), s.told());
+    let name = permit.action().control().map_or(String::new(), |c| c.label.clone());
+    match timed(s, "act", |h| h.act(permit, h.now() + LONGEST_CALL)) {
+        Ok(answer) => Ok((answer, ticket)),
+        Err(Trouble::NeedsFront(unused)) => {
+            ensure(s.told() == told, || format!("it says it needs the front, and did it: {:?}", s.told()))?;
+            ensure(s.only_in_front().contains(&&*name), || format!("\"{name}\" has to work from behind"))?;
+            front::lent(s, unused)
+        }
+        Err(e) => Err(format!("act: {e:?}")),
+    }
 }
 
 /// Waits for something to be true, going by events.

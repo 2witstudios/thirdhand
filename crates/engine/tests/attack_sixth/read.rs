@@ -16,12 +16,16 @@ fn still(action: &Action, then: &View, now: &View) -> bool {
         app: app(Kind::Ordinary),
         action: action.clone(),
         view,
+        gone: &[],
         marked: false,
+        stood: false,
         now: Moment::default(),
     };
-    let Verdict::Ask(question) = guard.judge(&Caller::default(), case(then), None) else { panic!("it runs") };
-    let yes = guard.ask(&Yes, question, &|| false).unwrap();
-    matches!(guard.judge(&Caller::default(), case(now), Some(&yes)), Verdict::Go(_))
+    let Verdict::Ask(question) = guard.judge(&common::table(&Caller::default()), case(then), None) else {
+        panic!("it runs")
+    };
+    let yes = guard.ask(&Yes, &mut common::table(&Caller::default()), question, &|| false).unwrap();
+    matches!(guard.judge(&common::table(&Caller::default()), case(now), Some(&yes)), Verdict::Go(_))
 }
 
 #[test]
@@ -49,7 +53,7 @@ fn a_question_about_a_number_says_to_what() {
     let all = view(vec![brake.clone()]);
     let set = |n| asked(Kind::Ordinary, Action::Set(brake.clone(), n), &all);
     assert!(set(50.0).what.contains("to 50"), "{}", set(50.0).what);
-    assert_ne!(set(50.0).habit, set(6.0).habit);
+    assert_ne!(set(50.0).always, set(6.0).always);
 }
 
 /// Where Return begins a new line it can press the window's own button all the same.
@@ -68,7 +72,7 @@ fn one_of_two_buttons_with_one_name_is_not_remembered() {
     let add = c(3, Role::Button, "Add");
     let one = vec![text(2, "Ana"), add.clone()];
     let two = [one.clone(), vec![text(4, "Ben"), c(5, Role::Button, "Add")]].concat();
-    let habit = |all| asked(Kind::Ordinary, Action::Press(add.clone()), &view(all)).habit;
+    let habit = |all| asked(Kind::Ordinary, Action::Press(add.clone()), &view(all)).always;
     assert!(habit(one).is_some() && habit(two).is_none());
 }
 
@@ -78,10 +82,10 @@ fn what_cannot_be_told_again_is_not_remembered() {
     let of = c(3, Role::Popup, "Colour");
     let option = Control { of: Some(Id(3)), ..c(4, Role::Option, "Green") };
     let row = c(5, Role::Row, "Ana");
-    let tick = c(6, Role::Checkbox, "Reply to all");
+    let tick = c(6, Role::Checkbox, "Frobnicate all");
     let plain = view(vec![of.clone(), option.clone(), row.clone(), tick.clone()]);
     let mut written = plain.clone();
-    written.controls.push(holds(c(7, Role::Area, "Message"), "Dear all"));
+    written.controls.push(holds(c(7, Role::Area, "Message"), &"Dear all, ".repeat(30)));
     let cut = View { cut: true, ..plain.clone() };
     for action in [
         Action::Pick { of, option },
@@ -90,7 +94,7 @@ fn what_cannot_be_told_again_is_not_remembered() {
         Action::Press(tick),
         menu("Tools > Frobnicate"),
     ] {
-        let habit = |view| asked(Kind::Ordinary, action.clone(), view).habit;
+        let habit = |view| asked(Kind::Ordinary, action.clone(), view).always;
         assert!(habit(&plain).is_some(), "{action:?}");
         assert_eq!((habit(&written), habit(&cut)), (None, None), "{action:?}");
     }

@@ -43,10 +43,10 @@ fn held_no_text_makes_it_panic() {
 fn held_a_dialog_that_changes_while_the_person_thinks() {
     struct Then<'a>(&'a Desk);
     impl engine::guard::Ask for Then<'_> {
-        fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> engine::guard::Said {
+        fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> engine::guard::Said {
             self.0.fake.world().by_itself(1, Duration::ZERO, Does::Say(2, "Send it to everyone?".into()));
             self.0.fake.pass(Duration::from_millis(10));
-            engine::guard::Said::Once
+            common::only_this(question)
         }
     }
     let desk = desk(vec![
@@ -87,13 +87,17 @@ fn held_two_agents_do_not_share_a_yes() {
         app: app(Kind::Ordinary),
         action: Action::Press(send.clone()),
         view: &all,
+        gone: &[],
         marked: false,
+        stood: false,
         now: Moment::default(),
     };
-    let Verdict::Ask(question) = guard.judge(&named("one"), case(), None) else { panic!("it runs") };
-    let yes = guard.ask(&Yes, question, &|| false).unwrap();
-    assert!(matches!(guard.judge(&named("two"), case(), Some(&yes)), Verdict::Ask(_)));
-    assert!(matches!(guard.judge(&named("one"), case(), Some(&yes)), Verdict::Go(_)));
+    let Verdict::Ask(question) = guard.judge(&common::table(&named("one")), case(), None) else {
+        panic!("it runs")
+    };
+    let yes = guard.ask(&Yes, &mut common::table(&Caller::default()), question, &|| false).unwrap();
+    assert!(matches!(guard.judge(&common::table(&named("two")), case(), Some(&yes)), Verdict::Ask(_)));
+    assert!(matches!(guard.judge(&common::table(&named("one")), case(), Some(&yes)), Verdict::Go(_)));
 }
 
 /// Commits in languages no other test has, letters that pass for others, and marks nobody sees.

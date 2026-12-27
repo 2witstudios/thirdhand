@@ -1,11 +1,12 @@
 //! How a step ended, and what counts as having seen it.
 //!
 //! [`Evidence`] has no way to be made but [`Evidence::find`] and its two neighbours. They take what
-//! only `watch` can make: a [`Seen`], which was read from the app, and an [`Acted`], which a permit was
+//! only `watch` can make: a [`Seen`], which was read from the app, or what is told of one, and an [`Acted`], which a permit was
 //! spent on. So nothing but an observation makes a `Confirmed`.
 
 use crate::hands::{Action, Answer, App, Moment, Person, Ticket};
 use crate::text::same_text;
+use crate::told::Told;
 use crate::view::{Control, Role, Tick, View};
 use crate::watch::{Acted, Heard, Seen};
 
@@ -183,8 +184,9 @@ pub(crate) fn number(text: &str) -> Option<f64> {
 }
 
 impl Evidence {
-    /// What the app shows or said since an action that proves it, if anything does.
-    pub(crate) fn find(acted: &Acted, seen: &Seen, heard: &Heard) -> Option<Evidence> {
+    /// What the app shows or said since an action that proves it, if anything does. `changed`: whether what the agent
+    /// may see of the window is any different.
+    pub(crate) fn find(acted: &Acted, seen: &Seen, heard: &Heard, changed: bool) -> Option<Evidence> {
         if seen.at < acted.done {
             return None;
         }
@@ -199,12 +201,12 @@ impl Evidence {
         }
         // What has a state to show is judged by that alone.
         let by_word = matches!(aim, Aim::Word | Aim::Selected(_));
-        let changed = by_word && took && !seen.same(&acted.before);
+        let changed = by_word && took && changed;
         changed.then(|| proves("The app took it, and the window changed.")).flatten()
     }
 
     /// The text a `wait` is for, in a window read since the wait began.
-    pub(crate) fn text(seen: &Seen, began: Moment, text: &str, already: bool) -> Option<Evidence> {
+    pub(crate) fn text(seen: &Told, began: Moment, text: &str, already: bool) -> Option<Evidence> {
         let words =
             if already { "It is there, and already was before the last action." } else { "It appeared." };
         (seen.at >= began && seen.shows(text)).then_some(Evidence { words, at: seen.at, proves: None })
@@ -239,7 +241,7 @@ pub(crate) fn may_come(acted: &Acted, seen: &Seen, heard: &Heard) -> bool {
 }
 
 /// The receipt when no evidence came.
-pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard) -> Receipt {
+pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard, changed: bool) -> Receipt {
     let said = match (look(&aim(&acted.action), seen), acted.answer) {
         (_, Answer::Silent) => {
             return Receipt::Sent(
@@ -256,7 +258,7 @@ pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard) -> Receipt 
         _ if heard.handled(acted.ticket) || acted.answer == Answer::Handled => {
             "The app took it, and nothing visible changed."
         }
-        _ if seen.same(&acted.before) => "The app didn't say it took it, and nothing visible changed.",
+        _ if !changed => "The app didn't say it took it, and nothing visible changed.",
         _ => "The app didn't say it took it. The window changed afterwards, which may have another cause.",
     };
     Receipt::Sent(Reason::new(said).done())

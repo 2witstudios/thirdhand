@@ -4,6 +4,8 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
+use crate::letters::{readable, spaced};
+
 pub(crate) struct List {
     text: &'static str,
     made: OnceLock<Made>,
@@ -20,6 +22,17 @@ struct Made {
 /// The entries of a text with commas.
 pub(crate) fn entries(text: &'static str) -> impl Iterator<Item = &'static str> {
     text.split(',').map(str::trim).filter(|e| !e.is_empty())
+}
+
+/// Each of these once, in the order they come.
+pub(crate) fn distinct<T: PartialEq>(all: impl IntoIterator<Item = T>) -> Vec<T> {
+    let mut once = Vec::new();
+    for one in all {
+        if !once.contains(&one) {
+            once.push(one);
+        }
+    }
+    once
 }
 
 impl List {
@@ -39,6 +52,11 @@ impl List {
 
     pub(crate) fn all(&self) -> impl Iterator<Item = &'static str> {
         self.made().all.iter().copied()
+    }
+
+    /// Whether a label, as it is read, is one of these and nothing else.
+    pub(crate) fn names(&self, label: &str) -> bool {
+        self.is(&spaced(&readable(label)))
     }
 
     /// Whether the words are one of these, and nothing else.
@@ -87,16 +105,5 @@ impl<T> Starts<T> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn what_is_in_a_list() {
-        static SOME: List = List::new("save, go to checkout, 保存,  ");
-        assert_eq!(SOME.all().count(), 3);
-        assert!(SOME.is(" save ") && !SOME.is(" save as "));
-        assert!(SOME.has(" now go to checkout please ") && SOME.has(" do save "));
-        assert!(!SOME.has(" go to ") && !SOME.has(" saved ") && !SOME.has("  "));
-        assert!(SOME.holds("请保存文件") && SOME.holds("unsaved") && !SOME.holds("sav"));
-    }
-}
+#[path = "../tests/unit/list.rs"]
+mod tests;

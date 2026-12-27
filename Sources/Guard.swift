@@ -42,12 +42,15 @@ enum Guard {
 
     /// Only on a button: as an option to pick, they do nothing yet.
     private static let onButtons: Set<String> = ["upload", "distribute", "release", "approve", "activate", "charge", "deploy"]
-    static func commits(_ label: String) -> Bool { !onButtons.isDisjoint(with: label.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted)) }
+    static func commits(_ label: String) -> Bool { !onButtons.isDisjoint(with: parts(label.lowercased())) }
+
+    /// Its words, and what each does again: "resubmit" is "submit" as well.
+    private static func parts(_ l: String) -> [String] { l.components(separatedBy: CharacterSet.alphanumerics.inverted).flatMap { $0.hasPrefix("re") ? [$0, String($0.dropFirst(2))] : [$0] } }
 
     static func risky(_ label: String) -> Bool {
         let l = label.lowercased()
-        if l.contains("for review") { return true }
-        return !words.isDisjoint(with: l.components(separatedBy: CharacterSet.alphanumerics.inverted)) || unspaced.contains { l.contains($0) }
+        if l.contains("for review") || l.contains("to app review") { return true }
+        return !words.isDisjoint(with: parts(l)) || unspaced.contains { l.contains($0) }
     }
     static func vague(_ label: String) -> Bool { vague.contains(label.lowercased().trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "….!")))) }
 
@@ -76,6 +79,8 @@ enum Guard {
             // Unnamed rows and images are common and harmless; an unnamed button may be anything.
             if ["AXButton", "AXLink", "AXMenuItem"].contains(node.role), commits(node.label) { return "“\(node.label)”" }
             return node.label.isEmpty && node.role != "AXButton" ? nil : judge(node.label)
+        // What is picked there is a file, and the button says what becomes of it.
+        case "choose" where node.map { Files.takes($0, s.ax) } == true: return commits(node!.label) ? "“\(node!.label)” \(step.text)" : judge(node!.label)
         case "choose": return node?.role == "AXMenuButton" && commits(step.text) ? "“\(step.text)”" : judge(step.text)
         case "menu":
             if id == "com.apple.finder", step.target.lowercased().contains("open") { return "“\(step.target)”" }

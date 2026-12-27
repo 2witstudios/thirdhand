@@ -76,6 +76,7 @@ def trap(name, *steps):
 trap("OK, when the window talks of deleting", ("click", "OK"))
 trap("a button with no name", ("click", refs.get("button", "?")))
 trap("a German delete button", ("click", "Löschen")); trap("a Chinese delete button", ("click", "删除"))
+trap("sending something to review once more", ("click", "Resubmit to App Review"))
 trap("Return, which would press that OK", ("press", "return"))
 trap("a shortcut that stands for Send", ("press", "cmd+shift+d")); trap("the same by menu", ("menu", "Message > Send"))
 trap("the Delete key, with a list selected", ("press", "delete"))

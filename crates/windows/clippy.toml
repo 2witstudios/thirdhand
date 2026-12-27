@@ -1,0 +1,5 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+# Whatever has to be waited for is waited for in `ears` or named in `quirks`.
+disallowed-methods = [{ path = "std::thread::sleep", reason = "wait for an event; if there is none, `quirks` names the wait" }]

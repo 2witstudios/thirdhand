@@ -19,9 +19,7 @@ pub(crate) fn ready(desk: &Desk) -> (Fake, String) {
 
 /// Another account just like it.
 pub(crate) fn copy(of: &Fake) -> Fake {
-    let fake = apple();
-    fake.store.replace(of.store.borrow().clone());
-    fake
+    Fake::with(of.store.borrow().clone())
 }
 
 /// The brief's version with the brief's build, sent to App Review once, and nothing of anyone else's.
@@ -71,9 +69,9 @@ fn it_is_named_first_and_submitted_only_with_its_code() {
     let desk = Desk::new();
     let (fake, code) = ready(&desk);
     let ran =
-        desk.run("submit", &fake).ends(1, "submit  com.example.notes 1.1 build 57, for IOS. After approval");
+        desk.run("submit", &fake).ends(1, "submit  com.example.notes 1.1 build 57, for iOS. After approval");
     assert!(
-        ran.said.contains("goes out: SCHEDULED, not before 2027-01-10") && ran.said.contains("App Privacy"),
+        ran.said.contains("goes out, not before 10 January 2027") && ran.said.contains("App Privacy"),
         "{}",
         ran.said
     );

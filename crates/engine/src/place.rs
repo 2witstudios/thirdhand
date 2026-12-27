@@ -1,6 +1,7 @@
 //! Where a control is: in the app's own window, or on a website, as the browser's own record of the page has it.
 //! Never from the address field, which holds whatever was typed there last, nor from what a page says.
 
+use crate::list::distinct;
 use std::fmt;
 use std::sync::Arc;
 
@@ -31,6 +32,8 @@ pub enum Site {
     Host(String),
     /// None: a file, or a page that came with the app. In a browser that is as good as one that can't be told.
     Local,
+    /// The browser's own tools for developers, which show the page beside them. The engine puts that page here.
+    Tools,
     /// It can't be told. Never the same as allowed.
     Untold,
 }
@@ -39,10 +42,7 @@ impl Place {
     /// The page with this address, as the browser keeps it, in the page around it if it is a frame. Without an
     /// address, or while a frame has none yet, pass an empty one: never that of the page around it.
     pub fn page(address: &str, within: Option<&Place>) -> Place {
-        let within = match within {
-            Some(Place::Page(page)) => Some(Arc::clone(page)),
-            _ => None,
-        };
+        let within = within.and_then(|w| w.within().next()).cloned();
         let site = match (Site::of(address), &within) {
             // Written out in the page around it. An empty one isn't that page's: it belongs to whoever sent it
             // there, and no address says who that was.
@@ -58,6 +58,53 @@ impl Place {
         (!sites.is_empty()).then(|| format!("on {}", sites.join(", in ")))
     }
 
+    /// The page it is in and those around that, the innermost first.
+    fn within(&self) -> impl Iterator<Item = &Arc<Page>> {
+        let first = if let Place::Page(page) = self { Some(page) } else { None };
+        std::iter::successors(first, |page| page.within.as_ref())
+    }
+
+    /// The pages it is in, the outermost first.
+    pub(crate) fn pages(&self) -> Vec<Place> {
+        let mut all: Vec<Place> = self.within().map(|page| Place::Page(Arc::clone(page))).collect();
+        all.reverse();
+        all
+    }
+
+    /// The same, where the tools for developers belong to this page. Without one they can't be told.
+    pub(crate) fn watching(&self, page: Option<&Arc<Page>>) -> Place {
+        fn of(this: &Arc<Page>, page: Option<&Arc<Page>>) -> Arc<Page> {
+            match (&this.site, page) {
+                (Site::Tools, Some(page)) => Arc::clone(page),
+                (site, _) => {
+                    let site = if *site == Site::Tools { Site::Untold } else { site.clone() };
+                    Arc::new(Page { site, within: this.within.as_ref().map(|w| of(w, page)) })
+                }
+            }
+        }
+        match self {
+            Place::Page(this) if self.sites().contains(&&Site::Tools) => Place::Page(of(this, page)),
+            _ => self.clone(),
+        }
+    }
+
+    /// This page with one of this site in it, unless it has that already.
+    pub(crate) fn holding(self, site: &Site) -> Place {
+        match self {
+            Place::Page(page) if !Place::Page(Arc::clone(&page)).sites().contains(&site) => {
+                Place::Page(Arc::new(Page { site: site.clone(), within: Some(page) }))
+            }
+            as_it_is => as_it_is,
+        }
+    }
+
+    /// The same without these pages around it.
+    pub(crate) fn without(&self, gone: &[Arc<Page>]) -> Place {
+        let left: Vec<&Arc<Page>> = self.within().filter(|page| !gone.contains(page)).collect();
+        let put = |within, page: &&Arc<Page>| Some(Arc::new(Page { site: page.site.clone(), within }));
+        left.iter().rfold(None, put).map_or_else(|| self.clone(), Place::Page)
+    }
+
     /// Whether it is part of a web page.
     pub fn is_page(&self) -> bool {
         matches!(self, Place::Page(_))
@@ -66,20 +113,18 @@ impl Place {
     /// Whose it is, and whose the pages around it are, each once and the innermost first. Nothing for an app's
     /// own window.
     pub fn sites(&self) -> Vec<&Site> {
-        let mut next = match self {
-            Place::App => None,
-            Place::Page(page) => Some(page),
-        };
-        let mut all = Vec::new();
-        while let Some(page) = next {
-            if !all.contains(&&page.site) {
-                all.push(&page.site);
-            }
-            next = page.within.as_ref();
-        }
-        all
+        distinct(self.within().map(|page| &page.site))
     }
 }
+
+/// What stands where other addresses have their host.
+fn owner(rest: &str) -> &str {
+    rest.trim_start_matches('/').split('/').next().unwrap_or("")
+}
+
+/// Schemes of pages that come with an app that is no browser, or stand on this computer. A browser has others of its own
+/// that show a website's text, such as a reader's view, so any that isn't here can't be told.
+const LOCAL: [&str; 2] = ["file", "app"];
 
 /// An address without what comes after `#` or `?`.
 fn bare(address: &str) -> &str {
@@ -91,18 +136,42 @@ impl Site {
     /// isn't, can't be told.
     pub fn of(address: &str) -> Site {
         let Some((scheme, rest)) = address.split_once(':') else { return Site::Untold };
+        let names = |tool: &str| scheme.contains(tool) || owner(rest) == tool;
         match scheme {
-            // It is made by the website whose address it has in it.
-            "blob" if rest.starts_with("http") => Site::of(rest),
+            // It is made by the website whose address it has in it, or shows what that sent.
+            "blob" | "filesystem" | "view-source" if rest.starts_with("http") => Site::of(rest),
             "http" => Site::host(rest, "80"),
             "https" => Site::host(rest, "443"),
             // Anyone can write one of these.
+            "about" if bare(rest).starts_with("devtools") => Site::Tools,
             "about" | "data" | "blob" | "javascript" | "view-source" | "filesystem" | "" => Site::Untold,
-            s if s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"+-.".contains(&b)) => {
-                Site::Local
-            }
+            _ if LOCAL.contains(&scheme) => Site::Local,
+            _ if ["devtools", "inspector"].iter().any(|t| names(t)) => Site::Tools,
             _ => Site::Untold,
         }
+    }
+
+    /// Whose page a link leads to, by its address, on the page with this one. Nothing for one that stays on its page
+    /// (`#`) or runs something: that is a button that looks like a link.
+    pub fn linked(address: &str, page: &str) -> Option<Site> {
+        let without = |a: &str| a.split('#').next().unwrap_or("").to_owned();
+        let web = ["http:", "https:"].iter().any(|s| address.starts_with(s));
+        (web && without(address) != without(page)).then(|| Site::of(address))
+    }
+
+    /// Where a browser goes when somebody types this. Nothing unless that can be told: anything else may be
+    /// searched for, or be completed to something else.
+    pub(crate) fn typed(text: &str) -> Option<Site> {
+        let text = &text.to_ascii_lowercase();
+        // Those that show another address are no way to type one, and a dot at the end may be a slip.
+        let host = text.split_once("//").map_or(&**text, |(_, rest)| rest).split(['/', '?', '#']).next();
+        let web = text.starts_with("http") || !text.contains(':') || text.contains('@');
+        if !web || host.is_some_and(|h| h.split(':').next().is_some_and(|h| h.ends_with('.'))) {
+            return None;
+        }
+        let named = |site: &Site| matches!(site, Site::Host(_));
+        let short = || Some(Site::of(&format!("https://{text}"))).filter(|s| named(s) && text.contains('.'));
+        Some(Site::of(text)).filter(named).or_else(|| short().filter(|_| !text.contains(':')))
     }
 
     fn host(rest: &str, usual: &str) -> Site {
@@ -119,20 +188,31 @@ impl Site {
                 _ => (whole, None),
             };
             let port = match port {
-                Some(p) if p.is_empty() || p.len() > 5 || !p.bytes().all(|b| b.is_ascii_digit()) => {
-                    return None;
-                }
-                p => p.filter(|p| *p != usual),
+                // Browsers leave out the noughts before it.
+                Some(p) if p.bytes().all(|b| b.is_ascii_digit()) => match p.parse() {
+                    Ok(1..=65535_u32) => Some(p.trim_start_matches('0')),
+                    _ => return None,
+                },
+                Some(_) => return None,
+                None => None,
             };
+            // Without encryption it is another website, and its port says so.
+            let port = port.or((usual == "80").then_some(usual)).filter(|p| *p != "443" || usual == "80");
             let within = |s: &str, extra: &[u8]| {
                 s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || extra.contains(&b))
             };
             let named = || within(host, b"-_") && !host.is_empty();
+            // One with a dot at its end is the same computer.
+            let host = host.strip_suffix('.').unwrap_or(host);
             let numbered = host.strip_prefix('[').and_then(|h| h.strip_suffix(']'));
             let sound = match numbered {
                 Some(number) => within(number, b":.") && !number.is_empty(),
                 None => {
-                    host.split('.').all(|part| !part.is_empty() && within(part, b"-_"))
+                    // "127.1" and "0x7f.1" are numbers to a browser, which writes them down in one way only.
+                    let last = host.rsplit('.').next().unwrap_or(host);
+                    let number = last.starts_with(|c: char| c.is_ascii_digit());
+                    (!number || host.parse::<std::net::Ipv4Addr>().is_ok())
+                        && host.split('.').all(|part| !part.is_empty() && within(part, b"-_"))
                         && (host.contains('.') || named())
                 }
             };
@@ -147,112 +227,11 @@ impl fmt::Display for Site {
         f.write_str(match self {
             Site::Host(host) => host,
             Site::Local => "a page that is no website's",
-            Site::Untold => "a website that can't be told",
+            Site::Tools | Site::Untold => "a website that can't be told",
         })
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn host(name: &str) -> Site {
-        Site::Host(name.to_owned())
-    }
-
-    #[test]
-    fn whose_an_address_is() {
-        for (address, site) in [
-            ("https://github.com/a/b?c#d", "github.com"),
-            ("http://github.com", "github.com"),
-            ("https://github.com:443/", "github.com"),
-            ("http://github.com:443/", "github.com:443"),
-            ("http://localhost:8080/", "localhost:8080"),
-            ("https://ana:secret@example.com/", "example.com"),
-            ("https://bank.example.com:x@evil.example.com/", "evil.example.com"),
-            ("https://bank.example.com@evil.example.com:8443/@github.com", "evil.example.com:8443"),
-            ("https://evil.example.com/https://bank.example.com", "evil.example.com"),
-            ("https://evil.example.com?@bank.example.com", "evil.example.com"),
-            ("https://evil.example.com#@bank.example.com", "evil.example.com"),
-            // "gіthub.com" with a letter that isn't an i.
-            ("https://xn--gthub-n4a.com/", "xn--gthub-n4a.com"),
-            ("https://ana.github.io/", "ana.github.io"),
-            ("https://[::1]:3000/", "[::1]:3000"),
-            ("https://[2001:db8::1]/", "[2001:db8::1]"),
-            ("http://192.0.2.1/", "192.0.2.1"),
-            ("blob:https://example.com/5e1f", "example.com"),
-            // Another name to the browser, so another site here.
-            ("https://www.example.com/", "www.example.com"),
-        ] {
-            assert_eq!(Site::of(address), host(site), "{address}");
-        }
-    }
-
-    #[test]
-    fn whose_it_cannot_be_told() {
-        for address in [
-            "",
-            "github.com",
-            "about:blank",
-            "about:srcdoc",
-            "data:text/html,https://github.com/",
-            "blob:null/5e1f",
-            "blob:blob:https://github.com/",
-            "https:/github.com",
-            "https:github.com",
-            "https:///github.com",
-            "https://",
-            "https://:443/",
-            "https://github.com:/",
-            "https://github.com:99999999/",
-            "https://github.com:4x/",
-            "https://gіthub.com/",
-            "https://GitHub.com/",
-            "HTTPS://github.com/",
-            " https://github.com/",
-            "https://git hub.com/",
-            "https://github.com\\@evil.example.com/",
-            "https://github..com/",
-            "https://github.com./",
-            "https://[::1/",
-            "https://[]/",
-            "https://%67ithub.com/",
-            "javascript:https://github.com",
-            "view-source:https://github.com/",
-            "sch eme:x",
-        ] {
-            assert_eq!(Site::of(address), Site::Untold, "{address}");
-        }
-        for address in ["file:///docs/https://github.com", "app://bundle/index.html", "net-error://web/"] {
-            assert_eq!(Site::of(address), Site::Local, "{address}");
-        }
-    }
-
-    #[test]
-    fn a_frame_has_its_own_and_those_around_it() {
-        let shop = Place::page("https://shop.example.com/", None);
-        let pay = Place::page("https://pay.example.net/", Some(&shop));
-        assert_eq!(pay.sites(), [&host("pay.example.net"), &host("shop.example.com")]);
-        // A frame of the same site in one of another: all of them, each once.
-        let back = Place::page("https://shop.example.com/", Some(&pay));
-        assert_eq!(back.sites(), [&host("shop.example.com"), &host("pay.example.net")]);
-        // Written by the page around it.
-        for own in ["about:srcdoc", "about:srcdoc#x"] {
-            assert_eq!(Place::page(own, Some(&shop)).sites(), [&host("shop.example.com")], "{own}");
-            assert_eq!(Place::page(own, None).sites(), [&Site::Untold], "{own}");
-        }
-        // Still loading, or anyone's.
-        for other in [
-            "",
-            "about:blank",
-            "about:blank#x",
-            "about:blank?about:srcdoc",
-            "data:text/html,Hi",
-            "about:other",
-        ] {
-            assert_eq!(Place::page(other, Some(&shop)).sites()[0], &Site::Untold, "{other}");
-        }
-        assert!(Place::App.sites().is_empty() && !Place::App.is_page());
-        assert_ne!(Place::page("", None), Place::App);
-    }
-}
+#[path = "../tests/unit/place.rs"]
+mod tests;

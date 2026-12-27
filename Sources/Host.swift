@@ -151,7 +151,6 @@ final class Host: NSObject, NSApplicationDelegate {
             guard Date() < end else { throw Fail("another agent is using \(s.app.localizedName ?? "this app")") }
         }
         defer { s.lock.unlock() }
-        try s.wake()
         return try body(s)
     }
 
@@ -192,12 +191,14 @@ final class Host: NSObject, NSApplicationDelegate {
         }
         return try with(try session(name), call) { s in
             // Some apps come forward as they start, asked not to or not.
-            if opened { front.keep(from: s); try s.settle(1); front.keep(from: s) } else { try s.read() }
+            if opened { front.keep(from: s); try s.settle(1) } else { try s.read() }
+            try s.wake()
+            if opened { front.keep(from: s) }
             if s.lines.isEmpty { return "(no window, or the app shows nothing to accessibility)" }
             var shown = s.lines
             if let q = filter?.lowercased(), !q.isEmpty {
                 shown = s.lines.filter { $0.lowercased().contains(q) }
-                if shown.isEmpty { return "nothing matches \"\(q)\" (\(s.lines.count) lines in all)" }
+                if shown.isEmpty { return "nothing matches \"\(q)\" (\(s.lines.count) lines in all)" + s.unready }
             }
             return Host.fence(s, shown, "look with a `filter`") + (s.truncated ? "\n(cut short: the window is very large; use `filter`)" : "")
         }
@@ -205,6 +206,7 @@ final class Host: NSObject, NSApplicationDelegate {
 
     private func act(_ s: Session, _ plan: [Step], _ call: Call) throws -> String {
         try s.read(light: true)
+        try s.wake()
         let before = Set(s.lines), count = s.lines.count
         var old = s.lines
         let files = AX.documents(s.ax)
@@ -232,23 +234,26 @@ final class Host: NSObject, NSApplicationDelegate {
         for (i, step) in plan.enumerated() {
             do {
                 try halt(call)
-                if i == last, i > 0 { try s.read(light: true); old = s.lines; s.written = AX.documents(s.ax) }
-                note()
                 let acts = ["click", "open", "press", "menu"].contains(step.verb), more = i < plan.count - 1
-                if acts, more { try s.read(light: true) }
+                if i == last && i > 0 || acts && more { try s.read(light: true) }
+                note()
+                let node = try aim(step, s, call)
+                // What the window shows from here on is the app's answer. Until its control was found, a page may still have been on its way.
+                if i == last { old = s.lines; if i > 0 { s.written = AX.documents(s.ax) } }
                 let said = acts && more ? Set(texts()) : [], was = s.lines
                 if acts, more { unanswered = said }
                 // Nothing needs the front while waiting, and a wait can be long.
                 if step.verb == "front" { held = true } else if step.verb == "wait" { held = false; front.keep(from: s) }
-                if let el = try run(step, s, call, before: unanswered) { touched = (i + 1, el) }
+                if let el = try run(step, node, s, call, before: unanswered) { touched = (i + 1, el) }
                 if !held { front.keep(from: s) }
-                if let o = s.offered { heard.append((i + 1, o)); s.offered = nil }
+                heard += s.popUps.told().map { (i + 1, $0) }
                 if acts, more {
                     // Before typing into what may be a new page or a cleared form, let the app finish with the last one.
                     if ["type", "choose"].contains(plan[i + 1].verb) { try s.settle(after: was) } else { try s.read(light: true) }
                     for t in texts() where !said.contains(t) && !t.hasSuffix("…") { heard.append((i + 1, t)) }
                 }
             } catch let f as Fail {
+                heard += s.popUps.told().map { (i + 1, $0) }
                 try? s.settle(); try? s.read()
                 throw Fail(recap() + "step \(i + 1) (\(step.described)) failed: \(f.text)\n\(i) of \(plan.count) steps done. Window now:\n" + Host.fence(s, s.lines, "look with a `filter`"))
             }
@@ -265,7 +270,7 @@ final class Host: NSObject, NSApplicationDelegate {
         head += recap()
         // A small window is cheaper to show whole than to have the agent ask for it.
         if s.lines.count <= 40 { return head + "Window now:\n" + Host.fence(s, s.lines, "") }
-        return changed.isEmpty ? head : head + "New or changed:\n" + Host.fence(s, changed, "look with a `filter` for the rest")
+        return changed.isEmpty ? head + s.unready : head + "New or changed:\n" + Host.fence(s, changed, "look with a `filter` for the rest")
     }
 
     private static func recap(_ all: [(Int, String)]) -> String {
@@ -282,17 +287,23 @@ final class Host: NSObject, NSApplicationDelegate {
         let shown = lines.prefix { size += $0.count + 1; return size <= 16_000 }
         let body = clean(shown.joined(separator: "\n"))
         let name = (s.app.localizedName ?? "?").filter { !"<>\"\n".contains($0) }
-        return "<window app=\"\(name)\">\n\(body)\n</window>" + (shown.count < lines.count ? "\n(\(lines.count - shown.count) more lines; \(advice))" : "")
+        return "<window app=\"\(name)\">\n\(body)\n</window>" + (shown.count < lines.count ? "\n(\(lines.count - shown.count) more lines; \(advice))" : "") + s.unready
     }
 
-    private func run(_ step: Step, _ s: Session, _ call: Call, before: Set<String>) throws -> El? {
+    /// All that comes before a step itself: its control found, and the person asked. Afterwards `s` shows the window as it is now.
+    private func aim(_ step: Step, _ s: Session, _ call: Call) throws -> Node? {
         let node = ["click", "open", "type", "choose"].contains(step.verb) ? try find(step.target, s, call) : nil
-        if step.verb == "press" { try s.read(light: true) }
-        if let why = Guard.reason(step, s, node: node) { try ask(s, why, call) }
+        if step.verb == "press" { if let why = s.deaf(to: step.target) { throw Fail(why) }; try s.read(light: true) }
+        if let why = Guard.reason(step, s, node: node) { try ask(s, why, call); try s.read(light: true) }
+        return node
+    }
+
+    private func run(_ step: Step, _ node: Node?, _ s: Session, _ call: Call, before: Set<String>) throws -> El? {
         switch step.verb {
-        case "click", "open": try s.click(node!, action: step.verb == "open" ? "AXOpen" : nil)
+        case "click", "open": try s.click(node!, action: step.verb == "open" ? "AXOpen" : nil) { try self.halt(call) }
         case "type": try s.type(node!, step.text)
-        case "choose": try s.choose(node!, step.text)
+        case "choose" where Files.takes(node!, s.ax): try Files.choose(step.text, with: node!, s.ax) { try self.halt(call) }
+        case "choose": try s.popUps.choose(node!, step.text) { try self.halt(call) }
         case "front": try bringForward(s, call)
         case "press":
             if s.shortcut(step.target) != nil { try choose(step, s, call) { try s.shortcut(step.target) ?? { throw Fail("its menu item went away") }() } }

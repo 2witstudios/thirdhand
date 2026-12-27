@@ -7,18 +7,16 @@ mod late;
 pub(crate) mod review;
 pub(crate) mod rules;
 pub mod shop;
+mod signed;
 pub mod store;
 mod uploads;
 
 use std::cell::RefCell;
-use std::collections::HashSet;
 
 use app_store::wire::{Answer, Body, Request, Sent, Wire};
-use p256::ecdsa::signature::Verifier;
-use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
-use p256::pkcs8::EncodePrivateKey;
 use serde_json::{Value, json};
 
+pub use signed::key;
 use store::{NEIGHBOUR, Store, Thing, account};
 
 /// What goes wrong with a request.
@@ -86,17 +84,6 @@ pub struct Fake {
     pub submitted: RefCell<Vec<String>>,
     /// Requests that are still on their way, with how many others come before each.
     late: RefCell<Vec<(u32, String, String, Value)>>,
-    /// The last token that was good: checking a signature takes longer than all the rest.
-    good: RefCell<String>,
-}
-
-/// The seed of the practice key. It opens nothing.
-const SEED: [u8; 32] = [7; 32];
-
-/// The practice key as Apple's file would hold it.
-pub fn key() -> String {
-    let secret = p256::SecretKey::from_slice(&SEED).unwrap();
-    secret.to_pkcs8_pem(p256::pkcs8::LineEnding::LF).unwrap().to_string()
 }
 
 /// A refusal in Apple's words.
@@ -111,8 +98,13 @@ impl Default for Fake {
 impl Fake {
     /// Two apps, each with a released version.
     pub fn new() -> Fake {
+        Fake::with(account())
+    }
+
+    /// What an account already holds.
+    pub fn with(store: Store) -> Fake {
         Fake {
-            store: RefCell::new(account()),
+            store: RefCell::new(store),
             faults: RefCell::default(),
             log: RefCell::default(),
             trespasses: RefCell::default(),
@@ -129,7 +121,6 @@ impl Fake {
             before: RefCell::default(),
             submitted: RefCell::default(),
             late: RefCell::default(),
-            good: RefCell::default(),
         }
     }
 
@@ -157,35 +148,13 @@ impl Fake {
         None
     }
 
-    /// Checks the token as Apple does.
-    fn signed_in(&self, request: &Request) -> bool {
-        let bearer = request.headers.iter().find(|(n, _)| n == "Authorization");
-        let Some(token) = bearer.and_then(|(_, v)| v.strip_prefix("Bearer ")) else { return false };
-        if *self.good.borrow() == token {
-            return true;
-        }
-        let Some((text, signature)) = token.rsplit_once('.') else { return false };
-        let signature = Signature::from_slice(&unbase64(signature)).unwrap();
-        let known = VerifyingKey::from(&SigningKey::from_slice(&SEED).unwrap());
-        let claims: Value = serde_json::from_slice(&unbase64(text.split_once('.').unwrap().1)).unwrap();
-        let life = claims["exp"].as_u64().unwrap() - claims["iat"].as_u64().unwrap();
-        let good = known.verify(text.as_bytes(), &signature).is_ok()
-            && life <= 20 * 60
-            && claims["aud"] == "appstoreconnect-v1"
-            && claims["iss"] == "issuer-1";
-        if good {
-            self.good.replace(token.to_owned());
-        }
-        good
-    }
-
     fn put(&self, request: &Request) -> (u16, Value) {
         assert!(
             !request.headers.iter().any(|(n, _)| n == "Authorization"),
             "the token went to the file store"
         );
         let Body::Part { file, offset, length } = &request.body else { return (400, Value::Null) };
-        assert!(std::fs::metadata(file).unwrap().len() >= offset + length);
+        assert!(file.metadata().unwrap().len() >= offset + length);
         let id = request.url.rsplit('/').next().unwrap().to_owned();
         self.parts.borrow_mut().push((id, *offset, *length));
         (200, Value::Null)
@@ -202,7 +171,7 @@ impl Fake {
             ("GET", ["apps"]) => {
                 let store = self.store.borrow();
                 let like = |t: &&Thing| t.text("bundleId").starts_with(ask("filter[bundleId]"));
-                Ok(page(store.all("apps").filter(like).map(|t| t.show("")).collect(), query))
+                Ok(page(&store.all("apps").filter(like).collect::<Vec<_>>(), |t| t.show(""), query))
             }
             ("GET", ["builds"]) => {
                 self.process();
@@ -215,7 +184,7 @@ impl Fake {
                                 ask("filter[preReleaseVersion.version]")
                             })
                 });
-                Ok(page(asked.map(|t| t.show("")).collect(), query))
+                Ok(page(&asked.collect::<Vec<_>>(), |t| t.show(""), query))
             }
             ("GET", ["appStoreVersions", id, "build"]) => {
                 let mut store = self.store.borrow_mut();
@@ -224,13 +193,13 @@ impl Fake {
             }
             ("GET", ["betaGroups", id, "relationships", "builds"]) => {
                 let mut store = self.store.borrow_mut();
-                let builds = store.find("betaGroups", id).unwrap().links.get("builds").cloned();
-                Ok(page(builds.and_then(|b| b.as_array().cloned()).unwrap_or_default(), query))
+                let builds = store.find("betaGroups", id).unwrap().links.get("builds");
+                Ok(page(builds.and_then(Value::as_array).map_or(&[], Vec::as_slice), Value::clone, query))
             }
             ("GET", ["appPriceSchedules", id, "manualPrices"]) => Ok(self.prices(id, query)),
             ("GET", ["territories"]) => {
                 let store = self.store.borrow();
-                Ok(page(store.all("territories").map(|t| t.show("")).collect(), query))
+                Ok(page(&store.all("territories").collect::<Vec<_>>(), |t| t.show(""), query))
             }
             ("GET", ["apps", id]) => {
                 Ok((200, json!({ "data": self.store.borrow_mut().find("apps", id).unwrap().show("") })))
@@ -246,7 +215,10 @@ impl Fake {
             |name: &str| query.split('&').find_map(|q| q.strip_prefix(&format!("{name}="))).unwrap_or("");
         self.work();
         self.process();
-        let mut found = self.store.borrow().under(id, name);
+        let mut store = self.store.borrow_mut();
+        let Some((kind, back)) = Store::child(name) else { return Err((404, "NOT_FOUND", name.to_owned())) };
+        let mut found: Vec<&mut Thing> =
+            store.things.iter_mut().filter(|t| t.kind == kind && t.linked(back) == id).collect();
         let one = [
             "assetLibrary",
             "ageRatingDeclaration",
@@ -267,23 +239,21 @@ impl Fake {
         }
         let country = ask("filter[territory]");
         found.retain(|t| country.is_empty() || t.linked("territory") == country);
-        let mut store = self.store.borrow_mut();
-        found.retain(|t| {
-            let kept = store.find(&t.kind, &t.id).unwrap();
-            let hidden = kept.unseen > 0;
-            kept.unseen = kept.unseen.saturating_sub(1);
+        found.retain_mut(|t| {
+            let hidden = t.unseen > 0;
+            t.unseen = t.unseen.saturating_sub(1);
             !hidden
         });
-        let shown: Vec<Value> = found.iter().map(|t| t.show(ask("include"))).collect();
+        let show = |t: &&mut Thing| t.show(ask("include"));
         if one.contains(&name) {
             // Apple says "there is none" both ways.
-            return match shown.into_iter().next() {
-                Some(thing) => Ok((200, json!({ "data": thing }))),
+            return match found.first() {
+                Some(thing) => Ok((200, json!({ "data": show(thing) }))),
                 None if name != "appStoreVersionPhasedRelease" => Err((404, "NOT_FOUND", name.to_owned())),
                 None => Ok((200, json!({ "data": null }))),
             };
         }
-        let (status, mut answer) = page(shown, query);
+        let (status, mut answer) = page(&found, show, query);
         // What was asked for comes along, once.
         if !ask("include").is_empty() {
             let links =
@@ -303,38 +273,25 @@ impl Fake {
     /// Notes every id of a request that is the neighbour's.
     fn trespass(&self, parts: &[&str], body: &Value, line: &str) {
         let text = format!("{} {body}", parts.join(" "));
-        let words: HashSet<&str> = text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')).collect();
+        let words: Vec<&str> = text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')).collect();
         let store = self.store.borrow();
-        for _ in store.things.iter().filter(|t| t.app == NEIGHBOUR && words.contains(t.id.as_str())) {
+        for _ in store.things.iter().filter(|t| t.app == NEIGHBOUR && words.contains(&t.id.as_str())) {
             self.trespasses.borrow_mut().push(line.to_owned());
         }
     }
 }
 
 /// One page of a list. Small pages, so that following them is always tried.
-fn page(all: Vec<Value>, query: &str) -> (u16, Value) {
+fn page<T>(all: &[T], show: impl Fn(&T) -> Value, query: &str) -> (u16, Value) {
     const SIZE: usize = 2;
     let from: usize = query.split('&').find_map(|q| q.strip_prefix("cursor=")?.parse().ok()).unwrap_or(0);
     let base = query.split('&').filter(|q| !q.starts_with("cursor=")).collect::<Vec<_>>().join("&");
-    let mut out =
-        json!({ "data": all.iter().skip(from).take(SIZE).collect::<Vec<_>>(), "links": { "self": "x" } });
+    let mut out = json!({ "data": all.iter().skip(from).take(SIZE).map(show).collect::<Vec<_>>(), "links": { "self": "x" } });
     out["meta"] = json!({ "paging": { "total": all.len(), "limit": SIZE } });
     if from + SIZE < all.len() {
         out["links"]["next"] = json!(format!("?{base}&cursor={}", from + SIZE));
     }
     (200, out)
-}
-
-fn unbase64(text: &str) -> Vec<u8> {
-    let value = |c: u8| match c {
-        b'A'..=b'Z' => c - b'A',
-        b'a'..=b'z' => c - b'a' + 26,
-        b'0'..=b'9' => c - b'0' + 52,
-        b'-' => 62,
-        _ => 63,
-    };
-    let bits: String = text.bytes().map(|c| format!("{:06b}", value(c))).collect();
-    bits.as_bytes().chunks_exact(8).map(|b| b.iter().fold(0, |n, d| n << 1 | (d - b'0'))).collect()
 }
 
 impl Wire for Fake {
@@ -366,7 +323,7 @@ impl Wire for Fake {
             )),
             Some(Fault::Status(status)) => Err((status, "PLANNED", "as the test asked".to_owned())),
             _ if request.method == "PUT" => Ok(self.put(request)),
-            _ if !self.signed_in(request) => Err((401, "NOT_AUTHORIZED", "the token".to_owned())),
+            _ if !signed::is_good(request) => Err((401, "NOT_AUTHORIZED", "the token".to_owned())),
             _ if request.method == "GET" => self.read(&path),
             _ => self.write(&request.method, &path, &body),
         };
