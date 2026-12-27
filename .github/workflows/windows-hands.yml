@@ -29,3 +29,37 @@ jobs:
         if: success() || failure()
         timeout-minutes: 3
         run: cargo test -p windows-hands --locked --test question -- --ignored --nocapture --test-threads 1
+
+  # The prototype's own suites, with the new program in the old one's place.
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: pu/windows, path: prototype }
+      - name: The new program, and the prototype with its test apps
+        run: |
+          rustup toolchain install
+          cargo build --release --locked -p thirdhand-windows; if ($LASTEXITCODE) { exit 1 }
+          prototype/windows/build.ps1
+          Copy-Item target/release/thirdhand.exe prototype/build/windows/thirdhand.exe -Force
+      - uses: actions/upload-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", path: "prototype\n!prototype/build/target\n!prototype/.git", retention-days: 3 }
+  suite:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 9
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], suite: [bench/test.py, bench/web/test.py, bench/quick.py, bench/typing.py] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@v4
+        with: { name: "suites-${{ matrix.os }}", path: prototype }
+      - name: Clear the desktop
+        run: ./.github/clear-desktop.ps1
+      - name: Test
+        timeout-minutes: 6
+        working-directory: prototype
+        run: python ${{ matrix.suite }}
