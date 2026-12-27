@@ -191,13 +191,13 @@ Found on the way, by its author: a control in the tools for developers could nev
 
 **The questions were read by somebody who had seen neither the code nor this page**, a language model told to be an ordinary user: 36 questions of a day in a mail app and a browser, and what would each do? What it got wrong or had to guess was written anew, and somebody else read them again. The first reader took "The window says" for thirdhand's own window, "Named there" for nothing at all, and "It deletes something" for a fact.
 
-**Two more read 34 of them** when "It isn't known what this does" was gone, one told to be busy and one to be distrustful. Both stumbled where the reason stood between "An agent wants to do this in Mail:" and the step, so the step comes first now. What is still wrong, by both:
+**Two more read 34 of them** when "It isn't known what this does" was gone, one told to be busy and one to be distrustful. Both stumbled where the reason stood between "An agent wants to do this in Mail:" and the step, so the step comes first now. What was still wrong, by both, and what became of it:
 
 - **No reason was read as "harmless"**, also at "Attach file", "Sign in", "Accept all" and "Add to cart". The first three have one since: "It may attach a file", "It may sign you in", "It may agree to something". Nothing is bought by the fourth, and it can be undone.
-- "Also in the window: “Menu.pdf”" was taken for an attachment, or for nothing at all.
-- What is being bought is never named, nor which file is attached, nor who "all" is in "Reply all".
+- "Also in the window: “Menu.pdf”" was taken for an attachment, or for nothing at all. A file is told as what it is now: "Files shown there, which may go along". Whether it is attached, no app says.
+- What is being bought was never named. Now the heading above the button is, right after it. Who "all" is in "Reply all" is only told where the window names them, and else that it isn't shown. Which file "Attach file" attaches nobody can know before it is chosen.
 - "It may send something" stands at "Reply" as at "Send", and "It may delete something" at "Reject all" for cookies.
-- After five to ten questions the tail isn't read any more: what matters has to be in the first words.
+- After five to ten questions the tail isn't read any more: what matters has to be in the first words. What is bought, for how much and to whom stand there, and what is filled in comes before what else is selected: a mail's own text stood behind somebody else's.
 
 ## The table of rules
 
@@ -252,12 +252,15 @@ A step that needs the front is judged before the front is borrowed. In front the
 - **"Yes" is judged like "OK"**, so it runs too where all that the window says is known to ask for nothing. Until the tenth look it always asked.
 - **A box that isn't ticked is agreed to by nobody.** "OK" beside it asks, but not because of what the box is called.
 - **A page that can't be told and shows nothing counts for nothing**, since browsers keep such pages beside the others. One that hides from the system that it shows something is taken for empty; what is told and used is then still only what belongs to the other page.
+- **A change in the last moment isn't noticed.** The window is read and judged right before the step, also in front. What the app changes between that and taking the click goes along unasked: in the tests, with an app that takes no time, that is a thousandth of a second. The receipt tells what was read, so it doesn't know of it either.
 - **What was meant for one website is never done on another**, also when it would run there unasked. A step keeps the site it was first judged for. `crates/engine/tests/places.rs` has redirects just before a click and while the person is asked.
 
 ## What it can't do
 
 - **Paying and sending are recognised, not known.** "pay: never" stops what is called paying or has a sum of money beside it. A button that pays and says neither is `unclear`: it asks at Ask, and at Full it runs. The sure way is to close the place: "never" for the website or the app.
 - **A warning that couldn't be read and stands far from its button passes a "never" at Full.** A page with more than about 4,000 things isn't read to its end. Say its 4,200th thing is "This will delete your account." and its 300th a button called "Zorp": with "delete: never" at Full the button runs. At Ask it asks. A button that says "Delete" itself is stopped wherever the warning is, and so is this one if the warning was read, from anywhere on the page. The other way, every unknown button on every long page would ask: on such a page an ordinary day brought 7 questions, and now none; 3 where reading ends right after the last button (`a_day_at_full_with_one_never`).
+- **An "always" in a dialog rarely holds twice.** It is for everything that stands behind it as well, since a dialog seldom names all that it is about. If anything there is another, it asks again, and over a full window there is no "always" at all, since the rule would be too long.
+- **Whether a question names what it is about goes by its form**: a file, an address or words in quotes in the question itself, or a selected row. "Delete Ana?" doesn't count as naming her, so it is asked each time. "Move this to “Trash”?" does count, though it only says where to. Its "always" still holds only while everything behind it is the same.
 - **A link beside an open dialog is judged by its own window, not by the dialog.** An unknown link to its own website beside "Your account will be deleted." runs, unless a question stands close to it. What is in the dialog is judged by all it says.
 - **A list of folders that the person opened themselves, to move something, is taken for one to look into** if one of its rows is chosen and nothing before it in its window speaks of choosing or moving, in the languages the guard knows. "Trash" runs there. So it does in a list that an agent brought up before thirdhand was started again, or through a second thirdhand beside this one: to this one it was always there. Nor is an action noticed among the rows whose name isn't known, such as "Mark as Read".
 - **A page can lie about what its own controls do.** On a website the person allowed that is accepted. **An unknown name on a tab or on a link to its own website isn't asked about, also when it does something**: a tab called "Details" can send a form, a link called "Summer offer" can order.

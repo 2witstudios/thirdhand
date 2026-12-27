@@ -116,7 +116,15 @@ fn control(view: &View, label: &str) -> Checked<Control> {
 fn permit(s: &dyn Stage, action: Action) -> Checked<Permit> {
     let table = Table::new(Caller::at(Level::Full), Vec::new());
     let view = view(s)?;
-    let case = Case { app: app(s)?, action, view: &view, marked: false, stood: false, now: s.hands().now() };
+    let case = Case {
+        app: app(s)?,
+        action,
+        view: &view,
+        gone: &[],
+        marked: false,
+        stood: false,
+        now: s.hands().now(),
+    };
     match Guard::default().judge(&table, case, None) {
         Verdict::Go(permit) => Ok(permit),
         no => Err(format!("{no:?}")),

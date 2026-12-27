@@ -6,7 +6,15 @@ use engine::rules::Caller;
 use hands::{Action, App, Chord, Control, Kind, Moment, Role, View};
 
 pub fn judge(app: &App, action: Action, view: &View) -> Verdict {
-    let case = Case { app: app.clone(), action, view, marked: false, stood: false, now: Moment::default() };
+    let case = Case {
+        app: app.clone(),
+        action,
+        view,
+        gone: &[],
+        marked: false,
+        stood: false,
+        now: Moment::default(),
+    };
     Guard::default().judge(&super::common::table(&Caller::default()), case, None)
 }
 

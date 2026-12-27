@@ -12,7 +12,7 @@ use crate::own;
 use crate::place::{Place, Site};
 use crate::report::fitting;
 use crate::rules::{Answer, By, What};
-use crate::table::{Button, Deed, Ruling, Table, sites};
+use crate::table::{Deed, Ruling, Table, sites};
 use crate::view::{Control, Id, Role, View};
 use crate::watch::Seen;
 
@@ -48,14 +48,7 @@ impl Deref for Told {
 /// Being on a website, and reading it.
 pub(crate) fn reading(app: &App, place: &Place) -> Deed {
     let sites = sites(app, place);
-    Deed {
-        app: app.key.clone(),
-        sites,
-        to: Vec::new(),
-        whats: vec![What::See],
-        unread: false,
-        button: Button::default(),
-    }
+    Deed { app: app.key.clone(), sites, whats: vec![What::See], ..Deed::default() }
 }
 
 /// Whether a browser may say what a page is called without saying whose it is.

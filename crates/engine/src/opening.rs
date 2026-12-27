@@ -60,6 +60,7 @@ impl Engine {
             app: app.clone(),
             action: action.clone(),
             view: &nothing,
+            gone: &[],
             marked: false,
             stood: false,
             now: self.hands.now(),
@@ -73,10 +74,7 @@ impl Engine {
         }
         let permit = match verdict {
             Verdict::Go(permit) if permit.app().key == app.key => permit,
-            Verdict::Never(no) => {
-                table.note(0, &no.by, false);
-                return Err(no.why);
-            }
+            Verdict::Never(no) => return Err(table.refuse(0, no)),
             _ => return Err(CHANGED.to_owned()),
         };
         let app = permit.app().clone();

@@ -111,7 +111,7 @@ fn more_shipped_lines_than_allowed() {
     for i in 0..30 {
         tree.write(&format!("crates/server/src/m{i}.rs"), &full);
     }
-    says(&tree.breaks("app/last.swift", &"// a\n".repeat(150)), "12151 shipped lines in the shared code,");
+    says(&tree.breaks("app/last.swift", &"// a\n".repeat(400)), "12401 shipped lines in the shared code,");
 }
 
 /// The App Store tools and each platform have a limit of their own. All of them can be full at once.
@@ -125,7 +125,7 @@ fn more_lines_in_one_part_than_allowed() {
         };
         fill("crates/server/src", 30);
         // The tree has one line already.
-        tree.write("app/rest.rs", &"// a\n".repeat(149));
+        tree.write("app/rest.rs", &"// a\n".repeat(399));
         fill("crates/app-store/src", 20);
         fill("crates/hands/src", 6);
         tree.write("crates/hands/src/rest.rs", &"// a\n".repeat(100));
@@ -152,7 +152,7 @@ fn more_lines_in_one_part_than_allowed() {
         "7001 shipped lines in crates/windows/ and app/windows/,",
     );
     one_more("mac", "crates/mac/src/last.rs", "6501 shipped lines in crates/mac/,");
-    one_more("rest", "app/last.swift", "12151 shipped lines in the shared code,");
+    one_more("rest", "app/last.swift", "12401 shipped lines in the shared code,");
 }
 
 #[test]
