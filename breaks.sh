@@ -25,7 +25,7 @@ break_it() {
     # Under [dev-dependencies]: cargo itself refuses a circle under [dependencies], and not here.
     direction) printf '\n[dev-dependencies]\n# A reason.\napp-store = { path = "../app-store" }\n' >> crates/xcode-build/Cargo.toml; part='locked rules' says='and on no crate of ours it may' ;;
     shipped-windows) too_many app/windows '"app/windows/"' 'crates/windows/ and app/windows/' ;;
-    shipped-mac) too_many app/mac '"app/mac/"' 'crates/mac/ and app/mac/' ;;
+    shipped-mac) too_many crates/mac '"crates/mac/"' crates/mac/ ;;
     licence) mkdir -p crates/copyleft/src; echo '//! Ours to use, not to pass on.' > crates/copyleft/src/lib.rs
       printf '[package]\nname = "copyleft"\nversion = "0.2.0"\nedition = "2024"\nlicense = "GPL-3.0-only"\n[lints]\nworkspace = true\n' > crates/copyleft/Cargo.toml; part='locked supply' says='GPL-3.0' ;;
     # RUSTSEC-2020-0071

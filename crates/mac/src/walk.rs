@@ -17,7 +17,8 @@ mod rows;
 mod told;
 pub(crate) use again::again;
 pub(crate) use kept::Kept;
-use kept::Words;
+use kept::Said;
+pub(crate) use kept::Wrote;
 use told::control;
 
 /// The most things to look at in one read. Beyond that the view is cut.
@@ -73,6 +74,8 @@ pub(crate) trait Tree {
     fn rows(&self, el: &Self::El) -> Result<Rows<Self::El>, Lost>;
     /// All that is in this is about to be asked for its facts. It is a window, or a row that may be out of view.
     fn ahead(&self, el: &Self::El, window: bool);
+    /// Which row of its table this is.
+    fn place(&self, row: &Self::El) -> Option<usize>;
     /// What this is in.
     fn parent(&self, el: &Self::El) -> Result<Self::El, Lost>;
 }
@@ -96,6 +99,7 @@ pub(crate) fn read<T: Tree>(
         out: Vec::new(),
         rows: HashSet::new(),
         words: Vec::new(),
+        named: false,
     };
     let small = std::mem::take(&mut walk.kept.small);
     for w in windows {
@@ -162,6 +166,8 @@ struct Spot {
     of: Option<Id>,
     /// In a page's list to choose from, which Chrome tells from others by leaving out its sort, or a group in it.
     options: bool,
+    /// The button this is in.
+    button: Option<Id>,
     /// In a table's row. Tables in there are read with it.
     row: bool,
 }
@@ -178,7 +184,9 @@ struct Walk<'a, T: Tree> {
     /// Every row there is, so that those that are gone aren't kept.
     rows: HashSet<T::El>,
     /// What the row that is being read says so far.
-    words: Words<T::El>,
+    words: Vec<Said>,
+    /// Whether that has more in it than what buttons and fields say.
+    named: bool,
 }
 
 impl<T: Tree> Walk<'_, T> {
@@ -193,7 +201,8 @@ impl<T: Tree> Walk<'_, T> {
             Err(Lost::Gone) => return Ok(()),
             // One thing that won't answer doesn't keep the rest from being read. It could be a warning.
             Err(_) => {
-                self.words.push((el.clone(), None));
+                let of = at.button.unwrap_or_else(|| self.kept.id(el, false));
+                self.words.push(Said { of, words: None });
                 self.unread(el, at, false);
                 return Ok(());
             }
@@ -216,7 +225,7 @@ impl<T: Tree> Walk<'_, T> {
             return Ok(());
         }
         let unread = f.unread.name || f.unread.value;
-        self.says(el, &c, at, unread);
+        self.says(&c, at, unread);
         if c.role == Role::Text && !unread && !at.under.is_empty() && at.under.contains(c.words()) {
             return Ok(());
         }
@@ -289,6 +298,7 @@ impl<T: Tree> Walk<'_, T> {
             options: f.role == "AXList" && f.subrole.is_empty() && !f.unclear
                 || f.role == "AXGroup" && at.options,
             of: if c.role.unfolds() { Some(c.id) } else { at.of },
+            button: at.button.or_else(|| (c.role == Role::Button).then_some(c.id)),
             row: at.row || is_table(f),
         };
         (c, inside)

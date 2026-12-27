@@ -28,6 +28,7 @@ mod hotkeys;
 mod keys;
 mod kinds;
 mod menus;
+mod opening;
 pub mod person;
 mod popups;
 pub mod question;

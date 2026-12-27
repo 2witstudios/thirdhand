@@ -16,8 +16,8 @@ use crate::ax::{El, Lost, Names, Value};
 use crate::ears::Ears;
 use crate::menus::Known;
 use crate::wake::Wake;
-use crate::walk::{self, Kept};
-use crate::{clock, quirks};
+use crate::walk::{self, Kept, Wrote};
+use crate::{apps, clock, quirks};
 
 /// Asked of a window as well, in the same question.
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
@@ -33,6 +33,10 @@ pub(crate) struct Session {
     pub(crate) menus: Known,
     wake: Wake,
     kept: Kept<El>,
+    /// When a step last wrote something.
+    wrote: Moment,
+    /// When its process began.
+    began: apps::Began,
     questions: Arc<Questions>,
     rows: Names,
     top: Names,
@@ -50,6 +54,8 @@ impl Session {
             menus: Known::default(),
             wake: Wake::default(),
             kept: Kept::new(),
+            wrote: Moment::default(),
+            began: apps::started(pid),
             questions: Arc::new(Questions::new()),
             rows: Names::new(&["AXRows", "AXVisibleRows"]),
             top: Names::new(&["AXFocusedWindow", "AXWindows", "AXFocusedUIElement"]),
@@ -60,6 +66,7 @@ impl Session {
 
     pub(crate) fn read(&mut self, scope: Scope, until: Moment) -> Result<View, Trouble> {
         clock::trace_read(|| "to read".to_owned());
+        self.forget_wrote();
         self.wake.ask(&self.app, &self.key, until);
         let at = clock::now();
         let sorts = &self.sorts;
@@ -129,6 +136,7 @@ impl Session {
 
     /// What a read would tell of this, if anything.
     pub(crate) fn told(&mut self, el: &El, until: Moment) -> Result<Option<Control>, No> {
+        self.forget_wrote();
         let (questions, rows, sorts) = (&self.questions, &self.rows, &self.sorts);
         let asking =
             Asking { questions, rows, sorts, until, ahead: RefCell::default(), early: RefCell::default() };
@@ -180,9 +188,16 @@ impl Session {
         Ok(false)
     }
 
-    /// Something is about to be written into this field.
-    pub(crate) fn writes(&mut self, el: &El) {
-        self.kept.written = Some(el.clone());
+    /// What the step that is being done wrote, if anything yet.
+    pub(crate) fn wrote(&mut self, wrote: Option<Wrote>) {
+        (self.kept.wrote, self.wrote) = (wrote, clock::now());
+    }
+
+    /// Lets go of that once it is too long ago for the app still to be showing it.
+    fn forget_wrote(&mut self) {
+        if clock::now().since(self.wrote) > quirks::COMES_OF_IT {
+            self.kept.wrote = None;
+        }
     }
 
     /// Whose options are told from now on, and what these were while it was open.
@@ -244,7 +259,10 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        self.wake.rest(&self.app, clock::now() + quirks::LAST_WORD);
+        // Its number may be another app's by now, which was asked for nothing.
+        if self.began == apps::started(self.pid) {
+            self.wake.rest(&self.app, clock::now() + quirks::LAST_WORD);
+        }
     }
 }
 

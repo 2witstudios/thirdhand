@@ -1,51 +1,61 @@
 //! What a call has filled in, read again before anything could send it off.
 
+use crate::deeds::turns;
+use crate::draft::along;
 use crate::hands::{Action, Scope};
 use crate::receipt::{self, Receipt, failed};
 use crate::run::{Make, Run};
-use crate::text::same_but_for_spacing;
-use crate::view::View;
+use crate::text::{same_but_for_spacing, same_text};
+use crate::view::{Control, Role, View};
+use crate::watch::Acted;
 
-/// A field a step filled in, and what it held then.
+/// What a step filled in, chose or ticked.
 #[derive(Clone)]
 pub(crate) struct Filled {
     pub(crate) step: usize,
-    pub(crate) action: Action,
+    action: Action,
+    /// The control as the step left it, and its line.
+    pub(crate) left: Control,
+    pub(crate) line: String,
+    stage: Stage,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Stage {
+    /// The next step that commits takes it along.
+    Ready,
     /// Held its text after a step that may have sent it off. Whatever is there later may be a new form.
-    pub(crate) sent_off: bool,
+    Sent,
+    /// It is no part of what comes after.
+    Over,
 }
 
 impl<'a> Run<'a> {
     /// The action, with every field checked if it could send them off.
     pub(crate) fn ready(&mut self, make: &Make<'_, 'a>) -> Result<Action, Receipt> {
         let action = self.make(make)?;
-        if !action.commits() || self.filled.is_empty() {
+        if !action.commits() || !self.set.iter().any(Filled::goes) {
             return Ok(action);
         }
         // Coming to the action reads the window once more, and what was just checked may have changed.
         for _ in 0..3 {
             self.recheck()?;
             let action = self.make(make)?;
-            if self.still_filled() {
+            if still_filled(&self.set, &self.seen) {
                 return Ok(action);
             }
         }
         Err(failed("What was filled in keeps changing, so this wasn't done."))
     }
 
-    /// Whether every field still shows what this call put there.
-    pub(crate) fn still_filled(&self) -> bool {
-        still_filled(&self.filled, &self.seen)
-    }
-
     /// Reads every field set in this call once more. One that changed is set right once.
     fn recheck(&mut self) -> Result<(), Receipt> {
         self.look(Scope::Visible)?;
         for again in [false, true] {
-            let wrong = self.filled.iter().position(|f| holds(&f.action, &self.seen) == Some(false));
+            let wrong = self.set.iter().position(|f| f.is_wrong(&self.seen));
             let Some(first) = wrong else { return Ok(()) };
-            let Filled { step, sent_off, .. } = self.filled[first];
-            if again || sent_off {
+            let Filled { step, stage, .. } = self.set[first];
+            if again || stage == Stage::Sent {
                 let words = format!(
                     "What step {step} filled in has changed since, so this wasn't done. Look before going on."
                 );
@@ -53,16 +63,51 @@ impl<'a> Run<'a> {
             }
             // All that changed, in the order they were filled in. Doing it again would note it as this
             // step's, or drop it if it fails, and then nobody would look whether it is right.
-            let filled = self.filled.clone();
-            for f in &filled[first..] {
-                if holds(&f.action, &self.seen) == Some(false) {
+            let set = self.set.clone();
+            for f in &set[first..] {
+                if f.is_wrong(&self.seen) {
                     self.set_right(&f.action)?;
                 }
             }
-            self.filled = filled;
+            self.set = set;
             self.look(Scope::Visible)?;
         }
         Ok(())
+    }
+
+    /// Keeps what a step set, to be read again before it could be sent off, and shown at the end.
+    pub(crate) fn remember(&mut self, acted: &Acted, receipt: &Receipt) {
+        let commits = acted.action.commits();
+        if commits {
+            // Behind another tab, or on a page before this, it is still there. What else the app did to its fields just now is its answer.
+            let tab = acted.action.control().is_some_and(|c| c.role == Role::Tab || turns(&c.label));
+            for f in self.set.iter_mut().filter(|f| f.goes()) {
+                let there = holds(&f.action, &self.seen).unwrap_or(tab);
+                f.stage = if there { Stage::Sent } else { Stage::Over };
+            }
+        }
+        let control = |view: &View| acted.action.control().and_then(|c| view.get(c.id)).cloned();
+        let (Some(left), Some(told)) = (control(&self.seen), control(&self.told)) else { return };
+        let fills = matches!(acted.action, Action::Write(..) | Action::Set(..) | Action::Pick { .. });
+        if fills || left.tick.is_some() {
+            let over = commits || matches!(receipt, Receipt::Failed(_));
+            self.set.retain(|f| f.left.id != left.id);
+            self.set.push(Filled {
+                step: self.at,
+                action: acted.action.clone(),
+                left,
+                line: self.refs.borrow().line(&told),
+                stage: if over { Stage::Over } else { Stage::Ready },
+            });
+        }
+    }
+
+    /// What a step set that shows something else by now, though no later step touched it.
+    pub(crate) fn changed_since(&self, step: usize) -> bool {
+        self.set.iter().find(|f| f.step == step).is_some_and(|f| {
+            let now = self.seen.get(f.left.id);
+            now.is_some_and(|c| c.tick != f.left.tick || !same_text(&c.value, &f.left.value))
+        })
     }
 
     fn set_right(&mut self, action: &Action) -> Result<(), Receipt> {
@@ -76,8 +121,28 @@ impl<'a> Run<'a> {
     }
 }
 
-pub(crate) fn still_filled(filled: &[Filled], view: &View) -> bool {
-    filled.iter().all(|f| holds(&f.action, view) != Some(false))
+impl Filled {
+    /// Whether it may still be sent off.
+    fn goes(&self) -> bool {
+        self.stage != Stage::Over
+    }
+
+    fn is_wrong(&self, view: &View) -> bool {
+        self.goes() && holds(&self.action, view) == Some(false)
+    }
+}
+
+/// What this call filled in and the window no longer shows, so that nobody can say whether it is still so.
+pub(crate) fn gone(set: &[Filled], view: &View) -> Vec<String> {
+    set.iter()
+        .filter(|f| f.goes() && holds(&f.action, view).is_none())
+        .filter_map(|f| along(&f.left))
+        .collect()
+}
+
+/// Whether every field still shows what this call put there.
+pub(crate) fn still_filled(set: &[Filled], view: &View) -> bool {
+    !set.iter().any(|f| f.is_wrong(view))
 }
 
 /// Whether a field still holds what it was given. Nothing if it can't be seen.

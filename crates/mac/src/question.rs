@@ -98,6 +98,11 @@ impl Buttons {
         self.focused && now.since(self.since) > NOT_YET
     }
 
+    /// Whether this one would take a click now.
+    fn takes(&self, n: usize, now: Moment) -> bool {
+        self.ready(now) && self.under != Some(Some(n))
+    }
+
     /// The focus came or went. It begins at the no again.
     fn focus(&mut self, has: bool, now: Moment) {
         (self.focused, self.chosen) = (has, 0);

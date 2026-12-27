@@ -244,16 +244,16 @@ fn works_here(text: &str) -> bool {
 
 /// Whether a file of this name is plain text, which runs nothing when it is opened.
 pub(crate) fn plain_text(label: &str) -> bool {
-    let clear = readable(label);
-    let kind = clear.trim().rsplit_once('.').map(|(_, kind)| kind.to_lowercase());
-    kind.is_some_and(|k| ["txt", "md", "log"].contains(&k.as_str()))
+    ["txt", "md", "log"].iter().any(|kind| ends_in(label, kind))
 }
 
 /// Whether a file of this name is only read when it is opened.
 pub(crate) fn document(label: &str) -> bool {
-    let clear = readable(label);
-    let kind = clear.trim().rsplit_once('.').map(|(_, kind)| kind.to_lowercase());
-    kind.is_some_and(|k| DOCUMENTS.all().any(|d| d == k))
+    DOCUMENTS.all().any(|kind| ends_in(label, kind))
+}
+
+fn ends_in(label: &str, kind: &str) -> bool {
+    readable(label).trim().rsplit_once('.').is_some_and(|(_, last)| last.to_lowercase() == kind)
 }
 
 /// Whether a field holds a password, though it may show it.

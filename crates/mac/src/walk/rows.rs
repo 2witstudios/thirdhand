@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use engine::hands::Scope;
 use engine::view::{Control, Role};
 
+use super::kept::Said;
 use super::told::slow;
 use super::{Facts, Part, Rows, Spot, Tree, Walk};
 use crate::ax::Lost;
@@ -24,27 +25,35 @@ impl<T: Tree> Walk<'_, T> {
     /// What a row holds, which is kept too.
     pub(super) fn row(&mut self, row: &T::El, at: &Spot) -> Result<Vec<Control>, Lost> {
         let before = std::mem::take(&mut self.out);
-        self.words.clear();
+        (self.words, self.named) = (Vec::new(), false);
         let done = self.go(row, at);
         let held = std::mem::replace(&mut self.out, before);
         done?;
         let held: Vec<Control> = held.iter().filter_map(Part::told).cloned().collect();
-        let words = std::mem::take(&mut self.words);
+        let mut words = std::mem::take(&mut self.words);
+        if !self.named {
+            // Nothing in it says whose row it is but what its buttons and fields are called, which may be the same in all.
+            let place = self.tree.place(row).map(|n| (String::new(), n.to_string()));
+            words.push(Said { of: self.kept.id(row, false), words: place });
+        }
         Ok(self.kept.keep(row, held, words))
     }
 
-    /// Notes what this says, by which a row is told from another. What a button is called and whether something is ticked
-    /// changes as it is used, and options come and go; the row stays the same.
-    pub(super) fn says(&mut self, el: &T::El, c: &Control, at: &Spot, unread: bool) {
-        if c.role == Role::Button || at.parent == "AXButton" || c.of.is_some() {
+    /// Notes what this says, by which a row is told from another. Whether something is ticked or chosen changes as it is
+    /// used, and options come and go; the row stays the same.
+    pub(super) fn says(&mut self, c: &Control, at: &Spot, unread: bool) {
+        if c.of.is_some() {
             return;
         }
+        let of = at.button.unwrap_or(c.id);
         let states = c.role.acts() && !c.role.writes() && c.role != Role::Link;
+        let names = !c.role.acts() || matches!(c.role, Role::Link | Role::Image | Role::Row);
         let value = if states { "" } else { &c.value };
         if unread {
-            self.words.push((el.clone(), None));
+            self.words.push(Said { of, words: None });
         } else if !(c.secure || c.label.is_empty() && value.is_empty()) {
-            self.words.push((el.clone(), Some(format!("{}\n{value}", c.label))));
+            self.named |= names && at.button.is_none() && c.role != Role::Button;
+            self.words.push(Said { of, words: Some((c.label.clone(), value.to_owned())) });
         }
     }
 

@@ -63,8 +63,15 @@ fn saves_in_a_lease(s: &dyn Stage) -> Result<(), String> {
     let view = h.read(&app, Scope::Whole, soon()).map_err(|e| format!("{e:?}"))?;
     let permit = |action| -> Result<Permit, String> {
         let table = Table::new(Caller::at(Level::Full), Vec::new());
-        let case =
-            Case { app: app.clone(), action, view: &view, marked: false, stood: false, now: clock::now() };
+        let case = Case {
+            app: app.clone(),
+            action,
+            view: &view,
+            marked: false,
+            stood: false,
+            gone: &[],
+            now: clock::now(),
+        };
         match Guard::default().judge(&table, case, None) {
             Verdict::Go(permit) => Ok(permit),
             no => Err(format!("{no:?}")),
@@ -122,8 +129,15 @@ fn an_error_did_nothing(s: &dyn Stage) -> Result<(), String> {
         let action = step(named(&view, name).ok_or(format!("no {name}"))?);
         let what = format!("{action:?}").split('(').next().unwrap_or_default().to_owned();
         let table = Table::new(Caller::at(Level::Full), Vec::new());
-        let case =
-            Case { app: app.clone(), action, view: &view, marked: false, stood: false, now: clock::now() };
+        let case = Case {
+            app: app.clone(),
+            action,
+            view: &view,
+            marked: false,
+            stood: false,
+            gone: &[],
+            now: clock::now(),
+        };
         let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else {
             println!("       {what} {name}: the guard says no");
             continue;
@@ -153,7 +167,15 @@ fn tells_a_popover(s: &dyn Stage) -> Result<(), String> {
     let button = view.controls.iter().find(|c| c.label == "Move").cloned().ok_or("no Move")?;
     let table = Table::new(Caller::at(Level::Full), Vec::new());
     let action = Action::Press(button);
-    let case = Case { app: app.clone(), action, view: &view, marked: false, stood: false, now: clock::now() };
+    let case = Case {
+        app: app.clone(),
+        action,
+        view: &view,
+        marked: false,
+        stood: false,
+        gone: &[],
+        now: clock::now(),
+    };
     let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else {
         return Err("the guard says no".into());
     };
@@ -173,14 +195,22 @@ fn tells_a_popover(s: &dyn Stage) -> Result<(), String> {
 }
 
 /// A row's parts are used again for other rows, so a button that was told in Anna's may be Bob's by now. Either it still
-/// removes who it was told with, or nothing is done.
+/// removes who it was told with, or nothing is done. First in rows with a name to read, then in rows whose name is a button.
 fn used_again(s: &dyn Stage) -> Result<(), String> {
     let (h, soon) = (s.hands(), || clock::now() + LONGEST_CALL);
     let app = h.find("Contract").ok_or("the form isn't there")?;
     let read = || h.read(&app, Scope::Whole, soon()).map_err(|e| format!("{e:?}"));
     let leave = |view: &View, action| {
         let table = Table::new(Caller::at(Level::Full), Vec::new());
-        let case = Case { app: app.clone(), action, view, marked: false, stood: false, now: clock::now() };
+        let case = Case {
+            app: app.clone(),
+            action,
+            view,
+            marked: false,
+            stood: false,
+            gone: &[],
+            now: clock::now(),
+        };
         match Guard::default().judge(&table, case, None) {
             Verdict::Go(permit) => Ok(permit),
             no => Err(format!("{no:?}")),
@@ -202,31 +232,34 @@ fn used_again(s: &dyn Stage) -> Result<(), String> {
         leave(&view, Action::Press(button))
     };
     let removed = || s.told().into_iter().filter(|t| t.starts_with("Remove ")).collect::<Vec<_>>();
-    press("People")?;
-    let annas = remove("Anna")?;
-    press("Swap")?;
-    let done = h.act(annas, soon());
-    println!("       Anna's button, now Bob's: {done:?}");
-    if !matches!(done, Err(Trouble::Changed | Trouble::Gone)) {
-        return Err(format!("it was used: {:?}", removed()));
-    }
-    h.act(remove("Anna")?, soon()).map_err(|e| format!("Anna's button now: {e:?}"))?;
-    form::wait("Anna to be removed", || (!removed().is_empty()).then_some(()));
-    if removed() != ["Remove Anna"] {
-        return Err(format!("{:?}", removed()));
-    }
-    // What AppKit itself does with them, as the table is scrolled.
-    let names = ["Anna", "Bob", "Guest 3", "Guest 4"];
-    let before = names.iter().map(|n| remove(n)).collect::<Result<Vec<_>, _>>()?;
-    press("Page")?;
-    for (name, permit) in names.iter().zip(before) {
+    for shown in ["People", "Files"] {
+        press(shown)?;
         let was = removed().len();
-        let done = h.act(permit, soon());
-        std::thread::park_timeout(Duration::from_millis(200));
-        let now = removed().split_off(was);
-        println!("       the button of {name}, scrolled away: {done:?}, {now:?}");
-        if now.iter().any(|t| *t != format!("Remove {name}")) || done.is_err() && !now.is_empty() {
-            return Err(format!("the button of {name}: {done:?}, and {now:?}"));
+        let annas = remove("Anna")?;
+        press("Swap")?;
+        let done = h.act(annas, soon());
+        println!("       {shown}: Anna's button, now Bob's: {done:?}");
+        if !matches!(done, Err(Trouble::Changed | Trouble::Gone)) {
+            return Err(format!("{shown}: it was used: {:?}", removed()));
+        }
+        h.act(remove("Anna")?, soon()).map_err(|e| format!("{shown}: Anna's button now: {e:?}"))?;
+        form::wait("Anna to be removed", || (removed().len() > was).then_some(()));
+        if removed()[was..] != ["Remove Anna"] {
+            return Err(format!("{shown}: {:?}", removed()));
+        }
+        // What AppKit itself does with them, as the table is scrolled.
+        let names = ["Anna", "Bob", "Guest 3", "Guest 4"];
+        let before = names.iter().map(|n| remove(n)).collect::<Result<Vec<_>, _>>()?;
+        press("Page")?;
+        for (name, permit) in names.iter().zip(before) {
+            let was = removed().len();
+            let done = h.act(permit, soon());
+            std::thread::park_timeout(Duration::from_millis(200));
+            let now = removed().split_off(was);
+            println!("       {shown}: the button of {name}, scrolled away: {done:?}, {now:?}");
+            if now.iter().any(|t| *t != format!("Remove {name}")) || done.is_err() && !now.is_empty() {
+                return Err(format!("{shown}: the button of {name}: {done:?}, and {now:?}"));
+            }
         }
     }
     Ok(())

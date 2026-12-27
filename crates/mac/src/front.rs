@@ -18,6 +18,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSNotification, NSNotificationName, NSOperationQueue};
 
 use crate::ax::El;
+use crate::opening::Openings;
 use crate::{called, clock, ears, lock, quirks, touch, windows};
 
 /// Programs that are in front while macOS itself asks the person something, or the screen is locked. No app
@@ -50,8 +51,7 @@ impl Last {
     }
 }
 
-/// The apps that are being opened behind the others: the name the system has for each, the permit, and when that was asked.
-static OPENING: Mutex<Vec<(String, Ticket, Moment)>> = Mutex::new(Vec::new());
+static OPENING: Mutex<Openings> = Mutex::new(Openings::new());
 
 fn record() -> MutexGuard<'static, Option<FrontRecord>> {
     RECORD.lock().unwrap_or_else(PoisonError::into_inner)
@@ -71,7 +71,7 @@ fn note(app: Option<&NSRunningApplication>) {
     let expected = lock(&EXPECTED).take_if(|(app, _)| Some(*app) == run);
     let expected = expected.is_some_and(|(_, asked)| at.since(asked) < SETTLES);
     let called = match run {
-        Some(_) if !expected => called::since(now().app),
+        Some(run) if !expected => called::since(run),
         _ => touch::since_click(),
     };
     let back = {
@@ -85,8 +85,8 @@ fn note(app: Option<&NSRunningApplication>) {
         }
         match run {
             Some(run) => {
-                if let Some((ticket, asked)) = key.and_then(|key| opened(&key)) {
-                    record.behind(run, ticket, asked + STARTS);
+                if let Some((ticket, until)) = key.and_then(|key| lock(&OPENING).came(&key, at)) {
+                    record.behind(run, ticket, until);
                 }
                 record.came(run, at, called)
             }
@@ -102,20 +102,16 @@ fn note(app: Option<&NSRunningApplication>) {
     };
     CAME.notify_all();
     let front = now();
-    if let (Who::Us(_), Some(theirs)) = (front.by, front.app.filter(|_| front.app == front.theirs)) {
-        windows::put_back(i32::try_from(theirs).unwrap_or_default());
+    if let Some(theirs) = front.app.filter(|_| front.app == front.theirs) {
+        match front.by {
+            Who::Us(_) => windows::put_back(i32::try_from(theirs).unwrap_or_default()),
+            // The windows are theirs to order from here on.
+            _ => windows::forget(),
+        }
     }
     if let Some(back) = back {
         ask(back);
     }
-}
-
-/// The permit this app was opened by, and when, if we did that. Said once.
-fn opened(key: &str) -> Option<(Ticket, Moment)> {
-    let mut opening = lock(&OPENING);
-    let n = opening.iter().position(|(name, ..)| name == key)?;
-    let (_, ticket, asked) = opening.remove(n);
-    Some((ticket, asked))
 }
 
 /// This app is about to be started, or to open a file, behind the others. If it comes forward by that, the front goes
@@ -126,10 +122,7 @@ pub(crate) fn opening(key: &str, run: u64, ticket: Ticket) {
     if run > 0 {
         record().get_or_insert_default().behind(run, ticket, now + STARTS);
     } else {
-        // Several agents can each open one. Those that didn't come forward by now won't by that.
-        let mut opening = lock(&OPENING);
-        opening.retain(|(name, _, asked)| name != key && now.since(*asked) < STARTS);
-        opening.push((key.to_owned(), ticket, now));
+        lock(&OPENING).asked(key, ticket, now);
     }
 }
 
@@ -230,8 +223,15 @@ pub fn watch(main: MainThreadMarker) {
             gone(app.processIdentifier());
         }
     });
-    // Someone may be waiting for an app to be there.
-    hear(launched, |_| ears::ring());
+    hear(launched, move |n| {
+        let app = n.userInfo().and_then(|u| u.objectForKey(key));
+        let app = app.and_then(|a| a.downcast::<NSRunningApplication>().ok());
+        if let Some(key) = app.and_then(|a| a.bundleIdentifier()) {
+            lock(&OPENING).up(&key.to_string(), clock::now());
+        }
+        // Someone may be waiting for an app to be there.
+        ears::ring();
+    });
     hear(woke, |_| afresh());
     hear(space, |_| afresh());
     // Last, so that no change falls between looking and listening.
@@ -304,17 +304,30 @@ fn ask(run: u64) {
 /// Lends an app the front by this permit, and says whether it was seen to have it in time. Either way
 /// [`give_back`] sets things right.
 pub fn lend(run: u64, ticket: Ticket, until: Moment) -> bool {
-    ASKED.store(false, SeqCst);
+    prepare(run);
+    lend_now(run, ticket, until)
+}
+
+/// What has to be known before this app comes forward. If it isn't lent the front then, [`windows::forget`].
+pub(crate) fn prepare(run: u64) {
     if let Ok(pid) = i32::try_from(run) {
         windows::remember(pid);
     }
     called::before();
+}
+
+/// The same as [`lend`], after [`prepare`].
+pub(crate) fn lend_now(run: u64, ticket: Ticket, until: Moment) -> bool {
+    ASKED.store(false, SeqCst);
     record().get_or_insert_default().borrowing(run, ticket);
     ask(run);
     let mut record = record();
     while record.get_or_insert_default().front().app != Some(run) {
         let left = clock::left(until);
         if left.is_zero() {
+            drop(record);
+            // It may still come, much later. By then the person may have put their windows in another order.
+            windows::forget();
             return false;
         }
         record = CAME.wait_timeout(record, left).unwrap_or_else(PoisonError::into_inner).0;

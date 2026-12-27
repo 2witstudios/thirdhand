@@ -12,7 +12,7 @@ use objc2_application_services::{AXError, AXObserver, AXUIElement};
 use objc2_core_foundation::{CFRetained, CFRunLoop, CFString, kCFRunLoopCommonModes};
 
 use crate::ax::El;
-use crate::{clock, front, lock};
+use crate::{called, clock, front, lock};
 
 /// Asked of the app itself, which then tells it of everything in it.
 const NAMES: [&str; 26] = [
@@ -92,6 +92,10 @@ unsafe extern "C-unwind" fn hear(
         heard.note(What::Changed);
     }
     ring();
+    if opens {
+        // The person may click in it. Not here: the main thread mustn't be slow.
+        std::thread::spawn(called::before);
+    }
 }
 
 impl Heard {

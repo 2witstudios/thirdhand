@@ -203,7 +203,7 @@ impl View {
         text(heading, MARGIN, &head());
         text(words, *below, &plain());
         let buttons = buttons.borrow();
-        let ready = buttons.ready(clock::now());
+        let now = clock::now();
         for (n, (_, name, r)) in buttons.all.iter().enumerate() {
             let shape = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(*r, 6.0, 6.0);
             NSColor::controlColor().setFill();
@@ -216,7 +216,11 @@ impl View {
             let size = measure(name, WIDTH, &plain());
             let left = r.origin.x + (r.size.width - size.width) / 2.0;
             let top = r.origin.y + (r.size.height - size.height) / 2.0;
-            let color = if ready { NSColor::labelColor() } else { NSColor::disabledControlTextColor() };
+            let color = if buttons.takes(n, now) {
+                NSColor::labelColor()
+            } else {
+                NSColor::disabledControlTextColor()
+            };
             write(name, CGRect::new(CGPoint::new(left, top), size), &plain(), &color);
         }
     }

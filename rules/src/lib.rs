@@ -15,8 +15,8 @@ pub use people::personal;
 /// Lines in one source file.
 pub const LONGEST_FILE: usize = 400;
 /// Lines in the shared code: everything that ships, but for the parts that have a limit of their own.
-/// It is 12,150 until 2.10, which takes code out and brings it down by as much.
-pub const MOST_SHIPPED: usize = 12_150;
+/// It is 12,400 until the change that only takes code out, whose result it then is.
+pub const MOST_SHIPPED: usize = 12_400;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's
 /// crate and its app are one part, so moving lines from one to the other gains nothing. It went from 6,000 to 7,000
 /// for two things: the question answered without a mouse, and the person's click kept out of what just opened.

@@ -52,6 +52,7 @@ fn takes(view: &View, role: Role) -> Duration {
             app: app.clone(),
             action: Action::Press(c.clone()),
             view,
+            gone: &[],
             marked: false,
             stood: false,
             now: Moment::default(),

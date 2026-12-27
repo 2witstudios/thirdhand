@@ -10,7 +10,8 @@ use objc2_core_foundation::{CFBoolean, CFNumber, CFString, CFType};
 
 use crate::ax::{El, Lost};
 use crate::session::{self, Session};
-use crate::{clock, ears, front, keys, menus, popups, quirks, touch};
+use crate::walk::Wrote;
+use crate::{clock, ears, front, keys, menus, popups, quirks, touch, windows};
 
 /// Why something wasn't done. Nothing was asked of the app yet, or it said that it has no such thing: after that nobody
 /// knows, and the answer is `Silent`.
@@ -57,6 +58,7 @@ const OPENS_A_MENU: &str = "it opens a menu, which would take the person's keybo
 /// Does what the permit says.
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     s.listen(until);
+    s.wrote(None);
     match permit.action() {
         Action::Press(c) => press(s, c, until),
         Action::Open(c) => {
@@ -83,12 +85,15 @@ pub(crate) fn lend(pid: i32, permit: &Permit, began: Moment, until: Moment) -> R
         return Err(No::Cannot(why));
     }
     let run = u64::try_from(pid).map_err(|_| No::Gone)?;
+    // All that takes a moment comes before the look at the person's hands.
+    front::prepare(run);
     let since = clock::now().since(began);
     if touch::still() < since || clock::left(until).is_zero() {
         clock::trace("the front: not asked for, the person has begun again or the time is over");
+        windows::forget();
         return Err(No::Changed);
     }
-    if front::lend(run, permit.ticket(), until) { Ok(Answer::Shown) } else { Err(No::Hung) }
+    if front::lend_now(run, permit.ticket(), until) { Ok(Answer::Shown) } else { Err(No::Hung) }
 }
 
 fn press(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
@@ -160,7 +165,6 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
     if c.secure {
         return Err(No::Cannot("it holds a password"));
     }
-    s.writes(&el);
     // Before the cursor is moved into it.
     if !el.takes("AXValue", until)? {
         return Err(No::Cannot("it takes no text from behind"));
@@ -170,6 +174,7 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
         return Ok(Answer::Silent);
     }
     let done = el.set("AXValue", &CFString::from_str(text), until);
+    s.wrote(Some(Wrote { field: c.id, text: text.to_owned() }));
     Ok(if done.is_ok() { Answer::Shown } else { Answer::Silent })
 }
 

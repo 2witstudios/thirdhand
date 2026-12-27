@@ -75,11 +75,19 @@ static PAYS: List = List::new(
     abonnieren, verlängern, aufladen, bieten, faire un don, s'abonner, renouveler, recharger, donar, suscribirse, renovar, \
     recargar, doar, assinar, dona, abbonati, rinnova, ricarica, doneren, abonneren, verlengen, opwaarderen",
 );
-/// Answers that on a link only turn a page.
+/// What leads from one page of a form to the next.
 static TURNS: List = List::new(
     "\
-    next, close, weiter, suivant, siguiente, seguinte, avanti, volgende, nästa, næste, neste, dalej, ileri, далее, 下一步, \
-    次へ, 다음, التالي, schließen, fermer, cerrar, fechar, chiudi, sluiten, stäng, luk, lukk, zamknij, kapat, закрыть, 关闭, 關閉, \
+    next, weiter, suivant, siguiente, seguinte, avanti, volgende, nästa, næste, neste, dalej, ileri, далее, 下一步, \
+    次へ, 다음, التالي",
+);
+static GOES_ON: List = List::new(
+    "continue, continuer, continuar, avançar, continua, doorgaan, fortsätt, fortsæt, fortsett, kontynuuj, devam, продолжить, 继续, \
+    繼續, 続行, 続ける, 계속",
+);
+static CLOSES: List = List::new(
+    "\
+    close, schließen, fermer, cerrar, fechar, chiudi, sluiten, stäng, luk, lukk, zamknij, kapat, закрыть, 关闭, 關閉, \
     閉じる, 닫기, إغلاق",
 );
 
@@ -101,6 +109,11 @@ pub(crate) fn gives(words: &str) -> bool {
             .strip_prefix(verb)
             .is_some_and(|rest| rest.starts_with(' ') && rest.contains(&format!(" {what} ")))
     })
+}
+
+/// Whether a button of this name is on every page of a form but the last.
+pub(crate) fn turns(label: &str) -> bool {
+    TURNS.names(label) || GOES_ON.names(label)
 }
 
 /// Whether this is a verb that does something by itself.
@@ -146,9 +159,10 @@ pub(crate) fn acts(label: &str) -> bool {
     let sums = amounts(label);
     // "Yes, continue" is one as much as "Yes".
     let first = clear.split([',', '.', '!', ':', ';', '–', '—']).next().unwrap_or("");
-    let answer = [&clear, first, bare(&words)]
-        .into_iter()
-        .any(|name| (answers(name).is_some() || agrees(name)) && !TURNS.is(&spaced(name)));
+    let answer = [&clear, first, bare(&words)].into_iter().any(|name| {
+        (answers(name).is_some() || agrees(name))
+            && ![&TURNS, &CLOSES].iter().any(|list| list.is(&spaced(name)))
+    });
     let ways = distinct([clear.clone(), humps(&clear), unmasked(&clear)].map(|way| spaced(&way)));
     answer
         || sums.iter().any(|sum| spaced(sum) == words)

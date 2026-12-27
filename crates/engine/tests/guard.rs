@@ -199,7 +199,15 @@ fn press(label: &str) -> (App, Action, View) {
 
 fn judge(caller: &Caller, label: &str, marked: bool) -> Verdict {
     let (app, action, view) = press(label);
-    let case = Case { app, action, view: &view, marked, stood: false, now: Moment(Duration::from_secs(10)) };
+    let case = Case {
+        app,
+        action,
+        view: &view,
+        gone: &[],
+        marked,
+        stood: false,
+        now: Moment(Duration::from_secs(10)),
+    };
     Guard::default().judge(&common::table(caller), case, None)
 }
 
@@ -217,7 +225,7 @@ fn there_are_three_levels() {
     let ask = Caller::default();
     assert_eq!(by(judge(&ask, "Save", false)), Some(vec!["app".into(), "ask/change".into()]));
     assert!(
-        matches!(judge(&ask, "Send", false), Verdict::Ask(q) if q.risk == Risk::Send && q.what == "click “Send”")
+        matches!(judge(&ask, "Send", false), Verdict::Ask(q) if q.risk == Risk::Send && q.what == "click “Send”, and it isn't shown to whom")
     );
     assert!(matches!(judge(&ask, "Save", true), Verdict::Ask(q) if q.risk == Risk::Marked));
     let full = Caller::at(Level::Full);
@@ -243,6 +251,7 @@ fn some_things_nobodys_trust_allows() {
             app: app("ordinary"),
             action,
             view: &View::default(),
+            gone: &[],
             marked: false,
             stood: false,
             now: Moment::default(),

@@ -16,13 +16,15 @@ fn always(widgets: &[Widget], target: &str) -> Vec<Rule> {
     person.1.into_inner().unwrap().into_iter().filter_map(|q| q.always).collect()
 }
 
+/// Said where there was no sum, it is no yes to paying one.
 #[test]
-fn an_always_beside_a_sum_is_no_yes_to_a_never() {
-    let widgets = || vec![w(Role::Row, "Total · $49"), w(Role::Button, "Zorp").does(did("zorp"))];
-    let kept = always(&widgets(), "Zorp");
+fn an_always_is_no_yes_to_a_sum() {
+    let widgets = |row: &str| vec![w(Role::Row, row), w(Role::Button, "Zorp").does(did("zorp"))];
+    assert_eq!(always(&widgets("Total · $49"), "Zorp"), []);
+    let kept = always(&widgets("Total · 49"), "Zorp");
     assert_eq!(kept.len(), 1);
-    for (rules, runs) in [(vec![], true), (vec![never(Some(What::Pay), None)], false)] {
-        let mut desk = app(Kind::Ordinary, widgets(), rules);
+    for (row, runs) in [("Total · 49", true), ("Total · $49", false)] {
+        let mut desk = app(Kind::Ordinary, widgets(row), vec![never(Some(What::Pay), None)]);
         desk.caller.kept.clone_from(&kept);
         let out = desk.does(&[("click", "Zorp", "")]);
         assert_eq!(ran(&desk), runs, "{}", out.text);
@@ -140,6 +142,7 @@ fn a_title_is_not_where_a_row_leads() {
             app: desk.fake.world().apps[0].app.clone(),
             action: hands::Action::Open(view.get(id).unwrap().clone()),
             view: &view,
+            gone: &[],
             marked: false,
             stood: false,
             now: hands::Moment::default(),

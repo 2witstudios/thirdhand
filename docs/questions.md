@@ -36,7 +36,7 @@ Besides `once` a question can offer:
 
 - **`job`**, if one rule can say it and it is known which job this is. thirdhand keeps that until the job ends.
 - **`always`**, together with the rule that it makes. thirdhand keeps nothing: whoever showed the question keeps the rule and sends it with the next call. "Never" comes back as `decline`, and is kept there too. For a rule about an app or a website alone the message is there and empty (`""`), and the chat puts the question in its own words.
-- **The rule without `always`**, where only "never" can be kept: for a website with a port (`example.com:80`), and where the question left something out or the text for the button is too long. Such a rule has no `exactly`.
+- **The rule without `always`**, where only "never" can be kept: for a website with a port (`example.com:80`), and where the question left something out or doesn't say what the step is done to, for everything that costs money, and where the text for the button is too long. The message then says why, if it still fits: “No “Always”: it is about money.” Such a rule has no `exactly`.
 
 In thirdhand's own window nobody keeps an "always" or a "never". The third button there is **"Allow until it closes"**. It holds until the program that asked disconnects, and **12 hours from that yes** at the latest, since some programs stay connected for weeks. Another connection begins with nothing, also from the same program. The 12 hours are measured twice: by the clock on the wall, and by one that nobody can set and that goes on while the computer sleeps. Whichever says 12 hours first ends the yes. If the two disagree by more than a minute on how long ago it was, somebody set the clock, forward or back, and the yes has ended: nobody could say any more how long ago it was given. On a platform without the second clock the button isn't offered.
 
@@ -51,7 +51,7 @@ PurePoint shows the same question only once after a no or after no answer: asked
 ## 3. What a yes is for
 
 - **One question.** Each has a `requestState` of its own that can't be guessed. It works once, and only for the same call with the same arguments. An answer to one question is no answer to the next.
-- **What was asked.** After the answer the window is read again and the step is judged again. Everything the step was judged by has to be what it was: the control, the kind of risk, and in its window every word, field, tick, choice and selection. Only a clock may go on, if it is no part of what is asked. Otherwise nothing is done, and the agent is told that the yes was for something else.
+- **What was asked.** After the answer the window is read again and the step is judged again. Everything the step was judged by has to be what it was: the control, the kind of risk, and in its window every word, field, tick, choice and selection. Only a clock may go on, if it is no part of what is asked. Otherwise the yes doesn't count. The person is asked once more, about what is there now, and the question begins with "Something changed since your yes, so once more". If it changes again meanwhile, nothing is done, and the agent is told that the yes was for something else.
 
 ## 4. While the person thinks
 

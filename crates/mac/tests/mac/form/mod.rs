@@ -70,14 +70,14 @@ pub(crate) fn front() -> Option<u32> {
     said.rsplit('=').next()?.trim().parse().ok()
 }
 
-/// Two apps from one program, with names of their own as every app has. Not thirdhand's: those are off limits. Gives the folder they are in.
+/// Three apps from one program, with names of their own as every app has. Not thirdhand's: those are off limits. Gives the folder they are in.
 pub(crate) fn build(folder: &Path) {
     let hosted = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted");
     assert!(hosted, "this takes the front: only on a hosted machine");
     let program = folder.join("form");
     let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mac/form/main.swift");
     run(Command::new("swiftc").args(["-O", "-swift-version", "5", source, "-o"]).arg(&program));
-    for name in ["Contract", "Someone"] {
+    for name in ["Contract", "Someone", "Slow"] {
         let contents = folder.join(format!("{name}.app/Contents"));
         std::fs::create_dir_all(contents.join("MacOS")).unwrap();
         std::fs::copy(&program, contents.join("MacOS").join(name)).unwrap();

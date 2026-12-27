@@ -172,6 +172,16 @@ impl Control {
         if self.value.is_empty() { &self.label } else { &self.value }
     }
 
+    /// Whether it is on, to be put behind its name.
+    pub(crate) fn state(&self) -> &'static str {
+        match self.tick {
+            Some(Tick::On) => " on",
+            Some(Tick::Off) => " off",
+            Some(Tick::Mixed) => " mixed",
+            None => "",
+        }
+    }
+
     /// Whether it is part of a web page.
     pub fn in_page(&self) -> bool {
         self.place.is_page()
@@ -209,12 +219,7 @@ impl Control {
         {
             let _ = write!(s, " on {site}");
         }
-        match self.tick {
-            Some(Tick::On) => s.push_str(" on"),
-            Some(Tick::Off) => s.push_str(" off"),
-            Some(Tick::Mixed) => s.push_str(" mixed"),
-            None => {}
-        }
+        s.push_str(self.state());
         if self.disabled {
             s.push_str(" disabled");
         }

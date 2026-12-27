@@ -5,10 +5,12 @@
 
 mod form;
 mod heap;
+mod order;
 mod reading;
+mod starts;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -18,17 +20,16 @@ use hands::{App, Hands, LONGEST_CALL, Moment, Role, Scope, Ticket, Trouble, View
 use mac_hands::{Mac, clock, front, quirks};
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSRunningApplication;
-use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint};
+use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::{
     CGDisplayBounds, CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation,
-    CGEventType, CGMainDisplayID, CGMouseButton, CGWindowListCopyWindowInfo, CGWindowListOption,
-    kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID,
+    CGEventType, CGMainDisplayID, CGMouseButton,
 };
 use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 18] = [
+const ALL: [(&str, Test); 20] = [
     // First, while Finder has no window: a later test opens one.
     ("Finder without a window gets the front back", to_finder),
     ("the other way of giving it back works too", other_way),
@@ -40,8 +41,10 @@ const ALL: [(&str, Test); 18] = [
     ("whoever the person chose since stays in front", chosen),
     ("whoever they switch to with Command-Tab stays, though it was just ours", switched),
     ("an app that comes by itself goes back, though they just clicked in their own", clicked_in_their_own),
-    ("a window of a third app is over the form again", in_order),
+    ("a window of a third app is over the form again", order::back),
+    ("what they put in another order after a lending that was called off stays so", order::called_off),
     ("an app that ends while it has the front", ends),
+    ("an app that takes longer than 3 s to start doesn't keep the front", starts::slow),
     ("the form is read, and its secret isn't", reading::reads),
     ("the form is found by its names, and by its process", reading::finds),
     ("a long list is read, rows out of view included", reading::list),
@@ -64,9 +67,14 @@ pub(crate) fn main() {
     front::turn(main);
 }
 
+/// Where the apps for the tests are built.
+fn folder() -> PathBuf {
+    std::env::temp_dir().join(format!("thirdhand-stage-{}", std::process::id()))
+}
+
 /// Runs every test on a form of its own, and says whether all passed.
 fn all() -> bool {
-    let folder = std::env::temp_dir().join(format!("thirdhand-stage-{}", std::process::id()));
+    let folder = folder();
     std::fs::create_dir_all(&folder).unwrap();
     form::build(&folder);
     let failed = ALL.iter().enumerate().filter(|(n, (name, test))| {
@@ -276,57 +284,6 @@ fn switched(form: &Form) {
         form::wait("the other app in front", || shows(form.theirs).then_some(()));
         stays(form.theirs);
     }
-}
-
-/// The ordinary windows on the screen, from the front to the back, and whose each is.
-fn lying() -> Vec<(u32, u32)> {
-    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0).unwrap();
-    // SAFETY: it is a list of such dictionaries, as its documentation says.
-    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
-    let number = |w: &CFDictionary<CFString, CFType>, key| {
-        w.get(key).unwrap().downcast_ref::<CFNumber>().unwrap().as_i64().unwrap() as u32
-    };
-    // SAFETY: names that the system defines and never changes.
-    let (layer, id, owner) = unsafe { (kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID) };
-    all.iter().filter(|w| number(w, layer) == 0).map(|w| (number(&w, id), number(&w, owner))).collect()
-}
-
-/// Someone has two windows, and Finder one over the second or under it. All three are over the form.
-fn in_order(form: &Form) {
-    assert!(Command::new("open").arg(std::env::temp_dir()).status().unwrap().success());
-    let finder = form::wait("Finder in front", || form::front().filter(|f| *f != form.theirs));
-    assert!(quirks::bring_without_windows(form.theirs.into()));
-    form::wait("the other app in front", || shows(form.theirs).then_some(()));
-    signal("-USR1", form.theirs);
-    let before = form::wait("four windows", || {
-        let all = lying();
-        let of = |pid| all.iter().filter(|w| w.1 == pid).count();
-        let ready = all[0].1 == form.theirs && of(form.theirs) == 2 && of(finder) > 0;
-        (ready && all.last().is_some_and(|w| w.1 == form.run)).then_some(all)
-    });
-    // Finder may open another one meanwhile.
-    let order = || lying().into_iter().filter(|w| before.contains(w)).collect::<Vec<_>>();
-    for _ in 0..5 {
-        assert!(lend(form));
-        give_back(form.theirs);
-        let mut last = before.clone();
-        timed("windows as they were", || {
-            form::wait("the old order", || {
-                let now = order();
-                if now != last {
-                    println!("       {now:?}, before {before:?}");
-                    last.clone_from(&now);
-                }
-                (now == before).then_some(())
-            })
-        });
-        // The next lending is another one only once this is over.
-        std::thread::park_timeout(Duration::from_millis(250));
-        assert_eq!(order(), before, "and it lasts");
-    }
-    let told = form.told_by(1);
-    assert!(!told.iter().any(|t| t == "keys to Second"), "{told:?}");
-    stays(form.theirs);
 }
 
 /// Finder, brought forward without a window of its own.
