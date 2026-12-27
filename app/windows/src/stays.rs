@@ -57,7 +57,7 @@ pub(crate) fn serve(refuse_all: bool, who: Box<dyn Who>) -> Said {
         let taken = pipe::listen(|pipe| {
             let host = Arc::clone(&serves);
             std::thread::spawn(move || {
-                let peer = Peer { process: pipe.client() };
+                let peer = Peer { process: pipe.client(), token: None };
                 if host.serve(pipe.clone(), pipe, peer) == Served::Quit {
                     person::end();
                 }
