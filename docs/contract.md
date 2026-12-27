@@ -74,6 +74,8 @@ Two of these need explaining.
 
 **A button has no state to read.** "Customer created" appearing after a click may be its doing, or a message that arrived just then. Only the app's own word ties the two together. Where the platform can't get that word, the receipt is `sent` and lists what appeared. The agent can settle it with a `wait` for the text it expects.
 
+**Lists nobody wrote hold the receipts to this.** `crates/engine/tests/generated.rs` draws an app, a person, what goes wrong and the steps at random, and compares every receipt with what the app was really told: 102,000 lists on every push, a million others each night. A false `confirmed`, a step without leave, a list without end or a front that isn't given back fails, and prints the shortest list that shows it. `faults.sh` plants faults in the engine once a week and sees that the lists notice each.
+
 **What goes on by itself is no answer.** Before a step fills in a field, the engine waits for what the step before brings, up to 1 s. A number that is another one doesn't end that wait, since it can be a clock or a counter, and neither does a page that only now can be read, or that the row or tab itself is chosen now. A line of words that changes by itself does: nothing tells it from an answer.
 
 ### What went along
