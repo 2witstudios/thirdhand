@@ -6,11 +6,12 @@ use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use std::sync::LazyLock;
 
 use crate::draft::{Draft, along};
+use crate::found::Found;
 use crate::hands::{Action, App, Kind, Moment};
 use crate::names::{leaves, on_page, pastes};
 use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
-use crate::risk::{Found, Risk, SHORTENED, quoted, title};
+use crate::risk::{Risk, SHORTENED, quoted, title};
 use crate::rules::Where;
 use crate::says::scope;
 use crate::text::{clip, plainly};

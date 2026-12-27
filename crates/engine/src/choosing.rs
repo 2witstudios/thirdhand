@@ -2,8 +2,10 @@
 //! has to commit it, since that is judged and shows what was chosen. Where nothing does, it counts at once,
 //! and is like a button: known, or asked.
 
+use crate::close;
 use crate::deeds::acts;
 use crate::draft::{NEAR, SMALL};
+use crate::found::Found;
 use crate::habit::{Habit, habit};
 use crate::hands::App;
 use crate::known::{AT_ONCE, AT_ONCE_UNSPACED};
@@ -11,7 +13,7 @@ use crate::letters::{readable, spaced};
 use crate::list::List;
 use crate::money::amounts;
 use crate::names::{self, Answers, answers};
-use crate::risk::{Found, Risk, blank, quoted, title, told};
+use crate::risk::{Risk, blank, legible, quoted, title, told};
 use crate::says::{question, risks, said_around, scope, sentence};
 use crate::using::kept;
 use crate::view::{Control, Role, Tick, View};
@@ -49,13 +51,17 @@ pub(crate) fn choice(app: &App, c: &Control, to: Option<f64>, view: &View) -> Op
         _ => title(c),
     };
     if blank(&c.label) {
-        return Some(Found::new(Risk::Unclear, name));
+        return Some(Found::new(Risk::Unread, name));
     }
     let mut found = names::risks(&c.label);
     let known = matches!(c.role, Role::Checkbox | Role::Radio) && names::styles(&c.label);
     if found.is_empty() && !c.role.unfolds() && (at_once(&texts) || view.cut || !known && !waits(c, view)) {
         found.push(Risk::Unclear);
     }
+    found.extend(
+        (!found.is_empty() && (close::unread(view, around, c, false) || !told(&c.label)))
+            .then_some(Risk::Unread),
+    );
     let mut found = with(&texts, Found::all(found, name))?;
     if !at_once(&texts) && told(&c.label) {
         let state = c.tick.map(|t| if t == Tick::On { "off" } else { "on" });
@@ -82,6 +88,7 @@ pub(crate) fn row(app: &App, c: &Control, view: &View) -> Option<Found> {
     if found.is_empty() && (blank(&c.label) || !list || typing) {
         found.push(Risk::Unclear);
     }
+    found.extend((!found.is_empty() && !legible(c)).then_some(Risk::Unread));
     let mut found = Found::all(found, title(c))?;
     if told(&c.label) {
         found.habit = remember(app, c, view, ["row", &c.label].into_iter());
@@ -104,7 +111,9 @@ fn lists(app: &App, c: &Control, view: &View) -> bool {
             || CHOOSES.has(&spaced(&readable(t)))
     };
     let texts = around.first().into_iter().chain(near).filter(|o| !o.role.acts());
-    !view.cut && view.dialog(c.id).is_none() && !texts.flat_map(|o| [&o.label, &o.value]).any(|t| asks(t))
+    !close::unread(view, around, c, false)
+        && view.dialog(c.id).is_none()
+        && !texts.flat_map(|o| [&o.label, &o.value]).any(|t| asks(t))
 }
 
 /// Opening something in a list or a picture of it: that can ring somebody, or run it.
@@ -113,6 +122,7 @@ pub(crate) fn opened(app: &App, c: &Control, view: &View) -> Option<Found> {
     if found.is_empty() {
         found.push(Risk::Unclear);
     }
+    found.extend((!legible(c)).then_some(Risk::Unread));
     let mut found = Found::all(found, format!("open {}", title(c)))?;
     if told(&c.label) {
         found.habit = remember(app, c, view, ["open", c.role.word(), &c.label].into_iter());
@@ -123,15 +133,19 @@ pub(crate) fn opened(app: &App, c: &Control, view: &View) -> Option<Found> {
 /// One of a list. Its own name says nothing: "Close" is a state of a ticket, and "Plus" a plan.
 pub(crate) fn pick(app: &App, of: &Control, option: &Control, view: &View) -> Option<Found> {
     if blank(&option.label) {
-        return Some(Found::new(Risk::Unclear, "an option with no name"));
+        return Some(Found::new(Risk::Unread, "an option with no name"));
     }
-    let texts = said_around(app, scope(app, view, Some(of)), of, true);
+    let around = scope(app, view, Some(of));
+    let texts = said_around(app, around, of, true);
     let mut found = names::risks(&option.label);
     found.extend(names::risks(&of.label));
     let known = called(of, view).is_some_and(names::views);
     if found.is_empty() && (at_once(&texts) || view.cut || !known && !waits(of, view)) {
         found.push(Risk::Unclear);
     }
+    let read =
+        !close::unread(view, around, of, false) && told(&option.label) && called(of, view).is_some_and(told);
+    found.extend((!found.is_empty() && !read).then_some(Risk::Unread));
     let name = if blank(&of.label) { String::new() } else { format!(" for {}", quoted(&of.label)) };
     let mut found = with(&texts, Found::all(found, format!("{}{name}", quoted(&option.label))))?;
     if !at_once(&texts) && told(&option.label) && told(&of.label) {

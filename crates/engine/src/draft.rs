@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 
 use crate::deeds::acts;
+use crate::found::Found;
 use crate::hands::{Action, App, Kind};
 use crate::letters::{readable, spaced};
 use crate::list::List;
@@ -12,7 +13,7 @@ use crate::names::{self, answers};
 use crate::place::Site;
 use crate::price::owing;
 use crate::reach::{Thing, reach};
-use crate::risk::{Found, Risk, blank, quoted, quoted_to};
+use crate::risk::{Risk, blank, quoted, quoted_to};
 use crate::says::scope;
 use crate::view::{Control, Id, Role, Tick, View};
 
@@ -281,12 +282,17 @@ pub(crate) fn nameless(around: &[Control], it: Id, anywhere: bool, picture: bool
     let Some(at) = around.iter().position(|c| c.id == it) else { return false };
     let near =
         if anywhere { around } else { &around[at.saturating_sub(NEAR)..around.len().min(at + NEAR + 1)] };
-    let says = |c: &Control| match c.role {
+    near.iter().any(|c| c.id != it && unreadable(c, picture))
+}
+
+/// Whether this is one of those.
+pub(crate) fn unreadable(c: &Control, picture: bool) -> bool {
+    let says = match c.role {
         Role::Image => picture,
         Role::Text | Role::Heading => !picture,
         _ => !picture && matches!(c.tick, Some(Tick::On | Tick::Mixed)),
     };
-    near.iter().any(|c| c.id != it && says(c) && blank(&c.label) && blank(&c.value))
+    says && blank(&c.label) && blank(&c.value)
 }
 
 /// What a control says that goes along with a step: what is chosen, filled in or ticked.

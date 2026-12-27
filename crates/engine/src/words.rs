@@ -7,7 +7,20 @@
 
 use crate::risk::Risk::{self, Delete, Install, Pay, Publish, Send};
 
+/// What goes to a review, to Apple or to a store goes to other people, and is published after that.
+const REVIEWED: &str = "for review, for app review, to app review, to beta review, for approval, $to apple, $to testflight, \
+    $to app store, $to the app store, $to app store connect, $to play store, $to the play store, $to google play, \
+    $to microsoft store, $to the store, zur prüfung, zur überprüfung, zur freigabe, an apple, pour examen, pour validation, \
+    à apple, a revisión, para revisión, para revisão, para análise, per la revisione, ad apple, ter beoordeling, för granskning, \
+    til godkendelse, til gjennomgang, do sprawdzenia, do recenzji, na sprawdzenie, incelemeye, на проверку, на рассмотрение, \
+    للمراجعة, לבדיקה";
+/// The same in languages without spaces.
+const REVIEWED_UNSPACED: &str =
+    "提交审核, 送审, 提交審核, 送審, 審査に提出, 審査へ提出, 심사에 제출, 심사 제출, 검토를 위해 제출";
+
 pub(crate) const SPACED: &[(Risk, &str)] = &[
+    (Send, REVIEWED),
+    (Publish, REVIEWED),
     // English
     (
         Send,
@@ -23,7 +36,7 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
     ),
     (
         Publish,
-        "=public, =everyone, =anyone, make this public, reply publicly, public on the web, anyone with, anyone on the internet, anyone can, everyone can, visible to everyone, visible to anyone, share publicly, list item, list for sale, go public, open to the public, create public link, publish, post, tweet, repost, go live, release, deploy, distribute, upload, make public, broadcast, merge, push, approve, launch campaign, submit for review, for review, activate, stream now, announce, authorize, authorise, grant, promote, ship it, roll out, rollout, start broadcast, start streaming, start screen sharing, start screen share, start sharing, share screen, share my screen, públicamente, publiquement, pubblicamente, publicamente, öffentlich antworten, visible para todos, visível para todos, visible par tous, visibile a tutti, für alle sichtbar, zichtbaar voor iedereen, видно всем, видны всем, =все, =все пользователи, =для всех, =todos los usuarios, =tous les utilisateurs, =alle nutzer, =alle benutzer, =tutti gli utenti, =todos os usuários, =alle gebruikers, =everybody, =all users, make visible, turn on sharing, enable sharing, link sharing, create release, create pull request, open pull request, create issue, open issue, file bug, crosspost, cross post, schedule post, schedule tweet, schedule release, add to story, add to your story, share to story, public access, apply migration, run migration, run pipeline, terraform apply, provision, spin up, restart server, reboot server, scale up, scale down, switch to production, submit to app store, go to production, ^ship, ^launch, ^sync to, ^list on, ^air, ^expose, ^premiere, turn on public",
+        "=public, =everyone, =anyone, make this public, reply publicly, public on the web, anyone with, anyone on the internet, anyone can, everyone can, visible to everyone, visible to anyone, share publicly, list item, list for sale, go public, open to the public, create public link, publish, post, tweet, repost, go live, release, deploy, distribute, upload, make public, broadcast, merge, push, approve, launch campaign, activate, stream now, announce, authorize, authorise, grant, promote, ship it, roll out, rollout, start broadcast, start streaming, start screen sharing, start screen share, start sharing, share screen, share my screen, públicamente, publiquement, pubblicamente, publicamente, öffentlich antworten, visible para todos, visível para todos, visible par tous, visibile a tutti, für alle sichtbar, zichtbaar voor iedereen, видно всем, видны всем, =все, =все пользователи, =для всех, =todos los usuarios, =tous les utilisateurs, =alle nutzer, =alle benutzer, =tutti gli utenti, =todos os usuários, =alle gebruikers, =everybody, =all users, make visible, turn on sharing, enable sharing, link sharing, create release, create pull request, open pull request, create issue, open issue, file bug, crosspost, cross post, schedule post, schedule tweet, schedule release, add to story, add to your story, share to story, public access, apply migration, run migration, run pipeline, terraform apply, provision, spin up, restart server, reboot server, scale up, scale down, switch to production, go to production, ^ship, ^launch, ^sync to, ^list on, ^air, ^expose, ^premiere, turn on public",
     ),
     (
         Install,
@@ -283,6 +296,8 @@ pub(crate) const SPACED: &[(Risk, &str)] = &[
 ];
 
 pub(crate) const UNSPACED: &[(Risk, &str)] = &[
+    (Send, REVIEWED_UNSPACED),
+    (Publish, REVIEWED_UNSPACED),
     // Chinese
     (
         Send,

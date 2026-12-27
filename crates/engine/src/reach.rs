@@ -41,6 +41,8 @@ pub(crate) enum Thing {
     Formula(String),
     /// It can't be told. In our own words.
     Dark(&'static str),
+    /// What it is done to isn't shown, so nobody could read it. In our own words.
+    Hidden(&'static str),
 }
 
 /// Where typed text goes.
@@ -213,7 +215,7 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
         "delete" | "backspace" => return vec![Thing::Written(at)],
         "d" if files && chord.commands() => return vec![Thing::Removed(on.cloned().into_iter().collect())],
         "o" | "down" if files && chord.commands() => {
-            return vec![on.map_or(Thing::Dark("open what is selected"), |c| Thing::Opened(c.clone()))];
+            return vec![on.map_or(Thing::Hidden("open what is selected"), |c| Thing::Opened(c.clone()))];
         }
         "return" => return enter(app, chord, &at, view),
         "space" if !chord.commands() => return space(&at, view),
@@ -231,7 +233,7 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
         return vec![if types {
             Thing::Written(at)
         } else {
-            Thing::Dark("press keys for something that isn't shown")
+            Thing::Hidden("press keys for something that isn't shown")
         }];
     }
     if chord.commands() {
@@ -281,7 +283,7 @@ fn worked_out(c: &Control, key: &str) -> Option<Thing> {
 fn moves(app: &App, key: &str, at: &Cursor, view: &View) -> Vec<Thing> {
     let Cursor::In(c) = at else {
         return if *at == Cursor::Unseen {
-            vec![Thing::Dark("press keys for something that isn't shown")]
+            vec![Thing::Hidden("press keys for something that isn't shown")]
         } else {
             Vec::new()
         };
@@ -315,7 +317,7 @@ fn escape(app: &App, on: Option<&Control>, view: &View) -> Vec<Thing> {
         c.role == Role::Dialog || !c.role.writes() && (question(&c.label) || question(&c.value))
     };
     if view.cut || found.len() > MANY || found.is_empty() && around.iter().any(asks) {
-        return vec![Thing::Dark("press Escape, and nothing shows what that answers")];
+        return vec![Thing::Hidden("press Escape, and nothing shows what that answers")];
     }
     found.into_iter().flat_map(|c| press(c, view)).collect()
 }
@@ -342,7 +344,7 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
     let mut all = Vec::new();
     let mut known = true;
     match at {
-        Cursor::Unseen => all.push(Thing::Dark("press Return for something that isn't shown")),
+        Cursor::Unseen => all.push(Thing::Hidden("press Return for something that isn't shown")),
         Cursor::Nowhere => known = false,
         Cursor::In(c) if c.role.writes() => {
             // In a large field it begins a new line, or sends it. Only some are known to be for writing in.
@@ -388,7 +390,7 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
     // Wherever the cursor is, Return may press the window's own button.
     match view.default.map(|d| view.get(d)) {
         Some(Some(d)) if !matches!(at, Cursor::In(c) if c.id == d.id) => all.extend(press(d, view)),
-        Some(None) => all.push(Thing::Dark("press a button that isn't shown")),
+        Some(None) => all.push(Thing::Hidden("press a button that isn't shown")),
         None if !known => all.push(Thing::Sent(None, Vec::new())),
         _ => {}
     }

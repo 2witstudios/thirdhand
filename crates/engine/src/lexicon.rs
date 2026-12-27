@@ -135,6 +135,11 @@ impl Lexicon {
         found
     }
 
+    /// Whether an entry begins with this word and speaks of a risk.
+    pub(crate) fn knows(&self, word: &str) -> bool {
+        self.whole.get(word).is_some_and(|all| all.iter().any(|e| e.risk.is_some()))
+    }
+
     /// Whether an entry of several words begins a name: "go to checkout" is one, whatever "go to" is.
     pub(crate) fn begins(&self, words: &str) -> bool {
         self.find(words).iter().any(|(_, h)| h.from == 1 && words[h.from..h.to].contains(' '))

@@ -59,5 +59,7 @@ fn a_folder_where_something_goes_is_asked_about() {
     let lines = (0..60).map(|n| w(Role::Text, &format!("Line {n}")));
     assert_eq!(asks(window("Move to a folder").into_iter().chain(lines).collect(), "Trash"), 1);
     assert_eq!(asks(near("Favorites"), "Trash"), 0);
+    // A text that could not be read can be "Move to".
+    assert_eq!(asks(near(" "), "Trash"), 1);
     assert_eq!(asks(vec![w(Role::Dialog, "Mail")], "Trash"), 1);
 }
