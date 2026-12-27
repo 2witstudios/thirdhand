@@ -58,6 +58,7 @@ final class Session {
         if !light { rows.held = [:] }
         var found: [Node] = [], visited = 0
         let windows = AX.windows(ax)
+        rows.sheet = windows.first.flatMap { AX.string($0, "AXRole") == "AXSheet" ? El(ax: $0) : nil }
         for w in windows { AX.walk(w, limit: limit, into: &found, visited: &visited, rows: rows) }
         truncated = visited >= limit
         var keep: [El: Int] = [:], refNodes: [Int: Node] = [:], text: [String] = []
@@ -149,6 +150,7 @@ final class Session {
 
     func click(_ n: Node, action wanted: String? = nil, _ halt: @escaping () throws -> Void) throws {
         guard n.enabled else { throw Fail("\(Session.describe(n)) is disabled") }
+        if n.file { _ = try Files.select(n.el.ax, halt); return }
         let have = AX.actions(n.el.ax)
         if wanted == nil, textRoles.contains(n.role), Session.takesText(n) {
             guard AXUIElementSetAttributeValue(n.el.ax, "AXFocused" as CFString, kCFBooleanTrue) == .success
@@ -281,6 +283,16 @@ final class Session {
             return nil
         }
         return search(bar as! AXUIElement, 0)
+    }
+
+    /// Why a key can't be sent now. The app's menu bar would take what is meant for the window in front of its own.
+    func deaf(to chord: String) -> String? {
+        guard let sheet = AX.sheet(ax) else { return nil }
+        if AX.fileWindows.contains(AX.string(sheet, "AXIdentifier")) {
+            return "a window for choosing a file is open, and keys don't reach it from behind. Nothing was pressed. Click a file or a button in it"
+        }
+        guard let item = shortcut(chord) else { return nil }
+        return "a sheet is open, and \(chord) is “\(AX.string(item, "AXTitle"))” in the app's menu, so it may not reach the sheet. Nothing was pressed. Use the sheet's own controls"
     }
 
     func press(_ chord: String) throws {
