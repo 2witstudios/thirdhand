@@ -171,3 +171,54 @@ fn what_is_chosen_is_told_whatever_it_is_called() {
         assert!(asked[0].what.contains(word), "{}", asked[0].what);
     }
 }
+
+/// Says always, changes what control 2 holds, and does it again: how often somebody was asked then.
+fn asked_after_always(widgets: Vec<Widget>, button: &str, change: Does) -> usize {
+    let mut desk = desk(widgets);
+    let (_, asked) = act(&desk, Said::Always, vec![], &click(button));
+    desk.caller.layers[0].rules.extend(asked[0].always.clone());
+    change_now(&desk, change);
+    act(&desk, Said::Once, vec![], &click(button)).1.len()
+}
+
+/// Some systems give a question a window of its own, over the one that it is about.
+#[test]
+fn always_in_a_question_with_its_own_window_is_not_for_every_mail() {
+    let widgets = vec![
+        w(Role::Window, "New message"),
+        w(Role::Field, "To").holds("ana@example.org"),
+        w(Role::Window, "Post"),
+        w(Role::Text, "Send without a subject?"),
+        w(Role::Button, "Send"),
+    ];
+    assert_eq!(asked_after_always(widgets, "Send", to("everyone")), 1);
+}
+
+#[test]
+fn always_for_deleting_one_message_is_not_for_the_next() {
+    let inner = |mut c: Widget| {
+        c.control.depth = 2;
+        c
+    };
+    let widgets = vec![
+        w(Role::Window, "Mail"),
+        w(Role::Text, "Lunch on Friday"),
+        w(Role::Dialog, "Mail"),
+        inner(w(Role::Text, "Delete this message?")),
+        inner(w(Role::Button, "Delete")),
+    ];
+    let next = Does::Say(2, "The contract with Bo".into());
+    assert_eq!(asked_after_always(widgets, "Delete", next), 1);
+}
+
+/// Nobody can say whose row it is, so it can be another's the next time.
+#[test]
+fn always_is_not_offered_for_a_selected_row_without_a_name() {
+    let mut row = w(Role::Row, "");
+    row.control.selected = true;
+    let mut widgets = vec![w(Role::Window, "People"), row];
+    widgets.extend((0..8).map(|i| w(Role::Text, &format!("Line {i}"))));
+    widgets.push(w(Role::Button, "Send"));
+    let (_, asked) = act(&desk(widgets), Said::Once, vec![], &click("Send"));
+    assert!(asked[0].always.is_none(), "{}", asked[0].what);
+}
