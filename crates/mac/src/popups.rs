@@ -78,16 +78,47 @@ fn open(s: &Session, el: &El, until: Moment) -> (Result<Answer, No>, Vec<El>) {
     }
     let (shown, moved) = (clock::now(), moved());
     // Broken off, it may still be about to open. So it is over only once the app has answered.
-    let mut said = None;
-    while said.is_none() && !clock::left(until).is_zero() {
-        if windows::menu_is_open(s.pid) {
+    let new = std::env::var("THIRDHAND_LIST").is_ok_and(|v| v == "new");
+    let at = || clock::now().since(from).as_micros() as f64 / 1000.0;
+    let (mut said, mut seen, mut asked) = (None, None, 0);
+    while !clock::left(until).is_zero() {
+        let on = windows::menu_is_open(s.pid);
+        if on && seen.is_none() {
+            seen = Some(at());
+        }
+        let answered = matches!(said, Some(Ok(())));
+        if said.is_some() && (!new || !on && (seen.is_some() || !answered)) {
+            break;
+        }
+        if on {
+            asked += 1;
             shut(s.pid, menu.clone().or_else(|| s.menu_of(el, until)).as_ref(), until);
         }
-        said = told.try_recv().ok();
         if said.is_none() {
+            said = told.try_recv().ok();
+            if said.is_some() {
+                clock::trace(&format!("TRIAL answered {said:?} at {}, seen {seen:?}", at()));
+            }
+        }
+        if said.is_none() || new {
             ears::next(until.min(clock::now() + quirks::WINDOW_SERVER));
         }
     }
+    clock::trace(&format!("TRIAL new {new}, over at {}, seen {seen:?}, told to shut {asked} times, left {:?}", at(), clock::left(until)));
+    let pid = s.pid;
+    std::thread::spawn(move || {
+        let mut was = None;
+        let mut seen = Vec::new();
+        while clock::now().since(from).as_millis() < 900 {
+            let is = windows::menu_is_open(pid);
+            if was != Some(is) {
+                seen.push((clock::now().since(from).as_millis(), is));
+                was = Some(is);
+            }
+            std::thread::park_timeout(std::time::Duration::from_millis(1));
+        }
+        clock::trace(&format!("TRIAL new {new}, afterwards {seen:?}"));
+    });
     let shut = said.is_some() && !windows::menu_is_open(s.pid);
     // What the person did while it was open went into it.
     let moved = moved || touch::idle() < clock::now().since(from) || shows() != before;

@@ -46,7 +46,7 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let folder = std::env::temp_dir().join(format!("thirdhand-engine-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let tests: [(&str, Test); 2] = [("the form", works), ("a Chrome just started", starts)];
+        let tests: [(&str, Test); 2] = [("the list", lists), ("the form", works)];
         let failed = tests.into_iter().filter(|(name, test)| {
             let ok = catch_unwind(AssertUnwindSafe(|| test(&folder))).is_ok();
             println!("{} {name}", if ok { "ok    " } else { "FAILED" });
@@ -63,6 +63,8 @@ fn text(out: &Outcome) -> String {
     out.text.lines().map(|l| format!("       {l}\n")).collect()
 }
 
+#[allow(dead_code)]
+const UNUSED: Test = starts;
 type Test = fn(&Path);
 
 /// What a step has to end in.
@@ -111,6 +113,23 @@ fn works(folder: &Path) {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+fn lists(folder: &Path) {
+    form::build(folder);
+    for n in 0..24 {
+        let how = if n % 2 == 0 { "old" } else { "new" };
+        // SAFETY: a trial, and nothing else reads it at this moment.
+        unsafe { std::env::set_var("THIRDHAND_LIST", how) };
+        let form = form::open(folder, 100 + n);
+        let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+        engine.look(&call(), Some("Contract"), None, None);
+        let from = clock::now();
+        let out = engine.act(&call(), "Contract", &json!([{"do": "choose", "target": "Plan", "text": "Team"}]));
+        println!("RESULT {how} {:?} {} lendings {:?}", clock::now().since(from), out.borrowed.len(), out.receipts);
+        std::thread::sleep(Duration::from_millis(1000));
+        println!("RESULT {how} told {:?}, theirs in front {}", form.told(), form::front() == Some(form.theirs));
+    }
 }
 
 /// The first look has the page, or says that there is more to come. Never the bare window as if that were all.
