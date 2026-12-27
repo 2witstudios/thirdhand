@@ -8,7 +8,7 @@ one. A check that fails doesn't stop the walk: the next one begins with what it 
 Nobody is there to say yes, so every question is a no. What the person has to allow is checked to be asked about, and
 then the person does it: a click in the page itself, never an answer to thirdhand's question.
 """
-import ctypes, json, os, pathlib, re, subprocess, sys, tempfile, threading, time, types, urllib.error, urllib.request
+import ctypes, json, os, pathlib, re, socket, subprocess, sys, tempfile, threading, time, types, urllib.error, urllib.request
 HERE = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(HERE.parent))
 from check import Agent, HOSTED, SYSTEM, somebody_was_here
 import here
@@ -48,7 +48,7 @@ def until(what, seconds=10):
 class Walk:
     """The site, a Chrome of its own, and thirdhand."""
     def __init__(self, program):
-        self.folder = pathlib.Path(tempfile.mkdtemp(prefix="walk-")); self.log = self.folder / "log.jsonl"; self.app = None
+        self.folder = pathlib.Path(tempfile.mkdtemp(prefix="walk-")); self.log = self.folder / "log.jsonl"; self.app = None; self.left = False
         # Only what a program needs to start: no secret of whoever runs this gets into it.
         few = {n: os.environ[n] for n in ("PATH", "HOME", "SystemRoot", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)") if n in os.environ}
         self.site = subprocess.Popen([program, "asc", str(self.log), "0", "300"], env=few, stdout=subprocess.PIPE, text=True)
@@ -56,11 +56,18 @@ class Walk:
         there = os.environ.get("CHROMEWEBDRIVER"); name = "chromedriver.exe" if WINDOWS else "chromedriver"
         self.driver = subprocess.Popen([str(pathlib.Path(there, name)) if there else name, "--port=9515"], env=few, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.watch = Watch().__enter__(); self.was = until(lambda: self.watch.moves)[0][1]
-        self.profile = str(self.folder / "chrome"); self.browse(self.home + "/apps")
-        if not until(lambda: self.told("ready"), 30): sys.exit("the page didn't open")
-        self.window = types.SimpleNamespace(id=str(self.pid())); self.hand_back(); time.sleep(.6)
-        somebody_was_here(); self.agent = Agent(); self.began = time.time()
+        self.chromes = 0; self.open_chrome(); somebody_was_here(); self.agent = Agent(); self.began = time.time()
 
+    def open_chrome(self):
+        """A new one, behind the other app, as if none had been there."""
+        self.chromes += 1; n = len(self.rows()); self.profile = str(self.folder / f"chrome{self.chromes}"); self.browse(self.home + "/apps")
+        if not until(lambda: self.told("ready", None, n), 30): sys.exit("the page didn't open")
+        self.window = types.SimpleNamespace(id=str(self.pid())); self.hand_back(); time.sleep(.6)
+
+    def new_chrome(self):
+        def there():
+            with socket.socket() as s: return s.connect_ex(("127.0.0.1", PORT)) == 0
+        here.chrome_down(self.profile); assert until(lambda: not there()), "the old Chrome is still there"; self.open_chrome()
     def browse(self, url):
         """As here.chrome_up, and open to the person's own clicks (`person`)."""
         flags = [f"--user-data-dir={self.profile}", f"--remote-debugging-port={PORT}", "--no-first-run", "--no-default-browser-check", "--disable-sync", url]
@@ -256,8 +263,8 @@ def attaches_a_file(w):
             ok = bool(new) and does(("type", new[0], str(file))) and does(("press", "return"))
         ok = ok and does(("click", w.ref("button", "Open"))); return ok and w.soon("done", "attachment", n), trace
     finally:
-        # A window left open would be in the next check's way.
-        if not w.told("done", "attachment", n): w.act(("click", w.ref("button", "Cancel")))
+        # Whatever is left open would be in the next check's way, so that one gets a Chrome of its own.
+        if not w.told("done", "attachment", n): w.left = True
 def sending_the_reply_is_asked_about(w):
     w.shows(f"/apps/{w.app}/review/{with_a_rejection(w)}"); w.presses("Continue Reply to App Review"); n = len(w.rows())
     return asked(w, [("click", w.ref("button", "Reply"))], lambda: w.told("done", "reply", n))
@@ -303,11 +310,12 @@ def main(program):
             try: passed, seen = check(w)
             except Exception as e: passed, seen = False, f"the walk itself: {type(e).__name__} {e}"
             came = w.fronts()
+            if w.left: w.left = False; w.new_chrome()
             # What docs/contract.md lets a step borrow, when it works no other way. The file window is the system's.
             if passed and any(ms > 250 for ms, _ in came) and check is not attaches_a_file: passed, seen = False, f"done, but it came forward: {came}"
             need = next((n for n in NEEDS if name in n["checks"] and SYSTEM in n["systems"]), None); took = f"{time.time() - w.began:.1f} s"
             if passed and not need: print("ok   ", name, took, f"in front, ms: {came}" if came else "", flush=True); continue
-            if need and not passed: print("needs", f"{name}: {need['name']}", flush=True); continue
+            if need and not passed: print("needs", f"{name}: {need['name']}\n      saw: {str(seen)[:1500]!r}", flush=True); continue
             bad += 1; print("FAIL ", name, took, f"passes: take “{need['name']}” out" if passed else f"\n      saw: {str(seen)[:4600]}\n      told: {str(w.rows()[-5:])[:900]}\n      front: {came}", flush=True)
             here.keep(f"walk-{name}", log=w.rows()[-200:])
         try: counts(w)
