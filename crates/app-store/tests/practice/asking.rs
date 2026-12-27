@@ -1,9 +1,10 @@
 //! `app-store mcp`: nothing that needs the person's yes happens without it, and with it only what they were asked.
 
 use std::fs;
+use std::io::BufRead;
 
+use asc::api::Fake;
 use asc::api::store::OURS;
-use asc::api::{Fake, key};
 use asc::site::Site;
 use serde_json::{Value, json};
 
