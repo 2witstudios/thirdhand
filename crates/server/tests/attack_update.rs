@@ -104,6 +104,8 @@ fn what_a_client_says_by_itself_does_not_start_it_again() {
             all.pop().unwrap()
         });
         tries.recv_timeout(LONG).unwrap();
+        // It ends once it has greeted the agent, not in the middle of that.
+        std::thread::sleep(SHORT);
         drop(host);
         std::thread::sleep(SHORT);
         writeln!(says, "{message}").unwrap();
