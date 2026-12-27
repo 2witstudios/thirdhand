@@ -350,6 +350,12 @@ fn an_app_that_came_by_our_doing_and_that_the_person_went_on_in_is_theirs() {
             record.behind(OURS, BY, at(1000));
         }
         let back = record.came(OURS, at(900), AWAY);
+        if lent {
+            // We have it now, and give it back whatever they touch.
+            let before = record.front();
+            record.kept(OURS);
+            assert_eq!(record.front(), before);
+        }
         assert_eq!(if lent { record.giving_back(at(910)) } else { back }, Some(THEIRS));
         // Another one is in front: nothing changes.
         let mut other = record.clone();

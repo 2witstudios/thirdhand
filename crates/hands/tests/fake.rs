@@ -9,14 +9,15 @@ use hands::{
     Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Permit, Person, Scope, Trouble, View,
 };
 
-struct Form(Fake);
+/// The desktop, and what works only in front on it.
+struct Form(Fake, Vec<&'static str>);
 
 impl Form {
     fn new(manner: Manner) -> Form {
         let mut form = apps::contract(1);
         form.manner = manner;
         let fake = Fake::new(vec![form]);
-        Form(fake)
+        Form(fake, Vec::new())
     }
 }
 
@@ -29,6 +30,9 @@ impl Stage for Form {
     }
     fn front(&self) -> Option<u64> {
         self.0.world().front
+    }
+    fn only_in_front(&self) -> &[&str] {
+        &self.1
     }
 }
 
@@ -48,8 +52,9 @@ fn the_fake_desktop_keeps_the_contract() {
 }
 
 /// A form of which this control works only in front.
-fn shy(name: &str) -> Form {
-    let form = Form::new(Manner::Handled);
+fn shy(name: &'static str) -> Form {
+    let mut form = Form::new(Manner::Handled);
+    form.1.push(name);
     let hide = |w: &mut Widget| w.shy = w.control.label == name;
     form.0.world().apps[0].widgets.iter_mut().for_each(hide);
     form
@@ -60,6 +65,9 @@ fn shy(name: &str) -> Form {
 fn what_works_only_in_front_keeps_the_contract() {
     for name in ["Name", "News", "Plan", "Volume", "Go", "Before", "Rise"] {
         assert_eq!(failing(|| shy(name)), [""; 0], "{name}");
+        // Only where the platform says so beforehand.
+        let unnamed = || Form(shy(name).0, vec!["Another"]);
+        assert!(!failing(unnamed).is_empty(), "{name}");
     }
 }
 
