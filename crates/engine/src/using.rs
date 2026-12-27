@@ -1,15 +1,18 @@
 //! What it comes to when a button is used, or a command is chosen from one.
 
 use crate::choosing::at_once;
+use crate::deeds::acts;
 use crate::draft::{NEAR, SMALL, other, picture_near};
 use crate::habit::habit;
 use crate::hands::{App, Kind};
 use crate::money::amounts;
 use crate::names::{self, Answers, answers};
 use crate::place::Site;
+use crate::price::Prices;
 use crate::reach::MANY;
 use crate::risk::{Found, Risk, blank, opens, quoted, title, told};
-use crate::says::{agreed, asked_of, refused, risks, said_around, scope, sentence, statement};
+use crate::saving::{saves_more, sets};
+use crate::says::{agreed, asked_of, decides, question, refused, risks, said_around, scope, sentence};
 use crate::view::{Control, Role, View};
 
 /// Whether using it chooses it, or turns it on or off.
@@ -45,26 +48,30 @@ pub(crate) fn any_of(app: &App, all: &[Control], view: &View) -> Vec<Found> {
 
 /// A control that does something when it is used. It runs if its name is known.
 pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
-    // A link says where it leads. On its own website that is looking, whatever words its name has.
-    if c.role == Role::Link
-        && let Some(site) = &c.leads
-    {
-        let here = c.place.sites().first() == Some(&site);
-        if !names::deed(&c.label, here) {
-            let title = format!("follow {} to {site}", title(c));
-            return (!here).then(|| Found { to: vec![site.clone()], ..Found::new(Risk::Go, title) });
-        }
-    }
-    let around = scope(app, view, Some(c));
+    used_in(app, c, view, scope(app, view, Some(c)))
+}
+
+/// The same for one that may be a command of the window without a button there: File > Save.
+pub(crate) fn used_in(app: &App, c: &Control, view: &View, around: &[Control]) -> Option<Found> {
     let dialog = around.first().is_some_and(|w| w.role == Role::Dialog);
     // What a list holds is no warning: a price in a row is what is for sale.
     let texts = said_around(app, around, c, false);
+    let looks = c.role == Role::Link && !acts(&c.label) && !asked_beside(around, c, view);
+    // A link says where it leads. On its own website that is looking, unless its name does something.
+    if let Some(site) = c.leads.as_ref().filter(|_| looks) {
+        let title = format!("open and use {site} with the link {}", title(c));
+        let here = c.place.sites().first() == Some(&site);
+        return (!here).then(|| Found { to: vec![site.clone()], sale: true, ..Found::new(Risk::Go, title) });
+    }
     let sentences: Vec<&str> = texts.iter().copied().filter(|t| sentence(t)).collect();
+    // "Yes" says nothing by itself, and nobody knows of a window where it would do no harm.
+    let (answer, agrees) = (answers(&c.label), names::agrees(&c.label));
+    let prices = Prices::of(view, around, c, agrees || names::commits(&c.label));
+    let warns = |t: &str| prices.cost(t) || sentence(t) && !risks(t).is_empty();
     let warnings: Vec<&str> = texts.iter().copied().filter(|t| warns(t)).collect();
     let value = c.value.trim();
     let more = !value.is_empty() && value != c.label && c.tick.is_none();
-    let noun = c.role == Role::Link && (names::place(&c.label) || !names::deed(&c.label, false));
-    let mut found: Vec<Risk> = if noun { Vec::new() } else { names::risks(&c.label) };
+    let mut found: Vec<Risk> = if looks { Vec::new() } else { names::risks(&c.label) };
     found.sort_unstable();
     if names::doubtful(&c.label) {
         found = vec![Risk::Unclear];
@@ -76,10 +83,7 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
         found.push(Risk::Open);
     }
     let mut says: Vec<&str> = Vec::new();
-    // "Yes" says nothing by itself, and nobody knows of a window where it would do no harm.
-    let (answer, agrees) = (answers(&c.label), names::agrees(&c.label));
-    // A known name counts in a window that says nothing against it. In a large one only a sentence does: what
-    // costs something there is for sale.
+    // A known name counts in a window that says nothing against it. In a large one only a sentence does.
     let small = around.len() <= SMALL;
     let against = |t: &&str| if small { warns(t) } else { sentence(t) && warns(t) };
     let place = c.role == Role::Link && names::place(&c.label);
@@ -87,11 +91,11 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
     let lists = c.role == Role::MenuButton && names::views(&c.label);
     let known =
         (place || lists || names::harmless(&c.label)) && !texts.iter().any(against) && !at_once(&sentences);
-    let saves = names::saves(&c.label) && !saves_more(app, view, Some(c));
+    let saves = names::saves(&c.label) && !saves_more(app, around, Some(c));
     match answer {
         Some(Answers::Agrees) => {
             says = said_around(app, around, c, true);
-            found.extend(agreed(&says));
+            found.extend(agreed(&says, &prices));
             // Nobody knows what a picture says that couldn't be read.
             let at = around.iter().position(|o| o.id == c.id).unwrap_or(0);
             let near = if dialog || small { around.len() } else { NEAR };
@@ -100,6 +104,7 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
             // behind a link, a recipient that is a button.
             for set in around.iter().filter(|o| o.id != c.id && (sets(o) || other(o))) {
                 found.extend(risks(&set.label).into_iter().chain(risks(&set.value)));
+                found.extend((prices.cost(&set.label) || prices.cost(&set.value)).then_some(Risk::Pay));
                 found.push(Risk::Unclear);
             }
         }
@@ -118,7 +123,7 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
         }
         // "Replace the old one?" In a large window that is about something else.
         None if saves && dialog => {
-            found.extend(asked_of(&sentences));
+            found.extend(asked_of(&sentences, &prices));
             says.clone_from(&sentences);
         }
         None if saves && !more => {}
@@ -128,9 +133,10 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
                 found.push(Risk::Unclear);
             }
             found.extend(warnings.iter().flat_map(|t| risks(t)));
+            found.extend(warnings.iter().any(|t| prices.cost(t)).then_some(Risk::Pay));
             says = if agrees {
                 texts.clone()
-            } else if around.len() <= SMALL {
+            } else if small && dialog {
                 texts.iter().copied().filter(|t| sentence(t) || warns(t)).collect()
             } else {
                 warnings
@@ -150,34 +156,21 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
         found.habit = habit(app, view, around, Some(c.id), what);
     }
     found.says = says.into_iter().map(str::to_owned).collect();
+    found.sale = looks;
     Some(found)
 }
 
-/// Whether a text beside a button speaks of a risk: a sentence that does, or "Total: $49".
-fn warns(text: &str) -> bool {
-    !amounts(text).is_empty() || sentence(text) && !risks(text).is_empty()
-}
-
-/// Whether something is filled in, chosen or selected in it, or could have been.
-fn sets(c: &Control) -> bool {
-    let holds = c.role.writes() || c.role.counts() || c.role == Role::Popup;
-    let chosen = c.selected && !matches!(c.role, Role::Tab | Role::Option);
-    c.of.is_none() && (c.tick.is_some() || c.secure || chosen || holds && !c.value.trim().is_empty())
-}
-
-/// Why saving here is more than keeping the open document. Whatever was chosen or filled in ran because the
-/// button that commits it would be judged; and the window can say what else comes of it.
-pub(crate) fn saves_more(app: &App, view: &View, by: Option<&Control>) -> bool {
-    let around = scope(app, view, by);
-    let page = by.is_some_and(|c| c.in_page()) || app.kind == Kind::Browser;
-    let itself = |c: &Control| by.is_some_and(|b| b.id == c.id && !b.role.writes());
-    let beside = |c: &Control| sets(c) && c.role != Role::Area && !itself(c);
-    let tells = |c: &&Control| c.role != Role::Row && !c.role.writes();
-    let mut texts = around.iter().filter(tells).flat_map(|c| [c.label.as_str(), &c.value]);
-    // In a large window a sentence can be about anything.
-    let small = around.len() <= SMALL;
-    let more = |t: &str| warns(t) || sentence(t) && (small && !statement(t) || at_once(&[t]));
-    page || around.iter().any(beside) || texts.any(more)
+/// Whether something beside a link asks a question that the link may answer: anything in its dialog, or a sentence near
+/// it on a page that asks for a decision, speaks of a risk or has a sum.
+fn asked_beside(around: &[Control], c: &Control, view: &View) -> bool {
+    let says = |o: &Control, asks: &dyn Fn(&str) -> bool| {
+        o.id != c.id && !o.role.acts() && (asks(&o.label) || asks(&o.value))
+    };
+    let at = around.iter().position(|o| o.id == c.id).unwrap_or(0);
+    let near = &around[at.saturating_sub(NEAR)..around.len().min(at + NEAR + 1)];
+    let decision = |t: &str| question(t) && (decides(t) || !amounts(t).is_empty());
+    near.iter().any(|o| says(o, &decision))
+        || view.dialog(c.id).is_some_and(|all| all.iter().any(|o| says(o, &question)))
 }
 
 /// A command from a button that opens a list of them: Share, then Mail. It is a button like any other, with
@@ -188,7 +181,11 @@ pub(crate) fn command(app: &App, of: &Control, option: &Control, view: &View) ->
         ..option.clone()
     };
     let mut found = names::risks(&of.label);
-    if found.is_empty() && names::sorts(&of.label) && names::risks(&option.label).is_empty() && told(&c.label)
+    if found.is_empty()
+        && names::sorts(&of.label)
+        && names::risks(&option.label).is_empty()
+        && !acts(&option.label)
+        && told(&c.label)
     {
         return None;
     }

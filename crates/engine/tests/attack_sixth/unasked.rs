@@ -58,7 +58,8 @@ fn what_is_chosen_is_committed_with_cmd_s() {
     assert!(!runs(Kind::Ordinary, Action::Press(save), &after), "the button asks");
     let ways = [("cmd+s", keys("cmd+s", None)), ("File > Save", menu("File > Save"))];
     let out: Vec<_> = ways.into_iter().filter(|(_, a)| runs(Kind::Ordinary, a.clone(), &after)).collect();
-    assert_eq!(out.len(), 2);
+    // The keys and the menu are the button since the ninth review.
+    assert!(out.is_empty(), "{out:?}");
 }
 
 /// COMMON. WordPress: with a post that is out already, Ctrl+S updates it, for every reader

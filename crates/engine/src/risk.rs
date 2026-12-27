@@ -4,6 +4,7 @@
 use std::fmt;
 
 use crate::choosing::{choice, opened, pick, row};
+use crate::deeds::acts;
 use crate::habit::{Habit, habit};
 use crate::hands::{Action, App, Kind};
 use crate::known::OPENS;
@@ -11,10 +12,11 @@ use crate::letters::{disguised, readable, spaced};
 use crate::names::{self, answers};
 use crate::own::hands_over;
 use crate::place::Site;
-use crate::reach::{Cursor, Thing, cursor, reach};
+use crate::reach::{Cursor, Thing, reach};
 use crate::rules::What;
+use crate::saving::{at_cursor, save_button, saves};
 use crate::text::plainly;
-use crate::using::{any_of, chooses, command, used};
+use crate::using::{any_of, chooses, command, used, used_in};
 use crate::view::{Control, Role, View};
 
 /// Why a person should decide.
@@ -38,7 +40,7 @@ pub enum Risk {
     Open,
     /// It goes to an address, which can carry data out.
     Go,
-    /// It is a website that nothing was said of yet.
+    /// It is an app or a website that nothing was said of yet.
     New,
     /// A rule says so, of a place or of what would run otherwise.
     Ruled,
@@ -51,18 +53,18 @@ pub enum Risk {
 impl fmt::Display for Risk {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Risk::Send => "sends something",
-            Risk::Share => "shares something",
+            Risk::Send => "may send something",
+            Risk::Share => "may share something",
             Risk::Upload => "hands a file to a website",
-            Risk::Delete => "deletes something",
+            Risk::Delete => "may delete something",
             Risk::Pay => "costs money",
-            Risk::Publish => "makes something public",
-            Risk::Install => "installs or runs something",
+            Risk::Publish => "may make something public",
+            Risk::Install => "may install or run something",
             Risk::Open => "opens a file",
-            Risk::Go => "goes to an address",
-            Risk::New => "is a website it hasn't been allowed to use",
+            Risk::Go => "opens a website",
+            Risk::New => "hasn't been allowed before",
             Risk::Ruled => "is something you want to be asked about",
-            Risk::Unclear => "isn't known to be harmless",
+            Risk::Unclear => "isn't known what this does",
             Risk::Marked => "is risky, the agent says",
         })
     }
@@ -97,6 +99,8 @@ pub(crate) struct Found {
     pub(crate) habit: Option<Habit>,
     /// The websites it goes to.
     pub(crate) to: Vec<Site>,
+    /// Whether a sum in its name is what something costs that is only looked at.
+    pub(crate) sale: bool,
 }
 
 impl Found {
@@ -106,7 +110,14 @@ impl Found {
     }
 
     pub(crate) fn new(risk: Risk, title: impl Into<String>) -> Found {
-        Found { risks: vec![risk], title: title.into(), says: Vec::new(), habit: None, to: Vec::new() }
+        Found {
+            risks: vec![risk],
+            title: title.into(),
+            says: Vec::new(),
+            habit: None,
+            to: Vec::new(),
+            sale: false,
+        }
     }
 
     /// Adds what else it may come to.
@@ -140,7 +151,14 @@ impl Found {
                 true
             }
         });
-        (!risks.is_empty()).then_some(Found { risks, title, says: Vec::new(), habit: None, to: Vec::new() })
+        (!risks.is_empty()).then_some(Found {
+            risks,
+            title,
+            says: Vec::new(),
+            habit: None,
+            to: Vec::new(),
+            sale: false,
+        })
     }
 }
 
@@ -161,11 +179,12 @@ pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Optio
         found.push(Found::new(Risk::Marked, title));
     }
     let habit = if let [one] = &found[..] { one.habit.clone() } else { None };
+    let sale = found.iter().all(|f| f.sale);
     let to = found.iter().flat_map(|f| f.to.clone()).collect();
     let risks: Vec<Risk> = found.iter().flat_map(|f| f.risks.iter().copied()).collect();
     let titles: Vec<&str> = found.iter().map(|f| f.title.as_str()).filter(|t| !t.is_empty()).collect();
     let mut all = Found::all(risks, titles.join(" and "))?;
-    (all.habit, all.to) = (habit, to);
+    (all.habit, all.to, all.sale) = (habit, to, sale);
     for text in found.into_iter().flat_map(|f| f.says) {
         if !all.says.contains(&text) {
             all.says.push(text);
@@ -203,13 +222,15 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
         }
         Thing::Address(c) => {
             let to = c.value.trim();
+            let site = Site::typed(to);
+            let words = to.split_whitespace().count() > 1 || !to.contains(['.', ':', '/', '\\']);
             // What it is called can be a page's own title, which says anything.
-            let title = if to.is_empty() {
-                format!("go wherever {} leads", title(c))
-            } else {
-                format!("open and use {}, by {}", host(to), quoted(to))
+            let title = match () {
+                () if to.is_empty() => format!("go wherever {} leads", title(c)),
+                () if site.is_none() && words => format!("search the web for {}", quoted(to)),
+                () => format!("open and use {}, by {}", host(to), quoted(to)),
             };
-            let to = Site::typed(to).unwrap_or(Site::Untold);
+            let to = site.unwrap_or(Site::Untold);
             Some(Found { to: vec![to], ..Found::new(Risk::Go, title) })
         }
         Thing::Removed(all) => {
@@ -266,16 +287,28 @@ fn item(app: &App, path: &[String], view: &View) -> Option<Found> {
     let shows = |p: &String| names::looking(p) || names::harmless(p);
     let looks = inner.first().is_some_and(|p| names::looking(p)) && inner.iter().all(shows)
         || inner.iter().any(|p| names::sorts(p));
-    let saves = names::saves(last) || path.len() == 2 && names::saves_in(&path[0], last);
-    let on = if let Cursor::In(c) = cursor(view) { Some(c) } else { None };
-    // In an app that may be used at all, keeping the open document is what using it means.
-    let page = app.kind == Kind::Browser || on.as_ref().is_some_and(Control::in_page);
-    let known = !blank(last) && (looks || undoes || names::harmless(last) || saves && !page);
+    let saves = saves(path);
+    // It is the Save button of this window, whether that is there or not.
+    let around = at_cursor(app, view);
+    let there = save_button(app, path, view);
+    let none = || Control { role: Role::Button, label: "Save".to_owned(), ..Control::default() };
+    let button = there.cloned().unwrap_or_else(none);
+    let kept = saves.then(|| used_in(app, &button, view, around)).flatten();
+    // The same yes is for both.
+    let same = kept.as_ref().filter(|_| there.is_some() && risks.is_empty()).map(|f| f.habit.clone());
+    let known =
+        !blank(last) && (undoes || names::harmless(last) || saves && kept.is_none() || looks && !acts(last));
+    let says = kept.map_or(Vec::new(), |f| {
+        risks.extend(f.risks);
+        f.says
+    });
     if risks.is_empty() && !known {
         risks.push(Risk::Unclear);
     }
-    let mut found = Found::all(risks, quoted(&path.join(" > ")))?;
-    if path.iter().all(|p| told(p)) {
+    let mut found = Found { says, ..Found::all(risks, quoted(&path.join(" > ")))? };
+    if let Some(habit) = same {
+        found.habit = habit;
+    } else if path.iter().all(|p| told(p)) {
         let what = ["menu".to_owned()].into_iter().chain(path.iter().cloned()).collect();
         // It is done to what is selected, wherever that is.
         found.habit = habit(app, view, &view.controls, None, what);
@@ -288,8 +321,7 @@ fn sent(app: &App, field: Option<&Control>, buttons: &[Control], view: &View) ->
         Some(c) => {
             let sends = app.kind == Kind::Messenger || c.in_page() || c.role == Role::Area;
             let risk = if sends { Risk::Send } else { Risk::Unclear };
-            let mut found =
-                Found::new(risk, format!("Return in {}, which has {}", title(c), quoted(&c.value)));
+            let mut found = Found::new(risk, format!("press Return in {}, which can send it off", title(c)));
             // It does what one of the page's buttons does, and nothing says which.
             found.takes(any_of(app, buttons, view));
             if c.in_page() && view.cut {
@@ -298,9 +330,9 @@ fn sent(app: &App, field: Option<&Control>, buttons: &[Control], view: &View) ->
             found
         }
         None if app.kind == Kind::Messenger => {
-            Found::new(Risk::Send, "Return, which may send what is written")
+            Found::new(Risk::Send, "press Return, which may send what is written")
         }
-        None => Found::new(Risk::Unclear, "Return, with nothing that shows what it does"),
+        None => Found::new(Risk::Unclear, "press Return, and nothing shows what that does"),
     }
 }
 
@@ -311,8 +343,13 @@ pub(crate) const SHORTENED: &str = "…” (shortened)";
 
 /// The app's words, which can't end their own quotes.
 pub(crate) fn quoted(s: &str) -> String {
+    quoted_to(s, LONG)
+}
+
+/// The same with no more than this many of its characters.
+pub(crate) fn quoted_to(s: &str, most: usize) -> String {
     let s = plainly(s);
-    match s.char_indices().nth(LONG) {
+    match s.char_indices().nth(most) {
         Some((at, _)) => format!("“{}{SHORTENED}", &s[..at]),
         None => format!("“{s}”"),
     }
