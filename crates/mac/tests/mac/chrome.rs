@@ -56,6 +56,7 @@ fn open() {
         view: &nothing,
         marked: false,
         stood: false,
+        gone: &[],
         now: clock::now(),
     };
     let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
@@ -80,7 +81,7 @@ fn start(mac: &Mac, file: Option<String>) {
     let nothing = View::default();
     let table = Table::new(Caller::at(Level::Full), Vec::new());
     let action = Action::Start(file);
-    let case = Case { app, action, view: &nothing, marked: false, stood: false, now: clock::now() };
+    let case = Case { app, action, view: &nothing, marked: false, stood: false, gone: &[], now: clock::now() };
     let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
     say(&format!("answered {:?}", mac.act(permit, clock::now() + LONGEST_CALL)));
 }
