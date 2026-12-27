@@ -107,8 +107,12 @@ impl<'a> Watch<'a> {
     }
 
     pub(crate) fn read(&self, scope: Scope) -> Result<Seen, Receipt> {
+        self.read_until(scope, self.now() + LONGEST_CALL)
+    }
+
+    fn read_until(&self, scope: Scope, until: Moment) -> Result<Seen, Receipt> {
         self.check()?;
-        match self.hands.read(&self.app, scope, self.now() + LONGEST_CALL) {
+        match self.hands.read(&self.app, scope, until) {
             Ok(view) => Ok(Seen(view)),
             Err(Trouble::Gone) => Err(failed("The app is no longer running.")),
             Err(_) => Err(failed("The app doesn't answer.")),
@@ -218,6 +222,9 @@ impl<'a> Watch<'a> {
     }
 }
 
+/// Judges what a permit is for once more, by this window and at this time.
+pub(crate) type Judge<'j> = dyn Fn(Permit, &Seen, Moment) -> Option<Permit> + 'j;
+
 /// Why nothing was done.
 #[derive(Debug)]
 pub(crate) enum Undone {
@@ -237,11 +244,14 @@ pub(crate) struct Lease<'w, 'a> {
 
 impl Lease<'_, '_> {
     /// Does one thing in front. An app takes a moment to notice that it is there; past the limit on
-    /// borrowing, it is given up.
-    pub(crate) fn act(self, mut permit: Permit, before: &Seen) -> Result<Acted, Undone> {
+    /// borrowing, it is given up. A window can change as it comes forward, so before each try it is read,
+    /// and what is about to be done judged by that.
+    pub(crate) fn act(self, mut permit: Permit, judge: &Judge<'_>) -> Result<Acted, Undone> {
         let end = self.began + self.watch.limits.borrow;
         loop {
-            match self.watch.act_until(permit, before, end) {
+            let seen = self.watch.read_until(Scope::Visible, end).map_err(Undone::Over)?;
+            permit = judge(permit, &seen, self.watch.now()).ok_or(Undone::Changed)?;
+            match self.watch.act_until(permit, &seen, end) {
                 Err(Undone::NeedsFront(unused)) if self.watch.now() < end => permit = unused,
                 Err(Undone::NeedsFront(_)) => {
                     return Err(Undone::Over(failed("It stayed disabled, even with the app in front.")));

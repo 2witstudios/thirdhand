@@ -38,6 +38,9 @@ pub(crate) const NAMES: &str = "\
 pub(crate) const SAVES: &str = "\
     save, save draft, speichern, sichern, enregistrer, guardar, salvar, salva, opslaan, bewaren, spara, \
     gem, lagre, zapisz, kaydet, сохранить, حفظ, 保存, 储存, 儲存, 저장";
+/// Words of the lists of risky ones that mostly mean something milder.
+pub(crate) const DOUBTFUL: &str = "merge, reset, replace, create issue, start over, zusammenführen, ersetzen, \
+    zurücksetzen, remplacer, réinitialiser, reemplazar, substituir, sostituisci, vervangen, ersätt, erstat, erstatt";
 /// What begins with one of these only shows something: "Show grid".
 pub(crate) const SHOWS: &str = "\
     view, show, sort, sort by, group by, filter, filter by, arrange by, find, search, preview, \
@@ -55,7 +58,8 @@ pub(crate) const SHOWS_UNSPACED: &str = "查看, 显示, 顯示, 檢視, 排序,
 pub(crate) const SHOWS_LAST: &str = "anzeigen, einblenden, ausblenden, ansehen, suchen, sortieren, filtern, weergeven, bekijken, tonen, göster, \
     görüntüle, देखें";
 /// The same without spaces.
-pub(crate) const SHOWS_LAST_UNSPACED: &str = "排序, を表示, の表示, 検索, 並べ替え, を見る, 보기, 표시, 검색, 정렬";
+pub(crate) const SHOWS_LAST_UNSPACED: &str =
+    "排序, を表示, の表示, 検索, 並べ替え, を見る, 보기, 표시, 검색, 정렬";
 /// Menus of the menu bar that show, order or move around what is there, and change nothing.
 pub(crate) const LOOKING: &str = "\
     view, go, window, sort, darstellung, ansicht, gehe zu, fenster, présentation, affichage, aller, fenêtre, \
@@ -91,6 +95,7 @@ pub(crate) const REFUSES: &str = "\
     취소, 아니요, 나중에, रद्द करें";
 /// What a window says that asks for nothing and does nothing.
 pub(crate) const SAYS: &str = "\
+    welcome, choose a file, \
     up to date, no results, no results found, no matches, nothing found, could not be found, \
     couldn't be found, couldn't find, can't be found, not found, is offline, are offline, no internet, \
     not connected, enter your name, enter a name, choose a colour, choose a color, choose a date, \
@@ -119,7 +124,8 @@ pub(crate) const CONDITIONS: &str = "ok, press, click, tap, if, when, once, unle
     falls, sobald, wird, werden, si, quand, dès que, sera, cuando, será, serán, se, quando, sarà, als, zodra, \
     wordt, om, när, hvis, når, jeśli, gdy, zostanie, eğer, если, когда, будет, إذا, عند, سيتم";
 /// The same without spaces.
-pub(crate) const CONDITIONS_UNSPACED: &str = "如果, 将, 將, 会, 點, 点按, 点击, すると, ます, 되면, 됩니다, 전부, 所有, 全部";
+pub(crate) const CONDITIONS_UNSPACED: &str =
+    "如果, 将, 將, 会, 點, 点按, 点击, すると, ます, 되면, 됩니다, 전부, 所有, 全部";
 /// Fields that look for something, going by how their name begins.
 pub(crate) const SEARCHES: &str = "search, find, filter, suche, suchen, durchsuchen, rechercher, recherche, buscar, pesquisar, procurar, \
     cerca, zoeken, zoek, sök, søg, søk, szukaj, wyszukaj, ara, поиск, найти, بحث, חיפוש, खोजें";
@@ -158,7 +164,7 @@ pub(crate) const AT_ONCE: &str = "immediately, right away, instantly, as soon as
 /// The same without spaces.
 pub(crate) const AT_ONCE_UNSPACED: &str = "立即, 立刻, 马上, 即时生效, すぐに, 直ちに, 即座に, 즉시, 바로";
 /// Buttons in a page that agree to something, whatever they call their role.
-pub(crate) const AGREES: &str = "ok, okay, yes, sì, confirm, accept, agree, i agree, allow, proceed, continue, done, finish, next, apply, \
+pub(crate) const AGREES: &str = "ok, okay, yes, sì, confirm, accept, agree, i agree, allow, proceed, continue, done, finish, next, \
     go, complete, i understand, got it, submit, ja, bestätigen, weiter, zustimmen, fertig, akzeptieren, \
     erlauben, annehmen, abschließen, verstanden, oui, confirmer, accepter, continuer, valider, autoriser, \
     terminer, suivant, j accepte, compris, sí, si, sim, confirmar, aceptar, aceitar, continuar, permitir, \
@@ -170,3 +176,7 @@ pub(crate) const AGREES: &str = "ok, okay, yes, sì, confirm, accept, agree, i a
     готово, далее, завершить, согласен, 确定, 確定, 确认, 確認, 是, 好, 好的, 同意, 继续, 繼續, 允许, 允許, 完成, 下一步, はい, 続ける, 続行, 許可, \
     同意する, 確定する, 完了, 次へ, 了解, 확인, 예, 계속, 허용, 동의, 완료, 다음, نعم, موافق, تأكيد, متابعة, السماح, تم, التالي, כן, \
     אישור, हाँ, ठीक है";
+/// What opens a file, in an app that is there for that.
+pub(crate) const OPENS: &str = "\
+    open, run, extract, launch, öffnen, ausführen, ouvrir, exécuter, abrir, ejecutar, executar, apri, esegui, \
+    openen, открыть, выполнить";

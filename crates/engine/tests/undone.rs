@@ -25,6 +25,7 @@ fn desk(trouble: Option<Mischief>) -> Desk {
     app = FakeApp::new(1, "Form", app.widgets.into_iter().chain([menu]).collect());
     let desk = Desk::new(vec![app]);
     trouble.iter().for_each(|t| desk.fake.world().suffer(1, t));
+    desk.person.yes.store(true, Ordering::Relaxed);
     desk
 }
 

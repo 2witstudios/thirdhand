@@ -7,6 +7,8 @@
 
 mod common;
 
+use std::sync::atomic::Ordering;
+
 use common::Desk;
 use engine::receipt::Receipt;
 use hands::fake::{Manner, apps};
@@ -33,7 +35,10 @@ fn case(n: usize) -> (Desk, Vec<(&'static str, &'static str, &'static str)>) {
     }
     let from = n % 4;
     let steps = STEPS.iter().enumerate().filter(|(i, _)| *i >= from && (i * 7 + n) % 5 < 3).map(|(_, s)| *s);
-    (Desk::new(vec![form]), steps.collect())
+    // What the person is asked is another matter.
+    let desk = Desk::new(vec![form]);
+    desk.person.yes.store(true, Ordering::SeqCst);
+    (desk, steps.collect())
 }
 
 #[test]

@@ -6,7 +6,7 @@ use std::cell::RefCell;
 
 use crate::engine::{CHANGED, Call, Seat};
 use crate::front::OneFront;
-use crate::guard::{Case, Guard, Permit, Trust, Verdict};
+use crate::guard::{Caller, Case, Guard, Permit, Trust, Verdict};
 use crate::hands::{Action, Moment, Scope};
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
 use crate::step::Step;
@@ -15,7 +15,7 @@ use crate::view::{Control, Id, Tick, View};
 use crate::watch::{Acted, Seen, Undone, Watch};
 
 /// A field a step filled in, and what it held then.
-struct Filled {
+pub(crate) struct Filled {
     step: usize,
     action: Action,
     /// Held its text after a step that may have sent it off. Whatever is there later may be a new form.
@@ -35,6 +35,8 @@ pub(crate) struct Run<'a> {
     pub(crate) watch: Watch<'a>,
     pub(crate) seat: &'a RefCell<Seat>,
     pub(crate) call: &'a Call<'a>,
+    /// Who asks, with what the person has said during this call.
+    pub(crate) caller: Caller,
     pub(crate) guard: &'a Guard,
     pub(crate) one_front: &'a OneFront,
     /// The window as last read.
@@ -42,7 +44,7 @@ pub(crate) struct Run<'a> {
     /// The step being done, counted from 1.
     pub(crate) at: usize,
     pub(crate) marked: bool,
-    filled: Vec<Filled>,
+    pub(crate) filled: Vec<Filled>,
     pub(crate) left: Vec<Left>,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
@@ -70,6 +72,7 @@ impl<'a> Run<'a> {
             watch,
             seat,
             call,
+            caller: call.caller.clone(),
             guard,
             one_front,
             seen,
@@ -142,6 +145,7 @@ impl<'a> Run<'a> {
         let yes = self.guard.ask(self.call.person, question, &|| self.watch.check().is_err());
         self.watch.check()?;
         let yes = yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen)))?;
+        self.caller.habits.extend(yes.habit().cloned());
         // People take their time, and windows change.
         self.look(Scope::Visible)?;
         if let Some(of) = unfolded {
@@ -180,7 +184,7 @@ impl<'a> Run<'a> {
             marked: self.marked,
             now: self.watch.now(),
         };
-        self.guard.judge(&self.call.caller, case, yes)
+        self.guard.judge(&self.caller, case, yes)
     }
 
     /// Gets leave and does it, in front if it has to be.
@@ -278,7 +282,7 @@ impl<'a> Run<'a> {
 
     /// Whether every field still shows what this call put there.
     pub(crate) fn still_filled(&self) -> bool {
-        self.filled.iter().all(|f| holds(&f.action, &self.seen) != Some(false))
+        still_filled(&self.filled, &self.seen)
     }
 
     /// Reads every field set in this call once more. One that changed is set right once.
@@ -351,12 +355,16 @@ impl<'a> Run<'a> {
     }
 
     pub(crate) fn trusted(&self) -> bool {
-        self.call.caller.trust == Trust::Full
+        self.caller.trust == Trust::Full
     }
 }
 
 /// How a step comes to its action, from the window as it is at that moment.
 pub(crate) type Make<'m, 'a> = dyn Fn(&mut Run<'a>) -> Result<Action, Receipt> + 'm;
+
+pub(crate) fn still_filled(filled: &[Filled], view: &View) -> bool {
+    filled.iter().all(|f| holds(&f.action, view) != Some(false))
+}
 
 /// Whether a field still holds what it was given. Nothing if it can't be seen.
 fn holds(action: &Action, view: &View) -> Option<bool> {

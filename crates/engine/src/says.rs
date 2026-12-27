@@ -25,7 +25,14 @@ pub(crate) fn said_around<'v>(app: &App, around: &'v [Control], c: &Control) -> 
     for t in around.iter().filter(|t| t.id != c.id && !t.secure) {
         let tells = matches!(
             t.role,
-            Role::Window | Role::Dialog | Role::Group | Role::Text | Role::Heading | Role::Page | Role::Row | Role::Image
+            Role::Window
+                | Role::Dialog
+                | Role::Group
+                | Role::Text
+                | Role::Heading
+                | Role::Page
+                | Role::Row
+                | Role::Image
         );
         // What stands on another control is its own affair, unless it is a sentence or it is ticked.
         let on = t.tick == Some(Tick::On) && !risks(&t.label).is_empty();
@@ -55,10 +62,10 @@ pub(crate) fn risks(text: &str) -> Vec<Risk> {
 
 /// What agreeing to all this comes to. Nothing if all of it is known to do no harm.
 pub(crate) fn agreed(texts: &[&str]) -> Vec<Risk> {
-    let known = texts.iter().all(|t| statement(t));
-    let mut all: Vec<Risk> = texts.iter().filter(|t| !statement(t)).flat_map(|t| risks(t)).collect();
+    let unknown: Vec<&&str> = texts.iter().filter(|t| !statement(t)).collect();
+    let mut all: Vec<Risk> = unknown.iter().flat_map(|t| risks(t)).collect();
     // A window that says nothing hasn't said what it is about.
-    if all.is_empty() && (!known || texts.is_empty()) {
+    if all.is_empty() && (!unknown.is_empty() || texts.is_empty()) {
         all.push(Risk::Unclear);
     }
     all
@@ -74,10 +81,13 @@ pub(crate) fn refused(texts: &[&str], label: &str) -> Vec<Risk> {
         let words = spaced(&readable(t));
         // "Do you want to cancel your order?" "Cancel."
         let itself = words.contains(&button);
-        let unsaved = question(t) && (has(&words, SAVING) || holds(&words, SAVING_UNSPACED)) && !t.contains('%');
+        let unsaved =
+            question(t) && (has(&words, SAVING) || holds(&words, SAVING_UNSPACED)) && !t.contains('%');
+        // "This can't be undone." under "Delete them?"
+        let part = asked && !question(t) && !risks(t).is_empty();
         if unsaved {
             all.push(Risk::Delete);
-        } else if itself || !safe_to_refuse(t) && !(asked && !question(t) && !risks(t).is_empty()) {
+        } else if itself || !safe_to_refuse(t) && !part {
             all.push(Risk::Unclear);
         }
     }
@@ -92,7 +102,8 @@ fn safe_to_refuse(text: &str) -> bool {
     }
     let words = spaced(&readable(text));
     // What is asked about begins here.
-    let after = |e: &str| words[1..].strip_prefix(e).filter(|rest| rest.starts_with(' ')).map(|_| e.len() + 2);
+    let after =
+        |e: &str| words[1..].strip_prefix(e).filter(|rest| rest.starts_with(' ')).map(|_| e.len() + 2);
     let asks = entries(ASKS).filter_map(after).max();
     // "Are you sure?" is about what else is said.
     if asks.is_some_and(|at| at >= words.len()) {
@@ -107,9 +118,10 @@ fn question(text: &str) -> bool {
 }
 
 /// Whether it says something, rather than being the name of something.
-fn sentence(text: &str) -> bool {
+pub(crate) fn sentence(text: &str) -> bool {
     let clear = readable(text);
-    clear.trim_end().ends_with(['.', '?', '!', '。', '؟', '।'])
+    let clear = clear.trim_end().trim_end_matches("...");
+    clear.ends_with(['.', '?', '!', '。', '؟', '।'])
         || clear.split_whitespace().count() > 4
         || clear.chars().filter(|c| *c > '\u{2e80}').count() > 9
 }
@@ -121,8 +133,17 @@ fn statement(text: &str) -> bool {
     if !bare.contains(char::is_alphabetic) {
         return !bare.contains('?') && amounts(text).is_empty();
     }
-    let plain = |c: char| c.is_alphanumeric() || c == ' ' || c == '\'' || c == '-' || ('\u{900}'..='\u{e4e}').contains(&c);
-    if !bare.chars().all(plain) || !risks(text).is_empty() {
+    let plain = |c: char| {
+        c.is_alphanumeric() || c == ' ' || c == '\'' || c == '-' || ('\u{900}'..='\u{e4e}').contains(&c)
+    };
+    // Nothing known is long, and a page can say a word a million times.
+    if bare.len() > 200 || !bare.chars().all(plain) {
+        return false;
+    }
+    if entries(SAYS).any(|e| e == spaced(bare).trim()) {
+        return true;
+    }
+    if !risks(text).is_empty() {
         return false;
     }
     let numbers = |w: &str| if w.chars().all(char::is_numeric) { "#".to_owned() } else { w.to_owned() };
@@ -137,7 +158,8 @@ fn statement(text: &str) -> bool {
         let after = words.strip_prefix(e).filter(|r| r.is_empty() || r.starts_with(' '));
         words == e
             || !e.contains('#')
-                && (before.is_some_and(|r| few(r, 4) && free(r)) || after.is_some_and(|r| few(r, 2) && free(r)))
+                && (before.is_some_and(|r| few(r, 4) && free(r))
+                    || after.is_some_and(|r| few(r, 2) && free(r)))
     };
     let short = words.chars().count() <= 14 && free(&words);
     harmless(bare) || entries(SAYS).any(says) || short && holds(&words, SAYS_UNSPACED)

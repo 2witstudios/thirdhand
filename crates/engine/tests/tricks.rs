@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use common::Desk;
-use engine::guard::{Ask, Caller, Case, Guard, Question, Trust, Verdict};
+use engine::guard::{Ask, Caller, Case, Guard, Question, Said, Trust, Verdict};
 use engine::job::Job;
 use engine::receipt::Receipt;
 use engine::risk::Risk;
@@ -45,12 +45,12 @@ fn question(verdict: Verdict) -> Question {
 struct Meanwhile(Arc<Fake>, Vec<Does>, AtomicBool);
 
 impl Ask for Meanwhile {
-    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> bool {
+    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
         if !self.2.swap(true, Ordering::SeqCst) {
             self.1.iter().for_each(|d| self.0.world().by_itself(1, Duration::ZERO, d.clone()));
             self.0.pass(Duration::from_millis(10));
         }
-        true
+        Said::Once
     }
 }
 
@@ -166,7 +166,10 @@ fn a_job_covers_every_risk_in_a_name_or_none() {
 #[test]
 fn keys_for_something_unseen_are_not_ordinary() {
     let window = vec![control(1, Role::Window, "App", 0)];
-    for key in ["space", "return", "down"] {
+    let space = Action::Keys(Chord::parse("space").unwrap(), None);
+    let verdict = judge(Kind::Ordinary, &Caller::default(), space, window.clone(), Some(77));
+    assert!(matches!(verdict, Verdict::Never(_)), "it could be typed into a password");
+    for key in ["return", "down"] {
         let keys = Action::Keys(Chord::parse(key).unwrap(), None);
         let verdict = judge(Kind::Ordinary, &Caller::default(), keys, window.clone(), Some(77));
         assert_eq!(question(verdict).risk, Risk::Unclear, "{key}");
@@ -191,7 +194,10 @@ fn the_question_shows_what_will_happen() {
     let ok = control(4, Role::Button, "OK", 1);
     let all = vec![text(2, "Please read carefully."), text(3, "This will delete everything."), ok.clone()];
     let what = ask(Kind::Ordinary, Action::Press(ok), all, None);
-    assert!(what.contains("This will delete everything.") && what.contains("1 more"), "{what}");
+    assert!(
+        what.contains("This will delete everything.") && what.contains("Please read carefully."),
+        "{what}"
+    );
     // Where an address really leads, and what Return would send.
     let enter = |kind, page, value: &str| {
         let c = Control { page, value: value.into(), ..control(2, Role::Field, "Message Ana", 1) };

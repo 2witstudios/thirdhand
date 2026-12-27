@@ -18,6 +18,12 @@ pub(crate) fn flat(s: &str) -> String {
     one.chars().filter(|c| !turns(*c)).collect()
 }
 
+/// All of a text, in a question to the person: on one line, with nothing unseen in it, and no way to end
+/// the quotes around it.
+pub(crate) fn plainly(s: &str) -> String {
+    flat(s).chars().filter(|c| !invisible(*c)).map(|c| if "“”„‟".contains(c) { '"' } else { c }).collect()
+}
+
 /// At most this many characters, and a sign that there was more.
 pub(crate) fn clip(s: &str, most: usize) -> String {
     match s.char_indices().nth(most) {

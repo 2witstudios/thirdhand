@@ -15,6 +15,7 @@ use server::Served;
 /// Three clicks that each leave a mark, in an app that takes 200 ms for each.
 fn long(desk: &Desk) -> Value {
     desk.person.pace.slow.store(200, Ordering::SeqCst);
+    desk.person.yes.store(true, Ordering::SeqCst);
     Value::from(vec![json!({"do": "click", "target": "Import"}); 3])
 }
 

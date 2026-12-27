@@ -2,7 +2,7 @@
 
 use crate::known::*;
 use crate::letters::{disguised, ends_in, humps, readable, spaced, spelled, unmasked};
-use crate::lexicon::{At, Lexicon, NAMES as RISKY, entries, part};
+use crate::lexicon::{At, Hit, Lexicon, NAMES as RISKY, entries, part};
 use crate::phrases::*;
 use crate::risk::Risk;
 
@@ -24,10 +24,10 @@ pub(crate) fn risks(label: &str) -> Vec<Risk> {
 }
 
 fn spoken(clear: &str, words: &str) -> Vec<Risk> {
-    if has(words, LOSES) || holds(words, LOSES_UNSPACED) {
-        return vec![Risk::Delete];
-    }
-    if entries(HARMLESS).any(|e| e == words.trim()) || shows(clear, words) && !RISKY.begins(words) {
+    let loses = has(words, LOSES) || holds(words, LOSES_UNSPACED);
+    if !loses && (is(words, HARMLESS) || is(words, NAMES))
+        || !loses && shows(clear, words) && !RISKY.begins(words)
+    {
         return Vec::new();
     }
     let mut risks = said(&RISKY, words);
@@ -36,6 +36,9 @@ fn spoken(clear: &str, words: &str) -> Vec<Risk> {
     }
     if risks.is_empty() {
         risks.extend(spelled(words).and_then(|letters| RISKY.spelled(&letters)));
+    }
+    if loses && !risks.contains(&Risk::Delete) {
+        risks.push(Risk::Delete);
     }
     risks
 }
@@ -52,11 +55,22 @@ pub(crate) fn said(lexicon: &Lexicon, words: &str) -> Vec<Risk> {
     risks
 }
 
+/// Whether its only risky words are ones that mostly mean something milder: "Reset", "Merge". They still
+/// name what is asked, but the person may say not to ask again.
+pub(crate) fn doubtful(label: &str) -> bool {
+    let words = spaced(&readable(label));
+    let mild = |(_, hit): &(Risk, Hit)| entries(DOUBTFUL).any(|d| d == &words[hit.from..hit.to]);
+    let found = RISKY.find(&words);
+    amounts(label).is_empty() && !found.is_empty() && found.iter().all(mild)
+}
+
 /// Whether a button of this name is known to do no harm, wherever it stands.
 pub(crate) fn harmless(label: &str) -> bool {
     let clear = readable(label);
     let words = spaced(&clear);
-    let known = is(&words, NAMES) || opens_more(&clear) && is(&format!("{}... ", words.trim_end()), NAMES);
+    let known = is(&words, NAMES)
+        || is(&words, HARMLESS)
+        || opens_more(&clear) && is(&format!("{}... ", words.trim_end()), NAMES);
     let secret = has(&words, PASSWORDS) || holds(&words, PASSWORDS_UNSPACED);
     let shows = shows(&clear, &words) && said(&RISKY, &words).is_empty();
     !disguised(&words) && one(&clear) && amounts(label).is_empty() && !secret && (known || shows)
@@ -89,7 +103,8 @@ fn shows(clear: &str, words: &str) -> bool {
 /// Whether nothing stands in it but words, so that no second thing can hide behind a sign.
 fn one(clear: &str) -> bool {
     let bare = clear.trim().trim_end_matches(['.', ':']);
-    spaced(bare).trim().chars().count() == bare.split_whitespace().collect::<Vec<_>>().join(" ").chars().count()
+    spaced(bare).trim().chars().count()
+        == bare.split_whitespace().collect::<Vec<_>>().join(" ").chars().count()
         && !clear.trim().contains(['\n', '\r', '⏎'])
 }
 
@@ -119,11 +134,6 @@ pub(crate) fn answers(label: &str) -> Option<Answers> {
 /// Whether it agrees to something, though it calls itself a list or a tab.
 pub(crate) fn agrees(label: &str) -> bool {
     is(&spaced(&readable(label)), AGREES)
-}
-
-/// Whether nobody can tell what it is called.
-pub(crate) fn unnamed(label: &str) -> bool {
-    !readable(label).chars().any(char::is_alphanumeric)
 }
 
 /// Whether a field holds a password, though it may show it.
@@ -176,7 +186,11 @@ pub(crate) fn file(label: &str) -> bool {
         let capital = |s: &str| s.starts_with(char::is_uppercase);
         let initials = name.chars().count() == 1 && (capital(name) && capital(kind) || kind.len() == 1);
         let address = kind == "com" && !name.contains('.');
-        !name.is_empty() && letters && !initials && !address && !is(&format!(" {} ", word.to_lowercase()), NO_FILES)
+        !name.is_empty()
+            && letters
+            && !initials
+            && !address
+            && !is(&format!(" {} ", word.to_lowercase()), NO_FILES)
     })
 }
 
@@ -226,12 +240,24 @@ mod tests {
 
     #[test]
     fn known_names() {
-        for name in ["Undo", "Print…", "Show grid", "查看订单", "Nach oben anzeigen", "Find…", "OPEN…"] {
+        for name in ["Undo", "Print…", "Show grid", "查看订单", "Nach oben anzeigen", "Find…", "OPEN…"]
+        {
             assert!(harmless(name), "{name}");
         }
         for name in [
-            "", "Open", "Print", "Show password", "Show ➜ Delete all", "Preview\nPublish now", "View * Pay now",
-            "Copy = Send", "Preview and publish", "Browse", "Read for $5", "Undo, then send", "Merge",
+            "",
+            "Open",
+            "Print",
+            "Show password",
+            "Show ➜ Delete all",
+            "Preview\nPublish now",
+            "View * Pay now",
+            "Copy = Send",
+            "Preview and publish",
+            "Browse",
+            "Read for $5",
+            "Undo, then send",
+            "Merge",
         ] {
             assert!(!harmless(name), "{name}");
         }

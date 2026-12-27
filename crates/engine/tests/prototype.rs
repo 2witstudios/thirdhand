@@ -13,13 +13,20 @@ use engine::guard::{Ask, Caller, Question, Said, Trust};
 use engine::receipt::Receipt;
 use engine::{Call, Limits};
 use hands::Tick;
-use hands::fake::{Does, Manner, apps};
+use hands::fake::{Does, FakeApp, Manner, apps};
 use serde_json::json;
 
 const FORM: &str = "Form";
 
 fn form() -> Desk {
-    Desk::new(vec![apps::form(1)])
+    agreeing(apps::form(1))
+}
+
+/// Where the guard isn't what is tested, the person says yes to everything.
+fn agreeing(app: FakeApp) -> Desk {
+    let desk = Desk::new(vec![app]);
+    desk.person.yes.store(true, Ordering::SeqCst);
+    desk
 }
 
 #[track_caller]
@@ -51,7 +58,7 @@ fn the_form_is_filled_exactly_and_the_answer_waits_for_each_page() {
 
 #[test]
 fn refs_stay_the_same_and_come_back() {
-    let desk = Desk::new(vec![apps::settings(1)]);
+    let desk = agreeing(apps::settings(1));
     let first = desk.look("Settings");
     assert_eq!(first, desk.look("Settings"));
     desk.does(&[("click", "Backup", "")]);
@@ -126,7 +133,7 @@ fn whole_words_choose_and_parts_of_words_do_not() {
 
 #[test]
 fn a_long_table_shows_every_row_and_the_ones_that_changed() {
-    let desk = Desk::new(vec![apps::orders(1)]);
+    let desk = agreeing(apps::orders(1));
     let all = desk.look("Orders");
     assert_eq!(all.matches(" row ").count(), 60);
     let find = |n: u64| {
@@ -148,7 +155,7 @@ fn a_long_table_shows_every_row_and_the_ones_that_changed() {
 
 #[test]
 fn sliders_and_steppers_take_a_number() {
-    let desk = Desk::new(vec![apps::settings(1)]);
+    let desk = agreeing(apps::settings(1));
     let out = desk.does(&[
         ("click", "Dark", ""),
         ("click", "Sounds", ""),
@@ -167,7 +174,7 @@ fn sliders_and_steppers_take_a_number() {
 
 #[test]
 fn a_batch_stops_at_an_error() {
-    let desk = Desk::new(vec![apps::contacts(1)]);
+    let desk = agreeing(apps::contacts(1));
     let add = |name: &'static str, email: &'static str, said: &'static str| {
         [("type", "Name", name), ("type", "Email", email), ("click", "Add contact", ""), ("wait", said, "20")]
     };
@@ -184,7 +191,7 @@ fn a_batch_stops_at_an_error() {
 fn a_wait_ends_when_the_text_comes() {
     let mut app = apps::form(1);
     app.widgets[6].does = vec![Does::Later(2000, Box::new(Does::Page(1)))];
-    let desk = Desk::new(vec![app]);
+    let desk = agreeing(app);
     let out = desk.does(&[("click", "Continue", ""), ("wait", "Create customer", "30")]);
     assert_eq!(confirmed(&out), 1, "{}", out.text);
     assert!(desk.fake.world().now.0 < Duration::from_secs(4));
@@ -354,7 +361,7 @@ fn apps_that_are_off_limits_are_not_even_opened() {
 fn an_app_that_says_nothing_is_never_called_done() {
     let mut app = apps::form(1);
     app.manner = Manner::Quiet;
-    let desk = Desk::new(vec![app]);
+    let desk = agreeing(app);
     let out = desk.does(&[("click", "Newsletter", ""), ("click", "Import", ""), ("click", "Continue", "")]);
     // The checkbox shows its state. The buttons have none.
     assert_eq!(confirmed(&out), 1, "{}", out.text);

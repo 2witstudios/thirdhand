@@ -4,7 +4,7 @@
 use std::fmt;
 
 use crate::hands::{Action, App, Kind};
-use crate::known::{AT_ONCE, AT_ONCE_UNSPACED};
+use crate::known::{AT_ONCE, AT_ONCE_UNSPACED, OPENS};
 use crate::letters::{disguised, readable, spaced};
 use crate::names::{self, Answers, answers};
 use crate::reach::{Cursor, Thing, reach};
@@ -29,10 +29,10 @@ pub enum Risk {
     Open,
     /// It goes to an address, which can carry data out.
     Go,
-    /// It isn't known to do no harm.
-    Unclear,
     /// The agent says so.
     Marked,
+    /// It isn't known to do no harm.
+    Unclear,
 }
 
 impl fmt::Display for Risk {
@@ -149,12 +149,13 @@ fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
     if more {
         risks.extend(names::risks(value));
     }
-    if names::file(&c.label) || app.kind == Kind::Files && names::opens(&c.label) {
+    if names::file(&c.label) || app.kind == Kind::Files && opens(&c.label) {
         risks.push(Risk::Open);
     }
     let sentences: Vec<&str> = texts.iter().copied().filter(|t| sentence(t)).collect();
     let mut says = Vec::new();
-    let answer = answers(&c.label);
+    // "Yes" says nothing by itself, and nobody knows of a window where it would do no harm.
+    let (answer, agrees) = (answers(&c.label), names::agrees(&c.label));
     match answer {
         Some(_) if view.cut => risks.push(Risk::Unclear),
         Some(Answers::Agrees) => {
@@ -166,8 +167,11 @@ fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
             says.clone_from(&sentences);
         }
         None if names::saves(&c.label) && !c.page && app.kind != Kind::Browser => {
-            risks.extend(sentences.iter().flat_map(|t| crate::says::risks(t)));
-            says.clone_from(&sentences);
+            // "Replace the old one?" In a large window that is about something else.
+            if around.first().is_some_and(|w| w.role == Role::Dialog) {
+                risks.extend(sentences.iter().flat_map(|t| crate::says::risks(t)));
+                says.clone_from(&sentences);
+            }
         }
         None if risks.is_empty() && !more && names::harmless(&c.label) => {}
         None => {
@@ -175,7 +179,10 @@ fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
                 risks.push(Risk::Unclear);
             }
             // A small window is about one thing. In a large one, a warning is about something else.
-            if around.len() <= SMALL {
+            if agrees {
+                risks.extend(texts.iter().flat_map(|t| crate::says::risks(t)));
+                says.clone_from(&texts);
+            } else if around.len() <= SMALL {
                 risks.extend(sentences.iter().flat_map(|t| crate::says::risks(t)));
                 says.clone_from(&sentences);
             }
@@ -185,10 +192,14 @@ fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
     risks.dedup();
     let mut found = Found::all(risks, title(c))?;
     // What it says is part of what it is, where it only answers or stands in a window that asks.
-    let asks = answer.is_some() || around.first().is_some_and(|w| w.role == Role::Dialog);
+    let asks = agrees || answer.is_some() || around.first().is_some_and(|w| w.role == Role::Dialog);
     let written = around.iter().any(|a| a.role == Role::Area && !a.value.trim().is_empty());
-    let shown = !view.cut && !(app.kind == Kind::Browser && c.page) && !written && !more;
-    if found.risks == [Risk::Unclear] && shown && !at_once(&texts) && told(&c.label) {
+    // Every site's buttons come from the same browser, so there a habit would be for all of them.
+    let site = app.kind == Kind::Browser && c.page;
+    let shown = !(view.cut || site || written || more);
+    let mild =
+        found.risks == [Risk::Unclear] || found.risks == names::risks(&c.label) && names::doubtful(&c.label);
+    if mild && shown && !at_once(&texts) && told(&c.label) && !(agrees && says.is_empty()) {
         let mut habit = vec![app.key.clone(), c.role.word().to_owned(), c.label.clone()];
         habit.extend(says.iter().filter(|_| asks).map(|&t| t.to_owned()));
         found.habit = Some(habit);
@@ -200,6 +211,11 @@ fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
 /// Whether a person who reads the name knows what it says.
 fn told(label: &str) -> bool {
     !blank(label) && !disguised(&spaced(&readable(label)))
+}
+
+/// The names of keys, menus and buttons with which an app that keeps files opens them.
+fn opens(label: &str) -> bool {
+    names::has(&spaced(&readable(label)), OPENS)
 }
 
 fn blank(label: &str) -> bool {
@@ -246,13 +262,16 @@ fn pick(app: &App, of: &Control, option: &Control, view: &View) -> Option<Found>
 }
 
 fn at_once(texts: &[&str]) -> bool {
-    texts.iter().map(|t| spaced(&readable(t))).any(|w| names::has(&w, AT_ONCE) || names::holds(&w, AT_ONCE_UNSPACED))
+    texts
+        .iter()
+        .map(|t| spaced(&readable(t)))
+        .any(|w| names::has(&w, AT_ONCE) || names::holds(&w, AT_ONCE_UNSPACED))
 }
 
 fn item(app: &App, path: &[String]) -> Option<Found> {
     let last = path.last().map_or("", String::as_str);
     let mut risks: Vec<Risk> = path.iter().flat_map(|p| names::risks(p)).collect();
-    if names::file(last) || app.kind == Kind::Files && path.iter().any(|p| names::opens(p)) {
+    if names::file(last) || app.kind == Kind::Files && path.iter().any(|p| opens(p)) {
         risks.push(Risk::Open);
     }
     let inner = &path[..path.len().saturating_sub(1)];
@@ -277,7 +296,9 @@ fn sent(app: &App, field: Option<&Control>) -> Found {
             let risk = if sends { Risk::Send } else { Risk::Unclear };
             Found::new(risk, format!("Return in {}, which has {}", title(c), quoted(&c.value)))
         }
-        None if app.kind == Kind::Messenger => Found::new(Risk::Send, "Return, which may send what is written"),
+        None if app.kind == Kind::Messenger => {
+            Found::new(Risk::Send, "Return, which may send what is written")
+        }
         None => Found::new(Risk::Unclear, "Return, with nothing that shows what it does"),
     }
 }

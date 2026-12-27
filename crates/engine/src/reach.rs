@@ -66,7 +66,7 @@ pub(crate) fn reach(app: &App, action: &Action, view: &View) -> Vec<Thing> {
             all.extend(item.path.last().filter(|l| pastes(l)).map(|_| Thing::Written(cursor(view))));
             all
         }
-        Action::Keys(chord, _) => keys(app, chord, view),
+        Action::Keys(chord, at) => keys(app, chord, at.as_ref(), view),
         Action::Start(Some(file)) => vec![Thing::File(file.clone())],
         Action::Unfold(_) | Action::Fold(_) | Action::Focus(_) => Vec::new(),
         Action::Start(None) | Action::Front => Vec::new(),
@@ -89,7 +89,11 @@ pub(crate) fn cursor(view: &View) -> Cursor {
 
 fn picked(of: Control, option: Control) -> Thing {
     // A button that opens a list says what the list is for: Share, then Mail.
-    if of.role == Role::MenuButton { Thing::Item(vec![of.label, option.label]) } else { Thing::Picked { of, option } }
+    if of.role == Role::MenuButton {
+        Thing::Item(vec![of.label, option.label])
+    } else {
+        Thing::Picked { of, option }
+    }
 }
 
 fn press(c: &Control, view: &View) -> Vec<Thing> {
@@ -117,8 +121,11 @@ fn open(app: &App, c: &Control, view: &View) -> Vec<Thing> {
     if content || runs { vec![Thing::Opened(c.clone())] } else { press(c, view) }
 }
 
-fn keys(app: &App, chord: &Chord, view: &View) -> Vec<Thing> {
-    let at = cursor(view);
+fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thing> {
+    let at = match (cursor(view), at) {
+        (Cursor::Nowhere, Some(c)) => Cursor::In(now(c, view)),
+        (at, _) => at,
+    };
     let key = chord.key.as_str();
     let on = if let Cursor::In(c) = &at { Some(c) } else { None };
     let writing = on.is_some_and(|c| c.role.writes());
@@ -128,13 +135,14 @@ fn keys(app: &App, chord: &Chord, view: &View) -> Vec<Thing> {
         "tab" => return Vec::new(),
         "delete" | "backspace" if chord.commands() || !writing && at != Cursor::Unseen => {
             let selected = view.controls.iter().filter(|c| c.selected && c.role != Role::Tab);
-            let mut all: Vec<Control> = on.filter(|c| !c.selected).into_iter().chain(selected).cloned().collect();
+            let mut all: Vec<Control> =
+                on.filter(|c| !c.selected).into_iter().chain(selected).cloned().collect();
             all.dedup();
             return vec![Thing::Removed(all)];
         }
         "delete" | "backspace" => return vec![Thing::Written(at)],
         "d" if files && chord.commands() => return vec![Thing::Removed(on.cloned().into_iter().collect())],
-        "return" | "o" | "down" if files && !writing && (key == "return" || chord.commands()) => {
+        "o" | "down" if files && chord.commands() => {
             return vec![on.map_or(Thing::Dark("open what is selected"), |c| Thing::Opened(c.clone()))];
         }
         "return" => return enter(app, chord, &at, view),
@@ -143,7 +151,11 @@ fn keys(app: &App, chord: &Chord, view: &View) -> Vec<Thing> {
     }
     if at == Cursor::Unseen && (key.chars().count() == 1 || !MOVES.contains(&key)) {
         let types = !chord.commands() || key == "v";
-        return vec![if types { Thing::Written(at) } else { Thing::Dark("keys for something that isn't shown") }];
+        return vec![if types {
+            Thing::Written(at)
+        } else {
+            Thing::Dark("keys for something that isn't shown")
+        }];
     }
     if chord.commands() {
         let list = if chord.shift { TAME_SHIFTED } else { TAME };
@@ -169,7 +181,11 @@ fn keys(app: &App, chord: &Chord, view: &View) -> Vec<Thing> {
 /// An arrow or the like, which chooses where there is something to choose.
 fn moves(app: &App, at: &Cursor, view: &View) -> Vec<Thing> {
     let Cursor::In(c) = at else {
-        return if *at == Cursor::Unseen { vec![Thing::Dark("keys for something that isn't shown")] } else { Vec::new() };
+        return if *at == Cursor::Unseen {
+            vec![Thing::Dark("keys for something that isn't shown")]
+        } else {
+            Vec::new()
+        };
     };
     match c.role {
         role if role.counts() => vec![Thing::Set(c.clone())],
@@ -226,8 +242,12 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
                 () => all.push(Thing::Sent(Some(c.clone()))),
             }
         }
-        Cursor::In(c) if chord.commands() => all.push(Thing::Sent(Some(c.clone()).filter(|c| c.role.writes()))),
-        Cursor::In(c) if matches!(c.role, Role::Row | Role::Image) => all.extend(open(app, c, view)),
+        Cursor::In(c) if chord.commands() => {
+            all.push(Thing::Sent(Some(c.clone()).filter(|c| c.role.writes())))
+        }
+        Cursor::In(c) if app.kind == Kind::Files || matches!(c.role, Role::Row | Role::Image) => {
+            all.extend(open(app, c, view))
+        }
         Cursor::In(c) => all.extend(by_key(c, view)),
     }
     // Wherever the cursor is, Return may press the window's own button.

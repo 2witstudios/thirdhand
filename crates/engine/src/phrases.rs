@@ -40,7 +40,8 @@ pub(crate) const LOSES: &str = "don't save, do not save, dont save, don't keep, 
     niet opslaan, niet bewaren, zonder opslaan, spara inte, utan att spara, gem ikke, ikke lagre, nie zapisuj, \
     bez zapisywania, kaydetme, kaydetmeden, не сохранять, без сохранения, neukládat";
 /// The same without spaces.
-pub(crate) const LOSES_UNSPACED: &str = "不保存, 不存储, 不儲存, 保存しない, 保存せず, 저장 안 함, 저장 안함, 저장하지 않";
+pub(crate) const LOSES_UNSPACED: &str =
+    "不保存, 不存储, 不儲存, 保存しない, 保存せず, 저장 안 함, 저장 안함, 저장하지 않";
 /// What saving is called. Refusing it loses something.
 pub(crate) const SAVING: &str = "save, resume, speichern, sichern, fortsetzen, enregistrer, reprendre, guardar, reanudar, salvar, retomar, \
     salvare, riprendere, opslaan, hervatten, spara, gem, lagre, zapisać, kaydet, kaydedilsin, сохранить, حفظ";
@@ -55,7 +56,7 @@ pub(crate) const THINGS_UNSPACED: &str = "日期, 明细, 详情, 詳情, 方式
 pub(crate) const HARMLESS: &str = "send to back, send backward, send backwards, bring forward, fast forward, skip forward, go forward, \
     forward 10 seconds, forward 15 seconds, forward 30 seconds, step forward, sort order, tab order, \
     reading order, stacking order, order by, in order, order details, order history, order number, \
-    order status, order total, sign in, sign out, sign up, sign language, dollar sign, plus sign, share price, \
+    order status, order total, sign in, sign out, sign language, dollar sign, plus sign, share price, \
     market share, post code, post office, blog post, next post, previous post, view post, edit post, open post, \
     new post, save post, release notes, release date, release year, press release, call history, call log, \
     reset zoom, reset view, reset filters, reset filter, reset layout, reset columns, reset rotation, \
@@ -85,7 +86,7 @@ pub(crate) const HARMLESS: &str = "send to back, send backward, send backwards, 
     cancellation policy, send receive, send receive settings, purchase date, push history, upload history, \
     donation history, send options, share options, sharing options, install options, upgrade options, \
     delivery options, payment options, shipping options, call settings, call waiting, call notes, tip jar, \
-    trust level, power of sale, subscribe to calendar feed, visa papperskorgen, visa historik, visa inköp, \
+    trust level, power of sale, visa papperskorgen, visa historik, visa inköp, \
     visa skickat";
 /// The same without spaces.
 pub(crate) const HARMLESS_UNSPACED: &str = "已发送, 已删除, 已购买, 已付款, 已发布, 已安装, 已分享, 已订阅, 已提交, 已上传, 最近删除, 购买记录, 购买历史, 购买日期, 订阅内容, 付款记录, 付款方式, 支付方式, 支付记录, \
