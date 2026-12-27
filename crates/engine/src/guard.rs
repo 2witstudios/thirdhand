@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::asking::{self, Exactly, Words};
 pub use crate::deed::No;
 use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
+use crate::folders::looks_into;
 use crate::found::Found;
 use crate::hands::{Action, App, Moment, Ticket};
 use crate::money::amounts;
@@ -16,6 +17,7 @@ use crate::names;
 use crate::place::{Place, Site};
 pub use crate::question::{Ask, Question, Said};
 use crate::reach::{Cursor, Thing, cursor, reach};
+use crate::reason::hint;
 use crate::risk::{self, Risk};
 use crate::rules::{Answer, By, Caller, Rule, What, Where};
 use crate::says::scope;
@@ -129,7 +131,7 @@ impl Guard {
     /// Judges one action by what the window shows now. `marked`: the agent itself calls it risky.
     /// `yes`: the person's answer, which counts for the very same question only.
     pub fn judge(&self, table: &Table, case: Case<'_>, yes: Option<&Yes>) -> Verdict {
-        let Case { app, action, view, marked, now } = case;
+        let Case { app, action, view, marked, stood, now } = case;
         let go = |app, action, by, yes| {
             let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
             Verdict::Go(Permit(Box::new(Leave { app, action, ticket, by, yes })))
@@ -141,7 +143,8 @@ impl Guard {
         if let Some(no) = barred(table, &app) {
             return Verdict::Never(no);
         }
-        let found = risk::of(&app, &action, view, marked);
+        let looks = !marked && looks_into(&app, &action, view, stood);
+        let found = risk::of(&app, &action, view, marked).filter(|_| !looks);
         let deed = deed(&app, &action, view, found.as_ref());
         // Being there comes first, and is asked by itself: until then nothing of the place is told, not even why
         // something can't be done there. Where it goes is a part of the step, and told with the whole address.
@@ -200,6 +203,7 @@ impl Guard {
                     app: plainly(&app.name),
                     window: title(&app, &action, view),
                     risk: found.risks[0],
+                    hint: hint(&deed.button.names),
                     what,
                     first,
                     caller: clip(&plainly(&table.caller().name), 40),
@@ -268,6 +272,7 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
         app: plainly(&app.name),
         window: String::new(),
         risk,
+        hint: None,
         first: what.clone(),
         what,
         caller: clip(&plainly(&table.caller().name), 40),
@@ -291,6 +296,8 @@ pub struct Case<'a> {
     pub view: &'a View,
     /// Whether the agent itself calls it risky.
     pub marked: bool,
+    /// Whether what it is done to was there before anything was done in the app for an agent.
+    pub stood: bool,
     /// The time, for the clocks that a window shows.
     pub now: Moment,
 }

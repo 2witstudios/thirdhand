@@ -176,6 +176,9 @@ fn a_new_app_or_website_is_asked_by_its_rule_alone() {
         ("https://example.com/a?b", "example.com", json!(["once", "job", "always"])),
         // Anyone on the way can be this one, so it isn't for good. Never still is.
         ("http://example.com/", "example.com:80", json!(["once", "job"])),
+        ("http://example.com:8080/", "example.com:8080", json!(["once", "job"])),
+        ("https://example.com:8443/", "example.com:8443", json!(["once", "job"])),
+        ("http://localhost:8080/", "localhost:8080", json!(["once", "job", "always"])),
     ] {
         let page = w(Role::Page, "Shop").at(address);
         let mut app = FakeApp::new(1, "App", vec![w(Role::Window, "Shop"), page]);

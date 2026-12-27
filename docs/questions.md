@@ -36,7 +36,7 @@ Besides `once` a question can offer:
 
 - **`job`**, if one rule can say it and it is known which job this is. thirdhand keeps that until the job ends.
 - **`always`**, together with the rule that it makes. thirdhand keeps nothing: whoever showed the question keeps the rule and sends it with the next call. "Never" comes back as `decline`, and is kept there too. For a rule about an app or a website alone the message is there and empty (`""`), and the chat puts the question in its own words.
-- **The rule without `always`**, where only "never" can be kept: for a page without encryption (`example.com:80`), and where the question left something out or the text for the button is too long. Such a rule has no `exactly`.
+- **The rule without `always`**, where only "never" can be kept: for a website with a port (`example.com:80`), and where the question left something out or the text for the button is too long. Such a rule has no `exactly`.
 
 In thirdhand's own window nobody keeps an "always" or a "never". The third button there is **"Allow until it closes"**. It holds until the program that asked disconnects, and **12 hours from that yes** at the latest, since some programs stay connected for weeks. Another connection begins with nothing, also from the same program. The 12 hours are measured twice: by the clock on the wall, and by one that nobody can set and that goes on while the computer sleeps. Whichever says 12 hours first ends the yes. If the two disagree by more than a minute on how long ago it was, somebody set the clock, forward or back, and the yes has ended: nobody could say any more how long ago it was given. On a platform without the second clock the button isn't offered.
 
@@ -107,3 +107,22 @@ So no single check is enough. An introduction counts only if all of these hold:
 The first two are PurePoint's to build, and thirdhand can't check the second from outside. So it takes introductions only from a version of the app that has both. None of this has been tried yet: when it is built, the three ways are tried again and each must be refused.
 
 One thing no introduction closes. PurePoint counts a process it can't trace to an agent as the person, for example one started through `launchctl` or `ssh localhost`, and its contract says so. An agent with a full shell can answer the real daemon that way.
+
+## 6. thirdhand's own window on Windows, and what it can't keep out
+
+The window takes a click only from the person's own mouse, pen or finger. A click that another program made, a message sent to the window, a key, and UI Automation all answer nothing. A key the person was already typing doesn't either. On hosted machines each of these ways is tried against it, and first against an ordinary form, where it has to press a button.
+
+**The limit: a program with the person's own rights.** Windows keeps apart what belongs to different people, not what one person runs. The ways above don't answer the question, and the window doesn't take a click while something lies over it. But such a program can go around it:
+
+- write into thirdhand's memory, or load code of its own into it
+- end thirdhand, or start a changed copy of it
+- show a window that looks like thirdhand's, so that the person presses something they don't understand
+- do the thing itself: work the other app directly, without thirdhand
+
+So the question holds back an agent that uses thirdhand's tools, and stray clicks and keys. It doesn't hold back a hostile program that already runs as the person. No window of ours could, and running thirdhand with more rights than the person has would only make it a better target.
+
+**Not tested yet:**
+
+- **A real click on Allow.** Hosted machines have no real mouse. It is on the owner's list of checks by hand.
+- **Remote Desktop.** Whether a click made at the other end counts as the person's isn't known. If it doesn't count, nobody can say yes that way until there is another way to answer.
+- **People who use only the keyboard, or software that clicks for them,** can't say yes here yet. For them every question ends as a no.

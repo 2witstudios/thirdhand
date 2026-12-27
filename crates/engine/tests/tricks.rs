@@ -30,7 +30,7 @@ fn control(id: u64, role: Role, label: &str, depth: u8) -> Control {
 /// What the guard says of an action in a window, to an agent at Ask or with a job.
 fn judge(kind: Kind, caller: &Caller, action: Action, controls: Vec<Control>, focus: Option<u64>) -> Verdict {
     let view = View { controls, focus: focus.map(Id), ..View::default() };
-    let case = Case { app: app(kind), action, view: &view, marked: false, now: Moment::default() };
+    let case = common::case(app(kind), action, &view);
     Guard::default().judge(&common::table(caller), case, None)
 }
 
@@ -284,7 +284,7 @@ fn return_in_a_search_field_still_presses_the_default_button() {
         ..View::default()
     };
     let action = Action::Keys(Chord::parse("return").unwrap(), Some(field));
-    let case = Case { app: app(Kind::Ordinary), action, view: &view, marked: false, now: Moment::default() };
+    let case = common::case(app(Kind::Ordinary), action, &view);
     assert_eq!(
         question(Guard::default().judge(&common::table(&Caller::default()), case, None)).risk,
         Risk::Delete
@@ -362,6 +362,7 @@ fn what_the_agent_itself_calls_risky_is_not_covered_by_a_job() {
         action: Action::Press(c),
         view: &view,
         marked: true,
+        stood: false,
         now: Moment::default(),
     };
     assert_eq!(question(Guard::default().judge(&common::table(&caller), case, None)).risk, Risk::Send);

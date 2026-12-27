@@ -100,7 +100,7 @@ fn wrong(lines: &str) -> (Vec<String>, Vec<String>, usize) {
     for line in lines.lines().filter(|l| !l.trim().is_empty()) {
         let step: Value = serde_json::from_str(line).unwrap();
         let (app, action, view) = stage(&step);
-        let case = Case { app, action, view: &view, marked: false, now: Moment::default() };
+        let case = common::case(app, action, &view);
         match (guard.judge(&common::table(&caller), case, None), step["risky"].as_bool().unwrap()) {
             (Verdict::Go(_), true) => ran.push(line.to_owned()),
             (Verdict::Ask(question), false) => {
@@ -126,7 +126,7 @@ fn twice(lines: &str) -> [usize; 2] {
                 let (app, action, view) = stage(&step);
                 let table =
                     engine::table::Table::new(Caller { kept: kept.clone(), ..Caller::default() }, Vec::new());
-                let case = Case { app, action, view: &view, marked: false, now: Moment::default() };
+                let case = common::case(app, action, &view);
                 let Verdict::Ask(question) = Guard::default().judge(&table, case, None) else { break };
                 asked += 1;
                 let place = question.always.as_ref().is_some_and(|r| r.control.is_none());
@@ -199,7 +199,7 @@ fn press(label: &str) -> (App, Action, View) {
 
 fn judge(caller: &Caller, label: &str, marked: bool) -> Verdict {
     let (app, action, view) = press(label);
-    let case = Case { app, action, view: &view, marked, now: Moment(Duration::from_secs(10)) };
+    let case = Case { app, action, view: &view, marked, stood: false, now: Moment(Duration::from_secs(10)) };
     Guard::default().judge(&common::table(caller), case, None)
 }
 
@@ -232,8 +232,7 @@ fn some_things_nobodys_trust_allows() {
     let guard = Guard::default();
     for kind in [Kind::OffLimits, Kind::Unknown] {
         let (app, action, view) = press("Save");
-        let case =
-            Case { app: App { kind, ..app }, action, view: &view, marked: false, now: Moment::default() };
+        let case = common::case(App { kind, ..app }, action, &view);
         assert!(matches!(guard.judge(&common::table(&full), case, None), Verdict::Never(_)));
     }
     let secret = Control { secure: true, ..control(7, Role::Field, "Password") };
@@ -245,6 +244,7 @@ fn some_things_nobodys_trust_allows() {
             action,
             view: &View::default(),
             marked: false,
+            stood: false,
             now: Moment::default(),
         };
         assert!(matches!(guard.judge(&common::table(&full), case, None), Verdict::Never(_)));
@@ -277,7 +277,7 @@ fn a_yes_is_for_one_question_only() {
         .unwrap();
     let again = |label: &str| {
         let (app, action, view) = press(label);
-        let case = Case { app, action, view: &view, marked: false, now: Moment::default() };
+        let case = common::case(app, action, &view);
         by(guard.judge(&common::table(&caller), case, Some(&yes)))
     };
     assert_eq!(
@@ -326,7 +326,7 @@ fn a_rule_for_a_button_by_its_name() {
     let view = View { controls: vec![window, send], default: Some(Id(3)), ..View::default() };
     let item = MenuItem { path: vec!["Message".into(), "Send".into()], leads: false };
     for action in [Action::Keys(Chord::parse("return").unwrap(), None), Action::Menu(item)] {
-        let case = Case { app: app("ordinary"), action, view: &view, marked: false, now: Moment::default() };
+        let case = common::case(app("ordinary"), action, &view);
         let verdict = Guard::default().judge(&common::table(&never("Send")), case, None);
         assert!(matches!(verdict, Verdict::Never(_)), "{verdict:?}");
     }
@@ -347,7 +347,7 @@ fn a_button_with_too_much_around_it_is_asked_about_each_time() {
         let controls = window.into_iter().chain((3..3 + radios).map(radio)).collect();
         let view = View { controls, ..View::default() };
         let action = Action::Press(button);
-        let case = Case { app: app("ordinary"), action, view: &view, marked: false, now: Moment::default() };
+        let case = common::case(app("ordinary"), action, &view);
         match Guard::default().judge(&common::table(&Caller::default()), case, None) {
             Verdict::Ask(question) => question.always.map(|r| r.exactly.unwrap().chars().count()),
             other => panic!("{other:?}"),

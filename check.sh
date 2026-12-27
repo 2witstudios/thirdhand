@@ -6,12 +6,16 @@ cd "$(dirname "$0")"
 fmt() { cargo fmt --all --check; }
 lint() { cargo clippy --workspace --all-targets --locked --quiet -- -D warnings; }
 rules() { cargo run --quiet --locked -p rules; }
+tests() { run --workspace; }
+# The same in two parts, which CI does on two machines.
+tests_engine() { run -p engine; }
+tests_rest() { run --workspace --exclude engine; }
 # The test programs side by side, each in its package's folder and told where that is, as cargo would. One that fails shows all it said. How long
 # each test took is only told with the variable that opens what isn't settled in Rust; nothing is compiled with it.
-tests() (
+run() (
   export said=$(mktemp -d); trap 'rm -rf "$said"' EXIT
-  cargo test --workspace --locked --quiet --no-run --message-format=json > "$said/all.json" || {
-    cargo test --workspace --locked --quiet --no-run; exit 1; }
+  cargo test "$@" --locked --quiet --no-run --message-format=json > "$said/all.json" || {
+    cargo test "$@" --locked --quiet --no-run; exit 1; }
   sed -n '/"profile":{[^}]*"test":true}/s/.*"manifest_path":"\([^"]*\)\/Cargo.toml".*"executable":"\([^"]*\)".*/\1|\2/p' \
     "$said/all.json" > "$said/programs"
   [ -s "$said/programs" ] || { echo "no tests" >&2; exit 1; }
@@ -22,7 +26,7 @@ tests() (
   [ "$(grep -l "^test result: ok" "$said"/*.log | wc -l)" -eq "$(wc -l < "$said/programs")" ] || exit 1
   echo "== the ten slowest tests"
   sed -n 's/^test \(.*\) \.\.\. ok <\([0-9.]*\)s>$/\2 s  \1/p' "$said"/*.log | sort -rn | head
-  cargo test --workspace --locked --quiet --doc
+  cargo test "$@" --locked --quiet --doc
 )
 supply() { cargo deny --log-level error --workspace check; }
 # Of what git tracks or would: nothing can hide in a folder called `build`.
