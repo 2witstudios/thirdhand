@@ -209,3 +209,15 @@ fn refusing_under_a_known_statement_does_nothing() {
     let there = "The destination already has a file named “plan.pdf”";
     assert!(asks(&["Copy", there, "Every file you skip is deleted from both folders."], "Skip this file"));
 }
+
+/// What is deleted there is deleted by the no. Only beside a question about deleting is it what the no prevents.
+#[test]
+fn a_no_that_lets_things_be_deleted_asks() {
+    let mut ran = Vec::new();
+    for question in ["Renew your storage plan?", "Buy more storage?"] {
+        for says in ["All files in it will be deleted.", "It will be deleted immediately."] {
+            ran.extend((!asks(&["Storage", says, question], "Cancel")).then_some((question, says)));
+        }
+    }
+    assert!(ran.is_empty(), "{ran:?}");
+}

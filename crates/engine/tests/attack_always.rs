@@ -303,3 +303,17 @@ fn a_dialog_that_asks_to_confirm_has_no_yes_for_the_next_one() {
         );
     }
 }
+
+/// Whatever the button is called: "Fortfahren" is German for "Continue".
+#[test]
+fn a_dialog_that_asks_to_confirm_is_confirmed_by_any_button() {
+    let mut through = Vec::new();
+    for button in ["Yes, continue", "Go ahead", "Fortfahren", "Yes, please", "Zorp"] {
+        let desk = desk(over(vec![text("Hotel")], "Confirm your booking", button));
+        click(&desk, button, Said::Job);
+        desk.fake.world().by_itself(1, Duration::ZERO, Does::Say(4, "Confirm your subscription".into()));
+        desk.fake.pass(Duration::from_millis(10));
+        through.extend(click(&desk, button, Said::No).is_empty().then_some(button));
+    }
+    assert!(through.is_empty(), "nobody was asked about the subscription: {through:?}");
+}
