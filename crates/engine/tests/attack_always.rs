@@ -379,3 +379,25 @@ fn a_long_dialog_confirms_by_a_click_and_by_return() {
         }
     }
 }
+
+/// A page can say outside the dialog it draws what that is about, and a dialog that says nothing belongs to what is around
+/// it. The question shows that line, so its yes doesn't last: so it was at d2475b0.
+#[test]
+fn ok_in_a_dialog_confirms_what_is_said_around_it() {
+    let mut lasting = Vec::new();
+    for button in ["OK", "Continue"] {
+        for (page, says) in [(true, "Room 4, two nights"), (true, ""), (false, "")] {
+            let mut all = over(vec![w(Role::Heading, "Confirm your booking")], says, button);
+            if says.is_empty() {
+                all.remove(3);
+                all[2].control.label.clear();
+            }
+            let all = all.into_iter().map(|c| if page { c.in_page() } else { c }).collect();
+            let mut desk = desk(all);
+            desk.caller = common::known(desk.caller);
+            let q = click(&desk, button, Said::No).remove(0);
+            lasting.extend(q.for_job.is_some().then_some((button, page, says)));
+        }
+    }
+    assert!(lasting.is_empty(), "{lasting:?}");
+}
