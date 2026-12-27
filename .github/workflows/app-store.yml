@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: rustup toolchain install
       - name: Every fault at every request
-        run: cargo test --locked -p app-store --test practice -- --nocapture
+        run: cargo test --locked -p app-store --test practice --test attack -- --nocapture
         env: { EVERY_FAULT: "1" }
 
   # The practice copy of the website, in a real Chrome without a window.

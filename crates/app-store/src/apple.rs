@@ -100,6 +100,15 @@ impl<'a> Apple<'a> {
         self.key.seal()
     }
 
+    /// The same value without any secret, however deep in it.
+    pub(crate) fn hidden(&self, value: &Value) -> Value {
+        match value {
+            Value::String(text) => Value::String(self.secrets.borrow().hide(text)),
+            Value::Array(all) => all.iter().map(|v| self.hidden(v)).collect(),
+            other => other.clone(),
+        }
+    }
+
     /// Something Apple said that may not be shown.
     pub fn keep_secret(&self, value: &Value) {
         self.secrets.borrow_mut().add(value.as_str().unwrap_or(""));

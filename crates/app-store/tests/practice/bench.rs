@@ -46,7 +46,7 @@ impl Desk {
         for (name, side) in [("one", 1), ("two", 2), ("eins", 3)] {
             fs::write(desk.dir.join(format!("{name}.png")), png(1290, 2796, side)).unwrap();
         }
-        fs::write(desk.dir.join("tour.mp4"), "not really a film").unwrap();
+        fs::write(desk.dir.join("tour.mp4"), "\0\0\0\x11ftypnot a film").unwrap();
         fs::write(desk.dir.join("brief.toml"), include_str!("brief.toml")).unwrap();
         desk
     }
@@ -79,7 +79,14 @@ impl Desk {
     }
 
     fn run_args(&self, args: &[&str], wire: &dyn Wire, env: &dyn Fn(&str) -> Option<String>) -> Ran {
-        let outside = Outside { env, wire: Some(wire), pace: FAST, now: &|| self.now.get(), person: None };
+        let outside = Outside {
+            env,
+            wire: Some(wire),
+            pace: FAST,
+            now: &|| self.now.get(),
+            person: None,
+            hidden: app_store::secrets::Secrets::default(),
+        };
         let mut said = String::new();
         let mut args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
         args.insert(1, self.dir.join("brief.toml").display().to_string());

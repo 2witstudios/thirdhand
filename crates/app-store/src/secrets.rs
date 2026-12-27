@@ -16,7 +16,7 @@ const LIFE: u64 = 15 * 60;
 const SHORTEST: usize = 4;
 
 /// Everything that may not be shown, kept to be taken out of whatever is said.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Secrets(BTreeSet<String>);
 
 impl Secrets {
@@ -43,6 +43,13 @@ impl fmt::Debug for Secrets {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Secrets({})", self.0.len())
     }
+}
+
+/// What only someone with this seal can make of a text, and nobody can guess the text from.
+pub(crate) fn sealed(seal: &[u8; 32], text: &str) -> String {
+    let inner = Sha256::new().chain_update(seal).chain_update(text).finalize();
+    let outer = Sha256::new().chain_update(seal).chain_update(inner).finalize();
+    outer.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// An App Store Connect API key.

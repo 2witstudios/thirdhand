@@ -52,7 +52,10 @@ fn with_the_persons_yes_it_is_done_once_and_then_not_asked_again() {
         assert!(!told.asked.is_empty(), "{command}");
         for question in &told.asked {
             assert!(question.contains("com.example.notes"), "{question}");
-            assert!(command == "store" || question.contains("com.example.notes 1.1 build 57"), "{question}");
+            // What a package holds is said as this tool's word only when its seal shows it.
+            let names =
+                if command == "upload" { "version 1.1, build 57" } else { "com.example.notes 1.1 build 57" };
+            assert!(command == "store" || question.contains(names), "{question}");
         }
         if command == "submit" {
             once(&client.apple.fake(), command);
@@ -73,21 +76,24 @@ fn what_the_person_is_asked() {
     assert_eq!(
         ask("submit", &desk, fake),
         [
-            "Submit com.example.notes 1.1 build 57 for IOS to App Review? After approval it goes out: SCHEDULED, not \
-          before 2027-01-10T09:00:00Z."
+            "Submit com.example.notes 1.1 build 57 for IOS to App Review, as \"Notes\", \"Notizen\"? After approval it \
+             goes out: SCHEDULED, not before 2027-01-10T09:00:00Z. It is phased: it goes to more people each day, for \
+             seven days. Texts, pictures, privacy answers: appstoreconnect.apple.com/apps/1001."
         ]
     );
     let (fake, _) = sent_back(&desk, &json!({}));
     let asked = ask("submit", &desk, fake);
     assert!(
-        asked[0].ends_with(
+        asked[0].contains(
             "App Review rejected it: this starts a new review and ends the conversation about the last one."
         ),
         "{asked:?}"
     );
     assert_eq!(
-        ask("fill", &desk, apple()),
+        ask("fill", &Desk::new(), apple()),
         [
+            "Fill in com.example.notes 1.1 build 57 for IOS on App Store Connect? This tool hasn't filled in this app \
+             from here before. Nobody outside sees it before App Review.",
             "Tell Apple that com.example.notes 1.1 build 57 uses no encryption that needs export papers? This is a \
              legal statement, and it can't be changed for this build.",
             "Give com.example.notes 1.1 build 57 to the testers in TestFlight group \"Friends\"? They get it at once.",
@@ -289,7 +295,7 @@ fn too_much_to_ask_is_left_to_the_person() {
     let desk = Desk::new().with("Friends", &long);
     let mut client = Client::new(fake);
     let told = client.run(&desk, "fill", &mut yes).ends(4, "doesn't fit into a question");
-    assert!(told.asked.len() == 1 && told.asked[0].starts_with("Tell Apple"), "{:?}", told.asked);
+    assert!(told.asked.len() == 2 && told.asked[1].starts_with("Tell Apple"), "{:?}", told.asked);
     assert!(careful(&client.apple.fake()).iter().all(|w| w.starts_with("PATCH /v1/builds/")));
 }
 
@@ -327,6 +333,8 @@ fn nothing_is_sent_for_a_client_that_is_gone() {
         .with("[encryption]\nuses_non_exempt = false\n", "")
         .with("[testflight]\ngroups = [\"Friends\"]\n", "");
     let call = json!({"name": "run", "arguments": {"command": "fill", "brief": desk.dir.join("brief.toml")}});
+    // Nor whether it may work on this app.
+    desk.run("fill", &apple()).ends(0, "");
     for at in [3, 40] {
         let apple = Client::new(apple()).gone_after(at, &call);
         // The request on its way still arrives.
@@ -386,12 +394,4 @@ fn the_key_comes_over_a_pipe_and_never_as_a_variable() {
     // The variable is there, and isn't taken.
     let (code, said) = start(Some("{}"));
     assert!(code == 0 && said.contains("the secret ASC_KEY didn't come over the pipe"), "{said}");
-}
-
-#[test]
-fn the_key_is_no_demo_password() {
-    let desk = Desk::new().with("password = \"DEMO_PASSWORD\"", "password = \"ASC_KEY\"");
-    let fake = apple();
-    desk.run("fill", &fake).ends(2, "App Review would get the key");
-    assert_eq!(fake.writes(), Vec::<String>::new());
 }

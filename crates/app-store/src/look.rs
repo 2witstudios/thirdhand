@@ -241,7 +241,7 @@ fn details(apple: &Apple<'_>, brief: &Brief, info: &Value, plan: &mut Plan) -> R
     Ok(())
 }
 
-const SLOTS: [&str; 6] = [
+pub(crate) const SLOTS: [&str; 6] = [
     "primaryCategory",
     "primarySubcategoryOne",
     "primarySubcategoryTwo",

@@ -39,7 +39,7 @@ fn description(fake: &Fake) -> String {
 }
 
 const ASKED: &str = "Replace 2 texts and settings in com.example.notes 1.1, which this tool didn't put there? They are \
-                     kept in brief.kept.jsonl beside the brief, so that they can be put back.";
+                     kept in a file beside the brief, so that they can be put back.";
 
 #[test]
 fn someone_elses_words_are_replaced_only_with_a_yes_and_kept() {
@@ -149,10 +149,10 @@ fn a_no_says_what_was_sent_before_it() {
     let mut count = 0;
     let told = client.run(&Desk::new(), "fill", &mut |q| {
         count += 1;
-        if count == 1 { yes(q) } else { no(q) }
+        if count < 3 { yes(q) } else { no(q) }
     });
     let told = told.ends(4, "Sent before that, and still there: ");
     let sent = told.said.split("still there: ").nth(1).unwrap();
     assert!(sent.contains("encryption") && sent.contains("en-US description"), "{sent}");
-    assert!(told.asked[1].contains("TestFlight"), "{:?}", told.asked);
+    assert!(told.asked[2].contains("TestFlight"), "{:?}", told.asked);
 }

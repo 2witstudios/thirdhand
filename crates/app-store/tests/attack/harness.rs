@@ -249,7 +249,7 @@ pub fn package(desk: &Desk, content: &str) -> std::path::PathBuf {
     fs::create_dir_all(place.export()).unwrap();
     let file = place.export().join("Notes.ipa");
     fs::write(&file, content).unwrap();
-    place.keep(&brief).unwrap();
+    place.keep(&brief, None).unwrap();
     file
 }
 
@@ -261,6 +261,7 @@ pub fn plant(desk: &Desk, name: &str, script: &str) {
 }
 
 /// Uses a tool of the real program, which gets its secrets over a real pipe. The first answer, and all it wrote.
+/// It takes the system's own `curl`, so a proxy that nobody runs keeps every request on this machine.
 pub fn program(desk: &Desk, command: &str) -> (Value, String) {
     let secrets = json!({"ASC_KEY": key(), "DEMO_NAME": "reviewer-1", "DEMO_PASSWORD": PASSWORD});
     let file = desk.dir.join("secrets");
@@ -269,6 +270,10 @@ pub fn program(desk: &Desk, command: &str) -> (Value, String) {
     let bin = env!("CARGO_BIN_EXE_app-store");
     run.args(["-c", "exec 4<&0; cat \"$1\" | \"$2\" mcp 3<&0 0<&4 4<&-", "sh"]).arg(&file).arg(bin);
     run.env("PATH", format!("{}:{}", desk.dir.display(), std::env::var("PATH").unwrap()));
+    for name in ["https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"] {
+        run.env(name, "http://127.0.0.1:9");
+    }
+    run.env_remove("no_proxy").env_remove("NO_PROXY");
     let mut run = run.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     let mut to = run.stdin.take().unwrap();
     writeln!(to, "{}", line(1, &call(desk, command))).unwrap();

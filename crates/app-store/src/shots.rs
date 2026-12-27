@@ -202,21 +202,24 @@ fn place(
         let marks = names.iter().filter_map(|n| media.get(n.as_str()));
         let want: Vec<Option<&Value>> = marks.map(|m| assets.get(&m.mark)).collect();
         let have: Vec<&Value> = there.iter().filter(|p| slot_of(p) == *slot).collect();
-        let Some(want) = want.into_iter().collect::<Option<Vec<&Value>>>() else {
-            if !have.is_empty() {
-                plan.later.push(Change {
-                    what: format!("{what}: what is there now"),
-                    have: json!(have.len()),
-                    want: json!(names),
-                });
-            }
-            // Its files come first. What is in the slot stays until they are ready.
-            continue;
-        };
         let asset = |p: &Value| p["relationships"][kind.one]["data"]["id"].clone();
+        let gone = |p: &Value| Change {
+            what: format!("{what}: placement {}", id(p)),
+            have: json!(shown(&asset(p), &with)),
+            want: Value::Null,
+        };
+        if want.iter().any(Option::is_none) {
+            // Its files come first. What is in the slot stays until they are ready.
+            let stays = |p: &&&Value| want.iter().flatten().any(|a| a["id"] == asset(p));
+            plan.later.extend(have.iter().filter(|p| !stays(p)).map(|p| gone(p)));
+            continue;
+        }
+        let want: Vec<&Value> = want.into_iter().flatten().collect();
         let order: Vec<Value> = want.iter().map(|a| a["id"].clone()).collect();
         if have.iter().map(|p| asset(p)).collect::<Vec<_>>() == order {
             plan.same.push(format!("{what}: {} in order", names.len()));
+            let now = json!(have.iter().map(|p| shown(&asset(p), &with)).collect::<Vec<_>>());
+            plan.orders.push(Change { what: format!("{what}: order"), have: now.clone(), want: now });
             continue;
         }
         let mut kept: Vec<&Value> = Vec::new();
@@ -226,8 +229,7 @@ fn place(
                 continue;
             }
             let act = Act::send("DELETE", format!("/v1/appAssetLibraryPlacements/{}", id(p)), Value::Null);
-            let what = format!("{what}: placement {}", id(p));
-            plan.writes.push(Write::one(what, json!(shown(&asset(p), &with)), Value::Null, act));
+            plan.writes.push(Write { changes: vec![gone(p)], act });
         }
         for (name, asset_) in names.iter().zip(&want) {
             if !kept.iter().any(|k| asset(k) == asset_["id"]) {
@@ -253,7 +255,11 @@ fn place(
             });
             let path = "/v1/appAssetLibraryPlacementOrderingRequests".to_owned();
             let act = Act::send("POST", path, json!({ "data": data }));
-            plan.writes.push(Write::one(format!("{what}: order"), json!("another order"), json!(names), act));
+            let in_order = |all: &mut dyn Iterator<Item = &Value>| {
+                json!(all.map(|a| shown(a, &with)).collect::<Vec<_>>())
+            };
+            let (was, will) = (in_order(&mut now.iter()), in_order(&mut order.iter()));
+            plan.writes.push(Write::one(format!("{what}: order"), was, will, act));
         }
     }
     Ok(())

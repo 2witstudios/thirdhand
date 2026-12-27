@@ -13,19 +13,20 @@ use crate::project::Place;
 use crate::signing;
 use crate::trouble::Trouble;
 
-/// Builds the brief's version. `key` is the contents of the `.p8` file, for cloud signing only.
+/// Builds the brief's version. `key` is the contents of the `.p8` file, for cloud signing only; `seal` marks what was
+/// made; `system` takes only the system's own programs, wherever the shell would look.
 pub(crate) fn build(
     brief: &Brief,
     project: &Project,
     dir: &Path,
-    key: Option<&str>,
+    (key, seal, system): (Option<&str>, Option<[u8; 32]>, bool),
     say: &mut dyn FnMut(&str),
 ) -> Result<(), Trouble> {
     let place = Place::of(brief, dir);
-    let xcode = Xcode { hidden: hidden(brief), logs: place.0.clone() };
+    let xcode = Xcode { hidden: hidden(brief), logs: place.0.clone(), system };
     not_running(&xcode, &brief.app.bundle_id)?;
     place.clear().map_err(|e| Trouble::Failed(format!("{}: {e}", place.0.display())))?;
-    let key = key.map(KeyFile::write).transpose();
+    let key = key.map(|k| KeyFile::write(k, system)).transpose();
     let key = key.map_err(|e| Trouble::Failed(format!("the key for Xcode couldn't be written: {e}")))?;
     let sign = key.as_ref().map(|k| cloud(brief, k)).unwrap_or_default();
 
@@ -72,7 +73,7 @@ pub(crate) fn build(
     export.extend(sign);
     say("exporting, signed for the store");
     xcode.run(&export, "export")?;
-    let media = place.keep(brief).map_err(Trouble::Failed)?;
+    let media = place.keep(brief, seal.as_ref()).map_err(Trouble::Failed)?;
     say(&format!("built {} ({} bytes). Nothing was uploaded", media.path.display(), media.size));
     Ok(())
 }
@@ -173,6 +174,7 @@ fn hidden(brief: &Brief) -> Vec<String> {
 struct Xcode {
     hidden: Vec<String>,
     logs: PathBuf,
+    system: bool,
 }
 
 impl Xcode {
@@ -181,6 +183,8 @@ impl Xcode {
     }
 
     fn command(&self, program: &str) -> Command {
+        let folder = if program == "ps" { "/bin" } else { "/usr/bin" };
+        let program = if self.system { format!("{folder}/{program}") } else { program.to_owned() };
         let mut command = Command::new(program);
         self.hidden.iter().for_each(|name| {
             command.env_remove(name);

@@ -144,5 +144,5 @@ fn the_question_names_what_goes_with_it() {
     post(&site, "/practice/reject", &json!({}));
     let mut client = Client::new(site.apple);
     let told = client.run(&desk, "submit", &mut yes).ends(0, "Submitted: ");
-    assert!(told.asked[0].ends_with("With it goes: in-app event Winter week."), "{:?}", told.asked);
+    assert!(told.asked.concat().contains("With it goes: in-app event Winter week."), "{:?}", told.asked);
 }

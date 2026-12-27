@@ -1,5 +1,5 @@
-//! An outsider's attacks on `app-store mcp`. `holes` and `keeping_holes` fail as long as what they claim is true; `held` passes, because
-//! these defences couldn't be broken.
+//! An outsider's attacks on `app-store mcp`. Everything in `holes` and `keeping_holes` was open once and is closed
+//! now; what is in `held` couldn't be broken.
 #![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::panic, dead_code, unreachable_pub)]
 

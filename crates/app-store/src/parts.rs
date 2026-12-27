@@ -8,6 +8,9 @@ use crate::look::{Ready, id};
 use crate::plan::{Act, Plan, Waiting, Want, Write, link};
 use crate::trouble::Trouble;
 
+/// How a change is called that gives the build to a group, before the group's name.
+pub(crate) const TESTERS: &str = "TestFlight group ";
+
 /// The build: that Apple has it, its encryption, and that the version carries it. Returns it when it can be used.
 pub(crate) fn build(
     apple: &Apple<'_>,
@@ -98,7 +101,7 @@ pub(crate) fn testers(
             plan.questions.push(format!("{what}: Apple has {count} groups of that name, and it takes one"));
             continue;
         };
-        let what = format!("TestFlight group {name}");
+        let what = format!("{TESTERS}{name}");
         let path = format!("/v1/betaGroups/{}/relationships/builds", id(group));
         let all = group["attributes"]["hasAccessToAllBuilds"] == true;
         if all || apple.list(&path)?.iter().any(|b| b["id"] == build["id"]) {

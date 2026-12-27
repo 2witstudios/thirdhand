@@ -97,7 +97,14 @@ fn not_even_when_an_error_quotes_the_request() {
     let args = ["fill".to_owned(), desk.dir.join("brief.toml").display().to_string()];
     let code = run(
         &args,
-        &Outside { env: &env, wire: Some(&echo), pace: FAST, now: &|| 0, person: None },
+        &Outside {
+            env: &env,
+            wire: Some(&echo),
+            pace: FAST,
+            now: &|| 0,
+            person: None,
+            hidden: app_store::secrets::Secrets::default(),
+        },
         &mut |l| said += &format!("{l}\n"),
     );
     assert!(*echo.1.borrow() && said.contains("[hidden]"), "{said}");

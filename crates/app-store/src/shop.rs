@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 use crate::apple::Apple;
 use crate::brief::{Brief, Countries, Store};
 use crate::fill::{self, Bound};
+use crate::live::{Live, live};
 use crate::look::id;
 use crate::moment::day;
 use crate::person::Yes;
@@ -314,10 +315,12 @@ pub(crate) fn store(
     let seen = plan.writes.iter().flat_map(|w| &w.changes).map(Change::exact).collect();
     if let Yes::Person(person) = yes {
         let live_now = live(apple, app)?;
-        let when = if live_now {
-            "It is on the App Store, so this reaches people at once, without a review."
-        } else {
-            "It isn't on the App Store yet."
+        let when = match live_now {
+            Live::Yes => "It is on the App Store, so this reaches people at once, without a review.",
+            Live::No => "It isn't on the App Store yet.",
+            Live::Perhaps => {
+                "It is on its way to the App Store or there already, so this can reach people at once, without a review."
+            }
         };
         let ask = |c: &String| format!("Change this for {}? {c}. {when}", brief.app.bundle_id);
         person.agrees(&named.iter().map(ask).collect::<Vec<_>>())?;
@@ -339,7 +342,7 @@ pub(crate) fn store(
                 "The code is for other changes than there are now. Nothing was changed. Show the person these:",
             );
         }
-        if live(apple, app)? {
+        if live(apple, app)? != Live::No {
             say("This app is on the App Store. These changes reach people at once, without a review:");
         }
         return Ok((
@@ -351,15 +354,6 @@ pub(crate) fn store(
     // The yes was for these and nothing else.
     let plan = fill::until_same(apple, &mut || look(apple, app, brief), Bound::Seen(&seen), say)?;
     Ok((plan, String::new()))
-}
-
-/// Whether any version, on any platform, is or was on the store.
-fn live(apple: &Apple<'_>, app: &Value) -> Result<bool, Trouble> {
-    const LIVE: [&str; 3] = ["READY_FOR_DISTRIBUTION", "READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION"];
-    let versions = apple.list(&format!("/v1/apps/{}/appStoreVersions", id(app)))?;
-    Ok(versions
-        .iter()
-        .any(|v| v["attributes"]["appVersionState"].as_str().is_some_and(|s| LIVE.contains(&s))))
 }
 
 /// An amount in hundredths. Some currencies have none, and 5 is 5.00.

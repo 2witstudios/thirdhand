@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use app_store::apple::Pace;
 use app_store::mcp::Tools;
+use app_store::secrets::Secrets;
 use app_store::{Outside, run};
 
 fn main() -> ExitCode {
@@ -13,8 +14,14 @@ fn main() -> ExitCode {
         return mcp();
     }
     let env = |name: &str| std::env::var(name).ok();
-    let outside =
-        Outside { env: &env, wire: None, pace: Pace::default(), now: &app_store::moment::now, person: None };
+    let outside = Outside {
+        env: &env,
+        wire: None,
+        pace: Pace::default(),
+        now: &app_store::moment::now,
+        person: None,
+        hidden: Secrets::default(),
+    };
     ExitCode::from(run(&args, &outside, &mut |line| println!("{line}")))
 }
 

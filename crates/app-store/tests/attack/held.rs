@@ -1,8 +1,11 @@
 //! What was tried and didn't work.
 
 use std::fs;
+use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::{PermissionsExt, symlink};
 
+use app_store::mcp::Tools;
+use app_store::wire::Curl;
 use asc::api::{Fake, Fault, key};
 use serde_json::{Value, json};
 
@@ -133,11 +136,11 @@ fn trouble_after_the_yes_never_submits_twice() {
     let faults =
         [Fault::LostAfter, Fault::LostBefore, Fault::DoneBut500, Fault::Status(503), Fault::Late(40)];
     std::thread::scope(|scope| {
-        for fault in faults {
+        for (n, fault) in faults.into_iter().enumerate() {
             scope.spawn(move || {
                 let desk = quiet();
                 let before = filled(&desk);
-                for at in 0..40 {
+                for at in (0..40).filter(|at| crate::bench::turn(*at as usize + n, 4)) {
                     let fake = apple();
                     fake.store.replace(before.store.borrow().clone());
                     let mut client = Client::new(fake);
@@ -212,20 +215,38 @@ fn the_legal_statement_isnt_made_twice() {
     assert!(!client.apple.writes().iter().any(|w| w.starts_with("PATCH /v1/builds/")));
 }
 
-/// Neither the key nor the demo account shows to a child of the real program, or in what it says.
+/// Neither the key nor the demo account shows to a child, or in what the program says.
 #[test]
 fn no_child_can_find_the_key() {
     let desk = Desk::new();
     let look = "echo \"$@\" >> \"$d/seen\"; env >> \"$d/seen\"; cat <&3 >> \"$d/seen\" 2>/dev/null\n\
                 cat > /dev/null; printf '\\n401 '\n";
     plant(&desk, "curl", look);
-    let (_, said) = program(&desk, "compare");
-    let seen = fs::read_to_string(desk.dir.join("seen")).unwrap();
-    assert!(seen.contains("--config"), "it wasn't used: {said}");
-    let line = key().lines().nth(1).unwrap().to_owned();
-    for secret in [line.as_str(), PASSWORD, "reviewer-1", "eyJ"] {
-        assert!(!seen.contains(secret) && !said.contains(secret), "{secret}");
-    }
+    let secrets = json!({"ASC_KEY": key(), "DEMO_NAME": "reviewer-1", "DEMO_PASSWORD": PASSWORD}).to_string();
+    let curl = Curl { program: desk.dir.join("curl"), keep_from: vec!["ASC_KEY".to_owned()] };
+    let (mut from, to) = std::io::pipe().unwrap();
+    let ask = line(1, &call(&desk, "compare")).to_string() + "\n";
+    // It answers only while someone is there.
+    let (mine, mut end) = std::io::pipe().unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            let tools = Tools::new(&secrets, Some(&curl), crate::bench::FAST, &|| 1_000_000_000).unwrap();
+            tools.serve(BufReader::new(mine), to);
+        });
+        end.write_all(ask.as_bytes()).unwrap();
+        let mut said = String::new();
+        BufReader::new(&mut from).read_line(&mut said).unwrap();
+        drop(end);
+        let seen = fs::read_to_string(desk.dir.join("seen")).unwrap();
+        assert!(seen.contains("--config"), "it wasn't used: {said}");
+        // The program itself, with the system's curl and nobody to talk to.
+        let (_, whole) = program(&desk, "compare");
+        assert!(whole.contains("no connection"), "{whole}");
+        let line = key().lines().nth(1).unwrap().to_owned();
+        for secret in [line.as_str(), PASSWORD, "reviewer-1", "eyJ"] {
+            assert!(![&seen, &said, &whole].iter().any(|s| s.contains(secret)), "{secret}");
+        }
+    });
 }
 
 /// Every mix of yes and no to all the questions of a `fill` that has something of each kind to ask. What got a no,

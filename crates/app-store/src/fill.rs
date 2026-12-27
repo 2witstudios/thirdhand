@@ -10,8 +10,9 @@ use serde_json::{Value, json};
 use crate::apple::Apple;
 use crate::brief::Brief;
 use crate::check::Media;
-use crate::kept::Kept;
+use crate::kept::{self, Kept};
 use crate::look::{Ready, look};
+use crate::own::Own;
 use crate::person::{self, Yes};
 use crate::plan::{Act, Change, Plan, Write};
 use crate::trouble::Trouble;
@@ -29,7 +30,7 @@ pub(crate) fn fill(
     apple: &Apple<'_>,
     app: &Value,
     ready: &Ready,
-    (yes, kept, now): (Yes<'_>, &Kept, u64),
+    (yes, kept, now): (Yes<'_>, &Kept<'_>, u64),
     say: &mut dyn FnMut(&str),
 ) -> Result<Plan, Trouble> {
     until_same(apple, &mut || look(apple, app, ready), Bound::Fills(yes, &ready.brief, kept, now), say)
@@ -41,7 +42,7 @@ pub(crate) enum Bound<'a> {
     Seen(&'a BTreeSet<String>),
     /// Whatever differs. What it replaces is kept. If the person can be asked, they are, before a write that reaches
     /// people, can't be undone, or replaces what somebody else did.
-    Fills(Yes<'a>, &'a Brief, &'a Kept, u64),
+    Fills(Yes<'a>, &'a Brief, &'a Kept<'a>, u64),
 }
 
 /// Looks, writes what differs, and looks again until nothing does.
@@ -53,7 +54,9 @@ pub(crate) fn until_same(
 ) -> Result<Plan, Trouble> {
     // The changes Apple accepted, the writes it refused, and those that got lost.
     let (mut accepted, mut refused) = (BTreeSet::<String>::new(), BTreeSet::<String>::new());
-    let mut missing: BTreeMap<String, u32> = BTreeMap::new();
+    let mut missing: BTreeMap<String, (u32, Write)> = BTreeMap::new();
+    // Those that arrived although their answer got lost, and those that never showed.
+    let (mut arrived, mut perhaps) = (BTreeSet::<String>::new(), BTreeSet::<String>::new());
     let (mut lost, mut looks) = (0, 0);
     // The changes the person said yes to, whether this run made the version, and how much it replaced.
     let (mut agreed, mut fresh, mut replaced) = (BTreeSet::<String>::new(), false, 0);
@@ -66,7 +69,27 @@ pub(crate) fn until_same(
         let open: Vec<&Write> = plan.writes.iter().filter(|w| !refused.contains(&w.name())).collect();
         let settled = open.is_empty() && !plan.waiting.iter().any(|w| w.soon);
         // While a write is missing nothing else is sent: the others may need it.
-        missing.retain(|name, n| *n > 0 && open.iter().any(|w| w.name() == *name));
+        let waits = |name: &String| open.iter().any(|w| w.name() == *name);
+        let over = missing.extract_if(.., |name, (n, _)| *n == 0 || !waits(name));
+        for (name, (_, write)) in over.collect::<Vec<_>>() {
+            if waits(&name) {
+                perhaps.insert(name);
+                continue;
+            }
+            fresh |= makes_the_version(&write);
+            arrived.extend(write.changes.iter().map(|c| c.what.clone()));
+            if let Bound::Fills(_, _, kept, _) = bound {
+                let shows = |c: &&Change| plan.same.contains(&c.what) || c.what.contains(": ");
+                kept.own(write.changes.iter().filter(shows))?;
+            }
+        }
+        if let Bound::Fills(_, _, kept, _) = bound {
+            let ours = |c: &&Change| {
+                let mut slot = accepted.union(&arrived).filter(|a| a.contains(": "));
+                slot.any(|a| kept::field(a) == kept::field(&c.what))
+            };
+            kept.own(plan.orders.iter().filter(ours))?;
+        }
         if let (Some(question), Some(name)) = (plan.questions.first(), missing.keys().next()) {
             return Err(Trouble::Unknown(format!("{name}. After that, a question came up: {question}")));
         }
@@ -85,7 +108,7 @@ pub(crate) fn until_same(
                 let gone = missing.into_keys().next();
                 return gone.map_or(Ok(plan), |name| Err(Trouble::Unknown(name)));
             }
-            missing.values_mut().for_each(|n| *n = n.saturating_sub(1));
+            missing.values_mut().for_each(|(n, _)| *n = n.saturating_sub(1));
             sleep(apple.pace.look * (1 + looks / 5));
             continue;
         }
@@ -97,19 +120,27 @@ pub(crate) fn until_same(
                 }
             }
             Bound::Fills(Yes::Person(person), brief, kept, _) => {
-                let changes = |w: &&Write| w.changes.iter().map(Change::exact).collect::<Vec<_>>();
-                let mut open = person::about(brief, &now, kept, fresh);
-                open.retain(|_, writes| !writes.iter().flat_map(changes).all(|c| agreed.contains(&c)));
+                let mut open = person::about(brief, &now, &plan.later, kept, fresh);
+                // One without changes is about the app as a whole, and comes once.
+                open.retain(|_, all| all.is_empty() || !all.iter().all(|c| agreed.contains(&c.exact())));
                 if !open.is_empty() {
+                    let sent: BTreeSet<&String> = accepted.union(&arrived).collect();
                     person
                         .agrees(&open.keys().cloned().collect::<Vec<_>>())
-                        .map_err(|e| after(e, &accepted))?;
-                    agreed.extend(open.values().flatten().flat_map(changes));
+                        .map_err(|e| after(e, &sent, &perhaps))?;
+                    agreed.extend(open.values().flatten().map(|c| c.exact()));
+                    if now.iter().any(|w| kept::fills(w)) {
+                        kept.know_app()?;
+                    }
                     // That took a while: only what still differs in the same way is written.
                     continue;
                 }
             }
-            Bound::Fills(Yes::Code(_), ..) => {}
+            Bound::Fills(Yes::Code(_), _, kept, _) => {
+                if now.iter().any(|w| kept::fills(w)) {
+                    kept.know_app()?;
+                }
+            }
         }
         for write in now {
             if let Bound::Fills(_, _, kept, now) = bound {
@@ -121,13 +152,17 @@ pub(crate) fn until_same(
             }
             match make(apple, &write.act) {
                 Ok(()) => {
-                    fresh |= matches!(&write.act, Act::Send { path, .. } if path == "/v1/appStoreVersions");
+                    fresh |= makes_the_version(write);
+                    perhaps.remove(&write.name());
+                    if let Bound::Fills(_, _, kept, _) = bound {
+                        kept.own(write.changes.iter())?;
+                    }
                     accepted.extend(write.changes.iter().map(|c| c.what.clone()));
                     write.changes.iter().for_each(|c| say(&format!("wrote   {c}")));
                 }
                 Err(Trouble::Unknown(e)) if lost < LOST => {
                     lost += 1;
-                    missing.insert(write.name(), MISSING);
+                    missing.insert(write.name(), (MISSING, write.clone()));
                     say(&format!("lost    {}: {e}. Looking at what Apple has", write.name()));
                     // It may still be on its way.
                     sleep(apple.pace.look * 3);
@@ -145,17 +180,24 @@ pub(crate) fn until_same(
 }
 
 /// A no says what was sent before it: a yes to one question isn't undone by a no to the next.
-fn after(no: Trouble, accepted: &BTreeSet<String>) -> Trouble {
-    match no {
-        Trouble::Person(no) if accepted.is_empty() => {
-            Trouble::Person(format!("{no} Nothing was sent before that."))
-        }
-        Trouble::Person(no) => {
-            let sent = accepted.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
-            Trouble::Person(format!("{no} Sent before that, and still there: {sent}"))
-        }
-        e => e,
-    }
+fn after(no: Trouble, sent: &BTreeSet<&String>, perhaps: &BTreeSet<String>) -> Trouble {
+    let Trouble::Person(no) = no else { return no };
+    let list =
+        |all: &mut dyn Iterator<Item = &String>| all.map(String::as_str).collect::<Vec<_>>().join(", ");
+    let sent = match list(&mut sent.iter().copied()) {
+        none if none.is_empty() && perhaps.is_empty() => " Nothing was sent before that.".to_owned(),
+        none if none.is_empty() => String::new(),
+        sent => format!(" Sent before that, and still there: {sent}"),
+    };
+    let lost = match list(&mut perhaps.iter()) {
+        none if none.is_empty() => String::new(),
+        lost => format!(" Sent, and nobody knows whether it arrived: {lost}"),
+    };
+    Trouble::Person(format!("{no}{sent}{lost}"))
+}
+
+fn makes_the_version(write: &Write) -> bool {
+    matches!(&write.act, Act::Send { path, .. } if path == "/v1/appStoreVersions")
 }
 
 fn make(apple: &Apple<'_>, act: &Act) -> Result<(), Trouble> {
@@ -166,6 +208,7 @@ fn make(apple: &Apple<'_>, act: &Act) -> Result<(), Trouble> {
 }
 
 fn upload(apple: &Apple<'_>, media: &Media, library: &str, reserved: Option<&Value>) -> Result<(), Trouble> {
+    let own = Own::of(media)?;
     let kind = if media.picture.is_some() { "appAssetLibraryImages" } else { "appAssetLibraryVideos" };
     let place = match reserved {
         Some(place) => place.clone(),
@@ -183,7 +226,7 @@ fn upload(apple: &Apple<'_>, media: &Media, library: &str, reserved: Option<&Val
             apple.write("POST", &format!("/v1/{kind}"), &body)?["data"].take()
         }
     };
-    send_parts(apple, media, &place["attributes"]["uploadOperations"])?;
+    send_parts(apple, &own.media, &place["attributes"]["uploadOperations"])?;
     let id = &place["id"];
     let body = json!({ "data": { "type": kind, "id": id, "attributes": { "uploaded": true } } });
     apple.write("PATCH", &format!("/v1/{kind}/{}", id.as_str().unwrap_or("")), &body).map(drop)

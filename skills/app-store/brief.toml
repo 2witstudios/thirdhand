@@ -52,7 +52,7 @@ version = ""             # what people see, such as 1.10
 #: support_url = "https://example.com/help"
 #: marketing_url = ""
 
-# Files beside this one, in the order shown, up to 10 for a slot. An unknown slot is answered with Apple's list.
+# Files beside this one or in folders beside it, never links, in the order shown, up to 10 for a slot. An unknown slot is answered with Apple's list.
 #: [language.en-US.screenshots]
 #: IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE = ["one.png", "two.png"]
 #: [language.en-US.previews]            # up to 3. Leave the block empty for none

@@ -36,7 +36,7 @@ fn server(answer: &'static str) -> (String, JoinHandle<Vec<u8>>) {
 fn send(url: &str, method: &str, body: Body) -> Sent {
     let headers = vec![("Authorization".to_owned(), "Bearer t.o-k_en".to_owned())];
     let request = Request { method: method.to_owned(), url: url.to_owned(), headers, body };
-    Curl { keep_from: vec![] }.send(&request)
+    Curl::of_the_system().send(&request)
 }
 
 #[test]

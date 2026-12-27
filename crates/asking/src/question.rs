@@ -18,8 +18,10 @@ const KEY: &str = "allow";
 const ANSWERED_BY: &str = "dev.purepoint/answered-by";
 /// Why there is none.
 const UNANSWERED: &str = "dev.purepoint/unanswered";
-/// The longest question and app name that a chat takes.
-const LONGEST: (usize, usize) = (300, 100);
+/// The longest question that a chat takes, in characters.
+pub const LONGEST_QUESTION: usize = 300;
+/// That, and the longest app name.
+const LONGEST: (usize, usize) = (LONGEST_QUESTION, 100);
 
 /// How far a yes reaches. One that the question didn't offer is no answer to it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -164,7 +166,9 @@ pub fn flat(text: &str) -> String {
 
 /// Characters that have no shape of their own, and those that end a line or turn it around.
 fn unseen(c: char) -> bool {
-    matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+    // Among them letters and marks that fonts draw as nothing: names that differ only in one look the same.
+    matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
+        | '\u{180b}'..='\u{180f}' | '\u{2800}' | '\u{3164}' | '\u{ffa0}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
         | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
 }
 
@@ -205,6 +209,8 @@ pub(crate) struct Talk {
 struct State {
     /// Whom to tell. Nobody while the client is asking its user.
     waiting: Option<Waiting>,
+    /// The request that the open question went back to. Its client can still cancel it.
+    asked: Option<Value>,
     /// What brings a new request back to it, once: every question has its own.
     token: Option<String>,
     /// What the open question offers, and what came back.
@@ -241,11 +247,16 @@ impl Talk {
         !state.ended && state.token.as_deref() == Some(token)
     }
 
+    /// Whether its open question went back to this request.
+    pub(crate) fn asked(&self, id: &Value) -> bool {
+        self.state().asked.as_ref() == Some(id)
+    }
+
     /// Comes back with what the person said, and uses the token up. Gives the tool's answer, if it is
     /// done already.
     pub(crate) fn resume(&self, waiting: Waiting, responses: &Value) -> Option<Reply> {
         let mut state = self.state();
-        state.token = None;
+        (state.token, state.asked) = (None, None);
         if let Some((text, failed)) = state.kept.take() {
             return Some(Reply::Done { waiting, text, failed });
         }
@@ -290,6 +301,7 @@ impl Talk {
             let mut state = self.state();
             let Some(waiting) = state.waiting.take() else { return Answer::Nobody };
             (state.token, state.answer) = (Some(token), None);
+            state.asked = Some(waiting.id.clone());
             state.offers = question.offers();
             Reply::Ask { waiting, result }
         };

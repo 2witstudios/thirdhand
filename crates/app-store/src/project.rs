@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::brief::{Brief, Project};
 use crate::check::{Media, basics, open};
+use crate::own::inside;
+use crate::secrets::sealed;
 use crate::trouble::Trouble;
 
 /// How a build may be signed.
@@ -55,17 +57,8 @@ pub fn check(brief: &Brief, dir: &Path) -> Result<Project, Vec<String>> {
 pub fn numbers(brief: &Brief) -> Vec<String> {
     let mut found = Vec::new();
     basics(brief, &mut found);
-    let number = |b: &String| {
-        let parts: Vec<&str> = b.split('.').collect();
-        parts.len() <= 3
-            && parts.iter().all(|p| p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u32>().is_ok())
-    };
-    match &brief.release.build {
-        None => found.push("release.build: which build number? Higher than any before".to_owned()),
-        Some(build) if !number(build) => {
-            found.push(format!("release.build: \"{build}\" isn't one to three numbers with dots between"));
-        }
-        Some(_) => {}
+    if brief.release.build.is_none() {
+        found.push("release.build: which build number? Higher than any before".to_owned());
     }
     found
 }
@@ -89,6 +82,17 @@ pub struct Made {
     pub file: String,
     /// Its content's mark.
     pub mark: String,
+    /// Made with the App Store key over all the rest, if there was one: this tool built it and read the rest out of
+    /// the archive. Anyone can write the rest.
+    #[serde(default)]
+    pub seal: Option<String>,
+}
+
+impl Made {
+    fn sealed(&self, seal: &[u8; 32]) -> String {
+        let all = [&self.bundle_id, &self.platform, &self.version, &self.build, &self.file, &self.mark];
+        sealed(seal, &serde_json::json!(["built", all]).to_string())
+    }
 }
 
 impl Place {
@@ -124,7 +128,7 @@ impl Place {
     }
 
     /// Finds the one package of the export and writes down what it is.
-    pub fn keep(&self, brief: &Brief) -> Result<Media, String> {
+    pub fn keep(&self, brief: &Brief, seal: Option<&[u8; 32]>) -> Result<Media, String> {
         let end = package(&brief.app.platform).0;
         let files = fs::read_dir(self.export()).map_err(|e| format!("Xcode exported nothing: {e}"))?;
         let packages: Vec<PathBuf> =
@@ -134,13 +138,16 @@ impl Place {
         };
         let media = open(one).map_err(|e| format!("{}: {e}", one.display()))?;
         let file = one.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let text = serde_json::to_string_pretty(&made(brief, file, &media)).unwrap_or_default();
+        let mut made = made(brief, file, &media);
+        made.seal = seal.map(|s| made.sealed(s));
+        let text = serde_json::to_string_pretty(&made).unwrap_or_default();
         fs::write(self.receipt(), text).map_err(|e| format!("made.json: {e}"))?;
         Ok(media)
     }
 
-    /// The package of an earlier `build`, if it is the brief's and nobody changed it since.
-    pub fn package(&self, brief: &Brief) -> Result<Media, Trouble> {
+    /// The package of an earlier `build`, if it is the brief's and nobody changed it since. And whether its seal shows
+    /// that this tool built it.
+    pub fn package(&self, brief: &Brief, seal: &[u8; 32]) -> Result<(Media, bool), Trouble> {
         let again = "Run app-store build first, or put the folder here that it made on another Mac";
         let receipt = self.receipt();
         let text = fs::read_to_string(&receipt)
@@ -150,8 +157,10 @@ impl Place {
         // Only a name, never a way out of the folder.
         let name = Path::new(&was.file).file_name().unwrap_or_default();
         let file = self.export().join(name);
-        let media = open(&file).map_err(|e| Trouble::Failed(format!("{}: {e}. {again}", file.display())))?;
-        let want = made(brief, name.to_string_lossy().into_owned(), &media);
+        let media = inside(&self.export(), &name.to_string_lossy()).and_then(|f| open(&f));
+        let media = media.map_err(|e| Trouble::Failed(format!("{}: {e}. {again}", file.display())))?;
+        let mut want = made(brief, name.to_string_lossy().into_owned(), &media);
+        want.seal.clone_from(&was.seal);
         if was != want {
             return Err(Trouble::OutOfBounds(format!(
                 "{} holds {} {} ({}) of {}, or its package was changed since. The brief says {} {} ({}) of {}",
@@ -166,7 +175,8 @@ impl Place {
                 want.bundle_id
             )));
         }
-        Ok(media)
+        let sealed = was.seal.as_ref() == Some(&want.sealed(seal));
+        Ok((media, sealed))
     }
 }
 
@@ -178,6 +188,7 @@ fn made(brief: &Brief, file: String, media: &Media) -> Made {
         build: brief.release.build.clone().unwrap_or_default(),
         file,
         mark: media.mark.clone(),
+        seal: None,
     }
 }
 

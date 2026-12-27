@@ -13,6 +13,7 @@ use crate::brief::Brief;
 use crate::check::Media;
 use crate::fill::send_parts;
 use crate::look::id;
+use crate::own::Own;
 use crate::person::{self, Yes};
 use crate::plan::link;
 use crate::project;
@@ -55,13 +56,16 @@ pub(crate) fn upload(
     apple: &Apple<'_>,
     app: &Value,
     brief: &Brief,
-    package: &dyn Fn() -> Result<Media, Trouble>,
+    package: &dyn Fn() -> Result<(Media, bool), Trouble>,
     yes: Yes<'_>,
     say: &mut dyn FnMut(&str),
 ) -> Result<(), Trouble> {
     let build = brief.release.build.as_deref().unwrap_or("");
     let name = format!("build {build} of {} for {}", brief.release.version, brief.app.platform);
-    let file = package();
+    let (file, sealed) = match package() {
+        Ok((file, sealed)) => (Ok(file), sealed),
+        Err(e) => (Err(e), false),
+    };
     // An earlier upload that Apple refused doesn't use up the number. Only one that fails now is news.
     let before = uploads(apple, app, brief)?;
     let mut old = BTreeSet::new();
@@ -128,15 +132,8 @@ pub(crate) fn upload(
             stage => {
                 let file = file.as_ref().map_err(Clone::clone)?;
                 if let Some(person) = person.take() {
-                    person.agrees(&[format!(
-                        "Upload {} for {} to Apple? That uses up this build number. The package has {} bytes and the \
-                         fingerprint {}.",
-                        person::name(brief),
-                        brief.app.platform,
-                        file.size,
-                        file.mark.trim_start_matches("thirdhand-")
-                    )])?;
-                    if package()?.mark != file.mark {
+                    person.agrees(&[question(apple, app, brief, file, sealed)?])?;
+                    if package()?.0.mark != file.mark {
                         return Err(Trouble::OutOfBounds(
                             "the package was changed while the person was asked. Nothing was uploaded"
                                 .to_owned(),
@@ -147,7 +144,8 @@ pub(crate) fn upload(
                 }
                 let step = if let Stage::Reserved(place) = &stage {
                     say(&format!("sending {} ({} bytes)", file.path.display(), file.size));
-                    send(apple, brief, place, file, &mut way).map(|done| sent = done)
+                    let own = Own::of(file)?;
+                    send(apple, brief, place, &own.media, &mut way).map(|done| sent = done)
                 } else {
                     say(&format!("beginning the upload of {name}"));
                     way.began = true;
@@ -170,6 +168,42 @@ pub(crate) fn upload(
             }
         }
     }
+}
+
+/// What the person says yes to. Who built the package is said only when its seal shows it.
+fn question(
+    apple: &Apple<'_>,
+    app: &Value,
+    brief: &Brief,
+    file: &Media,
+    sealed: bool,
+) -> Result<String, Trouble> {
+    let (app_id, version) = (&brief.app.bundle_id, &brief.release.version);
+    let build = brief.release.build.as_deref().unwrap_or("");
+    let what = if sealed {
+        format!("Upload {} for {} to Apple?", person::name(brief), brief.app.platform)
+    } else {
+        format!(
+            "Upload a package for {app_id} to Apple? A note beside it says that it is version {version}, build \
+             {build}, for {}. Nothing shows that this tool built it.",
+            brief.app.platform
+        )
+    };
+    // Internal groups can get every build by themselves.
+    let groups = apple.list(&format!("/v1/apps/{}/betaGroups", id(app)))?;
+    let all = groups.iter().filter(|g| g["attributes"]["hasAccessToAllBuilds"] == true);
+    let names: Vec<String> =
+        all.map(|g| person::shown(g["attributes"]["name"].as_str().unwrap_or("?"))).collect();
+    let testers = if names.is_empty() {
+        String::new()
+    } else {
+        format!(" These testers get every build: {}.", person::some(&names))
+    };
+    Ok(format!(
+        "{what} That uses up this build number.{testers} {} bytes, fingerprint {}.",
+        file.size,
+        file.mark.trim_start_matches("thirdhand-")
+    ))
 }
 
 /// Refuses when Apple has another package under this number, and says why when nobody can tell.

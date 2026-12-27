@@ -1,4 +1,4 @@
-//! Each of these says what ought to be so, and fails because it isn't.
+//! Each of these says what ought to be so, and wasn't.
 
 use std::fs;
 use std::os::unix::fs::symlink;
@@ -266,7 +266,8 @@ fn a_build_signed_with_the_persons_certificate_is_asked_about() {
 fn a_planted_curl_doesnt_get_the_token() {
     let desk = Desk::new();
     plant(&desk, "curl", "cat >> \"$d/told\"; printf '\\n401 '\n");
-    program(&desk, "status");
+    let (_, said) = program(&desk, "status");
+    assert!(said.contains("no connection"), "the system's own was used, with nobody to talk to: {said}");
     let told = fs::read_to_string(desk.dir.join("told")).unwrap_or_default();
     assert_eq!(told.matches("Bearer eyJ").count(), 0, "it got the token");
 }

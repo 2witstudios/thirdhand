@@ -51,7 +51,7 @@ pub(crate) fn desk(signing: &str) -> Desk {
     desk
 }
 
-fn build(desk: &Desk) -> Ran {
+pub(crate) fn build(desk: &Desk) -> Ran {
     let ran = command(desk).output().unwrap();
     let said = String::from_utf8_lossy(&[ran.stdout, ran.stderr].concat()).into_owned();
     let ran = Ran { code: u8::try_from(ran.status.code().unwrap()).unwrap(), said };

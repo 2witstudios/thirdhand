@@ -22,6 +22,8 @@ pub struct Plan {
     pub later: Vec<Change>,
     /// What differs and only `app-store store` may write.
     pub store: Vec<Change>,
+    /// The order of the pictures in every slot that is as the brief says.
+    pub(crate) orders: Vec<Change>,
 }
 
 /// Something that isn't there yet.

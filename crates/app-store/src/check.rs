@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 
 use crate::brief::{Brief, Language, PARTS, Release, Review};
 use crate::moment::{full_hour, moment};
+use crate::own::inside;
 use crate::picture::{self, Picture};
 use crate::shop;
 
@@ -73,6 +74,8 @@ pub struct Media {
     pub mark: String,
     /// None for a video.
     pub picture: Option<Picture>,
+    /// Whether it begins as a film does.
+    pub film: bool,
 }
 
 /// The files of a brief, by the name it uses.
@@ -91,6 +94,12 @@ pub fn check(brief: &Brief, dir: &Path) -> Result<Files, Vec<String>> {
     }
     let mut files = Files::new();
     for (code, language) in &brief.language {
+        // Apple's codes, such as en-US, ja and zh-Hans.
+        let (main, rest) = code.split_once('-').unwrap_or((code, "XX"));
+        let letters = |s: &str| (2..=4).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphabetic());
+        if !letters(main) || !letters(rest) {
+            found.push(format!("language.{code}: isn't one of Apple's codes, such as en-US"));
+        }
         texts(brief, code, language, &mut found);
         for (part, slots) in [("screenshots", &language.screenshots), ("previews", &language.previews)] {
             media(
@@ -151,6 +160,18 @@ pub(crate) fn basics(brief: &Brief, found: &mut Vec<String>) {
         if said.is_some_and(String::is_empty) {
             found.push(format!("{place}: what is it?"));
         }
+    }
+    // These stand in questions to the person, so none of them may hold words.
+    let plain =
+        |s: &str| s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b)) && s.len() <= 155;
+    if !plain(&brief.app.bundle_id) {
+        found.push("app.bundle_id: letters, digits, dots and hyphens only".to_owned());
+    }
+    let digits = |p: &str| p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u32>().is_ok();
+    if let Some(build) = &brief.release.build
+        && (build.split('.').count() > 3 || !build.split('.').all(digits))
+    {
+        found.push(format!("release.build: \"{build}\" isn't one to three numbers with dots between"));
     }
     let version = &brief.release.version;
     if version.is_empty() || !version.split('.').all(|p| !p.starts_with('+') && p.parse::<u32>().is_ok()) {
@@ -242,18 +263,22 @@ fn media(
     ask(brief, part, place, slots.is_some(), found);
     let most = if part == "previews" { 3 } else { 10 };
     for (slot, names) in slots.into_iter().flatten() {
+        if !slot.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_') {
+            found.push(format!("{place}: \"{slot}\" isn't one of Apple's names for a slot"));
+        }
         if names.len() > most {
             found.push(format!("{place}.{slot}: {} files, and {most} is the most", names.len()));
         }
         let mut seen: Vec<String> = Vec::new();
         for name in names {
-            let media = match files.get(name).cloned().map_or_else(|| open(&dir.join(name)), Ok) {
-                Ok(media) => media,
-                Err(e) => {
-                    found.push(format!("{place}.{slot}: {name}: {e}"));
-                    continue;
-                }
-            };
+            let media =
+                match files.get(name).cloned().map_or_else(|| inside(dir, name).and_then(|p| open(&p)), Ok) {
+                    Ok(media) => media,
+                    Err(e) => {
+                        found.push(format!("{place}.{slot}: {name}: {e}"));
+                        continue;
+                    }
+                };
             if let Some(why) = unfit(part, &media) {
                 found.push(format!("{place}.{slot}: {name}: {why}"));
             }
@@ -275,7 +300,8 @@ fn unfit(part: &str, media: &Media) -> Option<String> {
         ("previews", Some(_)) => Some("a picture, and previews are videos".to_owned()),
         ("previews", None) => {
             let end = media.path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-            (!["mov", "m4v", "mp4"].contains(&end.as_str())).then(|| "not a .mov, .m4v or .mp4".to_owned())
+            let film = media.film && ["mov", "m4v", "mp4"].contains(&end.as_str());
+            (!film).then(|| "not a .mov, .m4v or .mp4, by its name or by what is in it".to_owned())
         }
         _ => None,
     }
@@ -288,7 +314,9 @@ pub(crate) fn open(path: &Path) -> io::Result<Media> {
         let _ = write!(s, "{b:02x}");
         s
     });
-    Ok(Media { path: path.to_owned(), size, mark, picture: picture::read(&hash.1) })
+    let begins = hash.1.get(4..8).unwrap_or_default();
+    let film = [b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip"].iter().any(|k| *k == begins);
+    Ok(Media { path: path.to_owned(), size, mark, picture: picture::read(&hash.1), film })
 }
 
 /// Hashes a file of any length and keeps its beginning.

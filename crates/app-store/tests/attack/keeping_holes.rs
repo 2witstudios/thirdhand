@@ -1,5 +1,5 @@
 //! The question before `fill` replaces something, the file it keeps that in, and its seals: what ought to be so, and
-//! isn't.
+//! wasn't.
 
 use std::fs;
 use std::os::unix::fs::symlink;

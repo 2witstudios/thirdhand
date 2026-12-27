@@ -71,8 +71,25 @@ pub trait Wire {
 /// The system's own `curl`: its certificates and proxies are the person's, and it adds no crypto to ship.
 #[derive(Debug)]
 pub struct Curl {
+    /// Which program. It gets the token.
+    pub program: PathBuf,
     /// Variables that hold secrets, which `curl` has no use for.
     pub keep_from: Vec<String>,
+}
+
+impl Default for Curl {
+    /// Whatever is called `curl` where the person's own shell looks.
+    fn default() -> Curl {
+        Curl { program: "curl".into(), keep_from: Vec::new() }
+    }
+}
+
+impl Curl {
+    /// Where only the system puts one. Another program that calls itself `curl` doesn't get the token.
+    pub fn of_the_system() -> Curl {
+        let program = if cfg!(windows) { r"C:\Windows\System32\curl.exe" } else { "/usr/bin/curl" }.into();
+        Curl { program, keep_from: Vec::new() }
+    }
 }
 
 impl Wire for Curl {
@@ -98,7 +115,7 @@ impl Wire for Curl {
             },
         }
         let limit = if part.is_some() { "3600" } else { "60" };
-        let mut curl = Command::new("curl");
+        let mut curl = Command::new(&self.program);
         // `-q` first: a person's own settings for curl could log everything.
         curl.args(["-q", "--silent", "--globoff", "--connect-timeout", "20", "--max-time", limit]);
         curl.args(["--write-out", "\n%{http_code} %header{retry-after}", "--config", "-"]);

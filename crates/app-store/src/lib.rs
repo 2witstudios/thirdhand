@@ -9,9 +9,11 @@ pub mod check;
 pub mod fill;
 mod kept;
 mod keyfile;
+mod live;
 pub mod look;
 pub mod mcp;
 pub mod moment;
+mod own;
 mod parts;
 pub mod person;
 pub mod picture;
@@ -26,6 +28,7 @@ mod status;
 mod submit;
 pub mod trouble;
 mod upload;
+mod whole;
 pub mod wire;
 
 use std::cell::RefCell;
@@ -74,6 +77,8 @@ pub struct Outside<'a> {
     /// Who asks the person. None is the command line, where whoever types is taken for them: `store` and `submit`
     /// want a code there, and nothing asks.
     pub person: Option<&'a dyn Person>,
+    /// More that may never be shown than what the brief names.
+    pub hidden: Secrets,
 }
 
 impl std::fmt::Debug for Outside<'_> {
@@ -84,7 +89,7 @@ impl std::fmt::Debug for Outside<'_> {
 
 /// Runs one command. Everything it says goes through `out`, with every secret taken out.
 pub fn run(args: &[String], outside: &Outside<'_>, out: &mut dyn FnMut(&str)) -> u8 {
-    let secrets = RefCell::new(Secrets::default());
+    let secrets = RefCell::new(outside.hidden.clone());
     let mut say = |text: &str| out(&secrets.borrow().hide(text));
     let (command, path, code) = match args {
         [command, path] => (command, path, None),
@@ -167,15 +172,29 @@ fn command_of(
             Ok(project) => project,
             Err(found) => return Ok(questions(&found, say)),
         };
-        if let (Some(person), "cloud") = (outside.person, project.signing.as_str()) {
-            person.agrees(&[format!(
-                "Build {} with Xcode and your App Store key? Xcode may add a certificate to your account, and the \
-                 project's own scripts can read the key while it builds.",
-                person::name(&brief)
-            )])?;
+        if let Some(person) = outside.person {
+            let (with, but) = match project.signing.as_str() {
+                "cloud" => (
+                    " and your App Store key",
+                    "Xcode may add a certificate to your account, and the project's own scripts can read the key \
+                     while it builds",
+                ),
+                "local" => (
+                    " and the certificate of this Mac",
+                    "The project's own scripts run on this Mac while it builds",
+                ),
+                _ => (", unsigned", "The project's own scripts run on this Mac while it builds"),
+            };
+            person.agrees(&[format!("Build {} with Xcode{with}? {but}.", person::name(&brief))])?;
         }
-        let key = (project.signing == "cloud").then(key).transpose()?.map(|k| k.0);
-        build::build(&brief, &project, dir, key.as_deref(), say)?;
+        // With the key at hand, whatever the signing, what was built can be told later from what anyone wrote there.
+        let key = match (project.signing.as_str(), key()) {
+            ("cloud", key) => Some(key?),
+            (_, key) => key.ok(),
+        };
+        let seal = key.as_ref().map(|k| k.1.seal());
+        let key = key.filter(|_| project.signing == "cloud").map(|k| k.0);
+        build::build(&brief, &project, dir, (key.as_deref(), seal, outside.person.is_some()), say)?;
         return Ok(0);
     }
     let open = if command == "upload" { project::numbers(&brief) } else { Vec::new() };
@@ -186,14 +205,20 @@ fn command_of(
     let review = brief.review.as_ref().filter(|_| !making);
     let demo = review.and_then(|r| r.demo_secrets.as_ref());
     let demo = demo.map(|d| Ok::<_, Trouble>((secret(&d.name)?, secret(&d.password)?))).transpose()?;
-    let curl = Curl { keep_from: brief.secret_names() };
+    if demo.iter().any(|(name, password)| [name, password].iter().any(|s| s.contains("PRIVATE KEY"))) {
+        return Err(Trouble::OutOfBounds(
+            "review.demo_secrets: this secret is a key. App Review would get it. Nothing was sent".to_owned(),
+        ));
+    }
+    // Only the command line asks the person's own PATH.
+    let curl = Curl { keep_from: brief.secret_names(), ..Curl::default() };
     let apple = Apple::new(outside.wire.unwrap_or(&curl), APPLE, key, outside.pace, secrets);
     if command == "status" {
         return Ok(status::status(&apple, &brief.app.bundle_id, brief.app.apple_id.as_deref(), &brief, say));
     }
     let app = apple.open(&brief.app.bundle_id, brief.app.apple_id.as_deref())?;
     if command == "upload" {
-        let file = || Place::of(&brief, dir).package(&brief);
+        let file = || Place::of(&brief, dir).package(&brief, &apple.seal());
         upload::upload(&apple, &app, &brief, &file, yes, say)?;
         return Ok(0);
     }

@@ -232,7 +232,8 @@ fn an_emptied_slot() {
     let before = fake.writes().len();
     let desk = desk.with("[\"one.png\", \"two.png\"]", "[\"three.png\"]");
     fs::write(desk.dir.join("three.png"), png(1290, 2796, 9)).unwrap();
-    desk.run("compare", &fake).ends(1, "what is there now: Apple has 2, the brief says \"three.png\"");
+    desk.run("compare", &fake)
+        .ends(1, "then    en-US screenshots IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE: placement ");
     desk.with("[\"three.png\"]", "[]").run("fill", &fake).ends(0, "read back");
     let writes = fake.writes()[before..].to_vec();
     assert!(writes.len() == 2 && writes.iter().all(|w| w.starts_with("DELETE")), "{writes:?}");
