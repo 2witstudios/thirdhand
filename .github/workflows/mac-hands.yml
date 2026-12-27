@@ -21,10 +21,18 @@ jobs:
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
       - name: Allow Accessibility
         run: |
-          stage=$(cargo test -p mac-hands --locked --test stage --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
-          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$stage', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          for test in stage web; do
+            program=$(cargo test -p mac-hands --locked --test $test --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
+            sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          done
+          # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
+          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
           sudo pkill -x tccd || true
       - name: The stage
         timeout-minutes: 3
         env: { THIRDHAND_TRACE: 1 }
         run: cargo test -p mac-hands --locked --test stage -- --ignored
+      - name: Websites in real browsers
+        if: "!cancelled()"
+        timeout-minutes: 2
+        run: cargo test -p mac-hands --locked --test web -- --ignored

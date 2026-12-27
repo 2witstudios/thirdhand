@@ -30,6 +30,10 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 name = "stage"
 harness = false
 
+[[test]]
+name = "web"
+harness = false
+
 # The workspace's lints, except that this crate may use `unsafe`, with a reason beside each block.
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
