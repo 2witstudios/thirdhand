@@ -75,14 +75,12 @@ pub fn asks(view: &View, action: Action) -> Verdict {
 }
 
 pub fn judge(table: &Table, view: &View, action: Action) -> Verdict {
-    let app = App {
-        run: 1,
-        name: "App".into(),
-        key: "test.app".into(),
-        kind: Kind::Browser,
-        running: true,
-        installed: true,
-    };
+    judge_in(Kind::Browser, table, view, action)
+}
+
+pub fn judge_in(kind: Kind, table: &Table, view: &View, action: Action) -> Verdict {
+    let app =
+        App { run: 1, name: "App".into(), key: "test.app".into(), kind, running: true, installed: true };
     Guard::default().judge(
         table,
         Case { app, action, view, marked: false, stood: false, now: Moment::default() },

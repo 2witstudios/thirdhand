@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "proof/apps/asc", "rules"]
+members = ["crates/*", "app/windows", "proof/apps/asc", "rules"]
 # Prototypes and experiments, each with its own rules.
 exclude = ["windows", "spike"]
 
@@ -16,6 +16,7 @@ asking = { path = "crates/asking" }
 engine = { path = "crates/engine" }
 hands = { path = "crates/hands" }
 server = { path = "crates/server" }
+windows-hands = { path = "crates/windows" }
 xcode-build = { path = "crates/xcode-build" }
 
 # A platform crate can't inherit these, since it needs `unsafe`. It lists its own.

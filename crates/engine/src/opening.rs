@@ -64,25 +64,20 @@ impl Engine {
             stood: false,
             now: self.hands.now(),
         };
-        let permit = match self.guard.judge(table, case(&app), None) {
-            Verdict::Go(permit) => permit,
+        let mut verdict = self.guard.judge(table, case(&app), None);
+        if let Verdict::Ask(question) = verdict {
+            let yes = self.guard.ask(call.person, table, question, &|| halt().is_some());
+            // It may be another app by now, or gone.
+            let (yes, now) = (yes?, self.admitted(call, table, name)?);
+            verdict = self.guard.judge(table, case(&now), Some(&yes));
+        }
+        let permit = match verdict {
+            Verdict::Go(permit) if permit.app().key == app.key => permit,
             Verdict::Never(no) => {
                 table.note(0, &no.by, false);
                 return Err(no.why);
             }
-            Verdict::Ask(question) => {
-                let yes = self.guard.ask(call.person, table, question, &|| halt().is_some());
-                // It may be another app by now, or gone.
-                let (yes, now) = (yes?, self.admitted(call, table, name)?);
-                match self.guard.judge(table, case(&now), Some(&yes)) {
-                    Verdict::Go(permit) if now.key == app.key => permit,
-                    Verdict::Never(no) => {
-                        table.note(0, &no.by, false);
-                        return Err(no.why);
-                    }
-                    _ => return Err(CHANGED.to_owned()),
-                }
-            }
+            _ => return Err(CHANGED.to_owned()),
         };
         let app = permit.app().clone();
         let noted = table.noted();
