@@ -1,0 +1,23 @@
+name: Mac hands
+# Hosted Macs are few and shared, so only a change to something tested here takes one.
+on:
+  push:
+    paths: ["crates/mac/**", "crates/hands/**", "crates/engine/src/**", "Cargo.lock", "rust-toolchain.toml", ".github/workflows/mac-hands.yml"]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "mac-hands-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  contract:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: The Rust version this repository names
+        run: rustup toolchain install
+      - name: Build and lints
+        run: cargo clippy -p mac-hands --all-targets --locked --quiet -- -D warnings
+      - name: The stage
+        timeout-minutes: 3
+        run: cargo test -p mac-hands --locked -- --ignored --nocapture

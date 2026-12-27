@@ -1,0 +1,110 @@
+// The form the contract tests work on, in AppKit: `Contract <file>` shows it behind whatever is in front and
+// writes down there what it is told. `Someone <file> front` is the app that someone else is using.
+import AppKit
+
+let args = CommandLine.arguments
+let book = args[1]
+let someone = args.count > 2 && args[2] == "front"
+
+/// Written at once and in one piece: the tests read it while the form runs, and may end it at any time.
+func told(_ line: String) {
+    let file = open(book, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0o644)
+    let bytes = Array((line.replacingOccurrences(of: "\n", with: "⏎") + "\n").utf8)
+    precondition(file >= 0 && write(file, bytes, bytes.count) == bytes.count, "the book can't be written")
+    close(file)
+}
+
+final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuItemValidation {
+    let window = NSWindow(
+        contentRect: NSRect(x: 120, y: 120, width: 360, height: 420), styleMask: [.titled, .closable], backing: .buffered,
+        defer: false)
+    let news = NSButton(checkboxWithTitle: "News", target: nil, action: nil)
+    let plan = NSPopUpButton()
+    let volume = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)
+    let ready = NSTextField(labelWithString: "Ready")
+
+    func applicationDidFinishLaunching(_: Notification) {
+        window.title = someone ? "Someone" : "Contract"
+        if !someone { fill() }
+        bar()
+        if someone {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        } else {
+            window.orderBack(nil)
+        }
+        // Up, and which process it is: whoever opened it through the system isn't told.
+        try? "\(getpid())".write(toFile: book + ".pid", atomically: true, encoding: .utf8)
+    }
+
+    func fill() {
+        let name = NSTextField(), secret = NSSecureTextField()
+        name.setAccessibilityLabel("Name")
+        name.delegate = self
+        secret.setAccessibilityLabel("Secret")
+        secret.stringValue = "hunter2"
+        news.target = self
+        news.action = #selector(newsChanged)
+        plan.addItems(withTitles: ["Free", "Team"])
+        plan.setAccessibilityLabel("Plan")
+        plan.target = self
+        plan.action = #selector(planChosen)
+        volume.setAccessibilityLabel("Volume")
+        volume.target = self
+        volume.action = #selector(volumeSet)
+        let off = button("Off", #selector(offPressed))
+        off.isEnabled = false
+        let all = NSStackView(views: [
+            name, news, plan, volume, secret, button("Go", #selector(go)), off, button("Before", #selector(before)),
+            button("Nap", #selector(nap)), ready,
+        ])
+        all.orientation = .vertical
+        all.alignment = .leading
+        all.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+        for wide in [name, secret, volume] { wide.widthAnchor.constraint(equalToConstant: 220).isActive = true }
+        window.contentView = all
+    }
+
+    func button(_ title: String, _ action: Selector) -> NSButton { NSButton(title: title, target: self, action: action) }
+
+    func bar() {
+        let bar = NSMenu(), file = NSMenu(title: "File"), export = NSMenu(title: "Export")
+        export.addItem(withTitle: "As text", action: #selector(exported), keyEquivalent: "").target = self
+        file.addItem(withTitle: "Save", action: #selector(save), keyEquivalent: "s").target = self
+        file.addItem(withTitle: "Export", action: nil, keyEquivalent: "").submenu = export
+        for menu in [NSMenu(title: window.title), file] {
+            let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
+            item.submenu = menu
+            bar.addItem(item)
+        }
+        NSApp.mainMenu = bar
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action != #selector(save) || NSApp.isActive }
+
+    func controlTextDidChange(_ n: Notification) { told("Name=\((n.object as? NSTextField)?.stringValue ?? "?")") }
+    @objc func newsChanged() { told(news.state == .on ? "News=on" : "News=off") }
+    @objc func planChosen() { told("Plan=\(plan.titleOfSelectedItem ?? "?")") }
+    @objc func volumeSet() { told("Volume=\(volume.integerValue)") }
+    @objc func offPressed() { told("Off") }
+    @objc func save() { told("Save") }
+    @objc func exported() { told("Export") }
+    @objc func go() {
+        told("Go")
+        ready.stringValue = "Went"
+    }
+    @objc func before(_ sender: NSButton) {
+        told("Before")
+        sender.title = "After"
+    }
+    @objc func nap() {
+        told("Nap")
+        Thread.sleep(forTimeInterval: 2)
+    }
+}
+
+let app = NSApplication.shared
+let form = Form()
+app.delegate = form
+app.setActivationPolicy(.regular)
+app.run()

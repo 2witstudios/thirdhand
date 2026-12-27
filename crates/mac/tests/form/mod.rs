@@ -1,0 +1,103 @@
+//! Builds the form and someone else's app, and opens them: the form behind, the other one in front.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Duration;
+
+use mac_hands::clock;
+
+/// The form and the app in front of it, for one test.
+pub(crate) struct Form {
+    /// The form's process.
+    pub(crate) run: u32,
+    /// The process of the app in front.
+    pub(crate) theirs: u32,
+    book: PathBuf,
+}
+
+impl Form {
+    /// What the form has written down so far.
+    pub(crate) fn told(&self) -> Vec<String> {
+        std::fs::read_to_string(&self.book).unwrap_or_default().lines().map(str::to_owned).collect()
+    }
+}
+
+impl Drop for Form {
+    fn drop(&mut self) {
+        run(Command::new("kill").args(["-KILL", &self.run.to_string(), &self.theirs.to_string()]));
+    }
+}
+
+fn run(command: &mut Command) -> String {
+    let out = command.output().unwrap();
+    assert!(out.status.success(), "{command:?}: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+/// Goes on as soon as it is so. Nothing tells these tests, so they look again every few milliseconds.
+pub(crate) fn wait<T>(what: &str, done: impl Fn() -> Option<T>) -> T {
+    let end = clock::now() + Duration::from_secs(10);
+    loop {
+        if let Some(found) = done() {
+            return found;
+        }
+        assert!(clock::now() < end, "not within 10 s: {what}");
+        std::thread::park_timeout(Duration::from_millis(5));
+    }
+}
+
+/// The process in front, as the system has it.
+pub(crate) fn front() -> Option<u32> {
+    let front = run(Command::new("lsappinfo").arg("front"));
+    let said = run(Command::new("lsappinfo").args(["info", "-only", "pid", &front]));
+    said.rsplit('=').next()?.trim().parse().ok()
+}
+
+/// Two apps from one program, with names of their own as every app has. Gives the folder they are in.
+pub(crate) fn build(folder: &Path) {
+    let hosted = std::env::var("RUNNER_ENVIRONMENT").is_ok_and(|e| e == "github-hosted");
+    assert!(hosted, "this takes the front: only on a hosted machine");
+    let program = folder.join("form");
+    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/form/main.swift");
+    run(Command::new("swiftc").args(["-O", "-swift-version", "5", source, "-o"]).arg(&program));
+    for name in ["Contract", "Someone"] {
+        let contents = folder.join(format!("{name}.app/Contents"));
+        std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+        std::fs::copy(&program, contents.join("MacOS").join(name)).unwrap();
+        let info = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>dev.purepoint.thirdhand.test.{name}</string>
+<key>CFBundleName</key><string>{name}</string>
+<key>CFBundleExecutable</key><string>{name}</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+</dict></plist>
+"#
+        );
+        std::fs::write(contents.join("Info.plist"), info).unwrap();
+        run(Command::new("codesign")
+            .args(["--force", "--sign", "-"])
+            .arg(folder.join(format!("{name}.app"))));
+    }
+}
+
+/// Opens both, and waits until they are up and the other one is in front.
+pub(crate) fn open(folder: &Path, n: usize) -> Form {
+    let start = |name: &str, book: &Path, how: &[&str]| {
+        run(Command::new("open")
+            .args(how)
+            .arg(folder.join(format!("{name}.app")))
+            .arg("--args")
+            .arg(book)
+            .args(if name == "Someone" { &["front"][..] } else { &[] }));
+        let pid = book.with_extension("txt.pid");
+        wait(name, || std::fs::read_to_string(&pid).ok()?.parse().ok())
+    };
+    let book = folder.join(format!("{n}.txt"));
+    let run = start("Contract", &book, &["-n", "-g"]);
+    let theirs = start("Someone", &folder.join(format!("{n}-someone.txt")), &["-n"]);
+    let form = Form { run, theirs, book };
+    wait("the other app in front", || (front() == Some(theirs)).then_some(()));
+    form
+}

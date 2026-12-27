@@ -1,0 +1,32 @@
+[package]
+name = "mac-hands"
+description = "The platform interface on the Mac"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+autotests = false
+
+[dependencies]
+hands.workspace = true
+
+[[test]]
+name = "stage"
+
+# The workspace's lints, except that this crate may use `unsafe`, with a reason beside each block.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "deny"
+unreachable_pub = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+disallowed_methods = "deny"
