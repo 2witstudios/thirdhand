@@ -1,0 +1,11 @@
+--- a/Sources/Session.swift
++++ b/Sources/Session.swift
+@@ -279,7 +279,7 @@
+             while Date() < end {
+                 if let menu = menu(of: n) {
+                     seen = AX.elements(menu, "AXChildren").map { AX.string($0, "AXTitle") }.filter { !$0.isEmpty }
+-                    if !seen.isEmpty { AXUIElementPerformAction(menu, "AXCancel" as CFString); closed(n); return }
++                    if !seen.isEmpty { return }
+                 }
+                 usleep(20_000)
+             }

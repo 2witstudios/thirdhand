@@ -25,3 +25,29 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: "${{ matrix.suite.name }}-${{ matrix.os }}", path: proof/out, retention-days: 7 }
+
+  # A simulated person works in front while thirdhand works behind them.
+  witness:
+    name: ${{ matrix.what.name }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+        what:
+          - { name: undisturbed, args: good 6 }
+          - { name: broken on purpose, args: broken }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with: { path: proof/witness/target, key: "witness-${{ matrix.os }}-${{ hashFiles('proof/witness/Cargo.lock') }}" }
+      - run: cd proof/witness && cargo test --release && cargo clippy --release --all-targets -- -D warnings && cargo build --release
+      - uses: ./.github/actions/mac
+        with: { allow: proof/witness/target/release/witness }
+      - if: matrix.what.args == 'broken'
+        run: SIGN_IDENTITY=- proof/witness/broken/build.sh
+      - run: proof/run.sh witness 240 python3 proof/witness/drive.py ${{ matrix.what.args }}
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.what.name }}-${{ matrix.os }}", path: proof/out, retention-days: 7 }

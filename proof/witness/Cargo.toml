@@ -1,0 +1,28 @@
+[package]
+name = "witness"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "A simulated person at work, who notices everything an agent takes from them"
+
+[dependencies]
+serde_json = "1" # the desks' lines and the report
+winit = { version = "0.30", default-features = false, features = ["rwh_06"] } # the person's own windows, one source for both systems
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10" # reads the list of windows, for open menus
+core-graphics = "0.25" # sends keys and clicks as hardware does
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSPasteboard", "NSRunningApplication", "libc"] } # clipboard, app names
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSString"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
+[profile.release]
+debug = 1
+
+[lints.clippy]
+all = "deny"
+
+[workspace]

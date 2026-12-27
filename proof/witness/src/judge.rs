@@ -1,0 +1,169 @@
+//! Compares what the person did with what arrived, and says what an agent took from them.
+use crate::story::{Did, Got, Seen, Story};
+use serde_json::{Value, json};
+
+/// The longest an agent may have the front, or the keyboard, in milliseconds. A key or click lost is never allowed.
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    pub front: u64,
+    pub keyboard: u64,
+}
+
+/// How long a change of window may take to show, and a pointer to come to rest.
+const SETTLE: u64 = 500_000;
+const REST: u64 = 60_000;
+
+struct Loss {
+    at: u64,
+    what: String,
+}
+
+struct Borrowed {
+    what: &'static str,
+    by: String,
+    from: u64,
+    to: u64,
+}
+
+pub fn judge(story: &Story, limits: Limits) -> Value {
+    let mut losses = Vec::new();
+    let mut slowest = 0;
+    for desk in 0..2 {
+        slowest = slowest.max(compare(story, desk, &mut losses));
+    }
+    let borrowed = borrowings(story, &mut losses);
+    for b in &borrowed {
+        let (ms, limit) = ((b.to - b.from) / 1000, if b.what == "front" { limits.front } else { limits.keyboard });
+        if ms > limit {
+            losses.push(Loss { at: b.from, what: format!("{} had the {} for {ms} ms; {limit} is allowed", b.by, b.what) });
+        }
+    }
+    if slowest / 1000 > limits.keyboard.max(250) {
+        losses.push(Loss { at: story.began, what: format!("something the person did took {} ms to arrive", slowest / 1000) });
+    }
+    pointer(story, &mut losses);
+    clipboard(story, &mut losses);
+    losses.sort_by_key(|l| l.at);
+    let ms = |t: u64| t.saturating_sub(story.began) / 1000;
+    let count = |kind: &str| story.did.iter().filter(|d| d.what.starts_with(kind)).count();
+    json!({
+        "ok": losses.is_empty(),
+        "seconds": ms(story.ended) as f64 / 1000.0,
+        "did": { "keys": count("key"), "clicks and drags": count("down"), "copies": count("copy"), "pastes": count("paste"), "switches": story.switched.len() },
+        "slowest_ms": slowest / 1000,
+        "lost": losses.iter().map(|l| json!({ "at_ms": ms(l.at), "what": l.what, "during": story.step(l.at) })).collect::<Vec<_>>(),
+        "borrowed": borrowed.iter().map(|b| json!({ "what": b.what, "by": b.by, "at_ms": ms(b.from), "ms": (b.to - b.from) / 1000, "during": story.step(b.from) })).collect::<Vec<_>>(),
+    })
+}
+
+/// Lines up what was done in one window with what it got. Answers with the longest delay.
+fn compare(story: &Story, desk: usize, losses: &mut Vec<Loss>) -> u64 {
+    let did: Vec<&Did> = story.did.iter().filter(|d| d.desk == desk).collect();
+    let got: Vec<&Got> = story.got.iter().filter(|g| g.desk == desk && !g.what.starts_with("focus")).collect();
+    // The longest run of things that arrived in order: whatever isn't in it was lost, or isn't the person's.
+    let mut best = vec![vec![0u32; got.len() + 1]; did.len() + 1];
+    for i in (0..did.len()).rev() {
+        for j in (0..got.len()).rev() {
+            best[i][j] = if did[i].what == got[j].what { best[i + 1][j + 1] + 1 } else { best[i + 1][j].max(best[i][j + 1]) };
+        }
+    }
+    let (mut i, mut j, mut slowest) = (0, 0, 0);
+    while i < did.len() || j < got.len() {
+        if i < did.len() && j < got.len() && did[i].what == got[j].what {
+            slowest = slowest.max(got[j].at.saturating_sub(did[i].at));
+            (i, j) = (i + 1, j + 1);
+        } else if j == got.len() || i < did.len() && best[i + 1][j] >= best[i][j + 1] {
+            losses.push(Loss { at: did[i].at, what: format!("“{}” never arrived", did[i].what) });
+            i += 1;
+        } else {
+            losses.push(Loss { at: got[j].at, what: format!("the person's window got “{}”, which they didn't do", got[j].what) });
+            j += 1;
+        }
+    }
+    slowest
+}
+
+/// Every time another app had the front, or a menu that took the keyboard, or their window lost the keyboard.
+fn borrowings(story: &Story, losses: &mut Vec<Loss>) -> Vec<Borrowed> {
+    let mut all = Vec::new();
+    let mut front: Option<(u64, String)> = None;
+    let mut menu: Option<(u64, String)> = None;
+    let mut end = |open: &mut Option<(u64, String)>, what, to| {
+        if let Some((from, by)) = open.take() {
+            all.push(Borrowed { what, by, from, to });
+        }
+    };
+    for (at, seen) in story.seen.iter().filter(|(at, _)| (story.began..=story.ended).contains(at)) {
+        match seen {
+            Seen::Front(who) => {
+                end(&mut front, "front", *at);
+                match who {
+                    Err(name) => front = Some((*at, name.clone())),
+                    Ok(desk) => {
+                        let theirs = story.switched.iter().rev().find(|(t, _)| t <= at);
+                        if theirs.is_some_and(|(t, to)| to != desk && at - t > SETTLE) {
+                            losses.push(Loss { at: *at, what: "the front went to the person's other window".into() });
+                        }
+                    }
+                }
+            }
+            Seen::Menu(open) => {
+                end(&mut menu, "keyboard", *at);
+                menu = open.clone().map(|by| (*at, by));
+            }
+            _ => {}
+        }
+    }
+    end(&mut front, "front", story.ended);
+    end(&mut menu, "keyboard", story.ended);
+    // A window that says it lost the keyboard, though the person didn't leave it. With the front gone too, that is the same event.
+    let mut away: [Option<u64>; 2] = [None, None];
+    for g in story.got.iter().filter(|g| g.at >= story.began) {
+        match g.what.as_str() {
+            "focus lost" if !story.switched.iter().any(|(t, to)| *to != g.desk && g.at.abs_diff(*t) < SETTLE) => away[g.desk] = Some(g.at),
+            "focus" => {
+                if let Some(from) = away[g.desk].take() {
+                    note_away(&mut all, from, g.at);
+                }
+            }
+            _ => {}
+        }
+    }
+    away.into_iter().flatten().for_each(|from| note_away(&mut all, from, story.ended));
+    all.sort_by_key(|b| b.from);
+    all
+}
+
+fn note_away(all: &mut Vec<Borrowed>, from: u64, to: u64) {
+    if !all.iter().any(|b| b.from < to + REST && from < b.to + REST) {
+        all.push(Borrowed { what: "keyboard", by: "something".into(), from, to: to.max(from) });
+    }
+}
+
+fn pointer(story: &Story, losses: &mut Vec<Loss>) {
+    for (at, seen) in &story.seen {
+        if let Seen::Pointer(x, y) = seen
+            && (story.began..=story.ended).contains(at)
+            && !story.moving.iter().any(|(from, to)| (*from..=to + REST).contains(at))
+        {
+            losses.push(Loss { at: *at, what: format!("the pointer went to {x},{y}, and the person didn't move it") });
+        }
+    }
+}
+
+fn clipboard(story: &Story, losses: &mut Vec<Loss>) {
+    for (at, _) in story.seen.iter().filter(|(at, s)| *s == Seen::Clipboard && (story.began..=story.ended).contains(at)) {
+        // Theirs from the moment they copy until their window says it is done.
+        let theirs = story.did.iter().filter(|d| d.what.starts_with("copy")).any(|d| {
+            let done = story.got.iter().find(|g| g.desk == d.desk && g.what == d.what).map_or(d.at + SETTLE, |g| g.at + REST);
+            (d.at..=done).contains(at)
+        });
+        if !theirs {
+            losses.push(Loss { at: *at, what: "the clipboard was written, and the person didn't copy".into() });
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "judge_tests.rs"]
+mod tests;
