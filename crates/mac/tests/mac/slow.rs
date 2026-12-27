@@ -50,7 +50,9 @@ pub(crate) fn loads(mac: &Mac, app: &App, show: impl FnOnce(&str)) {
                 if has("First") && !has("Last") && !view.loading {
                     wrong.push(clock::now().since(from));
                 }
-                if state(view, &ours) == "no page" && !view.loading {
+                // Before the browser has the address, no page is to come, and it says so rightly.
+                let asked = view.controls.iter().any(|c| !c.place.is_page() && c.value.contains(&ours));
+                if asked && state(view, &ours) == "no page" && !view.loading {
                     wrong.push(clock::now().since(from));
                 }
                 format!("{}, {}", state(view, &ours), if view.loading { "loading" } else { "done" })

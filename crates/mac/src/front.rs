@@ -91,6 +91,10 @@ fn note(app: Option<&NSRunningApplication>) {
                     record.behind(run, ticket, until);
                 }
                 let back = record.came(run, at, called);
+                let by = record.front().by;
+                clock::trace(&format!(
+                    "process {run} came, called {called:.0?} ago, by {by:?}, so back to {back:?}"
+                ));
                 // They have called it.
                 if let Some((ticket, _)) = ours.filter(|_| record.front().theirs == Some(run)) {
                     lock(&OPENING).over(ticket);

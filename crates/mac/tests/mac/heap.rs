@@ -72,6 +72,9 @@ pub(crate) fn stays_flat(what: &str, times: usize, mut does: impl FnMut()) {
         // Whether nothing points to them any more, or we keep them.
         let lost = tool("leaks", &[]);
         lost.lines().filter(|l| l.contains("leak")).take(12).for_each(|l| println!("       {}", l.trim()));
+        // Who asked for it, if `MallocStackLogging` is set. Addresses are of no use.
+        let at = lost.lines().skip_while(|l| !l.contains("STACK OF")).take(150);
+        at.for_each(|l| println!("       {}", l.split("0x").next().unwrap_or_default().trim_end()));
     }
     assert!(more < limit, "{what}: {more} bytes more, {} for each time", more / (times / 2));
 }

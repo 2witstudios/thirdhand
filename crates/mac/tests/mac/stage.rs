@@ -143,6 +143,16 @@ fn stays(pid: u32) {
     assert_eq!(form::front(), Some(pid));
 }
 
+/// Has it come forward by itself, and waits until they have the front again. It can be there for less time than lies between
+/// two looks (run 52157249970), so what counts is that theirs came anew.
+fn comes_and_goes_back(run: u32, theirs: u32) {
+    let from = clock::now();
+    assert!(quirks::bring_without_windows(run.into()));
+    let back = || Some(front::now()).filter(|f| f.app == Some(theirs.into()) && f.since > from);
+    let back = form::wait("it to come and go back", back);
+    println!("       it came and was back after {:?}", back.since.since(from));
+}
+
 /// Does it, and says how long it took.
 fn timed(name: &str, does: impl FnOnce()) -> Duration {
     let from = clock::now();
@@ -252,9 +262,7 @@ fn clicked_in_their_own(form: &Form) {
             CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
             std::thread::park_timeout(Duration::from_millis(20));
         }
-        assert!(quirks::bring_without_windows(form.run.into()));
-        form::wait("the form to come", || shows(form.run).then_some(()));
-        form::wait("it to go back", || shows(form.theirs).then_some(()));
+        comes_and_goes_back(form.run, form.theirs);
         stays(form.theirs);
         assert_eq!(front::now().theirs, Some(form.theirs.into()));
         std::thread::park_timeout(Duration::from_millis(600));
@@ -266,9 +274,7 @@ fn switched(form: &Form) {
         // It had the front from us just before, so if it comes by itself now it goes back.
         assert!(lend(form));
         give_back(form.theirs);
-        assert!(quirks::bring_without_windows(form.run.into()));
-        form::wait("the form to come", || shows(form.run).then_some(()));
-        form::wait("it to go back", || shows(form.theirs).then_some(()));
+        comes_and_goes_back(form.run, form.theirs);
         stays(form.theirs);
 
         assert!(lend(form));
