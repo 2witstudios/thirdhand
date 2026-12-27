@@ -9,6 +9,7 @@ func asked() -> pid_t { DispatchQueue.main.sync { NSWorkspace.shared.frontmostAp
 func apps(_ id: String) -> [NSRunningApplication] { DispatchQueue.main.sync { NSRunningApplication.runningApplications(withBundleIdentifier: id) } }
 func name(_ p: pid_t) -> String { DispatchQueue.main.sync { NSRunningApplication(processIdentifier: p)?.localizedName } ?? "\(p)" }
 func run(_ path: String, _ args: String...) { let p = Process(); p.executableURL = URL(fileURLWithPath: path); p.arguments = args; try? p.run(); p.waitUntilExit() }
+func since(_ t: CGEventType) -> Int { Int(CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: t)) } // thirdhand takes a recent one for the person choosing an app
 func windows(_ a: AXUIElement) -> Int { var v: CFTypeRef?; AXUIElementCopyAttributeValue(a, "AXWindows" as CFString, &v); return (v as? [AXUIElement])?.count ?? -1 }
 func closeWindows(_ a: AXUIElement) {
     var v: CFTypeRef?; AXUIElementCopyAttributeValue(a, "AXWindows" as CFString, &v)
@@ -40,7 +41,7 @@ Thread.detachNewThread {
         let window = n >= 9
         for a in apps("com.apple.TextEdit") { a.forceTerminate() }
         if !window { closeWindows(ax) }; usleep(700_000); if window { run("/usr/bin/open", "/System/Library/CoreServices/Finder.app"); usleep(700_000) }
-        start = Date(); print("- opening \(n + 1), front before: \(name(truth())), Finder's windows: \(windows(ax))")
+        start = Date(); print("- opening \(n + 1), front before: \(name(truth())), Finder's windows: \(windows(ax)), last click \(since(.leftMouseDown)) s ago, last cmd, shift or the like \(since(.flagsChanged)) s ago")
         let how = true ? "open -g" : "NSWorkspace, activates = false"
         if true { run("/usr/bin/open", "-g", "-a", "/System/Applications/TextEdit.app", note) } else {
             let c = NSWorkspace.OpenConfiguration(); c.activates = false; let done = DispatchSemaphore(value: 0)
