@@ -17,7 +17,9 @@ def mac(patch):
     run("codesign", "--force", "--options", "runtime", "--sign", os.environ.get("SIGN_IDENTITY", "-"), app)
 
 def windows(patch):
-    at = patched(patch); run("cargo", "build", "--release", "--quiet", "--bin", "thirdhand", "--target-dir", ROOT / "build/target", cwd=at / "windows")
+    at = patched(patch)
+    with (at / "windows/Cargo.toml").open("a") as f: f.write("\n[workspace]\n")  # not part of ours
+    run("cargo", "build", "--release", "--quiet", "--bin", "thirdhand", "--target-dir", ROOT / "build/target", cwd=at / "windows")
     shutil.copy(ROOT / "build/target/release/thirdhand.exe", at)
 
 if MAC:
