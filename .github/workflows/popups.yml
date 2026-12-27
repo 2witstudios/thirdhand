@@ -1,0 +1,27 @@
+name: Pop-ups
+on: { push: { branches: [pu/popups] } }
+permissions: { contents: read }
+concurrency: { group: popups, cancel-in-progress: true }
+jobs:
+  popups:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: |
+          mkdir -p build; (cd proof/witness && cargo build --release) & a=$!; swiftc -O -swift-version 5 proof/probe/popup.swift -o build/popup & b=$!
+          proof/apps/mac/build.sh & c=$!; (cd proof/apps/electron && npm install --no-audit --no-fund && npx install-electron) & d=$!; wait $a && wait $b && wait $c && wait $d
+      - uses: ./.github/actions/mac
+        with: { allow: proof/witness/target/release/witness }
+      - run: |
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$PWD/build/popup', 1, 2, 4, 1, 0, 'UNUSED', 0);"; sudo pkill -x tccd || true
+      - run: proof/run.sh facts 120 python3 proof/probe/popups.py facts
+      - if: "!cancelled()"
+        run: proof/run.sh breaks 180 python3 proof/probe/popups.py breaks
+      - if: "!cancelled()"
+        run: proof/run.sh appkit 720 python3 proof/probe/popups.py ways appkit open typed plain shut pause05 pass hold pause1
+      - if: "!cancelled()"
+        run: proof/run.sh web 240 python3 proof/probe/popups.py ways web page open
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: popups, path: "proof/out\nbench/out/kept-*.json", retention-days: 7 }
