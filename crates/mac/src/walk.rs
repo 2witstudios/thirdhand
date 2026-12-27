@@ -204,6 +204,10 @@ impl<T: Tree> Walk<'_, T> {
         if f.role == "AXMenu" && !unfolded && (!inside.place.is_page() || at.parent == "AXPopUpButton") {
             return Ok(());
         }
+        // Chrome keeps the chosen option in a shut list, which shows it as its value too.
+        if f.role == "AXMenuItem" && !unfolded && at.parent == "AXPopUpButton" {
+            return Ok(());
+        }
         if c.role == Role::Text && !at.under.is_empty() && at.under.contains(c.words()) {
             return Ok(());
         }

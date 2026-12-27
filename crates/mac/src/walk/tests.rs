@@ -293,3 +293,17 @@ fn a_control_is_on_the_website_of_the_page_it_is_in() {
     assert_eq!(on("Pay now").as_deref(), Some("on pay.example.net, in shop.example.com"));
     assert_eq!(on("Go").as_deref(), Some("on a website that can't be told, in shop.example.com"));
 }
+
+#[test]
+fn a_shut_list_on_a_page_shows_no_options() {
+    let mut w = Fake::default();
+    w.has(0, "AXWindow", "Shop", "", &[1]);
+    w.has(1, "AXWebArea", "", "", &[2]).address = "https://shop.example.com/".into();
+    w.has(2, "AXPopUpButton", "Plan", "Free", &[3]);
+    w.has(3, "AXMenuItem", "Free", "", &[]);
+    let mut kept = Kept::new();
+    let roles = |all: Vec<Control>| all.iter().map(|c| c.role).collect::<Vec<_>>();
+    assert!(!roles(w.read(&mut kept, Scope::Whole)).contains(&Role::Option));
+    kept.unfolded = Some(kept.id(&2, false));
+    assert!(roles(w.read(&mut kept, Scope::Whole)).contains(&Role::Option));
+}

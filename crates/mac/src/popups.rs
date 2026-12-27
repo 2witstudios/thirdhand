@@ -16,7 +16,7 @@ const ON_A_PAGE: &str = "this list can't be read without opening it over the per
 pub(crate) fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
     let el = s.same(c, until)?;
     if c.place.is_page() {
-        if s.menu_of(&el, until).is_some() {
+        if s.is_browsers_list(&el, until)? {
             return Err(No::Cannot(ON_A_PAGE));
         }
         // A button that brings up more of the page.

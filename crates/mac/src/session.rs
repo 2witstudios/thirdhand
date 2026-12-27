@@ -147,6 +147,21 @@ impl Session {
         inside.into_iter().find(|c| c.get("AXRole", until).is_ok_and(|r| r.text() == "AXMenu"))
     }
 
+    /// Whether this is a list of the browser's own, which a page's other pop-ups aren't. Shut, one in Chrome has
+    /// just its chosen option inside, and a menu only while it is open.
+    pub(crate) fn is_browsers_list(&self, el: &El, until: Moment) -> Result<bool, No> {
+        let inside = match el.get("AXChildren", until) {
+            Err(Lost::Nothing) => return Ok(false),
+            inside => inside?.elements(),
+        };
+        for c in inside {
+            if matches!(c.get("AXRole", until)?.text().as_str(), "AXMenu" | "AXMenuItem") {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Whose options are told from now on.
     pub(crate) fn unfolded(&mut self, of: Option<Id>) {
         self.kept.unfolded = of;
