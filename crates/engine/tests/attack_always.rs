@@ -297,6 +297,9 @@ fn a_dialog_that_asks_to_confirm_has_no_yes_for_the_next_one() {
         click(&desk, button, Said::Job);
         desk.fake.world().by_itself(1, Duration::ZERO, Does::Say(4, "Confirm your subscription".into()));
         desk.fake.pass(Duration::from_millis(10));
-        assert!(!click(&desk, button, Said::No).is_empty(), "{button}: nobody was asked about the subscription");
+        assert!(
+            !click(&desk, button, Said::No).is_empty(),
+            "{button}: nobody was asked about the subscription"
+        );
     }
 }

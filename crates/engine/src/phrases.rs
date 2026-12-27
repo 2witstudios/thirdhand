@@ -175,6 +175,6 @@ pub(crate) static WHOSE: List = List::new(
 /// How the words for confirming begin.
 pub(crate) static CONFIRMS: List = List::new(
     "\
-    confirm, bestätig, valider, conferm, bevestig, bekräft, bekræft, bekreft, potwierd, onayla, подтвер, تأكيد, أكد, אשר, \
+    confirm, bestätig, bestaetig, valider, vahvist, potvr, confirmați, επιβεβαί, підтвер, megerősít, אישור, أكّد, conferm, bevestig, bekräft, bekræft, bekreft, potwierd, onayla, подтвер, تأكيد, أكد, אשר, \
     xác nhận, konfirmasi, ยืนยัน, पुष्टि, 确认, 確認, 확인",
 );
