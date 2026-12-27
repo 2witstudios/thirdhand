@@ -4,7 +4,7 @@
 use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use std::sync::LazyLock;
 
-use crate::hands::{Action, App};
+use crate::hands::{Action, App, Moment};
 use crate::names::amounts;
 use crate::reach::{Cursor, cursor};
 use crate::risk::{Found, quoted};
@@ -85,25 +85,57 @@ fn along(c: &Control) -> Option<String> {
     }
 }
 
-/// A number for all that was judged: another one means that something else would be agreed to.
-pub(crate) fn exactly(app: &App, action: &Action, view: &View, found: &Found) -> u64 {
-    let mut all = KEYS.build_hasher();
-    (app.run, &app.key, &found.risks, &found.title, &found.says).hash(&mut all);
-    action.control().map(|c| c.id).hash(&mut all);
-    match action {
-        Action::Pick { option, .. } => option.id.hash(&mut all),
-        Action::Menu(item) => item.path.hash(&mut all),
-        Action::Keys(chord, _) => (chord.to_string(), view.focus, view.default).hash(&mut all),
-        _ => {}
-    }
-    for c in about(app, action, view) {
-        // A clock goes on.
-        let words = [&c.label, &c.value].map(|t| if clock(t) { "" } else { t });
-        (c.id, words, c.tick.map(|t| t as u8), c.selected, c.secure).hash(&mut all);
-    }
-    all.finish()
+/// All that was judged: whatever differs, something else would be agreed to.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct Exactly {
+    all: u64,
+    /// What the clocks showed, in seconds, and when that was.
+    clocks: Vec<u64>,
+    at: Moment,
 }
 
-fn clock(text: &str) -> bool {
-    text.contains(':') && text.chars().all(|c| c.is_ascii_digit() || " :.APMapm".contains(c))
+impl Exactly {
+    pub(crate) fn of(app: &App, action: &Action, view: &View, found: &Found, at: Moment) -> Exactly {
+        let mut all = KEYS.build_hasher();
+        let mut clocks = Vec::new();
+        (app.run, &app.key, &found.risks, &found.title, &found.says).hash(&mut all);
+        action.control().map(|c| c.id).hash(&mut all);
+        match action {
+            Action::Pick { option, .. } => option.id.hash(&mut all),
+            Action::Menu(item) => item.path.hash(&mut all),
+            Action::Keys(chord, _) => (chord.to_string(), view.focus, view.default).hash(&mut all),
+            _ => {}
+        }
+        for c in about(app, action, view) {
+            let time = if c.role == Role::Text { clock(&c.value) } else { None };
+            clocks.extend(time);
+            let value = if time.is_some() { "a clock" } else { &c.value };
+            (c.id, &c.label, value, c.tick.map(|t| t as u8), c.selected, c.secure).hash(&mut all);
+        }
+        Exactly { all: all.finish(), clocks, at }
+    }
+
+    /// Whether this is what it came to by now. A clock goes on, and no further than time does.
+    pub(crate) fn still(&self, now: &Exactly) -> bool {
+        let passed = now.at.since(self.at).as_secs() + 60;
+        let near = |(a, b): (&u64, &u64)| {
+            let off = a.abs_diff(*b) % HALF_A_DAY;
+            off.min(HALF_A_DAY - off) <= passed
+        };
+        self.all == now.all && self.clocks.iter().zip(&now.clocks).all(near)
+    }
+}
+
+/// After twelve hours a clock can show the same again.
+const HALF_A_DAY: u64 = 12 * 60 * 60;
+
+/// The time of day in seconds, if that is all it says.
+fn clock(text: &str) -> Option<u64> {
+    let digits = text.trim().trim_end_matches([' ', '.', 'A', 'P', 'M', 'a', 'p', 'm']);
+    let parts: Vec<u64> = digits.split(':').map(str::parse).collect::<Result<_, _>>().ok()?;
+    match parts[..] {
+        [h @ 0..24, m @ 0..60] => Some((h * 60 + m) * 60),
+        [h @ 0..24, m @ 0..60, s @ 0..60] => Some((h * 60 + m) * 60 + s),
+        _ => None,
+    }
 }

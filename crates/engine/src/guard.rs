@@ -6,7 +6,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::asking;
+use crate::asking::{self, Exactly};
 use crate::hands::{Action, App, Kind, Moment, Ticket};
 use crate::job::Job;
 use crate::names;
@@ -126,7 +126,15 @@ pub struct Question {
     /// is none for a step that is risky by name, sends off what is written, or can't be read.
     pub habit: Option<String>,
     /// Stands for everything it is about: words, fields, ticks, what is chosen and selected.
-    exactly: u64,
+    exactly: Exactly,
+}
+
+impl Question {
+    /// Whether a yes to this is one to that, which would be asked now.
+    fn still(&self, now: &Question) -> bool {
+        let same = Question { exactly: now.exactly.clone(), ..self.clone() };
+        same == *now && self.exactly.still(&now.exactly)
+    }
 }
 
 /// What the person said to a question. A yes to a whole job will be a word of its own here.
@@ -230,11 +238,11 @@ impl Guard {
                 what: asking::words(&app, &action, view, &found),
                 caller: clip(&plainly(&caller.name), 40),
                 habit: found.habit.as_ref().map(|h| serde_json::json!(h).to_string()),
-                exactly: asking::exactly(&app, &action, view, &found),
+                exactly: Exactly::of(&app, &action, view, &found, now),
             };
             basis = if caller.trust == Trust::Full {
                 Basis::Full
-            } else if yes.is_some_and(|y| y.question == question) {
+            } else if yes.is_some_and(|y| y.question.still(&question)) {
                 Basis::Person
             } else if question.habit.as_ref().is_some_and(|h| caller.habits.contains(h)) {
                 Basis::Habit
