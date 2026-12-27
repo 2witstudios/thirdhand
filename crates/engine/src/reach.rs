@@ -111,7 +111,7 @@ fn reached(app: &App, action: &Action, view: &View) -> Vec<Thing> {
     match action {
         Action::Press(c) => press(&now(c, view), view),
         Action::Open(c) => open(app, &now(c, view), view),
-        Action::Write(c, text) => written(app, now(c, view), text.clone()),
+        Action::Write(c, text) => written(app, now(c, view), text.clone(), view),
         Action::Set(c, to) => vec![Thing::Set(now(c, view), Some(*to))],
         // In a page anything can call itself a list, and showing it presses it.
         Action::Unfold(c) if now(c, view).in_page() => vec![Thing::Chosen(now(c, view))],
@@ -259,7 +259,7 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
     match on {
         // F5 runs what is written, and F9 sends it.
         Some(c) if writing && key.chars().count() == 1 => {
-            written(app, c.clone(), format!("{}{key}", c.value))
+            written(app, c.clone(), format!("{}{key}", c.value), view)
         }
         // A picture of another computer, or a field that the platform can't see into.
         Some(c) if !c.role.acts() || c.role == Role::Image => vec![Thing::Written(Cursor::In(c.clone()))],
@@ -270,8 +270,8 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
 }
 
 /// What it comes to that a field holds this text then: also choosing it, in one with a list.
-fn written(app: &App, c: Control, text: String) -> Vec<Thing> {
-    let picked = chosen_by(app, &c, &text).map(|option| Thing::Picked { of: c.clone(), option });
+fn written(app: &App, c: Control, text: String, view: &View) -> Vec<Thing> {
+    let picked = chosen_by(app, &c, &text, view).map(|option| Thing::Picked { of: c.clone(), option });
     let formula = worked_out(&c, text);
     [Thing::Written(Cursor::In(c))].into_iter().chain(picked).chain(formula).collect()
 }
