@@ -7,6 +7,12 @@ use std::collections::BTreeSet;
 const APP: &str = "test.app";
 const NOW: &str = "2026-12-27T12:00:00Z";
 
+/// All that a rule's `what` can be.
+pub(crate) const WORDS: [&str; 12] = [
+    "see", "change", "send", "delete", "pay", "publish", "install", "share", "upload", "sign_in", "front",
+    "unclear",
+];
+
 /// An answer, and the ids of the rules that gave it.
 type Said = (Answer, BTreeSet<String>);
 
@@ -81,8 +87,17 @@ fn strictest(said: &[Said]) -> Answer {
 /// All layers and `kept` on one thing in one place. None if nobody has to be asked about it there.
 fn answer(caller: &Value, step: Step, place: Place, thing: Thing) -> Option<Said> {
     // "Each layer answers from its `level` and `rules`. [...] The strictest layer counts."
-    let layers: Vec<Said> =
-        list(&caller["layers"]).iter().filter_map(|layer| layer_says(layer, step, place, thing)).collect();
+    let mut layers: Vec<Said> = list(&caller["layers"])
+        .iter()
+        .filter_map(|layer| layer_says(layer, step, name(step), place, thing))
+        .collect();
+    // "What couldn't be read is asked about where any deed is at "never", at Full too."
+    if name(step).is_empty() && thing == Thing::What("unclear") && strictest(&layers) == Answer::Allow {
+        let hidden = nevers(caller, step, place);
+        if !hidden.is_empty() {
+            layers = vec![(Answer::Ask, hidden)];
+        }
+    }
     let answer = layers.iter().map(|said| said.0).max()?;
     // "If that is ask and a rule in `kept` covers it, it is allow, whichever layer asked.
     // A never stays never."
@@ -99,6 +114,31 @@ fn answer(caller: &Value, step: Step, place: Place, thing: Thing) -> Option<Said
     Some((answer, layers.into_iter().filter(|said| said.0 == answer).flat_map(|said| said.1).collect()))
 }
 
+fn name(step: Step) -> &'static str {
+    BUTTONS[step.button].0
+}
+
+/// The rules that would stop a step there if it did one of these, or if it were one of the buttons that have a rule.
+fn nevers(caller: &Value, step: Step, place: Place) -> BTreeSet<String> {
+    let mut all = BTreeSet::new();
+    for layer in list(&caller["layers"]) {
+        let buttons =
+            list(&layer["rules"]).iter().filter(|rule| answer_of(rule) == Answer::Never).filter_map(|rule| {
+                Some((
+                    rule["control"].as_str()?,
+                    WORDS.into_iter().find(|w| rule["what"] == *w).unwrap_or("unclear"),
+                ))
+            });
+        let deeds = WORDS.into_iter().filter(|what| !["see", "front", "unclear"].contains(what));
+        for (name, what) in deeds.map(|what| ("", what)).chain(buttons) {
+            if let Some((Answer::Never, ids)) = layer_says(layer, step, name, place, Thing::What(what)) {
+                all.extend(ids);
+            }
+        }
+    }
+    all
+}
+
 /// "`kept` are the person's "Always" to a question."
 fn kept_covers(rule: &Value, step: Step, place: Place, thing: Thing) -> bool {
     // "An `allow` with `control` needs [`exactly`]", and only a never or ask can leave out `what`.
@@ -106,12 +146,12 @@ fn kept_covers(rule: &Value, step: Step, place: Place, thing: Thing) -> bool {
     answer_of(rule) == Answer::Allow
         && whole
         && counts_now(rule)
-        && is_about(rule, step, thing)
+        && is_about(rule, step, name(step), thing)
         && fit(rule, place).is_some()
 }
 
 /// One layer on one thing in one place.
-fn layer_says(layer: &Value, step: Step, place: Place, thing: Thing) -> Option<Said> {
+fn layer_says(layer: &Value, step: Step, name: &str, place: Place, thing: Thing) -> Option<Said> {
     // What a step does at a website is the website's to answer: there the app's side has only the
     // rules that name an app, and neither the rules without a place nor the level.
     let being_there = matches!(thing, Thing::BeingThere | Thing::What("see"));
@@ -121,7 +161,7 @@ fn layer_says(layer: &Value, step: Step, place: Place, thing: Thing) -> Option<S
     let mut button = Vec::new();
     for rule in list(&layer["rules"]) {
         let Some(fit) = fit(rule, place) else { continue };
-        if !counts_now(rule) || !is_about(rule, step, thing) || (app_names_only && fit.0 == 0) {
+        if !counts_now(rule) || !is_about(rule, step, name, thing) || (app_names_only && fit.0 == 0) {
             continue;
         }
         if rule["control"].is_null() { general.push((fit, rule)) } else { button.push((fit, rule)) }
@@ -174,7 +214,7 @@ fn level_says(level: &str, place: Place, thing: Thing) -> Said {
 }
 
 /// Whether a rule speaks about this thing, wherever it is.
-fn is_about(rule: &Value, step: Step, thing: Thing) -> bool {
+fn is_about(rule: &Value, step: Step, name: &str, thing: Thing) -> bool {
     let what = rule["what"].as_str();
     let Some(control) = rule["control"].as_str() else {
         // `what`: "Left out: the answer is about the place itself".
@@ -186,7 +226,7 @@ fn is_about(rule: &Value, step: Step, thing: Thing) -> bool {
     // A rule for a button says nothing about being there.
     let Thing::What(word) = thing else { return false };
     // "One button, by the name the app shows [...]; capitals and spaces around it don't matter."
-    let same_button = control.trim().to_lowercase() == BUTTONS[step.button].0.trim().to_lowercase();
+    let same_button = control.trim().to_lowercase() == name.trim().to_lowercase();
     // "`exactly`: [...] Matched letter by letter."
     let same_details = rule["exactly"].is_null() || rule["exactly"].as_str() == step.exactly();
     // Without `what` it "then holds whatever the step does".

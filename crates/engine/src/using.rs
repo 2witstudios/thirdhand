@@ -3,6 +3,7 @@
 use crate::choosing::at_once;
 use crate::deeds::acts;
 use crate::draft::{NEAR, SMALL, nameless, other};
+use crate::found::Found;
 use crate::habit::habit;
 use crate::hands::{self, App};
 use crate::money::amounts;
@@ -10,7 +11,7 @@ use crate::names::{self, Answers, answers};
 use crate::place::Site;
 use crate::price::Prices;
 use crate::reach::MANY;
-use crate::risk::{Found, Risk, blank, opens, quoted, title, told};
+use crate::risk::{Risk, blank, legible, opens, quoted, title, told};
 use crate::saving::{saves_more, sets};
 use crate::says::{agreed, asked_of, decides, question, refused, risks, said_around, scope, sentence};
 use crate::view::{Control, Role, Tick, View};
@@ -43,6 +44,7 @@ pub(crate) fn any_of(app: &App, all: &[Control], view: &View) -> Vec<Found> {
     let names = all.iter().flat_map(|c| names::risks(&c.label).into_iter().chain(names::risks(&c.value)));
     let mut found: Vec<Risk> = names.chain(texts.iter().flat_map(|t| risks(t))).collect();
     found.push(Risk::Unclear);
+    found.extend((view.cut || !all.iter().all(legible)).then_some(Risk::Unread));
     Found::all(found, String::new()).into_iter().collect()
 }
 
@@ -65,7 +67,7 @@ pub(crate) fn used_in(app: &App, c: &Control, view: &View, around: &[Control]) -
             all.to.extend(fact.to);
         }
     }
-    let only_goes = !all.to.is_empty() && all.risks.iter().all(|r| *r == Risk::Go);
+    let only_goes = !all.to.is_empty() && all.risks.iter().all(|r| matches!(r, Risk::Go | Risk::Unread));
     let title = match &all.to[..] {
         [site] if only_goes => format!("open and use {site} with the link {}", title(c)),
         _ => title(c),
@@ -136,7 +138,7 @@ const SOURCES: [(Source, Finds); 11] = [
     (Source::Refused, |s| s.refused()),
     (Source::Saved, |s| s.saved()),
     (Source::Warnings, |s| s.warnings()),
-    (Source::Unread, |s| Fact::from(s.unread().then_some(Risk::Unclear))),
+    (Source::Unread, |s| Fact::from((s.unread() || !legible(s.c)).then_some(Risk::Unread))),
     (Source::Unknown, |s| Fact::from(s.unnamed.then_some(Risk::Unclear))),
     (Source::Address, |s| s.address()),
 ];
@@ -255,7 +257,8 @@ impl<'v> Step<'v> {
     fn address(&self) -> Fact<'v> {
         let to = self.c.leads.iter().filter(|_| self.c.role == Role::Link);
         let to: Vec<Site> = to.filter(|site| self.c.place.sites().first() != Some(site)).cloned().collect();
-        Fact { risks: to.iter().map(|_| Risk::Go).collect(), to, ..Fact::default() }
+        let unread = to.contains(&Site::Untold).then_some(Risk::Unread);
+        Fact { risks: to.iter().map(|_| Risk::Go).chain(unread).collect(), to, ..Fact::default() }
     }
 
     /// What its name says that it does.
@@ -323,7 +326,7 @@ impl<'v> Step<'v> {
     /// Nobody knows what a picture says that couldn't be read.
     fn picture(&self) -> Fact<'v> {
         let all = self.kind == Kind::Agrees && (self.dialog || self.small);
-        Fact::from(nameless(self.around, self.c.id, all, true).then_some(Risk::Unclear))
+        Fact::from(nameless(self.around, self.c.id, all, true).then_some(Risk::Unread))
     }
 
     /// Whether something that could be about it wasn't read. A platform tells no empty text.
@@ -384,6 +387,7 @@ pub(crate) fn command(app: &App, of: &Control, option: &Control, view: &View) ->
     let one = used(app, &c, view);
     let (says, habit) = one.as_ref().map_or((Vec::new(), None), |f| (f.says.clone(), f.habit.clone()));
     found.extend(one.into_iter().flat_map(|f| f.risks));
+    found.extend((!found.is_empty() && !told(&of.label)).then_some(Risk::Unread));
     let name = [&of.label, &option.label].map(|l| if blank(l) { "no name" } else { l });
     let mut found = Found::all(found, quoted(&name.join(" > ")))?;
     found.says = says;

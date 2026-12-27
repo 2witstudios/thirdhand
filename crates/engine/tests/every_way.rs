@@ -11,7 +11,7 @@ mod ways;
 use std::collections::BTreeSet;
 
 use engine::guard::Verdict;
-use engine::rules::{What, Where};
+use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use engine::table::Table;
 use every::*;
 use hands::{Action, App, Control, Id, Kind, MenuItem, Place, Role, Site, Tick, View};
@@ -100,6 +100,82 @@ fn knowing_less_is_never_milder() {
         }
     }
     fails("milder", &milder);
+}
+
+/// At Full nothing is asked, but where one deed is at "never" a step that this stopped still doesn't run once something
+/// about it can't be read. A name that was read and isn't in the lists runs there, and without a "never" all does.
+#[test]
+fn hiding_a_name_passes_no_never() {
+    let full = never(&[], Where::AnyApp);
+    let runs = |table: &Table, view: &View, c: &Control| {
+        matches!(judge(table, view, Action::Press(c.clone())), Verdict::Go(_))
+    };
+    let mut passes = BTreeSet::new();
+    let mut count = 0;
+    for (i, name) in NAMES.iter().enumerate() {
+        let role = [Role::Button, Role::Link, Role::Tab][i % 3];
+        let c = named(role, name);
+        let says = [text(4, "Summer"), text(5, SAYS[i / 6 % SAYS.len()])];
+        let window = [dialog, plain][i / 3 % 2](&says, &c);
+        let stopped = click(&window, &c).stopped;
+        // What the page around it says is beside a link that is only looked at, or a name that is known.
+        let bare = click(&plain(&says[..1], &c), &c).asked;
+        // "Paste" is known, and asks only where it goes.
+        let bare = bare.is_none_or(|q| q.what.starts_with("type where no text field"));
+        if stopped.is_empty() || bare && window.controls[2].role != Role::Dialog {
+            continue;
+        }
+        for (what, view, c) in less(&window, &c) {
+            if what.contains("box") || what == "whose page it is" {
+                continue;
+            }
+            count += 1;
+            for one in &stopped {
+                let table =
+                    NEVERS.with(|all| runs(&all[WHATS.iter().position(|w| w == one).unwrap()], &view, &c));
+                if table {
+                    passes.insert(format!("{role:?} {name:?} without {what}, with {one:?} at never"));
+                }
+            }
+            assert!(runs(&full, &view, &c), "{role:?} {name:?} without {what} at Full");
+        }
+    }
+    assert!(count > 5_000, "{count}");
+    fails("passes a never", &passes);
+
+    let known = |name| {
+        let c = named(Role::Button, name);
+        (plain(&[text(4, "Summer"), text(5, "Up to date")], &c), c)
+    };
+    let (view, zorp) = known("Zorp");
+    let (nameless, none) = known("");
+    let elsewhere = never(&[Some(What::Delete)], Where::App("test.other".into()));
+    let button = |place| {
+        let mut caller = Caller::at(Level::Full);
+        caller.layers[0].rules = vec![Rule {
+            answer: Answer::Never,
+            control: Some("Archive".into()),
+            ..common::allows("archive", None, place)
+        }];
+        Table::new(caller, Vec::new())
+    };
+    assert!(
+        runs(&elsewhere, &nameless, &none)
+            && runs(&button(Where::App("test.other".into())), &nameless, &none)
+    );
+    let site = |host: &str| Where::Site(Site::Host(host.into()));
+    let deeds = WHATS.iter().chain(&[What::SignIn, What::Change]);
+    let mut nevers: Vec<Table> = deeds.map(|what| never(&[Some(*what)], Where::AnyApp)).collect();
+    nevers.extend([
+        never(&[Some(What::Pay)], site("example.com")),
+        button(Where::AnyApp),
+        button(site("example.com")),
+    ]);
+    for (n, table) in nevers.iter().enumerate() {
+        assert!(runs(table, &view, &zorp), "{n}: a name that was read");
+        let asked = judge(table, &nameless, Action::Press(none.clone()));
+        assert!(matches!(asked, Verdict::Ask(_)), "{n}: {asked:?}");
+    }
 }
 
 /// The same for what is known to be harmless: it runs only as long as everything about it is read.

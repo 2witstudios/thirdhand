@@ -23,7 +23,7 @@ pub(crate) fn risks(label: &str) -> Vec<Risk> {
             risks.push(risk);
         }
     }
-    if !amounts(label).is_empty() && !risks.contains(&Risk::Pay) && risks != [Risk::Unclear] {
+    if !amounts(label).is_empty() && !risks.contains(&Risk::Pay) && risks != [Risk::Unread] {
         risks.push(Risk::Pay);
     }
     risks
@@ -37,11 +37,11 @@ pub(crate) fn worded(label: &str) -> Vec<Risk> {
     let hidden = spoken(&unmasked(&clear), &spaced(&unmasked(&clear)));
     // Whoever hides what it is called may hide more than can be read.
     if disguised(&words) {
-        risks.extend(hidden.into_iter().chain([Risk::Unclear]));
+        risks.extend(hidden.into_iter().chain([Risk::Unread]));
         risks.sort_unstable();
         risks.dedup();
     } else if risks.is_empty() && !hidden.is_empty() {
-        risks.push(Risk::Unclear);
+        risks.push(Risk::Unread);
     }
     risks
 }

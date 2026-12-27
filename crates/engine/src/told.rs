@@ -43,7 +43,14 @@ impl Deref for Told {
 /// Being on a website, and reading it.
 pub(crate) fn reading(app: &App, place: &Place) -> Deed {
     let sites = sites(app, place);
-    Deed { app: app.key.clone(), sites, to: Vec::new(), whats: vec![What::See], button: Button::default() }
+    Deed {
+        app: app.key.clone(),
+        sites,
+        to: Vec::new(),
+        whats: vec![What::See],
+        unread: false,
+        button: Button::default(),
+    }
 }
 
 /// Whether a browser may say what a page is called without saying whose it is.

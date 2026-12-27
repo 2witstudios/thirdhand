@@ -3,11 +3,12 @@
 use serde_json::json;
 
 use crate::asking;
+use crate::found::Found;
 use crate::hands::{Action, App, Kind};
 use crate::names::on_page;
 use crate::place::Site;
 use crate::reach::{Thing, reach};
-use crate::risk::{Found, Risk};
+use crate::risk::Risk;
 use crate::rules::{Answer, LONGEST, Rule, What, Where};
 use crate::saving::save_button;
 use crate::table::{Button, Deed, Need, Ruling, Table, named, sites};
@@ -60,6 +61,7 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
         sites: on,
         to,
         whats,
+        unread: found.is_some_and(Found::unread),
         button: Button {
             name: called.cloned().unwrap_or_default(),
             names,

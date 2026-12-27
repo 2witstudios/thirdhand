@@ -4,7 +4,8 @@
 //! 2. In one layer the closest rule counts: one for this button, for this place, for every place, for everything,
 //!    and then the layer's level. Of two just as close, the stricter. A rule for a button never lifts a "never".
 //! 3. Of the layers, the strictest counts.
-//! 4. A yes of the person's turns an "ask" into an "allow", and never a "never".
+//! 4. What couldn't be read is asked about where anything is at "never", since it could be that.
+//! 5. A yes of the person's turns an "ask" into an "allow", and never a "never".
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,6 +15,19 @@ use crate::place::{Place, Site};
 use crate::rules::{Answer, Caller, Layer, Level, Rule, What, Where, today};
 use crate::text::plain;
 use crate::told::Told;
+
+/// All that a step can do to something, whether it was recognised or not.
+const DEEDS: [What; 9] = [
+    What::Change,
+    What::Send,
+    What::Delete,
+    What::Pay,
+    What::Publish,
+    What::Install,
+    What::Share,
+    What::Upload,
+    What::SignIn,
+];
 
 /// What has to be allowed: doing this there, or being there at all.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -45,6 +59,8 @@ pub(crate) struct Deed {
     /// Those it goes to. [`Where::AnySite`] if that can't be told: what is there is judged when it is.
     pub(crate) to: Vec<Where>,
     pub(crate) whats: Vec<What>,
+    /// Whether its name, a warning or an address couldn't be read: it could be anything that is never allowed there.
+    pub(crate) unread: bool,
     pub(crate) button: Button,
 }
 
@@ -135,7 +151,7 @@ impl Table {
         for need in needs {
             // On a website what is done there is the website's to answer, and the app's only by a rule about apps.
             let named = need.what.is_some() && need.spot == app && sites().next().is_some();
-            let Some((answer, by)) = self.answer(&need, &deed.button, named, date) else { continue };
+            let Some((answer, by)) = self.answer(&need, deed, named, date) else { continue };
             if answer == Answer::Allow {
                 add(&mut all.lets, &by);
                 continue;
@@ -165,11 +181,21 @@ impl Table {
     }
 
     /// What it says of one thing in one place. Nothing if only a rule about places would count, and there is none.
-    fn answer(&self, need: &Need, button: &Button, named: bool, date: u64) -> Option<(Answer, Vec<String>)> {
+    fn answer(&self, need: &Need, deed: &Deed, named: bool, date: u64) -> Option<(Answer, Vec<String>)> {
+        let button = &deed.button;
         let exactly = Button { anyhow: None, ..button.clone() };
         let answers = self.caller.layers.iter().filter_map(|l| in_layer(l, need, &exactly, named, date));
         let answers: Vec<&Rule> = answers.collect();
-        let answer = answers.iter().map(|r| r.answer).max()?;
+        let hides = deed.unread && need.what == Some(What::Unclear);
+        let nevers = if hides { self.nevers(&need.spot, named, date) } else { Vec::new() };
+        let said = answers.iter().map(|r| r.answer).max();
+        let (answer, by) = match said {
+            None | Some(Answer::Allow) if !nevers.is_empty() => (Answer::Ask, nevers),
+            _ => {
+                let by = answers.iter().filter(|r| Some(r.answer) == said).map(|r| r.id.clone());
+                (said?, by.collect())
+            }
+        };
         if answer == Answer::Ask {
             let covers = |r: &&Rule, button: &Button| {
                 let there = r.place.as_ref().is_none_or(|w| w.names(&need.spot) || w.is_any(&need.spot));
@@ -180,7 +206,29 @@ impl Table {
                 return Some((Answer::Allow, vec![yes.id.clone()]));
             }
         }
-        Some((answer, answers.iter().filter(|r| r.answer == answer).map(|r| r.id.clone()).collect()))
+        Some((answer, by))
+    }
+
+    /// The rules that say never there to something that is done, or to a button by its name.
+    fn nevers(&self, spot: &Where, named: bool, date: u64) -> Vec<String> {
+        let mut by: Vec<String> = Vec::new();
+        for layer in &self.caller.layers {
+            let mut stops = |what: What, button: &Button| {
+                let need = Need { what: Some(what), spot: spot.clone() };
+                let rule = in_layer(layer, &need, button, named, date);
+                by.extend(
+                    rule.filter(|r| r.answer == Answer::Never && !by.contains(&r.id)).map(|r| r.id.clone()),
+                );
+            };
+            DEEDS.iter().for_each(|what| stops(*what, &Button::default()));
+            for rule in layer.rules.iter().filter(|r| r.answer == Answer::Never) {
+                if let Some(name) = &rule.control {
+                    let button = Button { names: vec![crate::table::named(name)], ..Button::default() };
+                    stops(rule.what.unwrap_or(What::Unclear), &button);
+                }
+            }
+        }
+        by
     }
 
     /// Whether they said "always" to this very button, with all that is around it.
