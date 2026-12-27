@@ -5,17 +5,20 @@ use crate::MOST_DEPENDENCIES;
 /// Findings in one `Cargo.toml`.
 pub(crate) fn check(path: &str, text: &str) -> Vec<String> {
     let mut found = Vec::new();
-    let (mut inside, mut count, mut reason) = (false, 0, false);
+    let (mut inside, mut ships, mut count, mut reason) = (false, false, 0, false);
     for (n, line) in (1..).zip(text.lines()) {
         let line = line.trim();
         if line.starts_with('[') {
             let table = line.trim_matches(['[', ']']);
             inside = table.ends_with("dependencies");
+            ships = inside && !table.ends_with("dev-dependencies");
             if !inside && table.contains("dependencies.") {
                 found.push(format!(
                     "{path}:{n}: write a dependency on one line, so its reason can stand by it"
                 ));
             }
+        } else if ships && fake(line) {
+            found.push(format!("{path}:{n}: `hands` is for tests, so only `dev-dependencies` can have it"));
         } else if inside && !line.is_empty() && !line.starts_with('#') && !local(line) {
             count += 1;
             if !reason && !line.contains(" # ") {
@@ -32,6 +35,12 @@ pub(crate) fn check(path: &str, text: &str) -> Vec<String> {
         found.push(format!("{path}: no lints; add `[lints]` with `workspace = true`"));
     }
     found
+}
+
+/// The fake desktop, by whatever name it is used.
+fn fake(line: &str) -> bool {
+    let line = line.split(" # ").next().unwrap_or(line);
+    !line.starts_with('#') && line.split(|c: char| !c.is_alphanumeric() && c != '-').any(|w| w == "hands")
 }
 
 /// One of our own crates.
