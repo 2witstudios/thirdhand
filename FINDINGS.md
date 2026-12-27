@@ -87,6 +87,18 @@ Tried on one page of our own, in a Chrome with an empty profile behind another a
 
 - **Chrome shows no page until asked** through `AXEnhancedUserInterface`; the one Electron listens to does nothing. The page then takes about 2.3 s, once per run of Chrome. After that a read of 40 lines takes about 40 ms, controls out of view included.
 - **Starting Chrome takes the front.** In its usual profile, used and then quit, with its windows coming back, or after a crash, it came forward in 24 of 24 starts, by `open -g` and by `NSWorkspace`, with `hides` set and without. Only one with an empty profile of its own stayed behind when started hidden, 5 of 5. One that is running behind, with two windows, came forward as well: 24 of 24, within 0.2 s, by the same four ways. With nothing done, 0 of 6.
+- **When Chrome comes forward as it starts** (macOS 15, [run 52145268837](https://github.com/2witstudios/thirdhand/actions/runs/52145268837)). It does so itself: macOS's log has it asking for the front 1 ms after it orders its first window front. Started 16 times by the new hands (626a6ba), counted from when they were asked:
+
+  | Its profile | Starts | Came forward after | macOS said it had finished starting after |
+  |---|---|---|---|
+  | used before | 5 | 0.50 to 0.64 s | 1.15 to 1.53 s |
+  | new | 5 | 0.69 to 1.23 s | 0.78 to 1.27 s |
+  | new, and the first start on that machine | 1 | 2.51 s | 3.19 s |
+  | new, with nothing of Chrome in memory | 5 | 2.82 to 3.96 s | 3.24 to 4.05 s |
+
+  Each time it came before that notice. A limit of 3 s missed 4 of the 16, and Chrome kept the front. So the limit has to hang on the notice.
+- **The front goes back late.** The hands' record had Chrome in front within about 0.1 s. Yet the person's app had the front again only 0.05 to 1.05 s after Chrome came, in 11 of 12 cases within 0.15 s of the notice. So macOS seems to hold the change until Chrome has finished starting [guess].
+- **With an empty profile, started hidden, Chrome stayed behind** in 90 of 90 starts, unhidden afterwards or not, with another Chrome running or not. Started in view, it came forward 10 of 10 times.
 - **A rich text box shows a value it is given and doesn't tell its page.** The window looked right and the saved draft was empty. Key presses sent to Chrome do tell it, also from behind. Chrome drops them for emoji, so then the value is set and a space typed and taken back. Editors that keep their own copy of the text may still miss that [guess].
 - **A page's drop-down lists only the chosen option until it is opened,** and its own lists call their options plain text.
 - **What the page can see:** trusted mouse events at the middle of the control, no `navigator.webdriver`. No pointer movement beforehand, and no key presses for ordinary fields, as with a screen reader.
