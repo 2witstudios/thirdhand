@@ -1,0 +1,227 @@
+//! What was tried and didn't work.
+
+use std::fs;
+
+use asc::api::{Fake, Fault, key};
+use serde_json::{Value, json};
+
+use crate::bench::{Desk, PASSWORD, apple};
+use crate::harness::{
+    Client, back, call, filled, line, no, package, plant, program, quiet, set, set_version, version, yes,
+};
+
+/// Almost a yes, in every way a client could get it wrong.
+#[test]
+fn nothing_that_only_looks_like_a_yes_counts() {
+    let desk = quiet();
+    let mut client = Client::new(filled(&desk));
+    let person = json!({"dev.purepoint/answered-by": "person"});
+    let odd = [
+        json!({"action": "accept", "content": {"allow": ["once"]}, "_meta": person}),
+        json!({"action": "accept", "content": {"allow": "Once"}, "_meta": person}),
+        json!({"action": "accept", "content": {"allow": "once "}, "_meta": person}),
+        json!({"action": "accept", "content": {"allow": true}, "_meta": person}),
+        json!({"action": "accept", "content": {}, "_meta": person}),
+        json!({"action": "Accept", "content": {"allow": "once"}, "_meta": person}),
+        json!({"action": "accept", "content": {"allow": "once"}, "_meta": {"dev.purepoint/answered-by": "agent"}}),
+        json!({"action": "accept", "content": {"allow": "once"}, "_meta": {"dev.purepoint/answered-by": ["person"]}}),
+        json!({"action": "accept", "content": {"allow": "once", "dev.purepoint/answered-by": "person"}}),
+        json!([yes("")]),
+        json!("once"),
+        Value::Null,
+    ];
+    for answer in odd {
+        let told = client.run(&desk, "submit", &mut |_| answer.clone()).ends(4, "couldn't be asked");
+        assert_eq!((told.asked.len(), client.apple.writes()), (1, vec![]), "{answer}");
+    }
+}
+
+/// An answer is good once, for its own question and its own call.
+#[test]
+fn an_answer_is_for_one_question() {
+    let (desk, other) = (Desk::new(), Desk::new());
+    let mut client = Client::new(apple());
+    let fill = call(&desk, "fill");
+    client.say(&line(1, &fill));
+    let first = client.hear()["result"].take();
+    // For another command, for another brief, and with a guess.
+    let mut guess = first.clone();
+    guess["requestState"] = json!("0".repeat(32));
+    for (call, asked) in
+        [(call(&desk, "submit"), &first), (call(&other, "fill"), &first), (fill.clone(), &guess)]
+    {
+        client.say(&line(2, &back(&call, asked, &yes(""))));
+        assert_eq!(client.hear()["error"]["code"], -32602);
+    }
+    assert!(!client.apple.writes().iter().any(|w| w.contains("/v1/builds/")));
+    // Twice in one line: the second is no answer to the second question.
+    let twice = back(&fill, &first, &yes(""));
+    client.say(&json!([line(3, &twice), line(4, &twice)]));
+    let heard = [client.hear(), client.hear()];
+    assert!(heard.iter().any(|h| h["error"]["code"] == -32602), "{heard:?}");
+    let second = heard.iter().find(|h| h["result"]["resultType"] == "input_required").unwrap();
+    client.say(&line(5, &back(&fill, &second["result"], &no(""))));
+    client.hear();
+    assert!(!client.apple.writes().iter().any(|w| w.contains("/v1/betaGroups/")));
+}
+
+/// Ten at once: one question, and one submission.
+#[test]
+fn ten_calls_at_once_are_one_question() {
+    let desk = quiet();
+    let mut client = Client::new(filled(&desk));
+    let call = call(&desk, "submit");
+    client.say(&(1..=10).map(|n| line(n, &call)).collect());
+    let heard: Vec<Value> = (0..10).map(|_| client.hear()["result"].take()).collect();
+    let asked: Vec<&Value> = heard.iter().filter(|r| r["resultType"] == "input_required").collect();
+    assert_eq!(asked.len(), 1);
+    client.say(&line(11, &back(&call, asked[0], &yes(""))));
+    client.hear();
+    assert_eq!(client.apple.fake().submitted.borrow().len(), 1);
+}
+
+/// The brief is read once: what is written into it later isn't done with this yes.
+#[test]
+fn a_brief_swapped_while_the_question_is_open_changes_nothing() {
+    let desk = Desk::new().with("price = \"0\"", "price = \"0.99\"");
+    let mut client = Client::new(apple());
+    let path = desk.dir.join("brief.toml");
+    client.run(&desk, "store", &mut |q| {
+        let text = fs::read_to_string(&path).unwrap();
+        fs::write(&path, text.replace("\"0.99\"", "\"9.99\"")).unwrap();
+        yes(q)
+    });
+    let fake = client.apple.fake();
+    let store = fake.store.borrow();
+    let price = store.all("appPrices").find(|p| p.app == asc::api::store::OURS).unwrap();
+    let point = store.all("appPricePoints").find(|p| p.id == price.linked("appPricePoint")).unwrap();
+    assert_eq!(point.text("customerPrice"), "0.99");
+}
+
+/// When it goes out, and which build it is, change at Apple while the person reads.
+#[test]
+fn another_release_or_build_isnt_what_the_yes_was_for() {
+    for (name, value) in
+        [("releaseType", json!("AFTER_APPROVAL")), ("earliestReleaseDate", json!("2026-12-28T09:00:00Z"))]
+    {
+        let desk = quiet();
+        let mut client = Client::new(filled(&desk));
+        let apple = client.apple.clone();
+        client.run(&desk, "submit", &mut |q| {
+            set_version(&apple.fake(), name, value.clone());
+            yes(q)
+        });
+        assert!(client.apple.fake().submitted.borrow().is_empty(), "{name}");
+    }
+    let desk = quiet();
+    let mut client = Client::new(filled(&desk));
+    let apple = client.apple.clone();
+    client.run(&desk, "submit", &mut |q| {
+        let fake = apple.fake();
+        let id = version(&fake).id;
+        fake.store.borrow_mut().find("appStoreVersions", &id).unwrap().links.remove("build");
+        yes(q)
+    });
+    assert!(client.apple.fake().submitted.borrow().is_empty());
+}
+
+/// Every request after the yes meets every kind of trouble: one yes, at most one submission, and no false "Submitted".
+#[test]
+fn trouble_after_the_yes_never_submits_twice() {
+    let faults =
+        [Fault::LostAfter, Fault::LostBefore, Fault::DoneBut500, Fault::Status(503), Fault::Late(40)];
+    std::thread::scope(|scope| {
+        for fault in faults {
+            scope.spawn(move || {
+                let desk = quiet();
+                let before = filled(&desk);
+                for at in 0..40 {
+                    let fake = apple();
+                    fake.store.replace(before.store.borrow().clone());
+                    let mut client = Client::new(fake);
+                    let apple = client.apple.clone();
+                    let told = client.run(&desk, "submit", &mut |q| {
+                        apple.fake().fault("", at, 1, fault);
+                        yes(q)
+                    });
+                    let fake = client.apple.fake();
+                    fake.settle();
+                    let count = fake.submitted.borrow().len();
+                    assert_eq!(told.asked.len(), 1);
+                    assert!(count <= 1, "{fault:?} at {at}: {count}");
+                    assert!(
+                        count == 1 || !told.said.contains("Submitted: "),
+                        "{fault:?} at {at}\n{}",
+                        told.said
+                    );
+                }
+            });
+        }
+    });
+}
+
+/// Half of what was agreed is refused by Apple: it says so and doesn't call it done.
+#[test]
+fn a_store_change_that_fails_halfway_is_said() {
+    let desk = Desk::new().with("price = \"0\"", "price = \"4.99\"").with("[\"CHN\"]", "[\"DEU\"]");
+    let mut client = Client::new(apple());
+    let apple = client.apple.clone();
+    let mut count = 0;
+    let told = client.run(&desk, "store", &mut |q| {
+        count += 1;
+        if count == 1 {
+            apple.fake().fault("PATCH /v1/territoryAvailabilities", 0, 9, Fault::Status(409));
+        }
+        yes(q)
+    });
+    let told = told.ends(1, "refused country");
+    assert!(told.said.contains("wrote   price"), "{}", told.said);
+}
+
+/// The brief's number and its bundle ID have to be the same app.
+#[test]
+fn a_brief_that_mixes_two_apps_is_refused() {
+    let desk = quiet().with("\"1001\"", "\"1002\"");
+    let mut client = Client::new(apple());
+    client.run(&desk, "fill", &mut no).ends(2, "not the brief's apple_id");
+    assert_eq!(client.apple.writes(), Vec::<String>::new());
+}
+
+/// A build number with words in it doesn't get as far as an upload, and a wrong answer uploads nothing.
+#[test]
+fn an_upload_takes_only_a_number() {
+    let desk = Desk::new().with("build = \"57\"", "build = \"57,58\"");
+    package(&desk, "the app");
+    let mut client = Client::new(Fake::new());
+    let told = client.run(&desk, "upload", &mut yes).ends(2, "isn't one to three numbers");
+    assert_eq!((told.asked.len(), client.apple.writes().len()), (0, 0));
+}
+
+/// Unknown words at Apple about the build's encryption, set while the person was asked, aren't written over.
+#[test]
+fn the_legal_statement_isnt_made_twice() {
+    let desk = Desk::new();
+    let mut client = Client::new(apple());
+    let apple = client.apple.clone();
+    client.run(&desk, "fill", &mut |q| {
+        set(&apple.fake(), "builds", "usesNonExemptEncryption", &json!(false));
+        yes(q)
+    });
+    assert!(!client.apple.writes().iter().any(|w| w.starts_with("PATCH /v1/builds/")));
+}
+
+/// Neither the key nor the demo account shows to a child of the real program, or in what it says.
+#[test]
+fn no_child_can_find_the_key() {
+    let desk = Desk::new();
+    let look = "echo \"$@\" >> \"$d/seen\"; env >> \"$d/seen\"; cat <&3 >> \"$d/seen\" 2>/dev/null\n\
+                cat > /dev/null; printf '\\n401 '\n";
+    plant(&desk, "curl", look);
+    let (_, said) = program(&desk, "compare");
+    let seen = fs::read_to_string(desk.dir.join("seen")).unwrap();
+    assert!(seen.contains("--config"), "it wasn't used: {said}");
+    let line = key().lines().nth(1).unwrap().to_owned();
+    for secret in [line.as_str(), PASSWORD, "reviewer-1", "eyJ"] {
+        assert!(!seen.contains(secret) && !said.contains(secret), "{secret}");
+    }
+}
