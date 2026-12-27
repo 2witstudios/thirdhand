@@ -110,7 +110,7 @@ fn lists(app: &App, c: &Control, view: &View) -> bool {
             || CHOOSES.has(&spaced(&readable(t)))
     };
     let texts = around.first().into_iter().chain(near).filter(|o| !o.role.acts());
-    !close::unread(view, around, c, false)
+    !close::unread(view, around, c)
         && view.dialog(c.id).is_none()
         && !texts.flat_map(|o| [&o.label, &o.value]).any(|t| asks(t))
 }
