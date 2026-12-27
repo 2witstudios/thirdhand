@@ -6,7 +6,7 @@
 
 use std::sync::Mutex;
 
-use hands::{Answer, Control, Id, LONGEST_CALL, Moment, Role};
+use hands::{Answer, Control, Id, LONGEST_CALL, Moment, Place, Role};
 use windows::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::*;
@@ -20,7 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, BSTR};
 
 use crate::desk::{self, Win, at};
-use crate::read::{Node, Walk};
+use crate::read::{self, Node, Walk};
 use crate::uia::Element;
 use crate::{No, clock, ears, front, lock, preview};
 
@@ -88,6 +88,12 @@ fn unfold(pid: u32, windows: &[Win], window: isize) -> bool {
     true
 }
 
+/// Whether this only stands around a frame: Chrome puts each in a document that has no address, and the
+/// frame's own in that. Until the frame's own is there, whose it is can't be told.
+pub(crate) fn wraps(page: &Element, address: &str) -> bool {
+    address.is_empty() && page.kids().iter().any(|k| read::sort(k) == UIA_DocumentControlTypeId)
+}
+
 /// Whether a page says that it is still loading. Chrome says so until the document and all it needs are
 /// there, and also of the empty page it shows before it knows the real one. The older state for this,
 /// `STATE_SYSTEM_BUSY`, is gone as soon as there is anything in the page.
@@ -106,14 +112,15 @@ pub(crate) fn loading(walk: &Walk, windows: &[Win]) -> bool {
 pub(crate) fn say_loading(controls: &mut Vec<Control>) {
     let page = controls.iter().position(|c| c.role == Role::Page);
     let depth = page.map_or(1, |at| controls[at].depth + 1);
+    let place = page.map_or_else(|| Place::page("", None), |at| controls[at].place.clone());
     let value = "The page is still loading…".to_owned();
-    let says = Control { id: LOADING, role: Role::Text, value, depth, page: true, ..Control::default() };
+    let says = Control { id: LOADING, role: Role::Text, value, depth, place, ..Control::default() };
     controls.insert(page.map_or(1, |at| at + 1).min(controls.len()), says);
 }
 
 /// How much of a page there is.
 pub(crate) fn size(walk: &Walk) -> usize {
-    let inside = |n: &&Node| n.control.page && n.control.role != Role::Page;
+    let inside = |n: &&Node| n.control.in_page() && n.control.role != Role::Page;
     walk.nodes.iter().filter(inside).count()
 }
 
@@ -126,7 +133,7 @@ pub(crate) fn takes_lines(e: &Element) -> bool {
 /// Whether an option is in a list the page draws. Chrome calls those of a real drop-down list items.
 pub(crate) fn draws(option: &Node) -> bool {
     // SAFETY: an ordinary call.
-    option.control.page && unsafe { option.element.0.CurrentAriaRole() }.is_ok_and(|r| r == "option")
+    option.control.in_page() && unsafe { option.element.0.CurrentAriaRole() }.is_ok_and(|r| r == "option")
 }
 
 fn has_focus(node: &Node) -> bool {

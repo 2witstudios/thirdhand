@@ -141,7 +141,7 @@ pub(crate) fn options(popup: &Node) -> Vec<Node> {
             label,
             selected: chosen == Some(i),
             depth: popup.control.depth + 1,
-            page: popup.control.page,
+            place: popup.control.place.clone(),
             ..Control::default()
         };
         Node { key, control, of: Some(popup.key.clone()), focused: false, open: false, ..popup.clone() }

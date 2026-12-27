@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use hands::{Chord, Control, Moment, Role, Tick};
+use hands::{Chord, Control, Moment, Place, Role, Tick};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::{BS_DEFPUSHBUTTON, ES_MULTILINE};
 
@@ -44,7 +44,8 @@ pub(crate) struct Around {
     pub(crate) label: String,
     pub(crate) host: isize,
     pub(crate) row: bool,
-    pub(crate) page: bool,
+    /// The app's own window, or the page this is in.
+    pub(crate) place: Place,
     pub(crate) popup: Option<Key>,
     pub(crate) list: Option<Key>,
     /// In a menu bar.
@@ -92,8 +93,14 @@ pub(crate) fn everything(walk: &mut Walk, root: &Element) {
 pub(crate) fn again(node: &Node) -> Option<Node> {
     let now = node.element.again().ok()?;
     let popup = node.of.clone();
-    let around =
-        Around { host: node.host, row: node.in_row, page: node.control.page, popup, ..Around::default() };
+    let place = match &node.control.place {
+        // A page is on itself. What it is in is around it.
+        Place::Page(page) if node.control.role == Role::Page => {
+            page.within.clone().map_or(Place::App, Place::Page)
+        }
+        place => place.clone(),
+    };
+    let around = Around { host: node.host, row: node.in_row, place, popup, ..Around::default() };
     let mut walk = Walk::default();
     walk.go(&now, &around);
     walk.nodes.into_iter().next().filter(|n| n.key == node.key)
@@ -125,18 +132,31 @@ impl Walk {
         if !self.seen.insert(number.clone()) {
             return;
         }
-        let Some(node) = node(e, (number, sort(e).0), &class, around) else { return };
+        let Some(mut node) = node(e, (number, sort(e).0), &class, around) else { return };
         let (role, open) = (node.control.role, node.open);
-        if role == Role::Page && !around.page {
+        let framed = around.place.is_page();
+        if role == Role::Page {
+            // The site is told. The rest of the address can hold a password.
+            let address = std::mem::take(&mut node.control.value);
+            if framed && pages::wraps(e, &address) {
+                e.kids().iter().for_each(|kid| self.go(kid, around));
+                return;
+            }
+            node.control.place = Place::page(&address, Some(&around.place));
+        }
+        if role == Role::Page && !framed {
             self.busy |= pages::busy(e);
             self.page.get_or_insert_with(|| node.key.clone());
         }
         let shuts = node.control.secure || role.writes() || role == Role::Popup && !open;
-        let shown = role.acts() || !node.control.label.is_empty() || !node.control.value.is_empty();
+        let shown = role.acts()
+            || role == Role::Page
+            || !node.control.label.is_empty()
+            || !node.control.value.is_empty();
         let mut inside = Around {
             host: node.host,
             row: around.row || role == Role::Row,
-            page: around.page || role == Role::Page,
+            place: node.control.place.clone(),
             popup: if open { Some(node.key.clone()) } else { around.popup.clone() },
             list: if sort(e) == UIA_ListControlTypeId { Some(node.key.clone()) } else { around.list.clone() },
             bar: sort(e) == UIA_MenuBarControlTypeId,
@@ -213,13 +233,13 @@ pub(crate) fn bare(e: &Element, control: Control, host: isize) -> Node {
 fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
     let window = e.window();
     let secure = e.secure();
-    let mut c = Control { secure, depth: around.depth, page: around.page, ..Control::default() };
+    let mut c = Control { secure, depth: around.depth, place: around.place.clone(), ..Control::default() };
     c.label = e.text(UIA_NamePropertyId);
     let valued = e.yes(UIA_IsValuePatternAvailablePropertyId);
     if !secure && valued {
         c.value = e.text(UIA_ValueValuePropertyId);
     }
-    if around.page && c.value.ends_with('\n') && (c.value == "\n" || !e.kids().is_empty()) {
+    if around.place.is_page() && c.value.ends_with('\n') && (c.value == "\n" || !e.kids().is_empty()) {
         // A rich text box keeps a line break at its end that isn't part of its text. An emptied
         // one holds only that.
         c.value.pop();
@@ -247,7 +267,9 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
         Role::Text if sort(e) == UIA_ProgressBarControlTypeId => c.value = rounded(e),
         Role::Text if c.value.is_empty() => c.value = std::mem::take(&mut c.label),
         // One that says itself that it holds nothing is believed.
-        Role::Area if c.value.is_empty() && !secure && !(around.page && valued) => c.value = document(e),
+        Role::Area if c.value.is_empty() && !secure && !(around.place.is_page() && valued) => {
+            c.value = document(e)
+        }
         _ => {}
     }
     if c.label.is_empty() && c.role != Role::Text {
@@ -311,7 +333,8 @@ fn role(e: &Element, window: isize, class: &str, c: &Control, around: &Around) -
         UIA_EditControlTypeId if around.row && !writable => Role::Text,
         UIA_EditControlTypeId => {
             let lines = class.eq_ignore_ascii_case("edit") && desk::style(window) & ES_MULTILINE as u32 != 0;
-            let lines = lines || c.value.contains(['\n', '\r']) || around.page && pages::takes_lines(e);
+            let lines =
+                lines || c.value.contains(['\n', '\r']) || around.place.is_page() && pages::takes_lines(e);
             if lines { Role::Area } else { Role::Field }
         }
         UIA_DocumentControlTypeId if writable || !holds && has(UIA_IsTextPatternAvailablePropertyId) => {

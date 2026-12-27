@@ -86,6 +86,8 @@ def nothing_opens_over_the_person(app, agent):
     time.sleep(.3); app.began = time.time()
     return not long and not came and all(ok for ok, _ in outs), f"over the person's window, ms: {long}; came forward: {came}; {typed}{[o[:120] for _, o in outs]}"
 check.CHECKS.append(nothing_opens_over_the_person)
+import clicks
+check.CHECKS += [clicks.a_click_just_then_chooses_nothing, clicks.a_menus_shadow_lets_clicks_through]
 def deleting_is_asked_about(app, _):
     """The one check that needs a caller who is asked."""
     global full

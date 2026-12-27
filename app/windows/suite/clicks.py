@@ -1,0 +1,83 @@
+"""Lists and menus lie over the person's window for some milliseconds. A click of theirs in just that time must choose nothing in the
+agent's app, and one on a menu's shadow must be theirs. A window of the person's covers the app, and is clicked as soon as something
+of the app's lies over it. Used by toolkits.py; takes the mouse."""
+import ctypes, json, pathlib, subprocess, sys, threading, time
+from ctypes import wintypes as t
+u, dwm = ctypes.WinDLL("user32"), ctypes.WinDLL("dwmapi")
+for f in ("GetForegroundWindow", "WindowFromPoint", "GetAncestor"): getattr(u, f).restype = t.HWND
+u.WindowFromPoint.argtypes = [t.POINT]; u.GetAncestor.argtypes = [t.HWND, t.UINT]; EACH = ctypes.WINFUNCTYPE(ctypes.c_bool, t.HWND, t.LPARAM)
+for f in ("IsWindowVisible", "GetWindowThreadProcessId", "GetWindowRect", "GetClassNameW", "SetWindowPos"): getattr(u, f).argtypes = None
+def over(mine, pid):
+    """The app's windows above this one: (window, class, place)."""
+    found, r, p, c, name = [], t.RECT(), t.DWORD(), t.DWORD(), ctypes.create_unicode_buffer(80)
+    @EACH
+    def each(h, _):
+        if h == mine: return False
+        h = t.HWND(h); u.GetWindowThreadProcessId(h, ctypes.byref(p))
+        if p.value != pid or not u.IsWindowVisible(h): return True
+        dwm.DwmGetWindowAttribute(h, 14, ctypes.byref(c), 4); u.GetWindowRect(h, ctypes.byref(r)); u.GetClassNameW(h, name, 80)
+        if not c.value and r.right - r.left > 2 and r.bottom - r.top > 2: found.append((h.value, name.value, (r.left, r.top, r.right, r.bottom)))
+        return True
+    u.EnumWindows(each, 0); return found
+def at(x, y): return u.GetAncestor(u.WindowFromPoint(t.POINT(x, y)), 2)
+def click(x, y):
+    """Gives the window that lay there as the button went down. A person holds it for some 50 ms."""
+    u.SetCursorPos(x, y); there = at(x, y); u.mouse_event(2, 0, 0, 0, 0); time.sleep(.05); u.mouse_event(4, 0, 0, 0, 0); return there
+class Person:
+    def __init__(self):
+        self.said = []; self.p = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "person.py")], stdout=subprocess.PIPE, text=True)
+        self.window = json.loads(self.p.stdout.readline())["value"]; threading.Thread(target=lambda: [self.said.append(json.loads(l)) for l in self.p.stdout], daemon=True).start()
+    def got(self, since): return [s["value"] for s in list(self.said) if s["what"] == "click" and s["at"] >= since]
+    def front(self):
+        """To the top, with a click where nothing of the app's lies."""
+        u.SetWindowPos(t.HWND(self.window), None, 0, 0, 0, 0, 0x13); click(985, 685); time.sleep(.2); return u.GetForegroundWindow() == self.window
+def during(person, app, wanted, spot, do):
+    """Clicks at `spot(place)` of the first window for which `wanted(class)`, while `do` goes on. Gives what `do` gave, and the click: what lay there, and whether the person got it."""
+    going, hit, pid = True, {}, int(app.id)
+    def watch():
+        while going and not hit:
+            for h, name, place in over(person.window, pid):
+                if wanted(name):
+                    x, y = spot(place, [p for w, _, p in over(person.window, pid) if w != h]); since = time.time(); hit.update(window=h, kind=name[:30], place=place, spot=(x, y), since=since, on=click(x, y)); break
+    eyes = threading.Thread(target=watch); eyes.start()
+    try: said = do(); time.sleep(.3)
+    finally: going = False; eyes.join()
+    if hit: hit["theirs"] = any(abs(a - hit["spot"][0]) < 3 and abs(b - hit["spot"][1]) < 3 for a, b in person.got(hit["since"])); hit["app"] = hit["on"] == hit["window"]
+    return said, hit
+def values(app): return [r["value"] for r in app.rows() if r["what"] == "changed" and r.get("control") == "Plan"]
+def a_click_just_then_chooses_nothing(app, agent):
+    """The click is aimed at an option nobody asked for. Whatever becomes of the list, the answer must be true."""
+    person, wrong, seen = Person(), [], []; time.sleep(.5)
+    try:
+        for n in range(12):
+            if not person.front(): seen.append("not in front"); continue
+            plan, before = ("Team", "Enterprise")[n % 2], len(values(app))
+            (ok, out), hit = during(person, app, lambda k: k != "SysShadow", lambda p, _: ((p[0] + p[2]) // 2, p[1] + 12), lambda: agent.act(app, ("choose", "Plan", plan)))
+            chosen, line = values(app)[before:], (out.splitlines() + ["", ""])[1]; shows = f'"Plan" = "{plan}"' in agent.look(app)[1]
+            seen.append((hit.get("app"), hit.get("theirs"))) if hit else seen.append("nothing over")
+            if any(v != plan for v in chosen) or ok and not shows: wrong.append(f"asked for {plan}, the app was told {chosen}, shows it: {shows}; {line}; {hit}")
+        for n in range(6):
+            if not person.front(): continue
+            before = sum(r["what"] == "menu" for r in app.rows())
+            (ok, out), hit = during(person, app, lambda k: k != "SysShadow", lambda p, _: ((p[0] + p[2]) // 2, (p[1] + p[3]) // 2), lambda: agent.act(app, *([("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("menu", "Actions > Refresh")])))
+            times = sum(r["what"] == "menu" for r in app.rows()) - before; seen.append(("menu", hit.get("app"), hit.get("theirs"))) if hit else seen.append("nothing over")
+            if times > 1: wrong.append(f"the menu's command ran {times} times; {hit}")
+    finally: person.p.terminate()
+    print("       clicked (on the app's window, theirs):", {str(s): seen.count(s) for s in seen}, flush=True)
+    time.sleep(.3); app.began = time.time(); return not wrong, "\n       ".join(wrong)
+def a_menus_shadow_lets_clicks_through(app, agent):
+    if app.name != "winforms": return True, ""
+    was = t.BOOL(); u.SystemParametersInfoW(0x1024, 0, ctypes.byref(was), 0); u.SystemParametersInfoW(0x1025, 0, ctypes.c_void_p(1), 0)  # servers show none by themselves
+    person, hits = Person(), []; time.sleep(.5)
+    def beside(p, others):
+        """In the shadow, and in nothing else of the app's."""
+        inside = lambda x, y: any(o[0] <= x < o[2] and o[1] <= y < o[3] for o in others)
+        for x, y in ((p[2] - 2, (p[1] + p[3]) // 2), ((p[0] + p[2]) // 2, p[3] - 2)):
+            if not inside(x, y): return x, y
+        return p[2] - 1, p[3] - 1
+    try:
+        for n in range(20):
+            if person.front(): _, hit = during(person, app, lambda k: k == "SysShadow", beside, lambda: agent.act(app, ("menu", "Actions > Refresh"))); hit and hits.append(hit)
+    finally: person.p.terminate(); u.SystemParametersInfoW(0x1025, 0, ctypes.c_void_p(was.value), 0)
+    lost = [h for h in hits if not h["theirs"]]; print(f"       {len(hits)} clicks on a shadow, {len(hits) - len(lost)} of them the person's; {hits[:1]}", flush=True)
+    time.sleep(.3); app.began = time.time(); return bool(hits) and not lost, lost or "no shadow came"

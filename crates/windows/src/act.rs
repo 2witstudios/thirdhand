@@ -162,7 +162,7 @@ fn focus(s: &Session, c: &Control, until: Moment) -> Result<Answer, No> {
     if classic::sort(&node).is_some() {
         return classic::focus(&node);
     }
-    if node.control.page {
+    if node.control.in_page() {
         return pages::focus(s.pid, &node, until);
     }
     if !s.in_front() {
@@ -183,7 +183,7 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
         let _ = classic::focus(&node);
         return classic::write(&node, text, own, until);
     }
-    if let Some(browser) = pages::browser_of(&node, &s.windows()).filter(|_| node.control.page) {
+    if let Some(browser) = pages::browser_of(&node, &s.windows()).filter(|_| node.control.in_page()) {
         return pages::write(s.pid, browser, &node, text, until);
     }
     let Some(value) = node.element.can::<IUIAutomationValuePattern>(UIA_ValuePatternId) else {
@@ -226,7 +226,7 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
         s.unfolded.push(c.id);
         return Ok(Answer::Shown);
     }
-    if node.control.page {
+    if node.control.in_page() {
         // Without the page's focus its list closes again at once.
         let _ = pages::focus(s.pid, &node, until);
     }

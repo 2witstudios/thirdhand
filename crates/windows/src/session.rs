@@ -268,7 +268,7 @@ impl Session {
         if self.nodes.values().any(read::is_default) {
             return Ok(());
         }
-        let buttons = self.nodes.values().filter(|n| n.control.role == Role::Button && !n.control.page);
+        let buttons = self.nodes.values().filter(|n| n.control.role == Role::Button && !n.control.in_page());
         let found = buttons.filter(|n| read::says_default(n)).map(|n| n.control.id).next();
         if found.is_none() && self.nodes.values().any(|n| n.control.role == Role::Dialog) {
             return Err(No::Cannot("that dialog doesn't say which button Return presses; click it instead"));
@@ -278,7 +278,7 @@ impl Session {
 
     /// Which control has the app's focus. An app behind others has one too.
     pub(crate) fn focus(&self, windows: &[Win]) -> Option<Id> {
-        let page = |n: &&Node| n.focused && n.control.page && n.control.role.acts();
+        let page = |n: &&Node| n.focused && n.control.in_page() && n.control.role.acts();
         let Some(window) = desk::focus_of(windows.first()?.handle) else {
             // A browser behind others has no window with the focus, and its page still has a control.
             return self.nodes.values().find(page).map(|n| n.control.id);

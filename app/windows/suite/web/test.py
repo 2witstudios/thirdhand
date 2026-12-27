@@ -49,5 +49,9 @@ try:
     w.rest.set(); out = until(lambda out: "Here at last" in out); check("a page without its picture is there, and is said to be loading", "Buy nothing" in out and SAYS in out, out)
     ok, out, ms = c.look(a); check(f"one that keeps loading is waited for only once ({ms} ms)", ms < 300 and SAYS in out, (ms, out))
     w.picture.set(); out = until(lambda out: SAYS not in out); check("once it has loaded, that is no longer said", "Buy nothing" in out and SAYS not in out, out)
+    # Whose each part of a page is. Only the site is told: the rest of an address can hold a password.
+    port = w.server.server_port; out = until(lambda out: "Pay now" in out and "Whose is it" in out)
+    check("a page and each frame in it say whose they are", f'page "Slow Store" on 127.0.0.1:{port}' in out and f'page "Till" on localhost:{port}' in out and 'page "Nobody" on a website that can\'t be told' in out, out)
+    check("a frame that has loaded isn't called unknown too, and no address is shown", out.count("can't be told") == 1 and "secret" not in out and "/slow" not in out, out)
 finally: w.close(); mcp.stop(); mcp.not_confirmed()
 print(f"{len(bad)} failed"); sys.exit(bool(bad))

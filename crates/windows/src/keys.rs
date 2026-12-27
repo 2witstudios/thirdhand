@@ -82,7 +82,7 @@ pub(crate) fn press(
     if s.focus(windows) != at.map(|c| c.id) {
         return Err(No::Changed);
     }
-    if keys.key == VK_RETURN && !at.is_some_and(|c| c.page || c.role == Role::Button) {
+    if keys.key == VK_RETURN && !at.is_some_and(|c| c.in_page() || c.role == Role::Button) {
         s.sure_of_default()?;
     }
     if s.in_front() {
@@ -91,7 +91,7 @@ pub(crate) fn press(
     // A message can't say that Control or Shift is held.
     let plain = !keys.ctrl && !keys.alt && !keys.shift;
     let node = at.and_then(|c| s.nodes.get(&c.id));
-    if let Some(node) = node.filter(|n| n.control.page && plain)
+    if let Some(node) = node.filter(|n| n.control.in_page() && plain)
         && let Some(browser) = pages::browser_of(node, windows)
     {
         // It takes keys for whatever has the page's focus.
