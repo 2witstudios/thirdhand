@@ -479,6 +479,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "server"
+version = "0.2.0"
+dependencies = [
+ "engine",
+ "hands",
+ "serde_json",
+]
+
+[[package]]
 name = "sha2"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,0 +1,257 @@
+//! A host on a desktop that isn't real, but whose waits take as long as they say, and clients for it.
+#![allow(dead_code, unreachable_pub, clippy::unwrap_used, clippy::panic)]
+
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, PipeWriter, Write, pipe};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use engine::guard::{Caller, Question, Trust};
+use engine::{Engine, Limits};
+use hands::fake::{Fake, FakeApp};
+use hands::*;
+use serde_json::{Value, json};
+use server::{Host, Known, Peer, Served, Who, Window};
+
+/// The fake desktop, waiting for real, whose apps can take a while to do anything.
+pub struct Paced(pub Arc<Fake>, pub Arc<Pace>);
+
+#[derive(Default)]
+pub struct Pace {
+    /// How many milliseconds an app takes for a step.
+    pub slow: AtomicU64,
+    /// How many steps have begun.
+    pub begun: AtomicUsize,
+}
+
+impl Hands for Paced {
+    fn now(&self) -> Moment {
+        self.0.now()
+    }
+    fn apps(&self) -> Vec<App> {
+        self.0.apps()
+    }
+    fn find(&self, name: &str) -> Option<App> {
+        assert!(name != "panic", "as asked");
+        self.0.find(name)
+    }
+    fn read(&self, app: &App, scope: Scope) -> Result<View, Trouble> {
+        self.0.read(app, scope)
+    }
+    fn menu(&self, app: &App, which: Menu<'_>) -> Result<Vec<MenuItem>, Trouble> {
+        self.0.menu(app, which)
+    }
+    fn act(&self, permit: Permit) -> Result<Answer, Trouble> {
+        self.1.begun.fetch_add(1, Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(self.1.slow.load(Ordering::SeqCst)));
+        self.0.act(permit)
+    }
+    fn events(&self, app: &App, until: Moment) -> Vec<Event> {
+        std::thread::sleep(until.since(self.0.now()));
+        self.0.events(app, until)
+    }
+    fn person(&self) -> hands::Person {
+        self.0.person()
+    }
+    fn give_back(&self) {
+        self.0.give_back();
+    }
+}
+
+/// The person at the platform's own window.
+#[derive(Default)]
+pub struct Person {
+    pub yes: AtomicBool,
+    pub asked: Mutex<Vec<Question>>,
+    /// Never answers: the question stays until it is over.
+    pub away: AtomicBool,
+    pub resumes: AtomicUsize,
+    pub pace: Arc<Pace>,
+}
+
+pub struct TheirWindow(pub Arc<Person>);
+
+impl Window for TheirWindow {
+    fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> bool {
+        self.0.asked.lock().unwrap().push(question.clone());
+        while self.0.away.load(Ordering::SeqCst) && !over() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        self.0.yes.load(Ordering::SeqCst)
+    }
+    fn resume(&self, _: &dyn Fn() -> bool) -> bool {
+        self.0.resumes.fetch_add(1, Ordering::SeqCst);
+        self.0.yes.load(Ordering::SeqCst)
+    }
+}
+
+/// Knows one program that really asks the person.
+pub struct Friend;
+
+impl Who for Friend {
+    fn is(&self, peer: &Peer, says: &str) -> Known {
+        let caller = Caller { name: says.to_owned(), trust: Trust::Ask, ..Caller::default() };
+        Known { caller, speaks_for_person: peer.process == Some(FRIEND) }
+    }
+}
+pub const FRIEND: u32 = 7;
+
+pub struct Desk {
+    pub fake: Arc<Fake>,
+    pub person: Arc<Person>,
+    pub host: Arc<Host>,
+    pub note: PathBuf,
+}
+
+impl Desk {
+    pub fn new(apps: Vec<FakeApp>) -> Desk {
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let n = COUNT.fetch_add(1, Ordering::SeqCst);
+        let note = std::env::temp_dir().join(format!("thirdhand-{}-{n}", std::process::id())).join("stopped");
+        let fake = Arc::new(Fake::new(apps));
+        fake.world().front = Some(99);
+        let person = Arc::new(Person::default());
+        let host = Arc::new(Desk::host(&fake, &person, &note));
+        Desk { fake, person, host, note }
+    }
+
+    pub fn host(fake: &Arc<Fake>, person: &Arc<Person>, note: &std::path::Path) -> Host {
+        let engine =
+            Engine::new(Arc::new(Paced(Arc::clone(fake), Arc::clone(&person.pace))), Limits::default());
+        Host::new(engine, Box::new(TheirWindow(Arc::clone(person))), Box::new(Friend), note.to_owned())
+    }
+
+    /// The bytes to and from the host, as a pipe or socket would carry them.
+    pub fn connect(&self, process: Option<u32>) -> (std::io::PipeReader, PipeWriter, Receiver<Served>) {
+        let ((from_us, to_host), (from_host, to_us)) = (pipe().unwrap(), pipe().unwrap());
+        let (host, (ended, end)) = (Arc::clone(&self.host), channel());
+        std::thread::spawn(move || ended.send(host.serve(from_us, to_us, Peer { process })));
+        (from_host, to_host, end)
+    }
+
+    pub fn client(&self) -> Client {
+        Client::new(self.connect(None))
+    }
+
+    /// One whose user is the person, says whoever knows.
+    pub fn friend(&self) -> Client {
+        let mut client = Client::new(self.connect(Some(FRIEND)));
+        client.can = json!({"elicitation": {}});
+        client
+    }
+
+    pub fn record(&self) -> Vec<String> {
+        self.fake.world().apps[0].record.clone()
+    }
+}
+
+impl Drop for Desk {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.note);
+        let _ = self.note.parent().map(std::fs::remove_dir);
+    }
+}
+
+pub struct Client {
+    pub to: Option<PipeWriter>,
+    from: Receiver<Value>,
+    pub end: Receiver<Served>,
+    early: HashMap<String, Value>,
+    pub can: Value,
+    next: u64,
+}
+
+impl Client {
+    pub fn new((from, mut to, end): (std::io::PipeReader, PipeWriter, Receiver<Served>)) -> Client {
+        to.write_all(b"{\"thirdhand\":1,\"want\":\"mcp\"}\n").unwrap();
+        let (tell, heard) = channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(from).lines() {
+                let Ok(line) = line else { return };
+                let _ = tell.send(serde_json::from_str(&line).unwrap());
+            }
+        });
+        assert_eq!(heard.recv_timeout(LONG).unwrap(), json!({"ok": true, "text": ""}));
+        Client { to: Some(to), from: heard, end, early: HashMap::new(), can: json!({}), next: 1 }
+    }
+
+    pub fn raw(&mut self, line: &str) {
+        let to = self.to.as_mut().unwrap();
+        to.write_all(line.as_bytes()).and_then(|()| to.write_all(b"\n")).unwrap();
+    }
+
+    /// Sends a request of the modern protocol, and gives its number.
+    pub fn post(&mut self, method: &str, mut params: Value) -> u64 {
+        params["_meta"] = json!({
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientInfo": {"name": "tests", "version": "0"},
+            "io.modelcontextprotocol/clientCapabilities": self.can,
+        });
+        self.plain(method, params)
+    }
+
+    pub fn plain(&mut self, method: &str, params: Value) -> u64 {
+        self.next += 1;
+        let id = self.next;
+        self.raw(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string());
+        id
+    }
+
+    pub fn any(&mut self, most: Duration) -> Option<Value> {
+        self.from.recv_timeout(most).ok()
+    }
+
+    /// The answer to a request, whichever others come first.
+    pub fn answer(&mut self, id: u64) -> Value {
+        let (key, end) = (id.to_string(), Instant::now() + LONG);
+        loop {
+            if let Some(answer) = self.early.remove(&key) {
+                return answer;
+            }
+            let left = end.saturating_duration_since(Instant::now());
+            let m = self.from.recv_timeout(left).unwrap_or_else(|_| panic!("no answer to {id}"));
+            self.early.insert(m["id"].to_string(), m);
+        }
+    }
+
+    pub fn ask(&mut self, method: &str, params: Value) -> Value {
+        let id = self.post(method, params);
+        self.answer(id)
+    }
+
+    pub fn post_act(&mut self, app: &str, steps: Value) -> u64 {
+        self.post("tools/call", json!({"name": "act", "arguments": {"app": app, "steps": steps}}))
+    }
+
+    pub fn act(&mut self, app: &str, steps: Value) -> (bool, String) {
+        let id = self.post_act(app, steps);
+        read(&self.answer(id))
+    }
+
+    pub fn look(&mut self, app: &str) -> (bool, String) {
+        read(&self.ask("tools/call", json!({"name": "look", "arguments": {"app": app}})))
+    }
+
+    /// As when its process is killed.
+    pub fn die(&mut self) {
+        self.to = None;
+    }
+}
+
+pub const LONG: Duration = Duration::from_secs(10);
+
+/// Whether a tool worked, and what it said.
+#[track_caller]
+pub fn read(answer: &Value) -> (bool, String) {
+    let result = &answer["result"];
+    let text = result["content"][0]["text"].as_str().unwrap_or_else(|| panic!("no text in {answer}"));
+    (result["isError"] == false, text.to_owned())
+}
+
+#[track_caller]
+pub fn has(text: &str, what: &str) {
+    assert!(text.contains(what), "no {what:?} in:\n{text}");
+}
