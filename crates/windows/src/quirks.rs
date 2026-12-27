@@ -7,11 +7,6 @@ use std::time::Duration;
 /// Test: `the_contract`. Goes when each of them has an event.
 pub(crate) const UNANNOUNCED: Duration = Duration::from_millis(15);
 
-/// Windows, all versions. A classic button takes the focus as it is pressed, and its window comes
-/// forward with it, some time after the press was sent. Windows are kept from it for this long.
-/// Test: `the_contract`, which looks at the front after each. Goes if presses can be told apart as done.
-pub(crate) const HUSH: Duration = Duration::from_millis(600);
-
 /// Windows, all versions. An app that was just in front may come forward again, and taking that right back
 /// needs a mouse move by nothing, which sets the system's idle time back. So it is done only if the person
 /// touched something this short a time ago. Test: `the_zero_move_is_only_for_someone_there`. Goes if the

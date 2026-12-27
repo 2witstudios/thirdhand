@@ -1,20 +1,18 @@
 name: Measure
 # A throwaway branch. Never merged.
-on: { push: { branches: [pu/measure-form] } }
+on: { push: { branches: [pu/measure-switch] } }
 permissions: { contents: read }
-concurrency: { group: measure-form, cancel-in-progress: true }
+concurrency: { group: measure-switch, cancel-in-progress: true }
 jobs:
-  form:
+  switch:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], hold: [none, mark, lock, both], nobody: [false, true] } }
-    env: { HOLD: "${{ matrix.hold }}" }
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], way: [alt, win, bar] } }
+    env: { WAY: "${{ matrix.way }}" }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: rustup toolchain install
-      - run: cargo test -p windows-hands --locked --test hold --no-run
+      - run: cargo test -p windows-hands --locked --test switching --no-run
       - run: ./.github/clear-desktop.ps1
-      - run: |
-          if ('${{ matrix.nobody }}' -eq 'true') { $env:NOBODY = '1' }
-          cargo test -p windows-hands --locked --test hold -- --ignored --nocapture --exact measure
+      - run: cargo test -p windows-hands --locked --test switching -- --ignored --nocapture --exact measure
         timeout-minutes: 9

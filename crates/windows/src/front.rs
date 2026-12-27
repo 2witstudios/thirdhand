@@ -7,11 +7,11 @@ use engine::hands::{Moment, Ticket};
 use engine::record::{Front, FrontRecord, Who};
 use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, BringWindowToTop, IsIconic, LSFW_LOCK, LSFW_UNLOCK, LockSetForegroundWindow, SW_RESTORE, SetForegroundWindow, ShowWindowAsync,
+    AllowSetForegroundWindow, BringWindowToTop, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindowAsync,
 };
 
-use crate::desk::{self, Win, at};
-use crate::{clicks, clock, ears, held, lock, order, quirks};
+use crate::desk::{self, at};
+use crate::{clicks, clock, ears, lock, order, quirks};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -58,9 +58,6 @@ pub(crate) fn theirs() -> Option<isize> {
 /// Asks the system to bring a window forward. Waits for nobody: an app in front that hangs would hold
 /// whoever joins it, so that is left to another thread.
 fn ask_for(window: isize) {
-    if by("lock") {
-        unlock();
-    }
     // SAFETY: calls that take handles and numbers.
     unsafe {
         if IsIconic(at(window)).as_bool() {
@@ -149,7 +146,6 @@ pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
         return true;
     }
-    held::lift(pid);
     to_front(window)
 }
 
@@ -178,8 +174,8 @@ fn after_the_choice(window: isize) {
     let lent = state(|s| s.record.front().app);
     let now = loop {
         match desk::front() {
-            Some(now) => break now,
-            None => std::thread::park_timeout(quirks::UNANNOUNCED),
+            Some(now) if !desk::choosing() => break now,
+            _ => std::thread::park_timeout(quirks::UNANNOUNCED),
         }
     };
     if Some(u64::from(desk::app_of(now))) == lent {
@@ -245,7 +241,6 @@ pub(crate) fn came(window: isize, when: Moment) {
     });
     CAME.notify_all();
     if went {
-        held::lift(pid);
         order::raise(window);
     }
     let back = back.or_else(|| ours.map(back_to));
@@ -281,21 +276,26 @@ pub(crate) fn no_more(pid: u32) {
         s.now != pid && (ears::clicked_last(pid) || !ears::touched_since(until))
     });
     let Some(front) = desk::front() else { return };
-    // With nobody there no key can go astray, and it would keep the screen from locking.
-    if !may || !there() {
+    // With nobody there no key can go astray, and it would keep the screen from locking. And while they
+    // choose with Alt+Tab, it is the list that brings their choice forward: a move of ours just before that
+    // would take the right from it, and the list would stay.
+    let busy = desk::choosing() || ears::holding();
+    let how = std::env::var("ZERO").unwrap_or_default();
+    if how == "never" || !may || busy && how != "always" || ears::since_touched() > quirks::THERE {
         return;
     }
+    note("asked");
     // Windows grants the right to one program at a time, and the app in front has it anyway: so nothing is
     // left with us that would have to be given back.
     // SAFETY: takes a number.
     let theirs = || unsafe { AllowSetForegroundWindow(desk::app_of(front)) }.is_ok();
     // It may be granted only by who has it, or who gave the last input: a move of the mouse by nothing. Not
     // noted as done: not every change of the front is reported, and the app may have been there again.
-    let _ = theirs() || clicks::moved_by_nothing() && theirs();
+    let _ = theirs() || { note("zero"); clicks::moved_by_nothing() } && theirs();
 }
 
-/// Keeps an app's windows from coming forward by themselves while something is done in them.
-pub(crate) fn hush(pid: u32, windows: &[Win]) {
+/// Something is about to be done in an app: if it comes forward by itself after that, it is sent back.
+pub(crate) fn watch(pid: u32) {
     let above: Vec<isize> = {
         let (front, all) = (theirs(), desk::windows());
         let first = all.iter().position(|w| Some(w.handle) == front).unwrap_or(0);
@@ -311,54 +311,13 @@ pub(crate) fn hush(pid: u32, windows: &[Win]) {
         s.last = front.unwrap_or(s.last);
         s.touched.insert(pid, (ears::tick(), clock::now() + quirks::LATE));
     });
-    if by("mark") {
-        held::hold(pid, windows);
+}
+
+/// Measuring only.
+fn note(what: &str) {
+    use std::io::Write;
+    let Some(to) = std::env::var_os("ZLOG") else { return };
+    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(to) {
+        let _ = writeln!(f, "{what} {}", clock::now().0.as_micros());
     }
-    if by("lock") {
-        lock_it();
-    }
-}
-
-/// Measuring only: which of the two is used.
-fn by(what: &str) -> bool {
-    std::env::var("HOLD").is_ok_and(|h| h == what || h == "both")
-}
-
-fn there() -> bool {
-    std::env::var_os("NOBODY").is_none() && ears::since_touched() <= quirks::THERE
-}
-
-static UNTIL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-fn unlock() {
-    // SAFETY: takes a number.
-    let _ = unsafe { LockSetForegroundWindow(LSFW_UNLOCK) };
-}
-
-fn lock_it() {
-    use std::sync::atomic::Ordering::SeqCst;
-    // SAFETY: takes a number.
-    let ask = || unsafe { LockSetForegroundWindow(LSFW_LOCK) }.is_ok();
-    let first = ask();
-    let there = there();
-    let then = first || there && clicks::moved_by_nothing() && ask();
-    println!("LOCK at once {first}, in the end {then}, someone there {there}");
-    let end = ears::tick() + quirks::HUSH.as_millis() as u64;
-    UNTIL.store(end, SeqCst);
-    std::thread::spawn(move || {
-        std::thread::park_timeout(quirks::HUSH);
-        if UNTIL.load(SeqCst) == end {
-            unlock();
-        }
-    });
-}
-
-/// The person has clicked in this window. If it is kept from coming forward, their click doesn't bring it
-/// either, so that is done here. On a thread of its own: a window that hangs would hold up what we hear.
-pub(crate) fn clicked(window: isize) {
-    drop(std::thread::spawn(move || {
-        if held::is_held(window) {
-            ask_for(window);
-        }
-    }));
 }

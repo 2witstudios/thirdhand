@@ -51,8 +51,6 @@ pub(crate) fn serve(refuse_all: bool, who: Box<dyn Who>) -> Said {
     if !person::has_a_desktop() {
         return Err("this isn't the person's desktop; start `thirdhand serve` there".to_owned());
     }
-    // One before may have ended together with everybody who used it.
-    std::thread::spawn(windows_hands::let_go);
     let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
     let host = Host::new(engine, Box::new(Screen { refuse_all }), who, note()?);
     let host = Arc::new(host);
@@ -123,8 +121,6 @@ pub(crate) fn ask(want: &str) -> Option<Said> {
     };
     if want == Want::Mcp {
         let done = link::relay((std::io::stdin(), std::io::stdout()), (pipe.clone(), pipe));
-        // It may be the process that stays that has gone, in the middle of something.
-        windows_hands::let_go();
         return Some(done.map(|()| String::new()));
     }
     Some(link::ask(want, &mut BufReader::new(pipe.clone()), &mut pipe.clone()))

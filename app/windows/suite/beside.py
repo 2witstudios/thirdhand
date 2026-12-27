@@ -33,7 +33,6 @@ def beside(how, work):
         said = json.loads(w.stdout.readline()); said |= {"front": had, "came": here.came_up(watch.moves, since), "worked": worked}
     w.wait(); return ok, said, ms, out
 def check(name, runs, work, *how, keys):
-    return
     got = [beside(how, work) for _ in range(runs)]; typed = [g[1] for g in got]; here.astray(name, typed)
     wrong, lost = [g for g in got if not g[0]], [t for t in typed if t["typed"] != t["arrived"]]; ok = not wrong and all(t["typed"] for t in typed) and (not keys or not lost)
     print("ok  " if ok else "FAIL", f"{name}: {runs - len(wrong)} of {runs} forms right, {runs - len(lost)} of {runs} times every key arrived ({sorted(g[2] for g in got)} ms)", flush=True)
@@ -73,13 +72,13 @@ try:
         if n % 2: c.act(a, {"do": "front"}, ("wait", "Version"))
         else: bring(w.pid, click); touched = time.time()
         time.sleep(.3); there = consoles()
-        k = subprocess.Popen(["cmd.exe", "/c", "ping -n 20 127.0.0.1 >nul"], creationflags=0x10); end = time.time() + 4
+        k = subprocess.Popen(["conhost.exe", "cmd.exe", "/c", "ping -n 20 127.0.0.1 >nul"]); end = time.time() + 4
         # Only the one opened here: it is closed afterwards, and in another the machine's own runner may be at work.
         while (console := u.GetForegroundWindow()) not in consoles() - there and time.time() < end: time.sleep(.005)
-        if console not in consoles() - there: k.kill(); print("       no console of ours came to the front"); return None
+        if console not in consoles() - there: k.kill(); print("       no console of ours came to the front:", len(there), "before,", len(consoles()), "now, in front", here.front_app()); return None
         with here.Watch() as watch: late = round(time.time() - touched, 1); ok, out, ms = page(); time.sleep(.3)
-        u.PostMessageW(ctypes.c_void_p(console), 0x10, None, None); k.kill(); time.sleep(.5); return ok, [m for m in watch.moves if m[1].endswith(f" {w.pid}")], f"{late} form {ok} Chrome in front {round((watch.stay(f' {w.pid}') or 0) * 1000)} ms;", out[:2500]
-    tries = list(itertools.islice(filter(None, map(just_in_front, range(24))), 16)); came = [t for t in tries if not t[0] or t[1]]; good = len(tries) == 16 and not came
+        u.PostMessageW(ctypes.c_void_p(console), 0x10, None, None); k.kill(); time.sleep(.5); return ok, [m for m in watch.moves if m[1].endswith(f" {w.pid}")], late, out[:2500]
+    tries = list(itertools.islice(filter(None, map(just_in_front, range(40))), 30)); came = [t for t in tries if not t[0] or t[1]]; good = len(tries) == 30 and not came
     print("       seconds since they last touched anything:", *(f"{t[2]}{' CAME' if t in came else ''}" for t in tries))
     print("ok  " if good else "FAIL", f"nor does Chrome come forward again just after it was in front: {len(came)} of {len(tries)}", *([] if good else came[:3]), flush=True); good or bad.append("just in front")
 finally: w.close()

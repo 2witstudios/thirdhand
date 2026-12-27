@@ -1,5 +1,5 @@
 """What an agent and its person rely on: the prototype's checks, each of them, in the words of the new receipts."""
-import ctypes, json, pathlib, re, subprocess, sys, threading, time
+import ctypes, json, pathlib, re, subprocess, sys, time
 import here
 from here import APP, BIN, EDITOR, OUT
 import mcp
@@ -143,18 +143,4 @@ else:
     ok, out, ms = c.act(EDITOR, ("type", ref, "five"), ("menu", "File > Save")); check(f"and the menu, right after that ({ms} ms)", f'"{note}" was written in this call' in out and note.read_text() == "five", out)
     w.__exit__(); s = w.stay(EDITOR); check(f"it is in front only for a moment each time ({w.samples} samples, at most {s or 0:.2f} s)", (s or 0) < 2, w.longest)
     here.close(EDITOR)
-
-print("- ended in the middle of a step")
-# While it works, a window is marked so that it doesn't come forward by itself. A click wouldn't bring it either, for ever, if the mark stayed.
-u = ctypes.windll.user32; u.FindWindowExW.restype = ctypes.c_void_p
-def marked():
-    p, h = ctypes.c_ulong(), None
-    while h := u.FindWindowExW(None, ctypes.c_void_p(h), None, None):
-        if u.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(p)) and p.value == here.ours[APP].pid and u.IsWindowVisible(ctypes.c_void_p(h)) and u.GetWindowLongW(ctypes.c_void_p(h), -20) & 0x08000000: return True
-def until(want, end):
-    while marked() != want and time.time() < end: time.sleep(.002)
-    return marked() == want
-threading.Thread(target=c.act, args=(APP, *[("click", "Newsletter")] * 8), daemon=True).start()
-held = until(True, time.time() + 5); mcp.stays.kill(); mcp.stays.wait(); left = marked(); freed = until(None, time.time() + 4)
-check(f"its windows aren't kept back for ever (marked {held}, still so when it had ended {left}, then freed {freed})", held and left and freed)
 here.close(APP); mcp.stop(); mcp.not_confirmed(); print(f"{len(bad)} failed"); sys.exit(bool(bad))
