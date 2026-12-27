@@ -89,6 +89,7 @@ func tries() {
     say("== a capital"); key(0, with: shift); usleep(100_000); say("counted: \(counted())"); usleep(1_200_000)
     _ = bring("com.apple.finder"); _ = bring("com.apple.TextEdit"); usleep(1_200_000)
     say("== Command-Tab"); key(48, with: command); usleep(100_000); say("counted: \(counted())"); usleep(1_200_000)
+    say("== Command-C"); key(8, with: command); usleep(100_000); say("counted: \(counted())"); usleep(1_200_000)
     for word in ["calculator", "calculator", "finder"] {
         _ = bring("com.apple.TextEdit"); usleep(1_500_000)
         say("== Spotlight, \(word); its windows before: \(windows(of: "com.apple.Spotlight"))")
@@ -131,5 +132,17 @@ let ears = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { e in
     say("heard: held \(e.modifierFlags.intersection([.command, .option, .control, .shift]).rawValue >> 16)")
 }
 say("listens for Command and the like: \(ears != nil)")
+// Command-Tab and Command-Space are macOS's own: does a listener hear of them at all? Two sorts of listener, both only
+// listening. Of every other key only that there was one.
+func sort(_ code: Int64, _ command: Bool) -> String { command && code == 48 ? "COMMAND-TAB" : command && code == 49 ? "COMMAND-SPACE" : "another key" }
+let keys = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { e in
+    say("monitor: \(sort(Int64(e.keyCode), e.modifierFlags.contains(.command)))")
+}
+let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly, eventsOfInterest: 1 << CGEventType.keyDown.rawValue, callback: { _, type, e, _ in
+    if type == .keyDown { say("tap: \(sort(e.getIntegerValueField(.keyboardEventKeycode), e.flags.contains(.maskCommand)))") } else { say("tap: event \(type.rawValue)") }
+    return Unmanaged.passUnretained(e)
+}, userInfo: nil)
+say("listens for keys: monitor \(keys != nil), tap \(tap != nil)")
+if let tap { CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, tap, 0), .commonModes) }
 Thread.detachNewThread { tries() }
 app.run()
