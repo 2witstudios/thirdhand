@@ -121,8 +121,8 @@ fn press(node: &Node, until: Moment) -> Result<Answer, No> {
     // Selected through UI Automation, these show it and don't tell their app. A click does both.
     let host = desk::class(node.host).to_lowercase();
     let clicked = ["systabcontrol32", "listbox"].iter().any(|c| host.contains(c));
-    let own = ["systabcontrol32", "listbox", "syslistview32"].contains(&host.as_str());
-    if matches!(role, Role::Tab | Role::Row) && clicked && click(node) {
+    if matches!(role, Role::Tab | Role::Row) && clicked && (click(node) || scrolled_to(node) && click(node)) {
+        let own = ["systabcontrol32", "listbox"].contains(&host.as_str());
         return Ok(if own { Answer::Told } else { Answer::Shown });
     }
     let ways: &[Way] = match role {
@@ -132,9 +132,16 @@ fn press(node: &Node, until: Moment) -> Result<Answer, No> {
         _ => &[Way::Invoke, Way::Toggle, Way::Expand, Way::Select, Way::Default],
     };
     let answer = by(node, ways, until)?;
-    // This one tells its app of every change, whoever made it.
-    let told = own && role == Role::Row && answer == Answer::Shown;
+    // This one tells its app of every change, whoever made it. The two above don't.
+    let told = host == "syslistview32" && role == Role::Row && answer == Answer::Shown;
     Ok(if told { Answer::Told } else { answer })
+}
+
+/// Brings a row into view, where it can be clicked.
+fn scrolled_to(node: &Node) -> bool {
+    let scroll = node.element.can::<IUIAutomationScrollItemPattern>(UIA_ScrollItemPatternId);
+    // SAFETY: an ordinary call.
+    scroll.is_some_and(|s| unsafe { s.ScrollIntoView() }.is_ok())
 }
 
 /// A click sent to the window the control is drawn in. The pointer stays where it is.

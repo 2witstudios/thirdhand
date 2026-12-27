@@ -121,9 +121,9 @@ pub(crate) fn lists(window: HWND) {
         let words = PWSTR(wide.as_mut_ptr());
         let one = TCITEMW { mask: TCIF_TEXT, pszText: words, ..Default::default() };
         ask(tabs, TCM_INSERTITEMW, n, &raw const one as isize);
-        ask(lines, LB_ADDSTRING, 0, HSTRING::from(format!("Line {n}")).as_ptr() as isize);
     }
     for n in 0..60 {
+        ask(lines, LB_ADDSTRING, 0, HSTRING::from(format!("Line {n}")).as_ptr() as isize);
         let mut wide: Vec<u16> = format!("Row {n}").encode_utf16().chain([0]).collect();
         let row =
             LVITEMW { mask: LVIF_TEXT, iItem: n, pszText: PWSTR(wide.as_mut_ptr()), ..Default::default() };

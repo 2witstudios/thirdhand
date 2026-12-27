@@ -56,6 +56,7 @@ const ASKED: &[UIA_PROPERTY_ID] = &[
     UIA_IsValuePatternAvailablePropertyId,
     UIA_IsTextPatternAvailablePropertyId,
     UIA_IsRangeValuePatternAvailablePropertyId,
+    UIA_IsItemContainerPatternAvailablePropertyId,
 ];
 
 static UIA: OnceLock<Result<Uia>> = OnceLock::new();
@@ -160,6 +161,14 @@ impl Element {
     pub(crate) fn again(&self) -> Result<Element> {
         // SAFETY: an ordinary call.
         unsafe { self.0.BuildUpdatedCache(&uia()?.whole) }.map(Element)
+    }
+
+    /// Has an item that its list keeps back made for real, which also scrolls to it.
+    pub(crate) fn realize(&self) {
+        if let Some(held) = self.can::<IUIAutomationVirtualizedItemPattern>(UIA_VirtualizedItemPatternId) {
+            // SAFETY: an ordinary call.
+            let _ = unsafe { held.Realize() };
+        }
     }
 
     /// Something it can do, if it can.

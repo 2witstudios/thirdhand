@@ -129,7 +129,9 @@ impl Hands for Windows {
     fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble> {
         let session = self.session(app).map_err(No::reading)?;
         let mut session = lock(&session);
-        session.knows(lock(&self.opened).iter().filter(|o| o.0 == app.key).map(|o| &o.1));
+        // A Store app's name is written one way in the Start menu and another by the running app.
+        let same = |o: &&(String, PathBuf)| o.0.eq_ignore_ascii_case(&app.key);
+        session.knows(lock(&self.opened).iter().filter(same).map(|o| &o.1));
         session.read(scope, until).map_err(No::reading)
     }
 

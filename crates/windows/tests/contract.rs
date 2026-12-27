@@ -95,7 +95,7 @@ impl Ask for Nobody {
     }
 }
 
-/// `Told` is claimed for these, so each has to reach the app. The row is one that isn't in view.
+/// `Told` is claimed for these, so each has to reach the app. Some of the rows aren't in view.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn tabs_tables_and_lists_tell_their_app() {
@@ -106,7 +106,15 @@ fn tabs_tables_and_lists_tell_their_app() {
     let caller = Caller { trust: Trust::Full, ..Caller::default() };
     let call = Call { caller, person: &Nobody, cancelled: &|| false };
     let mut wrong = Vec::new();
-    for (label, told) in [("Two", "Tab=1"), ("Row 45", "Row=45"), ("Line 1", "Line=1"), ("Row 3", "Row=3")] {
+    let all = [
+        ("Two", "Tab=1"),
+        ("Row 45", "Row=45"),
+        ("Line 1", "Line=1"),
+        ("Line 50", "Line=50"),
+        ("Row 3", "Row=3"),
+        ("Line 2", "Line=2"),
+    ];
+    for (label, told) in all {
         let steps = serde_json::json!([{ "do": "click", "target": label }]);
         let done = engine.act(&call, "Contract", &steps);
         let (heard, first) = (form.told(), done.text.lines().nth(1).unwrap_or_default().to_owned());

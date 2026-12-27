@@ -126,6 +126,19 @@ pub(crate) fn came(window: isize) {
     }
 }
 
+/// An app was opened for an agent, and Windows gives a new one the front. It goes back to the window that
+/// had it, now or when the app's own comes up.
+pub(crate) fn opened(pid: u32, theirs: Option<isize>, since: u64) {
+    let Some(theirs) = theirs.filter(|w| desk::owner(*w) != pid) else { return };
+    state(|s| {
+        s.touched.insert(pid, (since, clock::now() + quirks::LATE));
+        s.last = theirs;
+    });
+    if desk::front().is_some_and(|w| desk::owner(w) == pid) && !ears::switched_since(since) {
+        to_front(theirs);
+    }
+}
+
 /// Keeps an app's windows from coming forward by themselves while something is done in them.
 pub(crate) fn hush(pid: u32, windows: &[Win]) {
     let end = clock::now() + quirks::HUSH;
@@ -133,7 +146,7 @@ pub(crate) fn hush(pid: u32, windows: &[Win]) {
         if s.last == 0 {
             s.last = desk::front().unwrap_or(0);
         }
-        s.touched.insert(pid, (ears::tick(), end));
+        s.touched.insert(pid, (ears::tick(), clock::now() + quirks::LATE));
     });
     let mut held = lock(&HELD);
     for w in windows.iter().filter(|w| !desk::draws_itself(&w.class)) {

@@ -1,10 +1,13 @@
 //! Tables: which of their rows are read, and which are taken as they were.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use hands::{Control, Role};
+use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
 
+use crate::clock;
 use crate::read::{Around, Node, Walk, bare, sort};
 use crate::uia::Element;
 
@@ -13,6 +16,54 @@ const ROWS: usize = 300;
 
 /// What the rows of each table held when all of them were last read, in order.
 pub(crate) type Tables = HashMap<Vec<i32>, Vec<(Vec<i32>, Vec<Node>)>>;
+
+/// For the rows a list keeps back, no longer than this. There may be a million.
+const PATIENCE: Duration = Duration::from_millis(400);
+
+/// Newer toolkits make a row only when it comes into view. Asked one by one, their lists do name the
+/// others. False if there are more than were asked for.
+fn kept_back(list: &Element, kids: &mut Vec<Element>) -> bool {
+    let Some(p) = list.can::<IUIAutomationItemContainerPattern>(UIA_ItemContainerPatternId) else {
+        return true;
+    };
+    let end = clock::now() + PATIENCE;
+    let mut last: Option<Element> = None;
+    let mut all: Vec<Element> = Vec::new();
+    let mut complete = false;
+    while !clock::left(end).is_zero() && all.len() < 4 * ROWS {
+        // SAFETY: an ordinary call. No property means every item.
+        let next = unsafe {
+            p.FindItemByProperty(last.as_ref().map(|l| &l.0), UIA_PROPERTY_ID(0), &VARIANT::default())
+        };
+        let Ok(next) = next else {
+            complete = true;
+            break;
+        };
+        let next = Element(next);
+        last = Some(next.clone());
+        all.push(next);
+    }
+    if all.len() <= kids.iter().filter(|k| is_row(k)).count() {
+        return true;
+    }
+    let mut made: HashMap<Vec<i32>, Element> = HashMap::new();
+    let mut rest = Vec::new();
+    for kid in kids.drain(..) {
+        if is_row(&kid) {
+            made.insert(kid.number_in_system(), kid);
+        } else {
+            rest.push(kid);
+        }
+    }
+    for item in all {
+        if let Some(now) = made.remove(&item.number_in_system()).or_else(|| item.again().ok()) {
+            kids.push(now);
+        }
+    }
+    kids.extend(made.into_values());
+    kids.extend(rest);
+    complete
+}
 
 pub(crate) fn is_row(e: &Element) -> bool {
     [UIA_ListItemControlTypeId, UIA_DataItemControlTypeId, UIA_TreeItemControlTypeId].contains(&sort(e))
@@ -66,7 +117,12 @@ impl Walk {
 
     /// What is inside. All rows of a table, not only those in view, but of a very long one a part.
     pub(crate) fn kids(&mut self, e: &Element, inside: &Around) -> Vec<Element> {
-        let kids = e.kids();
+        let mut kids = e.kids();
+        let mut all = true;
+        if self.held.is_none() && e.yes(UIA_IsItemContainerPatternAvailablePropertyId) {
+            all = kept_back(e, &mut kids);
+            self.cut |= !all;
+        }
         if kids.len() <= ROWS {
             return kids;
         }
@@ -75,7 +131,8 @@ impl Walk {
         if rows.len() > ROWS {
             self.cut = true;
             let to = (first + ROWS).min(rows.len());
-            let value = format!("table of {} rows; these are {} to {to}", rows.len(), first + 1);
+            let more = if all { "" } else { "more than " };
+            let value = format!("table of {more}{} rows; these are {} to {to}", rows.len(), first + 1);
             let control = Control { role: Role::Text, value, depth: inside.depth, ..Control::default() };
             let key = (e.number_in_system(), -1);
             self.nodes.push(Node { key, ..bare(e, control, inside.host) });

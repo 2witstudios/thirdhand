@@ -33,3 +33,9 @@ pub(crate) const RESTORED: Duration = Duration::from_millis(150);
 /// just as if the app hung. This long it is asked again. Ends when the window answers or is gone.
 /// Test: the suites' drop-downs. Goes if the two can be told apart.
 pub(crate) const CLOSING: Duration = Duration::from_millis(100);
+
+/// Windows, all versions. A file dialog opens well after the click that asked for it, and brings its app
+/// forward. For this long after a step the front goes back, unless the person switched windows since.
+/// Not a wait: nothing stands still for it. Test: the toolkit suite's file pickers. Goes if a window can
+/// be known to come from a step of ours.
+pub(crate) const LATE: Duration = Duration::from_secs(5);

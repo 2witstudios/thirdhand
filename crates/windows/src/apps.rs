@@ -15,7 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE;
 use windows::core::{HSTRING, PCWSTR, PWSTR, Result, w};
 
 use crate::start_menu::{Entry, entries};
-use crate::{No, desk, kinds};
+use crate::{No, desk, ears, front, kinds};
 
 /// What a program is, by its file and package: titles and names can lie.
 #[derive(Clone, Default, Debug)]
@@ -275,6 +275,7 @@ pub(crate) fn start(app: &App, file: Option<&str>) -> std::result::Result<Answer
     if file.is_some_and(|f| !Path::new(f).is_absolute() || !Path::new(f).exists()) {
         return Err(No::Cannot("there is no such file"));
     }
+    let (theirs, since) = (desk::front(), ears::tick());
     let done = if app.key.contains('!') && !app.key.contains('\\') {
         start_package(&app.key, file)
     } else if app.key.is_empty() {
@@ -282,11 +283,12 @@ pub(crate) fn start(app: &App, file: Option<&str>) -> std::result::Result<Answer
     } else {
         start_program(Path::new(&app.key), file)
     };
-    done.map(|()| Answer::Shown)
-        .map_err(|_| No::Cannot("Windows didn't start it; it may need an administrator"))
+    let pid = done.map_err(|_| No::Cannot("Windows didn't start it; it may need an administrator"))?;
+    front::opened(pid, theirs, since);
+    Ok(Answer::Shown)
 }
 
-fn start_program(exe: &Path, file: Option<&str>) -> Result<()> {
+fn start_program(exe: &Path, file: Option<&str>) -> Result<u32> {
     let file = file.map(|f| format!(" \"{f}\"")).unwrap_or_default();
     let line = format!("\"{}\"{file}", exe.display());
     let mut line: Vec<u16> = line.encode_utf16().chain([0]).collect();
@@ -304,22 +306,23 @@ fn start_program(exe: &Path, file: Option<&str>) -> Result<()> {
         let none = PROCESS_CREATION_FLAGS(0);
         CreateProcessW(&exe, line, None, None, false, none, None, &home, &how, &mut started)?;
         CloseHandle(started.hProcess)?;
-        CloseHandle(started.hThread)
+        CloseHandle(started.hThread)?;
+        Ok(started.dwProcessId)
     }
 }
 
-fn start_package(id: &str, file: Option<&str>) -> Result<()> {
+fn start_package(id: &str, file: Option<&str>) -> Result<u32> {
     let id = HSTRING::from(id);
     // SAFETY: ordinary calls on interfaces that live until the end of the block.
     unsafe {
         let system: IApplicationActivationManager =
             CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_LOCAL_SERVER)?;
-        let Some(file) = file else { return system.ActivateApplication(&id, None, AO_NONE).map(drop) };
+        let Some(file) = file else { return system.ActivateApplication(&id, None, AO_NONE) };
         let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(file), None)?;
         let list: IShellItemArray = SHCreateShellItemArrayFromShellItem(&item)?;
         let opened = system.ActivateForFile(&id, &list, w!("open"));
         // Not every app takes files that way. Most take a path.
         let path = HSTRING::from(format!("\"{file}\""));
-        opened.or_else(|_| system.ActivateApplication(&id, &path, AO_NONE)).map(drop)
+        opened.or_else(|_| system.ActivateApplication(&id, &path, AO_NONE))
     }
 }

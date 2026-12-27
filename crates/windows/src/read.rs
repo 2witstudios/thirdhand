@@ -225,6 +225,7 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
         }
         Role::Slider => c.value = rounded(e),
         Role::Stepper if c.value.is_empty() => c.value = rounded(e),
+        Role::Popup if c.value.is_empty() && !secure => c.value = chosen(e),
         Role::Text if sort(e) == UIA_ProgressBarControlTypeId => c.value = rounded(e),
         Role::Text if c.value.is_empty() => c.value = std::mem::take(&mut c.label),
         // One that says itself that it holds nothing is believed.
@@ -308,6 +309,17 @@ fn role(e: &Element, window: isize, class: &str, c: &Control, around: &Around) -
 
 fn rounded(e: &Element) -> String {
     ((e.number(UIA_RangeValueValuePropertyId) * 100.0).round() / 100.0).to_string()
+}
+
+/// What a pop-up without a value of its own has selected.
+fn chosen(e: &Element) -> String {
+    let Some(p) = e.can::<IUIAutomationSelectionPattern>(UIA_SelectionPatternId) else {
+        return String::new();
+    };
+    // SAFETY: ordinary calls.
+    unsafe { p.GetCurrentSelection().and_then(|s| s.GetElement(0)).and_then(|one| one.CurrentName()) }
+        .map(|name| name.to_string())
+        .unwrap_or_default()
 }
 
 fn document(e: &Element) -> String {

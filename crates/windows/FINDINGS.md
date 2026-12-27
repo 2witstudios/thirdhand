@@ -17,8 +17,14 @@ What was learned while building them, on GitHub's hosted machines (Windows Serve
 - 2026-12-26 [M] **An option chosen through UI Automation leaves its list open.** We close it, except for lists a page draws itself: the page closes those a moment later, and closing them first opens them again.
 - 2026-12-26 [M] Windows 11's Notepad has no menu that can be read without opening it. It can be opened, read and closed from behind.
 - 2026-12-26 [M] Nothing in the system says which file a window shows. Files opened through thirdhand are remembered, so a save can be proved for them. Notepad for Windows 11 doesn't have the file on its command line.
+- 2026-12-26 [M] A Store app's name in the system is written one way in the Start menu and another by the running app: they differ in upper and lower case. Notepad's saves worked and couldn't be proved until that was allowed for.
+- 2026-12-26 [M] That Notepad saved with its menu and shortcut while it was in front for 0.05 s at most.
+
+- 2026-12-26 [M] **A list box row out of view was the one false `confirmed` found so far.** The Proof lane saw it in the prototype. Its row can't be clicked, the select that was used instead isn't told to the app, and the answer said it was. Now it is scrolled to and clicked.
+- 2026-12-26 [M] **Opening a Store app gives it the front,** and Notepad kept it for 8 s. We hold on to which window had it and give it back.
 
 ## Pages in Chrome
 
 - 2026-12-26 [M] **A page that was minimised still says what has its focus, and takes no keys.** The text typed was lost without an error. The focus has to be given again after the window is put back.
 - 2026-12-26 [M] An emptied rich text box holds one line break.
+- 2026-12-26 [M] Choosing in a page's drop-down took 1.2 s while its list was left open, and takes 0.2 s when we close it.

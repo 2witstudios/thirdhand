@@ -266,7 +266,13 @@ impl Session {
     /// The control as it is now, if it still is what was judged.
     pub(crate) fn same(&self, control: &Control) -> Result<Node, No> {
         let node = self.nodes.get(&control.id).ok_or(No::Gone)?;
-        let now = if classic::is_option(node) { classic::again(node) } else { read::again(node) };
+        let read = || {
+            read::again(node).or_else(|| {
+                node.element.realize();
+                read::again(node)
+            })
+        };
+        let now = if classic::is_option(node) { classic::again(node) } else { read() };
         let now = now.ok_or(No::Gone)?;
         let is = &now.control;
         if is.role != control.role || is.label != control.label || is.secure != control.secure {

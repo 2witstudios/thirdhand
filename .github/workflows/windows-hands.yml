@@ -93,23 +93,29 @@ jobs:
   toolkits:
     needs: build
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], apps: ["win32 winforms", "wpf winui", "electron web"] } }
     env: { PYTHONUTF8: 1, PROOF: proof-apps }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { ref: pu/proof-apps, path: proof-apps }
+        with: { ref: pu/proof-win, path: proof-apps }
       - id: apps
         uses: actions/cache@v4
         with: { path: proof-apps/build/proof, key: "proof-apps-${{ matrix.os }}-${{ hashFiles('proof-apps/proof/apps/windows/**') }}" }
       - name: Their test apps
         if: steps.apps.outputs.cache-hit != 'true'
         run: proof-apps/proof/apps/windows/build.ps1
+      - name: Electron
+        if: contains(matrix.apps, 'electron')
+        run: npm install --prefix proof-apps/proof/apps/electron --no-audit --no-fund
       - uses: actions/download-artifact@v4
         with: { name: "suites-${{ matrix.os }}" }
       - name: Clear the desktop
         run: ./.github/clear-desktop.ps1
       - name: Test
-        timeout-minutes: 5
-        run: python app/windows/suite/toolkits.py winforms wpf winui
+        timeout-minutes: 8
+        run: python app/windows/suite/toolkits.py ${{ matrix.apps }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: "seen-toolkits-${{ matrix.os }}-${{ strategy.job-index }}", path: app/windows/suite/out, if-no-files-found: ignore, retention-days: 3 }
