@@ -74,6 +74,8 @@ Two of these need explaining.
 
 **A button has no state to read.** "Customer created" appearing after a click may be its doing, or a message that arrived just then. Only the app's own word ties the two together. Where the platform can't get that word, the receipt is `sent` and lists what appeared. The agent can settle it with a `wait` for the text it expects.
 
+**What goes on by itself is no answer.** Before a step fills in a field, the engine waits for what the step before brings, up to 1 s. A number that is another one doesn't end that wait, since it can be a clock or a counter, and neither does a page that only now can be read. A line of words that changes by itself does: nothing tells it from an answer.
+
 ### What went along
 
 A step that commits takes along what stands around it: what is filled in, ticked, chosen and selected, whom and what else its window names, and the sums. **One draft says it**, read just before the step. The question to the person tells it, and if it is another one after their yes, they are asked once more, told that it changed. The receipt repeats it under "Along the way", for every step the person was asked about and every one that sends, pays, deletes, publishes, shares, uploads or installs.
@@ -372,7 +374,7 @@ One table of rules says it, and nothing else does. A rule has an answer: **allow
 | `change` | what is known to be harmless, below | allow | allow |
 | `send`, `delete`, `pay`, `publish`, `install`, `share`, `upload` | by its name, or by what the window says that it agrees to | ask | allow |
 | `unclear` | everything else | ask | allow |
-| `front` | come in front, when a step works no other way and the person's hands are still; start an app or open a file, also from the file manager or by a link whose address is for an app (`mailto:`), which can bring it there | allow | allow |
+| `front` | come in front, when a step works no other way and the person's hands are still; start an app or open a file, also from the file manager or by an address that is for an app (`mailto:`), of a link or typed, which can bring it there | allow | allow |
 | `sign_in` | with a saved login; not built yet | ask | ask |
 | an app | without a rule of its own | **ask** | allow |
 | a website | without a rule of its own, or one that can't be told | **ask** | allow |
@@ -398,11 +400,15 @@ What is done on a website is answered for that website, and for the app only by 
 
 **A website without a port** is, to allow, that website over https on its usual port. A "never" or "ask" holds on every other port and without encryption as well. There it only adds to what else holds, a rule for that very port included, and never softens it. With a port, any answer is for that port alone. A page in an app that is no browser and no website's is the app's own.
 
-**A browser's own buttons, menus and keys act on the page it shows**, and need its website: to share it, save it, search in it, copy its address or hand it a file. Only what leaves the page or lets it be doesn't: the address field, tabs, a new window, Back. **Where an address leads is a website too.** One that can't be told, by its spelling or because it is only words to search for, is a new website.
+**A browser's own buttons, menus and keys act on the page it shows**, and need its website: to share it, save it, search in it, copy its address or hand it a file. Only what leaves the page or lets it be doesn't: the address field, tabs, a new window, Back. **If its window shows no page, nobody can tell which website that is:** while a page loads, and in some browsers while a page's `prompt()` is open. The engine looks again for up to 1 s, or 3 s if the browser says that it is loading, and then judges the step like one on a website that can't be told: asked at Ask, refused if any website is closed to the agent. Another window's page is never taken for it. Reloading stays free, and so does whatever only moves the cursor.
+
+**A page can ask something in a field of the browser's own** (`prompt()`). It is told by what it stands in, together with a button that agrees and one that refuses, and not by its name, which can be the page's own words or missing. Return there sends the answer, and goes to no address. If anything beside it asks for a password, nothing is typed.
+
+**Where an address leads is a website too.** One that can't be told, by its spelling or because it is only words to search for, is a new website.
 
 **A link says where it leads**, if the platform can tell (`Control.leads`). To another page of its own website it is looking, unless its name does something, below. To another website it needs that one, and the question says so: `open and use bank.example.org with the link “Your account”`. So it does if its name does something as well: `click “Pay now” on example.com, which opens and uses bank.example.org`. Without an address it is judged by its name, like a button. An address that couldn't be read is `Site::Untold` and asks, and so does a link without a name.
 
-**What `front` can't stop.** An app also comes in front where nothing says that it will: a website that hands over to an app by itself, a menu's "Show in Finder", a link whose address couldn't be read, a link to a website in an app that is no browser, and in the file manager whatever isn't called like a file, since it can be a folder. All of these stay as free as they are without the rule. So do addresses that a browser keeps to itself, such as `javascript:` and `about:`.
+**What `front` can't stop.** An app also comes in front where nothing says that it will: a website that hands over to an app by itself, a menu's "Show in Finder", a link or a suggestion whose address couldn't be read (on Windows that is every link until the hands there read where they lead), a link to a website in an app that is no browser. In the file manager it is whatever isn't called like a file, since it can be a folder: a file whose ending is hidden, as Finder does with most apps, a program typed by its bare name, and names that look like a website or a word, such as `setup.com`, `node.js` and `film.3gp`. A chosen file that isn't shown, because it is scrolled away, is opened by "Open", Return and Command and O. So is one that is opened by a name the guard doesn't know as opening: in Chinese, Japanese or Korean, or Edit, Print, Share and what services are called. And a file opened in any other app, such as an attachment in a mail, can open in one of its own. All of these stay as free as they are without the rule. So do addresses that every browser keeps to itself, such as `javascript:` and `about:`. Any other scheme that is typed counts as an app's, a browser's own settings and a search such as `site:example.com` too, since only the browser knows which are. While such an address stands in the field, every button beside it counts as going there, but for those that leave the page or get it anew: also in the file manager, in a folder with a dot in its name.
 
 **What a name does is the same on everything that carries it**: a button, a link, a tab, a key, a menu's item. It does something if it
 

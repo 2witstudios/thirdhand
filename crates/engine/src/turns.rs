@@ -4,7 +4,7 @@ use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 /// How long someone who waits can go without noticing that they needn't any more.
-const NOTICE: Duration = Duration::from_millis(50);
+const NOTICE: Duration = Duration::from_millis(20);
 
 /// What is taken in turns. Whoever has taken it out is the one using it.
 #[derive(Debug)]
