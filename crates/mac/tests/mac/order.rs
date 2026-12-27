@@ -4,25 +4,9 @@ use super::*;
 use engine::guard::{Case, Guard, Verdict};
 use engine::rules::{Caller, Level};
 use engine::table::Table;
+use form::lying;
 use hands::Action;
 use objc2_app_kit::NSApplicationActivationOptions;
-use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};
-use objc2_core_graphics::{
-    CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID,
-};
-
-/// The ordinary windows on the screen, from the front to the back, and whose each is.
-fn lying() -> Vec<(u32, u32)> {
-    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0).unwrap();
-    // SAFETY: it is a list of such dictionaries, as its documentation says.
-    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
-    let number = |w: &CFDictionary<CFString, CFType>, key| {
-        w.get(key).unwrap().downcast_ref::<CFNumber>().unwrap().as_i64().unwrap() as u32
-    };
-    // SAFETY: names that the system defines and never changes.
-    let (layer, id, owner) = unsafe { (kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID) };
-    all.iter().filter(|w| number(w, layer) == 0).map(|w| (number(&w, id), number(&w, owner))).collect()
-}
 
 type Lying = Vec<(u32, u32)>;
 

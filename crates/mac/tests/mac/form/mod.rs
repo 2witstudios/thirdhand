@@ -5,6 +5,10 @@ use std::process::Command;
 use std::time::Duration;
 
 use mac_hands::clock;
+use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};
+use objc2_core_graphics::{
+    CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID,
+};
 
 /// The form and the app in front of it, for one test.
 pub(crate) struct Form {
@@ -117,5 +121,21 @@ pub(crate) fn open(folder: &Path, n: usize) -> Form {
     let theirs = start("Someone", &their_book, &["-n"]);
     let form = Form { run, theirs, books: [book, their_book] };
     wait("the other app in front", || (front() == Some(theirs)).then_some(()));
+    // An app can be in front before its window is there, and a click would land in the form (run 52160882220).
+    let over = || lying().into_iter().find(|w| [run, theirs].contains(&w.1)).filter(|w| w.1 == theirs);
+    wait("its window over the form", over);
     form
+}
+
+/// The ordinary windows on the screen, from the front to the back, and whose each is.
+pub(crate) fn lying() -> Vec<(u32, u32)> {
+    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0).unwrap();
+    // SAFETY: it is a list of such dictionaries, as its documentation says.
+    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
+    let number = |w: &CFDictionary<CFString, CFType>, key| {
+        w.get(key).unwrap().downcast_ref::<CFNumber>().unwrap().as_i64().unwrap() as u32
+    };
+    // SAFETY: names that the system defines and never changes.
+    let (layer, id, owner) = unsafe { (kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID) };
+    all.iter().filter(|w| number(w, layer) == 0).map(|w| (number(&w, id), number(&w, owner))).collect()
 }
