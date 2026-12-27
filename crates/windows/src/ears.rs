@@ -217,12 +217,14 @@ fn hear(line: &mut Line, what: What) {
 /// How long ago the person last used the keyboard or a mouse button. Nothing while they hold a key that
 /// would change ours.
 pub(crate) fn idle() -> Duration {
+    if holding() { Duration::ZERO } else { since_touched() }
+}
+
+/// Whether the person holds such a key.
+pub(crate) fn holding() -> bool {
     // SAFETY: takes a key's number.
     let held = |k: u16| unsafe { GetAsyncKeyState(i32::from(k)) } < 0;
-    if [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN].iter().any(|k| held(k.0)) {
-        return Duration::ZERO;
-    }
-    since_touched()
+    [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN].iter().any(|k| held(k.0))
 }
 
 /// Whether the person used the keyboard or a mouse button after that.
@@ -361,9 +363,6 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 let window = clicks::under_the_pointer();
                 touched(buttons & 1 != 0);
                 ears().clicked.store(desk::app_of(window), SeqCst);
-                if buttons & 1 != 0 {
-                    front::clicked(window);
-                }
             }
         }
     }

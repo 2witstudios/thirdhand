@@ -19,7 +19,6 @@ mod clock;
 mod desk;
 mod ears;
 mod front;
-mod held;
 mod keys;
 mod kinds;
 mod menus;
@@ -38,7 +37,6 @@ mod taken;
 mod turn;
 mod uia;
 
-pub use held::let_go;
 use session::Session;
 
 /// Why something wasn't done. As [`Trouble`], but without the permit, which stays with whoever has it.
@@ -157,7 +155,7 @@ impl Hands for Windows {
         } else {
             if !session.in_front() && matches!(which, Menu::Under(_)) {
                 // It is opened to be read, and some bring their window forward with it.
-                front::hush(session.pid, &windows);
+                front::watch(session.pid);
             }
             bars::list(session.pid, &|| session.windows(), which, until)
         };

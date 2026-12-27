@@ -40,7 +40,7 @@ pub(crate) fn browser_of(node: &Node, windows: &[Win]) -> Option<isize> {
 /// Sees that a browser's pages can be read. True if they may still be coming.
 pub(crate) fn wake(pid: u32, windows: &[Win]) -> bool {
     let Some(window) = browser(windows) else { return false };
-    let folded = unfold(pid, windows, window);
+    let folded = unfold(pid, window);
     let new = preview::show(pid);
     if folded && !new {
         preview::anew();
@@ -53,12 +53,12 @@ pub(crate) fn wake(pid: u32, windows: &[Win]) -> bool {
 static UNFOLDED: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
 /// Puts a minimised window back, behind all others: it takes what is done to it and shows none of it.
-fn unfold(pid: u32, windows: &[Win], window: isize) -> bool {
+fn unfold(pid: u32, window: isize) -> bool {
     // SAFETY: takes a handle.
     if !unsafe { IsIconic(at(window)) }.as_bool() {
         return false;
     }
-    front::hush(pid, windows);
+    front::watch(pid);
     let still = |on: bool| {
         let on = BOOL::from(on);
         // SAFETY: four bytes, as this attribute has.

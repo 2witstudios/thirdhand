@@ -89,10 +89,13 @@ pub(crate) fn front() -> Option<isize> {
 
 const CHOOSING: &str = "ForegroundStaging";
 
+/// The lists of Alt+Tab and Win+Tab themselves, on Windows 11.
+const LIST: &str = "XamlExplorerHostIslandWindow";
+
 /// Whether the person is just choosing a window with Alt+Tab.
 pub(crate) fn choosing() -> bool {
     // SAFETY: takes nothing.
-    class(unsafe { GetForegroundWindow() }.0 as isize) == CHOOSING
+    [CHOOSING, LIST].contains(&class(unsafe { GetForegroundWindow() }.0 as isize).as_str())
 }
 
 /// The desktop itself.
@@ -218,12 +221,6 @@ fn folders() -> windows::core::Result<Vec<isize>> {
     }
     real.retain(|h| !other.contains(h));
     Ok(real)
-}
-
-/// Whether an app of this class draws everything itself. Its windows take no classic messages.
-pub(crate) fn draws_itself(class: &str) -> bool {
-    let own = ["ApplicationFrameWindow", "Windows.UI", "Microsoft.UI", "WinUI", "Mozilla", "HwndWrapper"];
-    own.iter().any(|c| class.starts_with(c))
 }
 
 /// A control's number in its window.

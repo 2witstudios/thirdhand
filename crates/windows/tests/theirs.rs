@@ -176,7 +176,7 @@ fn the_zero_move_is_only_for_someone_there() {
     pass(100);
     assert!(!sent(), "they have clicked elsewhere since, so there is nothing to take back");
     scene();
-    pass(5500);
+    pass(30_500);
     assert!(!sent(), "nobody is there, and it keeps the screen from locking");
 }
 
@@ -195,8 +195,17 @@ fn works_until_it_is_ended() {
     }
 }
 
-/// After the zero move, also when thirdhand is ended right behind it, windows come forward as ever for what
-/// the person does.
+/// Ends it, also when a test fails: it would go on working in the apps of the next.
+struct Works(std::process::Child);
+
+impl Drop for Works {
+    fn drop(&mut self) {
+        let _ = self.0.kill().and_then(|()| self.0.wait());
+    }
+}
+
+/// Windows come forward as ever for what the person does: right after a step with a zero move, when thirdhand
+/// is ended right behind one, and while steps go on without a break.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn after_it_the_person_goes_where_they_want() {
@@ -211,25 +220,20 @@ fn after_it_the_person_goes_where_they_want() {
         || engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }])).text;
     it_is_theirs(theirs);
     let mut wrong = Vec::new();
-    for ended in [false, true] {
+    for when in ["after a step", "when it is ended", "while it works on"] {
         for what in ["a click", "Alt+Tab", "a program they start", "a dialog of theirs"] {
             person(&format!("scene {other} {theirs}"));
             let before = last_input();
-            if ended {
-                let me = std::env::current_exe().unwrap();
-                let args = ["--ignored", "--exact", "works_until_it_is_ended"];
-                let mut works = Command::new(me).args(args).env("WORKS", "1").spawn().unwrap();
-                wait(&form.hands, "the zero move", || last_input() != before);
-                // At the worst moment: with the window kept from coming forward, by a mark that stays on it.
-                wait(&form.hands, "the mark", || person::is_held(shown(other)));
-                works.kill().and_then(|()| works.wait()).unwrap();
-                assert!(person::is_held(shown(other)), "it was to be ended while the window is held");
-                // This is what `thirdhand mcp` does when the process that stays has gone.
-                windows_hands::let_go();
-                assert!(!person::is_held(shown(other)), "the mark is still there");
-            } else {
+            let mut works = None;
+            if when == "after a step" {
                 act();
                 assert!(last_input() != before, "no zero move");
+            } else {
+                let me = std::env::current_exe().unwrap();
+                let args = ["--ignored", "--exact", "works_until_it_is_ended"];
+                let on = Works(Command::new(me).args(args).env("WORKS", "1").spawn().unwrap());
+                wait(&form.hands, "the zero move", || last_input() != before);
+                works = Some(on).filter(|_| when == "while it works on");
             }
             let came = match what {
                 "a click" => {
@@ -252,7 +256,7 @@ fn after_it_the_person_goes_where_they_want() {
                     person(&format!("clicks {theirs}"));
                     pass(&form.hands, 100);
                     person(&format!("presses {}", key.0));
-                    if !ended {
+                    if when == "after a step" {
                         act();
                     }
                     pass(&form.hands, 2500);
@@ -261,9 +265,10 @@ fn after_it_the_person_goes_where_they_want() {
                     came
                 }
             };
-            println!("{what}, thirdhand ended: {ended}: it came forward: {came}");
+            drop(works);
+            println!("{what}, {when}: it came forward: {came}");
             if !came {
-                wrong.push(format!("{what}, ended {ended}: in front {}", person::title_in_front()));
+                wrong.push(format!("{what}, {when}: in front {}", person::title_in_front()));
             }
         }
     }

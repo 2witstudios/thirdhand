@@ -10,8 +10,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, BringWindowToTop, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindowAsync,
 };
 
-use crate::desk::{self, Win, at};
-use crate::{clicks, clock, ears, held, lock, order, quirks};
+use crate::desk::{self, at};
+use crate::{clicks, clock, ears, lock, order, quirks};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -146,7 +146,6 @@ pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
         return true;
     }
-    held::lift(pid);
     to_front(window)
 }
 
@@ -175,8 +174,8 @@ fn after_the_choice(window: isize) {
     let lent = state(|s| s.record.front().app);
     let now = loop {
         match desk::front() {
-            Some(now) => break now,
-            None => std::thread::park_timeout(quirks::UNANNOUNCED),
+            Some(now) if !desk::choosing() => break now,
+            _ => std::thread::park_timeout(quirks::UNANNOUNCED),
         }
     };
     if Some(u64::from(desk::app_of(now))) == lent {
@@ -242,7 +241,6 @@ pub(crate) fn came(window: isize, when: Moment) {
     });
     CAME.notify_all();
     if went {
-        held::lift(pid);
         order::raise(window);
     }
     let back = back.or_else(|| ours.map(back_to));
@@ -278,8 +276,11 @@ pub(crate) fn no_more(pid: u32) {
         s.now != pid && (ears::clicked_last(pid) || !ears::touched_since(until))
     });
     let Some(front) = desk::front() else { return };
-    // With nobody there no key can go astray, and it would keep the screen from locking.
-    if !may || ears::since_touched() > quirks::THERE {
+    // With nobody there no key can go astray, and it would keep the screen from locking. And while they
+    // choose with Alt+Tab, it is the list that brings their choice forward: a move of ours just before that
+    // would take the right from it, and the list would stay.
+    let busy = desk::choosing() || ears::holding();
+    if !may || busy || ears::since_touched() > quirks::THERE {
         return;
     }
     // Windows grants the right to one program at a time, and the app in front has it anyway: so nothing is
@@ -291,8 +292,8 @@ pub(crate) fn no_more(pid: u32) {
     let _ = theirs() || clicks::moved_by_nothing() && theirs();
 }
 
-/// Keeps an app's windows from coming forward by themselves while something is done in them.
-pub(crate) fn hush(pid: u32, windows: &[Win]) {
+/// Something is about to be done in an app: if it comes forward by itself after that, it is sent back.
+pub(crate) fn watch(pid: u32) {
     let above: Vec<isize> = {
         let (front, all) = (theirs(), desk::windows());
         let first = all.iter().position(|w| Some(w.handle) == front).unwrap_or(0);
@@ -308,15 +309,4 @@ pub(crate) fn hush(pid: u32, windows: &[Win]) {
         s.last = front.unwrap_or(s.last);
         s.touched.insert(pid, (ears::tick(), clock::now() + quirks::LATE));
     });
-    held::hold(pid, windows);
-}
-
-/// The person has clicked in this window. If it is kept from coming forward, their click doesn't bring it
-/// either, so that is done here. On a thread of its own: a window that hangs would hold up what we hear.
-pub(crate) fn clicked(window: isize) {
-    drop(std::thread::spawn(move || {
-        if held::is_held(window) {
-            ask_for(window);
-        }
-    }));
 }

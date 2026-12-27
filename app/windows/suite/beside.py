@@ -72,10 +72,10 @@ try:
         if n % 2: c.act(a, {"do": "front"}, ("wait", "Version"))
         else: bring(w.pid, click); touched = time.time()
         time.sleep(.3); there = consoles()
-        k = subprocess.Popen(["cmd.exe", "/c", "ping -n 20 127.0.0.1 >nul"], creationflags=0x10); end = time.time() + 4
+        k = subprocess.Popen(["conhost.exe", "cmd.exe", "/c", "ping -n 20 127.0.0.1 >nul"]); end = time.time() + 4
         # Only the one opened here: it is closed afterwards, and in another the machine's own runner may be at work.
         while (console := u.GetForegroundWindow()) not in consoles() - there and time.time() < end: time.sleep(.005)
-        if console not in consoles() - there: k.kill(); print("       no console of ours came to the front"); return None
+        if console not in consoles() - there: k.kill(); print("       no console of ours came to the front:", len(there), "before,", len(consoles()), "now, in front", here.front_app()); return None
         with here.Watch() as watch: late = round(time.time() - touched, 1); ok, out, ms = page(); time.sleep(.3)
         u.PostMessageW(ctypes.c_void_p(console), 0x10, None, None); k.kill(); time.sleep(.5); return ok, [m for m in watch.moves if m[1].endswith(f" {w.pid}")], late, out[:2500]
     tries = list(itertools.islice(filter(None, map(just_in_front, range(40))), 30)); came = [t for t in tries if not t[0] or t[1]]; good = len(tries) == 30 and not came

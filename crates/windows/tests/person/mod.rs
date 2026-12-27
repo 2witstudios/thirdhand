@@ -67,12 +67,6 @@ pub(crate) fn close(title: &str) {
     }
 }
 
-/// Whether a window is kept from coming forward, as thirdhand does while it works in its app.
-pub(crate) fn is_held(window: HWND) -> bool {
-    // SAFETY: takes a handle and a number.
-    unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_NOACTIVATE.0 as isize != 0 }
-}
-
 /// Minimises what else a hosted machine has open: a terminal, and a dialog for its performance. They would
 /// lie over the apps of the tests, and Alt+Tab goes to them.
 pub(crate) fn put_away() {
