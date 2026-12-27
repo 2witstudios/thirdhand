@@ -120,6 +120,7 @@ fn a_letter_that_is_no_drive_erases_nothing() {
 fn a_time_or_a_path_beside_the_word_format_is_no_drive() {
     let titles = [
         "Date format h:mm",
+        "Copy to USB (E:)",
         "Format h:mm",
         "Time format: h:mm a",
         "Saved in PDF format at C:\\Reports.",
