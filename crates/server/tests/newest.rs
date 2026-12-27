@@ -4,9 +4,13 @@
 
 mod common;
 
-use common::asking::{form, says};
-use common::{Client, has, read};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use common::asking::{NOBODY, form, says};
+use common::{Client, Desk, has, read};
 use serde_json::{Value, json};
+use server::{Known, Peer, Who};
 
 const USED: &str = "dev.purepoint/used";
 
@@ -115,4 +119,33 @@ fn a_rule_that_counts_once_counts_once_in_a_call_that_asks() {
     let out = answers(&mut c, &call, &third, "no", agent("ask", &none, &once));
     assert_eq!(out["result"]["_meta"][USED]["cr-1"], 1, "{out}");
     assert_eq!(desk.record().len(), 2);
+}
+
+/// Speaks for the person for as long as this is true.
+struct Until(Arc<AtomicBool>);
+
+impl Who for Until {
+    fn is(&self, _: &Peer, says: &str) -> Known {
+        Known { caller: common::caller(says), speaks_for_person: self.0.load(Ordering::SeqCst) }
+    }
+}
+
+/// Neither their yes counts, nor do the rules go that a "never" stood in.
+#[test]
+fn who_speaks_for_the_person_no_more_brings_no_answer() {
+    let none = json!([]);
+    for still in [true, false] {
+        let mut desk = form();
+        let speaks = Arc::new(AtomicBool::new(true));
+        let who = Box::new(Until(Arc::clone(&speaks)));
+        desk.host = Arc::new(Desk::host_with(&desk.fake, &desk.person, &desk.note, who));
+        let mut c = desk.friend();
+        c.caller = Some(agent("ask", &none, &none));
+        let call = press(&["Import"]);
+        let asked = c.ask("tools/call", call.clone());
+        speaks.store(still, Ordering::SeqCst);
+        let out = answers(&mut c, &call, &asked, "once", agent("ask", &none, &none));
+        assert_eq!((read(&out).0, desk.record().len()), (still, usize::from(still)), "{out}");
+        assert_eq!(!read(&out).1.contains(NOBODY), still, "{out}");
+    }
 }

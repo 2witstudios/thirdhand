@@ -2,9 +2,10 @@
 //!
 //! What is sent there and what counts as a yes is in the crate `asking`, and told in `docs/questions.md`.
 
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use asking::{Answer, Button, Chat, Place, Rule, Word, flat};
+use asking::{Answer, Button, Chat, Place, Rule, Why, Word, flat};
 use engine::guard::{Ask, Question, Said};
 use engine::place::Site;
 use engine::rules::{Caller, Where};
@@ -88,12 +89,22 @@ pub(crate) struct Through<'a> {
     pub(crate) chat: &'a Chat<'a, Calls>,
     pub(crate) in_chat: Duration,
     pub(crate) window: OwnWindow<'a>,
+    /// What came with their last answer.
+    pub(crate) newest: Mutex<Option<Caller>>,
 }
 
 impl Ask for Through<'_> {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
         let Some(line) = line(question) else { return self.window.ask(question, over) };
-        match self.chat.ask(&line, self.in_chat, over) {
+        let answer = self.chat.ask(&line, self.in_chat, over);
+        if let Some(calls) = self.chat.newest() {
+            // Who doesn't speak for the person any more brings neither their answer nor their rules.
+            if !calls.speaks_for_person {
+                return Said::Unanswered(Why::Nobody.words());
+            }
+            *self.newest.lock().unwrap_or_else(PoisonError::into_inner) = Some(calls.caller);
+        }
+        match answer {
             Answer::Yes(Word::Once) => Said::Once,
             Answer::Yes(Word::Job) => Said::Job,
             Answer::Yes(Word::Always) => Said::Always,
@@ -103,6 +114,6 @@ impl Ask for Through<'_> {
     }
 
     fn newest(&self) -> Option<Caller> {
-        self.chat.newest().map(|calls| calls.caller)
+        self.newest.lock().unwrap_or_else(PoisonError::into_inner).take()
     }
 }
