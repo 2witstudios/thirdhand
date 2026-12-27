@@ -61,4 +61,6 @@ document.querySelector("own-group").addEventListener("click", e => { const radio
 // The whole page behind one listener, as many frameworks have it.
 const root = { "#document": document, "#body": document.body }[location.hash];
 if (root) root.addEventListener("click", e => { const t = e.target.textContent; if (t.endsWith(" none")) fx(t); });
+const how = { "#long": "body{columns:1!important}body>*{margin-bottom:300px!important}", "#zoom": "html{zoom:1.5}", "#sticky": "body{columns:1!important}body>*{margin-bottom:300px!important}#bar{position:fixed;top:0;left:0;right:0;height:50%;background:#ccc;margin:0!important}", "#cover": "#bar{position:fixed;inset:0;background:#cccc;margin:0!important}" }[location.hash];
+if (how) { const s = document.createElement("style"), b = document.createElement("div"); s.textContent = how; b.id = "bar"; document.head.append(s); if (how.includes("#bar")) { b.textContent = "Bar"; document.body.append(b); } }
 </script>

@@ -91,104 +91,67 @@ func bring(_ pid: pid_t) -> Bool {
 /// How many effects the page's own code has had.
 func effects(_ title: String) -> Int { title.hasPrefix("F=") ? Int(title.dropFirst(2).prefix { $0.isNumber }) ?? -1 : -1 }
 
-let labels = ["Native one", "Native two", "Native check", "Refusing check", "Button own", "Button none", "Link here", "Link without address", "Div own", "Role own", "Role none", "Button in group", "Role in group",
-    "Role deep in group", "Role in group without focus", "Text in group", "Link in group", "Tab in group", "Option in group", "Tick in group", "Switch in group", "Radio in group", "Radio own", "Shadow own", "Minus one", "Dot by label", "Dot by hidden span", "Shadow radio", "Shadow button", "Shadow tab", "Shadow tick", "Shadow native", "Own one", "Own two"]
 
-/// What each names, and what comes of asking for AXPress.
-func press(_ b: Browser, _ what: String, _ labels: [String], times: Int) {
-    print("\n== \(what): label | role | names | AXPress answered | had an effect, of \(times) | clicks the page heard")
-    for label in labels {
-        guard let first = b.find(label) else { print("\(label) | NOT FOUND"); continue }
-        var all = [first]
-        if text(first, "AXRole") == "AXStaticText", let up = get(first, "AXParent") { all.append(up as! AXUIElement) }
-        for (n, el) in all.enumerated() {
-            let named = names(el).joined(separator: " "); var took = 0, clicks = 0, said: [Int32] = []
-            for _ in 0..<times {
-                let before = b.title; let c = { (t: String) in Int(t.components(separatedBy: "C=").last!.prefix { $0.isNumber }) ?? 0 }
-                said.append(AXUIElementPerformAction(el, "AXPress" as CFString).rawValue)
-                if until(0.4, { effects(b.title) > effects(before) }) != nil { took += 1 }
-                clicks += c(b.title) - c(before)
-            }
-            print("\(label)\(n == 1 ? " (what it is in)" : "") | \(text(el, "AXRole")) | \(named) | \(Set(said).map(String.init).joined(separator: " ")) | \(took) | \(clicks)")
-        }
-    }
+/// What a click counts as, how far apart its parts are, and how soon the pointer goes back. In milliseconds.
+struct Kind { let source: CGEventSourceStateID, gap: Double, back: Double }
+let sources: [(String, CGEventSourceStateID)] = [("hardware", .hidSystemState), ("session", .combinedSessionState), ("private", .privateState)]
+func since(_ t: CGEventType) -> Double { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: t) * 1000 }
+func post(_ kind: CGEventType, _ at: CGPoint, _ source: CGEventSource?) {
+    let e = CGEvent(mouseEventSource: source, mouseType: kind, mouseCursorPosition: at, mouseButton: .left)!
+    if kind != .mouseMoved { e.setIntegerValueField(.mouseEventClickState, value: 1) }
+    e.post(tap: .cghidEventTap)
 }
-
-enum Way: String, CaseIterable {
-    case event = "behind, made as AppKit's event for that window", sky = "behind, the same by SkyLight", plain = "behind, posted to the process", fields = "behind, with the window's number", asked = "behind, moved there first, with the window's number"
-    case lent = "in front, posted to the process with the window's number", hardware = "in front, as from the hardware", lentEvent = "in front, made as AppKit's event, posted to the process"
-    var behind: Bool { ![.lent, .hardware, .lentEvent].contains(self) }
+func heard(_ t: String) -> Int { Int(t.components(separatedBy: "C=").last!.prefix { $0.isNumber }) ?? -1 }
+func label(_ el: AXUIElement) -> String { "\(text(el, "AXRole")) '\(text(el, "AXTitle"))\(text(el, "AXDescription"))'" }
+/// What lies at this point by the app's own word, and how many steps up from there the control is.
+func hit(_ b: Browser, _ at: CGPoint, _ el: AXUIElement) -> (String, Int?, Double) {
+    let from = DispatchTime.now().uptimeNanoseconds
+    var found: AXUIElement?
+    let e = AXUIElementCopyElementAtPosition(b.el, Float(at.x), Float(at.y), &found)
+    let took = Double(DispatchTime.now().uptimeNanoseconds - from) / 1e6
+    guard let found else { return ("nothing, error \(e.rawValue)", nil, took) }
+    var next: AXUIElement? = found, steps = 0
+    while let n = next, steps < 30 { if CFEqual(n, el) { return (label(found), steps, took) }; next = get(n, "AXParent").map { $0 as! AXUIElement }; steps += 1 }
+    return (label(found), nil, took)
 }
-typealias SkyPost = @convention(c) (pid_t, CGEvent) -> Void
-let skyPost: SkyPost? = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW).flatMap { dlsym($0, "SLEventPostToPid") }.map { unsafeBitCast($0, to: SkyPost.self) }
-print("SkyLight's call is \(skyPost == nil ? "missing" : "there")")
-func click(_ b: Browser, _ at: CGPoint, _ way: Way) {
-    let source = CGEventSource(stateID: .hidSystemState), id = b.id
-    if way == .event || way == .sky || way == .lentEvent {
-        let bounds = (CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(id)) as? [[String: Any]])?.first?["kCGWindowBounds"] as? [String: Double] ?? [:]
-        let inside = NSPoint(x: at.x - (bounds["X"] ?? 0), y: (bounds["Height"] ?? 0) - (at.y - (bounds["Y"] ?? 0)))
-        for (n, kind) in [NSEvent.EventType.mouseMoved, .leftMouseDown, .leftMouseUp].enumerated() {
-            let made = NSEvent.mouseEvent(with: kind, location: inside, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: Int(id), context: nil, eventNumber: n, clickCount: n == 0 ? 0 : 1, pressure: kind == .leftMouseDown ? 1 : 0)
-            guard let e = made?.cgEvent else { print("no event"); return }
-            e.location = at
-            e.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: id)
-            e.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: id)
-            if way == .sky, let post = skyPost { post(b.pid, e) } else { e.postToPid(b.pid) }
-            pump(0.015)
-        }
-        return
-    }
-    var kinds: [CGEventType] = [.leftMouseDown, .leftMouseUp]
-    if way == .asked || way == .hardware { kinds.insert(.mouseMoved, at: 0) }
-    for kind in kinds {
-        let e = CGEvent(mouseEventSource: source, mouseType: kind, mouseCursorPosition: at, mouseButton: .left)!
-        if kind != .mouseMoved { e.setIntegerValueField(.mouseEventClickState, value: 1) }
-        if way != .plain && way != .hardware {
-            e.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: id)
-            e.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: id)
-        }
-        way == .hardware ? e.post(tap: .cghidEventTap) : e.postToPid(b.pid)
-        pump(0.015)
-    }
-}
-
-let mine = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+let mine = NSWindow(contentRect: NSRect(x: screen.width - 200, y: 60, width: 190, height: 260), styleMask: [.titled], backing: .buffered, defer: false)
 mine.isReleasedWhenClosed = false
-/// Chooses one and the other in turn, up to 15 times. After none of 5 it is clear.
-func clicks(_ b: Browser, _ what: String, _ pair: [String]) {
-    print("\n== \(what): way | their window | took | after, median and longest | the front moved | the pointer moved | the browser's window came over theirs")
-    for way in Way.allCases {
-        for covers in [false, true] {
-            mine.setFrame(covers ? NSRect(x: 0, y: 0, width: 760, height: screen.height - 40) : NSRect(x: screen.width - 200, y: 60, width: 190, height: 260), display: true)
-            var after: [Double] = [], n = 0, fronts = 0, pointers = 0, overs = 0, why = ""
-            while n < 15, !(n >= 5 && after.isEmpty) {
-                n += 1
-                mine.makeKeyAndOrderFront(nil)
-                if !bring(me) { why += " their app wasn't in front;" }
-                mine.orderFrontRegardless(); pump(0.1)
-                // Whichever of the two is off.
-                guard let el = pair.lazy.compactMap({ b.find($0) }).first(where: { state($0) != "1" }) else { why += " neither is off;"; continue }
-                let pointer = CGEvent(source: nil)!.location
-                if !way.behind { if !bring(b.pid) { why += " the browser didn't come;" } }
-                click(b, centre(el), way)
-                let took = until(1) { state(el) == "1" }
-                if let took { after.append(took) }
-                if way.behind {
-                    if front() != me { fronts += 1 }
-                    let order = lying().map(\.1).filter { $0 == me || $0 == b.pid }
-                    if order.first != me { overs += 1 }
-                }
-                let now = CGEvent(source: nil)!.location
-                if hypot(now.x - pointer.x, now.y - pointer.y) > 1 { pointers += 1 }
-                if way == .hardware { CGWarpMouseCursorPosition(pointer) }
-            }
-            after.sort()
-            let times = after.isEmpty ? "never" : String(format: "%.0f, %.0f ms", after[after.count / 2], after.last!)
-            print("\(way.rawValue) | \(covers ? "over it" : "beside it") | \(after.count) of \(n) | \(times) | \(fronts) | \(pointers) | \(way.behind ? "\(overs)" : "-")\(why)")
+
+func clicks(_ b: Browser) {
+    print("\n== source | gap | back after | took | after, median and longest | page heard no click | macOS's count of the last click just after the first of them: least and most ms | the same of movement | pointer back")
+    for (name, state0) in sources { for (gap, back) in [(0.0, 0.0), (15, 0), (15, 50)] {
+        var after: [Double] = [], deaf = 0, down: [Double] = [], moved: [Double] = [], home = 0, why = ""
+        for n in 0..<30 {
+            mine.makeKeyAndOrderFront(nil); if !bring(me) { why += "\n  \(n): our window wasn't in front" }; pump(0.05)
+            guard let el = ["Own two", "Own one"].lazy.compactMap({ b.find($0) }).first(where: { state($0) != "1" }) else { why += "\n  \(n): neither is off"; continue }
+            let pointer = CGEvent(source: nil)!.location, was = b.title, came = Date()
+            if !bring(b.pid) { why += "\n  \(n): the browser didn't come" }
+            let ready = Date().timeIntervalSince(came) * 1000, at = centre(el), under = hit(b, at, el), top = lying().first?.1 == b.pid
+            let source = CGEventSource(stateID: state0), from = Date()
+            for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] { post(kind, at, source); if gap > 0 { usleep(UInt32(gap * 1000)) } }
+            if back > 0 { usleep(UInt32(back * 1000)) }
+            CGWarpMouseCursorPosition(pointer); CGAssociateMouseAndMouseCursorPosition(1)
+            usleep(5000); let ago = Date().timeIntervalSince(from) * 1000
+            down.append(since(.leftMouseDown) - ago); moved.append(since(.mouseMoved) - ago)
+            let took = until(1) { state(el) == "1" }
+            if let took { after.append(took) } else { why += "\n  \(n): MISSED, came in \(Int(ready)) ms, its window on top: \(top), under the point \(under.0) \(under.1.map(String.init) ?? "not it"), clicks heard \(heard(b.title) - heard(was)), front now \(front() == b.pid)" }
+            if heard(b.title) == heard(was) { deaf += 1 }
+            let now = CGEvent(source: nil)!.location; if hypot(now.x - pointer.x, now.y - pointer.y) <= 1 { home += 1 }
         }
+        after.sort()
+        let t = after.isEmpty ? "never" : String(format: "%.0f, %.0f ms", after[after.count / 2], after.last!)
+        print("\(name) | \(Int(gap)) | \(Int(back)) | \(after.count) of 30 | \(t) | \(deaf) | \(String(format: "%.0f to %.0f", down.min() ?? -1, down.max() ?? -1)) | \(String(format: "%.0f to %.0f", moved.min() ?? -1, moved.max() ?? -1)) | \(home)\(why)")
+    } }
+}
+let kinds = ["Native one", "Native check", "Button own", "Role own", "Link here", "Shadow radio", "Shadow button", "Shadow tab", "Shadow tick", "Shadow native", "Own one", "Own two"]
+func hits(_ b: Browser, _ what: String) {
+    print("\n== \(what): label | names | scrolled | under its middle | steps up to it | ms")
+    for name in kinds {
+        guard let el = b.find(name) else { print("\(name) | NOT FOUND"); continue }
+        let said = AXUIElementPerformAction(el, "AXScrollToVisible" as CFString).rawValue; let first = centre(el); pump(0.2); let at = centre(el), h = hit(b, at, el)
+        print("\(name) | \(names(el).joined(separator: " ")) | \(said), \(first == at ? "still" : "moved on") at \(Int(at.x)),\(Int(at.y)) | \(h.0) | \(h.1.map(String.init) ?? "NOT IT") | \(String(format: "%.1f", h.2))")
     }
 }
-
 func opened(_ bundle: String) -> Browser {
     var pid: pid_t = 0
     need(until(30) { pid = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first?.processIdentifier ?? 0; return pid != 0 } != nil, "\(bundle) didn't start")
@@ -205,46 +168,15 @@ func opened(_ bundle: String) -> Browser {
 }
 func tab(_ url: String) { run("/usr/bin/curl", ["-s", "-X", "PUT", "http://127.0.0.1:9333/json/new?" + url]) }
 
+
 run("/usr/bin/open", ["-n", "-g", "-a", "Google Chrome", "--args", "--no-first-run", "--no-default-browser-check", "--user-data-dir=" + NSTemporaryDirectory() + "names",
     "--remote-debugging-port=9333", "--window-position=0,30", "--window-size=760,\(Int(screen.height) - 60)", page])
 let chrome = opened("com.google.Chrome")
-print("screen \(screen.size), window \(chrome.id)")
-press(chrome, "Chrome, our page", labels, times: 3)
-
-// Asking for the names just before each press: what it costs.
-for label in ["Button own", "Native check", "Own two"] {
-    let el = chrome.find(label)!
-    let took = (0..<200).map { _ -> Double in let from = DispatchTime.now().uptimeNanoseconds; _ = names(el); return Double(DispatchTime.now().uptimeNanoseconds - from) / 1e6 }.sorted()
-    print(String(format: "names of \(label): median %.2f ms, longest %.2f ms of 200", took[100], took[199]))
-}
-// What the tick says after a press, on one that lets it be and one that refuses.
-for label in ["Native check", "Refusing check"] {
-    for _ in 0..<5 {
-        let el = chrome.find(label)!, was = state(el), said = AXUIElementPerformAction(el, "AXPress" as CFString).rawValue
-        let from = Date(); var seen: [String] = []
-        while Date().timeIntervalSince(from) < 1.5 { let s = state(el); if seen.last?.hasSuffix(" " + s) != true { seen.append(String(format: "%.1f ms: ", Date().timeIntervalSince(from) * 1000) + s) }; pump(0.001) }
-        print("\(label): was \(was), answered \(said), then \(seen.joined(separator: ", "))")
-    }
-}
-clicks(chrome, "Chrome, our page", ["Own two", "Own one"])
-for root in ["document", "body"] {
-    tab(page + "%23" + root)
+hits(chrome, "as it is, from behind")
+clicks(chrome)
+for (hash, what) in [("long", "a long page"), ("zoom", "a page at 150 %"), ("sticky", "a bar over the top half"), ("cover", "all covered")] {
+    tab(page + "%23" + hash)
     _ = until(10) { chrome.title.hasPrefix("F=0") }; pump(1)
-    press(chrome, "Chrome, one listener on the \(root)", ["Button own", "Button none", "Role none", "Role own", "Native check", "Own two"], times: 2)
-}
-tab("chrome://settings/onStartup")
-let first = "Continue where you left off"
-if until(20, { pump(0.3); return chrome.find(first) != nil }) == nil { print("NOT MEASURED: Chrome's settings, \(chrome.title)") } else {
-    pump(1)
-    var next = [chrome.window!], n = 0, radios: [AXUIElement] = []
-    while n < next.count, n < 6000 { let el = next[n]; n += 1; if text(el, "AXRole") == "AXRadioButton", !text(el, "AXDescription").isEmpty || !text(el, "AXTitle").isEmpty { radios.append(el) }; next += get(el, "AXChildren") as? [AXUIElement] ?? [] }
-    let named = { (el: AXUIElement) in let t = text(el, "AXTitle"); return t.isEmpty ? text(el, "AXDescription") : t }
-    for el in radios { print("\(named(el)) | \(text(el, "AXRole")) \(text(el, "AXSubrole")) | \(names(el).joined(separator: " ")) | \(state(el))") }
-    let el = chrome.find(first)!; print("AXPress: \(AXUIElementPerformAction(el, "AXPress" as CFString).rawValue)"); pump(1); print("then \(state(el))")
-    if let other = radios.map(named).first(where: { $0 != first && $0.hasPrefix("Open the") }) { clicks(chrome, "Chrome's settings", [first, other]) } else { print("NOT MEASURED: no other radio") }
+    hits(chrome, what)
 }
 NSRunningApplication(processIdentifier: chrome.pid)?.forceTerminate()
-
-run("/usr/bin/open", ["-g", "-a", "Safari", page])
-press(opened("com.apple.Safari"), "Safari, our page", labels, times: 2)
-NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Safari").forEach { $0.forceTerminate() }
