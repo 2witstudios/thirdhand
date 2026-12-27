@@ -101,7 +101,16 @@ def nothing_stays_taken(first, agent):
 
 def drags(app, agent):
     name = ctypes.create_unicode_buffer(80); counts = Counter()
-    for turn in range(8):
+    import random, threading
+    def main_window():
+        found = []; pid = clicks.t.DWORD(); r = clicks.t.RECT()
+        @clicks.EACH
+        def each(h, _):
+            u.GetWindowThreadProcessId(clicks.t.HWND(h), ctypes.byref(pid)); u.GetWindowRect(clicks.t.HWND(h), ctypes.byref(r))
+            if pid.value == int(app.id) and u.IsWindowVisible(clicks.t.HWND(h)): found.append(((r.right - r.left) * (r.bottom - r.top), h))
+            return True
+        u.EnumWindows(each, 0); return max(found)[1]
+    for turn in range(10):
         more = ["captures"] * (turn % 2); person = Person(*more); time.sleep(.5)
         try:
             for n in range(12):
@@ -109,6 +118,9 @@ def drags(app, agent):
                 if not person.front(): continue
                 saw = []
                 def how(x, y):
+                    raised, after = main_window(), random.uniform(0, .12) + 5 * pause
+                    def rises(): time.sleep(after); u.SetWindowPos(clicks.t.HWND(raised), None, 0, 0, 0, 0, 0x4013)
+                    threading.Thread(target=rises).start()
                     u.SetCursorPos(x, y); there = clicks.at(x, y); began = time.perf_counter()
                     for flags, data, what, _ in HANDS["drag"][0]:
                         p = clicks.t.POINT(); u.GetCursorPos(ctypes.byref(p)); h = clicks.at(p.x, p.y); u.GetClassNameW(h, name, 80)
@@ -120,7 +132,7 @@ def drags(app, agent):
                 time.sleep(.2); got = mouse(person, hit["since"]); kinds = [g[0] for g in got]
                 key = ("captures" if more else "plain", pause, "whole" if kinds in (["down", "up"], []) else "+".join(kinds) or "none", f"ran {ran(app) - before}")
                 counts[key] += 1
-                if kinds not in (["down", "up"], []) or ran(app) - before != 1: print("DRAG", key, "got", got, "saw", saw, "still down", pressed(), flush=True)
+                if kinds not in (["down", "up"], []) or ran(app) - before != 1: print("DRAG", key, "got", got, "raised after", round(after * 1000), "saw", saw, "still down", pressed(), flush=True)
         finally: person.p.terminate()
     for k, n in sorted(counts.items(), key=str): print("COUNT", n, k, flush=True)
     app.began = time.time(); return True, ""
