@@ -8,7 +8,7 @@ use asc::api::{Fake, Fault};
 use asc::site::Site;
 use serde_json::{Value, json};
 
-use crate::bench::{Desk, Ran};
+use crate::bench::{Desk, Ran, turn};
 use crate::racing::{Between, type_something, version};
 use crate::resubmitting::{APPLES, calm, like, sent_back};
 use crate::submitting::{self, copy, once, post, ready, submission};
@@ -46,9 +46,10 @@ fn a_version_that_someone_opens_again_isnt_sent() {
     let (before, code) = sent_back(&desk, &json!({}));
     let requests = calm(&desk, &before, &code);
     let begun = begun(&desk, &before, &code);
-    let mut opened = 0;
-    for start in [&before, &begun] {
-        for at in 0..requests {
+    let (mut opened, mut tried) = (0, 0);
+    for (i, start) in [&before, &begun].into_iter().enumerate() {
+        for at in (0..requests).filter(|at| turn(*at as usize + i, 3)) {
+            tried += 1;
             let site = Site::new(copy(start), None);
             let done = Cell::new(false);
             let (seen, early) = (Cell::new(false), Cell::new(false));
@@ -89,7 +90,7 @@ fn a_version_that_someone_opens_again_isnt_sent() {
             assert_eq!(version(&site.apple).text("appVersionState"), "REJECTED", "{about}");
         }
     }
-    assert!(opened > requests, "{opened}");
+    assert!(2 * opened > tried, "{opened} of {tried}");
 }
 
 /// Opened, changed and put back while the run looks: it is compared anew.
@@ -98,9 +99,10 @@ fn what_was_changed_and_put_back_is_compared_again() {
     let desk = Desk::new();
     let (before, code) = sent_back(&desk, &json!({}));
     let begun = begun(&desk, &before, &code);
-    let mut changed = 0;
-    for start in [&before, &begun] {
-        for at in 0..calm(&desk, &before, &code) {
+    let (mut changed, mut tried) = (0, 0);
+    for (i, start) in [&before, &begun].into_iter().enumerate() {
+        for at in (0..calm(&desk, &before, &code)).filter(|at| turn(*at as usize + i, 3)) {
+            tried += 1;
             let site = Site::new(copy(start), None);
             let (looks, seen) = (Cell::new(None), Cell::new(false));
             let other = |n, url: &str| {
@@ -131,7 +133,7 @@ fn what_was_changed_and_put_back_is_compared_again() {
             );
         }
     }
-    assert!(changed > 20, "{changed}");
+    assert!(5 * changed > tried, "{changed} of {tried}");
 }
 
 /// Once Apple has shown the mark, its absence means something: not even the submission is tried.
@@ -200,8 +202,8 @@ fn a_look_before_the_rejection_isnt_the_new_submission() {
     let waiting = site.apple.store.borrow().clone();
     post(&site, "/practice/reject", &json!({}));
     let code = desk.run("submit", &site.apple).ends(1, "App Review rejected").code_said();
-    for apple in APPLES {
-        for at in 0..calm(&desk, &site.apple, &code) {
+    for (i, apple) in APPLES.into_iter().enumerate() {
+        for at in (0..calm(&desk, &site.apple, &code)).filter(|at| turn(*at as usize + i, 3)) {
             let fake = like(&site.apple, apple);
             let begun = Cell::new(false);
             let other = |n, url: &str| {

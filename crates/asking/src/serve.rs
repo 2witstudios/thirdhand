@@ -134,7 +134,10 @@ impl<'p, P: Program> Connection<'p, P> {
             Ok(Message::Request(request)) => self.answer(scope, request),
             Ok(Message::Cancelled(id)) => {
                 let talk = lock(&self.calls).remove(&id.to_string());
-                if let Some(talk) = talk {
+                // One whose question is open has had its answer, and is still what the client means.
+                let open =
+                    || lock(&self.talks).values().find(|(t, _)| t.asked(&id)).map(|(t, _)| Arc::clone(t));
+                if let Some(talk) = talk.or_else(open) {
                     talk.end();
                 }
             }

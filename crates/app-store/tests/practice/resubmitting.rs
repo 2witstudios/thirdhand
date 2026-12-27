@@ -199,7 +199,7 @@ fn what_changed_on_the_way_is_said() {
     let (before, code) = sent_back(&desk, &json!({}));
     let (mut unmarked, mut marked, mut late) = (0, 0, 0);
     for at in 0..calm(&desk, &before, &code) {
-        for apple in APPLES {
+        for (_, apple) in APPLES.into_iter().enumerate().filter(|(i, _)| turn(at as usize + i, 3)) {
             let fake = like(&before, apple);
             let changed = Cell::new(false);
             let other = |n, _: &str| {

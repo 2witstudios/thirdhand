@@ -196,6 +196,26 @@ fn a_new_app_or_website_is_asked_by_its_rule_alone() {
     }
 }
 
+/// An app that calls itself nothing, or more than a chat shows, has no rule there. Then the question says it all.
+#[test]
+fn an_app_whose_name_cannot_be_shown_is_asked_about_in_words() {
+    for (name, seen) in [("Form", false), (&*"Form ".repeat(21), true)] {
+        let mut form = apps::form(1);
+        form.app.name = name.into();
+        let desk = common::Desk::new(vec![form]);
+        let mut c = desk.friend();
+        c.caller = Some(agent("ask", &json!([]), &json!([])));
+        let result =
+            c.ask("tools/call", json!({"name": "look", "arguments": {"app": name}}))["result"].clone();
+        let (message, words, rule) = asked(&result);
+        assert_eq!(message.as_str().unwrap().contains("Form"), seen, "{message}");
+        assert_eq!(
+            (words.as_array().unwrap().len(), rule.is_null()),
+            if seen { (2, true) } else { (3, false) }
+        );
+    }
+}
+
 /// What can't be kept can still be forbidden: by the button's name, without all that stands around it.
 #[test]
 fn a_rule_without_always_is_never_alone() {

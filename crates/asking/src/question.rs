@@ -19,8 +19,10 @@ const KEY: &str = "allow";
 const ANSWERED_BY: &str = "dev.purepoint/answered-by";
 /// Why there is none.
 const UNANSWERED: &str = "dev.purepoint/unanswered";
-/// The longest question and app name that a chat takes.
-const LONGEST: (usize, usize) = (300, 100);
+/// The longest question that a chat takes, in characters.
+pub const LONGEST_QUESTION: usize = 300;
+/// That, and the longest app name.
+const LONGEST: (usize, usize) = (LONGEST_QUESTION, 100);
 
 /// How far a yes reaches. One that the question didn't offer is no answer to it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -94,7 +96,7 @@ impl Rule {
         };
         let mut rule = match place {
             None => json!({}),
-            Some(Place::App(id, name)) => json!({"app": id, "app_name": name}),
+            Some(Place::App(id, name)) => json!({"app": id, "app_name": flat(name)}),
             Some(Place::Site(host)) => json!({"site": host}),
         };
         for (name, value) in [
@@ -122,8 +124,7 @@ pub struct Question {
 
 impl Question {
     /// On one line, about this app, if any. The chat says itself who asks and on which machine. Nothing if it doesn't
-    /// fit: nobody can agree to what they weren't shown. Empty for a rule about a place alone, which the chat puts in
-    /// words itself. It offers a yes for this once.
+    /// fit: nobody can agree to what they weren't shown. It offers a yes for this once.
     pub fn new(message: &str, app: &str) -> Option<Question> {
         let fits = message.chars().count() <= LONGEST.0;
         let (message, app) = (flat(message), flat(app));
@@ -137,8 +138,8 @@ impl Question {
         self
     }
 
-    /// Offers "always" and "never" as well. Either makes this rule; whoever shows the question tells the person
-    /// what it says, and keeps it.
+    /// Offers "always" and "never" as well, unless the app's name is one that couldn't be shown. Either makes this
+    /// rule; whoever shows the question tells the person what it says, and keeps it.
     #[must_use]
     pub fn for_good(mut self, rule: Rule) -> Question {
         self.always = true;
@@ -148,7 +149,13 @@ impl Question {
     /// Offers "never" as well, and not "always".
     #[must_use]
     pub fn never(mut self, rule: Rule) -> Question {
-        self.rule = Some(rule);
+        // Any program can choose the name that it shows, and the person decides by it.
+        let fits = |name: &str| !name.trim().is_empty() && name.chars().count() <= LONGEST.1;
+        self.rule = Some(rule).filter(|r| match r {
+            Rule::Place(Place::App(_, name)) | Rule::Both(_, Place::App(_, name), _) => fits(&flat(name)),
+            _ => true,
+        });
+        self.always &= self.rule.is_some();
         self
     }
 
@@ -166,9 +173,11 @@ impl Question {
             mark["rule"] = rule.shown();
         }
         let offers: Vec<&str> = self.offers().into_iter().map(Word::text).collect();
+        // Being somewhere, and nothing else: the chat puts that in its own words, from the rule.
+        let message = if matches!(self.rule, Some(Rule::Place(_))) { "" } else { &self.message };
         let allow = json!({"type": "string", "enum": offers});
         let schema = json!({"type": "object", "properties": {KEY: allow}, "required": [KEY]});
-        let params = json!({"mode": "form", "message": self.message, "requestedSchema": schema,
+        let params = json!({"mode": "form", "message": message, "requestedSchema": schema,
             "_meta": {PERSON_ONLY: mark}});
         json!({"method": "elicitation/create", "params": params})
     }
@@ -182,7 +191,9 @@ pub fn flat(text: &str) -> String {
 
 /// Characters that have no shape of their own, and those that end a line or turn it around.
 fn unseen(c: char) -> bool {
-    matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+    // Among them letters and marks that fonts draw as nothing: names that differ only in one look the same.
+    matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
+        | '\u{180b}'..='\u{180f}' | '\u{2800}' | '\u{3164}' | '\u{ffa0}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
         | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
 }
 
@@ -223,6 +234,8 @@ pub(crate) struct Talk {
 struct State {
     /// Whom to tell. Nobody while the client is asking its user.
     waiting: Option<Waiting>,
+    /// The request that the open question went back to. Its client can still cancel it.
+    asked: Option<Value>,
     /// What brings a new request back to it, once: every question has its own.
     token: Option<String>,
     /// What the open question offers, and what came back.
@@ -261,11 +274,16 @@ impl Talk {
         !state.ended && state.token.as_deref() == Some(token)
     }
 
+    /// Whether its open question went back to this request.
+    pub(crate) fn asked(&self, id: &Value) -> bool {
+        self.state().asked.as_ref() == Some(id)
+    }
+
     /// Comes back with what the person said, and uses the token up. Gives the tool's answer, if it is
     /// done already. An error is why whoever brought it isn't listened to: then the person couldn't be asked.
     pub(crate) fn resume(&self, waiting: Waiting, responses: Result<&Value, String>) -> Option<Reply> {
         let mut state = self.state();
-        state.token = None;
+        (state.token, state.asked) = (None, None);
         if let Some(done) = state.kept.take() {
             return Some(Reply::Done { waiting, done });
         }
@@ -317,6 +335,7 @@ impl Talk {
             let mut state = self.state();
             let Some(waiting) = state.waiting.take() else { return Answer::Nobody };
             (state.token, state.answer) = (Some(token), None);
+            state.asked = Some(waiting.id.clone());
             state.offers = question.offers();
             Reply::Ask { waiting, result }
         };

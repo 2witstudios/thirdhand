@@ -57,14 +57,11 @@ fn line(question: &Question) -> Option<asking::Question> {
     let window = flat(window).replace(['“', '”'], "\"");
     let place = if window.is_empty() { String::new() } else { format!(", in the window “{window}”") };
     let line = format!("{} {}{place}. It {risk}.", heading(question), flat(what));
-    let rule = rule(question);
-    // Being somewhere, and nothing else: the chat puts that in its own words, from the rule.
-    let line = if matches!(rule, Some(Rule::Place(_))) { "" } else { &line };
-    let mut asked = asking::Question::new(line, &question.app)?;
+    let mut asked = asking::Question::new(&line, &question.app)?;
     if question.for_job.is_some() {
         asked = asked.for_the_job();
     }
-    Some(match rule {
+    Some(match rule(question) {
         Some(rule) if question.always.is_some() => asked.for_good(rule),
         Some(rule) => asked.never(rule),
         None => asked,

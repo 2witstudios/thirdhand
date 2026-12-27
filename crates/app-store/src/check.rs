@@ -1,17 +1,15 @@
 //! Reads the brief against itself and the files it names, before anything is sent. Every gap is said at once.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
-use std::fs::File;
-use std::io;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 use crate::brief::{Brief, Language, PARTS, Release, Review};
+use crate::lists::{AGE_EXTRA, LANGUAGES, OFTEN};
 use crate::moment::{full_hour, moment};
-use crate::picture::{self, Picture};
+use crate::own::inside;
+use crate::picture::Picture;
 use crate::shop;
 
 /// Apple's questions about age. Each takes one of `OFTEN` or, where it says false, yes or no.
@@ -43,11 +41,6 @@ pub const AGE: &[(&str, bool)] = &[
     ("violenceRealistic", true),
     ("violenceRealisticProlongedGraphicOrSadistic", true),
 ];
-/// How often something is in the app.
-pub const OFTEN: [&str; 3] = ["NONE", "INFREQUENT", "FREQUENT"];
-/// Not every app has these, so they are asked about only when Apple has one.
-pub(crate) const AGE_EXTRA: &[&str] =
-    &["kidsAgeBand", "ageRatingOverrideV2", "koreaAgeRatingOverride", "developerAgeRatingInfoUrl"];
 
 /// The most a text may have, and of what.
 const LIMITS: &[(&str, usize, &str)] = &[
@@ -73,6 +66,8 @@ pub struct Media {
     pub mark: String,
     /// None for a video.
     pub picture: Option<Picture>,
+    /// Whether it begins as a film does.
+    pub film: bool,
 }
 
 /// The files of a brief, by the name it uses.
@@ -91,6 +86,9 @@ pub fn check(brief: &Brief, dir: &Path) -> Result<Files, Vec<String>> {
     }
     let mut files = Files::new();
     for (code, language) in &brief.language {
+        if !LANGUAGES.contains(&code.as_str()) {
+            found.push(format!("language.{code}: isn't one of Apple's codes: {}", LANGUAGES.join(", ")));
+        }
         texts(brief, code, language, &mut found);
         for (part, slots) in [("screenshots", &language.screenshots), ("previews", &language.previews)] {
             media(
@@ -141,6 +139,11 @@ pub(crate) fn basics(brief: &Brief, found: &mut Vec<String>) {
     }
     if !variable(&brief.access.key_secret) {
         found.push(format!("access.key_secret: {NOT_A_NAME}"));
+    } else if !brief.access.key_secret.ends_with("KEY") {
+        found.push(
+            "access.key_secret: a key's name ends in KEY, so that no other secret is taken for one"
+                .to_owned(),
+        );
     }
     for (place, said) in [
         ("app.bundle_id", Some(&brief.app.bundle_id)),
@@ -152,8 +155,23 @@ pub(crate) fn basics(brief: &Brief, found: &mut Vec<String>) {
             found.push(format!("{place}: what is it?"));
         }
     }
+    // These stand in questions to the person, so none of them may hold words.
+    let plain =
+        |s: &str| s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b)) && s.len() <= 155;
+    if !plain(&brief.app.bundle_id) {
+        found.push("app.bundle_id: letters, digits, dots and hyphens only".to_owned());
+    }
+    let digits = |p: &str| p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u32>().is_ok();
+    if let Some(build) = &brief.release.build
+        && (build.len() > 18 || build.split('.').count() > 3 || !build.split('.').all(digits))
+    {
+        found.push(format!("release.build: \"{build}\" isn't one to three numbers with dots between"));
+    }
     let version = &brief.release.version;
-    if version.is_empty() || !version.split('.').all(|p| !p.starts_with('+') && p.parse::<u32>().is_ok()) {
+    if version.is_empty()
+        || version.len() > 18
+        || !version.split('.').all(|p| !p.starts_with('+') && p.parse::<u32>().is_ok())
+    {
         found.push(format!("release.version: \"{version}\" isn't numbers with dots between them"));
     }
 }
@@ -242,12 +260,15 @@ fn media(
     ask(brief, part, place, slots.is_some(), found);
     let most = if part == "previews" { 3 } else { 10 };
     for (slot, names) in slots.into_iter().flatten() {
+        if !slot.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_') {
+            found.push(format!("{place}: \"{slot}\" isn't one of Apple's names for a slot"));
+        }
         if names.len() > most {
             found.push(format!("{place}.{slot}: {} files, and {most} is the most", names.len()));
         }
         let mut seen: Vec<String> = Vec::new();
         for name in names {
-            let media = match files.get(name).cloned().map_or_else(|| open(&dir.join(name)), Ok) {
+            let media = match files.get(name).cloned().map_or_else(|| inside(dir, name), Ok) {
                 Ok(media) => media,
                 Err(e) => {
                     found.push(format!("{place}.{slot}: {name}: {e}"));
@@ -275,37 +296,10 @@ fn unfit(part: &str, media: &Media) -> Option<String> {
         ("previews", Some(_)) => Some("a picture, and previews are videos".to_owned()),
         ("previews", None) => {
             let end = media.path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-            (!["mov", "m4v", "mp4"].contains(&end.as_str())).then(|| "not a .mov, .m4v or .mp4".to_owned())
+            let film = media.film && ["mov", "m4v", "mp4"].contains(&end.as_str());
+            (!film).then(|| "not a .mov, .m4v or .mp4, by its name or by what is in it".to_owned())
         }
         _ => None,
-    }
-}
-
-pub(crate) fn open(path: &Path) -> io::Result<Media> {
-    let (mut hash, mut file) = (Hasher(Sha256::new(), Vec::new()), File::open(path)?);
-    let size = io::copy(&mut file, &mut hash)?;
-    let mark = hash.0.finalize().iter().take(10).fold(String::from("thirdhand-"), |mut s, b| {
-        let _ = write!(s, "{b:02x}");
-        s
-    });
-    Ok(Media { path: path.to_owned(), size, mark, picture: picture::read(&hash.1) })
-}
-
-/// Hashes a file of any length and keeps its beginning.
-struct Hasher(Sha256, Vec<u8>);
-
-impl io::Write for Hasher {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.update(bytes);
-        // Longer than whatever cameras and editors put before the picture.
-        if self.1.len() < 1 << 24 {
-            self.1.extend_from_slice(bytes);
-        }
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
     }
 }
 
@@ -323,11 +317,24 @@ fn ages(brief: &Brief, found: &mut Vec<String>) {
             Some(other) => found.push(format!("age_rating.{question}: {other} isn't {choices}")),
         }
     }
-    for name in answers.keys() {
-        if !AGE.iter().any(|(q, _)| q == name) && !AGE_EXTRA.contains(&name.as_str()) {
-            found.push(format!("age_rating.{name}: Apple has no such question"));
+    for (name, said) in answers.iter().filter(|(name, _)| !AGE.iter().any(|(q, _)| q == name)) {
+        let said = said.as_str();
+        match AGE_EXTRA.iter().find(|(q, _)| q == name) {
+            None => found.push(format!("age_rating.{name}: Apple has no such question")),
+            // An empty one takes away what Apple has.
+            Some((_, [])) if said.is_some_and(|s| s.is_empty() || address(s)) => {}
+            Some((_, [])) => found.push(format!("age_rating.{name}: an address that begins with https://")),
+            Some((_, all))
+                if said.is_some_and(|s| all.contains(&s) || s.is_empty() && !all.contains(&"NONE")) => {}
+            Some((_, all)) => found.push(format!("age_rating.{name}: one of {}", all.join(", "))),
         }
     }
+}
+
+/// Whether this is an address and nothing beside it.
+fn address(text: &str) -> bool {
+    text.strip_prefix("https://")
+        .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| !c.is_whitespace() && !c.is_control()))
 }
 
 fn reviewer(review: &Review, found: &mut Vec<String>) {
@@ -348,6 +355,13 @@ fn reviewer(review: &Review, found: &mut Vec<String>) {
     let demo = review.demo_secrets.as_ref();
     if demo.is_some_and(|d| !variable(&d.name) || !variable(&d.password)) {
         found.push(format!("review.demo_secrets: {NOT_A_NAME}"));
+    } else if demo.is_some_and(|d| !d.name.ends_with("DEMO_NAME") || !d.password.ends_with("DEMO_PASSWORD")) {
+        // App Review gets both, and Apple gives the name back to whoever asks.
+        found.push(
+            "review.demo_secrets: the account's name comes from a secret whose name ends in DEMO_NAME, its password \
+             from one that ends in DEMO_PASSWORD. Each secret has this one use, and no other is sent"
+                .to_owned(),
+        );
     }
     if review.demo_needed != review.demo_secrets.is_some() {
         found.push(

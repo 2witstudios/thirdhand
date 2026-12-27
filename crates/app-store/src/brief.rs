@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use serde_json::Value;
 use toml::value::Datetime;
+pub use xcode_build::project::Project;
 
 /// The whole brief: one version of one app on one platform.
 #[derive(Clone, Debug, Deserialize)]
@@ -65,24 +66,6 @@ pub enum Countries {
     Word(String),
     /// Apple's three letters for each.
     These(Vec<String>),
-}
-
-/// How the app is built.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Project {
-    /// The `.xcodeproj` or `.xcworkspace`, seen from the brief.
-    pub path: String,
-    /// The scheme that builds the app.
-    pub scheme: String,
-    /// If it isn't the one the scheme archives with.
-    pub configuration: Option<String>,
-    /// The team's ten characters.
-    pub team_id: Option<String>,
-    /// `cloud`, `local` or `none`.
-    pub signing: String,
-    /// For manual signing: the profile's name for each bundle ID.
-    pub profiles: Option<BTreeMap<String, String>>,
 }
 
 /// The one app this may touch.
@@ -250,6 +233,8 @@ pub const PARTS: &[&str] = &[
 impl Brief {
     /// Reads the text. The error says where and what, but not what stands there: it could be a secret.
     pub fn read(text: &str) -> Result<Brief, String> {
+        // Some editors on Windows begin a file with a mark and end its lines in two signs. Neither is the person's.
+        let text = &text.strip_prefix('\u{feff}').unwrap_or(text).replace("\r\n", "\n");
         let mut brief: Brief = toml::from_str(text).map_err(|e| {
             let line = e.span().map_or(0, |s| text[..s.start.min(text.len())].matches('\n').count() + 1);
             let what = e.message();
@@ -266,7 +251,7 @@ impl Brief {
             }
         }
         if let Some(review) = &mut brief.review {
-            review.notes = review.notes.trim().to_owned();
+            review.notes = review.notes.replace("\r\n", "\n").trim().to_owned();
         }
         Ok(brief)
     }

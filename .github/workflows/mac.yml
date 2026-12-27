@@ -2,7 +2,7 @@ name: Mac
 # Hosted Macs are few and shared, so only a change to something tested here takes one.
 on:
   workflow_dispatch:
-  push: { paths: [Sources/**, bench/**, build.sh, proof/run.sh, .github/actions/mac/**, .github/workflows/mac.yml] }
+  push: { paths: [Sources/**, bench/**, build.sh, proof/run.sh, proof/popups/**, .github/actions/mac/**, .github/workflows/mac.yml] }
 permissions: { contents: read }
 concurrency: { group: "mac-${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -16,6 +16,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: ./.github/actions/mac
       - run: proof/run.sh apps 180 python3 bench/test.py
+      - if: "!cancelled()"
+        run: proof/run.sh lists 120 python3 proof/popups/check.py
       - if: "!cancelled()"
         run: proof/run.sh typing 180 python3 bench/typing.py
       - if: "!cancelled()"

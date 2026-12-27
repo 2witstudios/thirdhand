@@ -1,6 +1,7 @@
 //! The declarations: privacy, age and encryption. They are legal statements, so nothing is taken half answered.
 
-use app_store::check::{AGE, OFTEN};
+use app_store::check::AGE;
+use app_store::lists::OFTEN;
 use serde_json::{Map, Value, json};
 
 use super::{Refused, Site, known, note, refuse, text};

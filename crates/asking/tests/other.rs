@@ -224,3 +224,17 @@ fn a_program_that_breaks_still_answers() {
     }
     assert_eq!(c.price(yes("once")).1, "tests: Yes(Once)");
 }
+
+/// Any program can choose the name it shows, and the person decides about "always" by it.
+#[test]
+fn always_isnt_offered_for_a_name_that_cant_be_shown() {
+    let ask = |name: &str| {
+        let place = Place::App("com.example.shop".to_owned(), name.to_owned());
+        Question::new("Sell it?", "Shop").unwrap().for_good(Rule::Place(place))
+    };
+    let plain = Question::new("Sell it?", "Shop").unwrap();
+    assert_ne!(ask(&"a".repeat(100)), plain);
+    for name in ["", " \u{202e} ", &"a".repeat(101)] {
+        assert_eq!(ask(name), plain, "{name}");
+    }
+}

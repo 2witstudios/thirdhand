@@ -7,7 +7,10 @@ use serde_json::{Value, json};
 use crate::apple::Apple;
 use crate::check::Media;
 use crate::look::{Ready, id};
+use crate::place::{Place, Placed, placed, shown};
 use crate::plan::{Act, Change, Plan, Waiting, Write, link};
+use crate::stood::{Read, Stood, Was};
+use crate::told::UPLOAD;
 use crate::trouble::Trouble;
 
 /// Screenshots or previews: how the brief and Apple name them.
@@ -60,6 +63,14 @@ pub(crate) fn look(
         for (code, slots) in wanted {
             if let Some(locale) = there.iter().find(|l| l["attributes"]["locale"] == code) {
                 place(apple, kind, (code, locale), slots, (&media, &assets), ready, plan)?;
+            } else {
+                // The language comes first.
+                plan.places.extend(slots.iter().map(|(slot, names)| Place {
+                    what: format!("{code} {} {slot}", kind.ours),
+                    of: None,
+                    have: Vec::new(),
+                    want: names.iter().map(|_| None).collect(),
+                }));
             }
         }
     }
@@ -164,7 +175,9 @@ fn library(
                     library: id(&library).to_owned(),
                     reserved: other.map(|(_, a)| a.clone()),
                 };
-                plan.writes.push(Write::one(format!("upload {name}"), Value::Null, json!("in the library"), act));
+                let what = format!("{UPLOAD}{name}");
+                let change = Change { what, of: None, have: Value::Null, want: json!("in the library") };
+                plan.writes.push(Write::one(change, act, None));
             }
         }
     }
@@ -181,12 +194,14 @@ fn place(
     ready: &Ready,
     plan: &mut Plan,
 ) -> Result<(), Trouble> {
-    let there = apple.list(&format!(
+    let path = format!(
         "/v1/appStoreVersionLocalizations/{}/placements?filter[placementType]={}&sort=placementGroupPosition&include={}",
         id(locale),
         kind.placement,
         kind.one
-    ))?;
+    );
+    let (there, with) = apple.list_with(&path)?;
+    plan.before.push(Stood::all(Read::List(path.clone()), &there));
     let slot_of = |p: &Value| p["attributes"]["placementGroup"].as_str().unwrap_or("").to_owned();
     let others: BTreeSet<String> = there.iter().map(slot_of).filter(|s| !slots.contains_key(s)).collect();
     if !others.is_empty() && !ready.brief.leaves("other_slots") {
@@ -201,45 +216,63 @@ fn place(
         let what = format!("{code} {} {slot}", kind.ours);
         let marks = names.iter().filter_map(|n| media.get(n.as_str()));
         let want: Vec<Option<&Value>> = marks.map(|m| assets.get(&m.mark)).collect();
-        let have: Vec<&Value> = there.iter().filter(|p| slot_of(p) == *slot).collect();
-        let Some(want) = want.into_iter().collect::<Option<Vec<&Value>>>() else {
-            if !have.is_empty() {
-                plan.later.push(Change {
-                    what: format!("{what}: what is there now"),
-                    have: json!(have.len()),
-                    want: json!(names),
-                });
-            }
-            // Its files come first. What is in the slot stays until they are ready.
-            continue;
+        let have = placed(&there, &with, slot, kind.one);
+        plan.places.push(Place {
+            what: what.clone(),
+            of: Some(id(locale).to_owned()),
+            have: have.clone(),
+            want: want.iter().map(|w| w.map(|a| id(a).to_owned())).collect(),
+        });
+        // Just before each write, what is in the place still has to be what the plan said.
+        let stood = || {
+            let was = Was::Place(what.clone(), slot.clone(), kind.one);
+            Some(Stood(Read::List(path.clone()), was))
         };
-        let asset = |p: &Value| p["relationships"][kind.one]["data"]["id"].clone();
-        let order: Vec<Value> = want.iter().map(|a| a["id"].clone()).collect();
-        if have.iter().map(|p| asset(p)).collect::<Vec<_>>() == order {
+        let gone = |p: &Placed| Change {
+            what: format!("{what}: placement {}", p.id),
+            of: Some(p.id.clone()),
+            have: json!(p.shown),
+            want: Value::Null,
+        };
+        if want.iter().any(Option::is_none) {
+            // Its files come first. What is in the slot stays until they are ready.
+            let stays = |p: &&Placed| want.iter().flatten().any(|a| id(a) == p.asset);
+            plan.later.extend(have.iter().filter(|p| !stays(p)).map(gone));
+            continue;
+        }
+        let want: Vec<&Value> = want.into_iter().flatten().collect();
+        let order: Vec<&str> = want.iter().map(|a| id(a)).collect();
+        if have.iter().map(|p| p.asset.as_str()).eq(order.iter().copied()) {
             plan.same.push(format!("{what}: {} in order", names.len()));
             continue;
         }
-        let mut kept: Vec<&Value> = Vec::new();
-        for p in have {
-            if order.contains(&asset(p)) && !kept.iter().any(|k| asset(k) == asset(p)) {
+        let mut kept: Vec<&Placed> = Vec::new();
+        for p in &have {
+            if order.contains(&p.asset.as_str()) && !kept.iter().any(|k| k.asset == p.asset) {
                 kept.push(p);
                 continue;
             }
-            let act = Act::send("DELETE", format!("/v1/appAssetLibraryPlacements/{}", id(p)), Value::Null);
-            let what = format!("{what}: placement {}", id(p));
-            plan.writes.push(Write::one(what, json!("another picture"), Value::Null, act));
+            let act = Act::send("DELETE", format!("/v1/appAssetLibraryPlacements/{}", p.id), Value::Null);
+            plan.writes.push(Write::one(gone(p), act, stood()));
         }
-        for (name, asset_) in names.iter().zip(&want) {
-            if !kept.iter().any(|k| asset(k) == asset_["id"]) {
-                let body = placement(kind, slot, asset_, locale);
+        for (name, asset) in names.iter().zip(&want) {
+            if !kept.iter().any(|k| k.asset == id(asset)) {
+                let body = placement(kind, slot, asset, locale);
                 let act = Act::send("POST", "/v1/appAssetLibraryPlacements".to_owned(), body);
-                plan.writes.push(Write::one(format!("{what}: {name}"), Value::Null, json!("placed"), act));
+                let change = Change {
+                    what: format!("{what}: {name}"),
+                    of: Some(id(asset).to_owned()),
+                    have: Value::Null,
+                    want: json!(shown(id(asset), want.iter().copied())),
+                };
+                plan.writes.push(Write::one(change, act, stood()));
             }
         }
-        let now: Vec<Value> = kept.iter().map(|k| asset(k)).collect();
+        let now: Vec<&str> = kept.iter().map(|k| k.asset.as_str()).collect();
         if kept.len() == want.len() && now != order {
+            let sorted = order.iter().filter_map(|a| kept.iter().find(|k| k.asset == *a));
             let sorted: Vec<Value> =
-                order.iter().filter_map(|a| kept.iter().find(|k| asset(k) == *a).map(|k| link(k))).collect();
+                sorted.map(|k| json!({ "type": "appAssetLibraryPlacements", "id": k.id })).collect();
             let mut data = json!({ "type": "appAssetLibraryPlacementOrderingRequests" });
             data["attributes"] = json!({ "placementGroup": slot });
             data["relationships"] = json!({
@@ -248,7 +281,14 @@ fn place(
             });
             let path = "/v1/appAssetLibraryPlacementOrderingRequests".to_owned();
             let act = Act::send("POST", path, json!({ "data": data }));
-            plan.writes.push(Write::one(format!("{what}: order"), json!("another order"), json!(names), act));
+            let in_order = |all: &[&str]| json!(all.iter().map(|a| shown(a, &with)).collect::<Vec<_>>());
+            let change = Change {
+                what: format!("{what}: order"),
+                of: None,
+                have: in_order(&now),
+                want: in_order(&order),
+            };
+            plan.writes.push(Write::one(change, act, stood()));
         }
     }
     Ok(())

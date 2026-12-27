@@ -20,6 +20,12 @@ pub fn day(seconds: u64) -> String {
     format!("{:04}-{month:02}-{date:02}", era * 400 + year)
 }
 
+/// A moment in seconds since 1970, as `2027-01-10T09:00:00Z`.
+pub fn said(seconds: u64) -> String {
+    let time = seconds % 86_400;
+    format!("{}T{:02}:{:02}:{:02}Z", day(seconds), time / 3600, time / 60 % 60, time % 60)
+}
+
 /// Whether it falls on a full hour, there or in Greenwich.
 pub fn full_hour(date: &str) -> bool {
     date.get(14..16) == Some("00") || moment(date).is_some_and(|m| m % 3600 == 0)
@@ -63,6 +69,7 @@ mod tests {
         for text in ["1970-01-01", "2024-02-29", "2024-03-01", "2026-12-31", "2100-02-28"] {
             let seconds = moment(&format!("{text}T23:59:59Z")).unwrap();
             assert_eq!(day(u64::try_from(seconds).unwrap()), text);
+            assert_eq!(said(u64::try_from(seconds).unwrap()), format!("{text}T23:59:59Z"));
         }
         for text in ["2027-01-10", "2027-01-10T09:00:00", "09:00:00", ""] {
             assert_eq!(moment(text), None, "{text}");
