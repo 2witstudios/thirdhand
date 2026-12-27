@@ -1,20 +1,22 @@
 name: Rivals
-on: { workflow_dispatch: , push: { branches: [pu/rivals], paths: [proof/rivals/**, .github/workflows/rivals.yml] } }
+on: { workflow_dispatch: { inputs: { runs: { description: Runs of each job, default: "5" } } }, push: { branches: [pu/rivals], paths: [proof/rivals/**, .github/workflows/rivals.yml] } }
 env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
 concurrency: { group: "rivals-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   windows:
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { persist-credentials: false }
-      - run: proof/apps/windows/build.ps1 winforms
+      - run: cd proof/witness; cargo build --release
+      - run: windows/build.ps1
+      - run: proof/apps/windows/build.ps1
       - run: cd proof/apps/electron; npm install --no-audit --no-fund; npx install-electron
       - run: proof/rivals/setup/windows.ps1
-      - run: python proof/rivals/explore.py cua cua-all agent-desktop playwright
-        timeout-minutes: 8
+      - run: python proof/rivals/run.py ${{ inputs.runs || 1 }} thirdhand cua agent-desktop playwright playwright-headless
+        timeout-minutes: 25
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: explore, path: build/explore, retention-days: 7 }
+        with: { name: rivals on Windows, path: build/rivals/raw.jsonl, retention-days: 30 }

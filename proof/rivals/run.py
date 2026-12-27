@@ -1,0 +1,45 @@
+"""The ten jobs, by each tool in turn, while the simulated person works in front.
+
+  run.py RUNS TOOL...     every run's calls, answers and records go to build/rivals/raw.jsonl
+"""
+import json, pathlib, sys, time
+HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path[:0] = [str(HERE), str(ROOT / "proof/apps"), str(ROOT / "proof/witness")]
+from check import SYSTEM, WINDOWS, App, HOSTED, here
+from drive import Witness
+from routes import JOBS, TOOLS, forms
+
+RAW = ROOT / "build/rivals/raw.jsonl"
+
+def right(job, app, answer):
+    """By the app's own record, and for a question by the tool's answer too."""
+    def told(what): return [r["value"] for r in app.rows() if r["what"] == what]
+    app.told({"far down a list": "selected", "menu bar": "menu", "a late answer": "answered", "a dialog": "renamed", "file picker": "attached"}.get(job, "saved"), seconds=1.5)
+    if "form" in job: return told("saved") == [p for p, _ in forms(job)]
+    if job == "a late answer": return len(told("answered")) == 1 and "All is well" in answer
+    return told(*{"far down a list": ["selected"], "menu bar": ["menu"], "a dialog": ["renamed"], "file picker": ["attached"]}[job]) == {"far down a list": ["Parcel 1150"], "menu bar": ["Actions > Refresh"], "a dialog": ["Nova"], "file picker": [None]}[job]
+
+def once(tool, job, seed):
+    app = App(JOBS[job][WINDOWS], witnessed=True); w = Witness(seed)
+    try:
+        time.sleep(1); w.step("open"); tool.open(app); time.sleep(.5); s = tool.s; calls, characters, pictures = s.calls, s.characters, s.pictures
+        w.step(job); t = time.perf_counter(); answer = tool.do(job, app); ms = round((time.perf_counter() - t) * 1000)
+        ok = right(job, app, answer); time.sleep(.5); w.step("nothing"); report = w.end()
+        return {"system": SYSTEM, "tool": tool.name, "version": s.about["serverInfo"], "job": job, "run": seed, "right": ok, "ms": ms, "calls": s.calls - calls, "characters": s.characters - characters,
+                "pictures": s.pictures - pictures, "answer": answer, "record": [r for r in app.rows() if r["what"] not in ("key", "focus", "focus lost")][-40:], "person": report}
+    finally: w.p.kill(); app.close()
+
+def main(runs, names):
+    RAW.parent.mkdir(parents=True, exist_ok=True)
+    if WINDOWS: here.put_away(*HOSTED)
+    with RAW.open("a", encoding="utf-8") as raw:
+        for name in names:
+            tool = TOOLS[name]()
+            for job in JOBS:
+                if tool.only and job not in tool.only: continue
+                for seed in range(1, runs + 1):
+                    r = once(tool, job, seed); raw.write(json.dumps(r, ensure_ascii=False) + "\n"); raw.flush(); lost = r["person"]["lost"]
+                    print("right" if r["right"] else "WRONG", f"{tool.name}: {job}, {r['ms']} ms, {r['calls']} calls, {r['characters']} characters; lost {len(lost)}", *sorted({l['what'][:90] for l in lost})[:3], flush=True)
+                    if not r["right"]: print("      answer:", r["answer"][-900:].replace("\n", " | "), "\n      record:", str(r["record"][-6:])[:500], flush=True)
+            tool.close()
+
+if __name__ == "__main__": main(int(sys.argv[1]), sys.argv[2:])
