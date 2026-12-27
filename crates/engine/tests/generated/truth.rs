@@ -363,7 +363,8 @@ fn letters(s: &str) -> String {
 /// Everything a yes is for. Options come and go as a list is shown.
 fn words(window: &[Control]) -> Vec<(&str, &str, Option<Tick>, bool)> {
     let lasting = window.iter().filter(|c| c.of.is_none());
-    lasting.map(|c| (c.label.as_str(), c.value.as_str(), c.tick, c.selected)).collect()
+    // The engine never gets to see what a password field holds.
+    lasting.map(|c| (c.label.as_str(), if c.secure { "" } else { &c.value }, c.tick, c.selected)).collect()
 }
 
 /// Every way to a control gets the same verdict, in the window as it ended.
