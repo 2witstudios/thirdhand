@@ -1,13 +1,14 @@
 """A Chrome started a moment ago: the first look at its window has the page, and one whose page can't be read says so.
 usage: fresh.py [how many starts]"""
 import http.server, pathlib, shutil, sys, tempfile, threading, time; sys.path[:0] = [str(pathlib.Path(__file__).parent.parent), str(pathlib.Path(__file__).parent)]
-from mcp import *; from here import Pages, chrome_down, chrome_up, keep
+from mcp import *; from here import WINDOWS, Pages, chrome_down, chrome_up, keep
 TIMES = next((int(a) for a in sys.argv[1:] if a.isdigit()), 2); LATE = 14; UNREADY = "The page isn't readable yet"
 PAGE = b"<!doctype html><meta charset=utf-8><title>Fresh</title><h1>A page</h1><label>Name <input></label><button>Save</button>"
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_): pass
     def do_GET(self):
         if self.path == "/late": time.sleep(LATE)
+        if self.path == "/never": time.sleep(300)
         self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(PAGE))); self.end_headers(); self.wfile.write(PAGE)
 server = Pages(("127.0.0.1", 0), H); threading.Thread(target=server.serve_forever, daemon=True).start(); bad = []
 def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:1500]}"), flush=True); ok or (bad.append(name), keep(name))
@@ -38,10 +39,12 @@ try:
         out, ms = f.look(); check(f"a page that comes after {LATE} s: until then the answer says so ({ms} ms)", UNREADY in out and not whole(out), out)
         while UNREADY in out and time.time() < f.born + 40: out, ms = c.look(f.name)[1:]
         check(f"and then it is there ({time.time() - f.born:.1f} s from the start)", whole(out), out)
-    with Fresh(0, "", "--disable-renderer-accessibility") as f:
-        out, ms = f.look(); check(f"a page that is never given: the answer says so ({ms} ms)", UNREADY in out and not whole(out), out)
-        ok, out, ms = c.look(f.name); check(f"every time, and sooner ({ms} ms)", UNREADY in out and ms < 7000, out)
-        ok, out, ms = c.look(f.name, filter="no such words"); check("also when nothing matches a filter", UNREADY in out, out)
-        ok, out, ms = c.act(f.name, ("click", "Save")); check("also when a step finds nothing", not ok and UNREADY in out, out)
+    # On the Mac also a Chrome that has the page and doesn't tell it. On Windows it tells it with this switch too.
+    for what, *how in [("a page that never comes", "never")] + [("a page that Chrome never tells", "", "--disable-renderer-accessibility")] * (not WINDOWS):
+        with Fresh(0, *how) as f:
+            out, ms = f.look(); check(f"{what}: the answer says so ({ms} ms)", UNREADY in out and not whole(out), out)
+            ok, out, ms = c.look(f.name); check(f"every time, and sooner ({ms} ms)", UNREADY in out and ms < 7000, out)
+            ok, out, ms = c.look(f.name, filter="no such words"); check("also when nothing matches a filter", UNREADY in out, out)
+            ok, out, ms = c.act(f.name, ("click", "Save")); check("also when a step finds nothing", not ok and UNREADY in out, out)
 finally: start()
 print(f"{len(bad)} failed"); sys.exit(bool(bad))
