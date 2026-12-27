@@ -41,7 +41,7 @@ impl Wake {
         if kinds::chromium(key) {
             self.pages = true;
             let on = app.get(CHROME, until);
-            if matches!(on, Err(Lost::Late)) {
+            if matches!(on, Err(Lost::Late | Lost::Refused)) {
                 return;
             }
             // Someone else, such as VoiceOver, has asked already. Then it isn't ours to undo.
@@ -54,7 +54,7 @@ impl Wake {
             self.undo = true;
         } else {
             match app.set(ELECTRON, yes, until) {
-                Err(Lost::Late) => return,
+                Err(Lost::Late | Lost::Refused) => return,
                 Ok(()) => self.pages = true,
                 Err(_) => {
                     self.done = true;

@@ -16,7 +16,7 @@ pub(crate) fn again<T: Tree>(tree: &T, kept: &mut Kept<T::El>, el: &T::El) -> Re
         let list = kept.unfolded.filter(|_| kept.held.contains(&inner)).and_then(|id| kept.el(id));
         inner = match list.map_or_else(|| tree.parent(&inner), Ok) {
             Ok(outer) => outer,
-            Err(Lost::Late) => return Err(Lost::Late),
+            Err(lost @ (Lost::Late | Lost::Refused)) => return Err(lost),
             // Some say nothing of what they are in. On a page its place is then wrong, so it isn't used.
             Err(_) => break,
         };

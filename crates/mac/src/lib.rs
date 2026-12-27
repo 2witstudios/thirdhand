@@ -15,6 +15,7 @@ use engine::view::View;
 use objc2::rc::autoreleasepool;
 
 mod act;
+mod allowed;
 mod apps;
 mod asking;
 mod ax;
@@ -37,20 +38,12 @@ mod walk;
 mod windows;
 
 use act::No;
+pub use allowed::{Allowed, allowed, may_use};
 use ax::Lost;
 use session::Session;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// Whether the person lets this program use Accessibility. Without it nothing here works. They can take it back at any
-/// time, so whoever serves agents asks before each call. The answer can be old in a process that runs already: it was, a
-/// moment after the permission was given and 1 s after it was taken, when a trial wrote that into macOS's own database
-/// (run 52120092898). With the real switch it isn't measured.
-pub fn is_allowed() -> bool {
-    // SAFETY: takes nothing, and only gives an answer.
-    unsafe { objc2_application_services::AXIsProcessTrusted() }
 }
 
 /// This computer's desktop. [`front::watch`] comes first.
@@ -74,6 +67,12 @@ impl Mac {
         Ok(Arc::clone(all.entry(pid).or_insert_with(|| Arc::new(Mutex::new(Session::new(pid, &app.key))))))
     }
 
+    /// The same, if macOS lets us use the app. Asked before each call into it: one that it refuses can bring up a question of
+    /// macOS's own, and keys that are sent to such an app are dropped without an error.
+    fn permitted(&self, app: &App) -> Result<Arc<Mutex<Session>>, Trouble> {
+        if may_use(&app.key) { self.session(app) } else { Err(Trouble::Cannot(allowed::NOT_ALLOWED)) }
+    }
+
     /// Undoes what was asked of apps so that they would show their pages. Before the program ends.
     pub fn rest(&self) {
         lock(&self.sessions).clear();
@@ -81,6 +80,9 @@ impl Mac {
 
     fn carry_out(&self, permit: &Permit, until: Moment) -> Result<Answer, No> {
         let app = permit.app();
+        if !may_use(&app.key) {
+            return Err(No::Cannot(allowed::NOT_ALLOWED));
+        }
         if let Action::Start(file) = permit.action() {
             return start::start(app, file.as_deref(), permit.ticket(), until);
         }
@@ -123,17 +125,20 @@ impl Hands for Mac {
 
     fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble> {
         pool(|| {
-            let session = self.session(app)?;
+            let session = self.permitted(app)?;
             let view = lock(&session).read(scope, until);
-            heard(app, view, |e| matches!(e, Trouble::Hung | Trouble::Gone))
+            heard(app, view, |e| {
+                matches!(e, Trouble::Hung | Trouble::Gone | Trouble::Cannot(allowed::NOT_ALLOWED))
+            })
         })
     }
 
     fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
         pool(|| {
-            let session = self.session(app)?;
+            let session = self.permitted(app)?;
             let items = menus::read(&mut lock(&session), which, until);
-            heard(app, items, |e| matches!(e, Lost::Late | Lost::Gone)).map_err(session::trouble)
+            heard(app, items, |e| matches!(e, Lost::Late | Lost::Gone | Lost::Refused))
+                .map_err(session::trouble)
         })
     }
 
@@ -146,7 +151,12 @@ impl Hands for Mac {
             let done = self.carry_out(&permit, until);
             // Bringing it forward asks macOS and not the app.
             let asked = !matches!(permit.action(), Action::Front | Action::Start(_));
-            if asked && !matches!(done, Ok(Answer::Silent) | Err(No::Hung | No::Gone)) {
+            if asked
+                && !matches!(
+                    done,
+                    Ok(Answer::Silent) | Err(No::Hung | No::Gone | No::Cannot(allowed::NOT_ALLOWED))
+                )
+            {
                 front::answered(permit.app().run);
             }
             done.map_err(|no| no.trouble(permit))
@@ -165,7 +175,10 @@ impl Hands for Mac {
             };
             let key = {
                 let mut session = lock(&session);
-                session.listen(until);
+                // That it ended is known without asking it.
+                if may_use(&app.key) {
+                    session.listen(until);
+                }
                 session.ears.key()
             };
             ears::take(key, until)

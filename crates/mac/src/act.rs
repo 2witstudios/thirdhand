@@ -8,6 +8,7 @@ use engine::hands::{Action, Answer, Moment, Trouble};
 use engine::view::{Control, Role};
 use objc2_core_foundation::{CFBoolean, CFNumber, CFString, CFType};
 
+use crate::allowed::NOT_ALLOWED;
 use crate::ax::{El, Lost};
 use crate::session::Session;
 use crate::{clock, ears, front, keys, menus, popups, quirks};
@@ -44,6 +45,7 @@ impl From<Lost> for No {
         match lost {
             Lost::Late => No::Hung,
             Lost::Gone => No::Gone,
+            Lost::Refused => No::Cannot(NOT_ALLOWED),
             Lost::Nothing | Lost::Unclear => No::Cannot("the app doesn't say what this is"),
         }
     }
@@ -130,6 +132,7 @@ pub(crate) fn perform(
         // A window opened in the meantime, which another part of the app could have done.
         None if opened() => Ok(Answer::Shown),
         // It was asked. A button that closes its own window is gone when its app wants to say that it is done.
+        Some(Err(lost @ Lost::Refused)) => Err(lost.into()),
         Some(Err(Lost::Late | Lost::Gone | Lost::Unclear)) | None => Ok(Answer::Silent),
     }
 }
@@ -177,6 +180,9 @@ fn set(el: &El, want: f64, until: Moment) -> Result<Answer, No> {
     let (mut asked, mut known) = (false, true);
     if el.takes("AXValue", until)? {
         let outright = el.set("AXValue", &CFNumber::new_f64(want), until);
+        if let Err(lost @ Lost::Refused) = outright {
+            return Err(lost.into());
+        }
         if matches!(outright, Err(Lost::Late | Lost::Gone)) {
             return Ok(Answer::Silent);
         }
@@ -188,6 +194,7 @@ fn set(el: &El, want: f64, until: Moment) -> Result<Answer, No> {
         match el.perform(if up { "AXIncrement" } else { "AXDecrement" }, until) {
             Ok(()) => known = true,
             Err(Lost::Nothing) if !asked => return Err(No::Cannot("it takes no number from behind")),
+            Err(lost @ Lost::Refused) if !asked => return Err(lost.into()),
             Err(Lost::Nothing) => break,
             Err(_) => return Ok(Answer::Silent),
         }

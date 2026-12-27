@@ -64,7 +64,7 @@ impl Reader {
         let mut items = Vec::new();
         for el in menu.get("AXChildren", self.until)?.elements() {
             match el.ask(&self.facts, self.until) {
-                Err(Lost::Late) => return Err(Lost::Late),
+                Err(lost @ (Lost::Late | Lost::Refused)) => return Err(lost),
                 Err(_) => {}
                 Ok(all) => items.extend(self.item(el, &all)?.filter(|i| !i.title.is_empty())),
             }
