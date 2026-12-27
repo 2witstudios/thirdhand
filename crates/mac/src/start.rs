@@ -43,7 +43,14 @@ pub(crate) fn start(app: &App, file: Option<&str>, ticket: Ticket, until: Moment
     });
     front::opening(&app.key, app.run, ticket);
     let desk = NSWorkspace::sharedWorkspace();
-    match file {
+    // For this probe only: a second Chrome hands what it was asked for to the one that runs, and ends.
+    let second = app.run > 0 && std::env::var("WAY").is_ok_and(|w| w == "second");
+    if second {
+        let path = file.as_ref().and_then(|f| f.path());
+        how.setCreatesNewApplicationInstance(true);
+        how.setArguments(&NSArray::from_retained_slice(&path.into_iter().collect::<Vec<_>>()));
+    }
+    match file.filter(|_| !second) {
         Some(file) => {
             let files = NSArray::from_retained_slice(&[file]);
             desk.openURLs_withApplicationAtURL_configuration_completionHandler(

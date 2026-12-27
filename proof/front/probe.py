@@ -208,10 +208,10 @@ def session(program):
     quit_it(); print(); [print(" | ".join(map(str, (*row[:4], "same" if row[4] else "DIFFERENT")))) for row in table]
 
 def typing(program):
-    """Someone types, and rests, while the hands open a page in their Chrome, which they have used and which is cold. 20 times in the pause as today, and 20 times with its window alone in the pause."""
+    """Someone types, and rests, while the hands open a page in their Chrome, which they have used and which is cold. 20 times in the pause as today, and 20 times each with its window alone in the pause, opened by the hands or by a second Chrome."""
     said = Said(); table = []; log = KEEP / "typed.jsonl"; at, asked, file = pages(); used(at)
     for seed in range(1, 21):
-        for way in ("today", "later")[::1 if seed % 2 else -1]:
+        for way in (ways := ("today", "later", "second"))[seed % 3:] + ways[:seed % 3]:
             quit_it(); log.unlink(missing_ok=True); here.sh("open", "-n", ROOT / "build/proof/ProofAppKit.app", "--args", "appkit", log); time.sleep(1.2)
             form = here.sh("pgrep", "-x", "ProofAppKit").stdout.split()[-1]; here.sh("sudo", "purge"); here.bring(form); time.sleep(.5)
             watch = here.Watch().__enter__(); time.sleep(.2); out = run(program, WAY=way, THEIRS=form, SEED=str(seed), PAGE=file); time.sleep(.3); watch.__exit__()
@@ -234,7 +234,7 @@ def typing(program):
             for t, w in sorted(ours + moves + says + [(t, "a trace: " + l) for l in out.stderr.splitlines() if "started app" in l and (t := float(l.split()[0]))]): print(f"         {t - began:6.3f}  {w}", flush=True)
     quit_it(); mid = lambda l: sorted(l)[len(l) // 2] if l else float("nan")
     print("\nway | openings | without the front, median | longest | all | keys lost | openings with a lost key | from the request to the page, median | longest | from the pause to the page, median | not given back")
-    for way in ("today", "later"):
+    for way in ways:
         r = [x for x in table if x[0] == way]; w = [x[2] for x in r]; whole = [x[6] for x in r if x[6]]; after = [x[5] for x in r if x[5]]
         print(f"{way} | {len(r)} | {mid(w):.2f} | {max(w):.2f} | {sum(w):.2f} | {sum(x[3] for x in r)} | {sum(x[3] > 0 for x in r)} | {mid(whole):.2f} | {max(whole, default=0):.2f} | {mid(after):.2f} | {sum(x[8] for x in r)}")
 

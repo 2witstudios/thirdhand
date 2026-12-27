@@ -87,14 +87,12 @@ fn start(mac: &Mac, file: Option<String>) {
     say(&format!("answered {:?}", mac.act(permit, clock::now() + LONGEST_CALL)));
 }
 
-/// Starts Chrome with these arguments. The hands can't: they give an app none.
-fn start_with(arguments: &[&str], another: bool) {
+/// Starts Chrome without a window. The hands can't: they give an app no arguments.
+fn start_without_window() {
     let app = NSURL::fileURLWithPath(&NSString::from_str("/Applications/Google Chrome.app"));
     let how = NSWorkspaceOpenConfiguration::configuration();
     how.setActivates(false);
-    how.setCreatesNewApplicationInstance(another);
-    let arguments: Vec<_> = arguments.iter().map(|a| NSString::from_str(a)).collect();
-    how.setArguments(&NSArray::from_retained_slice(&arguments));
+    how.setArguments(&NSArray::from_retained_slice(&[NSString::from_str("--no-startup-window")]));
     NSWorkspace::sharedWorkspace().openApplicationAtURL_configuration_completionHandler(&app, &how, None);
 }
 
@@ -152,8 +150,8 @@ fn still() -> f64 {
     CGEventSource::seconds_since_last_event_type(CGEventSourceStateID::HIDSystemState, CGEventType::KeyDown)
 }
 
-/// Opens a page in Chrome while someone types, in their first pause: Chrome and its window at once, or, with the way
-/// `later`, only the window, once Chrome has started without one.
+/// Opens a page in Chrome while someone types, in their first pause: Chrome and its window at once, or, with the ways
+/// `later` and `second`, only the window, once Chrome has started without one.
 fn typing(way: &str) {
     let theirs: u64 = std::env::var("THEIRS").unwrap().parse().unwrap();
     let seed = std::env::var("SEED").unwrap().parse().unwrap();
@@ -165,8 +163,8 @@ fn typing(way: &str) {
     let mut last = front::now();
     assert_eq!(last.app, Some(theirs), "the person's app is not in front");
     say("asked for a page");
-    if way == "later" {
-        start_with(&["--no-startup-window"], false);
+    if way != "today" {
+        start_without_window();
         let done = || chrome(&mac).and_then(process).is_some_and(|p| p.isFinishedLaunching());
         while !done() {
             nap(2);
@@ -195,19 +193,13 @@ fn comes_up(way: &str) {
     nap(300);
     let mac = Mac::default();
     if way != "today" {
-        start_with(&["--no-startup-window"], false);
+        start_without_window();
         while !chrome(&mac).and_then(process).is_some_and(|p| p.isFinishedLaunching()) {
             nap(2);
         }
         nap(1000);
     }
-    let page = std::env::var("PAGE").ok();
-    if way == "second" {
-        // A second Chrome hands what it was asked for to the one that runs, and ends.
-        start_with(&page.iter().map(String::as_str).collect::<Vec<_>>(), true);
-    } else {
-        start(&mac, page);
-    }
+    start(&mac, std::env::var("PAGE").ok());
     nap(6000);
 }
 
