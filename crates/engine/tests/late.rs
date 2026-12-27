@@ -64,3 +64,15 @@ fn what_changes_by_itself_is_no_answer() {
         }
     }
 }
+
+/// Nothing about the field can change any more, so waiting for it would only take a second.
+#[test]
+fn what_was_so_already_is_not_waited_for() {
+    let mut field = w(Role::Field, "Version").holds("1.2");
+    field.echoes = true;
+    let desk = Desk::new(vec![FakeApp::new(1, "Notes", vec![w(Role::Window, "Notes"), field])]);
+    let out = desk.does(&[("type", "Version", "1.2")]);
+    assert!(out.text.contains("SENT, NOT CONFIRMED"), "{}", out.text);
+    let took = desk.fake.world().now.0;
+    assert!(took < Duration::from_millis(400), "{took:?}");
+}
