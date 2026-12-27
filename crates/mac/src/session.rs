@@ -14,7 +14,7 @@ use crate::walk::{self, Facts, Kept, Rows, Tree};
 use crate::{clock, quirks};
 
 /// Asked of everything in a window, in the order of [`facts`].
-const FACTS: [&str; 12] = [
+const FACTS: [&str; 10] = [
     "AXRole",
     "AXSubrole",
     "AXTitle",
@@ -25,9 +25,9 @@ const FACTS: [&str; 12] = [
     "AXEnabled",
     "AXSelected",
     "AXChildren",
-    "AXURL",
-    "AXRoleDescription",
 ];
+/// Asked as well, last, where something left out without a word that it is of no special sort, as pages do.
+const NAME_OF_SORT: &str = "AXRoleDescription";
 /// Asked of a window as well, in the same question.
 const WINDOW: [&str; 2] = ["AXDefaultButton", "AXDocument"];
 
@@ -39,7 +39,8 @@ pub(crate) struct Session {
     key: String,
     wake: Wake,
     kept: Kept<El>,
-    facts: Names,
+    /// Without the name of its sort, and with it.
+    facts: [Names; 2],
     rows: Names,
     top: Names,
     window: Names,
@@ -55,7 +56,7 @@ impl Session {
             key: key.to_owned(),
             wake: Wake::default(),
             kept: Kept::new(),
-            facts: Names::new(&FACTS),
+            facts: [Names::new(&FACTS), Names::new(&[&FACTS[..], &[NAME_OF_SORT]].concat())],
             rows: Names::new(&["AXRows", "AXVisibleRows"]),
             top: Names::new(&["AXFocusedWindow", "AXWindows", "AXFocusedUIElement"]),
             window: Names::new(&[&FACTS[..], &WINDOW].concat()),
@@ -174,7 +175,7 @@ impl Session {
             focus => focus?,
         };
         let Some(el) = focus.element() else { return Ok(false) };
-        let all = el.ask(&self.facts, until)?;
+        let all = el.ask(&self.facts[0], until)?;
         Ok(facts(&all)
             .is_none_or(|f| f.subrole == SECRET || (f.unclear && FIELDS.contains(&f.role.as_str()))))
     }
@@ -213,7 +214,7 @@ fn file(document: &str) -> Option<File> {
 
 /// Asks the real app, until then.
 struct Asking<'a> {
-    facts: &'a Names,
+    facts: &'a [Names; 2],
     rows: &'a Names,
     sorts: &'a RefCell<Sorts>,
     until: Moment,
@@ -228,7 +229,7 @@ const SECRET: &str = "AXSecureTextField";
 
 /// Makes sense of the answers to [`FACTS`].
 fn facts(all: &[Value]) -> Option<Facts<El>> {
-    let [role, subrole, names @ .., value, enabled, selected, children, address, _] = all else {
+    let [role, subrole, names @ .., value, enabled, selected, children] = all.get(..FACTS.len())? else {
         return None;
     };
     Some(Facts {
@@ -236,8 +237,8 @@ fn facts(all: &[Value]) -> Option<Facts<El>> {
         subrole: subrole.text(),
         label: names.iter().map(Value::text).find(|n| !n.is_empty()).unwrap_or_default(),
         value: value.text(),
-        // A link has one too, and that is where it leads.
-        address: if role.text() == "AXWebArea" { address.text() } else { String::new() },
+        // Asked for by itself, since only pages have one.
+        address: String::new(),
         disabled: enabled.flag() == Some(false),
         selected: selected.flag() == Some(true),
         unclear: role.unclear() || subrole.unclear(),
@@ -247,33 +248,59 @@ fn facts(all: &[Value]) -> Option<Facts<El>> {
 
 /// What an app calls its fields, in the language it speaks, and whether every one of that name was plain.
 #[derive(Default)]
-struct Sorts(HashMap<String, bool>);
+struct Sorts {
+    plain: HashMap<String, bool>,
+    /// Whether anything here left its sort out, so that the names are worth asking for.
+    left_out: bool,
+}
 
 impl Sorts {
     /// Learns from a field that was asked by itself. Only what it said clearly makes its name one for plain
     /// fields, and one for a password with the same name undoes that for good.
     fn learn(&mut self, all: &[Value]) {
-        let [role, subrole, .., name] = all else { return };
+        let ([role, subrole, ..], Some(name)) = (all, all.get(FACTS.len())) else { return };
         let name = name.text();
         if name.is_empty() || !FIELDS.contains(&role.text().as_str()) {
             return;
         }
         let plain = !role.unclear() && !subrole.unclear() && subrole.text() != SECRET;
-        *self.0.entry(name).or_insert(plain) &= plain;
+        *self.plain.entry(name).or_insert(plain) &= plain;
     }
 
     fn plain(&self, name: &str) -> bool {
-        self.0.get(name) == Some(&true)
+        self.plain.get(name) == Some(&true)
     }
 
     /// Makes sense of an answer about many things. That leaves out, without a word, that a field is of no special
     /// sort (Chrome does so for every one), and it could as well be leaving out that it is for a password. So such a
     /// field counts only if the app calls it what it calls its plain ones.
     fn sure(&self, all: &[Value]) -> Option<Facts<El>> {
-        let sortless = all.get(1).is_none_or(Value::missing);
-        let named = || all.last().is_some_and(|name| self.plain(&name.text()));
-        let doubtful = |role: &str| sortless && FIELDS.contains(&role) && !named();
-        facts(all).filter(|f| !f.role.is_empty() && !doubtful(&f.role))
+        let named = || all.get(FACTS.len()).is_some_and(|name| self.plain(&name.text()));
+        facts(all).filter(|f| !f.role.is_empty() && (!Sorts::left_out(all) || named()))
+    }
+
+    /// Whether this is a field that says nothing of its sort, not even that it has none.
+    fn left_out(all: &[Value]) -> bool {
+        let field = all.first().is_some_and(|role| FIELDS.contains(&role.text().as_str()));
+        field && all.get(1).is_none_or(Value::missing)
+    }
+}
+
+impl Asking<'_> {
+    fn names(&self) -> &Names {
+        &self.facts[usize::from(self.sorts.borrow().left_out)]
+    }
+
+    /// Adds where a page is from. One that can't say has none, and then its website can't be told.
+    fn with_address(&self, el: &El, mut about: Facts<El>) -> Result<Facts<El>, Lost> {
+        if about.role == "AXWebArea" {
+            match el.get("AXURL", self.until) {
+                Ok(address) => about.address = address.text(),
+                Err(Lost::Late) => return Err(Lost::Late),
+                Err(_) => {}
+            }
+        }
+        Ok(about)
     }
 }
 
@@ -284,20 +311,27 @@ impl Tree for Asking<'_> {
         if let Some(told) = self.ahead.borrow_mut().remove(el) {
             return Ok(told);
         }
-        let all = el.ask(self.facts, self.until)?;
+        let all = el.ask(self.names(), self.until)?;
         self.sorts.borrow_mut().learn(&all);
-        facts(&all).ok_or(Lost::Unclear)
+        self.with_address(el, facts(&all).ok_or(Lost::Unclear)?)
     }
 
     fn ahead(&self, el: &El) {
-        let told = el.ask_whole(self.facts, self.until);
+        let told = el.ask_whole(self.names(), self.until);
         // One for a password is always told as one, so a name it shares with plain fields is found out here too.
         for (_, about) in told.iter().filter(|(_, about)| about.get(1).is_some_and(|sort| !sort.missing())) {
             self.sorts.borrow_mut().learn(about);
         }
-        let (all, sorts) = (told.len(), self.sorts.borrow());
-        let sure: HashMap<_, _> =
-            told.into_iter().filter_map(|(el, about)| Some((el, sorts.sure(&about)?))).collect();
+        if told.iter().any(|(_, about)| Sorts::left_out(about)) {
+            self.sorts.borrow_mut().left_out = true;
+        }
+        let (all, mut sure) = (told.len(), HashMap::new());
+        for (el, about) in told {
+            let about = self.sorts.borrow().sure(&about);
+            if let Some(about) = about.and_then(|about| self.with_address(&el, about).ok()) {
+                sure.insert(el, about);
+            }
+        }
         clock::trace(&format!("{all} things told at once, {} to be asked again", all - sure.len()));
         self.ahead.borrow_mut().extend(sure);
     }
@@ -324,7 +358,7 @@ mod tests {
     /// What a field of this name says, with this for its sort and "words" in it.
     fn field(sort: Value, name: &str) -> Vec<Value> {
         let mut all = vec![Value::of(Some("AXTextField")), sort];
-        all.extend((2..FACTS.len() - 1).map(|n| Value::of((FACTS[n] == "AXValue").then_some("words"))));
+        all.extend((2..FACTS.len()).map(|n| Value::of((FACTS[n] == "AXValue").then_some("words"))));
         all.push(Value::of(Some(name)));
         all
     }
