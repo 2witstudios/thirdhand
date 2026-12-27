@@ -99,8 +99,12 @@ fn the_agent_hears_why_it_was_no_yes() {
     let steps = json!([{"do": "click", "target": "Import", "risky": true}]);
     for (said, words) in [
         (Said::No, "The person was asked and didn't allow it. "),
-        (Said::Nothing, "The person was asked and didn't answer, which counts as a no. "),
-        (Said::Nobody, "The person couldn't be asked, which counts as a no. "),
+        (
+            Said::Nothing,
+            "The person was asked and didn't answer in time. Without their yes this isn't done. ",
+        ),
+        (Said::Nobody, "The person couldn't be asked. Without their yes this isn't done. "),
+        (Said::Unanswered("They were busy"), "They were busy. Without their yes this isn't done. "),
     ] {
         let (ok, text) = act(&desk, &steps, said, |_| ());
         assert!(!ok && text.contains(&format!("{words}Don't look for another way.")), "{text}");

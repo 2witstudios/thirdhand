@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use asking::{About, Chat, Done, Program};
 use engine::guard::{Ask, Question, Said};
-use engine::rules::{Caller, Level, OFF};
+use engine::rules::{Caller, Level};
 use engine::{Call, Engine, Outcome};
 use serde_json::{Value, json};
 
@@ -221,9 +221,6 @@ impl Program for Client<'_> {
         } else {
             caller.job = Some(format!("connection {}", self.number));
             caller.until_closed = true;
-        }
-        if caller.is_off() {
-            return Err(OFF.into());
         }
         Ok(Calls { caller, speaks_for_person })
     }

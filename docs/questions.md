@@ -23,10 +23,14 @@ Only `accept`, with a word in its content that the question offered, such as `"a
 |---|---|
 | their yes | the step's receipt |
 | `decline` with the person's name on it | The person was asked and didn't allow it. |
-| `timeout`, `withdrawn`, or nothing in time | The person was asked and didn't answer, which counts as a no. |
-| `nobody`, or anything else, a yes without the person's name included | The person couldn't be asked, which counts as a no. |
+| `timeout`, or nothing in time | The person was asked and didn't answer in time. |
+| `withdrawn` | The question was withdrawn before the person answered it. |
+| `plan` | The person's chat can't show a whole plan, so they weren't asked. |
+| `invalid` | The person wasn't asked, because this tool made a mistake in the question. |
+| `limit` | The person wasn't asked, because this call had asked too many questions already. |
+| `nobody`, a word that isn't known, or anything else, a yes without the person's name included | The person couldn't be asked. |
 
-Each no ends with: Don't look for another way.
+Only the second says that the person didn't allow it. After each of the others comes: Without their yes this isn't done. And after everything that is no yes: Don't look for another way.
 
 Besides `once` a question can offer:
 

@@ -232,7 +232,7 @@ impl Caller {
 }
 
 /// What an agent hears that may do nothing.
-pub const OFF: &str = "Agents may not use apps on this computer.";
+pub(crate) const OFF: &str = "Agents may not use apps on this computer.";
 
 /// How long a yes holds at most that was given to a program until it closes, in seconds: 12 hours.
 pub const AT_MOST: u64 = 12 * 60 * 60;

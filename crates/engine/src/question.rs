@@ -57,18 +57,24 @@ pub enum Said {
     Nothing,
     /// They couldn't be asked.
     Nobody,
+    /// No answer, and this is why, without a full stop.
+    Unanswered(&'static str),
 }
 
 impl Said {
     /// Why nothing is done.
-    pub(crate) fn no(self) -> &'static str {
-        match self {
-            Said::No => "The person was asked and didn't allow it. Don't look for another way.",
-            Said::Once | Said::Job | Said::Always | Said::Nothing => {
-                "The person was asked and didn't answer, which counts as a no. Don't look for another way."
+    pub(crate) fn no(self) -> String {
+        let why = match self {
+            Said::No => {
+                return "The person was asked and didn't allow it. Don't look for another way.".into();
             }
-            Said::Nobody => "The person couldn't be asked, which counts as a no. Don't look for another way.",
-        }
+            Said::Once | Said::Job | Said::Always | Said::Nothing => {
+                "The person was asked and didn't answer in time"
+            }
+            Said::Nobody => "The person couldn't be asked",
+            Said::Unanswered(why) => why,
+        };
+        format!("{why}. Without their yes this isn't done. Don't look for another way.")
     }
 }
 

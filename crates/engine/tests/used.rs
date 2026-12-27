@@ -113,6 +113,13 @@ fn coming_forward_and_what_is_done_there_count_apart() {
         if fake.world().front == Some(1) { Err(Trouble::Gone) } else { fake.act(permit, until) }
     });
     assert_eq!(counts(&desk), (Some(1), None));
+    // It couldn't come forward at all.
+    let act = Box::new(|fake: &Fake, permit: Permit, until| {
+        if *permit.action() == Action::Front { Err(Trouble::Gone) } else { fake.act(permit, until) }
+    });
+    let mut desk = shy();
+    desk.engine = Engine::new(Arc::new(Odd { act, ..Odd::new(&desk.fake) }), Limits::default());
+    assert_eq!(counts(&desk), (None, None));
     let mut desk = shy();
     instead(&mut desk, |fake, permit, until| {
         assert_ne!(fake.world().front, Some(1), "as asked");
@@ -120,4 +127,22 @@ fn coming_forward_and_what_is_done_there_count_apart() {
     });
     assert_eq!(counts(&desk), (Some(1), Some(1)));
     assert_eq!(desk.fake.world().front, Some(99));
+}
+
+/// An app that couldn't be started used nothing up either.
+#[test]
+fn an_app_that_did_not_start_used_nothing() {
+    for (starts, times) in [(true, Some(1)), (false, None)] {
+        let mut desk = form(vec![once("opens", What::Change)]);
+        desk.caller.layers[0].rules.push(Rule {
+            answer: engine::rules::Answer::Ask,
+            ..allows("asks", Some(What::Change), Where::AnyApp)
+        });
+        desk.fake.world().apps[0].app.running = false;
+        if !starts {
+            instead(&mut desk, |_, _, _| Err(Trouble::Gone));
+        }
+        let out = desk.engine.look(&desk.call(), Some("Form"), None, None);
+        assert_eq!((out.failed, out.used.get("opens").copied()), (!starts, times), "{:?}", out.ruled);
+    }
 }

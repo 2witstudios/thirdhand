@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
 use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
-use asking::{About, Answer, Chat, Done, Place, Program, Question, Rule, Word};
+use asking::{About, Answer, Chat, Done, Place, Program, Question, Rule, Why, Word};
 use serde_json::{Value, json};
 
 fn rule() -> Rule {
@@ -137,7 +137,7 @@ fn only_what_is_offered_is_an_answer() {
         let offered = [true, job, always];
         for ((word, text), offered) in words.into_iter().zip(offered) {
             let (question, said) = c.price(yes(text));
-            let answer = if offered { Answer::Yes(word) } else { Answer::Nobody };
+            let answer = if offered { Answer::Yes(word) } else { Answer::Unanswered(Why::Nobody) };
             assert_eq!(said, format!("tests: {answer:?}"));
             assert_eq!(question["message"], "Set the price to 4.99?");
             let named = words.iter().zip([true, job, always]).filter(|w| w.1).map(|w| w.0.1);

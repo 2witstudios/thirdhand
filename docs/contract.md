@@ -396,7 +396,7 @@ A rule or a layer that can't be read refuses the whole call. It could have been 
 
 - **No off-limits apps**: password managers, PurePoint, thirdhand itself, system settings, anything with a shell in it, and what won't say what it is.
 - **No typing or pasting into password fields**, by any way. That is a field the system calls one, or one whose name says so though it shows its text. Nothing is typed where it can't be told what the cursor is in: another computer's screen, a frame that can't be read.
-- **No answer in time is a no**: a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, didn't answer or couldn't be asked. [Questions to the person](questions.md) has the rest.
+- **Without their yes it isn't done**, and an answer has a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, or why there was no answer. [Questions to the person](questions.md) has the rest.
 
 ### A website without a yes
 

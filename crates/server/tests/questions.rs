@@ -6,7 +6,7 @@ mod common;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use common::asking::{NO, NOBODY, NOTHING, arguments, back, begin, form, hasty, risky, says};
+use common::asking::{NO, NOBODY, NOTHING, REFUSED, arguments, back, begin, form, hasty, risky, says};
 use common::{has, read};
 use engine::risk::Risk;
 use serde_json::{Value, json};
@@ -39,8 +39,13 @@ fn anything_but_their_yes_is_a_no_and_the_agent_hears_which() {
     for (answer, words) in [
         (says("no"), NO),
         (says("timeout"), NOTHING),
-        (says("withdrawn"), NOTHING),
+        (says("withdrawn"), "The question was withdrawn"),
+        (says("plan"), "can't show a whole plan"),
+        (says("invalid"), "made a mistake in the question"),
+        (says("limit"), "asked too many questions"),
         (says("nobody"), NOBODY),
+        (says("a word of tomorrow"), NOBODY),
+        (says("Timeout"), NOBODY),
         // What an agent can write, and what nobody offered.
         (odd(json!({"action": "accept", "content": once})), NOBODY),
         (odd(json!({"action": "accept", "content": once, "_meta": {}})), NOBODY),
@@ -69,6 +74,7 @@ fn anything_but_their_yes_is_a_no_and_the_agent_hears_which() {
         assert!(!ok, "{answer}");
         has(&text, words);
         has(&text, "Don't look for another way");
+        assert_eq!(text.contains(REFUSED), words == NO, "{answer}: {text}");
     }
     assert!(desk.record().is_empty());
 }

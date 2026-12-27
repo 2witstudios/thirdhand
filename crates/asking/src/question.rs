@@ -52,10 +52,52 @@ pub enum Answer {
     Yes(Word),
     /// The person said no. "Never" comes as this too: whoever showed the question keeps it, as the rule it brought.
     No,
-    /// Nothing, in the time they had.
-    Nothing,
+    /// Neither. That allows nothing, and isn't a no by them.
+    Unanswered(Why),
+}
+
+/// Why there is no answer from the person.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Why {
+    /// The time was up.
+    Timeout,
+    /// Whatever asked was stopped, or something asked before it got no yes.
+    Withdrawn,
+    /// Their chat can't show a plan.
+    Plan,
+    /// The question had a mistake in it, which is ours.
+    Invalid,
+    /// The call had asked too much already.
+    Limit,
     /// They couldn't be asked, or nothing shows that the answer is theirs.
     Nobody,
+}
+
+impl Why {
+    const ALL: [(Why, &'static str); 5] = [
+        (Why::Timeout, "timeout"),
+        (Why::Withdrawn, "withdrawn"),
+        (Why::Plan, "plan"),
+        (Why::Invalid, "invalid"),
+        (Why::Limit, "limit"),
+    ];
+
+    /// What came back for it. A word that isn't known is no answer either.
+    fn read(word: &Value) -> Why {
+        Why::ALL.iter().find(|(_, w)| word == w).map_or(Why::Nobody, |(why, _)| *why)
+    }
+
+    /// What the agent hears, without a full stop.
+    pub fn words(self) -> &'static str {
+        match self {
+            Why::Timeout => "The person was asked and didn't answer in time",
+            Why::Withdrawn => "The question was withdrawn before the person answered it",
+            Why::Plan => "The person's chat can't show a whole plan, so they weren't asked",
+            Why::Invalid => "The person wasn't asked, because this tool made a mistake in the question",
+            Why::Limit => "The person wasn't asked, because this call had asked too many questions already",
+            Why::Nobody => "The person couldn't be asked",
+        }
+    }
 }
 
 /// The rule that an "always" or "never" makes, without its answer: for a kind of step, a place, or both.
@@ -205,14 +247,11 @@ fn said(responses: &Value, offers: &[Word]) -> Answer {
     match answer["action"].as_str() {
         Some("accept") if person => {
             let word = offers.iter().find(|w| answer["content"][KEY] == w.text());
-            word.map_or(Answer::Nobody, |w| Answer::Yes(*w))
+            word.map_or(Answer::Unanswered(Why::Nobody), |w| Answer::Yes(*w))
         }
         Some("decline") if person => Answer::No,
-        // The time was up, or whatever asked was stopped.
-        Some("cancel") if ["timeout", "withdrawn"].iter().any(|w| answer["_meta"][UNANSWERED] == *w) => {
-            Answer::Nothing
-        }
-        _ => Answer::Nobody,
+        Some("cancel") => Answer::Unanswered(Why::read(&answer["_meta"][UNANSWERED])),
+        _ => Answer::Unanswered(Why::Nobody),
     }
 }
 
@@ -287,7 +326,8 @@ impl Talk {
         if let Some(done) = state.kept.take() {
             return Some(Reply::Done { waiting, done });
         }
-        state.answer = Some(responses.as_ref().map_or(Answer::Nobody, |r| said(r, &state.offers)));
+        state.answer =
+            Some(responses.as_ref().map_or(Answer::Unanswered(Why::Nobody), |r| said(r, &state.offers)));
         state.refused = responses.err();
         state.waiting = Some(waiting);
         self.bell.notify_all();
@@ -333,7 +373,7 @@ impl Talk {
         let result = json!({"inputRequests": {KEY: question.request()}, "requestState": token});
         let reply = {
             let mut state = self.state();
-            let Some(waiting) = state.waiting.take() else { return Answer::Nobody };
+            let Some(waiting) = state.waiting.take() else { return Answer::Unanswered(Why::Nobody) };
             (state.token, state.answer) = (Some(token), None);
             state.asked = Some(waiting.id.clone());
             state.offers = question.offers();
@@ -343,7 +383,7 @@ impl Talk {
         loop {
             // Looks at the state itself, so not while it is held.
             if over() || self.ended() || Instant::now() >= end {
-                return Answer::Nothing;
+                return Answer::Unanswered(Why::Timeout);
             }
             let state = self.state();
             if let Some(answer) = state.answer {
