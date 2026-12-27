@@ -80,7 +80,7 @@ class AgentDesktop(Tool):
     name = "agent-desktop"; command = ("agent-desktop", "mcp"); refusal = "POLICY_DENIED"
     def batch(self, *commands): return self.s.call("desktop_batch", commands_json=json.dumps([{"command": c, "args": a} for c, a in commands]), stop_on_error=True)[1]
     def find(self, app, *wanted, **where):
-        """One batch of `find`, and its refs. "A sparse or incomplete read still needs another observation, not an assumption of absence.""""
+        """One batch of `find`, and its refs. Its guide: a sparse or incomplete read needs another observation, and isn't absence."""
         text, at = "", {} if "window_id" in where else {"app": NAMES[app.name]}
         for _ in range(4):
             more = self.batch(*(("find", {**at, "role": r, "name": n, "exact": True, "first": True, **where}) for r, n in wanted)); text += more
