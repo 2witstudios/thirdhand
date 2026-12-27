@@ -159,6 +159,13 @@ fn sites(browser: &str, port: u16) {
             "all could be read"
         );
     }
+    let reads = |what: &str, times, known| {
+        heap::stays_flat(what, times, known, || {
+            mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).unwrap();
+        });
+    };
+    // For the number: it was flat here before pages came and went and a window for files was open (run 52125777032).
+    reads("reads of the page at first", 750, Some(600));
     slow::loads(&mac, &app, |address| show(browser, port, address));
     // Back to the first page.
     show(browser, port, &address);
@@ -171,9 +178,7 @@ fn sites(browser: &str, port: u16) {
     // Known for Chrome on macOS 15 alone, and to be explained before a release for the Mac (docs/mac.md): about 300 bytes a
     // read. Twice that is red.
     let known = (browser == "Google Chrome" && on_macos_15()).then_some(600);
-    heap::stays_flat("reads of the page", 1500, known, || {
-        mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).unwrap();
-    });
+    reads("reads of the page", 1500, known);
 }
 
 fn on_macos_15() -> bool {

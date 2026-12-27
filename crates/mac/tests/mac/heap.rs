@@ -71,18 +71,18 @@ pub(crate) fn stays_flat(what: &str, times: usize, known: Option<usize>, mut doe
         known.map_or(String::new(), |k| format!(", up to {k} are known"))
     );
     if more >= limit {
-        let mut grown: Vec<_> =
-            sorts().into_iter().map(|(n, c)| (c - before.get(&n).copied().unwrap_or(0), n)).collect();
-        grown.sort_by_key(|(more, _)| -more);
-        grown.iter().take(12).for_each(|(more, name)| println!("       {more} more of {name}"));
-        // Whether nothing points to them any more, or we keep them.
-        let lost = tool("leaks", &[]);
-        lost.lines().filter(|l| l.contains("leak")).take(12).for_each(|l| println!("       {}", l.trim()));
-        // Who asked for it, if `MallocStackLogging` is set. Addresses are of no use.
-        let at = lost.lines().skip_while(|l| !l.contains("STACK OF")).take(150);
-        let named =
-            |l: &str| l.split_whitespace().filter(|w| !w.starts_with("0x")).collect::<Vec<_>>().join(" ");
-        at.for_each(|l| println!("       {}", named(l)));
+        // By how much they take: the names in `before` were made after that look, so by number they come first themselves.
+        let size =
+            |name: &str| name.split(' ').next().and_then(|n| n.parse::<f64>().ok()).unwrap_or_default();
+        let grown = sorts().into_iter().map(|(n, c)| (c - before.get(&n).copied().unwrap_or(0), n));
+        let mut grown: Vec<_> = grown.map(|(more, n)| ((more as f64 * size(&n)) as i64, more, n)).collect();
+        grown.sort_by_key(|(bytes, ..)| -bytes);
+        println!(
+            "       {} bytes more in all, by `heap`",
+            grown.iter().map(|(bytes, ..)| bytes).sum::<i64>()
+        );
+        let most = grown.iter().take(25);
+        most.for_each(|(bytes, more, name)| println!("       {bytes} bytes more in {more} of {name}"));
     }
     let fine = known.map_or(more < limit, |known| each <= known);
     assert!(fine, "{what}: {more} bytes more, {each} for each time");
