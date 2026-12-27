@@ -122,6 +122,12 @@ def menu(app, agent):
     steps = [("click", "Actions"), ("click", "Refresh")] if app.name == "web" else [("menu", "Actions > Refresh")]
     ok, out = agent.act(app, *steps); return ok and app.told("menu"), out
 def late_answer(app, agent): ok, out = agent.act(app, ("click", "Check"), ("wait", "All is well")); return ok and app.told("answered"), out
+def late_change(ms):
+    """A button clears the note some time after it was pressed, and shows nothing until then, so what the next step types must come after that."""
+    def change(app, agent):
+        ok, out = agent.act(app, ("click", f"Clear after {ms} ms"), ("type", "Note", "Kept")); cleared = app.told("cleared")
+        return ok and cleared and not cleared["value"] and app.told("changed", "Kept"), out
+    change.__name__ = f"change_after_{ms}_ms"; return change
 def dialog(app, agent): ok, out = agent.act(app, ("click", "Rename…"), ("type", "New name", "Nova"), ("click", "Use this name")); return ok and app.told("renamed", "Nova"), out
 def file_picker(app, agent):
     """shows, and can be cancelled"""
@@ -149,7 +155,7 @@ def question_from_macos(app, agent):
             time.sleep(.05)
         ok, out = agent.act(app, ("front", "")); return not ok and "question" in out, out
     finally: here.sh("pkill", "-x", "ProofQuestion"); here.sh("pkill", "-x", "UserNotificationCenter")
-CHECKS = [opens_in_time, opens_behind, shows_its_form, lists_rows_out_of_view, form, row_out_of_view, menu, late_answer, dialog, file_picker, file_picker_stays_behind, deleting_is_asked_about]
+CHECKS = [opens_in_time, opens_behind, shows_its_form, lists_rows_out_of_view, form, row_out_of_view, menu, late_answer, *map(late_change, (50, 200, 700)), dialog, file_picker, file_picker_stays_behind, deleting_is_asked_about]
 if here.CI and not WINDOWS: CHECKS.append(question_from_macos)  # it closes any question macOS has open, so never on a person's Mac
 
 
