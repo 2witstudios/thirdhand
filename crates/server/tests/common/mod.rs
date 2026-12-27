@@ -84,6 +84,8 @@ pub struct Person {
     pub confirms: Mutex<Vec<String>>,
     /// Hasn't let it use the apps yet.
     pub forbids: AtomicBool,
+    /// That goes for the app "Form" only.
+    pub only: AtomicBool,
     /// Each time it was asked for that: for which app, and at which level.
     pub lacked: Mutex<Vec<(String, Level)>>,
     /// A version from before is there.
@@ -129,15 +131,19 @@ impl Window for TheirWindow {
     fn reached(&self) -> bool {
         self.0.reached.load(Ordering::SeqCst)
     }
-    fn missing(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Option<String> {
-        if !self.0.forbids.load(Ordering::SeqCst) {
-            return None;
+    fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
+        let open = self.0.only.load(Ordering::SeqCst) && app.name != "Form";
+        if open || !self.0.forbids.load(Ordering::SeqCst) {
+            return Ok(false);
         }
         self.0.lacked.lock().unwrap().push((app.name.clone(), level));
         self.0.waits(over);
-        self.0.forbids.load(Ordering::SeqCst).then(|| "The person has to allow it.".to_owned())
+        if self.0.forbids.load(Ordering::SeqCst) {
+            return Err("The person has to allow it.".into());
+        }
+        Ok(true)
     }
-    fn lets(&self) -> Option<String> {
+    fn allowed(&self) -> Option<String> {
         self.0.forbids.load(Ordering::SeqCst).then(|| "It may use no app.".to_owned())
     }
 }

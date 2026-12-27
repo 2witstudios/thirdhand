@@ -45,13 +45,21 @@ impl Engine {
 
     /// The app a name means, if this agent may use it and the system lets us.
     pub(crate) fn admitted(&self, call: &Going<'_>, table: &mut Table, name: &str) -> Result<App, String> {
-        let halt = || self.halted(call).map(str::to_owned);
-        halt().map_or(Ok(()), Err)?;
-        let app = self.hands.find(name).ok_or_else(|| format!("There is no app called {}.", shown(name)))?;
-        self.enter(call, table, &app, &Place::App)?;
-        let missing = call.person.missing(&app, table.caller().level(), &|| halt().is_some());
-        // They may have stopped it meanwhile.
-        halt().or(missing).map_or(Ok(app), Err)
+        loop {
+            if let Some(why) = self.halted(call) {
+                return Err(why.to_owned());
+            }
+            let app =
+                self.hands.find(name).ok_or_else(|| format!("There is no app called {}.", shown(name)))?;
+            self.enter(call, table, &app, &Place::App)?;
+            let over = || self.halted(call).is_some();
+            match call.person.allows(&app, table.caller().level(), &over) {
+                // They may have stopped it meanwhile, which is said above.
+                Err(why) if !over() => return Err(why),
+                Ok(false) => return Ok(app),
+                _ => {}
+            }
+        }
     }
 
     /// Starts an app, or opens a file in it, and waits for the window. `note` is what the agent has to know of how.

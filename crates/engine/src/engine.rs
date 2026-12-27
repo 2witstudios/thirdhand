@@ -159,8 +159,8 @@ impl Ask for Asking<'_> {
         self.person.newest()
     }
 
-    fn missing(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Option<String> {
-        self.person.missing(app, level, over)
+    fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
+        self.person.allows(app, level, over)
     }
 }
 

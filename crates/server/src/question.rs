@@ -123,8 +123,8 @@ impl Ask for OwnWindow<'_> {
         in_time(self.0, self.1, over, |over| self.0.ask(question, over)).unwrap_or(Said::Nothing)
     }
 
-    fn missing(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Option<String> {
-        self.0.missing(app, level, over)
+    fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
+        self.0.allows(app, level, over)
     }
 }
 
@@ -182,7 +182,7 @@ impl Ask for Through<'_> {
         self.newest.lock().unwrap_or_else(PoisonError::into_inner).take()
     }
 
-    fn missing(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Option<String> {
-        self.window.missing(app, level, over)
+    fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {
+        self.window.allows(app, level, over)
     }
 }

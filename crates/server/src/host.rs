@@ -43,13 +43,13 @@ pub trait Window: Send + Sync {
         false
     }
 
-    /// The same as [`Ask::missing`]: what the agent hears if the system doesn't let us use this app yet.
-    fn missing(&self, _app: &App, _level: Level, _over: &dyn Fn() -> bool) -> Option<String> {
-        None
+    /// The same as [`Ask::allows`]: whether the system lets us use this app, or what the agent hears if not.
+    fn allows(&self, _app: &App, _level: Level, _over: &dyn Fn() -> bool) -> Result<bool, String> {
+        Ok(false)
     }
 
     /// What the system lets us use, for the person to read, where it can be less than every app.
-    fn lets(&self) -> Option<String> {
+    fn allowed(&self) -> Option<String> {
         None
     }
 
@@ -139,7 +139,7 @@ impl Host {
         let updating = |by| format!("updating: {by} asked for it, and until it is done no agent is served");
         let served = self.work.closed_by().map_or("ready".to_owned(), updating);
         let served = if self.is_stopped() { "stopped".to_owned() } else { served };
-        [Some(served), self.window.lets()].into_iter().flatten().collect::<Vec<_>>().join("\n")
+        [Some(served), self.window.allowed()].into_iter().flatten().collect::<Vec<_>>().join("\n")
     }
 
     /// Asks the person, who may be surprised by it: any program can want this.

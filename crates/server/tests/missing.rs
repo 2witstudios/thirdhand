@@ -25,6 +25,12 @@ fn click() -> Value {
     json!([{"do": "click", "target": "Import"}])
 }
 
+fn named(run: u64, name: &str) -> hands::fake::FakeApp {
+    let mut other = apps::form(run);
+    (other.app.name, other.app.key) = (name.into(), format!("test.{name}"));
+    other
+}
+
 /// For how many apps it was asked for, and nothing else was asked or done.
 fn lacked(desk: &Desk) -> usize {
     assert!(desk.record().is_empty() && desk.person.asked.lock().unwrap().is_empty());
@@ -74,6 +80,45 @@ fn the_call_goes_on_once_the_person_has_allowed_it() {
     let (_, text) = read(&c.answer(id));
     assert!(!text.contains("has to allow it"), "{text}");
     until(|| desk.record().len() == 1);
+}
+
+/// The person takes their time, and another agent has work elsewhere.
+#[test]
+fn whoever_uses_another_app_isnt_held_up() {
+    let desk = Desk::new(vec![apps::form(1), named(2, "Other")]);
+    desk.person.forbids.store(true, SeqCst);
+    desk.person.away.store(true, SeqCst);
+    let mut waits = desk.client();
+    let id = waits.post_act("Form", click());
+    until(|| lacked(&desk) == 1);
+    assert!(desk.fake.world().front == Some(99), "the person has their app in front");
+    // Only the first one is locked.
+    desk.person.only.store(true, SeqCst);
+    let (ok, text) = desk.client().look("Other");
+    assert!(ok, "{text}");
+    desk.person.away.store(false, SeqCst);
+    has(&read(&waits.answer(id)).1, "has to allow it");
+}
+
+/// Minutes may have passed since they were asked.
+#[test]
+fn the_app_and_the_rules_are_looked_at_again_once_it_is_allowed() {
+    for ended in [true, false] {
+        let (desk, mut c, id) = waiting();
+        if ended {
+            desk.fake.world().apps[0].app.running = false;
+        } else {
+            // It isn't one any more that agents may use at all.
+            desk.fake.world().apps[0].app.kind = hands::Kind::OffLimits;
+        }
+        desk.person.yes.store(true, SeqCst);
+        desk.person.forbids.store(false, SeqCst);
+        desk.person.away.store(false, SeqCst);
+        let (ok, text) = read(&c.answer(id));
+        assert!(!ok);
+        has(&text, if ended { "isn't running" } else { "off limits" });
+        assert!(desk.record().is_empty());
+    }
 }
 
 #[test]
