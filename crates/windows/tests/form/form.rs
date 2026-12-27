@@ -12,6 +12,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
+use crate::own;
+
 const NAME: usize = 1;
 const NEWS: usize = 2;
 const PLAN: usize = 3;
@@ -27,6 +29,8 @@ const NAP: usize = 12;
 const TABS: usize = 13;
 const ROWS: usize = 14;
 const LINES: usize = 15;
+const RISE: usize = 16;
+const SHUT: usize = 17;
 
 static BOOK: OnceLock<String> = OnceLock::new();
 
@@ -78,6 +82,16 @@ fn command(window: HWND, id: usize, code: u32, control: HWND) {
         (NAP, BN_CLICKED) => {
             told("Nap");
             std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+        (RISE, BN_CLICKED) => {
+            told("Rise");
+            // SAFETY: a window of ours, which hears of it as WM_TIMER.
+            unsafe { SetTimer(Some(window), RISE, 200, None) };
+        }
+        (SHUT, _) => {
+            told("Shut");
+            // SAFETY: a window of ours.
+            let _ = unsafe { DestroyWindow(window) };
         }
         (LINES, LBN_SELCHANGE) => told(&format!("Line={}", ask(control, LB_GETCURSEL, 0, 0))),
         (SAVE, _) => told("Save"),
@@ -142,6 +156,11 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
                 let on = if GetForegroundWindow() == h { MF_ENABLED } else { MF_GRAYED };
                 let _ = EnableMenuItem(HMENU(w.0 as _), SAVE as u32, MF_BYCOMMAND | on);
             }
+        }
+        WM_TIMER => {
+            // SAFETY: the timer of that button, which is for once.
+            let _ = unsafe { KillTimer(Some(h), w.0) };
+            come_forward(h);
         }
         WM_NOTIFY => notified(l),
         WM_CHAR => told(&format!("key {}", w.0)),
@@ -222,6 +241,7 @@ fn fill(window: HWND) {
     add(window, w!("Button"), "Before", tab, BEFORE, 220);
     add(window, label, "Ready", 0, READY, 250);
     add(window, w!("Button"), "Nap", tab, NAP, 280);
+    add(window, w!("Button"), "Rise", tab, RISE, 310);
 }
 
 /// As the app a person is using.
@@ -249,7 +269,8 @@ pub(crate) fn note_in(book: String) {
     let _ = BOOK.set(book);
 }
 
-pub(crate) fn run(front: bool, lists_only: bool) {
+pub(crate) fn run(shows: &str) {
+    let front = shows == "front";
     let bars = INITCOMMONCONTROLSEX {
         dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32,
         dwICC: ICC_BAR_CLASSES | ICC_TAB_CLASSES | ICC_LISTVIEW_CLASSES,
@@ -266,6 +287,7 @@ pub(crate) fn run(front: bool, lists_only: bool) {
             ..Default::default()
         };
         RegisterClassW(&class);
+        own::register();
         let title = if front { w!("Someone's app") } else { w!("Contract") };
         let (x, menu) = if front { (420, None) } else { (20, menu().ok()) };
         let (style, plain) = (WS_OVERLAPPEDWINDOW, WINDOW_EX_STYLE(0));
@@ -277,7 +299,7 @@ pub(crate) fn run(front: bool, lists_only: bool) {
             x,
             20,
             360,
-            400,
+            430,
             None,
             menu,
             None,
@@ -288,10 +310,14 @@ pub(crate) fn run(front: bool, lists_only: bool) {
             let _ = ShowWindow(window, SW_SHOW);
             come_forward(window);
         } else {
-            if lists_only {
+            if shows == "lists" {
                 lists(window)
             } else {
                 fill(window)
+            }
+            // Only where it is asked for: whoever presses everything would press this too.
+            if shows == "form" {
+                add(window, own::CLASS, "Shut", WS_TABSTOP.0 as i32, SHUT, 340);
             }
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
         }

@@ -37,7 +37,7 @@ pub(crate) fn list() -> Value {
             "inputSchema": {"type": "object", "additionalProperties": false, "properties": {
                 "app": text("Name or app ID"),
                 "file": text("Absolute path of a file to open in it"),
-                "filter": text("Only lines containing this, for big windows"),
+                "filter": text("Only lines containing this, for big windows. A ref such as e12 shows that control's text whole, if it was cut"),
             }},
         },
         {

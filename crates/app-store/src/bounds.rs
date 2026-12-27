@@ -107,7 +107,13 @@ impl Bounds {
         let (path, query) = path.split_once('?').unwrap_or((path, ""));
         let parts: Vec<&str> = path.split('/').collect();
         let line = format!("{method} {path}");
-        if !ALLOWED.iter().chain(self.1).any(|a| fits(a, &line)) {
+        // The one id an address can have comes fourth, and is something.
+        let mut plain = parts.clone();
+        if let Some(id) = plain.get_mut(3).filter(|id| !id.is_empty()) {
+            *id = "*";
+        }
+        let plain = format!("{method} {}", plain.join("/"));
+        if !ALLOWED.iter().chain(self.1).any(|a| *a == plain) {
             return Err(Trouble::OutOfBounds(line));
         }
         // "/v1/<type>/<id>/…"
@@ -157,7 +163,7 @@ impl Bounds {
             .filter(|d| !d.is_null())
             .chain([data].into_iter().filter(|d| d.is_array()))
         {
-            for one in target.as_array().unwrap_or(&vec![target.clone()]) {
+            for one in each(target) {
                 let (kind, id) = (one["type"].as_str().unwrap_or(""), one["id"].as_str().unwrap_or(""));
                 if !ours.contains(id) {
                     self.know(kind, id)?;
@@ -177,7 +183,7 @@ impl Bounds {
     /// Learns the ids in an answer to a request that passed `check`. Never another app.
     pub fn learn(&mut self, answer: &Value) {
         for list in [&answer["data"], &answer["included"]] {
-            for one in list.as_array().unwrap_or(&vec![list.clone()]) {
+            for one in each(list) {
                 if let (Some(kind), Some(id)) = (one["type"].as_str(), one["id"].as_str())
                     && kind != "apps"
                 {
@@ -188,16 +194,9 @@ impl Bounds {
     }
 }
 
-fn fits(allowed: &str, line: &str) -> bool {
-    let (mut a, mut b) = (allowed.split('/'), line.split('/'));
-    loop {
-        match (a.next(), b.next()) {
-            (None, None) => return true,
-            (Some("*"), Some(id)) if !id.is_empty() => {}
-            (Some(x), Some(y)) if x == y => {}
-            _ => return false,
-        }
-    }
+/// The things in a list, or the one thing it is instead.
+fn each(list: &Value) -> &[Value] {
+    list.as_array().map_or(std::slice::from_ref(list), Vec::as_slice)
 }
 
 #[cfg(test)]

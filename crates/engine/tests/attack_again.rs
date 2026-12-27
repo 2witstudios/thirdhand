@@ -65,7 +65,8 @@ fn with_job(risk: Risk) -> Caller {
     common::may("test.app", &[risk].iter().map(what).collect::<Vec<_>>())
 }
 fn judge(kind: Kind, caller: &Caller, action: Action, view: &View) -> Verdict {
-    let case = Case { app: app(kind), action, view, marked: false, stood: false, now: Moment::default() };
+    let case =
+        Case { app: app(kind), action, view, gone: &[], marked: false, stood: false, now: Moment::default() };
     Guard::default().judge(&common::table(caller), case, None)
 }
 /// Whether it would be done without a question.
@@ -125,10 +126,10 @@ fn did(what: &str) -> Vec<Does> {
 /// Says yes, after doing something to the desktop.
 struct Meanwhile<F: Fn(&mut World) + Sync>(Arc<Fake>, F);
 impl<F: Fn(&mut World) + Sync> Ask for Meanwhile<F> {
-    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
         (self.1)(&mut self.0.world());
         self.0.pass(Duration::from_millis(10));
-        Said::Once
+        common::only_this(question)
     }
 }
 fn while_asked(desk: &Desk, steps: &Value, change: impl Fn(&mut World) + Sync) {

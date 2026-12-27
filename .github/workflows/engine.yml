@@ -28,6 +28,15 @@ jobs:
         if: always() && github.event_name == 'pull_request'
         run: cargo run -q -p rules -- commits "${{ github.event.pull_request.base.sha }}..HEAD"
 
+  # Whether what only Windows compiles still does, minutes before a Windows machine would say so. Nothing is linked or run.
+  windows-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - *checkout
+      - *rust
+      - run: rustup target add x86_64-pc-windows-msvc && ./check.sh windows
+
   engine:
     runs-on: ubuntu-latest
     timeout-minutes: 10

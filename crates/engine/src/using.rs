@@ -7,15 +7,18 @@ use crate::draft::{SMALL, nameless, other};
 use crate::found::Found;
 use crate::habit::{Habit, habit};
 use crate::hands::{self, App};
+use crate::known::SAVES;
 use crate::money::amounts;
 use crate::names::{self, Answers, answers};
 use crate::place::Site;
 use crate::price::Prices;
 use crate::reach::MANY;
 use crate::risk::{Risk, blank, legible, opens, title, told};
-use crate::saving::{saves_more, sets};
+use crate::saving::saves_more;
 use crate::says::{agreed, asked_beside, asked_of, refused, risks, said_around, scope, sentence};
-use crate::view::{Control, Role, Tick, View};
+use crate::sentences::unsaved;
+use crate::set::{about, does, idle, in_dialogs, sets, writes_only};
+use crate::view::{Control, Role, View};
 
 /// Whether using it chooses it, or turns it on or off.
 pub(crate) fn chooses(c: &Control) -> bool {
@@ -55,19 +58,16 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
     used_in(app, c, view, scope(app, view, Some(c)))
 }
 
-/// The same for one that may be a command of the window without a button there: File > Save. Every source below is asked
-/// for what it knows, and none of them knows of another. All that they find counts; only [`Kind::lets_off`] leaves
-/// something out.
+/// The same for one that may be a command of the window without a button there: File > Save. Every one of [`SOURCES`] is
+/// asked for what it knows, and none of them knows of another. All that they find counts.
 pub(crate) fn used_in(app: &App, c: &Control, view: &View, around: &[Control]) -> Option<Found> {
     let step = Step::of(app, c, view, around);
     let mut all = Fact::default();
-    for (source, find) in SOURCES {
-        if !step.kind.lets_off(source) {
-            let fact = find(&step);
-            all.risks.extend(fact.risks);
-            all.says.extend(fact.says);
-            all.to.extend(fact.to);
-        }
+    for (_, find) in SOURCES.iter().filter(|(leaves_out, _)| !leaves_out(step.kind)) {
+        let fact = find(&step);
+        all.risks.extend(fact.risks);
+        all.says.extend(fact.says);
+        all.to.extend(fact.to);
     }
     let only_goes = !all.to.is_empty() && all.risks.iter().all(|r| matches!(r, Risk::Go | Risk::Unread));
     let title = match &all.to[..] {
@@ -79,7 +79,7 @@ pub(crate) fn used_in(app: &App, c: &Control, view: &View, around: &[Control]) -
     let shown = !(view.partial() || step.more || names::agrees(&c.label) && all.says.is_empty());
     if !only_goes && kept(c) && shown && !at_once(&step.texts) && told(&c.label) {
         let what = vec![c.role.word().to_owned(), c.label.clone()];
-        // Save keeps what is there already. Whatever is filled in for another button is what it makes.
+        // Whatever is filled in for a button that isn't known is what it makes.
         let makes = step.kind == Kind::Makes && around.iter().any(|o| o.id != c.id && sets(o));
         found.habit = habit(app, view, around, Some(c.id), what).map(|h| Habit { makes, ..h });
     }
@@ -96,6 +96,8 @@ enum Kind {
     /// "Create", or any other name in a dialog that isn't known: it agrees to that as well, and is asked about whatever
     /// that is.
     Makes,
+    /// "Apply", or "Save" in a dialog: it keeps what the dialog says and what is set there.
+    Keeps,
     /// "Cancel".
     Refuses,
     /// It saves the open document, and that is all.
@@ -108,21 +110,6 @@ enum Kind {
     Does,
 }
 
-/// Something that knows a part of what a step comes to.
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Source {
-    Address,
-    Name,
-    Unknown,
-    Warnings,
-    Agreed,
-    Filled,
-    Picture,
-    Refused,
-    Saved,
-    Unread,
-}
-
 /// What one of them found.
 #[derive(Default)]
 struct Fact<'v> {
@@ -133,40 +120,37 @@ struct Fact<'v> {
     to: Vec<Site>,
 }
 
+type Leaves = fn(Kind) -> bool;
 type Finds = for<'s, 'v> fn(&'s Step<'v>) -> Fact<'v>;
 
-const SOURCES: [(Source, Finds); 10] = [
-    (Source::Name, |s| Fact::from(s.named.clone())),
-    (Source::Agreed, |s| s.agreed()),
-    (Source::Filled, |s| s.filled()),
-    (Source::Picture, |s| s.picture()),
-    (Source::Refused, |s| s.refused()),
-    (Source::Saved, |s| s.saved()),
-    (Source::Warnings, |s| s.warnings()),
-    (Source::Unread, |s| Fact::from(s.unread())),
-    (Source::Unknown, |s| Fact::from(s.named.is_empty().then_some(Risk::Unclear))),
-    (Source::Address, |s| s.address()),
+/// All that know a part of what a step comes to, each with the kinds of step it is left out of, and why. Nothing else
+/// ever is, and where a step leads is always told.
+const SOURCES: [(Leaves, Finds); 11] = [
+    // What a topic speaks of is only read.
+    (|k| k == Kind::Looks, |s| Fact::from(s.named.clone())),
+    (|k| !matches!(k, Kind::Agrees | Kind::Makes | Kind::Keeps), |s| s.agreed()),
+    (|k| !matches!(k, Kind::Agrees | Kind::Makes), |s| s.filled()),
+    (Kind::is_harmless, |s| s.chosen()),
+    // Icons without a name are everywhere, and none of them changes what "Copy" or "Cancel" does.
+    (Kind::is_harmless, |s| s.picture()),
+    (|k| k != Kind::Refuses, |s| s.refused()),
+    (|k| k != Kind::Saves, |s| s.saved()),
+    // What its window says of an answer is all told by what it agrees to, or refuses.
+    (|k| !matches!(k, Kind::Makes | Kind::Does), |s| s.warnings()),
+    // Whatever wasn't read can be the question, or a warning. In a dialog nothing is one of these two then; no long page
+    // is ever read whole.
+    (|k| matches!(k, Kind::Known | Kind::Looks), |s| Fact::from(s.unread())),
+    (
+        |k| !matches!(k, Kind::Makes | Kind::Keeps | Kind::Does),
+        |s| Fact::from(s.named.is_empty().then_some(Risk::Unclear)),
+    ),
+    (|_| false, |s| s.address()),
 ];
 
 impl Kind {
-    /// All that is ever left out, and why. Where it leads never is.
-    fn lets_off(self, source: Source) -> bool {
-        match source {
-            Source::Address => false,
-            // What a topic speaks of is only read.
-            Source::Name => self == Kind::Looks,
-            // What its window says of an answer is all told by what it agrees to, or refuses.
-            Source::Warnings => !matches!(self, Kind::Makes | Kind::Does),
-            Source::Agreed | Source::Filled => !matches!(self, Kind::Agrees | Kind::Makes),
-            // Icons without a name are everywhere, and none of them changes what "Copy" or "Cancel" does.
-            Source::Picture => !matches!(self, Kind::Agrees | Kind::Makes | Kind::Does),
-            Source::Refused => self != Kind::Refuses,
-            Source::Saved => self != Kind::Saves,
-            Source::Unknown => !matches!(self, Kind::Makes | Kind::Does),
-            // Whatever wasn't read can be the question, or a warning. In a dialog nothing is one of these two then; no
-            // long page is ever read whole.
-            Source::Unread => matches!(self, Kind::Known | Kind::Looks),
-        }
+    /// Whether it does nothing of its own there.
+    fn is_harmless(self) -> bool {
+        matches!(self, Kind::Refuses | Kind::Saves | Kind::Known | Kind::Looks)
     }
 }
 
@@ -229,15 +213,14 @@ impl<'v> Step<'v> {
         step.named = step.name();
         step.named.extend(names::risks(if step.more { value } else { "" }));
         step.kind = match answer {
-            _ if step.topic && (c.role != Role::Link || c.leads.is_some()) => Kind::Looks,
+            _ if step.topic && (c.role != Role::Link || c.website().is_some()) => Kind::Looks,
             _ if agrees => Kind::Agrees,
             Some(_) => Kind::Refuses,
-            None if names::saves(&c.label) && !step.more && !saves_more(app, around, Some(c)) => Kind::Saves,
+            None if SAVES.names(&c.label) && !step.more && !saves_more(app, around, Some(c)) => Kind::Saves,
             None if step.is_known() => Kind::Known,
-            None if view.dialog(c.id).is_some() && step.named.is_empty() && !names::commits(&c.label) => {
-                Kind::Makes
-            }
-            None => Kind::Does,
+            None if view.dialog(c.id).is_none() || !step.named.is_empty() => Kind::Does,
+            None if names::commits(&c.label) => Kind::Keeps,
+            None => Kind::Makes,
         };
         step
     }
@@ -267,7 +250,7 @@ impl<'v> Step<'v> {
 
     /// Where a link leads, unless it stays on its own website.
     fn address(&self) -> Fact<'v> {
-        let to = self.c.leads.iter().filter(|_| self.c.role == Role::Link && !self.c.stays());
+        let to = self.c.website().into_iter().filter(|_| self.c.role == Role::Link && !self.c.stays());
         let to: Vec<Site> = to.cloned().collect();
         let unread = to.contains(&Site::Untold).then_some(Risk::Unread);
         Fact { risks: to.iter().map(|_| Risk::Go).chain(unread).collect(), to, ..Fact::default() }
@@ -305,12 +288,10 @@ impl<'v> Step<'v> {
 
     /// Everything the window says, in lists too: that is what an answer agrees to.
     fn agreed(&self) -> Fact<'v> {
-        let mut says = said_around(self.app, self.around, self.c, true);
-        if self.kind == Kind::Makes {
-            // What is ticked there counts by what ticking it does, below.
-            let ticked = |t: &str| self.around.iter().any(|o| o.tick.is_some() && o.label == t);
-            says.retain(|t| sentence(t) || !ticked(t));
-        }
+        // Nothing is done in what is only listed there, nor by the name of a list: "Format".
+        let keeps = self.kind == Kind::Keeps;
+        let mut says = said_around(self.app, self.around, self.c, !keeps);
+        says.retain(|t| !keeps || !names::thing(t));
         Fact { risks: agreed(&says, &self.prices), says, ..Fact::default() }
     }
 
@@ -320,23 +301,28 @@ impl<'v> Step<'v> {
         let mut found = Vec::new();
         for set in self.around.iter().filter(|o| o.id != self.c.id && (sets(o) || other(o))) {
             found.push(Risk::Unclear);
-            // Nobody agrees to a box that isn't ticked.
-            if set.tick == Some(Tick::Off) {
-                continue;
-            }
-            let label = if set.role.writes() && names::detail(&set.label) { "" } else { &set.label };
-            for text in [label, &*set.value] {
-                // Whatever is made can be called anything.
-                if self.kind != Kind::Makes {
-                    found.extend(risks(text));
-                }
-                // A choice also does what making it would. What is written in a field is only text.
-                found.extend(names::risks(text).into_iter().filter(|_| !set.role.writes()));
-            }
-            let costs = self.prices.cost(&set.label) || self.prices.cost(&set.value);
-            found.extend(costs.then_some(Risk::Pay));
+            found.extend(does(set, None, &self.prices));
         }
         Fact::from(found)
+    }
+
+    /// A button also does what is chosen in every dialog that is open there: "Send" beside a ticked "Delete original", or
+    /// in one that only asks once more. What else stands there is no part of it: another button, what is written in a
+    /// field, or the name of a row.
+    fn chosen(&self) -> Fact<'v> {
+        let all = &self.view.controls;
+        let is = |o: &Control| sets(o) && !writes_only(o) && o.id != self.c.id;
+        let is = |o: &Control| is(o) && (o.role != Role::Row || self.kind == Kind::Keeps);
+        let open = in_dialogs(all).filter(|(_, o)| is(o) && self.view.dialog(self.c.id).is_some());
+        Fact::from(open.flat_map(|(at, set)| {
+            let unread = set.tick.is_some() && blank(&set.label) && !idle(set);
+            // An answer has every text around it already.
+            let told = || {
+                matches!(self.kind, Kind::Agrees | Kind::Makes) && self.around.iter().any(|o| o.id == set.id)
+            };
+            let about = about(all, at).filter(|_| !told());
+            does(set, about, &self.prices).into_iter().chain(unread.then_some(Risk::Unread))
+        }))
     }
 
     /// Nobody knows what a picture says that couldn't be read.
@@ -370,12 +356,15 @@ impl<'v> Step<'v> {
         Fact { risks: refused(&all, &self.c.label, form), says: self.sentences(), ..Fact::default() }
     }
 
-    /// "Replace the old one?" In a large window that is about something else.
+    /// "Replace the old one?", or a dialog called "Delete recurring event". In a large window a question is about something
+    /// else.
     fn saved(&self) -> Fact<'v> {
         if !self.dialog {
             return Fact::default();
         }
-        let says = self.sentences();
-        Fact { risks: asked_of(&says, &self.prices), says, ..Fact::default() }
+        let mut says = self.sentences();
+        says.retain(|t| !unsaved(t));
+        let title = self.around.first().map_or_else(Vec::new, |dialog| risks(&dialog.label));
+        Fact { risks: [asked_of(&says, &self.prices), title].concat(), says, ..Fact::default() }
     }
 }

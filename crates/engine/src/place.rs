@@ -36,6 +36,8 @@ pub enum Site {
     Tools,
     /// It can't be told. Never the same as allowed.
     Untold,
+    /// None, for a link: its address is for an app, such as `mailto:`.
+    App,
 }
 
 impl Place {
@@ -100,16 +102,9 @@ impl Place {
 
     /// The same without these pages around it.
     pub(crate) fn without(&self, gone: &[Arc<Page>]) -> Place {
-        let mut within: Option<Place> = None;
-        for place in self.pages() {
-            if let Place::Page(page) = place
-                && !gone.contains(&page)
-            {
-                let around = if let Some(Place::Page(around)) = within { Some(around) } else { None };
-                within = Some(Place::Page(Arc::new(Page { site: page.site.clone(), within: around })));
-            }
-        }
-        within.unwrap_or_else(|| self.clone())
+        let left: Vec<&Arc<Page>> = self.within().filter(|page| !gone.contains(page)).collect();
+        let put = |within, page: &&Arc<Page>| Some(Arc::new(Page { site: page.site.clone(), within }));
+        left.iter().rfold(None, put).map_or_else(|| self.clone(), Place::Page)
     }
 
     /// Whether it is part of a web page.
@@ -132,6 +127,20 @@ fn owner(rest: &str) -> &str {
 /// Schemes of pages that come with an app that is no browser, or stand on this computer. A browser has others of its own
 /// that show a website's text, such as a reader's view, so any that isn't here can't be told.
 const LOCAL: [&str; 2] = ["file", "app"];
+
+/// Schemes that a browser keeps to itself, beside those of its own pages.
+const KEEPS: &str = "http https about data blob javascript view-source filesystem file app devtools";
+
+/// Whether a browser hands this address to an app: it has a scheme, and neither one of the browser's own nor the one of
+/// the page that the link is on.
+fn for_an_app(address: &str, page: &str) -> bool {
+    let scheme = |address: &str| address.split_once(':').map(|(scheme, _)| scheme.to_ascii_lowercase());
+    let sound = |b: u8| b.is_ascii_alphanumeric() || b"+-.".contains(&b);
+    // "C:" is a drive.
+    let is_one = |s: &str| s.len() > 1 && s.as_bytes()[0].is_ascii_alphabetic() && s.bytes().all(sound);
+    let keeps = |s: &str| KEEPS.split(' ').any(|k| k == s) || s.ends_with("-extension");
+    scheme(address).is_some_and(|s| is_one(&s) && !keeps(&s) && scheme(page).is_none_or(|own| own != s))
+}
 
 /// An address without what comes after `#` or `?`.
 fn bare(address: &str) -> &str {
@@ -158,12 +167,27 @@ impl Site {
         }
     }
 
-    /// Whose page a link leads to, by its address, on the page with this one. Nothing for one that stays on its page
-    /// (`#`) or runs something: that is a button that looks like a link.
+    /// Whose page a link leads to, by its address, on the page with this one, or that it leads to an app. Nothing for one
+    /// that stays on its page (`#`) or in the browser and runs something: that is a button that looks like a link.
     pub fn linked(address: &str, page: &str) -> Option<Site> {
         let without = |a: &str| a.split('#').next().unwrap_or("").to_owned();
         let web = ["http:", "https:"].iter().any(|s| address.starts_with(s));
-        (web && without(address) != without(page)).then(|| Site::of(address))
+        if !web {
+            return for_an_app(address, page).then_some(Site::App);
+        }
+        (without(address) != without(page)).then(|| Site::of(address))
+    }
+
+    /// Whether a browser may hand it to an app when somebody types this. Any scheme that it doesn't keep to itself may be an
+    /// app's: "tel:911" is one, though it looks like a port. Only behind a whole host a number can't be anything else.
+    pub(crate) fn for_an_app(typed: &str) -> bool {
+        let typed: String = typed.trim().chars().filter(|c| !c.is_control()).collect();
+        let port = |rest: &str| {
+            let port = rest.split(['/', '?', '#']).next().unwrap_or("");
+            !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit())
+        };
+        let whole = |host: &str| host.contains('.') || host.eq_ignore_ascii_case("localhost");
+        for_an_app(&typed, "") && !typed.split_once(':').is_some_and(|(host, rest)| whole(host) && port(rest))
     }
 
     /// Where a browser goes when somebody types this. Nothing unless that can be told: anything else may be
@@ -235,6 +259,7 @@ impl fmt::Display for Site {
             Site::Host(host) => host,
             Site::Local => "a page that is no website's",
             Site::Tools | Site::Untold => "a website that can't be told",
+            Site::App => "another app",
         })
     }
 }
