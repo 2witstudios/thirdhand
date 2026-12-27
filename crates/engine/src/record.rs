@@ -142,10 +142,13 @@ impl FrontRecord {
         Some(theirs)
     }
 
-    /// The person clicked or typed on in this app, which is in front by our doing and hasn't gone back yet. It is theirs
-    /// from here on. If another app is in front by now, nothing changes.
+    /// The person goes on in this app, which is in front by our doing and hasn't gone back yet. It is theirs from here on.
+    /// Say so only for what they can have meant for it: a click made once they could see it there, or a key after a
+    /// pause. Whoever was typing as it came goes on for a few keys, and those were meant for their own app, which is still
+    /// to come back. While the front is lent nothing changes, nor if another app is in front by now.
     pub fn kept(&mut self, run: u64) {
-        if self.front.app == Some(run) {
+        let lent = self.ours.iter().any(|o| o.run == run && o.until.is_none());
+        if self.front.app == Some(run) && !lent {
             (self.front.theirs, self.front.by, self.awaited) = (Some(run), Who::Person, None);
             self.ours.retain(|o| o.run != run);
         }

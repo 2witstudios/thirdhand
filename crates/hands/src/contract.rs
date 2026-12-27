@@ -45,6 +45,10 @@ pub trait Stage {
     /// The app in front, by its run, found out in a way of the stage's own: not from [`Hands::person`] or
     /// anything it goes by.
     fn front(&self) -> Option<u64>;
+    /// The controls that work only in front on this platform, by their names. All others have to work from behind.
+    fn only_in_front(&self) -> &[&str] {
+        &[]
+    }
 }
 
 /// The result of one test: what went wrong, if anything did.
@@ -134,14 +138,16 @@ fn permit(s: &dyn Stage, action: Action) -> Checked<Permit> {
     }
 }
 
-/// Does it, in front if it doesn't work from behind.
+/// Does it, and in front if the stage names its control as one that works only there.
 fn act(s: &dyn Stage, action: Action) -> Checked<(Answer, Ticket)> {
     let permit = permit(s, action)?;
     let (ticket, told) = (permit.ticket(), s.told());
+    let name = permit.action().control().map_or(String::new(), |c| c.label.clone());
     match timed(s, "act", |h| h.act(permit, h.now() + LONGEST_CALL)) {
         Ok(answer) => Ok((answer, ticket)),
         Err(Trouble::NeedsFront(unused)) => {
             ensure(s.told() == told, || format!("it says it needs the front, and did it: {:?}", s.told()))?;
+            ensure(s.only_in_front().contains(&&*name), || format!("\"{name}\" has to work from behind"))?;
             front::lent(s, unused)
         }
         Err(e) => Err(format!("act: {e:?}")),
