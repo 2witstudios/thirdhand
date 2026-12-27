@@ -45,7 +45,7 @@ It isn't for the rest of the window. If a message's text changes while its Send 
 
 ## 5. Knowing that the client is PurePoint
 
-Not built. It comes with `app/mac` (HAND-3.1), behind `Who`. Until then nobody is vouched for, nothing is let through in between, and every question goes to thirdhand's window. What follows is the plan. What is marked [to test] hasn't been tried, and what is marked [source] was read in PurePoint's code and not tried either.
+Not built. It comes with `app/mac` (HAND-3.1), behind `Who`. Until then nobody is vouched for, nothing is let through in between, and every question goes to thirdhand's window. What follows is the plan. What is marked [tested] was tried on a hosted Mac with macOS 26.7.3 and PurePoint 0.21.0, as it is delivered ([run 52047872295](https://github.com/2witstudios/thirdhand/actions/runs/52047872295), branch `pu/mac-gate`).
 
 **PurePoint's daemon connects to thirdhand's socket itself** for questions that go to a chat. The first line of [`link`](../crates/server/src/link.rs) allows that already. The relay, `thirdhand mcp`, stays for everyone else. Its signature is thirdhand's own, whoever started it, so nothing that comes through it is vouched for.
 
@@ -61,7 +61,7 @@ Not built. It comes with `app/mac` (HAND-3.1), behind `Who`. Until then nobody i
 
 **By audit token.** The kernel makes one for each process. It holds the process ID and a version that changes whenever the number is given out again or the process runs another program, so a token never comes to mean something else.
 
-1. Take the token of the other end from the connection itself, when it is accepted: `getsockopt(SOL_LOCAL, LOCAL_PEERTOKEN)`. Whether the kernel notes it when the peer connects, or looks the process up when asked, decides if this is safe [to test: connect, hand the socket to a child, end, and ask]. If it looks up, use XPC, where the kernel puts the sender's token on every message and `xpc_connection_set_peer_code_signing_requirement` has the system check it.
+1. The app connects by XPC, not by the socket. There the kernel puts the sender's token on every message, and `xpc_connection_set_peer_code_signing_requirement` has the system check it. The socket won't do: `getsockopt(SOL_LOCAL, LOCAL_PEERTOKEN)` looks the process up when asked, and doesn't keep who connected [tested: once the client ran another program, the token was that program's]. An agent's program could connect, leave the socket to a child, and then turn into the real app.
 2. `SecCodeCopyGuestWithAttributes` with `kSecGuestAttributeAudit` gives the running code of that token.
 3. `SecCodeCheckValidity` against a designated requirement written into thirdhand: Apple's chain, a Developer ID certificate, PurePoint's team, and the identifier of the app, not the daemon's.
 
@@ -76,12 +76,18 @@ Not built. It comes with `app/mac` (HAND-3.1), behind `Who`. Until then nobody i
 
 ### Can an agent get the real app to introduce a daemon of its choice?
 
-This has to be answered on a hosted Mac before any of it is built. If an agent can, the plan is chosen again. PurePoint's code as it is now suggests three ways:
+Yes, if the app introduces whatever daemon it uses. All three ways that its code suggested work [tested]:
 
-- **Its environment.** The app starts `pu-engine` with the environment it was started with itself, and the daemon takes its home from `HOME` [source]. An agent can start a second copy of the app with another `HOME`. The daemon it starts then keeps its state where the agent says, and doesn't know that agent as one of its own [to test].
-- **A daemon that was there first.** The app takes over a daemon that already answers, if its file is the same as the app's own [source]. An agent can start the real `pu-engine` before the app does. So being the daemon the app uses is not enough: it has to be one the app started.
-- **A replaced helper.** With no `pu-engine` in its bundle, the app looks for one in `PATH` and then in `~/.cargo/bin` [source]. An agent can copy the app, take the helper out and start the copy. The app's own program is still signed, and whether checking the running app notices the missing helper is open [to test].
+- **Its environment.** A copy of the app started with another `HOME` started the real `pu-engine` as its child, and that served a socket under the agent's `HOME`. Every signature was right. Such a daemon keeps its state where the agent says, and doesn't know that agent as one of its own.
+- **A daemon that was there first.** The agent started the real `pu-engine` before the app. The app used it and started none itself. The signature was right; only the parent was wrong.
+- **A replaced helper.** From a copy of the app with `pu-engine` taken out or exchanged, the app ran the agent's program as its child. The running app still passed `SecCodeCheckValidity`; only the check of the app on disk failed (-67054 and -67021). The agent's program itself failed PurePoint's requirement (-67050).
 
-What would close them, if the tests bear it out: the app introduces only a process it started itself, from its own bundle, with an environment it made itself and the home from the user's account; and thirdhand also checks the introduced process by its token, against PurePoint's team and the identifier `pu-engine`.
+So no single check is enough. An introduction counts only if all of these hold:
+
+1. The app started the process itself, from its own bundle. This closes the second way.
+2. It started it with an environment it made itself, and with the home from the user's account, not from `HOME`. This closes the first.
+3. thirdhand checks the introduced process by its token, against PurePoint's team and the identifier `pu-engine`, and checks the app on disk too (`SecStaticCodeCheckValidity`). This closes the third.
+
+The first two are PurePoint's to build, and thirdhand can't check the second from outside. So it takes introductions only from a version of the app that has both. None of this has been tried yet: when it is built, the three ways are tried again and each must be refused.
 
 One thing no introduction closes. PurePoint counts a process it can't trace to an agent as the person, for example one started through `launchctl` or `ssh localhost`, and its contract says so. An agent with a full shell can answer the real daemon that way.
