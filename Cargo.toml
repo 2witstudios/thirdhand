@@ -1,0 +1,43 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "rules"]
+# Prototypes and experiments, each with its own rules.
+exclude = ["windows", "spike"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+publish = false
+repository = "https://github.com/2witstudios/thirdhand"
+
+[workspace.dependencies]
+engine = { path = "crates/engine" }
+hands = { path = "crates/hands" }
+
+# A platform crate can't inherit these, since it needs `unsafe`. It lists its own.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+unreachable_pub = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+disallowed_methods = "deny"
+
+# Little to debug with, and a tenth of the disk.
+[profile.dev]
+debug = "line-tables-only"
+
+# The generated runs need speed, and the checks that overflow and `debug_assert` give.
+[profile.proof]
+inherits = "release"
+debug = "line-tables-only"
+debug-assertions = true
+overflow-checks = true
