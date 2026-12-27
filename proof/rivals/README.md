@@ -37,7 +37,7 @@ A tool that can't do a job by design is marked "not for this", with the line of 
 Each is the newest version on the day of the run, set up as its makers' documentation says, word for word in `setup/`, with what it sends to its makers turned off where it allows that. Each does a job by the fastest route its own documentation recommends, several steps in one call where it can.
 
 - **thirdhand**, the prototype of this repository.
-- **Cua Driver** and **agent-desktop**, the two most used that work on both systems.
+- **Cua Driver** and **agent-desktop**, which both work on Mac and Windows.
 - **Playwright MCP**, for jobs 4 and 7: the browser tool with the most downloads on npm in the month before (49 million; Chrome DevTools MCP 14, agent-browser 13).
 
 Nothing of ours is in their environment, and they run only on GitHub's hosted machines.
