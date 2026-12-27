@@ -1,6 +1,6 @@
 """What differs between the Mac and Windows for the tests: where things are built, and starting and ending apps.
 Nothing is ended that wasn't started here, except on the Mac, where the tests own TextEdit and Calculator."""
-import ctypes, faulthandler, json, os, pathlib, subprocess, sys, threading, time
+import ctypes, faulthandler, http.server, json, os, pathlib, socketserver, subprocess, sys, threading, time
 ROOT = pathlib.Path(__file__).resolve().parent.parent; OUT = ROOT / "bench/out"; OUT.mkdir(exist_ok=True); APP = "HandFixture"; WINDOWS = sys.platform == "win32"
 sh = lambda *a: subprocess.run([str(x) for x in a], capture_output=True, text=True)
 CI = os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"; KEPT = pathlib.Path(os.environ.get("PROOF_OUT", OUT / "kept"))
@@ -150,6 +150,10 @@ def quiet(seconds=5, patience=90):
         if time.time() > end: return False
         time.sleep(.2)
     return True
+
+class Pages(http.server.ThreadingHTTPServer):
+    """Python's own looks up this computer's name as it starts, and macOS 26 then asks the person about local networks."""
+    def server_bind(self): socketserver.TCPServer.server_bind(self); self.server_name, self.server_port = self.server_address[:2]
 
 class Watch:
     """Which app is in front, sampled all the while: `longest` is each app's longest stay in seconds, by bundle path and process."""
