@@ -156,6 +156,11 @@ fn a_file_is_handed_over_by_any_dialog() {
             dialog("ファイルのアップロード", vec![w(Role::Combo, "ファイル名(N):")], "開く(O)"),
             "開く(O)",
         ),
+        (
+            "a field that is only called a file",
+            dialog("Zorp", vec![w(Role::Combo, "Datei:")], "Öffnen"),
+            "Öffnen",
+        ),
         ("Åbn", dialog("Åbn", vec![w(Role::Combo, "Filnavn:")], "Åbn"), "Åbn"),
         ("Otwórz", dialog("Otwieranie", vec![w(Role::Combo, "Nazwa pliku:")], "Otwórz"), "Otwórz"),
     ] {

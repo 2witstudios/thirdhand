@@ -153,3 +153,44 @@ fn a_name_in_curly_quotes_is_a_name() {
         assert!(q.always.is_some(), "{question} {:?}", q.each_time);
     }
 }
+
+/// The same as with "Delete this message?", in a window that asks without a question mark.
+#[test]
+fn nor_is_it_where_the_window_only_says_what_to_type() {
+    let own = vec![
+        w(Role::Window, "Mail"),
+        text("Lunch on Friday"),
+        w(Role::Window, "Question"),
+        text("Type DELETE to confirm that this message goes."),
+        w(Role::Field, "Word").holds("DELETE"),
+        w(Role::Button, "Delete"),
+    ];
+    let offered = asked(own.clone(), "Delete").always.is_some();
+    assert!(
+        !offered || !covers(own, "Delete", "The contract"),
+        "it deletes another message without a question"
+    );
+}
+
+#[test]
+fn an_order_is_paying_whoever_it_is_said_to_belong_to() {
+    let mut lasting = Vec::new();
+    for button in ["Confirm your order", "Confirm my order"] {
+        let q = asked(window(vec![w(Role::Button, button)]), button);
+        lasting.extend((q.always.is_some() || q.for_job.is_some()).then_some(button));
+    }
+    assert!(lasting.is_empty(), "{lasting:?}");
+}
+
+/// A dialog that says what comes, without asking, doesn't say either which message that is.
+#[test]
+fn a_dialog_that_only_says_what_comes_names_nothing() {
+    for (says, button) in [
+        ("This will move all messages.", "Move"),
+        ("The message will be archived.", "Archive"),
+        ("Type DELETE to confirm that this message goes.", "Zorp"),
+    ] {
+        let q = asked(over(vec![text("Lunch on Friday")], says, button), button);
+        assert!(q.always.is_none() && q.each_time.is_some(), "{}", q.what);
+    }
+}

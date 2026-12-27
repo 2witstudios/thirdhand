@@ -120,13 +120,20 @@ pub(crate) fn gives(words: &str) -> bool {
 pub(crate) fn loses(text: &str, words: &str) -> bool {
     let words_of_it = bare(words);
     let what = [" format ", " quick format "].iter().find_map(|formats| words_of_it.strip_prefix(formats));
-    let letter = |w: &str| {
-        let w = w.trim_matches(['(', ')', '[', ']']).strip_suffix([':', '：']);
-        w.is_some_and(|w| w.len() == 1 && w.starts_with(|c: char| c.is_ascii_alphabetic()))
-    };
-    let formats =
-        what.is_some_and(|what| DRIVES.has(&format!(" {what}")) || text.split_whitespace().any(letter));
-    formats || LOSES.has(words) || LOSES_UNSPACED.holds(words)
+    let drive = what.is_some_and(|what| DRIVES.has(&format!(" {what}")));
+    drive
+        || words.contains(" format") && letter(&readable(text))
+        || LOSES.has(words)
+        || LOSES_UNSPACED.holds(words)
+}
+
+/// Whether a drive's letter is in it: one that stands alone, with a colon after it or after the marks around it.
+fn letter(text: &str) -> bool {
+    text.match_indices([':', '∶', '꞉', 'ː']).any(|(at, _)| {
+        let mut before =
+            text[..at].chars().rev().skip_while(|c| !c.is_alphanumeric()).take_while(|c| c.is_alphanumeric());
+        before.next().is_some_and(|c| c.is_ascii_alphabetic()) && before.next().is_none()
+    })
 }
 
 /// Whether a button of this name is on every page of a form but the last.

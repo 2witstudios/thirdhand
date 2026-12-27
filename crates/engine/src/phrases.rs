@@ -164,3 +164,11 @@ pub(crate) static ADDRESSES: List = List::new(
     direcciones, endereço, endereços, indirizzo, indirizzi, adres, adresbalk, adress, adresfält, adresi, adresowy, \
     адрес, адресная, العنوان, כתובת, 地址, 地址栏, 網址, アドレス, 주소",
 );
+/// What stands before a thing and says no more than which or whose it is.
+pub(crate) static WHOSE: List = List::new(
+    "\
+    the, a, an, my, your, our, this, der, die, das, den, dem, diese, diesen, meine, meinen, deine, deinen, ihre, ihren, \
+    unsere, le, la, l, les, mon, ma, mes, ton, ta, votre, vos, notre, ce, cette, el, los, las, mi, tu, su, este, esta, \
+    o, os, as, meu, minha, seu, sua, il, lo, i, mio, mia, tuo, tua, suo, questo, questa, het, de, mijn, je, jouw, uw, \
+    deze, dit, min, mitt, din, ditt, moje, swoje, twoje",
+);

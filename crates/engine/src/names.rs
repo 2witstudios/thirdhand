@@ -76,11 +76,20 @@ fn spoken(clear: &str, words: &str) -> Vec<Risk> {
 pub(crate) fn said(lexicon: &Lexicon, words: &str) -> Vec<Risk> {
     let thing = |rest: &str| THINGS.is(rest) || THINGS_UNSPACED.is(rest);
     let mut risks = Vec::new();
-    for words in std::iter::once(words.to_owned()).chain(once(words)) {
+    for words in [Some(words.to_owned()), once(words), plain(words)].into_iter().flatten() {
         let hits = lexicon.find(&words).into_iter();
         risks.extend(hits.filter(|(r, hit)| *r == Risk::Delete || !thing(&words[hit.to..])).map(|(r, _)| r));
     }
     distinct(risks)
+}
+
+/// The same words without "the", "your" and the like between them: whoever confirms "your order" confirms an order.
+fn plain(words: &str) -> Option<String> {
+    let all: Vec<&str> = words.split_whitespace().collect();
+    let [first, between @ .., last] = &all[..] else { return None };
+    let kept = between.iter().copied().filter(|w| !WHOSE.all().any(|whose| whose == *w));
+    let kept: Vec<&str> = [*first].into_iter().chain(kept).chain([*last]).collect();
+    (kept.len() < all.len()).then(|| format!(" {} ", kept.join(" ")))
 }
 
 /// Whether it is only the name of a thing where it is no button's: "Format", "Order".
