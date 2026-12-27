@@ -178,6 +178,18 @@ impl Site {
         (without(address) != without(page)).then(|| Site::of(address))
     }
 
+    /// Whether a browser may hand it to an app when somebody types this. Any scheme that it doesn't keep to itself may be an
+    /// app's: "tel:911" is one, though it looks like a port. Only behind a whole host a number can't be anything else.
+    pub(crate) fn for_an_app(typed: &str) -> bool {
+        let typed: String = typed.trim().chars().filter(|c| !c.is_control()).collect();
+        let port = |rest: &str| {
+            let port = rest.split(['/', '?', '#']).next().unwrap_or("");
+            !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit())
+        };
+        let whole = |host: &str| host.contains('.') || host.eq_ignore_ascii_case("localhost");
+        for_an_app(&typed, "") && !typed.split_once(':').is_some_and(|(host, rest)| whole(host) && port(rest))
+    }
+
     /// Where a browser goes when somebody types this. Nothing unless that can be told: anything else may be
     /// searched for, or be completed to something else.
     pub(crate) fn typed(text: &str) -> Option<Site> {

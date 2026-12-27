@@ -230,3 +230,78 @@ fn a_file_in_any_other_app_is_free() {
         assert!(!never(&desk, &desk.does(&[("open", "plan.txt", "")])), "{kind:?}");
     }
 }
+
+/// Where the cursor is can be unknown, and Return opens what is chosen all the same.
+#[test]
+fn return_opens_what_is_chosen_wherever_the_cursor_is() {
+    for (row, file) in [("plan.txt", true), ("Taxes", false)] {
+        for focus in [Some(Id(1099)), None] {
+            for key in ["return", "cmd+return"] {
+                let desk = files(row, Answer::Never);
+                desk.fake.world().apps[0].focus = focus;
+                let out = desk.does(&[("press", key, "")]);
+                assert_eq!(out.text.contains(NEVER), file, "{row} {focus:?} {key}: {}", out.text);
+            }
+        }
+    }
+}
+
+/// What Return comes to in this field, which holds this. Whether it is refused as something that starts an app.
+fn sent_from(kind: Kind, field: &str, holds: &str, step: (&str, &str, &str)) -> bool {
+    let field = w(Role::Field, field).holds(holds);
+    let mut all = vec![w(Role::Window, "Window"), field, done(w(Role::Button, "Go"))];
+    if kind == Kind::Browser {
+        all.push(w(Role::Page, "Shop").at(SHOP));
+    }
+    let desk = desk(FakeApp::new(1, "App", all), kind, Answer::Never);
+    desk.fake.world().apps[0].focus = Some(Id(1002));
+    desk.does(&[step]).text.contains(NEVER)
+}
+
+const GOES: [(&str, &str, &str); 3] =
+    [("press", "return", ""), ("press", "alt+return", ""), ("click", "Go", "")];
+
+#[test]
+fn an_address_for_an_app_that_is_typed_starts_it() {
+    let address = |holds, step| sent_from(Kind::Browser, "Address and search bar", holds, step);
+    for step in GOES {
+        for to in [
+            "mailto:ana@example.com",
+            " MAILTO:ana@example.com",
+            "mail\tto:ana@example.com",
+            "tel:911",
+            "x-app://a",
+        ] {
+            assert!(address(to, step), "{to:?} {step:?}");
+        }
+        for to in [
+            "https://example.com/",
+            "example.com",
+            "example.com:8080",
+            "example.com:8080/a",
+            "localhost:3000",
+            "about:blank",
+            "file:///a/b.txt",
+            "red tulips",
+            "",
+        ] {
+            assert!(!address(to, step), "{to:?} {step:?}");
+        }
+    }
+}
+
+#[test]
+fn a_file_that_is_typed_where_files_are_kept_starts_an_app() {
+    let typed = |field, holds, step| sent_from(Kind::Files, field, holds, step);
+    for step in GOES {
+        for to in ["D:\\Papers\\plan.txt", "/papers/plan.txt", "plan.txt", "mailto:ana@example.com"] {
+            assert!(typed("Address bar", to, step), "{to:?} {step:?}");
+        }
+        for to in ["D:\\Papers\\Taxes", "D:\\", "Documents"] {
+            assert!(!typed("Address bar", to, step), "{to:?} {step:?}");
+        }
+        // Its new name, and what is looked for.
+        assert!(!typed("Name", "plan.txt", step) && !typed("Search Documents", "plan.txt", step), "{step:?}");
+    }
+    assert!(typed("Go to folder", "/papers/plan.txt", GOES[0]), "a path says what it is");
+}

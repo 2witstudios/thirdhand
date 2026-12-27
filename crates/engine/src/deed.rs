@@ -8,6 +8,7 @@ use crate::hands::{Action, App, Kind};
 use crate::known::ON_PAGE;
 use crate::list::distinct;
 use crate::names::file;
+use crate::own::address;
 use crate::place::Site;
 use crate::reach::{Thing, reach};
 use crate::reason::signs_in;
@@ -77,20 +78,37 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
 }
 
 /// Whether it starts an app, which can be asked not to come in front and comes all the same: by itself, by a file that is
-/// opened where files are kept, or by a link whose address is for one. What isn't called like a file can be a folder.
+/// opened where files are kept, or by an address that is for one, of a link or typed. What isn't called like a file can be
+/// a folder.
 fn starts(app: &App, action: &Action, view: &View) -> bool {
     let files = app.kind == Kind::Files;
     let one = |c: &Control| file(&c.label);
     // Keys, menus and buttons open whatever is selected.
     let selected = || view.controls.iter().any(|c| (c.selected || view.focus == Some(c.id)) && one(c));
+    let by_key = matches!(action, Action::Keys(chord, _) if chord.commands() || chord.key == "return");
+    // A path says what it is, and anything else could be the new name of a file.
+    let path = |f: &Control| f.value.contains(['/', '\\']) || address(&f.label);
+    let typed = |f: &Control| match app.kind {
+        _ if f.in_page() || !f.role.writes() || ON_PAGE.names(&f.label) => false,
+        Kind::Browser => Site::for_an_app(&f.value),
+        Kind::Files => path(f) && (file(&f.value) || Site::for_an_app(&f.value)),
+        _ => false,
+    };
+    let beside = matches!(action, Action::Press(c) if c.role == Role::Button && !c.in_page()
+        && view.around(c.id).iter().any(typed));
     let opened = |thing: &Thing| match thing {
         Thing::Opened(c) => one(c) || c.selected && selected(),
-        Thing::Hidden(_) => matches!(action, Action::Keys(chord, _) if chord.commands()) && selected(),
+        // Wherever the cursor is, Return opens what is selected.
+        Thing::Hidden(_) | Thing::Sent(None, _) => by_key && selected(),
         Thing::Item(path) => path.iter().any(|p| opens(p)) && selected(),
         _ => thing.controls().iter().any(|c| c.role != Role::Row && opens(&c.label)) && selected(),
     };
-    let to_an_app = |thing: &Thing| thing.controls().iter().any(|c| c.leads == Some(Site::App));
+    let to_an_app = |thing: &Thing| match thing {
+        Thing::Address(c) | Thing::Sent(Some(c), _) if typed(c) => true,
+        _ => thing.controls().iter().any(|c| c.leads == Some(Site::App)),
+    };
     matches!(action, Action::Start(_))
+        || beside
         || reach(app, action, view).iter().any(|thing| to_an_app(thing) || files && opened(thing))
 }
 

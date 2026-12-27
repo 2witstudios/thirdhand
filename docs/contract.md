@@ -374,7 +374,7 @@ One table of rules says it, and nothing else does. A rule has an answer: **allow
 | `change` | what is known to be harmless, below | allow | allow |
 | `send`, `delete`, `pay`, `publish`, `install`, `share`, `upload` | by its name, or by what the window says that it agrees to | ask | allow |
 | `unclear` | everything else | ask | allow |
-| `front` | come in front, when a step works no other way and the person's hands are still; start an app or open a file, also from the file manager or by a link whose address is for an app (`mailto:`), which can bring it there | allow | allow |
+| `front` | come in front, when a step works no other way and the person's hands are still; start an app or open a file, also from the file manager or by an address that is for an app (`mailto:`), of a link or typed, which can bring it there | allow | allow |
 | `sign_in` | with a saved login; not built yet | ask | ask |
 | an app | without a rule of its own | **ask** | allow |
 | a website | without a rule of its own, or one that can't be told | **ask** | allow |
@@ -404,7 +404,7 @@ What is done on a website is answered for that website, and for the app only by 
 
 **A link says where it leads**, if the platform can tell (`Control.leads`). To another page of its own website it is looking, unless its name does something, below. To another website it needs that one, and the question says so: `open and use bank.example.org with the link “Your account”`. So it does if its name does something as well: `click “Pay now” on example.com, which opens and uses bank.example.org`. Without an address it is judged by its name, like a button. An address that couldn't be read is `Site::Untold` and asks, and so does a link without a name.
 
-**What `front` can't stop.** An app also comes in front where nothing says that it will: a website that hands over to an app by itself, a menu's "Show in Finder", a link whose address couldn't be read, a link to a website in an app that is no browser, and in the file manager whatever isn't called like a file, since it can be a folder. All of these stay as free as they are without the rule. So do addresses that a browser keeps to itself, such as `javascript:` and `about:`.
+**What `front` can't stop.** An app also comes in front where nothing says that it will: a website that hands over to an app by itself, a menu's "Show in Finder", a link or a suggestion whose address couldn't be read (on Windows that is every link until the hands there read where they lead), a link to a website in an app that is no browser, and in the file manager whatever isn't called like a file, since it can be a folder: also a file whose ending is hidden, and a program typed by its bare name. All of these stay as free as they are without the rule. So do addresses that every browser keeps to itself, such as `javascript:` and `about:`. Any other scheme that is typed counts as an app's, a browser's own settings and a search such as `site:example.com` too, since only the browser knows which are.
 
 **What a name does is the same on everything that carries it**: a button, a link, a tab, a key, a menu's item. It does something if it
 

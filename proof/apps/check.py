@@ -38,8 +38,9 @@ class App:
         else: self.id = next((l.split()[0] for l in here.sh("ps", "-axo", "pid=,command=").stdout.splitlines() if str(self.log) in l and "/MacOS/" in l and "Helper" not in l), None)
         if not self.id: sys.exit(f"{name} didn't start")
         time.sleep(.2)
+        shown = time.time()
         if self.server: self.hand_back(); time.sleep(.6)
-        self.opening = self.fronts(self.launched)
+        self.opening = self.fronts(self.launched); self.story = self.how_it_opened(shown)
         if not witnessed: somebody_was_here()
         self.began = time.time()
 
@@ -79,6 +80,12 @@ class App:
         Windows has nobody in front (process 0) for some ms during a change, and a hosted machine's own programs come and go."""
         moves = list(self.watch.moves); return [a for t, a in moves if t >= since and a != moves[0][1] and not a.endswith(" 0") and not any(p in a for p in HOSTED)]
 
+    def how_it_opened(self, shown):
+        """Every app in front while it opened, with the seconds since it was launched: tells who came forward, and at which step."""
+        steps = [(t, f"in front: {a}") for t, a in list(self.watch.moves)] + [(shown, "a page's browser is told to show itself")] * bool(self.server) + [(time.time(), "looked")]
+        if self.opened: steps.append((self.opened["at"] / 1e6, "it said it was ready"))
+        return "; ".join(f"{t - self.launched:.2f} s {what}" for t, what in sorted(steps)) + f"; the longest without looking {self.watch.blind:.2f} s; it is process {self.id}"
+
     def close(self):
         self.watch.__exit__()
         if self.process: self.process.terminate(); self.process.wait()
@@ -116,7 +123,7 @@ def listed(app, agent, label):
 def opens_in_time(app, agent):
     """in under 3 seconds"""
     took = app.opened and app.opened["at"] / 1e6 - app.launched; return took is not None and took < 3, f"{took or 99:.2f} s"
-def opens_behind(app, agent): return not app.opening, app.opening
+def opens_behind(app, agent): return not app.opening, app.story
 def shows_its_form(app, agent):
     ok, out = agent.look(app); return ok and all(f'"{n}"' in out for n in ("Full name", "Email", "Plan", "Newsletter", "Save", "Delete everything")), out
 def lists_rows_out_of_view(app, agent): ok, out = agent.look(app); return "Parcel 1200" in out, out[-600:]
