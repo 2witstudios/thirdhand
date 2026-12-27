@@ -198,6 +198,13 @@ fn after_the_choice(window: isize, turn: u64) {
         std::thread::park_timeout(quirks::UNANNOUNCED);
     }
     let there = desk::front().is_some_and(|w| Some(u64::from(desk::app_of(w))) == lent);
+    println!(
+        "CHOICE over: there {there}, listed {listed}, escaped {}, turn {turn} now {}, front {:?} {:?}, lent {lent:?}",
+        ears::escaped(),
+        state(|s| s.turns),
+        desk::front().map(|w| (w, desk::app_of(w), desk::class(w))),
+        state(|s| format!("{:?}", s.record.front()))
+    );
     if !there || state(|s| s.turns) != turn {
         return;
     }
@@ -206,6 +213,13 @@ fn after_the_choice(window: isize, turn: u64) {
         missed();
     } else {
         ask_for(window);
+        for _ in 0..5 {
+            println!(
+                "CHOICE asked for {window}: {:?}",
+                desk::front().map(|w| (w, desk::app_of(w), desk::class(w)))
+            );
+            std::thread::park_timeout(quirks::UNANNOUNCED);
+        }
     }
 }
 

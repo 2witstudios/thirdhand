@@ -373,6 +373,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             if key.ExtraInformation as usize != OURS {
                 touched([VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher());
                 ears().clicked.store(0, SeqCst);
+                println!("KEY {:#x} flags {:#x}", key.VKey, key.Flags);
                 let was = ears().escaped.load(SeqCst) && u32::from(key.Flags) & RI_KEY_BREAK != 0;
                 ears().escaped.store(was || key.VKey == VK_ESCAPE.0, SeqCst);
             }
