@@ -130,10 +130,14 @@ else:
     def remove_app(at): import shutil; shutil.rmtree(at)
     CHROME_ID = "com.google.Chrome"
     def chrome_up(profile, url):
-        app = front_app(); name = app[:app.index(".app/") + 4] if ".app/" in app else ""
-        sh("open", "-g", "-n", "-a", "/Applications/Google Chrome.app", "--args", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--disable-sync", url)
-        return (lambda: next(int(l.split()[0]) for l in sh("ps", "-axo", "pid=,command=").stdout.splitlines() if profile in l and "/MacOS/Google Chrome " in l),
-                lambda: sh("open", name if name.endswith(".app") and "Chrome" not in name else "/System/Library/CoreServices/Finder.app"))
+        """A Chrome of our own, behind the app in front. It takes the front as it starts, whatever `open` was asked, but not if it starts hidden."""
+        was = front_app().rsplit(" ", 1)[-1]; pid = lambda: next(int(l.split()[0]) for l in sh("ps", "-axo", "pid=,command=").stdout.splitlines() if profile in l and "/MacOS/Google Chrome " in l)
+        sh("open", "-g", "-j", "-n", "-a", "/Applications/Google Chrome.app", "--args", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--disable-sync", url)
+        return pid, lambda: (_app(pid(), "unhide"), bring(was))
+    def _app(pid, do): sh("osascript", "-l", "JavaScript", "-e", f"ObjC.import('AppKit'); $.NSRunningApplication.runningApplicationWithProcessIdentifier({pid}).{do}")
+    def bring(pid):
+        """Gives an app the front as it is. `open` would have Finder make a window, which then lies over the others."""
+        if pid.isdigit(): _app(pid, "activateWithOptions(2)")
     def chrome_down(profile): sh("pkill", "-f", profile)
     _cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics").CGEventSourceSecondsSinceLastEventType
     _cg.restype, _cg.argtypes = ctypes.c_double, [ctypes.c_int32, ctypes.c_uint32]

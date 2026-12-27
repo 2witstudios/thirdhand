@@ -16,5 +16,14 @@
    "goes": "when the menu step takes any control that is a menu bar to accessibility"},
   {"name": "a file dialog opens in front of the person", "apps": ["electron", "web"], "checks": ["file_picker_stays_behind"], "systems": ["Windows 26100"],
    "why": "Clicked from behind, the app's file dialog opened in front, and was still there a second later. The other toolkits' stay behind.",
-   "goes": "when the front is given back as soon as a click has moved it"}
+   "goes": "when the front is given back as soon as a click has moved it"},
+  {"name": "a SwiftUI pop-up has no name", "apps": ["swiftui"], "checks": ["form"], "systems": ["macOS 15", "macOS 26"],
+   "why": "SwiftUI shows a Picker's label as a text of its own beside the pop-up, and gives the pop-up none. So nothing is called “Plan”.",
+   "goes": "when a control without a name takes the one of the text beside it"},
+  {"name": "Electron's page isn't there at the first look", "apps": ["electron"], "checks": ["shows_its_form"], "systems": ["macOS 15", "macOS 26"],
+   "why": "Electron builds its page for accessibility only once asked, and that takes some seconds. The first look returns the empty window as if it were all. For Chrome it waits.",
+   "goes": "when a look waits for Electron's page too, or says that it isn't there yet"},
+  {"name": "a question from macOS is not named", "apps": ["appkit", "swiftui", "electron", "web"], "checks": ["question_from_macos"], "systems": ["macOS 15", "macOS 26"],
+   "why": "While macOS asks the person something, no app comes forward. The step says only that, not that a question is open and waits for the person.",
+   "goes": "when a step that can't get the front looks for macOS's own question and says so"}
 ]
