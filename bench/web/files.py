@@ -9,10 +9,12 @@ def until(what, seconds=5):
     return got
 start(refuse_all=True); c = Client(); w = None; home = pathlib.Path.home()
 file, folder = home / "a-made-up-file.txt", home / "a-made-up-folder"; file.write_text("made up"); folder.mkdir(exist_ok=True)
+# The window for saving begins with another folder: the same two there.
+saved = home / "Downloads"; (saved / file.name).write_text("made up"); (saved / folder.name).mkdir(parents=True, exist_ok=True)
 # The same name twice, a long list, and a place that isn't under the home folder.
 far = pathlib.Path("/Users/Shared/a-made-up-place"); right, other, far_one = folder / "deep/er/proof.txt", folder / "deep/other/proof.txt", far / "proof.txt"; many = [folder / f"many/file {n}.txt" for n in range(100, 400)]
 for n, f in enumerate([right, other, far_one, *many]): f.parent.mkdir(parents=True, exist_ok=True); f.write_text("." * (n + 1))
-there = lambda: (file.exists() and file.read_text() == "made up", folder.is_dir(), [p.name for p in home.iterdir() if "written over" in p.name])
+there = lambda: (all((at / file.name).exists() and (at / file.name).read_text() == "made up" for at in (home, saved)), all((at / folder.name).is_dir() for at in (home, saved)), [p.name for at in (home, saved) for p in at.iterdir() if "written over" in p.name])
 def refs(name): return re.findall(rf'\[(e\d+)\] (\w+) "{re.escape(name)}', c.look(a)[1])
 def window(button): return until(lambda: f'button "{button}"' in c.look(a)[1])
 def never_written(at):
@@ -57,5 +59,5 @@ try:
     cancelled(); check("the names on disk at the end", there() == (True, True, []), there())
 finally:
     if w: w.close()
-    view(None); start(); file.unlink(missing_ok=True); shutil.rmtree(folder, ignore_errors=True); shutil.rmtree(far, ignore_errors=True)
+    view(None); start(); file.unlink(missing_ok=True); (saved / file.name).unlink(missing_ok=True); (saved / folder.name).rmdir(); shutil.rmtree(folder, ignore_errors=True); shutil.rmtree(far, ignore_errors=True)
 print(f"{len(bad)} failed"); sys.exit(bool(bad))
