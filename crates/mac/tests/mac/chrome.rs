@@ -34,7 +34,7 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let ok = std::panic::catch_unwind(|| match std::env::var("WAY") {
             Ok(way) if std::env::var("THEIRS").is_ok() => typing(&way),
-            Ok(way) if way == "reads" || way == "restores" => reads(way == "restores"),
+            Ok(way) if way == "reads" => reads(&std::env::var("PRESS").unwrap_or_default()),
             Ok(way) => comes_up(&way),
             Err(_) => open(),
         }).is_ok();
@@ -203,8 +203,9 @@ fn comes_up(way: &str) {
     nap(6000);
 }
 
-/// What an agent sees of Chrome's tabs, and whether it asks to bring pages back. With `restores`, says yes to that.
-fn reads(restores: bool) {
+/// What an agent sees of Chrome's tabs, and whether it asks to bring pages back. Presses the control of this name, if there
+/// is one.
+fn reads(press: &str) {
     nap(300);
     let mac = Mac::default();
     let app = mac.find("Google Chrome").expect("Chrome is installed");
@@ -219,7 +220,7 @@ fn reads(restores: bool) {
         } else if asks {
             println!("asks Restore");
         }
-        if asks && restores {
+        if c.label == press {
             let table = Table::new(Caller::at(Level::Full), Vec::new());
             let action = Action::Press(c.clone());
             let app = app.clone();

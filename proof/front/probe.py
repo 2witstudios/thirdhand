@@ -3,7 +3,7 @@
   probe.py opening          Chrome opened as the checks do it, and with one thing left out or added each time
   probe.py hands PROGRAM    Chrome opened by the new hands, which are to give the front back
 """
-import base64, collections, http.server, json, os, pathlib, random, re, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.request
+import collections, http.server, json, os, pathlib, random, re, shutil, subprocess, sys, tempfile, threading, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path[:0] = [str(ROOT / "bench"), str(ROOT / "proof/apps")]
 import check, here
 KEEP = ROOT / "build/front"; KEEP.mkdir(parents=True, exist_ok=True)
@@ -153,35 +153,25 @@ def pages():
             asked.append((time.time(), self.path)); self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(f"<title>{self.path[1:]}</title>{self.path[1:]}".encode())
     s = here.Pages(("127.0.0.1", 0), Page); threading.Thread(target=s.serve_forever, daemon=True).start(); at = f"http://127.0.0.1:{s.server_port}"
     file = KEEP / "page.html"; file.write_text(f"<title>Opened</title>Opened<img src='{at}/shown'>"); return at, asked, str(file)
-def set_going_on():
-    """In Chrome's own settings, "Continue where you left off": it is protected against being written in from outside. Chrome lets itself be told only in a profile that isn't at its usual place, so it's made elsewhere and then put there."""
-    away = KEEP / "profile"; shutil.rmtree(away, ignore_errors=True); shutil.rmtree(OWN, ignore_errors=True)
-    here.sh("open", "-g", "-n", "-a", CHROME, "--args", f"--user-data-dir={away}", *KEEPS, "--remote-debugging-port=9333", "about:blank"); time.sleep(6)
-    # Its own pages can't be named as it is started, only once it runs.
-    page = json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:9333/json/new?chrome://settings/onStartup", method="PUT"), timeout=10)); time.sleep(4)
-    said = tell(page["webSocketDebuggerUrl"], "new Promise(r => chrome.settingsPrivate.setPref('session.restore_on_startup', 1, '', () => chrome.settingsPrivate.getPref('session.restore_on_startup', p => r(JSON.stringify(p)))))")
-    if json.loads(said.get("result", {}).get("value", "{}")).get("value") != 1: sys.exit(f"the setting wasn't taken: {said}")
-    time.sleep(1); quit_it(); shutil.rmtree(OWN, ignore_errors=True); away.rename(OWN)
-def tell(address, what):
-    """One line of script in a page of Chrome's, over its debugging port."""
-    host, path = address.removeprefix("ws://").split("/", 1); name, port = host.split(":"); s = socket.create_connection((name, int(port)), 10)
-    s.sendall(f"GET /{path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
-    f = s.makefile("rb")
-    while f.readline().strip(): pass
-    body = json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": what, "awaitPromise": True, "returnByValue": True}}).encode()
-    s.sendall(bytes([0x81, 0xFE]) + len(body).to_bytes(2, "big") + bytes(4) + body)  # its mask is zero, so the text stays as it is
-    n = f.read(2)[1]; n = int.from_bytes(f.read(2), "big") if n == 126 else n; return json.loads(f.read(n))["result"]
-def used(at, kind="opens a new tab"):
+def set_going_on(program):
+    """Continue where you left off: chosen on Chrome's own settings page, by a press, as a person does. Written in from outside, or carried over from another profile, Chrome throws it away."""
+    here.sh("open", "-a", CHROME); time.sleep(4)
+    here.sh("osascript", "-e", 'tell application "System Events"', "-e", 'keystroke "l" using command down', "-e", "delay 0.5", "-e", 'keystroke "chrome://settings/onStartup"', "-e", "delay 0.5", "-e", "key code 36", "-e", "end tell"); time.sleep(4)
+    said = seen(program, "Continue where you left off"); time.sleep(2); quit_it()
+    here.sh("open", "-g", "-a", CHROME); time.sleep(5); quit_it()  # what Chrome doesn't trust it drops as it starts, so it counts only after a restart
+    have = [json.loads(f.read_text()).get("session", {}).get("restore_on_startup") for f in (OWN / "Default/Preferences", OWN / "Default/Secure Preferences") if f.exists()]
+    if 1 not in have: sys.exit(f"the setting wasn't taken: {have}; {said}")
+def used(at, kind="opens a new tab", program=None):
     """A profile someone has used: past its first run, and quit with two windows open, of two tabs each, the first of them pinned."""
     quit_it(); shutil.rmtree(OWN, ignore_errors=True); OWN.mkdir(parents=True)
-    if kind == "goes on where they left off": set_going_on()
     (OWN / "First Run").touch(); here.sh("open", "-g", "-a", CHROME); time.sleep(5); quit_it()  # what is new in Chrome it shows once, and now it has
+    if kind == "goes on where they left off": set_going_on(program)
     for name, extra in (("one", ["--new-window"]), ("two", []), ("three", ["--new-window"]), ("four", [])):
         here.sh("open", "-g", "-n", "-a", CHROME, "--args", *KEEPS, *extra, f"{at}/{name}"); time.sleep(3)
         if name == "one": pinned = here.sh("osascript", "-e", 'tell application "System Events" to tell process "Google Chrome" to click (first menu item of menu 1 of menu bar item "Tab" of menu bar 1 whose name starts with "Pin")'); pinned.returncode and print("  not pinned:", pinned.stderr.strip()[:200])
-def seen(program, way="reads"):
-    """Chrome's windows, and its tabs as an agent sees them. The way `restores` also says yes if Chrome asks to bring pages back."""
-    return ["window " + w for w in windows()] + run(program, WAY=way).stdout.strip().splitlines()
+def seen(program, press=""):
+    """Chrome's windows, and its tabs as an agent sees them. `press` names a control to press there."""
+    return ["window " + w for w in windows()] + run(program, WAY="reads", PRESS=press).stdout.strip().splitlines()
 
 def run(program, **env):
     out = subprocess.run([program, "--ignored"], capture_output=True, text=True, timeout=120, env={**os.environ, "THIRDHAND_TRACE": "1", **env})
@@ -191,20 +181,20 @@ def run(program, **env):
 def session(program):
     """Last time's windows, tabs and pinned tab: do they come back as when the person starts Chrome, if it starts without a window that is asked for later, by the hands or by a second Chrome?"""
     said = Said(); at, asked, file = pages(); end_hard = lambda: (here.sh("pkill", "-9", "-x", "Google Chrome"), time.sleep(2)); table = []
-    for kind, how in (("opens a new tab", "quit"), ("opens a new tab", "ended hard"), ("goes on where they left off", "quit"), ("goes on where they left off", "ended hard")):
+    for kind, how in (("goes on where they left off", "quit"), ("goes on where they left off", "ended hard")) * 2:
         for env in ({}, {"PAGE": file}):
             now = {}
-            for way in ("the person", "later", "second"):
-                used(at, kind); left = seen(program); (quit_it if how == "quit" else end_hard)(); finder_first(); began = time.time(); hands = ""
+            for way in ("the person", "second"):
+                used(at, kind, program); left = seen(program); (quit_it if how == "quit" else end_hard)(); finder_first(); began = time.time(); hands = ""
                 if way == "the person": here.sh("open", "-a", CHROME, *env.values()); time.sleep(6)
                 else: out = run(program, WAY=way, **env); hands = " ".join(l.split(" ", 1)[1] for l in out.stdout.splitlines() if "answered" in l) + " " + out.stderr.strip()[-600:]
-                if kind.startswith("goes on"): print("  the setting now:", [json.loads(f.read_text()).get("session") for f in (OWN / "Default/Preferences", OWN / "Default/Secure Preferences") if f.exists()], flush=True)
+                if kind.startswith("goes on"): print("  the setting now:", [json.loads(f.read_text()).get("session", {}).get("restore_on_startup") for f in (OWN / "Default/Preferences", OWN / "Default/Secure Preferences") if f.exists()], flush=True)
                 asked_then = sorted({p for t, p in asked if t >= began}); now[way] = seen(program)
                 print(f"\n{kind}, {how}, {'a page' if env else 'only opened'}, {way}\n  left: {left}\n  now:  {now[way]}\n  asked for again: {asked_then}", flush=True)
                 if hands: print(f"  the hands: {hands}\n  macOS: " + "; ".join(f"{r['at'] - began:.2f} s {r['app']} {r['pid']} {r['what']}" for r in list(said.rows) if r["at"] >= began), flush=True)
-                if "asks Restore" in now[way]: seen(program, "restores"); time.sleep(4); after = seen(program); now[way] += ["after a yes:", *after]; print(f"  after a yes: {after}", flush=True)
+                if "asks Restore" in now[way]: seen(program, "Restore"); time.sleep(8); after = seen(program); now[way] += ["after a yes:", *after]; print(f"  after a yes: {after}", flush=True)
                 now[way] = sorted(now[way]) + asked_then
-            for way in ("later", "second"): same = now["the person"] == now[way]; table.append((kind, how, "a page" if env else "only opened", way, same)); print(f"  {way}: {'as when the person starts it' if same else 'DIFFERENT from when the person starts it'}", flush=True)
+            for way in ("second",): same = now["the person"] == now[way]; table.append((kind, how, "a page" if env else "only opened", way, same)); print(f"  {way}: {'as when the person starts it' if same else 'DIFFERENT from when the person starts it'}", flush=True)
     quit_it(); print(); [print(" | ".join(map(str, (*row[:4], "same" if row[4] else "DIFFERENT")))) for row in table]
 
 def typing(program):
