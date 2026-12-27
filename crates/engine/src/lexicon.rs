@@ -111,7 +111,6 @@ impl Lexicon {
                 let hit = |from| Hit { risk: e.risk, from, to: from + e.words.len() };
                 hits.extend(places(words, e.words, e.at).map(hit));
             }
-            hits.extend(self.again(words, word));
         }
         for (from, _, risk) in self.stems.find(words).filter(|(i, ..)| words[..*i].ends_with(' ')) {
             let to = words[from..].find(' ').map_or(words.len(), |n| from + n);
@@ -136,30 +135,9 @@ impl Lexicon {
         found
     }
 
-    /// The word that this one does again: "submit" for "resubmit". One with an entry of its own, as "release" has, says
-    /// itself what it does.
-    pub(crate) fn once<'a>(&self, word: &'a str) -> Option<&'a str> {
-        word.strip_prefix("re").filter(|_| word != "return" && !self.whole.contains_key(word))
-    }
-
-    /// What it does again.
-    fn again<'a>(&'a self, words: &'a str, word: &'a str) -> impl Iterator<Item = Hit> + 'a {
-        let once = self.once(word).and_then(|once| self.whole.get(once));
-        let entries = once.into_iter().flatten().filter(|e| e.risk.is_some());
-        entries.flat_map(move |e| {
-            let hit = |from| Hit { risk: e.risk, from, to: from + 2 + e.words.len() };
-            places(words, word, At::Anywhere).map(hit).filter(|h| {
-                let does =
-                    words[h.from + 2..].strip_prefix(e.words).is_some_and(|rest| rest.starts_with(' '));
-                let (first, last) = (h.from == 1, h.to == words.trim_end().len());
-                does && match e.at {
-                    At::Anywhere => true,
-                    At::Alone => first && last,
-                    At::First => first,
-                    At::Last => last,
-                }
-            })
-        })
+    /// Whether an entry begins with this word and speaks of a risk.
+    pub(crate) fn knows(&self, word: &str) -> bool {
+        self.whole.get(word).is_some_and(|all| all.iter().any(|e| e.risk.is_some()))
     }
 
     /// Whether an entry of several words begins a name: "go to checkout" is one, whatever "go to" is.

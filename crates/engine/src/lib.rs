@@ -11,6 +11,7 @@
 //! 5. [`receipt`] says what the app was then seen to be, if anything.
 //! 6. `report` puts it in words.
 
+mod again;
 mod asking;
 mod choosing;
 pub mod chord;
@@ -20,6 +21,7 @@ mod draft;
 pub mod engine;
 mod filled;
 mod find;
+mod found;
 mod front;
 pub mod guard;
 mod habit;

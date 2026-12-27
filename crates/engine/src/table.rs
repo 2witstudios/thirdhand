@@ -4,7 +4,8 @@
 //! 2. In one layer the closest rule counts: one for this button, for this place, for every place, for everything,
 //!    and then the layer's level. Of two just as close, the stricter. A rule for a button never lifts a "never".
 //! 3. Of the layers, the strictest counts.
-//! 4. A yes of the person's turns an "ask" into an "allow", and never a "never".
+//! 4. What couldn't be read is asked about where anything is at "never", since it could be that.
+//! 5. A yes of the person's turns an "ask" into an "allow", and never a "never".
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,7 +15,7 @@ use crate::hands::{App, Kind};
 use crate::jobs::Jobs;
 use crate::letters::readable;
 use crate::place::{Place, Site};
-use crate::rules::{Answer, By, Caller, From, Layer, Rule, What, Where, today};
+use crate::rules::{Answer, By, Caller, From, Layer, Rule, WHATS, What, Where, today};
 use crate::text::plain;
 use crate::told::Told;
 
@@ -48,6 +49,8 @@ pub(crate) struct Deed {
     /// Those it goes to. [`Where::AnySite`] if that can't be told: what is there is judged when it is.
     pub(crate) to: Vec<Where>,
     pub(crate) whats: Vec<What>,
+    /// Whether its name, a warning or an address couldn't be read: it could be anything that is never allowed there.
+    pub(crate) unread: bool,
     pub(crate) button: Button,
 }
 
@@ -150,7 +153,7 @@ impl Table {
         for need in needs {
             // On a website what is done there is the website's to answer, and the app's only by a rule about apps.
             let named = need.what.is_some() && need.spot == app && sites().next().is_some();
-            let Some((answer, by)) = self.answer(&need, &deed.button, named, date) else { continue };
+            let Some((answer, by)) = self.answer(&need, deed, named, date) else { continue };
             if answer == Answer::Allow {
                 add(&mut all.lets, &by);
                 continue;
@@ -180,17 +183,18 @@ impl Table {
     }
 
     /// What it says of one thing in one place. Nothing if only a rule about places would count, and there is none.
-    fn answer(&self, need: &Need, button: &Button, named: bool, date: u64) -> Option<(Answer, Vec<By>)> {
+    fn answer(&self, need: &Need, deed: &Deed, named: bool, date: u64) -> Option<(Answer, Vec<By>)> {
+        let button = &deed.button;
         let exactly = Button { anyhow: None, ..button.clone() };
         let by = |from, r: &Rule| By { from, id: r.id.clone() };
-        let answers = self.layers().filter_map(|(from, l)| {
-            let rule = in_layer(l, need, &exactly, named, date)?;
-            // A level's rules are the same for everyone.
-            let its = l.rules.iter().any(|r| std::ptr::eq(r, rule));
-            Some((rule.answer, by(if its { from } else { From::Here }, rule)))
-        });
-        let answers: Vec<(Answer, By)> = answers.collect();
-        let answer = answers.iter().map(|a| a.0).max()?;
+        let answers: Vec<(Answer, By)> = self.counting(need, &exactly, named, date).collect();
+        let hides = deed.unread && need.what == Some(What::Unclear);
+        let nevers = if hides { self.nevers(&need.spot, named, date) } else { Vec::new() };
+        let said = answers.iter().map(|a| a.0).max();
+        let (answer, all) = match said {
+            None | Some(Answer::Allow) if !nevers.is_empty() => (Answer::Ask, nevers),
+            _ => (said?, answers.into_iter().filter(|a| Some(a.0) == said).map(|a| a.1).collect()),
+        };
         if answer == Answer::Ask {
             let covers = |r: &&Rule, button: &Button| {
                 let there = r.place.as_ref().is_none_or(|w| w.names(&need.spot) || w.is_any(&need.spot));
@@ -202,7 +206,45 @@ impl Table {
                 return Some((Answer::Allow, vec![yes]));
             }
         }
-        Some((answer, answers.into_iter().filter(|a| a.0 == answer).map(|a| a.1).collect()))
+        Some((answer, all))
+    }
+
+    /// The rule of each layer that counts, if it has one.
+    fn counting(
+        &self,
+        need: &Need,
+        button: &Button,
+        named: bool,
+        date: u64,
+    ) -> impl Iterator<Item = (Answer, By)> {
+        self.layers().filter_map(move |(from, l)| {
+            let rule = in_layer(l, need, button, named, date)?;
+            // A level's rules are the same for everyone.
+            let its = l.rules.iter().any(|r| std::ptr::eq(r, rule));
+            Some((rule.answer, By { from: if its { from } else { From::Here }, id: rule.id.clone() }))
+        })
+    }
+
+    /// The rules that say never there to something that is done, or to a button by its name.
+    fn nevers(&self, spot: &Where, named: bool, date: u64) -> Vec<By> {
+        let deeds = WHATS.iter().filter(|(w, _)| !matches!(w, What::See | What::Front | What::Unclear));
+        let mut all: Vec<(What, Button)> = deeds.map(|(what, _)| (*what, Button::default())).collect();
+        for rule in self.layers().flat_map(|(_, l)| &l.rules).filter(|r| r.answer == Answer::Never) {
+            let names: Vec<String> = rule.control.iter().map(|name| crate::table::named(name)).collect();
+            if !names.is_empty() {
+                all.push((rule.what.unwrap_or(What::Unclear), Button { names, ..Button::default() }));
+            }
+        }
+        let mut by: Vec<By> = Vec::new();
+        for (what, button) in all {
+            let need = Need { what: Some(what), spot: spot.clone() };
+            for (answer, rule) in self.counting(&need, &button, named, date) {
+                if answer == Answer::Never && !by.contains(&rule) {
+                    by.push(rule);
+                }
+            }
+        }
+        by
     }
 
     /// Whether they said "always" to this very button, with all that is around it.
@@ -308,41 +350,6 @@ fn in_layer<'l>(layer: &'l Layer, need: &Need, button: &Button, named: bool, dat
     match (this, whole) {
         (Some(_), Some(never)) if never.answer == Answer::Never => Some(never),
         (this, whole) => this.or(whole),
-    }
-}
-
-impl Where {
-    /// Whether it means this place in particular.
-    fn names(&self, spot: &Where) -> bool {
-        match (self, spot) {
-            (Where::Under(base), Where::Site(Site::Host(host))) => {
-                host.strip_suffix(base.as_str()).is_some_and(|rest| rest.ends_with('.'))
-            }
-            // Some systems don't care about capitals in it, and none has two that differ in nothing else.
-            (Where::App(one), Where::App(other)) => one.to_lowercase() == other.to_lowercase(),
-            _ => self == spot,
-        }
-    }
-
-    /// Whether it means this website on its usual port, and this is another port.
-    fn on_port(&self, spot: &Where) -> bool {
-        let Where::Site(Site::Host(host)) = spot else { return false };
-        let bare = host.rsplit_once(':').filter(|(_, port)| !port.ends_with(']'));
-        bare.is_some_and(|(name, _)| self.names(&Where::Site(Site::Host(name.to_owned()))))
-    }
-
-    /// Whether it means a website, and which one this is can't be told.
-    fn may_be(&self, spot: &Where) -> bool {
-        let untold = matches!(spot, Where::Site(site) if !matches!(site, Site::Host(_)));
-        untold && matches!(self, Where::Site(_) | Where::Under(_))
-    }
-
-    /// Whether it means every place of this sort.
-    fn is_any(&self, spot: &Where) -> bool {
-        matches!(
-            (self, spot),
-            (Where::AnyApp, Where::App(_)) | (Where::AnySite, Where::Site(_) | Where::AnySite)
-        )
     }
 }
 

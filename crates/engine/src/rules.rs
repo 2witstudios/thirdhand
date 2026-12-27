@@ -76,6 +76,41 @@ pub enum Where {
     AnySite,
 }
 
+impl Where {
+    /// Whether it means this place in particular.
+    pub(crate) fn names(&self, spot: &Where) -> bool {
+        match (self, spot) {
+            (Where::Under(base), Where::Site(Site::Host(host))) => {
+                host.strip_suffix(base.as_str()).is_some_and(|rest| rest.ends_with('.'))
+            }
+            // Some systems don't care about capitals in it, and none has two that differ in nothing else.
+            (Where::App(one), Where::App(other)) => one.to_lowercase() == other.to_lowercase(),
+            _ => self == spot,
+        }
+    }
+
+    /// Whether it means this website on its usual port, and this is another port.
+    pub(crate) fn on_port(&self, spot: &Where) -> bool {
+        let Where::Site(Site::Host(host)) = spot else { return false };
+        let bare = host.rsplit_once(':').filter(|(_, port)| !port.ends_with(']'));
+        bare.is_some_and(|(name, _)| self.names(&Where::Site(Site::Host(name.to_owned()))))
+    }
+
+    /// Whether it means a website, and which one this is can't be told.
+    pub(crate) fn may_be(&self, spot: &Where) -> bool {
+        let untold = matches!(spot, Where::Site(site) if !matches!(site, Site::Host(_)));
+        untold && matches!(self, Where::Site(_) | Where::Under(_))
+    }
+
+    /// Whether it means every place of this sort.
+    pub(crate) fn is_any(&self, spot: &Where) -> bool {
+        matches!(
+            (self, spot),
+            (Where::AnyApp, Where::App(_)) | (Where::AnySite, Where::Site(_) | Where::AnySite)
+        )
+    }
+}
+
 /// One line of the table.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Rule {

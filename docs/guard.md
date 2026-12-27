@@ -175,11 +175,12 @@ Changed in the tests of this review and the eighth, with the reason beside each:
 - **What stops a button by its name stops a link and a tab of that name.**
 - **Where a link leads is in the question, and is held to the rule for it**, by a click, `open` and Return.
 
-`every_way.rs` has four more, for the same names:
+`every_way.rs` has five more, for the same names:
 
 - **Knowing less is never milder**: with the name, a text, a box, an address or the rest of the window unreadable, what was asked about is asked about, and what a rule stopped is stopped by the rule for `unclear`. This failed in 385 cases on that code. Outside a dialog it leaves out known harmless names and links that are only looked at, since no long page is read whole.
+- **Hiding a name passes no "never"**: at Full with one deed at "never", a step that this stopped still doesn't run once its name, a text, its address or the rest of the window can't be read. It asks, by that rule. "Zorp", which was read and is in no list, runs there, and with no "never" everything does. The first version of this failed for every rule about apps, since on a website those are the only ones that speak of the app.
 - **A step gets one answer by any way**: a click, `open`, Return, Space and the default button; saving by the button and by the menu.
-- **Doing something again is doing it**: "Resubmit" and "Submit", for every word that a button is known by. The App Store lane's walk found "Resubmit to App Review", which no list had. As a button it asked, but as `unclear`; as a link it ran.
+- **Doing something again is doing it**: "Resubmit", "Submit again" and "Submit", for every word that a button is known by, by one rule for all of them (`again.rs`) and in the languages the guard knows. The App Store lane's walk found "Resubmit to App Review", which no list had: as a button it asked, but as `unclear`; as a link it ran. What goes to a review, to Apple or to a store is sent and published.
 - **What is ordinary stays free**, also under "pay: never": products with prices, plain links, tabs, saving a plain document.
 
 The first of all these found one more by itself: a name in two scripts was only unknown, whatever else it said, so "delete: never" let it past at Full. Being hidden adds to what a name says now.
@@ -214,7 +215,7 @@ A step that needs the front is judged before the front is borrowed. In front the
 
 - **At Full an address that can't be told is gone to**, also when one website is closed: no list knows every spelling of it. What is there is then neither read nor used. With "only these" it is refused.
 - **A menu's item that exists asks the person, and one that doesn't fails.** So an agent that knows the exact title of a page can tell whether it is in a browser's history, at the price of a question. At Full with one website closed there is no question, and the page opens. Where the page in front is closed both are refused alike.
-- **What the guard knows by its name decides which rule is asked.** "delete: never" stops a button called Delete, and not one that deletes and is called "Clean up": that one is `unclear`. Whoever wants none of it says never to `unclear` too.
+- **What the guard knows by its name decides which rule is asked.** "delete: never" stops a button called Delete, and not one that deletes and is called "Clean up": that one is `unclear`. Whoever wants none of it says never to `unclear` too. **Unread is more than unknown**: where any deed is at "never", a name, a warning or an address that couldn't be read asks, also at Full. On a long page, which is never read whole, that is every button whose name isn't known. A shortcut that nothing explains was read, and is only unknown.
 - **Opening a file is `unclear`, and `install` as well** unless it is a kind that is only read, such as a PDF.
 - **Going to an address is being on that website**, if the address can be told. The rest of it can carry data out, which a rule for the website allows with it.
 - **A link without an address asks unless its name is known**, like a button. On a website it can be remembered for that site, and not where the site can't be told.

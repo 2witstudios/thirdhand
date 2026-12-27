@@ -3,6 +3,7 @@
 //! tab, or on a link to its own website, using it is looking. The few names that do something on a button and are let
 //! off on a link or a tab are in the lists here, and in [`place`].
 
+use crate::again::once;
 use crate::letters::{disguised, humps, readable, spaced, unmasked};
 use crate::lexicon::{Hit, NAMES as RISKY};
 use crate::list::List;
@@ -145,6 +146,7 @@ pub(crate) fn acts(label: &str) -> bool {
         || sums.iter().any(|sum| spaced(sum) == words)
         || !sums.is_empty() && PAYS.has(&words)
         || ways.iter().any(|words| begins(words))
+        || once(&words).is_some_and(|words| begins(&words))
         || !worded(label).is_empty() && !spoken_of(&clear, !sums.is_empty())
 }
 

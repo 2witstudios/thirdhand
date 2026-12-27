@@ -1,5 +1,6 @@
 //! What one name means: whether it is known to do no harm, and what it is called if it isn't.
 
+use crate::again::once;
 use crate::deeds::gives;
 use crate::known::*;
 use crate::letters::{disguised, humps, readable, spaced, spelled, unmasked};
@@ -14,16 +15,15 @@ pub(crate) fn risks(label: &str) -> Vec<Risk> {
     let mut risks = worded(label);
     let words = spaced(&readable(label));
     // "Reshare" shares as well.
-    let once: Vec<&str> = words.split_whitespace().map(|w| RISKY.once(w).unwrap_or(w)).collect();
-    let once = spaced(&once.join(" "));
+    let again = once(&words).unwrap_or_default();
     for (risk, list, unspaced) in
         [(Risk::Share, &SHARES, &SHARES_UNSPACED), (Risk::Upload, &UPLOADS, &UPLOADS_UNSPACED)]
     {
-        if !risks.is_empty() && (list.has(&words) || list.has(&once) || unspaced.holds(&words)) {
+        if !risks.is_empty() && (list.has(&words) || list.has(&again) || unspaced.holds(&words)) {
             risks.push(risk);
         }
     }
-    if !amounts(label).is_empty() && !risks.contains(&Risk::Pay) && risks != [Risk::Unclear] {
+    if !amounts(label).is_empty() && !risks.contains(&Risk::Pay) && risks != [Risk::Unread] {
         risks.push(Risk::Pay);
     }
     risks
@@ -37,11 +37,11 @@ pub(crate) fn worded(label: &str) -> Vec<Risk> {
     let hidden = spoken(&unmasked(&clear), &spaced(&unmasked(&clear)));
     // Whoever hides what it is called may hide more than can be read.
     if disguised(&words) {
-        risks.extend(hidden.into_iter().chain([Risk::Unclear]));
+        risks.extend(hidden.into_iter().chain([Risk::Unread]));
         risks.sort_unstable();
         risks.dedup();
     } else if risks.is_empty() && !hidden.is_empty() {
-        risks.push(Risk::Unclear);
+        risks.push(Risk::Unread);
     }
     risks
 }
@@ -73,9 +73,11 @@ fn spoken(clear: &str, words: &str) -> Vec<Risk> {
 pub(crate) fn said(lexicon: &Lexicon, words: &str) -> Vec<Risk> {
     let thing = |rest: &str| THINGS.all().chain(THINGS_UNSPACED.all()).any(|t| t == rest.trim());
     let mut risks = Vec::new();
-    for (risk, hit) in lexicon.find(words) {
-        if (risk == Risk::Delete || !thing(&words[hit.to..])) && !risks.contains(&risk) {
-            risks.push(risk);
+    for words in std::iter::once(words.to_owned()).chain(once(words)) {
+        for (risk, hit) in lexicon.find(&words) {
+            if (risk == Risk::Delete || !thing(&words[hit.to..])) && !risks.contains(&risk) {
+                risks.push(risk);
+            }
         }
     }
     risks

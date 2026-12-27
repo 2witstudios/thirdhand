@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 
 use crate::deeds::acts;
+use crate::found::Found;
 use crate::hands::{Action, App, Kind};
 use crate::letters::{readable, spaced};
 use crate::list::List;
@@ -12,7 +13,7 @@ use crate::names::{self, answers};
 use crate::place::Site;
 use crate::price::owing;
 use crate::reach::{Thing, reach};
-use crate::risk::{Found, Risk, blank, quoted, quoted_to};
+use crate::risk::{Risk, blank, quoted, quoted_to};
 use crate::says::scope;
 use crate::view::{Control, Id, Role, Tick, View};
 
