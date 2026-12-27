@@ -125,6 +125,15 @@ questions, and under 1 ms goes into making sense of it (attempt 4). So only aski
 - What is asked for by itself, and what is in a row, is asked for everything at once. SwiftUI makes what is out of view
   anew for each question, so asking for one thing more afterwards finds nothing (run 52085436978).
 
+**The first read of an app just started** is among them: "the list of 60 rows, first read" has a new copy of the app for
+each reader, up to 14 pairs, read half a second after it opened. In attempt 4 the hands took 42% less time than the
+prototype on macOS 15 and 65% less on 26.
+
+**What a read leaves behind.** 336 bytes each, in a thread that goes on: the object by which macOS says whether an app
+still runs is let go only when the thread ends, or when a pool around the call does (run 52103990488, macOS 26). Alone,
+no other part of a read left anything. So every call into the hands has such a pool. The tests read a form 4000 times, a list
+60 times and a page 1500 times, and fail if a read leaves a few bytes.
+
 ## Nothing opens a menu behind the person
 
 Measured by the proof lane on macOS 26: when an app in the background opens a pop-up's menu, macOS raises that app's
