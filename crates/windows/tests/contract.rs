@@ -15,11 +15,10 @@ use hands::{Hands, LONGEST_CALL, Moment, Scope};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::w;
 use windows_hands::Windows;
 
 mod person;
-use person::{click_in, in_front, press, run_of, switch_to};
+use person::{click_in, in_front, press, run_of, shown, switch_to};
 
 struct Form {
     hands: Windows,
@@ -191,21 +190,6 @@ fn how_long_reading_takes() {
     }
 }
 
-/// A form's window, by its process.
-fn shown(run: u64) -> HWND {
-    let mut last = None;
-    loop {
-        // SAFETY: the name outlives the call.
-        let next = unsafe { FindWindowExW(None, last, w!("ContractForm"), None) }.unwrap();
-        // SAFETY: takes a handle.
-        let visible = unsafe { IsWindowVisible(next) }.as_bool();
-        if visible && run_of(next) == Some(run) {
-            return next;
-        }
-        last = Some(next);
-    }
-}
-
 /// An app may raise a window again long after it has shown it, mostly on a busy computer. There the
 /// person's next click would land in it.
 #[test]
@@ -360,4 +344,52 @@ fn how_late_the_front_is_reported() {
     };
     let took = (0..10).map(tab).collect();
     told("Alt+Tab, from letting go until it is in front", took);
+}
+
+/// The front goes back just while the person holds Alt+Tab to choose another window: what they choose counts.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn a_choice_goes_before_giving_back() {
+    let folder = std::env::temp_dir().join(format!("thirdhand-choice-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut form = open(&folder, 0, "form");
+    let (theirs, lent) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    let third = Command::new(folder.join("Someone.exe")).arg(folder.join("third.txt")).arg("front").spawn();
+    form.apps.push(third.unwrap());
+    let third = Some(u64::from(form.apps.last().unwrap().id()));
+    wait(&form.hands, "the third app", || form.front() == third);
+    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
+    let caller = engine::rules::Caller::at(engine::rules::Level::Full);
+    let call = Call { caller, person: &Nobody, cancelled: &|| false };
+    let pass = |ms| {
+        let end = form.hands.now() + Duration::from_millis(ms);
+        while form.hands.now() < end {
+            std::thread::yield_now();
+        }
+    };
+    let steps = serde_json::json!([{ "do": "front" }, { "do": "wait", "target": "Never", "seconds": 1 }]);
+    for _ in 0..5 {
+        wait(&form.hands, "their app", || {
+            switch_to(shown(theirs));
+            form.front() == Some(theirs)
+        });
+        pass(1000);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                wait(&form.hands, "the app it is lent to", || form.front() == Some(lent));
+                press(VK_MENU, false);
+                for _ in 0..2 {
+                    press(VK_TAB, false);
+                    press(VK_TAB, true);
+                }
+            });
+            let said = engine.act(&call, "Contract", &steps).text;
+            println!("held as the front goes back: {}", person::kind_in_front());
+            pass(200);
+            press(VK_MENU, true);
+            wait(&form.hands, "what they chose", || form.front().is_some());
+            pass(500);
+            assert!(![Some(theirs), Some(lent), None].contains(&form.front()), "{said}");
+        });
+    }
 }

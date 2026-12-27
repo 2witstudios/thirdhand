@@ -159,6 +159,25 @@ pub(crate) fn give_back() {
     let back = state(|s| s.record.giving_back(clock::now()));
     let lent = state(|s| matches!(s.record.front().by, Who::Us(_)));
     if let Some(window) = back.and_then(|run| if lent { Some(back_to(run)) } else { window_of(run) }) {
+        if desk::choosing() {
+            drop(std::thread::spawn(move || after_the_choice(window)));
+        } else {
+            ask_for(window);
+        }
+    }
+}
+
+/// The person is just choosing a window with Alt+Tab, and what they choose goes before what they had. Only if
+/// the front stays with the app it was lent to is it given back.
+fn after_the_choice(window: isize) {
+    let lent = state(|s| s.record.front().app);
+    let now = loop {
+        match desk::front() {
+            Some(now) => break now,
+            None => std::thread::park_timeout(quirks::UNANNOUNCED),
+        }
+    };
+    if Some(u64::from(desk::app_of(now))) == lent {
         ask_for(window);
     }
 }

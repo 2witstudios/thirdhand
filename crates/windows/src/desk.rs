@@ -84,7 +84,15 @@ pub(crate) fn parent(handle: isize) -> Option<isize> {
 pub(crate) fn front() -> Option<isize> {
     // SAFETY: takes nothing.
     let h = unsafe { GetForegroundWindow() };
-    (!h.is_invalid()).then_some(h.0 as isize).filter(|h| class(*h) != "ForegroundStaging")
+    (!h.is_invalid()).then_some(h.0 as isize).filter(|h| class(*h) != CHOOSING)
+}
+
+const CHOOSING: &str = "ForegroundStaging";
+
+/// Whether the person is just choosing a window with Alt+Tab.
+pub(crate) fn choosing() -> bool {
+    // SAFETY: takes nothing.
+    class(unsafe { GetForegroundWindow() }.0 as isize) == CHOOSING
 }
 
 /// The desktop itself.

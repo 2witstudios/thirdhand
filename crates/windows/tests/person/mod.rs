@@ -4,6 +4,7 @@ use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::w;
 
 pub(crate) fn run_of(window: HWND) -> Option<u64> {
     let mut pid = 0;
@@ -61,4 +62,19 @@ pub(crate) fn press(key: VIRTUAL_KEY, up: bool) {
     let input = INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } };
     // SAFETY: the input is passed with its size.
     unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
+}
+
+/// A form's window, by its process.
+pub(crate) fn shown(run: u64) -> HWND {
+    let mut last = None;
+    loop {
+        // SAFETY: the name outlives the call.
+        let next = unsafe { FindWindowExW(None, last, w!("ContractForm"), None) }.unwrap();
+        // SAFETY: takes a handle.
+        let visible = unsafe { IsWindowVisible(next) }.as_bool();
+        if visible && run_of(next) == Some(run) {
+            return next;
+        }
+        last = Some(next);
+    }
 }
