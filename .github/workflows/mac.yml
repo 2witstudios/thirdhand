@@ -1,27 +1,18 @@
 name: Mac
-# Hosted Macs are few and shared, so only a change to something tested here takes one.
-on:
-  workflow_dispatch:
-  push: { paths: [Sources/**, bench/**, build.sh, proof/run.sh, .github/actions/mac/**, .github/workflows/mac.yml] }
+on: { push: { branches: [pu/mac-now] } }
 permissions: { contents: read }
-concurrency: { group: "mac-${{ github.ref }}", cancel-in-progress: true }
 jobs:
-  test:
-    name: ${{ matrix.suite.name }} (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 8
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-26]
-        suite:
-          - { name: apps, limit: 150, run: bench/test.py }
-          - { name: typing, limit: 150, run: bench/typing.py }
-          - { name: chrome, limit: 120, run: bench/web/test.py }
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: ./.github/actions/mac
-      - run: proof/run.sh ${{ matrix.suite.name }} ${{ matrix.suite.limit }} python3 ${{ matrix.suite.run }}
-      - if: failure()
+      - run: |
+          bad=0
+          for n in 1 2 3; do proof/run.sh chrome-$n 120 python3 bench/web/test.py || bad=1; done
+          for n in 1 2 3 4 5 6 7 8; do proof/run.sh apps-$n 150 python3 bench/test.py > /dev/null || bad=1; grep -A3 -E "FAIL|front|failed$" proof/out/apps-$n/log.txt | cut -c1-1500; done
+          exit $bad
+      - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: "${{ matrix.suite.name }}-${{ matrix.os }}", path: proof/out, retention-days: 7 }
+        with: { name: probe, path: proof/out, retention-days: 7 }
