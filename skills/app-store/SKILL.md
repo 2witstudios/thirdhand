@@ -34,10 +34,9 @@ The person does this, and you tell them how:
 ## Each version
 
 1. **Brief.** Copy [brief.toml](brief.toml) next to the app's pictures, outside any public repository: it holds a name, an email address and a phone number. Fill in what the person said and what the project says for certain, such as the bundle ID. Leave the rest open.
-2. **`app-store check <full path>/brief.toml`** sends nothing. It answers with every open question at once. Ask the person all of them together, write the answers, and check again.
-3. **`app-store compare …`** shows what Apple has beside the brief, and changes nothing. It may add questions that only Apple's side shows: a language the brief doesn't mention, a picture of the wrong size. Show the person what will change, and get a yes. Say separately what takes effect at once:
-   - TestFlight groups: their testers get the build.
-   - Promotional text of the version that is being filled in: with it, not before.
+2. **`app-store check <full path>/brief.toml`** sends nothing. It answers with every open question at once, except that a part begun without one of its required lines has to be mended first. Ask the person all of them together, write the answers, and check again.
+3. **`app-store compare …`** shows what Apple has beside the brief, and changes nothing. Lines with `then` come after the others: before the version exists, they are measured against the one before it. It may add questions that only Apple's side shows: a language the brief doesn't mention, a picture of the wrong size. Show the person what will change, and get a yes.
+   TestFlight groups come last, and their testers get the build at once.
 4. **`app-store fill …`** writes what differs, waits for Apple, and reads all of it back.
 5. **Report** what was written, what differs and what is open. Then what the tool can't see, below.
 
@@ -56,10 +55,12 @@ Running `fill` again is safe at any time. It changes only what differs.
 - `leave` names parts to keep as Apple has them. That is an answer too, so it comes from the person.
 - iPhone/iPad and Mac are two versions, so two briefs.
 - The first version has no `whats_new` and no `phased`.
-- Texts are compared word for word. Only empty lines and spaces around a whole text are dropped.
+- Texts are compared word for word. Only empty lines and spaces around a store text or the review notes are dropped.
 - Pictures: PNG or JPEG without transparency, in exactly one of the slot's sizes. The tool reads the slots and sizes from Apple and lists them when one doesn't fit.
 - An empty list for a slot takes its pictures out. A slot that isn't mentioned is a question.
 - A version that waits for review or is in review can't be changed. The tool says so and changes nothing.
+- One refusal by Apple doesn't stop the rest. The refused lines are said and stay open.
+- TestFlight groups that have the build and aren't in the brief are neither changed nor mentioned.
 - Groups of testers from outside need Apple's beta review the first time. The tool doesn't ask for it.
 
 ## What it doesn't do

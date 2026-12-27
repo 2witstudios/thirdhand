@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use crate::apple::Apple;
-use crate::brief::{Brief, Language};
-use crate::check::Files;
+use crate::brief::{Brief, Categories, Language};
+use crate::check::{AGE_EXTRA, Files};
 use crate::parts;
 use crate::plan::{Act, Change, Plan, Want, Write, link};
 use crate::shots;
@@ -77,23 +77,33 @@ pub fn look(apple: &Apple<'_>, app: &Value, ready: &Ready) -> Result<Plan, Troub
             plan.create("appStoreVersions", also, ("app", app), wants);
         }
     }
-    // A new version starts with the languages of the one before, so its gaps can be asked about now.
+    // Before the version exists, the one before it stands in: Apple starts the new one with its texts. So what will
+    // differ can be shown, and what is unclear can be asked, before anything is written.
     let before = others.iter().max_by_key(|v| v["attributes"]["createdDate"].as_str().unwrap_or(""));
-    if let Some(from) = ours.or(before.copied()) {
-        let list = format!("/v1/appStoreVersions/{}/appStoreVersionLocalizations", id(from));
-        let there = apple.list(&list)?;
-        other_languages(brief, &there, "the version", &mut plan);
-        if ours.is_some() {
-            languages(brief, &there, ("appStoreVersion", from), &VERSION_TEXTS, &mut plan);
-            shots::look(apple, app, ready, &there, &mut plan)?;
+    let mut next = Plan::default();
+    let from = ours.or(before.copied()).unwrap_or(&Value::Null);
+    let there = match from["id"].as_str() {
+        Some(id) => apple.list(&format!("/v1/appStoreVersions/{id}/appStoreVersionLocalizations"))?,
+        None => Vec::new(),
+    };
+    let at = if ours.is_some() { &mut plan } else { &mut next };
+    other_languages(brief, &there, "the version", at);
+    languages(brief, &there, ("appStoreVersion", from), &VERSION_TEXTS, at);
+    shots::look(apple, app, ready, &there, at)?;
+    parts::phased(apple, brief, ours, at)?;
+    parts::review(apple, ready, from, at)?;
+    info(apple, &path, brief, ours.is_some(), &mut plan, &mut next)?;
+    let build = parts::build(apple, app, brief, ours, &mut plan)?;
+    if let Some(build) = build {
+        parts::testers(apple, app, brief, &build, &mut next)?;
+        // Testers get the build at once, so they come when all the rest is as the brief says.
+        if ours.is_some() && plan.writes.is_empty() && plan.waiting.is_empty() {
+            plan.writes.append(&mut next.writes);
+            plan.same.append(&mut next.same);
         }
     }
-    info(apple, &path, brief, ours.is_some(), &mut plan)?;
-    parts::build(apple, app, brief, ours, &mut plan)?;
-    if let Some(version) = ours {
-        parts::phased(apple, brief, version, &mut plan)?;
-        parts::review(apple, ready, version, &mut plan)?;
-    }
+    plan.questions.append(&mut next.questions);
+    plan.later = next.writes.into_iter().flat_map(|w| w.changes).collect();
     Ok(plan)
 }
 
@@ -160,59 +170,105 @@ fn text_wants<'a>(code: &str, language: &Language, names: &[(&str, &'a str)]) ->
 }
 
 /// What belongs to the app and not to a version: names, categories and the age rating.
-fn info(apple: &Apple<'_>, path: &str, brief: &Brief, exists: bool, plan: &mut Plan) -> Result<(), Trouble> {
-    const SLOTS: [&str; 6] = [
-        "primaryCategory",
-        "primarySubcategoryOne",
-        "primarySubcategoryTwo",
-        "secondaryCategory",
-        "secondarySubcategoryOne",
-        "secondarySubcategoryTwo",
-    ];
+fn info(
+    apple: &Apple<'_>,
+    path: &str,
+    brief: &Brief,
+    exists: bool,
+    plan: &mut Plan,
+    next: &mut Plan,
+) -> Result<(), Trouble> {
     let infos = apple.list(&format!("{path}/appInfos?include={}", SLOTS.join(",")))?;
-    let Some(info) = infos.iter().find(|i| is_open(i)) else {
-        // Apple makes one that can be changed together with the new version.
-        if exists {
-            plan.questions.push("Apple has no app details that can be changed now".to_owned());
-        }
-        return Ok(());
-    };
+    if let Some(info) = infos.iter().find(|i| is_open(i)) {
+        return details(apple, brief, info, plan);
+    }
+    // Apple makes one that can be changed together with the new version.
+    let Some(info) = infos.first() else { return Ok(()) };
+    let mut locked = Plan::default();
+    details(apple, brief, info, &mut locked)?;
+    if exists && !locked.writes.is_empty() {
+        let names: Vec<String> = locked.writes.iter().map(Write::name).collect();
+        plan.questions.push(format!(
+            "Apple's app details can't be changed now, and the brief differs in: {}. Wait until the other version \
+             is through, or leave these parts?",
+            names.join(", ")
+        ));
+    }
+    plan.questions.append(&mut locked.questions);
+    if exists {
+        plan.same.append(&mut locked.same);
+    } else {
+        next.writes.append(&mut locked.writes);
+    }
+    Ok(())
+}
+
+fn details(apple: &Apple<'_>, brief: &Brief, info: &Value, plan: &mut Plan) -> Result<(), Trouble> {
     let there = apple.list(&format!("/v1/appInfos/{}/appInfoLocalizations", id(info)))?;
     other_languages(brief, &there, "the app's name", plan);
     languages(brief, &there, ("appInfo", info), &APP_TEXTS, plan);
     if let Some(c) = &brief.categories {
-        let sub = |list: &[String], n: usize| list.get(n).cloned().unwrap_or_default();
-        let wants = [
-            c.primary.clone(),
-            sub(&c.primary_sub, 0),
-            sub(&c.primary_sub, 1),
-            c.secondary.clone(),
-            sub(&c.secondary_sub, 0),
-            sub(&c.secondary_sub, 1),
-        ];
-        let mut relationships = json!({});
-        let mut changes = Vec::new();
-        for (slot, want) in SLOTS.into_iter().zip(wants) {
-            let have = info["relationships"][slot]["data"]["id"].as_str().unwrap_or("").to_owned();
-            let data = json!({ "type": "appCategories", "id": want });
-            relationships[slot] = json!({ "data": if want.is_empty() { Value::Null } else { data } });
-            if have == want {
-                plan.same.push(slot.to_owned());
-            } else {
-                changes.push(Change { what: slot.to_owned(), have: json!(have), want: json!(want) });
-            }
-        }
-        if !changes.is_empty() {
-            let mut data = link(info);
-            data["relationships"] = relationships;
-            let path = format!("/v1/appInfos/{}", id(info));
-            plan.writes.push(Write { changes, act: Act::send("PATCH", path, json!({ "data": data })) });
-        }
+        categories(c, info, plan);
     }
     if let Some(answers) = &brief.age_rating {
         let have = apple.read(&format!("/v1/appInfos/{}/ageRatingDeclaration", id(info)))?;
+        for extra in AGE_EXTRA.iter().filter(|e| !answers.contains_key(**e)) {
+            if let Some(value) = have["attributes"][extra].as_str().filter(|v| !v.is_empty() && *v != "NONE")
+            {
+                plan.questions.push(format!("age_rating.{extra}: Apple has {value}. Say it, or \"NONE\"?"));
+            }
+        }
         let wants = answers.iter().map(|(q, a)| Want(format!("age rating {q}"), q, a.clone()));
         plan.patch(&have, wants.collect());
     }
     Ok(())
+}
+
+const SLOTS: [&str; 6] = [
+    "primaryCategory",
+    "primarySubcategoryOne",
+    "primarySubcategoryTwo",
+    "secondaryCategory",
+    "secondarySubcategoryOne",
+    "secondarySubcategoryTwo",
+];
+
+/// One request sets the categories that differ. What the brief doesn't say stays, or is asked about.
+fn categories(c: &Categories, info: &Value, plan: &mut Plan) {
+    let has = |slot: &str| info["relationships"][slot]["data"]["id"].as_str().unwrap_or("").to_owned();
+    let mut wants = Vec::new();
+    for (n, (part, main, subs)) in
+        [("primary", &c.primary, &c.primary_sub), ("secondary", &c.secondary, &c.secondary_sub)]
+            .into_iter()
+            .enumerate()
+    {
+        let slots = &SLOTS[n * 3..n * 3 + 3];
+        wants.push((slots[0], main.clone()));
+        if let Some(subs) = subs {
+            let sub = |n: usize| subs.get(n).cloned().unwrap_or_default();
+            wants.extend([(slots[1], sub(0)), (slots[2], sub(1))]);
+        } else if !has(slots[1]).is_empty() || !has(slots[2]).is_empty() {
+            plan.questions.push(format!(
+                "categories.{part}_sub: Apple has {} {}. Say which there should be, or [] for none",
+                has(slots[1]),
+                has(slots[2])
+            ));
+        }
+    }
+    let mut data = link(info);
+    let mut changes = Vec::new();
+    for (slot, want) in wants {
+        let have = has(slot);
+        if have == want {
+            plan.same.push(slot.to_owned());
+            continue;
+        }
+        let to = json!({ "type": "appCategories", "id": want });
+        data["relationships"][slot] = json!({ "data": if want.is_empty() { Value::Null } else { to } });
+        changes.push(Change { what: slot.to_owned(), have: json!(have), want: json!(want) });
+    }
+    if !changes.is_empty() {
+        let act = Act::send("PATCH", format!("/v1/appInfos/{}", id(info)), json!({ "data": data }));
+        plan.writes.push(Write { changes, act });
+    }
 }

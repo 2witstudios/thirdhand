@@ -10,6 +10,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::brief::{Brief, Language, PARTS, Release, Review};
+use crate::moment::{full_hour, moment};
 use crate::picture::{self, Picture};
 
 /// Apple's questions about age. Each takes one of `OFTEN` or yes or no.
@@ -43,7 +44,7 @@ const AGE: &[(&str, bool)] = &[
 ];
 const OFTEN: [&str; 3] = ["NONE", "INFREQUENT", "FREQUENT"];
 /// Not every app has these. Said or not, they are never asked.
-const AGE_EXTRA: &[&str] =
+pub(crate) const AGE_EXTRA: &[&str] =
     &["kidsAgeBand", "ageRatingOverrideV2", "koreaAgeRatingOverride", "developerAgeRatingInfoUrl"];
 
 /// The most a text may have, and of what.
@@ -84,12 +85,14 @@ pub fn check(brief: &Brief, dir: &Path) -> Result<Files, Vec<String>> {
     if !["IOS", "MAC_OS"].contains(&brief.app.platform.as_str()) {
         found.push("app.platform: IOS (iPhone and iPad) or MAC_OS, one brief for each".to_owned());
     }
+    if !variable(&brief.access.key_secret) {
+        found.push(format!("access.key_secret: {NOT_A_NAME}"));
+    }
     for (place, said) in [
         ("app.bundle_id", Some(&brief.app.bundle_id)),
         ("app.apple_id", brief.app.apple_id.as_ref()),
         ("access.key_id", Some(&brief.access.key_id)),
         ("access.issuer_id", brief.access.issuer_id.as_ref()),
-        ("access.key_secret", Some(&brief.access.key_secret)),
     ] {
         if said.is_some_and(String::is_empty) {
             found.push(format!("{place}: what is it?"));
@@ -122,6 +125,20 @@ pub fn check(brief: &Brief, dir: &Path) -> Result<Files, Vec<String>> {
         ("review", brief.review.is_some()),
     ] {
         ask(brief, part, part, said, &mut found);
+    }
+    let of_a_build =
+        brief.encryption.is_some() || brief.testflight.as_ref().is_some_and(|t| !t.groups.is_empty());
+    if brief.leaves("build") && of_a_build {
+        found.push(
+            "release.build: encryption and testflight are about a build. Which? Or leave them too".to_owned(),
+        );
+    }
+    if let Some(c) = &brief.categories {
+        for (part, subs) in [("primary_sub", &c.primary_sub), ("secondary_sub", &c.secondary_sub)] {
+            if subs.as_ref().is_some_and(|s| s.len() > 2) {
+                found.push(format!("categories.{part}: two is the most"));
+            }
+        }
     }
     if let Some(review) = &brief.review {
         reviewer(review, &mut found);
@@ -158,6 +175,9 @@ fn release(brief: &Brief, r: &Release, found: &mut Vec<String>) {
         (Some("SCHEDULED"), Some(date)) if moment(&date.to_string()).is_none() => {
             found.push(format!("release.date: {date} needs a day, a time and a time zone"));
         }
+        (Some("SCHEDULED"), Some(date)) if !full_hour(&date.to_string()) => {
+            found.push(format!("release.date: {date} isn't a full hour"));
+        }
         (Some("SCHEDULED"), _) | (Some("MANUAL" | "AFTER_APPROVAL") | None, None) => {}
         (_, Some(_)) => found.push("release.date: only for release = \"SCHEDULED\"".to_owned()),
         (Some(other), None) => {
@@ -183,8 +203,11 @@ fn texts(brief: &Brief, code: &str, language: &Language, found: &mut Vec<String>
         if text.is_empty() && NEEDED.contains(&part) {
             found.push(format!("{place}: Apple needs this, and it is empty"));
         }
-        if ["TODO", "TBD", "Lorem ipsum"].iter().any(|t| text.contains(t)) {
+        if ["TODO", "TBD"].contains(&text.as_str()) || text.contains("Lorem ipsum") {
             found.push(format!("{place}: still holds a placeholder"));
+        }
+        if part == "name" && text.chars().count() == 1 {
+            found.push(format!("{place}: two characters is the least"));
         }
         if part.ends_with("_url") && !text.is_empty() && !text.starts_with("https://") {
             found.push(format!("{place}: \"{text}\" doesn't begin with https://"));
@@ -313,6 +336,10 @@ fn reviewer(review: &Review, found: &mut Vec<String>) {
     if review.notes.len() > 4000 {
         found.push(format!("review.notes: {} bytes, and 4000 is the most", review.notes.len()));
     }
+    let demo = review.demo_secrets.as_ref();
+    if demo.is_some_and(|d| !variable(&d.name) || !variable(&d.password)) {
+        found.push(format!("review.demo_secrets: {NOT_A_NAME}"));
+    }
     if review.demo_needed != review.demo_secrets.is_some() {
         found.push(
             "review: demo_secrets names the demo account's secrets, exactly when demo_needed is true"
@@ -321,40 +348,13 @@ fn reviewer(review: &Review, found: &mut Vec<String>) {
     }
 }
 
-/// Seconds since 1970 of a date with a time zone, since Apple gives the same moment back in its own zone.
-pub fn moment(text: &str) -> Option<i64> {
-    let number = |from: usize, to: usize| text.get(from..to)?.parse::<i64>().ok();
-    let (year, month, day) = (number(0, 4)?, number(5, 7)?, number(8, 10)?);
-    let time = number(11, 13)? * 3600 + number(14, 16)? * 60 + number(17, 19).unwrap_or(0);
-    let zone = &text[16..][text[16..].find(['Z', 'z', '+', '-'])?..];
-    let ahead = match zone.get(1..3) {
-        Some(hours) => {
-            let minutes: i64 = zone.get(zone.len() - 2..)?.parse().ok()?;
-            let seconds = hours.parse::<i64>().ok()? * 3600 + minutes * 60;
-            if zone.starts_with('-') { -seconds } else { seconds }
-        }
-        None => 0,
-    };
-    // Days since 1970, counting years from March so that a leap day comes last.
-    let (y, m) = if month > 2 { (year, month - 3) } else { (year - 1, month + 9) };
-    let days = 365 * y + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + day - 719_469;
-    Some(days * 86_400 + time - ahead)
-}
+const NOT_A_NAME: &str = "the name of an environment variable, in capitals such as ASC_KEY. If a secret itself was \
+                          written here, take it out and replace it at Apple too";
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn one_moment_in_several_zones() {
-        assert_eq!(moment("1970-01-01T00:00:00Z"), Some(0));
-        assert_eq!(moment("2024-02-29T12:00:00Z"), Some(1_709_208_000));
-        let same = moment("2027-01-10T09:00:00Z");
-        assert_eq!(moment("2027-01-10T01:00:00-08:00"), same);
-        assert_eq!(moment("2027-01-10T14:30:00+05:30"), same);
-        assert_eq!(moment("2027-01-10T09:00:00.000+0000"), same);
-        for text in ["2027-01-10", "2027-01-10T09:00:00", "09:00:00", ""] {
-            assert_eq!(moment(text), None, "{text}");
-        }
-    }
+/// Whether this can be the name of a variable. What isn't may be a secret, so it is never shown.
+fn variable(name: &str) -> bool {
+    let good = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
+    (1..=40).contains(&name.len())
+        && name.chars().all(good)
+        && !name.starts_with(|c: char| c.is_ascii_digit())
 }

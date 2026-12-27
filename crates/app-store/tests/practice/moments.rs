@@ -33,7 +33,8 @@ fn a_connection_lost_after_any_write_arrived() {
 
 #[test]
 fn a_connection_lost_before_any_write_arrived() {
-    at_every_write(Fault::LostBefore, 0);
+    // One more: a picture placed after the others has to be put in order.
+    at_every_write(Fault::LostBefore, 1);
 }
 
 #[test]
@@ -52,7 +53,15 @@ fn a_lost_write_that_shows_only_later_is_not_sent_again() {
     let (desk, mut fake) = (Desk::new(), apple());
     fake.lag = 3;
     desk.run("fill", &fake).ends(0, "read back from Apple");
-    assert_eq!(result(&fake), calm(&desk).0);
+    let (good, writes) = calm(&desk);
+    assert_eq!(result(&fake), good);
+    for n in 0..writes.iter().filter(|w| w.starts_with("POST")).count() {
+        let mut fake = apple();
+        fake.lag = 3;
+        fake.fault("POST ", u32::try_from(n).unwrap(), 1, Fault::LostAfter);
+        desk.run("fill", &fake).ends(0, "read back from Apple");
+        assert_eq!(result(&fake), good, "POST {n}");
+    }
 }
 
 #[test]
@@ -61,7 +70,7 @@ fn a_connection_that_stays_bad_ends_with_not_knowing() {
     fake.fault("POST /v1/appStoreVersions", 0, 99, Fault::LostBefore);
     let ran = desk.run("fill", &fake).ends(3, "Nobody knows whether this arrived: POST /v1/appStoreVersions");
     assert!(ran.said.contains("Looking at what Apple has"), "{}", ran.said);
-    assert_eq!(fake.writes(), Vec::<String>::new());
+    assert!(!fake.writes().iter().any(|w| w.contains("appStoreVersion")), "{:?}", fake.writes());
 }
 
 #[test]
@@ -108,6 +117,25 @@ fn a_moment_of_not_found_or_trouble_at_apple_is_waited_out() {
         fake.fault("GET /v1/apps/1001/appStoreVersions", 0, 2, Fault::Status(status));
         desk.run("fill", &fake).ends(0, "read back from Apple");
     }
+}
+
+#[test]
+fn a_moment_of_not_found_is_not_taken_for_nothing() {
+    let (desk, fake) = (Desk::new(), apple());
+    desk.run("fill", &fake).ends(0, "read back from Apple");
+    fake.fault("/appStoreVersionPhasedRelease", 0, 1, Fault::Status(404));
+    fake.fault("/appStoreReviewDetail", 0, 1, Fault::Status(404));
+    desk.with("phased = true", "phased = false").run("compare", &fake).ends(1, "differs phased");
+}
+
+#[test]
+fn one_refusal_doesnt_keep_the_rest_from_being_done() {
+    let (desk, fake) = (Desk::new(), apple());
+    fake.fault("POST /v1/appStoreReviewDetails", 0, 9, Fault::Status(422));
+    let ran = desk.run("fill", &fake).ends(1, "refused review first name");
+    assert!(ran.said.contains("same    build") && ran.said.contains("same    phased"), "{}", ran.said);
+    assert!(ran.said.contains("then    TestFlight group Friends"), "testers wait for the rest: {}", ran.said);
+    assert_eq!(fake.writes().iter().filter(|w| w.contains("ReviewDetails")).count(), 1);
 }
 
 #[test]

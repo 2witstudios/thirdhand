@@ -7,6 +7,7 @@ pub mod brief;
 pub mod check;
 pub mod fill;
 pub mod look;
+mod moment;
 mod parts;
 pub mod picture;
 pub mod plan;
@@ -132,6 +133,7 @@ fn questions(found: &[String], say: &mut dyn FnMut(&str)) -> u8 {
 fn report(plan: &Plan, writes: u32, say: &mut dyn FnMut(&str)) -> u8 {
     plan.same.iter().for_each(|s| say(&format!("same    {s}")));
     plan.writes.iter().flat_map(|w| &w.changes).for_each(|c| say(&format!("differs {c}")));
+    plan.later.iter().for_each(|c| say(&format!("then    {c}")));
     plan.waiting.iter().for_each(|w| say(&format!("waiting {}", w.what)));
     plan.questions.iter().for_each(|q| say(&format!("ask     {q}")));
     let changed = if writes == 0 { "Nothing was changed.".to_owned() } else { format!("{writes} writes.") };
@@ -143,8 +145,9 @@ fn report(plan: &Plan, writes: u32, say: &mut dyn FnMut(&str)) -> u8 {
         return 0;
     }
     say(&format!(
-        "Not finished: {} differ, {} to wait for, {} to ask. {changed}",
+        "Not finished: {} differ, {} come after that, {} to wait for, {} to ask. {changed}",
         plan.writes.len(),
+        plan.later.len(),
         plan.waiting.len(),
         plan.questions.len()
     ));

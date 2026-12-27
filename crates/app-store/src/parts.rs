@@ -8,15 +8,15 @@ use crate::look::{Ready, id};
 use crate::plan::{Act, Plan, Waiting, Want, Write, link};
 use crate::trouble::Trouble;
 
-/// The build: that Apple has it, its encryption, who tests it, and that the version carries it.
+/// The build: that Apple has it, its encryption, and that the version carries it. Returns it when it can be used.
 pub(crate) fn build(
     apple: &Apple<'_>,
     app: &Value,
     brief: &Brief,
     ours: Option<&Value>,
     plan: &mut Plan,
-) -> Result<(), Trouble> {
-    let Some(number) = &brief.release.build else { return Ok(()) };
+) -> Result<Option<Value>, Trouble> {
+    let Some(number) = &brief.release.build else { return Ok(None) };
     let (version, platform) = (&brief.release.version, &brief.app.platform);
     let found = apple.list(&format!(
         "/v1/builds?filter[app]={}&filter[version]={}&filter[preReleaseVersion.version]={}\
@@ -29,22 +29,22 @@ pub(crate) fn build(
     let mut wait = |what: String, soon| plan.waiting.push(Waiting { what, soon });
     let Some(build) = found.first() else {
         wait(format!("{name} isn't at Apple yet: it has to be uploaded"), false);
-        return Ok(());
+        return Ok(None);
     };
     let about = &build["attributes"];
     match about["processingState"].as_str() {
         Some("VALID") if about["expired"] == true => {
             wait(format!("{name} has expired: upload a new one"), false);
-            return Ok(());
+            return Ok(None);
         }
         Some("VALID") => {}
         Some("PROCESSING") => {
             wait(format!("{name}: Apple is still working on it"), true);
-            return Ok(());
+            return Ok(None);
         }
         _ => {
             wait(format!("{name} is {} at Apple: upload a new one", about["processingState"]), false);
-            return Ok(());
+            return Ok(None);
         }
     }
     if let Some(encryption) = brief.encryption {
@@ -59,12 +59,11 @@ pub(crate) fn build(
             plan.patch(build, vec![Want("encryption".to_owned(), "usesNonExemptEncryption", want)]);
         }
     }
-    testers(apple, app, brief, build, plan)?;
-    let Some(ours) = ours else { return Ok(()) };
     if about["buildAudienceType"] == "INTERNAL_ONLY" {
         plan.questions.push(format!("{name} was made for internal testing only and can't go to the store"));
-        return Ok(());
+        return Ok(None);
     }
+    let Some(ours) = ours else { return Ok(Some(build.clone())) };
     let have = apple.read(&format!("/v1/appStoreVersions/{}/build", id(ours)))?;
     if have["id"] == build["id"] {
         plan.same.push("build".to_owned());
@@ -79,10 +78,11 @@ pub(crate) fn build(
             act,
         ));
     }
-    Ok(())
+    Ok(Some(build.clone()))
 }
 
-fn testers(
+/// Who tests the build.
+pub(crate) fn testers(
     apple: &Apple<'_>,
     app: &Value,
     brief: &Brief,
@@ -115,11 +115,15 @@ fn testers(
 pub(crate) fn phased(
     apple: &Apple<'_>,
     brief: &Brief,
-    version: &Value,
+    ours: Option<&Value>,
     plan: &mut Plan,
 ) -> Result<(), Trouble> {
     let Some(want) = brief.release.phased else { return Ok(()) };
-    let have = apple.read(&format!("/v1/appStoreVersions/{}/appStoreVersionPhasedRelease", id(version)))?;
+    // A new version has none.
+    let (have, version) = match ours {
+        Some(v) => (apple.read(&format!("/v1/appStoreVersions/{}/appStoreVersionPhasedRelease", id(v)))?, v),
+        None => (Value::Null, &Value::Null),
+    };
     let what = "phased".to_owned();
     match (have.is_null(), want) {
         (true, false) | (false, true) => plan.same.push(what),
@@ -152,7 +156,10 @@ pub(crate) fn review(
     plan: &mut Plan,
 ) -> Result<(), Trouble> {
     let Some(review) = &ready.brief.review else { return Ok(()) };
-    let have = apple.read(&format!("/v1/appStoreVersions/{}/appStoreReviewDetail", id(version)))?;
+    let have = match version["id"].as_str() {
+        Some(id) => apple.read(&format!("/v1/appStoreVersions/{id}/appStoreReviewDetail"))?,
+        None => Value::Null,
+    };
     // Apple gives the old password back in plain text.
     apple.keep_secret(&have["attributes"]["demoAccountPassword"]);
     let (name, password) = ready.demo.clone().unwrap_or_default();

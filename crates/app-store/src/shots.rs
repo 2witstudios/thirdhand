@@ -229,7 +229,8 @@ fn place(
                 plan.writes.push(Write::one(format!("{what}: {name}"), Value::Null, json!("placed"), act));
             }
         }
-        if kept.len() == want.len() {
+        let now: Vec<Value> = kept.iter().map(|k| asset(k)).collect();
+        if kept.len() == want.len() && now != order {
             let sorted: Vec<Value> =
                 order.iter().filter_map(|a| kept.iter().find(|k| asset(k) == *a).map(|k| link(k))).collect();
             let mut data = json!({ "type": "appAssetLibraryPlacementOrderingRequests" });

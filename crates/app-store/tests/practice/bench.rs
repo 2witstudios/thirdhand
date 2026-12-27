@@ -1,6 +1,7 @@
 //! A brief with its files, and a run of the tool on the practice copy.
 
-use std::cell::Cell;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -105,12 +106,15 @@ pub(crate) fn result(fake: &Fake) -> Vec<String> {
         let t = store.things.iter().find(|t| t.id == id);
         t.map(|t| format!("{} {}{}", t.kind, t.text("locale"), t.text("referenceName"))).unwrap_or_default()
     };
-    let count = Cell::new(0);
+    let count = RefCell::new(BTreeMap::<String, u32>::new());
     let shown =
         store.things.iter().filter(|t| t.kind != "appAssetLibraryPlacementOrderingRequests").map(|t| {
-            // Only the order of placements means something.
-            let place =
-                if t.kind == "appAssetLibraryPlacements" { count.replace(count.get() + 1) } else { 0 };
+            // Only the order of placements means something, within their slot.
+            let slot = ["placementType", "placementGroup"].map(|n| t.text(n)).join(" ");
+            let slot = format!("{slot} {}", t.linked("appStoreVersionLocalization"));
+            let mut count = count.borrow_mut();
+            let place = count.entry(slot).and_modify(|n| *n += 1).or_insert(1);
+            let place = if t.kind == "appAssetLibraryPlacements" { *place } else { 0 };
             let links: Vec<String> = t
                 .links
                 .iter()

@@ -115,11 +115,9 @@ pub struct Categories {
     /// The second. An empty text means none.
     pub secondary: String,
     /// Two at most, for games.
-    #[serde(default)]
-    pub primary_sub: Vec<String>,
+    pub primary_sub: Option<Vec<String>>,
     /// Two at most, for games.
-    #[serde(default)]
-    pub secondary_sub: Vec<String>,
+    pub secondary_sub: Option<Vec<String>>,
 }
 
 /// Encryption that needs papers.
@@ -196,14 +194,25 @@ pub const PARTS: &[&str] = &[
 ];
 
 impl Brief {
-    /// Reads the text. The error says where and what, and quotes the brief's line.
+    /// Reads the text. The error says where and what, but not what stands there: it could be a secret.
     pub fn read(text: &str) -> Result<Brief, String> {
-        let mut brief: Brief = toml::from_str(text).map_err(|e| e.to_string())?;
+        let mut brief: Brief = toml::from_str(text).map_err(|e| {
+            let line = e.span().map_or(0, |s| text[..s.start.min(text.len())].matches('\n').count() + 1);
+            let what = e.message();
+            let what = match what.split_once("expected") {
+                Some((_, rest)) if what.starts_with("invalid") => format!("expected{rest}"),
+                _ => what.to_owned(),
+            };
+            format!("line {line} of the brief: {what}")
+        })?;
         for language in brief.language.values_mut() {
             for text in language.texts_mut().into_iter().flatten() {
                 // Empty lines around a text belong to the brief, not to the text.
                 *text = text.replace("\r\n", "\n").trim().to_owned();
             }
+        }
+        if let Some(review) = &mut brief.review {
+            review.notes = review.notes.trim().to_owned();
         }
         Ok(brief)
     }

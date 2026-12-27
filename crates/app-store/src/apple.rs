@@ -153,7 +153,7 @@ impl<'a> Apple<'a> {
         if !reading {
             self.writes.set(self.writes.get() + 1);
         }
-        let mut renewed = false;
+        let (mut renewed, mut missing) = (false, false);
         let mut last = String::new();
         for _ in 0..self.pace.tries {
             let mut pause = self.pace.look;
@@ -182,8 +182,9 @@ impl<'a> Apple<'a> {
                         last = "Apple's limit on requests is used up for now".to_owned();
                         pause = answer.retry_after.map_or(self.pace.limited, Duration::from_secs);
                     }
-                    404 if may_be_missing => return Ok(Value::Null),
                     // Apple is known to say "not found" for a moment about things that are there.
+                    404 if may_be_missing && missing => return Ok(Value::Null),
+                    404 if may_be_missing => missing = true,
                     404 | 500.. if reading => last = format!("Apple answered {}", answer.status),
                     500.. => {
                         return Err(Trouble::Unknown(format!("{what}: Apple answered {}", answer.status)));

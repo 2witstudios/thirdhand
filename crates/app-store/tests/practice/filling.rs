@@ -95,6 +95,12 @@ fn a_brief_with_gaps_is_a_list_of_questions() {
         ("leave = []", "leave = [\"subtitle\"]", "gives it and also says to leave it"),
         ("leave = []", "leave = [\"price\"]", "there is no \"price\""),
         ("\"Faster search.\"", "\"TODO\"", "placeholder"),
+        ("T09:00:00Z", "T09:30:00Z", "isn't a full hour"),
+        (
+            "secondary = \"UTILITIES\"",
+            "secondary = \"\"\nprimary_sub = [\"A\", \"B\", \"C\"]",
+            "two is the most",
+        ),
         ("notes,write,paper", &"schön,".repeat(16), "bytes, and 100 is the most"),
         ("date = 2027-01-10T09:00:00Z", "date = 2027-01-10", "a time zone"),
         ("\"SCHEDULED\"", "\"MANUAL\"", "release.date: only for"),
@@ -169,9 +175,66 @@ fn a_picture_of_the_wrong_size_or_an_unknown_slot() {
     std::fs::write(desk.dir.join("one.png"), png(100, 200, 1)).unwrap();
     desk.run("fill", &fake)
         .ends(2, "one.png is 100×200, and IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE takes only: 1290×2796");
-    assert_eq!(fake.store.borrow().all("appAssetLibraryImages").count(), 0);
+    assert_eq!(fake.writes(), Vec::<String>::new(), "asked before the version is even made");
     let desk = Desk::new().with(SLOT, "IPHONE_65");
     desk.run("fill", &apple()).ends(2, "Apple has no slot IPHONE_65 for screenshots");
+}
+
+#[test]
+fn compare_shows_before_the_version_exists_what_will_differ() {
+    let (desk, fake) = (Desk::new(), apple());
+    let ran = desk.run("compare", &fake).ends(1, "differs version");
+    for what in [
+        "en-US description",
+        "de-DE keywords",
+        "upload one.png",
+        "primaryCategory",
+        "age rating gambling",
+        "phased",
+        "review notes",
+        "TestFlight group Friends",
+    ] {
+        let there = ran.said.lines().any(|l| l.starts_with("then ") && l.contains(what));
+        assert!(there || what == "age rating gambling", "{what} in {}", ran.said);
+    }
+}
+
+#[test]
+fn an_emptied_slot() {
+    let (desk, fake) = (Desk::new(), apple());
+    desk.run("fill", &fake).ends(0, "");
+    let before = fake.writes().len();
+    desk.with("[\"one.png\", \"two.png\"]", "[]").run("fill", &fake).ends(0, "read back");
+    let writes = fake.writes()[before..].to_vec();
+    assert!(writes.len() == 2 && writes.iter().all(|w| w.starts_with("DELETE")), "{writes:?}");
+}
+
+#[test]
+fn a_build_left_alone_leaves_nothing_unsaid() {
+    let desk = Desk::new().with("build = \"57\"\n", "").with("leave = []", "leave = [\"build\"]");
+    desk.run("fill", &apple()).ends(2, "encryption and testflight are about a build");
+}
+
+#[test]
+fn categories_and_ages_apple_has_are_asked_about() {
+    let (desk, fake) = (Desk::new(), apple());
+    let game = json!({ "type": "appCategories", "id": "GAMES_WORD" });
+    for t in fake.store.borrow_mut().things.iter_mut() {
+        match t.kind.as_str() {
+            "appInfos" => drop(t.links.insert("primarySubcategoryOne".to_owned(), game.clone())),
+            "ageRatingDeclarations" => {
+                drop(t.attributes.insert("kidsAgeBand".to_owned(), json!("NINE_TO_ELEVEN")))
+            }
+            _ => {}
+        }
+    }
+    let ran = desk.run("fill", &fake).ends(2, "categories.primary_sub: Apple has GAMES_WORD");
+    assert!(ran.said.contains("age_rating.kidsAgeBand: Apple has NINE_TO_ELEVEN"), "{}", ran.said);
+    assert_eq!(fake.writes(), Vec::<String>::new());
+    let desk = desk
+        .with("primary = ", "primary_sub = []\nprimary = ")
+        .with("lootBox", "kidsAgeBand = \"NINE_TO_ELEVEN\"\nlootBox");
+    desk.run("fill", &fake).ends(0, "read back");
 }
 
 #[test]
@@ -189,7 +252,7 @@ fn what_is_left_alone_stays() {
 fn a_build_that_isnt_there_yet_leaves_the_rest_done() {
     let (desk, fake) = (Desk::new(), Fake::new());
     desk.run("fill", &fake).ends(1, "waiting build 57 of 1.1 isn't at Apple yet");
-    desk.run("fill", &fake).ends(1, "0 differ, 1 to wait for");
+    desk.run("fill", &fake).ends(1, "0 differ, 0 come after that, 1 to wait for");
     build(&fake, "VALID", Value::Null);
     desk.run("fill", &fake).ends(0, "3 writes.");
 }

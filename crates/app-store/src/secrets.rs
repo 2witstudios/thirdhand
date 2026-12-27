@@ -21,6 +21,8 @@ pub struct Secrets(BTreeSet<String>);
 impl Secrets {
     /// Remembers a secret, whole and line by line, since a key is quoted by its lines.
     pub fn add(&mut self, secret: &str) {
+        // A variable often keeps line ends as the two characters `\n`.
+        let secret = secret.replace("\\n", "\n");
         let lines = secret.lines().map(str::trim).filter(|l| l.len() >= SHORTEST && !l.starts_with("-----"));
         self.0.extend(lines.map(str::to_owned));
     }
@@ -108,9 +110,11 @@ mod tests {
     fn a_secret_is_hidden_whole_and_by_its_lines() {
         let mut secrets = Secrets::default();
         secrets.add("-----BEGIN PRIVATE KEY-----\nabcdefgh\nijklmnop\n-----END PRIVATE KEY-----");
+        secrets.add("-----BEGIN-----\\nqrstuvwx\\n-----END-----");
+        assert_eq!(secrets.hide("qrstuvwx"), "[hidden]");
         secrets.add("abc");
         assert_eq!(secrets.hide("x abcdefgh y ijklmnop abc"), "x [hidden] y [hidden] abc");
-        assert_eq!(format!("{secrets:?}"), "Secrets(2)");
+        assert_eq!(format!("{secrets:?}"), "Secrets(3)");
     }
 
     #[test]

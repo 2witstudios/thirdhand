@@ -4,7 +4,8 @@ use std::fmt;
 
 use serde_json::{Map, Value, json};
 
-use crate::check::{Media, moment};
+use crate::check::Media;
+use crate::moment::moment;
 
 /// The comparison of a whole brief.
 #[derive(Debug, Default)]
@@ -17,6 +18,8 @@ pub struct Plan {
     pub questions: Vec<String>,
     /// What Apple or another step has to do first.
     pub waiting: Vec<Waiting>,
+    /// What will differ once the writes are done. It can't be written yet.
+    pub later: Vec<Change>,
 }
 
 /// Something that isn't there yet.
@@ -137,7 +140,10 @@ impl Plan {
 
     /// Nothing left to write, to ask or to wait for.
     pub fn done(&self) -> bool {
-        self.writes.is_empty() && self.questions.is_empty() && self.waiting.is_empty()
+        self.writes.is_empty()
+            && self.questions.is_empty()
+            && self.waiting.is_empty()
+            && self.later.is_empty()
     }
 }
 

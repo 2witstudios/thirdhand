@@ -14,7 +14,7 @@ bundle_id = ""           # exactly as in the project. The tool touches no other 
 #apple_id = ""           # the number in the app's address at App Store Connect, as a second check
 platform = ""            # IOS (iPhone and iPad) or MAC_OS
 
-[access]                 # names, never the secrets themselves
+[access]                 # names in capitals, never the secrets themselves
 key_id = ""
 issuer_id = ""           # take the line out for an individual key, which has none
 key_secret = ""          # the variable that holds the contents of the .p8 file
@@ -50,7 +50,7 @@ version = ""             # what people see, such as 1.10
 #: [categories]
 #: primary = "PRODUCTIVITY"
 #: secondary = ""                      # "" for none
-#: primary_sub = []                    # games only, two at most
+#: primary_sub = []                    # games only, two at most. [] takes out what Apple has
 #: secondary_sub = []
 
 # Legal answers. Read each question to the person; don't answer from the code alone.
@@ -81,6 +81,8 @@ version = ""             # what people see, such as 1.10
 #: violenceCartoonOrFantasy = "NONE"
 #: violenceRealistic = "NONE"
 #: violenceRealisticProlongedGraphicOrSadistic = "NONE"
+# Only when they apply, by Apple's names: kidsAgeBand, ageRatingOverrideV2, koreaAgeRatingOverride,
+# developerAgeRatingInfoUrl. What Apple already has there is asked about.
 
 #: [encryption]
 #: uses_non_exempt = false             # false: none, or only the exempt kind, such as Apple's own HTTPS

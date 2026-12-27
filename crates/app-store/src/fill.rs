@@ -2,7 +2,7 @@
 //!
 //! After a lost connection it looks before anything else. So a write that arrived is found, and never repeated.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::thread::sleep;
 
 use serde_json::{Value, json};
@@ -10,14 +10,16 @@ use serde_json::{Value, json};
 use crate::apple::Apple;
 use crate::check::Media;
 use crate::look::{Ready, look};
-use crate::plan::{Act, Plan};
+use crate::plan::{Act, Plan, Write};
 use crate::trouble::Trouble;
 use crate::wire::Body;
 
 /// How many writes may get lost before we call the connection bad.
 const LOST: u32 = 5;
-/// How often to look for something Apple is working on: five minutes at the usual pace.
-const LOOKS: u32 = 60;
+/// How often to look for something Apple is working on, more and more slowly: about ten minutes in all.
+const LOOKS: u32 = 30;
+/// How often to look for a lost write, with nothing else to do, before it counts as never arrived.
+const MISSING: u32 = 6;
 
 /// Fills in the version. Returns the last look, which says what is still open.
 pub fn fill(
@@ -26,36 +28,50 @@ pub fn fill(
     ready: &Ready,
     say: &mut dyn FnMut(&str),
 ) -> Result<Plan, Trouble> {
-    let mut accepted: BTreeSet<String> = BTreeSet::new();
+    // The changes Apple accepted, the writes it refused, and those that got lost.
+    let (mut accepted, mut refused) = (BTreeSet::<String>::new(), BTreeSet::<String>::new());
+    let mut missing: BTreeMap<String, u32> = BTreeMap::new();
     let (mut lost, mut looks) = (0, 0);
     loop {
         let plan = look(apple, app, ready)?;
-        let settled = plan.writes.is_empty() && !plan.waiting.iter().any(|w| w.soon);
+        let open: Vec<&Write> = plan.writes.iter().filter(|w| !refused.contains(&w.name())).collect();
+        let settled = open.is_empty() && !plan.waiting.iter().any(|w| w.soon);
         if !plan.questions.is_empty() || settled {
             return Ok(plan);
         }
-        // What Apple accepted isn't sent again, even if it doesn't show yet.
-        let again = plan.writes.iter().any(|w| accepted.contains(&w.name()));
-        if again || plan.writes.is_empty() {
+        // What Apple accepted isn't sent again, even if it doesn't show yet. The rest goes on.
+        let now = open.into_iter().filter(|w| {
+            let done = w.changes.iter().all(|c| accepted.contains(&c.what));
+            !done && missing.get(&w.name()).is_none_or(|n| *n == 0)
+        });
+        let now: Vec<&Write> = now.collect();
+        if now.is_empty() {
             looks += 1;
             if looks > LOOKS {
                 return Ok(plan);
             }
-            sleep(apple.pace.look);
+            missing.values_mut().for_each(|n| *n = n.saturating_sub(1));
+            sleep(apple.pace.look * (1 + looks / 5));
             continue;
         }
-        for write in &plan.writes {
+        for write in now {
             match make(apple, &write.act) {
                 Ok(()) => {
-                    accepted.insert(write.name());
+                    accepted.extend(write.changes.iter().map(|c| c.what.clone()));
                     write.changes.iter().for_each(|c| say(&format!("wrote   {c}")));
                 }
                 Err(Trouble::Unknown(e)) if lost < LOST => {
                     lost += 1;
+                    missing.insert(write.name(), MISSING);
                     say(&format!("lost    {}: {e}. Looking at what Apple has", write.name()));
                     // It may still be on its way.
                     sleep(apple.pace.look * 3);
                     break;
+                }
+                // One "no" doesn't keep the rest from being done.
+                Err(Trouble::Refused(e)) => {
+                    refused.insert(write.name());
+                    say(&format!("refused {}: {e}", write.name()));
                 }
                 Err(e) => return Err(e),
             }

@@ -60,6 +60,19 @@ fn a_missing_or_broken_key_is_the_persons() {
     desk.run_with("compare", &apple(), &env).ends(1, "differs version");
 }
 
+#[test]
+fn a_secret_in_the_brief_is_not_quoted() {
+    for (from, to) in [
+        ("\"DEMO_PASSWORD\"", "\"tr0ub4dor\""),
+        ("{ name = \"DEMO_NAME\", password = \"DEMO_PASSWORD\" }", "\"tr0ub4dor\""),
+        ("\"ASC_KEY\"", "\"tr0ub4dor\""),
+        ("\"ASC_KEY\"", "\"tr0ub4dor"),
+    ] {
+        let ran = Desk::new().with(from, to).run("fill", &apple()).ends(2, "Ask the person");
+        assert!(!ran.said.contains("tr0ub"), "{}", ran.said);
+    }
+}
+
 /// Repeats everything it was sent in its answer, as a server's error page may.
 struct Echo<'a>(&'a Fake, RefCell<bool>);
 
