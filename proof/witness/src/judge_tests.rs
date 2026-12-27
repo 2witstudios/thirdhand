@@ -94,7 +94,7 @@ fn a_window_over_theirs_is_a_loss() {
 fn an_opening_of_a_list_is_counted_apart() {
     let judged = |change: &dyn Fn(&mut Story)| {
         let mut s = day();
-        s.seen.extend([(4980 * MS, Seen::Menu(Some("Form".into()))), (4985 * MS, Seen::Cover(Some("Form".into()))), (5010 * MS, Seen::Menu(None)), (5100 * MS, Seen::Cover(None))]);
+        s.seen.extend([(4980 * MS, Seen::Menu(Some("Form".into()))), (4985 * MS, Seen::Cover(Some("Form".into()))), (5010 * MS, Seen::Menu(None)), (5080 * MS, Seen::Cover(Some("Mail".into()))), (5100 * MS, Seen::Cover(None))]);
         change(&mut s);
         judge(&s, Limits { opening: 1, ..LIMITS })
     };

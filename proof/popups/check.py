@@ -25,9 +25,13 @@ class Lists:
         for l in self.p.stdout:
             at, what, pid = l.split()
             with self.heard: self.all.append((int(at) / 1e6, what, int(pid))); self.heard.notify_all()
-    def since(self, t, what="open"): return [a for a in self.all if a[0] >= t and a[1] == what]
+    def since(self, t, what="open"):
+        if self.p.poll() is not None: sys.exit("nobody watches what opens any more")
+        return [a for a in self.all if a[0] >= t and a[1] == what]
     def first(self, t, what, seconds):
         with self.heard: self.heard.wait_for(lambda: self.since(t, what), seconds); return next(iter(self.since(t, what)), None)
+
+def end_app(): sh("pkill", "-f", "ProofLists app ")  # and not the one that watches
 
 def check(name, ok, saw=""):
     print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:1500]}"), flush=True)
@@ -54,7 +58,7 @@ def own_list(c, lists):
 def dies(c, lists):
     """Ours is killed as soon as its list shows. The helper shuts it."""
     for _ in range(10):
-        sh("pkill", "-x", "ProofLists"); start(refuse_all=True); c = Client(); file = OUT / "lists.txt"; file.unlink(missing_ok=True); time.sleep(.3)
+        end_app(); start(refuse_all=True); c = Client(); file = OUT / "lists.txt"; file.unlink(missing_ok=True); time.sleep(.3)
         sh("open", "-g", "-n", BUNDLE, "--args", "app", file)
         while not file.exists(): time.sleep(.05)
         c.look("ProofLists"); us = int(sh("pgrep", "-f", "thirdhand serve").stdout.split()[0]); began = time.time()
@@ -86,4 +90,4 @@ def page_list(c, lists):
 if __name__ == "__main__":
     if not here.CI: sys.exit("this opens windows: only on a hosted Mac, through a workflow")
     build(); start(refuse_all=True); c = Client(); lists = Lists(); own_list(c, lists); page_list(c, lists); dies(c, lists)
-    sh("pkill", "-x", "ProofLists"); lists.p.kill(); print(f"{len(bad)} failed"); sys.exit(bool(bad))
+    end_app(); lists.p.kill(); print(f"{len(bad)} failed"); sys.exit(bool(bad))

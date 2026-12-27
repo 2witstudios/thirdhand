@@ -68,7 +68,14 @@ final class PopUps {
     private func open(_ n: Node) throws -> [Item] {
         while !PopUps.one.lock(before: Date().addingTimeInterval(0.2)) { try halt() }
         defer { PopUps.one.unlock() }
-        let still = try pause(), theirs = Screen.over(pid)
+        for _ in 0..<3 { if let all = try read(n) { return all } }
+        throw Fail("the person's hands moved each time \(Session.describe(n)) was opened, so it was shut unread; try again")
+    }
+
+    /// One opening. Nil if the person's hand began to move before the list was read: a click follows, and has to find their window.
+    private func read(_ n: Node) throws -> [Item]? {
+        let still = try pause(), theirs = Screen.over(pid), hand = Front.pointer
+        var brokenOff = false
         try PopUps.helper.about(pid, theirs); defer { PopUps.helper.over() }
         func items() -> [Item] { PopUps.menu(of: n).map { AX.elements($0, "AXChildren") }?.map(item) ?? [] }
         var all: [Item] = [], began = Date()
@@ -84,14 +91,17 @@ final class PopUps {
             // A page's closed list has only the option it shows.
             var size = 0
             Screen.wait(0.5) {
+                brokenOff = Front.pointer != hand
+                if brokenOff { return true }
                 all = items(); defer { size = all.count }
                 return all.contains { !$0.name.isEmpty } && (!n.page || all.count > 1 && all.count == size)
             }
             Screen.shut(PopUps.menu(of: n), pid)
         }
-        guard !all.isEmpty else { throw Fail("\(Session.describe(n)) opened no list") }
+        guard brokenOff || !all.isEmpty else { throw Fail("\(Session.describe(n)) opened no list") }
         remarks.append("the list of \(Session.describe(n)) was open for \(Int(Date().timeIntervalSince(began) * 1000)) ms" + (still ? "" : ", though the person didn't stop typing"))
         Screen.putBack(theirs, over: pid)
+        if brokenOff { return nil }
         if !n.page { opened[n.el] = all.map(\.el) }
         return all
     }
@@ -99,10 +109,15 @@ final class PopUps {
     /// Waits until the person's hands are still. If they never are, a shorter pause has to do: false.
     private func pause() throws -> Bool {
         let end = Date().addingTimeInterval(10)
-        while Front.still < 0.7 {
+        var hand = Front.pointer, moved = Date.distantPast
+        func still() -> Double {
+            if Front.pointer != hand { hand = Front.pointer; moved = Date() }
+            return min(Front.still, Date().timeIntervalSince(moved))
+        }
+        while still() < 0.7 {
             try halt()
             let late = Date().timeIntervalSince(end)
-            if late > 0, Front.still > 0.15 || late > 1 { return false }
+            if late > 0, still() > 0.15 || late > 1 { return false }
             usleep(5_000)
         }
         return true
