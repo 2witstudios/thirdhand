@@ -34,6 +34,11 @@ pub trait Window: Send + Sync {
 
     /// Asks the person about thirdhand itself; true only if they said yes. It closes in the same way.
     fn confirm(&self, heading: &str, words: &str, over: &dyn Fn() -> bool) -> bool;
+
+    /// What the system doesn't let thirdhand do yet, without which nothing works. Asked before each call.
+    fn missing(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 /// The other end of a connection, as the system knows it.
@@ -297,8 +302,11 @@ impl Program for Client<'_> {
     }
 
     fn run(&self, what: &Tool, caller: Calls, chat: &Chat<'_, Calls>) -> Done {
-        let Some(_running) = self.host.work.begin() else {
-            return Done { text: UPDATING.into(), failed: true, used: None };
+        let running = self.host.work.begin().ok_or(UPDATING);
+        let ready = running.and_then(|running| self.host.window.missing().map_or(Ok(running), Err));
+        let _running = match ready {
+            Ok(running) => running,
+            Err(why) => return Done { text: why.into(), failed: true, used: None },
         };
         let through = Through {
             chat,
