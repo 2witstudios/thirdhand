@@ -43,6 +43,12 @@ const KNOWN: &[(&[&str], &str, &str)] = &[
         "no team is chosen",
         "Say project.team_id in the brief. It is on developer.apple.com/account under Membership",
     ),
+    // A Mac app without a team is archived all the same, signed to run on that Mac only.
+    (
+        &["No Team Found in Archive"],
+        "no team is chosen",
+        "Say project.team_id in the brief. It is on developer.apple.com/account under Membership",
+    ),
     (
         &["conflicting provisioning settings"],
         "the project mixes automatic and manual signing",
@@ -172,6 +178,7 @@ mod tests {
                 "error: exportArchive: No profiles for 'com.example.notes' were found",
                 "no App Store provisioning",
             ),
+            ("error: exportArchive No Team Found in Archive", "no team is chosen"),
             (
                 "error: Signing for \"Notes\" requires a development team. Select a development team in the \
                  Signing & Capabilities editor.",
