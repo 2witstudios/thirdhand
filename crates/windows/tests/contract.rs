@@ -32,7 +32,8 @@ fn the_contract() {
         let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| test(&form)));
         let mut result = run.unwrap_or_else(|_| Err("it panicked".to_owned()));
         if result.is_ok() && form.front() != theirs {
-            result = Err("the form was left in front".to_owned());
+            let is = person::what_is_in_front();
+            result = Err(format!("in front was left {is}, {:?}", form.hands.person().front));
         }
         println!("{} ms  {name}: {result:?}", form.hands.now().since(from).as_millis());
         failed.extend(result.err().map(|e| format!("{name}: {e}")));
@@ -78,6 +79,7 @@ fn an_app_opened_for_an_agent_lies_behind() {
     let theirs = form.front();
     let (engine, call) = at_full();
     let seen = engine.look(&call, Some("Character Map"), None, None);
+    let front = person::what_is_in_front();
     let app = form.hands.find("Character Map").unwrap();
     // The topmost first.
     let (mut order, mut last) = (Vec::new(), None);
@@ -92,7 +94,10 @@ fn an_app_opened_for_an_agent_lies_behind() {
     let _ = Command::new("taskkill").args(["/f", "/pid", &app.run.to_string()]).output();
     let at = |run: Option<u64>| order.iter().position(|r| Some(*r) == run);
     assert!(at(Some(app.run)).is_some(), "it has no window: {}", seen.text);
-    assert!(at(theirs) < at(Some(app.run)), "it lies on top: {theirs:?}, {app:?}, {order:?}");
+    assert!(
+        at(theirs) < at(Some(app.run)),
+        "it lies on top: {theirs:?}, {app:?}, {order:?}, in front was {front}"
+    );
 }
 
 /// Only prints: how long a read takes, which decides how long everything takes.

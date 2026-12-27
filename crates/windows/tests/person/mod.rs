@@ -218,11 +218,11 @@ pub(crate) fn switch_to(window: HWND) {
     }
 }
 
-/// As an app does by itself, if Windows lets it.
+/// As an app does by itself. Whether Windows let it.
 #[allow(dead_code)]
-pub(crate) fn to_front(window: HWND) {
+pub(crate) fn to_front(window: HWND) -> bool {
     // SAFETY: takes a handle.
-    let _ = unsafe { SetForegroundWindow(window) };
+    unsafe { SetForegroundWindow(window) }.as_bool()
 }
 
 pub(crate) fn press(key: VIRTUAL_KEY, up: bool) {

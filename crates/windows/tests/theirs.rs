@@ -67,7 +67,7 @@ fn as_the_person() {
         // An app comes forward by itself: whoever sent the last input may do that, and Shift calls no app.
         "brings" => {
             tap(VK_SHIFT);
-            person::to_front(shown(run(1)));
+            assert!(person::to_front(shown(run(1))), "Windows let no app come forward");
         }
         "presses" => {
             let key = VIRTUAL_KEY(u16::try_from(run(1)).unwrap());

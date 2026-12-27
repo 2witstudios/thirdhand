@@ -49,7 +49,7 @@ fn as_the_person() {
         // Whoever sent the last input may come forward, and Shift calls no app.
         _ => {
             tap(VK_SHIFT);
-            to_front(shown(run.parse().unwrap()));
+            assert!(to_front(shown(run.parse().unwrap())), "Windows let no app come forward");
         }
     }
 }
@@ -105,6 +105,7 @@ fn an_app_goes_back_though_nothing_reports_it() {
         }
         println!("{}", step());
         let comes = std::thread::spawn(move || person(&format!("comes {other}")));
+        // That it came, that program has seen: it can be gone again before this looks.
         let (began, mut came, mut there) = (form.hands.now(), None, Duration::ZERO);
         while form.hands.now() < began + Duration::from_secs(2) {
             let (now, is) = (form.hands.now(), in_front() == Some(other));
@@ -119,9 +120,9 @@ fn an_app_goes_back_though_nothing_reports_it() {
         person("types something");
         pass(&form, 200);
         let arrived = typed() > before;
-        println!("{how}: it came {}, was there for {there:?}, their key arrived: {arrived}", came.is_some());
-        if came.is_none() || there > Duration::from_millis(150) || !arrived {
-            wrong.push((round, came.is_some(), there, arrived));
+        println!("{how}: it was there for {there:?}, their key arrived: {arrived}");
+        if there > Duration::from_millis(150) || !arrived {
+            wrong.push((round, there, arrived));
         }
     }
     assert!(wrong.is_empty(), "{how}: {wrong:?}");
