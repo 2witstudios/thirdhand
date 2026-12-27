@@ -131,7 +131,7 @@ else:
     def idle(): return _cg(0, 0xFFFFFFFF)
     _as = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"); _libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
     def front_app():
-        """Asked of macOS directly: starting a program for it, or for the app's path, can take 0.3 s and miss a short visit."""
+        """Asked of macOS directly: starting a program for it is slow, and would miss a short visit. The first time still takes 0.1 to 0.2 s."""
         time.sleep(.002); psn, pid = (ctypes.c_uint32 * 2)(), ctypes.c_int32()
         if _as.GetFrontProcess(psn) or _as.GetProcessPID(psn, ctypes.byref(pid)): return "none"
         path = ctypes.create_string_buffer(4096); _libproc.proc_pidpath(pid, path, len(path))
@@ -151,7 +151,7 @@ class Pages(http.server.ThreadingHTTPServer):
 
 class Watch:
     """Which app is in front, sampled all the while: `longest` is each app's longest stay in seconds, by bundle path and process. `blind` is the longest it went without looking."""
-    def __enter__(self): self.longest, self.samples, self.moves, self.on, self.blind, self.looked = {}, 0, [], True, 0, time.time(); self.t = threading.Thread(target=self._run, daemon=True); self.t.start(); return self
+    def __enter__(self): front_app(); self.longest, self.samples, self.moves, self.on, self.blind, self.looked = {}, 0, [], True, 0, time.time(); self.t = threading.Thread(target=self._run, daemon=True); self.t.start(); return self
     def __exit__(self, *_): self.on = False; self.t.join()
     def _run(self):
         was, since = None, 0
