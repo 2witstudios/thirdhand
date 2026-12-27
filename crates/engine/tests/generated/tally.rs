@@ -4,7 +4,6 @@ use std::fmt;
 use std::time::Duration;
 
 use engine::Outcome;
-use engine::guard::Question;
 use engine::receipt::Receipt;
 use hands::fake::World;
 
@@ -38,7 +37,7 @@ impl Tally {
     }
 
     /// Adds what came of one list.
-    pub(crate) fn count(&mut self, world: &World, asked: &[Question], out: &Outcome) {
+    pub(crate) fn count(&mut self, world: &World, asked: usize, out: &Outcome) {
         for r in &out.receipts {
             *match r {
                 Receipt::Confirmed(_) => &mut self.confirmed,
@@ -47,7 +46,7 @@ impl Tally {
                 Receipt::Failed(_) => &mut self.failed,
             } += 1;
         }
-        self.asked += asked.len();
+        self.asked += asked;
         self.risky += world.journal.iter().filter(|e| plainly_risky(&e.action)).count();
         self.borrowed += world.borrowed.len();
         let longest = world.borrowed.iter().map(|(_, took)| *took).max().unwrap_or_default();

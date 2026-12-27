@@ -18,6 +18,8 @@ mod scenario;
 mod tally;
 #[path = "generated/truth.rs"]
 mod truth;
+#[path = "common/ways.rs"]
+mod ways;
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};

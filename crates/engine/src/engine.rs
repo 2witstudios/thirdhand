@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::find::Refs;
 use crate::front::OneFront;
 use crate::guard::{Ask, Caller, Case, Guard, OFF, Question, Said, Trust, Verdict};
-use crate::hands::{Action, App, Hands, Kind, Scope};
+use crate::hands::{Action, App, Hands, Kind, Moment, Scope};
 use crate::receipt::{Receipt, failed};
 use crate::report;
 use crate::run::Run;
@@ -86,6 +86,8 @@ pub struct Outcome {
     pub failed: bool,
     /// How each step ended that was started.
     pub receipts: Vec<Receipt>,
+    /// When each of them began, for the log.
+    pub began: Vec<Moment>,
     /// Each time the front was borrowed, for the log.
     pub borrowed: Vec<Borrowed>,
 }
@@ -215,7 +217,7 @@ impl Engine {
                 let failed =
                     early || receipts.iter().any(|r| matches!(r, Receipt::Failed(_) | Receipt::Refused(_)));
                 let borrowed = run.watch.borrowed.take();
-                Ok(Outcome { text, failed, receipts, borrowed })
+                Ok(Outcome { text, failed, receipts, began: run.began.clone(), borrowed })
             })
         });
         result.unwrap_or_else(Outcome::error)

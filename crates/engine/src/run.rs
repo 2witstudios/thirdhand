@@ -44,6 +44,8 @@ pub(crate) struct Run<'a> {
     /// The step being done, counted from 1.
     pub(crate) at: usize,
     pub(crate) marked: bool,
+    /// When each step began.
+    pub(crate) began: Vec<Moment>,
     pub(crate) filled: Vec<Filled>,
     pub(crate) left: Vec<Left>,
     /// The control whose options are showing because of us.
@@ -78,6 +80,7 @@ impl<'a> Run<'a> {
             seen,
             at: 0,
             marked: false,
+            began: Vec::new(),
             filled: Vec::new(),
             left: Vec::new(),
             unfolded: None,
@@ -93,6 +96,7 @@ impl<'a> Run<'a> {
         let mut receipts: Vec<Receipt> = Vec::new();
         for (i, step) in steps.iter().enumerate() {
             (self.at, self.marked) = (i + 1, step.risky);
+            self.began.push(self.watch.now());
             let was = self.seen.clone();
             let receipt = self.step(step).unwrap_or_else(|r| r);
             let over = receipt.stops();

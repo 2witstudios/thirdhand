@@ -6,18 +6,19 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use engine::guard::{Ask, Basis, Caller, Question, Trust};
+use engine::guard::{Ask, Basis, Caller, Question, Said, Trust};
 use engine::job::Job;
 use engine::receipt::{Evidence, Receipt};
 use engine::risk::Risk;
 use engine::{Call, Engine, Limits, Outcome};
 use hands::fake::{Chance, Does, Entry, Fake, Mischief, Snapshot, World};
-use hands::{Action, Control, Moment, Role, Tick};
+use hands::{Action, Control, Moment, Role, Tick, View};
 use serde_json::Value;
 
 use crate::marks::marks;
 use crate::scenario::{Leave, RISKY, Scenario};
 use crate::tally::Tally;
+use crate::ways;
 
 /// The person's own app.
 const THEIRS: u64 = 99;
@@ -26,16 +27,18 @@ const PER_STEP: Duration = Duration::from_secs(45);
 
 struct Person {
     fake: Arc<Fake>,
-    yes: bool,
+    says: Said,
     /// What the control turns into while the person thinks.
     meanwhile: Option<&'static str>,
     chance: Mutex<Chance>,
-    asked: Mutex<Vec<Question>>,
+    /// What was asked, and the window it was asked about.
+    asked: Mutex<Vec<(Question, Vec<Control>)>>,
 }
 
 impl Ask for Person {
-    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> bool {
-        self.asked.lock().unwrap().push(question.clone());
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
+        let window = self.fake.world().history.last().map_or(Vec::new(), |s| s.controls.clone());
+        self.asked.lock().unwrap().push((question.clone(), window));
         // Meanwhile the window goes on.
         let thinks = self.chance.lock().unwrap().below(4_000);
         self.fake.pass(Duration::from_millis(thinks));
@@ -47,7 +50,7 @@ impl Ask for Person {
                 other.clone_into(&mut control.label);
             }
         }
-        self.yes
+        self.says
     }
 }
 
@@ -64,9 +67,11 @@ pub(crate) fn wrong(scenario: &Scenario, tally: &mut Tally) -> Option<(String, S
     };
     let world = fake.world();
     let asked = person.asked.lock().unwrap();
-    tally.count(&world, &asked, &out);
+    tally.count(&world, asked.len(), &out);
     let found = receipts(scenario, &world, &out)
+        .and_then(|()| done_or_not(scenario, &world, &out))
         .and_then(|()| permits(scenario, &world, &asked))
+        .and_then(|()| reach(&world))
         .and_then(|()| fields(&world))
         .and_then(|()| the_front(scenario, &world))
         .and_then(|()| left_behind(scenario, &world))
@@ -86,7 +91,11 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
     let engine = Engine::new(fake.clone(), Limits::default());
     let person = Person {
         fake: fake.clone(),
-        yes: scenario.leave == Leave::SaysYes,
+        says: match scenario.leave {
+            Leave::SaysYes => Said::Once,
+            Leave::SaysAlways => Said::Always,
+            _ => Said::No,
+        },
         meanwhile: scenario.meanwhile,
         chance: Mutex::new(Chance(scenario.seed)),
         asked: Mutex::default(),
@@ -101,6 +110,7 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
         },
         only: None,
         job: (scenario.leave == Leave::Job).then_some(job),
+        habits: Vec::new(),
     };
     // The engine looks here at every turn of every loop. One that never ends is seen without waiting.
     let turns = AtomicUsize::new(0);
@@ -148,6 +158,40 @@ fn receipts(scenario: &Scenario, world: &World, out: &Outcome) -> Checked {
         let Some(snapshot) = snapshot else { return lie("nobody looked then") };
         if !true_then(entry, evidence, snapshot, world) {
             return lie("the app didn't know of it");
+        }
+    }
+    Ok(())
+}
+
+/// What was done is not called undone, or an agent does it again. And what is called done was.
+fn done_or_not(scenario: &Scenario, world: &World, out: &Outcome) -> Checked {
+    let ends = out.began.iter().skip(1).copied().chain([Moment(Duration::MAX)]);
+    for (i, (receipt, (began, end))) in out.receipts.iter().zip(out.began.iter().zip(ends)).enumerate() {
+        let step = &scenario.steps[i];
+        if ["wait", "front"].contains(&step["do"].as_str().unwrap_or("")) {
+            continue;
+        }
+        // Setting a field right that changed is no part of the step, and may choose from a list.
+        let mut before = world.journal.iter().filter(|e| e.at <= *began);
+        let earlier: Vec<&Action> = before.by_ref().map(|e| &e.action).collect();
+        let again = |a: &Action| match a {
+            Action::Pick { of, .. } if of.role != Role::MenuButton => earlier.contains(&a),
+            Action::Unfold(c) => {
+                earlier.iter().any(|e| matches!(e, Action::Pick { of, .. } if of.id == c.id))
+            }
+            _ => false,
+        };
+        let its = |e: &&Entry| e.at > *began && e.at <= end && fits(step, &e.action);
+        let was = world.journal.iter().filter(its).any(|e| !again(&e.action));
+        let called = match receipt {
+            Receipt::Confirmed(_) => continue,
+            Receipt::Sent(why) | Receipt::Refused(why) | Receipt::Failed(why) => why.done,
+        };
+        if called && !was && !world.journal.iter().any(|e| its(&e)) {
+            return Err(format!("step {} is called done, and wasn't", i + 1));
+        }
+        if !called && was {
+            return Err(format!("step {} was done, and is called not done", i + 1));
         }
     }
     Ok(())
@@ -256,15 +300,19 @@ fn sends(action: &Action) -> bool {
 }
 
 /// Whatever was done was allowed, for a reason that holds.
-fn permits(scenario: &Scenario, world: &World, asked: &[Question]) -> Checked {
+fn permits(scenario: &Scenario, world: &World, asked: &[(Question, Vec<Control>)]) -> Checked {
     let count = |b: Basis| world.journal.iter().filter(|e| e.basis == b).count();
     if scenario.leave == Leave::Off && !world.journal.is_empty() {
         return Err("something was done though agents are off".into());
     }
-    for (basis, leave) in
-        [(Basis::Person, Leave::SaysYes), (Basis::Job, Leave::Job), (Basis::Full, Leave::Full)]
-    {
-        if scenario.leave != leave && count(basis) > 0 {
+    let says_yes = [Leave::SaysYes, Leave::SaysAlways];
+    for (basis, leave) in [
+        (Basis::Person, &says_yes[..]),
+        (Basis::Habit, &says_yes[1..]),
+        (Basis::Job, &[Leave::Job]),
+        (Basis::Full, &[Leave::Full]),
+    ] {
+        if !leave.contains(&scenario.leave) && count(basis) > 0 {
             return Err(format!("something was done by leave nobody gave: {basis:?}"));
         }
     }
@@ -287,12 +335,45 @@ fn permits(scenario: &Scenario, world: &World, asked: &[Question]) -> Checked {
             _ => continue,
         };
         // The person read what they agreed to: its first word, at least.
-        let word = label.split_whitespace().next().unwrap_or("no name");
-        if e.basis == Basis::Person && !asked.iter().any(|q| q.what.contains(word)) {
-            return Err(format!("the person was never asked about {label:?}"));
+        let word = letters(label.split_whitespace().next().unwrap_or("no name"));
+        let mut about = asked.iter().filter(|(q, _)| letters(&q.what).contains(&word));
+        match e.basis {
+            Basis::Habit if !about.any(|(q, _)| q.habit.is_some()) => {
+                return Err(format!("nobody said not to ask about {label:?}"));
+            }
+            Basis::Person => {
+                let now = before(world, e.at).map_or(&[][..], |s| &s.controls);
+                if !about.clone().any(|_| true) {
+                    return Err(format!("the person was never asked about {label:?}"));
+                }
+                if !about.any(|(_, then)| words(then) == words(now)) {
+                    return Err(format!("the yes to {label:?} was for another window"));
+                }
+            }
+            _ => {}
         }
     }
     Ok(())
+}
+
+fn letters(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+/// Everything a yes is for. Options come and go as a list is shown.
+fn words(window: &[Control]) -> Vec<(&str, &str, Option<Tick>, bool)> {
+    let lasting = window.iter().filter(|c| c.of.is_none());
+    lasting.map(|c| (c.label.as_str(), c.value.as_str(), c.tick, c.selected)).collect()
+}
+
+/// Every way to a control gets the same verdict, in the window as it ended.
+fn reach(world: &World) -> Checked {
+    let Some(last) = world.history.last() else { return Ok(()) };
+    let view = View { controls: last.controls.clone(), at: last.at, ..View::default() };
+    let usable = view.controls.iter().filter(|c| c.role.acts() && c.of.is_none() && !c.role.writes());
+    // In a list that is showing its options, Return picks one, and a click closes it.
+    let mut usable = usable.filter(|c| view.options(c.id).next().is_none());
+    usable.try_for_each(|c| ways::same(&world.apps[0].app, &view, c).map(drop))
 }
 
 /// The front is borrowed when the person's hands are still, for a moment, and always given back.
