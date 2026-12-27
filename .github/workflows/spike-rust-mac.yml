@@ -1,0 +1,32 @@
+name: Rust on the Mac
+on: { push: { branches: [pu/mac-spike], paths: ["spike/**", ".github/workflows/spike-rust-mac.yml"] } }
+permissions: { contents: read }
+concurrency: { group: spike-rust-mac, cancel-in-progress: true }
+jobs:
+  measure:
+    name: ${{ matrix.what }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26], what: [speed, events, memory] } }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: |
+          SIGN_IDENTITY=- ./build.sh
+          bash spike/build.sh
+          sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu; swiftc --version; rustc --version
+      # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
+      - name: Allow Accessibility
+        run: |
+          db="/Library/Application Support/com.apple.TCC/TCC.db"
+          for who in spike-swift spike-rust spike-rust-raw; do
+            sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$PWD/build/$who', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          done
+          sudo pkill -x tccd || true; sleep 1
+      - { name: Read, if: matrix.what == 'speed', run: python3 spike/measure.py read }
+      - { name: Act, if: "!cancelled() && matrix.what == 'speed'", run: python3 spike/measure.py act }
+      - { name: Events, if: matrix.what == 'events', run: python3 spike/measure.py events }
+      - { name: Memory, if: matrix.what == 'memory', run: python3 spike/measure.py memory }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "raw-${{ matrix.what }}-${{ matrix.os }}", path: bench/out/ }

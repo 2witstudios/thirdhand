@@ -1,0 +1,74 @@
+//! Reading through objc2's bindings, as the rift window manager does.
+use crate::session::Element;
+use objc2_application_services::{AXCopyMultipleAttributeOptions, AXUIElement};
+use objc2_core_foundation::{CFArray, CFAttributedString, CFBoolean, CFEqual, CFHash, CFNumber, CFRetained, CFString, CFType};
+use std::hash::{Hash, Hasher};
+use std::ptr::{NonNull, null};
+
+#[derive(Clone)]
+pub struct El(CFRetained<AXUIElement>);
+
+impl PartialEq for El {
+    fn eq(&self, other: &El) -> bool { CFEqual(Some(&self.0), Some(&other.0)) }
+}
+impl Eq for El {}
+impl Hash for El {
+    fn hash<H: Hasher>(&self, h: &mut H) { h.write_usize(CFHash(Some(&self.0))) }
+}
+
+fn text(v: &CFType) -> String {
+    if let Some(s) = v.downcast_ref::<CFString>() { return s.to_string() }
+    if let Some(s) = v.downcast_ref::<CFAttributedString>() { return s.string().map(|s| s.to_string()).unwrap_or_default() }
+    if let Some(b) = v.downcast_ref::<CFBoolean>() { return if b.as_bool() { "1" } else { "0" }.into() }
+    if let Some(n) = v.downcast_ref::<CFNumber>() {
+        return if n.is_float_type() { n.as_f64().unwrap_or_default().to_string() } else { n.as_i64().unwrap_or_default().to_string() };
+    }
+    String::new()
+}
+fn string(v: &CFType) -> String { v.downcast_ref::<CFString>().map(|s| s.to_string()).unwrap_or_default() }
+fn flag(v: &CFType) -> Option<bool> { v.downcast_ref::<CFBoolean>().map(|b| b.as_bool()) }
+fn elements(v: &CFType) -> Vec<El> {
+    let Some(a) = v.downcast_ref::<CFArray>() else { return Vec::new() };
+    // SAFETY: every value in a CFArray that Accessibility returns is a CF object.
+    let a: &CFArray<CFType> = unsafe { a.cast_unchecked() };
+    a.iter().filter_map(|e| e.downcast::<AXUIElement>().ok()).map(El).collect()
+}
+
+pub struct Names(CFRetained<CFArray<CFString>>);
+impl Names {
+    pub fn new(names: &[&'static str]) -> Names { Names(CFArray::from_retained_objects(&names.iter().map(|n| CFString::from_static_str(n)).collect::<Vec<_>>())) }
+}
+
+impl El {
+    pub fn app(pid: i32) -> El { El(unsafe { AXUIElement::new_application(pid) }) }
+    pub fn of(ax: &AXUIElement) -> El { El(unsafe { CFRetained::retain(NonNull::from(ax)) }) }
+    pub fn ax(&self) -> &AXUIElement { &self.0 }
+
+    fn get(&self, name: &'static str) -> Option<CFRetained<CFType>> {
+        let mut out: *const CFType = null();
+        // SAFETY: on success `out` holds an object we own.
+        unsafe {
+            self.0.copy_attribute_value(&CFString::from_static_str(name), NonNull::from(&mut out));
+            NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p))
+        }
+    }
+    pub fn elements(&self, name: &'static str) -> Vec<El> { self.get(name).map(|v| elements(&v)).unwrap_or_default() }
+    pub fn element(&self, name: &'static str) -> Option<El> { self.get(name)?.downcast::<AXUIElement>().ok().map(El) }
+    pub fn string(&self, name: &'static str) -> String { self.get(name).map(|v| text(&v)).unwrap_or_default() }
+
+    pub fn read(&self, names: &Names) -> Option<Element> {
+        let mut out: *const CFArray = null();
+        // SAFETY: as in `get`; the array holds CF objects, one for each name.
+        let v: CFRetained<CFArray<CFType>> = unsafe {
+            self.0.copy_multiple_attribute_values(names.0.as_opaque(), AXCopyMultipleAttributeOptions(0), NonNull::from(&mut out));
+            CFRetained::cast_unchecked(CFRetained::from_raw(NonNull::new(out.cast_mut())?))
+        };
+        if v.len() != 10 { return None }
+        let at = |i| v.get(i).expect("ten values");
+        Some(Element {
+            role: string(&at(0)), subrole: string(&at(1)), title: text(&at(2)), description: text(&at(3)), value: text(&at(4)),
+            enabled: flag(&at(5)).unwrap_or(true), selected: flag(&at(6)).unwrap_or(false),
+            placeholder: text(&at(7)), help: text(&at(8)), children: elements(&at(9)),
+        })
+    }
+}

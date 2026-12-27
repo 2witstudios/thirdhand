@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><title>Changes 0</title><style>body{font:14px sans-serif;width:600px}[hidden]{display:none!important}#far{margin-top:1800px}</style>
+<h1>Changes page</h1>
+<p id="text">Text 0</p><p id="status" role="status">Status 0</p><div id="box">x</div>
+<label>Field <input id="field" value="Field 0"></label> <label>Second <input id="second"></label>
+<label><input type="checkbox" id="check"> Check</label> <button id="enabled">Enabled</button> <button id="button">Button 0</button> <button id="expand" aria-expanded="false">Expand</button>
+<p id="hidden">Hidden part</p><div id="more"></div>
+<label>Slider <input type="range" id="slider" min="0" max="100"></label> <progress id="progress" max="100" value="10">x</progress>
+<label>Pick <select id="pick"><option>One</option><option>Two</option></select></label>
+<div role="tablist"><button role="tab" id="tab1" aria-selected="true">First</button><button role="tab" id="tab2" aria-selected="false">Second</button></div>
+<table><tr><td>A</td><td id="cell">Cell 0</td></tr></table><textarea id="long">Note 0</textarea>
+<div id="busy" aria-busy="false">Loading part</div><dialog id="dialog">Dialog text</dialog><div id="alerts"></div>
+<p id="far">Far 0</p>
+<script>
+// As changes.swift: one change at a time, each with the time of day (whole ms: a page gets no finer clock) just before it.
+const $=i=>document.getElementById(i),nap=ms=>new Promise(r=>setTimeout(r,ms)),odd=i=>i%2===1,log=[];
+const changes=[
+ ["text",i=>$("text").textContent="Text "+i],["text in role=status",i=>$("status").textContent="Status "+i],["field value",i=>$("field").value="Field "+i],["checkbox",i=>$("check").checked=odd(i)],
+ ["button enabled",i=>$("enabled").disabled=odd(i)],["button title",i=>$("button").textContent="Button "+i],["shown or hidden",i=>$("hidden").hidden=odd(i)],
+ ["added or removed",i=>odd(i)?$("more").innerHTML="<p>Extra part</p>":$("more").replaceChildren()],["slider",i=>$("slider").value=i],["progress",i=>$("progress").value=i],
+ ["pop-up choice",i=>$("pick").selectedIndex=i%2],["tab",i=>{$("tab1").ariaSelected=String(!odd(i));$("tab2").ariaSelected=String(odd(i))}],["cell text",i=>$("cell").textContent="Cell "+i],
+ ["text out of view",i=>$("far").textContent="Far "+i],["expanded",i=>$("expand").ariaExpanded=String(odd(i))],["busy",i=>$("busy").ariaBusy=String(odd(i))],["long text",i=>$("long").value="Note "+i],
+ ["alert added",i=>odd(i)?$("alerts").innerHTML="<p role=alert>Alert</p>":$("alerts").replaceChildren()],["dialog opens or closes",i=>odd(i)?$("dialog").showModal():$("dialog").close()],
+ ["focus",i=>$(odd(i)?"field":"second").focus()],["page title",i=>document.title="Changes "+i],["colour only",i=>$("box").style.color=odd(i)?"red":"blue"],
+];
+(async()=>{
+ await fetch("/ready",{method:"POST"});await fetch("/go",{method:"POST"});
+ for(const[name,change]of changes){for(let i=1;i<=20;i++){log.push([name,Date.now()]);change(i);await nap(250)}await nap(300)}
+ for(let i=1;i<=500;i++){log.push(["500 texts, about 4 ms apart",Date.now()]);$("text").textContent="Burst "+i;await nap(2)}
+ await nap(1000);await fetch("/log",{method:"POST",body:JSON.stringify({log,hidden:document.visibilityState})});
+})();
+</script>

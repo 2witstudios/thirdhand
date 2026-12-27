@@ -1,0 +1,15 @@
+[package]
+name = "spike-rust"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[features]
+# Read through hand-written declarations instead of objc2's bindings.
+raw = []
+
+[dependencies]
+libc = "0.2"
+objc2 = "0.6.3"
+objc2-application-services = { version = "0.3.2", default-features = false, features = ["AXError", "AXUIElement", "HIServices", "libc"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFAttributedString", "CFDate", "CFNumber", "CFRunLoop", "CFString"] }
