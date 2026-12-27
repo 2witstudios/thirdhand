@@ -193,8 +193,8 @@ impl<'a> Run<'a> {
     /// Asks the person, and goes by what they said for the rest of the call.
     pub(crate) fn ask(&mut self, question: Box<Question>) -> Result<Yes, Receipt> {
         // The question says all there is to say, which can be more than the agent may hear.
-        let what = if self.told.whole { question.what.as_str() } else { "this" };
-        let seen = vec![format!("asked about {what}")];
+        let what = if self.told.whole { question.what.as_str() } else { "do this" };
+        let seen = vec![format!("asked to {what}")];
         let yes = self.guard.ask(self.call.person, question, &|| self.watch.check().is_err());
         self.watch.check()?;
         let yes = yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen)))?;

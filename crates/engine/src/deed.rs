@@ -3,13 +3,13 @@
 use serde_json::json;
 
 use crate::asking;
-use crate::guard::No;
 use crate::hands::{Action, App, Kind};
 use crate::names::on_page;
 use crate::place::Site;
 use crate::reach::{Thing, reach};
 use crate::risk::{Found, Risk};
 use crate::rules::{Answer, LONGEST, Rule, What, Where};
+use crate::saving::save_button;
 use crate::table::{Button, Deed, Need, Ruling, Table, named, sites};
 use crate::view::View;
 
@@ -82,8 +82,10 @@ fn names(app: &App, action: &Action, view: &View) -> Vec<String> {
     let things = reach(app, action, view);
     let mut all: Vec<String> = Vec::new();
     let controls = things.iter().flat_map(Thing::controls).chain(action.control());
-    let items = things.iter().filter_map(|t| if let Thing::Item(path) = t { path.last() } else { None });
-    for name in controls.map(|c| &c.label).chain(items).map(|label| named(label)) {
+    let paths = || things.iter().filter_map(|t| if let Thing::Item(path) = t { Some(path) } else { None });
+    let saves = paths().filter_map(|path| save_button(app, path, view));
+    let items = paths().filter_map(|path| path.last());
+    for name in controls.chain(saves).map(|c| &c.label).chain(items).map(|label| named(label)) {
         if !name.is_empty() && !all.contains(&name) {
             all.push(name);
         }
@@ -164,5 +166,20 @@ pub(crate) fn barred(table: &Table, app: &App) -> Option<No> {
         Some(No::new(format!("{app} is off limits to agents."), "always/off_limits"))
     } else {
         None
+    }
+}
+
+/// Why something isn't done, whoever says yes.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct No {
+    /// For the agent.
+    pub why: String,
+    /// The rules that say so.
+    pub by: Vec<String>,
+}
+
+impl No {
+    pub(crate) fn new(why: impl Into<String>, by: &str) -> No {
+        No { why: why.into(), by: vec![by.to_owned()] }
     }
 }

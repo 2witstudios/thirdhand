@@ -1,6 +1,7 @@
 //! What a window says around a button that only answers it. "OK" runs if every word there is known to ask
 //! for nothing, and "Cancel" if it is known what it refuses.
 
+use crate::deeds::gives;
 use crate::hands::{App, Kind};
 use crate::known::{ASKS, ASKS_LAST, CONDITIONS, CONDITIONS_UNSPACED, PREVENTS, SAYS, SAYS_UNSPACED};
 use crate::letters::{readable, spaced};
@@ -8,6 +9,7 @@ use crate::lexicon::WINDOWS;
 use crate::money::amounts;
 use crate::names::{harmless, said, under_way};
 use crate::phrases::{LOSES, LOSES_UNSPACED, SAVING, SAVING_UNSPACED};
+use crate::price::Prices;
 use crate::risk::Risk;
 use crate::view::{Control, Role, Tick, View};
 
@@ -49,29 +51,30 @@ pub(crate) fn said_around<'v>(app: &App, around: &'v [Control], c: &Control, row
     all
 }
 
-/// The risks a text in a window speaks of.
+/// The risks the words of a text in a window speak of. What a sum in it says is for [`crate::price`].
 pub(crate) fn risks(text: &str) -> Vec<Risk> {
     let words = spaced(&readable(text));
     let mut risks = said(&WINDOWS, &words);
+    if gives(&words) || ASKS.all().any(|asks| words[1..].strip_prefix(asks).is_some_and(gives)) {
+        risks.push(Risk::Share);
+    }
     if (LOSES.has(&words) || LOSES_UNSPACED.holds(&words)) && !risks.contains(&Risk::Delete) {
         risks.push(Risk::Delete);
-    }
-    if !amounts(text).is_empty() && !risks.contains(&Risk::Pay) {
-        risks.push(Risk::Pay);
     }
     risks
 }
 
 /// What agreeing to all this comes to. Nothing if all of it is known to do no harm.
-pub(crate) fn agreed(texts: &[&str]) -> Vec<Risk> {
+pub(crate) fn agreed(texts: &[&str], prices: &Prices<'_>) -> Vec<Risk> {
     // A window that says nothing hasn't said what it is about.
-    if texts.is_empty() { vec![Risk::Unclear] } else { asked_of(texts) }
+    if texts.is_empty() { vec![Risk::Unclear] } else { asked_of(texts, prices) }
 }
 
 /// The same for a button that says itself what it does, and may be the answer to more.
-pub(crate) fn asked_of(texts: &[&str]) -> Vec<Risk> {
+pub(crate) fn asked_of(texts: &[&str], prices: &Prices<'_>) -> Vec<Risk> {
     let unknown: Vec<&&str> = texts.iter().filter(|t| !statement(t)).collect();
     let mut all: Vec<Risk> = unknown.iter().flat_map(|t| risks(t)).collect();
+    all.extend(unknown.iter().any(|t| prices.cost(t)).then_some(Risk::Pay));
     if all.is_empty() && !unknown.is_empty() {
         all.push(Risk::Unclear);
     }
@@ -129,6 +132,13 @@ fn safe_to_refuse(text: &str) -> bool {
     let (from, end) = (asks.unwrap_or(1), words.trim_end().len());
     let [(_, one)] = WINDOWS.find(&words)[..] else { return false };
     one.from == from || last.is_some() && one.to == end
+}
+
+/// Whether it asks for a decision: "Do you want to go on?", and not "Need help?".
+pub(crate) fn decides(text: &str) -> bool {
+    let words = spaced(&readable(text));
+    let begins = |e: &str| words[1..].strip_prefix(e).is_some_and(|rest| rest.starts_with(' '));
+    question(text) && (!risks(text).is_empty() || ASKS.all().chain(ASKS_LAST.all()).any(begins))
 }
 
 pub(crate) fn question(text: &str) -> bool {

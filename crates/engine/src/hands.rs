@@ -202,6 +202,22 @@ impl Action {
         }
     }
 
+    /// Every control in it.
+    pub(crate) fn controls(&mut self) -> Vec<&mut Control> {
+        match self {
+            Action::Pick { of, option } => vec![of, option],
+            Action::Press(c)
+            | Action::Open(c)
+            | Action::Focus(c)
+            | Action::Write(c, _)
+            | Action::Set(c, _)
+            | Action::Unfold(c)
+            | Action::Fold(c)
+            | Action::Keys(_, Some(c)) => vec![c],
+            Action::Keys(_, None) | Action::Menu(_) | Action::Start(_) | Action::Front => Vec::new(),
+        }
+    }
+
     /// Whether it may send off what was filled in before it.
     pub fn commits(&self) -> bool {
         match self {

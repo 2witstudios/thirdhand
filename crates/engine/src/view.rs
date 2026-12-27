@@ -1,9 +1,10 @@
 //! What a window shows: its controls, in reading order, and the text an agent sees of them.
 
 use std::fmt::Write;
+use std::sync::Arc;
 
 use crate::hands::Moment;
-use crate::place::{Place, Site};
+use crate::place::{Page, Place, Site};
 use crate::text::one_line;
 
 /// What was read of an app's windows at one time.
@@ -213,7 +214,9 @@ impl View {
     /// The same, with the browser's tools for developers put where the page is that they show: the one beside them
     /// in their window. In a window of their own, or beside two, nobody can tell which.
     pub(crate) fn settled(mut self) -> View {
+        self.drop_empty();
         let tools = |c: &Control| c.place.sites().contains(&&Site::Tools);
+        let cut = self.cut;
         for window in self.controls.chunk_by_mut(|_, next| next.depth > 0) {
             if !window.iter().any(tools) {
                 continue;
@@ -222,10 +225,42 @@ impl View {
                 window.iter().filter(|c| !tools(c)).filter_map(|c| c.place.pages().into_iter().next());
             let mut pages: Vec<Place> = pages.collect();
             pages.dedup();
-            let page = if let [Place::Page(page)] = &pages[..] { Some(page) } else { None };
-            window.iter_mut().for_each(|c| c.place = c.place.watching(page));
+            // They show what is in the frames of the page as well, so they are as much in each of those.
+            let page = if let [page] = &pages[..] { Some(page.clone()) } else { None };
+            let shown = window.iter().filter(|c| !tools(c)).flat_map(|c| c.place.sites());
+            let page = page.filter(|_| !cut).map(|page| shown.fold(page, Place::holding));
+            let page = if let Some(Place::Page(page)) = page { Some(page) } else { None };
+            window.iter_mut().for_each(|c| c.place = c.place.watching(page.as_ref()));
         }
         self
+    }
+
+    /// Leaves out every page that can't be told and shows nothing itself. A browser can keep one beside each page, or
+    /// around it; there is nothing in it to hear or to use, and it says nothing of the page that is there.
+    fn drop_empty(&mut self) {
+        let shows = |c: &Control| {
+            let frame = matches!(c.role, Role::Page | Role::Group);
+            !frame
+                || self.focus == Some(c.id)
+                || c.role == Role::Group && !(c.label.is_empty() && c.value.is_empty())
+        };
+        let mut empty: Vec<Arc<Page>> = Vec::new();
+        for place in self.controls.iter().flat_map(|c| c.place.pages()) {
+            if let Place::Page(page) = &place
+                && page.site == Site::Untold
+                && !empty.contains(page)
+                && !self.controls.iter().any(|c| c.place == place && shows(c))
+            {
+                empty.push(Arc::clone(page));
+            }
+        }
+        // What wasn't read may be in it.
+        if empty.is_empty() || self.cut {
+            return;
+        }
+        let within = |c: &Control| matches!(&c.place, Place::Page(page) if empty.contains(page));
+        self.controls.retain(|c| c.depth == 0 || !within(c));
+        self.controls.iter_mut().filter(|c| !within(c)).for_each(|c| c.place = c.place.without(&empty));
     }
 
     /// The control with this number.

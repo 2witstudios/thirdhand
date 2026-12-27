@@ -1,5 +1,6 @@
 //! What one name means: whether it is known to do no harm, and what it is called if it isn't.
 
+use crate::deeds::gives;
 use crate::known::*;
 use crate::letters::{disguised, humps, readable, spaced, spelled, unmasked};
 use crate::lexicon::{Hit, Lexicon, NAMES as RISKY, WINDOWS};
@@ -53,6 +54,9 @@ fn spoken(clear: &str, words: &str) -> Vec<Risk> {
     if risks.is_empty() {
         risks.extend(spelled(words).and_then(|letters| RISKY.spelled(&letters)));
     }
+    if gives(words) && !risks.contains(&Risk::Share) {
+        risks.push(Risk::Share);
+    }
     if loses && !risks.contains(&Risk::Delete) {
         risks.push(Risk::Delete);
     }
@@ -100,21 +104,6 @@ pub(crate) fn known(label: &str) -> bool {
     one(&clear) && (whole || opens_more(&clear) && NAMES.is(&format!("{}... ", words.trim_end())))
 }
 
-/// Whether the name of a link says that following it does something. Many words for that are also things: "Order book",
-/// "Annual report". `here`: it leads to another page of its own website. There it has to be the whole name, or to begin
-/// with what loses something.
-pub(crate) fn deed(label: &str, here: bool) -> bool {
-    let words = spaced(&readable(label));
-    if disguised(&words) {
-        return true;
-    }
-    let whole = |h: &Hit| h.from == 1 && h.to == words.trim_end().len();
-    RISKY.find(&words).iter().any(|(risk, h)| {
-        let verb = !NOUNS.is(&words[h.from..h.to]);
-        whole(h) || verb && (!here || h.from == 1 && *risk == Risk::Delete)
-    })
-}
-
 /// Whether a link of this name only leads somewhere.
 pub(crate) fn place(label: &str) -> bool {
     one(&readable(label)) && PLACES.is(&spaced(&readable(label)))
@@ -152,6 +141,11 @@ pub(crate) fn views(list: &str) -> bool {
 /// Whether it saves what is open, and says nothing else.
 pub(crate) fn saves(label: &str) -> bool {
     SAVES.is(&spaced(&readable(label)))
+}
+
+/// Whether it only keeps a draft.
+pub(crate) fn drafts(label: &str) -> bool {
+    matches!(spaced(&readable(label)).trim(), "save draft" | "save as draft")
 }
 
 /// "Print…": it asks more before anything happens.
@@ -207,6 +201,11 @@ pub(crate) fn applies(label: &str) -> bool {
 /// The same for one in a dialog, or beside one that cancels.
 pub(crate) fn commits(label: &str) -> bool {
     COMMITS.is(&spaced(&readable(label))) || applies(label) || agrees(label)
+}
+
+/// Whether buttons are called that everywhere, so that it says nothing of what goes along.
+pub(crate) fn everywhere(label: &str) -> bool {
+    crate::own::everyday(label) || harmless(label) || answers(label).is_some()
 }
 
 /// Whether it only sets how a text or a view looks.

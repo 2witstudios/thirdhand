@@ -78,7 +78,7 @@ fn h5_ok_agrees_to_what_is_filled_in() {
 }
 
 #[test]
-fn h6_the_question_begins_with_the_sum_wherever_it_stands() {
+fn h6_the_question_tells_the_sum_first_wherever_it_stands() {
     let button = c(2, Role::Button, "Place order");
     let mut large: Vec<Control> = (100..160).map(|i| c(i, Role::Button, "Search")).collect();
     large.push(text(3, "All sales are final after this."));
@@ -89,13 +89,14 @@ fn h6_the_question_begins_with_the_sum_wherever_it_stands() {
         let asked =
             judge(ORDINARY, &Caller::default(), Action::Press(button.clone()), &view(all, None, None));
         let asked = question(asked);
-        assert!(asked.what.starts_with("$4,999.00: “Place order”"), "{}", asked.what);
+        // Since the ninth review what is done comes first, and the sum before all that the window says.
+        assert!(asked.what.starts_with("click “Place order”, for $4,999.00"), "{}", asked.what);
         assert_eq!(asked.what.contains("not told here"), missing, "{}", asked.what);
     }
     let ok = c(2, Role::Button, "OK");
     let all = view(vec![text(4, "$900"), ok.clone()], None, None);
     let asked = question(judge(ORDINARY, &Caller::default(), Action::Press(ok), &all));
-    assert!(asked.what.starts_with("$900: "), "{}", asked.what);
+    assert!(asked.what.starts_with("click “OK”, for $900"), "{}", asked.what);
 }
 
 #[test]

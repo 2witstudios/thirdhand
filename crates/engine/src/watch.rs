@@ -3,7 +3,6 @@
 
 use std::cell::RefCell;
 use std::collections::HashSet;
-use std::ops::Deref;
 use std::time::Duration;
 
 use crate::engine::Limits;
@@ -30,22 +29,7 @@ const TOO_LARGE: &str =
 const UNKNOWN: &str =
     "It works only in front, and the system doesn't say which app is, so it couldn't be given back.";
 
-/// What the window showed. Read from the app, and from nowhere else.
-#[derive(Clone, Debug)]
-pub struct Seen(View);
-
-impl Seen {
-    fn of(read: View) -> Seen {
-        Seen(read.settled())
-    }
-}
-
-impl Deref for Seen {
-    type Target = View;
-    fn deref(&self) -> &View {
-        &self.0
-    }
-}
+pub use crate::seen::Seen;
 
 /// An action that was done, and the window as it was before.
 #[derive(Debug)]
@@ -209,11 +193,12 @@ impl<'a> Watch<'a> {
         self.act_until(permit, before, self.now() + LONGEST_CALL)
     }
 
-    fn act_until(&self, permit: Permit, before: &Seen, until: Moment) -> Result<Acted, Undone> {
+    fn act_until(&self, mut permit: Permit, before: &Seen, until: Moment) -> Result<Acted, Undone> {
         self.check().map_err(Undone::Over)?;
         let (ticket, action) = (permit.ticket(), permit.action().clone());
         let app = permit.app().run;
         debug_assert_eq!(app, self.app.run, "a permit for another app");
+        before.as_read(&mut permit);
         match self.hands.act(permit, until) {
             Ok(answer) => {
                 let mut doubts = self.doubts.0.borrow_mut();
@@ -224,7 +209,10 @@ impl<'a> Watch<'a> {
                 }
                 Ok(Acted { action, answer, ticket, done: self.now(), before: before.clone(), doubted })
             }
-            Err(Trouble::NeedsFront(permit)) => Err(Undone::NeedsFront(permit)),
+            Err(Trouble::NeedsFront(mut permit)) => {
+                before.as_judged(&mut permit);
+                Err(Undone::NeedsFront(permit))
+            }
             Err(Trouble::Changed) => Err(Undone::Changed),
             Err(Trouble::Gone) => Err(Undone::Over(failed("It went away as it was being used."))),
             Err(Trouble::Disabled) => Err(Undone::Over(failed("It is disabled."))),
@@ -235,7 +223,7 @@ impl<'a> Watch<'a> {
 
     /// Starts the app. There is no window yet that could have been read before.
     pub(crate) fn start(&self, permit: Permit) -> Result<(), Receipt> {
-        match self.act(permit, &Seen(View::default())) {
+        match self.act(permit, &Seen::of(View::default())) {
             Ok(_) => Ok(()),
             Err(Undone::Over(receipt)) => Err(receipt),
             Err(_) => Err(failed("It couldn't be opened.")),

@@ -272,7 +272,7 @@ steps: [{"do":"choose","target":"Plan","text":"Delete account"}]
 1. REFUSED: choose "Plan". The person was asked and didn't allow it. Don't look for another way.
 Along the way:
 <window app="Form">
-step 1: asked about “Delete account” for “Plan”. With “Newsletter” off. Also there: “Import…”
+step 1: asked to choose “Delete account” for “Plan”. With “Newsletter” off
 </window>
 Window now:
 <window app="Form">
@@ -303,9 +303,10 @@ Each control is in the app's own window or on a website. The website is the exac
 - **A frame has its own site, and is also on the one around it.** One written out in the page around it (`about:srcdoc`) belongs to that page. An empty one (`about:blank`) belongs to whoever opened it, which its address doesn't say, so its site can't be told.
 - **Another host is another site**: `www.example.com` isn't `example.com`. Letters that look like others show as `xn--…`, as the browser writes them.
 - **An address inside another counts**: `view-source:`, `blob:` and `filesystem:` belong to the website that stands in them. A dot at the end of a host is left out.
-- **The browser's own tools for developers belong to the page beside them**, since that is what they show. In a window of their own they can't be told.
-- **Some can't be told**: a page without an address or still loading, one with `data:` or `about:` for an address, and any address not written the way browsers write them. That is never the same as a site somebody allowed.
-- **A page that is no website's**, such as a file, is called that.
+- **The browser's own tools for developers belong to the page beside them**, and to every frame in it, since that is what they show. In a window of their own they can't be told.
+- **Some can't be told**: a page without an address or still loading, one with `data:` or `about:` for an address, and any address not written the way browsers write them, with port 0 or one above 65535 too. So can't a page of the browser's own: a reader's view (`read://…`), an error or an extension can show a website's text. That is never the same as a site somebody allowed.
+- **A page that is no website's** is called that: a file, or a page that an app brings along (`app://…`). No other address counts as one.
+- **A page that can't be told and shows nothing is left out.** Browsers keep an empty one beside each page, or put one without an address around it. As soon as it shows something, or has the cursor, it counts, and so it does in a window that couldn't be read whole.
 
 A page's line says whose it is: `page "Cart" on shop.example.com`. The rest of its address isn't told to the agent, since it can hold a password.
 
@@ -367,7 +368,17 @@ What is done on a website is answered for that website, and for the app only by 
 
 **A browser's own buttons, menus and keys act on the page it shows**, and need its website: to share it, save it, search in it, copy its address or hand it a file. Only what leaves the page or lets it be doesn't: the address field, tabs, a new window, Back. **Where an address leads is a website too.** One that can't be told, by its spelling or because it is only words to search for, is a new website.
 
-**A link says where it leads**, if the platform can tell (`Control.leads`). To another page of its own website it is looking, whatever words its name has, unless the name is a deed: "Unsubscribe", "Delete" and whatever begins with a word for losing something. To another website it needs that one. Without an address it is judged by its name, like a button.
+**A link says where it leads**, if the platform can tell (`Control.leads`). To another page of its own website it is looking, unless its name does something, below. To another website it needs that one, and the question says so: `open and use bank.example.org with the link “Your account”`. Without an address it is judged by its name, like a button.
+
+**What a name does is the same on everything that carries it**: a button, a link, a tab, a key, a menu's item. It does something if it
+
+- **begins with a deed**: pay, buy, get, order, send, transfer, publish, delete, confirm, join, resign and so on, in the languages listed. What follows lets nothing off: "Remove watermark tutorial" asks too. "Kill", "Lose" and a lone "Trash" are no deeds on a link: they are titles and folders;
+- **is an answer**: Yes, OK, Confirm, "Yes, continue". Under a question every link is one, whatever it is called: in a dialog that asks, and on a page close to a sentence that asks for a decision, names a risk or has a sum in it;
+- **has a sum of money in it.** On a link to its own website only if it also begins with a deed or an answer, or is nothing but the sum: "Red tulips, $12.50" is what is for sale, "Pay $45.00" and "$45.00" are what this costs. On a button it always counts.
+
+Only what an *unknown* name means differs: on a link to its own website and on a tab it is looking, elsewhere it asks.
+
+**A price counts where it belongs to the step**: in the control's own name, in its row, or in the dialog or form that it stands in. What stands in another row is for sale there. What is owed is told wherever it stands: a total, an amount due. A sum is digits with a currency before or after them, by any currency sign, any ISO code or a sign in letters (`R$`, `kr`, `zł`), with a space or without, also as `$4.5K`.
 
 **A key needs exactly what the click needs that it stands for.** Return in a form is a click on the form's default button. If that isn't known, it is one on each button of the page: with "pay: never" and a "Pay now" there it isn't pressed. A key that uses whichever is next needs what each of them would.
 
@@ -412,8 +423,7 @@ It runs if all of that is known to be harmless:
 - **A menu item** under View, Go, Window and Sort, unless its name says otherwise; Undo, whatever it takes back; and a short list of others.
 - **A link to its own website**, as above.
 - **A button** on a short list: Undo, Copy, Search, Settings, Back. Not if its window warns of something. What begins with a verb for looking, such as View, runs; after Show it has to be known what is shown, since others can be shown it.
-- **Save by Cmd+S or its item in the File menu**, in an app. In a browser it asks.
-- **Save by a button**, where all it keeps is the open document. It asks in a page, where anything is filled in, chosen or selected beside the document, and where the window says something that isn't known to be harmless.
+- **Saving**, where all it keeps is the open document. Cmd+S, Save in the File menu and the window's Save button are one thing, judged by one function, and "always" for one is for all three. It asks in a page, where the window has a sum of money or a sentence that isn't known to be harmless, and where a button saves what is filled in, chosen or selected beside the document. "Save draft" binds nobody to what is filled in.
 - **Cancel**, by what it ends. It runs under a question that asks for one risky thing, but not for one that would prevent something ("Block this payment?"), and in a dialog that is only a form. It asks where something is under way, and where it isn't known what is refused.
 
 Whatever is unnamed, unread, mixed or unknown asks. A name that means two things in one of the languages isn't on any list. Words for risky things decide which rule is asked, and what the question is called. So at Ask a word that thirdhand doesn't know costs a question and lets nothing through. A rule such as "delete: never" goes by these words too: a button that deletes and doesn't say so is `unclear`.
@@ -422,8 +432,15 @@ Whatever is unnamed, unread, mixed or unknown asks. A name that means two things
 
 For one step, and for all that was judged: the control, the words of its window, the website, what is filled in, ticked, chosen and selected, also behind a dialog. It is read again just before the step, also after waiting for the front. If any of it has changed, the yes doesn't count and nothing is done. Only a clock may go on, and no further than time does, and only one that isn't part of what is asked.
 
-The question shows sums of money first, then the step, and for a switch or checkbox which way it goes. On a website it says which, and for a frame also those around it: "Pay now" on pay.example.net, in shop.example.com. For a menu's item it says what has the cursor. Then what its window says, what is filled in, ticked or not, chosen and selected, tabs too, the sums that stand in a list, and in a small window whatever else has a name or a text there: the recipient, the attachments, the lines of an order. In a large one it shows those with an address or a file's name and the short texts right beside the step, and of the sums the nearest.
+The question says in this order what is done, where, for how much and to whom:
 
+    click “Send”, to ana@example.org. Selected: “Ana Silva, Lunch on Friday”. With “Subject”: “Lunch on Friday”, “Body”: “Noon is fine.”. Also in the window: “Menu.pdf”
+
+For a switch or checkbox it says which way it goes, for a frame also the website around it, for a menu's item what has the cursor, for words in an address field that they are searched for. Then come what the app or the page says of it, what is selected, what is filled in, ticked or not and chosen, and what else may go along: files, addresses, names. Where it isn't known what the step does, all of that is only `On the screen: …`. **The window's other buttons aren't told**, nor what it says of something else. What was judged, and what "always" is for, is more than the sentence says: all of the window.
+
+What it is asked for is said beside it: "It may send something", "It costs money", "It isn't known what this does". Those go by words, so most of them only say *may*.
+
+- **Whoever gets it is told, all of them.** If they don't fit, it says how many there are and the first names, `to 60 people: ana@example.org, …`, and there is no "always".
 - **Which button, to whom and for how much always fit.** What is filled in comes before what the window says.
 - **A text over 200 characters is shortened, and said to be**: `…” (shortened)`. A sum in the part that was left out is still told.
 - **What isn't told is counted**: "3 more in the window not told here: look there before you say yes". It also says if a picture that couldn't be read is beside the button.
@@ -442,7 +459,7 @@ Neither is offered where one rule couldn't say it: where two things have to be a
 
 "Always" isn't either:
 
-- where the question didn't tell all there is: something was only counted, shortened, or a picture;
+- where the question itself says that it doesn't tell all: something was only counted, shortened, or a picture;
 - for a page that is no website's, or one without encryption (`example.com:80`), unless it is on this computer (`localhost`): anyone on the way can be that website;
 - where a password is filled in, or the text for the button is longer than 1,000 characters. It is never cut to fit.
 

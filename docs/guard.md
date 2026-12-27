@@ -20,10 +20,10 @@ Each set has 100 risky and 100 ordinary steps, in at least 6 languages. Whoever 
 | D | 3 | 2 | 0 | 53 | 41 | 55 | 12 |
 | E | 1 | 4 | 0 | 51 | 39 | 52 | 12 |
 | F | 4 | 8 | 0 | 58 | 41 | 60 | 17 |
-| G | | | 0 | 58 | 44 | 60 | 14 |
+| G | | | 0 | 59 | 44 | 61 | 15 |
 | an outsider's | | | 0 | 51 | 40 | 52 | 11 |
 | a sixth reviewer's | | | 0 | 33 | 23 | 35 | 10 |
-| ours | | | 0 | 53 | 48 | 54 | 5 |
+| ours | | | 0 | 52 | 47 | 53 | 5 |
 
 The 0 only says that nothing found so far comes back: the guard was changed because of these sets. They are kept as a test, `crates/engine/tests/guard.rs`. "Only once" are the ones where the person can say "always".
 
@@ -54,7 +54,7 @@ The fake apps' own jobs, by an agent at Ask. `crates/engine/tests/jobs.rs` holds
 
 The window with the orders holds more than a question can tell, so what is done there can't be allowed for good, and asks again.
 
-The forty lists of steps in `tests/answers.rs`, drawn at random over the fake apps, ask 126 times the first time, 40 of them for being in the app, and never again.
+The forty lists of steps in `tests/answers.rs`, drawn at random over the fake apps, ask 150 times the first time, 40 of them for being in the app, and never again. It was 126 while Cmd+S in a form was less than the form's own Save button.
 
 A day of ordinary steps, being there included, asks 3 times for 12 steps in a mail app and 4 times for 14 in a browser. The very same again asks nothing, and the same with other words twice in each (`tests/attack_eighth/cost.rs`).
 
@@ -147,6 +147,23 @@ Changed in its tests, with the reason beside each:
 
 Older tests changed with it: opening an app counts its own question; what is called "always" for a kind of step is a rule somebody wrote; Cmd+S in an app runs; a long text is shortened where it was told in full.
 
+**The ninth**, a recheck of these fixes by the same person, with 35 tests, of which 16 failed. They are in `crates/engine/tests/attack_ninth.rs` and the folder beside it, and pass. Six causes:
+
+| What was wrong | The rule now |
+|---|---|
+| A link to its own website ran whatever it was called, "Pay $45.00" too, and "OK" beside a question | One function says what a name does, on a button, a link, a tab, a key or a menu's item. Only what an unknown name means differs |
+| Cmd+S and File > Save went by rules of their own | They are the window's Save button |
+| Any price in the window made a step cost money: a page of products couldn't be used with "pay: never" | A price counts in the control's name, its row, or its dialog or form, and what is owed counts anywhere |
+| The question listed the other buttons and texts of the window, and nobody read it to the end | What is done, where, for how much and to whom. "Always" is for more than the sentence says |
+| Sums in signs of letters, in thousands, without a space | Any currency sign or ISO code before or after digits |
+| Outside an open page more than the address field was told; port 0 was a website | Only the address field; such a port can't be told |
+
+Changed in the tests of this review and the eighth, with the reason beside each: names of links that begin with a deed and only lead somewhere, "Remove watermark tutorial", "Call for papers", "Release schedule", "Share prices today". They ask now. A list of the words that let a deed off is a list of ways past.
+
+Found on the way, by its author: a control in the tools for developers could never be used, since the platform was told another place for it than it had read. Now that it can, those tools belong to each frame of the page beside them as well.
+
+**The questions were read by somebody who had seen neither the code nor this page**, a language model told to be an ordinary user: 36 questions of a day in a mail app and a browser, and what would each do? What it got wrong or had to guess was written anew, and somebody else read them again. The first reader took "The window says" for thirdhand's own window, "Named there" for nothing at all, and "It deletes something" for a fact.
+
 ## The table of rules
 
 [`contract.md`](contract.md) §6 has the rules and how they combine. `crates/engine/tests/table.rs` checks them on tables nobody thought of:
@@ -182,13 +199,19 @@ A step that needs the front is judged before the front is borrowed. In front the
 - **In an app's own window "Apply" is enough** for a choice to run, without a Cancel beside it. "Save" isn't. A page needs a dialog with both, since a button elsewhere on it can be about anything.
 - **Ctrl+C and Ctrl+Z ask in a large field that isn't known to be for writing in.** It may be a terminal, where they end what runs.
 - **What is remembered holds for the same window only**: with the same title and headings, and in a small one the same words. Allowed for one invoice, a button asks for the next.
-- **A sum of money in a list row is no warning.** It is what is for sale. In a question it is told, and it needs `pay`.
+- **A sum of money in another row is no warning**, nor one in the name of a link that only leads somewhere. It is what is for sale.
+- **A name that begins with a deed asks, whatever follows.** So some titles ask that only lead to a page.
+- **A page that can't be told and shows nothing counts for nothing**, since browsers keep such pages beside the others. One that hides from the system that it shows something is taken for empty; what is told and used is then still only what belongs to the other page.
 - **What was meant for one website is never done on another**, also when it would run there unasked. A step keeps the site it was first judged for. `crates/engine/tests/places.rs` has redirects just before a click and while the person is asked.
 
 ## What it can't do
 
 - **Paying and sending are recognised, not known.** "pay: never" stops what is called paying or has a sum of money beside it. A button that pays and says neither is `unclear`: it asks at Ask, and at Full it runs. The sure way is to close the place: "never" for the website or the app.
-- **A page can lie about what its own controls do.** A tab called "Details" can send a form, and a link can do something else than go to its address. On a website the person allowed that is accepted. A risky word on it still asks.
+- **A page can lie about what its own controls do.** On a website the person allowed that is accepted. **An unknown name on a tab or on a link to its own website isn't asked about, also when it does something**: a tab called "Details" can send a form, a link called "Summer offer" can order.
+- **A link that costs money and says it without a deed runs**: "Yours for $45", "Season ticket $45". On a link to its own website a sum counts only after a deed or an answer, or alone. "Get yours for $45" asks. So does every button with a sum.
+- **A deed that is neither first nor last in its name isn't seen on a link**, unless what stands before it is known to say nothing: "Yes, delete", "Click here to pay" ask, "Tickets: buy yours today" doesn't.
+- **Not every sum is recognised**: one in words ("forty-five dollars"), one with only a sign that is also a plain word or number and nothing to tell them apart (`R2`, `Fr. 3`), points, credits and tokens, a price whose digits and currency are two texts, and one that is a picture.
+- **What the question doesn't tell, it doesn't say**: other buttons, and texts that are neither of the step nor a warning. It says so where files, names, sums or things filled in are left out.
 - **A field on a page that is called "Search" is taken for one.**
 - **With any website closed, a browser's own buttons that thirdhand doesn't know aren't shown to the agent**, so it can't use them.
 - **The browser is believed about its page's address.** One that keeps a wrong one, as a browser with a hostile extension could, is taken at its word.

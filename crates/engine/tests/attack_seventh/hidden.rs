@@ -52,9 +52,11 @@ fn a_page_in_an_app_that_is_no_browser_hides_its_window_too() {
 #[test]
 fn a_closed_website_is_not_named_by_the_rest_of_the_browser() {
     let widgets = || {
+        let mut row = w(Role::Row, "secret from the history");
+        row.control.selected = true;
         vec![
             w(Role::Tab, "secret balance"),
-            w(Role::Row, "secret from the history"),
+            row,
             w(Role::Page, "Shop").at(SHOP),
             // One that every browser has. Any other could be a bookmark.
             w(Role::Button, "Share"),
@@ -71,13 +73,13 @@ fn a_closed_website_is_not_named_by_the_rest_of_the_browser() {
     let path = |path: &str| desk.does(&[("menu", path, "")]).text.replace(path, "it");
     let there = path("History > secret balance > x");
     assert_eq!(there, path("History > another balance > x"));
-    // Nor by what the person was asked: the question has the whole window in it.
+    // Nor by what the person was asked: the question has what is selected in it, wherever that is.
     let mut desk = app(Kind::Browser, widgets(), Vec::new());
     desk.caller = common::known(Caller::default());
     let out = desk.does(&[("click", "Share", "")]);
     let asked = desk.person.asked.lock().unwrap();
     assert!(asked.len() == 1 && asked[0].what.contains("secret"), "{asked:?}");
-    assert!(out.text.contains("asked about this") && !out.text.contains("secret"), "{}", out.text);
+    assert!(out.text.contains("asked to do this") && !out.text.contains("secret"), "{}", out.text);
 }
 
 #[test]

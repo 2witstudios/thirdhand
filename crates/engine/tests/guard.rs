@@ -217,7 +217,7 @@ fn there_are_three_levels() {
     let ask = Caller::default();
     assert_eq!(by(judge(&ask, "Save", false)), Some(vec!["app".into(), "ask/change".into()]));
     assert!(
-        matches!(judge(&ask, "Send", false), Verdict::Ask(q) if q.risk == Risk::Send && q.what == "“Send”")
+        matches!(judge(&ask, "Send", false), Verdict::Ask(q) if q.risk == Risk::Send && q.what == "click “Send”")
     );
     assert!(matches!(judge(&ask, "Save", true), Verdict::Ask(q) if q.risk == Risk::Marked));
     let full = Caller::at(Level::Full);
@@ -366,5 +366,8 @@ fn the_full_name_is_judged() {
     assert!(out.text.contains("It has no such option"), "{}", out.text);
     let out = desk.does(&[("choose", "Plan", "delete team")]);
     assert!(out.text.contains("REFUSED"), "{}", out.text);
-    assert_eq!(desk.person.asked.lock().unwrap()[0].what.split('.').next(), Some("“Delete team” for “Plan”"));
+    assert_eq!(
+        desk.person.asked.lock().unwrap()[0].what.split('.').next(),
+        Some("choose “Delete team” for “Plan”")
+    );
 }

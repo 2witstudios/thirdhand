@@ -2,13 +2,15 @@
 //! has to commit it, since that is judged and shows what was chosen. Where nothing does, it counts at once,
 //! and is like a button: known, or asked.
 
+use crate::deeds::done;
 use crate::habit::{Habit, habit};
 use crate::hands::App;
 use crate::known::{AT_ONCE, AT_ONCE_UNSPACED};
 use crate::letters::{readable, spaced};
+use crate::money::amounts;
 use crate::names::{self, Answers, answers};
 use crate::risk::{Found, Risk, blank, quoted, title, told};
-use crate::says::{said_around, scope, sentence};
+use crate::says::{question, risks, said_around, scope, sentence};
 use crate::using::kept;
 use crate::view::{Control, Role, Tick, View};
 
@@ -39,9 +41,10 @@ pub(crate) fn choice(app: &App, c: &Control, to: Option<f64>, view: &View) -> Op
     if blank(&c.label) {
         return Some(Found::new(Risk::Unclear, name));
     }
-    let mut found = names::risks(&c.label);
-    // Going to a tab or opening a list only shows it.
-    let shows = matches!(c.role, Role::Tab | Role::Disclosure) || c.role.unfolds();
+    // Going to a tab only shows it, unless its name does something. So does opening a list.
+    let turns = matches!(c.role, Role::Tab | Role::Disclosure);
+    let mut found = if turns { done(&c.label) } else { names::risks(&c.label) };
+    let shows = turns || c.role.unfolds();
     let known = matches!(c.role, Role::Checkbox | Role::Radio) && names::styles(&c.label);
     if found.is_empty() && !shows && (at_once(&texts) || view.cut || !known && !waits(c, view)) {
         found.push(Risk::Unclear);
@@ -127,7 +130,9 @@ fn remember<'a>(app: &App, c: &Control, view: &View, what: impl Iterator<Item = 
 
 fn with(texts: &[&str], found: Option<Found>) -> Option<Found> {
     let mut found = found?;
-    found.says = texts.iter().filter(|t| sentence(t)).map(|t| (*t).to_owned()).collect();
+    // What it says of cookies is no part of this.
+    let about = |t: &str| at_once(&[t]) || question(t) || !risks(t).is_empty() || !amounts(t).is_empty();
+    found.says = texts.iter().filter(|t| sentence(t) && about(t)).map(|t| (*t).to_owned()).collect();
     Some(found)
 }
 
