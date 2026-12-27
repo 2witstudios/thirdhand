@@ -1,0 +1,184 @@
+//! Controls of Windows' own toolkit. They are set by message, and then their app is told the way the
+//! control itself would tell it: a value set from outside is shown and never told.
+
+use engine::hands::{Answer, Moment};
+use engine::view::{Control, Role};
+use windows::Win32::UI::Controls::EM_REPLACESEL;
+use windows::Win32::UI::Controls::EM_SETSEL;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+use crate::desk::{ask, class, id_in_parent, parent, post, style};
+use crate::read::Node;
+use crate::{No, clock, desk};
+
+const TRACKBAR_LOWEST: u32 = WM_USER + 1;
+const TRACKBAR_HIGHEST: u32 = WM_USER + 2;
+const TRACKBAR_SET: u32 = WM_USER + 5;
+/// The styles that make a slider stand upright, and a pop-up keep its options as text.
+const UPRIGHT: u32 = 2;
+const AS_TEXT: u32 = 0x200;
+/// Marks the key of an option that was read from its pop-up and has no control of its own.
+const READ: i32 = -2;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Sort {
+    Button,
+    Edit,
+    Popup,
+    Slider,
+}
+
+/// What sort of classic control it is, and whether it is the system's own rather than made from it:
+/// only then is it known that its app hears of it.
+pub(crate) fn sort(node: &Node) -> Option<(Sort, bool)> {
+    if node.window == 0 {
+        return None;
+    }
+    let class = class(node.window).to_lowercase();
+    let own = !class.starts_with("windowsforms10.");
+    let base = class.strip_prefix("windowsforms10.").and_then(|c| c.split('.').next()).unwrap_or(&class);
+    let sort = match base {
+        "button" => Sort::Button,
+        "edit" => Sort::Edit,
+        "combobox" => Sort::Popup,
+        "msctls_trackbar32" => Sort::Slider,
+        _ => return None,
+    };
+    Some((sort, own))
+}
+
+fn told(own: bool) -> Answer {
+    if own { Answer::Told } else { Answer::Shown }
+}
+
+/// Presses a button, checkbox or radio button. Posted: an app that answers a message can't open every
+/// dialog, and a press may well open one.
+pub(crate) fn press(node: &Node, own: bool) -> Result<Answer, No> {
+    if post(node.window, BM_CLICK, 0, 0) { Ok(told(own)) } else { Err(No::Gone) }
+}
+
+/// Replaces all text of a field, as typing over it does. The app hears of that; of a text that was set
+/// outright, a field of several lines says nothing.
+pub(crate) fn write(node: &Node, text: &str, own: bool, until: Moment) -> Result<Answer, No> {
+    if style(node.window) & ES_READONLY as u32 != 0 {
+        return Err(No::Cannot("it can't be written in"));
+    }
+    let lines = node.control.role == Role::Area;
+    let text = text.replace("\r\n", "\n");
+    let text = if lines { text.replace('\n', "\r\n") } else { text };
+    let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
+    if ask(node.window, EM_SETSEL, 0, -1, until).is_none() {
+        return Err(No::Hung);
+    }
+    let done = ask(node.window, EM_REPLACESEL, 1, wide.as_ptr() as isize, until);
+    Ok(if done.is_some() { told(own) } else { Answer::Silent })
+}
+
+/// Sets a slider, and tells its app as dragging does.
+pub(crate) fn set(node: &Node, number: f64, own: bool, until: Moment) -> Result<Answer, No> {
+    let get = |m| ask(node.window, m, 0, 0, until).map(|n| n as i32).ok_or(No::Hung);
+    let (from, to) = (get(TRACKBAR_LOWEST)?, get(TRACKBAR_HIGHEST)?);
+    if number.fract() != 0.0 {
+        return Err(No::Cannot("it takes whole numbers only"));
+    }
+    if number < f64::from(from) || number > f64::from(to) {
+        return Err(No::Cannot("that number is outside its range"));
+    }
+    let at = number as i32;
+    if ask(node.window, TRACKBAR_SET, 1, at as isize, until).is_none() {
+        return Ok(Answer::Silent);
+    }
+    let Some(up) = parent(node.window) else { return Ok(Answer::Shown) };
+    let message = if style(node.window) & UPRIGHT != 0 { WM_VSCROLL } else { WM_HSCROLL };
+    // 4: moved to a place, which the upper half says. 8: let go.
+    let moved = post(up, message, (at as usize & 0xFFFF) << 16 | 4, node.window);
+    let ended = post(up, message, 8, node.window);
+    Ok(told(own && moved && ended))
+}
+
+fn say(popup: isize, code: u32, until: Moment, wait: bool) -> bool {
+    let Some(up) = parent(popup) else { return false };
+    let w = (code as usize) << 16 | id_in_parent(popup) & 0xFFFF;
+    if wait { ask(up, WM_COMMAND, w, popup, until).is_some() } else { post(up, WM_COMMAND, w, popup) }
+}
+
+/// Has a pop-up's options brought up to date, as when its list opens. False if they can't be read.
+pub(crate) fn unfold(node: &Node, until: Moment) -> bool {
+    let style = style(node.window);
+    let drawn = style & (CBS_OWNERDRAWFIXED | CBS_OWNERDRAWVARIABLE) as u32 != 0;
+    if drawn && style & AS_TEXT == 0 {
+        return false;
+    }
+    // Some apps fill a list only as it opens.
+    say(node.window, CBN_DROPDOWN, until, true) && !texts(node.window, until).is_empty()
+}
+
+pub(crate) fn fold(node: &Node) {
+    say(node.window, CBN_CLOSEUP, clock::now(), false);
+}
+
+fn text_at(popup: isize, at: usize, until: Moment) -> Option<String> {
+    // -1 is an error, and nothing this long is an option.
+    let n = ask(popup, CB_GETLBTEXTLEN, at, 0, until).filter(|n| *n < 4096)?;
+    let mut b = vec![0u16; n + 1];
+    let n = ask(popup, CB_GETLBTEXT, at, b.as_mut_ptr() as isize, until).filter(|got| *got <= n)?;
+    Some(String::from_utf16_lossy(&b[..n]))
+}
+
+fn texts(popup: isize, until: Moment) -> Vec<String> {
+    let n = ask(popup, CB_GETCOUNT, 0, 0, until).unwrap_or(0).min(1000);
+    (0..n).map_while(|i| text_at(popup, i, until)).collect()
+}
+
+/// The options of a pop-up whose list isn't open.
+pub(crate) fn options(popup: &Node) -> Vec<Node> {
+    let until = clock::now() + engine::hands::LONGEST_CALL;
+    let chosen = ask(popup.window, CB_GETCURSEL, 0, 0, until);
+    let one = |(i, label): (usize, String)| {
+        let mut key = popup.key.clone();
+        key.0.extend([READ, i as i32]);
+        let control = Control {
+            role: Role::Option,
+            label,
+            selected: chosen == Some(i),
+            depth: popup.control.depth + 1,
+            place: popup.control.place.clone(),
+            ..Control::default()
+        };
+        Node { key, control, of: Some(popup.key.clone()), focused: false, open: false, ..popup.clone() }
+    };
+    texts(popup.window, until).into_iter().enumerate().map(one).collect()
+}
+
+pub(crate) fn is_option(node: &Node) -> bool {
+    place(node).is_some()
+}
+
+fn place(node: &Node) -> Option<usize> {
+    let numbers = &node.key.0;
+    let [.., READ, at] = numbers.as_slice() else { return None };
+    usize::try_from(*at).ok()
+}
+
+/// An option as it is now.
+pub(crate) fn again(option: &Node) -> Option<Node> {
+    let label = text_at(option.window, place(option)?, clock::now() + engine::hands::LONGEST_CALL)?;
+    Some(Node { control: Control { label, ..option.control.clone() }, ..option.clone() })
+}
+
+/// Picks an option, and tells the app as the list does.
+pub(crate) fn pick(option: &Node, own: bool, until: Moment) -> Result<Answer, No> {
+    let at = place(option).ok_or(No::Gone)?;
+    match ask(option.window, CB_SETCURSEL, at, 0, until) {
+        None => return Ok(Answer::Silent),
+        Some(now) if now != at => return Err(No::Gone),
+        Some(_) => {}
+    }
+    let told_all = [CBN_SELENDOK, CBN_SELCHANGE, CBN_CLOSEUP].map(|c| say(option.window, c, until, false));
+    Ok(told(own && told_all == [true; 3]))
+}
+
+/// Puts the app's own focus on a control, without bringing the app forward.
+pub(crate) fn focus(node: &Node) -> Result<Answer, No> {
+    if desk::focus_on(node.window) { Ok(Answer::Shown) } else { Err(No::Front) }
+}
