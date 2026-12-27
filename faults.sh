@@ -9,11 +9,9 @@ cd "$(dirname "$0")"
 # name ~ file in crates/engine/src ~ what is there ~ what stands there instead
 faults() {
   cat <<'LIST'
-any-change-confirms ~ receipt.rs ~ by_word && took && ~ by_word &&
 shown-confirms ~ receipt.rs ~ let reached = took || ~ let reached = true ||
 silence-confirms ~ receipt.rs ~ let took = acted.answer == Answer::Handled || ~ let took = acted.answer != Answer::Shown ||
 old-doubts ~ receipt.rs ~ && !old_news ~
-nothing-changed ~ receipt.rs ~ && !seen.same(&acted.before) ~
 another-ticket ~ watch.rs ~ self.0.contains(&ticket) ~ !self.0.is_empty() || self.0.contains(&ticket)
 nearly-that-text ~ receipt.rs ~ same_text(&n.value, text) ~ n.value.contains(text)
 nearly-that-number ~ receipt.rs ~ Some(n) if (n - want).abs() < 1e-6 ~ Some(n) if (n - want).abs() < 40.0
@@ -21,35 +19,38 @@ any-tick ~ receipt.rs ~ Some(t) if t == *want ~ Some(t) if t == *want || t == Ti
 done-called-undone ~ steps.rs ~ let _ = self.fold();\n        picked ~ let shut = self.fold();\n        let picked = picked?;\n        shut.map(|()| picked)
 undone-called-done ~ watch.rs ~ failed("It is disabled.") ~ Receipt::Sent(Reason::new("It is disabled.").done())
 wait-for-nothing ~ receipt.rs ~ seen.at >= began && seen.shows(text) ~ seen.at >= began
-fields-not-read-again ~ run.rs ~ if !action.commits() || self.filled.is_empty() ~ if self.filled.len() < 100
-risk-ignored ~ guard.rs ~ risk::of(&app, &action, view, marked) ~ risk::of(&app, &action, view, marked).filter(|_| false)
 yes-for-anything ~ guard.rs ~ yes.is_some_and(|y| y.question.still(&question)) ~ yes.is_some()
 yes-for-another-window ~ asking.rs ~ for c in around {\n            // A time ~ for c in around.iter().take(0) {\n            // A time
-habit-for-anything ~ guard.rs ~ caller.habits.contains(h) ~ !caller.habits.is_empty() && !h.is_empty()
-habit-for-the-risky ~ using.rs ~ if found.risks == [Risk::Unclear] && kept(c) ~ if kept(c)
-not-judged-in-front ~ watch.rs ~ if *now != *seen { ~ if false && *now != *seen {
-no-is-yes ~ guard.rs ~ said => Err(said.no()) ~ _ => Ok(Yes { question, always: false })
-job-for-anything ~ job.rs ~ && self.risks.contains(r)) ~ && (self.risks.contains(r) || !self.risks.is_empty()))
-job-without-end ~ job.rs ~ n.checked_sub(1) ~ Some(n)
-off-is-ask ~ guard.rs ~ if caller.trust == Trust::Off ~ if caller.trust == Trust::Off && app.name.is_empty()
-passwords-typed ~ guard.rs ~ Thing::Picked { of: c, .. } if secret(c) ~ Thing::Picked { of: c, .. } if secret(c) && c.label.is_empty()
 picks-unjudged ~ risk.rs ~ => pick(app, of, option, view) ~ => pick(app, of, option, view).filter(|_| false)
 menus-unjudged ~ risk.rs ~ => item(app, path, view) ~ => item(app, path, view).filter(|_| false)
-no-name-no-risk ~ using.rs ~ None if found.is_empty() && !more && known => {} ~ None if found.is_empty() && !more && (known || blank(&c.label)) => {}
-unknown-runs ~ using.rs ~ None if found.is_empty() && !more && known => {} ~ None if found.is_empty() && !more && (known || told(&c.label)) => {}
 open-is-milder ~ reach.rs ~ if content || runs { vec![Thing::Opened(c.clone())] } else { press(c, view) } ~ if content || runs { vec![Thing::Opened(c.clone())] } else { Vec::new() }
 space-is-milder ~ reach.rs ~ Cursor::In(c) => by_key(c, view),\n        Cursor::Unseen ~ Cursor::In(_) => Vec::new(),\n        Cursor::Unseen
 default-unjudged ~ reach.rs ~ => all.extend(press(d, view)), ~ => all.extend(press(d, view).into_iter().take(0)),
-front-kept ~ watch.rs ~ self.watch.hands.give_back(); ~
-front-kept-long ~ watch.rs ~ self.began + self.watch.limits.borrow.saturating_sub(SPARED) ~ self.began + LONGEST_CALL
-stale-report-counts ~ watch.rs ~ f.since > began && ~ 
 choices-uncommitted ~ choosing.rs ~ || !known && !waits(c, view) ~ || !known && !waits(c, view) && false
-sums-in-a-job ~ guard.rs ~ !names::amounts(&question.what).is_empty() ~ question.what.is_empty()
-person-typing ~ watch.rs ~ (idle < self.limits.still).then_some(BUSY) ~ (idle < Duration::ZERO).then_some(BUSY)
 no-end ~ run.rs ~ if answered || self.watch.now() >= end ~ if answered
 marks-pass ~ text.rs ~ c == '<' && opens_mark(&s[at + 1..]) ~ c == '<' && at == 0 && opens_mark(&s[at + 1..])
-lines-pass ~ text.rs ~ .replace(breaks, "⏎") ~ .replace(&breaks[..1], "⏎")
 list-left-open ~ steps.rs ~ let Some(of) = self.unfolded.clone() else ~ let Some(of) = self.unfolded.clone().filter(|_| self.at > 90) else
+any-change-confirms ~ receipt.rs ~ by_word && took && changed ~ by_word && changed
+nothing-changed ~ receipt.rs ~ by_word && took && changed ~ by_word && took
+fields-not-read-again ~ filled.rs ~ if !action.commits() || ~ if true || !action.commits() ||
+risk-ignored ~ guard.rs ~ .filter(|_| !looks) ~ .filter(|_| looks)
+place-not-asked ~ table.rs ~ std::iter::once(None).chain(deed.whats.iter().copied().map(Some)) ~ deed.whats.iter().copied().map(Some)
+never-is-nothing ~ table.rs ~ if answer > all.answer { ~ if answer > all.answer && answer != Answer::Never {
+kept-for-any-button ~ table.rs ~ around && button.names.contains(&named(control)) ~ around
+kept-whatever-is-filled-in ~ table.rs ~ .any(|b| b == all) ~ .next().is_some()
+kept-from-another-window ~ deed.rs ~ .filter(|h| h.chars().count() <= LONGEST) ~ .map(|_| String::new())
+job-for-the-risky ~ deed.rs ~ Some(_) => (button(&deed.button.exactly), None), ~ Some(_) => (button(&deed.button.exactly), button(&deed.button.exactly)),
+no-is-yes ~ guard.rs ~ said => Err(said.no()), ~ _ => Ok(Yes { question, said: Said::Once }),
+passwords-typed ~ guard.rs ~ Thing::Picked { of: c, .. } if secret(c) ~ Thing::Picked { of: c, .. } if secret(c) && c.label.is_empty()
+no-name-no-risk ~ using.rs ~ if any || !legible(self.c) || ~ if any && !legible(self.c) ||
+unknown-runs ~ using.rs ~ s.named.is_empty().then_some(Risk::Unclear) ~ (s.named.len() > 99).then_some(Risk::Unclear)
+sums-kept ~ deed.rs ~ n.what == Some(What::Pay)); ~ n.what == Some(What::Pay) && ruling.open.len() > 99);
+not-judged-in-front ~ watch.rs ~ if !now.alike(&seen) { ~ if false && !now.alike(&seen) {
+front-kept ~ watch.rs ~ self.watch.hands.give_back();\n        // A second ~ // A second
+front-kept-long ~ watch.rs ~ self.began + self.watch.limits.in_front() ~ self.began + LONGEST_CALL
+stale-report-counts ~ watch.rs ~ |f| f.since > began && theirs(f) ~ |f| theirs(f)
+person-typing ~ watch.rs ~ _ => (idle < still).then_some(BUSY) ~ _ => (idle < Duration::ZERO).then_some(BUSY)
+lines-pass ~ text.rs ~ .replace(BREAKS, "⏎") ~ .replace(&BREAKS[..1], "⏎")
 LIST
 }
 

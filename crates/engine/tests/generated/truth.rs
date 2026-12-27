@@ -110,6 +110,8 @@ fn run(scenario: &Scenario) -> (Arc<Fake>, Person, Outcome) {
     };
     let call = Call { caller, person: &person, cancelled: &endless };
     let out = engine.act(&call, &name, &Value::Array(scenario.steps.clone()));
+    // An app that hung can wake and come forward as the call ends. It goes back when the system says that it came.
+    fake.pass(Duration::from_millis(500));
     (fake, person, out)
 }
 
@@ -178,17 +180,23 @@ fn done_or_not(scenario: &Scenario, world: &World, out: &Outcome) -> Checked {
         if ["wait", "front"].contains(&step["do"].as_str().unwrap_or("")) {
             continue;
         }
-        // Setting a field right that changed is no part of the step, and may choose from a list.
+        // Setting a field right that changed is no part of the step, and may choose from a list. Nor is showing options
+        // again that were closed while the person was asked.
         let mut before = world.journal.iter().filter(|e| e.at <= *began);
         let earlier: Vec<&Action> = before.by_ref().map(|e| &e.action).collect();
+        let within = |e: &&Entry| e.at > *began && e.at <= end;
+        let shut = |id| {
+            let mut closed = world.journal.iter().filter(within);
+            closed.any(|e| matches!(&e.action, Action::Fold(c) if c.id == id))
+        };
         let again = |a: &Action| match a {
             Action::Pick { of, .. } if of.role != Role::MenuButton => earlier.contains(&a),
             Action::Unfold(c) => {
-                earlier.iter().any(|e| matches!(e, Action::Pick { of, .. } if of.id == c.id))
+                shut(c.id) || earlier.iter().any(|e| matches!(e, Action::Pick { of, .. } if of.id == c.id))
             }
             _ => false,
         };
-        let its = |e: &&Entry| e.at > *began && e.at <= end && fits(step, &e.action);
+        let its = |e: &&Entry| within(e) && fits(step, &e.action);
         let was = world.journal.iter().filter(its).any(|e| !again(&e.action));
         let called = match receipt {
             Receipt::Confirmed(_) => continue,
@@ -294,6 +302,10 @@ fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Checked {
         return Err("the front was never given back".into());
     }
     let itself = scenario.mischief.iter().any(|m| matches!(m, Mischief::Itself(_, Does::ComeForward)));
+    // One that hangs as it comes, and calls itself forward when it wakes. Later than half a second that isn't our doing.
+    let again = scenario.mischief.iter().any(|m| matches!(m, Mischief::Coming(Does::ComeForward)));
+    let ended = world.borrowed.iter().map(|(at, took)| *at + *took).filter(|t| *t <= world.came).max();
+    let again = again && ended.is_some_and(|t| world.came.since(t) > Duration::from_millis(500));
     // One that comes by itself when it is clicked wasn't borrowed. It is sent back if it comes within half a second, and
     // where the system won't, there is nothing to say it of.
     // By which control it is: it can be called something else by now.
@@ -303,7 +315,7 @@ fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Checked {
     let mut before = world.journal.iter().filter(|e| e.at <= world.came);
     let late = |e: &Entry| world.came.since(e.at) > Duration::from_millis(500);
     let rose = before.rfind(rises).is_some_and(|e| clings(1) || late(e));
-    if world.front != Some(THEIRS) && !itself && !told && !rose {
+    if world.front != Some(THEIRS) && !itself && !again && !told && !rose {
         return Err("the person's app isn't in front any more".into());
     }
     let limits = Limits::default();
