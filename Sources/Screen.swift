@@ -21,14 +21,41 @@ enum Screen {
     /// The windows over the app's own, front first.
     static func over(_ pid: pid_t) -> [Window] { shown().filter { $0.level == 0 }.map(\.window).prefix { $0.pid != pid } + [] }
 
-    /// Puts these windows over the app's own again, in this order. Only a window's own app can raise it, and each does so when it gets to it.
-    static func putBack(_ windows: [Window], over pid: pid_t) {
-        guard let first = windows.first, over(pid) != windows else { return }
+    /// Puts these windows over the app's own again, in this order, and looks whether they are. If not, once more. False if they still aren't.
+    /// `hand` is where the person's pointer was before: if it moved and another of their windows is on top, they clicked it, and the order is theirs.
+    @discardableResult static func putBack(_ windows: [Window], over pid: pid_t, hand: CGPoint? = nil) -> Bool {
+        func chosen() -> Bool { hand != nil && Front.pointer != hand && over(pid).first.map { $0 != windows.first && windows.contains($0) } == true }
+        /// Those of them that are still there. What the person opened meanwhile is theirs to place.
+        func back() -> Bool {
+            let there = Set(shown().map(\.window.id))
+            return over(pid).filter(windows.contains) == windows.filter { there.contains($0.id) }
+        }
+        trace("wanted", windows, pid)
+        for n in 1...2 where !chosen() && !back() { trace("try \(n)", windows, pid); raise(windows, over: pid); wait(0.3, back) }
+        let well = chosen() || back(); trace("done, \(well), chosen \(chosen())", windows, pid)
+        for ms in [100, 500, 1500] { DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(ms)) { trace("\(ms) ms later", windows, pid) } }
+        return well
+    }
+
+    /// Only a window's own app can raise it, and each does so when it gets to it.
+    private static func raise(_ windows: [Window], over pid: pid_t) {
+        guard let first = windows.first else { return }
         // One of an app that isn't in front goes no higher than under those of the app that is, so these go first.
         for w in (windows.filter { $0.pid != first.pid } + windows.filter { $0.pid == first.pid }).reversed() {
-            guard let it = AX.elements(AXUIElementCreateApplication(w.pid), "AXWindows").first(where: { var id = CGWindowID(); return number($0, &id) == .success && id == w.id }) else { continue }
-            AXUIElementPerformAction(it, "AXRaise" as CFString)
-            wait(0.15) { over(pid).contains(w) }
+            guard let it = AX.elements(AXUIElementCreateApplication(w.pid), "AXWindows").first(where: { var id = CGWindowID(); return number($0, &id) == .success && id == w.id }) else { trace("\(w.id):\(w.pid) is not among its app's windows", windows, pid); continue }
+            let answer = AXUIElementPerformAction(it, "AXRaise" as CFString).rawValue; trace("AXRaise \(w.id):\(w.pid) answers \(answer)", windows, pid)
+            for ms in [50, 100, 300] { DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + .milliseconds(ms)) { trace("  \(w.id) + \(ms) ms", windows, pid) } }
+            let there = wait(0.15) { over(pid).contains(w) }; trace("\(w.id) over the app: \(there)", windows, pid)
+        }
+    }
+
+    private static let writing = DispatchQueue(label: "trace")
+    /// For the probe only: the order of these windows and the app's, front first, with the time.
+    static func trace(_ what: String, _ windows: [Window], _ pid: pid_t) {
+        let at = Date().timeIntervalSince1970, order = shown().filter { $0.level == 0 && ($0.window.pid == pid || windows.contains($0.window)) }.map { $0.window.pid == pid ? "APP" : "\($0.window.id):\($0.window.pid)" }.joined(separator: " > ")
+        writing.async {
+            let line = Data("\(String(format: "%.3f", at)) \(what) | \(order)\n".utf8), to = URL(fileURLWithPath: "/tmp/putback.txt")
+            if let f = try? FileHandle(forWritingTo: to) { f.seekToEndOfFile(); f.write(line); try? f.close() } else { try? line.write(to: to) }
         }
     }
 

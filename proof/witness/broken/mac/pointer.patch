@@ -1,7 +1,7 @@
 --- a/Sources/Session.swift
 +++ b/Sources/Session.swift
-@@ -151,6 +151,7 @@
-     func click(_ n: Node, action wanted: String? = nil) throws {
+@@ -150,6 +150,7 @@ final class Session {
+     func click(_ n: Node, action wanted: String? = nil, _ halt: @escaping () throws -> Void) throws {
          guard n.enabled else { throw Fail("\(Session.describe(n)) is disabled") }
          let have = AX.actions(n.el.ax)
 +        CGWarpMouseCursorPosition(CGPoint(x: 700, y: 500))
