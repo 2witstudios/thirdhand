@@ -1,53 +1,135 @@
-//! The short-lived process an agent starts: it passes lines on, and ends with either side.
+//! The short-lived process an agent starts: it passes lines on, and ends with the agent.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 mod common;
 
-use std::io::{BufRead, BufReader, Write, pipe};
-use std::sync::mpsc::channel;
+use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
+use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use common::{Desk, LONG};
+use common::{Desk, LONG, has};
 use hands::fake::apps;
 use serde_json::{Value, json};
+
+/// An agent's process, joined to whatever `join` finds.
+struct Joined {
+    says: Option<PipeWriter>,
+    hears: Receiver<Value>,
+    done: Receiver<Result<(), String>>,
+}
+
+type Ends = (PipeReader, PipeWriter);
+
+fn joined(join: impl FnMut() -> Result<Ends, String> + Send + 'static) -> Joined {
+    let ((stdin, says), (hears, stdout)) = (pipe().unwrap(), pipe().unwrap());
+    let ((tell, heard), (end, done)) = (channel(), channel());
+    std::thread::spawn(move || end.send(server::relay((stdin, stdout), join)));
+    std::thread::spawn(move || {
+        for line in BufReader::new(hears).lines().map_while(Result::ok) {
+            let _ = tell.send(serde_json::from_str(&line).unwrap());
+        }
+    });
+    Joined { says: Some(says), hears: heard, done }
+}
+
+impl Joined {
+    fn say(&mut self, message: &Value) {
+        writeln!(self.says.as_mut().unwrap(), "{message}").unwrap();
+    }
+
+    fn hear(&self) -> Value {
+        self.hears.recv_timeout(LONG).unwrap()
+    }
+}
+
+fn request(id: impl Into<Value>, method: &str, params: &Value) -> Value {
+    json!({"jsonrpc": "2.0", "id": id.into(), "method": method, "params": params})
+}
+
+/// A process that stays, played by the test: what it hears, and where it answers.
+struct Played(BufReader<PipeReader>, PipeWriter);
+
+impl Played {
+    /// Both sides of the link, with the first line answered already.
+    fn new() -> (Played, Ends) {
+        let ((from_host, mut to_agent), (from_agent, to_host)) = (pipe().unwrap(), pipe().unwrap());
+        writeln!(to_agent, "{}", json!({"ok": true, "text": ""})).unwrap();
+        (Played(BufReader::new(from_agent), to_agent), (from_host, to_host))
+    }
+
+    fn hear(&mut self) -> Value {
+        let mut line = String::new();
+        self.0.read_line(&mut line).unwrap();
+        serde_json::from_str(&line).unwrap()
+    }
+
+    fn answer(&mut self, id: impl Into<Value>, result: &str) {
+        writeln!(self.1, "{}", json!({"jsonrpc": "2.0", "id": id.into(), "result": result})).unwrap();
+    }
+}
 
 #[test]
 fn an_agent_is_joined_to_the_host_and_its_end_ends_both() {
     let desk = Desk::new(vec![apps::form(1)]);
-    let (from_host, to_host, _end) = desk.connect(None);
-    let ((stdin, mut agent), (hears, stdout)) = (pipe().unwrap(), pipe().unwrap());
-    let (done, is_done) = channel();
-    std::thread::spawn(move || done.send(server::link::relay((stdin, stdout), (from_host, to_host))));
-    let mut hears = BufReader::new(hears);
-    let mut line = String::new();
+    let (from, to, end) = desk.connect(None);
+    let mut ends = Some((from, to));
+    let mut agent = joined(move || ends.take().ok_or("only once".to_owned()));
     // A long line, larger than any buffer on the way.
     let name = "x".repeat(200_000);
-    writeln!(agent, "{}", json!({"jsonrpc": "2.0", "id": name, "method": "ping"})).unwrap();
-    hears.read_line(&mut line).unwrap();
-    let answer: Value = serde_json::from_str(&line).unwrap();
-    assert_eq!(
-        (&answer["id"], &answer["result"]),
-        (&json!(name), &json!({})),
-        "nothing of the link's own is passed on"
-    );
-    drop(agent);
-    assert_eq!(is_done.recv_timeout(LONG), Ok(Ok(())));
+    agent.say(&request(name.as_str(), "ping", &json!({})));
+    let answer = agent.hear();
+    let expected = (&json!(name), &json!({}));
+    assert_eq!((&answer["id"], &answer["result"]), expected, "nothing of the link's own is passed on");
+    agent.says = None;
+    assert_eq!(agent.done.recv_timeout(LONG), Ok(Ok(())));
+    assert_eq!(end.recv_timeout(LONG), Ok(server::Served::Done));
 }
 
 #[test]
-fn the_agents_process_ends_when_the_host_does() {
-    let ((from_host, mut to_agent), (mut from_agent, to_host)) = (pipe().unwrap(), pipe().unwrap());
-    let ((stdin, agent), (_hears, stdout)) = (pipe().unwrap(), pipe().unwrap());
-    let (done, is_done) = channel();
-    std::thread::spawn(move || done.send(server::link::relay((stdin, stdout), (from_host, to_host))));
-    let mut first = String::new();
-    BufReader::new(&mut from_agent).read_line(&mut first).unwrap();
-    assert_eq!(serde_json::from_str::<Value>(&first).unwrap(), json!({"thirdhand": 1, "want": "mcp"}));
-    writeln!(to_agent, "{}", json!({"ok": true, "text": ""})).unwrap();
-    assert!(is_done.recv_timeout(Duration::from_millis(100)).is_err());
-    drop(to_agent);
-    assert_eq!(is_done.recv_timeout(LONG), Ok(Ok(())));
-    drop(agent);
+fn an_agent_goes_on_with_the_next_host_and_hears_what_got_lost() {
+    let ((mut one, first), (mut two, second)) = (Played::new(), Played::new());
+    let (tried, tries) = channel();
+    // The next one takes a while to come: the first time there is none.
+    let mut all = vec![Ok(second), Err("it didn't start".to_owned()), Ok(first)];
+    let mut agent = joined(move || {
+        tried.send(()).unwrap();
+        all.pop().unwrap()
+    });
+    let hello = request("hello", "initialize", &json!({"protocolVersion": "2025-06-18"}));
+    agent.say(&hello);
+    assert_eq!((one.hear()["want"].clone(), one.hear()), (json!("mcp"), hello.clone()));
+    one.answer("hello", "first");
+    assert_eq!(agent.hear()["result"], "first");
+    for (id, cancelled) in [(1, false), (2, false), (3, true)] {
+        agent.say(&request(id, "tools/call", &json!({})));
+        assert_eq!(one.hear()["id"], id);
+        if cancelled {
+            let which =
+                json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": id}});
+            agent.say(&which);
+            one.hear();
+        }
+    }
+    one.answer(1, "done");
+    assert_eq!(agent.hear()["result"], "done");
+    drop(one);
+    let lost = agent.hear();
+    assert_eq!(lost["id"], 2, "the one without an answer, and only that");
+    has(lost["error"]["message"].as_str().unwrap(), "it isn't known whether this was done");
+    tries.recv_timeout(LONG).unwrap();
+    assert!(tries.recv_timeout(Duration::from_millis(100)).is_err(), "nobody asked for the next one yet");
+    agent.say(&request(4, "ping", &json!({})));
+    let refused = agent.hear();
+    assert_eq!((&refused["id"], &refused["error"]["message"]), (&json!(4), &json!("it didn't start")));
+    agent.say(&request(5, "ping", &json!({})));
+    // It is told who is calling, as the one before was. Nothing is asked for a second time.
+    assert_eq!((two.hear()["want"].clone(), two.hear()), (json!("mcp"), hello));
+    two.answer("hello", "second");
+    assert_eq!(two.hear()["id"], 5);
+    two.answer(5, "here");
+    let answer = agent.hear();
+    assert_eq!((&answer["id"], &answer["result"]), (&json!(5), &json!("here")), "one hello is enough");
+    assert!(agent.done.try_recv().is_err());
 }
 
 #[test]
@@ -62,12 +144,13 @@ fn another_version_or_a_stranger_gets_a_clear_answer() {
         writeln!(to, "{first}").unwrap();
         let mut line = String::new();
         BufReader::new(from).read_line(&mut line).unwrap();
-        common::has(&line, says);
+        has(&line, says);
         assert!(end.recv_timeout(LONG).is_ok());
     }
     // And an agent's process says so to whoever reads its errors.
     let ((from_host, mut to_agent), (_from_agent, to_host)) = (pipe().unwrap(), pipe().unwrap());
     writeln!(to_agent, "{}", json!({"ok": false, "text": "another version"})).unwrap();
-    let ((stdin, _agent), (_hears, stdout)) = (pipe().unwrap(), pipe().unwrap());
-    assert_eq!(server::link::relay((stdin, stdout), (from_host, to_host)), Err("another version".into()));
+    let mut ends = Some((from_host, to_host));
+    let agent = joined(move || Ok(ends.take().unwrap()));
+    assert_eq!(agent.done.recv_timeout(LONG), Ok(Err("another version".into())));
 }
