@@ -1,6 +1,6 @@
 name: Addresses
 # What browsers say the address of a page is. On demand: it is a table to read, not a check.
-on: { workflow_dispatch: , push: { branches: [pu/addresses, pu/addresses-windows] } }
+on: { workflow_dispatch: }
 permissions: { contents: read }
 concurrency: { group: "addresses-${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -8,16 +8,15 @@ jobs:
     name: windows ${{ matrix.browser }}
     runs-on: windows-2025
     timeout-minutes: 10
-    strategy: { fail-fast: false, matrix: { browser: [chrome, edge] } }
+    strategy: { fail-fast: false, matrix: { browser: [chrome, edge, firefox] } }
     env: { PYTHONUTF8: 1, PYTHONUNBUFFERED: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: python proof/addresses/addresses.py ${{ matrix.browser }} only view-source reader
+      - run: python proof/addresses/addresses.py ${{ matrix.browser }}
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: "windows ${{ matrix.browser }}", path: proof/out/addresses, retention-days: 7 }
   mac:
-    if: github.ref_name != 'pu/addresses-windows'
     runs-on: macos-26
     timeout-minutes: 20
     env: { PYTHONUNBUFFERED: 1 }

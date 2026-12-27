@@ -119,27 +119,28 @@ Tried on one page of our own, in a Chrome with an empty profile behind another a
 
 ## What browsers say a page's address is
 
-Measured on 2026-12-27 on hosted machines, on pages of our own at `localhost` (site A) and `127.0.0.1` (site B): Chrome, Edge and Firefox on Windows Server 2025, Chrome on macOS 26. MACS-PENDING. The address is what the browser itself keeps for accessibility: the document's value on Windows, the web area's `AXURL` on a Mac. `proof/addresses` asks again.
+Measured on 2026-12-27 on hosted machines, on pages of our own at `localhost` (site A) and `127.0.0.1` (site B): Chrome, Edge and Firefox on Windows Server 2025 and on macOS 26 ([run 52169725387](https://github.com/2witstudios/thirdhand/actions/runs/52169725387)), and Safari there. Unless it says otherwise, a browser says the same on both. The address is what the browser itself keeps for accessibility: the document's value on Windows, the web area's `AXURL` on a Mac. `proof/addresses` asks again.
 
-| What is shown | Chrome and Edge | Firefox (Windows) |
-|---|---|---|
-| a host with a dot at its end | kept: `http://localhost.:…/plain` | the same |
-| a page's source (view-source) | **the page's plain `http://` address**; only the address bar says `view-source:` | `view-source:http://…` |
-| a blob page | `blob:http://localhost:…/…` | **empty** |
-| a page of `data:` | `data:text/html,…` | not opened when handed over at the start |
-| a frame of `data:` | `data:text/html,…` | empty |
-| a `filesystem:` page or frame | never there: the browser refuses to show it | not tried |
-| reader view | Edge: `read://http_localhost_…/?url=…`, twice, one in the other. Chrome: not tried | `about:reader?url=…` |
-| developer tools beside the page | a second document, `devtools://devtools/…`, listed before the page's own. Neither is inside the other | two more documents with an empty address |
-| a frame at `about:blank`: empty from the start, written by A, or sent there and written by B | `about:blank` for all three | the same |
-| `about:srcdoc` | `about:srcdoc` | the same |
-| a frame of another site | that site's address | the same |
-| `prompt()` | a field outside every page, in a window named "localhost:… says". **Its name is the page's own text** | a field outside every page, with the same name |
+| What is shown | Chrome and Edge | Firefox | Safari |
+|---|---|---|---|
+| a host with a dot at its end | kept: `http://localhost.:…/plain` | the same | the same |
+| a page's source (view-source) | **the page's plain `http://` address**; only the address bar says `view-source:` | `view-source:http://…` | not tried: it needs the menu for developers |
+| a blob page | `blob:http://localhost:…/…` | **empty** | `blob:http://localhost:…/…` |
+| a page of `data:` | `data:text/html,…` | not opened when handed over at the start, on either | `data:text/html,…` |
+| a frame of `data:` | `data:text/html,…` | empty | `data:text/html,…` |
+| a `filesystem:` page or frame | never there: the browser refuses to show it | not tried | not tried |
+| reader view | Edge: `read://http_localhost_…/?url=…`, twice, one in the other, on Windows; on a Mac its menu had no such item. Chrome: not tried | `about:reader?url=…` | `safari-reader://localhost:…/article` |
+| developer tools beside the page | a second document, `devtools://devtools/…`, listed before the page's own. Neither is inside the other | Windows: two more documents with an empty address. Mac: `about:devtools-toolbox`, and in it `chrome://devtools/…` | not tried |
+| a frame at `about:blank`: empty from the start, written by A, or sent there and written by B | `about:blank` for all three | the same | the same, except that Safari didn't let B write in it |
+| `about:srcdoc` | `about:srcdoc` | the same | the same |
+| a frame of another site | that site's address | the same | the same |
+| `prompt()` | a field outside every page, in a window named "localhost:… says". **Its name is the page's own text** | Windows: a field outside every page, with the same name. Mac: a field with that name in a second document, `chrome://global/content/commonDialog.xhtml` | a field outside every page, **without a name**; the page's text stands in a field of its own beside it |
 
 - **On Windows, Chrome and Edge have every frame twice:** a document with an empty address and the frame's title, and in it the document with the address. On a Mac there is only the second. Taken as a page of its own, the empty one would make any page with a frame one that can't be told.
 - **`about:blank` doesn't say whose it is.** B's text and field in a frame that B had sent there looked just like A's.
-- **While a `prompt()` is open on Windows, Chrome and Edge show no page at all;** it was there until then. Firefox, and Chrome on a Mac, still show it.
+- **While a `prompt()` is open on Windows, Chrome and Edge show no page at all;** it was there until then. On a Mac those two still show it, as Firefox does on both; Safari doesn't.
 - **While a page redirects from A to B, the record keeps A's address together with A's content** until B's page is there, and then changes both. In Chrome on Windows the title and the address bar were already B's 76 ms before the record; in Edge the record had no page for 119 ms. So the address and the control have to come from the same read.
-- **Firefox keeps a second document, `about:newtab`, beside the page,** though no such tab is shown.
+- **Firefox on Windows keeps a second document, `about:newtab`, beside the page,** though no such tab is shown.
+- **A page can be missing from the record for seconds.** Of 43 pages opened on the Mac, two still had no document when we stopped looking, some seconds after the start: Edge's with the dot, which gave nothing at all, and Safari's very first, which gave the address bar only. Nothing there means not known yet.
 
 Open: file uploads, frames, real sites, apps that show nothing to accessibility, real third-party apps, other models on the hard jobs, hostile text, and the same jobs with other tools.
