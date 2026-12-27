@@ -13,12 +13,12 @@ jobs:
       - name: The code as it was, with the new check
         run: git checkout 391aec8 -- Sources && git log --oneline -1 391aec8
       - name: Build
-        run: mkdir -p build; SIGN_IDENTITY=- ./build.sh & a=$!; for t in opens fresh; do swiftc -O -swift-version 5 proof/probe/$t.swift -o build/$t & done; wait $a; wait
+        run: mkdir -p build; SIGN_IDENTITY=- ./build.sh & a=$!; for t in opens fresh; do bash proof/probe/run.sh $t build & done; wait $a; wait
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
       - name: Allow Accessibility
         run: |
           db="/Library/Application Support/com.apple.TCC/TCC.db"
-          for who in "dev.purepoint.thirdhand|0" "$PWD/build/witness|1" "$PWD/build/opens|1" "$PWD/build/fresh|1"; do
+          for who in "dev.purepoint.thirdhand|0" "$PWD/build/witness|1" "dev.purepoint.probe.opens|0" "dev.purepoint.probe.fresh|0"; do
             sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '${who%|*}', ${who#*|}, 2, 4, 1, 0, 'UNUSED', 0);"
           done
           sudo pkill -x tccd || true; sleep 1
@@ -27,9 +27,9 @@ jobs:
       - name: Let Chrome open
         run: sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
       - name: TextEdit opened from behind
-        timeout-minutes: 2
+        timeout-minutes: 3
         continue-on-error: true
-        run: build/opens; build/fresh; pkill -x TextEdit || true; open /System/Library/CoreServices/Finder.app
+        run: bash proof/probe/run.sh opens; bash proof/probe/run.sh fresh; pkill -x TextEdit || true; open /System/Library/CoreServices/Finder.app
       - name: Apps, before the fix
         timeout-minutes: 3
         continue-on-error: true

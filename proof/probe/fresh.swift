@@ -8,6 +8,7 @@ func truth() -> pid_t { var p: [UInt32] = [0, 0], pid: pid_t = 0; _ = p.withUnsa
 func asked() -> pid_t { DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0 } }
 func pid(_ id: String) -> pid_t { NSRunningApplication.runningApplications(withBundleIdentifier: id).first!.processIdentifier }
 Thread.detachNewThread {
+    freopen(CommandLine.arguments[1], "w", stdout)
     let two = [pid("com.apple.finder"), pid("com.apple.TextEdit")]; var lag: [Double] = [], wrong = 0
     for n in 0..<40 {
         let to = two[(n + 1) % 2]; AXUIElementSetAttributeValue(AXUIElementCreateApplication(to), "AXFrontmost" as CFString, kCFBooleanTrue)
