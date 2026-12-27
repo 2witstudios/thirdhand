@@ -17,9 +17,9 @@ pub const LONGEST_FILE: usize = 400;
 /// Lines in the shared code: everything that ships, but for the parts that have a limit of their own.
 /// It is what was left once a change had only taken code out. A change that needs more finds something to take out first.
 pub const MOST_SHIPPED: usize = 12_627;
-/// Parts that are counted by themselves, the folders of each, and their limits. A platform's crate and its
-/// app are one part, so moving lines from one to the other gains nothing. Theirs went from 6,000 to 7,000 for
-/// two things: the question answered without a mouse, and the person's click kept out of what just opened.
+/// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's
+/// crate and its app are one part, so moving lines from one to the other gains nothing. It went from 6,000 to 7,000
+/// for two things: the question answered without a mouse, and the person's click kept out of what just opened.
 const APART: [(&[&str], usize); 6] = [
     (&["crates/app-store/"], 8_000),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
@@ -28,7 +28,7 @@ const APART: [(&[&str], usize); 6] = [
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
     (&["crates/windows/", "app/windows/"], 7_000),
-    (&["crates/mac/", "app/mac/"], 7_000),
+    (&["crates/mac/"], 7_000),
 ];
 /// Asks nobody and knows no brief: whoever builds with it says what. So nothing of ours may be under it.
 const ALONE: &str = "crates/xcode-build/";
