@@ -121,7 +121,7 @@ pub(crate) fn pick(app: &App, of: &Control, option: &Control, view: &View) -> Op
 }
 
 /// What a list is called: by its own name, or by the words right before it if it has none.
-fn called<'v>(of: &'v Control, view: &'v View) -> Option<&'v str> {
+pub(crate) fn called<'v>(of: &'v Control, view: &'v View) -> Option<&'v str> {
     if !blank(&of.label) {
         return Some(&of.label);
     }

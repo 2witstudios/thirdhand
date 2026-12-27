@@ -462,7 +462,7 @@ Neither is offered where one rule couldn't say it: where two things have to be a
 
 - where the question itself says that it doesn't tell all: something was only counted, shortened, or a picture;
 - for a page that is no website's, or one without encryption (`example.com:80`), unless it is on this computer (`localhost`): anyone on the way can be that website;
-- where a password is filled in, or the text for the button is longer than 1,000 characters. It is never cut to fit.
+- where the window has a password field, or a field that is named like a card or account number, a code, a key or a token, though it shows what is in it: a rule is stored and shown in a list. A field without a name goes by the words right before it. Nor where the text for the button is longer than 1,000 characters. It is never cut to fit.
 
 A sum of money anywhere in the question needs `pay` as well, whatever the step is called, unless "always" was said to that very button with that sum. A "never" for `pay` stays one then too. A step that was sent has used up a rule that counts, whatever became of it.
 
