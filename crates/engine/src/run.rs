@@ -170,8 +170,6 @@ impl<'a> Run<'a> {
             self.watch.pause(end)?;
             self.look(Scope::Visible)?;
         }
-        // Where the step is done is told by the page that came.
-        self.on = None;
         Ok(())
     }
 
@@ -216,6 +214,10 @@ impl<'a> Run<'a> {
     /// on another, whoever would allow it there.
     pub(crate) fn make(&mut self, make: &Make<'_, 'a>) -> Result<Action, Receipt> {
         let action = make(self)?;
+        // Which website it is will be told by the page that comes, and the step is judged by it then.
+        if self.on.is_none() && self.page_missing(&action) {
+            return Ok(action);
+        }
         let places = places(&self.watch.app, &action, &self.seen);
         let now: Vec<Site> = places.iter().flat_map(Place::sites).cloned().collect();
         let first = self.on.get_or_insert_with(|| now.clone());
@@ -307,7 +309,7 @@ impl<'a> Run<'a> {
     pub(crate) fn do_and_see(&mut self, make: &Make<'_, 'a>) -> Result<Receipt, Receipt> {
         let acted = self.carry_out(make)?;
         self.before_last = Some(Told::of(&acted.before, &self.watch.app, self.table));
-        self.due = receipt::by_word(&acted).then_some(acted.done + self.watch.limits.prove);
+        self.due = receipt::shows_elsewhere(&acted).then_some(acted.done + self.watch.limits.prove);
         if acted.action.commits() && !acted.goes.is_empty() {
             // It can be more than the agent may hear.
             let whole = self.before_last.as_ref().is_some_and(|told| told.whole);
