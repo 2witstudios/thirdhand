@@ -39,7 +39,8 @@ impl<T> Taken<T> {
         Taken { waiting: VecDeque::new(), sending: false, dropped: Vec::new() }
     }
 
-    /// `strays` says whether it could land in the wrong window. Only a press begins something.
+    /// `strays` says whether it could land in the wrong window. The wheel begins nothing.
+    /// A release does: its press may have come just before, and its window doesn't hold on to the mouse yet.
     pub(crate) fn hear(&mut self, what: What, about: T, strays: bool) -> Heard {
         if self.sending {
             self.waiting.push_back((what, about));
@@ -48,7 +49,7 @@ impl<T> Taken<T> {
         if self.goes_with_dropped(what) {
             return Heard::Taken;
         }
-        if !(strays && matches!(what, What::Down(_))) {
+        if !strays || what == What::Wheel {
             return Heard::Passes;
         }
         self.waiting.push_back((what, about));
@@ -56,27 +57,39 @@ impl<T> Taken<T> {
         Heard::First
     }
 
-    /// What is to be sent next. After the last one, what comes passes again.
-    pub(crate) fn next(&mut self) -> Option<(What, T)> {
-        while let Some((what, about)) = self.waiting.pop_front() {
-            if !self.goes_with_dropped(what) {
-                return Some((what, about));
-            }
-        }
-        self.sending = false;
-        None
+    /// What is to be sent next, together. After the last of it, what comes passes again. Releases of what was
+    /// pressed before go by themselves: they can't be given up, and what a press begins can.
+    pub(crate) fn next(&mut self) -> Vec<(What, T)> {
+        let press = |(what, _): &(What, T)| matches!(what, What::Down(_));
+        let end = match self.waiting.iter().position(press) {
+            None | Some(0) => self.waiting.len(),
+            Some(first) => first,
+        };
+        self.sending = end > 0;
+        self.waiting.drain(..end).collect()
     }
 
-    /// This one wasn't sent after all.
-    pub(crate) fn drop_it(&mut self, what: What) {
-        if let What::Down(button) = what {
-            self.dropped.push(button);
+    /// These without the presses that aren't `fine`, and without what goes with those.
+    pub(crate) fn only(&mut self, all: Vec<(What, T)>, fine: impl Fn(&T) -> bool) -> Vec<(What, T)> {
+        let mut stay = Vec::new();
+        for (what, about) in all {
+            match what {
+                What::Down(button) if !fine(&about) => self.dropped.push(button),
+                _ if self.goes_with_dropped(what) => {}
+                _ => stay.push((what, about)),
+            }
         }
+        stay
     }
 
     /// Whether something still has to pass through here.
     pub(crate) fn busy(&self) -> bool {
         self.sending || !self.dropped.is_empty()
+    }
+
+    /// Nobody listens any more, so no release is awaited.
+    pub(crate) fn forget(&mut self) {
+        self.dropped.clear();
     }
 
     fn goes_with_dropped(&mut self, what: What) -> bool {
@@ -92,8 +105,16 @@ mod tests {
     use super::What::{Down, Up, Wheel};
     use super::*;
 
-    fn sent(taken: &mut Taken<u32>) -> Vec<(What, u32)> {
-        std::iter::from_fn(|| taken.next()).collect()
+    /// All that is sent until nothing waits any more, but for the presses numbered here.
+    fn sent(taken: &mut Taken<u32>, but: &[u32]) -> Vec<(What, u32)> {
+        let mut all = Vec::new();
+        loop {
+            let next = taken.next();
+            if next.is_empty() {
+                return all;
+            }
+            all.extend(taken.only(next, |n| !but.contains(n)));
+        }
     }
 
     #[test]
@@ -102,8 +123,7 @@ mod tests {
         for what in [Down(1), Up(1), Wheel] {
             assert_eq!(t.hear(what, 0, false), Heard::Passes);
         }
-        // A release or the wheel alone begins nothing, wherever it is.
-        assert_eq!([t.hear(Up(1), 0, true), t.hear(Wheel, 0, true)], [Heard::Passes; 2]);
+        assert_eq!(t.hear(Wheel, 0, true), Heard::Passes, "the wheel alone chooses nothing");
         assert!(!t.busy());
     }
 
@@ -115,22 +135,37 @@ mod tests {
         for (what, n) in rest {
             assert_eq!(t.hear(what, n, false), Heard::Taken);
         }
-        assert_eq!(sent(&mut t), [(Down(1), 1), (Up(1), 2), (Down(2), 3), (Wheel, 4), (Up(2), 5)]);
+        let all = [(Down(1), 1), (Up(1), 2), (Down(2), 3), (Wheel, 4), (Up(2), 5)];
+        assert_eq!(t.next(), all, "together, so that nothing comes between a press and its release");
+        assert_eq!(t.hear(Down(1), 6, false), Heard::Taken, "still being sent: this would overtake them");
+        assert_eq!(sent(&mut t, &[]), [(Down(1), 6)]);
         assert!(!t.busy());
     }
 
     #[test]
-    fn a_release_after_its_press_was_sent_passes() {
+    fn a_release_after_its_press_was_sent() {
         let mut t = Taken::new();
         t.hear(Down(1), 1, true);
-        assert_eq!(t.next(), Some((Down(1), 1)));
-        // Still being sent: a release now would overtake it.
-        assert_eq!(t.hear(Up(1), 2, false), Heard::Taken);
-        assert_eq!(sent(&mut t), [(Up(1), 2)]);
-        // A drag: the press is sent, and the button comes up much later.
-        t.hear(Down(1), 3, true);
-        assert_eq!(sent(&mut t), [(Down(1), 3)]);
+        assert_eq!(t.next(), [(Down(1), 1)]);
+        t.hear(Up(1), 2, false);
+        t.hear(Down(1), 3, false);
+        assert_eq!(t.next(), [(Up(1), 2)], "by itself: the press after it may be given up");
+        assert_eq!(sent(&mut t, &[]), [(Down(1), 3)]);
+        // A drag: the button comes up much later.
         assert_eq!(t.hear(Up(1), 4, false), Heard::Passes);
+        // Right after its press, something may have come over it once more.
+        assert_eq!(t.hear(Up(1), 5, true), Heard::First);
+        assert_eq!(sent(&mut t, &[]), [(Up(1), 5)]);
+    }
+
+    #[test]
+    fn a_release_nobody_heard_of_is_not_awaited_for_ever() {
+        let mut t = Taken::new();
+        t.hear(Down(1), 1, true);
+        assert_eq!(sent(&mut t, &[1]), []);
+        t.forget();
+        assert!(!t.busy());
+        assert_eq!([t.hear(Down(1), 2, false), t.hear(Up(1), 3, false)], [Heard::Passes; 2]);
     }
 
     #[test]
@@ -138,15 +173,13 @@ mod tests {
         for late in [false, true] {
             let mut t = Taken::new();
             t.hear(Down(1), 1, true);
-            t.next();
-            t.drop_it(Down(1));
             if !late {
                 t.hear(Down(2), 2, false);
                 t.hear(Up(1), 3, false);
                 t.hear(Up(2), 4, false);
-                assert_eq!(sent(&mut t), [(Down(2), 2), (Up(2), 4)]);
+                assert_eq!(sent(&mut t, &[1]), [(Down(2), 2), (Up(2), 4)]);
             } else {
-                assert_eq!(sent(&mut t), []);
+                assert_eq!(sent(&mut t, &[1]), []);
                 assert!(t.busy(), "its release is still to come");
                 assert_eq!(t.hear(Down(2), 2, false), Heard::Passes);
                 assert_eq!(t.hear(Up(1), 3, false), Heard::Taken);

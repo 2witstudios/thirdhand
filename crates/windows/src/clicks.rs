@@ -9,7 +9,7 @@
 //! made up, so it can't answer a question of ours. Only where a button goes down or up is looked at, nothing
 //! is kept, and it is asked for only from just before something opens until that lies behind.
 
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock};
 
@@ -38,6 +38,13 @@ pub(crate) static MADE_UP_TOO: AtomicBool = AtomicBool::new(false);
 static WATCHING: AtomicBool = AtomicBool::new(false);
 /// What of the person's mouse was taken and hasn't been sent again yet.
 static TAKEN: Mutex<Taken<Part>> = Mutex::new(Taken::new());
+
+/// How often something had been laid behind when we began to send what is on its way now, or [`ANYWAY`].
+static SENT_AT: AtomicU64 = AtomicU64::new(ANYWAY);
+/// It goes on whatever happened meanwhile.
+const ANYWAY: u64 = u64::MAX;
+/// What became of that, once its first part has come by. All of it passes, or nothing.
+static STOPPED: Mutex<Option<bool>> = Mutex::new(None);
 
 /// All there is to know about something the mouse did.
 #[derive(Clone, Copy)]
@@ -115,12 +122,14 @@ fn run() {
                 WM_TIMER
                     if !clock::left(end).is_zero()
                         && (order::anything_over() || !order::just_laid().is_empty()) => {}
-                // A release has to come through here like its press.
-                WM_TIMER if lock(&TAKEN).busy() => {}
+                // A release has to come through here like its press. Over a window with administrator's rights
+                // we never hear of it, so there is an end to this.
+                WM_TIMER if lock(&TAKEN).busy() && !clock::left(end + quirks::RELEASE).is_zero() => {}
                 WM_TIMER => {
                     let _ = KillTimer(None, timer);
                     timer = 0;
                     WATCHING.store(false, SeqCst);
+                    lock(&TAKEN).forget();
                     if let Some(hook) = hook.take() {
                         let _ = UnhookWindowsHookEx(hook);
                     }
@@ -144,7 +153,7 @@ unsafe extern "system" fn clicked(code: i32, what: WPARAM, l: LPARAM) -> LRESULT
     {
         let part = Part { how, data, spot: mouse.pt, time: mouse.time, held: held() };
         let strays =
-            matches!(what, What::Down(_)) && (strays_to(part.spot) || in_the_way(part.spot).is_some());
+            !matches!(what, What::Wheel) && (strays_to(part.spot) || in_the_way(part.spot).is_some());
         match lock(&TAKEN).hear(what, part, strays) {
             Heard::Passes => {}
             Heard::Taken => return LRESULT(1),
@@ -154,8 +163,22 @@ unsafe extern "system" fn clicked(code: i32, what: WPARAM, l: LPARAM) -> LRESULT
             }
         }
     }
+    if code >= 0 && mouse.dwExtraInfo == ears::OURS && too_late(what.0 as u32, mouse.pt) {
+        return LRESULT(1);
+    }
     // SAFETY: passed on as it came.
     unsafe { CallNextHookEx(None, code, what, l) }
+}
+
+/// Whether a button we sent would go astray after all. Up to 45 ms went by between sending and this, and an
+/// app may raise its menu once more in that time. That it was put back since is no help: the system sends
+/// the click to what the pointer was last over, and that was the menu.
+fn too_late(message: u32, spot: POINT) -> bool {
+    let before = SENT_AT.load(SeqCst);
+    if message == WM_MOUSEMOVE || before == ANYWAY {
+        return false;
+    }
+    *lock(&STOPPED).get_or_insert_with(|| order::laid() != before || in_the_way(spot).is_some())
 }
 
 /// What it was, and how it is sent again.
@@ -183,45 +206,85 @@ fn held() -> [bool; 3] {
 }
 
 /// Sends what was taken, in its order. A click is dropped if it still would land in the app that is worked
-/// in, or if a key that changes its meaning isn't held any more, or if the system refuses it.
+/// in, or if a key that changes its meaning isn't held any more, or if the system refuses it. A release is
+/// never dropped without its press: a button that stays down is worse than one that comes up elsewhere.
 fn send_again() {
     loop {
-        let next = lock(&TAKEN).next();
-        let Some((what, part)) = next else { return };
-        let fine =
-            !matches!(what, What::Down(_)) || clear(part.spot) && theirs_at(part.spot) && held() == part.held;
-        if !fine || !send(&part) {
-            lock(&TAKEN).drop_it(what);
+        let mut all = lock(&TAKEN).next();
+        if all.is_empty() {
+            return;
+        }
+        let end = clock::now() + quirks::CLICK;
+        loop {
+            let before = settled(&all, end);
+            let fine = |p: &Part| before.is_some() && theirs_at(p.spot) && held() == p.held;
+            all = lock(&TAKEN).only(all, fine);
+            let press = all.iter().any(|(what, _)| matches!(what, What::Down(_)));
+            *lock(&STOPPED) = None;
+            SENT_AT.store(before.filter(|_| press).unwrap_or(ANYWAY), SeqCst);
+            let sent = send(&all);
+            SENT_AT.store(ANYWAY, SeqCst);
+            let stopped = *lock(&STOPPED) == Some(true);
+            if stopped && !clock::left(end).is_zero() {
+                continue;
+            }
+            if stopped || !sent {
+                // Not under the lock: the system asks the hook meanwhile, which may need it.
+                let rest = lock(&TAKEN).only(all, |_| false);
+                send(&rest);
+            }
+            break;
         }
     }
 }
 
-/// Sends it where it happened, right after a move, and puts the pointer back if it has gone on since. The
-/// system lets nothing come between these.
-fn send(part: &Part) -> bool {
-    let input = |flags, dx, dy, data| {
-        let (time, extra) = (part.time, ears::OURS);
-        let mi = MOUSEINPUT { dx, dy, mouseData: data, dwFlags: flags, time, dwExtraInfo: extra };
+/// Waits until nothing lies in the way of these, and nothing has moved for a moment. Gives how often
+/// something had been laid behind by then, or nothing if something still lies there in the end.
+fn settled(all: &[(What, Part)], end: Moment) -> Option<u64> {
+    loop {
+        let before = order::laid();
+        let clear = all.iter().all(|(what, part)| *what == What::Wheel || clear(part.spot, end));
+        let wait = quirks::RAISES.saturating_sub(order::quiet());
+        let over = clock::left(end).is_zero();
+        if over || clear && wait.is_zero() && order::laid() == before {
+            return clear.then_some(before);
+        }
+        ears::until(0, wait.min(clock::left(end)), || false);
+    }
+}
+
+/// Sends these where they happened, each right after a move, and puts the pointer back if it has gone on
+/// since. The system lets nothing come between them.
+fn send(parts: &[(What, Part)]) -> bool {
+    let input = |flags, dx, dy, data, time| {
+        let mi = MOUSEINPUT { dx, dy, mouseData: data, dwFlags: flags, time, dwExtraInfo: ears::OURS };
         INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi } }
     };
-    let to = |spot: POINT| {
+    let to = |spot: POINT, time| {
         let how = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
         // SAFETY: takes numbers.
         let [x, y, w, h] = [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN]
             .map(|n| unsafe { GetSystemMetrics(n) });
         // The whole desktop is 65,536 wide and high here. The middle of the pixel is meant.
         let place = |at: i32, all: i32| (((2 * i64::from(at) + 1) << 15) / i64::from(all.max(1))) as i32;
-        input(how, place(spot.x - x, w), place(spot.y - y, h), 0)
+        input(how, place(spot.x - x, w), place(spot.y - y, h), 0, time)
     };
-    let mut now = part.spot;
+    let Some((_, last)) = parts.last() else { return true };
+    let mut now = last.spot;
     // SAFETY: the place lives here.
     let _ = unsafe { GetCursorPos(&mut now) };
-    let click = input(sent_as(part.how), 0, 0, part.data);
-    let all = if now == part.spot {
-        vec![input(MOUSEEVENTF_MOVE, 0, 0, 0), click]
-    } else {
-        vec![to(part.spot), input(MOUSEEVENTF_MOVE, 0, 0, 0), click, to(now)]
-    };
+    let (mut at, mut all) = (now, Vec::new());
+    for (_, part) in parts {
+        if at != part.spot {
+            all.push(to(part.spot, part.time));
+            at = part.spot;
+        }
+        all.push(input(MOUSEEVENTF_MOVE, 0, 0, 0, part.time));
+        all.push(input(sent_as(part.how), 0, 0, part.data, part.time));
+    }
+    if at != now {
+        all.push(to(now, last.time));
+    }
     // SAFETY: the inputs are passed with their size.
     unsafe { SendInput(&all, size_of::<INPUT>() as i32) == all.len() as u32 }
 }
@@ -257,9 +320,9 @@ fn strays_to(spot: POINT) -> bool {
 
 /// Takes away what an app that is worked in has just opened over the person's window at this spot. False if
 /// it is still there in the end.
-fn clear(spot: POINT) -> bool {
+fn clear(spot: POINT, end: Moment) -> bool {
     let Some((window, _)) = in_the_way(spot) else { return true };
-    ears::until(desk::app_of(window), quirks::CLICK, || {
+    ears::until(desk::app_of(window), clock::left(end), || {
         let Some((window, theirs)) = in_the_way(spot) else { return true };
         order::lay_now(window, theirs);
         false

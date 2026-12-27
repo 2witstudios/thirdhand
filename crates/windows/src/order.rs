@@ -1,6 +1,8 @@
 //! What lies over what: an app that is worked in from behind stays behind, with all that it opens.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
+use std::time::Duration;
 
 use hands::Moment;
 use windows::Win32::Foundation::RECT;
@@ -127,7 +129,21 @@ pub(crate) fn just_laid() -> Vec<RECT> {
     laid.iter().map(|(_, place)| *place).collect()
 }
 
+/// How long ago something was laid behind another for the last time.
+pub(crate) fn quiet() -> Duration {
+    let last = lock(&LAID).iter().map(|(at, _)| *at).max();
+    last.map_or(Duration::MAX, |at| Duration::from_millis(ears::tick() - at))
+}
+
+/// How often something was laid behind so far.
+pub(crate) fn laid() -> u64 {
+    TIMES.load(SeqCst)
+}
+
+static TIMES: AtomicU64 = AtomicU64::new(0);
+
 fn note(window: isize) {
+    TIMES.fetch_add(1, SeqCst);
     let mut place = RECT::default();
     // SAFETY: takes a handle, and the rectangle lives here.
     if unsafe { GetWindowRect(at(window), &mut place) }.is_ok() {

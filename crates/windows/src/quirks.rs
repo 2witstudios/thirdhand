@@ -57,12 +57,22 @@ pub(crate) const REOPENS: Duration = Duration::from_millis(150);
 /// Test: the toolkit suite's clicks. Goes if a menu can be opened behind another window at once.
 pub(crate) const CLICK: Duration = Duration::from_millis(100);
 
+/// WinForms, .NET 10. A menu that has been put behind is raised once more, up to 10 ms later. Windows drops
+/// a click if that happens before its window has fetched it, so a click is sent only after this long without
+/// a change. This is a wait, of the person's click alone. Test: `whatever_the_mouse_does_stays_whole` in the
+/// toolkit suite. Goes with [`CLICK`].
+pub(crate) const RAISES: Duration = Duration::from_millis(40);
+
 /// Windows, all versions. For this long at most the person's clicks are looked after while a step opens a
 /// list, a menu or a dialog. Not a wait: nothing stands still for it. Goes with [`CLICK`].
 pub(crate) const OPENS: Duration = Duration::from_millis(500);
 
+/// Windows, all versions. The release of a press that went nowhere is listened for this much longer, so that
+/// it goes nowhere either. Windows doesn't show it to us over a window with administrator's rights. Not a
+/// wait, as above. Goes with [`CLICK`].
+pub(crate) const RELEASE: Duration = Duration::from_secs(2);
+
 /// Windows, all versions. After a window was laid behind another, a click where it was still goes to it,
 /// until Windows makes up a move of the pointer. That came after some 11 ms on Windows 11 on ARM; this
-/// leaves room for a busy computer. WinForms also raises a menu once more in that time. Not a wait, as
-/// above. Goes with [`CLICK`].
+/// leaves room for a busy computer. Not a wait, as above. Goes with [`CLICK`].
 pub(crate) const STRAYS: Duration = Duration::from_millis(100);
