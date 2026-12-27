@@ -127,6 +127,17 @@ def cost():
             d["cost"].append([l.split("\t") for l in t.until(".", 60)]); t.end(); os.kill(pid, 9)
     finally: save("cost", d)
 
+def tree():
+    """The whole window in one question, against asking one thing after another. A fresh copy each time, in another order."""
+    d = {"tree": []}; rng = random.Random(5)
+    try:
+        for i in rounds(100, 8, "rounds of the four ways"):
+            for how in rng.sample(["walk", "window", "plain", "rows"], 4):
+                pid, _ = app("HandOrders"); time.sleep(.5); t = Tool("rust", pid); t.send(f"tree {how}")
+                lines = t.until(".", 60); d["tree"].append([l for l in lines if i == 0 or not l.startswith("shape")])
+                print("\n".join(lines[:2]), flush=True); t.end(); os.kill(pid, 9)
+    finally: save("tree", d)
+
 def fields():
     rng = random.Random(13); d = {w: [] for w in TWO}
     with saving("set", d):
@@ -227,4 +238,4 @@ def memory():
         for t in apart: t.join()
     if bad: raise SystemExit("; ".join(bad))
 
-{"read": read, "act": act, "events": events, "memory": memory, "fresh": fresh, "set": fields, "chrome": only_chrome, "cost": cost}[sys.argv[1]](); progress("finished")
+{"read": read, "act": act, "events": events, "memory": memory, "fresh": fresh, "set": fields, "chrome": only_chrome, "cost": cost, "tree": tree}[sys.argv[1]](); progress("finished")

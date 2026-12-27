@@ -58,6 +58,8 @@ fn main() {
                 println!("{}", act::contact(&mut s, o, words[1]));
             }
             #[cfg(not(feature = "raw"))]
+            "tree" => tree(&s, words[1]),
+            #[cfg(not(feature = "raw"))]
             "cost" => cost(&s, words[1].parse().unwrap()),
             "set" => { s.read(); println!("{}", act::fill(&s, words[1])) }
             // listen <app|each> <busy|idle> <names>; the next line stops it.
@@ -72,6 +74,52 @@ fn main() {
             other => panic!("unknown command {other}"),
         });
     }
+}
+
+/// Reads the whole window one way, twice. Prints each time: nanoseconds, things found, rows' words found, what was wrong.
+/// `walk` asks one thing after another. The rest use AXUIElementCopyHierarchy, which macOS doesn't document.
+#[cfg(not(feature = "raw"))]
+fn tree(s: &Session, how: &str) {
+    use ax::{El, Names};
+    const ALL: [&str; 10] = ["AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue", "AXEnabled", "AXSelected", "AXPlaceholderValue", "AXHelp", "AXChildren"];
+    fn down(el: &El, names: &Names, n: &mut (usize, usize)) {
+        let Some(e) = el.read(names) else { return };
+        n.0 += 1;
+        n.1 += usize::from(e.role == "AXStaticText" && !e.value.is_empty());
+        let next = if e.role == "AXTable" { el.elements("AXRows") } else { e.children };
+        for c in &next { down(c, names, n) }
+    }
+    let names = Names::new(&ALL);
+    let rows = |w: &El| {
+        let mut next = vec![w.clone()];
+        while let Some(el) = next.pop() {
+            if el.string("AXRole") == "AXTable" { return el.elements("AXRows") }
+            next.extend(el.elements("AXChildren"));
+        }
+        Vec::new()
+    };
+    let Some(w) = s.windows().into_iter().next() else { println!("no window\n."); return };
+    let each = if how == "rows" { rows(&w) } else { Vec::new() };
+    let mut shown = String::new();
+    for _ in 0..2 {
+        let (mut n, mut wrong, t) = ((0, 0), String::new(), clock());
+        if how == "walk" { down(&w, &names, &mut n) }
+        let roots: &[El] = match how { "walk" => &[], "rows" => &each, _ => std::slice::from_ref(&w) };
+        let mut found = Vec::new();
+        for r in roots {
+            match r.hierarchy(&names, how) { Ok(v) => found.push(v), Err(e) => wrong = format!("error {e}") }
+        }
+        let ns = clock() - t;
+        for v in &found {
+            let v = ax::described(v);
+            n.0 += v.matches("<AXUIElement ").count();
+            n.1 += v.matches("AXStaticText").count();
+            if shown.len() < 6000 { shown.extend(v.chars().take(6000)) }
+        }
+        println!("{how}\t{ns}\t{}\t{}\t{wrong}", n.0, n.1);
+    }
+    for l in shown.lines() { println!("shape\t{l}") }
+    println!(".");
 }
 
 /// What each question costs, for each sort of thing in the window, and whether its row is in view.

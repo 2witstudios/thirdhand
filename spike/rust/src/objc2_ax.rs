@@ -1,7 +1,7 @@
 //! Reading through objc2's bindings, as the rift window manager does.
 use crate::session::Element;
 use objc2_application_services::{AXCopyMultipleAttributeOptions, AXUIElement};
-use objc2_core_foundation::{CFArray, CFAttributedString, CFBoolean, CFEqual, CFHash, CFNumber, CFRetained, CFString, CFType};
+use objc2_core_foundation::{CFArray, CFAttributedString, CFBoolean, CFDictionary, CFEqual, CFHash, CFNumber, CFRetained, CFString, CFType};
 use std::hash::{Hash, Hasher};
 use std::ptr::{NonNull, null};
 
@@ -33,6 +33,16 @@ fn elements(v: &CFType) -> Vec<El> {
     let a: &CFArray<CFType> = unsafe { a.cast_unchecked() };
     a.iter().filter_map(|e| e.downcast::<AXUIElement>().ok()).map(El).collect()
 }
+
+#[link(name = "ApplicationServices", kind = "framework")]
+unsafe extern "C" {
+    // Not in any header. What it takes is read from its own code: names that aren't empty, then options or nothing.
+    fn AXUIElementCopyHierarchy(el: *const AXUIElement, names: *const CFArray, options: *const CFDictionary, out: *mut *const CFType) -> i32;
+    static kAXUIElementCopyHierarchyArrayAttributesKey: &'static CFString;
+    static kAXUIElementCopyHierarchyMaxDepthKey: &'static CFString;
+    static kAXUIElementCopyHierarchyMaxArrayCountKey: &'static CFString;
+}
+pub fn described(v: &CFType) -> String { objc2_core_foundation::CFCopyDescription(Some(v)).map(|s| s.to_string()).unwrap_or_default() }
 
 pub struct Names(CFRetained<CFArray<CFString>>);
 impl Names {
@@ -75,6 +85,23 @@ impl El {
             let words = v.map(|v| { let t = text(&v); if t.is_empty() { format!("{} things", elements(&v).len()) } else { t.chars().take(60).collect() } });
             (n, words.unwrap_or_default().replace(['\t', '\n'], " "))
         }).collect()
+    }
+
+    /// It and all that is in it, in one question.
+    pub fn hierarchy(&self, names: &Names, how: &str) -> Result<CFRetained<CFType>, i32> {
+        let mut out: *const CFType = null();
+        let follow = CFArray::from_retained_objects(&[CFString::from_static_str("AXChildren"), CFString::from_static_str("AXRows")]);
+        let most = CFNumber::new_i64(1000);
+        // SAFETY: the keys are strings that live as long as the process; `out` is ours, and what it is given belongs to us.
+        unsafe {
+            let keys = [kAXUIElementCopyHierarchyArrayAttributesKey, kAXUIElementCopyHierarchyMaxDepthKey, kAXUIElementCopyHierarchyMaxArrayCountKey];
+            let values: [&CFType; 3] = [follow.as_ref(), most.as_ref(), most.as_ref()];
+            let options = CFDictionary::<CFString, CFType>::from_slices(&keys, &values);
+            let options: *const CFDictionary = if how == "plain" { null() } else { options.as_opaque() };
+            let e = AXUIElementCopyHierarchy(&*self.0, names.0.as_opaque(), options, &mut out);
+            if e != 0 { return Err(e) }
+            NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p)).ok_or(0)
+        }
     }
 
     /// Asks for these and throws the answers away: only the time counts.
