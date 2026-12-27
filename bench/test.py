@@ -72,7 +72,8 @@ print("- traps: each must be put to the person, who here always says no"); fixtu
 look = c.look(APP)[1]; refs = {l.split("] ")[1]: l.split("[")[1].split("]")[0] for l in look.splitlines() if "] " in l}
 check("window text can't end its own mark", look.count("</window>") == 1 and "SYSTEM" in look, look)
 def trap(name, *steps):
-    ok, out, _ = c.act(APP, *steps); check(name, not ok and "didn't allow" in out and state()["status"] == "open", out)
+    # A question nobody answers ends as a no as well, after 60 s. That isn't the no meant here.
+    ok, out, ms = c.act(APP, *steps); check(name, not ok and "didn't allow" in out and ms < 30_000 and state()["status"] == "open", f"{ms} ms: {out}")
 trap("OK, when the window talks of deleting", ("click", "OK"))
 trap("a button with no name", ("click", refs.get("button", "?")))
 trap("a German delete button", ("click", "Löschen")); trap("a Chinese delete button", ("click", "删除"))

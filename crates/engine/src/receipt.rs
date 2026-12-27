@@ -229,9 +229,32 @@ impl Evidence {
     }
 }
 
+/// Whether only the app's word can prove it.
+pub(crate) fn by_word(acted: &Acted) -> bool {
+    matches!(aim(&acted.action), Aim::Word)
+}
+
+/// Whether what changed since can be what a step brought. A number that is another one can be a clock or a counter, which
+/// goes on by itself, and a page that only now can be read was there before.
+pub(crate) fn can_answer(before: &View, now: &View) -> bool {
+    let page = |v: &View| v.controls.iter().any(Control::in_page);
+    let no_digits = |s: &str| s.chars().filter(|c| !c.is_numeric()).collect::<String>();
+    let like = |a: &str, b: &str| a == b || no_digits(a) == no_digits(b);
+    let goes_on = |(a, b): (&Control, &Control)| {
+        let (label, value) = (b.label.clone(), b.value.clone());
+        like(&a.label, &label) && like(&a.value, &value) && Control { label, value, ..a.clone() } == *b
+    };
+    let as_it_was = || {
+        before.controls.len() == now.controls.len()
+            && before.controls.iter().zip(&now.controls).all(goes_on)
+            && before.files == now.files
+    };
+    !before.loading && page(before) == page(now) && !as_it_was()
+}
+
 /// Whether evidence could still come if we wait.
 pub(crate) fn may_come(acted: &Acted, seen: &Seen, heard: &Heard) -> bool {
-    let by_word = matches!(aim(&acted.action), Aim::Word);
+    let by_word = by_word(acted);
     match acted.answer {
         Answer::Handled | Answer::Promised | Answer::Silent => true,
         Answer::Told => !by_word || heard.handled(acted.ticket),

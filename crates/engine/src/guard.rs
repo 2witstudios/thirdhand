@@ -14,6 +14,7 @@ use crate::found::Found;
 use crate::hands::{Action, App, Moment, Ticket};
 use crate::money::amounts;
 use crate::names;
+use crate::own::asks_with;
 use crate::place::{Place, Site};
 pub use crate::question::{Ask, Question, Said};
 use crate::reach::{Cursor, Thing, cursor, reach};
@@ -331,7 +332,12 @@ fn title(app: &App, action: &Action, view: &View) -> String {
 
 /// What no rule allows.
 fn forbidden(app: &App, action: &Action, view: &View) -> Option<No> {
-    let secret = |c: &Control| c.secure || c.role.writes() && names::password(&c.label);
+    // What a page asks for in the browser's own field stands beside it, and the field can be without a name.
+    let asks = |c: &Control| {
+        let around = asks_with(app, c, view).unwrap_or_default();
+        around.iter().any(|o| [&o.label, &o.value].iter().any(|t| names::password(t)))
+    };
+    let secret = |c: &Control| c.secure || c.role.writes() && (names::password(&c.label) || asks(c));
     if let Action::Start(_) = action
         && !app.running
         && !app.installed

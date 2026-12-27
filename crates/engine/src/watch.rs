@@ -17,7 +17,7 @@ use crate::record::{Front, Who};
 use crate::view::{Id, View};
 
 /// How long a cancelled call can go unnoticed.
-const NOTICE: Duration = Duration::from_millis(50);
+const NOTICE: Duration = Duration::from_millis(20);
 /// When nothing is heard, look anyway: apps don't announce everything.
 const LOOK_ANYWAY: Duration = Duration::from_millis(200);
 /// How long to wait for the system to say that the front is back: before asking once more, and after that.
