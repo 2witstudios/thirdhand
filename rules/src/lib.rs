@@ -15,10 +15,11 @@ pub use people::personal;
 /// Lines in one source file.
 pub const LONGEST_FILE: usize = 400;
 /// Lines in the shared code: everything that ships, but for the parts that have a limit of their own.
-/// It was 12,400. The 109 more are for `front`: whatever starts an app or opens a file follows it, however it is done, and
-/// clicks of the person's that get lost are told by the next answer. The change that only takes code out is next, and
-/// lowers it to what is left then.
-pub const MOST_SHIPPED: usize = 12_509;
+/// It was 12,400. 109 more are for `front`: whatever starts an app or opens a file follows it, however it is done, and
+/// clicks of the person's that get lost are told by the next answer. 163 more are for a browser that shows no page, for
+/// what a page asks in the browser's own field, and for a wait that no clock ends. The change that only takes code out
+/// comes next, and lowers it to what is left then.
+pub const MOST_SHIPPED: usize = 12_672;
 /// Parts that are counted by themselves, the folders of each, and their limits. A platform's crate and its
 /// app are one part, so moving lines from one to the other gains nothing. Theirs went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
