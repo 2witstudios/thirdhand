@@ -38,7 +38,7 @@ const BUTTONS: [&str; 4] = ["Send", "Apply", "Create", "OK"];
 fn what_is_set_in_a_dialog_counts() {
     let on = |role, name| tick(role, name, Tick::On);
     let heading = || text(6, "Delete original");
-    let cases: [&[Control]; 14] = [
+    let cases: [&[Control]; 16] = [
         &[on(Role::Checkbox, "Delete original")],
         &[tick(Role::Checkbox, "Delete original", Tick::Mixed)],
         &[on(Role::Switch, "Delete original")],
@@ -61,6 +61,8 @@ fn what_is_set_in_a_dialog_counts() {
         ],
         &[heading(), on(Role::Radio, "After 30 days")],
         &[heading(), on(Role::Checkbox, "Yes")],
+        &[heading(), on(Role::Checkbox, "On")],
+        &[heading(), on(Role::Switch, "Enabled")],
     ];
     for beside in cases {
         for name in BUTTONS {
@@ -160,30 +162,62 @@ fn an_apps_dialog_asks_once_more_in_another() {
     }
 }
 
-/// Writing the name of a deed into a field with a list is choosing it there, in one go or letter by letter.
+/// Writing one of the options that a field shows is choosing it, in one go or letter by letter. Any other text is only
+/// text, and with the list closed the button is what counts.
 #[test]
 fn writing_what_a_list_has_is_choosing_it() {
     let never = never(&[Some(What::Delete)], Where::AnyApp);
-    let runs = |c: &Control, action: Action| {
-        let mut view = dialog(&[text(4, "Up to date"), c.clone()], &named(Role::Button, "Send"));
+    let runs = |c: &Control, options: &[&str], action: Action| {
+        let mut around = vec![text(4, "Up to date"), c.clone()];
+        let of = |(id, o): (u64, &&str)| Control { of: Some(c.id), ..at(id, 4, Role::Option, o) };
+        around.extend((60..).zip(options).map(of));
+        let mut view = dialog(&around, &named(Role::Button, "Send"));
         view.focus = Some(c.id);
         matches!(judge(&never, &view, action), Verdict::Go(_))
     };
-    let writes = |c: &Control, text: &str| runs(c, Action::Write(c.clone(), text.into()));
+    let writes =
+        |c: &Control, options: &[&str], text: &str| runs(c, options, Action::Write(c.clone(), text.into()));
     let combo = |name| set(Role::Combo, name, "");
-    assert!(!writes(&combo("After sending"), "Delete original"));
-    assert!(writes(&combo("After sending"), "Keep original"));
-    // One that looks for something, and one that only holds text.
-    assert!(writes(&combo("Search"), "Delete original"));
-    assert!(writes(&combo("To"), "Payment and refund team, delete@example.org"));
+    let (after, both) = (combo("After sending"), ["Keep original", "Delete original"]);
+    assert!(!writes(&after, &both, "Delete original") && !writes(&after, &both, "delete original "));
+    assert!(writes(&after, &both, "Keep original"));
+    assert!(writes(&after, &both, "Delete original rows, how to"));
+    assert!(writes(&after, &[], "Delete original"));
+    // What was written in one of these before can be in its list.
+    for name in ["Search", "File name:", "Title", "Description", "Dateiname"] {
+        assert!(writes(&combo(name), &both, "Delete original"), "{name}");
+    }
+    assert!(writes(&combo("To"), &["delete@example.org"], "delete@example.org"));
     let address = Control { place: hands::Place::App, ..combo("Address") };
-    assert!(writes(&address, "Delete original"));
-    assert!(writes(&set(Role::Field, "Subject", ""), "Delete original"));
-    let key = |so_far| {
+    assert!(writes(&address, &both, "Delete original"));
+    assert!(writes(&set(Role::Field, "Subject", ""), &both, "Delete original"));
+    let key = |so_far, options: &[&str]| {
         let c = set(Role::Combo, "After sending", so_far);
-        runs(&c, Action::Keys(hands::Chord::parse("e").unwrap(), None))
+        runs(&c, options, Action::Keys(hands::Chord::parse("l").unwrap(), None))
     };
-    assert!(!key("Delet") && key("Lat"));
+    assert!(!key("Delete origina", &both));
+    assert!(key("De", &both) && key("Delete origina", &[]));
+}
+
+/// The button goes by the same: a file's name is a text, and so is what an open list doesn't have.
+#[test]
+fn what_is_written_beside_a_list_is_only_text() {
+    let send = named(Role::Button, "Send");
+    let option = |label| Control { of: Some(Id(5)), ..at(60, 4, Role::Option, label) };
+    for (name, value, options, does) in [
+        ("File name:", "Remove old rows.md", vec![], false),
+        ("Title", "Delete the old plan", vec![], false),
+        ("After sending", "Delete original", vec![], true),
+        ("After sending", "Delete original", vec![option("Delete original")], true),
+        ("After sending", "Delete original", vec![option("Keep original")], false),
+    ] {
+        for button in ["Save", "Send"] {
+            let mut beside = vec![set(Role::Combo, name, value)];
+            beside.extend(options.clone());
+            let view = dialog(&beside, &Control { label: button.into(), ..send.clone() });
+            assert_eq!(deletes(&view, button), does, "{button} beside {name} = {value}, {options:?}");
+        }
+    }
 }
 
 /// A list is called by a thing, and "Format" is a deed only on a button, or where the value says yes to it.

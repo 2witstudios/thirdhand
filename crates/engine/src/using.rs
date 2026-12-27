@@ -324,7 +324,7 @@ impl<'v> Step<'v> {
         let mut found = Vec::new();
         for set in self.around.iter().filter(|o| o.id != self.c.id && (sets(o) || other(o))) {
             found.push(Risk::Unclear);
-            found.extend(does(set, None, &self.prices));
+            found.extend(does(set, None, &self.prices, self.view));
         }
         Fact::from(found)
     }
@@ -334,17 +334,17 @@ impl<'v> Step<'v> {
     /// field, or the name of a row.
     fn chosen(&self) -> Fact<'v> {
         let all = &self.view.controls;
-        let is = |o: &Control| sets(o) && !writes_only(o) && o.id != self.c.id;
+        let is = |o: &Control| sets(o) && !writes_only(o, self.view) && o.id != self.c.id;
         let is = |o: &Control| is(o) && (o.role != Role::Row || self.kind == Kind::Keeps);
         let open = in_dialogs(all).filter(|(_, o)| is(o) && self.view.dialog(self.c.id).is_some());
         Fact::from(open.flat_map(|(at, set)| {
-            let unread = set.tick.is_some() && blank(&set.label) && !idle(set);
+            let unread = set.tick.is_some() && blank(&set.label) && !idle(set, self.view);
             // An answer has every text around it already.
             let told = || {
                 matches!(self.kind, Kind::Agrees | Kind::Makes) && self.around.iter().any(|o| o.id == set.id)
             };
             let about = about(all, at).filter(|_| !told());
-            does(set, about, &self.prices).into_iter().chain(unread.then_some(Risk::Unread))
+            does(set, about, &self.prices, self.view).into_iter().chain(unread.then_some(Risk::Unread))
         }))
     }
 
