@@ -21,8 +21,6 @@ const NOTICE: Duration = Duration::from_millis(50);
 const LOOK_ANYWAY: Duration = Duration::from_millis(200);
 /// How long to wait for the system to say that the front is back: before asking once more, and after that.
 const RETURNS: [Duration; 2] = [Duration::from_millis(100), Duration::from_millis(300)];
-/// What is kept of the time to borrow the front, for giving it back.
-const SPARED: Duration = Duration::from_millis(80);
 pub(crate) const BUSY: &str = "the person is busy at the computer. Try again in a few seconds.";
 const TOO_LARGE: &str =
     "Its window changed as it came forward, and is too large to be judged again in the time there is.";
@@ -304,7 +302,7 @@ pub(crate) struct Lease<'w, 'a> {
 impl Lease<'_, '_> {
     /// When to stop, so that the front is back within the limit.
     fn end(&self) -> Moment {
-        self.began + self.watch.limits.borrow.saturating_sub(SPARED)
+        self.began + self.watch.limits.in_front()
     }
 
     /// Does one thing in front. An app takes a moment to notice that it is there; past the limit on

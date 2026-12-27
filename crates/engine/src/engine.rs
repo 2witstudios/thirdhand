@@ -61,6 +61,16 @@ pub struct Limits {
     pub turn: Duration,
 }
 
+/// What is kept of the time to borrow the front, for giving it back.
+const SPARED: Duration = Duration::from_millis(80);
+
+impl Limits {
+    /// How long something may take in front, from when the app is called forward.
+    pub fn in_front(&self) -> Duration {
+        self.borrow.saturating_sub(SPARED)
+    }
+}
+
 impl Default for Limits {
     fn default() -> Limits {
         let ms = Duration::from_millis;

@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use hands::contract::{ALL, Stage};
-use hands::fake::{Chance, Does, Fake, Manner, Mischief, Twist, apps};
+use hands::fake::{Chance, Does, Fake, Manner, Mischief, Twist, Widget, apps};
 use hands::{
     Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Permit, Person, Scope, Trouble, View,
 };
@@ -44,6 +44,36 @@ fn the_fake_desktop_keeps_the_contract() {
                 panic!("{name} ({manner:?}): {why}");
             }
         }
+    }
+}
+
+/// A form of which this control works only in front.
+fn shy(name: &str) -> Form {
+    let form = Form::new(Manner::Handled);
+    let hide = |w: &mut Widget| w.shy = w.control.label == name;
+    form.0.world().apps[0].widgets.iter_mut().for_each(hide);
+    form
+}
+
+/// The front is lent for it, as the engine does, and goes back.
+#[test]
+fn what_works_only_in_front_keeps_the_contract() {
+    for name in ["Name", "News", "Plan", "Volume", "Go", "Before", "Rise"] {
+        assert_eq!(failing(|| shy(name)), [""; 0], "{name}");
+    }
+}
+
+/// An agent couldn't use what takes longer, and the person's app has to be back.
+#[test]
+fn what_takes_the_front_for_too_long_or_keeps_it_is_caught() {
+    let faulty = |sluggish, clings| {
+        let form = shy("Plan");
+        (form.0.world().sluggish, form.0.world().clings) = (sluggish, clings);
+        form
+    };
+    for (sluggish, clings) in [(300, 0), (0, 100)] {
+        let caught = failing(|| faulty(sluggish, clings));
+        assert!(caught.contains(&"options close without a pick"), "{sluggish} {clings}: {caught:?}");
     }
 }
 

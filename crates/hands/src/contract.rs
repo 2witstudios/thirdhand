@@ -134,12 +134,18 @@ fn permit(s: &dyn Stage, action: Action) -> Checked<Permit> {
     }
 }
 
+/// Does it, in front if it doesn't work from behind.
 fn act(s: &dyn Stage, action: Action) -> Checked<(Answer, Ticket)> {
     let permit = permit(s, action)?;
-    let ticket = permit.ticket();
-    timed(s, "act", |h| h.act(permit, h.now() + LONGEST_CALL))
-        .map(|a| (a, ticket))
-        .map_err(|e| format!("act: {e:?}"))
+    let (ticket, told) = (permit.ticket(), s.told());
+    match timed(s, "act", |h| h.act(permit, h.now() + LONGEST_CALL)) {
+        Ok(answer) => Ok((answer, ticket)),
+        Err(Trouble::NeedsFront(unused)) => {
+            ensure(s.told() == told, || format!("it says it needs the front, and did it: {:?}", s.told()))?;
+            front::lent(s, unused)
+        }
+        Err(e) => Err(format!("act: {e:?}")),
+    }
 }
 
 /// Waits for something to be true, going by events.
