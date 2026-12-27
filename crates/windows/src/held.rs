@@ -8,34 +8,10 @@
 use std::sync::Mutex;
 
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, FOREGROUND_WINDOW_LOCK_CODE, LSFW_LOCK, LSFW_UNLOCK, LockSetForegroundWindow,
+    FOREGROUND_WINDOW_LOCK_CODE, LSFW_LOCK, LSFW_UNLOCK, LockSetForegroundWindow,
 };
 
-use crate::{clicks, desk, ears, front, lock, quirks};
-
-/// Takes back the right to come forward from an app that has just been in front or was clicked in. It keeps
-/// that until the person next uses the keyboard, and Chrome comes forward by itself when its page is given
-/// the focus: if another window has taken the front meanwhile, what the person types next would go into the
-/// page. Only then, as this would also take the right from an app the person has just started.
-pub(crate) fn no_more(pid: u32) {
-    let may = front::state(|s| {
-        // Any app may have been in front before we began to listen.
-        let until = s.until.get(&pid).copied().unwrap_or_else(ears::began);
-        s.now != pid && (ears::clicked_last(pid) || !ears::touched_since(until))
-    });
-    let Some(front) = desk::front() else { return };
-    // With nobody there no key can go astray, and it would keep the screen from locking.
-    if !may || ears::since_touched() > quirks::THERE {
-        return;
-    }
-    // Windows grants the right to one program at a time, and the app in front and the desktop have it
-    // anyway: so nothing is left with us that would have to be given back.
-    // SAFETY: takes a number.
-    let theirs = || unsafe { AllowSetForegroundWindow(desk::holder(front)) }.is_ok();
-    // It may be granted only by who has it, or who gave the last input: a move of the mouse by nothing. Not
-    // noted as done: not every change of the front is reported, and the app may have been there again.
-    let _ = theirs() || clicks::moved_by_nothing() && theirs();
-}
+use crate::{clicks, desk, ears, lock, quirks};
 
 /// Until when, in the system's milliseconds.
 static HELD: Mutex<Option<u64>> = Mutex::new(None);
