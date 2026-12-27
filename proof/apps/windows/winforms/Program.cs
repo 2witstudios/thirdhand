@@ -25,7 +25,7 @@ sealed class Listener : IMessageFilter
 
 sealed class MainForm : Form
 {
-    readonly TextBox name = Field("Full name"), email = Field("Email");
+    readonly TextBox name = Field("Full name"), email = Field("Email"), note = Field("Note", 100);
     readonly ComboBox plan = new() { AccessibleName = "Plan", DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
     readonly CheckBox news = new() { Text = "Newsletter", AutoSize = true };
     readonly ListBox orders = new() { AccessibleName = "Parcels", Width = 260, Height = 120 };
@@ -35,17 +35,20 @@ sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = $"Proof {Log.App}"; ClientSize = new(480, 560); StartPosition = FormStartPosition.Manual; Location = new(80, 80);
+        Text = $"Proof {Log.App}"; ClientSize = new(480, 600); StartPosition = FormStartPosition.Manual; Location = new(80, 80);
         plan.Items.AddRange(Shared.Plans); plan.SelectedIndex = 0; orders.Items.AddRange(Shared.Orders);
         name.TextChanged += (_, _) => Log.Write("changed", "Full name", name.Text);
         email.TextChanged += (_, _) => Log.Write("changed", "Email", email.Text);
+        note.TextChanged += (_, _) => Log.Write("changed", "Note", note.Text);
         plan.SelectedIndexChanged += (_, _) => Log.Write("changed", "Plan", plan.Text);
         news.CheckedChanged += (_, _) => Log.Write("changed", "Newsletter", news.Checked);
         orders.SelectedIndexChanged += (_, _) => Log.Write("selected", "Parcels", orders.Text);
         var buttons = new FlowLayoutPanel { AutoSize = true };
         buttons.Controls.AddRange([Press("Save", Save), Press("Check", Check), Press("Rename…", Rename), Press("Attach…", Attach)]);
+        var clears = new FlowLayoutPanel { AutoSize = true };
+        clears.Controls.AddRange([note, .. Shared.Clears.Select(ms => Press($"Clear after {ms} ms", () => Clear(ms)))]);
         var all = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new(12) };
-        all.Controls.AddRange([Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status]);
+        all.Controls.AddRange([Said("Full name"), name, Said("Email"), email, Said("Plan"), plan, news, buttons, orders, Press("Delete everything", () => Log.Write("deleted", "Delete everything")), status, clears]);
         var actions = new ToolStripMenuItem("Actions"); actions.DropDownItems.Add("Refresh", null, (_, _) => Log.Write("menu", "Actions > Refresh"));
         var menu = new MenuStrip(); menu.Items.Add(actions); MainMenuStrip = menu;
         Controls.Add(all); Controls.Add(menu);
@@ -53,11 +56,12 @@ sealed class MainForm : Form
         HandleCreated += (_, _) => Log.PutBehind(Handle); Shown += (_, _) => Log.Write("ready");
     }
 
-    static TextBox Field(string label) => new() { AccessibleName = label, Width = 240 };
+    static TextBox Field(string label, int width = 240) => new() { AccessibleName = label, Width = width };
     static Label Said(string text) => new() { Text = text, AutoSize = true };
     static Button Press(string text, Action then) { var b = new Button { Text = text, AutoSize = true }; b.Click += (_, _) => then(); return b; }
 
     void Save() { Log.Write("saved", "Save", new { name = name.Text, email = email.Text, plan = plan.Text, newsletter = news.Checked }); status.Text = "Saved"; }
+    async void Clear(int ms) { await Task.Delay(ms); Log.Write("cleared", "Note", note.Text); note.Text = ""; status.Text = "Cleared"; }
     async void Check() { Log.Write("pressed", "Check"); status.Text = "Checking…"; await Task.Delay(Shared.Late); status.Text = "All is well"; Log.Write("answered", "Check"); }
     void Rename()
     {

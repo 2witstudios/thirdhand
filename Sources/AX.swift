@@ -111,9 +111,12 @@ enum AX {
               let v = raw as? [Any], v.count == 10 else { return }
         var role = v[0] as? String ?? ""
         let page = page || role == "AXWebArea"
-        // Chrome calls the options of a page's own list plain text. An ordinary list has its text in items.
-        if page, role == "AXStaticText", parent == "AXList" { role = "AXOption" }
-        let subrole = v[1] as? String ?? "", secure = subrole == "AXSecureTextField"
+        let subrole = v[1] as? String ?? "", choices = "a page's list to choose from"
+        // Chrome calls the options of a page's own list plain text, and may put a group around them. Only a list to
+        // choose from has no subrole: one that is there to be read says so.
+        if page, role == "AXStaticText", parent == choices { role = "AXOption" }
+        let own = page && (role == "AXList" && subrole.isEmpty || role == "AXGroup" && parent == choices) ? choices : role
+        let secure = subrole == "AXSecureTextField"
         if ["AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"].contains(subrole) { return }
         let title = text(v[2]), desc = text(v[3])
         // A heading's value is its level.
@@ -150,7 +153,7 @@ enum AX {
             let key = El(ax: k)
             if table, cache.light, !shownRows.contains(key), let was = cache.held[key] { out.append(contentsOf: was); continue }
             let from = out.count
-            walk(k, limit: limit, into: &out, visited: &visited, rows: cache, under: (node.actionable || role == "AXHeading") && !label.isEmpty ? label : under, depth: shown ? depth + 1 : depth, page: page, parent: role)
+            walk(k, limit: limit, into: &out, visited: &visited, rows: cache, under: (node.actionable || role == "AXHeading") && !label.isEmpty ? label : under, depth: shown ? depth + 1 : depth, page: page, parent: own)
             if table { cache.held[key] = Array(out[from...]) }
         }
         // A row has no name of its own: use the text inside it.
