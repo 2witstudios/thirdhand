@@ -1,5 +1,5 @@
 name: Proof on Windows
-on: { push: { branches: ["pu/proof-win", "pu/proof-apps"] }, workflow_dispatch: }
+on: { push: { branches: ["pu/proof-win", "pu/proof-soak"] }, workflow_dispatch: }
 env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
 concurrency: { group: "proof-windows-${{ github.ref }}", cancel-in-progress: true }
@@ -8,7 +8,7 @@ jobs:
     name: ${{ matrix.args }}
     runs-on: windows-2025
     timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { args: [good 10, broken] } }
+    strategy: { fail-fast: false, matrix: { args: "${{ fromJSON((github.event_name == 'workflow_dispatch' || github.ref_name == 'pu/proof-soak') && '[\"good 10 1\", \"good 10 11\", \"good 10 21\", \"good 10 31\", \"good 10 41\", \"broken\"]' || '[\"good 10\", \"broken\"]') }}" } }
     steps:
       - uses: actions/checkout@v5
       - run: cd proof/witness; cargo test --release; if (!$?) { exit 1 }; cargo clippy --release --all-targets -- -D warnings; if (!$?) { exit 1 }; cargo build --release
