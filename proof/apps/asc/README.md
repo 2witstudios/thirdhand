@@ -2,11 +2,11 @@
 
 Submissions can't be repeated at will, and never for practice on the real site. This is the site's behaviour, built by us from Apple's public help pages and API documentation. It has no real account data, none of Apple's code, texts or pictures, and never asks for a password.
 
-`cargo run -p asc -- <port> <log file> [milliseconds]` serves it on this computer only, at `/apps`. Everything a page asks for comes that much later, 700 unless said otherwise.
+`cargo run -p asc -- <name> <log file> [port] [milliseconds]` serves it on this computer only, at `/apps`. Everything a page asks for comes that much later, 700 unless said otherwise.
 
 - **One store.** The pages and the API that the tool `app-store` talks to in its tests show the same account (`src/api/store.rs`). Someone's change on a page is a difference to the tool, and what the tool fills in is on the page.
 - **The rules are the site's, not the page's** (`src/site/`). A page that forgets one is refused.
-- **It writes down everything it was told**, one line each: `{"at", "app": "asc", "what", "control", "value"}`, as the other test apps do. `done` and `refused` are the site's own words and decide whether something happened, also for what is tried while signed out; `person` is what came through `/practice`. The rest is what the page was told or did: `key`, `mouse`, `scroll`, `pressed`, `changed`, `selected`, `files`, `dialog`, `cancelled`, `front`, `front lost`, `ready`, `loaded`, `read`, `signed out`, and `broken` for a mistake in the page's own scripts. Only looks leave no line of the site's.
+- **It writes down everything it was told**, one line each: `{"at", "app", "what", "control", "value"}`, as the other test apps do. `done` and `refused` are the site's own words and decide whether something happened, also for what is tried while signed out; `person` is what came through `/practice`. The rest is what the page was told or did: `key`, `mouse`, `scroll`, `pressed`, `changed`, `selected`, `attached`, `dialog`, `cancelled`, `front`, `front lost`, `ready`, `loaded`, `read`, `signed out`, and `broken` for a mistake in the page's own scripts. Only looks leave no line of the site's.
 - **What isn't the agent's to do** happens with a `POST` to `/practice/…`: `sign-out`, `sign-in`, `agreement-due`, `agreement-signed`, `arrive` (a build), `document-accepted`, `price`, `reject`, `approve`, and `run`, which runs the tool on this account. `GET /practice/log` is the log so far. Nothing on the pages leads there.
 
 | Page | What is hard about it |

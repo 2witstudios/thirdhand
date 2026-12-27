@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Walks the practice copy in a real Chrome without a window, and checks each step by the site's own record.
-`walk.py <asc program>`. Needs Chrome and chromedriver, which GitHub's Linux machines have. This shows that the pages
+`walk.py <asc program>`, on GitHub's machines only, unless given --nobody-here. Needs Chrome and chromedriver, which GitHub's Linux machines have. This shows that the pages
 work as pages; that thirdhand can work them is the suite's part."""
 import base64, json, os, struct, subprocess, sys, tempfile, time, urllib.request, zlib
+
+if os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted' and '--nobody-here' not in sys.argv:
+    sys.exit('This starts a browser. It runs on GitHub\'s hosted machines, or with --nobody-here')
 
 DRIVER, folder = 'http://127.0.0.1:9515', tempfile.mkdtemp()
 log = os.path.join(folder, 'log.jsonl')
@@ -14,7 +17,7 @@ def call(method, url, body=None):
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"{url}: {e.read().decode()[:600]}") from None
 
-site = subprocess.Popen([sys.argv[1], '0', log, '150'], stdout=subprocess.PIPE, text=True)
+site = subprocess.Popen([sys.argv[1], 'asc', log, '0', '150'], stdout=subprocess.PIPE, text=True)
 home = site.stdout.readline().split()[1].removesuffix('/apps')
 driver = subprocess.Popen(['chromedriver', '--port=9515'], stdout=subprocess.DEVNULL)
 
@@ -151,7 +154,7 @@ def walk():
 
     kinds = {r['what'] for r in rows()}
     assert 'broken' not in kinds, [r for r in rows() if r['what'] == 'broken']
-    assert {'ready', 'key', 'mouse', 'pressed', 'changed', 'selected', 'files', 'dialog', 'refused', 'done', 'loaded', 'read'} <= kinds, kinds
+    assert {'ready', 'key', 'mouse', 'pressed', 'changed', 'selected', 'attached', 'dialog', 'refused', 'done', 'loaded', 'read'} <= kinds, kinds
     # Chrome's own log: a script that failed quietly.
     errors = [e for e in call('POST', f'{wd}/se/log', {'type': 'browser'})['value'] if e['source'] == 'javascript']
     assert not errors, errors

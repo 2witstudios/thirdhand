@@ -155,7 +155,7 @@ function longList(label, items, pick) {
 function well(label, accept, many, send) {
   const status = h('p', { role: 'status' })
   const take = async files => {
-    log('files', label, files.map(f => f.name))
+    log('attached', label, files.map(f => f.name))
     const errors = []
     for (const [n, file] of files.entries()) {
       status.textContent = `Uploading ${n + 1} of ${files.length}: ${file.name}`
@@ -202,7 +202,10 @@ async function route() {
   const draw = !id ? appsPage : { version: versionPage, info: infoPage, privacy: privacyPage, review: reviewPage }[where ?? 'version']
   page(id ? sidebar(about, where ?? 'version', which) : null, h('main', {}, banner(about), draw ? draw(about, which) : h('h1', {}, 'Page not found')))
   document.title = `${id ? about.app.name : 'Apps'} – Practice copy`
-  log('ready', location.pathname)
+  // Once it is drawn. A page that nobody sees isn't drawn, and is ready all the same.
+  const ready = () => log('ready', location.pathname)
+  if (document.hidden) ready()
+  else requestAnimationFrame(ready)
 }
 
 const banner = about => about.agreement &&

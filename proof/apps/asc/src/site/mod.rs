@@ -32,6 +32,8 @@ pub struct Site {
     /// Everything it was told, in order.
     pub log: RefCell<Vec<Value>>,
     file: Option<File>,
+    /// What it is called in the log.
+    name: String,
 }
 
 /// What stands behind the `?` of an address.
@@ -47,19 +49,32 @@ impl Site {
     /// The site over a store. Everything it is told also goes to the file, one line each.
     pub fn new(apple: Fake, file: Option<File>) -> Site {
         let log = RefCell::default();
-        Site { apple, signed_in: Cell::new(true), agreement: Cell::new(false), log, file }
+        Site {
+            apple,
+            signed_in: Cell::new(true),
+            agreement: Cell::new(false),
+            log,
+            file,
+            name: "asc".to_owned(),
+        }
+    }
+
+    /// The same under another name in the log.
+    #[must_use]
+    pub fn named(self, name: &str) -> Site {
+        Site { name: name.to_owned(), ..self }
     }
 
     /// Writes down one thing it was told.
     pub fn told(&self, what: &str, control: &str, value: &Value) {
         let at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_micros();
         let at = u64::try_from(at).unwrap();
-        self.note(json!({ "at": at, "app": "asc", "what": what, "control": control, "value": value }));
+        self.note(json!({ "at": at, "what": what, "control": control, "value": value }));
     }
 
     /// Writes down what a page says happened to it.
     pub fn note(&self, mut row: Value) {
-        row["app"] = json!("asc");
+        row["app"] = json!(self.name);
         if let Some(mut file) = self.file.as_ref() {
             writeln!(file, "{row}").unwrap();
         }
