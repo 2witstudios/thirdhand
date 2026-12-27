@@ -160,6 +160,8 @@ window "Contacts"
 </window>
 ```
 
+A click of the person's can come in the very moment in which something opens over their window. If the platform has caught it and couldn't send it on, the answer says once, below the receipts: `A click of the person's went nowhere, because it came just as something opened here. Tell them, so that they can click again.` If the system doesn't let the platform look after their clicks at all, it says that instead: one may have landed in what opened. Neither changes a receipt. What is known only after the call is in the next answer about that app.
+
 ### A field that didn't stay
 
 ```example
@@ -370,7 +372,7 @@ One table of rules says it, and nothing else does. A rule has an answer: **allow
 | `change` | what is known to be harmless, below | allow | allow |
 | `send`, `delete`, `pay`, `publish`, `install`, `share`, `upload` | by its name, or by what the window says that it agrees to | ask | allow |
 | `unclear` | everything else | ask | allow |
-| `front` | come in front, when a step works no other way and the person's hands are still | allow | allow |
+| `front` | come in front, when a step works no other way and the person's hands are still; start an app or open a file, which can bring it there | allow | allow |
 | `sign_in` | with a saved login; not built yet | ask | ask |
 | an app | without a rule of its own | **ask** | allow |
 | a website | without a rule of its own, or one that can't be told | **ask** | allow |
@@ -426,7 +428,7 @@ A rule or a layer that can't be read refuses the whole call. It could have been 
 
 - **No off-limits apps**: password managers, PurePoint, thirdhand itself, system settings, anything with a shell in it, and what won't say what it is.
 - **No typing or pasting into password fields**, by any way. That is a field the system calls one, or one whose name says so though it shows its text. Nothing is typed where it can't be told what the cursor is in: another computer's screen, a frame that can't be read.
-- **Without their yes it isn't done**, and an answer has a minute in thirdhand's own window, ten in a chat. The agent is told whether the person said no, or why there was no answer. [Questions to the person](questions.md) has the rest.
+- **Without their yes it isn't done**, and an answer has a minute in thirdhand's own window (longer while the person's focus is in it, five at most), ten in a chat. The agent is told whether the person said no, or why there was no answer. [Questions to the person](questions.md) has the rest.
 
 ### A website without a yes
 
@@ -508,7 +510,7 @@ A sum of money anywhere in the question needs `pay` as well, whatever the step i
 
 ### The log
 
-Every step is written down with the rules that let it through or stopped it: those of a level, those that came with the call by their `id`, and `person` or `job` for a yes. So is every website that was read. What came with the call is counted and goes back to whoever keeps it.
+Every step is written down with the rules that let it through or stopped it: those of a level, those that came with the call by their `id`, and `person` or `job` for a yes. So is every website that was read. What came with the call is counted and goes back to whoever keeps it. It is counted by `id` alone, so whoever sends the rules gives each its own, over all layers and what is kept. Of two with one `id` nobody can say which one counted. Here they stay two rules, and neither uses up the other.
 
 [How the guard was tested](guard.md) has the numbers and what it can't do.
 
@@ -531,11 +533,14 @@ No system says who it was, so only the first is certain. Nothing that needs the 
 - **If it comes forward again later** by itself, it goes back once. If the person called an app just before, it is theirs.
 - **An app that comes forward because of something we did from behind** goes back as well: up to half a second after it, or 3 s after the app was started or a file opened. Not if the person called an app in that time. No other key is a call, also none with Command: whoever types or saves is the one to give the front back to. A platform that can't tell what a key was leaves it out.
 - **If the person goes to another app meanwhile**, that one gets the front. If they then come back to the app we borrowed it for, it is theirs. One click is for one app: what they did before the last change isn't counted again.
+- **If the person goes on in an app that came by our doing** and hasn't gone back yet, it is theirs. The platform says so, since no app comes forward then and the system reports nothing. It counts only what they can have meant for that app: a click made once they could see it there, or a key after a pause. Whoever was typing as it came goes on for a few keys, and those were meant for their own app. While we have the front lent, nothing they touch makes the app theirs.
 - **While the system itself asks the person something**, no app is in front, and nothing is borrowed or opened. Whose the front is stays known. Once they have answered, the app that was there before is what it was, whatever they pressed.
 - **If the app we borrowed the front for ends**, the app that the system puts in its place isn't the person's, and the person's comes back.
 - **What isn't known counts as the person's.** After the start, sleep, a locked screen or a change of desktop, nothing is known until the system has been read afresh. Until then the front isn't borrowed, since it couldn't be given back; a step that needs it waits up to 10 seconds and then fails, saying so.
 
-An app is started, or a file opened, when the person's hands have been still for a second: it can come in front though it is asked not to. If they aren't in 10 seconds, the next pause of 350 ms will do, and the answer says so: a key or two of theirs may be lost, and they have the front back. Only without any such pause in another 10 seconds it isn't opened. Between two keys people take 239 ms on average, and one person's average differs from another's by 112 ([136 million keystrokes](https://userinterfaces.aalto.fi/136Mkeystrokes/resources/chi-18-analysis.pdf)), so 350 is longer than most take while they type.
+The front is borrowed when the person's hands have been still for a second: no key, no button, no scrolling and no movement of the pointer. If they aren't in 10 seconds, the step isn't done and says so.
+
+An app is started, or a file opened, after the same second: it can come in front though it is asked not to. There, if they aren't still in 10 seconds, the next pause of 350 ms will do, and the answer says so: a key or two of theirs may be lost, and they have the front back. Only without any such pause in another 10 seconds it isn't opened. Between two keys people take 239 ms on average, and one person's average differs from another's by 112 ([136 million keystrokes](https://userinterfaces.aalto.fi/136Mkeystrokes/resources/chi-18-analysis.pdf)), so 350 is longer than most take while they type.
 
 Borrowing takes 250 ms at most, of which the last 80 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. As long as it hasn't reported that our app came forward, what it says is from before that, and doesn't count. If that doesn't help within another 300 ms, some 600 ms after the borrowing began at the latest, the step's receipt says `The front couldn't be given back: the app may still be in front of the person's.` If the system never said that our app came forward, it says that instead: `The app was asked to come forward, and the system didn't say that it did.` An app can refuse to, and then the front was the person's all along; or the report is late, and then the app goes back as soon as it is there. The log has the same for every borrowing: the permit, whose app it was, how long, and which of the three it was.
 

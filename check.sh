@@ -26,9 +26,10 @@ run() (
   sed -n '/"profile":{[^}]*"test":true}/s/.*"manifest_path":"\([^"]*\)\/Cargo.toml".*"executable":"\([^"]*\)".*/\1|\2/p' \
     "$said/all.json" > "$said/programs"
   [ -s "$said/programs" ] || { echo "no tests" >&2; exit 1; }
-  xargs -P 4 -I '{}' sh -c 'cd "${1%|*}" || exit 1; p=${1#*|}; log=$said/${p##*/}.log
-    if RUSTC_BOOTSTRAP=1 CARGO_MANIFEST_DIR=$PWD "$p" -Z unstable-options --report-time > "$log" 2>&1; then grep "^test result: ok" "$log"; else cat "$log"; exit 1; fi' - '{}' \
-    < "$said/programs" || exit 1
+  # By the number of its line: macOS lets xargs put no more than 255 bytes into one, and two paths can be longer.
+  seq "$(wc -l < "$said/programs")" | xargs -P 4 -n 1 sh -c 'line=$(sed -n "$1p" "$said/programs"); cd "${line%|*}" || exit 1
+    p=${line#*|}; log=$said/${p##*/}.log
+    if RUSTC_BOOTSTRAP=1 CARGO_MANIFEST_DIR=$PWD "$p" -Z unstable-options --report-time > "$log" 2>&1; then grep "^test result: ok" "$log"; else cat "$log"; exit 1; fi' - || exit 1
   # Each has to have said that it is done.
   [ "$(grep -l "^test result: ok" "$said"/*.log | wc -l)" -eq "$(wc -l < "$said/programs")" ] || exit 1
   echo "== the ten slowest tests"

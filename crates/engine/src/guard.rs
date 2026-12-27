@@ -213,6 +213,11 @@ impl Guard {
                     question.what +=
                         &format!(". A yes {lasts} is one to this button also with other things filled in");
                 }
+                if matches!(action, Action::Start(_))
+                    && ruling.open.iter().any(|n| n.what == Some(What::Front))
+                {
+                    question.what += ". It can come in front of you";
+                }
                 if !yes.is_some_and(|y| y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }

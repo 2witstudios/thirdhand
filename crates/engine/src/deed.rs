@@ -34,6 +34,10 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
     if found.is_some_and(|f| f.risks == [Risk::Marked]) {
         whats.push(harmless);
     }
+    // It can be asked not to come in front, and comes all the same.
+    if let Action::Start(_) = action {
+        whats.push(What::Front);
+    }
     if let Action::Press(c) = action
         && found.is_some()
         && app.kind == Kind::Browser
@@ -189,6 +193,9 @@ pub(crate) fn never(app: &App, ruling: &Ruling) -> No {
             "It can't be told which website that leads to, and this agent may use only some.".to_owned()
         }
         Some(Need { what: None, .. }) => format!("{app} isn't one of the apps this agent may use."),
+        Some(Need { what: Some(What::Front), .. }) => {
+            format!("This can bring {app} in front, and the answer to “front” is never.")
+        }
         Some(Need { what: Some(what), .. }) => {
             format!("This agent may not do that here: the answer to “{}” is never.", what.word())
         }

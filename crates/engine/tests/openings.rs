@@ -10,6 +10,7 @@ use engine::Outcome;
 use engine::rules::{Caller, Level};
 use hands::fake::{Does, ELSEWHERE, apps};
 use hands::{Hands, Moment, Who};
+use serde_json::json;
 
 fn ms(ms: u64) -> Duration {
     Duration::from_millis(ms)
@@ -182,4 +183,38 @@ fn when_a_borrowed_app_ends_the_person_gets_the_front_and_not_the_next_app() {
     assert!(out.failed && !out.text.contains("couldn't be given back"), "{}", out.text);
     desk.fake.pass(ms(100));
     assert!(is_theirs(&desk), "{:?}", desk.fake.person());
+}
+
+/// Nobody can promise that an app stays behind when it is started.
+#[test]
+fn starting_an_app_or_opening_a_file_follows_the_rule_for_coming_in_front() {
+    let rule = |answer: &str| json!({"id": "mine", "what": "front", "answer": answer});
+    let caller = |level: &str, answer: &str| {
+        let every = json!({"id": "every", "app": "*", "answer": "allow"});
+        let layer =
+            json!({"who": "machine", "name": "tests", "level": level, "rules": [rule(answer), every]});
+        Caller::read(&json!({"name": "tests", "layers": [layer]})).unwrap()
+    };
+    for (level, file) in [("full", None), ("ask", None), ("full", Some("/Users/me/plan.txt"))] {
+        let look = |desk: &Desk| desk.engine.look(&desk.call(), Some("Form"), file, None);
+        let mut desk = closed();
+        desk.caller = caller(level, "never");
+        let out = look(&desk);
+        assert!(out.failed && !desk.fake.world().apps[0].app.running, "{}", out.text);
+        assert!(out.text.contains("the answer to “front” is never"), "{}", out.text);
+        // They are asked once, and told why.
+        desk.caller = caller(level, "ask");
+        let out = look(&desk);
+        assert!(out.failed && !desk.fake.world().apps[0].app.running, "{}", out.text);
+        desk.person.yes.store(true, std::sync::atomic::Ordering::SeqCst);
+        let out = look(&desk);
+        assert!(desk.fake.world().apps[0].app.running, "{}", out.text);
+        let asked = desk.person.asked.lock().unwrap();
+        assert_eq!(asked.len(), 2, "{asked:?}");
+        assert!(asked.iter().all(|q| q.what.contains("It can come in front of you")), "{asked:?}");
+    }
+    // One that runs is read without coming in front.
+    let mut desk = desk();
+    desk.caller = caller("full", "never");
+    assert!(!open(&desk).failed);
 }

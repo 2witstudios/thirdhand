@@ -31,6 +31,7 @@ pub(crate) fn act(run: &Run<'_>, steps: &[Step], receipts: &[Receipt], first: &T
     } else {
         short(&mut out, &lines)
     }
+    run.watch.clicks.iter().for_each(|said| push(&mut out, said));
     let along = along(run, receipts, first);
     if !along.is_empty() {
         let _ = write!(out, "\nAlong the way:\n{}", fence(&run.watch.app.name, &along));
