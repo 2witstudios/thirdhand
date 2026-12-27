@@ -12,6 +12,7 @@ Since the evening of 2026-12-26, an idea is looked up before it is tested, and t
 - 2026-12-26 [M] **An app that closes one of its windows looks like one that hangs.** Asked in that moment, a pop-up's list fails at once with the same error. A choice then failed with "the app doesn't answer" (1 of 30 in a page), and an answer came before the next page did. We ask again for up to half a second and see whether the window is gone.
 - 2026-12-26 [M] **What was left out of a read can cost more than reading it.** Rows out of view are taken as they were. A row that had just been clicked was among them, so it never showed as selected, and the engine waited a second for each. Rows that are selected or were just used are always read again.
 - 2026-12-26 [M] Which button Return presses isn't worth asking for with every read: it adds a quarter to each. It is asked just before Return is pressed, and Return is refused if the answer isn't what was judged.
+- 2026-12-26 [M] **What we ask about each control hardly matters; that there is a control does.** A window with a list of 45 rows took 64 ms on Server 2025 and 82 ms on ARM with all 27 properties, and 58 and 71 ms with only one ([run 52061694076](https://github.com/2witstudios/thirdhand/actions/runs/52061694076)). So steps get faster by fewer reads, or by reading less of the window, not by asking less of each control.
 
 ## Acting
 
@@ -48,6 +49,9 @@ Since the evening of 2026-12-26, an idea is looked up before it is tested, and t
 - 2026-12-26 [M] **A page that was minimised still says what has its focus, and takes no keys.** The text typed was lost without an error. The focus has to be given again after the window is put back.
 - 2026-12-26 [M] An emptied rich text box holds one line break.
 - 2026-12-26 [M] Choosing in a page's drop-down took 1.2 s while its list was left open, and takes 0.2 s when we close it.
+
+- 2026-12-26 [D] **Chrome says itself when a page isn't all there: `busy=true` in the AriaProperties of its Document.** [Blink](https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/modules/accessibility/ax_object.cc) sets it until the document has loaded, and while a page is changing within itself. The [empty page](https://chromium.googlesource.com/chromium/src/+/main/ui/accessibility/platform/browser_accessibility_manager_win.cc) that stands in before the real one is known has it too. The older `STATE_SYSTEM_BUSY` [goes away](https://chromium.googlesource.com/chromium/src/+/main/ui/accessibility/platform/ax_platform_node_win.cc) as soon as there is anything in the page. The event for a finished page can come before anyone listens, so we go by what the page says now, and events only wake us. If the page isn't there or isn't finished in time, the answer says that it is still loading. This came from a look at the prototype on ARM that had no page after 3 s and didn't say so ([run 52054946317](https://github.com/2witstudios/thirdhand/actions/runs/52054946317)).
+- 2026-12-26 [G] Some pages never finish loading. Each is waited for once; later looks say that it is loading and don't wait.
 
 ## Where a page's address is
 

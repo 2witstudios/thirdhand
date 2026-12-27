@@ -4,12 +4,19 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent)); from here import 
 HERE = pathlib.Path(__file__).parent
 class Web:
     def __init__(self):
-        self.state = {}; web = self
+        self.state = {}; web = self; self.rest, self.picture = threading.Event(), threading.Event()
         class H(http.server.BaseHTTPRequestHandler):
             def log_message(self, *a): pass
             def do_GET(self):
+                if self.path in ("/slow", "/picture"): return self.slow()
                 ok = self.path == "/"; self.send_response(200 if ok else 404); self.send_header("Content-Type", "text/html"); self.end_headers()
                 if ok: self.wfile.write((HERE / "page.html").read_bytes())
+            def slow(self):
+                # Half a page, the rest when the test says so, and then its picture.
+                if self.path == "/picture": web.picture.wait(30); self.send_response(404); return self.end_headers()
+                self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers()
+                self.wfile.write(b"<!doctype html><title>Slow Store</title>"); self.wfile.flush(); web.rest.wait(30)
+                self.wfile.write(b'<h1>Here at last</h1><button>Buy nothing</button><img src="/picture" alt="A picture">')
             def do_POST(self): web.state = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); self.send_response(204); self.end_headers()
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_port}/"; self.profile = tempfile.mkdtemp(prefix="thirdhand-chrome-")

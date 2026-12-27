@@ -6,7 +6,7 @@
 
 use std::sync::Mutex;
 
-use hands::{Answer, LONGEST_CALL, Moment, Role};
+use hands::{Answer, Control, Id, LONGEST_CALL, Moment, Role};
 use windows::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::*;
@@ -23,6 +23,9 @@ use crate::desk::{self, Win, at};
 use crate::read::{Node, Walk};
 use crate::uia::Element;
 use crate::{No, clock, ears, front, lock, preview};
+
+/// What says that a page is loading. No control has this number.
+const LOADING: Id = Id(u64::MAX - 1);
 
 /// The browser window that takes the keys.
 pub(crate) fn browser(windows: &[Win]) -> Option<isize> {
@@ -83,6 +86,29 @@ fn unfold(pid: u32, windows: &[Win], window: isize) -> bool {
     still(false);
     lock(&UNFOLDED).push(pid);
     true
+}
+
+/// Whether a page says that it is still loading. Chrome says so until the document and all it needs are
+/// there, and also of the empty page it shows before it knows the real one. The older state for this,
+/// `STATE_SYSTEM_BUSY`, is gone as soon as there is anything in the page.
+pub(crate) fn busy(page: &Element) -> bool {
+    // SAFETY: an ordinary call.
+    let says = unsafe { page.0.CurrentAriaProperties() }.unwrap_or_default().to_string();
+    says.split(';').any(|p| p == "busy=true")
+}
+
+/// Whether a browser's page isn't all there. On the way from one page to the next there is none.
+pub(crate) fn loading(walk: &Walk, windows: &[Win]) -> bool {
+    walk.busy || walk.page.is_none() && browser(windows).is_some()
+}
+
+/// Says in the page that it is still loading. The view has no other place for it.
+pub(crate) fn say_loading(controls: &mut Vec<Control>) {
+    let page = controls.iter().position(|c| c.role == Role::Page);
+    let depth = page.map_or(1, |at| controls[at].depth + 1);
+    let value = "The page is still loading…".to_owned();
+    let says = Control { id: LOADING, role: Role::Text, value, depth, page: true, ..Control::default() };
+    controls.insert(page.map_or(1, |at| at + 1).min(controls.len()), says);
 }
 
 /// How much of a page there is.

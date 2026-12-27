@@ -11,6 +11,10 @@ def told(**want):
     return all(w.state[k] == v for k, v in want.items())
 def step(name, want, *steps):
     did.append((round(time.time(), 3), name)); ok, out, ms = c.act(a, *steps); check(f"{name} ({ms} ms)", ok and told(**want), (out, {k: w.state[k] for k in want})); return out
+def until(there):
+    end = time.time() + 5; out = c.look(a)[1]
+    while not there(out) and time.time() < end: out = c.look(a)[1]
+    return out
 try:
     check("another app is in front", "chrome" not in was.lower(), was)
     ok, out, ms = c.look(a); check(f"the first look has the page ({ms} ms)", 'page "Hand Store"' in out and '"Below the fold"' in out, out)
@@ -38,5 +42,12 @@ try:
     time.sleep(.3); late.__exit__(); did.extend(late.moves); check("none of that left Chrome in front", not front_app().endswith(f" {w.pid}"), front_app())
     c = start(); c.look(a)
     ok, out, _ = c.act(a, ("click", "Add for Review")); check("sending for review is asked about", not ok and "didn't allow" in out and w.state["submitted"] == 0, out)
+    # A page that isn't there yet, or not all of it, is never passed off as the whole window.
+    SAYS = "The page is still loading"; c = start(full=True)
+    ok, out, _ = c.look(a); check("a page that has loaded isn't called loading", SAYS not in out, out)
+    c.act(a, ("click", "Slow Store")); ok, out, ms = c.look(a); check(f"a page that isn't there yet is said to be loading ({ms} ms)", ok and SAYS in out and "Here at last" not in out, out)
+    w.rest.set(); out = until(lambda out: "Here at last" in out); check("a page without its picture is there, and is said to be loading", "Buy nothing" in out and SAYS in out, out)
+    ok, out, ms = c.look(a); check(f"one that keeps loading is waited for only once ({ms} ms)", ms < 300 and SAYS in out, (ms, out))
+    w.picture.set(); out = until(lambda out: SAYS not in out); check("once it has loaded, that is no longer said", "Buy nothing" in out and SAYS not in out, out)
 finally: w.close(); mcp.stop(); mcp.not_confirmed()
 print(f"{len(bad)} failed"); sys.exit(bool(bad))

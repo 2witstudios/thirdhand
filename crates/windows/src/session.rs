@@ -48,6 +48,8 @@ pub(crate) struct Session {
     default: Option<Id>,
     /// What was last acted on.
     used: Option<Key>,
+    /// The page that was waited for in vain, or that there was none. Some never finish loading.
+    waited: Option<Option<Key>>,
 }
 
 /// Numbers are never used twice, so an old one can't mean another control.
@@ -106,6 +108,7 @@ impl Session {
             last: None,
             default: None,
             used: None,
+            waited: None,
         }
     }
 
@@ -151,9 +154,14 @@ impl Session {
         let lists = std::mem::take(&mut self.lists);
         let lists = if scope == Scope::Visible { lists } else { Lists::new() };
         let mut all = walk(windows.clone(), held, self.used.clone(), lists, until)?;
-        if waking {
+        if self.waited == Some(None) && all.page.is_some() {
+            self.waited = None;
+        }
+        let new = scope == Scope::Whole && self.waited.as_ref() != Some(&all.page);
+        if waking || new && pages::loading(&all, &windows) {
             self.await_page(&windows, &mut all, until);
         }
+        let loading = pages::loading(&all, &windows);
         let Walk { mut nodes, cut, tables, hidden, named, .. } = all;
         let long = tables.values().any(|t| t.len() > LONG);
         self.tables = (long && !(whole && hidden)).then_some(tables);
@@ -187,6 +195,9 @@ impl Session {
         }
         self.unfolded.retain(|id| self.nodes.contains_key(id));
         self.ids = ids;
+        if loading {
+            pages::say_loading(&mut controls);
+        }
         let default = controls.iter().find(|c| c.role == Role::Button && self.presses_with_return(c.id));
         let default = default.map(|c| c.id).or(self.default).filter(|id| self.nodes.contains_key(id));
         let (focus, files) = (self.focus(&windows), self.open_files(&windows));
@@ -195,22 +206,30 @@ impl Session {
         Ok(view)
     }
 
-    /// Reads on until the page is there and has stopped growing.
-    fn await_page(&self, windows: &[Win], all: &mut Walk, until: Moment) {
+    /// Reads on until the page says it has loaded, and has stopped growing.
+    fn await_page(&mut self, windows: &[Win], all: &mut Walk, until: Moment) {
         let mut size = pages::size(all);
         let mut again = clock::now() + quirks::MISSED;
+        let mut renewed = false;
         ears::until(self.pid, clock::left(until), || {
             let Ok(now) = walk(windows.to_vec(), None, None, Lists::new(), until) else { return true };
             *all = now;
             let was = std::mem::replace(&mut size, pages::size(all));
+            // One that has loaded and still has nothing in it after that is empty.
+            let mut empty = false;
             if size == 0 && clock::left(again).is_zero() {
+                empty = renewed;
+                renewed = true;
                 preview::anew();
                 again = clock::now() + quirks::MISSED;
             }
-            size > 0 && size == was
+            !pages::loading(all, windows) && (empty || size > 0 && size == was)
         });
-        // A page that isn't told in time is missing, and an answer without it says so.
-        all.cut |= size == 0;
+        if pages::loading(all, windows) {
+            self.waited = Some(all.page.clone());
+            // Of a page that isn't there, nothing can be judged.
+            all.cut |= size == 0;
+        }
     }
 
     /// Some apps show a pop-up's options somewhere else: in a window of their own, or further down the

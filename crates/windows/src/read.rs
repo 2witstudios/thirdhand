@@ -68,6 +68,9 @@ pub(crate) struct Walk {
     pub(crate) named: Lists,
     /// When whoever asked stops waiting.
     pub(crate) until: Moment,
+    /// The browser's page, and whether it or another one says that it is still loading.
+    pub(crate) page: Option<Key>,
+    pub(crate) busy: bool,
     visited: usize,
     seen: HashSet<Vec<i32>>,
 }
@@ -124,6 +127,10 @@ impl Walk {
         }
         let Some(node) = node(e, (number, sort(e).0), &class, around) else { return };
         let (role, open) = (node.control.role, node.open);
+        if role == Role::Page && !around.page {
+            self.busy |= pages::busy(e);
+            self.page.get_or_insert_with(|| node.key.clone());
+        }
         let shuts = node.control.secure || role.writes() || role == Role::Popup && !open;
         let shown = role.acts() || !node.control.label.is_empty() || !node.control.value.is_empty();
         let mut inside = Around {
