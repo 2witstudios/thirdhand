@@ -236,7 +236,18 @@ A step that needs the front is judged before the front is borrowed. In front the
 - **What is remembered holds for the same window only**: with the same title and headings, and in a small one the same words. Allowed for one invoice, a button asks for the next.
 - **A sum of money in another row is no warning**, nor one in the name of a link that only leads somewhere. It is what is for sale.
 - **A name with a deed in it asks, whatever follows.** So some titles ask that only lead to a page. Those that begin with a question word or "The" and are one phrase don't: "How to pay", "The history of trade".
-- **Every button in a dialog does what is set there.** "Create", "Apply", "Save changes" and every name that isn't known are held to all that "OK" is held to, so "pay: never" stops them at Full too. A button that says itself what it does, "Send", is held to that and to what is ticked, chosen or selected there: beside a ticked "Delete original" it also deletes. Another button in the dialog and what is written in a field are no part of it, or "Discard" would stop every mail. On a page without a dialog nobody can tell which form a box belongs to, and it isn't counted for such a button.
+- **Every button in a dialog does what is set there**, in one of three ways.
+  - "OK", "Create", "Add" and every name that isn't known agree to all that stands there, the names of other buttons and of what is listed too. So "pay: never" stops them at Full as well.
+  - "Save", "Save changes" and "Apply" keep what the dialog says in words and what is ticked, chosen or selected there. The first rule stopped "Save" in an export window, for a folder called "Trash" and a list called "Format".
+  - A button that says itself what it does, "Send", does that and what is ticked or chosen: beside a ticked "Delete original" it also deletes.
+  - What is ticked or chosen counts from every dialog that is open, as a second one may only ask once more.
+  - The name of a list is a thing where the same word is a deed only on a button: "Format", "Order". With "Yes" or "Always" chosen in it, it is a deed.
+  - A field with a list counts as a list, however its value got there, and writing "Delete original" into one is judged as choosing it. One that is called "Search" only looks, and what stands in one called "To" is somebody's name.
+  - What says only "Yes", or has no name, is about the text before it. So is one of several to choose from, "After 30 days" under "Delete original".
+  - Set to "Never", "Off" or "None", nothing is done, in the other languages of the lists too. Nor does a section do anything that is unfolded, called "Delete options".
+  - No part of what "Send" does: another button there, what is written in a field, and the name of a selected row, or "Discard" and a mail's subject would stop every mail. Whoever selects a short row called "Delete original" is asked then.
+  - Not noticed: the value of a button that opens a list ("Afterwards: Delete original"), and a field for a number, "Delete after (days)". "OK" goes by the name of such a field, and not by the value of such a button. Nor is what was pasted into a field with a list noticed before the button is pressed.
+  - On a page without a dialog nobody can tell which form a box belongs to, and it isn't counted for a button that says itself what it does.
 - **"Yes" is judged like "OK"**, so it runs too where all that the window says is known to ask for nothing. Until the tenth look it always asked.
 - **A box that isn't ticked is agreed to by nobody.** "OK" beside it asks, but not because of what the box is called.
 - **A page that can't be told and shows nothing counts for nothing**, since browsers keep such pages beside the others. One that hides from the system that it shows something is taken for empty; what is told and used is then still only what belongs to the other page.
