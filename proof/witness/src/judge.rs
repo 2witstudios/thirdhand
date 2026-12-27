@@ -8,11 +8,20 @@ use serde_json::{Value, json};
 pub struct Limits {
     pub front: u64,
     pub keyboard: u64,
+    /// How many keys may be lost to one opening of a list, and with it the window that comes over theirs. macOS gives an open
+    /// list the keyboard, and an app's own list can be read no other way. 0 holds an opening to what everything else is held to.
+    pub opening: usize,
 }
 
 /// How long a change of window may take to show, and a pointer to come to rest.
 const SETTLE: u64 = 500_000;
 const REST: u64 = 60_000;
+/// How long a key may be on its way. It is written down before it is sent, and took up to 121 ms to arrive on
+/// macOS 26. A list that opens meanwhile takes it. Clicks get no such leave: one lost is always a loss.
+const ON_ITS_WAY: u64 = 125_000;
+/// How soon after a list has shut their windows have to be back over the app's. They are raised one by one, from the lowest, so
+/// until then their other apps pass over each other too. No longer than any other change of window may take.
+const BACK: u64 = SETTLE;
 /// A longer time without a look could hide something.
 const BLIND: u64 = 500_000;
 
@@ -26,6 +35,8 @@ struct Borrowed {
     by: String,
     from: u64,
     to: u64,
+    /// Or only known by what it left behind.
+    seen: bool,
 }
 
 pub fn judge(story: &Story, limits: Limits) -> Value {
@@ -34,8 +45,15 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     for desk in 0..2 {
         slowest = slowest.max(compare(story, desk, &mut losses));
     }
-    let borrowed = borrowings(story, &mut losses);
+    let mut borrowed = borrowings(story, &mut losses);
+    if limits.opening > 0 {
+        unseen(story, &mut borrowed);
+    }
+    let openings = openings(&borrowed, limits, &mut losses);
     for b in &borrowed {
+        if b.what == "window" && openings.iter().any(|(o, _)| b.from + REST >= o.from && b.to <= o.to + BACK) {
+            continue;
+        }
         let (ms, limit) = ((b.to - b.from) / 1000, if matches!(b.what, "front" | "window") { limits.front } else { limits.keyboard });
         if ms > limit {
             losses.push(Loss { at: b.from, what: format!("{} {} for {ms} ms; {limit} is allowed", b.by, held(b.what)) });
@@ -53,15 +71,32 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     losses.sort_by_key(|l| l.at);
     let ms = |t: u64| t.saturating_sub(story.began) / 1000;
     let count = |kind: &str| story.did.iter().filter(|d| d.what.starts_with(kind)).count();
-    json!({
+    let mut report = json!({
         "ok": losses.is_empty(),
         "seconds": ms(story.ended) as f64 / 1000.0,
         "did": { "keys": count("key"), "clicks and drags": count("down"), "copies": count("copy"), "pastes": count("paste"), "switches": story.switched.len() },
         "slowest_ms": slowest / 1000,
         "blind_ms": blind / 1000,
+        "gaps": story.blind.iter().map(|(from, to)| json!([ms(*from), (to - from) / 1000])).collect::<Vec<_>>(),
         "lost": losses.iter().map(|l| json!({ "at_ms": ms(l.at), "what": l.what, "during": story.step(l.at) })).collect::<Vec<_>>(),
+        "openings": openings.iter().map(|(o, keys)| json!({ "by": o.by, "at_ms": ms(o.from), "ms": (o.to - o.from) / 1000, "keys": keys, "seen": o.seen, "during": story.step(o.from) })).collect::<Vec<_>>(),
         "borrowed": borrowed.iter().map(|b| json!({ "what": b.what, "by": b.by, "at_ms": ms(b.from), "ms": (b.to - b.from) / 1000, "during": story.step(b.from) })).collect::<Vec<_>>(),
-    })
+    });
+    if !losses.is_empty() {
+        report["record"] = record(story);
+    }
+    report
+}
+
+/// All that was done, told and seen, in order, to find out how something was lost.
+fn record(story: &Story) -> Value {
+    let mut all: Vec<(u64, String)> = Vec::new();
+    all.extend(story.did.iter().map(|d| (d.at, format!("did, window {}: {}", d.desk, d.what))));
+    all.extend(story.got.iter().map(|g| (g.at, format!("got, window {}: {}", g.desk, g.what))));
+    all.extend(story.seen.iter().filter(|(_, s)| !matches!(s, Seen::Pointer(..))).map(|(at, s)| (*at, format!("seen: {s:?}"))));
+    all.extend(story.steps.iter().map(|(at, s)| (*at, format!("agent: {s}"))));
+    all.sort();
+    all.into_iter().map(|(at, what)| json!([at.saturating_sub(story.began) as f64 / 1000.0, what])).collect()
 }
 
 /// Lines up what was done in one window with what it got. Answers with the longest delay.
@@ -91,6 +126,34 @@ fn compare(story: &Story, desk: usize, losses: &mut Vec<Loss>) -> u64 {
     slowest
 }
 
+/// A list can open and shut while the watcher is held up. The app's window is then over theirs at the next look, and no list was
+/// seen. That is an opening too, and counts as long as nobody looked.
+fn unseen(story: &Story, all: &mut Vec<Borrowed>) {
+    let more: Vec<_> = all
+        .iter()
+        .filter(|b| b.what == "window" && story.since(b.from) < b.from)
+        .filter(|b| !all.iter().any(|o| o.what == "menu" && o.from <= b.from + REST && b.from <= o.to + BACK))
+        .map(|b| Borrowed { what: "menu", by: b.by.clone(), from: story.since(b.from), to: b.from, seen: false })
+        .collect();
+    all.extend(more);
+    all.sort_by_key(|b| b.from);
+}
+
+/// Each opening of a list, with the keys it took. As many as one may take are no loss; a click always is.
+fn openings<'a>(borrowed: &'a [Borrowed], limits: Limits, losses: &mut Vec<Loss>) -> Vec<(&'a Borrowed, usize)> {
+    let mut all: Vec<_> = borrowed.iter().filter(|b| b.what == "menu" && limits.opening > 0).map(|b| (b, 0)).collect();
+    losses.retain(|l| {
+        let key = ["“key", "“copy", "“paste"].iter().any(|k| l.what.starts_with(k)) && l.what.ends_with("never arrived");
+        let by = all.iter_mut().find(|(o, keys)| key && *keys < limits.opening && l.at + ON_ITS_WAY >= o.from && l.at <= o.to + REST);
+        if let Some((_, keys)) = by {
+            *keys += 1;
+            return false;
+        }
+        true
+    });
+    all
+}
+
 fn held(what: &str) -> String {
     match what {
         "menu" => "had a menu open".into(),
@@ -107,7 +170,7 @@ fn borrowings(story: &Story, losses: &mut Vec<Loss>) -> Vec<Borrowed> {
     let mut cover: Option<(u64, String)> = None;
     let mut end = |open: &mut Option<(u64, String)>, what, to| {
         if let Some((from, by)) = open.take() {
-            all.push(Borrowed { what, by, from, to });
+            all.push(Borrowed { what, by, from, to, seen: true });
         }
     };
     for (at, seen) in story.seen.iter().filter(|(at, _)| (story.began..=story.ended).contains(at)) {
@@ -161,7 +224,7 @@ fn borrowings(story: &Story, losses: &mut Vec<Loss>) -> Vec<Borrowed> {
 
 fn note_away(all: &mut Vec<Borrowed>, from: u64, to: u64) {
     if !all.iter().any(|b| b.from < to + REST && from < b.to + REST) {
-        all.push(Borrowed { what: "keyboard", by: "something".into(), from, to: to.max(from) });
+        all.push(Borrowed { what: "keyboard", by: "something".into(), from, to: to.max(from), seen: true });
     }
 }
 

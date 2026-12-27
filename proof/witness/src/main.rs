@@ -1,7 +1,7 @@
 //! A person at work, simulated. They type, click, drag, copy, paste and change windows while an agent works
 //! behind them, and `witness` says what they lost and what was borrowed from them.
 //!
-//!   witness [--seed N] [--front MS] [--keyboard MS]
+//!   witness [--seed N] [--front MS] [--keyboard MS] [--opening KEYS]
 //!
 //! It prints `ready` when the person has begun and `round` when they have done one of everything. Then they go on typing. Tell it on
 //! stdin what the agent is doing, a line for each step. When stdin ends, after the round, it prints a report.
@@ -225,6 +225,10 @@ fn work(seed: u64, limits: Limits) -> Result<bool, Error> {
         wait(50);
     }
     wait(500);
+    for w in &windows {
+        writeln!(w.process.stdin.as_ref().ok_or("no input")?, "on top")?;
+    }
+    wait(300);
 
     let mut person = Person { windows, story: Arc::clone(&story), desk: 0, pointer: hands::pointer(), copies: [0; 2], copied: String::new() };
     person.click((30, 30));
@@ -234,6 +238,9 @@ fn work(seed: u64, limits: Limits) -> Result<bool, Error> {
     }
     if !lock(&story).got.iter().any(|g| g.what == "up 30,30") {
         return Err(format!("its click didn't arrive: {:?}", lock(&story).got).into());
+    }
+    if let Some(by) = hands::windows(ours).1 {
+        return Err(format!("{by} lies over one of its windows").into());
     }
     {
         let mut s = lock(&story);
@@ -280,7 +287,7 @@ fn main() -> ExitCode {
         _ if std::env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted") && !args.iter().any(|a| a == "--nobody-here") => {
             Err("this types and clicks. Run it on a hosted machine, through a workflow, or with --nobody-here".into())
         }
-        _ => work(number("--seed", now()), Limits { front: number("--front", 0), keyboard: number("--keyboard", 0) }),
+        _ => work(number("--seed", now()), Limits { front: number("--front", 0), keyboard: number("--keyboard", 0), opening: number("--opening", 0) as usize }),
     };
     match done {
         Ok(true) => ExitCode::SUCCESS,

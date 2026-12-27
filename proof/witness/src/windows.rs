@@ -140,6 +140,9 @@ pub fn windows(ours: [u32; 2]) -> (Option<String>, Option<String>) {
     (named(menu), named(cover))
 }
 
+/// Windows opens a new window on top.
+pub fn raise() {}
+
 pub fn clipboard_changes() -> i64 {
     // SAFETY: takes nothing.
     unsafe { GetClipboardSequenceNumber() }.into()
