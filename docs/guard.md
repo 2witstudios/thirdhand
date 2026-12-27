@@ -85,7 +85,7 @@ It was 2, 1, 1 and 1 the first time while a button was remembered by its name al
 |---|---|
 | Save ran if nothing was *chosen*; text that was filled in, a chosen row or an option of a combo box didn't count, and Cmd+S never asked | Save keeps an open document and nothing else. With anything filled in or chosen beside it, in a page, or where the window says something unknown, it asks, by whatever way |
 | A choice ran because of a Save that was for something else, or a button in another dialog, or one that only had a risky word | It has to be a button that commits, in the same window, beside one that cancels. Alone only "Apply" and the like say enough |
-| "Show …" and verbs like it were harmless whatever followed, in twenty languages | A verb for looking is enough. For showing, what is shown has to be known: others can be shown it |
+| "Show …" and verbs like it were harmless whatever followed, in every language listed | A verb for looking is enough. For showing, what is shown has to be known: others can be shown it |
 | A name known for a button ran as an option: a plan called Plus, a ticket's state Close | An option goes by what its list is for |
 | "No" was harmless under any question that ended in a risky word: "Block this payment?" | Only if exactly one risky thing is asked for straight, and it isn't to keep something from happening |
 | The question showed only sentences and controls, and left out the lines of an order, who gets it, the chosen tab | One draft holds all that goes along. What it doesn't tell it counts, and sums that stand nearest come first |
@@ -98,7 +98,7 @@ One of its tests was changed: it took for granted that a checkbox runs beside a 
 
 ## Large windows
 
-Judging a step in a page of 2,000 controls took 28 to 41 ms in a release build on an M-series Mac in use, and 1 to 2 ms in one of 200. `crates/engine/tests/large.rs` prints the times.
+Judging a step in a page of 2,000 controls took 19 to 33 ms in a release build on an M-series Mac in use, and 2 to 4 ms in one of 200. `crates/engine/tests/large.rs` prints the times.
 
 A step that needs the front is judged before the front is borrowed. In front the window is read again, and judged again only if it has changed. That begins only if there is twice the time that judging took before; otherwise nothing is done and the front goes back.
 
