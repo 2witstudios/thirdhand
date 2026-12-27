@@ -38,6 +38,27 @@ Measured on hosted macOS 26.7 on 2026-12-27, judged by the window server.
 - **`open -g` doesn't keep TextEdit behind.** Not running before, it came forward by itself 12 of 12 times, 160 to 290 ms after the command, with a file or without. `NSWorkspace` with `activates = false` didn't stop it either (6 of 6), with Finder in front. With a test app of ours in front it stayed behind, in one try. What decides it isn't known.
 - **An answer isn't proof.** Others report `activate` ignored on macOS 27 as well, so read who is in front afterwards.
 
+## Pop-ups behind someone
+
+Measured on hosted macOS 26 on 2026-12-27, 30 choices for each way, while a simulated person typed in front. Their typing is made up; the pause below comes from people.
+
+- **An open list has the person's keyboard, even when its app stays behind,** and brings the app's window over theirs. That can't be avoided, only made short and well timed.
+- **An app's own list needs opening once.** Its items stay known afterwards, and pressing one while the list is shut works, in 46 to 94 ms. An item is a place in the list and no name, so the name is read again just before the press.
+
+| | Right | Their keys lost | List open, median (longest) | Their window covered |
+|---|---|---|---|---|
+| AppKit, opened for each choice, in a pause | 30 of 30 | 2 of 364 | 31 (58) ms | not measured |
+| SwiftUI, the same | 30 of 30 | 3 of 376 | 34 (372) ms | 47 (398) ms |
+| Electron, the same | 30 of 30 | 19 of 396 | 274 (393) ms | their order kept in 29 of 30 |
+| **Electron, the name typed into the shut list** | 30 of 30 | 0 of 396 | never open | never |
+| **Chrome, the same** | all | 0 of 410 | never open | never |
+
+- **So a page's list is typed into, and never opened by `choose`.** A page's shut list tells only the option it shows, so `click` opens it to list them.
+- **Chrome takes letters typed within about a second for one word,** ignores `AXCancel` on an open list, and shuts it on Escape. Its shut list has the shown option as a direct child, with no menu around it; the menu is there only while it is open.
+- **When to open: after 0.7 s without a key.** From a published model of pauses in typing (Roeser, De Maeyer, Leijten and Van Waes, "Modelling typing disfluencies using Bayesian mixture models", doi 10.1007/s11145-021-10203-z; the numbers for copied words, their σ read as that of the logarithm). For a list open 30 ms it gives these keys lost in 50 openings: 5.2 after 0.3 s, 3.0 after 0.5, 2.6 after 0.7, 2.1 after 1.0 and 1.7 after 1.5. From 0.7 s on, waiting longer saves less than one key in 50. At 50 ms open, that point is 1.0 s.
+- **If we die while a list is open, it stays open.** So a second process watches from before the opening, and shuts it. Killed at each moment, SwiftUI's list was shut, their windows were in order and all typing arrived.
+- **Only an app's own `AXRaise` puts its windows back in order,** the front app's first.
+
 ## Web pages in Chrome
 
 Tried on one page of our own, in a Chrome with an empty profile behind another app. No real site yet.
