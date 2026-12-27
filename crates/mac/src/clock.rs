@@ -13,6 +13,18 @@ pub fn now() -> Moment {
     *at + began.elapsed()
 }
 
+/// How long the computer has been on, asleep or not. Nobody can set this clock.
+pub fn uptime() -> Option<Duration> {
+    unsafe extern "C" {
+        fn clock_gettime_nsec_np(which: i32) -> u64;
+    }
+    /// `CLOCK_MONOTONIC_RAW` in `time.h`. `Instant` has the one that stands still in a sleep.
+    const RAW: i32 = 4;
+    // SAFETY: takes a number and gives one, 0 if there is no such clock.
+    let ns = unsafe { clock_gettime_nsec_np(RAW) };
+    (ns > 0).then(|| Duration::from_nanos(ns))
+}
+
 /// When a file was written.
 pub fn written(at: SystemTime) -> Moment {
     Moment(at.duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default())
@@ -40,4 +52,22 @@ pub(crate) fn trace_read(what: impl FnOnce() -> String) {
 fn traced() -> Option<&'static OsString> {
     static SET: OnceLock<Option<OsString>> = OnceLock::new();
     SET.get_or_init(|| std::env::var_os("THIRDHAND_TRACE")).as_ref()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_uptime_counts_from_when_the_computer_was_turned_on() {
+        let said =
+            std::process::Command::new("sysctl").args(["-n", "kern.boottime"]).output().unwrap().stdout;
+        // "{ sec = 1700000000, usec = 0 } …"
+        let said = String::from_utf8(said).unwrap();
+        let on: u64 = said.split(['=', ',']).nth(1).unwrap().trim().parse().unwrap();
+        let by_date = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs() - on;
+        // That one is moved when the date is set right, so it is only about the same.
+        assert!(uptime().unwrap().as_secs().abs_diff(by_date) < 120, "{:?} and {by_date} s", uptime());
+    }
 }

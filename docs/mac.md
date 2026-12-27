@@ -215,7 +215,8 @@ only if it lies in what the page itself calls a list, directly or in a group. Ot
 ## The window that asks the person
 
 `mac_hands::question::confirm`. From left to right: “Don’t allow”, “Allow once”, and “Allow until it closes” if that is
-offered. Without that offer there are two, “Don’t allow” and “Allow”. The window decides nothing.
+offered. Its name and what it means come from the server (`server::longer`): in a job it is “Allow for this job”. The
+window decides nothing.
 
 - Return and Escape are a no whatever is chosen. So is a window that something closed. Tab chooses, Space presses.
 - It comes up without the focus, so nothing that someone is typing ends up in it. A click into it gives it that, or

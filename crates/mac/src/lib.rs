@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use engine::guard::Permit;
 use engine::hands::{
@@ -95,6 +96,10 @@ fn pool<T>(does: impl FnOnce() -> T) -> T {
 impl Hands for Mac {
     fn now(&self) -> Moment {
         clock::now()
+    }
+
+    fn uptime(&self) -> Option<Duration> {
+        clock::uptime()
     }
 
     fn apps(&self) -> Vec<App> {

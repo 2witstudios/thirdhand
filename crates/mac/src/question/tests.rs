@@ -9,10 +9,13 @@ fn later(ms: u64) -> Moment {
 }
 
 /// Buttons 100 wide, 10 apart.
-fn buttons(until_it_closes: bool) -> Buttons {
-    let all = offered(until_it_closes).iter().zip(0u8..).map(|((answer, name), n)| {
+/// What the server calls it.
+const LONGER: &str = "Allow until it closes";
+
+fn buttons(longer: bool) -> Buttons {
+    let all = offered(longer.then_some(LONGER)).into_iter().zip(0u8..).map(|((answer, name), n)| {
         let left = f64::from(n) * 110.0;
-        (*answer, *name, CGRect::new(CGPoint::new(left, 0.0), CGSize::new(100.0, 30.0)))
+        (answer, name, CGRect::new(CGPoint::new(left, 0.0), CGSize::new(100.0, 30.0)))
     });
     let mut b = Buttons::new(all.collect(), START);
     b.focus(true, START);
@@ -29,11 +32,13 @@ const KEYS: [Key; 6] =
     [Key::Return, Key::Escape, Key::Space, Key::Tab { back: false }, Key::Tab { back: true }, Key::Other];
 
 #[test]
-fn until_it_closes_is_there_only_if_it_is_offered() {
-    let names = |offer| offered(offer).iter().map(|(_, name)| *name).collect::<Vec<_>>();
-    assert_eq!(names(false), ["Don’t allow", "Allow"]);
-    assert_eq!(names(true), ["Don’t allow", "Allow once", "Allow until it closes"]);
-    assert!(offered(false).iter().all(|(answer, _)| *answer != Pressed::UntilItCloses));
+fn a_longer_yes_is_there_only_if_it_is_offered() {
+    let once = [(Pressed::Dont, "Don’t allow"), (Pressed::Once, "Allow once")];
+    assert_eq!(offered(None), once);
+    assert_eq!(
+        offered(Some("Allow for this job")),
+        [once[0], once[1], (Pressed::Longer, "Allow for this job")]
+    );
 }
 
 #[test]
@@ -42,7 +47,7 @@ fn only_its_own_button_gives_that_yes() {
         for x in 0..400u16 {
             let own = offer && (220..320).contains(&x);
             let said = click(&mut buttons(offer), x.into(), true, 1000);
-            assert_eq!(said == Some(Pressed::UntilItCloses), own, "{offer} at {x}: {said:?}");
+            assert_eq!(said == Some(Pressed::Longer), own, "{offer} at {x}: {said:?}");
         }
     }
     // By keys: any four of them, in any order. Space has to come while that button is chosen.
@@ -52,7 +57,7 @@ fn only_its_own_button_gives_that_yes() {
             let key = KEYS[n / KEYS.len().pow(place) % KEYS.len()];
             let own = key == Key::Space && b.chosen == 2;
             let said = b.key(key, true, later(1000 * (u64::from(place) + 1)));
-            assert_eq!(said == Some(Pressed::UntilItCloses), own, "{key:?}: {said:?}");
+            assert_eq!(said == Some(Pressed::Longer), own, "{key:?}: {said:?}");
             if said.is_some() {
                 break;
             }
@@ -156,7 +161,7 @@ fn the_first_answer_stays() {
     let one = shared();
     tell(&one, Stand::Over(Pressed::Dont));
     tell(&one, Stand::Up);
-    tell(&one, Stand::Over(Pressed::UntilItCloses));
+    tell(&one, Stand::Over(Pressed::Longer));
     assert_eq!(wait(&one, long, &|| true), Pressed::Dont);
     assert_eq!(wait(&shared(), long, &|| true), Pressed::Nothing);
 }

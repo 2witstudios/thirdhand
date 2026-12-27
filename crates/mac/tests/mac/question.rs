@@ -49,7 +49,13 @@ fn asks(book: &Path, how: &str) {
         let patience = Duration::from_secs(if short { 2 } else { 60 });
         let words =
             "Click the button “Delete” in the window “Photos”.\nIt can't be undone.\nAsked by: an agent";
-        let said = confirm("Let an agent do this in Photos?", words, offer, patience, &|| false);
+        let said = confirm(
+            "Let an agent do this in Photos?",
+            words,
+            offer.then_some("Allow until it closes"),
+            patience,
+            &|| false,
+        );
         std::fs::write(book, format!("{said:?}")).unwrap();
         std::process::exit(0);
     });

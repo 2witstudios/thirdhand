@@ -28,8 +28,8 @@ mod words;
 pub enum Pressed {
     /// Allow it this once.
     Once,
-    /// Allow it until it closes. Only if that was offered.
-    UntilItCloses,
+    /// The longer yes. Only if that was offered.
+    Longer,
     /// Don't allow it.
     Dont,
     /// None of these, until it was over.
@@ -49,13 +49,9 @@ const LONGEST: Duration = Duration::from_secs(5 * 60);
 const SHOWN_BY: Duration = Duration::from_secs(5);
 
 /// The answers a window offers, from left to right. The first is what Return and Escape press.
-fn offered(until_it_closes: bool) -> &'static [(Pressed, &'static str)] {
-    use Pressed::{Dont, Once, UntilItCloses};
-    if until_it_closes {
-        &[(Dont, "Don’t allow"), (Once, "Allow once"), (UntilItCloses, "Allow until it closes")]
-    } else {
-        &[(Dont, "Don’t allow"), (Once, "Allow")]
-    }
+fn offered(longer: Option<&'static str>) -> Vec<(Pressed, &'static str)> {
+    let two = [(Pressed::Dont, "Don’t allow"), (Pressed::Once, "Allow once")];
+    two.into_iter().chain(longer.map(|name| (Pressed::Longer, name))).collect()
 }
 
 /// A key, as far as it matters here.
@@ -207,13 +203,13 @@ fn on_main(what: impl Fn() + Send + 'static) {
 
 /// Asks the person, and waits until they have answered, `over` is true, or nobody has come to answer it in this
 /// time. That starts anew when the window gets the focus, up to five minutes in all. One question at a time.
-/// "Allow until it closes" is there only if it is offered.
+/// `longer` is the name of the button for a yes that holds longer, which is there only then. The words say what it means.
 ///
 /// Never from the main thread, which has to be in [`front::turn`](crate::front::turn).
 pub fn confirm(
     heading: &str,
     words: &str,
-    until_it_closes: bool,
+    longer: Option<&'static str>,
     patience: Duration,
     over: &dyn Fn() -> bool,
 ) -> Pressed {
@@ -239,7 +235,7 @@ pub fn confirm(
 
     let shared = shared();
     let (heading, words, theirs) = (heading.to_owned(), words.to_owned(), Arc::clone(&shared));
-    on_main(move || panel::show(&heading, &words, offered(until_it_closes), &theirs));
+    on_main(move || panel::show(&heading, &words, &offered(longer), &theirs));
     let answer = wait(&shared, patience, over);
     // It is over even if it isn't up yet: then it closes as soon as it is.
     tell(&shared, Stand::Over(answer));
