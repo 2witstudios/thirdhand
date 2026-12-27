@@ -96,6 +96,29 @@ fn taken_back_while_a_run_is_under_way() {
         // Its own submission, taken back when it had already seen Apple's status.
         let own = ran.said.contains("wrote   the submission to App Review");
         assert!([1, 3].contains(&ran.code) || (own && ran.code == 0), "{at}: {}", ran.said);
+        assert!(!own || !ran.said.contains("submitted nothing"), "{at}: {}", ran.said);
+    }
+}
+
+/// Right after the version was sent, Apple shows for a long time how everything was before the run. Whether it
+/// arrived isn't known then, and that is what it says.
+#[test]
+fn a_look_far_back_doesnt_deny_the_submission() {
+    let desk = Desk::new();
+    let (before, code) = ready(&desk);
+    for lost in [false, true] {
+        let fake = copy(&before);
+        if lost {
+            fake.fault("PATCH ", 0, 1, Fault::LostAfter);
+        }
+        let other = |_, _: &str| {
+            if !fake.submitted.borrow().is_empty() {
+                fake.look_back(&before.store.borrow(), 1000);
+            }
+        };
+        let ran = desk.submit(&code, &Between::new(&fake, &other)).ends(3, "the submission to App Review");
+        assert!(!ran.said.contains("submitted nothing"), "{}", ran.said);
+        assert_eq!(fake.submitted.borrow().len(), 1);
     }
 }
 
@@ -158,7 +181,7 @@ fn an_early_refusal_isnt_the_last_word() {
         let desk = Desk::new();
         let (before, code) = ready(&desk);
         for at in (0..calm(&desk, &before, &code)).filter(|at| mine(*at)) {
-            for (page, stale) in [("add-for-review", 60), ("submit", 25)] {
+            for (page, stale) in [("add-for-review", 60), ("submit", 0)] {
                 let mut fake = copy(&before);
                 fake.stale = stale;
                 let site = Site::new(fake, None);
@@ -168,7 +191,8 @@ fn an_early_refusal_isnt_the_last_word() {
                         said["version"] = json!(version(&site.apple).id);
                         // Without this, only this run's own steps show late.
                         if page == "submit" {
-                            site.apple.fall_behind();
+                            let now = site.apple.store.borrow().clone();
+                            site.apple.look_back(&now, 25);
                         }
                         person(&site, page, &said);
                     }

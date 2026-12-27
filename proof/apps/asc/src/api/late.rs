@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 
+use super::store::Store;
 use super::{Fake, Refusal};
 
 impl Fake {
@@ -43,8 +44,8 @@ impl Fake {
         }
     }
 
-    /// Reads from now on see everything as it is now, for as long as `stale` says.
-    pub fn fall_behind(&self) {
-        self.before.replace(Some((self.stale, self.store.borrow().clone())));
+    /// The next reads see everything as it was in this store.
+    pub fn look_back(&self, to: &Store, reads: u32) {
+        self.before.replace(Some((reads, to.clone())));
     }
 }
