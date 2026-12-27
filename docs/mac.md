@@ -33,7 +33,16 @@ Measured on hosted macOS 15 and 26 (runs 52052570293 and 52053460920, branch `pu
 
 - **A hidden app comes forward with `activate`** and is shown again (12 of 12).
 - **Finder without a window**, on macOS 26, judged by the window server (run 52054247279): `AXFrontmost` 0 of 10, though it says success; `activate` 10 of 10, in 60 ms at most; SkyLight's `_SLPSSetFrontProcessWithOptions` without windows 10 of 10, in 25 ms at most. Others saw `activate` fail there on macOS 27.2, for which there are no hosted Macs. So the front goes back by `activate`; if no report came within 100 ms, the system is read afresh, and then SkyLight is asked. If that doesn't help either, the receipt says so.
-- **TextEdit comes forward by itself** when a file is opened in it from behind, 12 of 12, 160 to 780 ms after, asked not to or not (runs 52053083953 and 52054247279).
+- **An app may come forward by itself when it is opened from behind**, whichever way it is opened. The two setups disagree about TextEdit, and which difference decides it isn't known:
+
+| macOS 26, TextEdit not running | Came forward |
+|---|---|
+| Finder in front, asked by a background app that macOS itself had started. `open -g` with a file | 12 of 12, after 182 to 780 ms (runs 52053083953 and 52054247279) |
+| the same, `open -g` without a file | 6 of 6, after 158 to 205 ms (run 52054247279) |
+| the same, `NSWorkspace` told not to activate, with a file | 6 of 6, after 330 to 780 ms (run 52053083953) |
+| Our own test app in front, asked by a bare program. `open -g -j` and `NSWorkspace`, each with a file and without | 0 of 4, watched for 2.5 s (run 52054598212) |
+
+  On macOS 15, in the second setup, it stayed behind too (0 of 6). The hands plan for the worse case, and `Start` is tested with Finder in front.
 
 Apple calls `activate` a request that macOS may refuse, so its report decides. Open: how often it refuses while a person works in another app; nobody is at a hosted Mac.
 
