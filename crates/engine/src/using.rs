@@ -22,6 +22,13 @@ pub(crate) fn kept(c: &Control) -> bool {
     c.place.sites().iter().all(|site| matches!(site, Site::Host(_)))
 }
 
+/// Whether it is in a browser's own dialog that lists something: a file is chosen there for the website that asked,
+/// and a file's name needn't say that it is one.
+pub(crate) fn hands_over(app: &App, c: &Control, view: &View) -> bool {
+    let lists = |all: &[Control]| all.iter().any(|o| o.role == Role::Row);
+    app.kind == Kind::Browser && !c.in_page() && view.dialog(c.id).is_some_and(lists)
+}
+
 /// A control that does something when it is used. It runs if its name is known.
 pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
     let around = scope(app, view, Some(c));
@@ -104,15 +111,6 @@ pub(crate) fn used(app: &App, c: &Control, view: &View) -> Option<Found> {
     }
     if view.cut && (answer.is_some() || saves && dialog) || more && saves {
         found.push(Risk::Unclear);
-    }
-    // In a browser's own dialog with files in it, one is chosen for the website that asked.
-    let files = || {
-        let own = view.around(c.id);
-        let file = |o: &Control| o.role == Role::Row && names::file(&o.label);
-        own.first().is_some_and(|w| w.role == Role::Dialog) && own.iter().any(file)
-    };
-    if !found.is_empty() && app.kind == Kind::Browser && !c.in_page() && files() {
-        found.push(Risk::Upload);
     }
     let mut found = Found::all(found, title(c))?;
     if !found.is_only_unknown() && names::binds(&c.label) {

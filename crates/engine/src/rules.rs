@@ -58,7 +58,7 @@ impl What {
     }
 }
 
-/// The longest name of a button in a rule, in characters. It is never cut: a part of it could be another's too.
+/// The longest text about a button in a rule, in characters. It is never cut: a part of it could be another's too.
 pub(crate) const LONGEST: usize = 1000;
 
 /// Where a rule holds.
@@ -68,9 +68,9 @@ pub enum Where {
     App(String),
     /// Every app without a rule of its own.
     AnyApp,
-    /// This website.
+    /// This website. A "never" or "ask" without a port holds on every port, and without encryption too.
     Site(Site),
-    /// Those under this host, on any port, and not the host itself.
+    /// Those under this host, and not the host itself. Ports are as for one website.
     Under(String),
     /// Every website without a rule of its own, and one that can't be told.
     AnySite,
@@ -87,8 +87,10 @@ pub struct Rule {
     pub what: Option<What>,
     /// Where. Without it, everywhere.
     pub place: Option<Where>,
-    /// One button, by all that can be read of what it does.
+    /// One button, by its name.
     pub control: Option<String>,
+    /// All that was filled in, chosen and selected around it. To allow a button takes it.
+    pub exactly: Option<String>,
     /// When it ends, in seconds since 1970.
     pub until: Option<u64>,
     /// How often it still counts.
@@ -115,12 +117,13 @@ static READY: LazyLock<[Vec<Rule>; 3]> = LazyLock::new(|| {
         what,
         place,
         control: None,
+        exactly: None,
         until: None,
         times: None,
     };
     let table = |level: &str, apps, sites, other| {
         let mut rules = vec![
-            rule(level, "apps", apps, None, Some(Where::AnyApp)),
+            rule(level, "new_app", apps, None, Some(Where::AnyApp)),
             rule(level, "new_website", sites, None, Some(Where::AnySite)),
         ];
         rules.extend(WHATS.iter().map(|&(what, word)| {
@@ -133,7 +136,7 @@ static READY: LazyLock<[Vec<Rule>; 3]> = LazyLock::new(|| {
         }));
         rules
     };
-    [table("off", Never, Never, Never), table("ask", Allow, Ask, Ask), table("full", Allow, Allow, Allow)]
+    [table("off", Never, Never, Never), table("ask", Ask, Ask, Ask), table("full", Allow, Allow, Allow)]
 });
 
 impl Level {

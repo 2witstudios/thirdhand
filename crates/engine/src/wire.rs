@@ -2,6 +2,8 @@
 //!
 //! A rule that can't be read refuses the whole call: it could have been a "never".
 
+use std::net::Ipv4Addr;
+
 use serde_json::{Map, Value};
 
 use crate::place::Site;
@@ -73,7 +75,7 @@ fn layer((at, said): (usize, &Value)) -> Result<Layer, String> {
 fn rule(said: &Value) -> Result<Rule, String> {
     let read = || -> Result<Rule, String> {
         let of = said.as_object().ok_or("It has to be an object.")?;
-        only(of, &["id", "answer", "what", "app", "site", "control", "until", "times"])?;
+        only(of, &["id", "answer", "what", "app", "site", "control", "exactly", "until", "times"])?;
         let id = text(of, "id")?.ok_or("It has no `id`.")?;
         let answer = match text(of, "answer")?.as_deref() {
             Some("allow") => Answer::Allow,
@@ -96,14 +98,23 @@ fn rule(said: &Value) -> Result<Rule, String> {
             (None, None) => None,
         };
         let control = text(of, "control")?;
-        if control.as_ref().is_some_and(|c| c.chars().count() > LONGEST) {
-            return Err(format!("`control` has more than {LONGEST} characters."));
+        let exactly = text(of, "exactly")?;
+        if [&control, &exactly].into_iter().flatten().any(|t| t.chars().count() > LONGEST) {
+            return Err(format!("`control` or `exactly` has more than {LONGEST} characters."));
         }
         if control.as_ref().is_some_and(|c| named(c).is_empty()) {
             return Err("`control` is no name of a button.".into());
         }
-        if what.is_none() && place.is_none() || control.is_some() && (what.is_none() || place.is_none()) {
-            return Err("It doesn't say enough of what it is about.".into());
+        // A button is allowed for one thing and with all that is around it. A "never" or "ask" needs only its name.
+        let allows = answer == Answer::Allow;
+        let sound = match (&control, &exactly) {
+            (None, None) => what.is_some() || place.is_some(),
+            (Some(_), Some(_)) => allows && what.is_some() && place.is_some(),
+            (Some(_), None) => !allows && place.is_some(),
+            (None, Some(_)) => false,
+        };
+        if !sound {
+            return Err("It says too little or too much of what it is about.".into());
         }
         let until = text(of, "until")?;
         let until = until.map(|t| seconds(&t).ok_or_else(|| format!("`until` can't be {t:?}.")));
@@ -112,7 +123,7 @@ fn rule(said: &Value) -> Result<Rule, String> {
         if times.is_some() && answer != Answer::Allow {
             return Err("Only an `allow` can count.".into());
         }
-        Ok(Rule { id, answer, what, place, control, until: until.transpose()?, times })
+        Ok(Rule { id, answer, what, place, control, exactly, until: until.transpose()?, times })
     };
     read().map_err(|why| {
         let id = said.get("id").map_or_else(|| "without an id".to_owned(), Value::to_string);
@@ -123,12 +134,19 @@ fn rule(said: &Value) -> Result<Rule, String> {
 /// A website as a rule names it.
 fn website(name: &str) -> Result<Where, String> {
     let host = |name: &str| Site::of(&format!("https://{name}/")) == Site::Host(name.to_owned());
+    // Browsers write an address of numbers in one way, and one written otherwise would never hold.
+    let last = |name: &str| name.split(':').next().and_then(|n| n.rsplit('.').next()).map(str::to_owned);
+    let number = |name: &str| {
+        last(name)
+            .is_some_and(|l| l.starts_with("0x") || !l.is_empty() && l.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let odd =
+        |name: &str| number(name) && name.split(':').next().is_none_or(|n| n.parse::<Ipv4Addr>().is_err());
     if name == "*" {
         return Ok(Where::AnySite);
     }
     if let Some(base) = name.strip_prefix("*.") {
-        let number = base.rsplit('.').next().is_some_and(|end| end.bytes().all(|b| b.is_ascii_digit()));
-        if !host(base) || base.contains(':') || number {
+        if !host(base) || base.contains(':') || number(base) {
             return Err(format!("`site` can't be {name:?}."));
         }
         // Whoever wants one can have one there: "ana.github.io" is Ana's.
@@ -137,7 +155,7 @@ fn website(name: &str) -> Result<Where, String> {
         }
         return Ok(Where::Under(base.to_owned()));
     }
-    if host(name) {
+    if host(name) && !odd(name) {
         Ok(Where::Site(Site::Host(name.to_owned())))
     } else {
         Err(format!("`site` can't be {name:?}."))

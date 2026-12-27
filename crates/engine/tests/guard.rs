@@ -186,13 +186,13 @@ fn by(verdict: Verdict) -> Option<Vec<String>> {
 fn there_are_three_levels() {
     assert!(matches!(judge(&Caller::at(Level::Off), "Save", false), Verdict::Never(_)));
     let ask = Caller::default();
-    assert_eq!(by(judge(&ask, "Save", false)), Some(vec!["ask/apps".into(), "ask/change".into()]));
+    assert_eq!(by(judge(&ask, "Save", false)), Some(vec!["app".into(), "ask/change".into()]));
     assert!(
         matches!(judge(&ask, "Send", false), Verdict::Ask(q) if q.risk == Risk::Send && q.what == "“Send”")
     );
     assert!(matches!(judge(&ask, "Save", true), Verdict::Ask(q) if q.risk == Risk::Marked));
     let full = Caller::at(Level::Full);
-    assert_eq!(by(judge(&full, "Send", false)), Some(vec!["full/apps".into(), "full/send".into()]));
+    assert_eq!(by(judge(&full, "Send", false)), Some(vec!["full/new_app".into(), "full/send".into()]));
     // Whoever has no level of their own gets Ask.
     assert_eq!(Caller::default(), Caller::at(Level::Ask));
 }
@@ -244,7 +244,7 @@ fn a_yes_is_for_one_question_only() {
     };
     assert_eq!(
         (again("Send"), again("Send to everyone"), again("Delete")),
-        (Some(vec!["ask/apps".into(), "person".into()]), None, None)
+        (Some(vec!["app".into(), "person".into()]), None, None)
     );
 }
 
@@ -303,7 +303,7 @@ fn a_rule_for_a_button_by_its_name() {
 #[test]
 fn a_button_with_too_much_around_it_is_asked_about_each_time() {
     let always = |label: &str| match judge(&Caller::default(), label, false) {
-        Verdict::Ask(question) => question.always.map(|r| r.control.unwrap().chars().count()),
+        Verdict::Ask(question) => question.always.map(|r| r.exactly.unwrap().chars().count()),
         other => panic!("{other:?}"),
     };
     let long = |n: usize| format!("Enrich {}", "é".repeat(n));

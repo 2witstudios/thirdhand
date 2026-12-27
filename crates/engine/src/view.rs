@@ -268,6 +268,17 @@ impl View {
         own
     }
 
+    /// The dialog it is in, if the innermost window around it is one, also if that says nothing.
+    pub(crate) fn dialog(&self, id: Id) -> Option<&[Control]> {
+        let at = self.controls.iter().position(|c| c.id == id)?;
+        let window =
+            |c: &Control| matches!(c.role, Role::Window | Role::Dialog) && c.depth < self.controls[at].depth;
+        let from = self.controls[..at].iter().rposition(window)?;
+        let inner = |c: &&Control| c.depth > self.controls[from].depth;
+        let more = self.controls[from + 1..].iter().take_while(inner).count();
+        (self.controls[from].role == Role::Dialog).then(|| &self.controls[from..=from + more])
+    }
+
     /// The controls of the window this one is in, itself included. A dialog that says nothing belongs to
     /// what is around it.
     pub fn around(&self, id: Id) -> &[Control] {

@@ -10,7 +10,7 @@ fn host(name: &str) -> Site {
 fn whose_an_address_is() {
     for (address, site) in [
         ("https://github.com/a/b?c#d", "github.com"),
-        ("http://github.com", "github.com"),
+        ("http://github.com", "github.com:80"),
         ("https://github.com:443/", "github.com"),
         ("http://github.com:443/", "github.com:443"),
         ("http://localhost:8080/", "localhost:8080"),
@@ -25,7 +25,7 @@ fn whose_an_address_is() {
         ("https://ana.github.io/", "ana.github.io"),
         ("https://[::1]:3000/", "[::1]:3000"),
         ("https://[2001:db8::1]/", "[2001:db8::1]"),
-        ("http://192.0.2.1/", "192.0.2.1"),
+        ("http://192.0.2.1/", "192.0.2.1:80"),
         ("blob:https://example.com/5e1f", "example.com"),
         // Another name to the browser, so another site here.
         ("https://www.example.com/", "www.example.com"),

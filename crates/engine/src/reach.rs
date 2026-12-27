@@ -83,7 +83,7 @@ pub(crate) fn reach(app: &App, action: &Action, view: &View) -> Vec<Thing> {
         for thing in &mut all {
             let leads = match thing {
                 Thing::Chosen(c) | Thing::Opened(c) if c.role == Role::Row && !c.in_page() => {
-                    let dialog = view.around(c.id).first().is_some_and(|w| w.role == Role::Dialog);
+                    let dialog = view.dialog(c.id).is_some();
                     // A file, for the page that asked for one.
                     if dialog && file(&c.label) {
                         continue;
@@ -336,15 +336,15 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
             all.extend(worked_out(c, ""));
             match () {
                 () if line => {}
-                () if field && app.kind == Kind::Browser && !c.in_page() && !on_page(&c.label) => {
+                () if field
+                    && app.kind == Kind::Browser
+                    && !(c.in_page() || on_page(&c.label) || view.dialog(c.id).is_some()) =>
+                {
                     all.push(Thing::Address(c.clone()));
                 }
                 () if field && (searches(&c.label) || on_page(&c.label)) => {}
                 () => all.push(Thing::Sent(Some(c.clone()))),
             }
-        }
-        Cursor::In(c) if chord.commands() => {
-            all.push(Thing::Sent(Some(c.clone()).filter(|c| c.role.writes())))
         }
         Cursor::In(c) if app.kind == Kind::Files || matches!(c.role, Role::Row | Role::Image) => {
             all.extend(open(app, c, view))
@@ -358,6 +358,10 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
                 all.push(Thing::Sent(Some(c.clone())));
             }
         }
+    }
+    // With cmd or ctrl it can do more than that, and never less.
+    if chord.commands() && matches!(at, Cursor::In(c) if !c.role.writes()) {
+        all.push(Thing::Sent(None));
     }
     // Wherever the cursor is, Return may press the window's own button.
     match view.default.map(|d| view.get(d)) {

@@ -15,7 +15,7 @@ pub(crate) const SMALL: usize = 40;
 /// How many sums of money are told, of each sort.
 const MANY: usize = 12;
 /// How far from it something stands that is probably about it.
-const NEAR: usize = 5;
+pub(crate) const NEAR: usize = 5;
 
 /// What a person has to know of a step beside its name.
 #[derive(Default)]
@@ -111,7 +111,7 @@ impl Sums {
 
 /// What stands on a control that says who or what is there. Nothing if [`along`] tells it, or if every window
 /// has it.
-fn names(c: &Control) -> Vec<&str> {
+pub(crate) fn names(c: &Control) -> Vec<&str> {
     let all = match c.role {
         // The question has the window's title already.
         Role::Window | Role::Dialog | Role::Tab | Role::Disclosure => return Vec::new(),
@@ -135,7 +135,7 @@ pub(crate) fn other(c: &Control) -> bool {
 }
 
 /// Whether a name is one of somebody or something that goes along: an address or a file.
-fn carries(label: &str) -> bool {
+pub(crate) fn carries(label: &str) -> bool {
     label.contains('@') || names::file(label)
 }
 

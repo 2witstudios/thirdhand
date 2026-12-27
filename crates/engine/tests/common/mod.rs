@@ -31,13 +31,21 @@ pub const SITE: &str = "example.com";
 
 /// A rule that allows something, as the person's "always" makes one.
 pub fn allows(id: &str, what: Option<What>, place: Where) -> Rule {
-    let (control, until, times) = (None, None, None);
-    Rule { id: id.into(), answer: Answer::Allow, what, place: Some(place), control, until, times }
+    let (control, exactly, until, times) = (None, None, None, None);
+    Rule { id: id.into(), answer: Answer::Allow, what, place: Some(place), control, exactly, until, times }
 }
 
-/// The same caller, allowed on the website that most tests are on: what is done there is what they are about.
+/// The same caller, allowed in every app and on the website that most tests are on: what is done there is what they are about.
 pub fn known(mut caller: Caller) -> Caller {
+    caller.kept.push(allows("app", None, Where::AnyApp));
     caller.kept.push(allows("site", None, Where::Site(hands::Site::Host(SITE.into()))));
+    caller
+}
+
+/// One at Ask who may be in every app: what is done there is what the test is about.
+pub fn here() -> Caller {
+    let mut caller = Caller::default();
+    caller.layers[0].rules.push(allows("here", None, Where::AnyApp));
     caller
 }
 

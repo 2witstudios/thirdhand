@@ -5,9 +5,10 @@
 use std::collections::BTreeSet;
 
 use crate::asking::clock;
-use crate::draft::{SMALL, along, other};
+use crate::draft::{NEAR, SMALL, along, carries, names};
 use crate::hands::App;
 use crate::money::amounts;
+use crate::says::sentence;
 use crate::view::{Control, Id, Role, View};
 
 /// What a rule for one button can be for.
@@ -62,11 +63,20 @@ pub(crate) fn habit(
             says.push(text);
         }
     }
-    // Whom it goes to can stand on a button, and what it costs in a list.
-    let there = around.iter().filter(|c| all && other(c) && Some(c.id) != itself).map(|c| c.label.clone());
+    // Whom it goes to can stand on a button, in a list or under a picture, and what it costs as well. Whatever the
+    // question tells of that belongs to it.
+    let at = around.iter().position(|c| Some(c.id) == itself).unwrap_or(around.len());
+    let there = around.iter().enumerate().filter(|(i, c)| *i != at && c.of.is_none() && !c.role.writes());
+    let there = there.flat_map(|(i, c)| names(c).into_iter().map(move |text| (i.abs_diff(at) <= NEAR, text)));
+    for (near, text) in there {
+        let told = all || near && !sentence(text) || carries(text);
+        if told && clock(text).is_none() && !says.contains(&text) {
+            says.push(text);
+        }
+    }
     let texts = around.iter().filter(|c| !c.role.writes()).flat_map(|c| [&c.label, &c.value]);
     let sums: BTreeSet<String> = texts.flat_map(|t| amounts(t)).collect();
-    let says = says.into_iter().map(str::to_owned).chain(there).chain(sums);
+    let says = says.into_iter().map(str::to_owned).chain(sums);
     // Whose pages it is about: the same button is another one on another site.
     let mut sites: Vec<String> = Vec::new();
     sites.extend(this.and_then(|c| c.place.told()).map(|on| format!("itself {on}")));

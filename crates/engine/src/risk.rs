@@ -13,7 +13,7 @@ use crate::place::Site;
 use crate::reach::{Cursor, Thing, cursor, reach, submits};
 use crate::rules::What;
 use crate::text::plainly;
-use crate::using::{chooses, command, saves_more, used};
+use crate::using::{chooses, command, hands_over, saves_more, used};
 use crate::view::{Control, Role, View};
 
 /// Why a person should decide.
@@ -138,7 +138,11 @@ impl Found {
 /// Why a person should decide on this. Nothing if all of it is known to do no harm.
 pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Option<Found> {
     let mut found: Vec<Found> = Vec::new();
-    for one in reach(app, action, view).iter().filter_map(|t| judged(app, t, view)) {
+    for thing in reach(app, action, view) {
+        let Some(mut one) = judged(app, &thing, view) else { continue };
+        if thing.controls().iter().any(|c| hands_over(app, c, view)) {
+            one.risks.push(Risk::Upload);
+        }
         if !found.contains(&one) {
             found.push(one);
         }
@@ -184,9 +188,15 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
         Thing::Written(_) => Some(Found::new(Risk::Unclear, "type where no text field is known to be")),
         Thing::Sent(field) => Some(sent(app, field.as_ref(), view)),
         Thing::Address(c) => {
-            let to = if c.value.trim().is_empty() { &c.label } else { &c.value };
-            let found = Found::new(Risk::Go, format!("go to {}, by {}", host(to), quoted(to)));
-            Some(Found { to: vec![Site::typed(to.trim()).unwrap_or(Site::Untold)], ..found })
+            let to = c.value.trim();
+            // What it is called can be a page's own title, which says anything.
+            let title = if to.is_empty() {
+                format!("go wherever {} leads", title(c))
+            } else {
+                format!("go to {}, by {}", host(to), quoted(to))
+            };
+            let to = Site::typed(to).unwrap_or(Site::Untold);
+            Some(Found { to: vec![to], ..Found::new(Risk::Go, title) })
         }
         Thing::Removed(all) => {
             let names: Vec<String> = all.iter().map(title).collect();
@@ -270,6 +280,9 @@ fn sent(app: &App, field: Option<&Control>, view: &View) -> Found {
                 if !found.risks.contains(&risk) {
                     found.risks.push(risk);
                 }
+            }
+            if c.in_page() && view.cut {
+                found.risks.push(Risk::Unclear);
             }
             found
         }

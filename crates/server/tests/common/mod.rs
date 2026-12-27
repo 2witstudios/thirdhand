@@ -96,7 +96,11 @@ pub struct Friend;
 
 impl Who for Friend {
     fn is(&self, peer: &Peer, says: &str) -> Known {
-        let caller = Caller { name: says.to_owned(), ..Caller::at(Level::Ask) };
+        let mut caller = Caller { name: says.to_owned(), ..Caller::at(Level::Ask) };
+        // What is asked about an app by itself isn't what these tests are about.
+        let every = serde_json::json!({"layers": [{"who": "machine", "name": "", "level": "ask", "rules": [
+            {"id": "apps", "app": "*", "answer": "allow"}]}]});
+        caller.layers = Caller::read(&every).unwrap().layers;
         Known { caller, speaks_for_person: peer.process == Some(FRIEND) }
     }
 }

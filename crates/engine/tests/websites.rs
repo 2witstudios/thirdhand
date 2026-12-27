@@ -48,7 +48,7 @@ fn bank() -> Desk {
     let mut app = FakeApp::new(1, "App", widgets);
     app.app.kind = Kind::Browser;
     let mut desk = Desk::new(vec![app]);
-    desk.caller = Caller::default();
+    desk.caller = common::here();
     desk
 }
 
@@ -135,7 +135,7 @@ fn a_never_is_not_asked_about() {
         desk.person.yes.store(true, Ordering::SeqCst);
         desk.caller = Caller::at(level);
         let never = Rule { answer: Answer::Never, ..allows("bank", None, site(BANK)) };
-        desk.caller.layers[0].rules = vec![never];
+        desk.caller.layers[0].rules = vec![never, allows("app", None, Where::AnyApp)];
         // Kept from before the rule was made.
         desk.caller.kept = vec![allows("kept", None, site(BANK))];
         let out = desk.engine.look(&desk.call(), Some("App"), None, None);
@@ -155,7 +155,8 @@ fn an_always_is_a_rule_and_comes_back_with_its_name() {
         |desk: &Desk| desk.engine.look(&Call { person: &person, ..desk.call() }, Some("App"), None, None);
     let first = look(&desk);
     assert!(
-        first.used.is_empty() && first.ruled.iter().any(|r| r.by.iter().any(|id| id == "person")),
+        first.used.keys().all(|id| id == "here")
+            && first.ruled.iter().any(|r| r.by.iter().any(|id| id == "person")),
         "{:?}",
         first.ruled
     );
@@ -164,7 +165,7 @@ fn an_always_is_a_rule_and_comes_back_with_its_name() {
     desk.caller.kept = vec![Rule { id: "cr-1".into(), times: Some(1), ..rule }];
     let second = look(&desk);
     assert!(!second.failed, "{}", second.text);
-    assert_eq!(second.used.into_iter().collect::<Vec<_>>(), [("cr-1".to_owned(), 1)]);
+    assert_eq!(second.used.get("cr-1"), Some(&1));
     assert_eq!(person.1.lock().unwrap().len(), 1);
 }
 
@@ -180,7 +181,7 @@ fn for_this_job_is_for_this_job() {
         assert!(!out.failed, "{}", out.text);
         assert_eq!(person.1.lock().unwrap().len(), questions, "{job:?}");
         // It never leaves this computer's memory as one of theirs.
-        assert!(out.used.is_empty());
+        assert!(out.used.keys().all(|id| id == "here"));
     }
 }
 

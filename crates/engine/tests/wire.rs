@@ -73,7 +73,8 @@ fn what_cannot_be_read_refuses_the_call() {
     let sound = json!({"id": "a", "answer": "allow", "what": "send", "site": "github.com"});
     assert!(read(sound.clone()).is_ok());
     let mut long = sound.clone();
-    long["control"] = json!("é".repeat(1000));
+    long["control"] = json!("Send");
+    long["exactly"] = json!("é".repeat(1000));
     assert!(read(long).is_ok());
     for (key, value) in [
         ("id", json!("")),
@@ -99,7 +100,8 @@ fn what_cannot_be_read_refuses_the_call() {
         ("times", json!(-1)),
         ("times", json!("1")),
         ("who", json!("release")),
-        ("control", json!("é".repeat(1001))),
+        ("control", json!("Send")),
+        ("exactly", json!("Send, to Ana")),
     ] {
         let mut bad = sound.clone();
         bad[key] = value;
@@ -107,6 +109,21 @@ fn what_cannot_be_read_refuses_the_call() {
     }
     assert!(read(json!({"id": "a", "answer": "allow", "what": "unclear", "control": "x"})).is_err());
     assert!(read(json!({"id": "a", "answer": "allow", "site": "a.example", "control": "x"})).is_err());
+    let mut long =
+        json!({"id": "a", "answer": "allow", "what": "send", "site": "a.example", "control": "Send"});
+    long["exactly"] = json!("é".repeat(1001));
+    assert!(read(long).is_err());
+    let button = |answer: &str, more: Value| {
+        let mut rule = json!({"id": "a", "answer": answer, "site": "a.example", "control": "Send"});
+        rule.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        read(rule).is_ok()
+    };
+    for answer in ["never", "ask"] {
+        assert!(button(answer, json!({})) && button(answer, json!({"what": "send"})));
+        assert!(!button(answer, json!({"what": "send", "exactly": "Send, to Ana"})));
+    }
+    assert!(!button("allow", json!({"exactly": "Send, to Ana"})));
+    assert!(button("allow", json!({"what": "unclear", "exactly": "Send, to Ana"})));
     assert!(read(json!({"id": "a", "answer": "never", "site": "*.example.com"})).is_ok());
 }
 

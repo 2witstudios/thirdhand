@@ -53,13 +53,16 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
         to.push(Site::Untold);
     }
     let habit = found.and_then(|f| f.habit.as_ref());
+    let names = names(app, action, view);
+    let called = habit.and_then(|h| h.anyhow.iter().rev().find(|w| names.contains(&named(w))));
     Deed {
         app: app.key.clone(),
         sites: on,
         to,
         whats,
         button: Button {
-            names: names(app, action, view),
+            name: called.cloned().unwrap_or_default(),
+            names,
             exactly: habit
                 .and_then(|h| h.exactly.as_ref())
                 .map(|h| json!(h).to_string())
@@ -85,13 +88,15 @@ fn names(app: &App, action: &Action, view: &View) -> Vec<String> {
     all
 }
 
-pub(crate) fn yes_to(need: &Need, control: Option<String>) -> Rule {
+/// The rule that a yes makes: for a kind of step or a place, or for one button by its name and all around it.
+pub(crate) fn yes_to(need: &Need, button: Option<(&str, &str)>) -> Rule {
     Rule {
         id: PERSON.to_owned(),
         answer: Answer::Allow,
         what: need.what,
         place: Some(need.spot.clone()),
-        control,
+        control: button.map(|b| b.0.to_owned()),
+        exactly: button.map(|b| b.1.to_owned()),
         until: None,
         times: None,
     }
@@ -104,7 +109,8 @@ pub(crate) fn offer(ruling: &Ruling, deed: &Deed, marked: bool) -> (Option<Rule>
     if marked || need.spot == Where::Site(Site::Untold) {
         return (None, None);
     }
-    let button = |b: &Option<String>| b.as_ref().map(|b| yes_to(need, Some(b.clone())));
+    let name = Some(&*deed.button.name).filter(|n| !named(n).is_empty() && n.chars().count() <= LONGEST);
+    let button = |b: &Option<String>| Some(yes_to(need, Some((name?, b.as_ref()?))));
     let (always, job) = match need.what {
         Some(What::Unclear) => (button(&deed.button.exactly), button(&deed.button.anyhow)),
         // For a job as well what does no harm by itself. The rest is somebody else's too.

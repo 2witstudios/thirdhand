@@ -28,6 +28,8 @@ pub(crate) struct Need {
 pub(crate) struct Button {
     /// The names of everything it uses, as they are compared.
     pub(crate) names: Vec<String>,
+    /// What a rule for it calls it.
+    pub(crate) name: String,
     /// With all that is filled in around it.
     pub(crate) exactly: Option<String>,
     /// Whatever is filled in: only for as long as a job.
@@ -181,7 +183,8 @@ impl Table {
 
     /// Whether they said "always" to this very button, with all that is around it.
     pub(crate) fn knows(&self, deed: &Deed) -> bool {
-        let this = |r: &&Rule| r.control.is_some() && r.control == deed.button.exactly;
+        let button = Button { anyhow: None, ..deed.button.clone() };
+        let this = |r: &&Rule| r.exactly.is_some() && r.presses(&button);
         let date = (self.clock)();
         self.caller.kept.iter().chain(&self.said).filter(this).any(|r| self.lives(r, date))
             && self.rule_at(deed, date).answer == Answer::Allow
@@ -208,7 +211,13 @@ impl Table {
 
     /// Notes which rules counted. That a page may be read is noted once, however often it is.
     pub(crate) fn note(&mut self, step: usize, by: &[String], allowed: bool) {
-        let ruled = Ruled { step, by: by.to_vec(), allowed };
+        // One that let it come forward and do the step let one step through.
+        let mut ruled = Ruled { step, by: Vec::new(), allowed };
+        by.iter().for_each(|id| {
+            if !ruled.by.contains(id) {
+                ruled.by.push(id.clone())
+            }
+        });
         if !by.is_empty() && (step > 0 || !self.log.contains(&ruled)) {
             self.log.push(ruled);
         }
@@ -238,20 +247,27 @@ impl Table {
 fn in_layer<'l>(layer: &'l Layer, need: &Need, button: &Button, named: bool, date: u64) -> Option<&'l Rule> {
     let strictest = |level: bool, fits: &dyn Fn(&Rule) -> bool| {
         let rules = if level { layer.level.rules() } else { &layer.rules[..] };
-        let lives = |r: &&Rule| r.what == need.what && r.until.is_none_or(|end| date < end);
+        // A rule for a button can leave out what it does: a person can't know what we call it.
+        let about =
+            |r: &Rule| r.what == need.what || r.what.is_none() && r.control.is_some() && need.what.is_some();
+        let lives = |r: &&Rule| about(r) && r.until.is_none_or(|end| date < end);
         rules.iter().filter(lives).filter(|r| fits(r)).max_by_key(|r| r.answer)
     };
     let whole = |r: &Rule| r.control.is_none();
     let here = |r: &Rule| r.place.as_ref().is_some_and(|w| w.names(&need.spot));
     let any = |r: &Rule| r.place.as_ref().is_some_and(|w| w.is_any(&need.spot));
-    let place =
-        strictest(false, &|r| whole(r) && here(r)).or_else(|| strictest(false, &|r| whole(r) && any(r)));
     let wide = || {
         let everywhere = |r: &Rule| r.place.is_none() || any(r);
         strictest(false, &|r| whole(r) && everywhere(r)).or_else(|| strictest(true, &everywhere))
     };
-    let whole = if named { place } else { place.or_else(wide) };
-    let this = strictest(false, &|r| r.control.is_some() && (here(r) || any(r)) && r.presses(button));
+    // One without a port only adds on the others, to the port's own rule or to what holds for every website.
+    let ports =
+        |r: &Rule| r.answer != Answer::Allow && r.place.as_ref().is_some_and(|w| w.on_port(&need.spot));
+    let wider = || strictest(false, &|r| whole(r) && any(r)).or_else(|| if named { None } else { wide() });
+    let own = strictest(false, &|r| whole(r) && here(r)).or_else(wider);
+    let whole = own.into_iter().chain(strictest(false, &|r| whole(r) && ports(r))).max_by_key(|r| r.answer);
+    let this =
+        strictest(false, &|r| r.control.is_some() && (here(r) || ports(r) || any(r)) && r.presses(button));
     match (this, whole) {
         (Some(_), Some(never)) if never.answer == Answer::Never => Some(never),
         (this, whole) => this.or(whole),
@@ -263,12 +279,17 @@ impl Where {
     fn names(&self, spot: &Where) -> bool {
         match (self, spot) {
             (Where::Under(base), Where::Site(Site::Host(host))) => {
-                // On whatever port.
-                let name = host.split(':').next().unwrap_or(host);
-                name.strip_suffix(base.as_str()).is_some_and(|rest| rest.ends_with('.'))
+                host.strip_suffix(base.as_str()).is_some_and(|rest| rest.ends_with('.'))
             }
             _ => self == spot,
         }
+    }
+
+    /// Whether it means this website on its usual port, and this is another port.
+    fn on_port(&self, spot: &Where) -> bool {
+        let Where::Site(Site::Host(host)) = spot else { return false };
+        let bare = host.rsplit_once(':').filter(|(_, port)| !port.ends_with(']'));
+        bare.is_some_and(|(name, _)| self.names(&Where::Site(Site::Host(name.to_owned()))))
     }
 
     /// Whether it means every place of this sort.
@@ -282,8 +303,11 @@ impl Rule {
     /// and not to allow it: whatever is filled in would be allowed as well.
     fn presses(&self, button: &Button) -> bool {
         let Some(control) = &self.control else { return true };
-        [&button.exactly, &button.anyhow].into_iter().flatten().any(|b| b == control)
-            || self.answer != Answer::Allow && button.names.contains(&named(control))
+        let around = match &self.exactly {
+            Some(all) => [&button.exactly, &button.anyhow].into_iter().flatten().any(|b| b == all),
+            None => self.answer != Answer::Allow,
+        };
+        around && button.names.contains(&named(control))
     }
 }
 

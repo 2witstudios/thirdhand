@@ -29,12 +29,13 @@ const BUTTONS: [(&str, &[&str]); 8] = [
 ];
 
 /// Where it stands: the addresses around it, the page's own first, and the websites that these are.
-const PLACES: [(&[&str], &[&str]); 7] = [
+const PLACES: [(&[&str], &[&str]); 8] = [
     (&[], &[]),
     (&["https://a.example.com/x"], &["a.example.com"]),
     (&["https://example.com/"], &["example.com"]),
     (&["https://a.example.com/x", "https://pay.example.net/"], &["a.example.com", "pay.example.net"]),
     (&["https://a.example.com:8443/"], &["a.example.com:8443"]),
+    (&["http://a.example.com/"], &["a.example.com:80"]),
     (&[""], &["?"]),
     (&["https://a.example.com/", ""], &["a.example.com", "?"]),
 ];
@@ -92,10 +93,9 @@ impl Step {
     }
 
     fn told(self) -> Option<String> {
-        let all =
-            json!({"layers": [layer("ask", vec![json!({"id": "all", "site": "*", "answer": "allow"})])]});
+        let all = json!({"layers": [layer("ask", vec![json!({"id": "all", "site": "*", "answer": "allow"}), json!({"id": "app", "app": "*", "answer": "allow"})])]});
         match self.judge(&Table::new(read(&all), Vec::new())) {
-            Verdict::Ask(question) => question.always?.control,
+            Verdict::Ask(question) => question.always?.exactly,
             _ => None,
         }
     }
@@ -167,9 +167,14 @@ fn rule(dice: &mut Chance, step: Step, id: String, answer: &str) -> Value {
     }
     if what.is_some() && place.is_some() && roll(dice, 4) == 0 {
         let label = BUTTONS[step.button].0;
-        let small = label.to_lowercase();
-        let own = step.exactly().unwrap_or(label);
-        rule["control"] = json!(dice.of(&[label, &small, own, own, "Other", "[\"test.app\",\"Other\"]"]));
+        let small = format!(" {} ", label.to_lowercase());
+        rule["control"] = json!(dice.of(&[label, label, &small, "Other"]));
+        if answer == "allow" {
+            let own = step.exactly().unwrap_or(label);
+            rule["exactly"] = json!(dice.of(&[own, own, own, "[\"test.app\",\"Other\"]"]));
+        } else if roll(dice, 2) == 0 {
+            rule.as_object_mut().unwrap().remove("what");
+        }
     }
     if roll(dice, 8) == 0 {
         rule["until"] = json!(dice.of(&["2001-01-01T00:00:00Z", "2999-01-01T00:00:00Z"]));
@@ -246,7 +251,7 @@ fn wrong(caller: &Value, step: Step) -> Option<String> {
                 return Some("for a job, and it is no harmless kind".to_owned());
             }
             // Being there is asked first, and the step after that.
-            let place = question.for_job.as_ref().is_some_and(|r| r.what.is_none());
+            let place = question.for_job.as_ref().is_some_and(|r| matches!(r.what, None | Some(What::See)));
             let done = |v: &Verdict| match v {
                 Verdict::Go(_) => true,
                 Verdict::Ask(q) => place && q.what != question.what,
@@ -305,7 +310,8 @@ fn what_the_buttons_do() {
         for what in WORDS {
             let never = json!({"id": "never", "what": what, "answer": "never"});
             let stopped = of(&guard(&json!({"layers": [layer("full", vec![never])]}), step)) == Answer::Never;
-            assert_eq!(stopped, plain::whats(step).contains(&what), "{what}: {step:?}");
+            // Who may not read does nothing.
+            assert_eq!(stopped, what == "see" || plain::whats(step).contains(&what), "{what}: {step:?}");
         }
     }
 }
@@ -327,9 +333,10 @@ fn the_guard_and_the_plain_rules_say_the_same() {
 /// What comes of it once every place is allowed that isn't forbidden.
 fn there(caller: &Value, step: Step) -> Answer {
     let mut caller = caller.clone();
-    for (key, id) in [("app", "any app"), ("site", "any site")] {
-        let yes = json!({"id": id, "answer": "allow", key: "*"});
-        caller["kept"].as_array_mut().unwrap().push(yes);
+    for key in ["app", "site"] {
+        let yes = json!({"id": "there", "answer": "allow", key: "*"});
+        let read = json!({"id": "read", "answer": "allow", key: "*", "what": "see"});
+        caller["kept"].as_array_mut().unwrap().extend([yes, read]);
     }
     of(&guard(&caller, step))
 }

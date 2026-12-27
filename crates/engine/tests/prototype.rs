@@ -269,7 +269,7 @@ impl Ask for Thinking {
     fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
         let both = self.0.lock().unwrap();
         both.0.send(()).unwrap();
-        both.1.recv().unwrap();
+        both.1.recv_timeout(Duration::from_secs(10)).unwrap();
         Said::Once
     }
 }
@@ -283,10 +283,10 @@ fn one_agent_at_a_time_in_an_app_and_a_clear_answer_for_the_rest() {
     let person = Thinking(std::sync::Mutex::new((asks, answered)));
     std::thread::scope(|s| {
         let first = s.spawn(|| {
-            let call = Call { caller: Caller::default(), person: &person, cancelled: &|| false };
+            let call = Call { caller: common::here(), person: &person, cancelled: &|| false };
             desk.engine.act(&call, FORM, &json!([{"do": "click", "target": "Import", "risky": true}]))
         });
-        asked.recv().unwrap();
+        asked.recv_timeout(Duration::from_secs(10)).unwrap();
         assert_eq!(
             desk.does(&[("click", "Import", "")]).text,
             "Another agent is using Form, and waits for the person to answer a question, which can take minutes. Try again later."

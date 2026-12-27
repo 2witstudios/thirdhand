@@ -56,7 +56,7 @@ pub(crate) fn places(app: &App, action: &Action, view: &View) -> Vec<Place> {
     }
     on.extend(things.is_empty().then(itself));
     let own = |p: &Place| p.sites().first().is_none_or(|s| **s == Site::Untold);
-    if app.kind == Kind::Browser && on.iter().all(own) && !lets_be(action, &things) {
+    if app.kind == Kind::Browser && on.iter().all(own) && !lets_be(action, &things, view) {
         on.extend(pages(action, view));
     }
     let mut all = Vec::new();
@@ -87,14 +87,14 @@ fn pages(action: &Action, view: &View) -> Vec<Place> {
 }
 
 /// Whether a browser's page has nothing to do with it: it goes somewhere else, or only moves the cursor.
-fn lets_be(action: &Action, things: &[Thing]) -> bool {
+fn lets_be(action: &Action, things: &[Thing], view: &View) -> bool {
     match action {
         Action::Start(_) | Action::Front | Action::Focus(_) | Action::Fold(_) => true,
-        Action::Write(c, _) => !on_page(&c.label),
+        Action::Write(c, _) => !on_page(&c.label) && view.dialog(c.id).is_none(),
         Action::Keys(chord, _) if chord.commands() && matches!(&*chord.key, "t" | "n" | "w" | "l") => true,
         _ => {
             let one = |thing: &Thing| match thing {
-                Thing::Address(_) => true,
+                Thing::Address(c) => view.dialog(c.id).is_none(),
                 Thing::Used(c) | Thing::Chosen(c) => c.role == Role::Tab || leaves(&c.label),
                 Thing::Item(path) => path.last().is_some_and(|l| leaves(l)),
                 _ => false,

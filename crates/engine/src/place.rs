@@ -150,7 +150,8 @@ impl Site {
                 Some(p) if p.is_empty() || p.len() > 5 || !p.bytes().all(|b| b.is_ascii_digit()) => {
                     return None;
                 }
-                p => p.filter(|p| *p != usual),
+                // Without encryption it is another website, and its port says so.
+                p => p.or((usual == "80").then_some(usual)).filter(|p| *p != "443" || usual == "80"),
             };
             let within = |s: &str, extra: &[u8]| {
                 s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || extra.contains(&b))

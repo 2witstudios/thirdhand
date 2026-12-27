@@ -210,12 +210,12 @@ impl Guard {
             return Verdict::Never(no);
         }
         let found = risk::of(&app, &action, view, marked);
-        let mut deed = deed(&app, &action, view, found.as_ref());
+        let deed = deed(&app, &action, view, found.as_ref());
         // Being there comes first, and is asked by itself: until then nothing of the place is told, not even why
         // something can't be done there. Where it goes is a part of the step, and told with the whole address.
-        if let Err(verdict) =
-            arrives(table, &app, &Deed { whats: Vec::new(), to: Vec::new(), ..deed.clone() })
-        {
+        // Who may not read a place does nothing there: what it copied or found would tell.
+        let there = Deed { whats: vec![What::See], to: Vec::new(), ..deed.clone() };
+        if let Err(verdict) = arrives(table, &app, &there) {
             return verdict;
         }
         if let Some(no) = forbidden(&app, &action, view) {
@@ -227,12 +227,13 @@ impl Guard {
         // A sum of money in the question is a risk, whatever the step is called, and part of what "always" was said to.
         if let Some(found) = found.as_ref().filter(|_| !deed.whats.contains(&What::Pay)) {
             let words = words(found);
-            if !amounts(&words).is_empty() && !table.knows(&deed) {
+            let pays = Deed { whats: [&deed.whats[..], &[What::Pay]].concat(), ..deed.clone() };
+            let pays = table.rule(&pays);
+            if !amounts(&words).is_empty() && (pays.answer == Answer::Never || !table.knows(&deed)) {
                 let button = |r: &Rule| r.control.is_some();
                 more =
                     (ruling.open.len() == 1).then(|| (offer(&ruling, &deed, marked).0.filter(button), None));
-                deed.whats.push(What::Pay);
-                ruling = table.rule(&deed);
+                ruling = pays;
             }
             what = Some(words);
         }
@@ -305,7 +306,7 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<String>, Verdict
         app: plainly(&app.name),
         window: String::new(),
         risk,
-        what: format!("use {place}"),
+        what: format!("{} {place}", if need.what.is_some() { "read" } else { "use" }),
         caller: clip(&plainly(&table.caller().name), 40),
         exactly: Exactly::place(app, &need.spot),
         now: Some(yes_to(&need, None)),

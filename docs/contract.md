@@ -298,7 +298,7 @@ Text inside `<window>` comes from the app and whoever wrote its content, never f
 
 ### Where a control is
 
-Each control is in the app's own window or on a website. The website is the exact host of the page's address, as the browser itself keeps it, with the port if it isn't the usual one. It is never taken from the address field, where whatever was typed last stands, nor from what the page says.
+Each control is in the app's own window or on a website. The website is the exact host of the page's address, as the browser itself keeps it, with the port if it isn't the usual one of https. So a page without encryption is another website, `example.com:80`. It is never taken from the address field, where whatever was typed last stands, nor from what the page says.
 
 - **A frame has its own site, and is also on the one around it.** An empty frame, and one written out in the page around it, belong to that page.
 - **Another host is another site**: `www.example.com` isn't `example.com`. Letters that look like others show as `xn--…`, as the browser writes them.
@@ -340,7 +340,7 @@ One table of rules says it, and nothing else does. A rule has an answer: **allow
 | `unclear` | everything else | ask | allow |
 | `front` | come in front, when a step works no other way and the person's hands are still | allow | allow |
 | `sign_in` | with a saved login; not built yet | ask | ask |
-| an app | without a rule of its own | allow | allow |
+| an app | without a rule of its own | **ask** | allow |
 | a website | without a rule of its own, or one that can't be told | **ask** | allow |
 
 Ask and Full are tables like any other, so the log names their rules too: `ask/send`, `full/new_website`. Off is the third: nothing is done.
@@ -354,9 +354,11 @@ Whoever has a say is a layer: this computer, the agent's role, each role above i
 3. **Of the layers, the strictest counts.** So another layer, or another "never", can only ever take away.
 4. **The person's yes turns an ask into an allow**, whichever layer asked: once, for this job, or always. **Nothing turns a "never" into anything else**, at Full neither.
 
-**Being there is asked first**, by itself: the app, then each website. Only then the step. So each question is about one thing, and until the first yes nothing is told, not even why something can't be done there.
+**Being there is asked first**, by itself: the app, then each website. It takes `see` too, since who may not read a place could still copy or search it. Only then the step. So each question is about one thing, and until the first yes nothing is told, not even why something can't be done there.
 
-What is done on a website is answered for that website, and for the app only by a rule about apps: "pay, in any app: never" holds in a browser too. `*.example.com` means those under it, on any port, and not `example.com` itself; it can't be said of an ending that strangers share, such as `github.io`. A page in an app that is no browser and no website's is the app's own.
+What is done on a website is answered for that website, and for the app only by a rule about apps: "pay, in any app: never" holds in a browser too. `*.example.com` means those under it and not `example.com` itself; it can't be said of an ending that strangers share, such as `github.io`.
+
+**A website without a port** is, to allow, that website over https on its usual port. A "never" or "ask" holds on every other port and without encryption as well. There it only adds to what else holds, a rule for that very port included, and never softens it. With a port, any answer is for that port alone. A page in an app that is no browser and no website's is the app's own.
 
 **A browser's own buttons, menus and keys act on the page it shows**, and need its website: to share it, save it, search in it, copy its address or hand it a file. Only what leaves the page or lets it be doesn't: the address field, tabs, a new window, Back. **Where an address leads is a website too.** One that can't be told, by its spelling or because it is only words to search for, is a new website.
 
@@ -364,7 +366,7 @@ What is done on a website is answered for that website, and for the app only by 
 
 What the agent itself calls risky is `unclear` as well as what it was. A mark only ever adds.
 
-A rule for a button by its name alone, such as `Send`, counts to ask and for a "never", by whatever way the button is reached: a click, Return, a menu. To allow, it needs all that a question says of it, since a name alone would allow whatever is filled in.
+**A rule for one button** has its name, as the app shows it, and a place. Capitals and spaces around the name don't matter. A "never" or "ask" needs no more: it counts by whatever way the button is reached, a click, Return or a menu, and whatever it does if the rule doesn't say. To allow, it needs `exactly` as well: all that the question told of what is filled in, chosen and standing around it, letter by letter. A name alone would allow whatever is filled in.
 
 A rule or a layer that can't be read refuses the whole call. It could have been a "never".
 
@@ -384,7 +386,7 @@ Until a website is allowed the agent hears its name and nothing else: not what i
 
 In the window around such a page only text fields and names known to be the app's own keep their label. A browser's window that shows no page at all counts as a page that can't be told, since it can speak of any.
 
-The names of a browser's other tabs, its history and its menus are left out as long as any website is closed to the agent, since each is a page of some website. The person's question always shows all there is; what the agent is told of it is then only that it was asked.
+The names of a browser's other tabs, its history and its menus are left out as long as any website is closed to the agent, since each is a page of some website. Not even how many rows a history shows is told: that answers whether a word is in it. The person's question always shows all there is; what the agent is told of it is then only that it was asked.
 
 This is about what agents do through thirdhand. An agent with a shell can open connections of its own.
 
@@ -415,12 +417,12 @@ The question shows sums of money first, then the step, and for a switch or check
 
 A yes can hold for longer. Each is a rule in the same table, and the question carries the rule it would make.
 
-- **Always** goes to whoever keeps the rules, and comes back with the next call. For a website, or for sending and the like, it is that place and that kind: "send, in Mail". For what is unclear it is one button, link, choice or menu item, together with all that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. The window's title and headings belong to it too, every sum of money, and in a dialog or a small window all it says, names on other buttons included.
+- **Always** goes to whoever keeps the rules, and comes back with the next call. For a website, or for sending and the like, it is that place and that kind: "send, in Mail". For what is unclear it is one button, link, choice or menu item by its name, together with all that is filled in, chosen and selected around it: "Add" for one guest isn't "Add" for the next. The window's title and headings belong to it too, every sum of money, and whatever else the question tells: in a dialog or a small window all that has a name or a text there, rows and other buttons included.
 - **For this job** ends when the agent's job does. It is for a website, an app, or what is harmless by itself. For what is unclear it is one button in a window of that name **whatever is filled in**: "Add contact" asks once for ten contacts. It is never offered for sending, deleting, paying, publishing, installing, sharing, uploading or signing in.
 
 Neither is offered where one rule couldn't say it: where two things have to be allowed at once, what the agent itself called risky, a website that can't be told. "Always" isn't either where the page is no website's, a longer text or a password is filled in, the window couldn't be read whole, something else in it has the same name, or the text for the button is longer than 1,000 characters. It is never cut to fit.
 
-A sum of money anywhere in the question needs `pay` as well, whatever the step is called, unless "always" was said to that very button with that sum. A step that was sent has used up a rule that counts, whatever became of it.
+A sum of money anywhere in the question needs `pay` as well, whatever the step is called, unless "always" was said to that very button with that sum. A "never" for `pay` stays one then too. A step that was sent has used up a rule that counts, whatever became of it.
 
 ### The log
 

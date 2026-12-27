@@ -3,6 +3,7 @@
 //!
 //! The person is asked by the whole window. Whatever an agent reads is made from [`Told`].
 
+use std::collections::HashSet;
 use std::ops::Deref;
 
 use crate::hands::{App, Kind};
@@ -10,7 +11,7 @@ use crate::names;
 use crate::place::{Place, Site};
 use crate::rules::{Answer, What};
 use crate::table::{Button, Deed, Ruling, Table, sites};
-use crate::view::{Control, Role, View};
+use crate::view::{Control, Id, Role, View};
 use crate::watch::Seen;
 
 /// A window without what the agent may not hear of it.
@@ -147,6 +148,9 @@ impl Told {
 /// in a window that shows one of those withheld whatever isn't known to be the app's own.
 fn hush(view: &mut View, withheld: &[Withheld], names: bool) {
     let mut from = 0;
+    // What was looked at before, and what is kept: the names of other pages, and how many answer to a word.
+    let mut gone: HashSet<Id> = HashSet::new();
+    let mut row: Option<u8> = None;
     while from < view.controls.len() {
         let next = view.controls[from + 1..].iter().position(|c| c.depth == 0);
         let to = next.map_or(view.controls.len(), |n| from + 1 + n);
@@ -162,13 +166,19 @@ fn hush(view: &mut View, withheld: &[Withheld], names: bool) {
                 tab = None;
             }
             let other = !names && tab.is_some_and(|(_, told)| !told);
-            // What was looked at before, and what is kept: the names of other pages.
-            let listed = !names && matches!(c.role, Role::Row | Role::Option);
-            let own = c.role.writes() || names::harmless(&c.label);
-            if other || listed || hidden && !own {
+            row = row.filter(|depth| c.depth > *depth);
+            if row.is_none() && !names && matches!(c.role, Role::Row | Role::Option) {
+                row = Some(c.depth);
+            }
+            if row.is_some() {
+                gone.insert(c.id);
+            }
+            // By its whole name: a page can call itself "View" and whatever it likes.
+            let own = c.role.writes() || c.role.acts() && c.role != Role::Tab && names::known(&c.label);
+            if other || hidden && !own {
                 c.label.clear();
             }
-            if other || listed || hidden {
+            if other || hidden {
                 c.value.clear();
                 // Whether there is a next match says whether there is one.
                 c.disabled = false;
@@ -178,5 +188,7 @@ fn hush(view: &mut View, withheld: &[Withheld], names: bool) {
             view.files.clear();
         }
         from = to;
+        row = None;
     }
+    view.controls.retain(|c| !gone.contains(&c.id));
 }

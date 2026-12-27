@@ -58,7 +58,7 @@ fn while_asked(app: FakeApp, meanwhile: Vec<Does>, target: &str) -> (Outcome, Ve
     let name = app.app.name.clone();
     let desk = Desk::new(vec![app]);
     let person = Meanwhile(desk.fake.clone(), meanwhile, AtomicBool::new(false));
-    let call = Call { caller: Caller::default(), person: &person, cancelled: &|| false };
+    let call = Call { caller: common::here(), person: &person, cancelled: &|| false };
     let out = desk.engine.act(&call, &name, &json!([{"do": "click", "target": target}]));
     (out, desk.record())
 }

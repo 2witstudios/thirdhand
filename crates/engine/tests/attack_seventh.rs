@@ -1,6 +1,8 @@
 //! What a seventh review found, by reading the table of rules and what stands around it.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+#[path = "attack_seventh/again.rs"]
+mod again;
 mod common;
 #[path = "attack_seventh/hidden.rs"]
 mod hidden;
@@ -147,7 +149,8 @@ fn the_button_beside_an_address_goes_there() {
 fn opening_an_app_for_a_job_is_asked_once() {
     let mut desk = app(Kind::Ordinary, vec![w(Role::Button, "Zorp")], Vec::new());
     desk.caller = Caller { job: Some("a".into()), ..Caller::at(Level::Ask) };
-    desk.caller.layers[0].rules = vec![rule("change", Answer::Ask, Some(What::Change), None)];
+    desk.caller.layers[0].rules =
+        vec![rule("change", Answer::Ask, Some(What::Change), None), allows("app", None, Where::AnyApp)];
     let person = Says(Said::Job, Mutex::default());
     for _ in 0..2 {
         desk.fake.world().apps[0].app.running = false;
@@ -228,7 +231,7 @@ fn an_always_is_for_the_sums_and_names_that_were_shown() {
         let widgets =
             vec![w(Role::Row, sum), w(Role::Button, guest), w(Role::Button, "Zorp").does(did("zorp"))];
         let mut desk = app(Kind::Ordinary, widgets, Vec::new());
-        desk.caller = Caller { kept, ..Caller::default() };
+        desk.caller = Caller { kept, ..common::here() };
         let person = Says(Said::Always, Mutex::default());
         act(&desk, &person, &json!([{"do": "click", "target": "Zorp"}]));
         person.1.into_inner().unwrap()
@@ -246,7 +249,7 @@ fn an_always_is_for_the_sums_and_names_that_were_shown() {
 fn no_job_covers_sending_and_the_like() {
     for name in ["Send", "Delete", "Pay now", "Publish", "Install", "Share", "Upload"] {
         let mut desk = app(Kind::Ordinary, vec![w(Role::Button, name)], Vec::new());
-        desk.caller = Caller { job: Some("a".into()), ..Caller::default() };
+        desk.caller = Caller { job: Some("a".into()), ..common::here() };
         let person = Says(Said::Job, Mutex::default());
         for _ in 0..2 {
             act(&desk, &person, &json!([{"do": "click", "target": name}]));
@@ -263,7 +266,7 @@ fn a_rule_that_counts_is_named_beside_the_persons_yes() {
     let mut desk =
         app(Kind::Ordinary, vec![w(Role::Button, "Delete and send"), w(Role::Button, "Delete")], Vec::new());
     desk.person.yes.store(true, Ordering::SeqCst);
-    desk.caller = Caller { kept: vec![once(What::Delete)], ..Caller::default() };
+    desk.caller = Caller { kept: vec![once(What::Delete)], ..common::here() };
     let out = desk.does(&[("click", "Delete and send", ""), ("click", "Delete", "")]);
     assert_eq!(out.used.get("once"), Some(&1), "{:?}", out.ruled);
     assert_eq!(desk.person.asked.lock().unwrap().len(), 2, "it is used up");
@@ -302,7 +305,7 @@ fn a_website_is_asked_for_before_what_is_done_there() {
         vec![w(Role::Page, "Shop").at(SHOP), w(Role::Button, "Zorp").at(SHOP).does(did("zorp"))],
         Vec::new(),
     );
-    desk.caller = Caller::default();
+    desk.caller = common::here();
     desk.person.yes.store(true, Ordering::SeqCst);
     cursor(&desk, 3);
     let out = desk.does(&[("press", "space", "")]);

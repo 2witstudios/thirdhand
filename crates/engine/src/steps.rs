@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use crate::chord::Chord;
 use crate::find;
+use crate::guard::Verdict;
 use crate::hands::{Action, Menu, MenuItem, Scope};
 use crate::names;
 use crate::receipt::{Evidence, Reason, Receipt, failed, number};
@@ -22,10 +23,10 @@ impl<'a> Run<'a> {
         let target = step.target.as_str();
         match &step.verb {
             Verb::Click => self.click(target),
-            Verb::Open => self.do_and_see(&|run| Ok(Action::Open(usable(run.find(target)?)?))),
+            Verb::Open => self.do_and_see(&|run| Ok(Action::Open(run.usable(target)?))),
             Verb::Type(text) => self.fill(target, text),
             Verb::Choose(option) => {
-                let of = usable(self.find(target)?)?;
+                let of = self.usable(target)?;
                 self.pick(&of, option)
             }
             Verb::Menu(path) => self.do_and_see(&|run| Ok(Action::Menu(run.menu_item(path)?))),
@@ -35,9 +36,16 @@ impl<'a> Run<'a> {
         }
     }
 
+    /// The control a step means, if it can be used as far as the agent may know: whether a page that it can't see has
+    /// what it looks for shows in a browser's buttons.
+    fn usable(&mut self, target: &str) -> Result<Control, Receipt> {
+        let c = self.find(target)?;
+        if self.told.get(c.id).is_some_and(|c| c.disabled) { Err(failed(DISABLED)) } else { Ok(c) }
+    }
+
     fn click(&mut self, target: &str) -> Result<Receipt, Receipt> {
         let receipt = self.do_and_see(&|run| {
-            let c = usable(run.find(target)?)?;
+            let c = run.usable(target)?;
             Ok(match (c.role, c.of) {
                 // One of the options we are showing.
                 (_, Some(of)) => match run.seen.get(of).cloned() {
@@ -57,7 +65,7 @@ impl<'a> Run<'a> {
 
     fn fill(&mut self, target: &str, text: &str) -> Result<Receipt, Receipt> {
         self.do_and_see(&|run| {
-            let c = usable(run.find(target)?)?;
+            let c = run.usable(target)?;
             if c.role.counts() {
                 return number(text).map(|n| Action::Set(c, n)).ok_or_else(|| failed("It takes a number."));
             }
@@ -84,7 +92,8 @@ impl<'a> Run<'a> {
             let options: Vec<&Control> = run.told.options(of.id).collect();
             let option = find::option(asked, &options, |name| !names::risks(name).is_empty());
             match option.and_then(|o| run.seen.get(o.id)) {
-                Some(option) => Ok(Action::Pick { of: of.clone(), option: usable(option.clone())? }),
+                Some(_) if option.is_some_and(|o| o.disabled) => Err(failed(DISABLED)),
+                Some(option) => Ok(Action::Pick { of: of.clone(), option: option.clone() }),
                 None => {
                     let told = run.told.options(of.id);
                     let names = told.filter(|o| !o.label.is_empty()).map(Control::line).collect();
@@ -107,7 +116,7 @@ impl<'a> Run<'a> {
             let end = acted?.done + self.watch.limits.unfold;
             loop {
                 self.look(Scope::Visible)?;
-                if self.seen.options(of.id).next().is_some() {
+                if self.told.options(of.id).next().is_some() {
                     return Ok(());
                 }
                 if self.watch.now() >= end {
@@ -164,9 +173,15 @@ impl<'a> Run<'a> {
 
     fn menu_item(&mut self, path: &[String]) -> Result<MenuItem, Receipt> {
         let mut at: Vec<String> = Vec::new();
+        let told = names_pages(&self.watch.app, self.table);
+        // What is refused by what was asked for is refused whether it is there or not.
+        let asked = Action::Menu(MenuItem { path: path.to_vec(), leads: false });
+        if !told && let Verdict::Never(no) = self.judge(asked, None) {
+            return Err(self.refused(no));
+        }
         // A browser's menus have the names of other pages in them, so neither they nor what is wrong are told.
         let wrong = |words: String, names| {
-            if names_pages(&self.watch.app, self.table) {
+            if told {
                 Receipt::Failed(Reason::new(words).seeing(names))
             } else {
                 failed("The menus have no such item.")
@@ -242,6 +257,4 @@ impl<'a> Run<'a> {
     }
 }
 
-fn usable(c: Control) -> Result<Control, Receipt> {
-    if c.disabled { Err(failed("It is disabled.")) } else { Ok(c) }
-}
+const DISABLED: &str = "It is disabled.";

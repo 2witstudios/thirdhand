@@ -11,9 +11,9 @@ use crate::{BUTTONS, PLACES, Step};
 /// The rules as the page says them: what comes of it, and for each thing that had to be allowed, the names of those
 /// that may have allowed it.
 pub(crate) fn plain(caller: &Value, step: Step) -> (Answer, Vec<BTreeSet<String>>) {
-    let (answer, allowed) = all_of(caller, step, &[]);
+    let (answer, allowed) = all_of(caller, step, &["see"]);
     if answer != Answer::Allow {
-        // Being there comes first, and the step isn't looked at before.
+        // Being there and reading it come first, and the step isn't looked at before.
         return (answer, allowed);
     }
     let whats = whats(step);
@@ -23,10 +23,17 @@ pub(crate) fn plain(caller: &Value, step: Step) -> (Answer, Vec<BTreeSet<String>
     let asked = whats != ["change"] && !whats.contains(&"pay");
     let known = || {
         all.0 == Answer::Allow
-            && kept(caller)
-                .any(|r| counts(r) && r["control"].as_str().is_some_and(|c| Some(c) == step.exactly()))
+            && kept(caller).any(|r| {
+                counts(r)
+                    && r["exactly"].as_str().is_some_and(|c| Some(c) == step.exactly() && is_button(r, step))
+            })
     };
-    if step.sum && asked && !known() { all_of(caller, step, &[whats, vec!["pay"]].concat()) } else { all }
+    if !step.sum || !asked {
+        return all;
+    }
+    let paid = all_of(caller, step, &[whats, vec!["pay"]].concat());
+    // "A never stays never", whatever was agreed to.
+    if paid.0 != Answer::Never && known() { all } else { paid }
 }
 
 /// What a step does. What the agent calls risky is no clearer for that, and does what it did.
@@ -67,41 +74,56 @@ fn one(
     for layer in caller["layers"].as_array().unwrap() {
         // How close each rule is, how strict, and its name.
         let mut fits: Vec<(u8, Answer, String)> = Vec::new();
-        let mut wide_never = false;
-        for rule in layer["rules"].as_array().unwrap().iter().filter(|r| r["what"].as_str() == what) {
-            let Some(near) = near(rule, site) else { continue };
+        // Those without a port, on a page with one: they add to whatever else holds there.
+        let mut added: Vec<(Answer, String)> = Vec::new();
+        for rule in layer["rules"].as_array().unwrap().iter().filter(|r| is_about(r, what)) {
+            let (answer, id) = (answer(rule), rule["id"].as_str().unwrap().to_owned());
+            // "Without a port, a never or ask holds on every port and without encryption too."
+            let bare = site.and_then(|s| s.split_once(':')).map(|(host, _)| host);
+            let other_port = answer != Answer::Allow && bare.is_some() && near(rule, bare) == Some(4);
+            let near = if other_port { Some(4) } else { near(rule, site) };
+            let Some(near) = near else { continue };
             if ended(rule) || only_apps && near < 2 {
                 continue;
             }
-            let answer = answer(rule);
-            let near = match rule["control"].as_str() {
-                None => near,
-                Some(control) if is_button(control, step, answer) => 8,
-                Some(_) => continue,
-            };
-            fits.push((near, answer, rule["id"].as_str().unwrap().to_owned()));
+            if !rule["control"].is_null() {
+                if is_button(rule, step) {
+                    fits.push((8, answer, id));
+                }
+            } else if other_port {
+                added.push((answer, id));
+            } else {
+                fits.push((near, answer, id));
+            }
         }
         if !only_apps {
             let ask = layer["level"] == "ask";
             let answer = match what {
-                // "A new website: at Ask, ask."
-                None if site.is_some() && ask => Answer::Ask,
+                // "A new app" and "a new website": at Ask, ask.
+                None if ask => Answer::Ask,
                 None | Some("see" | "change" | "front") => Answer::Allow,
                 Some("sign_in") => Answer::Ask,
                 Some(_) if ask => Answer::Ask,
                 Some(_) => Answer::Allow,
             };
-            let name = what.unwrap_or(if site.is_some() { "new_website" } else { "apps" });
+            let name = what.unwrap_or(if site.is_some() { "new_website" } else { "new_app" });
             fits.push((0, answer, format!("{}/{name}", layer["level"].as_str().unwrap())));
         }
-        // "It never lifts a never": the closest of those for no button in particular.
-        if let Some(closest) = fits.iter().filter(|f| f.0 < 8).map(|f| f.0).max() {
-            wide_never = fits.iter().any(|f| f.0 == closest && f.1 == Answer::Never);
-        }
-        let Some(closest) = fits.iter().map(|f| f.0).max() else { continue };
-        let strictest = fits.iter().filter(|f| f.0 == closest).map(|f| f.1).max().unwrap();
-        let answer = if wide_never { Answer::Never } else { strictest };
-        let names = fits.into_iter().filter(|f| f.0 == closest && f.1 == strictest).map(|f| f.2).collect();
+        // What holds for no button in particular, and then what was added to it.
+        let of = |fits: &[(u8, Answer, String)], close: u8| -> Vec<(Answer, String)> {
+            fits.iter().filter(|f| f.0 == close).map(|f| (f.1, f.2.clone())).collect()
+        };
+        let mut general =
+            fits.iter().map(|f| f.0).filter(|n| *n < 8).max().map_or(Vec::new(), |n| of(&fits, n));
+        let strictest = |all: &[(Answer, String)]| all.iter().map(|a| a.0).max();
+        general = general.iter().filter(|g| Some(g.0) == strictest(&general)).cloned().collect();
+        general.extend(added);
+        let button = of(&fits, 8);
+        // "It never lifts a never."
+        let forbidden = strictest(&general) == Some(Answer::Never);
+        let counts = if button.is_empty() || forbidden { general } else { button };
+        let Some(answer) = strictest(&counts) else { continue };
+        let names = counts.into_iter().filter(|c| c.0 == answer).map(|c| c.1).collect();
         match &mut worst {
             Some((worst, all)) if *worst == answer => all.extend::<BTreeSet<String>>(names),
             Some((worst, _)) if *worst > answer => {}
@@ -114,7 +136,7 @@ fn one(
             r["what"].as_str() == what
                 && near(r, site).is_some()
                 && counts(r)
-                && r["control"].as_str().is_none_or(|c| is_button(c, step, Answer::Allow))
+                && (r["control"].is_null() || is_button(r, step))
         });
         let kept: BTreeSet<String> = kept.map(|r| r["id"].as_str().unwrap().to_owned()).collect();
         if !kept.is_empty() {
@@ -151,14 +173,21 @@ fn near(rule: &Value, site: Option<&str>) -> Option<u8> {
         (Some("*"), _, None) | (_, Some("*"), Some(_)) => Some(2),
         (Some("test.app"), _, None) => Some(4),
         (_, Some(name), Some(site)) if name == site => Some(4),
-        // The only two of these under it, and not example.com itself.
-        (_, Some("*.example.com"), Some("a.example.com" | "a.example.com:8443")) => Some(4),
+        // The only one of these under it, and not example.com itself.
+        (_, Some("*.example.com"), Some("a.example.com")) => Some(4),
         _ => None,
     }
 }
 
-/// By its name to forbid it, and by all that is around it to allow it. Nothing is kept for what the agent marks.
-fn is_button(control: &str, step: Step, answer: Answer) -> bool {
-    let bare = control.to_lowercase() == BUTTONS[step.button].0.to_lowercase();
-    bare && answer != Answer::Allow || step.exactly().is_some_and(|own| own == control)
+/// "With `control` a never or ask can leave out `what`, and then holds whatever the step does."
+fn is_about(rule: &Value, what: Option<&str>) -> bool {
+    rule["what"].as_str() == what || what.is_some() && rule["what"].is_null() && !rule["control"].is_null()
+}
+
+/// By its name, whose capitals and the spaces around it don't matter, and to allow it also by all that is around it,
+/// letter by letter.
+fn is_button(rule: &Value, step: Step) -> bool {
+    let name = rule["control"].as_str().unwrap().trim().to_lowercase();
+    let exactly = rule["exactly"].as_str();
+    name == BUTTONS[step.button].0.to_lowercase() && (exactly.is_none() || exactly == step.exactly())
 }

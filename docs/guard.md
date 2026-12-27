@@ -104,15 +104,28 @@ One of its tests was changed: it took for granted that a checkbox runs beside a 
 | "For this job" covered every message in an app | It isn't offered for that |
 | A rule wasn't in the log when the person said yes to another part, when a sum was allowed, or for coming in front | Every rule that counted is named |
 
+**The seventh, once more**, on what was made of that: of the 24, thirteen were closed and eleven only partly, and there were eleven new ones. `crates/engine/tests/attack_seventh/again.rs` has a test for each kind; all of them failed on the code before. One had come in with the fixes: an "always" beside a sum of money let the step past a "never" for `pay`, and the second version of the rules had the same mistake, so the two agreed. Behind the rest:
+
+| What was wrong | The rule now |
+|---|---|
+| "See: never" hid a page from being read, and it could still be copied or searched | Being there takes `see` |
+| What a browser's window tells besides names: whether a button is off, how many rows there are | What isn't told is left out whole, and a step hears only of what was told |
+| A file in a dialog went by the button called Open, a row by its own name, a dialog by its title | Whatever is used in a browser's dialog that lists something hands over a file |
+| A page's title in the history counted as the address it leads to | Only an address is one |
+| Return with ctrl or cmd was less than Return | It is that and more |
+| "Always" left out rows, pictures and links that the question had shown | Whatever the question tells belongs to it |
+
+Left as they are: a field on a page that is called "Search" is taken for one, whatever its page does with it. And the rules come as parsed JSON, so of two keys of the same name only the last is seen; who writes them has to write each once.
+
 ## The table of rules
 
 [`contract.md`](contract.md) §6 has the rules and how they combine. `crates/engine/tests/table.rs` checks them on tables nobody thought of:
 
-- **20,000 tables against a second version of the rules**, `tests/table/plain.rs`, written from the page that says them and as plainly as possible: one to three layers, up to five rules in each, up to four yeses that were kept, eight buttons in seven places, pressed, by Return or as a menu's item, with and without a risky mark and a sum of money beside them. The guard has to come to the same answer, and to name exactly the rules that made it. If it doesn't, the test prints the table without every rule that it doesn't take.
+- **20,000 tables against a second version of the rules**, `tests/table/plain.rs`, written from the page that says them and as plainly as possible: one to three layers, up to five rules in each, up to four yeses that were kept, eight buttons in eight places, pressed, by Return or as a menu's item, with and without a risky mark and a sum of money beside them. The guard has to come to the same answer, and to name exactly the rules that made it. If it doesn't, the test prints the table without every rule that it doesn't take.
 - **10,000 more get one more "never", or one more layer.** It never allows more than before. Where the answer was "never", one more yes that is kept changes nothing.
 - **What a question offers has to be enough**: with that "always" kept, or in the same job, the same step runs.
 
-The second version found two mistakes when it was first run: `*.example.com: never` said nothing of `a.example.com:8443`, and the comment on rules about apps said something else than the code did. Nine ways of breaking the first version on purpose, such as taking the loosest layer or letting a button lift a "never", were each noticed.
+The second version found two mistakes when it was first run: `*.example.com: never` said nothing of `a.example.com:8443`, and the comment on rules about apps said something else than the code did. The first of them holds now for every website without a port. Nine ways of breaking the first version on purpose, such as taking the loosest layer or letting a button lift a "never", were each noticed.
 
 `crates/engine/tests/websites.rs` has a page and a browser that say "secret" wherever they can, and a step for whatever is there and for something that isn't: until there is a yes, the answers are the same but for the name the agent itself gave.
 
@@ -129,7 +142,7 @@ A step that needs the front is judged before the front is borrowed. In front the
 ## What was decided
 
 - **At Full an address that can't be told is gone to**, also when one website is closed: no list knows every spelling of it. What is there is then neither read nor used. With "only these" it is refused.
-- **A menu's item that exists asks the person, and one that doesn't fails.** So an agent that knows the exact title of a page can tell whether it is in a browser's history, at the price of a question.
+- **A menu's item that exists asks the person, and one that doesn't fails.** So an agent that knows the exact title of a page can tell whether it is in a browser's history, at the price of a question. At Full with one website closed there is no question, and the page opens. Where the page in front is closed both are refused alike.
 - **What the guard knows by its name decides which rule is asked.** "delete: never" stops a button called Delete, and not one that deletes and is called "Clean up": that one is `unclear`. Whoever wants none of it says never to `unclear` too.
 - **Opening a file is `unclear`, and `install` as well** unless it is a kind that is only read, such as a PDF.
 - **Going to an address is being on that website**, if the address can be told. The rest of it can carry data out, which a rule for the website allows with it.
