@@ -8,7 +8,7 @@
 use crate::risk::Risk::{self, Delete, Install, Pay, Publish, Send};
 
 /// What goes to a review, to Apple or to a store goes to other people, and is published after that.
-const REVIEWED: &str = "for review, for app review, to app review, to beta review, for approval, $to apple, $to testflight, \
+const REVIEWED: &str = "submit to app store, for review, for app review, to app review, to beta review, for approval, $to apple, $to testflight, \
     $to app store, $to the app store, $to app store connect, $to play store, $to the play store, $to google play, \
     $to microsoft store, $to the store, zur prüfung, zur überprüfung, zur freigabe, an apple, pour examen, pour validation, \
     à apple, a revisión, para revisión, para revisão, para análise, per la revisione, ad apple, ter beoordeling, för granskning, \

@@ -131,6 +131,29 @@ fn milder(role: Role, leads: Option<Site>, name: &str) -> Option<String> {
         .then(|| format!("{role:?} {name:?}: {:?}, a button {:?}", this.stopped, button.stopped))
 }
 
+/// "Kill" and "lose" are titles on a link. What else its name does stops it as it stops a button, also where that is done
+/// again: "Kill and republish".
+#[test]
+fn what_is_done_beside_a_title_counts() {
+    let mut risky = entries(RISKY, None);
+    risky.retain(|n| n.chars().all(char::is_alphabetic) && !["kill", "lose"].contains(&n.as_str()));
+    let came = |c: Control| click(&plain(&[], &c), &c).stopped;
+    let (mut free, mut stopped) = (BTreeSet::new(), 0);
+    for (i, name) in risky.iter().enumerate() {
+        for does in [format!("re{name}"), format!("{name} again")] {
+            let button = came(named(Role::Button, &format!("This and {does}")));
+            let name = format!("{} and {does}", ["Kill", "Lose it"][i % 2]);
+            let link = came(named(Role::Link, &name));
+            stopped += usize::from(!button.is_empty());
+            free.extend(
+                button.iter().any(|w| !link.contains(w)).then(|| format!("{name}: {link:?}, not {button:?}")),
+            );
+        }
+    }
+    assert!(stopped > 500, "{stopped}");
+    fails("milder on a link", &free);
+}
+
 /// No other word makes a link or a tab milder than a button of the same name, before any risky word. After one of those
 /// in the list, what follows the first phrase is judged as on a button.
 #[test]
