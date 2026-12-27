@@ -58,11 +58,6 @@ fn as_the_person() {
         }
         // They click in an app, and another comes forward with nobody touching anything.
         "scene" => {
-            // What was chosen before may lie over it.
-            wait(&hands, "the first app", || {
-                switch_to(shown(run(1)));
-                in_front() == Some(run(1))
-            });
             click_in(shown(run(1)));
             wait(&hands, "the app they clicked in", || in_front() == Some(run(1)));
             wait(&hands, "the other one", || {
@@ -84,6 +79,7 @@ fn as_the_person() {
             press(VK_MENU, true);
             wait(&hands, "the choice", || chosen().is_some());
         }
+        "tidies" => person::put_away(),
         other => panic!("{other}"),
     }
 }
@@ -233,7 +229,10 @@ fn after_it_the_person_goes_where_they_want() {
                     person("switches");
                     let first = form.front();
                     pass(&form.hands, 700);
-                    first != Some(theirs) && form.front() == first
+                    let stayed = first != Some(theirs) && form.front() == first;
+                    // It may lie over the form, and the next click would land in it.
+                    person("tidies");
+                    stayed
                 }
                 _ => {
                     let (key, title) =

@@ -68,13 +68,13 @@ try:
         return all
     def just_in_front(n):
         """Chrome was in front, and a console took the front with nobody touching anything. Windows would let Chrome come forward again."""
-        c.act(a, {"do": "front"}, ("wait", "Version")) if n % 2 else bring(w.pid, click); time.sleep(.3); there = consoles()
+        c.act(a, {"do": "front"}, ("wait", "Version")) if n % 2 else bring(w.pid, click); touched = time.time(); time.sleep(.3); there = consoles()
         k = subprocess.Popen(["cmd.exe", "/c", "ping -n 20 127.0.0.1 >nul"], creationflags=0x10); end = time.time() + 4
         # Only the one opened here: it is closed afterwards, and in another the machine's own runner may be at work.
         while (console := u.GetForegroundWindow()) not in consoles() - there and time.time() < end: time.sleep(.005)
         if console not in consoles() - there: k.kill(); print("       no console of ours came to the front"); return None
-        with here.Watch() as watch: ok, out, ms = page(); time.sleep(.3)
-        u.PostMessageW(ctypes.c_void_p(console), 0x10, None, None); k.kill(); time.sleep(.5); return ok, [m for m in watch.moves if m[1].endswith(f" {w.pid}")], out[:300]
+        with here.Watch() as watch: late = round(time.time() - touched, 1); ok, out, ms = page(); time.sleep(.3)
+        u.PostMessageW(ctypes.c_void_p(console), 0x10, None, None); k.kill(); time.sleep(.5); return ok, [m for m in watch.moves if m[1].endswith(f" {w.pid}")], f"try {n}, begun {late} s after they were last there", out[:2500]
     tries = [t for t in map(just_in_front, range(10)) if t]; came = [t for t in tries if not t[0] or t[1]]; good = len(tries) > 5 and not came
     print("ok  " if good else "FAIL", f"nor does Chrome come forward again just after it was in front: {len(came)} of {len(tries)}", *([] if good else came[:3]), flush=True); good or bad.append("just in front")
 finally: w.close()

@@ -67,6 +67,14 @@ pub(crate) fn close(title: &str) {
     }
 }
 
+/// Minimises the window in front if it isn't of an app of the tests, as the person does with its button.
+pub(crate) fn put_away() {
+    if kind_in_front() != "ContractForm" {
+        // SAFETY: takes a handle and a number.
+        let _ = unsafe { ShowWindowAsync(GetForegroundWindow(), SW_MINIMIZE) };
+    }
+}
+
 /// Whether the list of Alt+Tab is still up.
 pub(crate) fn switching() -> bool {
     kind_in_front() == LIST
@@ -84,7 +92,8 @@ pub(crate) fn click_in(window: HWND) {
     unsafe {
         GetWindowRect(window, &mut place).unwrap();
         let spot = POINT { x: place.right - 20, y: place.bottom - 20 };
-        assert_eq!(GetAncestor(WindowFromPoint(spot), GA_ROOT), window, "another window lies over it");
+        let there = GetAncestor(WindowFromPoint(spot), GA_ROOT);
+        assert!(there == window, "a {} lies over it: {:?}", kind_of(there), run_of(there));
         SetCursorPos(spot.x, spot.y).unwrap();
         SendInput(&click, size_of::<INPUT>() as i32);
     }
