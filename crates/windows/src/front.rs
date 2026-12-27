@@ -47,6 +47,11 @@ pub(crate) fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
     f(lock(&STATE).get_or_insert_default())
 }
 
+pub static TOLD: Mutex<Vec<String>> = Mutex::new(Vec::new());
+pub(crate) fn trace(words: String) {
+    lock(&TOLD).push(format!("{} {words}", ears::tick()));
+}
+
 fn is_front(window: isize) -> bool {
     desk::front() == Some(window)
 }
@@ -61,6 +66,7 @@ pub(crate) fn theirs() -> Option<isize> {
 /// whoever joins it, so that is left to another thread.
 fn ask_for(window: isize) {
     held::let_go();
+    trace(format!("ASK for {}", desk::app_of(window)));
     // SAFETY: calls that take handles and numbers.
     unsafe {
         if IsIconic(at(window)).as_bool() {
@@ -84,7 +90,8 @@ fn join_for(window: isize, front: isize) {
         let _joined = desk::Joined::new(GetCurrentThreadId(), desk::thread_of(front));
         let _ = AllowSetForegroundWindow(GetCurrentProcessId());
         let _ = BringWindowToTop(at(window));
-        let _ = SetForegroundWindow(at(window));
+        let ok = SetForegroundWindow(at(window));
+        trace(format!("joined {}: {ok:?}, then in front {:?}", desk::app_of(front), desk::front().map(desk::app_of)));
     }
 }
 
@@ -274,6 +281,7 @@ fn came(window: isize, when: Moment) -> bool {
         }
         let back = s.record.came(pid.into(), when, called);
         let front = s.record.front();
+        trace(format!("came {pid} called {called:?} back {back:?} is {front:?}"));
         if back.is_some() {
             // It may come once more, as when a dialog opens after a menu.
             if let Some((ticket, end)) = s.touched.get(&pid).filter(|t| t.1 > clock::now()) {

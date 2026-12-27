@@ -316,6 +316,7 @@ fn does_the_key_arrive() {
             "asked" => person(&format!("brings {other}")),
             _ => {}
         }
+        println!("  moved, in front {:?}", form.front());
         let end = form.hands.now() + Duration::from_millis(400);
         while form.hands.now() < end {
             came |= form.front() == Some(other) || form.hands.person().front.since != since;
@@ -323,6 +324,11 @@ fn does_the_key_arrive() {
         let (front, before, at) = (form.front() == Some(theirs), told(), focus(theirs));
         person("presses 65");
         pass(&form.hands, 200);
+        let all: Vec<String> = windows_hands::TOLD.lock().unwrap().drain(..).collect();
+        if !front {
+            println!("  theirs {theirs} other {other}, now {:?} {}", form.front(), person::what_is_in_front());
+            all.iter().for_each(|l| println!("  {l}"));
+        }
         println!("{how}: came {came}, back {front}, key arrived {}, {at}", told() > before);
     }
 }
