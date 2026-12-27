@@ -113,7 +113,16 @@ com.example.notes 1.1 build 57: version REJECTED, submission UNRESOLVED_ISSUES, 
 | 1, 2 | The brief can't be read, or has open questions | Mend the brief; ask the person |
 | 3 | Apple couldn't be read | No news. Look again next time; tell the person after several in a row |
 
-Offer to look every half hour until the version is on the store, and set it up only when the person says yes. PurePoint's triggers start when a turn ends or a pull request changes, not by the clock. So use what your own program has for repeating a prompt, for example `/loop 30m` in Claude Code, and say that it ends with this chat. If it has nothing like that, say so, and look whenever the person asks. Tell them in this chat, so that it also reaches their phone if they get PurePoint's notifications there.
+Offer to look every half hour until the version is on the store, and set it up only when the person says yes. PurePoint has no clock; use what your own program has for repeating a prompt. It lasts as long as this chat does and no longer: say so when you set it up, and take it away once the version is on the store.
+
+| You run in | It has | What to tell the person |
+|---|---|---|
+| Claude Code | `/loop 30m <prompt>`, or its scheduling tools ([docs](https://code.claude.com/docs/en/scheduled-tasks)) | It looks only while Claude Code is running, between turns. It stops when the chat is closed, and by itself after 30 days (7 before version 2.1.330) |
+| Codex in the ChatGPT desktop app | A scheduled task inside this chat: ask for one every 30 minutes that returns here ([docs](https://learn.chatgpt.com/docs/automations)) | The computer has to stay on and the app open |
+| Codex in a terminal | Its [docs](https://learn.chatgpt.com/docs/developer-commands) name nothing that repeats a prompt | You look whenever they ask |
+| opencode | Its [docs](https://opencode.ai/docs/commands) name nothing of its own. They list [a plugin by others](https://opencode.ai/docs/ecosystem), which sets up jobs on the computer outside the chat: don't install it yourself | You look whenever they ask |
+
+The prompt to repeat: "Run `app-store status …` as before, compare the line with the last one, and do what the skill's table says." In any other program, look in its docs, and never set up a job of the system's own for this. Tell them in this chat, so that it also reaches their phone if they get PurePoint's notifications there.
 
 ## After a rejection
 
