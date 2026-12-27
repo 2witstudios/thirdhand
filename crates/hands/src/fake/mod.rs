@@ -144,6 +144,7 @@ impl World {
             }
             self.step_towards(wakes.min(until));
         }
+        self.record.answered(run, self.now);
         true
     }
 
@@ -187,10 +188,7 @@ impl World {
     fn act(&mut self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
         let run = permit.app().run;
         match permit.action() {
-            Action::Front => {
-                self.take_front(run, permit.ticket(), until);
-                return Ok(Answer::Handled);
-            }
+            Action::Front => return self.take_front(run, permit.ticket(), until),
             Action::Start(file) => {
                 self.start(run, file.clone());
                 return Ok(Answer::Told);

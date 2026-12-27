@@ -63,6 +63,8 @@ enum Work {
     Told(Action, Ticket, Says),
     Does(Does),
     PutBack(Id, Known),
+    /// Comes forward, as it was asked to.
+    Comes,
     Close(Id),
 }
 
@@ -173,6 +175,10 @@ impl World {
         self.put(after, run, Work::Told(action, ticket, says));
     }
 
+    pub(super) fn comes_later(&mut self, run: u64) {
+        self.put(Duration::ZERO, run, Work::Comes);
+    }
+
     pub(super) fn revert(&mut self, after: Duration, run: u64, action: &Action) {
         let id = action.control().map(|c| c.id);
         let was = id.and_then(|id| self.app(run)?.find(id).map(|w| (id, w.knows.clone())));
@@ -203,7 +209,9 @@ impl World {
     pub(super) fn step_towards(&mut self, until: Moment) {
         let work = self.work.keys().next().map(|(at, _)| *at);
         let event = self.outbox.iter().map(|(_, e)| e.at).filter(|at| *at > self.now).min();
-        let next = [work, event].into_iter().flatten().min().unwrap_or(until);
+        let late = Duration::from_millis(self.late_reports);
+        let report = self.changes.front().map(|(_, at)| *at + late).filter(|at| *at > self.now);
+        let next = [work, event, report].into_iter().flatten().min().unwrap_or(until);
         self.now = next.clamp(self.now, until);
         self.work_off();
         self.report();
@@ -236,6 +244,7 @@ impl World {
                 self.does(run, &does);
                 self.tell(run, What::Changed);
             }
+            Work::Comes => self.comes(run),
             Work::PutBack(id, knows) => {
                 if let Some(w) = self.app(run).and_then(|a| a.find(id)) {
                     (w.control.value, w.control.tick, w.control.selected) =
