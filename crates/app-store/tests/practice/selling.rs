@@ -180,6 +180,14 @@ fn planned_prices_are_never_deleted() {
     for desk in [other(), Desk::new()] {
         desk.run("store", &fake).ends(2, "9.99 in USA from 2999-01-01. Setting a price would delete these");
     }
+    // The only price, dated today: it may not have begun where Apple is.
+    let fake = apple();
+    let days = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let today = app_store::moment::day(days);
+    for t in fake.store.borrow_mut().things.iter_mut().filter(|t| t.kind == "appPrices" && t.app == OURS) {
+        t.attributes.insert("startDate".to_owned(), json!(today));
+    }
+    other().run("store", &fake).ends(2, "0.0 in USA, set for today");
     let fake = apple();
     price(&mut fake.store.borrow_mut(), OURS, &schedule, "DEU", "1.99", None);
     other().run("store", &fake).ends(2, "more than one price: 1.99 in DEU from now");

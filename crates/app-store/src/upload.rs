@@ -83,7 +83,7 @@ pub(crate) fn upload(
     let mut doubt = None;
     loop {
         let stage = stage(apple, app, brief, &old).map_err(|e| match e {
-            Trouble::Failed(e) if way.unsure => {
+            Trouble::Failed(e) | Trouble::Person(e) if way.unsure => {
                 Trouble::Unknown(format!("the upload of {name}. After that: {e}"))
             }
             e => e,
@@ -139,7 +139,7 @@ pub(crate) fn upload(
                         say(&format!("lost    {e}. Looking at what Apple has"));
                         sleep(apple.pace.look * 3);
                     }
-                    Err(Trouble::Failed(e) | Trouble::Refused(e)) if way.unsure => {
+                    Err(Trouble::Failed(e) | Trouble::Refused(e) | Trouble::Person(e)) if way.unsure => {
                         return Err(Trouble::Unknown(format!("the upload of {name}. After that: {e}")));
                     }
                     Err(e) => return Err(e),

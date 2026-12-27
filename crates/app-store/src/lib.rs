@@ -9,7 +9,7 @@ pub mod check;
 pub mod fill;
 mod keyfile;
 pub mod look;
-mod moment;
+pub mod moment;
 mod parts;
 pub mod picture;
 pub mod plan;

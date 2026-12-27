@@ -63,6 +63,11 @@ fn a_version_goes_from_the_brief_through_a_rejection_to_the_store() {
         "the new details are on the store"
     );
     assert_eq!(post(&site, "/do/texts", &name).0, 422, "and closed");
+    // And the next version can begin.
+    let next = locked.with("version = \"1.1\"", "version = \"1.2\"").with("Better search.", "Faster still.");
+    let ran = next.run("fill", &site.apple).ends(1, "1 to wait for");
+    assert!(ran.said.contains("build 57 of 1.2 isn't at Apple yet"), "{}", ran.said);
+    assert_eq!(app(&site)["versions"][2]["appVersionState"], "PREPARE_FOR_SUBMISSION");
     let drafts = site.apple.store.borrow().all("reviewSubmissions").count();
     assert_eq!(post(&site, "/do/add-for-review", &add).0, 422);
     assert_eq!(site.apple.store.borrow().all("reviewSubmissions").count(), drafts, "no empty draft is left");

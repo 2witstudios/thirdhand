@@ -233,6 +233,14 @@ pub(crate) fn follow(store: &mut Store, version: &str, state: &str) {
     if !store.all("appInfos").any(|t| t.app == app && !live.contains(&t.text("state"))) {
         return;
     }
+    // Platforms share these details: they stay closed while another platform's version is in review.
+    let busy = |v: &Thing| {
+        let now = v.text("appVersionState");
+        v.app == app && !open(now) && !now.starts_with("READY_FOR_D") && now != "REPLACED_WITH_NEW_VERSION"
+    };
+    if open(state) && store.all("appStoreVersions").any(busy) {
+        return;
+    }
     for info in store.things.iter_mut().filter(of) {
         if !live.contains(&info.text("state")) {
             info.attributes.insert("state".to_owned(), json!(state));
@@ -297,7 +305,7 @@ fn version(
         .filter(|v| v.app == app && Some(v.text("platform")) == said["platform"].as_str());
     let last: Vec<Thing> = last.cloned().collect();
     if last.iter().any(|v| {
-        v.text("appVersionState") != "READY_FOR_DISTRIBUTION"
+        !["READY_FOR_DISTRIBUTION", "REPLACED_WITH_NEW_VERSION"].contains(&v.text("appVersionState"))
             || said["versionString"] == v.text("versionString")
     }) {
         return no(

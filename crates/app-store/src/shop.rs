@@ -115,6 +115,16 @@ fn prices(apple: &Apple<'_>, app: &Value, price: &str, base: &str, plan: &mut Pl
                 format!("{} from {}", said(p), if from(p).is_empty() { "now".to_owned() } else { from(p) })
             })
             .collect();
+        if let ([_], [one]) = (&more[..], &live[..])
+            && from(one) == today
+        {
+            plan.questions.push(format!(
+                "store.price: Apple has {}, set for today. Whether it has begun can't be told, because Apple's day \
+                 isn't ours. Leave the price, or run this again tomorrow",
+                said(one)
+            ));
+            return Ok(());
+        }
         if !more.is_empty() {
             plan.questions.push(format!(
                 "store.price: Apple has more than one price: {}. Setting a price would delete these. Leave the price \
