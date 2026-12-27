@@ -2,11 +2,11 @@
 // Each test program has its own copy, and none uses all of it.
 #![allow(dead_code)]
 
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::w;
+use windows::core::{HSTRING, w};
 
 pub(crate) fn run_of(window: HWND) -> Option<u64> {
     let mut pid = 0;
@@ -33,6 +33,22 @@ pub(crate) fn in_front() -> Option<u64> {
 
 pub(crate) fn choosing() -> bool {
     kind_in_front() == "ForegroundStaging"
+}
+
+pub(crate) fn title_in_front() -> String {
+    let mut name = [0; 80];
+    // SAFETY: the buffer is passed with its length; no window gives nothing.
+    let n = unsafe { GetWindowTextW(GetForegroundWindow(), &mut name) };
+    String::from_utf16_lossy(&name[..n.max(0) as usize])
+}
+
+pub(crate) fn close(title: &str) {
+    // SAFETY: the name outlives the call, and the message carries nothing.
+    unsafe {
+        if let Ok(window) = FindWindowW(None, &HSTRING::from(title)) {
+            let _ = PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+    }
 }
 
 /// Whether the list of Alt+Tab is still up.

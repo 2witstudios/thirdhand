@@ -8,7 +8,7 @@ use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Controls::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
+use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, VIRTUAL_KEY, VK_F5, VK_F6};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
@@ -144,6 +144,22 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
             }
         }
         WM_NOTIFY => notified(l),
+        // A second after these keys it starts a program, or opens a dialog. Both come up as any would.
+        // SAFETY: a timer of this window's.
+        WM_KEYDOWN if [VK_F5, VK_F6].contains(&VIRTUAL_KEY(w.0 as u16)) => unsafe {
+            SetTimer(Some(h), w.0, 1000, None);
+        },
+        WM_TIMER => {
+            // SAFETY: as above.
+            let _ = unsafe { KillTimer(Some(h), w.0) };
+            if w.0 == usize::from(VK_F5.0) {
+                let me = std::env::current_exe().unwrap_or_default();
+                drop(std::process::Command::new(me).args(["none", "started"]).spawn());
+            } else {
+                // SAFETY: the words outlive the call.
+                unsafe { MessageBoxW(Some(h), w!("Is it theirs?"), w!("Dialog"), MB_OK) };
+            }
+        }
         WM_CHAR => told(&format!("key {}", w.0)),
         // SAFETY: ends this program's own loop.
         WM_DESTROY => unsafe { PostQuitMessage(0) },
@@ -233,6 +249,22 @@ fn come_forward(window: HWND) {
         let _ = SetForegroundWindow(window);
         if joined {
             let _ = AttachThreadInput(me, them, false);
+        }
+    }
+}
+
+/// A program the person has just started: a window and nothing else. It goes when it is closed.
+pub(crate) fn started() {
+    // SAFETY: the window and its class are this thread's, and live until the loop ends.
+    unsafe {
+        let class = WNDCLASSW { lpfnWndProc: Some(proc), lpszClassName: w!("Started"), ..Default::default() };
+        RegisterClassW(&class);
+        let (name, style) = (class.lpszClassName, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+        let ex = WINDOW_EX_STYLE(0);
+        let made = CreateWindowExW(ex, name, name, style, 100, 100, 300, 200, None, None, None, None);
+        let mut m = MSG::default();
+        while made.is_ok() && GetMessageW(&mut m, None, 0, 0).0 > 0 {
+            DispatchMessageW(&m);
         }
     }
 }
