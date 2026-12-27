@@ -77,3 +77,5 @@ pub(crate) const RELEASE: Duration = Duration::from_secs(2);
 /// until Windows makes up a move of the pointer. That came after some 11 ms on Windows 11 on ARM; this
 /// leaves room for a busy computer. Not a wait, as above. Goes with [`CLICK`].
 pub(crate) const STRAYS: Duration = Duration::from_millis(100);
+
+pub(crate) const HUSH: Duration = Duration::from_millis(600);

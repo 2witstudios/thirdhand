@@ -374,6 +374,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 let window = clicks::under_the_pointer();
                 touched(true);
                 ears().clicked.store(desk::app_of(window), SeqCst);
+                front::clicked(window);
             }
         }
     }

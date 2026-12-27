@@ -295,3 +295,8 @@ pub(crate) fn click(handle: isize, x: i32, y: i32) -> bool {
 pub(crate) fn hides_text(handle: isize) -> bool {
     class(handle).to_lowercase().contains("edit") && style(handle) & ES_PASSWORD as u32 != 0
 }
+
+pub(crate) fn draws_itself(class: &str) -> bool {
+    let own = ["ApplicationFrameWindow", "Windows.UI", "Microsoft.UI", "WinUI", "Mozilla", "HwndWrapper"];
+    own.iter().any(|c| class.starts_with(c))
+}

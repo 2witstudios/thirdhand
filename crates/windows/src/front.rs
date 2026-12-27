@@ -11,7 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::desk::{self, at};
-use crate::{clicks, clock, ears, lock, order, quirks};
+use crate::{clicks, clock, ears, held, lock, order, quirks};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -146,6 +146,7 @@ pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
         return true;
     }
+    held::lift(pid);
     to_front(window)
 }
 
@@ -245,6 +246,7 @@ pub(crate) fn came(window: isize, when: Moment) {
     });
     CAME.notify_all();
     if went {
+        held::lift(pid);
         order::raise(window);
     }
     let back = back.map(back_to);
@@ -284,7 +286,7 @@ pub(crate) fn no_more(pid: u32) {
     // choose with Alt+Tab, it is the list that brings their choice forward: a move of ours just before that
     // would take the right from it, and the list would stay.
     let busy = desk::choosing() || ears::holding();
-    if !may || busy || ears::since_touched() > quirks::THERE {
+    if !may || busy || ears::since_touched() > there() {
         return;
     }
     // Windows grants the right to one program at a time, and the app in front has it anyway: so nothing is
@@ -323,4 +325,46 @@ pub(crate) fn watch(pid: u32, ticket: Ticket) {
         s.last = front.unwrap_or(s.last);
         keep_behind(s, pid, ticket);
     });
+    if by("mark") {
+        held::hold(pid, &desk::windows_of(pid, false));
+    }
+    if by("lock") {
+        lock_it();
+    }
+}
+
+/// Measuring only: which of the two is used.
+fn by(what: &str) -> bool {
+    std::env::var("HOLD").is_ok_and(|h| h == what || h == "both")
+}
+
+fn there() -> std::time::Duration {
+    if std::env::var("HOLD").is_ok_and(|h| h == "none5") { std::time::Duration::from_secs(5) } else { quirks::THERE }
+}
+
+static UNTIL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn lock_it() {
+    use std::sync::atomic::Ordering::SeqCst;
+    use windows::Win32::UI::WindowsAndMessaging::{LSFW_LOCK, LSFW_UNLOCK, LockSetForegroundWindow};
+    // SAFETY: takes a number.
+    let ask = || unsafe { LockSetForegroundWindow(LSFW_LOCK) }.is_ok();
+    let _ = ask() || ears::since_touched() <= quirks::THERE && clicks::moved_by_nothing() && ask();
+    let end = ears::tick() + 600;
+    UNTIL.store(end, SeqCst);
+    std::thread::spawn(move || {
+        std::thread::park_timeout(std::time::Duration::from_millis(600));
+        if UNTIL.load(SeqCst) == end {
+            // SAFETY: takes a number.
+            let _ = unsafe { LockSetForegroundWindow(LSFW_UNLOCK) };
+        }
+    });
+}
+
+pub(crate) fn clicked(window: isize) {
+    drop(std::thread::spawn(move || {
+        if held::is_held(window) {
+            ask_for(window);
+        }
+    }));
 }
