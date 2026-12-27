@@ -7,32 +7,36 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::Scope;
 
-use engine::Call;
-use engine::guard::Ask;
 use serde_json::{Value, json};
 
-use crate::host::{Host, Peer, Tool};
-use crate::link;
-use crate::question::{Reply, Talk, Through, Waiting};
+use crate::question::{Chat, Reply, Talk, Waiting};
 use crate::rpc::{
-    self, About, INVALID_PARAMS, INVALID_REQUEST, Kind, Message, NO_SUCH_METHOD, Request, Wrong,
+    self, Client, INVALID_PARAMS, INVALID_REQUEST, Kind, Message, NO_SUCH_METHOD, Request, Wrong,
 };
-use crate::tools;
+use crate::{About, Program, lines};
 
 /// More at once than any agent has use for.
 const MOST: usize = 32;
 
+/// Uses of tools with what each was given, by a number of their own.
+type Open<U> = HashMap<u64, (Arc<Talk>, Arc<U>)>;
+
+/// Serves one client until it is gone, and what it asked for has ended.
+pub fn serve(program: &impl Program, from: impl BufRead, to: impl Write + Send + 'static) {
+    Connection::new(program, Box::new(to)).serve(from);
+}
+
 /// A connected client.
-pub(crate) struct Connection<'h> {
-    host: &'h Host,
-    peer: Peer,
+struct Connection<'p, P: Program> {
+    program: &'p P,
+    about: About,
     out: Mutex<Box<dyn Write + Send>>,
     /// Tools in use, by the request that waits for the answer.
     calls: Mutex<HashMap<String, Arc<Talk>>>,
     /// All that aren't over, by a number of their own.
-    talks: Mutex<HashMap<u64, Arc<Talk>>>,
+    talks: Mutex<Open<P::Use>>,
     /// What an older client said when it began.
-    began: Mutex<Option<About>>,
+    began: Mutex<Option<Client>>,
     count: AtomicU64,
     chance: RandomState,
 }
@@ -41,11 +45,11 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-impl<'h> Connection<'h> {
-    pub(crate) fn new(host: &'h Host, out: Box<dyn Write + Send>, peer: Peer) -> Connection<'h> {
+impl<'p, P: Program> Connection<'p, P> {
+    fn new(program: &'p P, out: Box<dyn Write + Send>) -> Connection<'p, P> {
         Connection {
-            host,
-            peer,
+            program,
+            about: program.about(),
             out: Mutex::new(out),
             calls: Mutex::default(),
             talks: Mutex::default(),
@@ -56,9 +60,9 @@ impl<'h> Connection<'h> {
     }
 
     /// Serves until the client is gone, and what it asked for has ended.
-    pub(crate) fn serve(&self, mut from: impl BufRead) {
+    fn serve(&self, mut from: impl BufRead) {
         std::thread::scope(|scope| {
-            while let Some(line) = link::line(&mut from) {
+            while let Some(line) = lines::line(&mut from) {
                 if line.trim_ascii().is_empty() {
                     continue;
                 }
@@ -70,7 +74,7 @@ impl<'h> Connection<'h> {
                 }
             }
             // Whoever asked is gone: nothing more is done for them.
-            for talk in lock(&self.talks).values() {
+            for (talk, _) in lock(&self.talks).values() {
                 talk.end();
             }
         });
@@ -78,11 +82,7 @@ impl<'h> Connection<'h> {
 
     fn send(&self, message: &Value) {
         // If nobody is there any more, reading ends as well.
-        let _ = link::say(&mut *lock(&self.out), message);
-    }
-
-    pub(crate) fn in_chat(&self) -> std::time::Duration {
-        self.host.in_chat
+        let _ = lines::say(&mut *lock(&self.out), message);
     }
 
     fn next(&self) -> u64 {
@@ -91,7 +91,7 @@ impl<'h> Connection<'h> {
 
     /// Something no other agent on this connection can guess: a number, hashed with a key that the
     /// system drew at random.
-    pub(crate) fn token(&self) -> String {
+    fn token(&self) -> String {
         let n = self.next();
         [0, 1].map(|half| format!("{:016x}", self.chance.hash_one((n, half)))).concat()
     }
@@ -100,7 +100,7 @@ impl<'h> Connection<'h> {
         self.send(&rpc::error(id, code, why, None));
     }
 
-    pub(crate) fn reply(&self, reply: Reply) {
+    fn reply(&self, reply: Reply) {
         let (waiting, kind, result) = match reply {
             Reply::Ask { waiting, result } => (waiting, Kind::InputRequired, result),
             Reply::Done { waiting, text, failed } => {
@@ -109,7 +109,7 @@ impl<'h> Connection<'h> {
             }
         };
         lock(&self.calls).remove(&waiting.id.to_string());
-        self.send(&rpc::result(&waiting.id, waiting.modern, kind, result));
+        self.send(&rpc::result(&self.about, &waiting.id, waiting.modern, kind, result));
     }
 
     fn take<'s, 'e>(&'s self, scope: &'s Scope<'s, 'e>, message: &Value) {
@@ -129,18 +129,18 @@ impl<'h> Connection<'h> {
     fn answer<'s, 'e>(&'s self, scope: &'s Scope<'s, 'e>, request: Request) {
         let Request { id, method, params, about } = request;
         let modern = about.is_some();
-        let done = |kind, result| self.send(&rpc::result(&id, modern, kind, result));
+        let done = |kind, result| self.send(&rpc::result(&self.about, &id, modern, kind, result));
         let about = about.or_else(|| lock(&self.began).clone());
         match (method.as_str(), about) {
             ("initialize", _) => {
                 let asked = params["protocolVersion"].as_str().unwrap_or_default();
                 let version = rpc::LEGACY.iter().find(|v| **v == asked).unwrap_or(&rpc::LEGACY[0]);
                 // They can be asked only the old way, which isn't spoken here: the window asks instead.
-                let about = About { client: rpc::name(&params["clientInfo"]), asks: false };
+                let about = Client { name: rpc::name(&params["clientInfo"]), asks: false };
                 *lock(&self.began) = Some(about);
-                let result = json!({"protocolVersion": version, "capabilities": rpc::capabilities(),
-                    "serverInfo": rpc::server(), "instructions": tools::INSTRUCTIONS});
-                self.send(&rpc::result(&id, false, Kind::Complete, result));
+                let result = json!({"protocolVersion": version, "capabilities": rpc::capabilities(&self.about),
+                    "serverInfo": rpc::server(&self.about), "instructions": self.about.instructions});
+                self.send(&rpc::result(&self.about, &id, false, Kind::Complete, result));
             }
             ("ping", _) => done(Kind::Complete, json!({})),
             (_, None) => {
@@ -151,22 +151,23 @@ impl<'h> Connection<'h> {
                 );
             }
             ("server/discover", _) => {
-                let result = json!({"supportedVersions": rpc::versions(), "capabilities": rpc::capabilities(),
-                    "instructions": tools::INSTRUCTIONS});
+                let result = json!({"supportedVersions": rpc::versions(), "capabilities": rpc::capabilities(&self.about),
+                    "instructions": self.about.instructions});
                 done(Kind::Lasting, result);
             }
-            ("tools/list", _) => done(Kind::Lasting, json!({"tools": tools::list()})),
+            ("tools/list", _) => done(Kind::Lasting, json!({"tools": self.about.tools})),
             ("tools/call", Some(about)) => self.call(scope, Waiting { id, modern }, &params, &about),
             _ => self.refuse(&id, NO_SUCH_METHOD, "Method not found"),
         }
     }
 
     /// Uses a tool, or goes on with one that was waiting for the client's user.
-    fn call<'s, 'e>(&'s self, scope: &'s Scope<'s, 'e>, waiting: Waiting, params: &Value, about: &About) {
-        let tool = match Tool::read(params["name"].as_str().unwrap_or_default(), &params["arguments"]) {
+    fn call<'s, 'e>(&'s self, scope: &'s Scope<'s, 'e>, waiting: Waiting, params: &Value, about: &Client) {
+        let what = match self.program.read(params["name"].as_str().unwrap_or_default(), &params["arguments"])
+        {
             None => return self.refuse(&waiting.id, INVALID_PARAMS, "Unknown tool"),
             Some(Err(text)) => return self.reply(Reply::Done { waiting, text, failed: true }),
-            Some(Ok(tool)) => tool,
+            Some(Ok(what)) => what,
         };
         let key = waiting.id.to_string();
         if lock(&self.calls).contains_key(&key) {
@@ -175,8 +176,8 @@ impl<'h> Connection<'h> {
         if let Some(token) = params.get("requestState") {
             let token = token.as_str().unwrap_or_default();
             // Only the request that was asked about can be gone on with, and only once.
-            let known = lock(&self.talks).values().find(|t| t.tool == tool && t.holds(token)).cloned();
-            let Some(talk) = known else {
+            let known = lock(&self.talks).values().find(|(t, w)| **w == what && t.holds(token)).cloned();
+            let Some((talk, _)) = known else {
                 return self.refuse(
                     &waiting.id,
                     INVALID_PARAMS,
@@ -193,7 +194,7 @@ impl<'h> Connection<'h> {
         let mut talks = lock(&self.talks);
         if talks.len() >= MOST {
             // Answers nobody came back for make room first.
-            talks.retain(|_, t| !t.kept());
+            talks.retain(|_, (t, _)| !t.kept());
         }
         let full = talks.len() >= MOST;
         drop(talks);
@@ -201,16 +202,15 @@ impl<'h> Connection<'h> {
             let text = "Too many calls at once. Wait for one to finish.".to_owned();
             return self.reply(Reply::Done { waiting, text, failed: true });
         }
-        let known = self.host.who.is(&self.peer, &about.client);
-        let talk = Arc::new(Talk::new(self.next(), tool, waiting));
+        let caller = self.program.caller(&about.name);
+        let (talk, what) = (Arc::new(Talk::new(self.next(), waiting)), Arc::new(what));
         lock(&self.calls).insert(key, Arc::clone(&talk));
-        lock(&self.talks).insert(talk.number, Arc::clone(&talk));
-        let through = about.asks && known.speaks_for_person;
+        lock(&self.talks).insert(talk.number, (Arc::clone(&talk), Arc::clone(&what)));
+        let asks = about.asks;
         scope.spawn(move || {
-            let chat = Through { connection: self, talk: Arc::clone(&talk), window: self.host.window() };
-            let person: &dyn Ask = if through { &chat } else { &chat.window };
-            let call = Call { caller: known.caller, person, cancelled: &|| talk.ended() };
-            let out = self.host.tool(&talk.tool, &call);
+            let (token, send) = (|| self.token(), |reply| self.reply(reply));
+            let chat = Chat { talk: &talk, asks, token: &token, send: &send };
+            let out = self.program.run(&what, caller, &chat);
             let reply = talk.finish(out.text, out.failed);
             // Kept if nobody was there to be told: they may still come back.
             if reply.is_some() || talk.ended() {

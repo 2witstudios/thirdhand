@@ -10,12 +10,11 @@
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 
+use asking::{line, say};
 use serde_json::{Value, json};
 
 /// Both ends have to speak the same. Raised when the first line changes its meaning.
 const VERSION: u64 = 1;
-/// The longest line taken from anyone.
-const LONGEST: u64 = 4_000_000;
 
 /// What the process that stays is wanted for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -49,22 +48,6 @@ impl Want {
     fn word(self) -> &'static str {
         Want::ALL.iter().find(|(want, _)| *want == self).map_or("", |(_, w)| w)
     }
-}
-
-/// Reads one line without its end. Nothing when there are no more, or it is too long to be one of ours.
-pub(crate) fn line(from: &mut impl BufRead) -> Option<Vec<u8>> {
-    let mut line = Vec::new();
-    from.take(LONGEST).read_until(b'\n', &mut line).ok()?;
-    // Cut off in the middle, it isn't what was sent.
-    (line.pop() == Some(b'\n')).then_some(line)
-}
-
-/// Writes one line, at once.
-pub(crate) fn say(to: &mut impl Write, message: &Value) -> io::Result<()> {
-    let mut line = message.to_string().into_bytes();
-    line.push(b'\n');
-    to.write_all(&line)?;
-    to.flush()
 }
 
 /// What the other end wants, from its first line.
