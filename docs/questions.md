@@ -43,7 +43,17 @@ It isn't for the rest of the window. If a message's text changes while its Send 
 
 ## 5. Knowing that the client is PurePoint
 
-Not built. Until it is, nobody is vouched for, and every question goes to thirdhand's window. On the Mac it comes with `app/mac`, behind `Who`. What follows is the plan; what is marked [to test] hasn't been tried.
+Not built. It comes with `app/mac` (HAND-3.1), behind `Who`. Until then nobody is vouched for, nothing is let through in between, and every question goes to thirdhand's window. What follows is the plan. What is marked [to test] hasn't been tried, and what is marked [source] was read in PurePoint's code and not tried either.
+
+**PurePoint's daemon connects to thirdhand's socket itself** for questions that go to a chat. The first line of [`link`](../crates/server/src/link.rs) allows that already. The relay, `thirdhand mcp`, stays for everyone else. Its signature is thirdhand's own, whoever started it, so nothing that comes through it is vouched for.
+
+**The app introduces its daemon.** The daemon is a program of its own, `pu-engine`, and agents can run it too, with a home of their own. A signature on it says which program it is, not who started it. `launchd` doesn't start it either: PurePoint.app does, as its child. So:
+
+1. PurePoint.app connects to thirdhand. thirdhand checks it by its audit token and the app's own requirement, as below.
+2. The app gives thirdhand the audit token of its daemon.
+3. thirdhand vouches for that token only, until that process ends. A `pu-engine` that an agent started is never introduced.
+
+### Checking the app
 
 **Never by process ID.** The system gives numbers out again. Between looking one up and checking its signature, the program behind it can end or turn into another. `Peer::process` is for showing, not for trust.
 
@@ -51,18 +61,25 @@ Not built. Until it is, nobody is vouched for, and every question goes to thirdh
 
 1. Take the token of the other end from the connection itself, when it is accepted: `getsockopt(SOL_LOCAL, LOCAL_PEERTOKEN)`. Whether the kernel notes it when the peer connects, or looks the process up when asked, decides if this is safe [to test: connect, hand the socket to a child, end, and ask]. If it looks up, use XPC, where the kernel puts the sender's token on every message and `xpc_connection_set_peer_code_signing_requirement` has the system check it.
 2. `SecCodeCopyGuestWithAttributes` with `kSecGuestAttributeAudit` gives the running code of that token.
-3. `SecCodeCheckValidity` against a designated requirement written into thirdhand: Apple's chain, a Developer ID certificate, PurePoint's team and its identifier.
+3. `SecCodeCheckValidity` against a designated requirement written into thirdhand: Apple's chain, a Developer ID certificate, PurePoint's team, and the identifier of the app, not the daemon's.
 
        anchor apple generic
          and certificate 1[field.1.2.840.113635.100.6.2.6] exists
          and certificate leaf[field.1.2.840.113635.100.6.1.13] exists
          and certificate leaf[subject.OU] = "<team ID>"
-         and identifier "<the daemon's identifier>"
+         and identifier "com.2witstudios.PurePoint"
 
 4. Refuse it if it isn't running with the hardened runtime, or has `get-task-allow`, `disable-library-validation` or `allow-dyld-environment-variables`: another program could then put its own code inside.
 5. Anything that fails means not vouched for. The question goes to the window.
 
-Two things stand in the way, and no signature solves them:
+### Can an agent get the real app to introduce a daemon of its choice?
 
-- **The other end isn't PurePoint.** PurePoint starts `thirdhand mcp`, and that relay is what connects. Its signature is thirdhand's own, whoever started it. Either PurePoint connects to the host's socket itself, which the first line of [`link`](../crates/server/src/link.rs) allows already, or the relay has to vouch for its parent, which is weaker. The first is better.
-- **PurePoint's daemon and its command line are one program, `pu`,** and agents may run it. A signature says "this is `pu`", not "this is the daemon the person started". An agent could start a second one with a home of its own, and answer there. The daemon needs an identifier of its own that no agent's command has, or has to be the one that `launchd` started for the person.
+This has to be answered on a hosted Mac before any of it is built. If an agent can, the plan is chosen again. PurePoint's code as it is now suggests three ways:
+
+- **Its environment.** The app starts `pu-engine` with the environment it was started with itself, and the daemon takes its home from `HOME` [source]. An agent can start a second copy of the app with another `HOME`. The daemon it starts then keeps its state where the agent says, and doesn't know that agent as one of its own [to test].
+- **A daemon that was there first.** The app takes over a daemon that already answers, if its file is the same as the app's own [source]. An agent can start the real `pu-engine` before the app does. So being the daemon the app uses is not enough: it has to be one the app started.
+- **A replaced helper.** With no `pu-engine` in its bundle, the app looks for one in `PATH` and then in `~/.cargo/bin` [source]. An agent can copy the app, take the helper out and start the copy. The app's own program is still signed, and whether checking the running app notices the missing helper is open [to test].
+
+What would close them, if the tests bear it out: the app introduces only a process it started itself, from its own bundle, with an environment it made itself and the home from the user's account; and thirdhand also checks the introduced process by its token, against PurePoint's team and the identifier `pu-engine`.
+
+One thing no introduction closes. PurePoint counts a process it can't trace to an agent as the person, for example one started through `launchctl` or `ssh localhost`, and its contract says so. An agent with a full shell can answer the real daemon that way.

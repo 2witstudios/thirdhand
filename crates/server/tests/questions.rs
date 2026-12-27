@@ -251,3 +251,32 @@ fn text_from_an_app_cannot_begin_a_line_of_ours() {
     has(&server::words(&question), "a… and 501 more characters\nIt costs money.");
     assert!(server::words(&question).starts_with(" a"));
 }
+
+#[test]
+fn nothing_hidden_in_a_name_reaches_the_person() {
+    let desk = form();
+    desk.client().act("Form", risky());
+    let mut question = desk.person.asked.lock().unwrap()[0].clone();
+    let ranges = [
+        0xad..=0xad,
+        0x61c..=0x61c,
+        0x180e..=0x180e,
+        0x200b..=0x200f,
+        0x2028..=0x202e,
+        0x2060..=0x206f,
+        0xfeff..=0xfeff,
+        0xfff9..=0xfffb,
+        0xe0000..=0xe007f,
+    ];
+    for hidden in ranges.into_iter().flatten().filter_map(char::from_u32) {
+        let name = format!("Del{hidden}ete");
+        (question.app, question.window, question.caller) = (name.clone(), name.clone(), name.clone());
+        question.what = format!("“{name}”");
+        let all = format!("{}\n{}", server::heading(&question), server::words(&question));
+        assert!(!all.contains(hidden), "U+{:04X}", hidden as u32);
+        assert_eq!(all.matches("Del ete").count(), 4, "U+{:04X}", hidden as u32);
+    }
+    // What anyone can see stays as it is.
+    question.what = "“Löschen 删除 حذف 👍🏽 ❤️”".into();
+    has(&server::words(&question), "“Löschen 删除 حذف 👍🏽 ❤️”");
+}
