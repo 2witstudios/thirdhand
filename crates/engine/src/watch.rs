@@ -302,7 +302,7 @@ impl Lease<'_, '_> {
         let Judged { mut seen, takes } = judged;
         loop {
             let now = self.watch.read_until(Scope::Visible, end).map_err(Undone::Over)?;
-            if *now != *seen {
+            if !now.alike(&seen) {
                 if self.watch.now() + takes * 2 >= end {
                     return Err(Undone::Over(failed(TOO_LARGE)));
                 }

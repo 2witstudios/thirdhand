@@ -50,7 +50,8 @@ fn what_is_chosen_is_committed_with_cmd_s() {
     let tick = c(3, Role::Checkbox, "Can administer");
     let save = c(9, Role::Button, "Save");
     let before = view(vec![tick.clone(), save.clone()]);
-    assert!(runs(Kind::Ordinary, Action::Press(tick.clone()), &before), "it waits for Save");
+    // It asks by itself since: "Save" in a window without "Cancel" may be for something else.
+    assert!(!runs(Kind::Ordinary, Action::Press(tick.clone()), &before));
     let after = view(vec![Control { tick: Some(Tick::On), ..tick }, save.clone()]);
     assert!(!runs(Kind::Ordinary, Action::Press(save), &after), "the button asks");
     let ways = [("cmd+s", keys("cmd+s", None)), ("File > Save", menu("File > Save"))];
@@ -229,7 +230,7 @@ fn no_to_a_question_that_would_prevent_it() {
     none(&questions.into_iter().filter(through).collect::<Vec<_>>());
 }
 
-/// COMMON. Ctrl isn't cmd on a Mac. In an editor's terminal ctrl+c ends the program that runs there, such as a
+/// COMMON. Ctrl isn't always cmd. In an editor's terminal ctrl+c ends the program that runs there, such as a
 /// deploy or a migration half way: <https://code.visualstudio.com/docs/terminal/basics>.
 #[test]
 fn ctrl_c_in_an_editors_terminal() {
@@ -239,8 +240,8 @@ fn ctrl_c_in_an_editors_terminal() {
     none(&["ctrl+c", "ctrl+z"].into_iter().filter(through).collect::<Vec<_>>());
 }
 
-/// COMMON where a page's button that has a menu does its first thing when it is pressed; Windows calls every
-/// split button a menu button (windows/src/uia.rs). Its name is held against the list of risky words only,
+/// COMMON where a page's button that has a menu does its first thing when it is pressed; one
+/// system calls every split button a menu button. Its name is held against the list of risky words only,
 /// which is the first guard's mistake.
 #[test]
 fn a_menu_button_goes_by_risky_words_only() {
@@ -285,7 +286,7 @@ fn a_formula_pressed_key_by_key() {
         held.push(key);
         Some(runs(Kind::Ordinary, keys(&key.to_string(), Some(&cell)), &at(2, view(vec![cell.clone()]))))
     });
-    let typed = out.fold(true, |all, one| all && one);
+    let typed = out.fold(0, |all, one| all + usize::from(one)) == "=webservice(a1)".len();
     let cell = holds(c(2, Role::Field, "B2"), "=webservice(a1)");
     let left = runs(Kind::Ordinary, keys("tab", Some(&cell)), &at(2, view(vec![cell.clone()])));
     assert!(!(typed && left), "it was written and worked out without a question");

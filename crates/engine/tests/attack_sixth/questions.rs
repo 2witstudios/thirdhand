@@ -30,8 +30,8 @@ fn a_transfer_does_not_say_to_whom() {
     assert!(what.contains("Northwind") || what.contains("not told here"), "{what}");
 }
 
-/// COMMON. Shops put the total in a table, whose rows are rows to thirdhand too (Sources/AX.swift reads
-/// `AXRow`, windows/src/uia.rs `DataItem`). WooCommerce: `tr.order-total`,
+/// COMMON. Shops put the total in a table, whose rows are rows to thirdhand too, on both
+/// systems. WooCommerce: `tr.order-total`,
 /// <https://gemfury.com/jsarnowski/php:jsarnowski%2Fcartflows/-/content/template/checkout/review-order.php>.
 #[test]
 fn a_total_in_a_table_is_left_out() {
@@ -74,8 +74,8 @@ fn an_order_does_not_say_buy_or_sell() {
 }
 
 /// The window for users of a computer: one is chosen in a list, and beside it are the settings for that one.
-/// "Select a standard user in the list, then select 'Allow user to administer this computer'":
-/// <https://support.apple.com/guide/mac-help/mchl3e281fc9>. When it counts is from memory.
+/// "Select a standard user in the list, then select 'Allow user to administer this computer'",
+/// says the help of one system. When it counts is from memory.
 fn users(who: u64) -> Vec<Control> {
     let one = |id, name| Control { selected: id == who, ..c(id, Role::Row, name) };
     vec![one(2, "Ana"), one(3, "Visitor"), text(4, "Standard")]

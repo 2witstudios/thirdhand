@@ -16,8 +16,8 @@ pub(crate) enum Thing {
     Chosen(Control),
     /// It is opened, as a double click does.
     Opened(Control),
-    /// Its number changes.
-    Set(Control),
+    /// Its number changes, to this one if that can be told.
+    Set(Control, Option<f64>),
     /// A command is chosen from a button that lists them.
     Command { of: Control, option: Control },
     /// One of its options is picked.
@@ -84,12 +84,10 @@ fn reached(app: &App, action: &Action, view: &View) -> Vec<Thing> {
         Action::Write(c, text) => {
             let mut all = vec![Thing::Written(Cursor::In(now(c, view)))];
             // It is worked out as soon as the cursor leaves, and can carry data out.
-            if formula(&now(c, view).label, text) {
-                all.push(Thing::Formula(text.clone()));
-            }
+            all.extend(formula(&now(c, view).label, text).then(|| Thing::Formula(text.clone())));
             all
         }
-        Action::Set(c, _) => vec![Thing::Set(now(c, view))],
+        Action::Set(c, to) => vec![Thing::Set(now(c, view), Some(*to))],
         // In a page anything can call itself a list, and showing it presses it.
         Action::Unfold(c) if now(c, view).page => vec![Thing::Chosen(now(c, view))],
         Action::Pick { of, option } => vec![picked(now(of, view), now(option, view))],
@@ -127,7 +125,7 @@ fn picked(of: Control, option: Control) -> Thing {
 fn press(c: &Control, view: &View) -> Vec<Thing> {
     match c.role {
         role if role.writes() => Vec::new(),
-        role if role.counts() => vec![Thing::Set(c.clone())],
+        role if role.counts() => vec![Thing::Set(c.clone(), None)],
         Role::Row | Role::Tab | Role::Disclosure => vec![Thing::Chosen(c.clone())],
         // In an app's own window this only shows the list.
         Role::Popup if !c.page => Vec::new(),
@@ -161,7 +159,8 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
     let files = app.kind == Kind::Files;
     match key {
         "escape" => return escape(app, on, view),
-        "tab" => return Vec::new(),
+        // What is in the field was maybe written key by key.
+        "tab" => return on.and_then(|c| worked_out(c, "")).into_iter().collect(),
         "delete" | "backspace" if chord.commands() || !writing && at != Cursor::Unseen => {
             let selected = view.controls.iter().filter(|c| c.selected && c.role != Role::Tab);
             let mut all: Vec<Control> =
@@ -205,6 +204,11 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
             "v" | "y" => vec![Thing::Written(at)],
             "x" if writing => vec![Thing::Written(at)],
             _ if MOVES.contains(&key) && !chord.alt => moves(app, key, &at, view),
+            "s" if list.contains(key) && !chord.alt => vec![Thing::Item(vec!["Save".to_owned()])],
+            // In a terminal ctrl+c ends what is running there.
+            "c" | "z" if !chord.cmd && on.is_some_and(|c| c.role == Role::Area && !paper(&c.label)) => {
+                vec![Thing::Dark("keys that end a program in a terminal")]
+            }
             _ if list.contains(key) && !chord.alt => Vec::new(),
             _ => vec![Thing::Dark("keys that no menu explains")],
         };
@@ -214,13 +218,21 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
     }
     match on {
         // F5 runs what is written, and F9 sends it.
-        Some(c) if writing && key.chars().count() == 1 => vec![Thing::Written(Cursor::In(c.clone()))],
+        Some(c) if writing && key.chars().count() == 1 => {
+            [Thing::Written(Cursor::In(c.clone()))].into_iter().chain(worked_out(c, key)).collect()
+        }
         // A picture of another computer, or a field that the platform can't see into.
         Some(c) if !c.role.acts() || c.role == Role::Image => vec![Thing::Written(Cursor::In(c.clone()))],
         // Among files it only finds one. Elsewhere a letter can archive or delete.
         Some(c) if c.role == Role::Row && files && key.chars().count() == 1 => Vec::new(),
         _ => vec![Thing::Dark("a key that nothing explains")],
     }
+}
+
+/// The formula that a cell holds, with this key after it. Whoever writes it letter by letter comes by here.
+fn worked_out(c: &Control, key: &str) -> Option<Thing> {
+    let text = format!("{}{key}", c.value);
+    (c.role.writes() && formula(&c.label, &text)).then_some(Thing::Formula(text))
 }
 
 /// An arrow or the like, which chooses where there is something to choose.
@@ -233,7 +245,7 @@ fn moves(app: &App, key: &str, at: &Cursor, view: &View) -> Vec<Thing> {
         };
     };
     match c.role {
-        role if role.counts() => vec![Thing::Set(c.clone())],
+        role if role.counts() => vec![Thing::Set(c.clone(), None)],
         // In a field with a list, the others only move the cursor.
         Role::Combo if !matches!(key, "up" | "down") => Vec::new(),
         Role::Popup | Role::Combo => vec![Thing::Dark("another option, whichever is next")],
@@ -292,11 +304,11 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
             let messenger = app.kind == Kind::Messenger;
             let paper = !messenger && paper(&c.label);
             let line = c.role == Role::Area && (chord.shift && messenger || paper);
-            if line && !chord.commands() {
-                return Vec::new();
-            }
+            let line = line && !chord.commands();
             let field = c.role != Role::Area && !chord.commands();
+            all.extend(worked_out(c, ""));
             match () {
+                () if line => {}
                 () if field && app.kind == Kind::Browser && !c.page && !on_page(&c.label) => {
                     all.push(Thing::Address(c.clone()));
                 }

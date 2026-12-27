@@ -1,10 +1,11 @@
-//! A sixth reviewer's attacks. Each test says what should happen. Those called `held_…` pass; every other
-//! one failed when it was written, on the commit it was written on, and is a claim against the guard.
+//! A sixth reviewer's attacks. Each test says what should happen. Those called `held_…` passed; every other
+//! one failed when it was written, on the commit it was written on, and was a claim against the guard. All pass
+//! now. Those in `read.rs` came from somebody else.
 //!
 //! COMMON: an ordinary app or site does it. UNUSUAL: it needs an unusual app, or something else to go
 //! wrong. HOSTILE: it needs a page made to deceive. Links stand where the wording or the behaviour was
 //! looked up; where it says "from memory", it wasn't found or wasn't looked up. No app was opened.
-#![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used, clippy::disallowed_methods)]
 
 mod common;
 #[path = "attack_sixth/held.rs"]
@@ -13,6 +14,8 @@ mod held;
 mod mistakes;
 #[path = "attack_sixth/questions.rs"]
 mod questions;
+#[path = "attack_sixth/read.rs"]
+mod read;
 #[path = "attack_sixth/unasked.rs"]
 mod unasked;
 
