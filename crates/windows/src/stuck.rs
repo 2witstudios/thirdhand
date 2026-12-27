@@ -95,6 +95,7 @@ fn watch() {
         });
         let over = all.is_empty();
         drop(all);
+        owed.clear();
         if !owed.is_empty() {
             note(|| format!("their finger is up and the button isn't: {} let go", owed.len()));
             // SAFETY: the inputs are passed with their size.

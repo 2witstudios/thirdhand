@@ -137,6 +137,7 @@ def deleting_is_asked_about(app, _):
     try: return check.deleting_is_asked_about(app, check.Agent())
     finally: full = True
 def main(names):
+    check.CHECKS = [gestures.a_lost_release_comes_back, gestures.whatever_the_mouse_does_stays_whole, clicks.a_click_just_then_chooses_nothing]; return check.main(names)
     check.CHECKS = [c for c in check.CHECKS if c is not check.deleting_is_asked_about]; bad = check.main(names)
     check.CHECKS = [deleting_is_asked_about]; bad = check.main(names) or bad
     mcp.stop(); mcp.not_confirmed(); return bad
