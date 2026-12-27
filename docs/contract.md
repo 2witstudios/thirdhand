@@ -445,12 +445,13 @@ No system says who it was, so only the first is certain. Nothing that needs the 
 
 - **It says what the system said, never what we hope for.** Asking for the front to go back doesn't change the record. The system's report does.
 - **An app we borrow the front for isn't the person's**, however late its report comes: up to half a second after we gave the front back, it is still our doing.
+- **Asking an app to come forward can't be taken back.** One that hangs does it when it wakes, long after we gave up. That is still our doing, and it goes back at once, even if the person was typing or another app was borrowed since. This ends half a second after the app has answered anything again, or a minute after we gave up. If the person themselves goes to that app before then, it goes back once.
 - **If it comes forward again later** by itself, it goes back once. If the person touched something just before, it is theirs.
 - **If the person goes to another app meanwhile**, that one gets the front.
 - **What isn't known counts as the person's.** After the start, sleep, a locked screen or a change of desktop, nothing is known until the system has been read afresh. Until then the front isn't borrowed, since it couldn't be given back; a step that needs it waits up to 10 seconds and then fails, saying so.
 
 Borrowing takes 250 ms at most, of which the last 50 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. As long as it hasn't reported that our app came forward, what it says is from before that, and doesn't count. If that doesn't help within another 100 ms, 400 ms after the borrowing began at the latest, the step's receipt says `The front couldn't be given back: the app may still be in front of the person's.` The log has the same for every borrowing: the permit, whose app it was, how long, and whether the front went back.
 
-The app in front may not be the one with the keyboard: a panel can have the keys while another app is in front. The record says nothing about the keyboard.
+The app in front may not be the one with the keyboard: a panel can have the keys while another app is in front. The record says nothing about the keyboard, and no system reports it. So the platform asks who has the keyboard just before it sends keys. If that is another app, or the system can't say, no keys are sent.
 
-The half second, the second, the 50 and the 100 ms are chosen and not measured on a real desktop yet.
+Measured in one run on a hosted Mac (macOS 26): the report comes after 5 ms, at most 11 (39 changes). An app that hung took the front about 1.4 s after it was asked, 8 times of 8, though the call had given up after 0.3 s. The half second, the second, the minute, the 50 and the 100 ms are chosen.
