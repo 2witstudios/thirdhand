@@ -48,7 +48,6 @@ struct Page: View {
     }
 
     func clear(after ms: Int) {
-        status = "Clearing…"
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms)) { Log.write("cleared", "Note", note); note = ""; status = "Cleared" }
     }
 }

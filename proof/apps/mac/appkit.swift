@@ -47,7 +47,6 @@ final class App: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSTableVi
         DispatchQueue.main.asyncAfter(deadline: .now() + Content.late) { self.status.stringValue = "All is well"; Log.write("answered", "Check") }
     }
     @objc func clear(_ b: NSButton) {
-        status.stringValue = "Clearing…"
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(b.tag)) { Log.write("cleared", "Note", self.note.stringValue); self.note.stringValue = ""; self.status.stringValue = "Cleared" }
     }
     @objc func rename() {
