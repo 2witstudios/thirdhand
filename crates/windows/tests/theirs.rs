@@ -309,11 +309,12 @@ fn does_the_key_arrive() {
     let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
     let (engine, call) = at_full();
     let told = || std::fs::read_to_string(folder.join("someone.txt")).unwrap_or_default().lines().count();
-    for round in 0..24 {
-        let how = ["joined", "asked", "forced"][round % 3];
+    for round in 0..30 {
+        let how = ["step only", "joined", "step only", "asked", "step only", "forced"][round % 6];
         person(&format!("clicks {theirs}"));
         pass(&form.hands, 1100);
         engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
+        let state = format!("agent's {} theirs {}", focus(other), focus(theirs));
         let (since, mut came) = (form.hands.person().front.since, false);
         match how {
             "joined" => switch_to(shown(other)),
@@ -334,6 +335,7 @@ fn does_the_key_arrive() {
             println!("  theirs {theirs} other {other}, now {:?} {}", form.front(), person::what_is_in_front());
             all.iter().for_each(|l| println!("  {l}"));
         }
+        println!("  before: {state}");
         println!("{how}: came {came}, back {front}, key arrived {}, {at}", told() > before);
     }
 }
