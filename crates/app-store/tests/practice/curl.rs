@@ -3,14 +3,11 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::path::PathBuf;
-use std::process::Command;
 use std::thread::{self, JoinHandle};
 
 use app_store::wire::{Body, Curl, Request, Sent, Wire};
 
 use crate::bench::Desk;
-use asc::api::key;
 
 /// Takes one request, answers with these bytes, and returns what it was sent.
 fn server(answer: &'static str) -> (String, JoinHandle<Vec<u8>>) {
@@ -91,8 +88,12 @@ fn a_cut_connection_is_unknown_and_a_closed_door_is_not_sent() {
 #[test]
 fn curl_never_gets_the_key_and_shows_no_token() {
     use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
+
+    use asc::api::key;
+
     let desk = Desk::new();
-    let curl: PathBuf = desk.dir.join("curl");
+    let curl = desk.dir.join("curl");
     let script = "#!/bin/sh\nd=$(dirname \"$0\")\necho \"$@\" >> \"$d/args\"; env >> \"$d/env\"; cat >> \"$d/told\"\nprintf '\\n401 '\n";
     fs::write(&curl, script).unwrap();
     fs::set_permissions(&curl, fs::Permissions::from_mode(0o755)).unwrap();

@@ -20,6 +20,7 @@ impl KeyFile {
         sweep();
         let folder = env::temp_dir().join(format!("{NAME}{}", process::id()));
         let mut new = DirBuilder::new();
+        new.recursive(false);
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut new, 0o700);
         // Fails when it is there already, so nobody can have put a folder of theirs in its place.

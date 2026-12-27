@@ -30,6 +30,15 @@ jobs:
         timeout-minutes: 3
         run: proof/apps/asc/walk.py target/debug/asc
 
+  # check.sh lints on Linux, and whoever builds this does on a Mac.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - run: cargo clippy --locked --quiet -p app-store -p asc --all-targets -- -D warnings
+
   # What Linux can't show: Xcode itself, as far as it goes without an account. Uploads nothing.
   archive:
     # Hosted Macs are scarce: a pull request onto another one waits until that is merged.
