@@ -1,0 +1,227 @@
+//! The answer an agent reads. Our words and its own outside the marks; the app's words inside.
+
+use std::collections::HashSet;
+use std::fmt::Write;
+
+use crate::receipt::Receipt;
+use crate::run::Run;
+use crate::step::Step;
+use crate::text::{clip, fence, harmless, one_line};
+use crate::view::{File, View};
+
+/// Characters in a whole answer, and in its parts. The window gets what the others leave.
+const LONGEST: usize = 16_000;
+const RECEIPTS: usize = 6_000;
+const ALONG: usize = 3_000;
+/// Room for headings, marks and advice.
+const SPARE: usize = 600;
+/// A window with no more lines than this is cheaper to show than to ask for.
+const SMALL: usize = 40;
+
+/// The answer to `act`.
+pub(crate) fn act(run: &Run<'_>, steps: &[Step], receipts: &[Receipt], first: &View) -> String {
+    let mut out = summary(steps.len(), receipts);
+    let lines = lines(run, steps, receipts);
+    let size: usize = lines.iter().map(|(_, l)| l.chars().count() + 1).sum();
+    if size <= RECEIPTS {
+        lines.iter().for_each(|(_, l)| push(&mut out, l))
+    } else {
+        short(&mut out, &lines)
+    }
+    let along = along(run, receipts, first);
+    if !along.is_empty() {
+        let _ = write!(out, "\nAlong the way:\n{}", fence(&run.watch.app.name, &along));
+    }
+    let refs = &run.seat.borrow().refs;
+    let mut now = refs.lines(&run.seen);
+    let mut heading = "Window now:";
+    if now.len() > SMALL {
+        let before: HashSet<String> = refs.lines(first).into_iter().collect();
+        now.retain(|l| !before.contains(l));
+        heading = "New or changed in the window:";
+    }
+    if now.is_empty() {
+        out.push_str("\nNothing in the window is new.");
+        return out;
+    }
+    let _ = write!(out, "\n{heading}\n");
+    window(&mut out, &run.watch.app.name, &now, run.seen.cut);
+    out
+}
+
+/// A window's lines, as many as fit, and how to get the rest.
+pub(crate) fn window(out: &mut String, app: &str, lines: &[String], cut: bool) {
+    let mut room = LONGEST.saturating_sub(out.chars().count() + SPARE + app.chars().count());
+    let fits = lines.iter().take_while(|l| {
+        let size = l.chars().count() + 1;
+        let fits = size <= room;
+        room = room.saturating_sub(size);
+        fits
+    });
+    let shown = fits.count();
+    out.push_str(&fence(app, &lines[..shown]));
+    if shown < lines.len() {
+        let _ = write!(out, "\n({} more lines; look with a `filter` to see them)", lines.len() - shown);
+    }
+    if cut {
+        out.push_str("\n(The window has more controls than were read; look with a `filter`.)");
+    }
+}
+
+fn push(out: &mut String, line: &str) {
+    out.push('\n');
+    out.push_str(line);
+}
+
+/// The endings, in the order an agent should worry about them.
+#[derive(Clone, Copy, PartialEq)]
+enum End {
+    Confirmed,
+    Sent,
+    Refused,
+    Failed,
+    NotRun,
+}
+
+const ENDS: [(End, &str); 5] = [
+    (End::Confirmed, "confirmed"),
+    (End::Sent, "sent but NOT confirmed"),
+    (End::Refused, "refused"),
+    (End::Failed, "failed"),
+    (End::NotRun, "not run"),
+];
+
+fn end(receipt: Option<&Receipt>) -> End {
+    match receipt {
+        Some(Receipt::Confirmed(_)) => End::Confirmed,
+        Some(Receipt::Sent(_)) => End::Sent,
+        Some(Receipt::Refused(_)) => End::Refused,
+        Some(Receipt::Failed(_)) => End::Failed,
+        None => End::NotRun,
+    }
+}
+
+fn summary(steps: usize, receipts: &[Receipt]) -> String {
+    let s = if steps == 1 { "" } else { "s" };
+    let count = |e: End| (0..steps).filter(|i| end(receipts.get(*i)) == e).count();
+    let parts: Vec<String> = ENDS
+        .iter()
+        .map(|(e, word)| (count(*e), word))
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, w)| format!("{n} {w}"))
+        .collect();
+    if count(End::Confirmed) == steps && steps > 1 {
+        return format!("{steps} steps, all confirmed.");
+    }
+    format!("{steps} step{s}: {}.", parts.join(", "))
+}
+
+fn lines(run: &Run<'_>, steps: &[Step], receipts: &[Receipt]) -> Vec<(End, String)> {
+    let line = |(i, step): (usize, &Step)| {
+        let n = i + 1;
+        let receipt = receipts.get(i);
+        let mut line = match receipt {
+            Some(r) => format!("{n}. {}", r.line(&step.to_string())),
+            None => format!("{n}. not run: {step}."),
+        };
+        if matches!(receipt, Some(Receipt::Confirmed(_))) && run.changed_since(n) {
+            line.push_str(" Since then it has changed.");
+        }
+        (end(receipt), line)
+    };
+    steps.iter().enumerate().map(line).collect()
+}
+
+/// For a very long list: the steps that need a look in full, as far as they fit, and the rest by number.
+fn short(out: &mut String, lines: &[(End, String)]) {
+    let mut room = RECEIPTS;
+    for (kind, name) in ENDS {
+        let mut left = Vec::new();
+        for (i, (_, line)) in lines.iter().enumerate().filter(|(_, (e, _))| *e == kind) {
+            let size = line.chars().count() + 1;
+            if matches!(kind, End::Confirmed | End::NotRun) && !line.ends_with("changed.") || size > room {
+                left.push(i + 1);
+            } else {
+                room -= size;
+                push(out, line);
+            }
+        }
+        if !left.is_empty() {
+            push(out, &format!("{name}: steps {}.", ranges(&left)));
+        }
+    }
+}
+
+/// "1-4, 7".
+fn ranges(numbers: &[usize]) -> String {
+    let mut parts: Vec<(usize, usize)> = Vec::new();
+    for &n in numbers {
+        match parts.last_mut() {
+            Some((_, to)) if *to + 1 == n => *to = n,
+            _ => parts.push((n, n)),
+        }
+    }
+    let part =
+        |(from, to): &(usize, usize)| if from == to { from.to_string() } else { format!("{from}-{to}") };
+    clip(&parts.iter().map(part).collect::<Vec<_>>().join(", "), 1_000)
+}
+
+/// What the steps met that the window doesn't show any more: messages, settings on other pages, options,
+/// and what became of the open files.
+fn along(run: &Run<'_>, receipts: &[Receipt], first: &View) -> Vec<String> {
+    let shown: HashSet<&str> = run.seen.texts().collect();
+    let mut all: Vec<(usize, String)> = Vec::new();
+    for (i, r) in receipts.iter().enumerate() {
+        all.extend(r.seen().iter().map(|s| (i + 1, s.clone())));
+    }
+    let gone = run.said.iter().filter(|(_, t)| !shown.contains(t.as_str()));
+    all.extend(gone.map(|(n, t)| (*n, format!("it said \"{}\"", one_line(t)))));
+    let elsewhere = run.left.iter().filter(|l| run.seen.get(l.id).is_none());
+    all.extend(run.offered.iter().cloned());
+    all.extend(elsewhere.map(|l| (l.step, format!("left {}", l.line))));
+    all.sort_by_key(|(n, _)| *n);
+    let mut lines: Vec<String> =
+        all.into_iter().map(|(n, t)| format!("step {n}: {}", one_line_long(&t))).collect();
+    lines.extend(run.seen.files.iter().map(|f| file(f, first)));
+    // The latest matter most.
+    let mut room = ALONG;
+    let keep = lines.iter().rev().take_while(|l| {
+        let size = l.chars().count() + 1;
+        let fits = size <= room;
+        room = room.saturating_sub(size);
+        fits
+    });
+    let from = lines.len() - keep.count();
+    lines.split_off(from)
+}
+
+fn one_line_long(s: &str) -> String {
+    clip(&s.replace(['\n', '\r'], "⏎"), 300)
+}
+
+/// Apps don't reliably say whether a document is saved. The file does.
+fn file(f: &File, first: &View) -> String {
+    let same = first.files.contains(f);
+    format!("file \"{}\" was {}written in this call", one_line(&f.path), if same { "not " } else { "" })
+}
+
+/// The answer to `look`.
+pub(crate) fn look(app: &str, view: &View, lines: &[String], filter: Option<&str>) -> String {
+    let mut out = String::new();
+    if lines.is_empty() {
+        return "It has no window, or shows nothing to thirdhand.".to_owned();
+    }
+    match filter.map(str::to_lowercase).filter(|f| !f.is_empty()) {
+        None => window(&mut out, app, lines, view.cut),
+        Some(want) => {
+            let some: Vec<String> =
+                lines.iter().filter(|l| l.to_lowercase().contains(&want)).cloned().collect();
+            if some.is_empty() {
+                let want = harmless(&clip(&one_line(&want), 80));
+                return format!("Nothing matches \"{want}\" in {} lines.", lines.len());
+            }
+            window(&mut out, app, &some, view.cut);
+        }
+    }
+    out
+}

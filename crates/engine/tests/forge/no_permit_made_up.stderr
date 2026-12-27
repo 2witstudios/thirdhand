@@ -1,0 +1,23 @@
+error[E0603]: struct `Leave` is private
+ --> tests/forge/no_permit_made_up.rs:4:37
+  |
+4 | fn permit(leave: Box<engine::guard::Leave>) -> Permit {
+  |                                     ^^^^^ private struct
+  |
+note: the struct `Leave` is defined here
+ --> src/guard.rs
+  |
+  | struct Leave {
+  | ^^^^^^^^^^^^
+
+error[E0423]: cannot initialize a tuple struct which contains private fields
+ --> tests/forge/no_permit_made_up.rs:5:5
+  |
+5 |     Permit(leave)
+  |     ^^^^^^
+  |
+note: constructor is not visible here due to private fields
+ --> src/guard.rs
+  |
+  | pub struct Permit(Box<Leave>);
+  |                   ^^^^^^^^^^ private field
