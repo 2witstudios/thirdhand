@@ -242,3 +242,45 @@ fn the_first_words_say_what_is_bought_and_whom_it_goes_to() {
     let (_, asked) = act(&alone, vec![], &send());
     assert!(asked[0].starts_with("click “Send”, and it isn't shown to whom"), "{asked:?}");
 }
+
+/// What the person wrote comes before what only stands there, and a file is called one.
+#[test]
+fn what_is_written_comes_before_what_only_stands_there() {
+    let mut old = w(Role::Row, "Ana Silva, Lunch on Friday");
+    old.control.selected = true;
+    let mail = desk(vec![
+        w(Role::Window, "Mail"),
+        old,
+        w(Role::Field, "To").holds("ana@example.org"),
+        w(Role::Area, "Body").holds("Noon is fine."),
+        w(Role::Button, "Menu.pdf"),
+        w(Role::Button, "Send"),
+    ]);
+    let (_, asked) = act(&mail, vec![], &send());
+    let all = [
+        "click “Send”, to ana@example.org",
+        "With “Body”: “Noon is fine.”",
+        "Selected: “Ana Silva, Lunch on Friday”",
+        "Files shown there, which may go along: “Menu.pdf”",
+    ];
+    assert_eq!(asked, [all.join(". ")]);
+}
+
+/// The heading is that of its own dialog, and a sum is told with what it is for once, however often it stands there.
+#[test]
+fn each_thing_is_told_with_what_it_belongs_to() {
+    let inside = |w: Widget| w.at("https://shop.example.com/");
+    let widgets = [
+        w(Role::Heading, "Your cart"),
+        w(Role::Text, "Delivery: $3.00"),
+        w(Role::Text, "Total"),
+        w(Role::Text, "$15.50"),
+        w(Role::Text, "$15.50"),
+        w(Role::Button, "Pay now"),
+    ];
+    let page = [w(Role::Window, "Shop"), inside(w(Role::Page, "Shop"))];
+    let shop = desk(page.into_iter().chain(widgets.map(inside)).collect());
+    shop.fake.world().apps[0].app.kind = Kind::Browser;
+    let (_, asked) = act(&shop, vec![], &json!([{"do": "click", "target": "Pay now"}]));
+    has(asked.last().unwrap(), &["under “Your cart”, for $15.50 (“Total”), $3.00 (“Delivery”)"]);
+}

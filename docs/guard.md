@@ -191,13 +191,13 @@ Found on the way, by its author: a control in the tools for developers could nev
 
 **The questions were read by somebody who had seen neither the code nor this page**, a language model told to be an ordinary user: 36 questions of a day in a mail app and a browser, and what would each do? What it got wrong or had to guess was written anew, and somebody else read them again. The first reader took "The window says" for thirdhand's own window, "Named there" for nothing at all, and "It deletes something" for a fact.
 
-**Two more read 34 of them** when "It isn't known what this does" was gone, one told to be busy and one to be distrustful. Both stumbled where the reason stood between "An agent wants to do this in Mail:" and the step, so the step comes first now. What is still wrong, by both:
+**Two more read 34 of them** when "It isn't known what this does" was gone, one told to be busy and one to be distrustful. Both stumbled where the reason stood between "An agent wants to do this in Mail:" and the step, so the step comes first now. What was still wrong, by both, and what became of it:
 
 - **No reason was read as "harmless"**, also at "Attach file", "Sign in", "Accept all" and "Add to cart". The first three have one since: "It may attach a file", "It may sign you in", "It may agree to something". Nothing is bought by the fourth, and it can be undone.
-- "Also in the window: “Menu.pdf”" was taken for an attachment, or for nothing at all.
-- What is being bought is never named, nor which file is attached, nor who "all" is in "Reply all".
+- "Also in the window: “Menu.pdf”" was taken for an attachment, or for nothing at all. A file is told as what it is now: "Files shown there, which may go along". Whether it is attached, no app says.
+- What is being bought was never named. Now the heading above the button is, right after it. Who "all" is in "Reply all" is only told where the window names them, and else that it isn't shown. Which file "Attach file" attaches nobody can know before it is chosen.
 - "It may send something" stands at "Reply" as at "Send", and "It may delete something" at "Reject all" for cookies.
-- After five to ten questions the tail isn't read any more: what matters has to be in the first words.
+- After five to ten questions the tail isn't read any more: what matters has to be in the first words. What is bought, for how much and to whom stand there, and what is filled in comes before what else is selected: a mail's own text stood behind somebody else's.
 
 ## The table of rules
 
