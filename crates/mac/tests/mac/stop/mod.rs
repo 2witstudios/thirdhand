@@ -1,0 +1,105 @@
+//! The stop key with a second program that has the same keys, and with one that has them for itself alone.
+
+use std::ffi::c_void;
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+
+use objc2_core_graphics::CGEventFlags;
+
+use super::{Asker, ESCAPE, at_hardware, pause, press, wait};
+
+#[repr(C)]
+struct Id(u32, u32);
+
+#[link(name = "Carbon", kind = "framework")]
+unsafe extern "C" {
+    fn GetApplicationEventTarget() -> *mut c_void;
+    fn RegisterEventHotKey(
+        key: u32,
+        with: u32,
+        id: Id,
+        target: *mut c_void,
+        options: u32,
+        out: *mut *mut c_void,
+    ) -> i32;
+}
+
+/// A program that has the stop key for itself alone, until it is ended.
+pub(super) fn alone() {
+    const CONTROL_OPTION: u32 = 0x1800;
+    let mut out = std::ptr::null_mut();
+    // SAFETY: the shape in Carbon's headers, and a place of ours.
+    let error = unsafe {
+        RegisterEventHotKey(
+            u32::from(ESCAPE),
+            CONTROL_OPTION,
+            Id(7, 7),
+            GetApplicationEventTarget(),
+            1,
+            &raw mut out,
+        )
+    };
+    println!("alone: {error}");
+    loop {
+        std::thread::park();
+    }
+}
+
+struct Alone(Child);
+
+impl Alone {
+    fn start(log: &Path) -> Alone {
+        let out = Stdio::from(std::fs::File::create(log).unwrap());
+        let child = Command::new(std::env::current_exe().unwrap()).arg("alone").stdout(out).spawn().unwrap();
+        let alone = Alone(child);
+        let said = wait("the other program", || {
+            std::fs::read_to_string(log).ok().filter(|said| said.ends_with('\n'))
+        });
+        println!("       another program asks to have the stop key {}", said.trim());
+        alone
+    }
+}
+
+impl Drop for Alone {
+    fn drop(&mut self) {
+        let _ = self.0.kill().and_then(|()| self.0.wait());
+    }
+}
+
+/// What the program that asks was told of the stop key, and how often it heard it.
+fn told(asker: &Asker) -> (String, usize) {
+    let log = asker.log();
+    let said = log.lines().find_map(|l| l.strip_prefix("the stop key is ")).unwrap_or("nothing").to_owned();
+    (said, log.lines().filter(|l| *l == "the stop key").count())
+}
+
+fn pressed() {
+    press(ESCAPE, CGEventFlags::MaskControl.union(CGEventFlags::MaskAlternate), 0, at_hardware);
+    pause(700);
+}
+
+pub(super) fn tries(folder: &Path) {
+    // One that comes while another has it alone, and one that was there before.
+    let before = Asker::start(folder, "before", "plain");
+    let early = Alone::start(&folder.join("early.txt"));
+    pressed();
+    println!("       had it before another asked for it alone: {:?}", told(&before));
+    drop((before, early));
+    let other = Alone::start(&folder.join("alone.txt"));
+    let after = Asker::start(folder, "after", "plain");
+    pressed();
+    let while_alone = told(&after);
+    drop(other);
+    pressed();
+    println!("       came after: {while_alone:?}, and once the other has ended: {:?}", told(&after));
+    drop(after);
+    let (one, two) = (Asker::start(folder, "one", "plain"), Asker::start(folder, "two", "plain"));
+    pressed();
+    println!("       two copies: {:?} and {:?}", told(&one), told(&two));
+    for asker in [&one, &two] {
+        assert_eq!(told(asker).1, 1, "each hears of each press once");
+        assert!(!asker.log().contains("it has the focus") && asker.said().is_none(), "{}", asker.log());
+    }
+    assert!(while_alone != ("Works".to_owned(), 0), "it said that the key works, and it doesn't");
+    println!("ok     two copies hear of the stop key, and no question does");
+}
