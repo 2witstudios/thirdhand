@@ -105,11 +105,9 @@ pub(crate) fn put_back(theirs: i32) {
                 raised += usize::from(raise(w, pid, end));
             }
         }
-        clock::trace(&format!(
-            "{raised} windows put back in {:?}, in order {}",
-            clock::now().since(from),
-            over(pid) == lay
-        ));
+        let now = over(pid);
+        let how = if now == lay { "in order".to_owned() } else { format!("{now:?} and not {lay:?}") };
+        clock::trace(&format!("{raised} windows put back in {:?}, {how}", clock::now().since(from)));
         lock(&ORDER).take_if(|o| o.turn == turn);
     });
 }

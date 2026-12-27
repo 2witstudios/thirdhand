@@ -10,6 +10,9 @@ autotests = false
 
 [dependencies]
 hands.workspace = true
+
+# Elsewhere this crate is empty, and Apple's don't build there.
+[target.'cfg(target_os = "macos")'.dependencies]
 # Blocks, which AppKit's notifications want.
 block2 = "0.6.2"
 # Talking to Apple's frameworks.
