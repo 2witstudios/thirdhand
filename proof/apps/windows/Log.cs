@@ -1,4 +1,5 @@
 // What the app was told, one JSON object a line: at (microseconds since 1970), app, what, control, value.
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
