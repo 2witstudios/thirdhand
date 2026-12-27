@@ -6,6 +6,8 @@
 
 mod common;
 
+use std::sync::atomic::Ordering;
+
 use common::Desk;
 use hands::fake::{Manner, Twist, apps};
 
@@ -17,6 +19,7 @@ fn answer(setup: &str) -> String {
     let mut form = apps::form(1);
     let mut steps = None;
     let mut twists = Vec::new();
+    let mut yes = true;
     for line in setup.lines() {
         match line {
             "app: form" => {}
@@ -25,8 +28,7 @@ fn answer(setup: &str) -> String {
             "fields only show what they are given" => form.widgets.iter_mut().for_each(|w| w.echoes = true),
             "the app takes back what it is given first" => twists.push(1),
             "the app takes back what it is given, every time" => twists.extend([1, 2]),
-            // The one in `common` always does.
-            "the person says no" => {}
+            "the person says no" => yes = false,
             _ => match line.strip_prefix("steps: ") {
                 Some(json) => steps = Some(serde_json::from_str(json).unwrap()),
                 None => panic!("an example says {line:?}, which no test knows"),
@@ -35,6 +37,7 @@ fn answer(setup: &str) -> String {
     }
     let name = form.app.name.clone();
     let desk = Desk::new(vec![form]);
+    desk.person.yes.store(yes, Ordering::SeqCst);
     desk.fake.world().twists.extend(twists.into_iter().map(|n| (n, Twist::Revert(1))));
     desk.act(&name, &steps.unwrap()).text
 }

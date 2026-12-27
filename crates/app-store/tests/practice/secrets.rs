@@ -95,8 +95,9 @@ fn not_even_when_an_error_quotes_the_request() {
     let env = |name: &str| Some(if name == "ASC_KEY" { key() } else { PASSWORD.to_owned() });
     let mut said = String::new();
     let args = ["fill".to_owned(), desk.dir.join("brief.toml").display().to_string()];
-    let code =
-        run(&args, &Outside { env: &env, wire: Some(&echo), pace: FAST }, &mut |l| said += &format!("{l}\n"));
+    let code = run(&args, &Outside { env: &env, wire: Some(&echo), pace: FAST, now: &|| 0 }, &mut |l| {
+        said += &format!("{l}\n")
+    });
     assert!(*echo.1.borrow() && said.contains("[hidden]"), "{said}");
     let said = said.replace("Bearer [hidden]", "");
     clean(&Ran { code, said });

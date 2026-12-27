@@ -194,7 +194,10 @@ impl Action {
     /// Whether it may send off what was filled in before it.
     pub fn commits(&self) -> bool {
         match self {
-            Action::Press(c) => matches!(c.role, Role::Button | Role::Link | Role::MenuItem | Role::Image),
+            Action::Press(c) => {
+                use Role::{Button, Image, Link, MenuItem, Switch, Tab};
+                matches!(c.role, Button | Link | MenuItem | Image | Switch | Tab)
+            }
             Action::Pick { of, .. } => of.role == Role::MenuButton,
             Action::Keys(chord, _) => chord.commands() || chord.is("return") || chord.is("space"),
             Action::Open(_) | Action::Menu(_) => true,

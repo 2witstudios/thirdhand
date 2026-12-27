@@ -149,6 +149,7 @@ def walk():
         document.querySelector('dialog .well').dispatchEvent(new DragEvent('drop', { dataTransfer: files, bubbles: true, cancelable: true }))""")
     until(lambda: any(r['control'] == 'attachment' and r['value']['name'] == 'note.txt' for r in rows())); until(lambda: 'Uploading' not in screen())
     press('Reply', 1); sees('Attachment: note.txt'); sees('Attachment: 12.png')
+    press('Resubmit to App Review'); sees('add it for review again'); press('Add for Review'); sees('iOS 1.0: Ready for Review')
     press('Resubmit to App Review'); sees('Waiting for Review')
     person('approve'); assert version()['appVersionState'] == 'READY_FOR_DISTRIBUTION'
 

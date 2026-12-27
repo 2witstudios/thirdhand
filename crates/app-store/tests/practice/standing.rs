@@ -19,6 +19,7 @@ fn what_was_sent_counts_more_than_a_draft() {
     let mut older = sent.clone();
     older.id = "reviewSubmissions-0".to_owned();
     older.attributes.insert("state".to_owned(), json!("READY_FOR_REVIEW"));
+    older.attributes.remove("submittedDate");
     fake.store.borrow_mut().things.insert(0, older);
     let version =
         fake.store.borrow().things.iter().find(|t| t.text("versionString") == "1.1").unwrap().id.clone();

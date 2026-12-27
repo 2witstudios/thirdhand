@@ -50,7 +50,12 @@ impl Fake {
 
 impl Hands for Fake {
     fn now(&self) -> Moment {
-        self.world().now
+        let mut world = self.world();
+        let thinks = Duration::from_millis(world.thinks);
+        if !thinks.is_zero() {
+            world.pass(thinks);
+        }
+        world.now
     }
 
     fn apps(&self) -> Vec<App> {

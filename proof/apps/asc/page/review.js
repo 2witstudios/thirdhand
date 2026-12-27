@@ -32,7 +32,27 @@ function submissionPage(about, s) {
       if (errors) showErrors(document.querySelector('main'), errors)
       else route()
     } }, send)),
-    h('p', { role: 'status' }, state(s.state)), h('section', { 'aria-label': 'Messages' }, h('h2', {}, 'Messages'), messages(s)))
+    h('p', { role: 'status' }, state(s.state)), items(about, s), h('section', { 'aria-label': 'Messages' }, h('h2', {}, 'Messages'), messages(s)))
+}
+
+/** What is in it. Something rejected is edited and added again, or removed for good. */
+function items(about, s) {
+  const act = async (action, item) => {
+    const { errors } = await ask(action, { submission: s.id, item })
+    if (errors) showErrors(document.querySelector('main'), errors)
+    else route()
+  }
+  const row = i => {
+    const v = about.versions.find(v => v.id === i.version)
+    const name = v ? `${platform(v.platform)} ${v.versionString}` : `In-App Event ${i.name}`
+    const open = s.state === 'UNRESOLVED_ISSUES' && i.state === 'REJECTED'
+    const marked = s.state === 'UNRESOLVED_ISSUES' && i.state === 'READY_FOR_REVIEW'
+    return h('li', { 'aria-label': name }, `${name}: ${state(i.state)} `, marked && h('button', { type: 'button', onclick: () => act('edit-item', i.id) }, 'Edit'),
+      open && v && h('a', { href: `/apps/${about.app.id}/version/${v.id}` }, 'Edit'),
+      open && h('button', { type: 'button', onclick: () => act('add-for-review', i.id) }, 'Add for Review'),
+      open && h('button', { type: 'button', onclick: () => dialog(`Remove ${name}?`, h('p', {}, 'It can’t be added to this submission again.'), [cancel, ['Remove', () => { setTimeout(() => act('remove-item', i.id)); return true }, true]]) }, 'Remove Item'))
+  }
+  return h('section', { 'aria-label': 'Items' }, h('h2', {}, 'Items'), h('ul', {}, s.items.map(row)))
 }
 
 /** The thread comes after the rest. A long message is cut until someone asks for all of it. */
