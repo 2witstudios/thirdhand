@@ -27,6 +27,7 @@ mod names;
 mod phrases;
 mod reach;
 pub mod receipt;
+pub mod record;
 mod report;
 pub mod risk;
 mod run;

@@ -1,0 +1,114 @@
+//! The front is borrowed only from someone, goes back whatever the app does, and an answer says so when it
+//! didn't.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use std::time::Duration;
+
+use common::{Desk, confirmed};
+use engine::Limits;
+use hands::Hands;
+use hands::fake::{Does, ELSEWHERE, apps};
+
+const KEPT: &str = "The front couldn't be given back";
+
+fn form() -> Desk {
+    Desk::new(vec![apps::form(1), apps::settings(2)])
+}
+
+fn ms(ms: u64) -> Duration {
+    Duration::from_millis(ms)
+}
+
+/// Whether the front is the person's, really and by the record.
+fn is_theirs(desk: &Desk) -> bool {
+    let front = desk.fake.person().front;
+    (desk.fake.world().front, front.app, front.theirs) == (Some(ELSEWHERE), front.theirs, Some(ELSEWHERE))
+}
+
+#[test]
+fn an_app_that_hangs_in_front_does_not_keep_it() {
+    // At any moment of the borrowing, and before it.
+    for (hangs, late) in (0..400).step_by(5).flat_map(|ms| [(ms, 0), (ms, 40)]) {
+        let desk = form();
+        desk.fake.world().late_reports = late;
+        desk.fake.world().by_itself(1, ms(hangs), Does::Nap(5000));
+        let out = desk.does(&[("press", "cmd+s", "")]);
+        assert!(is_theirs(&desk), "hung after {hangs} ms: {}", out.text);
+        assert!(!out.text.contains(KEPT) && out.borrowed.iter().all(|b| b.back), "{}", out.text);
+        for borrowed in &out.borrowed {
+            assert_eq!(borrowed.from, Some(ELSEWHERE));
+            assert!(borrowed.took <= Limits::default().borrow, "hung after {hangs} ms: {borrowed:?}");
+        }
+    }
+}
+
+#[test]
+fn an_app_that_comes_forward_by_itself_afterwards_goes_back_once() {
+    let desk = form();
+    let out = desk.does(&[("press", "cmd+s", "")]);
+    assert_eq!(confirmed(&out), 1, "{}", out.text);
+    desk.fake.pass(Duration::from_secs(5));
+    desk.fake.world().by_itself(1, ms(10), Does::ComeForward);
+    desk.fake.pass(ms(100));
+    assert!(is_theirs(&desk));
+    // It means it.
+    desk.fake.world().by_itself(1, ms(10), Does::ComeForward);
+    desk.fake.pass(ms(100));
+    assert_eq!(desk.fake.person().front.theirs, Some(1));
+}
+
+#[test]
+fn another_app_that_comes_forward_meanwhile_stays_there() {
+    let desk = form();
+    // While the front is borrowed, which the same call on the same desktop does at the same time.
+    let same = form();
+    let _ = same.does(&[("press", "cmd+s", "")]);
+    let when = same.fake.world().borrowed[0].0.0 + ms(20);
+    desk.fake.world().by_itself(2, when, Does::ComeForward);
+    let out = desk.does(&[("press", "cmd+s", "")]);
+    assert_eq!(desk.fake.person().front.theirs, Some(2), "{}", out.text);
+    assert_eq!(desk.fake.world().front, Some(2));
+}
+
+#[test]
+fn it_is_asked_for_twice_and_then_said() {
+    for (clings, said) in [(0, false), (1, false), (2, true)] {
+        let desk = form();
+        desk.fake.world().clings = clings;
+        let out = desk.does(&[("type", "Full name", "a"), ("press", "cmd+s", "")]);
+        assert_eq!(out.text.contains(KEPT), said, "ignored {clings} times:\n{}", out.text);
+        assert_eq!(out.borrowed.iter().map(|b| b.back).collect::<Vec<_>>(), [!said]);
+        assert_eq!(is_theirs(&desk), !said);
+        // What was done in front was done.
+        assert_eq!(confirmed(&out), 2, "{}", out.text);
+        let line = out.text.lines().find(|l| l.contains(KEPT));
+        assert!(line.is_none_or(|l| l.starts_with("2. ")), "it belongs to the step that borrowed it");
+    }
+}
+
+#[test]
+fn a_system_that_reports_late_is_waited_for() {
+    let desk = form();
+    desk.fake.world().late_reports = 30;
+    let out = desk.does(&[("press", "cmd+s", "")]);
+    assert_eq!(confirmed(&out), 1, "{}", out.text);
+    assert!(out.borrowed[0].back && out.borrowed[0].took >= ms(30), "{:?}", out.borrowed);
+    assert!(is_theirs(&desk));
+    // Coming forward, too, is what the system says.
+    let out = desk.does(&[("front", "", "")]);
+    assert_eq!(confirmed(&out), 1, "{}", out.text);
+}
+
+#[test]
+fn it_is_not_borrowed_from_nobody() {
+    let desk = form();
+    desk.fake.world().front = None;
+    let out = desk.does(&[("press", "cmd+s", "")]);
+    assert!(out.text.contains("the system doesn't say which app is"), "{}", out.text);
+    assert!(out.borrowed.is_empty() && desk.record().is_empty());
+    // Known again, it goes on.
+    desk.fake.world().front = Some(ELSEWHERE);
+    assert_eq!(confirmed(&desk.does(&[("press", "cmd+s", "")])), 1);
+}
