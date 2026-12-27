@@ -19,6 +19,7 @@ mod clicks;
 mod close;
 mod deed;
 mod deeds;
+mod done_on;
 mod draft;
 pub mod engine;
 mod filled;

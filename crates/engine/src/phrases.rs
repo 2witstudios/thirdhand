@@ -157,6 +157,12 @@ pub(crate) static BROWSERS: List = List::new(
     favoritos, histórico, compartilhar, ricarica, cronologia, preferiti, condividi, vernieuwen, geschiedenis, \
     bladwijzers, delen",
 );
+/// What gets the page anew that a browser shows, whichever it is.
+pub(crate) static RELOADS: List = List::new(
+    "\
+    reload, reload this page, reload page, refresh, neu laden, seite neu laden, recharger, recharger la page, actualiser, \
+    recargar, recarregar, ricarica, vernieuwen",
+);
 /// Words in the name of a browser's field for addresses.
 pub(crate) static ADDRESSES: List = List::new(
     "\
