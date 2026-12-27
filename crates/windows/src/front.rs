@@ -283,7 +283,7 @@ fn came(window: isize, when: Moment) -> bool {
         }
         let back = s.record.came(pid.into(), when, called);
         let front = s.record.front();
-        trace(format!("came {pid} called {called:?} back {back:?} is {front:?}"));
+        if back.is_some() { trace(format!("came {pid} called {called:?} back {back:?} is {front:?}")); }
         if back.is_some() {
             // It may come once more, as when a dialog opens after a menu.
             if let Some((ticket, end)) = s.touched.get(&pid).filter(|t| t.1 > clock::now()) {

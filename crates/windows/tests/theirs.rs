@@ -314,6 +314,7 @@ fn does_the_key_arrive() {
         person(&format!("clicks {theirs}"));
         pass(&form.hands, 1100);
         engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
+        windows_hands::TOLD.lock().unwrap().push("STEP DONE".into());
         let state = format!("agent's {} theirs {}", focus(other), focus(theirs));
         let (since, mut came) = (form.hands.person().front.since, false);
         match how {
@@ -322,6 +323,7 @@ fn does_the_key_arrive() {
             "forced" => person(&format!("forces {other}")),
             _ => {}
         }
+        windows_hands::TOLD.lock().unwrap().push("MOVED".into());
         println!("  moved, in front {:?}", form.front());
         let end = form.hands.now() + Duration::from_millis(400);
         while form.hands.now() < end {

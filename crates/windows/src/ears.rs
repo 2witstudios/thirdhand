@@ -279,7 +279,7 @@ fn run(ready: &Sender<()>) {
         let (ex, style, parent) = (WINDOW_EX_STYLE(0), WINDOW_STYLE(0), Some(HWND_MESSAGE));
         CreateWindowExW(ex, class.lpszClassName, None, style, 0, 0, 0, 0, parent, None, None, None)
     };
-    if let Ok(window) = window {
+    if let Ok(window) = window.clone() {
         // 6 is a keyboard, 2 a mouse.
         let device = |usage| RAWINPUTDEVICE {
             usUsagePage: 1,
@@ -289,6 +289,16 @@ fn run(ready: &Sender<()>) {
         };
         // SAFETY: the devices are passed with their size, and the window is ours.
         let _ = unsafe { RegisterRawInputDevices(&[6, 2].map(device), size_of::<RAWINPUTDEVICE>() as u32) };
+    }
+    // Measured: the shell's messages, at a window that only gets messages and at a hidden ordinary one.
+    unsafe {
+        use windows::Win32::UI::WindowsAndMessaging::{RegisterShellHookWindow, WS_POPUP};
+        let none = CreateWindowExW(WINDOW_EX_STYLE(0), w!("thirdhand ears"), None, WS_POPUP, 0, 0, 0, 0, None, None, None, None);
+        for (name, w) in [("only messages", window.ok()), ("hidden", none.ok())] {
+            if let Some(w) = w {
+                front::trace(format!("SHELL {name} is {:?}: {:?}", w.0, RegisterShellHookWindow(w)));
+            }
+        }
     }
     // SAFETY: takes nothing.
     ears().thread.store(unsafe { GetCurrentThreadId() }, SeqCst);
@@ -334,6 +344,7 @@ unsafe extern "system" fn heard(
     _: u32,
     at: u32,
 ) {
+    front::trace(format!("EVENT {event:#x} of {} object {object} desktop {}", desk::app_of(window.0 as isize), window == desk::all()));
     if event == EVENT_SYSTEM_DESKTOPSWITCH {
         return front::missed();
     }
@@ -361,6 +372,9 @@ unsafe extern "system" fn heard(
 
 /// The person's hands. Only that a key or button was pressed, and whether it is one that changes windows.
 unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if message >= 0xC000 {
+        front::trace(format!("SHELL at {:?} says {} of {}", window.0, w.0, desk::app_of(l.0)));
+    }
     if message == WM_INPUT {
         let (mut raw, mut size) = (RAWINPUT::default(), size_of::<RAWINPUT>() as u32);
         let (header, into) = (size_of::<RAWINPUTHEADER>() as u32, (&raw mut raw).cast());
