@@ -312,7 +312,7 @@ fn hung_read(form: &Form) {
     read(&mac, &app);
 }
 
-/// The other app has a list of 60, and shows some of it.
+/// The other app has a list of 60.
 fn listed(form: &Form) -> App {
     Mac::default().find(&form.theirs.to_string()).expect("the other app")
 }
@@ -353,14 +353,15 @@ fn hangs_in_list(form: &Form) {
     let mut cut = 0;
     for after in [60, 100, 150, 200, 250] {
         // Nothing is known of it yet, so every row has to be read.
-        let mac = Mac::default();
+        let (mac, stop) = (Mac::default(), clock::now() + Duration::from_millis(after));
         let read = std::thread::scope(|s| {
             let read = s.spawn(|| {
                 let from = clock::now();
                 let read = mac.read(&app, Scope::Whole, from + limit);
                 (read, clock::now().since(from))
             });
-            std::thread::park_timeout(Duration::from_millis(after));
+            // Looks at the clock: the end of the thread before this one cuts a plain wait short.
+            form::wait("the time to stop it", || (clock::now() >= stop).then_some(()));
             signal("-STOP", form.theirs);
             read.join().unwrap()
         });
