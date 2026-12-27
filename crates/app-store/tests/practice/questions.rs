@@ -19,8 +19,8 @@ fn what_the_person_is_asked() {
     assert_eq!(
         ask("submit", &desk, fake),
         [
-            "Submit \"Notes\" (com.example.notes) 1.1 build 57 for IOS to App Review? After approval it goes out, not before \
-             2027-01-10T09:00:00Z. Phased: automatic updates in steps, by hand at once for anyone. On the store it is \
+            "Submit \"Notes\" (com.example.notes) 1.1 build 57 for iOS to App Review? After approval it goes out, not before \
+             10 January 2027, 09:00 UTC. In steps over several days; anyone can update by hand at once. On the store it is \
              also called \"Notizen\". Texts and pictures: appstoreconnect.apple.com/apps/1001."
         ]
     );
@@ -34,15 +34,15 @@ fn what_the_person_is_asked() {
     );
     // More than fits into one: all of it is asked before anything is sent. What the person states stands there with
     // each question's name, in every part anew.
-    let begins = "Fill in \"Notes\" (com.example.notes) 1.1 for IOS? ";
+    let begins = "Fill in \"Notes\" (com.example.notes) 1.1 for iOS? ";
     let asked = ask("fill", &Desk::new(), apple());
     let parts: Vec<&str> = asked.iter().map(|q| q.strip_prefix(begins).unwrap()).collect();
     assert_eq!(
         parts,
         [
-            "(1 of 8) How it goes out: SCHEDULED. Not before 2027-01-10T09:00:00Z. Phased: automatic updates in \
-             steps, by hand at once for anyone. Give build 57 to TestFlight group \"Friends\": its testers get it \
-             at once.",
+            "(1 of 8) Release it by itself on 10 January 2027, 09:00 UTC, or once Apple approves it if that is \
+             later. In steps over several days; anyone can update by hand at once. Give build 57 to TestFlight group \
+             \"Friends\": its testers get it at once.",
             "(2 of 8) Tell Apple that build 57 uses no encryption that needs export papers: a legal statement, \
              for good, and the first about this build. Give App Review the demo account. Tell App Review that the \
              app asks to sign in.",
@@ -58,11 +58,12 @@ fn what_the_person_is_asked() {
             "(6 of 8) You state about age no for shared location, social media, social media age restricted, \
              unrestricted web access, user generated content. Replace 6 texts and settings: description (de-DE, \
              en-US), keywords (de-DE, en-US), name (de-DE).",
-            "(7 of 8) Replace 6 texts and settings: primary category. What goes is kept on this computer first. \
-             Apple makes this version, with the texts of the one before. Put build 57 into the version. Fill 7 \
-             empty settings of no language: copyright.",
-            "(8 of 8) Fill 7 empty settings of no language: review email, review first name, review last name, \
-             review notes, review phone, secondary category. Fill 7 empty texts, in de-DE, en-US. Add 5 pictures.",
+            "(7 of 8) Replace 6 texts and settings: primary category. A copy of what is replaced is saved on this \
+             computer first. Create version 1.1 with the texts and pictures of the last one. Put build 57 into the \
+             version.",
+            "(8 of 8) Fill 7 empty settings of no language: copyright, review email, review first name, review last \
+             name, review notes, review phone, secondary category. Fill 7 empty texts, in de-DE, en-US. Add 5 \
+             pictures.",
         ]
     );
     assert_eq!(
@@ -80,7 +81,7 @@ fn what_the_person_is_asked() {
     assert!(
         asked.len() == 1
             && asked[0].starts_with(
-                "Upload build 57 of version 1.1 of \"Notes\" (com.example.notes) for IOS? That uses up this build number."
+                "Upload build 57 of version 1.1 of \"Notes\" (com.example.notes) for iOS? That uses up this build number."
             ),
         "{asked:?}"
     );

@@ -160,7 +160,10 @@ fn sites(browser: &str, port: u16) {
         }
         // The frame says so itself, and it is where that link leads.
         assert_eq!(leads("Bank"), host("bank.example.com"));
-        assert!(!view.controls.iter().any(|c| c.speaks() && c.words().is_empty()), "all could be read");
+        assert!(
+            !view.controls.iter().any(|c| c.role == Role::Text && c.words().is_empty()),
+            "all could be read"
+        );
     }
     heap::stays_flat("reads of the page", 1500, || {
         mac.read(&app, Scope::Whole, clock::now() + LONGEST_CALL).unwrap();

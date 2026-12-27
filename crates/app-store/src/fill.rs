@@ -28,6 +28,9 @@ const LOOKS: u32 = 30;
 /// How often to look for a lost write, with nothing else to do, before it counts as never arrived.
 const MISSING: u32 = 6;
 
+/// How often the person is asked at most when Apple has something else after each yes.
+const ASKED: u32 = 3;
+
 /// Fills in the version. Reads everything, asks once for all of it, keeps what goes, and then carries out only that.
 /// Returns the last look, which says what is still open.
 pub(crate) fn fill(
@@ -37,25 +40,50 @@ pub(crate) fn fill(
     (yes, keeps, now): (Yes<'_>, Option<&Path>, u64),
     say: &mut dyn FnMut(&str),
 ) -> Result<Plan, Trouble> {
-    let mut plan = look(apple, app, ready)?;
-    // What Apple is still working on can't be planned with.
-    for n in 0..LOOKS {
-        if !plan.waiting.iter().any(|w| w.soon) {
+    let settled = || {
+        let mut plan = look(apple, app, ready)?;
+        // What Apple is still working on can't be planned with.
+        for n in 0..LOOKS {
+            if !plan.waiting.iter().any(|w| w.soon) {
+                break;
+            }
+            sleep(apple.pace.look * (1 + n / 5));
+            plan = look(apple, app, ready)?;
+        }
+        Ok::<_, Trouble>(plan)
+    };
+    let mut plan = settled()?;
+    let (mut own, mut asked) = (Own::new(keeps), 0);
+    loop {
+        if !plan.questions.is_empty() || plan.writes.is_empty() {
+            return Ok(plan);
+        }
+        for media in plan.changes().filter_map(|c| ready.files.get(c.what.strip_prefix(UPLOAD)?)) {
+            own.take(media)?;
+        }
+        let Yes::Person(person) = yes else { break };
+        person.agrees(&ask::fill(app, ready, &plan, &apple.quotes()))?;
+        // They had ten minutes. A plan that is only partly right by now isn't begun, and the new one is asked anew.
+        if std::fs::read_to_string(&ready.source.0).ok().as_ref() != Some(&ready.source.1) {
+            return Err(Trouble::Failed(
+                "the brief was changed while the person was asked. Nothing was done. Run this again"
+                    .to_owned(),
+            ));
+        }
+        let now = settled()?;
+        let other = plan.unlike(&now);
+        if other.is_empty() {
             break;
         }
-        sleep(apple.pace.look * (1 + n / 5));
-        plan = look(apple, app, ready)?;
-    }
-    if !plan.questions.is_empty() || plan.writes.is_empty() {
-        return Ok(plan);
-    }
-    let mut own = Own::new(keeps);
-    let changes = plan.writes.iter().flat_map(|w| &w.changes).chain(&plan.later);
-    for media in changes.filter_map(|c| ready.files.get(c.what.strip_prefix(UPLOAD)?)) {
-        own.take(media)?;
-    }
-    if let Yes::Person(person) = yes {
-        person.agrees(&ask::fill(app, &ready.brief, &plan, &apple.quotes()))?;
+        other.iter().for_each(|o| say(&format!("changed {o}")));
+        asked += 1;
+        if asked == ASKED {
+            return Err(Trouble::Failed(
+                "this changes each time the person is asked. Nothing was done".to_owned(),
+            ));
+        }
+        say("Somebody changed this while the person was asked. Nothing was done yet. They are asked again");
+        plan = now;
     }
     let replaced = told::replaced(&plan);
     if !replaced.is_empty() {
@@ -121,7 +149,12 @@ pub(crate) fn until_same(
             Bound::Seen(seen, ..) => now.iter().flat_map(|w| &w.changes).find(|c| !seen.contains(&c.exact())),
             Bound::Planned(told, _) => now.iter().find_map(|w| told.lacks(w, &plan)),
         };
-        if told.is_some_and(|t| t.starts_from_another(&plan)) {
+        let another = told.is_some_and(|t| t.starts_from_another(&plan));
+        if (another || strange.is_some()) && !accepted.is_empty() {
+            // The person hears how far it got.
+            plan.changes().for_each(|c| say(&format!("left    {}", c.what)));
+        }
+        if another {
             return Err(Trouble::OutOfBounds(
                 "the version before changed since this was planned, and Apple starts the new one with its texts and \
                  pictures. No version was made. Run this again: it makes a new plan"

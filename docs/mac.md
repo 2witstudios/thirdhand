@@ -181,6 +181,9 @@ menu bar.
 
 - `AXValue` set on a pop-up answers "success" and does nothing. The answer is no proof that something was chosen, so
   the value is read afterwards and a wrong one is said.
+- **Shut again, AppKit's list says of nothing inside it any more**, from the first moment on (macOS 15, 6 of 6, run
+  52121756823). But the options read while it was open go on saying their names, and pressing one of them 2.8 s later chose
+  it, and the app was told (6 of 6). So the hands keep them until one is chosen. Not measured: SwiftUI's lists.
 - A list in AppKit or SwiftUI that was never open lists no items. Its options are read by opening it once: with the
   front, in a pause of the person's, shut again at once. One pointer movement breaks it off. From then on an item is
   pressed while the list is shut, with its name read again just before.
@@ -297,3 +300,24 @@ combination, which tells them apart by number. By Apple's header (`CarbonEvents.
 combination hears of it, unless one asked to have it alone: then only that one does, and the others aren't told. So it is
 tried first whether anybody else has it, and `Shared` is the answer then. That is also the answer while a second copy of
 thirdhand runs, where both hear of it. Not measured: the key while VoiceOver is on, whose own keys are Control and Option.
+
+## Started by launchd
+
+Measured by the lane that builds the app, on macOS 26 with a program that launchd started through `SMAppService` (run
+52120092898): the front was borrowed and given back five times, 3 to 38 ms each way by macOS's reports. The second process
+that shuts an open list counts as thirdhand for macOS and has its permission.
+
+## When the app in front ends
+
+Measured on macOS 15 by quitting, forcing and killing the app in front, 5 times each (run 52121756823): every time the login
+window was reported in front first, and 0.2 to 2 ms later that the app had ended, with its number still there. No other app
+was put in front for 0.9 s, when the trial brought one itself. A locked screen begins with the same report. So the record is
+told that the system has the front, then that the app has ended, and if the front was only lent to that app, the person's
+is asked for at once.
+
+## What shows that a person called an app
+
+The same run, on macOS 15. macOS's own counts tell keys from clicks, but not which keys. Someone who only listens for keys
+hears of Command-Tab in both ways there are, and of Command-Space only by an event tap. While Spotlight is open, the
+keyboard is said to be Spotlight's, though the app in front stays the same. Its keys count as any others. thirdhand listens
+to no keys, so only a click counts as calling an app.

@@ -181,11 +181,22 @@ pub(crate) fn behind(run: u64, ticket: Ticket) {
     record().get_or_insert_default().behind(run, ticket, clock::now() + SETTLES);
 }
 
-/// macOS says that this app has ended.
+/// macOS says that this app has ended. Mostly it said just before that the login window is in front, and puts no other app
+/// there (`docs/mac.md`). So if the front was only lent to this one, the person's app is asked for.
 fn gone(pid: i32) {
     if let Ok(run) = u64::try_from(pid) {
-        record().get_or_insert_default().ended(run, clock::now());
+        let at = clock::now();
+        let had = lock(&LAST.0).is_some_and(|(app, lost)| app == run && at.since(lost) < SETTLES);
+        let back = {
+            let mut record = record();
+            let record = record.get_or_insert_default();
+            let was = record.front();
+            record.ended(run, at);
+            let nobody = record.front().app.is_none() && (had || was.app == Some(run));
+            record.front().theirs.filter(|_| nobody)
+        };
         CAME.notify_all();
+        back.into_iter().for_each(ask);
     }
     ears::quit(pid);
 }

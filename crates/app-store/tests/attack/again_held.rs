@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::bench::{Desk, apple};
 use crate::harness::{
-    Client, back, call, describe, description, filled, line, message, no, quiet, set, set_version, yes,
+    Client, back, call, describe, description, filled, line, message, no, once, quiet, set, set_version, yes,
 };
 
 /// Five groups with long names, so that the question comes in parts.
@@ -102,9 +102,10 @@ fn a_text_typed_meanwhile_stays() {
     set(&fake, "appStoreReviewDetails", "contactFirstName", &json!("Eve"));
     let mut client = Client::new(fake);
     let apple = client.apple.clone();
+    let mut once = once();
     let told = client.run(&desk, "fill", &mut |q| {
         describe(&apple.fake(), "Typed meanwhile.");
-        yes(q)
+        once(q)
     });
     assert_eq!(description(&apple.fake()), "Typed meanwhile.", "{}", told.said);
 }

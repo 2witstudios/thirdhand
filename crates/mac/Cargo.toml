@@ -33,6 +33,8 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 [dev-dependencies]
 # The tests that every platform has to pass.
 hands.workspace = true
+# Steps for the engine are JSON.
+serde_json = "1"
 
 # It has a `main` of its own: macOS tells the main thread who is in front, and the usual one is busy.
 [[test]]
@@ -46,6 +48,10 @@ harness = false
 
 [[test]]
 name = "contract"
+harness = false
+
+[[test]]
+name = "engine"
 harness = false
 
 [[test]]

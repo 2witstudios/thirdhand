@@ -12,7 +12,9 @@ pub(crate) fn again<T: Tree>(tree: &T, kept: &mut Kept<T::El>, el: &T::El) -> Re
     let mut around = Vec::new();
     let mut inner = el.clone();
     while around.len() < DEEPEST {
-        inner = match tree.parent(&inner) {
+        // One that is held has lost its menu, and maybe with it what it is in.
+        let list = kept.unfolded.filter(|_| kept.held.contains(&inner)).and_then(|id| kept.el(id));
+        inner = match list.map_or_else(|| tree.parent(&inner), Ok) {
             Ok(outer) => outer,
             Err(Lost::Late) => return Err(Lost::Late),
             // Some say nothing of what they are in. On a page its place is then wrong, so it isn't used.

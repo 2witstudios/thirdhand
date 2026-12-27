@@ -159,9 +159,9 @@ impl Session {
         Ok(false)
     }
 
-    /// Whose options are told from now on.
-    pub(crate) fn unfolded(&mut self, of: Option<Id>) {
-        self.kept.unfolded = of;
+    /// Whose options are told from now on, and what these were while it was open.
+    pub(crate) fn unfolded(&mut self, of: Option<Id>, held: Vec<El>) {
+        (self.kept.unfolded, self.kept.held) = (of, held);
     }
 
     /// Whether the cursor is in a password field, or in something that can't say.
