@@ -5,6 +5,8 @@
 
 #[cfg(windows)]
 mod form;
+#[cfg(windows)]
+mod own;
 
 fn main() {
     #[cfg(windows)]
