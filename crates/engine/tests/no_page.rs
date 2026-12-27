@@ -4,101 +4,25 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 mod common;
+#[path = "common/pageless.rs"]
+mod pageless;
 
+use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use common::{Desk, allows};
-use engine::Outcome;
-use engine::guard::{Guard, Verdict};
+use common::Desk;
+use engine::Call;
+use engine::guard::{Ask, Guard, Question, Said, Verdict};
 use engine::risk::Risk;
-use engine::rules::{Answer, Caller, Level, Rule, Where};
-use hands::fake::{Does, FakeApp, Widget, w};
-use hands::{Action, Hands, Id, Kind, Moment, Role, Scope, Site};
-
-const SHOP: &str = "https://shop.example/";
-const ASKS: &str = "What is the code on the back?";
-const UNTOLD: &str = "a website that can't be told";
-type Step = (&'static str, &'static str, &'static str);
-
-fn does(mut widget: Widget, depth: u8) -> Widget {
-    widget.control.depth = depth;
-    if widget.control.role == Role::Button { widget.does(vec![Does::Record("done".into())]) } else { widget }
-}
-
-/// The browser's own buttons and its field for addresses.
-fn bar(address: &str) -> Vec<Widget> {
-    let mut all = vec![w(Role::Window, "Shop"), w(Role::Field, "Address and search bar").holds(address)];
-    all.extend(
-        ["Back", "Reload this page", "New Tab", "Share", "Downloads"]
-            .map(|name| does(w(Role::Button, name), 1)),
-    );
-    all
-}
-
-/// A question of a page's, as the browser puts it into a group of its own. One has its text in a field beside the one to
-/// fill in, which has no name, and the others make it that field's name.
-fn prompt(says: &str, named: bool) -> Vec<Widget> {
-    let mut text = w(Role::Area, "").holds(says);
-    let mut all = vec![does(w(Role::Group, if named { "bank.example says" } else { "" }), 1)];
-    if !named {
-        text.control.depth = 2;
-        all.push(text);
-    }
-    all.push(does(w(Role::Field, if named { says } else { "" }), 2));
-    all.extend(["Cancel", "OK"].map(|name| does(w(Role::Button, name), 2)));
-    all
-}
-
-/// The same in a small window of its own, with nothing around the field and its buttons.
-fn window(says: &str) -> Vec<Widget> {
-    let mut all = prompt(says, true);
-    all[0] = w(Role::Window, "bank.example says");
-    all
-}
-
-fn page() -> Widget {
-    w(Role::Page, "Shop").at(SHOP)
-}
-
-fn rule(answer: Answer, host: &str) -> Rule {
-    Rule { answer, ..allows("host", None, Where::Site(Site::Host(host.into()))) }
-}
-
-/// One who may be in every app and in the shop, and never at the bank. At Full, or asked about the rest.
-fn desk(level: Level, all: Vec<Widget>) -> Desk {
-    let mut app = FakeApp::new(1, "App", all);
-    app.app.kind = Kind::Browser;
-    let mut desk = Desk::new(vec![app]);
-    desk.caller = Caller::at(level);
-    desk.caller.layers[0].rules =
-        vec![rule(Answer::Never, "bank.example"), rule(Answer::Allow, "shop.example")];
-    desk.caller.layers[0].rules.push(allows("app", None, Where::AnyApp));
-    desk
-}
-
-/// With the cursor in the field of the page's question, or else in the one for addresses.
-fn at_field(desk: Desk) -> Desk {
-    let fields = |w: &&Widget| w.control.role == Role::Field;
-    let id = desk.fake.world().apps[0]
-        .widgets
-        .iter()
-        .filter(fields)
-        .max_by_key(|w| w.control.depth)
-        .map(|w| w.control.id);
-    desk.fake.world().apps[0].focus = id;
-    desk
-}
-
-/// Whether nothing was done, and nobody could have said yes to it.
-fn stopped(desk: &Desk, out: &Outcome) -> bool {
-    desk.person.yes.store(true, Ordering::SeqCst);
-    out.failed && desk.record().is_empty() && desk.fake.world().journal.is_empty()
-}
+use engine::rules::Level;
+use hands::fake::{Does, w};
+use hands::{Action, Hands, Id, Moment, Role, Scope};
+use pageless::*;
+use serde_json::json;
 
 const CLICKS: Step = ("click", "OK", "");
 const SHARES: Step = ("click", "Share", "");
-const RETURN: Step = ("press", "return", "");
 
 #[test]
 fn a_never_holds_where_no_page_is_to_be_seen() {
@@ -128,21 +52,6 @@ fn another_windows_page_says_nothing_of_it() {
         let asks = desk(Level::Ask, all).without_never();
         asks.does(&[CLICKS]);
         assert!(asks.asked().iter().any(|q| q.contains(UNTOLD)), "{:?}", asks.asked());
-    }
-}
-
-trait Asked {
-    fn without_never(self) -> Desk;
-    fn asked(&self) -> Vec<String>;
-}
-
-impl Asked for Desk {
-    fn without_never(mut self) -> Desk {
-        self.caller.layers[0].rules.remove(0);
-        self
-    }
-    fn asked(&self) -> Vec<String> {
-        self.person.asked.lock().unwrap().iter().map(|q| q.what.clone()).collect()
     }
 }
 
@@ -262,12 +171,31 @@ fn what_is_typed_into_a_pages_question_is_for_a_website_that_cannot_be_told() {
     assert!(matches!(judge(ASKS), Verdict::Ask(q) if q.what.contains(UNTOLD)));
 }
 
-/// The field for addresses stays one beside such a question.
+/// Somebody who takes a second to say yes, and what they were asked.
+struct Slow<'a>(&'a Desk, Mutex<Vec<String>>);
+
+impl Ask for Slow<'_> {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
+        self.1.lock().unwrap().push(question.what.clone());
+        self.0.fake.pass(Duration::from_secs(1));
+        Said::Once
+    }
+}
+
+/// The page comes while the person thinks. It is judged by itself then, and nobody is told that it was another one.
 #[test]
-fn an_address_beside_a_question_is_one() {
-    let more = (0..40).map(|n| w(Role::Text, &format!("Bookmark {n}"))).collect();
-    let desk = desk(Level::Ask, [bar("other.example"), more, prompt(ASKS, false), vec![page()]].concat());
-    desk.fake.world().apps[0].focus = Some(Id(1002));
-    desk.does(&[RETURN]);
-    assert!(desk.asked()[0].contains("open and use other.example"), "{:?}", desk.asked());
+fn a_page_that_comes_while_the_person_answers_is_judged_then() {
+    // Being on the one is allowed. The other is asked for before the click there.
+    for (host, asks) in [("shop.example", 2), ("other.example", 3)] {
+        let mut late = w(Role::Page, "Page").at(&format!("https://{host}/"));
+        late.hidden = true;
+        let desk = desk(Level::Ask, [bar(host), vec![late]].concat()).without_never();
+        desk.fake.world().by_itself(1, Duration::from_millis(1_500), Does::Show(8, true));
+        let person = Slow(&desk, Mutex::default());
+        let call = Call { person: &person, ..desk.call() };
+        let out = desk.engine.act(&call, "App", &json!([{"do": "click", "target": "Downloads"}]));
+        let asked = person.1.lock().unwrap();
+        assert_eq!((asked.len(), desk.record().len()), (asks, 1), "{host}: {asked:?} {}", out.text);
+        assert!(asked[0].contains(UNTOLD) && asked[1].contains(host), "{asked:?}");
+    }
 }
