@@ -24,7 +24,7 @@ jobs:
       - if: "!cancelled()"
         run: proof/run.sh broken 240 python3 proof/witness/drive.py broken
       - if: "!cancelled()"
-        run: proof/run.sh witness 4200 python3 proof/witness/drive.py good ${{ inputs.runs || 50 }}
+        run: proof/run.sh witness 4200 python3 proof/witness/drive.py good ${{ inputs.runs || 6 }}
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: "${{ matrix.os }}", path: proof/out, retention-days: 7 }

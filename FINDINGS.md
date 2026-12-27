@@ -56,12 +56,25 @@ Measured on hosted macOS 26 on 2026-12-27, 30 choices for each way, while a simu
 - **So a page's list is typed into, and never opened by `choose`.** A page's shut list tells only the option it shows, so `click` opens it to list them.
 - **Chrome takes letters typed within about a second for one word,** ignores `AXCancel` on an open list, and shuts it on Escape. Its shut list has the shown option as a direct child, with no menu around it; the menu is there only while it is open.
 - **On the way to a longer name the page is told of the shorter one.** Typing "Team yearly" told the page "Team" first and then "Team yearly". Other choices, "Developer Tools" too, told it nothing else.
-- **An opening has the keyboard for as long as the list can be seen:** 37 ms on average (95% range 32 to 42), over 60 openings in AppKit and SwiftUI with keys running across them. The list was on the screen for 39 ms on average, 33 in the median.
+- **An open list takes keys for 37 ms on average** (95% range 32 to 42), over 60 openings in AppKit and SwiftUI with keys running across them. It was on the screen for 39 ms on average, 33 in the median.
 - **When to open: after 1.0 s without a key.** From a published model of pauses in typing (Roeser, De Maeyer, Leijten and Van Waes, "Modelling typing disfluencies using Bayesian mixture models", doi 10.1007/s11145-021-10203-z; the numbers for copied words, their σ read as that of the logarithm). With 37 ms it gives these keys lost in 50 openings: 6.4 after 0.3 s, 3.7 after 0.5, 3.2 after 0.7, 2.6 after 1.0 and 2.1 after 1.5. From 1.0 s on, waiting longer saves less than one key in 50 openings. It is close: at 32 ms, 0.7 s would do.
 - **macOS tells another process of a key within 13 ms** (40 keys, both ways to ask), so a pause is as long as it says.
 - **A pointer on its way is a click to come.** Counting only keys and buttons, one of 20 openings came just as the simulated person's hand moved to a click. The app's window was over theirs, and the click went into it and brought the app to the front. So movement counts as well, and an opening is broken off when the pointer moves before the list is read.
 - **If we die while a list is open, it stays open.** So a second process watches from before the opening, and shuts it. Killed at each moment, SwiftUI's list was shut, their windows were in order and all typing arrived.
-- **Only an app's own `AXRaise` puts its windows back in order,** the front app's first.
+- **The keyboard goes before the list shows.** From their window losing it until the list was shut took 61 ms in the median, 90 at most, over 168 openings. The list was there 23 to 51 ms after the press. So an opening is counted from the lost keyboard.
+- **If no pause of 1.0 s comes within 10 s, a gap of 0.15 s has to do.** 50 runs in a row with a simulated person (macOS 26, [run 52110144413](https://github.com/2witstudios/thirdhand/actions/runs/52110144413)), and every opening in them:
+
+  | Pause at the press | Openings | Took a key |
+  |---|---|---|
+  | 1.0 s or more | 132 | 3 |
+  | 0.50 to 0.67 s | 3 | 0 |
+  | 0.17 to 0.44 s | 7 | 0 |
+  | 0.15 to 0.16 s | 26 | 5 |
+
+  None took two, no click was lost, and all together it is 0.05 keys for each opening. Waiting on for a gap of 0.5 s would save some of the 5: by the model above, 0.5 s loses 3.7 where 0.3 s loses 6.4. The runs themselves can't tell those two apart, since the simulated person never stops for more than 0.26 s inside a phrase. We don't wait: it would cost up to 10 s more each time, to save a key in about one opening of ten. If real people lose more, choose again.
+- **Everything slow comes before the wait for a pause,** the helper's start too, and the pause is looked at once more right before the press.
+- **Their windows go back in this order:** the front app's top one by `AXRaise`; then the other apps' that belong under all of the front app's, from the lowest up; then, only if the front app has a second window, `activate` with all windows, which keeps their order; then the other apps' that belong in between. Any other app's window lands just under the top one, whatever it is asked. The front app's second window must not be raised by itself: it has the keyboard until the top one is raised again. A window between two of the front app's lower ones ends up over both. In order counts only when it held for 0.1 s, and if it isn't, the answer says so.
+- **`NSApp.windows` lists windows AppKit keeps hidden.** Ordering all of them to the front brought out an empty one of 500 × 500, fully transparent, which Accessibility then listed like any other.
 
 ## Web pages in Chrome
 
