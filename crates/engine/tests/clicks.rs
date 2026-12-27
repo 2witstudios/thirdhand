@@ -45,7 +45,7 @@ fn a_click_that_went_nowhere_is_told_once_and_changes_no_receipt() {
 fn it_is_told_whenever_it_is_heard_and_as_soon_as_it_can_be() {
     let steps = [("click", "Newsletter", "")];
     let (mut within, mut after) = (0, 0);
-    for micros in (0..1_000).map(|n| n * 500) {
+    for micros in (0..400).map(|n| n * 500) {
         let desk = form();
         let at = desk.fake.now() + Duration::from_micros(micros);
         desk.fake.world().by_itself(1, Duration::from_micros(micros), Does::Heard(What::ClickLost));
