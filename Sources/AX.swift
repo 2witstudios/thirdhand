@@ -102,9 +102,8 @@ enum AX {
     }
 
     /// Every meaningful element of a window, in reading order. One IPC round trip per element.
-    /// `menus`: whether a control's menu is open; apps keep listing its items after it closes.
     /// `under`: the label of the control this is inside, so its own text isn't repeated.
-    static func walk(_ root: AXUIElement, limit: Int, into out: inout [Node], visited: inout Int, menus: Bool, rows cache: Rows, under: String = "", depth: Int = 0, page: Bool = false, parent: String = "") {
+    static func walk(_ root: AXUIElement, limit: Int, into out: inout [Node], visited: inout Int, rows cache: Rows, under: String = "", depth: Int = 0, page: Bool = false, parent: String = "") {
         guard visited < limit, depth < 60 else { return }
         visited += 1
         var raw: CFArray?
@@ -137,8 +136,8 @@ enum AX {
                 out.append(Node(el: El(ax: root), role: "AXStaticText", label: "", value: "table of \(rows.count) rows; these are \(from + 1) to \(to)", enabled: true, selected: false, secure: false, depth: depth))
             }
         }
-        // A page's own menus are there only while they show.
-        if role == "AXMenu", !menus, !page || parent == "AXPopUpButton" { return }
+        // Apps list a control's menu after it closes. A page's own menus are there only while they show.
+        if role == "AXMenu", !page || parent == "AXPopUpButton" { return }
         if role == "AXStaticText", !under.isEmpty, under.contains(value.isEmpty ? label : value) { return }
         let at = out.count
         let node = Node(el: El(ax: root), role: role, label: label, value: value,
@@ -151,7 +150,7 @@ enum AX {
             let key = El(ax: k)
             if table, cache.light, !shownRows.contains(key), let was = cache.held[key] { out.append(contentsOf: was); continue }
             let from = out.count
-            walk(k, limit: limit, into: &out, visited: &visited, menus: menus, rows: cache, under: (node.actionable || role == "AXHeading") && !label.isEmpty ? label : under, depth: shown ? depth + 1 : depth, page: page, parent: role)
+            walk(k, limit: limit, into: &out, visited: &visited, rows: cache, under: (node.actionable || role == "AXHeading") && !label.isEmpty ? label : under, depth: shown ? depth + 1 : depth, page: page, parent: role)
             if table { cache.held[key] = Array(out[from...]) }
         }
         // A row has no name of its own: use the text inside it.
