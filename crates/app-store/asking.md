@@ -1,6 +1,6 @@
 # A real yes: the plan
 
-Not built. Today an agent that has the tool can run `store`, `upload` and `fill` without anyone's yes; only the skill's text tells it to ask. This has to change before the tool is offered to anyone but its owner. It is built after submitting is designed (HAND-6.6), because that asks too.
+Not built. Today an agent that has the tool can run `store`, `upload`, `fill` and `submit` without anyone's yes; only the skill's text tells it to ask. This has to change before the tool is offered to anyone but its owner. It is built after submitting is designed (HAND-6.6), because that asks too.
 
 **How it asks.** `app-store mcp` offers the same commands as MCP tools, and asks the person through PurePoint's question that only they can answer ([docs/questions.md](../../docs/questions.md)). It works out the changes, asks, looks again after the yes, and goes on only if they are still exactly those. The code stays inside, bound to that one question, and no agent sees it. A chat takes one line of 300 characters, so the tool asks one question per change, each with its whole line, and sends nothing before all of them have a yes. If a line doesn't fit, or there are more than five, it doesn't shorten them: it stops, as it does for a client that can't ask. Then it says that the person has to run the command in their own terminal, with their own key file. The key must therefore be added to PurePoint only for `app-store mcp`, which has no way to act without asking. Today's form, `--program`, takes any command and is no longer offered.
 

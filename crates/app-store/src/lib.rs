@@ -1,5 +1,5 @@
 //! Does the exact part of an App Store submission from a written brief. An agent writes the brief and decides;
-//! this checks it, tells Apple, reads it back and compares. It never makes up a value, and it doesn't submit.
+//! this checks it, tells Apple, reads it back and compares. It never makes up a value.
 
 pub mod apple;
 pub mod bounds;
@@ -18,6 +18,7 @@ pub mod secrets;
 mod shop;
 mod shots;
 mod signing;
+mod submit;
 pub mod trouble;
 mod upload;
 pub mod wire;
@@ -44,6 +45,8 @@ app-store store   <brief.toml>   names each change of price, countries and conte
                                  Changes nothing. With that code after it, makes exactly these changes
 app-store build   <brief.toml>   archives and exports the app with Xcode, on a Mac. Uploads nothing
 app-store upload  <brief.toml>   uploads what build made, unless Apple has it, and waits until it is processed
+app-store submit  <brief.toml>   compares all of it and names what would be submitted, with a code for it. Changes
+                                 nothing. With that code after it, submits it for review, once
 
 Ends with 0: all as the brief says. 1: something differs, is missing or failed. 2: questions for the person,
 nothing more was written. 3: nobody knows whether the last write arrived; run it again, it looks first.
@@ -71,7 +74,9 @@ pub fn run(args: &[String], outside: &Outside<'_>, out: &mut dyn FnMut(&str)) ->
     let mut say = |text: &str| out(&secrets.borrow().hide(text));
     let (command, path, code) = match args {
         [command, path] => (command, path, None),
-        [command, path, code] if command == "store" => (command, path, Some(code.as_str())),
+        [command, path, code] if ["store", "submit"].contains(&command.as_str()) => {
+            (command, path, Some(code.as_str()))
+        }
         _ => {
             say(USAGE);
             return 2;
@@ -99,7 +104,7 @@ fn command_of(
     secrets: &RefCell<Secrets>,
     say: &mut dyn FnMut(&str),
 ) -> Result<u8, Trouble> {
-    if !["check", "compare", "fill", "build", "upload", "store"].contains(&command) {
+    if !["check", "compare", "fill", "build", "upload", "store", "submit"].contains(&command) {
         say(USAGE);
         return Ok(2);
     }
@@ -166,7 +171,10 @@ fn command_of(
         }
         return Ok(ends);
     }
-    let ready = Ready { brief, files, demo };
+    let ready = Ready { brief, files, demo, locked: command == "submit" };
+    if command == "submit" {
+        return submit::submit(&apple, &app, &ready, &text, code, say);
+    }
     let mut shop = shop::look(&apple, &app, &ready.brief)?;
     let mut plan = if command == "compare" || !shop.questions.is_empty() {
         look::look(&apple, &app, &ready)?
@@ -177,11 +185,7 @@ fn command_of(
     if !shop.waiting.is_empty() && apple.writes() > 0 {
         shop = shop::look(&apple, &app, &ready.brief)?;
     }
-    plan.questions.append(&mut shop.questions);
-    plan.waiting.append(&mut shop.waiting);
-    plan.same.append(&mut shop.same);
-    // `fill` never writes these. It only says that they are open.
-    plan.store = shop.writes.into_iter().flat_map(|w| w.changes).collect();
+    plan.take_store(shop);
     Ok(report(&plan, apple.writes(), say))
 }
 

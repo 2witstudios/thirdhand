@@ -7,6 +7,8 @@ mod curl;
 mod filling;
 mod moments;
 mod pages;
+mod racing;
 mod secrets;
 mod selling;
+mod submitting;
 mod uploading;

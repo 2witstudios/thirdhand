@@ -3,6 +3,7 @@
 //! against Apple's own file by `apple_file` when that is at hand.
 
 pub mod apple_file;
+pub(crate) mod review;
 pub(crate) mod rules;
 pub mod shop;
 pub mod store;
@@ -33,6 +34,8 @@ pub enum Fault {
     DoneBut500,
     /// An agreement is missing.
     Agreement,
+    /// The answer is lost, and it is done only when this many other requests have come.
+    Late(u32),
     /// Done, and right after it someone else takes our app out of France.
     Meanwhile,
 }
@@ -66,6 +69,12 @@ pub struct Fake {
     pub refuses: Option<&'static str>,
     /// What Apple changes in a text it accepts.
     pub mangle: Option<(&'static str, &'static str)>,
+    /// Doesn't keep anyone from submitting twice. Nobody knows how strict Apple is.
+    pub lenient: bool,
+    /// Each time something was sent to App Review: the version and its build.
+    pub submitted: RefCell<Vec<String>>,
+    /// Requests that are still on their way, with how many others come before each.
+    late: RefCell<Vec<(u32, String, String, Value)>>,
     /// The last token that was good: checking a signature takes longer than all the rest.
     good: RefCell<String>,
 }
@@ -101,6 +110,9 @@ impl Fake {
             lag: 0,
             refuses: None,
             mangle: None,
+            lenient: false,
+            submitted: RefCell::default(),
+            late: RefCell::default(),
             good: RefCell::default(),
         }
     }
@@ -127,6 +139,19 @@ impl Fake {
             }
         }
         None
+    }
+
+    /// Lets those arrive whose time has come.
+    fn arrive(&self) {
+        let mut late = self.late.take();
+        late.iter_mut().for_each(|l| l.0 = l.0.saturating_sub(1));
+        let (now, later) = late.into_iter().partition(|l| l.0 == 0);
+        self.late.replace(later);
+        let now: Vec<(u32, String, String, Value)> = now;
+        for (_, method, path, body) in now {
+            // Nobody hears the answer.
+            let _ = self.handle(&method, &path, &body);
+        }
     }
 
     /// Checks the token as Apple does.
@@ -301,6 +326,7 @@ impl Wire for Fake {
         let rest = request.url.split_once("://").unwrap().1;
         let path = rest[rest.find('/').unwrap()..].replace("%5B", "[").replace("%5D", "]");
         let line = format!("{} {path}", request.method);
+        self.arrive();
         let fault = self.planned(&line);
         match fault {
             Some(Fault::NotSent) => return Sent::NotSent("no connection".to_owned()),
@@ -312,6 +338,10 @@ impl Wire for Fake {
             Body::Json(text) => serde_json::from_str(text).unwrap(),
             _ => Value::Null,
         };
+        if let Some(Fault::Late(after)) = fault {
+            self.late.borrow_mut().push((after, request.method.clone(), path, body));
+            return Sent::Unknown("the connection was lost".to_owned());
+        }
         let done = match fault {
             Some(Fault::Agreement) => Err((
                 403,

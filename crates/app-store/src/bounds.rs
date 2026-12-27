@@ -5,11 +5,11 @@
 
 use std::collections::HashSet;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::trouble::Trouble;
 
-/// Every request there is. `*` is an id. Submitting for review isn't here yet: it comes with its own proof.
+/// Every request there is. `*` is an id.
 const ALLOWED: &[&str] = &[
     "GET /v1/apps",
     "GET /v1/apps/*/appInfos",
@@ -37,6 +37,8 @@ const ALLOWED: &[&str] = &[
     "GET /v1/appAssetLibraries/*/images",
     "GET /v1/appAssetLibraries/*/videos",
     "GET /v1/betaGroups/*/relationships/builds",
+    "GET /v1/apps/*/reviewSubmissions",
+    "GET /v1/reviewSubmissions/*/items",
     "POST /v1/appStoreVersions",
     "POST /v1/appStoreVersionLocalizations",
     "POST /v1/appInfoLocalizations",
@@ -63,13 +65,16 @@ const ALLOWED: &[&str] = &[
     "DELETE /v1/appStoreVersionPhasedReleases/*",
 ];
 
-/// What changes the store at once. Refused unless `open_store` was called, which only one command does.
-const STORE: &[&str] = &[
+/// What changes the store at once. Refused unless it was opened, which only one command does.
+pub(crate) const STORE: &[&str] = &[
     "PATCH /v1/apps/*",
     "POST /v1/appPriceSchedules",
     "POST /v2/appAvailabilities",
     "PATCH /v1/territoryAvailabilities/*",
 ];
+/// Submitting for review. Opened by its own command only, and never together with the store.
+pub(crate) const SUBMIT: &[&str] =
+    &["POST /v1/reviewSubmissions", "POST /v1/reviewSubmissionItems", "PATCH /v1/reviewSubmissions/*"];
 /// The one thing about an app itself that may be written.
 const OF_AN_APP: &[&str] = &["contentRightsDeclaration"];
 
@@ -80,17 +85,17 @@ const SHARED: &[&str] = &["appCategories", "territories"];
 
 /// The ids that belong to the brief's app.
 #[derive(Debug, Default)]
-pub struct Bounds(HashSet<(String, String)>, bool);
+pub struct Bounds(HashSet<(String, String)>, &'static [&'static str]);
 
 impl Bounds {
     /// Starts with the one app.
     pub fn new(app: &str) -> Bounds {
-        Bounds(HashSet::from([("apps".to_owned(), app.to_owned())]), false)
+        Bounds(HashSet::from([("apps".to_owned(), app.to_owned())]), &[])
     }
 
-    /// Lets price, countries and content rights be written.
-    pub(crate) fn open_store(&mut self) {
-        self.1 = true;
+    /// Lets one of the closed lists be written.
+    pub(crate) fn open(&mut self, list: &'static [&'static str]) {
+        self.1 = list;
     }
 
     /// Refuses a request that isn't ours to make.
@@ -98,8 +103,7 @@ impl Bounds {
         let (path, query) = path.split_once('?').unwrap_or((path, ""));
         let parts: Vec<&str> = path.split('/').collect();
         let line = format!("{method} {path}");
-        let open = if self.1 { STORE } else { &[] };
-        if !ALLOWED.iter().chain(open).any(|a| fits(a, &line)) {
+        if !ALLOWED.iter().chain(self.1).any(|a| fits(a, &line)) {
             return Err(Trouble::OutOfBounds(line));
         }
         // "/v1/<type>/<id>/…"
@@ -117,6 +121,13 @@ impl Bounds {
         let names = data["attributes"].as_object().into_iter().flat_map(|a| a.keys());
         if data["type"] == "apps" && names.into_iter().any(|n| !OF_AN_APP.contains(&n.as_str())) {
             return Err(Trouble::OutOfBounds(format!("{line}, with something else about the app")));
+        }
+        // Not to take one back, for example.
+        if data["type"] == "reviewSubmissions"
+            && method == "PATCH"
+            && data["attributes"] != json!({ "submitted": true })
+        {
+            return Err(Trouble::OutOfBounds(format!("{line}, for something else than submitting")));
         }
         if let Some(id) = data["id"].as_str() {
             // What is changed is what the address says.
@@ -183,7 +194,6 @@ fn fits(allowed: &str, line: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn no(bounds: &Bounds, method: &str, path: &str, body: &Value) {
         assert!(matches!(bounds.check(method, path, body), Err(Trouble::OutOfBounds(_))), "{method} {path}");
@@ -226,7 +236,7 @@ mod tests {
         let change =
             |name: &str| json!({ "data": { "type": "apps", "id": "1", "attributes": { name: "x" } } });
         no(&ours, "PATCH", "/v1/apps/1", &change("contentRightsDeclaration"));
-        ours.open_store();
+        ours.open(STORE);
         ours.check("PATCH", "/v1/apps/1", &change("contentRightsDeclaration")).unwrap();
         no(&ours, "PATCH", "/v1/apps/1", &change("bundleId"));
         no(&ours, "PATCH", "/v1/apps/2", &change("contentRightsDeclaration"));
@@ -239,6 +249,28 @@ mod tests {
         no(&ours, "POST", "/v1/appPriceSchedules", &price("another app's"));
         ours.learn(&json!({ "data": [{ "type": "appPricePoints", "id": "p" }] }));
         ours.check("POST", "/v1/appPriceSchedules", &price("p")).unwrap();
+    }
+
+    #[test]
+    fn submitting_opens_for_submitting_only() {
+        let mut ours = Bounds::new("1");
+        ours.learn(&json!({ "data": { "type": "reviewSubmissions", "id": "r" } }));
+        let said =
+            |about: Value| json!({ "data": { "type": "reviewSubmissions", "id": "r", "attributes": about } });
+        let submit = said(json!({ "submitted": true }));
+        no(&ours, "PATCH", "/v1/reviewSubmissions/r", &submit);
+        ours.open(SUBMIT);
+        ours.check("PATCH", "/v1/reviewSubmissions/r", &submit).unwrap();
+        for other in
+            [json!({ "canceled": true }), json!({ "submitted": true, "canceled": true }), Value::Null]
+        {
+            no(&ours, "PATCH", "/v1/reviewSubmissions/r", &said(other));
+        }
+        let content = json!({ "data": { "type": "apps", "id": "1", "attributes": { "contentRightsDeclaration": "x" } } });
+        no(&ours, "PATCH", "/v1/apps/1", &content);
+        let item = json!({ "data": { "type": "reviewSubmissionItems", "relationships": {
+            "appStoreVersion": { "data": { "type": "appStoreVersions", "id": "another app's" } } } } });
+        no(&ours, "POST", "/v1/reviewSubmissionItems", &item);
     }
 
     #[test]

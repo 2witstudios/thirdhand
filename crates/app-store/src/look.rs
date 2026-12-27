@@ -21,6 +21,8 @@ pub struct Ready {
     pub files: Files,
     /// The demo account's name and password.
     pub demo: Option<(String, String)>,
+    /// Compare also a version that can't be changed now. Only for those who write none of it.
+    pub locked: bool,
 }
 
 /// Versions and app details in these states can be changed.
@@ -62,7 +64,7 @@ pub fn look(apple: &Apple<'_>, app: &Value, ready: &Ready) -> Result<Plan, Troub
         ));
     }
     match ours {
-        Some(version) if !is_open(version) => {
+        Some(version) if !is_open(version) && !ready.locked => {
             plan.questions.push(format!(
                 "Version {} is {} and can't be changed now",
                 release.version, version["attributes"]["appVersionState"]
@@ -92,7 +94,7 @@ pub fn look(apple: &Apple<'_>, app: &Value, ready: &Ready) -> Result<Plan, Troub
     shots::look(apple, app, ready, &there, at)?;
     parts::phased(apple, brief, ours, at)?;
     parts::review(apple, ready, from, at)?;
-    info(apple, &path, brief, ours.is_some(), &mut plan, &mut next)?;
+    info(apple, &path, ready, ours.is_some(), &mut plan, &mut next)?;
     let build = parts::build(apple, app, brief, ours, &mut plan)?;
     if let Some(build) = build {
         parts::testers(apple, app, brief, &build, &mut next)?;
@@ -174,13 +176,17 @@ fn text_wants<'a>(code: &str, language: &Language, names: &[(&str, &'a str)]) ->
 fn info(
     apple: &Apple<'_>,
     path: &str,
-    brief: &Brief,
+    ready: &Ready,
     exists: bool,
     plan: &mut Plan,
     next: &mut Plan,
 ) -> Result<(), Trouble> {
+    let brief = &ready.brief;
     let infos = apple.list(&format!("{path}/appInfos?include={}", SLOTS.join(",")))?;
-    if let Some(info) = infos.iter().find(|i| is_open(i)) {
+    // Those on the store are the old ones, as long as there are others.
+    let old = ["READY_FOR_DISTRIBUTION", "REPLACED_WITH_NEW_INFO"];
+    let new = |i: &&Value| ready.locked && !old.iter().any(|s| i["attributes"]["state"] == *s);
+    if let Some(info) = infos.iter().find(|i| is_open(i) || new(i)) {
         return details(apple, brief, info, plan);
     }
     // Apple makes one that can be changed together with the new version.

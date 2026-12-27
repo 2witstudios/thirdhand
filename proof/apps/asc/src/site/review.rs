@@ -3,7 +3,8 @@
 use serde_json::{Value, json};
 
 use super::{Refused, Site, answers, known, refuse, text};
-use crate::api::rules::{follow, open};
+use crate::api::review::follow;
+use crate::api::rules::open;
 use crate::api::store::{Store, Thing, to};
 
 /// What App Review writes when nobody gives it other words. Long, because the real ones are.
