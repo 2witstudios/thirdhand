@@ -15,7 +15,7 @@ mod again;
 mod kept;
 mod rows;
 mod told;
-pub(crate) use again::again;
+pub(crate) use again::{again, there};
 pub(crate) use kept::Kept;
 use kept::Said;
 pub(crate) use kept::Wrote;

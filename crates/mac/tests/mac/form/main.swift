@@ -227,11 +227,10 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         told("Rise")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { NSApp.activate(ignoringOtherApps: true) }
     }
-    /// It has ended before anyone can be told that this was done.
+    /// Its window is gone before anyone can be told that this was done.
     @objc func shut() {
         told("Shut")
         window.close()
-        NSApp.terminate(nil)
     }
     @objc func nap() {
         told("Nap")

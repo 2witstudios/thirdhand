@@ -84,8 +84,7 @@ impl Session {
         let top = top.map_err(trouble)?;
         clock::trace_read(|| "told which windows".to_owned());
         let [in_use, windows, focus] = &top[..] else { return Err(Trouble::Hung) };
-        let mut roots: Vec<El> = in_use.element().into_iter().collect();
-        roots.extend(windows.elements().into_iter().filter(|w| Some(w) != in_use.element().as_ref()));
+        let roots = roots(in_use, windows);
 
         let (mut default, mut files) = (None, Vec::new());
         let (mut real, mut ahead) = (Vec::new(), HashMap::new());
@@ -136,11 +135,24 @@ impl Session {
 
     /// What a read would tell of this, if anything.
     pub(crate) fn told(&mut self, el: &El, until: Moment) -> Result<Option<Control>, No> {
+        self.look(el, false, until)
+    }
+
+    /// The same, and if it is to be used, nothing once its window is closed.
+    fn look(&mut self, el: &El, used: bool, until: Moment) -> Result<Option<Control>, No> {
         self.forget_wrote();
         let (questions, rows, sorts) = (&self.questions, &self.rows, &self.sorts);
         let asking =
             Asking { questions, rows, sorts, until, ahead: RefCell::default(), early: RefCell::default() };
-        match walk::again(&asking, &mut self.kept, el) {
+        let now = if used {
+            walk::there(&asking, &mut self.kept, el, || match &self.app.ask(&self.top, until)?[..] {
+                [in_use, windows, _] => Ok(roots(in_use, windows)),
+                _ => Err(Lost::Late),
+            })
+        } else {
+            walk::again(&asking, &mut self.kept, el)
+        };
+        match now {
             Ok(now) => Ok(Some(now)),
             Err(lost @ (Lost::Late | Lost::Refused)) => Err(lost.into()),
             Err(_) => Ok(None),
@@ -150,7 +162,7 @@ impl Session {
     /// The control that was judged, if it still is what it was then.
     pub(crate) fn same(&mut self, c: &Control, until: Moment) -> Result<El, No> {
         let el = self.kept.el(c.id).ok_or(No::Gone)?;
-        let now = self.told(&el, until)?;
+        let now = self.look(&el, true, until)?;
         if self.kept.el(c.id).as_ref() != Some(&el) {
             // It stands in another row of its table, or that says something else.
             clock::trace("a control isn't used: its row is another by now");
@@ -264,6 +276,13 @@ impl Drop for Session {
             self.wake.rest(&self.app, clock::now() + quirks::LAST_WORD);
         }
     }
+}
+
+/// An app's windows, the one in use first.
+fn roots(in_use: &Value, windows: &Value) -> Vec<El> {
+    let first = in_use.element();
+    let others = windows.elements().into_iter().filter(|w| Some(w) != first.as_ref());
+    first.iter().cloned().chain(others).collect()
 }
 
 /// Whether Safari's window has the button to stop or reload a page. It has none on the start page and in an empty tab, and

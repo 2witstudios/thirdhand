@@ -361,3 +361,23 @@ fn a_shut_list_on_a_page_shows_no_options() {
     kept.unfolded = Some(kept.id(&2, false));
     assert!(roles(w.read(&mut kept, Scope::Whole)).contains(&Role::Option));
 }
+
+/// The window of 0 is closed, and its app keeps it. All that is in it goes on answering.
+#[test]
+fn what_is_in_a_closed_window_is_gone_though_it_answers() {
+    let mut w = Fake::default();
+    w.has(0, "AXWindow", "Shop", "", &[1, 2]);
+    w.has(1, "AXButton", "Pay", "", &[]);
+    w.has(2, "AXTable", "", "", &[3]);
+    w.has(3, "AXRow", "", "", &[4]);
+    w.has(4, "AXButton", "Remove", "", &[]);
+    w.rows.insert(2, Rows { all: vec![3], in_view: vec![3] });
+    w.has(5, "AXWindow", "Other", "", &[]);
+    let mut kept = Kept::new();
+    w.read(&mut kept, Scope::Whole);
+    for el in [1, 4] {
+        assert!(there(&w, &mut kept, &el, || Ok(vec![5, 0])).is_ok());
+        assert_eq!(there(&w, &mut kept, &el, || Ok(vec![5])), Err(Lost::Gone));
+        assert_eq!(there(&w, &mut kept, &el, || Err(Lost::Late)), Err(Lost::Late));
+    }
+}

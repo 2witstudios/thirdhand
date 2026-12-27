@@ -121,7 +121,7 @@ fn an_error_did_nothing(s: &dyn Stage) -> Result<(), String> {
         ("Go", Action::Open),
         ("Volume", |c| Action::Set(c, 999.0)),
         ("Off", Action::Press),
-        // Last, since the form ends by it.
+        // Last, since it closes the window.
         ("Shut", Action::Press),
     ];
     for (name, step) in steps {
@@ -157,38 +157,6 @@ fn an_error_did_nothing(s: &dyn Stage) -> Result<(), String> {
     }
     // It was done, and nothing else may be said of it than that, or that nobody knows.
     if s.told().last().is_none_or(|t| t != "Shut") { Err("it wasn't shut".into()) } else { Ok(()) }
-}
-
-/// A form that lives on after its window is closed may keep the button that was in it. What a press does then isn't known,
-/// so this only says it.
-fn presses_in_a_closed_window(s: &dyn Stage) -> Result<(), String> {
-    let (h, soon) = (s.hands(), || clock::now() + LONGEST_CALL);
-    let app = h.find("Contract").ok_or("the form isn't there")?;
-    let view = h.read(&app, Scope::Whole, soon()).map_err(|e| format!("{e:?}"))?;
-    let permit = |name: &str| -> Result<Permit, String> {
-        let button = view.controls.iter().find(|c| c.label == name).cloned().ok_or(format!("no {name}"))?;
-        let table = Table::new(Caller::at(Level::Full), Vec::new());
-        let case = Case {
-            app: app.clone(),
-            action: Action::Press(button),
-            view: &view,
-            marked: false,
-            stood: false,
-            gone: &[],
-            now: clock::now(),
-        };
-        match Guard::default().judge(&table, case, None) {
-            Verdict::Go(permit) => Ok(permit),
-            no => Err(format!("{name}: {no:?}")),
-        }
-    };
-    let (close, before) = (permit("close window")?, permit("Before")?);
-    h.act(close, soon()).map_err(|e| format!("close: {e:?}"))?;
-    std::thread::park_timeout(Duration::from_millis(500));
-    let done = h.act(before, soon());
-    std::thread::park_timeout(Duration::from_millis(300));
-    println!("       a button in a closed window: {done:?}, and the form was told {:?}", s.told());
-    if done.is_err() && !s.told().is_empty() { Err("it was pressed all the same".into()) } else { Ok(()) }
 }
 
 /// A click on "Trash" shows what is in there, but in what asks where something goes it moves it.
@@ -305,7 +273,6 @@ fn all() -> bool {
     let own: &[(&str, Test)] = &[
         ("Save works within one lease", saves_in_a_lease),
         ("an error means that nothing was done", an_error_did_nothing),
-        ("a button in a closed window, if used, isn't called unused", presses_in_a_closed_window),
         ("a popover is told as a dialog", tells_a_popover),
         ("a control used again for another row isn't pressed", used_again),
     ];
