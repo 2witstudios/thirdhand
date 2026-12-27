@@ -1,5 +1,5 @@
 """Ways to choose in a pop-up behind someone who types: what each takes from them, and how it breaks. Hosted Macs only.
-  popups.py facts | ways APP WAY... | breaks"""
+  popups.py facts | trials APP... | ways APP WAY... | breaks"""
 import json, os, pathlib, statistics, subprocess, sys, time
 ROOT = pathlib.Path(__file__).resolve().parents[2]; sys.path[:0] = [str(ROOT / "bench"), str(ROOT / "proof/apps"), str(ROOT / "proof/witness")]
 from here import KEPT, OUT, sh; from check import App; from drive import Witness
@@ -21,6 +21,12 @@ def facts():
             print("   its own record:", [r["value"] for r in app.rows() if r["what"] == "changed"], flush=True)
         finally: app.close()
 
+def trials(*names):
+    for name in names:
+        app = App(name, witnessed=True); one("tidy"); p, _ = field("plain"); print(f"- {name}")
+        for l in lines("trial", app.id): print("  ", json.dumps(l, ensure_ascii=False), flush=True)
+        print("   its own record:", [r["value"] for r in app.rows() if r["what"] == "changed"], flush=True); p.kill(); app.close()
+
 def ways(name, *which):
     for way in which:
         app = App(name, witnessed=True); log = OUT / "reports.txt"; reports = subprocess.Popen([str(TOOL), "reports", str(log)]); time.sleep(.5)
@@ -32,7 +38,9 @@ def ways(name, *which):
                 w.step(f"{way} {l['next']}"); at = len(app.rows())
                 if l["next"] == 5: picture = subprocess.Popen(["sh", "-c", f"sleep .35; screencapture -x {KEPT / f'{name}-{way}.png'}"])
             elif "did" in l:
-                told = any(r["what"] == "changed" and r["value"] == l["option"] for r in app.rows()[at:]); done.append((l["ok"] and told, l["ms"], l["waited"])); misled += l["believes"]; notes.append(l["note"])
+                end = time.time() + 1; told = False
+                while l["ok"] and not told and time.time() < end: told = any(r["what"] == "changed" and r["value"] == l["option"] for r in app.rows()[at:]); told or time.sleep(.02)
+                done.append((l["ok"] and told, l["ms"], l["waited"])); misled += l["believes"]; notes.append(l["note"])
                 w.step("between")
                 if not (l["ok"] and told): wrong.append({**l, "told": told})
             else: print("  ", l)
@@ -54,13 +62,14 @@ def field(kind):
     while not at.exists(): time.sleep(.05)
     time.sleep(.6); return p, at
 
-def breaks():
+def breaks(*which):
     """We end in the middle, while someone types into a field."""
-    for how, helped in [("leave-menu", ""), ("leave-menu", "guard"), ("leave-asked", ""), ("leave-misled", ""), ("leave-misled", "guard")]:
+    for how, helped in [("leave-front", ""), ("leave-menu", ""), ("leave-menu", "guard"), ("leave-asked", ""), ("leave-misled", ""), ("leave-misled", "guard")]:
+        if which and how not in which: continue
         app = App("appkit", witnessed=True); one("tidy"); p, at = field("plain"); state = lambda: one("state", app.id)
         print(f"- {how} {helped}: at the end {one(how, app.id, *filter(None, [helped]))}"); time.sleep(.3); print(f"    0.3 s later {state()}"); sh(TOOL, "keys", "bcd"); time.sleep(1.5)
         sh("screencapture", "-x", str(KEPT / f"{how}{helped}.png")); print(f"    the person typed bcd, the field has {at.read_text()!r}; {state()}")
         sh("open", "-a", "TextEdit"); time.sleep(1.5); print(f"    they went to another app: {state()}"); sh("pkill", "-x", "TextEdit")
         print(f"    the next one to start: {one('right', app.id)}; {state()}", flush=True); p.kill(); app.close()
 
-if __name__ == "__main__": {"facts": facts, "ways": ways, "breaks": breaks}[sys.argv[1]](*sys.argv[2:])
+if __name__ == "__main__": {"facts": facts, "trials": trials, "ways": ways, "breaks": breaks}[sys.argv[1]](*sys.argv[2:])

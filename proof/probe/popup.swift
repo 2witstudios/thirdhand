@@ -1,7 +1,8 @@
 // Chooses options in another app's pop-up, one way at a time, while someone else works in front. Prints a JSON line for each.
 //   popup facts <pid>                      what the closed pop-up offers, and what setting it does
-//   popup <way> <pid> <times>              ways: open, shut, typed, plain, page, front, ordered; with 05 after it, in a pause of half a second
-//   popup leave-menu|leave-misled|leave-asked <pid> [guard]     ends in the middle, with a helper that notices or without
+//   popup <way> <pid> <times>              ways: open, shut, typed, plain, page, front, ordered, once; with 05 after it, in a pause of half a second
+//   popup trial <pid>                     what choosing by typing needs, in front and behind
+//   popup leave-menu|leave-misled|leave-asked|leave-front <pid> [guard]     ends in the middle, with a helper that notices or without
 //   popup right|state <pid>                what a later process finds and can mend
 //   popup believe|active <pid>                    says it is active and ends without taking that back
 //   popup reports <file>                   macOS's reports of apps that come forward, with times
@@ -18,6 +19,8 @@ let frontPSN = symbol(services, "GetFrontProcess", (@convention(c) (UnsafeMutabl
 let pidOfPSN = symbol(services, "GetProcessPID", (@convention(c) (UnsafeMutableRawPointer, UnsafeMutablePointer<pid_t>) -> Int32).self)
 let psnOfPID = symbol(services, "GetProcessForPID", (@convention(c) (pid_t, UnsafeMutableRawPointer) -> Int32).self)
 let postRecord = symbol(sky, "SLPSPostEventRecordTo", (@convention(c) (UnsafeMutableRawPointer, UnsafeMutableRawPointer) -> Int32).self)
+let skyToPid = symbol(sky, "SLEventPostToPid", (@convention(c) (pid_t, CGEvent) -> Void).self)
+let windowOf = symbol(services, "_AXUIElementGetWindow", (@convention(c) (AXUIElement, UnsafeMutablePointer<UInt32>) -> Int32).self)
 func front() -> pid_t { var p = PSN(), pid: pid_t = 0; _ = frontPSN(&p); _ = pidOfPSN(&p, &pid); return pid }
 
 func get(_ e: AXUIElement, _ n: String) -> CFTypeRef? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, n as CFString, &v) == .success ? v : nil }
@@ -41,11 +44,13 @@ func until(_ s: Double, _ every: UInt32 = 5000, _ done: () -> Bool) -> Bool { le
 let codes: [Character: CGKeyCode] = ["a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45, "m": 46, " ": 49, "^": 56]
 let source = CGEventSource(stateID: .hidSystemState)
 var shift = false
+var via = "cg"
 func key(_ c: Character, _ down: Bool, to pid: pid_t? = nil) {
     let e = CGEvent(keyboardEventSource: source, virtualKey: codes[c]!, keyDown: down)!
     if c == "^" { shift = down; e.type = .flagsChanged }
     e.flags = shift ? .maskShift : []
-    if let pid { e.postToPid(pid) } else { e.post(tap: .cghidEventTap) }
+    if via == "letters" { var u = Array(String(c).utf16); e.setIntegerValueField(.keyboardEventKeycode, value: 0); e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u) }
+    if let pid { if via == "sky" { skyToPid(pid, e) } else { e.postToPid(pid) } } else { e.post(tap: .cghidEventTap) }
 }
 func type(_ text: String, to pid: pid_t? = nil, gap: UInt32 = 60_000) { for c in text { key(c, true, to: pid); usleep(8000); key(c, false, to: pid); usleep(gap) } }
 
@@ -70,6 +75,22 @@ func putRight(_ pid: pid_t) -> [String: Any] {
 func quietFor() -> Double { [CGEventType.keyDown, .leftMouseDown, .leftMouseUp, .leftMouseDragged].map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min()! }
 func pause(_ s: Double) { _ = until(3) { quietFor() >= s } }
 func menu(_ p: AXUIElement) -> AXUIElement? { kids(p).first { str($0, "AXRole") == "AXMenu" && !kids($0).isEmpty } }
+func onScreen() -> [(id: UInt32, pid: pid_t, layer: Int)] {
+    (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]).map { ($0["kCGWindowNumber"] as! UInt32, $0["kCGWindowOwnerPID"] as! pid_t, $0["kCGWindowLayer"] as! Int) }
+}
+func menuShown(_ pid: pid_t) -> Bool { onScreen().contains { $0.pid == pid && $0.layer == 101 } }
+/// The windows that lie over the app's own, front first.
+func above(_ pid: pid_t) -> [(id: UInt32, pid: pid_t, layer: Int)] { Array(onScreen().filter { $0.layer == 0 }.prefix { $0.pid != pid }) }
+func raise(_ windows: [(id: UInt32, pid: pid_t, layer: Int)]) {
+    for w in windows.reversed() {
+        let theirs = get(AXUIElementCreateApplication(w.pid), "AXWindows") as? [AXUIElement] ?? []
+        if let it = theirs.first(where: { var id: UInt32 = 0; _ = windowOf($0, &id); return id == w.id }) { _ = press(it, "AXRaise") }
+    }
+}
+func shutMenu(_ pid: pid_t, _ p: AXUIElement) {
+    if let m = menu(p) { _ = press(m, "AXCancel") }
+    if !until(0.4, 2000, { !menuShown(pid) }) { for down in [true, false] { CGEvent(keyboardEventSource: source, virtualKey: 53, keyDown: down)!.postToPid(pid) }; _ = until(1, 2000) { !menuShown(pid) } }
+}
 func open(_ p: AXUIElement, _ option: String, stay: Double = 0) -> Bool {
     DispatchQueue.global().async { _ = press(p) }
     var item: AXUIElement?
@@ -107,26 +128,57 @@ func byTyping(_ pid: pid_t, _ p: AXUIElement, _ option: String, activate: Bool) 
 }
 
 var remembered: [String: AXUIElement] = [:]
-func remember(_ p: AXUIElement) {
+/// Opens it and shuts it again at once; what it held can be pressed afterwards.
+func remember(_ pid: pid_t, _ p: AXUIElement) {
     DispatchQueue.global().async { _ = press(p) }
-    _ = until(2) { menu(p) != nil }
-    if let m = menu(p) { for k in kids(m) { remembered[str(k, "AXTitle")] = k }; _ = press(m, "AXCancel") }
-    _ = until(1) { menu(p) == nil }; usleep(400_000)
+    _ = until(2, 2000) { menu(p) != nil && menuShown(pid) }
+    if let m = menu(p) { for k in kids(m) { remembered[str(k, "AXTitle")] = k } }
+    shutMenu(pid, p)
+}
+/// As if this pop-up had never been open: a glimpse from behind, their windows put back on top, then the press.
+func once(_ pid: pid_t, _ p: AXUIElement, _ option: String) -> (Bool, String) {
+    let theirs = above(pid), began = now(); remembered = [:]; remember(pid, p); let open = ms(began); raise(theirs); let covered = ms(began)
+    guard let item = remembered[option] else { return (false, "no item") }
+    _ = press(item)
+    return (until(1) { str(p, "AXValue") == option }, "menu open for \(open) ms, their windows back after \(covered) ms: \(above(pid).count == theirs.count)")
 }
 
 /// Takes the front for it, and gives it back. `ordered` also puts back the windows that were over the app's own.
 func inFront(_ pid: pid_t, _ p: AXUIElement, _ option: String, ordered: Bool) -> (Bool, String) {
-    let theirs = front(), all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
-    var above: [pid_t] = []
-    for w in all where w["kCGWindowLayer"] as? Int == 0 { let o = w["kCGWindowOwnerPID"] as! pid_t; if o == pid { break }; above.append(o) }
+    let theirs = front(), over = above(pid)
     AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), "AXFrontmost" as CFString, kCFBooleanTrue)
     guard until(1, 2000, { front() == pid }) else { return (false, "it didn't come forward") }
     let began = now(), done = open(p, option)
-    var how = "activate"; NSRunningApplication(processIdentifier: theirs)?.activate(options: [])
-    if !until(0.3, 2000, { front() == theirs }) { how = "AXFrontmost"; AXUIElementSetAttributeValue(AXUIElementCreateApplication(theirs), "AXFrontmost" as CFString, kCFBooleanTrue); _ = until(0.5, 2000) { front() == theirs } }
-    let gone = ms(began)
-    if ordered { for o in above.reversed() { if let w = (get(AXUIElementCreateApplication(o), "AXWindows") as? [AXUIElement])?.first { _ = press(w, "AXRaise") } } }
-    return (done, "front for \(gone) ms, back by \(how): \(front() == theirs)")
+    // An app that isn't in front can't hand the front on with activate() since macOS 14; this it can.
+    AXUIElementSetAttributeValue(AXUIElementCreateApplication(theirs), "AXFrontmost" as CFString, kCFBooleanTrue); _ = until(0.5, 2000) { front() == theirs }
+    let gone = ms(began); if ordered { raise(over) }
+    return (done, "front for \(gone) ms, given back: \(front() == theirs), windows over it again: \(above(pid).count) of \(over.count)")
+}
+
+/// Does typing choose at all, and what does it need? First in front with real keys, then from behind.
+func trial(_ pid: pid_t, _ p: AXUIElement) {
+    let app = AXUIElementCreateApplication(pid), theirs = front()
+    func one(_ name: String, _ send: (String) -> Void) {
+        let option = str(p, "AXValue") == "Team" ? "Enterprise" : "Team"
+        let ok = until(0.5, 10_000) { AXUIElementSetAttributeValue(p, "AXFocused" as CFString, kCFBooleanTrue); return get(p, "AXFocused") as? Bool == true }
+        let holds = get(app, "AXFocusedUIElement").map { "\(str($0 as! AXUIElement, "AXRole")) “\(str($0 as! AXUIElement, "AXValue"))”" } ?? "nothing"
+        let began = now(); send(option.lowercased()); let chosen = until(3, 10_000) { str(p, "AXValue") == option }
+        say(["trial": name, "wanted": option, "shows": str(p, "AXValue"), "ms": ms(began), "ok": chosen, "focus read back": ok, "keys go to": holds, "believes": get(app, "AXFrontmost") as? Bool ?? false, "menu": menuShown(pid)])
+        if menuShown(pid) { shutMenu(pid, p) }
+    }
+    AXUIElementSetAttributeValue(app, "AXFrontmost" as CFString, kCFBooleanTrue); _ = until(1) { front() == pid }
+    for gap: UInt32 in [60_000, 5000] { one("in front, real keys, gap \(gap / 1000)") { type($0, gap: gap) }; one("in front, keys to the app, gap \(gap / 1000)") { type($0, to: pid, gap: gap) } }
+    AXUIElementSetAttributeValue(AXUIElementCreateApplication(theirs), "AXFrontmost" as CFString, kCFBooleanTrue); _ = until(1) { front() == theirs }; usleep(300_000)
+    for v in ["cg", "sky", "letters"] { via = v; one("behind, \(v)") { type($0, to: pid, gap: 5000) } }
+    believe(pid, window(pid), active: true); usleep(200_000)
+    for v in ["cg", "sky", "letters"] { via = v; for gap: UInt32 in [60_000, 5000] { one("misled, \(v), gap \(gap / 1000)") { type($0, to: pid, gap: gap) } } }
+    via = "cg"; believe(pid, window(pid), active: false)
+    // The menu's items, once seen.
+    remember(pid, p); usleep(400_000)
+    for option in ["Team", "Free", "Enterprise"] {
+        guard let i = remembered[option] else { say(["shut": option, "note": "no item"]); continue }
+        let r = press(i), ok = until(1) { str(p, "AXValue") == option }; say(["shut": option, "answer": r, "ok": ok, "shows": str(p, "AXValue"), "menu": menuShown(pid)]); usleep(300_000)
+    }
 }
 
 func choose(_ way: String, _ pid: pid_t, _ p: AXUIElement, _ option: String) -> [String: Any] {
@@ -138,6 +190,7 @@ func choose(_ way: String, _ pid: pid_t, _ p: AXUIElement, _ option: String) -> 
     case "shut":
         guard let item = remembered[option] else { note = "no item was remembered"; break }
         let r = press(item); note = "answer \(r), menu open: \(menu(p) != nil)"; done = until(1) { str(p, "AXValue") == option }
+    case "once": (done, note) = once(pid, p, option)
     case "front", "ordered": (done, note) = inFront(pid, p, option, ordered: way.hasPrefix("ordered"))
     case "typed", "plain", "page": (done, note) = byTyping(pid, p, option, activate: way.hasPrefix("typed"))
     default: fatalError(way)
@@ -146,7 +199,7 @@ func choose(_ way: String, _ pid: pid_t, _ p: AXUIElement, _ option: String) -> 
     return ["did": way, "option": option, "ok": done && str(p, "AXValue") == option, "shows": str(p, "AXValue"), "ms": took, "waited": waited, "note": note, "believes": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false]
 }
 
-func facts(_ p: AXUIElement) {
+func facts(_ pid: pid_t, _ p: AXUIElement) {
     var names: CFArray?; AXUIElementCopyAttributeNames(p, &names)
     let all = names as? [String] ?? []
     say(["pop-up": str(p, "AXRole"), "shows": str(p, "AXValue"), "actions": actions(p), "settable": all.filter { settable(p, $0) },
@@ -156,7 +209,7 @@ func facts(_ p: AXUIElement) {
         say(["set AXValue": v, "answer": r.rawValue, "shows": str(p, "AXValue")])
     }
     for a in ["AXIncrement", "AXDecrement"] { let r = press(p, a); usleep(500_000); say(["action": a, "answer": r, "shows": str(p, "AXValue"), "menu open": menu(p) != nil]) }
-    remember(p)
+    remember(pid, p)
     say(["opened once, it lists": remembered.keys.sorted(), "closed, it holds": kids(p).map { "\(str($0, "AXRole")) of \(kids($0).count)" }])
 }
 
@@ -208,20 +261,22 @@ case "keys": type(a[2])
 case "down": key(Character(a[2]), true)
 case "up": key(Character(a[2]), false)
 case "flags": say(["shift down": CGEventSource.flagsState(.combinedSessionState).contains(.maskShift), "secure input": IsSecureEventInputEnabled()])
-case "facts": facts(popup(pid_t(a[2])!))
+case "facts": facts(pid_t(a[2])!, popup(pid_t(a[2])!))
+case "trial": trial(pid_t(a[2])!, popup(pid_t(a[2])!))
 case "guard": _ = readLine(); _ = putRight(pid_t(a[2])!)
 case "right": say(putRight(pid_t(a[2])!))
 // Ends in the middle: killed, or asked to (SIGTERM) with a handler that closes the menu.
-case "leave-menu", "leave-misled", "leave-asked":
+case "leave-menu", "leave-misled", "leave-asked", "leave-front":
     let pid = pid_t(a[2])!, p = popup(pid); if a.count > 3 { guardian(pid) }
     signal(SIGTERM, SIG_IGN); let asked = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
     asked.setEventHandler { if let m = menu(p) { _ = press(m, "AXCancel") }; exit(0) }; if a[1] == "leave-asked" { asked.resume() }
+    if a[1] == "leave-front" { AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), "AXFrontmost" as CFString, kCFBooleanTrue); _ = until(1) { front() == pid } }
     if a[1] == "leave-misled" { believe(pid, window(pid), active: true) } else { DispatchQueue.global().async { _ = press(p) }; _ = until(2) { menu(p) != nil } }
     say(["menu open": menu(p) != nil, "misled": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false])
     kill(getpid(), a[1] == "leave-asked" ? SIGTERM : SIGKILL); sleep(3)
 case "state": let pid = pid_t(a[2])!; say(["menu open": menu(popup(pid)) != nil, "believes it is active": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false, "in front": front() == pid])
 default:
-    let pid = pid_t(a[2])!, p = popup(pid); if a[1] == "shut" { remember(p) }; say(["ready": a[1]]); _ = readLine()
+    let pid = pid_t(a[2])!, p = popup(pid); if a[1] == "shut" { remember(pid, p) }; say(["ready": a[1]]); _ = readLine()
     for i in 0..<Int(a[3])! {
         let options = ["Team", "Enterprise", "Free"].filter { $0 != str(p, "AXValue") }
         say(["next": i]); say(choose(a[1], pid, p, options[i % options.count])); usleep(UInt32.random(in: 300_000...1_100_000))
