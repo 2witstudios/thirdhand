@@ -33,9 +33,11 @@ def opened():
     c.act(a, ("click", (re.search(r'\[(e\d+)\] button "Screenshots', c.look(a)[1]) or [0, "Screenshots"])[1])); check("the window for a file opens", window("Cancel"), c.look(a)[1])
 def cancelled():
     ok, out, _ = c.act(a, ("click", "Cancel")); check("the window closes", until(lambda: 'button "Cancel"' not in c.look(a)[1]), out)
-def chosen(at, f, open=False):
+def chosen(at, f, first=False):
     """The page says which one it got, by its size: a wrong one can have the right name."""
-    open or opened(); began = time.time(); ok, out, _ = c.act(a, ("choose", "Open", str(f))); took = time.time() - began; size = f.stat().st_size
+    first or opened(); began = time.time(); ok, out, _ = c.act(a, ("choose", "Open", str(f))); took = time.time() - began
+    if first and not ok and "open it again" in out: print(f"...  {at}: the first window has no way there", flush=True); cancelled(); return chosen(at + ", opened again", f)
+    size = f.stat().st_size
     got = until(lambda: w.state["files"] == [f.name] and w.state["sizes"] == [size]); check(f"{at}: by its full path, {f.parent.name}/{f.name} ({took:.1f} s)", ok and got, (out[:100], re.findall(r'row "([^"]*)', c.look(a)[1])[:14], w.state["files"], w.state["sizes"], size, inside()))
     if not ok: c.act(a, ("click", "Cancel"))
 try:

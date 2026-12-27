@@ -10,7 +10,7 @@ enum Files {
     }
     private static func window(_ app: AXUIElement) -> AXUIElement? { AX.sheet(app).flatMap { AX.string($0, "AXIdentifier") == "open-panel" ? $0 : nil } }
 
-    static func choose(_ path: String, with button: Node, _ app: AXUIElement, _ popUps: PopUps, _ halt: @escaping () throws -> Void) throws {
+    static func choose(_ path: String, with button: Node, _ app: AXUIElement, _ halt: () throws -> Void) throws {
         guard path.hasPrefix("/"), let real = realpath(path, nil) else { throw Fail("no file at \(path); give its full path") }
         defer { free(real) }
         let whole = String(cString: real), parts = whole.split(separator: "/").map(String.init)
@@ -31,7 +31,7 @@ enum Files {
                 try halt(); usleep(30_000)
             }
         }
-        var missing = steps[1]
+        var missing = steps[1], began = false
         func down(_ start: (step: Int, el: AXUIElement)?) throws -> AXUIElement? {
             guard var at = start else { return nil }
             while at.step < last {
@@ -45,19 +45,18 @@ enum Files {
             return at.el
         }
         // What the window shows already, then the nearest place in the sidebar. That gives only names, so the next step has
-        // to be in what it shows. The disk can be missing there; the list of the folders above always ends with it.
+        // to be in what it shows.
         var found = try down(try seen(1...last, 0))
         for from in stride(from: last - 1, through: 0, by: -1) where found == nil {
             guard let place = place(window, called: FileManager.default.displayName(atPath: steps[from])) else { continue }
+            began = true
             AXUIElementSetAttributeValue(place, "AXSelected" as CFString, kCFBooleanTrue)
             found = try down(try seen((from + 1)...(from + 1), 2))
         }
-        if found == nil, let above = child(window, "where popup") {
-            let list = Node(el: El(ax: above), role: "AXPopUpButton", label: AX.name(above), value: AX.string(above, "AXValue"), enabled: true, selected: false, secure: false, depth: 0)
-            try? popUps.choose(list, FileManager.default.displayName(atPath: "/"), halt); try halt()
-            found = try down(try seen(1...1, 2))
+        // The first window that an app ever opens has no sidebar yet; the next one has.
+        guard let file = found else {
+            throw Fail("the window shows no \(missing), " + (began ? "which may be hidden\(kept)" : "and no way there\(kept). Click Cancel, open it again and choose once more; if that fails too, the file has to be in another folder"))
         }
-        guard let file = found else { throw Fail("the window shows no \(missing), which may be hidden\(kept)") }
         let selected = try select(file, halt)
         let end = Date().addingTimeInterval(2)
         while AX.get(button.el.ax, "AXEnabled") as? Bool != true {
@@ -143,13 +142,6 @@ enum Files {
         // worst nowhere: the file itself is told by its number.
         let it = number(url), step = of.last { numbers[$0] != nil && numbers[$0] == it || $0 == 1 && steps.count > 2 && steps[1] == "/" + name }
         if let step, step > best?.step ?? 0 { best = (step, el) }
-    }
-
-    private static func child(_ el: AXUIElement, _ id: String, _ depth: Int = 0) -> AXUIElement? {
-        if AX.string(el, "AXIdentifier") == id { return el }
-        guard depth < 4 else { return nil }
-        for k in AX.elements(el, "AXChildren") { if let it = child(k, id, depth + 1) { return it } }
-        return nil
     }
 
     /// A row of the sidebar. Files in a list have a name of their own beside the text that shows.
