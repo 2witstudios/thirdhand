@@ -39,6 +39,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     let news = NSButton(checkboxWithTitle: "News", target: nil, action: nil)
     let plan = NSPopUpButton()
     let volume = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)
+    let popover = NSPopover()
     let ready = NSTextField(labelWithString: "Ready")
 
     func applicationDidFinishLaunching(_: Notification) {
@@ -97,6 +98,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         let all = NSStackView(views: [
             name, news, plan, volume, secret, button("Go", #selector(go)), off, button("Before", #selector(before)),
             button("Nap", #selector(nap)), ready, fixed, button("Shut", #selector(shut)),
+            button("Move", #selector(move)),
         ])
         all.orientation = .vertical
         all.alignment = .leading
@@ -136,6 +138,15 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     @objc func before(_ sender: NSButton) {
         told("Before")
         sender.title = "After"
+    }
+    /// Shows a popover, as a mail app does to ask where something goes.
+    @objc func move(_ sender: NSButton) {
+        let inside = NSViewController()
+        inside.view = NSStackView(views: [NSTextField(labelWithString: "Move to"), button("Trash", #selector(go))])
+        popover.contentViewController = inside
+        popover.behavior = .applicationDefined
+        popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxX)
+        told("Move")
     }
     /// Its window is gone before anyone can be told that this was done.
     @objc func shut() {

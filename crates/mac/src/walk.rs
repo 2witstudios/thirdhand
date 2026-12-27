@@ -149,10 +149,14 @@ pub(crate) fn read<T: Tree>(
     Ok((out, cut))
 }
 
-/// Whether an agent hears of it at all: of what it can use, and of what says something or couldn't say it.
+/// Whether an agent hears of it at all: of what it can use, of what says something or couldn't say it, and of every
+/// dialog, since a click means something else in there. A popover mostly has no name.
 fn is_told(c: &Control, unread: bool) -> bool {
-    let speaks = matches!(c.role, Role::Text | Role::Heading | Role::Dialog);
-    c.role.acts() || !c.label.is_empty() || speaks && (unread || !c.value.is_empty())
+    let speaks = matches!(c.role, Role::Text | Role::Heading);
+    c.role == Role::Dialog
+        || c.role.acts()
+        || !c.label.is_empty()
+        || speaks && (unread || !c.value.is_empty())
 }
 
 /// A part of the view.
@@ -292,7 +296,14 @@ impl<T: Tree> Walk<'_, T> {
         let inside = Spot {
             depth: at.depth + 1,
             told: at.told.saturating_add(u8::from(is_told(&c, f.unread.name || f.unread.value))),
-            under: if named { c.label.clone() } else { at.under.clone() },
+            // A popover is in the button that shows it, and says things of its own.
+            under: if c.role == Role::Dialog {
+                String::new()
+            } else if named {
+                c.label.clone()
+            } else {
+                at.under.clone()
+            },
             place,
             page,
             parent: f.role.clone(),
@@ -306,7 +317,13 @@ impl<T: Tree> Walk<'_, T> {
 
     /// A row has no name of its own: the words inside it are one. Said once is enough, if they are few.
     fn name_by_words(&mut self, at: usize) {
-        let words: Vec<&str> = self.out[at + 1..]
+        // What a dialog in it says is no name for it.
+        let dialog = |p: &Part<T::El>| p.told().is_some_and(|c| c.role == Role::Dialog);
+        let end = self.out[at..].iter().position(dialog).map_or(self.out.len(), |n| at + n);
+        if end == at {
+            return;
+        }
+        let words: Vec<&str> = self.out[at + 1..end]
             .iter()
             .filter_map(Part::told)
             .filter(|c| !c.secure)
@@ -326,7 +343,9 @@ impl<T: Tree> Walk<'_, T> {
             self.out.retain(|c| {
                 n += 1;
                 // One that couldn't be read is no part of the name.
-                n <= at + 1 || c.told().is_none_or(|c| c.role != Role::Text || c.words().is_empty())
+                n <= at + 1
+                    || n > end
+                    || c.told().is_none_or(|c| c.role != Role::Text || c.words().is_empty())
             });
         }
     }

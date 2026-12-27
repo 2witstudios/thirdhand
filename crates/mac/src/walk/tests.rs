@@ -98,6 +98,27 @@ fn a_form_reads_from_top_to_bottom() {
 }
 
 #[test]
+fn a_dialog_is_told_without_a_name_and_names_nothing() {
+    let mut w = Fake::default();
+    w.has(0, "AXWindow", "Mail", "", &[1, 5, 8]);
+    w.has(1, "AXButton", "Move to", "", &[2]);
+    w.has(2, "AXPopover", "", "", &[3, 4]);
+    w.has(3, "AXStaticText", "", "Move to", &[]);
+    w.has(4, "AXRow", "Trash", "", &[]);
+    // A button without a name isn't called by what its popover says.
+    w.has(5, "AXButton", "", "", &[6, 2]);
+    w.has(6, "AXStaticText", "", "File", &[]);
+    w.has(8, "AXGroup/AXApplicationDialog", "Ask", "", &[]);
+    let popover = ["  dialog", "   text \"Move to\"", "   row \"Trash\""];
+    let mut want = vec![r#"window "Mail""#, r#" button "Move to""#];
+    want.extend(popover);
+    want.push(r#" button "File""#);
+    want.extend(popover);
+    want.push(r#" dialog "Ask""#);
+    assert_eq!(w.lines(), want);
+}
+
+#[test]
 fn a_secret_is_never_read_nor_guessed_at() {
     let mut w = Fake::default();
     w.has(0, "AXWindow", "", "", &[1, 2, 3]);
