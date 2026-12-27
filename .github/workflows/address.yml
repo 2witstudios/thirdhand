@@ -1,0 +1,21 @@
+name: Where a page's address is
+on: { push: { branches: [pu/measure-address] } }
+permissions: { contents: read }
+jobs:
+  address:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install && cargo build -q --release --locked -p windows-hands --example addresses
+      - run: npm install --prefix measure/electron --no-audit --no-fund electron@38
+      - run: ./.github/clear-desktop.ps1
+      - name: Chrome
+        timeout-minutes: 3
+        run: python measure/run.py chrome
+      - name: Electron
+        if: always()
+        timeout-minutes: 3
+        run: python measure/run.py electron
