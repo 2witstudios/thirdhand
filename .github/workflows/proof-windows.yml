@@ -11,8 +11,9 @@ jobs:
       - run: cd proof/witness; cargo test --release; if (!$?) { exit 1 }; cargo clippy --release --all-targets -- -D warnings; if (!$?) { exit 1 }; cargo build --release
       - name: A person nobody disturbs
         run: |
-          "nothing" | proof/witness/target/release/witness --seed 1
-          "nothing" | proof/witness/target/release/witness --seed 2
+          $bad = 0
+          foreach ($seed in 1..8) { "nothing" | proof/witness/target/release/witness --seed $seed; if ($LASTEXITCODE) { $bad++ } }
+          "$bad failed"; exit $bad
   apps:
     runs-on: windows-2025
     timeout-minutes: 9

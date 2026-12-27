@@ -116,7 +116,9 @@ impl Person {
         }
     }
 
+    /// A hand comes to rest first. Windows may also deliver a move after a click that follows it at once.
     fn button(&mut self, what: Mouse, spot: (i32, i32)) {
+        wait(30);
         self.did(format!("{} {},{}", if what == Mouse::Down { "down" } else { "up" }, spot.0, spot.1));
         hands::mouse(what, self.pointer.0, self.pointer.1);
     }
@@ -169,7 +171,7 @@ impl Person {
 
 /// Notes each change of the front, the pointer, the clipboard and open menus, about every 5 ms.
 fn watch(ours: [u32; 2], story: &Mutex<Story>, over: &AtomicBool) {
-    let (mut front, mut pointer, mut copies, mut menu) = (0, (0, 0), hands::clipboard_changes(), None);
+    let (mut front, mut pointer, mut copies, mut menu) = (0, hands::pointer(), hands::clipboard_changes(), None);
     while !over.load(Ordering::Relaxed) {
         let mut seen = Vec::new();
         let f = hands::front();
