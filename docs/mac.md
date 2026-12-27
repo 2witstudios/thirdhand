@@ -31,9 +31,11 @@ Measured on hosted macOS 15 and 26 (runs 52052570293 and 52053460920, branch `pu
 - **Judge by the record, not by the answer.** `AXFrontmost` on a hidden app answered 0 and did nothing.
 - **The app in front isn't always the one that gets the keys.** Spotlight, or a panel that doesn't activate its app, isn't in the record. The system-wide `AXFocusedApplication` names it, in under 1 ms mostly (10 ms at most seen). It has no event, so it is asked just before keys are sent. An error means "not known", and then nothing is typed. For about 0.1 s after a hanging app gave up the front, it wasn't right yet.
 
-- **A hidden app comes forward with `activate`** and is shown again (12 of 12). Finder without a window too (once, macOS 15), where `AXFrontmost` did nothing.
+- **A hidden app comes forward with `activate`** and is shown again (12 of 12).
+- **Finder without a window**, on macOS 26, judged by the window server (run 52054247279): `AXFrontmost` 0 of 10, though it says success; `activate` 10 of 10, in 60 ms at most; SkyLight's `_SLPSSetFrontProcessWithOptions` without windows 10 of 10, in 25 ms at most. Others saw `activate` fail there on macOS 27.2, for which there are no hosted Macs. So the front goes back by `activate`; if no report came within 100 ms, the system is read afresh, and then SkyLight is asked. If that doesn't help either, the receipt says so.
+- **TextEdit comes forward by itself** when a file is opened in it from behind, 12 of 12, 160 to 780 ms after, asked not to or not (runs 52053083953 and 52054247279).
 
-Open: whether `activate` is refused while a person works in another app [to test].
+Apple calls `activate` a request that macOS may refuse, so its report decides. Open: how often it refuses while a person works in another app; nobody is at a hosted Mac.
 
 ## What macOS announces
 

@@ -1,7 +1,80 @@
 //! Every wait that isn't for an event, and every way round something macOS does, each with its reason.
 
+use std::ffi::{CStr, c_char, c_int, c_void};
+use std::ptr::NonNull;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 /// How long to wait for the main thread to give the list of apps. It answers at once unless it is busy, and
 /// nothing slow may run there; the front was reported 1 s late when something did (`docs/mac.md`).
 pub(crate) const MAIN_THREAD: Duration = Duration::from_millis(250);
+
+/// Brings an app forward without any of its windows, by the window server's own call. False if there is no
+/// such call or it says no; whether the app came is for the report to say.
+///
+/// Only for giving the front back when `activate` didn't: on macOS 27.2 that was seen to do nothing for a Finder
+/// without a window (<https://github.com/clintcan/macrdp/pull/382>). On 26 both work, 10 of 10 (run
+/// 52054247279). The call is Apple's own and not documented, so it is looked up each time thirdhand starts, and
+/// done without if it is gone.
+pub fn bring_without_windows(run: u64) -> bool {
+    /// How the system numbered processes before they had the numbers we know.
+    #[repr(C)]
+    #[derive(Default)]
+    struct Serial(u32, u32);
+    type SetFront = unsafe extern "C" fn(*mut Serial, u32, u32) -> i32;
+    type SerialOf = unsafe extern "C" fn(i32, *mut Serial) -> i32;
+    /// "No windows", as CoreProcess calls it.
+    const NO_WINDOWS: u32 = 0x400;
+
+    static CALLS: OnceLock<Option<(SetFront, SerialOf)>> = OnceLock::new();
+    let calls = CALLS.get_or_init(|| {
+        let set = symbol(
+            c"/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight",
+            c"_SLPSSetFrontProcessWithOptions",
+        )?;
+        let of = symbol(
+            c"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
+            c"GetProcessForPID",
+        )?;
+        // SAFETY: these are the shapes the two have had since before macOS 10.9. The first takes a process, a
+        // window or 0, and options; the second a process number and where to write.
+        Some(unsafe {
+            (
+                std::mem::transmute::<NonNull<c_void>, SetFront>(set),
+                std::mem::transmute::<NonNull<c_void>, SerialOf>(of),
+            )
+        })
+    });
+    let (Some((set, of)), Ok(pid)) = (calls, i32::try_from(run)) else { return false };
+    let mut serial = Serial::default();
+    // SAFETY: both get a place of ours that outlives the call.
+    unsafe { of(pid, &raw mut serial) == 0 && set(&raw mut serial, 0, NO_WINDOWS) == 0 }
+}
+
+/// Looks up a call by its name, in a library that is there on every Mac.
+fn symbol(library: &CStr, name: &CStr) -> Option<NonNull<c_void>> {
+    unsafe extern "C" {
+        fn dlopen(path: *const c_char, mode: c_int) -> *mut c_void;
+        fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;
+    }
+    const LAZY: c_int = 1;
+    // SAFETY: both names end in a zero, and a library that wasn't found isn't asked.
+    unsafe {
+        let library = dlopen(library.as_ptr(), LAZY);
+        if library.is_null() { None } else { NonNull::new(dlsym(library, name.as_ptr())) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_missing_is_done_without() {
+        assert!(symbol(c"/no/such/library", c"dlsym").is_none());
+        assert!(symbol(c"/usr/lib/libSystem.B.dylib", c"no_such_call").is_none());
+        assert!(symbol(c"/usr/lib/libSystem.B.dylib", c"dlsym").is_some());
+        // No process has this number, so nothing is brought forward.
+        assert!(!bring_without_windows(u64::MAX));
+    }
+}

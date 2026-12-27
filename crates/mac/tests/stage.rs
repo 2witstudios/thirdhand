@@ -14,14 +14,14 @@ use std::time::Duration;
 use block2::RcBlock;
 use form::Form;
 use hands::{App, LONGEST_CALL, Moment, Role, Scope, Ticket, Trouble, View, Who};
-use mac_hands::{Mac, clock, front};
+use mac_hands::{Mac, clock, front, quirks};
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSRunningApplication;
 use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 11] = [
+const ALL: [(&str, Test); 13] = [
     ("the form opens behind another app", opens_behind),
     ("the front is lent and goes back", lends),
     ("the front goes back from an app that hangs, and stays", hangs),
@@ -29,6 +29,8 @@ const ALL: [(&str, Test); 11] = [
     ("a hidden app comes forward", hidden),
     ("whoever the person chose since stays in front", chosen),
     ("an app that ends while it has the front", ends),
+    ("Finder without a window gets the front back", to_finder),
+    ("the other way of giving it back works too", other_way),
     ("the form is read, and its secret isn't", reads),
     ("the form is found by its names, and by its process", finds),
     ("reading a form that hangs is over when it has to be", hung_read),
@@ -190,6 +192,41 @@ fn chosen(form: &Form) {
     form::wait("the record to show Finder", || shows(finder).then_some(()));
     front::give_back();
     stays(finder);
+}
+
+/// Finder, brought forward without a window of its own.
+fn finder() -> u32 {
+    let finder = Mac::default().find("com.apple.finder").expect("Finder");
+    let windows = Mac::default().read(&finder, Scope::Whole, soon()).unwrap();
+    assert!(windows.controls.is_empty(), "Finder has a window: {:?}", windows.controls);
+    let run = u32::try_from(finder.run).unwrap();
+    assert!(quirks::bring_without_windows(finder.run));
+    form::wait("Finder in front", || (shows(run) && form::front() == Some(run)).then_some(()));
+    run
+}
+
+fn to_finder(form: &Form) {
+    let finder = finder();
+    for _ in 0..5 {
+        assert!(lend(form));
+        give_back(finder);
+        assert_eq!(form::front(), Some(finder));
+    }
+    stays(finder);
+}
+
+fn other_way(form: &Form) {
+    for to in [form.theirs, finder()] {
+        for _ in 0..5 {
+            assert!(lend(form));
+            timed("back the other way", || {
+                assert!(quirks::bring_without_windows(to.into()));
+                form::wait("it to be back", || (shows(to) && form::front() == Some(to)).then_some(()));
+            });
+            front::give_back();
+        }
+        stays(to);
+    }
 }
 
 fn ends(form: &Form) {

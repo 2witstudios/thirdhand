@@ -17,7 +17,7 @@ use objc2_app_kit::{
 use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
 use objc2_foundation::{NSNotification, NSNotificationName};
 
-use crate::clock;
+use crate::{clock, quirks};
 
 /// Programs that are in front while macOS itself asks the person something, or the screen is locked. No app
 /// is in front then.
@@ -167,15 +167,20 @@ pub fn lend(run: u64, ticket: Ticket, until: Moment) -> bool {
     true
 }
 
-/// Asks for the app that had the front before, if any is owed it, and waits for nobody.
+/// Asks for the app that had the front before, if any is owed it, and waits for nobody. Asked again, because
+/// no report came, it sees first what is so and then takes the other way.
 pub fn give_back() {
-    // Asked a second time, because no report came: see first what is so. Not the first time, since what macOS
-    // answers can be older than its last report.
-    if ASKED.swap(true, SeqCst) {
+    let again = ASKED.swap(true, SeqCst);
+    // Not the first time, since what macOS answers can be older than its last report.
+    if again {
         look();
     }
     let back = record().get_or_insert_default().giving_back(clock::now());
-    if let Some(back) = back {
-        ask(back);
+    match back {
+        Some(back) if again && quirks::bring_without_windows(back) => {
+            clock::trace("the front: asked SkyLight")
+        }
+        Some(back) => ask(back),
+        None => {}
     }
 }

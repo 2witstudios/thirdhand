@@ -12,7 +12,7 @@ mod ax;
 pub mod clock;
 pub mod front;
 mod kinds;
-mod quirks;
+pub mod quirks;
 mod session;
 mod walk;
 
