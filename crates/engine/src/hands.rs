@@ -303,7 +303,9 @@ pub struct Ticket(pub u64);
 pub struct Person {
     /// Who is in front, out of the platform's [`FrontRecord`](crate::record::FrontRecord).
     pub front: Front,
-    /// How long since they last touched the keyboard or pressed a mouse button.
+    /// How long their hands have been still: no key, no mouse button, no scrolling, and the pointer where it was. A hand on
+    /// its way to a click would land in the app that comes forward. Nobody who holds a button or a key down is still.
+    /// Whether they called an app is another question: that is [`FrontRecord::came`](crate::record::FrontRecord::came).
     pub idle: Duration,
 }
 

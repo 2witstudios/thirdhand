@@ -5,19 +5,19 @@ use std::collections::HashSet;
 use std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use std::sync::LazyLock;
 
-use crate::draft::{Draft, along, along_to};
+use crate::draft::{Draft, NEAR, along, along_to};
 use crate::found::Found;
 use crate::guard::Case;
 use crate::hands::{Action, App, Kind, Moment};
 use crate::known::{LEAVES, ON_PAGE};
 use crate::list::distinct;
 use crate::money::amounts;
-use crate::names::{confirms, everywhere, file, pastes};
+use crate::names::{Answers, answers, confirms, everywhere, file, pastes};
 use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::risk::{Risk, SHORTENED, blank, quoted, title};
 use crate::rules::Where;
-use crate::says::{behind_too, names_it, questions, scope, sentence};
+use crate::says::{asks, behind_too, names_it, questions, scope, sentence};
 use crate::text::{clip, plainly};
 use crate::view::{Control, Role, View};
 
@@ -32,9 +32,9 @@ const SHORT: usize = 50;
 /// How many are named of those who are too many to name.
 const FIRST: usize = 5;
 
-/// The controls that a step is about: those of its window. A key without a cursor is about the button that it uses.
-fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
-    let at = match action {
+/// The control that a step uses. A key without a cursor uses a button, if only one is there for it.
+fn used(app: &App, action: &Action, view: &View) -> Option<Control> {
+    match action {
         Action::Menu(_) | Action::Keys(..) => match cursor(view) {
             Cursor::In(c) => Some(c),
             _ => match reach(app, action, view).iter().flat_map(Thing::controls).collect::<Vec<_>>()[..] {
@@ -43,14 +43,28 @@ fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
             },
         },
         a => a.control().cloned(),
-    };
-    scope(app, view, at.as_ref())
+    }
 }
 
-/// Whether it confirms something: by its own name, or because its window says so and it only answers that, as "OK" does.
+/// The controls that a step is about: those of its window.
+fn about<'v>(app: &App, action: &Action, view: &'v View) -> &'v [Control] {
+    scope(app, view, used(app, action, view).as_ref())
+}
+
+/// Whether it confirms something: by its own name, or because its dialog or small window says so. There every button does
+/// it but a plain no. On a page a line can be about anything: a heading counts there, and what stands close to the button.
+/// "OK" and its like say nothing of their own, so for them it is any line, also outside a dialog that the page draws.
 pub(crate) fn confirming(case: &Case<'_>, button: &str) -> bool {
+    let used = used(&case.app, &case.action, case.view);
+    let around = scope(&case.app, case.view, used.as_ref());
+    let own = used.as_ref().and_then(|c| case.view.dialog(c.id)).unwrap_or_default();
     let says = |c: &Control| !c.role.acts() && confirms(c.words());
-    confirms(button) || everywhere(button) && about(&case.app, &case.action, case.view).iter().any(says)
+    let any = asks(around) || everywhere(button);
+    let at = around.iter().position(|c| used.as_ref().is_some_and(|u| u.id == c.id));
+    let near = |i: usize| at.is_some_and(|at| i.abs_diff(at) <= NEAR);
+    let there = |(i, c): (usize, &Control)| says(c) && (any || c.role == Role::Heading || near(i));
+    let said = own.iter().any(says) || around.iter().enumerate().any(there);
+    confirms(button) || said && !matches!(answers(button), Some(Answers::Refuses))
 }
 
 /// What can go along with it. Whatever a dialog sends off after "Send without a subject?" stands behind it.
