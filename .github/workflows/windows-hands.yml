@@ -43,7 +43,9 @@ jobs:
         run: |
           rustup toolchain install
           cargo build --release --locked -p thirdhand-windows; if ($LASTEXITCODE) { exit 1 }
-          prototype/windows/build.ps1
+          # It lies inside this workspace here, and is none of its members.
+          Add-Content prototype/windows/Cargo.toml "`n[workspace]"
+          prototype/windows/build.ps1; if ($LASTEXITCODE) { exit 1 }
           Copy-Item target/release/thirdhand.exe prototype/build/windows/thirdhand.exe -Force
       - uses: actions/upload-artifact@v4
         with: { name: "suites-${{ matrix.os }}", path: "prototype\n!prototype/build/target\n!prototype/.git", retention-days: 3 }

@@ -1,10 +1,10 @@
 //! The menu bar of classic windows, read and used without opening it.
 
-use hands::{Answer, Chord, LONGEST_CALL, Menu, MenuItem, Moment};
+use hands::{Answer, Chord, Menu, MenuItem, Moment};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+use crate::No;
 use crate::desk::{self, Win};
-use crate::{No, clock};
 
 struct Entry {
     name: String,
@@ -69,8 +69,7 @@ fn under(bar: &Bar, path: &[String], until: Moment) -> Option<HMENU> {
     Some(menu)
 }
 
-pub(crate) fn list(windows: &[Win], which: Menu<'_>) -> Result<Vec<MenuItem>, No> {
-    let until = clock::now() + LONGEST_CALL;
+pub(crate) fn list(windows: &[Win], which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, No> {
     let Some(bar) = bar(windows) else { return Ok(Vec::new()) };
     match which {
         Menu::Under(path) => {

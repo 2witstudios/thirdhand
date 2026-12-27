@@ -23,6 +23,7 @@ const READY: usize = 8;
 const SAVE: usize = 9;
 const EXPORT: usize = 10;
 const SECRET: usize = 11;
+const NAP: usize = 12;
 
 static BOOK: OnceLock<String> = OnceLock::new();
 
@@ -68,6 +69,12 @@ fn command(window: HWND, id: usize, code: u32, control: HWND) {
         (BEFORE, BN_CLICKED) => {
             told("Before");
             write(window, BEFORE, "After");
+        }
+        // It hangs, which is what the test is about.
+        #[allow(clippy::disallowed_methods)]
+        (NAP, BN_CLICKED) => {
+            told("Nap");
+            std::thread::sleep(std::time::Duration::from_secs(2));
         }
         (SAVE, _) => told("Save"),
         (EXPORT, _) => told("Export"),
@@ -158,6 +165,7 @@ fn fill(window: HWND) {
     let _ = unsafe { EnableWindow(off, false) };
     add(window, w!("Button"), "Before", tab, BEFORE, 220);
     add(window, label, "Ready", 0, READY, 250);
+    add(window, w!("Button"), "Nap", tab, NAP, 280);
 }
 
 /// As the app a person is using.
@@ -211,7 +219,7 @@ pub(crate) fn run(front: bool) {
             x,
             20,
             360,
-            360,
+            400,
             None,
             menu,
             None,

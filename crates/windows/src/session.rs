@@ -3,8 +3,9 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::channel;
 
-use hands::{Control, File, Id, Role, View};
+use hands::{Control, File, Id, Moment, Role, View};
 
 use crate::desk::Win;
 use crate::read::{self, Key, Node, Walk};
@@ -30,6 +31,29 @@ fn fresh() -> Id {
     Id(NEXT.fetch_add(1, Ordering::Relaxed))
 }
 
+/// Reads the windows on another thread and waits for it no longer than until then: an app can stop
+/// answering halfway, and UI Automation then holds its caller for more than a second.
+fn walk(windows: Vec<Win>, until: Moment) -> Result<Walk, No> {
+    let (tell, done) = channel();
+    std::thread::spawn(move || {
+        let mut walk = Walk::default();
+        let read = windows.iter().try_for_each(|w| {
+            if !desk::answers(w.handle, until) {
+                return Err(No::Hung);
+            }
+            match uia::window(w.handle) {
+                Ok(root) => read::everything(&mut walk, &root),
+                // Closed since they were listed.
+                Err(_) if desk::class(w.handle).is_empty() => {}
+                Err(_) => return Err(No::Hung),
+            }
+            Ok(())
+        });
+        let _ = tell.send(read.map(|()| walk));
+    });
+    done.recv_timeout(clock::left(until)).unwrap_or(Err(No::Hung))
+}
+
 impl Session {
     pub(crate) fn new(pid: u32) -> Session {
         Session {
@@ -50,22 +74,10 @@ impl Session {
         desk::front().is_some_and(|h| desk::owner(h) == self.pid)
     }
 
-    pub(crate) fn read(&mut self) -> Result<View, No> {
+    pub(crate) fn read(&mut self, until: Moment) -> Result<View, No> {
         let at = clock::now();
         let windows = self.windows();
-        let mut walk = Walk::default();
-        for w in &windows {
-            if !desk::answers(w.handle, at + hands::LONGEST_CALL) {
-                return Err(No::Hung);
-            }
-            match uia::window(w.handle) {
-                Ok(root) => read::everything(&mut walk, &root),
-                // Closed since they were listed.
-                Err(_) if desk::class(w.handle).is_empty() => {}
-                Err(_) => return Err(No::Hung),
-            }
-        }
-        let Walk { nodes, cut, .. } = walk;
+        let Walk { nodes, cut, .. } = walk(windows.clone(), until)?;
         let mut ids = HashMap::new();
         let numbered: Vec<(Id, Node)> = nodes
             .into_iter()

@@ -262,7 +262,11 @@ fn no_program_answers_for_the_person() {
     for (name, way) in [("mouse", mouse as Way), ("touch", touch)] {
         let form = Program::start(&folder, "Contract.exe", "");
         way(window("ContractForm", Some("Contract")));
-        pause(500);
+        // It notes one click after the other, and this button is far down.
+        let end = Instant::now() + Duration::from_secs(10);
+        while !form.wrote().contains("Go") && Instant::now() < end {
+            pause(20);
+        }
         println!("on an ordinary form, {name} told it {:?}", form.wrote().lines().collect::<Vec<_>>());
         assert!(form.wrote().contains("Go"), "{name} presses nothing here, so this test would prove nothing");
     }

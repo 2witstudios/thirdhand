@@ -110,15 +110,15 @@ impl Hands for Windows {
         apps::find(name)
     }
 
-    fn read(&self, app: &App, _: Scope) -> Result<View, Trouble> {
+    fn read(&self, app: &App, _: Scope, until: Moment) -> Result<View, Trouble> {
         let session = self.session(app).map_err(No::reading)?;
-        lock(&session).read().map_err(No::reading)
+        lock(&session).read(until).map_err(No::reading)
     }
 
-    fn menu(&self, app: &App, which: Menu<'_>) -> Result<Vec<MenuItem>, Trouble> {
+    fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
         let session = self.session(app).map_err(No::reading)?;
         let windows = lock(&session).windows();
-        menus::list(&windows, which).map_err(No::reading)
+        menus::list(&windows, which, until).map_err(No::reading)
     }
 
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
