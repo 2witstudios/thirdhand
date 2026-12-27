@@ -19,6 +19,8 @@ struct Node {
     let depth: Int
     /// Inside a web page.
     var page = false
+    /// A file or folder in one of the system's windows for choosing one. The app calls its name a text field.
+    var file = false
     var actionable: Bool { actionableRoles.contains(role) }
 }
 
@@ -35,7 +37,7 @@ let textRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox"]
 
 private let readAttrs = [
     "AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue", "AXEnabled", "AXSelected",
-    "AXPlaceholderValue", "AXHelp", "AXChildren",
+    "AXPlaceholderValue", "AXHelp", "AXChildren", "AXIdentifier",
 ] as CFArray
 
 /// What table rows held when last read. Between steps only the visible ones are read again:
@@ -81,6 +83,11 @@ enum AX {
         return AXUIElementCopyActionNames(el, &out) == .success ? (out as? [String]) ?? [] : []
     }
 
+    static func settable(_ el: AXUIElement, _ name: String) -> Bool {
+        var out: DarwinBoolean = false
+        return AXUIElementIsAttributeSettable(el, name as CFString, &out) == .success && out.boolValue
+    }
+
     static func windows(_ app: AXUIElement) -> [AXUIElement] {
         let all = elements(app, "AXWindows")
         // The focused window first: it is the one a goal usually means.
@@ -101,20 +108,36 @@ enum AX {
         return out
     }
 
+    /// The system's windows for opening and saving files, and the only fields in them that take text besides a search:
+    /// a path, and what a new file will be called. Every other one is the name of a file that is there.
+    static let fileWindows: Set<String> = ["open-panel", "save-panel"]
+    private static let fileFields: Set<String> = ["saveAsNameTextField", "PathTextField"]
+    /// What stands over an app's window and wants an answer first.
+    static func sheet(_ app: AXUIElement) -> AXUIElement? {
+        for w in windows(app) {
+            if fileWindows.contains(string(w, "AXIdentifier")) { return w }
+            if let s = elements(w, "AXChildren").first(where: { string($0, "AXRole") == "AXSheet" }) { return s }
+        }
+        return nil
+    }
+
     /// Every meaningful element of a window, in reading order. One IPC round trip per element.
     /// `under`: the label of the control this is inside, so its own text isn't repeated.
-    static func walk(_ root: AXUIElement, limit: Int, into out: inout [Node], visited: inout Int, rows cache: Rows, under: String = "", depth: Int = 0, page: Bool = false, parent: String = "") {
+    static func walk(_ root: AXUIElement, limit: Int, into out: inout [Node], visited: inout Int, rows cache: Rows, under: String = "", depth: Int = 0, page: Bool = false, parent: String = "", files: Bool = false) {
         guard visited < limit, depth < 60 else { return }
         visited += 1
         var raw: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(root, readAttrs, AXCopyMultipleAttributeOptions(), &raw) == .success,
-              let v = raw as? [Any], v.count == 10 else { return }
+              let v = raw as? [Any], v.count == 11 else { return }
         var role = v[0] as? String ?? ""
         let page = page || role == "AXWebArea"
         let subrole = v[1] as? String ?? "", choices = "a page's list to choose from"
         // Chrome calls the options of a page's own list plain text, and may put a group around them. Only a list to
         // choose from has no subrole: one that is there to be read says so.
         if page, role == "AXStaticText", parent == choices { role = "AXOption" }
+        let id = text(v[10]), files = files || fileWindows.contains(id)
+        let file = files && textRoles.contains(role) && subrole != "AXSearchField" && !fileFields.contains(id)
+        if file { role = "AXRow" }
         let own = page && (role == "AXList" && subrole.isEmpty || role == "AXGroup" && parent == choices) ? choices : role
         let secure = subrole == "AXSecureTextField"
         if ["AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"].contains(subrole) { return }
@@ -126,7 +149,7 @@ enum AX {
         if label.isEmpty { label = text(v[8]) }
         if label.isEmpty { label = bySubrole[subrole] ?? "" }
         // A page gives an option's words as its value.
-        if page, label.isEmpty, role == "AXOption" || role == "AXMenuItem" { label = value; value = "" }
+        if file || page && label.isEmpty && (role == "AXOption" || role == "AXMenuItem") { label = value; value = "" }
         var kids = v[9] as? [AXUIElement] ?? [], table = false, shownRows: Set<El> = []
         if role == "AXTable" || role == "AXOutline" {
             // All rows, not just those scrolled into view: paging through a list costs an agent a turn a page.
@@ -145,7 +168,7 @@ enum AX {
         let at = out.count
         let node = Node(el: El(ax: root), role: role, label: label, value: value,
                         enabled: (v[5] as? Bool) ?? true, selected: (v[6] as? Bool) ?? false,
-                        secure: secure, depth: depth, page: page)
+                        secure: secure, depth: depth, page: page, file: file)
         let shown = node.actionable || !label.isEmpty || (role == "AXStaticText" && !value.isEmpty)
         if shown { out.append(node) }
         if role == "AXMenuBar" || role == "AXScrollBar" { return }
@@ -153,7 +176,7 @@ enum AX {
             let key = El(ax: k)
             if table, cache.light, !shownRows.contains(key), let was = cache.held[key] { out.append(contentsOf: was); continue }
             let from = out.count
-            walk(k, limit: limit, into: &out, visited: &visited, rows: cache, under: (node.actionable || role == "AXHeading") && !label.isEmpty ? label : under, depth: shown ? depth + 1 : depth, page: page, parent: own)
+            walk(k, limit: limit, into: &out, visited: &visited, rows: cache, under: (node.actionable || role == "AXHeading") && !label.isEmpty ? label : under, depth: shown ? depth + 1 : depth, page: page, parent: own, files: files)
             if table { cache.held[key] = Array(out[from...]) }
         }
         // A row has no name of its own: use the text inside it.
@@ -161,7 +184,7 @@ enum AX {
             let words = out[(at + 1)...].map { $0.label.isEmpty ? $0.value : $0.label }.filter { !$0.isEmpty }, inner = words.prefix(8)
             if !inner.isEmpty {
                 out[at] = Node(el: node.el, role: role, label: inner.joined(separator: " · "), value: "",
-                               enabled: node.enabled, selected: node.selected, secure: secure, depth: depth, page: page)
+                               enabled: node.enabled, selected: node.selected, secure: secure, depth: depth, page: page, file: file)
                 // Said once is enough.
                 if words.count <= 8 { out.removeAll(after: at) { $0.role == "AXStaticText" } }
             }
