@@ -114,6 +114,8 @@ enum Fault {
     SaysSoItself,
     /// It takes whoever is in front for the person's app.
     KeepsNoRecord,
+    /// What it pressed is gone, so it says that it never was there.
+    ForgetsWhatItDid,
 }
 
 struct Faulty(Form, Fault);
@@ -159,7 +161,9 @@ impl Hands for Faulty {
         self.0.0.menu(app, which, self.until(until))
     }
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
-        self.0.0.act(permit, until)
+        let gone = permit.action().control().is_some_and(|c| c.label == "Shut");
+        let done = self.0.0.act(permit, until);
+        if self.1 == Fault::ForgetsWhatItDid && gone { Err(Trouble::Gone) } else { done }
     }
     fn events(&self, app: &App, until: Moment) -> Vec<Event> {
         self.0.0.events(app, until)
@@ -205,6 +209,13 @@ fn a_platform_whose_word_is_not_the_systems_is_caught() {
     assert!(caught.iter().any(|c| c.contains("the platform says Some(99), and it is Some(1)")), "{caught:?}");
     let caught = Faulty::caught(Fault::KeepsNoRecord);
     assert!(caught.iter().any(|c| c.contains("the person's app is 99, not Front")), "{caught:?}");
+}
+
+#[test]
+fn a_platform_that_forgets_what_it_did_is_caught() {
+    let caught = Faulty::caught(Fault::ForgetsWhatItDid);
+    let [one] = caught.as_slice() else { panic!("{caught:?}") };
+    assert!(one.contains("it was done, and the answer says that nothing was: Err(Gone)"), "{one}");
 }
 
 #[test]

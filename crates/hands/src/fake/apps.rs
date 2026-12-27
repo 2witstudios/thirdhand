@@ -137,6 +137,7 @@ pub fn contract(run: u64) -> FakeApp {
             w(Role::Button, "Nap").does(vec![Does::Record("Nap".into()), Does::Nap(2000)]),
             w(Role::Button, "Rise")
                 .does(vec![Does::Record("Rise".into()), Does::Later(200, Box::new(Does::ComeForward))]),
+            w(Role::Button, "Shut").does(vec![Does::Record("Shut".into()), Does::Quit]),
         ],
     )
     .item("File > Save", "cmd+s", note("Save"), true)

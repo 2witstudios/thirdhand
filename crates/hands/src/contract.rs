@@ -15,6 +15,7 @@
 //! | button "Before" | `Before`, and it is called "After" from then on |
 //! | button "Nap" | `Nap`, and then the form hangs for 2 s |
 //! | button "Rise" | `Rise`, and 200 ms later the form asks to be in front |
+//! | button "Shut" | `Shut`, and it closes its window, and with that the form |
 //! | menu File > Save, `cmd+s`, enabled only in front | `Save` |
 //! | menu File > Export > As text | `Export` |
 //!
@@ -22,6 +23,7 @@
 
 mod front;
 mod hanging;
+mod once;
 
 use std::time::Duration;
 
@@ -51,7 +53,7 @@ pub type Result = std::result::Result<(), String>;
 pub type Test = fn(&dyn Stage) -> Result;
 
 /// Every test, by name.
-pub const ALL: [(&str, Test); 20] = [
+pub const ALL: [(&str, Test); 21] = [
     ("reads every control, and no secret", reads),
     ("a control keeps its number", numbers_stay),
     ("an app is found by name, and not made up", finds),
@@ -71,6 +73,7 @@ pub const ALL: [(&str, Test); 20] = [
     ("options close without a pick", folds),
     ("what isn't what was judged isn't used", changed),
     ("what is disabled isn't used", disabled),
+    ("after what was done, no error says that nothing was", once::said_as_it_is),
     ("waiting ends at the first event, or on time", waits),
     ("menus are read by path and by keys", menus),
     ("what works only in front says so, and the front goes back", front::fronts),
