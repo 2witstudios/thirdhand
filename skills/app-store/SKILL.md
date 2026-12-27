@@ -88,14 +88,14 @@ Only when `fill` and `store` end with 0.
 
 1. **`app-store submit …`** changes nothing. It compares the whole brief with Apple once more, names the app, version, build and when it goes out, and ends with a code. If anything differs, there is no code.
 2. Ask the person whether the App Privacy answers are published and still true, because the tool can't see them. Then show them every `submit` line and get a yes to submitting. A yes to the brief isn't one.
-3. **`app-store submit <full path>/brief.toml <code>`** submits exactly that, once. It makes a draft, puts the version in, which locks it, compares everything again, and only then sends it. Then it waits for Apple's status.
-4. Report the last line as it is: Apple's status, the submission's ID and the time.
+3. **`app-store submit <full path>/brief.toml <code>`** submits exactly that, once. It makes a draft, puts the version in, compares everything again, and only then sends it. Then it waits for Apple's status and compares once more.
+4. Report the last line as it is: Apple's status, the build, the submission's ID and the time. Only exit code 0 means that App Review has what the brief says. "Submitted" with exit code 1 means that it has something else: say what differs, and let the person decide whether to take it back.
 
-After exit code 3, or if it was interrupted anywhere, run it again **with the same code**. It looks first and goes on from what Apple shows, so there is never a second submission. The code no longer fits once the brief or the build changes, or anything was submitted: ask the person again.
+After exit code 3, or if it was interrupted anywhere, run it again **with the same code**. It looks first and goes on from what Apple shows, so it doesn't make a second submission. The code no longer fits once the brief, the build or the release timing changes, or anything was submitted: ask the person again.
 
-- "Already in review" ends with 0 and Apple's status.
+- A version that was submitted before is said with Apple's status, and nothing is sent.
 - After a rejection it stops with 4. The person reads the message on App Store Connect.
-- If it says that something changed after it was compared, the version is locked in a draft. The person takes it out on App Store Connect, under App Review. Then `fill` can go on.
+- A version in a draft can't be filled in by this tool. The person takes it out on App Store Connect, under App Review. Then `fill` can go on.
 - A draft that also holds other things, such as an in-app event, is the person's to submit.
 
 ## What to know

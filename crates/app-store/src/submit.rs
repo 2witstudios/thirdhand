@@ -82,7 +82,8 @@ pub(crate) fn submit(
         return Ok(1);
     }
     apple.may_submit();
-    match go(apple, app, ready, &ours, &code_of, say)? {
+    let inside = matches!(stand.next, Next::Step(Step::Submit(_)));
+    match go(apple, app, ready, (&ours, &code_of), inside, say)? {
         End::Over(stand) => over(apple, app, ready, &stand, say),
         End::Differs(plan) => {
             let ends = crate::report(&plan, apple.writes(), say);
@@ -151,19 +152,20 @@ fn over(
     Ok(1)
 }
 
-/// Takes the steps, until Apple shows that it is submitted or something is in the way.
+/// Takes the steps, until Apple shows that it is submitted or something is in the way. `inside` says whether the
+/// version was seen in a draft: whoever takes it out then doesn't want it back in.
 fn go(
     apple: &Apple<'_>,
     app: &Value,
     ready: &Ready,
-    code: &str,
-    code_of: &dyn Fn(&Stand) -> String,
+    (code, code_of): (&str, &dyn Fn(&Stand) -> String),
+    mut inside: bool,
     say: &mut dyn FnMut(&str),
 ) -> Result<End, Trouble> {
     // The steps this run has sent, and Apple's words if it refused the last one.
     let (mut sent, mut refused) = (Vec::<&'static str>::new(), None::<String>);
-    // Whether the version was in a draft, and whether everything was compared since.
-    let (mut inside, mut compared, mut looks) = (false, false, 0);
+    // Whether everything was compared since the version is in the draft.
+    let (mut compared, mut looks) = (false, 0);
     loop {
         // Whatever ends this after a step was sent, that step may have been the last one.
         let unknown = |e: Trouble| match sent.last() {

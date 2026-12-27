@@ -5,7 +5,7 @@ use asc::api::{Fake, Fault};
 use asc::site::Site;
 use serde_json::{Value, json};
 
-use crate::bench::{Desk, apple};
+use crate::bench::{Desk, apple, in_parts};
 use crate::secrets::clean;
 
 /// An account in which the whole brief is filled in, and the code to submit it.
@@ -131,25 +131,27 @@ fn a_fault_at_any_request_never_makes_two() {
 /// The machine or the connection is gone from one request on. The next run finishes it.
 #[test]
 fn a_run_that_ended_anywhere_is_finished_by_the_next() {
-    let desk = Desk::new();
-    let (before, code) = ready(&desk);
-    for n in 0..calm(&desk, &before, &code) {
-        for last in [Fault::NotSent, Fault::LostAfter, Fault::LostBefore] {
-            let mut fake = copy(&before);
-            fake.lenient = true;
-            fake.fault("", n, 1, last);
-            fake.fault("", n, u32::MAX, Fault::NotSent);
-            let ran = desk.submit(&code, &fake);
-            let about = format!("{last:?} from {n}: {}", ran.said);
-            assert_ne!(ran.code, 0, "{about}");
-            assert!(ran.code == 3 || fake.submitted.borrow().is_empty(), "{about}");
-            let mut next = copy(&fake);
-            next.lenient = true;
-            next.submitted = fake.submitted.clone();
-            finish(&desk, &code, &next, &about);
-            once(&next, &about);
+    in_parts(|mine| {
+        let desk = Desk::new();
+        let (before, code) = ready(&desk);
+        for n in (0..calm(&desk, &before, &code)).filter(|n| mine(*n)) {
+            for last in [Fault::NotSent, Fault::LostAfter, Fault::LostBefore] {
+                let mut fake = copy(&before);
+                fake.lenient = true;
+                fake.fault("", n, 1, last);
+                fake.fault("", n, u32::MAX, Fault::NotSent);
+                let ran = desk.submit(&code, &fake);
+                let about = format!("{last:?} from {n}: {}", ran.said);
+                assert_ne!(ran.code, 0, "{about}");
+                assert!(ran.code == 3 || fake.submitted.borrow().is_empty(), "{about}");
+                let mut next = copy(&fake);
+                next.lenient = true;
+                next.submitted = fake.submitted.clone();
+                finish(&desk, &code, &next, &about);
+                once(&next, &about);
+            }
         }
-    }
+    });
 }
 
 /// Every read after a write shows the time before it, for a while: neither missing things nor old states mislead it.
@@ -260,102 +262,23 @@ fn what_someone_changed_after_the_yes_keeps_it_back() {
     assert_eq!(fake.writes(), Vec::<String>::new());
 }
 
-/// Only a status that is known to come after review says that review is over.
+/// What the brief leaves alone is named as Apple has it, and the yes is for that.
 #[test]
-fn a_status_nobody_knows_is_never_done() {
-    let desk = Desk::new();
-    let (before, code) = ready(&desk);
-    let with = |status: Value| {
-        let fake = copy(&before);
+fn when_it_goes_out_is_part_of_the_yes() {
+    let left = "leave = [\"release\"]";
+    let desk = Desk::new()
+        .with("leave = []", left)
+        .with("release = \"SCHEDULED\"\ndate = 2027-01-10T09:00:00Z\n", "");
+    let (fake, code) = ready(&desk);
+    let release = |how: &str| {
         for v in fake.store.borrow_mut().things.iter_mut().filter(|t| t.text("versionString") == "1.1") {
-            v.attributes.insert("appVersionState".to_owned(), status.clone());
-        }
-        fake
-    };
-    for (status, says) in [
-        (json!("ON_ITS_WAY_TO_MARS"), "ON_ITS_WAY_TO_MARS"),
-        (json!(""), "no status"),
-        (Value::Null, "no status"),
-        (json!(7), "no status"),
-    ] {
-        for code in [None, Some(&code)] {
-            let fake = with(status.clone());
-            let ran = code.map_or_else(|| desk.run("submit", &fake), |c| desk.submit(c, &fake));
-            let ran = ran.ends(4, "can't be told");
-            assert!(ran.said.contains(says) && !ran.said.contains("submitted before"), "{}", ran.said);
-            assert_eq!(fake.writes(), Vec::<String>::new());
-        }
-    }
-    // The version is fine, and something beside it isn't, so it goes nowhere yet.
-    desk.submit(&code, &with(json!("ACCEPTED"))).ends(4, "something else in its submission");
-    for status in [
-        "PENDING_APPLE_RELEASE",
-        "PENDING_DEVELOPER_RELEASE",
-        "PROCESSING_FOR_DISTRIBUTION",
-        "READY_FOR_DISTRIBUTION",
-        "REPLACED_WITH_NEW_VERSION",
-    ] {
-        desk.submit(&code, &with(json!(status)))
-            .ends(0, &format!("is {status} at Apple. It was submitted before"));
-    }
-}
-
-/// The version says that it is in a draft, and the draft doesn't show. Another one would be a second submission.
-#[test]
-fn a_draft_that_doesnt_show_isnt_made_again() {
-    let desk = Desk::new();
-    let (mut fake, code) = ready(&desk);
-    fake.lenient = true;
-    fake.fault("PATCH ", 0, 1, Fault::LostBefore);
-    desk.submit(&code, &fake).ends(3, "the submission to App Review");
-    let writes = fake.writes();
-    let hide = |times| {
-        for s in fake.store.borrow_mut().things.iter_mut().filter(|t| t.kind == "reviewSubmissions") {
-            s.unseen = times;
+            v.attributes.insert("releaseType".to_owned(), json!(how));
         }
     };
-    hide(1000);
-    desk.submit(&code, &fake).ends(1, "Apple doesn't show the draft that this version is in");
-    assert_eq!(fake.writes(), writes);
-    hide(5);
-    desk.submit(&code, &fake).ends(0, "Submitted: ");
-    once(&fake, "");
-}
-
-#[test]
-fn a_draft_with_other_things_is_the_persons() {
-    let desk = Desk::new();
-    let (before, code) = ready(&desk);
-    let draft = |fake: &Fake| {
-        let (app, about) = (
-            json!({ "app": { "type": "apps", "id": OURS } }),
-            json!({ "platform": "IOS", "state": "READY_FOR_REVIEW" }),
-        );
-        fake.store.borrow_mut().add(OURS, "reviewSubmissions", about, app)
-    };
-    let event = |fake: &Fake, draft: &str| {
-        let of = json!({ "reviewSubmission": { "type": "reviewSubmissions", "id": draft } });
-        fake.store.borrow_mut().add(
-            OURS,
-            "reviewSubmissionItems",
-            json!({ "state": "READY_FOR_REVIEW" }),
-            of,
-        );
-    };
-    let fake = copy(&before);
-    event(&fake, &draft(&fake));
-    desk.submit(&code, &fake).ends(4, "a draft submission with other things in it");
-    // An empty one is used, and one that gets something else in the meantime isn't sent.
-    let fake = copy(&before);
-    draft(&fake);
-    desk.submit(&code, &fake).ends(0, "Submitted: ");
-    assert_eq!(fake.writes().len(), 2);
-    let fake = copy(&before);
-    let id = draft(&fake);
-    fake.fault("PATCH ", 0, 9, Fault::LostBefore);
-    desk.submit(&code, &fake).ends(3, "the submission to App Review");
-    event(&fake, &id);
-    desk.submit(&code, &fake).ends(4, "which would be submitted with it");
+    release("MANUAL");
+    let ran = desk.submit(&code, &fake).ends(1, "it waits until the person releases it");
+    release("AFTER_APPROVAL");
+    desk.submit(&ran.code_said(), &fake).ends(1, "It goes out as soon as it is approved");
     assert!(fake.submitted.borrow().is_empty());
 }
 

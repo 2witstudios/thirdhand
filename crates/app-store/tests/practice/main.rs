@@ -10,5 +10,6 @@ mod pages;
 mod racing;
 mod secrets;
 mod selling;
+mod standing;
 mod submitting;
 mod uploading;

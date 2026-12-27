@@ -114,6 +114,16 @@ impl Ran {
     }
 }
 
+/// Shares the work of a long test among four threads: each takes the moments that leave its number.
+pub(crate) fn in_parts(work: impl Fn(&dyn Fn(u32) -> bool) + Sync) {
+    std::thread::scope(|scope| {
+        for part in 0..4 {
+            let work = &work;
+            scope.spawn(move || work(&move |at| at % 4 == part));
+        }
+    });
+}
+
 /// The practice copy with build 57 of 1.1 uploaded and processed.
 pub(crate) fn apple() -> Fake {
     let fake = Fake::new();

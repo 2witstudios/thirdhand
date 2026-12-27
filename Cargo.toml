@@ -36,7 +36,11 @@ disallowed_methods = "deny"
 [profile.dev]
 debug = "line-tables-only"
 
-# Signing takes most of the time of the App Store tests, which sign in thousands of times.
+# The App Store tests sign in and read answers many thousands of times.
+[profile.dev.package.asc]
+opt-level = 1
+[profile.dev.package.serde_json]
+opt-level = 2
 [profile.dev.package.crypto-bigint]
 opt-level = 2
 [profile.dev.package.ecdsa]

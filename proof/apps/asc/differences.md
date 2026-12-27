@@ -30,5 +30,5 @@ None yet.
 - Whether a dialog about something new comes up unasked.
 - Whether a reply's file is limited in kind and size.
 - Whether an unsaved change stops one from leaving.
-- What Apple's API says to a second submission, and to the same one sent twice. The copy refuses both, or takes both when a test asks for that (`lenient`): the tool has to end with one either way.
-- Whether a version is locked as soon as it is in a draft. Apple's help says so of its pictures.
+- What Apple's API says to a second submission, and to the same one sent twice. The copy refuses both. When a test asks for it (`lenient`), it takes a second draft with the same version: the tool has to end with one submission either way.
+- What of a version can still change while it is in a draft. Apple's help says that pictures can't, and nothing about texts. The copy locks both.
