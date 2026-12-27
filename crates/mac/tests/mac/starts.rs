@@ -33,12 +33,50 @@ pub(super) fn slow(form: &Form) {
     assert_eq!(front::now().theirs, Some(form.theirs.into()));
 }
 
-/// They click in its window, which is new and has never been in front.
+/// They click in its window, which is new and has never been in front, but was there for them to see.
 pub(super) fn they_click(form: &Form) {
     let (slow, up) = up_behind(form);
-    std::thread::park_timeout(clock::left(up + Duration::from_millis(400)));
-    click(CGPoint::new(940.0, CGDisplayBounds(CGMainDisplayID()).size.height - 200.0));
+    let shown = its_window(&slow, up);
+    // The hands look every 0.1 s.
+    std::thread::park_timeout(clock::left(shown + Duration::from_millis(550)));
+    click(in_its_window());
     is_theirs(&slow, up);
+}
+
+/// Its window comes up under their pointer just as they click. They meant what was there before, and go on typing.
+pub(super) fn it_comes_under_a_click(form: &Form) {
+    let (slow, up) = up_behind(form);
+    let shown = its_window(&slow, up);
+    click(in_its_window());
+    println!("       clicked at most {:?} after its window came", clock::now().since(shown));
+    assert!(clock::now().since(shown) < Duration::from_millis(150));
+    let back = || Some(front::now()).filter(|f| f.app == Some(form.theirs.into()) && f.since > shown);
+    let back = form::wait("their app to be back", back);
+    println!(
+        "       it came by the click, and theirs was back {:?} after the window",
+        back.since.since(shown)
+    );
+    (0..4).for_each(|_| stays(form.theirs));
+    assert_eq!(front::now().theirs, Some(form.theirs.into()));
+    // The letter A, as from the hardware.
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    for down in [true, false] {
+        let event = CGEvent::new_keyboard_event(source.as_deref(), 0, down);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+    }
+    form::wait("their letter", || form.told_by(1).iter().any(|t| t == "a letter").then_some(()));
+}
+
+/// Waits until its window is on the screen.
+fn its_window(slow: &Slow, up: Moment) -> Moment {
+    form::wait("its window", || form::lying().iter().any(|w| w.1 == slow.run).then_some(()));
+    let shown = clock::now();
+    println!("       its window was there {:?} after it had finished", shown.since(up));
+    shown
+}
+
+fn in_its_window() -> CGPoint {
+    CGPoint::new(940.0, CGDisplayBounds(CGMainDisplayID()).size.height - 200.0)
 }
 
 /// They switch to it with Command-Tab. It came by itself just before and went back, so it is the next in the switcher.

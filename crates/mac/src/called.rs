@@ -7,6 +7,7 @@ use std::time::Duration;
 use engine::hands::Moment;
 use engine::record::TOUCHED;
 
+use crate::front::back::SEEN;
 use crate::windows::Lying;
 use crate::{clock, lock, quirks, touch, windows};
 
@@ -66,9 +67,9 @@ pub(crate) fn look_on(starting: fn() -> bool) {
     });
 }
 
-/// Keeps what can still be from before a click that counts, and the newest that surely is.
+/// Keeps what can still be from [`SEEN`] before a click that counts, and the newest that surely is.
 fn forget_old<T>(looks: &mut Vec<(T, Moment)>, now: Moment) {
-    let old = looks.iter().filter(|(_, at)| now.since(*at) >= TOUCHED).count();
+    let old = looks.iter().filter(|(_, at)| now.since(*at) >= TOUCHED + SEEN).count();
     looks.drain(..old.saturating_sub(1));
 }
 
@@ -80,6 +81,19 @@ fn last_before<'a, T>(
 ) -> Option<&'a T> {
     let then = looks.clone().filter(|(_, at)| now.since(*at) >= click).max_by_key(|(_, at)| *at);
     then.or_else(|| looks.min_by_key(|(_, at)| *at)).map(|(all, _)| all)
+}
+
+/// Whether it was so when they clicked, so long ago, and had been for [`SEEN`]. What came up under their pointer just before
+/// isn't what they meant.
+fn meant<'a, T: 'a>(
+    looks: impl Iterator<Item = &'a (T, Moment)> + Clone,
+    now: Moment,
+    click: Duration,
+    so: impl Fn(&T) -> bool,
+) -> bool {
+    [click.saturating_add(SEEN), click]
+        .iter()
+        .all(|ago| last_before(looks.clone(), now, *ago).is_some_and(&so))
 }
 
 /// How long ago the person did something that called this app, which comes forward now.
@@ -97,10 +111,9 @@ pub(crate) fn since(run: u64) -> Duration {
         return Duration::ZERO;
     }
     // As they lay when it was clicked: since then this app has come up, and may lie over what they clicked in.
-    let then = last_before(lately(), now, click);
     let at = touch::pointer();
     let its = |all: &Lying| all.whose(at).and_then(|pid| u64::try_from(pid).ok()) == Some(run);
-    let its = then.is_some_and(its) && its(&lie);
+    let its = its(&lie) && meant(lately(), now, click, its);
     if its || windows::in_the_margin(at) { click } else { Duration::MAX }
 }
 
@@ -122,10 +135,23 @@ mod tests {
     }
 
     #[test]
+    fn a_window_that_came_just_before_the_click_isnt_what_they_meant() {
+        // Looked at every 50 ms, and there from 1.0 s on.
+        let looks: Vec<_> = (0..60).map(|n| (n >= 20, ms(n * 50))).collect();
+        let click_at =
+            |at: u64| meant(looks.iter(), ms(2_000), Duration::from_millis(2_000 - at), |there| *there);
+        assert_eq!([click_at(950), click_at(1_050), click_at(1_399)], [false; 3]);
+        assert_eq!([click_at(1_400), click_at(1_450)], [true; 2]);
+        // It was there once, and something else lay over it as they clicked.
+        let looks = [(true, ms(0)), (false, ms(500))];
+        assert!(!meant(looks.iter(), ms(600), Duration::from_millis(50), |there| *there));
+    }
+
+    #[test]
     fn looks_are_kept_as_long_as_a_click_counts_and_one_more() {
         let mut looks: Vec<_> = (0..40).map(|n| ((), ms(n * 100))).collect();
         forget_old(&mut looks, ms(3_900));
-        assert_eq!((looks[0].1, looks.len()), (ms(2_900), 11));
+        assert_eq!((looks[0].1, looks.len()), (ms(2_500), 15));
         forget_old(&mut looks, ms(60_000));
         assert_eq!(looks.len(), 1);
     }

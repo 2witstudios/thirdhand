@@ -19,7 +19,7 @@ const GAPS: [Duration; 5] = [
 
 /// So long an app has to be there before a click or a key can be meant for it. Until then it is what they were doing before
 /// they saw it [guess].
-const SEEN: Duration = Duration::from_millis(400);
+pub(crate) const SEEN: Duration = Duration::from_millis(400);
 
 /// The person's hands at one moment: how long ago the last click and the last key were. Never which key.
 #[derive(Clone, Copy, Debug)]
