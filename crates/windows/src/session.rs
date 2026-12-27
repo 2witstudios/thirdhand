@@ -196,13 +196,10 @@ impl Session {
         }
         self.unfolded.retain(|id| self.nodes.contains_key(id));
         self.ids = ids;
-        if loading {
-            pages::say_loading(&mut controls);
-        }
         let default = controls.iter().find(|c| c.role == Role::Button && self.presses_with_return(c.id));
         let default = default.map(|c| c.id).or(self.default).filter(|id| self.nodes.contains_key(id));
         let (focus, files) = (self.focus(&windows), self.open_files(&windows));
-        let view = View { at, focus, default, files, cut, controls };
+        let view = View { at, focus, default, files, cut, loading, controls };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });
         Ok(view)
     }
@@ -228,8 +225,6 @@ impl Session {
         });
         if pages::loading(all, windows) {
             self.waited = Some(all.page.clone());
-            // Of a page that isn't there, nothing can be judged.
-            all.cut |= size == 0;
         }
     }
 

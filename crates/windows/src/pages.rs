@@ -7,8 +7,7 @@
 use std::sync::Mutex;
 
 use engine::hands::{Answer, LONGEST_CALL, Moment};
-use engine::place::Place;
-use engine::view::{Control, Id, Role};
+use engine::view::Role;
 use windows::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::*;
@@ -25,9 +24,6 @@ use crate::desk::{self, Win, at};
 use crate::read::{self, Node, Walk};
 use crate::uia::Element;
 use crate::{No, clock, ears, front, lock, preview};
-
-/// What says that a page is loading. No control has this number.
-const LOADING: Id = Id(u64::MAX - 1);
 
 /// The browser window that takes the keys.
 pub(crate) fn browser(windows: &[Win]) -> Option<isize> {
@@ -108,16 +104,6 @@ pub(crate) fn busy(page: &Element) -> bool {
 /// Whether a browser's page isn't all there. On the way from one page to the next there is none.
 pub(crate) fn loading(walk: &Walk, windows: &[Win]) -> bool {
     walk.busy || walk.page.is_none() && browser(windows).is_some()
-}
-
-/// Says in the page that it is still loading. The view has no other place for it.
-pub(crate) fn say_loading(controls: &mut Vec<Control>) {
-    let page = controls.iter().position(|c| c.role == Role::Page);
-    let depth = page.map_or(1, |at| controls[at].depth + 1);
-    let place = page.map_or_else(|| Place::page("", None), |at| controls[at].place.clone());
-    let value = "The page is still loading…".to_owned();
-    let says = Control { id: LOADING, role: Role::Text, value, depth, place, ..Control::default() };
-    controls.insert(page.map_or(1, |at| at + 1).min(controls.len()), says);
 }
 
 /// How much of a page there is.
