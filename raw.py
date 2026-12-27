@@ -1,47 +1,46 @@
-"""Does raw input still show a button that a low-level hook has swallowed, and what does GetAsyncKeyState say?"""
-import ctypes, threading, time
+"""What Windows puts in front for each of its own surfaces: class, program, styles."""
+import ctypes, os, subprocess, time
 from ctypes import wintypes as t
-u, k = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32"); L = ctypes.c_ssize_t
-class HOOK(ctypes.Structure): _fields_ = [("pt", t.POINT), ("data", t.DWORD), ("flags", t.DWORD), ("time", t.DWORD), ("extra", ctypes.c_size_t)]
-class RID(ctypes.Structure): _fields_ = [("page", t.USHORT), ("usage", t.USHORT), ("flags", t.DWORD), ("hwnd", t.HWND)]
-class HEAD(ctypes.Structure): _fields_ = [("type", t.DWORD), ("size", t.DWORD), ("dev", t.HANDLE), ("w", t.WPARAM)]
-class MOUSE(ctypes.Structure): _fields_ = [("flags", t.USHORT), ("pad", t.USHORT), ("buttons", t.USHORT), ("bdata", t.USHORT), ("raw", t.ULONG), ("x", t.LONG), ("y", t.LONG), ("extra", t.ULONG)]
-class RAW(ctypes.Structure): _fields_ = [("h", HEAD), ("m", MOUSE)]
-PROC = ctypes.WINFUNCTYPE(L, t.HWND, t.UINT, t.WPARAM, t.LPARAM); HP = ctypes.WINFUNCTYPE(L, ctypes.c_int, t.WPARAM, t.LPARAM)
-class WC(ctypes.Structure): _fields_ = [("style", t.UINT), ("proc", PROC), ("a", ctypes.c_int), ("b", ctypes.c_int), ("inst", t.HINSTANCE), ("icon", t.HANDLE), ("cur", t.HANDLE), ("br", t.HANDLE), ("menu", t.LPCWSTR), ("name", t.LPCWSTR)]
-u.DefWindowProcW.argtypes = [t.HWND, t.UINT, t.WPARAM, t.LPARAM]; u.DefWindowProcW.restype = L
-u.CallNextHookEx.argtypes = [t.HANDLE, ctypes.c_int, t.WPARAM, t.LPARAM]; u.CallNextHookEx.restype = L
-u.CreateWindowExW.restype = t.HWND; u.CreateWindowExW.argtypes = [t.DWORD, t.LPCWSTR, t.LPCWSTR, t.DWORD] + [ctypes.c_int] * 4 + [t.HWND, t.HANDLE, t.HINSTANCE, t.LPVOID]
-u.GetRawInputData.argtypes = [t.LPARAM, t.UINT, t.LPVOID, ctypes.POINTER(t.UINT), t.UINT]; u.SetWindowsHookExW.restype = t.HANDLE; u.SetWindowsHookExW.argtypes = [ctypes.c_int, HP, t.HINSTANCE, t.DWORD]
-raw, hooked, swallow, ready = [], [], set(), threading.Event()
-@PROC
-def proc(h, m, w, l):
-    if m == 0xFF:
-        r, n = RAW(), t.UINT(ctypes.sizeof(RAW)); u.GetRawInputData(l, 0x10000003, ctypes.byref(r), ctypes.byref(n), ctypes.sizeof(HEAD))
-        if r.h.type == 0 and r.m.buttons: raw.append((r.m.buttons, r.m.extra))
-    return u.DefWindowProcW(h, m, w, l)
-@HP
-def hook(c, w, l):
-    e = ctypes.cast(l, ctypes.POINTER(HOOK)).contents
-    if c >= 0 and w != 0x200:
-        hooked.append((hex(w), e.extra))
-        if (w, e.extra) in swallow: return 1
-    return u.CallNextHookEx(None, c, w, l)
-def run():
-    wc = WC(proc=proc, name="raw"); u.RegisterClassW(ctypes.byref(wc)); h = u.CreateWindowExW(0, "raw", "", 0, 0, 0, 0, 0, t.HWND(-3), None, None, None)
-    u.RegisterRawInputDevices(ctypes.byref(RID(1, 2, 0x100, h)), 1, ctypes.sizeof(RID)); hk.append(u.SetWindowsHookExW(14, hook, None, 0)); ready.set(); m = t.MSG()
-    while u.GetMessageW(ctypes.byref(m), None, 0, 0) > 0: u.DispatchMessageW(ctypes.byref(m))
-hk = []; threading.Thread(target=run, daemon=True).start(); ready.wait(); print("hook", bool(hk[0]))
-down = lambda: bool(u.GetAsyncKeyState(1) & 0x8000)
-u.SetCursorPos(500, 400)
-def case(name, sw, does):
-    swallow.clear(); swallow.update(sw); raw.clear(); hooked.clear(); states = []
-    for flag, mark in does: u.mouse_event(flag, 0, 0, 0, mark); time.sleep(.15); states.append(down())
-    print(name, "| hook saw", hooked, "| raw saw", raw, "| down after each", states, flush=True)
-    swallow.clear(); u.mouse_event(4, 0, 0, 0, 9); time.sleep(.2)
-for n in range(2):
-    case("nothing swallowed", [], [(2, 7), (4, 7)])
-    case("press swallowed", [(0x201, 7)], [(2, 7), (4, 7)])
-    case("release swallowed", [(0x202, 7)], [(2, 7), (4, 7)])
-    case("press swallowed, ours sent, release swallowed", [(0x201, 7), (0x202, 7)], [(2, 7), (2, 5), (4, 7)])
-    case("then ours released", [(0x201, 7), (0x202, 7)], [(2, 7), (2, 5), (4, 7), (4, 5)])
+u, k, dwm = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32"), ctypes.WinDLL("dwmapi")
+u.GetForegroundWindow.restype = t.HWND; k.OpenProcess.restype = t.HANDLE; u.GetWindowLongW.restype = t.DWORD; u.FindWindowW.restype = t.HWND
+def front():
+    h = t.HWND(u.GetForegroundWindow()); p = t.DWORD(); c = ctypes.create_unicode_buffer(100); n = ctypes.create_unicode_buffer(500); s = t.DWORD(500)
+    u.GetWindowThreadProcessId(h, ctypes.byref(p)); u.GetClassNameW(h, c, 100); q = t.HANDLE(k.OpenProcess(0x1000, False, p.value)); k.QueryFullProcessImageNameW(q, 0, n, ctypes.byref(s)); k.CloseHandle(q)
+    st, ex = u.GetWindowLongW(h, -16), u.GetWindowLongW(h, -20)
+    return (c.value, n.value, "caption" if st & 0xC00000 == 0xC00000 else "none", hex(st), hex(ex))
+def keys(*ks):
+    for x in ks: u.keybd_event(x, 0, 0, 0)
+    for x in reversed(ks): u.keybd_event(x, 0, 2, 0)
+def click(x, y): u.SetCursorPos(x, y); time.sleep(.05); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0)
+W, ALT, TAB = 0x5B, 0x12, 9
+bar = t.RECT(); u.GetWindowRect(t.HWND(u.FindWindowW("Shell_TrayWnd", None)), ctypes.byref(bar)); mid = (bar.top + bar.bottom) // 2; wide = bar.right
+app = subprocess.Popen(["mspaint.exe"] if os.path.exists(r"C:\Windows\System32\mspaint.exe") else ["charmap.exe"]); time.sleep(4); print("app", front(), "bar", (bar.left, bar.top, bar.right, bar.bottom))
+def see(name, does, *after):
+    does(); seen = []; end = time.time() + 2.5
+    while time.time() < end:
+        f = front()
+        if not seen or seen[-1] != f: seen.append(f)
+        time.sleep(.01)
+    print("==", name); [print("   ", f) for f in seen]
+    for a in after: a()
+    keys(0x1B); time.sleep(.4); keys(0x1B); time.sleep(.8); print("    then", front()[0], flush=True)
+see("Start", lambda: keys(W))
+see("Start, typed", lambda: (keys(W), time.sleep(1), keys(0x43), keys(0x41)))
+see("Search Win+S", lambda: keys(W, 0x53))
+see("taskbar, empty place", lambda: click(int(wide * .72), mid))
+see("taskbar by Win+T", lambda: keys(W, 0x54))
+see("Win+X", lambda: keys(W, 0x58))
+see("taskbar, right click", lambda: (u.SetCursorPos(int(wide * .72), mid), u.mouse_event(8, 0, 0, 0, 0), u.mouse_event(16, 0, 0, 0, 0)))
+see("notifications Win+N", lambda: keys(W, 0x4E))
+see("quick settings Win+A", lambda: keys(W, 0x41))
+see("emoji Win+.", lambda: keys(W, 0xBE))
+see("clipboard Win+V", lambda: keys(W, 0x56))
+see("Snap Win+Z", lambda: keys(W, 0x5A))
+see("Snap left, then its choice", lambda: keys(W, 0x25))
+see("hidden icons Win+B", lambda: (keys(W, 0x42), time.sleep(.5), keys(0x0D)))
+see("Win+Tab", lambda: keys(W, TAB))
+see("Run Win+R", lambda: keys(W, 0x52))
+see("folder Win+E", lambda: keys(W, 0x45))
+see("Project Win+P", lambda: keys(W, 0x50))
+see("Win+K cast", lambda: keys(W, 0x4B))
+see("Alt+Tab", lambda: (u.keybd_event(ALT, 0, 0, 0), keys(TAB)), lambda: u.keybd_event(ALT, 0, 2, 0))
