@@ -10,10 +10,11 @@ use objc2_core_graphics::{CGEvent, CGEventField};
 use objc2_foundation::{NSDictionary, NSString};
 
 use super::sight::{covered, on_a_screen, place};
-use super::summon::{KEYS, Summons};
+use super::summon::{KEYS, summons};
 use super::words::{head, measure, plain, write};
 use super::{Buttons, Key, Pressed, Shared, Stand, anew, tell};
 use crate::clock;
+use crate::hotkeys::HotKey;
 
 const WIDTH: CGFloat = 480.0;
 const MARGIN: CGFloat = 20.0;
@@ -22,7 +23,7 @@ const HIGH: CGFloat = 30.0;
 const LEVEL: NSWindowLevel = NSScreenSaverWindowLevel;
 
 thread_local! {
-    static ASKING: RefCell<Option<(Retained<Panel>, Option<Summons>)>> = const { RefCell::new(None) };
+    static ASKING: RefCell<Option<(Retained<Panel>, Option<HotKey>)>> = const { RefCell::new(None) };
 }
 
 struct Asking {
@@ -340,7 +341,7 @@ pub(super) fn show(heading: &str, words: &str, offered: &[(Pressed, &'static str
     let window = panel(main, heading, words, offered, shared);
     window.orderFrontRegardless();
     NSBeep();
-    let summons = Summons::new();
+    let summons = summons();
     clock::trace(&format!("question: up, {KEYS} works: {}", summons.is_some()));
     if let Some(all) = window.view().and_then(|v| v.accessibilityLabel()) {
         read_out(&all.to_string());
