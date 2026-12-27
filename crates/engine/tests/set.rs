@@ -38,7 +38,7 @@ const BUTTONS: [&str; 4] = ["Send", "Apply", "Create", "OK"];
 fn what_is_set_in_a_dialog_counts() {
     let on = |role, name| tick(role, name, Tick::On);
     let heading = || text(6, "Delete original");
-    let cases: [&[Control]; 13] = [
+    let cases: [&[Control]; 14] = [
         &[on(Role::Checkbox, "Delete original")],
         &[tick(Role::Checkbox, "Delete original", Tick::Mixed)],
         &[on(Role::Switch, "Delete original")],
@@ -47,6 +47,8 @@ fn what_is_set_in_a_dialog_counts() {
         &[set(Role::Combo, "After sending", "Delete original")],
         &[set(Role::Popup, "Delete original", "After 30 days")],
         &[set(Role::Combo, "Delete original", "Yes")],
+        // "To" alone is for somebody's name.
+        &[set(Role::Combo, "Action to take", "Delete original")],
         // What it is about stands before it, or before the first of several.
         &[heading(), set(Role::Popup, "", "Yes")],
         &[heading(), set(Role::Combo, "", "After 30 days")],
@@ -229,7 +231,7 @@ fn what_keeps_goes_by_what_is_said_and_set() {
     for (beside, deletes) in cases {
         for name in ["Save", "Save changes", "Apply"] {
             let c = named(Role::Button, name);
-            let came = click(&dialog(&[beside.clone()], &c), &c);
+            let came = click(&dialog(std::slice::from_ref(&beside), &c), &c);
             assert_eq!(came.stopped.contains(&What::Delete), deletes, "{name} beside {}", beside.line());
             assert!(came.asked.is_some(), "{name} beside {}", beside.line());
         }

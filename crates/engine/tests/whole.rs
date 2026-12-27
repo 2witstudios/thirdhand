@@ -72,6 +72,50 @@ fn a_very_long_text_comes_in_parts() {
     }
 }
 
+/// Where a line break stands is told, also between two parts.
+#[test]
+fn a_line_that_goes_on_in_the_next_part_says_so() {
+    let [short, long] = [11_997, 23_994].map(|n| "a".repeat(n));
+    let first = |text: String| {
+        let desk = desk(vec![w(Role::Area, "Notes").holds(&text)]);
+        desk.look("App");
+        [1, 2].map(|part| look(&desk, &format!("e1 {part}")).contains("Its last line goes on in the next."))
+    };
+    assert_eq!(first(format!("{short}\n{long}")), [false, true]);
+    assert_eq!(first(format!("{long}\n{short}")), [true, false]);
+}
+
+/// However many websites a page has in it that aren't shown, an answer stays as short as any, and a part that isn't there
+/// is told with them.
+#[test]
+fn many_websites_fit_an_answer() {
+    let host = |n: usize| format!("{}{n}.example.org", "a".repeat(40));
+    let page = |n| w(Role::Page, "").at(&format!("https://{}/", host(n)));
+    let text = "Up to date\n".repeat(2_000);
+    let mut widgets = vec![
+        w(Role::Window, "Window"),
+        w(Role::Page, "Shop").at(SHOP),
+        w(Role::Area, "").at(SHOP).holds(&text),
+    ];
+    widgets.extend((0..300).map(|n| w(Role::Button, &format!("Room {n} {}", "a".repeat(60))).at(SHOP)));
+    widgets.extend((0..100).map(page));
+    let mut app = FakeApp::new(1, "App", widgets);
+    app.app.kind = Kind::Browser;
+    let mut desk = Desk::new(vec![app]);
+    desk.caller = Caller::at(Level::Full);
+    let never = |n| {
+        let rule = allows(&format!("no {n}"), None, Where::Site(Site::Host(host(n))));
+        Rule { answer: Answer::Never, ..rule }
+    };
+    desk.caller.layers[0].rules = (0..100).map(never).collect();
+    let plain = desk.look("App");
+    for answer in [plain, look(&desk, "e1"), look(&desk, "e1 99")] {
+        assert!(answer.chars().count() < 16_000, "{}", answer.chars().count());
+        let shown = answer.matches(".example.org").count();
+        assert!(shown > 10 && answer.contains(&format!(", {} more.", 100 - shown)), "{shown}");
+    }
+}
+
 /// Whoever wrote the text can't end the window's mark with it, nor write a line that passes for a control's.
 #[test]
 fn a_text_cannot_pass_for_anything_else() {

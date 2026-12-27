@@ -300,6 +300,7 @@ Below the window stands what isn't in it, also when a `filter` was given or noth
 
 - **The page is still loading.** The platform says so in `View.loading`: the browser says that the page isn't done, or shows no page where there will be one. After a step the engine waits for it, up to 3 s, as it does for a text such as "Loading…"; and a `wait` doesn't give up while it lasts.
 - **The window has more in it than was read** (`View.cut`). A `filter` only looks through what was read.
+- **Websites that are there by name only**, up to 1,000 characters of names, and how many more.
 
 For the guard both are a window that wasn't read whole. A platform puts no words of its own into a view.
 
@@ -311,7 +312,7 @@ For the guard both are a window that wasn't read whole. A platform puts no words
     | Dear Ana,
     | the tulips are in bloom again.
 
-A very long one comes in parts of up to 12,000 characters: `Part 1 of 3. For the next, look with the `filter` "e7 2".` A ref that isn't in the window is a filter like any other. Whatever a `look` doesn't tell, this doesn't either: a password, or a website without a yes.
+A very long one comes in parts of up to 12,000 characters: `Part 1 of 3. For the next, look with the `filter` "e7 2".` Where a line is too long for one, the answer says that it goes on in the next. A ref that isn't in the window is a filter like any other. Whatever a `look` doesn't tell, this doesn't either: a password, or a website without a yes.
 
 ### Where a control is
 
@@ -434,7 +435,7 @@ A step is judged by everything it can reach, as the app names it and not as the 
 
 It runs if all of that is known to be harmless:
 
-- **Writing in a text field**, moving the cursor, scrolling, showing a list of options. In a field with a list, writing the name of something risky, “Delete original”, is choosing it there, and judged like that. In a spreadsheet's cell not what begins like a formula, unless it only works with what is in the sheet. A letter key where nothing is being written asks, and so do F-keys.
+- **Writing in a text field**, moving the cursor, scrolling, showing a list of options. In a field with a list, writing the name of something risky, “Delete original”, is choosing it there, and judged like that; not in one for searching or for whom something goes to. In a spreadsheet's cell not what begins like a formula, unless it only works with what is in the sheet. A letter key where nothing is being written asks, and so do F-keys.
 - **A choice that something still has to commit**: an option, a checkbox, a radio button, a number. That is a button that commits beside one that cancels, in the same dialog or an app's own window. There a button such as Apply is enough by itself; Save isn't, which may be for something else. That button is judged too, and its question shows what was chosen. Where nothing commits a choice, it counts at once, and is like a button: known, or asked. A switch outside a dialog always counts at once, and so does everything where the window says so.
 - **A list that only orders or shows**: "Sort by", "Page size". An option called by a harmless name, such as Close or Plus, isn't harmless by that.
 - **A row**, by a click, in a list that itself shows which one is chosen, or in a file manager. Opening one asks, unless it is a plain text file: it can ring somebody or run something. A row whose whole name is a known folder (Inbox, Sent, Trash, Downloads…, with or without a count) runs there too, though its name may speak of deleting or sending: it only shows what is in it. Under "Move to" the same click moves something there, so the list has to show itself as one to look into, and nothing may speak against that. One of its rows is chosen. It was there before anything was done in this app for an agent, in this call or an earlier one, under the same name; what came up later may ask where something goes. It isn't in a dialog, the cursor isn't in a field, no other row is known to do something, and nothing before it in its window speaks of choosing or moving, be it a text or a button. Else it asks. Not noticed: a list like that which the person opened themselves, with nothing before it that says what it is for.

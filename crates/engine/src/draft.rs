@@ -168,12 +168,12 @@ impl Draft {
 }
 
 /// Whether a field of this name says who gets it.
-pub(crate) fn whom(field: &str) -> bool {
+fn whom(field: &str) -> bool {
     WHOM.has(&spaced(&readable(field)))
 }
 
 /// The same for a text beside whoever it is, by all that it says.
-fn says_whom(text: &str) -> bool {
+pub(crate) fn says_whom(text: &str) -> bool {
     WHOM.is(&spaced(&readable(text)))
 }
 

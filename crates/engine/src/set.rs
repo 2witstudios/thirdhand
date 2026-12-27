@@ -1,6 +1,6 @@
 //! What is set in a window: ticked, chosen or filled in. Whoever presses the button that commits it does all of that.
 
-use crate::draft::whom;
+use crate::draft::says_whom;
 use crate::hands::{App, Kind};
 use crate::letters::{readable, spaced};
 use crate::list::List;
@@ -48,7 +48,7 @@ pub(crate) fn sets(c: &Control) -> bool {
 /// Whether it is only text that is written there: also in a field with a list of people, or of what is looked for.
 pub(crate) fn writes_only(c: &Control) -> bool {
     matches!(c.role, Role::Field | Role::Area)
-        || c.role == Role::Combo && (whom(&c.label) || searches(&c.label))
+        || c.role == Role::Combo && (says_whom(&c.label) || searches(&c.label))
 }
 
 /// Whether it is set so that nothing is done: a box that isn't ticked, and “Delete original” with “Never”.

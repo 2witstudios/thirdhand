@@ -45,15 +45,18 @@ pub(crate) fn act(run: &Run<'_>, steps: &[Step], receipts: &[Receipt], first: &T
         out.push_str("\nNothing in the window is new.");
     } else {
         let _ = write!(out, "\n{heading}\n");
-        window(&mut out, &run.watch.app.name, &now);
+        window(&mut out, &run.watch.app.name, &now, &run.told);
     }
     notice(&mut out, &run.told);
     out
 }
 
-/// A window's lines, as many as fit, and how to get the rest.
-pub(crate) fn window(out: &mut String, app: &str, lines: &[String]) {
-    let room = LONGEST.saturating_sub(out.chars().count() + SPARE + app.chars().count());
+/// A window's lines, as many as fit with what is said below them, and how to get the rest.
+pub(crate) fn window(out: &mut String, app: &str, lines: &[String], told: &Told) {
+    let mut below = String::new();
+    notice(&mut below, told);
+    let others = [out.as_str(), app, &below].map(|t| t.chars().count()).iter().sum::<usize>();
+    let room = LONGEST.saturating_sub(others + SPARE);
     let shown = fitting(lines.iter(), room);
     out.push_str(&fence(app, &lines[..shown]));
     if shown < lines.len() {
@@ -62,7 +65,7 @@ pub(crate) fn window(out: &mut String, app: &str, lines: &[String]) {
 }
 
 /// How many of these lines there is room for.
-fn fitting<'l>(lines: impl Iterator<Item = &'l String>, mut room: usize) -> usize {
+pub(crate) fn fitting<'l>(lines: impl Iterator<Item = &'l String>, mut room: usize) -> usize {
     lines.map_while(|l| room.checked_sub(l.chars().count() + 1).map(|left| room = left)).count()
 }
 
@@ -209,7 +212,7 @@ pub(crate) fn look(app: &str, view: &Told, lines: &[String], filter: Option<&str
         return out;
     }
     match filter.map(str::to_lowercase).filter(|f| !f.is_empty()) {
-        None => window(&mut out, app, lines),
+        None => window(&mut out, app, lines, view),
         Some(want) => {
             let some: Vec<String> =
                 lines.iter().filter(|l| l.to_lowercase().contains(&want)).cloned().collect();
@@ -217,7 +220,7 @@ pub(crate) fn look(app: &str, view: &Told, lines: &[String], filter: Option<&str
                 let want = harmless(&clip(&one_line(&want), 80));
                 out = format!("Nothing matches \"{want}\" in {} lines.", lines.len());
             } else {
-                window(&mut out, app, &some);
+                window(&mut out, app, &some, view);
             }
         }
     }

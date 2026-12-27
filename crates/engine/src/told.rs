@@ -10,10 +10,14 @@ use crate::hands::{App, Kind};
 use crate::list::distinct;
 use crate::own;
 use crate::place::{Place, Site};
+use crate::report::fitting;
 use crate::rules::{Answer, By, What};
 use crate::table::{Button, Deed, Ruling, Table, sites};
 use crate::view::{Control, Id, Role, View};
 use crate::watch::Seen;
+
+/// Characters for the names of websites that aren't shown.
+const NAMED: usize = 1_000;
 
 /// A window without what the agent may not hear of it.
 #[derive(Clone, Debug)]
@@ -131,7 +135,14 @@ impl Told {
             let name = sites.first().map(ToString::to_string).unwrap_or_default();
             names[usize::from(w.ruling.answer == Answer::Never)].push(name);
         }
-        let [ask, never] = names.map(|n| distinct(n).join(", "));
+        // A page can have any number of others in it.
+        let [ask, never] = names.map(|all| {
+            let all = distinct(all);
+            let shown = fitting(all.iter(), NAMED);
+            let more = all.len() - shown;
+            let more = (more > 0).then(|| format!("{more} more"));
+            all[..shown].iter().cloned().chain(more).collect::<Vec<_>>().join(", ")
+        });
         let mut all = Vec::new();
         if !ask.is_empty() {
             all.push(format!(
