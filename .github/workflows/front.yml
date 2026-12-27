@@ -1,0 +1,22 @@
+name: Who is in front
+on: { push: { branches: [pu/mac-front-spike], paths: ["front/**", ".github/workflows/front.yml"] } }
+permissions: { contents: read }
+concurrency: { group: mac-front, cancel-in-progress: true }
+jobs:
+  front:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    strategy: { fail-fast: false, matrix: { os: [macos-26] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: bash front/build.sh
+      # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
+      - name: Allow Accessibility
+        run: |
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$PWD/front/out/host', 1, 2, 4, 1, 0, 'UNUSED', 0);"
+          sudo pkill -x tccd || true; sleep 1
+      - { name: Try, timeout-minutes: 4, run: python3 -u front/try.py }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: "front-${{ matrix.os }}", path: "front/out/*.*", retention-days: 30 }
