@@ -1,6 +1,6 @@
 --- a/Sources/Session.swift
 +++ b/Sources/Session.swift
-@@ -224,6 +224,7 @@
+@@ -219,6 +219,7 @@ final class Session {
          guard textRoles.contains(n.role) else { throw Fail("\(Session.describe(n)) isn't a text field") }
          guard !n.secure else { throw Fail("thirdhand doesn't type passwords; ask the person") }
          guard n.enabled else { throw Fail("\(Session.describe(n)) is disabled") }
