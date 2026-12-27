@@ -267,8 +267,13 @@ fn came(window: isize, when: Moment) -> bool {
     // What had it may be gone, and then nothing was in front but the desktop.
     let back = back.map(|b| if desk::app_of(b) == 0 { desk::shell() } else { b });
     if let Some(back) = back.filter(|b| desk::app_of(*b) != pid) {
+        // Before anything else can be done with the front.
+        let turn = state(|s| {
+            s.turns += 1;
+            s.turns
+        });
         ask_for(back);
-        drop(std::thread::spawn(move || see_it_back(pid, back)));
+        drop(std::thread::spawn(move || see_it_back(pid, back, turn)));
     }
     true
 }
@@ -276,12 +281,8 @@ fn came(window: isize, when: Moment) -> bool {
 /// An app can come twice at once. That the person's own was there in between, or that the app came again, isn't
 /// always reported, and it would stay. So for a moment it is looked at whether it is gone, unless the person
 /// calls it or something else is done with the front.
-fn see_it_back(pid: u32, to: isize) {
+fn see_it_back(pid: u32, to: isize, turn: u64) {
     let (since, end) = (ears::tick(), clock::now() + quirks::FRONT);
-    let turn = state(|s| {
-        s.turns += 1;
-        s.turns
-    });
     while !clock::left(end).is_zero() {
         std::thread::park_timeout(quirks::UNANNOUNCED);
         if ears::switched_since(since) || state(|s| s.turns) != turn {
