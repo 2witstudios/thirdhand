@@ -58,7 +58,7 @@ fn unfold(pid: u32, window: isize) -> bool {
     if !unsafe { IsIconic(at(window)) }.as_bool() {
         return false;
     }
-    front::watch(pid);
+    front::watch(pid, front::READING);
     let still = |on: bool| {
         let on = BOOL::from(on);
         // SAFETY: four bytes, as this attribute has.

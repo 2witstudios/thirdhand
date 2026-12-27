@@ -79,7 +79,7 @@ struct Ears {
     thread: AtomicU32,
     /// When the person last pressed a key or a button, in the system's milliseconds.
     touched: AtomicU64,
-    /// When they last clicked or pressed a key that changes windows: that may have been them choosing one.
+    /// When they last clicked, or pressed a key that can bring an app forward.
     switched: AtomicU64,
     /// The app they last clicked in, unless they have pressed a key since.
     clicked: AtomicU32,
@@ -124,6 +124,12 @@ fn last_input() -> u64 {
 /// Begins to listen, before anything else touches an app.
 pub(crate) fn start() {
     ears();
+}
+
+/// Whether this process is still there.
+pub(crate) fn runs(pid: u32) -> bool {
+    let known = lines().get(&pid).map(|l| !l.process.over());
+    known.unwrap_or_else(|| Process::open(pid).is_some_and(|p| !p.over()))
 }
 
 /// Listens to an app from now on. False if it isn't running.
@@ -247,6 +253,11 @@ pub(crate) fn clicked_last(pid: u32) -> bool {
     ears().clicked.load(SeqCst) == pid
 }
 
+/// How long ago the person last did something that can bring an app forward. Typing isn't that.
+pub(crate) fn since_called() -> Duration {
+    Duration::from_millis(tick().saturating_sub(ears().switched.load(SeqCst)))
+}
+
 /// Whether the person may have chosen a window since then.
 pub(crate) fn switched_since(tick: u64) -> bool {
     ears().switched.load(SeqCst) >= tick
@@ -352,7 +363,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             // SAFETY: the type says which of the union it is.
             let key = unsafe { raw.data.keyboard };
             if key.ExtraInformation as usize != OURS {
-                touched([VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey));
+                touched([VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher());
                 ears().clicked.store(0, SeqCst);
             }
         } else if got != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE.0 {
@@ -361,7 +372,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             // 1, 4 and 16: the left, right and middle button went down.
             if buttons & 21 != 0 {
                 let window = clicks::under_the_pointer();
-                touched(buttons & 1 != 0);
+                touched(true);
                 ears().clicked.store(desk::app_of(window), SeqCst);
             }
         }

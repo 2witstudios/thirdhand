@@ -98,6 +98,14 @@ pub(crate) fn choosing() -> bool {
     [CHOOSING, LIST].contains(&class(unsafe { GetForegroundWindow() }.0 as isize).as_str())
 }
 
+/// Whether the person is in one of Windows' own lists of apps: any key there can start one or bring one
+/// forward. The start menu and the search have the second class; an app's windows in front never do.
+pub(crate) fn in_a_launcher() -> bool {
+    // SAFETY: takes nothing.
+    let front = class(unsafe { GetForegroundWindow() }.0 as isize);
+    [LIST, "Windows.UI.Core.CoreWindow", "Shell_TrayWnd"].contains(&front.as_str())
+}
+
 /// The desktop itself.
 pub(crate) fn shell() -> isize {
     // SAFETY: the name outlives the call.

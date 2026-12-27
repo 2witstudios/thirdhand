@@ -4,7 +4,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::time::Duration;
 
-use engine::hands::Moment;
+use engine::hands::{Moment, Ticket};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::UI::WindowsAndMessaging::{
     GA_ROOT, GW_HWNDPREV, GWL_EXSTYLE, GetAncestor, GetWindow, GetWindowLongPtrW, GetWindowRect, HWND_TOP,
@@ -79,7 +79,7 @@ pub(crate) fn reordered() {
     let Some(front) = theirs().filter(|f| !always_on_top(*f) && !desk::is_desktop(*f)) else { return };
     let theirs = desk::app_of(front);
     let kept: Vec<(u32, Vec<isize>)> = state(|s| {
-        let mine = |(pid, t): &(&u32, &(u64, Moment))| **pid != theirs && t.1 > clock::now();
+        let mine = |(pid, t): &(&u32, &(Ticket, Moment))| **pid != theirs && t.1 > clock::now();
         let kept = s.touched.iter().filter(mine);
         kept.map(|(pid, _)| (*pid, s.above.get(pid).cloned().unwrap_or_default())).collect()
     });

@@ -35,7 +35,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     }
     if !s.in_front() {
         front::no_more(s.pid);
-        front::watch(s.pid);
+        front::watch(s.pid, permit.ticket());
         if opens(action) {
             // Where the system refuses, the step goes on all the same.
             let _ = clicks::watch(s.pid);

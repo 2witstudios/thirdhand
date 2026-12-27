@@ -101,7 +101,7 @@ impl Windows {
     fn carry_out(&self, permit: &Permit, until: Moment) -> Result<Answer, No> {
         if let Action::Start(file) = permit.action() {
             let app = permit.app();
-            let answer = apps::start(app, file.as_deref())?;
+            let answer = apps::start(app, file.as_deref(), permit.ticket())?;
             if let Some(file) = file {
                 lock(&self.opened).push((app.key.clone(), PathBuf::from(file)));
             }
@@ -155,7 +155,7 @@ impl Hands for Windows {
         } else {
             if !session.in_front() && matches!(which, Menu::Under(_)) {
                 // It is opened to be read, and some bring their window forward with it.
-                front::watch(session.pid);
+                front::watch(session.pid, front::READING);
             }
             bars::list(session.pid, &|| session.windows(), which, until)
         };
