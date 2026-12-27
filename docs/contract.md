@@ -377,7 +377,7 @@ No system says who it was, so only the first is certain. Nothing that needs the 
 - **If the person goes to another app meanwhile**, that one gets the front.
 - **What isn't known counts as the person's.** After the start, sleep, a locked screen or a change of desktop, nothing is known until the system has been read afresh. Until then the front isn't borrowed, since it couldn't be given back; a step that needs it waits up to 10 seconds and then fails, saying so.
 
-Borrowing takes 250 ms at most, of which the last 50 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. If that doesn't help within another 100 ms, the step's receipt says `The front couldn't be given back: the app may still be in front of the person's.` The log has the same for every borrowing: the permit, whose app it was, how long, and whether the front went back.
+Borrowing takes 250 ms at most, of which the last 50 are kept for giving back. If the system hasn't reported within 100 ms that the front is back, it is read afresh and asked once more. As long as it hasn't reported that our app came forward, what it says is from before that, and doesn't count. If that doesn't help within another 100 ms, 400 ms after the borrowing began at the latest, the step's receipt says `The front couldn't be given back: the app may still be in front of the person's.` The log has the same for every borrowing: the permit, whose app it was, how long, and whether the front went back.
 
 The app in front may not be the one with the keyboard: a panel can have the keys while another app is in front. The record says nothing about the keyboard.
 

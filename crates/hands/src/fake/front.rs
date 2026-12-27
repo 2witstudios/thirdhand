@@ -9,22 +9,28 @@ use crate::{Moment, Ticket};
 const NOTICES: Duration = Duration::from_millis(40);
 
 impl World {
-    /// What a system does: it reports who has come to the front, a while after.
+    /// What a system does: it reports each app that comes to the front, a while after.
     pub(super) fn report(&mut self) {
-        // Bringing one back is a change too.
-        while self.front != self.record.front().app {
-            if self.changed.0 != self.front {
-                self.changed = (self.front, self.now);
+        loop {
+            let last = self.changes.back().map_or(self.record.front().app, |(app, _)| *app);
+            if self.front != last {
+                self.changes.push_back((self.front, self.now));
+                if self.lent.is_some_and(|(_, to)| self.front != Some(to)) {
+                    self.returned();
+                }
             }
-            if self.lent.is_some_and(|(_, to)| self.front != Some(to)) {
-                self.returned();
-            }
-            let Some(run) = self.front else { return self.record.missed(self.now) };
-            if self.now.since(self.changed.1) < Duration::from_millis(self.late_reports) {
-                return;
-            }
-            if let Some(theirs) = self.record.came(run, self.now, self.idle()) {
-                self.bring_back(theirs);
+            let late = Duration::from_millis(self.late_reports);
+            let due = |(_, at): &&(_, Moment)| self.now.since(*at) >= late;
+            let Some(&(app, _)) = self.changes.front().filter(due) else { return };
+            self.changes.pop_front();
+            match app {
+                None => self.record.missed(self.now),
+                // Bringing one back is a change too.
+                Some(run) => {
+                    if let Some(theirs) = self.record.came(run, self.now, self.idle()) {
+                        self.bring_back(theirs);
+                    }
+                }
             }
         }
     }
@@ -38,6 +44,7 @@ impl World {
         self.front = Some(run);
         self.came = self.now;
         self.pass_until(until, Duration::from_millis(5 + self.sluggish));
+        self.arrives(run);
     }
 
     pub(super) fn noticed_front(&self, run: u64) -> bool {

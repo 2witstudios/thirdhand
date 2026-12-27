@@ -3,10 +3,13 @@
 use unicode_normalization::UnicodeNormalization;
 
 use crate::list::List;
-use crate::text::invisible;
+use crate::text::{invisible, simple};
 
 /// The label with every letter written the one way, and without characters that take no room.
 pub(crate) fn readable(label: &str) -> String {
+    if simple(label) {
+        return label.to_owned();
+    }
     let plain = |c: char| match c {
         '’' => '\'',
         c if c.is_whitespace() => ' ',
@@ -17,6 +20,19 @@ pub(crate) fn readable(label: &str) -> String {
 
 /// Its words in small letters, with exactly one space before, between and after them.
 pub(crate) fn spaced(label: &str) -> String {
+    if simple(label) {
+        let mut words = String::with_capacity(label.len() + 2);
+        words.push(' ');
+        for word in label.split(|c: char| !c.is_ascii_alphanumeric() && c != '\'').filter(|w| !w.is_empty()) {
+            words.extend(word.chars().map(|c| c.to_ascii_lowercase()));
+            words.push(' ');
+        }
+        // No words are two spaces: one before, one after.
+        if words.len() == 1 {
+            words.push(' ');
+        }
+        return words;
+    }
     let mut known = String::with_capacity(label.len());
     for c in label.chars() {
         match PICTURES.iter().find(|p| p.0 == c) {
@@ -146,4 +162,19 @@ pub(crate) fn ends_in(words: &str, spaced: &List, unspaced: &List) -> bool {
     let bare = words.trim_end();
     let whole = |e: &str| bare.strip_suffix(e).is_some_and(|rest| rest.is_empty() || rest.ends_with(' '));
     spaced.all().any(whole) || unspaced.all().any(|e| bare.ends_with(e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The short way through for plain letters comes to the same as the long one.
+    #[test]
+    fn plain_letters_come_to_the_same() {
+        for label in ["", " ", "Save As...", "don't  Save", "A/B-c_9", "50% off!", "...", "x"] {
+            let long = spaced(&format!("{label}\u{3000}"));
+            assert_eq!(spaced(label), long, "{label:?}");
+            assert_eq!(readable(label), readable(&format!("{label}\u{200b}")));
+        }
+    }
 }
