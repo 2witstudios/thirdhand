@@ -25,9 +25,10 @@ use windows::Win32::UI::Input::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY,
-    EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_FOREGROUND, GetMessageW,
-    HWND_MESSAGE, MSG, OBJID_CARET, OBJID_CURSOR, PostThreadMessageW, RegisterClassW, WINDOW_EX_STYLE,
-    WINDOW_STYLE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT, WNDCLASSW,
+    EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_FOREGROUND,
+    GetMessageW, HWND_MESSAGE, MSG, OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW, PostThreadMessageW,
+    RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP,
+    WM_INPUT, WNDCLASSW,
 };
 use windows::core::w;
 
@@ -295,6 +296,9 @@ unsafe extern "system" fn heard(
         let window = window.0 as isize;
         let ago = Duration::from_millis((tick() as u32).wrapping_sub(at).into());
         return front::came(window, Moment(clock::now().0.saturating_sub(ago)));
+    }
+    if object == OBJID_WINDOW.0 && [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW].contains(&event) {
+        front::lay_on_its_app(window.0 as isize);
     }
     // A blinking cursor or a window that moved shows nothing else.
     let blinks = object == OBJID_CARET.0 || object == OBJID_CURSOR.0;

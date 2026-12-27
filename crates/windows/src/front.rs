@@ -6,9 +6,10 @@ use std::sync::{Condvar, Mutex, Once, PoisonError};
 use hands::{Front, FrontRecord, Moment, Ticket, Who};
 use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, BringWindowToTop, GWL_EXSTYLE, GetWindowLongPtrW, IsIconic, SW_RESTORE,
-    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowLongPtrW,
-    SetWindowPos, ShowWindowAsync, WS_EX_NOACTIVATE, WS_EX_TOPMOST,
+    AllowSetForegroundWindow, BringWindowToTop, GA_ROOT, GW_HWNDPREV, GWL_EXSTYLE, GetAncestor, GetWindow,
+    GetWindowLongPtrW, HWND_TOP, IsIconic, SW_RESTORE, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOOWNERZORDER, SWP_NOSIZE, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync,
+    WS_EX_NOACTIVATE, WS_EX_TOPMOST,
 };
 
 use crate::desk::{self, Win, at};
@@ -220,6 +221,32 @@ pub(crate) fn lay_behind(pid: u32, windows: &[Win]) {
             let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
             SetWindowPos(at(w.handle), Some(at(theirs)), 0, 0, 0, 0, how)
         };
+    }
+}
+
+/// A window that an app has made or shown. Lists, menus and dialogs open on top of everything, also those of
+/// an app behind others, and there the person's next click could land in them. So one that comes from
+/// something done here lies on its own app, and no higher.
+pub(crate) fn lay_on_its_app(window: isize) {
+    // SAFETY: takes a handle.
+    if unsafe { GetAncestor(at(window), GA_ROOT) } != at(window) {
+        return;
+    }
+    let pid = desk::app_of(window);
+    if !state(|s| s.kept(pid)) || desk::front().is_some_and(|w| desk::app_of(w) == pid) {
+        return;
+    }
+    let all = desk::windows();
+    let Some(under) = all.iter().find(|w| w.handle != window && desk::app_of(w.handle) == pid) else {
+        return;
+    };
+    // SAFETY: handles and numbers. It waits for no app.
+    unsafe {
+        let above = GetWindow(at(under.handle), GW_HWNDPREV).unwrap_or(HWND_TOP);
+        if above != at(window) {
+            let how = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
+            let _ = SetWindowPos(at(window), Some(above), 0, 0, 0, 0, how);
+        }
     }
 }
 
