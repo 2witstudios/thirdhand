@@ -22,8 +22,8 @@ pub(crate) struct State {
     /// The app in front, and until when each other one was.
     now: u32,
     until: HashMap<u32, u64>,
-    /// The app that was last sent back, and to whom.
-    sent_back: Option<(u32, u64)>,
+    /// How often an app was sent back or lent the front so far.
+    turns: u64,
     /// Apps something was done in, by whose permit, and until when they are kept back.
     pub(crate) touched: HashMap<u32, (Ticket, Moment)>,
     /// Their windows that lay over the one in front before that, which is nobody's fault.
@@ -132,7 +132,7 @@ pub(crate) fn known() -> Front {
 /// Reads the system, in case a report is missing.
 fn afresh() {
     while let Some(window) = desk::front() {
-        if came(window, clock::now(), false) {
+        if came(window, clock::now()) {
             return;
         }
     }
@@ -148,7 +148,7 @@ pub(crate) fn missed() {
 pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     afresh();
     state(|s| {
-        s.sent_back = None;
+        s.turns += 1;
         s.record.borrowing(pid.into(), ticket);
     });
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
@@ -206,7 +206,7 @@ pub(crate) fn keep_back(pid: u32, window: isize, theirs: Option<isize>) {
 /// noted at once. If that were missed, an app coming forward right after would seem to have been there all along.
 pub(crate) fn reported(window: isize, when: Moment) {
     let pid = desk::app_of(window);
-    if came(window, when, true) {
+    if came(window, when) {
         return;
     }
     let there = move || desk::front().filter(|w| pid != 0 && desk::app_of(*w) == pid);
@@ -220,7 +220,7 @@ pub(crate) fn reported(window: isize, when: Moment) {
 /// This window is in front. If it is there by our doing, and not because the person called it, the record says
 /// whom to bring back. False if it isn't there, or no more: noting that over a newer change would leave the app
 /// that came last in front, as nobody would look again.
-fn came(window: isize, when: Moment, told: bool) -> bool {
+fn came(window: isize, when: Moment) -> bool {
     let pid = desk::app_of(window);
     // From a list of apps, the taskbar or the start menu they go on to what they want, and that is what they
     // called.
@@ -241,14 +241,7 @@ fn came(window: isize, when: Moment, told: bool) -> bool {
         if let Some(gone) = s.record.front().app.filter(|a| *a != u64::from(pid) && !ears::runs(*a as u32)) {
             s.record.ended(gone, when);
         }
-        let before = s.record.front();
-        let mut back = s.record.came(pid.into(), when, called);
-        // It was sent back, and is reported once more. So it came twice, and that the person's own was there in
-        // between wasn't reported, as happens when the two follow at once.
-        if told && back.is_none() && before.app == Some(pid.into()) && called > when.since(before.since) {
-            back = s.sent_back.filter(|b| b.0 == pid).map(|b| b.1);
-        }
-        s.sent_back = back.map(|to| (pid, to)).or(s.sent_back.filter(|b| b.0 == pid));
+        let back = s.record.came(pid.into(), when, called);
         let front = s.record.front();
         if back.is_some() {
             // It may come once more, as when a dialog opens after a menu.
@@ -275,8 +268,29 @@ fn came(window: isize, when: Moment, told: bool) -> bool {
     let back = back.map(|b| if desk::app_of(b) == 0 { desk::shell() } else { b });
     if let Some(back) = back.filter(|b| desk::app_of(*b) != pid) {
         ask_for(back);
+        drop(std::thread::spawn(move || see_it_back(pid, back)));
     }
     true
+}
+
+/// An app can come twice at once. That the person's own was there in between, or that the app came again, isn't
+/// always reported, and it would stay. So for a moment it is looked at whether it is gone, unless the person
+/// calls it or something else is done with the front.
+fn see_it_back(pid: u32, to: isize) {
+    let (since, end) = (ears::tick(), clock::now() + quirks::FRONT);
+    let turn = state(|s| {
+        s.turns += 1;
+        s.turns
+    });
+    while !clock::left(end).is_zero() {
+        std::thread::park_timeout(quirks::UNANNOUNCED);
+        if ears::switched_since(since) || state(|s| s.turns) != turn {
+            return;
+        }
+        if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
+            ask_for(to);
+        }
+    }
 }
 
 /// An app was opened for an agent, and Windows gives a new one the front. It goes back to the window that
