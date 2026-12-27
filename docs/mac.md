@@ -44,6 +44,9 @@ Measured on hosted macOS 15 and 26 (runs 52052570293 and 52053460920, branch `pu
 
   On macOS 15, in the second setup, it stayed behind too (0 of 6). The hands plan for the worse case, and `Start` is tested with Finder in front.
 
+A Chrome that a person has set up came forward every time it was started, also when asked to stay hidden (24 of 24, proof
+lane). So starting it has to count as taking the front. The hands give the front back once, but don't ask for leave yet.
+
 Apple calls `activate` a request that macOS may refuse, so its report decides. Open: how often it refuses while a person works in another app; nobody is at a hosted Mac.
 
 ## What macOS announces
@@ -126,6 +129,10 @@ menu bar.
 - A list in AppKit or SwiftUI that was never open lists no items. Its options are read by opening it once: with the
   front, in a pause of the person's, shut again at once. One pointer movement breaks it off. From then on an item is
   pressed while the list is shut, with its name read again just before.
+- That pause is 1.0 s, by the lead's rule for how many keys may be lost. The proof lane measured on macOS 26 that an
+  opening holds the keyboard for 37 ms on average (95% range 32 to 42), only while the list can be seen, and that
+  another process learns of a key within 13 ms (40 keys). Not measured: the same for mouse events, and macOS 15. The
+  engine still waits 0.7 s.
 - If thirdhand ends while a list is open, a second process shuts it.
 - A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
   was decided on; it isn't built yet, and the hands say that they can't.
