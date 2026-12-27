@@ -15,13 +15,17 @@ jobs:
         with: { allow: proof/witness/target/release/witness }
       - run: |
           sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$PWD/build/popup', 1, 2, 4, 1, 0, 'UNUSED', 0);"; sudo pkill -x tccd || true
-      - run: proof/run.sh facts 120 python3 proof/probe/popups.py facts
+      - run: proof/run.sh appkit 720 python3 proof/probe/popups.py ways appkit open typed plain shut pause05 pass hold pause1
       - if: "!cancelled()"
-        run: proof/run.sh breaks 180 python3 proof/probe/popups.py breaks
-      - if: "!cancelled()"
-        run: proof/run.sh appkit 720 python3 proof/probe/popups.py ways appkit open typed plain shut pause05 pass hold pause1
+        run: proof/run.sh swiftui 180 python3 proof/probe/popups.py ways swiftui open typed
       - if: "!cancelled()"
         run: proof/run.sh web 240 python3 proof/probe/popups.py ways web page open
+      - if: "!cancelled()"
+        run: proof/run.sh electron 120 python3 proof/probe/popups.py ways electron page
+      - if: "!cancelled()"
+        run: proof/run.sh facts 120 python3 proof/probe/popups.py facts
+      - if: "!cancelled()"
+        run: proof/run.sh breaks 180 python3 proof/probe/popups.py breaks
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: popups, path: "proof/out\nbench/out/kept-*.json", retention-days: 7 }

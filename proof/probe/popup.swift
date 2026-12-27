@@ -25,10 +25,10 @@ func str(_ e: AXUIElement, _ n: String) -> String { get(e, n) as? String ?? "" }
 func settable(_ e: AXUIElement, _ n: String) -> Bool { var b: DarwinBoolean = false; AXUIElementIsAttributeSettable(e, n as CFString, &b); return b.boolValue }
 func press(_ e: AXUIElement, _ a: String = "AXPress") -> Int32 { AXUIElementPerformAction(e, a as CFString).rawValue }
 func actions(_ e: AXUIElement) -> [String] { var a: CFArray?; AXUIElementCopyActionNames(e, &a); return a as? [String] ?? [] }
-func find(_ e: AXUIElement, _ role: String, _ depth: Int = 0) -> AXUIElement? {
-    if str(e, "AXRole") == role { return e }
+func find(_ e: AXUIElement, _ role: String, _ depth: Int = 0, _ fits: (AXUIElement) -> Bool = { _ in true }) -> AXUIElement? {
+    if str(e, "AXRole") == role, fits(e) { return e }
     if depth > 40 || str(e, "AXRole") == "AXMenuBar" { return nil }
-    for k in kids(e) { if let f = find(k, role, depth + 1) { return f } }
+    for k in kids(e) { if let f = find(k, role, depth + 1, fits) { return f } }
     return nil
 }
 func now() -> Double { CFAbsoluteTimeGetCurrent() }
@@ -161,7 +161,7 @@ func popup(_ pid: pid_t) -> AXUIElement {
     var found: AXUIElement?
     _ = until(8, 200_000) {
         AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue); AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
-        found = find(find(app, "AXWebArea") ?? app, "AXPopUpButton"); return found != nil
+        found = find(app, "AXPopUpButton") { !str($0, "AXValue").isEmpty }; return found != nil
     }
     guard let found else { say(["error": "no pop-up"]); exit(1) }
     return found
@@ -184,6 +184,12 @@ switch a[1] {
 case "field":
     let app = NSApplication.shared, it = Field(a[2] == "secure", a[3]); app.delegate = it; app.setActivationPolicy(.regular); app.run()
 case "believe": let pid = pid_t(a[2])!; believe(pid, window(pid), active: true); usleep(300_000); say(["believes it is active": get(AXUIElementCreateApplication(pid), "AXFrontmost") as? Bool ?? false])
+case "disbelieve": believe(pid_t(a[2])!, window(pid_t(a[2])!), active: false)
+// Finder's windows would lie over what is measured.
+case "tidy":
+    let finder = AXUIElementCreateApplication(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first!.processIdentifier)
+    for w in get(finder, "AXWindows") as? [AXUIElement] ?? [] { if let b = get(w, "AXCloseButton") { _ = press(b as! AXUIElement) } }
+    usleep(500_000); say(["Finder's windows": (get(finder, "AXWindows") as? [AXUIElement] ?? []).filter { get($0, "AXCloseButton") != nil }.count])
 case "active": say(["believes it is active": get(AXUIElementCreateApplication(pid_t(a[2])!), "AXFrontmost") as? Bool ?? false, "in front": front() == pid_t(a[2])!])
 case "reports":
     FileManager.default.createFile(atPath: a[2], contents: nil); let out = FileHandle(forWritingAtPath: a[2])!
@@ -206,7 +212,7 @@ case "killed-hold", "killed-pass", "slow-hold", "slow-pass":
     let ok = open(p, "Team", stay: slow ? 4 : 5); t.end(); say(["ok": ok, "taken in": t.seen, "held": t.held.count, "switched off": t.off])
     usleep(200_000)
 default:
-    let pid = pid_t(a[2])!, p = popup(pid); if a[1] == "shut" { remember(p) }; say(["ready": a[1]])
+    let pid = pid_t(a[2])!, p = popup(pid); if a[1] == "shut" { remember(p) }; say(["ready": a[1]]); _ = readLine()
     for i in 0..<Int(a[3])! {
         let options = ["Team", "Enterprise", "Free"].filter { $0 != str(p, "AXValue") }
         say(["next": i]); say(choose(a[1], pid, p, options[i % options.count])); usleep(UInt32.random(in: 300_000...1_100_000))
