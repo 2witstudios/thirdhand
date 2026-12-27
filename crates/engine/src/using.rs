@@ -305,12 +305,7 @@ impl<'v> Step<'v> {
 
     /// Everything the window says, in lists too: that is what an answer agrees to.
     fn agreed(&self) -> Fact<'v> {
-        let mut says = said_around(self.app, self.around, self.c, true);
-        if self.kind == Kind::Makes {
-            // What is ticked there counts by what ticking it does, below.
-            let ticked = |t: &str| self.around.iter().any(|o| o.tick.is_some() && o.label == t);
-            says.retain(|t| sentence(t) || !ticked(t));
-        }
+        let says = said_around(self.app, self.around, self.c, true);
         Fact { risks: agreed(&says, &self.prices), says, ..Fact::default() }
     }
 
@@ -326,10 +321,7 @@ impl<'v> Step<'v> {
             }
             let label = if set.role.writes() && names::detail(&set.label) { "" } else { &set.label };
             for text in [label, &*set.value] {
-                // Whatever is made can be called anything.
-                if self.kind != Kind::Makes {
-                    found.extend(risks(text));
-                }
+                found.extend(risks(text));
                 // A choice also does what making it would. What is written in a field is only text.
                 found.extend(names::risks(text).into_iter().filter(|_| !set.role.writes()));
             }
