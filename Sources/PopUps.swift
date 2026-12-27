@@ -114,7 +114,7 @@ final class PopUps {
             if Front.pointer != hand { hand = Front.pointer; moved = Date() }
             return min(Front.still, Date().timeIntervalSince(moved))
         }
-        while still() < 0.7 {
+        while still() < 1 {
             try halt()
             let late = Date().timeIntervalSince(end)
             if late > 0, still() > 0.15 || late > 1 { return false }
