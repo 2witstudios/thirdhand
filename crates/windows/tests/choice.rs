@@ -55,7 +55,7 @@ fn a_choice_goes_before_giving_back() {
     let long = json!([{ "do": "front" }, key, key, key, key, key, key]);
     let rounds =
         [Alone, GivenBack, Alone, GivenBack, Long, Escape, Alone, GivenBack, Long, Escape, Alone, GivenBack];
-    let (mut wrong, mut refused) = (Vec::new(), 0);
+    let (mut wrong, mut asked) = (Vec::new(), 0);
     for (n, round) in rounds.into_iter().enumerate() {
         wait(&form.hands, "their app", || {
             switch_to(shown(theirs));
@@ -107,7 +107,11 @@ fn a_choice_goes_before_giving_back() {
                 });
                 while form.hands.now() < end {
                     said = engine.act(&call, "Contract", &long).text;
-                    refused += usize::from(said.contains("choosing a window"));
+                    asked += 1;
+                    assert!(
+                        !said.contains("confirmed: front"),
+                        "it had the front while they were choosing: {said}"
+                    );
                     std::thread::park_timeout(Duration::from_millis(50));
                 }
                 stayed = eyes.join().unwrap() && keys() == before;
@@ -132,5 +136,5 @@ fn a_choice_goes_before_giving_back() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:?}");
-    assert!(refused > 0, "nothing ever asked for the front while they were choosing");
+    assert!(asked > 0, "nothing ever asked for the front while they were choosing");
 }
