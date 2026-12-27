@@ -274,3 +274,54 @@ fn after_it_the_person_goes_where_they_want() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// Only what can bring an app forward says that they wanted it: a click, or a key that changes windows, just
+/// before. Their typing doesn't, nor does a click in their own window a while ago, though both show that they
+/// are there. The record never takes the app for theirs meanwhile.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn an_app_comes_to_stay_only_if_they_called_it() {
+    let folder = std::env::temp_dir().join(format!("thirdhand-called-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let form = open(&folder, 0, "form");
+    let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    let engine = Engine::new(Arc::new(Windows::new()), Limits::default());
+    let full = engine::rules::Caller::at(engine::rules::Level::Full);
+    let call = Call { caller: full, person: &Nobody, cancelled: &|| false };
+    let act =
+        || engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }])).text;
+    let mut wrong = Vec::new();
+    for (what, stays) in
+        [("nothing", false), ("a click a while ago", false), ("a letter", false), ("Alt", true)]
+    {
+        person(&format!("scene {other} {theirs}"));
+        wait(&form.hands, "the record", || form.hands.person().front.theirs == Some(theirs));
+        // What they did for the scene is over.
+        pass(&form.hands, 1100);
+        act();
+        match what {
+            "a click a while ago" => {
+                person(&format!("clicks {theirs}"));
+                pass(&form.hands, 1300);
+            }
+            "a letter" => person("presses 65"),
+            "Alt" => person(&format!("presses {}", VK_MENU.0)),
+            _ => {}
+        }
+        switch_to(shown(other));
+        let (mut came, mut taken) = (form.front() == Some(other), false);
+        let end = form.hands.now() + Duration::from_millis(700);
+        while form.hands.now() < end {
+            came |= form.front() == Some(other);
+            taken |= form.hands.person().front.theirs == Some(other);
+        }
+        let is = form.front();
+        println!(
+            "{what}: it came {came}, was taken for theirs {taken}, {other} is the agent's, in front {is:?}"
+        );
+        if !came || taken != stays || (is == Some(other)) != stays {
+            wrong.push(what);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
