@@ -11,7 +11,11 @@ jobs:
   contract:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 17
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    # There is one hosted Mac with macOS 27, so only a commit that says [macOS 27] takes it: one for each larger change.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(contains(github.event.head_commit.message, '[macOS 27]') && '["macos-15", "macos-26", "xcode-27"]' || '["macos-15", "macos-26"]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: The Rust version this repository names

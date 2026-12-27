@@ -13,6 +13,9 @@ use objc2_core_foundation::{CFArray, CFBoolean, CFData, CFDictionary, CFRetained
 /// nothing slow may run there; the front was reported 1 s late when something did (`docs/mac.md`).
 pub(crate) const MAIN_THREAD: Duration = Duration::from_millis(250);
 
+/// The longest that the call made on purpose waits for an app. The answer isn't needed, only that macOS sees the call.
+pub(crate) const KNOCK: Duration = Duration::from_millis(500);
+
 /// How long an app may still take to answer a press once a window has opened. A button that opens an alert
 /// answers only when that is closed; one that opens a window answers a moment after.
 pub(crate) const DIALOG: Duration = Duration::from_millis(100);

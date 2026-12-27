@@ -303,6 +303,8 @@ by us: hosted machines have 15 and 26. Where it comes from is on HAND-7.1's page
   don't have it. There the old question stays.
 - If the answer is no, nothing is done, and the agent is told "macOS doesn't allow this app". No call goes to the app: at
   "Ask First" one would bring up a question of macOS's, and keys sent to it are dropped without an error.
+- `knock` is the one exception: one harmless call, so that macOS asks the person at "Ask First". Only thirdhand's own window
+  makes it, once as it opens.
 - macOS can say yes and still refuse with -25211. That is told in the same words, wherever in a read or an action it comes,
   and never as an empty window.
 - **After the front was borrowed**, the windows that lay over the app's are put back by asking their own apps. Those that

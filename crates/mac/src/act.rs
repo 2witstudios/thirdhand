@@ -8,9 +8,8 @@ use engine::hands::{Action, Answer, Moment, Trouble};
 use engine::view::{Control, Role};
 use objc2_core_foundation::{CFBoolean, CFNumber, CFString, CFType};
 
-use crate::allowed::NOT_ALLOWED;
 use crate::ax::{El, Lost};
-use crate::session::Session;
+use crate::session::{self, Session};
 use crate::{clock, ears, front, keys, menus, popups, quirks};
 
 /// Why something wasn't done. Nothing was asked of the app yet, or it said that it has no such thing: after that nobody
@@ -22,6 +21,7 @@ pub(crate) enum No {
     Disabled,
     Front,
     Hung,
+    NotAllowed,
     Cannot(&'static str),
 }
 
@@ -34,6 +34,7 @@ impl No {
             No::Disabled => Trouble::Disabled,
             No::Front => Trouble::NeedsFront(permit),
             No::Hung => Trouble::Hung,
+            No::NotAllowed => session::trouble(Lost::Refused),
             No::Cannot(why) => Trouble::Cannot(why),
         }
     }
@@ -45,7 +46,7 @@ impl From<Lost> for No {
         match lost {
             Lost::Late => No::Hung,
             Lost::Gone => No::Gone,
-            Lost::Refused => No::Cannot(NOT_ALLOWED),
+            Lost::Refused => No::NotAllowed,
             Lost::Nothing | Lost::Unclear => No::Cannot("the app doesn't say what this is"),
         }
     }

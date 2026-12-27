@@ -4,6 +4,7 @@
 
 mod heap;
 mod slow;
+mod whose;
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
@@ -221,6 +222,7 @@ fn chooses(mac: &Mac, app: &App, view: &View) {
     let photo = view.controls.iter().find(is).expect("the button for a file").clone();
     println!("       {}: {:?}", photo.line(), act(mac, app, &view, Action::Press(photo.clone())));
     let view = until(mac, app, "a file window", |v| named(v, "Cancel").is_some());
+    whose::says("the file window", i32::try_from(app.run).unwrap());
     let keys = Chord::parse("cmd+shift+g").unwrap();
     let found = mac.menu(app, Menu::Keys(&keys), clock::now() + LONGEST_CALL).unwrap();
     assert!(found.is_empty(), "{found:?} is for the page and not for the file window");
