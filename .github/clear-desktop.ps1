@@ -25,6 +25,7 @@ for ($i = 0; $i -lt 40 -and -not (Get-Process explorer -ErrorAction SilentlyCont
 Add-Type -Namespace W -Name U -MemberDefinition '
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder c, int n);
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);'
 # The Start menu opens itself at the first sign-in, some time after the desktop.
 $good = 0
@@ -35,20 +36,19 @@ for ($i = 0; $i -lt 60 -and $good -lt 12; $i++) {
 }
 # Nobody has ever pressed a key here. Until someone does, Windows lets any app come forward.
 [W.U]::keybd_event(16, 0, 0, [UIntPtr]::Zero); [W.U]::keybd_event(16, 0, 2, [UIntPtr]::Zero)
-# The first Alt+Tab here can stay on the screen for 10 s, whoever does what meanwhile. Once, before anything counts.
-function InFront { $p = 0; [void][W.U]::GetWindowThreadProcessId([W.U]::GetForegroundWindow(), [ref]$p); (Get-Process -Id $p -ErrorAction SilentlyContinue).Name }
-$since = Get-Date; $was = InFront
-foreach ($key in @(18, 0), @(9, 0), @(9, 2)) { [W.U]::keybd_event($key[0], 0, $key[1], [UIntPtr]::Zero) }
-for ($i = 0; $i -lt 40 -and (InFront) -ne 'explorer'; $i++) { Start-Sleep -Milliseconds 100 }
-[W.U]::keybd_event(18, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300
-for ($i = 0; $i -lt 60 -and (InFront) -eq 'explorer' -and $was -ne 'explorer'; $i++) { [W.U]::keybd_event(27, 0, 0, [UIntPtr]::Zero); [W.U]::keybd_event(27, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 250 }
-"the first Alt+Tab: from $was to $(InFront), $([int]((Get-Date) - $since).TotalMilliseconds) ms"
-# So can the first view of all windows, with Win+Tab.
-$since = Get-Date; $was = InFront
-foreach ($key in @(91, 0), @(9, 0), @(9, 2), @(91, 2)) { [W.U]::keybd_event($key[0], 0, $key[1], [UIntPtr]::Zero) }
-for ($i = 0; $i -lt 150 -and (InFront) -ne 'explorer'; $i++) { Start-Sleep -Milliseconds 100 }
-$came = [int]((Get-Date) - $since).TotalMilliseconds; Start-Sleep -Milliseconds 700
-for ($i = 0; $i -lt 20 -and (InFront) -eq 'explorer' -and $was -ne 'explorer'; $i++) { [W.U]::keybd_event(27, 0, 0, [UIntPtr]::Zero); [W.U]::keybd_event(27, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 250 }
-"the first Win+Tab: from $was to $(InFront), there after $came ms"
+# The first Alt+Tab and the first Win+Tab here can take 10 s, or stay on the screen as long, whoever does what
+# meanwhile. Each once, before anything counts. It goes by the list itself: Explorer is in front without it too.
+function Listed { $c = [Text.StringBuilder]::new(80); [void][W.U]::GetClassName([W.U]::GetForegroundWindow(), $c, 80); "$c" -eq 'XamlExplorerHostIslandWindow' }
+function Key($key, $does) { [W.U]::keybd_event($key, 0, $does, [UIntPtr]::Zero) }
+foreach ($first in @{ name = 'Alt+Tab'; key = 18 }, @{ name = 'Win+Tab'; key = 91 }) {
+  $since = Get-Date; Key $first.key 0; Key 9 0; Key 9 2
+  if ($first.key -eq 91) { Key 91 2 }
+  for ($i = 0; $i -lt 150 -and -not (Listed); $i++) { Start-Sleep -Milliseconds 100 }
+  $there = Listed; $came = [int]((Get-Date) - $since).TotalMilliseconds
+  if ($first.key -eq 18) { Key 18 2 }
+  Start-Sleep -Milliseconds 700
+  for ($i = 0; $i -lt 60 -and (Listed); $i++) { Key 27 0; Key 27 2; Start-Sleep -Milliseconds 250 }
+  "the first $($first.name): its list came: $there, after $came ms, and is gone: $(-not (Listed))"
+}
 "in front: $n"
 exit 0
