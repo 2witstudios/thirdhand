@@ -103,19 +103,24 @@ The same for windows with nothing out of view, 12 reads each (run 52065890289). 
 - Chrome doesn't say of a text field that it is of no special sort; that is just left out, also when reasons are asked
   for. Such a field is asked by itself, since it could be one for a password.
 
-The finished reader against the prototype, taking turns on the same machine (run 52069607416). Medians, and from where the
-slowest 5% begin:
+The finished reader against the prototype, taking turns on the same machine (run 52079428438, version 60793fd). Medians,
+and from where the slowest 5% begin:
 
 | | macOS 15, prototype → now | macOS 26, prototype → now |
 |---|---|---|
-| The testing page in Chrome | 11.4 → 8.6 ms; 43 → 42 | 13.8 → 9.1 ms; 30 → 34 |
-| A long page | 144 → 104 ms; 319 → 127 | 177 → 115 ms; 548 → 179 |
-| A form in AppKit | 2.0 → 2.2 ms; 4.6 → 4.9 | 3.0 → 3.2 ms; 6.3 → 8.1 |
-| The list of 60 rows, first read | 499 → 211 ms; 833 → 382 | 908 → 301 ms; 1209 → 524 |
-| The same, second read | 577 → 170 ms; 789 → 215 | 1070 → 171 ms; 1358 → 282 |
+| The testing page in Chrome | 12.3 → 8.8 ms; 38 → 32 | 11.1 → 7.1 ms; 21 → 13 |
+| A long page | 128 → 70 ms; 220 → 135 | 167 → 88 ms; 547 → 177 |
+| A form in AppKit | 3.0 → 3.3 ms; 11.7 → 7.3 | 2.3 → 2.6 ms; 4.0 → 4.9 |
+| The list of 60 rows, first read | 629 → 311 ms; 951 → 373 | 917 → 289 ms; 1408 → 530 |
+| The same, second read | 665 → 181 ms; 1015 → 327 | 1160 → 194 ms; 2227 → 266 |
 
-Not there yet: the testing page on macOS 15 is a quarter faster and not a third, and the small form is 0.2 ms slower.
-Both read the same number of lines.
+Not there yet: the testing page is 36% faster on macOS 26, but 28% and not a third on macOS 15, and the small form is
+0.3 ms slower. Of the page's 37 lines the hands tell 36: the option that a shut list shows is left out on purpose.
+Links aren't asked for their addresses yet, which will cost something on pages.
+
+- The big question goes out together with the first one, so that the app needn't wait for us in between.
+- What is asked for by itself, and what is in a row, is asked for everything at once. SwiftUI makes what is out of view
+  anew for each question, so asking for one thing more afterwards finds nothing (run 52085436978).
 
 ## Nothing opens a menu behind the person
 
