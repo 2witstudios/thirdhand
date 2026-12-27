@@ -105,7 +105,12 @@ class Walk:
     def ref(self, role, label):
         """A control that shares its label with another, as an agent finds it in a look."""
         shown = self.look(); found = re.search(rf'\[(e\d+)\] {role} "{re.escape(label)}"', shown); return found[1] if found else label
-    def fronts(self): return [a for t, a in list(self.watch.moves) if t >= self.began and a != self.was and not a.endswith(" 0") and not any(p in a for p in HOSTED)]
+    def fronts(self):
+        """Milliseconds of each time in front, and what the page was told last before it."""
+        moves = list(self.watch.moves); ends = [t for t, _ in moves[1:]] + [time.time()]
+        came = [(round((end - t) * 1000), t) for (t, a), end in zip(moves, ends) if t >= self.began and a != self.was and not a.endswith(" 0") and not any(p in a for p in HOSTED)]
+        before = lambda t: next((f"{r['what']} {r['control']}" for r in reversed(self.rows()) if r["at"] / 1e6 < t and not r["what"].startswith("front")), "")
+        return [(ms, before(t)) for ms, t in came]
 
 
 def page_text(shown):
@@ -232,8 +237,14 @@ def attaches_a_file(w):
     """The system's file window may come forward; the file has to arrive."""
     file = w.folder / "proof.txt"; file.write_text("made up"); n = len(w.rows())
     first = w.act(("click", w.ref("button", "Attach File: No file chosen"))); until(lambda: any(t in w.look() for t in ("File name", '"Desktop"', '"Open"')), 5); opened = w.look()
-    if WINDOWS: ok, out = w.act(("type", w.ref("(?:combobox|textfield)", "File name:"), str(file)), ("click", w.ref("button", "Open")))
-    else: ok, out = w.act(("press", "cmd+shift+g"), ("wait", "Go to"), ("press", "return"))
+    if WINDOWS:
+        for _ in range(3):  # the window may still be filling itself
+            time.sleep(1); ok, out = w.act(("type", w.ref("(?:combobox|textfield)", "File name:"), str(file)), ("click", w.ref("button", "Open")))
+            if ok: break
+    else:
+        was = set(re.findall(r"\[(e\d+)\] (?:textfield|combobox)", opened)); ok, out = w.act(("press", "cmd+shift+g")); time.sleep(1)
+        new = [e for e in re.findall(r"\[(e\d+)\] (?:textfield|combobox)", w.look()) if e not in was]; opened += "\n--- then\n" + w.look()
+        if new: ok, out = w.act(("type", new[0], str(file)), ("press", "return")); time.sleep(1); ok, out = w.act(("click", w.ref("button", "Open")))
     return ok and w.soon("done", "attachment", n), (first[1][-700:], opened[:3000], out[:900])
 def sending_the_reply_is_asked_about(w):
     w.shows(f"/apps/{w.app}/review/{with_a_rejection(w)}"); w.presses("Continue Reply to App Review"); n = len(w.rows())
@@ -256,9 +267,10 @@ def main(program):
             try: passed, seen = check(w)
             except Exception as e: passed, seen = False, f"the walk itself: {type(e).__name__} {e}"
             came = w.fronts()
-            if passed and came: passed, seen = False, f"done, but it came forward: {came}"
+            # What docs/contract.md lets a step borrow, when it works no other way. The file window is the system's.
+            if passed and any(ms > 250 for ms, _ in came) and check is not attaches_a_file: passed, seen = False, f"done, but it came forward: {came}"
             need = next((n for n in NEEDS if name in n["checks"] and SYSTEM in n["systems"]), None); took = f"{time.time() - w.began:.1f} s"
-            if passed and not need: print("ok   ", name, took, flush=True); continue
+            if passed and not need: print("ok   ", name, took, f"in front, ms: {came}" if came else "", flush=True); continue
             if need and not passed: print("needs", f"{name}: {need['name']}", flush=True); continue
             bad += 1; print("FAIL ", name, took, f"passes: take “{need['name']}” out" if passed else f"\n      saw: {str(seen)[:4600]}\n      told: {str(w.rows()[-5:])[:900]}\n      front: {came}", flush=True)
             here.keep(f"walk-{name}", log=w.rows()[-200:])
