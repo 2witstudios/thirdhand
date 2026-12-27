@@ -7,7 +7,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use crate::{exchange, place};
+use crate::{agent, exchange, place};
 
 /// This copy's socket, for as long as the lock beside it is held.
 pub struct Taken {
@@ -44,13 +44,17 @@ pub fn connect() -> Result<Option<UnixStream>, String> {
 fn start() -> Result<(), String> {
     // SAFETY: it only gives a number.
     let job = format!("gui/{}/{}", unsafe { libc::getuid() }, place::id()?);
-    let mut launchctl = Command::new("/bin/launchctl");
-    let done =
-        launchctl.args(["kickstart", &job]).stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
-    if done.status.success() {
+    let kick = || {
+        let mut launchctl = Command::new("/bin/launchctl");
+        let done = launchctl.args(["kickstart", &job]).stdin(Stdio::null()).output();
+        done.is_ok_and(|done| done.status.success())
+    };
+    if kick() {
         return Ok(());
     }
-    Err(format!("macOS didn't start it. {}", String::from_utf8_lossy(&done.stderr).trim()))
+    // launchd doesn't know it: an exchange was cut off halfway. Whichever version is here is a whole one.
+    agent::register()?;
+    if kick() { Ok(()) } else { Err("macOS didn't start its background process".to_owned()) }
 }
 
 /// Joins the process that stays, and has it started if there is none. While the app is being exchanged, only once that
