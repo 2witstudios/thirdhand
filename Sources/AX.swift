@@ -45,6 +45,8 @@ private let readAttrs = [
 final class Rows {
     var held: [El: [Node]] = [:]
     var light = false
+    /// A sheet in focus is a window of its own, and its window's child as well. Told once is enough.
+    var sheet: El?
 }
 
 enum AX {
@@ -125,6 +127,7 @@ enum AX {
     /// `under`: the label of the control this is inside, so its own text isn't repeated.
     static func walk(_ root: AXUIElement, limit: Int, into out: inout [Node], visited: inout Int, rows cache: Rows, under: String = "", depth: Int = 0, page: Bool = false, parent: String = "", files: Bool = false) {
         guard visited < limit, depth < 60 else { return }
+        if let told = cache.sheet, told.ax !== root, told == El(ax: root) { return }
         visited += 1
         var raw: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(root, readAttrs, AXCopyMultipleAttributeOptions(), &raw) == .success,

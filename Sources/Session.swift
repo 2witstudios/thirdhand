@@ -58,6 +58,7 @@ final class Session {
         if !light { rows.held = [:] }
         var found: [Node] = [], visited = 0
         let windows = AX.windows(ax)
+        rows.sheet = windows.first.flatMap { AX.string($0, "AXRole") == "AXSheet" ? El(ax: $0) : nil }
         for w in windows { AX.walk(w, limit: limit, into: &found, visited: &visited, rows: rows) }
         truncated = visited >= limit
         var keep: [El: Int] = [:], refNodes: [Int: Node] = [:], text: [String] = []
