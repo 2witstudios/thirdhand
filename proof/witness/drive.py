@@ -8,7 +8,7 @@ HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.p
 import here, mcp
 from here import WINDOWS
 from mcp import Client, start
-from check import App
+from check import HOSTED, App
 
 WITNESS = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", HERE / "target")) / ("release/witness" + ".exe" * WINDOWS)
 FORM = [("type", "Full name", "Ada Lovelace"), ("type", "Email", "ada@example.com"), ("choose", "Plan", "Enterprise"), ("click", "Plan"),
@@ -80,5 +80,6 @@ def broken():
     return bad
 
 if __name__ == "__main__":
+    if WINDOWS and here.CI: here.put_away(*HOSTED)  # the machine's own console, which would stop with the job in it
     bad = broken() if sys.argv[1] == "broken" else good(int(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 1)
     print(f"{bad} failed"); sys.exit(bool(bad))

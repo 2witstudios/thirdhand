@@ -93,6 +93,15 @@ if WINDOWS:
         ours[profile] = subprocess.Popen([exe, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-sync", url], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4))
         # With a profile of its own, the process started is the browser itself.
         return lambda: ours[profile].pid, lambda: u.SetForegroundWindow(ctypes.c_void_p(was))
+    def put_away(*programs):
+        """Minimise these programs' windows. A click in a console selects text there, and that stops everything that writes to it."""
+        u = ctypes.windll.user32; mine = set().union(*map(pids, programs))
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def each(h, _):
+            p = ctypes.c_ulong(); u.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(p))
+            if u.IsWindowVisible(ctypes.c_void_p(h)) and p.value in mine: u.ShowWindow(ctypes.c_void_p(h), 7)
+            return True
+        u.EnumWindows(each, None)
     def minimise(pid):
         u = ctypes.windll.user32
         @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
