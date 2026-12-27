@@ -55,13 +55,54 @@ pub enum Answer {
     Nobody,
 }
 
+/// The rule that an "always" or "never" makes, without its answer: for a kind of step, a place, or both.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Rule {
+    /// This kind of step, anywhere.
+    Step(String),
+    /// Everything in this place.
+    Place(Place),
+    /// This kind of step in this place, and only with this button if one is named.
+    Both(String, Place, Option<String>),
+}
+
+/// Where a rule counts.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Place {
+    /// An app: the system's own name for it, and the one it shows, which any program can choose.
+    App(String, String),
+    /// A website, by its exact host.
+    Site(String),
+}
+
+impl Rule {
+    fn shown(&self) -> Value {
+        let (what, place, control) = match self {
+            Rule::Step(what) => (Some(what), None, None),
+            Rule::Place(place) => (None, Some(place), None),
+            Rule::Both(what, place, control) => (Some(what), Some(place), control.as_ref()),
+        };
+        let mut rule = match place {
+            None => json!({}),
+            Some(Place::App(id, name)) => json!({"app": id, "app_name": name}),
+            Some(Place::Site(host)) => json!({"site": host}),
+        };
+        for (name, value) in [("what", what), ("control", control)] {
+            if let Some(value) = value {
+                rule[name] = json!(value);
+            }
+        }
+        rule
+    }
+}
+
 /// A question that a chat can show whole.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Question {
     message: String,
     app: String,
-    offers: Vec<Word>,
-    rule: Option<Value>,
+    job: bool,
+    rule: Option<Rule>,
 }
 
 impl Question {
@@ -70,23 +111,27 @@ impl Question {
     pub fn new(message: &str, app: &str) -> Option<Question> {
         let fits = message.chars().count() <= LONGEST.0;
         let (message, app) = (flat(message), flat(app));
-        fits.then(|| Question { message, app, offers: vec![Word::Once], rule: None })
+        fits.then_some(Question { message, app, job: false, rule: None })
     }
 
     /// Offers a yes for all of this job as well.
     #[must_use]
     pub fn for_the_job(mut self) -> Question {
-        self.offers.push(Word::Job);
+        self.job = true;
         self
     }
 
-    /// Offers "always" and "never" as well. Either makes this rule, which is an object without its answer; whoever
-    /// shows the question tells the person what it says, and keeps it.
+    /// Offers "always" and "never" as well. Either makes this rule; whoever shows the question tells the person
+    /// what it says, and keeps it.
     #[must_use]
-    pub fn for_good(mut self, rule: Value) -> Question {
-        self.offers.push(Word::Always);
+    pub fn for_good(mut self, rule: Rule) -> Question {
         self.rule = Some(rule);
         self
+    }
+
+    fn offers(&self) -> Vec<Word> {
+        let more = [(self.job, Word::Job), (self.rule.is_some(), Word::Always)];
+        std::iter::once(Word::Once).chain(more.into_iter().filter(|w| w.0).map(|w| w.1)).collect()
     }
 
     /// As it is sent. Only the person can answer it.
@@ -95,9 +140,9 @@ impl Question {
         let fits = !app.trim().is_empty() && app.chars().count() <= LONGEST.1;
         let mut mark = if fits { json!({"app": app}) } else { json!({}) };
         if let Some(rule) = &self.rule {
-            mark["rule"] = rule.clone();
+            mark["rule"] = rule.shown();
         }
-        let offers: Vec<&str> = self.offers.iter().map(|w| w.text()).collect();
+        let offers: Vec<&str> = self.offers().into_iter().map(Word::text).collect();
         let allow = json!({"type": "string", "enum": offers});
         let schema = json!({"type": "object", "properties": {KEY: allow}, "required": [KEY]});
         let params = json!({"mode": "form", "message": self.message, "requestedSchema": schema,
@@ -240,13 +285,13 @@ impl Talk {
             let mut state = self.state();
             let Some(waiting) = state.waiting.take() else { return Answer::Nobody };
             (state.token, state.answer) = (Some(token), None);
-            state.offers.clone_from(&question.offers);
+            state.offers = question.offers();
             Reply::Ask { waiting, result }
         };
         send(reply);
         loop {
             // Looks at the state itself, so not while it is held.
-            if over() || Instant::now() >= end {
+            if over() || self.ended() || Instant::now() >= end {
                 return Answer::Nothing;
             }
             let state = self.state();
@@ -284,7 +329,7 @@ impl Chat<'_> {
     }
 
     /// Puts a question to the person where the agent's chat is, and waits at most this long. Gives up as soon as `over`
-    /// is true, which has to look at [`ended`](Chat::ended) too.
+    /// is true, or nobody wants the answer any more.
     pub fn ask(&self, question: &Question, most: Duration, over: &dyn Fn() -> bool) -> Answer {
         self.talk.ask(question, (self.token)(), most, over, self.send)
     }

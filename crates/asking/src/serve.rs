@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
 use std::io::{BufRead, Write};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::Scope;
@@ -13,7 +14,7 @@ use crate::question::{Chat, Reply, Talk, Waiting};
 use crate::rpc::{
     self, Client, INVALID_PARAMS, INVALID_REQUEST, Kind, Message, NO_SUCH_METHOD, Request, Wrong,
 };
-use crate::{About, Program, lines};
+use crate::{About, Done, Program, lines};
 
 /// More at once than any agent has use for.
 const MOST: usize = 32;
@@ -210,7 +211,12 @@ impl<'p, P: Program> Connection<'p, P> {
         scope.spawn(move || {
             let (token, send) = (|| self.token(), |reply| self.reply(reply));
             let chat = Chat { talk: &talk, asks, token: &token, send: &send };
-            let out = self.program.run(&what, caller, &chat);
+            // Without an answer the agent would wait for ever, and the call would keep its place.
+            let run = AssertUnwindSafe(|| self.program.run(&what, caller, &chat));
+            let out = catch_unwind(run).unwrap_or_else(|_| Done {
+                text: "Something went wrong in here, so it isn't known whether this was done. Look before you try again.".to_owned(),
+                failed: true,
+            });
             let reply = talk.finish(out.text, out.failed);
             // Kept if nobody was there to be told: they may still come back.
             if reply.is_some() || talk.ended() {

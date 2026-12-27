@@ -2,16 +2,24 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
+use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
-use asking::{About, Answer, Chat, Done, Program, Question, Word};
+use asking::{About, Answer, Chat, Done, Place, Program, Question, Rule, Word};
 use serde_json::{Value, json};
+
+fn rule() -> Rule {
+    let shop = Place::App("com.example.shop".to_owned(), "Shop".to_owned());
+    Rule::Both("publish".to_owned(), shop, None)
+}
 
 /// Changes a price, if the person says so.
 struct Shop {
     job: bool,
     always: bool,
     most: Duration,
+    /// Hears how each question ended.
+    over: Sender<String>,
 }
 
 impl Program for Shop {
@@ -39,14 +47,16 @@ impl Program for Shop {
     }
 
     fn run(&self, to: &String, caller: String, chat: &Chat<'_>) -> Done {
+        assert_ne!(to, "nonsense");
         let question = Question::new(&format!("Set the price to {to}?"), "Shop");
         let question = question.map(|q| if self.job { q.for_the_job() } else { q });
-        let question = question.map(|q| if self.always { q.for_good(json!({"what": "publish"})) } else { q });
+        let question = question.map(|q| if self.always { q.for_good(rule()) } else { q });
         let answer = match question {
-            Some(q) if chat.says_it_asks() => format!("{:?}", chat.ask(&q, self.most, &|| chat.ended())),
+            Some(q) if chat.says_it_asks() => format!("{:?}", chat.ask(&q, self.most, &|| false)),
             Some(_) => "can't ask".to_owned(),
             None => "too long".to_owned(),
         };
+        let _ = self.over.send(answer.clone());
         Done { text: format!("{caller}: {answer}"), failed: false }
     }
 }
@@ -101,7 +111,7 @@ fn yes(word: &str) -> Value {
 }
 
 fn shop() -> Shop {
-    Shop { job: false, always: false, most: Duration::from_secs(5) }
+    Shop { job: false, always: false, most: Duration::from_secs(60), over: channel().0 }
 }
 
 #[test]
@@ -134,7 +144,11 @@ fn only_what_is_offered_is_an_answer() {
             );
             // "always" may only be offered with the rule that it makes, and the rule only with "always".
             let mark = &question["_meta"]["dev.purepoint/person-only"];
-            let rule = if always { json!({"what": "publish"}) } else { Value::Null };
+            let rule = if always {
+                json!({"what": "publish", "app": "com.example.shop", "app_name": "Shop"})
+            } else {
+                Value::Null
+            };
             assert_eq!((&mark["app"], &mark["rule"]), (&json!("Shop"), &rule));
         }
         // Never is a no like any other here. It is no word of its own.
@@ -168,4 +182,26 @@ fn a_question_is_shown_whole_or_not_at_all() {
     assert_eq!(Question::new(&"a".repeat(301), ""), None);
     let sly = Question::new("Set it\nto 1\u{202e}?", "Shop");
     assert_eq!(sly, Question::new("Set it to 1 ?", "Shop"));
+}
+
+/// The program doesn't look whether anyone still wants the answer. The question ends all the same.
+#[test]
+fn a_question_ends_with_its_client() {
+    let (over, ended) = channel();
+    let mut c = Client::new(Shop { over, ..shop() }, true);
+    let asked = c.ask("tools/call", json!({"name": "price", "arguments": {"to": "4.99"}}));
+    assert_eq!(asked["resultType"], "input_required");
+    drop(c);
+    assert_eq!(ended.recv_timeout(Duration::from_secs(10)).unwrap(), "Nothing");
+}
+
+/// More often than there are places for calls: none is kept by one that broke.
+#[test]
+fn a_program_that_breaks_still_answers() {
+    let mut c = Client::new(shop(), true);
+    for _ in 0..40 {
+        let done = c.ask("tools/call", json!({"name": "price", "arguments": {"to": "nonsense"}}));
+        assert_eq!(done["isError"], true, "{done}");
+    }
+    assert_eq!(c.price(yes("once")).1, "tests: Yes(Once)");
 }

@@ -3,7 +3,8 @@
 //!
 //! What a tool does, what the question says and which answers it offers are the [`Program`]'s. So is whom to believe:
 //! any client can say that it asks its person ([`Chat::says_it_asks`]), and only the program can know whether that is
-//! so. What is sent and what counts as an answer is PurePoint's contract, told in `docs/questions.md`.
+//! so. What is sent and what counts as an answer is PurePoint's contract. `docs/questions.md` tells it for
+//! a yes that counts once; the rest is in contract C5, "Permissions — thirdhand".
 
 mod lines;
 mod question;
@@ -11,7 +12,7 @@ mod rpc;
 mod serve;
 
 pub use lines::{line, say};
-pub use question::{Answer, Chat, IN_CHAT, Question, Word, flat};
+pub use question::{Answer, Chat, IN_CHAT, Place, Question, Rule, Word, flat};
 pub use serve::serve;
 
 use serde_json::Value;
@@ -49,7 +50,8 @@ pub trait Program: Sync {
     /// Who calls. `says` is what the client calls itself, which proves nothing.
     fn caller(&self, says: &str) -> Self::Caller;
 
-    /// Carries out a tool, on a thread of its own. It has to end soon after [`Chat::ended`], and may not panic.
+    /// Carries out a tool, on a thread of its own. It has to end soon after [`Chat::ended`]. If it
+    /// panics, the agent hears that it failed.
     fn run(&self, what: &Self::Use, caller: Self::Caller, chat: &Chat<'_>) -> Done;
 }
 
