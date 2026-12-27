@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::mpsc::channel;
 
 use block2::RcBlock;
-use hands::{Answer, App, Moment, Ticket};
+use engine::hands::{Answer, App, Moment, Ticket};
 use objc2_app_kit::{NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration};
 use objc2_foundation::{NSArray, NSError, NSString, NSURL};
 

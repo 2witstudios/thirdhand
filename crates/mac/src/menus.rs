@@ -1,6 +1,7 @@
 //! The menu bar, read and used without opening it.
 
-use hands::{Answer, Chord, Menu, MenuItem, Moment};
+use engine::chord::Chord;
+use engine::hands::{Answer, Menu, MenuItem, Moment};
 
 use crate::act::{self, No};
 use crate::ax::{El, Lost, Names, Value};

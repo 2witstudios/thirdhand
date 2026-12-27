@@ -93,6 +93,15 @@ if WINDOWS:
         ours[profile] = subprocess.Popen([exe, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-sync", url], startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4))
         # With a profile of its own, the process started is the browser itself.
         return lambda: ours[profile].pid, lambda: u.SetForegroundWindow(ctypes.c_void_p(was))
+    def put_away(*programs):
+        """Minimise these programs' windows."""
+        u = ctypes.windll.user32; mine = set().union(*map(pids, programs))
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def each(h, _):
+            p = ctypes.c_ulong(); u.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(p))
+            if u.IsWindowVisible(ctypes.c_void_p(h)) and p.value in mine: u.ShowWindow(ctypes.c_void_p(h), 7)
+            return True
+        u.EnumWindows(each, None)
     def minimise(pid):
         u = ctypes.windll.user32
         @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
@@ -136,6 +145,11 @@ else:
         if _as.GetFrontProcess(psn) or _as.GetProcessPID(psn, ctypes.byref(pid)): return "none"
         path = ctypes.create_string_buffer(4096); _libproc.proc_pidpath(pid, path, len(path))
         return f"{path.value.decode()} {pid.value}"
+
+def close_thirdhand():
+    """End a thirdhand that no longer answers, and only the one built here."""
+    if WINDOWS: sh("powershell", "-NoProfile", "-Command", f"Get-Process thirdhand -ErrorAction SilentlyContinue | Where-Object Path -eq '{BIN}' | Stop-Process -Force")
+    else: sh("pkill", "-9", "-f", BIN)
 
 def quiet(seconds=5, patience=90):
     """Wait until nobody has touched the computer for a while. False if they keep using it."""

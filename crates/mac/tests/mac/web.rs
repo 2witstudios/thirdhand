@@ -9,7 +9,9 @@ use std::net::TcpListener;
 use std::process::Command;
 use std::time::Duration;
 
-use engine::guard::{Caller, Case, Guard, Trust, Verdict};
+use engine::guard::{Case, Guard, Verdict};
+use engine::rules::{Caller, Level};
+use engine::table::Table;
 use hands::{
     Action, Answer, App, Chord, Control, Hands, LONGEST_CALL, Menu, Place, Role, Scope, Trouble, View,
 };
@@ -133,9 +135,9 @@ fn sites(browser: &str, port: u16) {
 
 /// Does it, with leave to do anything.
 fn act(mac: &Mac, app: &App, view: &View, action: Action) -> Result<Answer, Trouble> {
-    let caller = Caller { trust: Trust::Full, ..Caller::default() };
+    let table = Table::new(Caller::at(Level::Full), Vec::new());
     let case = Case { app: app.clone(), action, view, marked: false, now: clock::now() };
-    let Verdict::Go(permit) = Guard::default().judge(&caller, case, None) else { panic!("no leave") };
+    let Verdict::Go(permit) = Guard::default().judge(&table, case, None) else { panic!("no leave") };
     mac.act(permit, clock::now() + LONGEST_CALL)
 }
 

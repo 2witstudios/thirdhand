@@ -4,7 +4,8 @@
 
 use std::sync::mpsc::channel;
 
-use hands::{Answer, Control, Moment, Role};
+use engine::hands::{Answer, Moment};
+use engine::view::{Control, Role};
 
 use crate::act::{self, No};
 use crate::ax::El;

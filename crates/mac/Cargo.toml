@@ -9,7 +9,8 @@ repository.workspace = true
 autotests = false
 
 [dependencies]
-hands.workspace = true
+# What it does for the engine.
+engine.workspace = true
 
 # Elsewhere this crate is empty, and Apple's don't build there.
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -30,8 +31,8 @@ objc2-core-graphics = { version = "0.3.2", default-features = false, features = 
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSDictionary", "NSError", "NSNotification", "NSOperation", "NSPathUtilities", "NSString", "NSURL"] }
 
 [dev-dependencies]
-# The guard, which alone gives leave to act.
-engine.workspace = true
+# The tests that every platform has to pass.
+hands.workspace = true
 
 # It has a `main` of its own: macOS tells the main thread who is in front, and the usual one is busy.
 [[test]]

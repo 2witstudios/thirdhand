@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use block2::RcBlock;
-use hands::App;
+use engine::hands::App;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSApplicationActivationPolicy, NSRunningApplication, NSWorkspace};
@@ -112,7 +112,7 @@ fn not_running(path: &Path) -> Option<App> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hands::Kind;
+    use engine::hands::Kind;
 
     #[test]
     fn an_installed_app_is_found_by_its_files_name() {

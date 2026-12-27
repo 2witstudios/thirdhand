@@ -1,0 +1,213 @@
+//! What `fill` asks: all that its plan does. Ordinary texts and pictures are counted. What the person states, gives away
+//! or lets out is named one by one, with what was there before.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::Value;
+
+use crate::brief::Brief;
+use crate::lists::listed;
+use crate::moment::moment;
+use crate::parts::OPEN;
+use crate::person::about;
+use crate::plan::{Change, Plan};
+use crate::told::{self, AGE, DEMO, Kind, group, kind};
+use crate::words::{Quotes, Say, line, list, question, words};
+
+/// What reaches people comes first, then what the person states to Apple, then what is replaced or taken out, and last
+/// what only fills empty places: nobody reads the seventh part as they read the first.
+pub(crate) fn fill(app: &Value, brief: &Brief, plan: &Plan, quotes: &Quotes) -> Vec<String> {
+    let release = &brief.release;
+    let build = release.build.as_deref().unwrap_or("");
+    let changes: Vec<&Change> = plan.writes.iter().flat_map(|w| &w.changes).chain(&plan.later).collect();
+    let of = |k: Kind| -> Vec<&Change> { changes.iter().copied().filter(|c| kind(c) == k).collect() };
+    let new = !of(Kind::Version).is_empty();
+    let (about, mut said) =
+        about(app, quotes, |app| format!("Fill in {app} {} for {}?", release.version, brief.app.platform));
+
+    said.extend(of(Kind::Release).into_iter().map(|c| goes_out(c, quotes)));
+    let (open, closed): (Vec<&Change>, Vec<&Change>) =
+        of(Kind::Testers).into_iter().partition(|c| c.have == OPEN);
+    for (change, who) in open
+        .into_iter()
+        .map(|c| (c, "testers and anyone with its public link"))
+        .chain(closed.into_iter().map(|c| (c, "testers")))
+    {
+        said.extend(quotes.named(group(change), "The group:", |name| {
+            format!("Give build {build} to TestFlight group {name}: its {who} get it at once.")
+        }));
+    }
+
+    for change in of(Kind::Encryption) {
+        let uses = if change.want == Value::Bool(false) { "no encryption" } else { "encryption" };
+        said.push(line(format!(
+            "Tell Apple that build {build} uses {uses} that needs export papers: a legal statement, for good, and the \
+             first about this build."
+        )));
+    }
+    said.extend(demo(&of(Kind::Demo), new, brief));
+    said.extend(ages(&of(Kind::Age), quotes));
+
+    // "Another language" stands only for what fills an empty place in it. The app can have a language already that the
+    // version doesn't have.
+    let covered =
+        |c: &Change| !c.replaces() && language(c, brief).is_some_and(|code| plan.languages.contains(code));
+    let (replaced, empty): (Vec<&Change>, Vec<&Change>) =
+        of(Kind::Text).into_iter().filter(|c| !covered(c)).partition(|c| c.replaces());
+    let (put, put_instead): (Vec<&Change>, Vec<&Change>) =
+        of(Kind::Build).into_iter().partition(|c| !c.replaces());
+    for change in put_instead {
+        said.push(line(format!("Put build {build} in place of build {}.", coded(&change.have, quotes))));
+    }
+    said.extend(texts("Replace", &replaced, brief));
+    let sum = |count: fn(&crate::place::Place) -> usize| plan.places.iter().map(count).sum::<usize>();
+    let (gone, added, mixed) = (sum(|p| p.gone()), sum(|p| p.come()), sum(|p| usize::from(p.mixed())));
+    said.extend(count(gone, "picture", "pictures").map(|n| line(format!("Replace {n}."))));
+    said.extend(
+        count(mixed, "order of pictures", "orders of pictures").map(|n| line(format!("Replace {n}."))),
+    );
+    if !told::replaced(plan).is_empty() {
+        said.push(line("What goes is kept on this computer first."));
+        // Nothing gives a password back, and a secret isn't written down.
+        if of(Kind::Demo).iter().any(|c| c.is_secret() && c.replaces()) {
+            said.push(line("The old demo account can't be kept."));
+        }
+    }
+
+    if new {
+        said.push(line("Apple makes this version, with the texts of the one before."));
+    }
+    said.extend(put.iter().map(|_| line(format!("Put build {build} into the version."))));
+    said.extend(list("The store page gets another language:", plan.languages.iter().cloned().collect()));
+    said.extend(texts("Fill", &empty, brief));
+    said.extend(count(added, "picture", "pictures").map(|n| line(format!("Add {n}."))));
+    question(&about, &said)
+}
+
+fn count(n: usize, one: &str, more: &str) -> Option<String> {
+    match n {
+        0 => None,
+        1 => Some(format!("1 {one}")),
+        n => Some(format!("{n} {more}")),
+    }
+}
+
+/// The language that a text is in.
+fn language<'c>(change: &'c Change, brief: &Brief) -> Option<&'c str> {
+    let (code, _) = change.what.split_once(' ')?;
+    brief.language.contains_key(code).then_some(code)
+}
+
+/// The most that is said to name them.
+const NAMES: usize = 110;
+
+/// How many, and which: each by its name if that isn't too much to read. Otherwise texts are told by their language,
+/// and what belongs to no language still by its name.
+fn texts(does: &str, all: &[&Change], brief: &Brief) -> Vec<Say> {
+    let empty = if does == "Fill" { "empty " } else { "" };
+    let mut names: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    for change in all {
+        let code = language(change, brief);
+        let name = code.map_or(change.what.as_str(), |c| change.what[c.len()..].trim());
+        names.entry(words(name)).or_default().extend(code);
+    }
+    let name = |(name, codes): (&String, &Vec<&str>)| match codes[..] {
+        [] => name.clone(),
+        _ => format!("{name} ({})", codes.join(", ")),
+    };
+    let how_many = |n, one: &str, more: &str| {
+        count(n, &format!("{empty}{one}"), &format!("{empty}{more}")).map(|n| format!("{does} {n}"))
+    };
+    let named: Vec<String> = names.iter().map(name).collect();
+    if named.join(", ").len() <= NAMES {
+        let n = how_many(all.len(), "text or setting", "texts and settings");
+        return n.and_then(|n| list(format!("{n}:"), named)).into_iter().collect();
+    }
+    let settings: Vec<String> =
+        names.iter().filter(|(_, codes)| codes.is_empty()).map(|(n, _)| n.clone()).collect();
+    let codes: BTreeSet<String> = all.iter().filter_map(|c| language(c, brief)).map(str::to_owned).collect();
+    let n = how_many(settings.len(), "setting", "settings");
+    let said = n.and_then(|n| list(format!("{n} of no language:"), settings.clone()));
+    let n = how_many(all.len() - settings.len(), "text", "texts");
+    said.into_iter().chain(n.and_then(|n| list(format!("{n}, in"), codes.into_iter().collect()))).collect()
+}
+
+/// What App Review is told about signing in, and what it gets for that.
+fn demo(changes: &[&Change], new: bool, brief: &Brief) -> Vec<Say> {
+    let mut said = Vec::new();
+    let has = brief.review.as_ref().is_some_and(|r| r.demo_secrets.is_some());
+    let secret = || changes.iter().filter(|c| c.is_secret());
+    if has && (new || secret().next().is_some()) {
+        said.push(line("Give App Review the demo account."));
+    } else if secret().any(|c| c.replaces()) {
+        said.push(line("Take the demo account away from App Review."));
+    }
+    if let Some(change) = changes.iter().find(|c| c.what == format!("{DEMO}needed")) {
+        let does = if change.want == Value::Bool(true) { "asks" } else { "doesn't ask" };
+        said.push(line(format!("Tell App Review that the app {does} to sign in.")));
+    }
+    said
+}
+
+/// The answers about age, together with those that change in the same way.
+fn ages(changes: &[&Change], quotes: &Quotes) -> Vec<Say> {
+    let mut ways: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    for change in changes {
+        let name = words(change.what.strip_prefix(AGE).unwrap_or(&change.what));
+        ways.entry((coded(&change.want, quotes), until(change, quotes))).or_default().push(name);
+    }
+    let way = |((want, until), names): (&(String, String), &Vec<String>)| {
+        let what = format!("You state about age {want}{until} for");
+        if what.chars().count() <= 80 {
+            return vec![Say::List(what, names.clone())];
+        }
+        // Few answers are free text, and each of those is one of a kind.
+        let mut said = vec![Say::List("You state another answer about age for".to_owned(), names.clone())];
+        let texts = changes.iter().filter(|c| coded(&c.want, quotes) == *want);
+        for change in texts {
+            said.push(Say::List("It is".to_owned(), free(&change.want, quotes)));
+            said.push(Say::List("Until now".to_owned(), free(&change.have, quotes)));
+        }
+        said
+    };
+    ways.iter().flat_map(way).collect()
+}
+
+/// What there was before, if there was something.
+fn until(change: &Change, quotes: &Quotes) -> String {
+    if change.replaces() { format!(", until now {},", coded(&change.have, quotes)) } else { String::new() }
+}
+
+fn goes_out(change: &Change, quotes: &Quotes) -> Say {
+    let want = format!("{}{}", coded(&change.want, quotes), until(change, quotes).trim_end_matches(','));
+    line(match change.what.as_str() {
+        "phased" if change.want == Value::Bool(true) => crate::whole::IN_STEPS.to_owned(),
+        "phased" => "No longer phased: the update goes to everyone at once.".to_owned(),
+        "release date" => format!("Not before {want}."),
+        _ => format!("How it goes out: {want}."),
+    })
+}
+
+/// An answer from one of Apple's lists, a number or a date. Anything else is somebody's text, and stands in quotes.
+fn coded(value: &Value, quotes: &Quotes) -> String {
+    let number = |s: &str| s.len() <= 18 && s.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+    let date =
+        |s: &str| s.bytes().all(|b| b.is_ascii_digit() || b"TZ:.+-".contains(&b)) && moment(s).is_some();
+    match value {
+        Value::Null => "nothing".to_owned(),
+        Value::Bool(true) => "yes".to_owned(),
+        Value::Bool(false) => "no".to_owned(),
+        Value::String(s) if s.is_empty() => "nothing".to_owned(),
+        Value::String(s) if listed(s) || number(s) || date(s) => s.clone(),
+        other => free(other, quotes).join(" "),
+    }
+}
+
+fn free(value: &Value, quotes: &Quotes) -> Vec<String> {
+    match value {
+        Value::Null => vec!["nothing".to_owned()],
+        Value::String(s) if s.is_empty() => vec!["nothing".to_owned()],
+        Value::String(s) => quotes.pieces(s),
+        other => quotes.pieces(&other.to_string()),
+    }
+}

@@ -1,6 +1,7 @@
 //! Chrome, Electron and their relatives leave their pages out until they are asked for them.
 
-use hands::{Moment, View};
+use engine::hands::Moment;
+use engine::view::View;
 use objc2_core_foundation::CFBoolean;
 
 use crate::ax::{El, Lost};
@@ -85,7 +86,8 @@ impl Wake {
 
 #[cfg(test)]
 mod tests {
-    use hands::{Control, Place};
+    use engine::place::Place;
+    use engine::view::Control;
 
     use super::*;
 

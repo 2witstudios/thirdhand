@@ -1,19 +1,13 @@
-error[E0603]: tuple struct constructor `Seen` is private
- --> tests/forge/no_evidence_from_an_unwatched_view.rs:6:31
+error[E0624]: associated function `of` is private
+ --> tests/forge/no_evidence_from_an_unwatched_view.rs:6:37
   |
-6 |     let seen = engine::watch::Seen(View::default());
-  |                               ^^^^ private tuple struct constructor
+6 |     let seen = engine::watch::Seen::of(View::default());
+  |                                     ^^ private associated function
   |
- ::: src/watch.rs
+ ::: src/seen.rs
   |
-  | pub struct Seen(View);
-  |                 ---- a constructor is private if any of the fields is private
-  |
-note: the tuple struct constructor `Seen` is defined here
- --> src/watch.rs
-  |
-  | pub struct Seen(View);
-  | ^^^^^^^^^^^^^^^
+  |     pub(crate) fn of(read: View) -> Seen {
+  |     ------------------------------------ private associated function defined here
 
 error[E0624]: associated function `text` is private
  --> tests/forge/no_evidence_from_an_unwatched_view.rs:7:23
@@ -23,5 +17,21 @@ error[E0624]: associated function `text` is private
   |
  ::: src/receipt.rs
   |
-  |     pub(crate) fn text(seen: &Seen, began: Moment, text: &str, already: bool) -> Option<Evidence> {
+  |     pub(crate) fn text(seen: &Told, began: Moment, text: &str, already: bool) -> Option<Evidence> {
   |     --------------------------------------------------------------------------------------------- private associated function defined here
+
+error[E0308]: mismatched types
+ --> tests/forge/no_evidence_from_an_unwatched_view.rs:7:28
+  |
+7 |     let _ = Evidence::text(&seen, Default::default(), "Saved", false);
+  |             -------------- ^^^^^ expected `&Told`, found `&Seen`
+  |             |
+  |             arguments to this function are incorrect
+  |
+  = note: expected reference `&engine::told::Told`
+             found reference `&Seen`
+note: associated function defined here
+ --> src/receipt.rs
+  |
+  |     pub(crate) fn text(seen: &Told, began: Moment, text: &str, already: bool) -> Option<Evidence> {
+  |                   ^^^^

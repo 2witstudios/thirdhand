@@ -4,7 +4,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use hands::{Control, File, Id, Moment, Scope, Trouble, View};
+use engine::hands::{Moment, Scope, Trouble};
+use engine::view::{Control, File, Id, View};
 use objc2_foundation::{NSString, NSURL};
 
 use crate::act::No;

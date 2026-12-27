@@ -7,7 +7,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, channel};
 
-use hands::{LONGEST_CALL, Moment};
+use engine::hands::{LONGEST_CALL, Moment};
 use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
 
 use crate::ax::El;

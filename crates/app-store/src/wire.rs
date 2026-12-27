@@ -1,13 +1,19 @@
 //! One request and what came of it. The difference that matters is between "never sent" and "nobody knows".
 
+use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
+#[cfg(windows)]
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::{env, fs, process};
+#[cfg(windows)]
+use std::{fs, process};
 
 use serde_json::Value;
 
+#[cfg(unix)]
+use crate::own::nameless;
 use crate::programs::Programs;
 
 /// What to send.
@@ -33,8 +39,8 @@ pub enum Body {
     Json(String),
     /// Part of a file.
     Part {
-        /// The file.
-        file: PathBuf,
+        /// The file. Nobody else can have changed it since it was fingerprinted.
+        file: Arc<File>,
         /// Where the part begins.
         offset: u64,
         /// How long it is.
@@ -72,7 +78,12 @@ pub trait Wire {
 
 /// The system's own `curl`: its certificates and proxies are the person's, and it adds no crypto to ship.
 #[derive(Debug)]
-pub struct Curl(pub Programs);
+pub struct Curl {
+    /// Where `curl` is.
+    pub programs: Programs,
+    /// The tool's own folder, for the parts of files on their way.
+    pub keeps: Option<PathBuf>,
+}
 
 impl Wire for Curl {
     fn send(&self, request: &Request) -> Sent {
@@ -88,20 +99,21 @@ impl Wire for Curl {
         match &request.body {
             Body::None => {}
             Body::Json(text) => config += &format!("data-raw = {}\n", quote(text)),
-            Body::Part { file, offset, length } => match Slice::cut(file, *offset, *length) {
+            Body::Part { file, offset, length } => match cut(self.keeps.as_deref(), file, *offset, *length) {
                 Ok(slice) => {
-                    config += &format!("data-binary = {}\n", quote(&format!("@{}", slice.0.display())));
+                    config += &format!("data-binary = {}\n", quote(&format!("@{}", slice.path())));
                     part = Some(slice);
                 }
-                Err(e) => return Sent::NotSent(format!("{}: {e}", file.display())),
+                Err(e) => return Sent::NotSent(format!("the file: {e}")),
             },
         }
         let limit = if part.is_some() { "3600" } else { "60" };
-        let mut curl = self.0.command("curl");
+        let mut curl = self.programs.command("curl");
         // `-q` first: a person's own settings for curl could log everything.
         curl.args(["-q", "--silent", "--globoff", "--connect-timeout", "20", "--max-time", limit]);
         curl.args(["--write-out", "\n%{http_code} %header{retry-after}", "--config", "-"]);
-        let started = curl.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
+        let errors = part.as_mut().map_or_else(Stdio::null, Slice::hand_over);
+        let started = curl.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(errors).spawn();
         let mut child = match started {
             Ok(child) => child,
             Err(e) => return Sent::NotSent(format!("curl: {e}")),
@@ -147,28 +159,79 @@ fn quote(text: &str) -> String {
     format!("\"{text}\"")
 }
 
-/// Part of a file, in a file of its own that is gone afterwards.
-struct Slice(PathBuf);
+/// Part of a file, in a file of its own that has no name: nobody can put something else into it before `curl` reads it.
+/// `curl` has it where its errors would go, which it was told to keep to itself.
+#[cfg(unix)]
+struct Slice(Option<File>);
 
+#[cfg(unix)]
 impl Slice {
-    fn cut(file: &PathBuf, offset: u64, length: u64) -> std::io::Result<Slice> {
-        static COUNT: AtomicU32 = AtomicU32::new(0);
-        let n = COUNT.fetch_add(1, Ordering::Relaxed);
-        let slice = Slice(env::temp_dir().join(format!("app-store-{}-{n}.part", process::id())));
-        let mut from = fs::File::open(file)?;
-        from.seek(SeekFrom::Start(offset))?;
-        let mut to = fs::File::create(&slice.0)?;
-        if std::io::copy(&mut from.take(length), &mut to)? != length {
-            return Err(std::io::Error::other("shorter than Apple was told"));
-        }
-        Ok(slice)
+    fn new(folder: Option<&Path>) -> std::io::Result<Slice> {
+        Ok(Slice(Some(nameless(folder)?)))
+    }
+
+    fn file(&self) -> std::io::Result<&File> {
+        self.0.as_ref().ok_or_else(|| std::io::Error::other("it was given away"))
+    }
+
+    #[expect(clippy::unused_self, reason = "on Windows it has one of its own")]
+    fn path(&self) -> String {
+        "/dev/fd/2".to_owned()
+    }
+
+    fn hand_over(&mut self) -> Stdio {
+        self.0.take().map_or_else(Stdio::null, Stdio::from)
     }
 }
 
+/// Part of a file, in a file of its own that is gone afterwards. While we hold it others can only read it.
+#[cfg(windows)]
+struct Slice(PathBuf, Option<File>);
+
+#[cfg(windows)]
+impl Slice {
+    fn new(folder: Option<&Path>) -> std::io::Result<Slice> {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        const SHARE_READ: u32 = 1;
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let n = COUNT.fetch_add(1, Ordering::Relaxed);
+        let path = crate::kept::ours(folder)?.join(format!("app-store-{}-{n}.slice", process::id()));
+        let mut options = File::options();
+        let file = options.read(true).write(true).create_new(true).share_mode(SHARE_READ).open(&path)?;
+        Ok(Slice(path, Some(file)))
+    }
+
+    fn file(&self) -> std::io::Result<&File> {
+        self.1.as_ref().ok_or_else(|| std::io::Error::other("it was given away"))
+    }
+
+    fn path(&self) -> String {
+        self.0.display().to_string()
+    }
+
+    fn hand_over(&mut self) -> Stdio {
+        Stdio::null()
+    }
+}
+
+#[cfg(windows)]
 impl Drop for Slice {
     fn drop(&mut self) {
+        // Held open, it can't be deleted.
+        self.1 = None;
         let _ = fs::remove_file(&self.0);
     }
+}
+
+fn cut(folder: Option<&Path>, mut from: &File, offset: u64, length: u64) -> std::io::Result<Slice> {
+    let slice = Slice::new(folder)?;
+    let mut to = slice.file()?;
+    from.seek(SeekFrom::Start(offset))?;
+    if std::io::copy(&mut from.take(length), &mut to)? != length {
+        return Err(std::io::Error::other("shorter than Apple was told"));
+    }
+    to.seek(SeekFrom::Start(0))?;
+    Ok(slice)
 }
 
 /// The JSON in an answer, or null if there is none.

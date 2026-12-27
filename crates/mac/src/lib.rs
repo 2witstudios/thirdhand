@@ -5,9 +5,11 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use hands::{
-    Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Permit, Person, Scope, Trouble, View, What,
+use engine::guard::Permit;
+use engine::hands::{
+    Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Person, Scope, Trouble, What,
 };
+use engine::view::View;
 
 use objc2::rc::autoreleasepool;
 

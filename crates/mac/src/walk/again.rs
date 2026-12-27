@@ -1,6 +1,7 @@
 //! One control looked at once more, just before it is used: is it still what was judged?
 
-use hands::{Control, Role, Scope};
+use engine::hands::Scope;
+use engine::view::{Control, Role};
 use std::collections::HashSet;
 
 use super::{DEEPEST, Kept, Part, Spot, Tree, Walk};

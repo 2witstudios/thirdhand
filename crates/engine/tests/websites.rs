@@ -1,0 +1,222 @@
+//! Until there is a yes for a website, an agent hears its name and nothing else.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use std::sync::Mutex;
+use std::sync::atomic::Ordering;
+
+use common::{Desk, allows, confirmed};
+use engine::Call;
+use engine::guard::{Ask, Question, Said};
+use engine::rules::{Answer, Caller, Level, Rule, What, Where};
+use hands::fake::{FakeApp, w};
+use hands::{Kind, Place, Role, Site};
+use serde_json::{Value, json};
+
+const BANK: &str = "https://bank.example.org/";
+const SHOP: &str = "https://example.com/";
+
+/// Says this to every question.
+struct Says(Said, Mutex<Vec<Question>>);
+
+impl Ask for Says {
+    fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
+        self.1.lock().unwrap().push(question.clone());
+        self.0
+    }
+}
+
+fn says(said: Said) -> Says {
+    Says(said, Mutex::default())
+}
+
+/// A browser on a page of a bank, which says "secret" wherever a page or a browser can say something.
+fn bank() -> Desk {
+    let mut tab = w(Role::Tab, "secret balance");
+    tab.control.selected = true;
+    let widgets = vec![
+        w(Role::Window, "secret balance – Browser"),
+        tab,
+        w(Role::Field, "Address").holds("bank.example.org/secret"),
+        w(Role::Row, "secret from the history"),
+        w(Role::Page, "secret balance").at(BANK),
+        w(Role::Text, "").at(BANK).holds("Your secret balance is 12"),
+        w(Role::Button, "Show secret").at(BANK),
+        w(Role::Checkbox, "Remind me of the secret").at(BANK),
+    ];
+    let mut app = FakeApp::new(1, "App", widgets);
+    app.app.kind = Kind::Browser;
+    let mut desk = Desk::new(vec![app]);
+    desk.caller = common::here();
+    desk
+}
+
+fn site(address: &str) -> Where {
+    let place = Place::page(address, None);
+    Where::Site(place.sites()[0].clone())
+}
+
+fn asked(desk: &Desk) -> Vec<String> {
+    desk.person.asked.lock().unwrap().iter().map(|q| q.what.clone()).collect()
+}
+
+#[test]
+fn without_a_yes_there_is_only_the_name() {
+    let desk = bank();
+    let out = desk.engine.look(&desk.call(), Some("App"), None, None);
+    assert!(out.failed && !out.text.contains("secret"), "{}", out.text);
+    assert!(out.text.contains("bank.example.org"), "{}", out.text);
+    assert_eq!(asked(&desk), ["open and use bank.example.org"]);
+    // Whatever a step asks for, its receipt says nothing of the page either: not whether it is there.
+    let steps = |target: &str| {
+        [
+            json!({"do": "click", "target": target}),
+            json!({"do": "wait", "target": target, "seconds": 1}),
+            json!({"do": "read", "target": target}),
+            json!({"do": "type", "target": target, "text": "x"}),
+        ]
+    };
+    for (there, absent) in steps("Show secret").into_iter().zip(steps("Show nothing")) {
+        let hears = |step: Value, target: &str| {
+            let desk = bank();
+            let out = desk.act("App", &json!([step]));
+            assert!(confirmed(&out) == 0 && desk.record().is_empty(), "{}", out.text);
+            out.text.replace(target, "it")
+        };
+        let (there, absent) = (hears(there, "Show secret"), hears(absent, "Show nothing"));
+        assert!(!there.contains("secret"), "{there}");
+        assert_eq!(there, absent);
+    }
+}
+
+#[test]
+fn a_yes_opens_the_page_and_no_other() {
+    let desk = bank();
+    desk.person.yes.store(true, Ordering::SeqCst);
+    let text = desk.look("App");
+    assert!(text.contains("Your secret balance is 12") && text.contains("Show secret"), "{text}");
+    // What the browser keeps of other pages isn't part of it.
+    assert!(!text.contains("history"), "{text}");
+    // Once is for one call.
+    let _ = desk.look("App");
+    assert_eq!(asked(&desk).len(), 2);
+}
+
+#[test]
+fn a_frame_of_another_website_is_asked_for_by_its_name() {
+    let mut app = FakeApp::new(
+        1,
+        "App",
+        vec![
+            w(Role::Window, "Shop"),
+            w(Role::Page, "Shop").at(SHOP),
+            w(Role::Button, "Next page").at(SHOP),
+            w(Role::Page, "secret card").framed(BANK, SHOP),
+            w(Role::Field, "secret number").framed(BANK, SHOP),
+        ],
+    );
+    app.app.kind = Kind::Browser;
+    let desk = Desk::new(vec![app]);
+    let text = desk.look("App");
+    assert!(text.contains("Next page") && !text.contains("secret"), "{text}");
+    assert!(text.contains("hasn't allowed it yet: bank.example.org"), "{text}");
+    assert!(asked(&desk).is_empty());
+    desk.person.yes.store(true, Ordering::SeqCst);
+    let out = desk.engine.look(&desk.call(), Some("App"), None, Some("bank.example.org"));
+    assert_eq!(asked(&desk), ["open and use bank.example.org"]);
+    assert!(!out.text.contains("hasn't allowed"), "{}", out.text);
+}
+
+#[test]
+fn a_never_is_not_asked_about() {
+    for level in [Level::Ask, Level::Full] {
+        let mut desk = bank();
+        desk.person.yes.store(true, Ordering::SeqCst);
+        desk.caller = Caller::at(level);
+        let never = Rule { answer: Answer::Never, ..allows("bank", None, site(BANK)) };
+        desk.caller.layers[0].rules = vec![never, allows("app", None, Where::AnyApp)];
+        // Kept from before the rule was made.
+        desk.caller.kept = vec![allows("kept", None, site(BANK))];
+        let out = desk.engine.look(&desk.call(), Some("App"), None, None);
+        assert!(!out.text.contains("secret balance") && !out.text.contains("Show secret"), "{}", out.text);
+        assert!(out.text.contains("Not shown, and not allowed: bank.example.org."), "{}", out.text);
+        let out = desk.does(&[("click", "Show secret", "")]);
+        assert!(out.failed && !out.text.contains("secret balance"), "{}", out.text);
+        assert!(asked(&desk).is_empty() && desk.record().is_empty());
+    }
+}
+
+#[test]
+fn an_always_is_a_rule_and_comes_back_with_its_name() {
+    let mut desk = bank();
+    let person = says(Said::Always);
+    let look =
+        |desk: &Desk| desk.engine.look(&Call { person: &person, ..desk.call() }, Some("App"), None, None);
+    let first = look(&desk);
+    assert!(
+        first.used.keys().all(|id| id == "here")
+            && first.ruled.iter().any(|r| r.by.iter().any(|by| by.id == "person")),
+        "{:?}",
+        first.ruled
+    );
+    let rule = person.1.lock().unwrap()[0].always.clone().unwrap();
+    assert_eq!((rule.what, &rule.place, &rule.control), (None, &Some(site(BANK)), &None));
+    desk.caller.kept = vec![Rule { id: "cr-1".into(), times: Some(1), ..rule }];
+    let second = look(&desk);
+    assert!(!second.failed, "{}", second.text);
+    assert_eq!(second.used.get("cr-1"), Some(&1));
+    assert_eq!(person.1.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn for_this_job_is_for_this_job() {
+    let mut desk = bank();
+    let person = says(Said::Job);
+    for (job, questions) in
+        [(Some("a"), 1), (Some("a"), 1), (Some("b"), 2), (Some("a"), 2), (None, 3), (None, 4)]
+    {
+        desk.caller.job = job.map(str::to_owned);
+        let out = desk.engine.look(&Call { person: &person, ..desk.call() }, Some("App"), None, None);
+        assert!(!out.failed, "{}", out.text);
+        assert_eq!(person.1.lock().unwrap().len(), questions, "{job:?}");
+        // It never leaves this computer's memory as one of theirs.
+        assert!(out.used.keys().all(|id| id == "here"));
+    }
+}
+
+/// "Add contact" asks once for ten contacts, and only that button, there.
+#[test]
+fn for_this_job_whatever_is_filled_in() {
+    let mut desk = Desk::new(vec![hands::fake::apps::contacts(1)]);
+    desk.caller.job = Some("a".into());
+    let person = says(Said::Job);
+    for (name, email) in
+        [("Ana", "ana@example.com"), ("Ben", "ben@example.com"), ("Cleo", "cleo@example.com")]
+    {
+        let steps = [("type", "Name", name), ("type", "Email", email), ("click", "Add contact", "")];
+        let steps: Value = steps.into_iter().map(common::step).collect();
+        let app = desk.fake.world().apps[0].app.name.clone();
+        let out = desk.engine.act(&Call { person: &person, ..desk.call() }, &app, &steps);
+        assert!(!out.failed, "{}", out.text);
+    }
+    let asked = person.1.lock().unwrap();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].for_job.as_ref().unwrap().what, Some(What::Unclear));
+}
+
+/// "Only these" is a never for every website and an allow for some.
+#[test]
+fn only_these_websites() {
+    let mut desk = bank();
+    let never = Rule { answer: Answer::Never, ..allows("others", None, Where::AnySite) };
+    desk.caller = Caller::at(Level::Full);
+    desk.caller.layers[0].rules = vec![never, allows("bank", None, site(BANK))];
+    let out = desk.engine.look(&desk.call(), Some("App"), None, None);
+    assert!(out.text.contains("Show secret") && !out.text.contains("history"), "{}", out.text);
+    assert!(out.used.contains_key("bank"), "{:?}", out.used);
+    desk.caller.layers[0].rules[1].place = Some(Where::Site(Site::Host("example.org".into())));
+    let out = desk.engine.look(&desk.call(), Some("App"), None, None);
+    assert!(!out.text.contains("Show secret"), "{}", out.text);
+    assert!(asked(&desk).is_empty());
+}

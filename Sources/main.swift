@@ -16,6 +16,7 @@ thirdhand: lets agents use this Mac's apps in the background, over MCP.
 func die(_ s: String) -> Never { FileHandle.standardError.write(Data("thirdhand: \(s)\n".utf8)); exit(1) }
 
 let args = Array(CommandLine.arguments.dropFirst())
+if args == ["tidy"] { Helper.serve() }
 if args.first == "serve" {
     let app = NSApplication.shared
     let host = Host(refuseAll: args.contains("--refuse-all"))

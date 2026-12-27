@@ -1,6 +1,7 @@
 //! How something is told to an agent, from what it says of itself.
 
-use hands::{Control, Id, Place, Role, Tick};
+use engine::place::Place;
+use engine::view::{Control, Id, Role, Tick};
 
 use super::{Facts, Spot};
 
@@ -54,6 +55,7 @@ pub(super) fn control<E>(f: &Facts<E>, as_role: &str, place: &Place, at: &Spot) 
         disabled: f.disabled,
         secure,
         place: place.clone(),
+        leads: None,
         of: at.of.filter(|_| matches!(role, Role::Option | Role::MenuItem)),
         depth: at.told,
     }

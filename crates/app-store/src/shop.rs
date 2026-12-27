@@ -1,9 +1,9 @@
 //! Price, countries and content rights. They belong to the app, and on a live app they change the store at once.
 //! So they are compared with everything else, but written only by their own command, and only as it named them before.
 //!
-//! The code makes sure that what is changed is what was named. It doesn't show that a person agreed: whoever can
-//! run this tool can ask for the code and use it at once. The same goes for `submit`, and for `fill` and `upload`, which need none.
-//! What would make it a real yes is planned in `asking.md`, beside this crate's `Cargo.toml`.
+//! On the command line, a code makes sure that what is changed is what was named. It doesn't show that a person agreed:
+//! whoever can run this tool can ask for the code and use it at once. The same goes for `submit`, and for `fill` and
+//! `upload`, which need none. `app-store mcp` has a real yes instead: `asking.md`, beside this crate's `Cargo.toml`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -13,10 +13,13 @@ use sha2::{Digest, Sha256};
 
 use crate::apple::Apple;
 use crate::brief::{Brief, Countries, Store};
-use crate::fill;
+use crate::fill::{self, Bound};
+use crate::live::{Live, live};
 use crate::look::id;
 use crate::moment::day;
-use crate::plan::{Act, Plan, Waiting, Want, Write, link};
+use crate::person::{self, Yes};
+use crate::plan::{Act, Change, Plan, Waiting, Want, Write, link};
+use crate::stood::{Read, Stood, Was};
 use crate::trouble::Trouble;
 
 /// What is open in the brief. Every part is said or left alone.
@@ -78,8 +81,10 @@ pub(crate) fn look(apple: &Apple<'_>, app: &Value, brief: &Brief) -> Result<Plan
     if let Some(third) = store.third_party_content {
         let want = if third { "USES_THIRD_PARTY_CONTENT" } else { "DOES_NOT_USE_THIRD_PARTY_CONTENT" };
         // Read again: `app` is from the beginning of the run.
-        let now = apple.read(&format!("/v1/apps/{}", id(app)))?;
-        plan.patch(&now, vec![Want("content rights".to_owned(), "contentRightsDeclaration", json!(want))]);
+        let path = format!("/v1/apps/{}", id(app));
+        let now = apple.read(&path)?;
+        let want = Want("content rights".to_owned(), "contentRightsDeclaration", json!(want));
+        plan.patch(&now, vec![want], Read::One(path));
     }
     if let (Some(price), Some(base)) = (&store.price, &store.base) {
         prices(apple, app, price, base, &mut plan)?;
@@ -91,12 +96,14 @@ pub(crate) fn look(apple: &Apple<'_>, app: &Value, brief: &Brief) -> Result<Plan
 }
 
 fn prices(apple: &Apple<'_>, app: &Value, price: &str, base: &str, plan: &mut Plan) -> Result<(), Trouble> {
-    let schedule = apple.read(&format!("/v1/apps/{}/appPriceSchedule?include=baseTerritory", id(app)))?;
-    let mut now = Value::Null;
+    let at = format!("/v1/apps/{}/appPriceSchedule?include=baseTerritory", id(app));
+    let schedule = apple.read(&at)?;
+    let (mut now, mut stood) = (Value::Null, Stood::nothing(at));
     if !schedule.is_null() {
         let path =
             format!("/v1/appPriceSchedules/{}/manualPrices?include=appPricePoint,territory", id(&schedule));
         let (all, with) = apple.list_with(&path)?;
+        stood = Stood(Read::List(path), Was::Only(all.iter().map(|p| id(p).to_owned()).collect()));
         let today = day(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs());
         let old = |p: &Value| p["attributes"]["endDate"].as_str().is_some_and(|end| end <= today.as_str());
         let live: Vec<&Value> = all.iter().filter(|p| !old(p)).collect();
@@ -172,7 +179,9 @@ fn prices(apple: &Apple<'_>, app: &Value, price: &str, base: &str, plan: &mut Pl
     });
     let act = Act::send("POST", "/v1/appPriceSchedules".to_owned(), body);
     let want = format!("{price} in {base}, and what Apple makes of that elsewhere");
-    plan.writes.push(Write::one("price".to_owned(), now, json!(want), act));
+    let of = schedule["id"].as_str().map(str::to_owned);
+    let change = Change { what: "price".to_owned(), of, have: now, want: json!(want) };
+    plan.writes.push(Write::one(change, act, Some(stood)));
     Ok(())
 }
 
@@ -200,7 +209,8 @@ fn available(
         return Ok(());
     }
     let new = store.new_countries.unwrap_or(false);
-    let now = apple.read(&format!("/v1/apps/{}/appAvailabilityV2", id(app)))?;
+    let at = format!("/v1/apps/{}/appAvailabilityV2", id(app));
+    let now = apple.read(&at)?;
     if now.is_null() {
         let entry = |c: &String| json!({ "type": "territoryAvailabilities", "id": format!("${{{c}}}") });
         let included = all.iter().map(|c| {
@@ -216,13 +226,10 @@ fn available(
             "included": included.collect::<Vec<_>>()
         });
         let act = Act::send("POST", "/v2/appAvailabilities".to_owned(), body);
-        let mut write = Write::one("countries".to_owned(), Value::Null, json!(want), act);
-        write.changes.push(crate::plan::Change {
-            what: "countries Apple adds later".to_owned(),
-            have: Value::Null,
-            want: json!(new),
-        });
-        plan.writes.push(write);
+        let change = |what: &str, want| Change { what: what.to_owned(), of: None, have: Value::Null, want };
+        let changes =
+            vec![change("countries", json!(want)), change("countries Apple adds later", json!(new))];
+        plan.writes.push(Write { changes, act, stood: vec![Stood::nothing(at)] });
         return Ok(());
     }
     if now["attributes"]["availableInNewTerritories"] == new {
@@ -234,8 +241,8 @@ fn available(
             now["attributes"]["availableInNewTerritories"]
         ));
     }
-    let entries = apple
-        .list(&format!("/v2/appAvailabilities/{}/territoryAvailabilities?include=territory", id(&now)))?;
+    let at = format!("/v2/appAvailabilities/{}/territoryAvailabilities?include=territory", id(&now));
+    let entries = apple.list(&at)?;
     let by: BTreeMap<&str, &Value> = entries
         .iter()
         .filter_map(|e| Some((e["relationships"]["territory"]["data"]["id"].as_str()?, e)))
@@ -269,7 +276,8 @@ fn available(
                 plan.waiting.push(Waiting { what, soon: false });
             }
         } else {
-            plan.patch(entry, vec![Want(format!("country {country}"), "available", json!(wanted))]);
+            let want = Want(format!("country {country}"), "available", json!(wanted));
+            plan.patch(entry, vec![want], Read::List(at.clone()));
         }
     }
     if same > 0 {
@@ -301,7 +309,7 @@ pub(crate) fn store(
     apple: &Apple<'_>,
     app: &Value,
     brief: &Brief,
-    code: Option<&str>,
+    yes: Yes<'_>,
     say: &mut dyn FnMut(&str),
 ) -> Result<(Plan, String), Trouble> {
     let plan = look(apple, app, brief)?;
@@ -310,15 +318,29 @@ pub(crate) fn store(
     }
     let named: BTreeSet<String> =
         plan.writes.iter().flat_map(|w| &w.changes).map(|c| c.to_string()).collect();
-    let whose = format!("{} {}", brief.app.bundle_id, id(app));
+    let seen = plan.writes.iter().flat_map(|w| &w.changes).map(Change::exact).collect();
+    let on_the_store = live(apple, app)?;
+    let when = match on_the_store {
+        Live::Yes => "It is on the App Store: this reaches people at once, without a review.",
+        Live::No => "It isn't on the App Store yet.",
+        Live::Perhaps => {
+            "It is on its way to the App Store or there already, so this can reach people at once, without a review."
+        }
+    };
+    if let Yes::Person(person) = yes {
+        person.agrees(&person::store(app, brief, &plan, when, &apple.quotes()))?;
+    }
+    let whose = format!("{} {} {when}", brief.app.bundle_id, id(app));
     let ours = self::code([whose].into_iter().chain(named.iter().cloned()));
-    if code != Some(&ours) {
+    if let Yes::Code(code) = yes
+        && code != Some(&ours)
+    {
         if code.is_some() {
             say(
                 "The code is for other changes than there are now. Nothing was changed. Show the person these:",
             );
         }
-        if live(apple, app)? {
+        if on_the_store != Live::No {
             say("This app is on the App Store. These changes reach people at once, without a review:");
         }
         return Ok((
@@ -328,17 +350,13 @@ pub(crate) fn store(
     }
     apple.may_change_store();
     // The yes was for these and nothing else.
-    let plan = fill::until_same(apple, &mut || look(apple, app, brief), Some(&named), say)?;
+    let plan = fill::until_same(
+        apple,
+        &mut || look(apple, app, brief),
+        &Bound::Seen(&seen, app, on_the_store),
+        say,
+    )?;
     Ok((plan, String::new()))
-}
-
-/// Whether any version, on any platform, is or was on the store.
-fn live(apple: &Apple<'_>, app: &Value) -> Result<bool, Trouble> {
-    const LIVE: [&str; 3] = ["READY_FOR_DISTRIBUTION", "READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION"];
-    let versions = apple.list(&format!("/v1/apps/{}/appStoreVersions", id(app)))?;
-    Ok(versions
-        .iter()
-        .any(|v| v["attributes"]["appVersionState"].as_str().is_some_and(|s| LIVE.contains(&s))))
 }
 
 /// An amount in hundredths. Some currencies have none, and 5 is 5.00.

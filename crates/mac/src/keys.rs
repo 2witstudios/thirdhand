@@ -5,7 +5,9 @@ use std::collections::HashMap;
 use std::sync::mpsc;
 
 use block2::RcBlock;
-use hands::{Answer, Chord, Control, Moment};
+use engine::chord::Chord;
+use engine::hands::{Answer, Moment};
+use engine::view::Control;
 use objc2_core_graphics::{CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID};
 use objc2_foundation::NSOperationQueue;
 

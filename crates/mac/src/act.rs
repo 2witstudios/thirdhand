@@ -3,7 +3,9 @@
 
 use std::sync::mpsc::channel;
 
-use hands::{Action, Answer, Control, Moment, Permit, Role, Trouble};
+use engine::guard::Permit;
+use engine::hands::{Action, Answer, Moment, Trouble};
+use engine::view::{Control, Role};
 use objc2_core_foundation::{CFBoolean, CFNumber, CFString};
 
 use crate::ax::{El, Lost};

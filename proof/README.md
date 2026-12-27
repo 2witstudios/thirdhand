@@ -1,0 +1,19 @@
+# Proof
+
+How we know thirdhand works, and that the person at the computer loses nothing. Everything here opens windows, types or clicks, so it runs on GitHub's hosted machines and refuses to start anywhere else unless given `--nobody-here`.
+
+A check that something is gone, or was left alone, counts only once the test has seen that thing there. A menu that never opened also looks closed.
+
+**`run.sh <name> <seconds> <command>`** runs a suite on a hosted Mac with a time limit. If it fails, `proof/out/<name>` has its log, thirdhand's own record, crash reports, and pictures of the screen; the workflow keeps them.
+
+**`witness/`** is a simulated person at work. It runs on Windows; the Mac side is written, and not proved yet. In two windows of its own it types with human pauses, clicks, drags, copies, pastes and changes windows, all sent as hardware sends them. It compares what it did with what its windows were told, and watches the front, the pointer, the clipboard and open menus.
+
+- `witness --seed 7 --front 0 --keyboard 300` prints `ready`, then `round` when it has done one of everything, and goes on typing. Write the agent's step on its stdin as it begins, a line each. When stdin closes it prints a report: what was lost and during which step, and each borrowing of the front or keyboard with its length. The limits are in milliseconds. A key, click or copy lost is never allowed, and neither is a moved pointer or a clipboard someone else wrote.
+- `drive.py good 6` has thirdhand fill in forms behind it, six seeds. `drive.py broken` does it with thirdhand broken on purpose (`broken/build.py` builds one for each patch beside it), and each must be caught.
+
+**`apps/`** has one small test app for each toolkit, all with the same form, long list, menu, file picker, dialog, late answer, button that must not be pressed, and three buttons that clear a note 50, 200 and 700 ms later, so that a next step that comes too soon is wiped out. Until then they show nothing, so waiting can't end on a sign that the app is busy. Each takes a name and a log file, and writes down every event it was given: `{"at": microseconds since 1970, "app", "what", "control", "value"}`, one a line.
+
+- `check.py win32 winforms wpf winui electron web` does the same checks on each through thirdhand. The app's log decides, never what its window shows.
+- `quirks.json` lists the checks that can't pass yet, each with a name, the systems that show it, why, and when it can go. A check that fails without one fails the run, and so does one that passes with one.
+
+`apps/asc` is a practice copy of App Store Connect's pages, for whole jobs: named slots for screenshots, a long list the page draws itself, parts that come late, dialogs. `cargo run -p asc -- <port> <log file> [ms everything comes late]` serves it on 127.0.0.1 at `/apps`. In its log, `done` and `refused` decide.

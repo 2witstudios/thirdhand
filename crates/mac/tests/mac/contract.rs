@@ -8,7 +8,9 @@ mod form;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;
 
-use engine::guard::{Caller, Case, Guard, Trust, Verdict};
+use engine::guard::{Case, Guard, Verdict};
+use engine::rules::{Caller, Level};
+use engine::table::Table;
 use form::Form;
 use hands::contract::{ALL, Stage, Test};
 use hands::{Action, Chord, Hands, LONGEST_CALL, Menu, Permit, Scope, Trouble};
@@ -60,9 +62,9 @@ fn saves_in_a_lease(s: &dyn Stage) -> Result<(), String> {
     let app = h.find("Contract").ok_or("the form isn't there")?;
     let view = h.read(&app, Scope::Whole, soon()).map_err(|e| format!("{e:?}"))?;
     let permit = |action| -> Result<Permit, String> {
-        let caller = Caller { trust: Trust::Full, ..Caller::default() };
+        let table = Table::new(Caller::at(Level::Full), Vec::new());
         let case = Case { app: app.clone(), action, view: &view, marked: false, now: clock::now() };
-        match Guard::default().judge(&caller, case, None) {
+        match Guard::default().judge(&table, case, None) {
             Verdict::Go(permit) => Ok(permit),
             no => Err(format!("{no:?}")),
         }

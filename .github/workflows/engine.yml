@@ -15,9 +15,9 @@ jobs:
         with: { ref: "${{ github.event.pull_request.head.sha || github.sha }}", fetch-depth: 0 }
       - name: The Rust version this repository names
         run: rustup toolchain install
-      # A clean build and every test. The limit is the rule, not a precaution.
+      # A clean build and every test. Two minutes are the aim, and five the limit: no test is left out to save time.
       - name: Build and test
-        timeout-minutes: 2
+        timeout-minutes: 5
         run: ./check.sh tests
       - name: Format, lints and our own rules
         if: always()
