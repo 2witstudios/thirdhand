@@ -24,6 +24,7 @@ final class Host: NSObject {
     let space = NSWorkspace.shared
     var watching: [NSKeyValueObservation] = []
     let everything = AXUIElementCreateSystemWide()
+    var observers: [AXObserver] = []
 
     func start() {
         for (note, what) in [(NSWorkspace.didActivateApplicationNotification, "activated"), (NSWorkspace.didDeactivateApplicationNotification, "deactivated")] {
@@ -35,6 +36,24 @@ final class Host: NSObject {
             space.observe(\.frontmostApplication, options: [.new]) { s, _ in say("frontmost", "is", name(s.frontmostApplication)) },
             space.observe(\.menuBarOwningApplication, options: [.new]) { s, _ in say("menu bar", "is", name(s.menuBarOwningApplication)) },
         ]
+        let told: [(NSNotification.Name, String)] = [
+            (NSWorkspace.didLaunchApplicationNotification, "launched"), (NSWorkspace.didTerminateApplicationNotification, "ended"),
+            (NSWorkspace.didHideApplicationNotification, "hidden"), (NSWorkspace.didUnhideApplicationNotification, "shown"),
+            (NSWorkspace.screensDidSleepNotification, "displays sleep"), (NSWorkspace.screensDidWakeNotification, "displays wake"),
+            (NSWorkspace.sessionDidResignActiveNotification, "session left"), (NSWorkspace.sessionDidBecomeActiveNotification, "session back"),
+            (NSWorkspace.activeSpaceDidChangeNotification, "another space"),
+        ]
+        for (note, what) in told {
+            space.notificationCenter.addObserver(forName: note, object: nil, queue: nil) { n in
+                let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                say("notification", what, app == nil ? "" : name(app))
+            }
+        }
+        // Not in Apple's documentation.
+        for n in ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked", "com.apple.screensaver.didstart", "com.apple.screensaver.didstop"] {
+            DistributedNotificationCenter.default().addObserver(forName: .init(n), object: nil, queue: nil) { _ in say("distributed", n) }
+        }
+        if CommandLine.arguments.contains("windows") { Thread.detachNewThread { [self] in screen() } }
         AXUIElementSetMessagingTimeout(everything, 0.2)
         // Accessibility has no event for this that covers all apps, so it is asked again and again.
         Thread.detachNewThread { [self] in
@@ -61,6 +80,25 @@ final class Host: NSObject {
             case "show":
                 let e = AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid_t(w[1])!), "AXHidden" as CFString, kCFBooleanFalse)
                 say("host", "showed", "\(e.rawValue)")
+            case "hide": say("host", "hides", "\(NSRunningApplication(processIdentifier: pid_t(w[1])!)?.hide() ?? false)")
+            case "axhide":
+                let e = AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid_t(w[1])!), "AXHidden" as CFString, kCFBooleanTrue)
+                say("host", "hides", "\(e.rawValue)")
+            case "listen": DispatchQueue.main.async { [self] in listen(pid_t(w[1])!) }
+            case "open":
+                let how = NSWorkspace.OpenConfiguration()
+                how.activates = false
+                let app = URL(fileURLWithPath: w[1])
+                if w.count > 2 { space.open([URL(fileURLWithPath: w[2])], withApplicationAt: app, configuration: how) { a, _ in say("host", "opened", name(a)) } }
+                else { space.openApplication(at: app, configuration: how) { a, _ in say("host", "opened", name(a)) } }
+            case "question":
+                Thread.detachNewThread {
+                    var answer: CFOptionFlags = 0
+                    say("host", "question")
+                    CFUserNotificationDisplayAlert(2, 0, nil, nil, nil, "A question" as CFString, nil, "Yes" as CFString, "No" as CFString, nil, &answer)
+                    say("host", "question over")
+                }
+            case "lock": key(12, [.maskCommand, .maskControl])
             // Nothing waits here, so this is what a host sees that has a busy main thread.
             case "busy":
                 let ms = UInt32(w[1])!
@@ -71,6 +109,40 @@ final class Host: NSObject {
             }
         }
         say("host", "ready", name(space.frontmostApplication))
+    }
+
+    /// What is on the screen, looked at again and again: against this the announcements are measured.
+    func screen() {
+        var last: [Int: String] = [:], state = ""
+        while true {
+            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+            var now: [Int: String] = [:]
+            for w in list { now[w[kCGWindowNumber as String] as? Int ?? 0] = "\(w[kCGWindowOwnerName as String] ?? "?")@\(w[kCGWindowLayer as String] ?? "?")" }
+            for (n, who) in now where last[n] == nil { say("window", "came", who) }
+            for (n, who) in last where now[n] == nil { say("window", "went", who) }
+            last = now
+            let d = CGSessionCopyCurrentDictionary() as? [String: Any]
+            let s = "locked=\(d?["CGSSessionScreenIsLocked"] ?? 0) asleep=\(CGDisplayIsAsleep(CGMainDisplayID()))"
+            if s != state { say("state", "is", s); state = s }
+            usleep(2000)
+        }
+    }
+
+    /// Hears of an app's windows from Accessibility.
+    func listen(_ pid: pid_t) {
+        var o: AXObserver?
+        let e = AXObserverCreate(pid, { _, element, what, _ in
+            var role: CFTypeRef?
+            AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &role)
+            say("event", what as String, "\(role as? String ?? "")")
+        }, &o)
+        guard let o else { return say("host", "can't listen", "\(e.rawValue)") }
+        for n in ["AXWindowCreated", "AXFocusedWindowChanged", "AXMainWindowChanged", "AXSheetCreated"] {
+            AXObserverAddNotification(o, AXUIElementCreateApplication(pid), n as CFString, nil)
+        }
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(o), .commonModes)
+        observers.append(o)
+        say("host", "listens")
     }
 
     func focused() -> (String, UInt64) {
@@ -136,6 +208,25 @@ final class App: NSObject, NSApplicationDelegate {
         case "close": panel.orderOut(nil)
         case "hang": usleep(UInt32(w[1])! * 1000); say(me, "back")
         case "hide": NSApp.hide(nil)
+        case "window":
+            let w = NSWindow(contentRect: NSRect(x: 300, y: 300, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false
+            w.makeKeyAndOrderFront(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { w.close() }
+        case "sheet":
+            let s = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
+            s.isReleasedWhenClosed = false
+            window.beginSheet(s)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.window.endSheet(s) }
+        case "alert":
+            let a = NSAlert()
+            a.messageText = "An alert"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.abortModal() }
+            a.runModal()
+        case "files":
+            let p = NSOpenPanel()
+            p.begin { _ in }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { p.cancel(nil) }
         case "quit": NSApp.terminate(nil)
         default: say(me, "doesn't know", w[0])
         }
