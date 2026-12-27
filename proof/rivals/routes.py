@@ -101,6 +101,7 @@ class AgentDesktop(Tool):
             more = self.batch(*(("find", {**at, "role": r, "name": n, "exact": True, "first": True, **where}) for r, n in wanted)); text += more
             refs = [ref(more, n) for _, n in wanted]
             if all(refs): return text, refs
+            if "--force-electron-a11y" in more: break
         # Its own suggestion for a page it finds too thin, as one with only a dialog in it.
         if "--force-electron-a11y" in text:
             more = self.s.call("desktop_snapshot", app=NAMES[app.name], interactive_only=True, force_electron_a11y=True)[1]; text += more; refs = [ref(more, n) for _, n in wanted]
