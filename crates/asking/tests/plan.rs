@@ -55,12 +55,13 @@ impl Program for Shop {
         given.and_then(Value::as_str).map(str::to_owned).ok_or_else(|| "Nobody may.".to_owned())
     }
 
-    fn run(&self, (): &(), caller: String, chat: &Chat<'_>) -> Done {
+    fn run(&self, (): &(), caller: String, chat: &Chat<'_, String>) -> Done {
         let wait = Duration::from_secs(5);
         let card = Question::plan("Do it?", "Shop", &lines(2, 9)).unwrap();
         let answer = chat.ask_plan(&card, wait, &|| false);
         let answer =
             answer.unwrap_or_else(|| chat.ask(&Question::new("Do it?", "Shop").unwrap(), wait, &|| false));
+        let caller = chat.newest().unwrap_or(caller);
         Done { text: format!("{caller}: {answer:?}"), ..Done::default() }
     }
 }
@@ -100,8 +101,8 @@ fn used(calls: &[(Value, Value)]) -> (usize, usize, String) {
     panic!("it never ended")
 }
 
-/// A card is a question like any other for whoever calls: the call keeps its caller, and one who isn't listened to
-/// brings no answer, not even that the card couldn't be shown.
+/// A card is a question like any other for whoever calls: who brings the answer counts from then on, and one who isn't
+/// listened to brings none, not even that the card couldn't be shown.
 #[test]
 fn a_card_goes_by_who_calls() {
     let (me, nobody) = (json!("me"), json!(7));
@@ -109,6 +110,7 @@ fn a_card_goes_by_who_calls() {
     let unshown = json!({"action": "cancel", "_meta": {"dev.purepoint/unanswered": "plan"}});
     let begin = (me.clone(), Value::Null);
     assert_eq!(used(&[begin.clone(), (me.clone(), yes.clone())]), (1, 0, "me: Yes(Once)".to_owned()));
+    assert_eq!(used(&[begin.clone(), (json!("later"), yes.clone())]), (1, 0, "later: Yes(Once)".to_owned()));
     let in_words = [begin.clone(), (me.clone(), unshown.clone()), (me, yes.clone())];
     assert_eq!(used(&in_words), (1, 1, "me: Yes(Once)".to_owned()));
     for answer in [yes, unshown] {

@@ -88,7 +88,7 @@ impl Yes {
 
 impl Table {
     /// Takes in what the person said yes to.
-    pub(crate) fn hear(&mut self, yes: &Yes) {
+    fn hear(&mut self, yes: &Yes) {
         let Question { now, always, for_job, .. } = &*yes.question;
         now.iter().for_each(|rule| self.agreed(rule.clone(), false));
         let (more, job) = match yes.said {
@@ -186,7 +186,7 @@ impl Guard {
                     None => !matches!(need.spot, Where::Site(Site::Untold) | Where::AnySite),
                     what => what == Some(What::Front),
                 };
-                let Words { text: mut what, whole } = what.unwrap_or_else(|| words(&found));
+                let Words { text: mut what, first, whole } = what.unwrap_or_else(|| words(&found));
                 let Offer { always, for_job, never } =
                     more.unwrap_or_else(|| offer(&ruling, &deed, marked, whole));
                 let Caller { job, until_closed, .. } = table.caller();
@@ -201,6 +201,7 @@ impl Guard {
                     window: title(&app, &action, view),
                     risk: found.risks[0],
                     what,
+                    first,
                     caller: clip(&plainly(&table.caller().name), 40),
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
                     always,
@@ -219,16 +220,27 @@ impl Guard {
         go(app, action, ruling.by, said)
     }
 
-    /// Asks the person. An error is what to tell the agent.
+    /// Asks the person, and goes on by the rules that came with their answer and what they said yes to. An error is what to
+    /// tell the agent.
     pub fn ask(
         &self,
         person: &dyn Ask,
+        table: &mut Table,
         question: Box<Question>,
         over: &dyn Fn() -> bool,
     ) -> Result<Yes, String> {
-        match person.ask(&question, over) {
+        let said = person.ask(&question, over);
+        // Also after a no: a rule can have changed while they thought.
+        if let Some(caller) = person.newest() {
+            table.renew(caller);
+        }
+        match said {
             Said::Once | Said::Job | Said::Always if over() => Err(Said::Nothing.no()),
-            said @ (Said::Once | Said::Job | Said::Always) => Ok(Yes { question, said }),
+            said @ (Said::Once | Said::Job | Said::Always) => {
+                let yes = Yes { question, said };
+                table.hear(&yes);
+                Ok(yes)
+            }
             said => Err(said.no()),
         }
     }
@@ -256,6 +268,7 @@ fn arrives(table: &Table, app: &App, deed: &Deed) -> Result<Vec<By>, Verdict> {
         app: plainly(&app.name),
         window: String::new(),
         risk,
+        first: what.clone(),
         what,
         caller: clip(&plainly(&table.caller().name), 40),
         exactly: Exactly::place(app, &need.spot),

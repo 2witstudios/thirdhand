@@ -1,6 +1,7 @@
 //! Where a control is: in the app's own window, or on a website, as the browser's own record of the page has it.
 //! Never from the address field, which holds whatever was typed there last, nor from what a page says.
 
+use crate::list::distinct;
 use std::fmt;
 use std::sync::Arc;
 
@@ -41,10 +42,7 @@ impl Place {
     /// The page with this address, as the browser keeps it, in the page around it if it is a frame. Without an
     /// address, or while a frame has none yet, pass an empty one: never that of the page around it.
     pub fn page(address: &str, within: Option<&Place>) -> Place {
-        let within = match within {
-            Some(Place::Page(page)) => Some(Arc::clone(page)),
-            _ => None,
-        };
+        let within = within.and_then(|w| w.within().next()).cloned();
         let site = match (Site::of(address), &within) {
             // Written out in the page around it. An empty one isn't that page's: it belongs to whoever sent it
             // there, and no address says who that was.
@@ -60,14 +58,15 @@ impl Place {
         (!sites.is_empty()).then(|| format!("on {}", sites.join(", in ")))
     }
 
+    /// The page it is in and those around that, the innermost first.
+    fn within(&self) -> impl Iterator<Item = &Arc<Page>> {
+        let first = if let Place::Page(page) = self { Some(page) } else { None };
+        std::iter::successors(first, |page| page.within.as_ref())
+    }
+
     /// The pages it is in, the outermost first.
     pub(crate) fn pages(&self) -> Vec<Place> {
-        let mut next = if let Place::Page(page) = self { Some(page) } else { None };
-        let mut all = Vec::new();
-        while let Some(page) = next {
-            all.push(Place::Page(Arc::clone(page)));
-            next = page.within.as_ref();
-        }
+        let mut all: Vec<Place> = self.within().map(|page| Place::Page(Arc::clone(page))).collect();
         all.reverse();
         all
     }
@@ -121,18 +120,7 @@ impl Place {
     /// Whose it is, and whose the pages around it are, each once and the innermost first. Nothing for an app's
     /// own window.
     pub fn sites(&self) -> Vec<&Site> {
-        let mut next = match self {
-            Place::App => None,
-            Place::Page(page) => Some(page),
-        };
-        let mut all = Vec::new();
-        while let Some(page) = next {
-            if !all.contains(&&page.site) {
-                all.push(&page.site);
-            }
-            next = page.within.as_ref();
-        }
-        all
+        distinct(self.within().map(|page| &page.site))
     }
 }
 

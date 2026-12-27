@@ -181,14 +181,13 @@ pub(crate) struct Waiting {
 }
 
 /// One use of a tool, from the first request to the answer, through as many requests as it takes.
-pub(crate) struct Talk {
+pub(crate) struct Talk<C> {
     pub(crate) number: u64,
-    state: Mutex<State>,
+    state: Mutex<State<C>>,
     bell: Condvar,
 }
 
-#[derive(Default)]
-struct State {
+struct State<C> {
     /// Whom to tell. Nobody while the client is asking its user.
     waiting: Option<Waiting>,
     /// The request that the open question went back to. Its client can still cancel it.
@@ -198,6 +197,8 @@ struct State {
     /// What the open question offers, and what came back.
     offers: Vec<Word>,
     answer: Option<Answer>,
+    /// Who brought it, until the tool takes them in.
+    caller: Option<C>,
     /// Why what came back didn't count.
     refused: Option<String>,
     /// The answer to the tool, when nobody was there to be told.
@@ -206,13 +207,23 @@ struct State {
     ended: bool,
 }
 
-impl Talk {
-    pub(crate) fn new(number: u64, waiting: Waiting) -> Talk {
-        let state = State { waiting: Some(waiting), ..State::default() };
+impl<C> Talk<C> {
+    pub(crate) fn new(number: u64, waiting: Waiting) -> Talk<C> {
+        let state = State {
+            waiting: Some(waiting),
+            asked: None,
+            token: None,
+            offers: Vec::new(),
+            answer: None,
+            caller: None,
+            refused: None,
+            kept: None,
+            ended: false,
+        };
         Talk { number, state: Mutex::new(state), bell: Condvar::new() }
     }
 
-    fn state(&self) -> MutexGuard<'_, State> {
+    fn state(&self) -> MutexGuard<'_, State<C>> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -236,17 +247,22 @@ impl Talk {
         self.state().asked.as_ref() == Some(id)
     }
 
-    /// Comes back with what the person said, and uses the token up. Gives the tool's answer, if it is
+    /// Comes back with what the person said and by whom, and uses the token up. Gives the tool's answer, if it is
     /// done already. An error is why whoever brought it isn't listened to: then the person couldn't be asked.
-    pub(crate) fn resume(&self, waiting: Waiting, responses: Result<&Value, String>) -> Option<Reply> {
+    pub(crate) fn resume(&self, waiting: Waiting, responses: Result<(&Value, C), String>) -> Option<Reply> {
         let mut state = self.state();
         (state.token, state.asked) = (None, None);
         if let Some(done) = state.kept.take() {
             return Some(Reply::Done { waiting, done });
         }
-        state.answer =
-            Some(responses.as_ref().map_or(Answer::Unanswered(Why::Nobody), |r| said(r, &state.offers)));
-        state.refused = responses.err();
+        match responses {
+            Ok((given, caller)) => {
+                (state.answer, state.caller) = (Some(said(given, &state.offers)), Some(caller));
+            }
+            Err(why) => {
+                (state.answer, state.refused) = (Some(Answer::Unanswered(Why::Nobody)), Some(why));
+            }
+        }
         state.waiting = Some(waiting);
         self.bell.notify_all();
         None
@@ -319,15 +335,15 @@ pub(crate) enum Reply {
 }
 
 /// What a use of a tool has of the client that asked for it.
-pub struct Chat<'a> {
-    pub(crate) talk: &'a Talk,
+pub struct Chat<'a, C = ()> {
+    pub(crate) talk: &'a Talk<C>,
     pub(crate) asks: bool,
     pub(crate) plans: bool,
     pub(crate) token: &'a (dyn Fn() -> String + Sync),
     pub(crate) send: &'a (dyn Fn(Reply) + Sync),
 }
 
-impl Chat<'_> {
+impl<C> Chat<'_, C> {
     /// Whether the client says that it can put a question to the person alone. Any program can say so.
     pub fn says_it_asks(&self) -> bool {
         self.asks
@@ -349,6 +365,11 @@ impl Chat<'_> {
         self.talk.ask(question, (self.token)(), most, over, self.send)
     }
 
+    /// Who brought the last answer, once. From then on they count, and nobody who came before.
+    pub fn newest(&self) -> Option<C> {
+        self.talk.state().caller.take()
+    }
+
     /// The same with a plan. Nothing when the client can't show it: then nobody was asked, and it can be asked in
     /// another way.
     pub fn ask_plan(&self, plan: &Question, most: Duration, over: &dyn Fn() -> bool) -> Option<Answer> {
@@ -358,7 +379,7 @@ impl Chat<'_> {
     }
 }
 
-impl std::fmt::Debug for Chat<'_> {
+impl<C> std::fmt::Debug for Chat<'_, C> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Chat")
     }

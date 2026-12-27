@@ -253,11 +253,22 @@ fn a_page_without_encryption_is_another_website() {
     assert!(!look(&desk, caller, &nobody).failed);
     assert_eq!(nobody.1.lock().unwrap().len(), 1);
     // On this computer nobody is on the way.
-    let desk = browser("http://localhost:3000/");
-    let person = says(Said::Once);
-    look(&desk, program(1), &person);
-    let always = person.1.lock().unwrap()[1].always.clone().unwrap();
-    assert_eq!(always.place, Some(Where::Site(Site::Host("localhost:3000".into()))));
+    let always = |host: &str| {
+        let desk = browser(&format!("http://{host}/"));
+        let person = says(Said::Once);
+        look(&desk, program(1), &person);
+        let asked = person.1.lock().unwrap();
+        asked[1].always.as_ref().map(|r| r.place == Some(Where::Site(Site::Host(host.into()))))
+    };
+    for own in ["localhost:3000", "app.localhost:3000", "127.0.0.1:8080", "127.8.9.1:3000", "[::1]:3000"] {
+        assert_eq!(always(own), Some(true), "{own}");
+    }
+    // Somebody's domain, whatever it is called.
+    for other in
+        ["127.example.com:80", "127.0.0.1.example.com:80", "localhost.example.com:80", "128.0.0.1:80"]
+    {
+        assert_eq!(always(other), None, "{other}");
+    }
 }
 
 /// Where "always" can't be had, "never" still can: by the button's name, whatever stands around it.

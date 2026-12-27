@@ -138,9 +138,18 @@ impl Desk {
     }
 
     pub fn host(fake: &Arc<Fake>, person: &Arc<Person>, note: &std::path::Path) -> Host {
+        Desk::host_with(fake, person, note, Box::new(Friend))
+    }
+
+    pub fn host_with(
+        fake: &Arc<Fake>,
+        person: &Arc<Person>,
+        note: &std::path::Path,
+        who: Box<dyn Who>,
+    ) -> Host {
         let engine =
             Engine::new(Arc::new(Paced(Arc::clone(fake), Arc::clone(&person.pace))), Limits::default());
-        Host::new(engine, Box::new(TheirWindow(Arc::clone(person))), Box::new(Friend), note.to_owned())
+        Host::new(engine, Box::new(TheirWindow(Arc::clone(person))), who, note.to_owned())
     }
 
     /// The bytes to and from the host, as a pipe or socket would carry them.

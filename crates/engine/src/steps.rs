@@ -246,7 +246,7 @@ impl<'a> Run<'a> {
             // The app has answered with something else and gone quiet: waiting on won't help.
             let new = || self.told.texts().filter(|t| !before.texts().any(|b| b == *t));
             let answered = new().next().is_some() && !new().any(|t| t.ends_with('…'));
-            if answered && now.since(since) > (limit / 4).max(Duration::from_secs(1)) {
+            if answered && !self.told.loading && now.since(since) > (limit / 4).max(Duration::from_secs(1)) {
                 return Err(failed("The app answered with something else, and then nothing more happened."));
             }
             if now >= end {

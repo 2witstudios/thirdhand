@@ -66,12 +66,15 @@ impl Engine {
                 return Err(no.why);
             }
             Verdict::Ask(question) => {
-                let yes = self.guard.ask(call.person, question, &|| halt().is_some());
+                let yes = self.guard.ask(call.person, table, question, &|| halt().is_some());
                 // It may be another app by now, or gone.
                 let (yes, now) = (yes?, self.admitted(call, table, name)?);
-                table.hear(&yes);
                 match self.guard.judge(table, case(&now), Some(&yes)) {
                     Verdict::Go(permit) if now.key == app.key => permit,
+                    Verdict::Never(no) => {
+                        table.note(0, &no.by, false);
+                        return Err(no.why);
+                    }
                     _ => return Err(CHANGED.to_owned()),
                 }
             }

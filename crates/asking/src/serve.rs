@@ -20,7 +20,7 @@ use crate::{About, Done, Program, lines};
 const MOST: usize = 32;
 
 /// Uses of tools with what each was given, by a number of their own.
-type Open<U> = HashMap<u64, (Arc<Talk>, Arc<U>)>;
+type Open<U, C> = HashMap<u64, (Arc<Talk<C>>, Arc<U>)>;
 
 /// Serves one client until it is gone, and what it asked for has ended.
 pub fn serve(program: &impl Program, from: impl BufRead, to: impl Write + Send + 'static) {
@@ -33,9 +33,9 @@ struct Connection<'p, P: Program> {
     about: About,
     out: Mutex<Box<dyn Write + Send>>,
     /// Tools in use, by the request that waits for the answer.
-    calls: Mutex<HashMap<String, Arc<Talk>>>,
+    calls: Mutex<HashMap<String, Arc<Talk<P::Caller>>>>,
     /// All that aren't over, by a number of their own.
-    talks: Mutex<Open<P::Use>>,
+    talks: Mutex<Open<P::Use, P::Caller>>,
     /// What an older client said when it began.
     began: Mutex<Option<Client>>,
     count: AtomicU64,
@@ -208,7 +208,7 @@ impl<'p, P: Program> Connection<'p, P> {
                 );
             };
             lock(&self.calls).insert(key, Arc::clone(&talk));
-            if let Some(reply) = talk.resume(waiting, caller.map(|_| &params["inputResponses"])) {
+            if let Some(reply) = talk.resume(waiting, caller.map(|c| (&params["inputResponses"], c))) {
                 lock(&self.talks).remove(&talk.number);
                 self.reply(reply);
             }
