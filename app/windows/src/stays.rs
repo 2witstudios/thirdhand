@@ -67,7 +67,10 @@ pub(crate) fn serve(refuse_all: bool, who: Box<dyn Who>) -> Said {
         drop(taken);
         person::end();
     });
-    person::stop_key(|| host.stop());
+    person::stop_key(|| {
+        // It says whether every other copy could be told, and here it knows of none: docs/updating.md.
+        let _ = host.stop();
+    });
     Err("Windows ended its messages".to_owned())
 }
 
