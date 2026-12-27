@@ -13,3 +13,5 @@ How we know thirdhand works, and that the person at the computer loses nothing. 
 
 - `check.py appkit swiftui electron web` does the same checks on each through thirdhand. The app's log decides, never what its window shows.
 - `quirks.json` lists the checks that can't pass yet, each with a name, the systems that show it, why, and when it can go. A check that fails without one fails the run, and so does one that passes with one.
+
+`apps/asc` is a practice copy of App Store Connect's pages, for whole jobs: named slots for screenshots, a long list the page draws itself, parts that come late, dialogs. `cargo run -p asc -- <port> <log file> [ms everything comes late]` serves it on 127.0.0.1 at `/apps`. In its log, `done` and `refused` decide.
