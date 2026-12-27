@@ -259,8 +259,14 @@ impl View {
             return;
         }
         let within = |c: &Control| matches!(&c.place, Place::Page(page) if empty.contains(page));
-        self.controls.retain(|c| c.depth == 0 || !within(c));
-        self.controls.iter_mut().filter(|c| !within(c)).for_each(|c| c.place = c.place.without(&empty));
+        // Where it is the only page of its window, whatever is pressed there goes to it.
+        let mut kept = Vec::with_capacity(self.controls.len());
+        for window in self.controls.chunk_by_mut(|_, next| next.depth > 0) {
+            let others = window.iter().any(|c| c.in_page() && !within(c));
+            window.iter_mut().filter(|c| !within(c)).for_each(|c| c.place = c.place.without(&empty));
+            kept.extend(window.iter().filter(|c| c.depth == 0 || !others || !within(c)).cloned());
+        }
+        self.controls = kept;
     }
 
     /// The control with this number.

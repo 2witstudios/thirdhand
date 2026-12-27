@@ -188,13 +188,7 @@ impl Site {
         if !web || host.is_some_and(|h| h.split(':').next().is_some_and(|h| h.ends_with('.'))) {
             return None;
         }
-        // "127.1" and "0x7f.1" are numbers to a browser, and not as they are written.
-        let sound = |host: &str| {
-            let host = host.split(':').next().unwrap_or(host);
-            let last = host.rsplit('.').next().unwrap_or(host);
-            !last.starts_with(|c: char| c.is_ascii_digit()) || host.parse::<std::net::Ipv4Addr>().is_ok()
-        };
-        let named = |site: &Site| matches!(site, Site::Host(host) if sound(host));
+        let named = |site: &Site| matches!(site, Site::Host(_));
         let short = || Some(Site::of(&format!("https://{text}"))).filter(|s| named(s) && text.contains('.'));
         Some(Site::of(text)).filter(named).or_else(|| short().filter(|_| !text.contains(':')))
     }
@@ -213,14 +207,16 @@ impl Site {
                 _ => (whole, None),
             };
             let port = match port {
-                Some(p)
-                    if !p.bytes().all(|b| b.is_ascii_digit()) || !matches!(p.parse(), Ok(1..=65535_u32)) =>
-                {
-                    return None;
-                }
-                // Without encryption it is another website, and its port says so.
-                p => p.or((usual == "80").then_some(usual)).filter(|p| *p != "443" || usual == "80"),
+                // Browsers leave out the noughts before it.
+                Some(p) if p.bytes().all(|b| b.is_ascii_digit()) => match p.parse() {
+                    Ok(1..=65535_u32) => Some(p.trim_start_matches('0')),
+                    _ => return None,
+                },
+                Some(_) => return None,
+                None => None,
             };
+            // Without encryption it is another website, and its port says so.
+            let port = port.or((usual == "80").then_some(usual)).filter(|p| *p != "443" || usual == "80");
             let within = |s: &str, extra: &[u8]| {
                 s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || extra.contains(&b))
             };
@@ -231,7 +227,11 @@ impl Site {
             let sound = match numbered {
                 Some(number) => within(number, b":.") && !number.is_empty(),
                 None => {
-                    host.split('.').all(|part| !part.is_empty() && within(part, b"-_"))
+                    // "127.1" and "0x7f.1" are numbers to a browser, which writes them down in one way only.
+                    let last = host.rsplit('.').next().unwrap_or(host);
+                    let number = last.starts_with(|c: char| c.is_ascii_digit());
+                    (!number || host.parse::<std::net::Ipv4Addr>().is_ok())
+                        && host.split('.').all(|part| !part.is_empty() && within(part, b"-_"))
                         && (host.contains('.') || named())
                 }
             };

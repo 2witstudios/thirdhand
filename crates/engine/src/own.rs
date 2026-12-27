@@ -17,7 +17,7 @@ pub(crate) fn everyday(label: &str) -> bool {
 
 /// Whether a field is the one for an address.
 pub(crate) fn address(field: &str) -> bool {
-    ADDRESSES.has(&spaced(&readable(field))) || known(field)
+    ADDRESSES.has(&spaced(&readable(field)))
 }
 
 /// Whether it speaks of handing over a file.

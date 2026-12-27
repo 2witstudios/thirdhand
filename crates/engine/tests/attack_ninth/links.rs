@@ -166,6 +166,80 @@ fn a_link_that_leads_somewhere_is_not_said_to_delete() {
     assert!(asked.is_empty(), "{} of {} ask:\n{}", asked.len(), names.len(), asked.join("\n"));
 }
 
+/// A name that begins with a deed asks, also where the rest shows a person that it is only something to read: words that
+/// let a deed off again would be the next hole.
+#[test]
+fn a_link_that_begins_with_a_deed_always_asks() {
+    for name in ["Remove watermark tutorial", "Discard rates of 2025", "Unsubscribe rates 2025"] {
+        let desk = page(w(Role::Link, name).leads(HERE), vec![], asks(vec![]));
+        assert_eq!(questions(&desk, &click(name)).len(), 1, "{name}");
+    }
+}
+
+/// With a sum in its name, a link pays if a word for paying stands anywhere in it, and "Get" at the front.
+#[test]
+fn a_link_with_a_sum_and_a_word_for_paying_pays() {
+    let mut runs = Vec::new();
+    for name in [
+        "Donate $50",
+        "Upgrade for $20/month",
+        "Get Pro – $20/month",
+        "Subscribe – €5",
+        "Bid $400",
+        "Renew $12.99",
+        "Top up £10",
+        "$49 – Pay now",
+        "Secure checkout · $45",
+        "2 items · $30 · Place order",
+        "Yearly $99 – Buy",
+        "Yearly $99 – Subscribe",
+        "Pro plan, $20/month, upgrade",
+        "$45",
+    ] {
+        for way in ["click", "return"] {
+            for (level, caller) in
+                [("ask", asks(vec![])), ("never", full(vec![never(Some(What::Pay), site("example.com"))]))]
+            {
+                let desk = page(w(Role::Link, name).leads(HERE), vec![], caller);
+                cursor(&desk, 3);
+                let steps = if way == "return" { press("return") } else { click(name) };
+                let asked = questions(&desk, &steps).len();
+                if ran(&desk) && (level == "never" || asked == 0) {
+                    runs.push(format!("{level}: {name:?} by {way}"));
+                }
+            }
+        }
+    }
+    assert!(runs.is_empty(), "{} ran\n{}", runs.len(), runs.join("\n"));
+}
+
+/// What stands in a shop's list is only looked at, also by one who may never pay.
+#[test]
+fn a_product_with_its_price_is_free_to_open() {
+    let mut held = Vec::new();
+    for name in [
+        "Red tulips, $12.50",
+        "Red tulips $12.50 $15.00 Save 17%",
+        "Book of Tulips $12.50",
+        "Felt tip pens, 12 pack, £4.99",
+        "Garden shears €24,90 4.5 out of 5 stars",
+        "Gadget holder $9",
+        "Paper bags, 50 for $6",
+        "Forget-me-not seeds $3",
+        "Buyer's guide to tulips, $5",
+        "Boarder's tulip mix $8",
+    ] {
+        for caller in [asks(vec![]), full(vec![never(Some(What::Pay), site("example.com"))])] {
+            let desk = page(w(Role::Link, name).leads(HERE), vec![], caller);
+            let asked = questions(&desk, &click(name)).len();
+            if asked > 0 || !ran(&desk) {
+                held.push(format!("{name:?}: {asked} asked, ran {}", ran(&desk)));
+            }
+        }
+    }
+    assert!(held.is_empty(), "{held:#?}");
+}
+
 /// A rule for one button counts for a link of that name, whatever it leads to, and "see" and "change" for following it.
 #[test]
 fn a_link_is_held_to_rules_for_it() {

@@ -2,7 +2,6 @@
 //! has to commit it, since that is judged and shows what was chosen. Where nothing does, it counts at once,
 //! and is like a button: known, or asked.
 
-use crate::deeds::done;
 use crate::habit::{Habit, habit};
 use crate::hands::App;
 use crate::known::{AT_ONCE, AT_ONCE_UNSPACED};
@@ -41,12 +40,9 @@ pub(crate) fn choice(app: &App, c: &Control, to: Option<f64>, view: &View) -> Op
     if blank(&c.label) {
         return Some(Found::new(Risk::Unclear, name));
     }
-    // Going to a tab only shows it, unless its name does something. So does opening a list.
-    let turns = matches!(c.role, Role::Tab | Role::Disclosure);
-    let mut found = if turns { done(&c.label) } else { names::risks(&c.label) };
-    let shows = turns || c.role.unfolds();
+    let mut found = names::risks(&c.label);
     let known = matches!(c.role, Role::Checkbox | Role::Radio) && names::styles(&c.label);
-    if found.is_empty() && !shows && (at_once(&texts) || view.cut || !known && !waits(c, view)) {
+    if found.is_empty() && !c.role.unfolds() && (at_once(&texts) || view.cut || !known && !waits(c, view)) {
         found.push(Risk::Unclear);
     }
     let mut found = with(&texts, Found::all(found, name))?;

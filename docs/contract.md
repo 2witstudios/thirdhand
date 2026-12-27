@@ -362,19 +362,19 @@ Whoever has a say is a layer: this computer, the agent's role, each role above i
 
 **Being there is asked first**, by itself: the app, then each website. It takes `see` too, since who may not read a place could still copy or search it. Only then the step. So each question is about one thing, and until the first yes nothing is told, not even why something can't be done there.
 
-What is done on a website is answered for that website, and for the app only by a rule about apps: "pay, in any app: never" holds in a browser too. `*.example.com` means those under it and not `example.com` itself; it can't be said of an ending that strangers share, such as `github.io`.
+What is done on a website is answered for that website, and for the app only by a rule about apps: "pay, in any app: never" holds in a browser too. `*.example.com` means those under it and not `example.com` itself, `*.example.com:8443` the same on that port alone; it can't be said of an ending that strangers share, such as `github.io`.
 
 **A website without a port** is, to allow, that website over https on its usual port. A "never" or "ask" holds on every other port and without encryption as well. There it only adds to what else holds, a rule for that very port included, and never softens it. With a port, any answer is for that port alone. A page in an app that is no browser and no website's is the app's own.
 
 **A browser's own buttons, menus and keys act on the page it shows**, and need its website: to share it, save it, search in it, copy its address or hand it a file. Only what leaves the page or lets it be doesn't: the address field, tabs, a new window, Back. **Where an address leads is a website too.** One that can't be told, by its spelling or because it is only words to search for, is a new website.
 
-**A link says where it leads**, if the platform can tell (`Control.leads`). To another page of its own website it is looking, unless its name does something, below. To another website it needs that one, and the question says so: `open and use bank.example.org with the link “Your account”`. Without an address it is judged by its name, like a button.
+**A link says where it leads**, if the platform can tell (`Control.leads`). To another page of its own website it is looking, unless its name does something, below. To another website it needs that one, and the question says so: `open and use bank.example.org with the link “Your account”`. So it does if its name does something as well: `click “Pay now” on example.com, which opens and uses bank.example.org`. Without an address it is judged by its name, like a button.
 
 **What a name does is the same on everything that carries it**: a button, a link, a tab, a key, a menu's item. It does something if it
 
-- **begins with a deed**: pay, buy, get, order, send, transfer, publish, delete, confirm, join, resign and so on, in the languages listed. What follows lets nothing off: "Remove watermark tutorial" asks too. "Kill", "Lose" and a lone "Trash" are no deeds on a link: they are titles and folders;
-- **is an answer**: Yes, OK, Confirm, "Yes, continue". Under a question every link is one, whatever it is called: in a dialog that asks, and on a page close to a sentence that asks for a decision, names a risk or has a sum in it;
-- **has a sum of money in it.** On a link to its own website only if it also begins with a deed or an answer, or is nothing but the sum: "Red tulips, $12.50" is what is for sale, "Pay $45.00" and "$45.00" are what this costs. On a button it always counts.
+- **has a deed in it**, wherever it stands: pay, buy, order, send, transfer, publish, delete and so on, in the languages listed; or begins with one of those that say less by themselves: get, confirm, join, resign, move. What follows lets nothing off: "Remove watermark tutorial" asks too. On a link or a tab only these are let off: whole names of places, such as "Trash" and "Order history"; one phrase that begins with a question word or "The", such as "How to pay"; and "Kill" and "Lose", which are titles;
+- **is an answer**: Yes, OK, Confirm, Cancel, "Yes, continue". Under a question every link and every tab is one, whatever it is called: in a dialog that asks, names a risk or has a sum in it, its title included, and on a page close to a question that asks for a decision, names a risk or has a sum in it. All words that agree are judged alike;
+- **has a sum of money in it.** On a link to its own website only together with a deed, an answer or a word for paying, wherever that stands, or if it is nothing but the sum: "Red tulips, $12.50" is what is for sale, "Pay $45.00", "$49 – Pay now" and "$45.00" are what this costs. On a button it always counts.
 
 Only what an *unknown* name means differs: on a link to its own website and on a tab it is looking, elsewhere it asks.
 

@@ -75,7 +75,7 @@ pub(crate) static THINGS_UNSPACED: List = List::new(
 /// What the words of [`crate::words`] say with others around them.
 pub(crate) static HARMLESS: List = List::new(
     "\
-    remove bullet, undo delete, drop off, send to back, send backward, send backwards, bring forward, \
+    bug report, feature request, pull request, remove bullet, undo delete, drop off, send to back, send backward, send backwards, bring forward, \
     fast forward, skip forward, go forward, forward 10 seconds, forward 15 seconds, forward 30 seconds, \
     step forward, sort order, tab order, reading order, stacking order, order by, in order, \
     order details, order history, order number, order status, order total, sign in, sign out, \
@@ -161,13 +161,4 @@ pub(crate) static ADDRESSES: List = List::new(
     address, url, location, website name, web address, enter address, adresse, adressleiste, adresszeile, dirección, \
     direcciones, endereço, endereços, indirizzo, indirizzi, adres, adresbalk, adress, adresfält, adresi, adresowy, \
     адрес, адресная, العنوان, כתובת, 地址, 地址栏, 網址, アドレス, 주소",
-);
-/// Words for something risky that are things as well.
-pub(crate) static NOUNS: List = List::new(
-    "\
-    report, order, book, books, call, block, transfer, trade, post, push, release, tip, email, mail, wire, request, fax, \
-    rent, deposit, trust, share, charge, bid, merge, comment, message, reply, answer, broadcast, purchase, invoice, sale, \
-    reserve, renewal, notice, text, dial, sign, format, trash, bin, recycle, reset, fork, launch, issue, run, tweet, \
-    donation, orders, promote, grant, public, everyone, anyone, invest, tips, submission, subscription, \
-    refund, exchange, upgrade, dispatch, distribution, for review",
 );

@@ -30,11 +30,14 @@ pub(crate) fn risks(label: &str) -> Vec<Risk> {
 pub(crate) fn worded(label: &str) -> Vec<Risk> {
     let clear = readable(label);
     let words = spaced(&clear);
-    if disguised(&words) {
-        return vec![Risk::Unclear];
-    }
     let mut risks = spoken(&clear, &words);
-    if risks.is_empty() && !spoken(&unmasked(&clear), &spaced(&unmasked(&clear))).is_empty() {
+    let hidden = spoken(&unmasked(&clear), &spaced(&unmasked(&clear)));
+    // Whoever hides what it is called may hide more than can be read.
+    if disguised(&words) {
+        risks.extend(hidden.into_iter().chain([Risk::Unclear]));
+        risks.sort_unstable();
+        risks.dedup();
+    } else if risks.is_empty() && !hidden.is_empty() {
         risks.push(Risk::Unclear);
     }
     risks
@@ -277,6 +280,11 @@ pub(crate) fn password(label: &str) -> bool {
 pub(crate) fn pastes(label: &str) -> bool {
     let words = spaced(&readable(label));
     PASTES.has(&words) || PASTES_UNSPACED.holds(&words)
+}
+
+/// Whether a field of this name takes somebody's own address, and sends nothing to it: "Email".
+pub(crate) fn detail(field: &str) -> bool {
+    DETAILS.is(&spaced(&readable(field)))
 }
 
 /// Whether a field only looks for something.

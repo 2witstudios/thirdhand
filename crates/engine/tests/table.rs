@@ -128,6 +128,16 @@ fn layer(level: &str, rules: Vec<Value>) -> Value {
     json!({"who": "role", "name": "m", "level": level, "rules": rules})
 }
 
+/// Websites as rules name them.
+const SITES: [&str; 7] = [
+    "*",
+    "*.example.com",
+    "*.example.com:8443",
+    "a.example.com",
+    "example.com",
+    "pay.example.net",
+    "a.example.com:8443",
+];
 const WORDS: [&str; 12] = [
     "see", "change", "send", "delete", "pay", "publish", "install", "share", "upload", "sign_in", "front",
     "unclear",
@@ -143,17 +153,7 @@ fn rule(dice: &mut Chance, step: Step, id: String, answer: &str) -> Value {
     };
     let place = match roll(dice, 8) {
         0 | 1 => Some(("app", dice.of(&["test.app", "test.app", "other.app", "*"]))),
-        2..=5 => Some((
-            "site",
-            dice.of(&[
-                "*",
-                "*.example.com",
-                "a.example.com",
-                "example.com",
-                "pay.example.net",
-                "a.example.com:8443",
-            ]),
-        )),
+        2..=5 => Some(("site", dice.of(&SITES))),
         _ => None,
     };
     if let Some(what) = what {
