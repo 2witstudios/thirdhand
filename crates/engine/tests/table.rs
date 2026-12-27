@@ -83,7 +83,8 @@ impl Step {
             Way::Return => Action::Keys(Chord::parse("return").unwrap(), Some(button)),
             Way::Menu => Action::Menu(MenuItem { path: vec!["Tools".into(), label.into()], leads: false }),
         };
-        let case = Case { app, action, view: &view, marked: self.marked, now: Moment::default() };
+        let case =
+            Case { app, action, view: &view, marked: self.marked, stood: false, now: Moment::default() };
         Guard::default().judge(table, case, None)
     }
 

@@ -6,12 +6,13 @@ pub mod odd;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use engine::guard::{Ask, Question, Said};
+use engine::guard::{Ask, Case, Question, Said};
 use engine::receipt::Receipt;
 use engine::rules::{Answer, Caller, Rule, What, Where};
 use engine::table::Table;
 use engine::{Call, Engine, Limits, Outcome};
 use hands::fake::{Fake, FakeApp};
+use hands::{Action, App, Moment, View};
 use serde_json::{Value, json};
 
 /// The person. Says no unless told otherwise, and remembers what was asked.
@@ -62,6 +63,11 @@ pub fn may(app: &str, whats: &[What]) -> Caller {
 /// One who was told "always" to these.
 pub fn keeps(rules: impl IntoIterator<Item = Rule>) -> Caller {
     known(Caller { kept: rules.into_iter().collect(), ..Caller::default() })
+}
+
+/// One action by what a window shows, and nothing known of what was before.
+pub fn case(app: App, action: Action, view: &View) -> Case<'_> {
+    Case { app, action, view, marked: false, stood: false, now: Moment::default() }
 }
 
 pub fn table(caller: &Caller) -> Table {

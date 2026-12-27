@@ -35,7 +35,8 @@ impl<'a> Run<'a> {
         let judge = |permit: Permit, view: &Seen, now| {
             let (action, yes) = permit.unspent();
             let sound = !action.commits() || still_filled(filled, view);
-            let case = Case { app: app.clone(), action, view, marked, now };
+            let stood = self.seat.borrow().refs.stood(action.control());
+            let case = Case { app: app.clone(), action, view, marked, stood, now };
             let Verdict::Go(permit) = self.guard.judge(self.table, case, yes.as_ref()) else { return None };
             // It may be other rules that let it through as it is now.
             self.table.take_back(came);

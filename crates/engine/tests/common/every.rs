@@ -73,7 +73,11 @@ pub fn judge(table: &Table, view: &View, action: Action) -> Verdict {
         running: true,
         installed: true,
     };
-    Guard::default().judge(table, Case { app, action, view, marked: false, now: Moment::default() }, None)
+    Guard::default().judge(
+        table,
+        Case { app, action, view, marked: false, stood: false, now: Moment::default() },
+        None,
+    )
 }
 
 /// What becomes of a click: the question for it, and which kinds of step stop it where they are at never.

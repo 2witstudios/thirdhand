@@ -2,8 +2,8 @@
 
 use std::io::{BufReader, Read, Write};
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use asking::{About, Chat, Done, Program};
@@ -15,6 +15,14 @@ use serde_json::{Value, json};
 use crate::link::{self, Want};
 use crate::question::{IN_CHAT, PATIENCE, Through};
 use crate::tools;
+use crate::work::Work;
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// What agents and people hear while it is being exchanged for another version.
+const UPDATING: &str = "thirdhand is being updated, so nothing was done. Try again in a few seconds.";
+/// How long an update waits for a moment without calls or questions.
+const LULL: Duration = Duration::from_secs(20);
 
 /// The platform's own window for questions: where the person answers, and no program can.
 pub trait Window: Send + Sync {
@@ -79,7 +87,12 @@ pub struct Host {
     who: Box<dyn Who>,
     /// There while the person has stopped everything, so that starting again doesn't undo it.
     note: PathBuf,
+    /// The same for the other copies on this computer.
+    others: Vec<PathBuf>,
     stopped: AtomicBool,
+    work: Work,
+    /// What the next agent to use a tool is told besides.
+    news: Mutex<Option<String>>,
     /// How many have connected.
     connections: AtomicU64,
     /// How long a question waits in our own window, and in a chat.
@@ -95,7 +108,15 @@ impl Host {
         engine.stop(stopped);
         let stopped = AtomicBool::new(stopped);
         let connections = AtomicU64::new(1);
-        Host { engine, window, who, note, stopped, connections, patience: PATIENCE, in_chat: IN_CHAT }
+        let (others, work, news) = (Vec::new(), Work::default(), Mutex::default());
+        let (patience, in_chat) = (PATIENCE, IN_CHAT);
+        Host { engine, window, who, note, others, stopped, work, news, connections, patience, in_chat }
+    }
+
+    /// Has the person's stop reach the other copies on this computer too, by their notes. Each copy has one of its
+    /// own, because a yes to go on is for one copy, and mustn't take away what stops another.
+    pub fn stopping_also(self, others: Vec<PathBuf>) -> Host {
+        Host { others, ..self }
     }
 
     /// Has questions wait for less than [`PATIENCE`] in the window, and than [`IN_CHAT`] in a chat.
@@ -104,12 +125,31 @@ impl Host {
         Host { patience: patience.min(PATIENCE), in_chat: in_chat.min(IN_CHAT), ..self }
     }
 
+    /// Has the next answer to a tool begin with this, once: that it went back to the version before, for one.
+    pub fn tell_once(self, news: String) -> Host {
+        Host { news: Mutex::new(Some(news)), ..self }
+    }
+
     /// The person's stop. It holds even where it can't be noted.
     pub fn stop(&self) {
+        self.halt();
+        for note in std::iter::once(&self.note).chain(&self.others) {
+            let _ = note.parent().map(std::fs::create_dir_all);
+            let _ = std::fs::write(note, "");
+        }
+    }
+
+    /// Looks for the note again, which another copy may have written: the platform calls this when something
+    /// changed beside it. That the note is gone means nothing here, since any program can take it away.
+    pub fn look_at_note(&self) {
+        if self.note.try_exists().unwrap_or(true) {
+            self.halt();
+        }
+    }
+
+    fn halt(&self) {
         self.stopped.store(true, Ordering::SeqCst);
         self.engine.stop(true);
-        let _ = self.note.parent().map(std::fs::create_dir_all);
-        let _ = std::fs::write(&self.note, "");
     }
 
     /// Whether the person has stopped everything.
@@ -122,6 +162,7 @@ impl Host {
         if !self.is_stopped() {
             return Ok("not stopped");
         }
+        let _asks = self.work.begin().ok_or(UPDATING)?;
         if in_time(self.patience, &|| false, |over| self.window.resume(over)) != Some(true) {
             return Err("the person kept it stopped");
         }
@@ -153,11 +194,22 @@ impl Host {
                 return Served::Done;
             }
             Want::Status => Ok(if self.is_stopped() { "stopped" } else { "ready" }),
+            Want::Version => Ok(VERSION),
             Want::Stop => {
                 self.stop();
                 Ok("stopped")
             }
             Want::Resume => self.resume(),
+            Want::Leave => {
+                let closed = self.work.close(LULL);
+                let busy = "an agent is using this computer just now, or a question is open";
+                let _ = link::answer(&mut to, if closed { Ok("nothing is being done") } else { Err(busy) });
+                if closed {
+                    while asking::line(&mut from).is_some() {}
+                    self.work.open();
+                }
+                return Served::Done;
+            }
             Want::Quit => Ok("ended"),
         };
         let _ = link::answer(&mut to, result);
@@ -197,7 +249,7 @@ impl Program for Client<'_> {
         About {
             name: "thirdhand",
             title: "Third Hand",
-            version: env!("CARGO_PKG_VERSION"),
+            version: VERSION,
             instructions: tools::INSTRUCTIONS,
             tools: tools::list(),
             extensions: json!({"dev.purepoint/computer-use": {}}),
@@ -227,6 +279,9 @@ impl Program for Client<'_> {
     }
 
     fn run(&self, what: &Tool, caller: Calls, chat: &Chat<'_, Calls>) -> Done {
+        let Some(_running) = self.host.work.begin() else {
+            return Done { text: UPDATING.into(), failed: true, used: None };
+        };
         let through = Through {
             chat,
             in_chat: self.host.in_chat,
@@ -236,7 +291,10 @@ impl Program for Client<'_> {
         let asks = chat.says_it_asks() && caller.speaks_for_person;
         let person: &dyn Ask = if asks { &through } else { &through.window };
         let call = Call { caller: caller.caller, person, cancelled: &|| chat.ended() };
-        let out = self.host.tool(what, &call);
+        let mut out = self.host.tool(what, &call);
+        if let Some(news) = self.host.news.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            out.text = format!("{news}\n\n{}", out.text);
+        }
         // Only who sent rules hears of them.
         let used = Some(out.used).filter(|_| caller.speaks_for_person);
         Done { text: out.text, failed: out.failed, used }

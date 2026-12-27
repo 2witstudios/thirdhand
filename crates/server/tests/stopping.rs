@@ -149,6 +149,40 @@ fn stop_refuses_everything_until_the_person_says_otherwise() {
     assert!(!Desk::host(&desk.fake, &desk.person, &desk.note).is_stopped());
 }
 
+/// Two copies, as the stable one and a test one.
+#[test]
+fn a_stop_reaches_every_copy_and_a_yes_only_one() {
+    let (mut one, mut two) = (form(), form());
+    let copy = |desk: &Desk, other: &Desk| {
+        let host = Desk::host(&desk.fake, &desk.person, &desk.note);
+        Arc::new(host.stopping_also(vec![other.note.clone()]))
+    };
+    (one.host, two.host) = (copy(&one, &two), copy(&two, &one));
+    two.host.look_at_note();
+    assert!(!two.host.is_stopped(), "nobody stopped anything");
+    one.host.stop();
+    two.host.look_at_note();
+    assert!(one.host.is_stopped() && two.host.is_stopped());
+    assert!(!two.client().look("Form").0);
+    one.person.yes.store(true, Ordering::SeqCst);
+    assert_eq!(control(&one, "resume"), (true, "resumed".into()));
+    one.host.look_at_note();
+    two.host.look_at_note();
+    assert!(!one.host.is_stopped() && two.host.is_stopped(), "a yes is for one copy");
+    assert!(copy(&two, &one).is_stopped(), "also after its next start");
+    // Any program can take a note away. That is nobody's yes.
+    std::fs::remove_file(&two.note).unwrap();
+    two.host.look_at_note();
+    assert!(two.host.is_stopped());
+}
+
+#[test]
+fn the_version_is_told_also_while_it_is_stopped() {
+    let desk = form();
+    desk.host.stop();
+    assert_eq!(control(&desk, "version"), (true, env!("CARGO_PKG_VERSION").into()));
+}
+
 #[test]
 fn quitting_is_answered_first() {
     let desk = form();
