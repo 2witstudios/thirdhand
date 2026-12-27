@@ -48,8 +48,7 @@ pub(crate) fn choice(app: &App, c: &Control, to: Option<f64>, view: &View) -> Op
         found.push(Risk::Unclear);
     }
     found.extend(
-        (!found.is_empty() && (close::unread(view, around, c, false) || !told(&c.label)))
-            .then_some(Risk::Unread),
+        (!found.is_empty() && (close::unread(view, around, c) || !told(&c.label))).then_some(Risk::Unread),
     );
     let mut found = with(&texts, Found::all(found, name))?;
     if !at_once(&texts) && told(&c.label) {
@@ -109,8 +108,7 @@ pub(crate) fn pick(app: &App, of: &Control, option: &Control, view: &View) -> Op
     if found.is_empty() && (at_once(&texts) || view.cut || !known && !waits(of, view)) {
         found.push(Risk::Unclear);
     }
-    let read =
-        !close::unread(view, around, of, false) && told(&option.label) && called(of, view).is_some_and(told);
+    let read = !close::unread(view, around, of) && told(&option.label) && called(of, view).is_some_and(told);
     found.extend((!found.is_empty() && !read).then_some(Risk::Unread));
     let name = if blank(&of.label) { String::new() } else { format!(" for {}", quoted(&of.label)) };
     let mut found = with(&texts, Found::all(found, format!("{}{name}", quoted(&option.label))))?;

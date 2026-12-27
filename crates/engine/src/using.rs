@@ -45,7 +45,7 @@ pub(crate) fn any_of(app: &App, all: &[Control], view: &View) -> Vec<Found> {
     let names = all.iter().flat_map(|c| names::risks(&c.label).into_iter().chain(names::risks(&c.value)));
     let mut found: Vec<Risk> = names.chain(texts.iter().flat_map(|t| risks(t))).collect();
     found.push(Risk::Unclear);
-    let read = |c: &Control| legible(c) && !close::unread(view, &view.controls, c, false);
+    let read = |c: &Control| legible(c) && !close::unread(view, &view.controls, c);
     found.extend((!all.iter().all(read)).then_some(Risk::Unread));
     Found::all(found, String::new()).into_iter().collect()
 }
@@ -287,8 +287,7 @@ impl<'v> Step<'v> {
     /// What else stands on it.
     fn value(&self) -> Fact<'v> {
         let value = if self.more { self.c.value.trim() } else { "" };
-        let unknown = (self.more && names::saves(&self.c.label)).then_some(Risk::Unclear);
-        Fact { risks: names::risks(value).into_iter().chain(unknown).collect(), ..Fact::default() }
+        Fact { risks: names::risks(value), ..Fact::default() }
     }
 
     /// What the window warns of, for whatever is used there.
@@ -321,7 +320,9 @@ impl<'v> Step<'v> {
                 continue;
             }
             let label = if set.role.writes() && names::detail(&set.label) { "" } else { &set.label };
-            found.extend(risks(label).into_iter().chain(risks(&set.value)));
+            // A choice does what making it would. What is written in a field is only text.
+            let does = if set.role.writes() { risks } else { names::risks };
+            found.extend(does(label).into_iter().chain(does(&set.value)));
             let costs = self.prices.cost(&set.label) || self.prices.cost(&set.value);
             found.extend(costs.then_some(Risk::Pay));
         }
@@ -331,16 +332,14 @@ impl<'v> Step<'v> {
     /// Nobody knows what a picture says that couldn't be read.
     fn picture(&self) -> Fact<'v> {
         let all = self.kind == Kind::Agrees && (self.dialog || self.small);
-        let close = self.kind == Kind::Agrees || close::unread(self.view, self.around, self.c, true);
-        let risk = if close { Risk::Unread } else { Risk::Unclear };
-        Fact::from(nameless(self.around, self.c.id, all, true).then_some(risk))
+        Fact::from(nameless(self.around, self.c.id, all, true).then_some(Risk::Unread))
     }
 
     /// What wasn't read and would count for this step: its name, what is close, and for an answer all that is there.
     fn unread(&self) -> Option<Risk> {
         let answers = matches!(self.kind, Kind::Agrees | Kind::Refuses);
         let any = answers && (self.view.cut || nameless(self.around, self.c.id, true, false));
-        if any || !legible(self.c) || close::unread(self.view, self.around, self.c, false) {
+        if any || !legible(self.c) || close::unread(self.view, self.around, self.c) {
             return Some(Risk::Unread);
         }
         self.partly().then_some(Risk::Unclear)

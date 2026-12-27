@@ -9,15 +9,13 @@ use crate::view::{Control, Role, View};
 const CLOSE: usize = 5;
 
 /// Whether something that couldn't be read stands close to it: a few things before or after it, in its own row or group,
-/// or anywhere in its dialog. A window that wasn't read whole counts where reading ended as close as that. `picture`: a
-/// picture, and otherwise a text or a box.
-pub(crate) fn unread(view: &View, around: &[Control], c: &Control, picture: bool) -> bool {
-    let hidden = |all: &[Control]| all.iter().any(|o| o.id != c.id && unreadable(o, picture));
-    let cut = view.cut && !picture;
+/// or anywhere in its dialog. A window that wasn't read whole counts where reading ended as close as that.
+pub(crate) fn unread(view: &View, around: &[Control], c: &Control) -> bool {
+    let hidden = |all: &[Control]| all.iter().any(|o| o.id != c.id && unreadable(o, false));
     if let Some(dialog) = view.dialog(c.id) {
-        return cut || hidden(dialog);
+        return view.cut || hidden(dialog);
     }
-    let Some(at) = view.controls.iter().position(|o| o.id == c.id) else { return cut || hidden(around) };
+    let Some(at) = view.controls.iter().position(|o| o.id == c.id) else { return view.cut || hidden(around) };
     let to = view.controls.len().min(at + CLOSE + 1);
     let own = part(view, around, c);
     let own = if own.first().is_some_and(|f| matches!(f.role, Role::Row | Role::Group)) { own } else { &[] };
@@ -25,5 +23,5 @@ pub(crate) fn unread(view: &View, around: &[Control], c: &Control, picture: bool
         |all: &[Control]| all.last().is_some_and(|l| view.controls.last().is_some_and(|v| v.id == l.id));
     hidden(&view.controls[at.saturating_sub(CLOSE)..to])
         || hidden(own)
-        || cut && (at + CLOSE >= view.controls.len() || last(own))
+        || view.cut && (at + CLOSE >= view.controls.len() || last(own))
 }

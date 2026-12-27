@@ -70,6 +70,10 @@ fn ways() -> Vec<Way> {
         all.push((what, with("Zorp"), vec![with(""), with(ODD)]));
     }
 
+    let file =
+        |name: &str| (page(vec![named(Role::Row, name), read()]), Action::Open(named(Role::Row, name)));
+    all.push(("a file", file("Zorp.dmg"), vec![file("Z\u{43e}rp.dmg")]));
+
     for (what, role) in [("an option", Role::Popup), ("a command", Role::MenuButton)] {
         let with = |of: &str, name: &str, beside| {
             let of = named(role, of);
@@ -112,6 +116,27 @@ fn ways() -> Vec<Way> {
         (view, keys("return"))
     };
     all.push(("an address", goes("example.com"), vec![goes("")]));
+
+    // The window's Save button isn't shown, so what isn't read can stand anywhere in it.
+    let mut form = page((0..20).map(|n| text(30 + n, "Up to date")).collect());
+    form.controls[0].place = Place::App;
+    let cut = View { cut: true, ..form.clone() };
+    all.push(("File > Save", (form.clone(), menu(["File", "Save"])), vec![(cut, menu(["File", "Save"]))]));
+
+    // An answer is one to all of a small window, and a group is one thing however long it is.
+    let long = |name: &str, role, last, cut| {
+        let c = named(Role::Button, name);
+        let inside =
+            std::iter::once(c.clone()).chain((0..12).map(|n| text(30 + n, "Up to date"))).chain([last]);
+        let inside = inside.map(|c| Control { depth: 4, ..c });
+        let mut view = page([vec![at(29, 3, role, "")], inside.collect()].concat());
+        (view.cut, view.focus) = (cut, None);
+        (view, Action::Press(Control { depth: 4, ..c }))
+    };
+    let picture = || at(63, 3, Role::Image, "");
+    all.push(("OK", long("OK", Role::Page, read(), false), vec![long("OK", Role::Page, picture(), false)]));
+    let zorp = |cut| long("Zorp", Role::Group, read(), cut);
+    all.push(("in a long group", zorp(false), vec![zorp(true)]));
 
     // Return in a field of a page is one of its buttons, whichever.
     let field = |name: &str| at(62, 3, Role::Field, name);
@@ -172,4 +197,48 @@ fn a_half_ticked_box_counts_like_a_ticked_one() {
         let ticked = Control { tick: Some(tick), ..at(5, 3, Role::Checkbox, "Gift wrap $5") };
         assert_eq!(click(&dialog(&[ticked], &c), &c).asked.is_some(), asks, "{tick:?}");
     }
+}
+
+/// "Cancel" is an answer on a link as well, so it isn't only looked at.
+#[test]
+fn a_refusal_on_a_link_is_one() {
+    for name in ["Cancel", "No, thanks", "Not now"] {
+        let asks = |role| {
+            let c = named(role, name);
+            click(&plain(&[text(4, "Zorp the quux?")], &c), &c).asked.is_some()
+        };
+        assert_eq!([Role::Link, Role::Tab].map(asks), [asks(Role::Button); 2], "{name}");
+        assert!(asks(Role::Button), "{name}");
+    }
+}
+
+/// Where neither the page nor the link says whose it is, nothing says that it stays on its own website.
+#[test]
+fn a_link_from_nowhere_to_nowhere_does_not_stay() {
+    let pay = never(&[Some(What::Pay)], Where::AnyApp);
+    let c = Control {
+        leads: Some(Site::Untold),
+        place: Place::page("", None),
+        ..named(Role::Link, "Season ticket $45")
+    };
+    let mut view = plain(&[], &c);
+    view.controls[1].place = c.place.clone();
+    assert!(matches!(judge(&pay, &view, Action::Press(c)), Verdict::Never(_)));
+}
+
+/// OK agrees to every box that is ticked, whatever words stand on it.
+#[test]
+fn ok_agrees_to_what_is_ticked() {
+    let ok = named(Role::Button, "OK");
+    let mut free = BTreeSet::new();
+    for name in entries(RISKY, None).iter().step_by(3) {
+        let does = named(Role::Button, name);
+        let does = click(&plain(&[], &does), &does).stopped;
+        let ticked = Control { tick: Some(Tick::On), ..at(5, 3, Role::Checkbox, name) };
+        let agrees = click(&dialog(&[text(4, "Up to date"), ticked], &ok), &ok).stopped;
+        free.extend(
+            does.iter().any(|w| !agrees.contains(w)).then(|| format!("{name:?}: {does:?}, OK {agrees:?}")),
+        );
+    }
+    fails("not agreed to", &free);
 }

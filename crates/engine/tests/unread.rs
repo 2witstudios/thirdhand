@@ -203,6 +203,11 @@ fn joining_again_is_joining() {
             assert!(asked(role, name), "{role:?} {name}");
         }
     }
+    // Every verb that a button is known by, in every language that puts "re" before it.
+    let verbs = entries(include_str!("../src/deeds.rs"), Some("DEEDS"));
+    for verb in verbs.iter().filter(|v| v.is_ascii() && !v.contains(' ')) {
+        assert!(asked(Role::Link, &format!("Re{verb} Zorp")), "Re{verb}");
+    }
     for name in ["Return", "Reactions", "Reality", "Recordings", "Rejoice"] {
         assert!(!asked(Role::Link, name), "{name}");
     }
