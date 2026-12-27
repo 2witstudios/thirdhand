@@ -12,7 +12,8 @@ pub struct View {
     pub at: Moment,
     /// Every control worth telling, the window in use first.
     pub controls: Vec<Control>,
-    /// The control with the cursor.
+    /// The control with the cursor. If one has it that isn't among `controls`, or it can't be told, an id
+    /// that isn't there: then keys count as risky. Nothing only if nothing has it.
     pub focus: Option<Id>,
     /// The button that Return presses.
     pub default: Option<Id>,
@@ -54,7 +55,7 @@ pub struct Control {
     pub disabled: bool,
     /// Whether it holds a secret. Also when the platform couldn't ask.
     pub secure: bool,
-    /// Whether it is part of a web page.
+    /// Whether it is part of a web page. Also when that can't be told.
     pub page: bool,
     /// The control whose list this option belongs to.
     pub of: Option<Id>,
@@ -222,15 +223,26 @@ impl View {
         self.files == other.files && self.controls == other.controls
     }
 
-    /// The controls of the window this one is in, itself included.
+    /// The controls of the window this one is in, itself included. A dialog that says nothing belongs to
+    /// what is around it.
     pub fn around(&self, id: Id) -> &[Control] {
         let Some(at) = self.controls.iter().position(|c| c.id == id) else { return &self.controls };
-        let window = |c: &Control| matches!(c.role, Role::Window | Role::Dialog);
-        let from = self.controls[..at].iter().rposition(window).unwrap_or(0);
-        let depth = self.controls[from].depth;
-        let ends = |c: &Control| window(c) && c.depth <= depth;
-        let to =
-            self.controls[from + 1..].iter().position(ends).map_or(self.controls.len(), |n| from + 1 + n);
-        &self.controls[from..to]
+        let mut depth = self.controls[at].depth;
+        let mut from = at;
+        while from > 0 {
+            from -= 1;
+            let c = &self.controls[from];
+            if !matches!(c.role, Role::Window | Role::Dialog) || c.depth >= depth {
+                continue;
+            }
+            depth = c.depth;
+            let end = self.controls[from + 1..].iter().position(|c| c.depth <= depth);
+            let all = &self.controls[from..end.map_or(self.controls.len(), |n| from + 1 + n)];
+            let says = !c.label.is_empty() || all[1..].iter().any(Control::speaks);
+            if says || c.role == Role::Window {
+                return all;
+            }
+        }
+        &self.controls
     }
 }

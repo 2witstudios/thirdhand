@@ -9,9 +9,10 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::find::Refs;
+use crate::front::OneFront;
 use crate::guard::{Ask, Caller, Case, Guard, Verdict};
 use crate::hands::{Action, App, Hands, Kind, Scope};
-use crate::receipt::Receipt;
+use crate::receipt::{Receipt, failed};
 use crate::report;
 use crate::run::Run;
 use crate::step;
@@ -113,7 +114,7 @@ pub struct Engine {
     guard: Guard,
     limits: Limits,
     chairs: Mutex<HashMap<u64, Arc<Chair>>>,
-    one_front: Mutex<()>,
+    one_front: OneFront,
     stopped: AtomicBool,
 }
 
@@ -155,9 +156,18 @@ impl Engine {
         filter: Option<&str>,
     ) -> Outcome {
         let Some(name) = app.filter(|a| !a.trim().is_empty()) else { return self.apps(call) };
+        if file.is_some_and(|f| !full_path(f)) {
+            return Outcome::error("`file` has to be a full path. An address isn't one. Nothing was done.");
+        }
         let result = self.admitted(call, name).and_then(|app| {
-            let app = if app.running && file.is_none() { app } else { self.open(call, name, app, file)? };
-            self.seated(call, app, |watch, seat| {
+            let running = app.running;
+            let app = if running { app } else { self.open(call, name, app, file)? };
+            self.seated(call, app, |mut watch, seat| {
+                // Not while another agent is at work in it.
+                if let Some(file) = file.filter(|_| running) {
+                    let app = watch.app.clone();
+                    watch.app = self.open(call, name, app, Some(file)).map_err(failed)?;
+                }
                 let view = watch.read(Scope::Whole)?;
                 let mut seat = seat.borrow_mut();
                 seat.refs.learn(&view);
@@ -337,6 +347,12 @@ impl Drop for Taken<'_> {
         *lock(&self.chair.seat) = self.seat.take();
         self.chair.free.notify_one();
     }
+}
+
+/// `/a/b.txt`, or `C:\\a\\b.txt`.
+fn full_path(file: &str) -> bool {
+    let drive = file.as_bytes().get(1..3).is_some_and(|b| b[0] == b':' && (b[1] == b'\\' || b[1] == b'/'));
+    file.starts_with(['/', '\\']) || drive
 }
 
 fn words(receipt: Receipt) -> String {

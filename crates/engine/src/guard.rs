@@ -4,13 +4,14 @@
 //! A verdict comes from who is asking (trust), what the person agreed to beforehand (a job) and what
 //! will really happen (the step, as the app names it).
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::hands::{Action, App, Kind, Moment, Ticket};
 use crate::job::Job;
-use crate::risk::{self, Risk};
-use crate::text::clip;
-use crate::view::{Role, View};
+use crate::risk::{self, Found, Risk};
+use crate::text::{clip, plainly};
+use crate::view::{Control, View};
 
 /// How far the person trusts an agent. Ordered: a child gets the lower of its own and its parent's.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
@@ -47,6 +48,8 @@ struct Leave {
     action: Action,
     ticket: Ticket,
     basis: Basis,
+    /// What it answers, if it was more than an ordinary step.
+    question: Option<Question>,
 }
 
 /// Why something was allowed.
@@ -82,6 +85,12 @@ impl Permit {
     pub fn basis(&self) -> Basis {
         self.0.basis
     }
+
+    /// Gives it back unspent, for the leave it came from. That is good for the very same thing again.
+    pub(crate) fn unspent(self) -> Option<Yes> {
+        let Leave { basis, question, .. } = *self.0;
+        question.map(|question| Yes { question, basis })
+    }
 }
 
 /// What the person is asked. The app's own words are in it: show them as text, never as anything else.
@@ -97,6 +106,9 @@ pub struct Question {
     pub what: String,
     /// Who asks.
     pub caller: String,
+    /// Which control it is about, all that was read of it, and what the fields around it hold. If any of
+    /// that changes, it is another question.
+    exactly: u64,
 }
 
 /// The person, as far as the engine can reach them.
@@ -106,9 +118,12 @@ pub trait Ask: Sync {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> bool;
 }
 
-/// The person's yes to one question. Only an answer makes one.
+/// Leave that was given for one question: the person's yes, or a job's. Only an answer makes one.
 #[derive(Debug)]
-pub struct Yes(Question);
+pub struct Yes {
+    question: Question,
+    basis: Basis,
+}
 
 /// What the guard says.
 #[derive(Debug)]
@@ -149,37 +164,30 @@ impl Guard {
         if let Err(why) = self.admits(caller, &app) {
             return Verdict::Never(why);
         }
-        if let Some(why) = forbidden(&app, &action) {
+        if let Some(why) = forbidden(&app, &action, view) {
             return Verdict::Never(why.to_owned());
         }
-        let basis = match risk::of(&app, &action, view, marked) {
-            None => Basis::Ordinary,
-            Some(_) if caller.trust == Trust::Full => Basis::Full,
-            Some((risk, what)) => {
-                let window = view.controls.iter().find(|c| matches!(c.role, Role::Window | Role::Dialog));
-                let question = Question {
-                    app: app.name.clone(),
-                    window: window.map_or(String::new(), |w| clip(&w.label, 100)),
-                    risk,
-                    what,
-                    caller: clip(&caller.name, 40),
-                };
-                if yes.is_some_and(|y| y.0 == question) {
-                    Basis::Person
-                } else if caller.job.as_ref().is_some_and(|j| j.covers(&app, risk, now)) {
-                    Basis::Job
-                } else {
-                    return Verdict::Ask(question);
-                }
-            }
-        };
+        let (mut basis, mut question) = (Basis::Ordinary, None);
+        if let Some(found) = risk::of(&app, &action, view, marked) {
+            let asked = asking(&app, &action, view, &found, &caller.name);
+            basis = if caller.trust == Trust::Full {
+                Basis::Full
+            } else if let Some(yes) = yes.filter(|y| y.question == asked) {
+                yes.basis
+            } else if caller.job.as_ref().is_some_and(|j| j.covers(&app, &found.risks, now)) {
+                Basis::Job
+            } else {
+                return Verdict::Ask(asked);
+            };
+            question = Some(asked);
+        }
         let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
-        Verdict::Go(Permit(Box::new(Leave { app, action, ticket, basis })))
+        Verdict::Go(Permit(Box::new(Leave { app, action, ticket, basis, question })))
     }
 
     /// Asks the person.
     pub fn ask(&self, person: &dyn Ask, question: Question, over: &dyn Fn() -> bool) -> Option<Yes> {
-        (person.ask(&question, over) && !over()).then_some(Yes(question))
+        (person.ask(&question, over) && !over()).then_some(Yes { question, basis: Basis::Person })
     }
 }
 
@@ -198,8 +206,32 @@ pub struct Case<'a> {
     pub now: Moment,
 }
 
+/// The question a risky step comes to.
+fn asking(app: &App, action: &Action, view: &View, found: &Found, caller: &str) -> Question {
+    let control = action.control();
+    let around =
+        control.or(view.focus.and_then(|f| view.get(f))).map_or(&view.controls[..], |c| view.around(c.id));
+    let mut all = DefaultHasher::new();
+    control.map(|c| c.id).hash(&mut all);
+    if let Action::Pick { option, .. } = action {
+        option.id.hash(&mut all);
+    }
+    found.exactly.hash(&mut all);
+    // What would be sent off with it.
+    let fields = around.iter().filter(|c: &&Control| c.role.writes());
+    fields.for_each(|c| (c.id, &c.value).hash(&mut all));
+    Question {
+        app: clip(&plainly(&app.name), 60),
+        window: around.first().map_or(String::new(), |w| clip(&plainly(&w.label), 100)),
+        risk: found.risk(),
+        what: found.what.clone(),
+        caller: clip(&plainly(caller), 40),
+        exactly: all.finish(),
+    }
+}
+
 /// What nobody's trust allows.
-fn forbidden(app: &App, action: &Action) -> Option<&'static str> {
+fn forbidden(app: &App, action: &Action, view: &View) -> Option<&'static str> {
     let secret = "thirdhand doesn't type passwords. Ask the person to.";
     match action {
         Action::Write(c, _) | Action::Set(c, _) if c.secure => Some(secret),
@@ -209,6 +241,10 @@ fn forbidden(app: &App, action: &Action) -> Option<&'static str> {
         {
             Some(secret)
         }
+        // Edit > Paste types as well as any keys do.
+        Action::Menu(_) if view.focus.and_then(|f| view.get(f)).is_some_and(|c| c.secure) => Some(
+            "The cursor is in a password field, where thirdhand does nothing. Click somewhere else first.",
+        ),
         Action::Start(_) if !app.running && !app.installed => {
             Some("It isn't where apps are installed, so it won't be opened.")
         }

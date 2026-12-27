@@ -1,11 +1,31 @@
 //! Text that came from an app: cut to size, kept on one line, and unable to end the marks around it.
 
+use unicode_normalization::UnicodeNormalization;
+
 /// Characters of a label or value an agent sees.
 const LONGEST: usize = 160;
 
 /// A label or value as part of a line.
 pub(crate) fn one_line(s: &str) -> String {
-    clip(&s.replace("\r\n", "⏎").replace(['\n', '\r', '\u{2028}', '\u{2029}'], "⏎"), LONGEST)
+    clip(&flat(s), LONGEST)
+}
+
+/// Without anything that starts a new line, or turns what follows around so that it reads as something else.
+pub(crate) fn flat(s: &str) -> String {
+    let breaks = ['\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'];
+    let turns = |c: char| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}') || c.is_control();
+    let one = s.replace("\r\n", "⏎").replace(breaks, "⏎");
+    one.chars().filter(|c| !turns(*c)).collect()
+}
+
+/// For the person to read before they say yes: nothing unseen in it, and of a long text both ends.
+pub(crate) fn plainly(s: &str) -> String {
+    let clear: Vec<char> = flat(s).chars().filter(|c| !invisible(*c)).collect();
+    if clear.len() <= 240 {
+        return clear.into_iter().collect();
+    }
+    let end = |part: &[char]| part.iter().collect::<String>();
+    format!("{} … {}", end(&clear[..120]), end(&clear[clear.len() - 110..]))
 }
 
 /// At most this many characters, and a sign that there was more.
@@ -18,7 +38,7 @@ pub(crate) fn clip(s: &str, most: usize) -> String {
 
 /// Lines from an app, marked as the app's words and not the user's.
 pub(crate) fn fence(app: &str, lines: &[String]) -> String {
-    let name: String = app.chars().filter(|c| !"<>\"\r\n".contains(*c)).collect();
+    let name: String = flat(app).chars().filter(|c| !"<>\"".contains(*c)).collect();
     format!("<window app=\"{name}\">\n{}\n</window>", harmless(&lines.join("\n")))
 }
 
@@ -39,13 +59,15 @@ fn opens_mark(after: &str) -> bool {
 /// Characters that take no room, so a mark with them inside looks like one without.
 pub(crate) fn invisible(c: char) -> bool {
     c.is_control()
-        || matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+        || matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}' | '\u{180b}'..='\u{180d}' | '\u{2800}' | '\u{3164}' | '\u{ffa0}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
             | '\u{2060}'..='\u{206f}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{e0000}'..='\u{e0fff}')
 }
 
 /// A label as it is compared: without capitals, the dots that promise a dialog, or a final colon.
 pub(crate) fn plain(label: &str) -> String {
     label
+        .nfc()
+        .collect::<String>()
         .to_lowercase()
         .replace('…', "")
         .replace("...", "")

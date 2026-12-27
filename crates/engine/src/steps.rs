@@ -5,8 +5,8 @@ use std::time::Duration;
 use crate::chord::Chord;
 use crate::find;
 use crate::hands::{Action, Menu, MenuItem, Scope};
+use crate::meaning;
 use crate::receipt::{Evidence, Reason, Receipt, failed, number};
-use crate::risk;
 use crate::run::Run;
 use crate::step::{Step, Verb};
 use crate::text::plain;
@@ -63,6 +63,9 @@ impl<'a> Run<'a> {
             if !c.role.writes() {
                 return Err(failed("It takes no text."));
             }
+            if c.role != Role::Area && text.contains(['\n', '\r']) {
+                return Err(failed("It takes one line. A line break in it could send it off."));
+            }
             Ok(Action::Write(c, text.to_owned()))
         })
     }
@@ -80,7 +83,7 @@ impl<'a> Run<'a> {
             let showing: Vec<Control> = run.seen.options(of.id).cloned().collect();
             let options: Vec<&Control> = showing.iter().collect();
             let trusted = run.trusted();
-            match find::option(asked, &options, |name| !trusted && risk::name(name).is_some()) {
+            match find::option(asked, &options, |name| !trusted && !meaning::name(name).is_empty()) {
                 Some(option) => Ok(Action::Pick { of: of.clone(), option: usable(option.clone())? }),
                 None => {
                     let names = options.iter().filter(|o| !o.label.is_empty()).map(|o| o.line()).collect();
@@ -197,7 +200,7 @@ impl<'a> Run<'a> {
     }
 
     fn wait(&mut self, text: &str, limit: Duration) -> Result<Receipt, Receipt> {
-        self.in_front = false;
+        self.stays_in_front = false;
         let began = self.watch.now();
         let end = began + limit;
         // The window before the last action, or as it was when nothing was done yet.
@@ -225,13 +228,6 @@ impl<'a> Run<'a> {
             }
             self.watch.pause(end)?;
         }
-    }
-
-    fn front(&mut self) -> Result<Receipt, Receipt> {
-        let forward = self.forward()?;
-        self.in_front = true;
-        let _one = self.one_front.lock().unwrap_or_else(|broken| broken.into_inner());
-        Ok(self.watch.borrow(forward, &self.seen)?.seen())
     }
 }
 

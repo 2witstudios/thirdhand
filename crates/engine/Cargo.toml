@@ -10,6 +10,8 @@ repository.workspace = true
 [dependencies]
 # steps come as JSON, and what is wrong with them has to be said exactly
 serde_json = "1"
+# one label can be written with different characters, and has to be judged and found as one
+unicode-normalization = "0.1"
 
 [dev-dependencies]
 # sees that code which forges a receipt or skips the guard does not compile

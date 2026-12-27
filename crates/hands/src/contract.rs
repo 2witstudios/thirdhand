@@ -109,7 +109,9 @@ fn permit(s: &dyn Stage, action: Action) -> Checked<Permit> {
 fn act(s: &dyn Stage, action: Action) -> Checked<(Answer, Ticket)> {
     let permit = permit(s, action)?;
     let ticket = permit.ticket();
-    timed(s, "act", |h| h.act(permit)).map(|a| (a, ticket)).map_err(|e| format!("act: {e:?}"))
+    timed(s, "act", |h| h.act(permit, h.now() + LONGEST_CALL))
+        .map(|a| (a, ticket))
+        .map_err(|e| format!("act: {e:?}"))
 }
 
 /// Waits for something to be true, going by events.
@@ -234,7 +236,7 @@ fn changed(s: &dyn Stage) -> Result {
     act(s, Action::Press(before))?;
     until(s, "its new name", |_| Ok(view(s)?.shows("After")))?;
     let told = s.told().len();
-    let used = s.hands().act(stale);
+    let used = s.hands().act(stale, s.hands().now() + LONGEST_CALL);
     ensure(matches!(used, Err(Trouble::Changed | Trouble::Gone)), || {
         format!("used what had changed: {used:?}")
     })?;
@@ -243,7 +245,7 @@ fn changed(s: &dyn Stage) -> Result {
 
 fn disabled(s: &dyn Stage) -> Result {
     let off = control(&view(s)?, "Off")?;
-    let used = s.hands().act(permit(s, Action::Press(off))?);
+    let used = s.hands().act(permit(s, Action::Press(off))?, s.hands().now() + LONGEST_CALL);
     ensure(matches!(used, Err(Trouble::Disabled)), || format!("{used:?}"))
 }
 
@@ -296,7 +298,7 @@ fn fronts(s: &dyn Stage) -> Result {
     ensure(theirs != Some(app.run), || "the form should start behind another app".to_owned())?;
     let save = h.menu(&app, Menu::Keys(&Chord::parse("cmd+s")?)).map_err(|e| format!("{e:?}"))?;
     let item = save.into_iter().next().ok_or("no Save")?;
-    let mut permit = match h.act(permit(s, Action::Menu(item))?) {
+    let mut permit = match h.act(permit(s, Action::Menu(item))?, h.now() + LONGEST_CALL) {
         Err(Trouble::NeedsFront(unused)) => unused,
         // Some platforms can choose it from behind, and that is better.
         Ok(answer) => {
@@ -312,7 +314,7 @@ fn fronts(s: &dyn Stage) -> Result {
     ensure(h.person().front == Some(app.run), || "it didn't come forward".to_owned())?;
     let end: Moment = h.now() + Duration::from_secs(2);
     let answer = loop {
-        match h.act(permit) {
+        match h.act(permit, h.now() + LONGEST_CALL) {
             Err(Trouble::NeedsFront(unused)) if h.now() < end => permit = unused,
             Ok(answer) => break answer,
             other => return Err(format!("in front: {other:?}")),

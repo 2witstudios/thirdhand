@@ -13,9 +13,15 @@
 pub mod chord;
 pub mod engine;
 mod find;
+mod front;
 pub mod guard;
 pub mod hands;
 pub mod job;
+mod letters;
+mod lexicon;
+mod looks;
+mod meaning;
+mod more;
 pub mod receipt;
 mod report;
 pub mod risk;
