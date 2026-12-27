@@ -294,8 +294,6 @@ unsafe extern "system" fn heard(
     if event == EVENT_SYSTEM_FOREGROUND {
         let window = window.0 as isize;
         let ago = Duration::from_millis((tick() as u32).wrapping_sub(at).into());
-        let is = if crate::desk::front() == Some(window) { "is" } else { "is not yet, or no longer," };
-        clock::trace(&format!("reported after {} ms, and {is} in front", ago.as_millis()));
         return front::came(window, Moment(clock::now().0.saturating_sub(ago)));
     }
     // A blinking cursor or a window that moved shows nothing else.

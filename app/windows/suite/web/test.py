@@ -1,10 +1,8 @@
 """Working in a web page in Chrome, behind another app. The page's own record decides, not what the window shows."""
-import os, pathlib, sys, time; sys.path[:0] = [str(pathlib.Path(__file__).parent.parent), str(pathlib.Path(__file__).parent)]
+import pathlib, sys, time; sys.path[:0] = [str(pathlib.Path(__file__).parent.parent), str(pathlib.Path(__file__).parent)]
 import mcp
 from mcp import *; from web import CHROME_ID, Web, front_app; from here import keep, minimise
 bad = []; did = []
-trace = os.environ.get("TRACE")
-def mark(name): trace and open(trace, "a").write(f"{round(time.time() * 1000)} == {name}\n")
 def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:1500]}"), flush=True); ok or (bad.append(name), keep(name, page=w.state, front=front_app(), when=sorted(did + getattr(globals().get("watch"), "moves", []))))
 c = start(full=True); w = Web(); a = str(w.pid); was = front_app(); watch = Watch().__enter__()
 def told(**want):
@@ -12,7 +10,7 @@ def told(**want):
     while time.time() < end and any(w.state[k] != v for k, v in want.items()): time.sleep(.02)
     return all(w.state[k] == v for k, v in want.items())
 def step(name, want, *steps):
-    did.append((round(time.time(), 3), name)); mark(name); ok, out, ms = c.act(a, *steps); mark("over"); check(f"{name} ({ms} ms)", ok and told(**want), (out, {k: w.state[k] for k in want})); return out
+    did.append((round(time.time(), 3), name)); ok, out, ms = c.act(a, *steps); check(f"{name} ({ms} ms)", ok and told(**want), (out, {k: w.state[k] for k in want})); return out
 try:
     check("another app is in front", "chrome" not in was.lower(), was)
     ok, out, ms = c.look(a); check(f"the first look has the page ({ms} ms)", 'page "Hand Store"' in out and '"Below the fold"' in out, out)
@@ -41,5 +39,4 @@ try:
     c = start(); c.look(a)
     ok, out, _ = c.act(a, ("click", "Add for Review")); check("sending for review is asked about", not ok and "didn't allow" in out and w.state["submitted"] == 0, out)
 finally: w.close(); mcp.stop(); mcp.not_confirmed()
-trace and print("\n".join("trace " + l for l in open(trace).read().splitlines()))
 print(f"{len(bad)} failed"); sys.exit(bool(bad))

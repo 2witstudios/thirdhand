@@ -59,7 +59,6 @@ fn ask_for(window: isize) {
     if desk::answers(front, clock::now() + quirks::HANGS) {
         join_for(window, front);
     } else {
-        clock::trace("the app in front hangs; joined apart");
         drop(std::thread::spawn(move || join_for(window, front)));
     }
 }
@@ -179,7 +178,6 @@ pub(crate) fn came(window: isize, when: Moment) {
     // What had it may be gone, and then nothing was in front but the desktop.
     let back = back.map(|b| if desk::app_of(b) == 0 { desk::shell() } else { b });
     if let Some(back) = back.filter(|b| desk::app_of(*b) != pid) {
-        clock::trace(&format!("{} came, back to {}", desk::class(window), desk::class(back)));
         ask_for(back);
     }
 }

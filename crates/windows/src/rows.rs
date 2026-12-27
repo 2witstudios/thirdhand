@@ -21,6 +21,9 @@ pub(crate) type Tables = HashMap<Vec<i32>, Vec<(Vec<i32>, Vec<Node>)>>;
 /// millisecond or two.
 const PATIENCE: Duration = Duration::from_millis(900);
 
+/// Kept for the rest of the window: half the rows in time are worth more than all of them too late.
+const REST: Duration = Duration::from_millis(300);
+
 /// How often a list that fails is asked from the start again.
 const AGAIN: usize = 3;
 
@@ -29,9 +32,10 @@ pub(crate) type Lists = HashMap<Vec<i32>, (Vec<Element>, bool)>;
 
 /// Newer toolkits make a row only when it comes into view. Asked one by one, their lists do name the
 /// others. Nothing if this one can't be asked.
-fn named(list: &Element) -> Option<(Vec<Element>, bool)> {
+fn named(list: &Element, until: Moment) -> Option<(Vec<Element>, bool)> {
     let p = list.can::<IUIAutomationItemContainerPattern>(UIA_ItemContainerPatternId)?;
-    let mut end = clock::now() + PATIENCE;
+    let patience = || clock::now() + PATIENCE.min(clock::left(until).saturating_sub(REST));
+    let mut end = patience();
     let mut last: Option<Element> = None;
     let mut all: Vec<Element> = Vec::new();
     let mut failed = 0;
@@ -55,7 +59,7 @@ fn named(list: &Element) -> Option<(Vec<Element>, bool)> {
         };
         if all.is_empty() {
             // An app asked for the first time may take that long to begin.
-            end = clock::now() + PATIENCE;
+            end = patience();
         }
         // Read right away: what stands for a row that isn't made may be gone after the next search.
         all.push(next.again().unwrap_or_else(|_| next.clone()));
@@ -70,10 +74,10 @@ fn kept_back(
     list: &Element,
     kids: &mut Vec<Element>,
     was: Option<(Vec<Element>, bool)>,
+    until: Moment,
 ) -> (Vec<Element>, bool) {
-    let Some((all, mut complete)) = was.or_else(|| named(list)) else { return (Vec::new(), true) };
+    let Some((all, mut complete)) = was.or_else(|| named(list, until)) else { return (Vec::new(), true) };
     let end = clock::now() + quirks::CLOSING;
-    clock::trace(&format!("  a list names {} rows and has {}", all.len(), kids.len()));
     if all.len() <= kids.iter().filter(|k| is_row(k)).count() {
         return (all, complete);
     }
@@ -95,12 +99,6 @@ fn kept_back(
             None => complete = false,
         }
     }
-    clock::trace(&format!(
-        "  so {} of its rows are read, {} without a name, and {} others",
-        rows.len(),
-        rows.iter().filter(|r| r.text(UIA_NamePropertyId).is_empty()).count(),
-        made.len()
-    ));
     rows.extend(made.into_values());
     kids.extend(rows.iter().cloned());
     kids.extend(rest);
@@ -175,7 +173,7 @@ impl Walk {
         if self.held.is_none() && e.yes(UIA_IsItemContainerPatternAvailablePropertyId) {
             let list = e.number_in_system();
             let was = self.lists.remove(&list);
-            let (rows, complete) = kept_back(e, &mut kids, was);
+            let (rows, complete) = kept_back(e, &mut kids, was, self.until);
             all = complete;
             self.cut |= !all;
             self.named.insert(list, (rows, complete));

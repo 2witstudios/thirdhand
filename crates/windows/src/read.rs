@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use hands::{Chord, Control, Role, Tick};
+use hands::{Chord, Control, Moment, Role, Tick};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::{BS_DEFPUSHBUTTON, ES_MULTILINE};
 
@@ -66,6 +66,8 @@ pub(crate) struct Walk {
     /// The rows of lists that keep some back, from the last read and from this one.
     pub(crate) lists: Lists,
     pub(crate) named: Lists,
+    /// When whoever asked stops waiting.
+    pub(crate) until: Moment,
     visited: usize,
     seen: HashSet<Vec<i32>>,
 }
@@ -100,8 +102,8 @@ pub(crate) fn sort(e: &Element) -> UIA_CONTROLTYPE_ID {
 
 impl Walk {
     /// With the tables as they were, it takes from there the rows that are out of view.
-    pub(crate) fn new(held: Option<Tables>, used: Option<Key>, lists: Lists) -> Walk {
-        Walk { held, used, lists, ..Walk::default() }
+    pub(crate) fn new(held: Option<Tables>, used: Option<Key>, lists: Lists, until: Moment) -> Walk {
+        Walk { held, used, lists, until, ..Walk::default() }
     }
 
     pub(crate) fn go(&mut self, e: &Element, around: &Around) {

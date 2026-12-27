@@ -106,11 +106,7 @@ impl Windows {
         }
         let session = self.session(permit.app())?;
         let mut session = lock(&session);
-        let what = format!("{:?}", permit.action());
-        clock::trace(&format!("do {}", what.chars().take(24).collect::<String>()));
-        let answer = act::act(&mut session, permit, until);
-        clock::trace(&format!("did: {answer:?}"));
-        answer
+        act::act(&mut session, permit, until)
     }
 }
 
