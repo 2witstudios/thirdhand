@@ -6,6 +6,7 @@ mod ask;
 pub mod bounds;
 pub mod brief;
 pub mod check;
+mod declare;
 pub mod fill;
 mod groups;
 pub mod kept;
@@ -20,7 +21,9 @@ pub mod person;
 pub mod picture;
 mod place;
 pub mod plan;
+pub mod privacy;
 pub mod project;
+mod record;
 pub mod secrets;
 mod shop;
 mod shots;
@@ -64,6 +67,10 @@ app-store build   <brief.toml>   archives and exports the app with Xcode, on a M
 app-store upload  <brief.toml>   uploads what build made, unless Apple has it, and waits until it is processed
 app-store submit  <brief.toml>   compares all of it and names what would be submitted, with a code for it. Changes
                                  nothing. With that code after it, submits it for review, once
+app-store declare <brief.toml>   names each App Privacy answer, with a code for them. With that code after it, writes down
+                                 the person's yes. Tells Apple nothing: the answers are entered on the website
+app-store declared <brief.toml> <file>   compares the text of the App Privacy page with what was agreed to. Ends with 1
+                                 when it can be published, and with 0 when it is
 app-store status  <brief.toml>   Apple's status of the version, in one line. Changes nothing. Ends with 0 when nobody
                                  has to do anything, 4 when somebody has, 3 when Apple couldn't be read
 
@@ -90,6 +97,8 @@ pub struct Outside<'a> {
     pub programs: Programs,
     /// The folder for what it replaces, and for copies of what it sends. Only this tool uses it: never one that the brief names.
     pub keeps: Option<PathBuf>,
+    /// The text of a page, for `declared`. None on the command line, which names a file.
+    pub page: Option<String>,
 }
 
 impl std::fmt::Debug for Outside<'_> {
@@ -105,7 +114,8 @@ pub fn run(args: &[String], outside: &Outside<'_>, out: &mut dyn FnMut(&str)) ->
     let (command, path, code) = match args {
         [command, path] => (command, path, None),
         [command, path, code]
-            if outside.person.is_none() && ["store", "submit"].contains(&command.as_str()) =>
+            if outside.person.is_none()
+                && ["store", "submit", "declare", "declared"].contains(&command.as_str()) =>
         {
             (command, path, Some(code.as_str()))
         }
@@ -136,7 +146,9 @@ fn command_of(
     secrets: &RefCell<Secrets>,
     say: &mut dyn FnMut(&str),
 ) -> Result<u8, Trouble> {
-    if !["check", "compare", "fill", "build", "upload", "store", "submit", "status"].contains(&command) {
+    let known =
+        ["check", "compare", "fill", "build", "upload", "store", "submit", "status", "declare", "declared"];
+    if !known.contains(&command) {
         say(USAGE);
         return Ok(2);
     }
@@ -149,7 +161,7 @@ fn command_of(
     let dir = path.parent().unwrap_or(Path::new("."));
     let yes = outside.person.map_or(Yes::Code(code), Yes::Person);
     // These need nothing of the store page.
-    let making = ["build", "upload", "status"].contains(&command);
+    let making = ["build", "upload", "status", "declare", "declared"].contains(&command);
     let files = match if making { Ok(Files::new()) } else { check::check(&brief, dir) } {
         Ok(files) => files,
         Err(found) => return Ok(questions(&found, say)),
@@ -157,6 +169,26 @@ fn command_of(
     if command == "check" {
         say("The brief is complete. What Apple thinks of it: app-store compare");
         return Ok(0);
+    }
+    let answers = match making && command.starts_with("declare") {
+        true => match declare::answers(&brief) {
+            Ok(answers) => answers,
+            Err(found) => return Ok(questions(&found, say)),
+        },
+        false => privacy::Answers::new(),
+    };
+    if command == "declared" {
+        let page = match (&outside.page, code) {
+            (Some(page), _) => page.clone(),
+            (None, Some(file)) => {
+                std::fs::read_to_string(file).map_err(|e| Trouble::Failed(format!("{file}: {e}")))?
+            }
+            (None, None) => {
+                return Ok(questions(&["the text of the App Privacy page is missing".to_owned()], say));
+            }
+        };
+        let own = (outside.keeps.as_deref(), (outside.now)());
+        return declare::declared(&brief, &answers, &page, own, say);
     }
     let secret = |name: &str| {
         let value = (outside.env)(name).filter(|v| !v.is_empty());
@@ -214,6 +246,10 @@ fn command_of(
         return Ok(status::status(&apple, &brief.app.bundle_id, brief.app.apple_id.as_deref(), &brief, say));
     }
     let app = apple.open(&brief.app.bundle_id, brief.app.apple_id.as_deref())?;
+    if command == "declare" {
+        let own = (yes, outside.keeps.as_deref(), (outside.now)());
+        return declare::declare(&app, &brief, &answers, own, &apple.quotes(), say);
+    }
     if command == "upload" {
         upload::upload(
             &apple,

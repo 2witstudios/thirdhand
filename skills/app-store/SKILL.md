@@ -105,12 +105,24 @@ jobs:
 3. Get a yes before starting it: hosted Macs cost minutes in a private repository, and cloud signing can add to the account. In a public repository anyone can download the package.
 4. `gh run download <run> -n made -D <folder of the brief>/made`, then `app-store upload …` from here.
 
+## App Privacy
+
+No API takes or shows these answers, so the person enters them. They are legal statements in the person's name, and the store shows them for every version. Skip this when they are published and still true: ask, because the tool can't see it.
+
+1. Write `[privacy]` in the brief from what the person says. Read each type of data out; don't answer from the code alone.
+2. **`app-store declare …`** names every answer in `state` lines with a code, and sends nothing. Show the person all of them and get a yes to each. Then run it with the code.
+3. The person enters them on App Store Connect under App Privacy, and stops before **Publish**. Apple's own question there doesn't repeat the answers. Ask them to copy the whole page's text into a file beside the brief.
+4. **`app-store declared <full path>/brief.toml <file>`** compares that text with what they agreed to. Exit code 1 and "exactly what was agreed to": the person can publish. Exit code 2: the page says something else or can't be read whole, so don't publish. Exit code 4: nobody has agreed to these answers within the last day.
+5. After Publish, the person loads the page again and copies it once more. Only exit code 0, "Published: …", means that it is done.
+
+The tool finds a slip this way, not a page that somebody made up. The preview on Apple's page doesn't prove the answers either: it leaves out what the data is used for.
+
 ## Submitting
 
 Only when `fill` and `store` end with 0.
 
 1. **`app-store submit …`** changes nothing. It compares the whole brief with Apple once more, names the app, version, build and when it goes out, and ends with a code. If anything differs, there is no code.
-2. Ask the person whether the App Privacy answers are published and still true, because the tool can't see them. Then show them every `submit` line and get a yes to submitting. A yes to the brief isn't one.
+2. Ask the person whether the App Privacy answers are published and still true (above), because the tool can't see them by itself. Then show them every `submit` line and get a yes to submitting. A yes to the brief isn't one.
 3. **`app-store submit <full path>/brief.toml <code>`** submits exactly that, once. It makes a draft, puts the version in, compares everything again, and only then sends it. Then it waits for Apple's status and compares once more.
 4. Report the last line as it is: Apple's status, the build, the submission's ID, the time, and whatever else is in the same submission. Only exit code 0 means that App Review has what the brief says. "Submitted" with exit code 1 means that it has something else: say what differs or what went with it, and let the person decide whether to take it back.
 
@@ -184,6 +196,6 @@ If something else in the submission was rejected, or isn't dealt with yet, the t
 
 ## What it doesn't do
 
-- **Only on Apple's website, by the person:** the app record (Apps, +, New App), App Privacy answers (App Privacy, Publish), agreements, tax and bank, EU trader status, and App Review's messages. Ask the person to confirm that the privacy answers are published and still true; the API can't show it.
+- **Only on Apple's website, by the person:** the app record (Apps, +, New App, with what `[new_app]` in the brief says), App Privacy answers (above), agreements, tax and bank, EU trader status, whether the app is a regulated medical device (App Compliance), and App Review's messages.
 - **Not in this tool:** prices planned for later or for single countries, pre-orders, accessibility answers, in-app purchases, review attachments, creating TestFlight groups or removing a language. If a version needs one, say so.
 - **Not yet:** reading App Review's messages and sending the reply. The person does both.

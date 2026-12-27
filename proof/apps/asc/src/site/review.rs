@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Refused, Site, answers, known, refuse, text};
+use super::{Refused, Site, answers, known, note, refuse, text};
 use crate::api::review::{follow, inside};
 use crate::api::rules::open;
 use crate::api::store::{Store, Thing, to};
@@ -254,6 +254,20 @@ impl Site {
             files.push(known(&mut store, "practiceAttachments", id)?.text("name").to_owned());
         }
         message(&mut store, &of, "You", words, &files);
+        store.things.retain(|t| t.kind != "practiceDraft" || t.text("submission") != of.id);
+        Ok(json!({}))
+    }
+
+    /// Keeps the text of a reply. App Review doesn't see it, and its files aren't kept.
+    pub(super) fn draft(&self, said: &Value) -> Result<Value, Refused> {
+        let mut store = self.apple.store.borrow_mut();
+        let of = known(&mut store, "reviewSubmissions", text(said, "submission"))?;
+        if of.text("state") != "UNRESOLVED_ISSUES" {
+            return refuse("", "You can reply until you resubmit");
+        }
+        store.things.retain(|t| t.kind != "practiceDraft" || t.text("submission") != of.id);
+        let draft = json!({ "submission": of.id, "text": text(said, "text") });
+        note(&mut store, &of.app, "practiceDraft", draft);
         Ok(json!({}))
     }
 

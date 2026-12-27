@@ -3,7 +3,7 @@
 //! can be in any, and some would lead a program elsewhere, such as `CURL_CA_BUNDLE`, `DEVELOPER_DIR` and `PATH`.
 
 use std::env;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// What a program needs to find the person's home, their language and their way to the internet.
@@ -33,23 +33,38 @@ const KEPT: [&str; 18] = [
 /// Where the programs are.
 #[derive(Clone, Debug, Default)]
 pub struct Programs {
-    instead: Option<PathBuf>,
+    only: Option<PathBuf>,
 }
 
 impl Programs {
-    /// Takes those that lie in this folder instead of the system's. For tests: nothing in the program itself says so.
-    pub fn or_from(folder: PathBuf) -> Programs {
-        Programs { instead: Some(folder) }
+    /// Takes those that lie in this folder, and never the system's. For tests: nothing in the program itself says so.
+    /// Whatever yes a test gives, it can't start the real `xcodebuild` on the computer of whoever runs it.
+    pub fn only_from(folder: PathBuf) -> Programs {
+        Programs { only: Some(folder) }
     }
 
     /// Ready to be started, with nothing said to it yet.
+    ///
+    /// # Panics
+    ///
+    /// When it isn't in the folder that it has to be from.
     pub fn command(&self, name: &str) -> Command {
-        let other = self.instead.as_ref().map(|f| f.join(name)).filter(|p| p.is_file());
-        let mut command = Command::new(other.unwrap_or_else(|| system(name)));
+        let mut command =
+            Command::new(self.only.as_ref().map_or_else(|| system(name), |f| stand_in(f, name)));
         command.env_clear().env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
         command.envs(KEPT.iter().filter_map(|n| Some((n, env::var_os(n)?))));
         command
     }
+}
+
+/// An error would do for the program, but a test could take it for one that it expects.
+#[expect(clippy::panic, reason = "only a test gets here, and it has to fail")]
+fn stand_in(folder: &Path, name: &str) -> PathBuf {
+    let path = folder.join(name);
+    if !path.is_file() {
+        panic!("a test would start {name}, and there is no stand-in for it in {}", folder.display());
+    }
+    path
 }
 
 fn system(name: &str) -> PathBuf {
@@ -71,6 +86,12 @@ mod tests {
             let text = std::fs::read_to_string(&file).unwrap_or_default();
             assert!(file.ends_with("programs.rs") || !text.contains("Command::new"), "{}", file.display());
         }
+    }
+
+    #[test]
+    #[should_panic(expected = "a test would start xcodebuild, and there is no stand-in for it")]
+    fn a_test_never_gets_the_systems_own() {
+        Programs::only_from(PathBuf::from(env!("CARGO_MANIFEST_DIR"))).command("xcodebuild");
     }
 
     #[test]

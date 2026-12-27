@@ -8,6 +8,7 @@ mod building;
 mod client;
 mod closing;
 mod curl;
+mod declaring;
 mod filling;
 mod keeping;
 mod lists;
