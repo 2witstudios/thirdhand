@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use engine::hands::{Moment, Ticket};
-use engine::record::{Front, FrontRecord, SETTLES, TOUCHED, WAKES, Who};
+use engine::record::{Front, FrontRecord, SETTLES, STARTS, TOUCHED, WAKES, Who};
 
 const THEIRS: u64 = 99;
 const OURS: u64 = 1;
@@ -197,4 +197,143 @@ fn after_reports_may_have_been_missed_nothing_is_taken_back() {
     assert_eq!(record.giving_back(at(1000)), None);
     assert_eq!(record.came(OURS, at(1010), AWAY), None);
     says(&record, OURS, Who::Unknown, OURS);
+}
+
+/// Something was done to ours from behind at 1000, and the person has theirs.
+fn stirred() -> FrontRecord {
+    let mut record = FrontRecord::default();
+    assert_eq!(record.came(THEIRS, at(0), AWAY), None);
+    record.behind(OURS, BY, at(1000) + SETTLES);
+    record
+}
+
+#[test]
+fn an_app_that_comes_because_of_what_was_done_to_it_goes_back() {
+    let mut record = stirred();
+    assert_eq!(record.came(OURS, at(1000) + SETTLES, AWAY), Some(THEIRS));
+    says(&record, OURS, Who::Us(BY), THEIRS);
+    let _ = record.came(THEIRS, at(1510), AWAY);
+    says(&record, THEIRS, Who::Us(BY), THEIRS);
+    // Once more within the time it is still our doing, and later its own.
+    let mut later = record.clone();
+    assert_eq!(record.came(OURS, at(1900), AWAY), Some(THEIRS));
+    assert_eq!(later.came(OURS, at(2100), AWAY), None);
+    says(&later, OURS, Who::Itself, OURS);
+}
+
+#[test]
+fn an_app_the_person_calls_or_that_takes_longer_stays() {
+    for (when, called, by) in [(1100, JUST_NOW, Who::Person), (1501, AWAY, Who::Itself)] {
+        let mut record = stirred();
+        assert_eq!(record.came(OURS, at(when), called), None);
+        says(&record, OURS, by, OURS);
+        assert_eq!(record.giving_back(at(when + 10)), None);
+    }
+    // It was theirs when something was done to it.
+    let mut record = stirred();
+    record.behind(THEIRS, BY, at(9000));
+    let _ = record.came(THIRD, at(1010), JUST_NOW);
+    assert_eq!(record.came(THEIRS, at(1020), AWAY), None);
+    says(&record, THEIRS, Who::Itself, THEIRS);
+}
+
+#[test]
+fn what_is_done_from_behind_takes_nothing_from_a_borrowing() {
+    // To another app, while ours is in front: that one is given back.
+    let mut record = borrowing();
+    let _ = record.came(OURS, at(900), AWAY);
+    record.behind(THIRD, Ticket(8), at(2000));
+    // And to ours, which is ours for longer than that.
+    record.behind(OURS, Ticket(9), at(901));
+    assert_eq!(record.giving_back(at(1000)), Some(THEIRS));
+    let _ = record.came(THEIRS, at(1010), AWAY);
+    assert_eq!(record.giving_back(at(1020)), None);
+    // One that hangs and was given up on is ours even if the person calls it.
+    let mut record = borrowing();
+    let _ = record.giving_back(at(300));
+    record.behind(OURS, Ticket(9), at(900));
+    assert_eq!(record.came(OURS, at(800), JUST_NOW), Some(THEIRS));
+    // An answer to what was done says nothing of when it comes.
+    let mut record = FrontRecord::default();
+    let _ = record.came(THEIRS, at(0), AWAY);
+    record.behind(OURS, BY, at(0) + STARTS);
+    record.answered(OURS, at(10));
+    assert_eq!(record.came(OURS, at(2900), AWAY), Some(THEIRS));
+}
+
+#[test]
+fn an_app_the_person_comes_back_to_while_it_is_borrowed_is_theirs() {
+    let mut record = borrowing();
+    let _ = record.came(OURS, at(900), JUST_NOW);
+    says(&record, OURS, Who::Us(BY), THEIRS);
+    let _ = record.came(THEIRS, at(950), JUST_NOW);
+    // One click is for one app: this one was for theirs, and ours is there once more by itself.
+    let mut once = record.clone();
+    assert_eq!(once.came(OURS, at(990), JUST_NOW), None);
+    says(&once, OURS, Who::Us(BY), THEIRS);
+    assert_eq!(record.came(OURS, at(1090), JUST_NOW), None);
+    says(&record, OURS, Who::Person, OURS);
+    assert_eq!(record.giving_back(at(1100)), None);
+}
+
+#[test]
+fn a_question_of_the_system_changes_nothing_of_whose_the_front_is() {
+    let mut record = borrowing();
+    let _ = record.came(OURS, at(900), AWAY);
+    for when in [910, 920] {
+        record.system(at(when));
+        let Front { app, since, theirs, .. } = record.front();
+        assert_eq!((app, since, theirs), (None, at(910), Some(THEIRS)));
+    }
+    let asked = record.clone();
+    // They click it away, and the app is there again: as before.
+    assert_eq!(record.came(OURS, at(5000), JUST_NOW), None);
+    says(&record, OURS, Who::Us(BY), THEIRS);
+    assert_eq!(record.giving_back(at(5010)), Some(THEIRS));
+    // The same if it was to be given back meanwhile, however long that takes.
+    let mut record = asked.clone();
+    assert_eq!(record.giving_back(at(1000)), Some(THEIRS));
+    assert_eq!(record.came(OURS, at(5000), JUST_NOW), Some(THEIRS));
+    let _ = record.came(THEIRS, at(5010), AWAY);
+    says(&record, THEIRS, Who::Us(BY), THEIRS);
+    // Or another app comes, which they called.
+    let mut record = asked;
+    assert_eq!(record.came(THIRD, at(5000), JUST_NOW), None);
+    says(&record, THIRD, Who::Person, THIRD);
+}
+
+#[test]
+fn what_the_system_puts_in_place_of_an_app_of_ours_is_not_the_persons() {
+    let mut record = borrowing();
+    let _ = record.came(OURS, at(900), AWAY);
+    record.ended(OURS, at(950));
+    assert_eq!((record.front().app, record.front().theirs), (None, Some(THEIRS)));
+    let (mut called, mut same) = (record.clone(), record.clone());
+    assert_eq!(record.came(THIRD, at(960), AWAY), Some(THEIRS));
+    says(&record, THIRD, Who::Itself, THEIRS);
+    let _ = record.came(THEIRS, at(970), AWAY);
+    says(&record, THEIRS, Who::Us(BY), THEIRS);
+    // Only the next one.
+    assert_eq!(record.came(THIRD, at(980), AWAY), None);
+    assert_eq!(called.came(THIRD, at(960), JUST_NOW), None);
+    says(&called, THIRD, Who::Person, THIRD);
+    assert_eq!(same.came(THEIRS, at(960), AWAY), None);
+    says(&same, THEIRS, Who::Itself, THEIRS);
+}
+
+#[test]
+fn the_persons_own_app_can_end_as_well() {
+    // In front: what comes next is as at the start.
+    let mut record = FrontRecord::default();
+    let _ = record.came(THEIRS, at(0), AWAY);
+    record.ended(THEIRS, at(10));
+    assert_eq!(record.front(), Front { since: at(10), ..Front::default() });
+    assert_eq!(record.came(THIRD, at(20), AWAY), None);
+    says(&record, THIRD, Who::Unknown, THIRD);
+    // While ours is in front there is nobody to give it back to, so ours is theirs from then on.
+    let mut record = borrowing();
+    let _ = record.came(OURS, at(900), AWAY);
+    record.ended(THEIRS, at(950));
+    assert_eq!(record.giving_back(at(1000)), Some(OURS));
+    says(&record, OURS, Who::Us(BY), OURS);
 }

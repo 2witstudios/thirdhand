@@ -24,7 +24,7 @@ mod filled;
 mod find;
 mod folders;
 mod found;
-mod front;
+pub mod front;
 pub mod guard;
 mod habit;
 pub mod hands;

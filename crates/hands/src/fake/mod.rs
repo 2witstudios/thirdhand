@@ -204,6 +204,7 @@ impl World {
         match permit.action() {
             Action::Front => return self.take_front(run, permit.ticket(), until),
             Action::Start(file) => {
+                self.done_behind(&permit);
                 self.start(run, file.clone());
                 return Ok(Answer::Told);
             }
@@ -229,6 +230,7 @@ impl World {
         if self.shy(&permit) && !self.noticed_front(run) {
             return Err(Trouble::NeedsFront(permit));
         }
+        self.done_behind(&permit);
         self.journal.push(Entry {
             at: self.now,
             run,

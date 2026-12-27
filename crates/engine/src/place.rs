@@ -100,16 +100,9 @@ impl Place {
 
     /// The same without these pages around it.
     pub(crate) fn without(&self, gone: &[Arc<Page>]) -> Place {
-        let mut within: Option<Place> = None;
-        for place in self.pages() {
-            if let Place::Page(page) = place
-                && !gone.contains(&page)
-            {
-                let around = if let Some(Place::Page(around)) = within { Some(around) } else { None };
-                within = Some(Place::Page(Arc::new(Page { site: page.site.clone(), within: around })));
-            }
-        }
-        within.unwrap_or_else(|| self.clone())
+        let left: Vec<&Arc<Page>> = self.within().filter(|page| !gone.contains(page)).collect();
+        let put = |within, page: &&Arc<Page>| Some(Arc::new(Page { site: page.site.clone(), within }));
+        left.iter().rfold(None, put).map_or_else(|| self.clone(), Place::Page)
     }
 
     /// Whether it is part of a web page.
