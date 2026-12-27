@@ -1,16 +1,61 @@
 //! Every wait that isn't for an event, and every way round something macOS does, each with its reason.
 
+use std::collections::HashMap;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::ptr::NonNull;
 use std::sync::OnceLock;
 use std::time::Duration;
 
 use objc2_application_services::AXUIElement;
-use objc2_core_foundation::{CFArray, CFBoolean, CFDictionary, CFRetained, CFString, CFType};
+use objc2_core_foundation::{CFArray, CFBoolean, CFData, CFDictionary, CFRetained, CFString, CFType};
 
 /// How long to wait for the main thread to give the list of apps. It answers at once unless it is busy, and
 /// nothing slow may run there; the front was reported 1 s late when something did (`docs/mac.md`).
 pub(crate) const MAIN_THREAD: Duration = Duration::from_millis(250);
+
+/// How long an app may still take to answer a press once a window has opened. A button that opens an alert
+/// answers only when that is closed; one that opens a window answers a moment after.
+pub(crate) const DIALOG: Duration = Duration::from_millis(100);
+
+/// For how long after an app lost the front its menu isn't believed. It still calls items enabled then, and does
+/// nothing when they are chosen: saves were lost without a word (`FINDINGS.md`).
+pub(crate) const MENU_LAGS: Duration = Duration::from_millis(1500);
+
+/// How long an open menu gets to shut after it was told to, before Escape is tried. Chrome's take no word but the
+/// key (measured by the proof lane, runs 52070513944 and 52072326259).
+pub(crate) const MENU_CLOSES: Duration = Duration::from_millis(400);
+
+/// How long a browser that was just asked for its pages may take to bring them. Usually 2.3 s; one just started on
+/// a slow machine took more than 4 (`FINDINGS.md`). Until then it counts as not answering.
+pub(crate) const PAGES: Duration = Duration::from_secs(10);
+
+/// How late macOS counts what the person does with the mouse: about every half second (`FINDINGS.md`).
+pub(crate) const COUNTS_LATE: Duration = Duration::from_millis(600);
+
+/// How long after asking for pages without getting any to ask again. Chrome begins about 2 s after it was asked, and
+/// [guess] being asked meanwhile starts that anew. One that was only just starting had none after 20 s (run
+/// 52076642811).
+pub(crate) const ASK_AGAIN: Duration = Duration::from_secs(4);
+
+/// How long an app may take to hear that thirdhand is done with it. Nothing waits for an answer.
+pub(crate) const LAST_WORD: Duration = Duration::from_millis(100);
+
+/// How long one app may take to raise one of its windows, and all of them together. Each does it when it gets to it,
+/// 10 to 60 ms in the proof lane's runs.
+pub(crate) const RAISING: Duration = Duration::from_millis(150);
+/// See [`RAISING`].
+pub(crate) const PUTTING_BACK: Duration = Duration::from_secs(1);
+
+/// How often to look at what nothing announces: whether a menu is gone from the screen, and, while a list is open,
+/// whether the pointer moves.
+pub(crate) const WINDOW_SERVER: Duration = Duration::from_millis(5);
+
+/// How long our own second process may take to say that it knows of a list. It only reads a line.
+pub(crate) const HELPER: Duration = Duration::from_millis(250);
+
+/// For how long an app that we opened behind the others may come forward by itself. It was seen to after up to
+/// 0.8 s (`docs/mac.md`); starting takes longer on a busy machine.
+pub(crate) const OPENING: Duration = Duration::from_secs(10);
 
 /// Brings an app forward without any of its windows, by the window server's own call. False if there is no
 /// such call or it says no; whether the app came is for the report to say.
@@ -101,6 +146,90 @@ pub(crate) fn whole(el: &AXUIElement, names: &CFArray) -> Option<CFRetained<CFDi
     let given = given.downcast::<CFDictionary>().ok().filter(|_| error == 0)?;
     // SAFETY: Accessibility gives CF objects only, and each is looked at before it is used.
     Some(unsafe { CFRetained::cast_unchecked(given) })
+}
+
+/// Where each character is on the keyboard in use: the key, and whether shift is held for it. Only the main
+/// thread may ask. No framework we use has these calls, so they are named here; all are documented by Apple
+/// or in its headers.
+pub(crate) fn layout() -> HashMap<char, (u16, bool)> {
+    #[link(name = "Carbon", kind = "framework")]
+    unsafe extern "C" {
+        static kTISPropertyUnicodeKeyLayoutData: *const CFString;
+        fn TISCopyCurrentKeyboardLayoutInputSource() -> *mut CFType;
+        fn TISGetInputSourceProperty(source: *const CFType, key: *const CFString) -> *const CFData;
+        fn LMGetKbdType() -> u8;
+        #[allow(clippy::too_many_arguments)]
+        fn UCKeyTranslate(
+            layout: *const u8,
+            key: u16,
+            action: u16,
+            held: u32,
+            keyboard: u32,
+            options: u32,
+            dead: *mut u32,
+            most: usize,
+            written: *mut usize,
+            text: *mut u16,
+        ) -> i32;
+    }
+    const DISPLAY: u16 = 3;
+    const NO_DEAD_KEYS: u32 = 1;
+    const SHIFT: u32 = 2;
+
+    let mut keys = HashMap::new();
+    // SAFETY: takes nothing, and what it gives belongs to us.
+    let source =
+        unsafe { NonNull::new(TISCopyCurrentKeyboardLayoutInputSource()).map(|s| CFRetained::from_raw(s)) };
+    let Some(source) = source else { return keys };
+    // SAFETY: a source and a name of macOS's own. The layout lives as long as the source.
+    let layout =
+        unsafe { TISGetInputSourceProperty(&raw const *source, kTISPropertyUnicodeKeyLayoutData).as_ref() };
+    // Some have none, such as those for Chinese; their letters are written and not pressed.
+    let Some(layout) = layout else { return keys };
+    for held in [0, SHIFT] {
+        // Above these are the keypad and the keys with names.
+        for key in 0..=50_u16 {
+            let (mut dead, mut written, mut text) = (0, 0, [0_u16; 4]);
+            // SAFETY: a layout that macOS gave, and places of ours with room for four.
+            let error = unsafe {
+                UCKeyTranslate(
+                    layout.byte_ptr(),
+                    key,
+                    DISPLAY,
+                    held,
+                    LMGetKbdType().into(),
+                    NO_DEAD_KEYS,
+                    &raw mut dead,
+                    text.len(),
+                    &raw mut written,
+                    text.as_mut_ptr(),
+                )
+            };
+            if let (0, 1, Some(Ok(letter))) = (error, written, char::decode_utf16(text).next()) {
+                keys.entry(letter).or_insert((key, held != 0));
+            }
+        }
+    }
+    keys
+}
+
+/// The window server's number of an app's window, if it can be had. The call is in no header; without it the
+/// person's windows stay in the order in which giving the front back leaves them.
+pub(crate) fn window_number(el: &AXUIElement) -> Option<i64> {
+    type GetWindow = unsafe extern "C" fn(*const AXUIElement, *mut u32) -> i32;
+    static CALL: OnceLock<Option<GetWindow>> = OnceLock::new();
+    let call = CALL.get_or_init(|| {
+        let found = symbol(
+            c"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
+            c"_AXUIElementGetWindow",
+        )?;
+        // SAFETY: it takes an element and where to write the number, as every window manager for the Mac uses it.
+        Some(unsafe { std::mem::transmute::<NonNull<c_void>, GetWindow>(found) })
+    });
+    let mut number = 0;
+    // SAFETY: the element lives as long as the call, and the place is ours.
+    let error = unsafe { (*call)?(el, &raw mut number) };
+    (error == 0).then_some(number.into())
 }
 
 /// Looks up a call by its name, in a library that is there on every Mac.

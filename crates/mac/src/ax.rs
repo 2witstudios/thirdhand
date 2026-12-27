@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use hands::Moment;
 use objc2_application_services::{
-    AXCopyMultipleAttributeOptions, AXError, AXUIElement, AXValue, AXValueType,
+    AXCopyMultipleAttributeOptions, AXError, AXObserver, AXUIElement, AXValue, AXValueType,
 };
 use objc2_core_foundation::{
     CFArray, CFAttributedString, CFBoolean, CFDictionary, CFEqual, CFHash, CFNumber, CFRetained, CFString,
@@ -91,6 +91,10 @@ impl Value {
         self.0.as_ref()?.downcast_ref::<CFBoolean>().map(CFBoolean::as_bool)
     }
 
+    pub(crate) fn number(&self) -> Option<f64> {
+        self.0.as_ref()?.downcast_ref::<CFNumber>()?.as_f64()
+    }
+
     pub(crate) fn element(&self) -> Option<El> {
         self.0.clone()?.downcast::<AXUIElement>().ok().map(El)
     }
@@ -125,6 +129,8 @@ pub(crate) struct Names(CFRetained<CFArray<CFString>>, usize);
 
 // SAFETY: an array that nobody changes, counted atomically.
 unsafe impl Send for Names {}
+// SAFETY: the same.
+unsafe impl Sync for Names {}
 
 impl Names {
     pub(crate) fn new(names: &[&'static str]) -> Names {
@@ -133,23 +139,42 @@ impl Names {
     }
 }
 
-/// One thing's answer among those to a question about all of it: what it said, or why it couldn't, or neither.
-/// Nothing if it is a list that isn't all there.
-fn part(of: &CFDictionary<CFType, CFType>, name: &CFString) -> Option<Value> {
-    let Some(about) = of.get(name.as_ref()).and_then(|a| a.downcast::<CFDictionary>().ok()) else {
-        return Some(Value(None));
-    };
-    // SAFETY: as in `quirks::whole`.
-    let about: CFRetained<CFDictionary<CFType, CFType>> = unsafe { CFRetained::cast_unchecked(about) };
-    let get = |name| about.get(CFString::from_static_str(name).as_ref());
-    let value = get("value");
-    if let Some(list) = value.as_ref().and_then(|v| v.downcast_ref::<CFArray>()) {
-        let count = get("count")?.downcast_ref::<CFNumber>()?.as_i64();
-        if count != i64::try_from(list.len()).ok() {
-            return None;
-        }
+/// What many things said, each with as many answers as there were questions.
+pub(crate) struct Whole(pub(crate) Vec<(El, Vec<Value>)>);
+
+// SAFETY: values that nobody changes, counted atomically, and given away as a whole.
+unsafe impl Send for Whole {}
+
+/// What an answer about many things is written with. Made once: it is looked for in every part of one.
+struct Words {
+    value: CFRetained<CFString>,
+    count: CFRetained<CFString>,
+    error: CFRetained<CFString>,
+}
+
+impl Words {
+    fn new() -> Words {
+        let [value, count, error] = ["value", "count", "error"].map(CFString::from_static_str);
+        Words { value, count, error }
     }
-    Some(Value(value.or_else(|| get("error"))))
+
+    /// One thing's answer among those to a question about all of it: what it said, or why it couldn't, or neither.
+    /// Nothing if it is a list that isn't all there.
+    fn part(&self, of: &CFDictionary<CFType, CFType>, name: &CFString) -> Option<Value> {
+        let Some(about) = of.get(name.as_ref()).and_then(|a| a.downcast::<CFDictionary>().ok()) else {
+            return Some(Value(None));
+        };
+        // SAFETY: as in `quirks::whole`.
+        let about: CFRetained<CFDictionary<CFType, CFType>> = unsafe { CFRetained::cast_unchecked(about) };
+        let value = about.get(self.value.as_ref());
+        if let Some(list) = value.as_ref().and_then(|v| v.downcast_ref::<CFArray>()) {
+            let count = about.get(self.count.as_ref())?.downcast_ref::<CFNumber>()?.as_i64();
+            if count != i64::try_from(list.len()).ok() {
+                return None;
+            }
+        }
+        Some(Value(value.or_else(|| about.get(self.error.as_ref()))))
+    }
 }
 
 impl El {
@@ -157,6 +182,69 @@ impl El {
     pub(crate) fn app(pid: i32) -> El {
         // SAFETY: takes any number; one that is no app gives an element that answers nothing.
         El(unsafe { AXUIElement::new_application(pid) })
+    }
+
+    /// The app that gets what is typed. Not always the one in front. Nothing if the system can't say.
+    pub(crate) fn typed_into(until: Moment) -> Option<i32> {
+        // SAFETY: takes nothing and gives an element of ours.
+        let all = El(unsafe { AXUIElement::new_system_wide() });
+        let app = all.get("AXFocusedApplication", until).ok()?.element()?;
+        let mut pid = 0;
+        // SAFETY: `pid` is ours to write to.
+        let error = unsafe { app.0.pid(NonNull::from(&mut pid)) };
+        (error == AXError::Success).then_some(pid)
+    }
+
+    /// The window server's number of a window. Apple has no public way from one to the other.
+    pub(crate) fn window(&self) -> Option<i64> {
+        quirks::window_number(&self.0)
+    }
+
+    /// One thing about it.
+    pub(crate) fn get(&self, name: &'static str, until: Moment) -> Result<Value, Lost> {
+        self.hurry(until)?;
+        let mut out: *const CFType = null();
+        // SAFETY: `out` is ours to write to, and what it is given belongs to us.
+        let (error, value) = unsafe {
+            let e = self.0.copy_attribute_value(&CFString::from_static_str(name), NonNull::from(&mut out));
+            (e, NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p)))
+        };
+        Self::answer(error, until).map(|()| Value(value))
+    }
+
+    /// Gives one thing about it another value.
+    pub(crate) fn set(&self, name: &'static str, to: &CFType, until: Moment) -> Result<(), Lost> {
+        self.hurry(until)?;
+        // SAFETY: the value is of the sort this name takes, or the app says no.
+        let error = unsafe { self.0.set_attribute_value(&CFString::from_static_str(name), to) };
+        Self::done(error, until)
+    }
+
+    /// Has it do something that it offers to do.
+    pub(crate) fn perform(&self, action: &'static str, until: Moment) -> Result<(), Lost> {
+        self.hurry(until)?;
+        // SAFETY: any name may be given. One that it doesn't know is refused.
+        let error = unsafe { self.0.perform_action(&CFString::from_static_str(action)) };
+        Self::done(error, until)
+    }
+
+    /// Has the app say when this happens, under this number. False if it couldn't be asked.
+    pub(crate) fn tell(&self, to: &AXObserver, name: &'static str, key: usize, until: Moment) -> bool {
+        if self.hurry(until).is_err() {
+            return false;
+        }
+        let key = std::ptr::without_provenance_mut(key);
+        // SAFETY: the number is only handed back, and never followed.
+        let error = unsafe { to.add_notification(&self.0, &CFString::from_static_str(name), key) };
+        !matches!(error, AXError::CannotComplete | AXError::APIDisabled | AXError::InvalidUIElement)
+    }
+
+    /// What became of something the app was to do. Late too if it broke off: it may have done it.
+    fn done(error: AXError, until: Moment) -> Result<(), Lost> {
+        match error {
+            AXError::CannotComplete | AXError::Failure => Err(Lost::Late),
+            other => Self::answer(other, until),
+        }
     }
 
     /// Gives the next question the time that is left, if any is.
@@ -175,7 +263,10 @@ impl El {
             AXError::Success => Ok(()),
             AXError::CannotComplete if clock::left(until) < Duration::from_millis(5) => Err(Lost::Late),
             AXError::InvalidUIElement => Err(Lost::Gone),
-            AXError::NoValue | AXError::AttributeUnsupported => Err(Lost::Nothing),
+            AXError::NoValue
+            | AXError::AttributeUnsupported
+            | AXError::ActionUnsupported
+            | AXError::NotificationUnsupported => Err(Lost::Nothing),
             _ => Err(Lost::Unclear),
         }
     }
@@ -200,18 +291,21 @@ impl El {
 
     /// The same about it and all that is in it, in one question. Nothing where that can't be had: then each
     /// has to be asked.
-    pub(crate) fn ask_whole(&self, names: &Names, until: Moment) -> Vec<(El, Vec<Value>)> {
+    pub(crate) fn ask_whole(&self, names: &Names, until: Moment) -> Whole {
         if self.hurry(until).is_err() {
-            return Vec::new();
+            return Whole(Vec::new());
         }
-        let Some(all) = quirks::whole(&self.0, names.0.as_opaque()) else { return Vec::new() };
+        let Some(all) = quirks::whole(&self.0, names.0.as_opaque()) else {
+            return Whole(Vec::new());
+        };
+        let (words, names) = (Words::new(), names.0.to_vec());
         let (els, said) = all.to_vecs();
         let each = els.into_iter().zip(said).filter_map(|(el, said)| {
             let el = El(el.downcast::<AXUIElement>().ok()?);
             // SAFETY: as in `quirks::whole`.
             let said = unsafe { CFRetained::cast_unchecked(said.downcast::<CFDictionary>().ok()?) };
-            Some((el, names.0.iter().map(|n| part(&said, &n)).collect::<Option<_>>()?))
+            Some((el, names.iter().map(|n| words.part(&said, n)).collect::<Option<_>>()?))
         });
-        each.collect()
+        Whole(each.collect())
     }
 }

@@ -121,10 +121,25 @@ window over the person's and leaves it there, the menu takes their keys, and it 
 So `Unfold` and `Pick` never open one in the background, nor does anything else here: context menus, menu buttons, the
 menu bar.
 
-- A closed pop-up lists no items, so its options can't be read without opening it.
-- `AXValue` set on a pop-up answers "success" and does nothing. The answer is no proof that something was chosen.
-- How an option is chosen instead is one piece that can be exchanged. Not decided: typing its name into the closed
-  pop-up, or borrowing the front for the whole of opening, choosing and closing.
+- `AXValue` set on a pop-up answers "success" and does nothing. The answer is no proof that something was chosen, so
+  the value is read afterwards and a wrong one is said.
+- A list in AppKit or SwiftUI that was never open lists no items. Its options are read by opening it once: with the
+  front, in a pause of the person's, shut again at once. One pointer movement breaks it off. From then on an item is
+  pressed while the list is shut, with its name read again just before.
+- If thirdhand ends while a list is open, a second process shuts it.
+- A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
+  was decided on; it isn't built yet, and the hands say that they can't.
+
+## Browsers build their pages for accessibility only when asked
+
+Chrome shows no page at all until something asks for it (`AXEnhancedUserInterface`; Electron apps have
+`AXManualAccessibility`). Asked once while Chrome was still starting, it forgot. So the hands ask again every 4 s for up
+to 10 s, answer reads with "not ready" until there is a page, and take it back when they end.
+
+## The person's windows after the front was lent
+
+Coming forward raises the app's windows over others. The order the person had is remembered before and put back after,
+and that stops as soon as they click or the front is lent again.
 
 ## The window that asks the person
 

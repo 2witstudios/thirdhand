@@ -4,10 +4,10 @@ use super::*;
 
 /// A window that isn't real: what stands at each number, and what is in it.
 #[derive(Default)]
-struct Fake {
-    all: HashMap<u32, Facts<u32>>,
+pub(super) struct Fake {
+    pub(super) all: HashMap<u32, Facts<u32>>,
     rows: HashMap<u32, Rows<u32>>,
-    lost: HashMap<u32, Lost>,
+    pub(super) lost: HashMap<u32, Lost>,
     asked: Cell<usize>,
     /// What was asked for whole.
     whole: std::cell::RefCell<Vec<u32>>,
@@ -30,11 +30,21 @@ impl Tree for Fake {
     fn ahead(&self, el: &u32) {
         self.whole.borrow_mut().push(*el);
     }
+    fn parent(&self, el: &u32) -> Result<u32, Lost> {
+        self.all.iter().find(|(_, f)| f.children.contains(el)).map(|(n, _)| *n).ok_or(Lost::Nothing)
+    }
 }
 
 impl Fake {
     /// Adds something: `AXButton/AXCloseButton`, its name, its value, and what is in it.
-    fn has(&mut self, n: u32, role: &str, label: &str, value: &str, children: &[u32]) -> &mut Facts<u32> {
+    pub(super) fn has(
+        &mut self,
+        n: u32,
+        role: &str,
+        label: &str,
+        value: &str,
+        children: &[u32],
+    ) -> &mut Facts<u32> {
         let (role, subrole) = role.split_once('/').unwrap_or((role, ""));
         let children = children.to_vec();
         let facts = Facts {
@@ -49,7 +59,7 @@ impl Fake {
         self.all.get_mut(&n).unwrap()
     }
 
-    fn read(&self, kept: &mut Kept<u32>, scope: Scope) -> Vec<Control> {
+    pub(super) fn read(&self, kept: &mut Kept<u32>, scope: Scope) -> Vec<Control> {
         read(self, kept, &[0], scope).unwrap().0
     }
 
@@ -282,4 +292,18 @@ fn a_control_is_on_the_website_of_the_page_it_is_in() {
     assert_eq!(on("Buy").as_deref(), Some("on shop.example.com"));
     assert_eq!(on("Pay now").as_deref(), Some("on pay.example.net, in shop.example.com"));
     assert_eq!(on("Go").as_deref(), Some("on a website that can't be told, in shop.example.com"));
+}
+
+#[test]
+fn a_shut_list_on_a_page_shows_no_options() {
+    let mut w = Fake::default();
+    w.has(0, "AXWindow", "Shop", "", &[1]);
+    w.has(1, "AXWebArea", "", "", &[2]).address = "https://shop.example.com/".into();
+    w.has(2, "AXPopUpButton", "Plan", "Free", &[3]);
+    w.has(3, "AXMenuItem", "Free", "", &[]);
+    let mut kept = Kept::new();
+    let roles = |all: Vec<Control>| all.iter().map(|c| c.role).collect::<Vec<_>>();
+    assert!(!roles(w.read(&mut kept, Scope::Whole)).contains(&Role::Option));
+    kept.unfolded = Some(kept.id(&2, false));
+    assert!(roles(w.read(&mut kept, Scope::Whole)).contains(&Role::Option));
 }

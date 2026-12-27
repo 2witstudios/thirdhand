@@ -74,12 +74,23 @@ pub(crate) fn find(name: &str) -> Option<App> {
     if let Some(app) = running().iter().find(meant) {
         return Some(describe(app));
     }
-    let by_key = || {
-        let url = NSWorkspace::sharedWorkspace()
-            .URLForApplicationWithBundleIdentifier(&NSString::from_str(name))?;
-        Some(PathBuf::from(url.path()?.to_string()))
-    };
-    installed_as(name).or_else(by_key).and_then(|path| not_running(&path))
+    installed_as(name).or_else(|| known_as(name)).and_then(|path| not_running(&path))
+}
+
+/// Where the app is.
+pub(crate) fn place(app: &App) -> Option<PathBuf> {
+    let run = i32::try_from(app.run).ok().filter(|_| app.running);
+    if let Some(run) = run.and_then(NSRunningApplication::runningApplicationWithProcessIdentifier) {
+        return Some(path(&run));
+    }
+    installed_as(&app.name).or_else(|| known_as(&app.key)).filter(|p| not_running(p).as_ref() == Some(app))
+}
+
+/// An app by the system's name for it.
+fn known_as(key: &str) -> Option<PathBuf> {
+    let url =
+        NSWorkspace::sharedWorkspace().URLForApplicationWithBundleIdentifier(&NSString::from_str(key))?;
+    Some(PathBuf::from(url.path()?.to_string()))
 }
 
 /// An installed app by its file's name.

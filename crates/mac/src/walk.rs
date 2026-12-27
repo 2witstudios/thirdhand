@@ -8,7 +8,9 @@ use hands::{Control, Id, Place, Role, Scope};
 
 use crate::ax::Lost;
 
+mod again;
 mod told;
+pub(crate) use again::again;
 use told::{control, slow};
 
 /// The most things to look at in one read. Beyond that the view is cut.
@@ -53,6 +55,8 @@ pub(crate) trait Tree {
     fn rows(&self, el: &Self::El) -> Result<Rows<Self::El>, Lost>;
     /// All that is in this is about to be asked for its facts.
     fn ahead(&self, el: &Self::El);
+    /// What this is in.
+    fn parent(&self, el: &Self::El) -> Result<Self::El, Lost>;
 }
 
 /// What is kept of an app between reads.
@@ -79,6 +83,17 @@ impl<E: Clone + Eq + Hash> Kept<E> {
             *next += 1;
             Id(*next - 1)
         })
+    }
+
+    /// What has this number.
+    pub(crate) fn el(&self, id: Id) -> Option<E> {
+        self.ids.iter().find(|((_, note), its)| **its == id && !note).map(|((el, _), _)| el.clone())
+    }
+
+    /// The window that will probably be asked about in one question at the next read, if it is only one.
+    pub(crate) fn next(&self) -> Option<E> {
+        let mut small = self.small.iter();
+        small.next().filter(|_| small.next().is_none()).cloned()
     }
 
     /// Forgets what wasn't in the last read, once that is more than twice what was: apps make and drop
@@ -119,6 +134,11 @@ pub(crate) fn read<T: Tree>(
     let rows = walk.rows;
     kept.tidy(&out, &rows);
     Ok((out, cut))
+}
+
+/// Whether an agent hears of it at all.
+fn is_told(c: &Control) -> bool {
+    c.role.acts() || !c.label.is_empty() || (c.role == Role::Text && !c.value.is_empty())
 }
 
 /// A part of the view.
@@ -178,43 +198,26 @@ impl<T: Tree> Walk<'_, T> {
         if matches!(f.subrole.as_str(), "AXMinimizeButton" | "AXZoomButton" | "AXFullScreenButton") {
             return Ok(());
         }
-        // A frame is a page in a page.
-        let place = match f.role.as_str() {
-            "AXWebArea" => Place::page(&f.address, Some(&at.place)),
-            _ => at.place.clone(),
-        };
-        let page = place.is_page();
-        // Chrome calls the options of a page's own list plain text. An ordinary list has its text in items.
-        if page && f.role == "AXStaticText" && at.parent == "AXList" {
-            f.role = "AXOption".into();
-        }
         let table = if matches!(f.role.as_str(), "AXTable" | "AXOutline") {
             self.rows(el, &mut f, at)?
         } else {
             None
         };
+        let (c, mut inside) = self.enter(el, &f, at);
+        inside.row = at.row || table.is_some();
         let unfolded = at.of.is_some() && at.of == self.kept.unfolded;
         // A page's own menus are there only while they show.
-        if f.role == "AXMenu" && !unfolded && (!page || at.parent == "AXPopUpButton") {
+        if f.role == "AXMenu" && !unfolded && (!inside.place.is_page() || at.parent == "AXPopUpButton") {
             return Ok(());
         }
-        let mut c = control(&f, &place, at);
+        // Chrome keeps the chosen option in a shut list, which shows it as its value too.
+        if f.role == "AXMenuItem" && !unfolded && at.parent == "AXPopUpButton" {
+            return Ok(());
+        }
         if c.role == Role::Text && !at.under.is_empty() && at.under.contains(c.words()) {
             return Ok(());
         }
-        let told = c.role.acts() || !c.label.is_empty() || (c.role == Role::Text && !c.value.is_empty());
-        let first = self.out.len();
-        c.id = self.kept.id(el, false);
-        let named = !c.label.is_empty() && (c.role.acts() || c.role == Role::Heading);
-        let inside = Spot {
-            depth: at.depth + 1,
-            told: at.told.saturating_add(u8::from(told)),
-            under: if named { c.label.clone() } else { at.under.clone() },
-            place,
-            parent: std::mem::take(&mut f.role),
-            of: if c.role.unfolds() { Some(c.id) } else { at.of },
-            row: at.row || table.is_some(),
-        };
+        let (told, first) = (is_told(&c), self.out.len());
         let nameless = told && c.role.acts() && c.label.is_empty() && c.value.is_empty();
         if told {
             self.out.push(Part::Told(c));
@@ -236,6 +239,30 @@ impl<T: Tree> Walk<'_, T> {
             self.name_by_words(first);
         }
         Ok(())
+    }
+
+    /// What it is to an agent, and where what is in it is.
+    fn enter(&mut self, el: &T::El, f: &Facts<T::El>, at: &Spot) -> (Control, Spot) {
+        // A frame is a page in a page.
+        let place = match f.role.as_str() {
+            "AXWebArea" => Place::page(&f.address, Some(&at.place)),
+            _ => at.place.clone(),
+        };
+        // Chrome calls the options of a page's own list plain text. An ordinary list has its text in items.
+        let option = place.is_page() && f.role == "AXStaticText" && at.parent == "AXList";
+        let mut c = control(f, if option { "AXOption" } else { &f.role }, &place, at);
+        c.id = self.kept.id(el, false);
+        let named = !c.label.is_empty() && (c.role.acts() || c.role == Role::Heading);
+        let inside = Spot {
+            depth: at.depth + 1,
+            told: at.told.saturating_add(u8::from(is_told(&c))),
+            under: if named { c.label.clone() } else { at.under.clone() },
+            place,
+            parent: f.role.clone(),
+            of: if c.role.unfolds() { Some(c.id) } else { at.of },
+            row: at.row || matches!(f.role.as_str(), "AXTable" | "AXOutline"),
+        };
+        (c, inside)
     }
 
     /// Puts off a row that is out of view.
