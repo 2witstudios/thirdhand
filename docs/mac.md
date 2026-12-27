@@ -155,10 +155,12 @@ no other part of a read left anything. So every call into the hands has such a p
 SwiftUI makes most of it anew for each read: 212 things, whose numbers are forgotten every 30 reads. Over 390 reads it
 came back to the same 1404 KB each time on macOS 26, and to 1452 to 1472 KB on 15 (run 52106499755).
 
-**Open, before a release for the Mac: on macOS 15 a read of Chrome loses about 300 bytes** (222 KB in 750 reads, run 52157249970;
-`leaks` found the blocks, and nothing points to them). It was flat in the run before (52125777032), and is flat for the test form on 15
-and for Chrome and Safari on macOS 26. At one read a second for 8 hours that is about 8.5 MB. What asks for the blocks isn't known yet.
-The browsers' test prints the number each time, and is red for Chrome on 15 above 600.
+**Open, before a release for the Mac: on macOS 15 our memory grows with each read of a browser**, by 295 and 155 bytes for Chrome and 109
+for Safari (runs 52157249970 and 52159119342, 750 reads each). It was flat for Chrome in an earlier run (52125777032), and is flat for the
+test form on 15 and for both browsers on macOS 26. At 300 bytes and one read a second for 8 hours that is about 8.5 MB. What grows isn't
+known yet. `leaks` can't say: it takes Rust's hash tables for lost, since their pointers lead into the middle of a block. Next is the same
+number of reads with Apple's calls alone, which tells whether it is ours. The browsers' test prints the number each time, and is red
+above 600 on 15, and above 4 anywhere else.
 
 ## Pages that are still loading
 

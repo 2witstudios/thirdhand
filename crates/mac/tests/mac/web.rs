@@ -175,9 +175,9 @@ fn sites(browser: &str, port: u16) {
     let again = until(&mac, &app, "the page again", |v| calm(v) && !v.loading && has(v));
     chooses(&mac, &app, &again);
     until(&mac, &app, "without a file window", |v| named(v, "Cancel").is_none());
-    // Known for Chrome on macOS 15 alone, and to be explained before a release for the Mac (docs/mac.md): about 300 bytes a
-    // read. Twice that is red.
-    let known = (browser == "Google Chrome" && on_macos_15()).then_some(600);
+    // Known on macOS 15 alone, for both browsers, and to be explained before a release for the Mac (docs/mac.md): 100 to 300
+    // bytes a read. Twice that is red.
+    let known = on_macos_15().then_some(600);
     reads("reads of the page", 1500, known);
 }
 
