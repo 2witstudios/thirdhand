@@ -123,7 +123,7 @@ def menu(app, agent):
     ok, out = agent.act(app, *steps); return ok and app.told("menu"), out
 def late_answer(app, agent): ok, out = agent.act(app, ("click", "Check"), ("wait", "All is well")); return ok and app.told("answered"), out
 def late_change(ms):
-    """A button clears the note some time after it was pressed, so what the next step types must come after that."""
+    """A button clears the note some time after it was pressed, and shows nothing until then, so what the next step types must come after that."""
     def change(app, agent):
         ok, out = agent.act(app, ("click", f"Clear after {ms} ms"), ("type", "Note", "Kept")); cleared = app.told("cleared")
         return ok and cleared and not cleared["value"] and app.told("changed", "Kept"), out

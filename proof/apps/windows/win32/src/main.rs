@@ -161,7 +161,6 @@ fn told(window: HWND, id: usize, note: u32, control: HWND) {
             unsafe { SetTimer(Some(window), CHECK, LATE_MS, None) };
         }
         (CLEAR..=LAST_CLEAR, BN_CLICKED) => {
-            say("Clearing…");
             // SAFETY: a timer of our own window.
             unsafe { SetTimer(Some(window), id, CLEARS_MS[id - CLEAR], None) };
         }
