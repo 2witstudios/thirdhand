@@ -9,6 +9,8 @@ use hands::{
     Action, Answer, App, Event, Hands, Menu, MenuItem, Moment, Permit, Person, Scope, Trouble, View, What,
 };
 
+use objc2::rc::autoreleasepool;
+
 mod act;
 mod apps;
 mod asking;
@@ -82,63 +84,79 @@ fn heard<T, E>(app: &App, answer: Result<T, E>, silent: impl Fn(&E) -> bool) -> 
     answer
 }
 
+/// Every call lets go in the end of what macOS lent it. Otherwise that stays until the thread ends: 336 bytes for each
+/// time it was asked whether an app still runs, and that is each read (run 52103990488).
+fn pool<T>(does: impl FnOnce() -> T) -> T {
+    autoreleasepool(|_| does())
+}
+
 impl Hands for Mac {
     fn now(&self) -> Moment {
         clock::now()
     }
 
     fn apps(&self) -> Vec<App> {
-        apps::all()
+        pool(apps::all)
     }
 
     fn find(&self, name: &str) -> Option<App> {
-        apps::find(name)
+        pool(|| apps::find(name))
     }
 
     fn read(&self, app: &App, scope: Scope, until: Moment) -> Result<View, Trouble> {
-        let session = self.session(app)?;
-        let view = lock(&session).read(scope, until);
-        heard(app, view, |e| matches!(e, Trouble::Hung | Trouble::Gone))
+        pool(|| {
+            let session = self.session(app)?;
+            let view = lock(&session).read(scope, until);
+            heard(app, view, |e| matches!(e, Trouble::Hung | Trouble::Gone))
+        })
     }
 
     fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
-        let session = self.session(app)?;
-        let items = menus::read(&mut lock(&session), which, until);
-        heard(app, items, |e| matches!(e, Lost::Late | Lost::Gone)).map_err(session::trouble)
+        pool(|| {
+            let session = self.session(app)?;
+            let items = menus::read(&mut lock(&session), which, until);
+            heard(app, items, |e| matches!(e, Lost::Late | Lost::Gone)).map_err(session::trouble)
+        })
     }
 
     fn act(&self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
-        let done = self.carry_out(&permit, until);
-        // Bringing it forward asks macOS and not the app.
-        let asked = !matches!(permit.action(), Action::Front | Action::Start(_));
-        if asked && !matches!(done, Ok(Answer::Silent) | Err(No::Hung | No::Gone)) {
-            front::answered(permit.app().run);
-        }
-        done.map_err(|no| no.trouble(permit))
+        pool(|| {
+            let done = self.carry_out(&permit, until);
+            // Bringing it forward asks macOS and not the app.
+            let asked = !matches!(permit.action(), Action::Front | Action::Start(_));
+            if asked && !matches!(done, Ok(Answer::Silent) | Err(No::Hung | No::Gone)) {
+                front::answered(permit.app().run);
+            }
+            done.map_err(|no| no.trouble(permit))
+        })
     }
 
     fn events(&self, app: &App, until: Moment) -> Vec<Event> {
-        let Ok(session) = self.session(app) else {
-            if app.run > 0 {
-                return vec![Event { at: clock::now(), what: What::Quit }];
-            }
-            // It isn't running yet. Whatever rings may be it.
-            ears::next(until);
-            return Vec::new();
-        };
-        let key = {
-            let mut session = lock(&session);
-            session.listen(until);
-            session.ears.key()
-        };
-        ears::take(key, until)
+        pool(|| {
+            let Ok(session) = self.session(app) else {
+                if app.run > 0 {
+                    return vec![Event { at: clock::now(), what: What::Quit }];
+                }
+                // It isn't running yet. Whatever rings may be it.
+                ears::next(until);
+                return Vec::new();
+            };
+            let key = {
+                let mut session = lock(&session);
+                session.listen(until);
+                session.ears.key()
+            };
+            ears::take(key, until)
+        })
     }
 
     fn person(&self) -> Person {
-        Person { front: front::now(), idle: front::still() }
+        pool(|| Person { front: front::now(), idle: front::still() })
     }
 
     fn give_back(&self) {
-        front::give_back();
+        pool(|| {
+            front::give_back();
+        })
     }
 }
