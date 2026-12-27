@@ -11,7 +11,7 @@ use crate::clock;
 use crate::walk::{self, Facts, Kept, Rows, Tree};
 
 /// Asked of everything in a window, in the order of [`facts`].
-const FACTS: [&str; 11] = [
+const FACTS: [&str; 12] = [
     "AXRole",
     "AXSubrole",
     "AXTitle",
@@ -22,6 +22,7 @@ const FACTS: [&str; 11] = [
     "AXEnabled",
     "AXSelected",
     "AXChildren",
+    "AXURL",
     "AXRoleDescription",
 ];
 /// Asked of a window as well, in the same question.
@@ -133,12 +134,16 @@ const SECRET: &str = "AXSecureTextField";
 
 /// Makes sense of the answers to [`FACTS`].
 fn facts(all: &[Value]) -> Option<Facts<El>> {
-    let [role, subrole, names @ .., value, enabled, selected, children, _] = all else { return None };
+    let [role, subrole, names @ .., value, enabled, selected, children, address, _] = all else {
+        return None;
+    };
     Some(Facts {
         role: role.text(),
         subrole: subrole.text(),
         label: names.iter().map(Value::text).find(|n| !n.is_empty()).unwrap_or_default(),
         value: value.text(),
+        // A link has one too, and that is where it leads.
+        address: if role.text() == "AXWebArea" { address.text() } else { String::new() },
         disabled: enabled.flag() == Some(false),
         selected: selected.flag() == Some(true),
         unclear: role.unclear() || subrole.unclear(),

@@ -1,8 +1,8 @@
 //! How something is told to an agent, from what it says of itself.
 
-use hands::{Control, Id, Role, Tick};
+use hands::{Control, Id, Place, Role, Tick};
 
-use super::{Facts, Place};
+use super::{Facts, Spot};
 
 /// What there was no time for, in words.
 pub(super) fn slow(old: usize, missing: usize) -> String {
@@ -16,7 +16,7 @@ pub(super) fn slow(old: usize, missing: usize) -> String {
 }
 
 /// What something is to an agent. Its number comes later.
-pub(super) fn control<E>(f: &Facts<E>, page: bool, at: &Place) -> Control {
+pub(super) fn control<E>(f: &Facts<E>, place: &Place, at: &Spot) -> Control {
     let role = role(&f.role, &f.subrole, at);
     // A field that can't say whether it holds a secret is taken to.
     let secure = f.subrole == "AXSecureTextField" || (f.unclear && role.writes());
@@ -41,7 +41,7 @@ pub(super) fn control<E>(f: &Facts<E>, page: bool, at: &Place) -> Control {
         .into();
     }
     // A page gives an option's words as its value.
-    if page && label.is_empty() && matches!(role, Role::Option | Role::MenuItem) {
+    if place.is_page() && label.is_empty() && matches!(role, Role::Option | Role::MenuItem) {
         label = std::mem::take(&mut value);
     }
     Control {
@@ -53,13 +53,13 @@ pub(super) fn control<E>(f: &Facts<E>, page: bool, at: &Place) -> Control {
         selected: f.selected || (role == Role::Tab && f.value == "1"),
         disabled: f.disabled,
         secure,
-        page,
+        place: place.clone(),
         of: at.of.filter(|_| matches!(role, Role::Option | Role::MenuItem)),
         depth: at.told,
     }
 }
 
-fn role(role: &str, subrole: &str, at: &Place) -> Role {
+fn role(role: &str, subrole: &str, at: &Spot) -> Role {
     match (role, subrole) {
         ("AXWindow", "AXDialog" | "AXSystemDialog") | ("AXSheet", _) => Role::Dialog,
         ("AXWindow", _) => Role::Window,
