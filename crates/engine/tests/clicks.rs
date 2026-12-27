@@ -67,3 +67,47 @@ fn clicks_that_nobody_could_look_after_are_told_as_that() {
     let out = desk.does(&[("click", "Newsletter", "")]);
     assert!(out.text.contains(UNWATCHED) && !out.text.contains(LOST), "{}", out.text);
 }
+
+/// It waits for an answer that tells it, also if what heard it gave none.
+#[test]
+fn a_look_tells_it_too_and_nothing_drops_it() {
+    let look = |desk: &Desk, file| desk.engine.look(&desk.call(), Some("Form"), file, None).text;
+    let desk = form();
+    heard(&desk, 0, What::ClickLost);
+    let text = look(&desk, None);
+    assert!(text.starts_with(LOST) && !look(&desk, None).contains(LOST), "{text}");
+    // While a file is opened, and as the app itself is.
+    for (runs, file) in [(true, Some("/a/plan.txt")), (false, None)] {
+        for ms in [0, 1, 5, 30, 200, 700] {
+            let desk = form();
+            desk.fake.world().apps[0].app.running = runs;
+            heard(&desk, ms, What::ClickLost);
+            let text = look(&desk, file);
+            desk.fake.pass(Duration::from_secs(1));
+            let next = look(&desk, None);
+            assert_eq!(format!("{text}{next}").matches(LOST).count(), 1, "{ms} {text}");
+        }
+    }
+    // The call that heard it failed.
+    let desk = form();
+    heard(&desk, 0, What::ClickLost);
+    let out = desk.engine.act(
+        &engine::Call { cancelled: &|| desk.fake.now() > hands::Moment::default(), ..desk.call() },
+        "Form",
+        &serde_json::json!([{"do": "click", "target": "Newsletter"}]),
+    );
+    assert!(out.failed, "{}", out.text);
+    let next = look(&desk, None);
+    assert_eq!(format!("{}{next}", out.text).matches(LOST).count(), 1, "{} {next}", out.text);
+    // Another app's isn't told here.
+    let desk = form();
+    for does in [Does::Heard(What::ClickLost), Does::Nap(20_000)] {
+        desk.fake.world().by_itself(2, Duration::ZERO, does);
+    }
+    desk.fake.pass(Duration::from_millis(1));
+    let settings = || desk.engine.look(&desk.call(), Some("Settings"), None, None);
+    let failed = settings();
+    assert!(failed.failed && !look(&desk, None).contains(LOST), "{}", failed.text);
+    desk.fake.pass(Duration::from_secs(20));
+    assert!(settings().text.contains(LOST));
+}

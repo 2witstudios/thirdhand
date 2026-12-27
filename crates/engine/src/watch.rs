@@ -2,10 +2,11 @@
 //! was read from the app, an [`Acted`] was done with a permit, a [`Lease`] is the front, borrowed.
 
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 use std::time::Duration;
 
-use crate::engine::Limits;
+use crate::clicks::Clicks;
+use crate::engine::{Engine, Limits};
 use crate::front::{Back, Borrowed};
 use crate::guard::Permit;
 use crate::hands::{
@@ -63,8 +64,7 @@ pub(crate) struct Watch<'a> {
     /// Why to stop now, if there is a reason.
     halt: &'a dyn Fn() -> Option<&'static str>,
     pub(crate) heard: Heard,
-    /// What the person has to be told of their clicks.
-    pub(crate) clicks: BTreeSet<&'static str>,
+    clicks: &'a Clicks,
     pub(crate) borrowed: RefCell<Vec<Borrowed>>,
     /// Controls that were given something their app may not have heard of. Kept between calls.
     doubts: &'a Doubts,
@@ -84,14 +84,14 @@ pub(crate) struct Doubts(RefCell<HashSet<Id>>);
 
 impl<'a> Watch<'a> {
     pub(crate) fn new(
-        hands: &'a dyn Hands,
+        engine: &'a Engine,
         app: App,
-        limits: &'a Limits,
         halt: &'a dyn Fn() -> Option<&'static str>,
         doubts: &'a Doubts,
     ) -> Watch<'a> {
-        let (heard, clicks, borrowed) = (Heard::default(), BTreeSet::new(), RefCell::default());
-        Watch { hands, app, limits, halt, heard, clicks, borrowed, doubts }
+        let Engine { hands, limits, clicks, .. } = engine;
+        let (heard, borrowed) = (Heard::default(), RefCell::default());
+        Watch { hands: &**hands, app, limits, halt, heard, clicks, borrowed, doubts }
     }
 
     pub(crate) fn now(&self) -> Moment {
@@ -168,7 +168,7 @@ impl<'a> Watch<'a> {
     /// Whether something was heard of the app.
     pub(crate) fn listen(&mut self, until: Moment) -> Result<bool, Receipt> {
         let events = self.hands.events(&self.app, until);
-        self.clicks.extend(events.iter().filter_map(|e| e.what.of_the_person()));
+        self.clicks.heard(&self.app, &events);
         for e in &events {
             match e.what {
                 What::Handled(ticket) => drop(self.heard.0.insert(ticket)),
@@ -177,6 +177,13 @@ impl<'a> Watch<'a> {
             }
         }
         Ok(!events.is_empty())
+    }
+
+    /// What the person has to be told of their clicks in this app, by the answer that is about to be given.
+    pub(crate) fn clicks(&mut self) -> Vec<&'static str> {
+        // What became of one can be known only now.
+        let _ = self.listen(self.now());
+        self.clicks.told(&self.app)
     }
 
     /// Spends a permit. The one place in the engine where something is done to an app.

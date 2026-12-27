@@ -24,3 +24,32 @@ fn where_what_is_typed_leads() {
         assert_eq!(Site::typed(text), to.map(|host| Site::Host(host.to_owned())), "{text}");
     }
 }
+
+/// A link to an app, and those that a browser keeps to itself. Its own pages are known by their links to one another.
+#[test]
+fn an_address_for_an_app_is_told_from_the_browsers_own() {
+    let page = "https://example.com/";
+    for to in
+        ["mailto:ana@example.com", "tel:1", "zoommtg://x", "web+app.x-1:y", "own://settings/", "ftp://x/"]
+    {
+        assert_eq!(Site::linked(to, page), Some(Site::App), "{to}");
+    }
+    let kept = [
+        "about:blank",
+        "JavaScript:x()",
+        "data:,x",
+        "file:///a",
+        "x-extension://a",
+        "C:\\a",
+        "1a:b",
+        "a b:c",
+        ":x",
+        "x",
+    ];
+    for to in kept {
+        assert_eq!(Site::linked(to, page), None, "{to}");
+    }
+    assert_eq!(Site::linked("own://settings/a", "own://settings/"), None);
+    // As the address of a page it still tells nothing.
+    assert_eq!(Site::of("mailto:ana@example.com"), Site::Untold);
+}

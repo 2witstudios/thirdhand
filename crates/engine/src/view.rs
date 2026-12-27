@@ -63,7 +63,7 @@ pub struct Control {
     /// Whether it is in the app's own window or on a website, and on which. The page's whole address goes
     /// nowhere else, neither into its label nor its value: it can have a password in it.
     pub place: Place,
-    /// For a link: whose page its address leads to, by [`Site::linked`]. [`Site::Untold`] if it has an address that couldn't
+    /// For a link: whose page its address leads to, or that it is an app's, by [`Site::linked`]. [`Site::Untold`] if it has an address that couldn't
     /// be read; nothing if it has none, or the platform never reads them.
     pub leads: Option<Site>,
     /// The control whose list this option belongs to.
@@ -185,6 +185,11 @@ impl Control {
     /// Whether it is part of a web page.
     pub fn in_page(&self) -> bool {
         self.place.is_page()
+    }
+
+    /// Whose page a link leads to. Nothing for one to an app, which is judged like one without an address.
+    pub(crate) fn website(&self) -> Option<&Site> {
+        self.leads.as_ref().filter(|to| **to != Site::App)
     }
 
     /// Whether it is a link that is known to lead to the website it stands on.

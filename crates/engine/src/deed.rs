@@ -7,14 +7,15 @@ use crate::found::Found;
 use crate::hands::{Action, App, Kind};
 use crate::known::ON_PAGE;
 use crate::list::distinct;
+use crate::names::file;
 use crate::place::Site;
 use crate::reach::{Thing, reach};
 use crate::reason::signs_in;
-use crate::risk::Risk;
+use crate::risk::{Risk, opens};
 use crate::rules::{Answer, By, LONGEST, OFF, Rule, What, Where};
 use crate::saving::save_button;
 use crate::table::{Button, Deed, Need, Ruling, Table, named, sites};
-use crate::view::View;
+use crate::view::{Control, Role, View};
 
 /// What the person said themselves, by this name in the log.
 pub(crate) const PERSON: &str = "person";
@@ -34,8 +35,7 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
     if found.is_some_and(|f| f.risks == [Risk::Marked]) {
         whats.push(harmless);
     }
-    // It can be asked not to come in front, and comes all the same.
-    if let Action::Start(_) = action {
+    if starts(app, action, view) {
         whats.push(What::Front);
     }
     if let Action::Press(c) = action
@@ -74,6 +74,24 @@ pub(crate) fn deed(app: &App, action: &Action, view: &View, found: Option<&Found
             anyhow: habit.filter(|h| !h.makes && !signs_in).map(|h| json!(h.anyhow).to_string()),
         },
     }
+}
+
+/// Whether it starts an app, which can be asked not to come in front and comes all the same: by itself, by a file that is
+/// opened where files are kept, or by a link whose address is for one. What isn't called like a file can be a folder.
+fn starts(app: &App, action: &Action, view: &View) -> bool {
+    let files = app.kind == Kind::Files;
+    let one = |c: &Control| file(&c.label);
+    // Keys, menus and buttons open whatever is selected.
+    let selected = || view.controls.iter().any(|c| (c.selected || view.focus == Some(c.id)) && one(c));
+    let opened = |thing: &Thing| match thing {
+        Thing::Opened(c) => one(c) || c.selected && selected(),
+        Thing::Hidden(_) => matches!(action, Action::Keys(chord, _) if chord.commands()) && selected(),
+        Thing::Item(path) => path.iter().any(|p| opens(p)) && selected(),
+        _ => thing.controls().iter().any(|c| c.role != Role::Row && opens(&c.label)) && selected(),
+    };
+    let to_an_app = |thing: &Thing| thing.controls().iter().any(|c| c.leads == Some(Site::App));
+    matches!(action, Action::Start(_))
+        || reach(app, action, view).iter().any(|thing| to_an_app(thing) || files && opened(thing))
 }
 
 /// Where an address leads, as far as rules go.
@@ -194,7 +212,7 @@ pub(crate) fn never(app: &App, ruling: &Ruling) -> No {
         }
         Some(Need { what: None, .. }) => format!("{app} isn't one of the apps this agent may use."),
         Some(Need { what: Some(What::Front), .. }) => {
-            format!("This can bring {app} in front, and the answer to “front” is never.")
+            "This can bring an app in front, and the answer to “front” is never.".to_owned()
         }
         Some(Need { what: Some(what), .. }) => {
             format!("This agent may not do that here: the answer to “{}” is never.", what.word())
