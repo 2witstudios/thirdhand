@@ -85,6 +85,12 @@ impl<E: Clone + Eq + Hash> Kept<E> {
         })
     }
 
+    /// Throwaway.
+    pub(crate) fn sizes(&self) -> String {
+        let r: usize = self.rows.values().map(Vec::len).sum();
+        format!("ids {} of {}, rows {} with {r}, next {}", self.ids.len(), self.ids.capacity(), self.rows.len(), self.next)
+    }
+
     /// What has this number.
     pub(crate) fn el(&self, id: Id) -> Option<E> {
         self.ids.iter().find(|((_, note), its)| **its == id && !note).map(|((el, _), _)| el.clone())

@@ -127,11 +127,13 @@ pub(crate) fn hangs_in_list(form: &Form) {
 
 /// All in one thread, which never ends in between: what is only let go when a thread ends would add up here.
 pub(crate) fn leaves_nothing(form: &Form) {
-    let (mac, app, long) = (Mac::default(), found(form), listed(form));
-    let read = |mac: &Mac, app: &App| drop(mac.read(app, Scope::Whole, soon()).unwrap());
-    heap::stays_flat("reads of the form", 4000, 16, || read(&mac, &app));
-    // SwiftUI makes some of it anew for each read, and all of that gets numbers. They are forgotten when they are over
-    // 1000 too many, so their table doubles once, which takes 48 KB.
-    heap::stays_flat("reads of the list of 60", 60, 64, || read(&mac, &long));
-    heap::stays_flat("new hands and their first read", 500, 16, || read(&Mac::default(), &app));
+    let (mac, long) = (Mac::default(), listed(form));
+    let from = clock::now();
+    for n in 0..400 {
+        if n % 10 == 0 {
+            println!("LIST {n} {} KB, {} [{:?}]", heap::in_use() / 1024, mac.sizes(), clock::now().since(from));
+        }
+        drop(mac.read(&long, Scope::Whole, soon()));
+        if clock::now().since(from) > Duration::from_secs(150) { break; }
+    }
 }

@@ -16,7 +16,7 @@ unsafe extern "C" {
     fn malloc_zone_statistics(zone: *mut c_void, to: *mut Statistics);
 }
 
-fn in_use() -> usize {
+pub(crate) fn in_use() -> usize {
     let mut now = Statistics::default();
     // SAFETY: no zone means all of them, and what it fills has the header's fields.
     unsafe { malloc_zone_statistics(std::ptr::null_mut(), &raw mut now) };

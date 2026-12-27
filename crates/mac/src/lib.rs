@@ -65,6 +65,12 @@ impl Mac {
         lock(&self.sessions).clear();
     }
 
+    /// Throwaway.
+    #[allow(clippy::unwrap_used)]
+    pub fn sizes(&self) -> String {
+        lock(&self.sessions).values().map(|s| lock(s).kept.sizes()).collect()
+    }
+
     fn carry_out(&self, permit: &Permit, until: Moment) -> Result<Answer, No> {
         let app = permit.app();
         if let Action::Start(file) = permit.action() {

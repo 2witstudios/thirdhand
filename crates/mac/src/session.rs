@@ -27,7 +27,7 @@ pub(crate) struct Session {
     key: String,
     pub(crate) menus: Known,
     wake: Wake,
-    kept: Kept<El>,
+    pub(crate) kept: Kept<El>,
     questions: Arc<Questions>,
     rows: Names,
     top: Names,
