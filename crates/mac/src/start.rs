@@ -36,7 +36,7 @@ pub(crate) fn start(app: &App, file: Option<&str>, ticket: Ticket, until: Moment
         let _ = tell.send(!app.is_null());
         ears::ring();
     });
-    front::opening(&app.key, ticket);
+    front::opening(&app.key, app.run, ticket);
     let desk = NSWorkspace::sharedWorkspace();
     let with_file = file.is_some();
     match file {

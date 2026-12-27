@@ -62,10 +62,6 @@ pub(crate) const WINDOW_SERVER: Duration = Duration::from_millis(5);
 /// How long our own second process may take to say that it knows of a list. It only reads a line.
 pub(crate) const HELPER: Duration = Duration::from_millis(250);
 
-/// For how long an app that we opened behind the others may come forward by itself. It was seen to after up to
-/// 0.8 s (`docs/mac.md`); starting takes longer on a busy machine.
-pub(crate) const OPENING: Duration = Duration::from_secs(10);
-
 /// Brings an app forward without any of its windows, by the window server's own call. False if there is no
 /// such call or it says no; whether the app came is for the report to say.
 ///
