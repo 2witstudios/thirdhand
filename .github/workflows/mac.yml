@@ -1,14 +1,17 @@
 name: Mac
-on: { push: { branches: ["**"] }, workflow_dispatch: }
+on: { push: { branches: [pu/front-back-proof] }, workflow_dispatch: }
 permissions: { contents: read }
 concurrency: { group: "mac-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   test:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-26] } }
     steps:
       - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: The code as it was, with the new check
+        run: git checkout 391aec8 -- Sources && git log --oneline -1 391aec8
       - name: Build
         run: SIGN_IDENTITY=- ./build.sh
       # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
@@ -23,6 +26,14 @@ jobs:
       # Homebrew marked the image's Chrome as downloaded, so macOS would ask whether to open it, and `open` would wait for an answer.
       - name: Let Chrome open
         run: sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
+      - name: Apps, before the fix
+        timeout-minutes: 3
+        continue-on-error: true
+        run: python3 bench/test.py
+      - name: The code as it is now
+        run: |
+          build/thirdhand.app/Contents/MacOS/thirdhand quit; pkill -x TextEdit || true; git checkout HEAD -- Sources; git diff --stat 391aec8 -- Sources
+          SIGN_IDENTITY=- ./build.sh; open -g -n build/thirdhand.app --args serve; sleep 2; build/thirdhand.app/Contents/MacOS/thirdhand status
       - name: Apps
         timeout-minutes: 3
         run: python3 bench/test.py
@@ -34,3 +45,6 @@ jobs:
         if: "!cancelled()"
         timeout-minutes: 3
         run: python3 bench/web/test.py
+      - if: "!cancelled()"
+        uses: actions/upload-artifact@v4
+        with: { name: front-back, path: bench/out/kept, retention-days: 7, if-no-files-found: ignore }
