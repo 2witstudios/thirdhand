@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use engine::claims::ELSEWHERE;
 use engine::view::Id;
 
-use super::{another_tab, of_the_agent, pressed};
+use super::{another_tab, has_tabs, of_the_agent, pressed};
 use crate::bar::ASKS;
 
 /// They clicked while the front was changing, so Windows named no window. A page's question that came after that got none of it.
@@ -40,4 +40,18 @@ fn in_a_browser_the_tab_that_is_up_is_told_and_the_agents() {
     assert_eq!(of_the_agent(None, (1, first)), Ok(()), "it used nothing there, and the claim says what then");
     assert_eq!(of_the_agent(Some(&None), (1, first)), Err(ELSEWHERE), "it only answered a question there");
     assert_eq!(of_the_agent(Some(&None), (1, None)), Err(ELSEWHERE), "nobody says which is up");
+}
+
+/// OK in a page's question, in a browser that nobody has listed: the tab was told before, and that is enough to ask for it.
+#[test]
+fn a_browser_is_known_by_its_tabs_too() {
+    let tab = Some(Id(1));
+    assert!(has_tabs(true, false, None, (0, None)), "one that is listed");
+    assert!(has_tabs(false, true, Some(&tab), (0, None)), "its page asks something");
+    assert!(has_tabs(false, true, None, (2, tab)));
+    assert!(
+        !has_tabs(false, true, None, (0, None)) && !has_tabs(false, true, Some(&None), (0, None)),
+        "Electron"
+    );
+    assert!(!has_tabs(false, false, Some(&tab), (2, tab)), "any other app with tabs");
 }

@@ -11,7 +11,7 @@ use engine::view::Id;
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow};
 
-use crate::{No, apps, bar, clock, desk, ears, kinds, lock};
+use crate::{No, apps, bar, clock, desk, ears, kinds, lock, quirks};
 
 /// So many agents are kept. One whose claim is gone has to use something again.
 const MOST: usize = 64;
@@ -32,8 +32,11 @@ pub(crate) struct Facts {
     pub(crate) whose: u64,
     /// The last step, and whose.
     step: Option<(u64, Step)>,
-    /// Which tab was up in a window when that agent used something there last. Nothing if that wasn't told, as while a page asks.
+    /// Which tab was up in a browser's window when that agent used something there last, or in what belongs to it. Nothing if that wasn't
+    /// told, as while a page asks.
     up: HashMap<(u64, isize), Option<Id>>,
+    /// How many tabs its window had as the last step began, and when that was. Gone once a tab was found that it opened.
+    opening: Option<(usize, Moment)>,
     /// The tabs of each window at the last look.
     tabs: HashMap<isize, Tabs>,
     /// Steps after which the window didn't tell its tabs. Until it does, or the agent uses something there again, it isn't known
@@ -96,6 +99,16 @@ fn of_the_agent(used: Option<&Option<Id>>, (tabs, up): Tabs) -> Result<(), &'sta
     }
 }
 
+/// Whether a window is one of a browser with tabs: by the program's name, or as one built on Chromium has told a tab. Electron tells none.
+fn has_tabs(listed: bool, chromium: bool, used: Option<&Option<Id>>, told: Tabs) -> bool {
+    listed || chromium && (told.0 > 0 || used.is_some_and(Option::is_some))
+}
+
+/// The window that this one belongs to in the end.
+fn outermost(window: isize) -> isize {
+    std::iter::successors(Some(window), |w| owner(*w)).take(20).last().unwrap_or(window)
+}
+
 fn owner(window: isize) -> Option<isize> {
     // SAFETY: takes a handle; one that is gone has no owner.
     unsafe { GetWindow(desk::at(window), GW_OWNER) }.ok().map(|o| o.0 as isize)
@@ -156,12 +169,16 @@ impl Facts {
             open.iter().filter(|w| !stayed(**w as isize)).for_each(|w| claim.shut(*w));
             *last = last.filter(|w| there(*w));
         }
-        // The tab that its step opened is the agent's too.
-        if let Some((agent, (window, had, _))) = self.step
-            && had.0 > 0
-            && told(window).0 > had.0
+        // The tab that its step opened is the agent's too. One that comes after they touched anything can be theirs: a link in another
+        // app opens here as well.
+        if let Some(((agent, (window, ..)), (had, began))) = self.step.zip(self.opening)
+            && had > 0
+            && told(window).0 > had
         {
-            self.up.insert((agent, window), told(window).1);
+            self.opening = None;
+            if ears::since_touched() > clock::now().since(began) + quirks::THEIRS {
+                self.up.insert((agent, window), told(window).1);
+            }
         }
         self.up.retain(|(_, w), _| open.contains(&(*w as u64)));
         self.tabs = tabs.clone();
@@ -186,10 +203,13 @@ impl Facts {
             *last = Some(step.0);
             self.waits.retain(|(_, (window, ..))| *window != step.0);
             // The button of a page's question is no sign of which tab is up.
-            let (at, (tabs, up)) = ((self.whose, step.0), step.1);
-            let before = self.up.get(&at).copied().flatten();
-            self.up.insert(at, if tabs > 0 { up } else { before });
+            let of = outermost(step.0);
+            let (tabs, up) =
+                if of == step.0 { step.1 } else { self.tabs.get(&of).copied().unwrap_or_default() };
+            let before = self.up.get(&(self.whose, of)).copied().flatten();
+            self.up.insert((self.whose, of), if tabs > 0 { up } else { before });
         }
+        self.opening = Some((step.1.0, began));
         self.step = Some((self.whose, step));
     }
 
@@ -227,6 +247,7 @@ impl Facts {
             claim.sends(number(window), cursor.0, cursor.1);
         }
         self.step = Some((self.whose, (window, tabs, true)));
+        self.opening = Some((tabs.0, clock::now()));
         if closes {
             self.closed(window);
         }
@@ -238,16 +259,25 @@ impl Facts {
     }
 
     /// Whether a key or a command may go to this window of an app. `cursor` takes time, so it is asked only where it matters.
-    pub(crate) fn may(&mut self, pid: u32, window: isize, cursor: impl FnOnce() -> Cursor) -> Result<(), No> {
+    /// `still`: whether that tab is up now, as the last read is some time ago.
+    pub(crate) fn may(
+        &mut self,
+        pid: u32,
+        window: isize,
+        still: impl Fn(Id) -> bool,
+        cursor: impl FnOnce() -> Cursor,
+    ) -> Result<(), No> {
         // Windows leaves out those that aren't a desktop app's.
         let known = self.open.as_ref().is_some_and(|open| open.contains(&(window as u64)));
         if self.waits.iter().any(|(_, (w, ..))| *w == window) {
             return Err(No::Cannot(bar::ASKS));
         }
-        // Whatever became of the steps: in a browser the tab that is up has to be told, and be the one the agent used.
-        if owner(window).is_none() && apps::runs(pid, kinds::BROWSERS) {
-            let told = self.tabs.get(&window).copied().unwrap_or_default();
-            of_the_agent(self.up.get(&(self.whose, window)), told).map_err(No::Cannot)?;
+        // Whatever became of the steps: in a browser the tab that is up has to be told, and be the one the agent used. A bubble or a find bar
+        // goes by the window it belongs to.
+        let of = outermost(window);
+        let (told, used) = (self.tabs.get(&of).copied().unwrap_or_default(), self.up.get(&(self.whose, of)));
+        if has_tabs(apps::runs(pid, kinds::BROWSERS), bar::browser(of), used, told) {
+            of_the_agent(used, (told.0, told.1.filter(|tab| still(*tab)))).map_err(No::Cannot)?;
         }
         let window = number(window);
         let born = self.born.get(&window).copied();
