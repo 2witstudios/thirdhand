@@ -135,14 +135,11 @@ pub(crate) fn focus(pid: u32, node: &Node, until: Moment) -> Result<Answer, No> 
     let unfolded = std::mem::take(&mut *lock(&UNFOLDED));
     let anew = unfolded.contains(&pid);
     lock(&UNFOLDED).extend(unfolded.into_iter().filter(|p| *p != pid));
+    if !anew && has_focus(node) {
+        return Ok(Answer::Shown);
+    }
     let old = node.element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
-    let Some(old) = old else {
-        let has = !anew && has_focus(node);
-        return if has { Ok(Answer::Shown) } else { Err(No::Cannot("it doesn't take the cursor")) };
-    };
-    // Also if it says that it has the focus: once the person has been in another window of the browser, the page still
-    // says so, takes no keys, and closes a list at once. Chromium gives the window its focus back with this call:
-    // https://chromium.googlesource.com/chromium/src/+/main/ui/accessibility/platform/browser_accessibility_manager.cc
+    let old = old.ok_or(No::Cannot("it doesn't take the cursor"))?;
     // SAFETY: an ordinary call. 1 is "take the focus".
     if let Err(e) = unsafe { old.Select(1) }
         && !has_focus(node)
