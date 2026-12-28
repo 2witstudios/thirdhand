@@ -134,7 +134,7 @@ try:
         order.leave(); past = app.rows(); before = len(past); got = {}; agent = threading.Thread(target=lambda: got.update(out=c.act(app.id, ("click", "Save"))[1]))
         u.PostMessageW(t.HWND(u.FindWindowW(None, ours)), 0x8000, 0, 0); agent.start(); end = time.time() + 5
         while not (waits := any(r["what"] == "a press waits" for r in app.rows()[before:])) and time.time() < end: time.sleep(.005)
-        switch_to(u.FindWindowW(None, theirs)); time.sleep(.05); there = title(); person = Person(); agent.join(); time.sleep(.5); person.stop(); rows, out = app.rows()[before:], got["out"] + c.look(app.id)[1]; whole, told = arrived(past, past + rows, person.typed), KEY in out
+        switch_to(u.FindWindowW(None, theirs)); time.sleep(.05); person = Person(); agent.join(); time.sleep(.5); person.stop(); there = title(); rows, out = app.rows()[before:], got["out"] + c.look(app.id)[1]; whole, told = arrived(past, past + rows, person.typed), KEY in out
         table["they come to an app that is busy"]["it says so" if told else "done", "–", "yes" if whole else "NO", "–"] += 1
         if not waits or there != theirs or whole: wrong.append(f"they come to an app that is busy, try {n}: this shows nothing: a press waited {waits}, {there} in front, their keys whole {whole}")
         elif not told: wrong.append(f"they come to an app that is busy, try {n}: keys astray, and the answer doesn't say so: {person.typed}, {rows[-3:]}: {out[:400]}")
