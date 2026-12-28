@@ -1,0 +1,22 @@
+name: First answer
+# Throwaway: how long an app gives no answer after it came forward.
+on: { push: { branches: [mac/first-answer] } }
+permissions: { contents: read }
+concurrency: { group: first-answer, cancel-in-progress: true }
+jobs:
+  measure:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: |
+          mkdir -p build/first/shows.app/Contents/MacOS
+          swiftc -O -swift-version 5 bench/first-answer/main.swift -o build/first/first-answer
+          cp bench/first-answer/shows.swift build/first/main.swift; swiftc -O -swift-version 5 build/first/main.swift -o build/first/shows.app/Contents/MacOS/shows
+          cp -R build/first/shows.app build/first/other.app; mv build/first/other.app/Contents/MacOS/shows build/first/other.app/Contents/MacOS/other
+          for a in shows other; do printf '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>org.example.%s</string><key>CFBundleExecutable</key><string>%s</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>' $a $a > build/first/$a.app/Contents/Info.plist; codesign -f -s - build/first/$a.app; done
+          codesign -f -s - build/first/first-answer
+          for who in "$PWD/build/first/first-answer" /bin/bash; do for service in kTCCServiceAccessibility kTCCServicePostEvent; do sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('$service', '$who', 1, 2, 4, 1, 0, 'UNUSED', 0);"; done; done
+          sudo pkill -x tccd || true
+      - run: proof/as-an-app.sh bench/first-answer/run.sh

@@ -1,0 +1,30 @@
+#!/bin/bash
+# Each app with 1, 6 and 12 windows, opened behind the person's. Only on a hosted Mac.
+set -uo pipefail
+[ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || { echo "only on a hosted machine" >&2; exit 2; }
+at=$PWD/build/first; work=$HOME/first-work; mkdir -p "$work"; projects=$PWD/crates/app-store/tests/practice-app
+sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu
+echo "| App | Windows | How it came forward | Asked | Times | First answer, ms: median / slowest tenth / slowest | Done after | App activated | Focused window | Main window | Focused control |"
+echo "|---|---|---|---|---|---|---|---|---|---|---|"
+defaults write -g AppleWindowTabbingMode never; for app in com.apple.TextEdit com.apple.dt.Xcode; do defaults write $app ApplePersistenceIgnoreState -bool true; done
+defaults write com.apple.finder FinderSpawnTab -bool false; killall Finder; sleep 3
+open -g -n "$at/other.app" --args other 1; sleep 3; other=$(pgrep -nx other)
+probe() { "$at/first-answer" "$1" "$2" "$3" "$other" || echo "FAILED: $1 with $3 windows"; }
+for app in Xcode TextEdit Finder appkit swiftui; do for n in 1 6 12; do
+  echo "$(date +%T) $app $n"
+  all=(); for i in $(seq "$n"); do
+    f=$work/$app-$n-$i; mkdir -p "$f"
+    case $app in
+      Xcode) cp -R "$projects/App" "$projects/Notes.xcodeproj" "$f"; all+=("$f/Notes.xcodeproj") ;;
+      TextEdit) printf '{\\rtf1\\ansi Some words, number %s.}' "$i" > "$f/text.rtf"; all+=("$f/text.rtf") ;;
+      Finder) all+=("$f") ;;
+    esac
+  done
+  case $app in
+    Xcode | TextEdit) open -g -a "$app" "${all[@]}"; [ $app = Xcode ] && sleep 45 || sleep 6; pid=$(pgrep -nx $app) ;;
+    Finder) open -g "${all[@]}"; sleep 4; pid=$(pgrep -nx Finder) ;;
+    *) open -g -n "$at/shows.app" --args $app "$n"; sleep 4; pid=$(pgrep -nx shows) ;;
+  esac
+  probe "$app" "$pid" "$n"
+  if [ $app = Finder ]; then killall Finder; else kill "$pid"; sleep 3; kill -9 "$pid" 2> /dev/null; fi; sleep 3
+done; done
