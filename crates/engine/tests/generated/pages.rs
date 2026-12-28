@@ -46,30 +46,37 @@ pub(crate) fn pages(scenario: &Scenario, world: &World, asked: &[Moment], out: &
             }
         }
         let Receipt::Failed(why) = receipt else { continue };
-        // The last time the window is read is for the answer, if the app is still there for it.
-        let mut read: Vec<&Snapshot> = world.history.iter().filter(|s| within(s.at)).collect();
-        if read.len() > 1 && world.apps[0].app.running {
-            read.pop();
-        }
-        let Some(last) = read.last() else { continue };
-        let there = of_that_name(name, last).len();
-        if why.words.contains("controls have that label") && (there < 2 || why.seen.len() < 2) {
-            return wrong(format!("lists {} of {there} that have its name", why.seen.len()));
+        // After its last step a call reads on until the window is quiet, so when a step gave up is known only about.
+        let read: Vec<&Snapshot> = world.history.iter().filter(|s| within(s.at)).collect();
+        let there = |s: &Snapshot| of_that_name(name, s).len();
+        let about = ABOUT + limits.busy;
+        let Some(last) = read.last().map(|s| s.at) else { continue };
+        if why.words.contains("controls have that label") {
+            let Some(both) = read.iter().find(|s| there(s) > 1).filter(|_| why.seen.len() > 1) else {
+                return wrong("says that several have its name, and doesn't list them".into());
+            };
+            // Which one is meant doesn't show by waiting.
+            if last.since(both.at) > about {
+                return wrong(format!(
+                    "waited {} ms though two had its name",
+                    last.since(both.at).as_millis()
+                ));
+            }
         }
         if !why.words.starts_with("No control has that label") {
             continue;
         }
-        if there == 1 {
-            return wrong("didn't find a control that was there".into());
-        }
-        let looked = last.at.since(*began) + ABOUT;
-        let loaded = read.iter().rfind(|s| s.loading).map_or(*began, |s| s.at);
-        if looked < limits.open && last.at.since(loaded) + ABOUT < limits.appear {
-            return wrong(format!("gave up after {} ms, while its page was loading", looked.as_millis()));
+        let may_give_up = |s: &&Snapshot| {
+            let loaded = read.iter().rfind(|l| l.loading && l.at <= s.at).map_or(*began, |l| l.at);
+            let looked = s.at.since(*began) + ABOUT >= limits.open;
+            there(s) != 1 && (looked || s.at.since(loaded) + ABOUT >= limits.appear)
+        };
+        if !read.iter().any(may_give_up) {
+            return wrong("gave up on a control that was there, or that its page could still bring".into());
         }
         let nobody = !asked.iter().any(|at| within(*at)) && done.is_empty();
-        if nobody && last.at.since(*began) > limits.open + ABOUT {
-            return wrong(format!("looked for {} ms", looked.as_millis()));
+        if nobody && last.since(*began) > limits.open + about {
+            return wrong(format!("looked for {} ms", last.since(*began).as_millis()));
         }
     }
     Ok(())
