@@ -7,8 +7,9 @@ use std::time::Duration;
 use engine::hands::{Moment, Ticket};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GA_ROOT, GW_HWNDPREV, GetAncestor, GetWindow, GetWindowRect, HWND_TOP, SWP_ASYNCWINDOWPOS,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSENDCHANGING, SWP_NOSIZE, SetWindowPos,
+    GA_ROOT, GW_HWNDPREV, GetAncestor, GetWindow, GetWindowRect, HWND_TOP, IsIconic, SW_SHOWMINNOACTIVE,
+    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSENDCHANGING, SWP_NOSIZE,
+    SetWindowPos, ShowWindowAsync,
 };
 
 use crate::desk::{self, Win, always_on_top, at};
@@ -102,20 +103,65 @@ pub(crate) fn reordered() {
     }
 }
 
-/// The window that is lent the front, and the one of its app that lay right over it: that can be the person's own.
-static UNDER: Mutex<Option<(isize, isize)>> = Mutex::new(None);
-
-/// This window of the app is brought in front of all.
-pub(crate) fn lent(pid: u32, window: isize) {
-    let over = desk::windows_of(pid, false).iter().map(|w| w.handle).take_while(|w| *w != window).last();
-    *lock(&UNDER) = over.map(|over| (window, over));
+/// How all windows lay before an app was lent the front.
+struct Before {
+    pid: u32,
+    tick: u64,
+    /// The topmost first, and whether each was minimised.
+    windows: Vec<(isize, bool)>,
+    /// Whether the front has gone back since.
+    back: bool,
 }
 
-/// The front goes back, and the window under the one that lay over it.
-pub(crate) fn given_back() {
-    if let Some((window, over)) = lock(&UNDER).take() {
-        lay(window, over);
+static BEFORE: Mutex<Option<Before>> = Mutex::new(None);
+
+/// This app is about to be lent the front.
+pub(crate) fn lent(pid: u32) {
+    let windows = desk::windows().iter().map(|w| (w.handle, minimised(w.handle))).collect();
+    *lock(&BEFORE) = Some(Before { pid, tick: ears::tick(), windows, back: false });
+}
+
+/// Asks for the front to go back to this window, and lays the app that had it where it lay. Bringing it forward put it
+/// over all of the person's windows, and only one of them comes back over it by itself. The same goes for when it comes
+/// once more after that, unless the person has gone to another window since: then how it lay before says nothing.
+pub(crate) fn back(window: isize) {
+    front::ask_for(window);
+    let mut before = lock(&BEFORE);
+    if let Some(b) = before.as_mut().filter(|b| !b.back || !ears::switched_since(b.tick)) {
+        b.back = true;
+        lay_as_before(b, window);
     }
+}
+
+/// Each window of the app goes under all that it lay under. Nobody else's is moved.
+fn lay_as_before(b: &Before, front: isize) {
+    let ours = |w: isize| desk::app_of(w) == b.pid;
+    let now: Vec<isize> = desk::windows().iter().map(|w| w.handle).collect();
+    // What is laid behind one that is always on top becomes one too, and the minimised ones lie below all.
+    let lies = |w: isize| !always_on_top(w) && !minimised(w);
+    let first = b.windows.iter().position(|(w, _)| ours(*w)).unwrap_or(0);
+    // From the lowest up, so that they keep their order.
+    let old = b.windows.iter().enumerate().rev().filter(|(_, (w, _))| ours(*w) && now.contains(w));
+    // What the app opened meanwhile lies over its others, and under the person's all the same.
+    let new = now.iter().rev().filter(|w| ours(**w) && !b.windows.iter().any(|(old, _)| old == *w));
+    let all = old.map(|(at, (w, small))| (*w, at, *small)).chain(new.map(|w| (*w, first, false)));
+    for (window, at, small) in all.filter(|(w, ..)| lies(*w)) {
+        if small {
+            // SAFETY: takes a handle and a number. It waits for no app, and brings none forward.
+            let _ = unsafe { ShowWindowAsync(desk::at(window), SW_SHOWMINNOACTIVE) };
+            continue;
+        }
+        let over = |w: &isize| *w == front || b.windows[..at].iter().any(|(old, _)| old == w);
+        let under = now.iter().rev().find(|w| !ours(**w) && lies(**w) && over(w));
+        if let Some(under) = under {
+            lay(window, *under);
+        }
+    }
+}
+
+fn minimised(window: isize) -> bool {
+    // SAFETY: takes a handle.
+    unsafe { IsIconic(at(window)) }.as_bool()
 }
 
 /// Whether a window is one that an app has opened over the person's while something is done in it.

@@ -59,7 +59,7 @@ pub(crate) fn theirs() -> Option<isize> {
 
 /// Asks the system to bring a window forward. Waits for nobody: an app in front that hangs would hold
 /// whoever joins it, so that is left to another thread.
-fn ask_for(window: isize) {
+pub(crate) fn ask_for(window: isize) {
     held::let_go();
     // SAFETY: calls that take handles and numbers.
     unsafe {
@@ -158,7 +158,6 @@ pub(crate) fn missed() {
 /// Lends an app the front.
 pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     afresh();
-    order::lent(pid, window);
     state(|s| {
         s.turns += 1;
         s.record.borrowing(pid.into(), ticket);
@@ -166,6 +165,7 @@ pub(crate) fn bring(pid: u32, window: isize, ticket: Ticket) -> bool {
     if desk::front().is_some_and(|w| desk::app_of(w) == pid) {
         return true;
     }
+    order::lent(pid);
     let came = to_front(window);
     clock::trace(&format!("the front: lent, it came {came}"));
     if !came {
@@ -188,7 +188,6 @@ pub(crate) fn give_back() {
     if let Some(window) = back.and_then(|run| if lent { Some(back_to(run)) } else { window_of(run) }) {
         clock::trace("the front: given back");
         put_back(window, false);
-        order::given_back();
     }
     // It may come once more, and its window was just the active one.
     look::out(engine::record::SETTLES);
@@ -204,7 +203,7 @@ fn put_back(window: isize, sees: bool) {
     } else if sees {
         to_front(window);
     } else {
-        ask_for(window);
+        order::back(window);
     }
 }
 
@@ -235,7 +234,7 @@ fn after_the_choice(window: isize, turn: u64) {
         // Read as if for the first time: whoever is there is the person's.
         missed();
     } else {
-        ask_for(window);
+        order::back(window);
     }
 }
 
@@ -325,7 +324,7 @@ fn came(window: isize, when: Moment) -> bool {
             s.turns += 1;
             s.turns
         });
-        ask_for(back);
+        order::back(back);
         drop(std::thread::spawn(move || see_it_back(pid, back, turn)));
     }
     true
@@ -345,7 +344,7 @@ fn see_it_back(pid: u32, to: isize, turn: u64) {
             if desk::choosing() {
                 return put_back(to, false);
             }
-            ask_for(to);
+            order::back(to);
         } else {
             afresh();
         }
