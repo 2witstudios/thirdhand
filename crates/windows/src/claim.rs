@@ -106,7 +106,7 @@ fn has_tabs(listed: bool, chromium: bool, used: Option<&Option<Id>>, told: Tabs)
 
 /// The window that this one belongs to in the end.
 fn outermost(window: isize, owner: impl Fn(isize) -> Option<isize>) -> isize {
-    std::iter::successors(Some(window), |w| owner(*w)).take(20).last().unwrap_or(window)
+    std::iter::successors(Some(window), |w| owner(*w)).take(1).last().unwrap_or(window)
 }
 
 fn owner(window: isize) -> Option<isize> {
