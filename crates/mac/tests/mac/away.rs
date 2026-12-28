@@ -2,6 +2,7 @@
 //! locks the screen for good, so it is the last thing that a hosted machine does.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
 
+mod after;
 mod behind;
 mod form;
 mod old;

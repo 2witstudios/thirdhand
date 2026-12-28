@@ -1,6 +1,7 @@
 //! Can what is read of a web page be old? With no lock: a page that changes by itself while its window is covered, minimised, on another
 //! desktop, or while the display is off. The page tells a server of ours of each change, whether it is hidden, and whether it draws.
 
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::net::TcpStream;
 use std::path::Path;
@@ -19,7 +20,7 @@ use serde_json::{Value, json};
 use super::form::{self, Form};
 use super::{Heard, Trial, behind, call, pause, pid, sh, state};
 
-const BROWSERS: [&str; 2] = ["Google Chrome", "Safari"];
+pub(crate) const BROWSERS: [&str; 2] = ["Google Chrome", "Safari"];
 const ROUNDS: usize = 10;
 
 pub(crate) const PAGE: &str = r#"<!doctype html><title>Page</title><p id=now>Now 0</p><button id=b>Press 0</button>
@@ -57,13 +58,13 @@ pub(crate) fn listens(who: &str, mut to: TcpStream) {
     LISTENING.lock().unwrap().push((who.to_owned(), to));
 }
 
-fn say(who: &str, what: &str) {
+pub(crate) fn say(who: &str, what: &str) {
     let line = format!("data: {what}\n\n");
     LISTENING.lock().unwrap().retain_mut(|(w, to)| w != who || to.write_all(line.as_bytes()).is_ok());
 }
 
 /// Without a space, as it stands in the address.
-fn short(browser: &str) -> &str {
+pub(crate) fn short(browser: &str) -> &str {
     browser.rsplit(' ').next().unwrap()
 }
 
@@ -92,7 +93,7 @@ fn windows() -> Vec<(u32, CGRect)> {
 }
 
 /// Whether nothing of this app's windows can be seen, and why.
-fn out_of_sight(pid: u32) -> Result<String, String> {
+pub(crate) fn out_of_sight(pid: u32) -> Result<String, String> {
     let all = windows();
     let Some(at) = all.iter().position(|w| w.0 == pid && w.1.size.height > 100.0) else {
         return Ok("not on the screen".into());
@@ -111,7 +112,7 @@ fn out_of_sight(pid: u32) -> Result<String, String> {
 }
 
 /// Waits for the page's own word, and gives all of it since `from`.
-fn waits(heard: &Heard, from: usize, start: &str, most: u64) -> Option<String> {
+pub(crate) fn waits(heard: &Heard, from: usize, start: &str, most: u64) -> Option<String> {
     let end = clock::now() + Duration::from_millis(most);
     loop {
         if let Some(line) = heard.lock().unwrap().iter().skip(from).find(|l| l.starts_with(start)) {
@@ -125,7 +126,7 @@ fn waits(heard: &Heard, from: usize, start: &str, most: u64) -> Option<String> {
 }
 
 /// What a look says of this state of the page: each part as it is now, as it was, or neither.
-fn parts(text: &str, now: usize) -> Vec<(&'static str, &'static str)> {
+pub(crate) fn parts(text: &str, now: usize) -> Vec<(&'static str, &'static str)> {
     let kinds = [("title", "Page "), ("text", "Now "), ("button", "Press "), ("field", "value ")];
     kinds
         .into_iter()
@@ -148,17 +149,34 @@ fn parts(text: &str, now: usize) -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
-struct Rounds<'a> {
-    t: &'a mut Trial,
-    heard: &'a Heard,
+/// All of it as the page has it, any of it old, or nothing of the page at all: that must not pass for a page that isn't old.
+pub(crate) fn outcome(parts: &[(&str, &str)]) -> &'static str {
+    let any = |what: &str| parts.iter().any(|(_, how)| *how == what);
+    match (any("OLD"), any("true"), any("neither")) {
+        (true, ..) => "OLD",
+        (_, true, false) => "true",
+        (_, true, true) => "only a part, and that true",
+        _ => "NOTHING",
+    }
+}
+
+pub(crate) struct Rounds<'a> {
+    pub(crate) t: &'a mut Trial,
+    pub(crate) heard: &'a Heard,
     /// Counts up over all states, so no two pages say the same.
-    n: usize,
+    pub(crate) n: usize,
     went: Went,
+    /// How often each first look was what, by its state and browser.
+    pub(crate) counts: BTreeMap<String, usize>,
 }
 
 impl Rounds<'_> {
-    fn look(&mut self, browser: &str) -> String {
+    pub(crate) fn look(&mut self, browser: &str) -> String {
         self.t.engine.look(&call(), Some(browser), None, None).text
+    }
+
+    pub(crate) fn count(&mut self, name: &str, first: &[(&str, &str)]) {
+        *self.counts.entry(format!("{name}: {}", outcome(first))).or_default() += 1;
     }
 
     /// Looks until everything is as the page has it, 8 s at most. Says how the first look was.
@@ -167,6 +185,7 @@ impl Rounds<'_> {
         let text = self.look(browser);
         let took = clock::now().since(from);
         let first = parts(&text, self.n);
+        self.count(name, &first);
         let right = |p: &[(&str, &str)]| p.iter().all(|(_, how)| *how == "true");
         let place =
             text.lines().find(|l| l.trim_start().starts_with("page ")).unwrap_or("no page").trim().to_owned();
@@ -240,39 +259,40 @@ impl Rounds<'_> {
     }
 }
 
+/// A window of another app over all of the screen.
+pub(crate) fn cover(folder: &Path) {
+    let _ = Command::new("pkill").args(["-x", "Cover"]).status();
+    pause(500);
+    let mut open = Command::new("open");
+    open.arg(folder.join("Cover.app")).arg("--args").arg(folder.join("cover.pid"));
+    assert!(open.status().unwrap().success());
+}
+
+pub(crate) fn uncover() {
+    let _ = Command::new("pkill").args(["-x", "Cover"]).status();
+    pause(1500);
+}
+
 pub(crate) fn all(t: &mut Trial, form: Form, heard: &Heard, folder: &Path) {
     let runs = BROWSERS.map(|b| (b, pid(b)));
     println!("       {runs:?}, {}", state());
-    let cover = folder.join("cover");
+    let program = folder.join("cover");
     let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mac/cover.swift");
     assert!(
         Command::new("swiftc")
             .args(["-swift-version", "5", source, "-o"])
-            .arg(&cover)
+            .arg(&program)
             .status()
             .unwrap()
             .success()
     );
-    form::bundle(folder, &cover, "Cover");
-    let mut rounds = Rounds { t, heard, n: 0, went: Went::default() };
-    let covers = folder.join("cover.pid");
+    form::bundle(folder, &program, "Cover");
+    let mut rounds = Rounds { t, heard, n: 0, went: Went::default(), counts: BTreeMap::new() };
 
     many(&mut rounds, "in sight", &runs, &|| ());
-    many(&mut rounds, "covered", &runs, &|| {
-        let _ = Command::new("pkill").args(["-x", "Cover"]).status();
-        pause(500);
-        assert!(
-            Command::new("open")
-                .arg(folder.join("Cover.app"))
-                .arg("--args")
-                .arg(&covers)
-                .status()
-                .unwrap()
-                .success()
-        );
-    });
-    let _ = Command::new("pkill").args(["-x", "Cover"]).status();
-    pause(1500);
+    super::after::all(&mut rounds, &runs, folder);
+    many(&mut rounds, "covered", &runs, &|| cover(folder));
+    uncover();
     many(&mut rounds, "minimised", &runs, &|| {
         for (_, run) in &runs {
             behind::minimise(*run, CFBoolean::new(true));
@@ -294,8 +314,12 @@ pub(crate) fn all(t: &mut Trial, form: Form, heard: &Heard, folder: &Path) {
     });
     drop(form);
     pause(2000);
-    many(&mut rounds, "display off", &runs, &|| sh("pmset displaysleepnow"));
+    many(&mut rounds, "display off, nothing set to lock", &runs, &|| sh("pmset displaysleepnow"));
     sh("caffeinate -u -t 2");
+    println!("\n==== first looks, counted");
+    for (what, n) in &rounds.counts {
+        println!("RESULT count {n}x {what}");
+    }
 }
 
 fn many(rounds: &mut Rounds<'_>, state: &str, runs: &[(&str, u32)], hides: &dyn Fn()) {
@@ -305,8 +329,8 @@ fn many(rounds: &mut Rounds<'_>, state: &str, runs: &[(&str, u32)], hides: &dyn 
     for _ in 0..ROUNDS {
         for (browser, run) in runs {
             let seen = out_of_sight(*run).is_err();
-            if seen && !["in sight", "display off"].contains(&state)
-                || state == "display off" && !super::asleep()
+            if seen && !["in sight", "display off, nothing set to lock"].contains(&state)
+                || state == "display off, nothing set to lock" && !super::asleep()
             {
                 println!("       {browser} was to be out of sight and isn't, so that is done again");
                 hides();
