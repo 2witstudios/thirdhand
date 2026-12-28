@@ -1,13 +1,13 @@
 """The person types in one window of an app while an agent works in another window of that same app. All windows of an app share one keyboard focus, so
 whatever gives it to the agent's window takes what the person types along: into the agent's form, and it is saved there. Not one key may go astray, and
-each step is heard by the app or refused with the reason. The person has a window of another app too, under the agent's, and the order of the three stays
+each step is heard by the app or refused with the reason. The person has windows of another app too, over and under the agent's, and the order of them all stays
 as it is: putting back only the window they are in would leave the agent's over the other. `PROOF` is a checkout with proof/apps built.
 
   same_app.py APP [ROUNDS]     win32, winforms, wpf or winui
 """
 import collections, ctypes, json, os, pathlib, random, sys, threading, time
 import here, mcp
-from three import Three, t, u
+from order import Order, t, u
 if "CI" not in os.environ: sys.exit("this takes the front, the pointer and the keyboard. Run it in CI")
 PROOF = pathlib.Path(os.environ["PROOF"]).resolve(); sys.path.append(str(PROOF / "proof/apps")); os.environ["PROOF_BESIDE"] = "1"
 here.WINDOWS, here.close_thirdhand = True, mcp.stop
@@ -45,7 +45,7 @@ def arrived(before, after, typed):
     """Every letter once and in order, after what was there. The app notes the last 200."""
     return shown(after) == (shown(before) + typed)[-200:]
 
-three = Three(u.FindWindowW(None, ours))
+order = Order(u.FindWindowW(None, ours))
 
 ON = False
 def steps(n):
@@ -74,9 +74,9 @@ try:
             took[name] = time.time()
             if name == "key": c.act(app.id, ("type", "Email", f"eve{n}@example.com"))
             if name == "a menu left open":
-                three.leave(); there, shows = title(), c.act(app.id, ("click", "Actions"))[1]
+                order.leave(); there, shows = title(), c.act(app.id, ("click", "Actions"))[1]
                 if there != "Else" or "Refresh" not in shows: wrong.append(f"{name}, round {n}: it wasn't open, or they weren't in their other window, so this shows nothing: {there} in front; {shows[:600]}")
-            into_theirs(); unlaid = three.lay(u.FindWindowW(None, theirs)); past = app.rows(); before = len(past); person = Person(); time.sleep(.3); ok, out, ms = c.act(app.id, *do); time.sleep(.3); person.stop(); rows = app.rows()[before:]; moved = three.changed()
+            into_theirs(); unlaid = order.lay(u.FindWindowW(None, theirs)); past = app.rows(); before = len(past); person = Person(); time.sleep(.3); ok, out, ms = c.act(app.id, *do); time.sleep(.3); person.stop(); rows = app.rows()[before:]; moved = order.changed()
             heard = want and sum((r["what"], r["control"]) == want[:2] and want[2] in (..., r["value"]) for r in rows); whole = arrived(past, past + rows, person.typed); away = {w: k for w, k in person.front.items() if w != theirs}
             strays = max([str(r["value"]).count("z") for r in rows if r["control"] == "Theirs"], default=0) - zs; zs += strays
             how = "refused" if WHY in out else "failed" if "FAILED" in out else "confirmed" if "confirmed:" in out and "NOT CONFIRMED" not in out else "sent"
@@ -90,13 +90,13 @@ try:
     # They come there just as the agent works. Then a key can still go astray, and the answer has to say so.
     seed = random.randrange(1 << 30); when = random.Random(seed)
     for n in range(3 * ROUNDS):
-        three.leave(); away = title(); past = app.rows(); before = len(past); got = {}
+        order.leave(); away = title(); past = app.rows(); before = len(past); got = {}
         agent = threading.Thread(target=lambda: got.update(out=c.act(app.id, ("type", "Full name", f"Eve {n}"), ("click", "Email"))[1])); agent.start(); time.sleep(when.uniform(0, .5))
         into_theirs(); person = Person(); agent.join(); time.sleep(.5); person.stop(); rows, out = app.rows()[before:], got["out"]; whole = arrived(past, past + rows, person.typed); told = any(w in out for w in CAME)
         table["they come"]["it says so" if told else "refused" if WHY in out else "done", "–", "yes" if whole else "NO", "yes" if set(person.front) - {theirs} else "no"] += 1
         if away != "Else": wrong.append(f"they come, try {n}: they were in {away} and not in their other window, so this shows nothing")
         if not whole and not told: wrong.append(f"they come, try {n} of seed {seed}: keys astray, and the answer doesn't say so: {person.typed}, {rows[-3:]}: {out[:400]}")
-finally: three.close(); app.close(); mcp.stop()
+finally: order.close(); app.close(); mcp.stop()
 print(f"\n### {NAME}: the person types in another window of the same app\n\n| Step | The answer | The app heard it | Every key of theirs arrived | Another window was in front | Times |\n|---|---|---|---|---|---|")
 for name, of in table.items():
     for seen, k in of.items(): print(f"| {name} | " + " | ".join(seen) + f" | {k} |")
