@@ -1,7 +1,7 @@
 """Working in a web page in Chrome, behind another app. The page's own record decides, not what the window shows."""
 import pathlib, sys, time; sys.path[:0] = [str(pathlib.Path(__file__).parent.parent), str(pathlib.Path(__file__).parent)]
 import mcp
-from mcp import *; from web import CHROME_ID, Web, front_app; from here import keep, minimise; from clicks import bring
+from mcp import *; from web import CHROME_ID, Web, front_app; from here import keep, minimise; from clicks import bring; from answers import Answers
 bad = []; did = []
 def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:1500]}"), flush=True); ok or (bad.append(name), keep(name, page=w.state, front=front_app(), when=sorted(did + getattr(globals().get("watch"), "moves", []))))
 c = start(full=True); w = Web(); a = str(w.pid); was = front_app(); watch = Watch().__enter__()
@@ -10,7 +10,9 @@ def told(**want):
     while time.time() < end and any(w.state[k] != v for k, v in want.items()): time.sleep(.02)
     return all(w.state[k] == v for k, v in want.items())
 def step(name, want, *steps):
-    did.append((round(time.time(), 3), name)); ok, out, ms = c.act(a, *steps); check(f"{name} ({ms} ms)", ok and told(**want), (out, {k: w.state[k] for k in want})); return out
+    did.append((round(time.time(), 3), name))
+    with Answers(w.pid) as window: ok, out, ms = c.act(a, *steps); right = ok and told(**want)
+    check(f"{name} ({ms} ms)", right, ({"step from": did[-1][0], **window.said(), "the page wrote at": [at for at, what in w.asked if what == "its state"][-5:]}, {k: w.state[k] for k in want}, out)); return out
 def until(there):
     end = time.time() + 5; out = c.look(a)[1]
     while not there(out) and time.time() < end: out = c.look(a)[1]
