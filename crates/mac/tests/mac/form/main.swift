@@ -73,6 +73,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         }
         return list
     }
+    var kept: [NSPanel] = []
     /// To the window server it is an open menu of this app's, whatever anybody tells it, and belongs to the form's desktop.
     func stand(_ time: TimeInterval, keeps: Bool) {
         let still = NSPanel(
@@ -82,9 +83,9 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         still.level = .popUpMenu
         still.collectionBehavior = .managed
         still.orderFrontRegardless()
-        let ends = Timer(timeInterval: time, repeats: false) { _ in
-            // One that is only out of sight stays on the window server's whole list (docs/mac.md).
-            if keeps { still.orderOut(nil) } else { still.close() }
+        let ends = Timer(timeInterval: time, repeats: false) { [self] _ in
+            // One that is only out of sight stays on the window server's whole list (docs/mac.md), as long as the form has it.
+            if keeps { kept.append(still); still.orderOut(nil) } else { still.close() }
             told(keeps ? "menu kept" : "menu stands no longer")
         }
         RunLoop.main.add(ends, forMode: .common)
