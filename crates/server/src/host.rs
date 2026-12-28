@@ -193,7 +193,7 @@ impl Host {
         let _asks = self.work.begin().ok_or(UPDATING)?;
         let times = self.stop.times();
         if !self.confirmed(GO_ON, "You stopped it.") {
-            return Err("the person kept it stopped");
+            return Err("nobody allowed it to go on, so it stays stopped");
         }
         // Another copy may have stopped this one by writing the note again, which the platform needn't have heard of.
         self.look_at_note();

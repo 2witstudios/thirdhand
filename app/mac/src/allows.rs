@@ -14,6 +14,8 @@ use engine::rules::Level;
 use mac_hands::Allowed;
 use mac_hands::question::Pressed;
 
+use crate::screen::UNKNOWN;
+
 /// How long a call waits for the person once they see the window, and only while they are there. As long for its turn.
 const WAITS: Duration = Duration::from_secs(45);
 /// How long ago they last touched the Mac if they are there.
@@ -123,12 +125,17 @@ impl<M: Macos> Allows<M> {
             let missing = !stopped && (allowed == Allowed::Nothing || app.is_some());
             let any = || macos.allowed() != Allowed::Nothing;
             let given = || missing && app.as_ref().map_or_else(any, |app| macos.may_use(&app.key));
+            let lost = agents.lost().filter(|_| !stopped);
             let (heading, words) = match (stopped, missing) {
                 (true, _) => ("Third Hand is stopped".to_owned(), STOPPED.to_owned()),
                 (_, true) => (heading(app.as_ref()), words(app.as_ref(), level)),
+                _ if lost == Some(UNKNOWN) => ("The stop key may not work".to_owned(), ready(allowed)),
+                _ if lost.is_some() => ("The stop key doesn't work".to_owned(), ready(allowed)),
                 _ => ("Third Hand is ready".to_owned(), ready(allowed)),
             };
-            let lost = agents.lost().filter(|_| !stopped).map_or(String::new(), |lost| format!("{lost}\n\n"));
+            // They have just opened it.
+            let here = |lost: &str| lost.replace("Open Third Hand", "Use the button below") + "\n\n";
+            let lost = lost.map_or(String::new(), here);
             let button = if stopped { "Let agents go on" } else { "Stop agents" };
             let up_since = Cell::new(None);
             let over = |up: bool| {
