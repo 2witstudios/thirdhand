@@ -362,14 +362,9 @@ fn forbidden(app: &App, action: &Action, view: &View, puts: bool) -> Option<No> 
         around.iter().any(|o| [&o.label, &o.value].iter().any(|t| names::password(t)))
     };
     let secret = |c: &Control| c.secure || c.role.writes() && (names::password(&c.label) || asks(c));
-    if let Action::Start(_) = action
-        && !app.running
-        && !app.installed
-    {
-        return Some(No::new(
-            "It isn't where apps are installed, so it won't be opened.",
-            "always/installed",
-        ));
+    if matches!(action, Action::Start(_)) && !(app.running || app.installed) {
+        let why = "It isn't where apps are installed, so it won't be opened.";
+        return Some(No::new(why, "always/installed"));
     }
     // A menu can type as well as any keys do, whatever its item is called.
     if let (Action::Menu(_), Cursor::In(c)) = (action, cursor(view))
@@ -379,9 +374,11 @@ fn forbidden(app: &App, action: &Action, view: &View, puts: bool) -> Option<No> 
             "The cursor is in a password field, where thirdhand does nothing. Click somewhere else first.";
         return Some(No::new(why, PASSWORDS));
     }
-    if (puts || done_on::puts(action)) && blind(&cursor(view)) {
+    // A key that a menu item stands for goes as that item, whose name says nothing of it.
+    if puts && blind(&cursor(view)) {
         return Some(No::new(done_on::UNTOLD, PASSWORDS));
     }
+    let returns = !puts && matches!(action, Action::Keys(..));
     let why = reach(app, action, view).iter().find_map(|thing| match thing {
         Thing::Written(Cursor::In(c)) | Thing::Set(c, _) | Thing::Picked { of: c, .. } if secret(c) => {
             Some("thirdhand doesn't type passwords. Ask the person to.")
@@ -389,6 +386,8 @@ fn forbidden(app: &App, action: &Action, view: &View, puts: bool) -> Option<No> 
         Thing::Removed(all) if all.iter().any(secret) => {
             Some("thirdhand takes nothing out of a password field. Ask the person to.")
         }
+        // By Return or a double click, on a button that pastes.
+        Thing::Written(at) if blind(at) || returns && *at == Cursor::Nowhere => Some(done_on::UNTOLD),
         _ => None,
     });
     why.map(|why| No::new(why, PASSWORDS))

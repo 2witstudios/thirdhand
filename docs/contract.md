@@ -347,7 +347,7 @@ Each control is in the app's own window or on a website. The website is the exac
 
 A page's line says whose it is: `page "Cart" on shop.example.com`. The rest of its address isn't told to the agent, since it can hold a password.
 
-The site is part of what a step was judged by. If a page goes to another one before the step is done, nothing is done: `The page went to another website meanwhile, so this wasn't done.` Its refs mean nothing on the new site. For a key, where the cursor is in front counts too, and then it says that: `What has the cursor is on another website, so this wasn't done.`, or `It can't be told which website the cursor is on, so this wasn't done.`
+The site is part of what a step was judged by. If a page goes to another one before the step is done, nothing is done: `The page went to another website meanwhile, so this wasn't done.` Its refs mean nothing on the new site. For a key, where the cursor is in front counts too, and then it says that: `The cursor is on another website, or it can't be told on which, so this wasn't done. Click or type in the control itself instead of pressing keys.`
 
 ## 5. Errors
 
@@ -637,11 +637,11 @@ An app that names only its window, or a page as a whole, counts as one that does
 
 **Return where nobody says what has the cursor** may send something that isn't shown, whatever the window's own button does. So it is judged as sending in a messenger, and elsewhere as something that nobody knows; the button counts beside that.
 
-So `focus` is the control that has the cursor, or the window or dialog if the app names no other, or nothing if it doesn't say. From behind, a platform names the window only if that is known to be the last word, and otherwise gives nothing: a window that is named is refused at once, and for nothing the engine waits in front. The platform never sends a key for text without a control. It may count more keys as putting in text than the engine does, such as Ctrl with K or D on a Mac, and refuses those itself in the same way: the engine doesn't know which system it is on. A platform that knows that the cursor is somewhere it can't show says so, by an `Id` that no control has, and never leaves it out.
+So `focus` is the control that has the cursor, or the window or dialog if the app names no other, or nothing if it doesn't say. From behind, a platform names the window only if that is known to be the last word, and otherwise gives nothing: a window that is named is refused at once, and for nothing the engine waits in front. The platform never sends a key for text without a control. It may count more keys as putting in text than the engine does, such as Ctrl with K or D on a Mac, and refuses those itself in the same way, where no control is named and also in a password field: the engine doesn't know which system it is on. A platform that knows that the cursor is somewhere it can't show says so, by an `Id` that no control has, and never leaves it out.
 
 **On which website the cursor is** is seen in front as well. If that is another one than the page in the window, the key isn't sent, whoever would allow it there, and the answer names another way. The price: in a browser that says only in front where its cursor is, no key works in a frame from another website, also right after a click there. `type` does, and so do clicks.
 
-Known limits: Tab and the arrows go where nobody says what has the cursor, and so does Return at Full. A menu item that puts in text under another name, such as Insert > Date, isn't known for one. From behind it goes wherever the cursor is, also where the app doesn't say. It types only what the app itself puts there.
+Known limits: Tab and the arrows go where nobody says what has the cursor, and so does Return at Full, unless it presses a button that pastes. `open` on such a button still goes there. A menu item that puts in text under another name, such as Insert > Date, isn't known for one. From behind it goes wherever the cursor is, also where the app doesn't say. It types only what the app itself puts there.
 
 **The time in front can be too short.** If the app doesn't answer in it, the step says `There wasn't enough time in front; nothing was done. Try again.`, and not that the app hangs. That has to be true: a platform answers `Hung` only if nothing was sent to the app but the wish that it come forward, and otherwise `Silent`, or says in its own words what may have happened.
 

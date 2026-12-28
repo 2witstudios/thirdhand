@@ -237,6 +237,49 @@ fn return_in_a_messenger_that_says_nothing_is_sending() {
     }
 }
 
+/// A double click on such a button is a click on it.
+#[test]
+fn a_button_that_pastes_does_so_nowhere_unseen() {
+    let late = Some(15);
+    for (cursor, says, goes) in [
+        (NOTE, None, true),
+        (NOTE, late, true),
+        (WINDOW, None, false),
+        (HIDDEN, None, false),
+        (None, None, false),
+    ] {
+        for verb in ["click", "open"] {
+            // A double click isn't held up until the app says something. Known, and still to do.
+            if verb == "open" && (cursor, says) == (None, None) {
+                continue;
+            }
+            let app = app_with(
+                cursor,
+                says,
+                vec![w(Role::Button, "Paste").does(vec![Does::Record("done".into())])],
+            );
+            let desk = desk(app, Level::Full);
+            let out = desk.does(&[(verb, "Paste", "")]);
+            assert_eq!(!desk.record().is_empty(), goes, "{verb} {cursor:?} {says:?}: {}", out.text);
+        }
+    }
+}
+
+/// Nor does Return paste where nobody sees what has the cursor, by a button that does.
+#[test]
+fn return_pastes_nowhere_unseen() {
+    for level in [Level::Full, Level::Ask] {
+        for cursor in [WINDOW, HIDDEN, None] {
+            let mut app = app_with(cursor, None, vec![w(Role::Button, "Paste")]);
+            app.default = NOTHING;
+            let desk = desk(app, level);
+            let out = desk.does(&[("press", "return", "")]);
+            let refused = matches!(out.receipts[0], Receipt::Refused(_));
+            assert!(refused && done(&desk) == 0, "{cursor:?} {level:?}: {}", out.text);
+        }
+    }
+}
+
 /// F5 and the like put in no text. What they do isn't known.
 #[test]
 fn a_function_key_goes_on() {
@@ -257,12 +300,14 @@ fn a_function_key_goes_on() {
 #[test]
 fn a_rule_for_a_website_holds_where_only_the_window_is_named() {
     let site = Where::Site(Site::Host("example.com".into()));
-    for (cursor, says) in [(WINDOW, None), (WINDOW, Some(0)), (None, None)] {
+    let frame = Some(Id(1004));
+    for (cursor, says) in [(WINDOW, None), (WINDOW, Some(0)), (frame, None), (frame, Some(0)), (None, None)] {
         for step in
             [("press", "return", ""), ("press", "down", ""), ("press", "f5", ""), ("menu", "Edit > Undo", "")]
         {
             let undo = vec![Does::Record("undone".into())];
-            let app = app_with(cursor, says, vec![w(Role::Page, "Shop").at("https://example.com/")]);
+            let shop = w(Role::Page, "Shop").at("https://example.com/");
+            let app = app_with(cursor, says, vec![w(Role::Group, "Frame"), shop]);
             let app = app.item("Edit > Undo", "", undo, false);
             let mut desk = desk(app, Level::Full);
             desk.caller.layers[0].rules.push(rule(Answer::Never, None, Some(site.clone())));
