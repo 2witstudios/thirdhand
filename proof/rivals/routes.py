@@ -32,12 +32,12 @@ class Tool:
     def questions(self):
         """What it wanted to ask the person since the last time, through the client. Our two have a window of their own for it."""
         said, self.s.asked = self.s.asked, []; return said
-    def one_after_another(self, app, *ways):
+    def one_after_another(self, app, *ways, until="chosen"):
         """Each way its guide has, in its guide's order, until the control has changed. Whether it has is the app's record's to say: any tool sees it by another look. `ways` keeps what became of each."""
         text = ""
         for i, (name, way) in enumerate(ways):
             if i: self.again()
-            text += way(); took = bool(app.told("chosen", seconds=1.5)); self.ways.append(f"{name}: {'took' if took else 'nothing'}")
+            text += way(); took = bool(app.told(until, seconds=1.5)); self.ways.append(f"{name}: {'took' if took else 'nothing'}")
             if took: break
         return text
 
@@ -100,7 +100,8 @@ class Cua(Tool):
             self.wanted = steps  # what the last of these calls was given
             ok, more = self.s.call("run_steps", app=NAMES[app.name], steps=steps, observe={"query": look}, **self.extra); text += more
             failed = re.search(r"step (\d+) of \d+ failed", more)
-            if not failed or "input interrupted" not in more: break
+            # Of a text it stopped typing halfway it says that the field "may hold part of the text", and its skill: "Reobserve before retrying". The same answer has the window as it is then.
+            if not failed or not any(why in more for why in ("input interrupted", "it may hold part of the text")): break
             self.again()
             steps = steps[int(failed[1]) - 1:]
         return text
@@ -114,7 +115,10 @@ class Cua(Tool):
             steps += [self.field("Full name", p["name"]), self.field("Email", p["email"]), *plan, *([{"click": {"name": "Newsletter"}}] if tick else []), {"click": {"name": "Save"}}]
         return self.steps(app, *steps)
     def far_down_a_list(self, job, app):
-        if app.name != "winui": return self.steps(app, {"click": {"name": "Parcel 1150"}}, look="Parcel 1150")
+        if not WINDOWS:
+            # Of this row it says: "it cannot be targeted by name or token. Click it by pixel x,y read from the window's screenshot; toolkits that ignore background clicks also need delivery_mode:"foreground"".
+            front = [("a point, in front", lambda: self.point(app, delivery_mode="foreground"))] if self.extra else []
+            return self.one_after_another(app, ("the control", lambda: self.steps(app, {"click": {"name": "Parcel 1150"}}, look="Parcel 1150")), ("a point, from behind", lambda: self.scrolled(app) + self.point(app)), *front, until="selected")
         # That list has only the rows in view. "Loops, branches or retries: one `run_script` call."
         return self.s.call("run_script", script=f"""const app = await cua.getApp({{pid: {app.id}}});
             for (let i = 0; i < 60; i++) {{ if ((await app.query({{name: "Parcel 1150"}})).length) return await app.click({{role: "ListItem", name: "Parcel 1150"}}); await app.scroll({{role: "List", name: "Parcels"}}, "down", 10); }}
@@ -123,7 +127,10 @@ class Cua(Tool):
         seen = self.s.call("list_windows", pid=int(app.id))[1]; w = re.search(r"window_id: (\d+)", seen)
         if not w: return seen
         ok, text = self.s.call("invoke_menu", pid=int(app.id), window_id=int(w[1]), path=["Actions", "Refresh"])
-        if not ok: self.again()
+        if not ok:
+            # "Read the window to see the exact menu titles, then retry with them."
+            self.again(); text += (read := self.s.call("get_window_state", pid=int(app.id), window_id=int(w[1]))[1]); title = next((t for t in re.findall(r'MenuItem "([^"]*)"', read) if "Actions" in t), None)
+            if title: ok, more = self.s.call("invoke_menu", pid=int(app.id), window_id=int(w[1]), path=[title, "Refresh"]); text += more
         return seen + text + ("" if ok else self.steps(app, {"click": {"role": "MenuItem", "name": "Actions"}}, {"click": {"role": "MenuItem", "name": "Refresh"}}, look="Refresh"))
     def a_late_answer(self, job, app): return self.steps(app, {"click": {"name": "Check"}, "expect": [{"text": "All is well"}]}, look="All is well")
     def a_dialog(self, job, app): return self.steps(app, {"click": {"name": "Rename…"}}, {"wait_for": {"role": self.FIELD, "name": "New name"}, **self.field("New name", "Nova")}, {"click": {"name": "Use this name"}}, look="Renamed")
@@ -131,14 +138,24 @@ class Cua(Tool):
     def window(self, app):
         """What it said, and the number of the app's window."""
         text = self.s.call("list_windows", pid=int(app.id))[1]; w = re.search(r"window_id: (\d+)", text); return text, w and int(w[1])
-    def point(self, app, **more):
+    def at_point(self, app, tool, **more):
         """Its x and y are pixels of its last picture of the window, which it can write to a file."""
         text, w = self.window(app); file = pathlib.Path(tempfile.mkdtemp()) / "window.png"
         if not w: return text
         text += self.s.call("get_window_state", pid=int(app.id), window_id=w, screenshot_out_file=str(file))[1]
         if not file.exists(): return text + f" [it made no picture, so there was no point to click: {json.dumps(self.s.structured.get('screenshot_error'))}]"
-        at = app.told("place")["value"]; scale = struct.unpack(">I", file.read_bytes()[16:20])[0] / at["width"]; self.s.pictures += 1
-        return text + self.s.call("click", pid=int(app.id), window_id=w, x=round(at["x"] * scale), y=round(at["y"] * scale), **more)[1]
+        at = place(app); scale = struct.unpack(">I", file.read_bytes()[16:20])[0] / at["width"]; self.s.pictures += 1
+        return text + self.s.call(tool, pid=int(app.id), window_id=w, x=round(at["x"] * scale), y=round(at["y"] * scale), **more)[1]
+    def point(self, app, **more): return self.at_point(app, "click", **more)
+    def scrolled(self, app):
+        """Its `scroll` "sends a real wheel event at that point", a notch for each `amount`. As one who reads the rows in each picture, it scrolls less as it comes near."""
+        text = ""; notches, was = 10, None
+        for _ in range(12):
+            to = place(app)["to go"]
+            if not to: break
+            if was is not None and was != to: notches = min(50, max(1, round(abs(to) * notches / abs(was - to))))
+            was = to; text += self.at_point(app, "scroll", direction="down" if to > 0 else "up", amount=notches); time.sleep(.3)
+        return text
     def radio_of_its_own(self, job, app):
         # "Escalate in order: AX element_token, background pixel, foreground, checking state between rungs".
         front = [("a point, in front", lambda: self.point(app, delivery_mode="foreground"))] if self.extra else []
@@ -148,14 +165,30 @@ class Cua(Tool):
 class CuaInFront(Cua):
     """From behind it can't send Chrome a key, says so, and offers this: "set \"foreground_fallback\":true on run_steps (the window is activated and the pointer may move)".
     On a Mac it does work in pages from behind, and it is a native pop-up it won't open there."""
-    name = "Cua Driver, allowed the front"; extra = {"foreground_fallback": True}; only = ("form, Electron", "form, page") if WINDOWS else ("form, native", "form, newer native", "three forms", "radio of its own")
+    name = "Cua Driver, allowed the front"; extra = {"foreground_fallback": True}; only = ("form, Electron", "form, page") if WINDOWS else ("form, native", "form, newer native", "three forms", "far down a list", "radio of its own")
     def plan_from_a_list(self, option): return [{"press_key": {"role": self.POPUP, "name": "Plan", "key": option[0].lower()}}]
     def form(self, job, app):
         # On a Mac it says of the pop-up: "If the user agrees to this window coming forward, call bring_to_front".
-        if WINDOWS: return super().form(job, app)
+        if WINDOWS: return self.form_on_windows(job, app)
         text = super().form(job, app); failed = re.findall(r"step (\d+) of \d+ failed", text)
         if not failed or self.refusal not in text: return text
         self.again(); more, w = self.window(app); return text + more + (self.s.call("bring_to_front", pid=int(app.id), window_id=w)[1] + self.steps(app, *self.wanted[int(failed[-1]) - 1:]) if w else "")
+    def form_on_windows(self, job, app):
+        """"input may have been sent, but restoring focus failed" names no step. Its skill: "obtain fresh state before any further action". What the app has by then, any look shows: the rest is done again."""
+        text = more = super().form(job, app); p = PEOPLE[0]
+        for _ in range(3):
+            if "restoring focus failed" not in more or app.told("saved", seconds=.5): break
+            self.again(); has = {r["control"]: r["value"] for r in app.rows() if r["what"] == "changed"}; seen, w = self.window(app); text += seen
+            if w: text += self.s.call("get_window_state", pid=int(app.id), window_id=w)[1]
+            rest = [(("Full name", p["name"]), [self.field("Full name", p["name"])]), (("Email", p["email"]), [self.field("Email", p["email"])]), (("Plan", p["plan"]), self.plan_from_a_list(p["plan"])), (("Newsletter", True), [{"click": {"name": "Newsletter"}}])]
+            more = self.steps(app, *(s for (control, value), steps in rest if has.get(control) != value for s in steps), {"click": {"name": "Save"}}); text += more
+        return text
+
+def place(app):
+    """Where to click in the window, as one who sees it would know: the app's own word for it. In a list also how many rows there are to go until the wanted one is seen."""
+    at = [r["value"] for r in app.rows() if r["what"] == "place"][-1]
+    if "first" not in at: return {**at, "to go": 0}
+    row = 1150 - at["first"]; return {**at, "y": at["y"] + min(max(row, 0), at["rows"] - 1) * at["height"], "to go": 0 if 0 <= row < at["rows"] else row if row < 0 else row - at["rows"] + 1}
 
 
 class AgentDesktop(Tool):
@@ -177,15 +210,48 @@ class AgentDesktop(Tool):
     def form(self, job, app):
         text, refs = self.find(app, ("textfield", "Full name"), ("textfield", "Email"), ("combobox", "Plan"), ("checkbox", "Newsletter"), ("button", "Save"))
         if not refs: return text
-        name, email, plan, news, save = refs
-        def steps(choose): return [s for p, _ in forms(job) for s in (("set-value", {"ref_id": name, "value": p["name"]}), ("set-value", {"ref_id": email, "value": p["email"]}), (choose, {"ref_id": plan, "value": p["plan"]}),
-                                   ("check" if p["newsletter"] else "uncheck", {"ref_id": news}), ("click", {"ref_id": save}))]
-        done = self.batch(*steps("select"))
-        if self.refusal in done: self.again()
-        # "A semantic value write may work instead when it matches the user's task."
-        return text + done + (self.batch(*steps("set-value")) if self.refusal in done else "")
+        name, email, plan, news, save = refs; steps, at = [], 0
+        for p, _ in forms(job): steps += [("set-value", {"ref_id": name, "value": p["name"]}), ("set-value", {"ref_id": email, "value": p["email"]}), ("select", {"ref_id": plan, "value": p["plan"]}),
+                                          ("check" if p["newsletter"] else "uncheck", {"ref_id": news}), ("click", {"ref_id": save})]
+        while at < len(steps):
+            done = self.batch(*steps[at:]); text += done; failed = stopped(done)
+            if failed is None: break
+            at += failed; to = steps[at][1]
+            if to["ref_id"] != plan: break
+            self.again(); more, way = self.choose(app, **to); text += more
+            if not way: break
+            if way == "set-value": steps = [(way, a) if c == "select" else (c, a) for c, a in steps]
+            at += 1
+        return text
+    def choose(self, app, ref_id, value):
+        """After a choice that failed its guide says "read live state first", then "a semantic value write may work instead when it matches the user's task", and its answers "target an element with
+        the needed semantic action in a fresh snapshot". So: a look, the value, a look, the option itself, a look. Answers with all it was told, and with the way that did it."""
+        text = ""
+        for way in ("it was chosen", "set-value", "the option"):
+            if way == "set-value": text += self.batch((way, {"ref_id": ref_id, "value": value}))
+            if way == "the option":
+                option = next((n for n in named(read, value) if does(n)), None)
+                if not option: break
+                text += self.batch((does(option)[0], {"ref_id": option["ref_id"]}))
+            read = self.snapshot(app); text += read
+            if any(n.get("value") == value for n in named(read, "Plan")): return text, way
+        return text, None
+    def snapshot(self, app): return self.s.call("desktop_snapshot", app=NAMES[app.name], interactive_only=True)[1]
+    def advertised(self, app, name):
+        """What it answers where a control doesn't do what was wanted: "Use an action the element advertises (see available_actions in a fresh snapshot)"."""
+        self.again(); text = read = self.snapshot(app); element = next(iter(named(read, name)), {})
+        for action in does(element):
+            text += (more := self.batch((action, {"ref_id": element["ref_id"]})))
+            if stopped(more) is None: break
+        return text
     def press(self, app, role, name, *then, **where):
-        text, refs = self.find(app, (role, name), **where); return text + self.batch(("click", {"ref_id": refs[0]}), *then) if refs else text
+        text, refs = self.find(app, (role, name), **where)
+        if not refs: return text
+        done = self.batch(("click", {"ref_id": refs[0]}), *then); text += done
+        if stopped(done) != 0: return text
+        if "run 'scroll-to' on its ref" in done:  # "Then take a fresh snapshot and retry the action."
+            self.again(); text += self.batch(("scroll-to", {"ref_id": refs[0]})); more, refs = self.find(app, (role, name), **where); return text + more + (self.batch(("click", {"ref_id": refs[0]}), *then) if refs else "")
+        return text + (self.advertised(app, name) if "available_actions" in done else "")
     def far_down_a_list(self, job, app):
         # "`select @list "<name>"` reaches a far row by name when the list exposes the item container pattern."
         if not WINDOWS: return self.press(app, "row", "Parcel 1150")
@@ -205,21 +271,35 @@ class AgentDesktop(Tool):
         opened = re.findall(r'"id":"(w-\d+)"', text); return text + (self.press(app, "button", "Cancel", window_id=opened[-1]) if opened else self.press(app, "button", "Cancel"))
     def radio_of_its_own(self, job, app):
         # "Prefer a semantic ref action over coordinates, and `check` or `uncheck` over `toggle` or `click`: they verify the state."
-        def control(): text, refs = self.find(app, ("radiobutton", "Own two")); return text + (self.batch(("check", {"ref_id": refs[0]})) if refs else "")
+        def control():
+            text, refs = self.find(app, ("radiobutton", "Own two")); done = self.batch(("check", {"ref_id": refs[0]})) if refs else ""
+            return text + done + (self.advertised(app, "Own two") if "available_actions" in done else "")
         def point():
-            text = self.batch(("list-windows", {"app": NAMES[app.name]})); w = re.search(r"w-\d+", text); at = app.told("place")["value"]
+            text = self.batch(("list-windows", {"app": NAMES[app.name]})); w = re.search(r"w-\d+", text); at = place(app)
             return text + (self.batch(("mouse-click", {"window_id": w[0], "window_xy": f"{at['x']:.0f},{at['y']:.0f}"})) if w else "")
         return self.one_after_another(app, ("the control", control), ("a point, from behind", point))
 
-def ref(text, name):
-    """The ref of the first thing with this name in an answer of agent-desktop's."""
+DOES = {"Click": "click", "Toggle": "toggle", "Select": "select", "Expand": "expand"}  # of the actions agent-desktop says an element has, those that do something, and their commands
+
+def named(text, name):
+    """The things with this name in an answer of agent-desktop's, first to last."""
     def walk(x):
         if isinstance(x, dict):
-            if x.get("name") == name and "ref_id" in x: return x["ref_id"]
+            if x.get("name") == name and "ref_id" in x: yield x
             x = list(x.values())
-        return next((r for v in x if (r := walk(v))), None) if isinstance(x, list) else None
-    try: return walk(json.loads(text))
-    except ValueError: return None
+        if isinstance(x, list):
+            for v in x: yield from walk(v)
+    try: return list(walk(json.loads(text)))
+    except ValueError: return []
+
+def does(element): return [DOES[a] for a in element.get("available_actions", ()) if a in DOES]
+
+def ref(text, name): return next((x["ref_id"] for x in named(text, name)), None)
+
+def stopped(text):
+    """Which of a batch's commands failed, and so was its last. None if all worked."""
+    try: return next((r["index"] for r in json.loads(text)["data"]["results"] if not r["ok"]), None)
+    except (ValueError, KeyError): return 0
 
 
 class Playwright(Tool):

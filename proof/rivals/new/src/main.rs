@@ -68,7 +68,9 @@ mod mac {
         if helper::served() {
             return Ok(());
         }
-        if std::env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted") {
+        // Both when it was built and now, so that one built on somebody's Mac never serves.
+        let hosted = Some("github-hosted");
+        if option_env!("RUNNER_ENVIRONMENT") != hosted || std::env::var("RUNNER_ENVIRONMENT").ok().as_deref() != hosted {
             return Err("this asks nobody before it does something: only on a hosted machine".to_owned());
         }
         let main = MainThreadMarker::new().ok_or("this has to be the main thread")?;

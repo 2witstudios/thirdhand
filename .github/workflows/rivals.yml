@@ -3,7 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       system: { description: "Windows: every job five times. Mac: every job once, by one person", type: choice, options: [Mac, Windows], default: Mac }
-      person: { description: "On the Mac, which person, 1 to 5. Five runs make the table", default: "1" }
+      persons: { description: "On the Mac, which persons, as 1-1 or 1-5. Five runs make the table", default: "1-1" }
+      jobs: { description: "On the Mac, which jobs, with + between them", default: all }
+      tools: { description: "On the Mac, which tools", default: thirdhand thirdhand-new cua cua-in-front agent-desktop playwright playwright-headless }
 env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
 concurrency: { group: "rivals-${{ github.ref }}-${{ inputs.system }}", cancel-in-progress: true }
@@ -34,7 +36,7 @@ jobs:
     if: inputs.system == 'Mac'
     # One run of everything, about 30 minutes. Five make the table, and each is started by itself: another lane can have
     # the Macs in between. Every tool does every job on the same machine, so their times can be compared.
-    name: Mac, person ${{ inputs.person }}
+    name: Mac, persons ${{ inputs.persons }}, ${{ inputs.jobs }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -48,7 +50,8 @@ jobs:
         with: { allow: proof/witness/target/release/witness }
       - run: proof/rivals/setup/mac.sh
       - run: proof/as-an-app.sh python3 proof/waits.py
-      - run: proof/as-an-app.sh proof/run.sh rivals 2200 python3 proof/rivals/run.py ${{ inputs.person }}-${{ inputs.person }} all thirdhand thirdhand-new cua cua-in-front agent-desktop playwright playwright-headless
+      - run: proof/as-an-app.sh proof/run.sh rivals 2200 python3 proof/rivals/run.py "$PERSONS" "$JOBS" $TOOLS
+        env: { PERSONS: "${{ inputs.persons }}", JOBS: "${{ inputs.jobs }}", TOOLS: "${{ inputs.tools }}" }
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: "rivals on the Mac, person ${{ inputs.person }}", path: build/rivals/raw.jsonl, retention-days: 30 }
+        with: { name: "rivals on the Mac, persons ${{ inputs.persons }}", path: build/rivals/raw.jsonl, retention-days: 30 }

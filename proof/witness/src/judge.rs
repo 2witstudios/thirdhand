@@ -59,14 +59,15 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
         slowest = slowest.max(compare(story, desk, &mut losses));
     }
     // All of them, before any is put down to a list: an app they went into has them in its own record.
-    let never: Vec<Value> = losses.iter().filter(|l| l.what.ends_with(NEVER)).map(|l| json!({ "at_ms": l.at.saturating_sub(story.began) / 1000, "what": l.what.trim_start_matches('“').trim_end_matches(NEVER), "during": story.step(l.at) })).collect();
+    let mut never: Vec<(u64, String)> = losses.iter().filter_map(|l| Some((l.at, l.what.strip_prefix('“')?.strip_suffix(NEVER)?.to_owned()))).collect();
     let mut borrowed = borrowings(story, &mut losses);
     if limits.opening > 0 {
         unseen(story, &mut borrowed);
     }
     from_the_keyboard_on(&mut borrowed);
     let openings = openings(&borrowed, limits, &mut losses);
-    older_text(story, &openings, &mut losses);
+    let older = older_text(story, &openings, &mut losses);
+    never.retain(|n| !older.contains(n));
     for b in &borrowed {
         if matches!(b.what, "window" | "order") && openings.iter().any(|Opening { list: o, .. }| b.from + REST >= o.from && b.to <= o.to + BACK) {
             continue;
@@ -91,7 +92,7 @@ pub fn judge(story: &Story, limits: Limits) -> Value {
     let mut report = json!({
         "ok": losses.is_empty(),
         "began": story.began,
-        "never_arrived": never,
+        "never_arrived": never.iter().map(|(at, what)| json!({ "at_ms": ms(*at), "what": what, "during": story.step(*at) })).collect::<Vec<_>>(),
         "typed": typed(story),
         "seconds": ms(story.ended) as f64 / 1000.0,
         "did": { "keys": count("key"), "clicks and drags": count("down"), "copies": count("copy"), "pastes": count("paste"), "switches": story.switched.len() },
@@ -217,7 +218,9 @@ fn openings<'a>(borrowed: &'a [Borrowed], limits: Limits, losses: &mut Vec<Loss>
 
 /// After a copy that an opening took, a paste gives the text copied before. That follows from the one key already counted, and is no
 /// second loss. Any other text is. If they had copied nothing yet, it is whatever they had: writing over that is noticed by itself.
-fn older_text(story: &Story, openings: &[Opening], losses: &mut Vec<Loss>) {
+/// Answers with those pastes: they did arrive.
+fn older_text(story: &Story, openings: &[Opening], losses: &mut Vec<Loss>) -> Vec<(u64, String)> {
+    let mut arrived = Vec::new();
     let taken = |at: &u64| openings.iter().any(|o| o.copies.contains(at));
     let copied = |before: u64| story.did.iter().filter(move |d| d.at < before).filter_map(|d| d.what.strip_prefix("copy ").map(|text| (d.at, text)));
     for d in story.did.iter().filter(|d| d.what.starts_with("paste ")) {
@@ -229,8 +232,10 @@ fn older_text(story: &Story, openings: &[Opening], losses: &mut Vec<Loss>) {
         if let Some(g) = got.filter(|g| older.is_none_or(|text| g.what[6..] == *text)) {
             let (never, instead) = (format!("“{}” never arrived", d.what), format!("the person's window got “{}”", g.what));
             losses.retain(|l| !(l.at == d.at && l.what == never || l.at == g.at && l.what.starts_with(&instead)));
+            arrived.push((d.at, d.what.clone()));
         }
     }
+    arrived
 }
 
 fn held(what: &str) -> String {

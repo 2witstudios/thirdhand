@@ -4,6 +4,9 @@
 <own-group role="radiogroup" aria-label="Own radios"><own-radio label="Own one" checked></own-radio><own-radio label="Own two"></own-radio></own-group>
 <script>
 const log = (what, control = '', value = null) => fetch('/log', { method: 'POST', body: JSON.stringify({ at: Math.round((performance.timeOrigin + performance.now()) * 1000), what, control, value }), keepalive: true })
+// As in page.html: every key and click, before the controls get it.
+for (const kind of ['keydown', 'mousedown', 'mouseup', 'wheel']) addEventListener(kind, e =>
+  log(kind === 'keydown' ? 'key' : kind === 'wheel' ? 'scroll' : 'mouse', '', e.key ?? { kind, x: e.clientX, y: e.clientY, trusted: e.isTrusted }), true)
 // Radios of the page's own, built as Chrome's settings build theirs (cr_radio_button.html.ts and cr_radio_group.ts in
 // Chromium): the role is on a div in a shadow root, the name on a hidden span beside it, and only the group listens for the click.
 customElements.define('own-radio', class extends HTMLElement {

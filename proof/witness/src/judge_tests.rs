@@ -324,6 +324,8 @@ fn a_paste_of_the_older_text_follows_from_a_copy_that_an_opening_took() {
     for earlier in [None, Some("right 1")] {
         let r = judged(earlier, "right 1", 1990);
         assert_eq!((&r["ok"], &r["openings"][0]["keys"], &r["openings"][0]["copies"]), (&json!(true), &json!(1), &json!(1)), "{r}");
+        // The paste did arrive, so the copy is all that didn't.
+        assert_eq!(r["never_arrived"].as_array().unwrap().iter().map(|n| &n["what"]).collect::<Vec<_>>(), ["copy left 1"]);
     }
     // Text that isn't what they had copied before, and a copy that no opening took.
     assert_eq!(judged(Some("right 1"), "agent's text", 1990)["ok"], json!(false));

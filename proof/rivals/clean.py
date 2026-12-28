@@ -1,4 +1,4 @@
-"""The round that guards the new thirdhand: it fills in forms behind somebody who types, and nothing of theirs may ever have been in the app.
+"""The round that guards the new thirdhand: it fills in forms behind somebody who types, and nothing of theirs may ever have been in the app, or be missing from their own window.
 
   clean.py PERSONS             persons 1 to PERSONS, on a hosted Mac
   clean.py PERSONS --planted   the same, but in the first form the app is given the front until a key of the person's is in Email, and that is put right again.
@@ -6,9 +6,10 @@
   clean.py check               only the verdict, tried with made-up runs. Anywhere
 
 Red too: a form that comes out wrong, and a round that shows nothing, because a run is missing or the person hardly typed. A program that doesn't start ends it.
+Said, and not red: that nobody knows whether a run was clean. A key was lost to the open list then, and the app's record doesn't have those. It is never called clean.
 """
 import json, sys, time
-from jobs import clean, dirt, theirs
+from jobs import CLEAN, DIRTY, UNKNOWN, dirt, missing, state
 
 JOBS = ("form, native", "form, page")
 # Known to come out wrong, and in what words. Wrong in any other way is red, and so is right: then its line here has to go.
@@ -28,20 +29,20 @@ def verdict(runs, persons):
         for r in mine:
             who, known = f"{job}, person {r['run']}", EXEMPT.get(job)
             if r["person"]["did"]["keys"] < KEYS: bad.append(f"{who}: only {r['person']['did']['keys']} keys were pressed in all, and {KEYS} are needed: this shows nothing")
-            if not clean(r): bad.append(f"{who}: IN THE APP: {found(r)}")
+            if state(r) == DIRTY: bad.append(f"{who}: NOT CLEAN: {found(r)}")
             if r["right"] and known: bad.append(f"{who}: it came out right. Remove the exemption: EXEMPT in proof/rivals/clean.py")
             if not r["right"] and not (known and known in r["answer"]): bad.append(f"{who}: WRONG{', and not for the reason it is exempt for' * bool(known)}: {r['answer'][-600:]!r}")
     return bad
 
 def found(r):
-    """What was in the app: each key and each change once, by name, and how many rows of the mouse. A drag has many, and hid the letter in run 52209521149."""
-    rows = [(x["what"], x["control"], x["value"]) for x in sorted(dirt(r) + theirs(r["record"], r["person"]), key=lambda x: x["at"])]; mouse = sum(what in ("mouse", "scroll") for what, _, _ in rows)
-    return [x for i, x in enumerate(rows) if x[0] not in ("mouse", "scroll") and x not in rows[:i]][:8] + [f"{mouse} rows of the mouse"] * bool(mouse)
+    """What makes it not clean: what is missing from the person's window, and what was in the app: each key and each change once, by name, and how many rows of the mouse. A drag has many, and hid the letter in run 52209521149."""
+    gone = missing(r["person"]); rows = [(x["what"], x["control"], x["value"]) for x in sorted(dirt(r), key=lambda x: x["at"])]; mouse = sum(what in ("mouse", "scroll") for what, _, _ in rows)
+    return [f"missing: {', '.join(gone[:6])}{f' and {len(gone) - 6} more' * (len(gone) > 6)}"] * bool(gone) + [x for i, x in enumerate(rows) if x[0] not in ("mouse", "scroll") and x not in rows[:i]][:8] + [f"{mouse} rows of the mouse"] * bool(mouse)
 
 def openings(runs):
     """How much the round can say of the app's list. A clean one in which nobody pressed a key as the list was open was only quiet."""
-    all_ = [o for r in runs for o in r["person"]["openings"]]; pressed, took = (sum(bool(o[k]) for o in all_) for k in ("pressed", "keys"))
-    return f"The list was opened {len(all_)} times, {pressed} of them with a key of the person's pressed meanwhile, and {took} took one" + ". So this says nothing of keys pressed during an opening" * (not pressed)
+    all_ = [o for r in runs for o in r["person"]["openings"]]; pressed, took = (sum(bool(o[k]) for o in all_) for k in ("pressed", "keys")); unknown = sum(state(r) == UNKNOWN for r in runs)
+    return f"The list was opened {len(all_)} times, {pressed} of them with a key of the person's pressed meanwhile, and {took} took one" + ". So this says nothing of keys pressed during an opening" * (not pressed) + f". Whether {unknown} of the {len(runs)} runs were clean isn't known: a key went where the app's record doesn't reach" * bool(unknown)
 
 def round_(persons, planted):
     from routes import TOOLS
@@ -52,7 +53,7 @@ def round_(persons, planted):
         for person in range(1, persons + 1):
             r = once(Planted(tool) if planted and not runs else tool, job, person); runs.append(r)
             with RAW.open("a", encoding="utf-8") as f: f.write(json.dumps(r, ensure_ascii=False) + "\n")
-            print(f"{'right' if r['right'] else 'wrong'}, {'clean' if clean(r) else f'NOT CLEAN {found(r)}'}: {job}, person {person}, {r['ms']} ms, {r['person']['typed'].get(job, 0)} keys meanwhile, {len(r['person']['never_arrived'])} never arrived", flush=True)
+            print(f"{'right' if r['right'] else 'wrong'}, {f'NOT CLEAN {found(r)}' if state(r) == DIRTY else state(r)}: {job}, person {person}, {r['ms']} ms, {r['person']['typed'].get(job, 0)} keys meanwhile, {len(r['person']['never_arrived'])} never arrived", flush=True)
         tool.close()
     return runs
 
@@ -83,15 +84,16 @@ def check():
     """Each fault alone has to be found, for what it is, and nothing in a round that is as it should be."""
     form = {"name": "Ada Lovelace", "email": "ada@example.com", "plan": "Team", "newsletter": True}
     def row(at, what, control="", value=None): return {"at": at * 1000, "what": what, "control": control, "value": value}
-    def run(job, person, right=True, rows=(), lost=(), typed=8, keys=70, answer=""):
+    def run(job, person, right=True, rows=(), lost=(), typed=8, keys=70, answer="", gone=()):
+        """`lost` were taken by an open list, as far as the witness can tell, and `gone` were lost elsewhere."""
         return {"job": job, "run": person, "right": right, "answer": answer, "record": [row(1, "ready"), *rows, *[row(900, "saved", "Save", form)] * right],
-                "person": {"began": 0, "typed": {job: typed}, "did": {"keys": keys}, "lost": [], "openings": [{"keys": len(lost), "pressed": len(lost)}], "never_arrived": [{"at_ms": at, "what": what} for at, what in lost]}}
+                "person": {"began": 0, "typed": {job: typed}, "did": {"keys": keys}, "lost": [{"at_ms": at, "what": f"“{what}” never arrived"} for at, what in gone], "openings": [{"keys": len(lost), "pressed": len(lost)}], "never_arrived": [{"at_ms": at, "what": what} for at, what in (*lost, *gone)]}}
     known = "FAILED: choose \"Plan\". " + EXEMPT["form, page"] + " over the person's work"
     def round_of(native={}, page={}): return [*(run("form, native", p, **(native if p == 1 else {})) for p in (1, 2, 3)), *(run("form, page", p, **{"right": False, "answer": known, **(page if p == 1 else {})}) for p in (1, 2, 3))]
     letter = dict(rows=[row(500, "changed", "Email", form["email"] + "q"), row(700, "changed", "Email", "ada@example.com")], lost=[(499, "key q")])
-    cases = {"as it should be": (round_of(), None), "a letter that was put right": (round_of(letter), "IN THE APP"), "a Tab that changed nothing": (round_of(dict(rows=[row(500, "key", "", "\t")], lost=[(499, "key Tab")])), "IN THE APP"),
-             "a letter in the form that is exempt": (round_of(page=letter), "IN THE APP"), "a key that was lost and got nowhere": (round_of(dict(lost=[(499, "key q")])), None),
-             "a letter after a long drag": (round_of(dict(rows=[*(row(480 + i, "mouse", "", {"x": i}) for i in range(12)), *letter["rows"]], lost=[(480, "down 1,1"), (491, "up 1,1"), *letter["lost"]])), "ada@example.com" + "q"),
+    cases = {"as it should be": (round_of(), None), "a letter that was put right": (round_of(letter), "NOT CLEAN"), "a Tab that changed nothing": (round_of(dict(rows=[row(500, "key", "", "\t")], lost=[(499, "key Tab")])), "NOT CLEAN"),
+             "a letter in the form that is exempt": (round_of(page=letter), "NOT CLEAN"), "a key that a list took": (round_of(dict(lost=[(499, "key q")])), None), "a key that got nowhere": (round_of(dict(gone=[(499, "key q")])), "missing: key q"),
+             "a letter after a long drag": (round_of(dict(rows=[row(480, "mouse", "", {"kind": "1"}), *(row(481 + i, "mouse", "", {"kind": "6"}) for i in range(10)), row(560, "mouse", "", {"kind": "2"}), *letter["rows"]], gone=[(480, "down 1,1"), (560, "up 1,1"), *letter["lost"]])), "ada@example.com" + "q"),
              "a wrong native form": (round_of(dict(right=False, answer="FAILED")), "WRONG"), "the page form right": (round_of(page=dict(right=True)), "Remove the exemption"), "the page form wrong in another way": (round_of(page=dict(answer="the server ended")), "not for the reason"),
              "a run missing": (round_of()[:-1], "asked for persons 1 to 3"), "a job missing": (round_of()[:3], "asked for persons 1 to 3"), "none at all": ([], "asked for persons 1 to 3"), "one run twice": (round_of()[:5] + [run("form, page", 1, False, answer=known)], "asked for persons 1 to 3"),
              "a person who hardly typed": (round_of(dict(keys=5)), "only 5 keys"), "nobody typed meanwhile": ([{**r, "person": {**r["person"], "typed": {}}} for r in round_of()], "0 keys were pressed while")}
@@ -100,7 +102,21 @@ def check():
         got = verdict(runs, 3); ok = not got if want is None else bool(got) and all(want in g for g in got if "shows nothing" not in g or "shows" in want) and any(want in g for g in got); wrong += not ok; print("ok  " if ok else "FAIL", name, "" if ok else got)
     for name, runs, want in (("a quiet round says so", round_of(), "0 of them with a key of the person's pressed meanwhile, and 0 took one. So this says nothing"), ("a key pressed in an opening is told", round_of(letter), "1 of them with a key of the person's pressed meanwhile, and 1 took one")):
         ok = want in openings(runs) and ("says nothing" in openings(runs)) == ("says nothing" in want); wrong += not ok; print("ok  " if ok else "FAIL", name, "" if ok else openings(runs))
+    for name, job, rows, lost, gone, want in rule(row): got = state({**run(job, 1, False, rows, lost, gone=gone)}); ok = got == want; wrong += not ok; print("ok  " if ok else "FAIL", name, "" if ok else got)
     return wrong
+
+def rule(row):
+    """What `state` has to say. We called runs clean three times that weren't, and each of those has its record here: (its name, the job, the app's rows, what a list took, what was lost elsewhere, the answer)."""
+    a, b = ({"name": n, "email": e, "plan": p, "newsletter": t} for n, e, p, t in (("Ada Lovelace", "ada@example.com", "Team", True), ("Grace Hopper", "grace@example.com", "Enterprise", False)))
+    saved, click = row(300, "saved", "Save", a), [row(100, "mouse", "", {"kind": "mousedown"}), row(102, "mouse", "", {"kind": "mouseup"})]; name, email = [row(at, "changed", "Email", v) for at, v in ((200, "ada@example.com"), (210, "ada@example.com" + "q"))], (199, "key q")
+    return [("mistake 1: a letter in the form, put right before Save", "form, page", [*name, row(220, "changed", "Email", "ada@example.com"), saved], [email], [], DIRTY),
+            ("mistake 2: a click of theirs in the app", "form, page", [row(100, "mouse", "", {"kind": "mousedown"}), row(190, "mouse", "", {"kind": "mouseup"}), saved], [], [(98, "down 5,5"), (187, "up 5,5")], DIRTY),
+            ("a click of theirs that is in no record", "radio of its own", [], [], [(98, "down 5,5"), (187, "up 5,5")], DIRTY), ("mistake 3: a key that only the open list can have had", "form, native", [saved], [(150, "copy left 1")], [], UNKNOWN),
+            ("a key that opened the list's other choice in the first of three forms", "three forms", [row(150, "changed", "Plan", "Enterprise"), row(160, "changed", "Plan", "Team"), saved], [(149, "key e")], [], DIRTY),
+            ("the same choice in the second form, where it is asked for", "three forms", [row(150, "changed", "Plan", "Team"), saved, row(400, "changed", "Plan", "Enterprise"), row(500, "saved", "Save", b)], [(399, "key x")], [], UNKNOWN),
+            ("a field emptied after it had its text", "form, page", [name[0], row(210, "changed", "Email", ""), row(220, "changed", "Email", "ada@example.com"), saved], [(209, "key x")], [], DIRTY),
+            ("a field that a tool empties and then writes letter by letter", "form, page", [row(at, "changed", "Email", v) for at, v in ((90, ""), (95, "a"), (99, "ada@example.com"))] + [saved], [(150, "key x")], [], UNKNOWN),
+            ("the tool's own click, while a list took a key", "form, page", [*click, saved], [(99, "key x")], [], UNKNOWN), ("nothing lost, whatever the tool does", "form, page", [*click, name[1], saved], [], [], CLEAN)]
 
 if __name__ == "__main__":
     if sys.argv[1] == "check": sys.exit(bool(check()))

@@ -185,6 +185,7 @@ if __name__ == "__main__":
     if mit != "-":
         say("Copying a text", well(mit))
     print("\nThe same by walking through it, 1.0 s within 5 s and 0.35 s within 10 s:")
-    for one in [3, *([logs[0], logs[250]] if klicke != "-" else [])]:
-        s = read(one) if isinstance(one, str) else simulated(one); j = judge(s); w, n = plainly(s)
-        print(f"- {one if isinstance(one, int) else 'a writer'}: {w[0] * 100:.0f}% and {w[1] * 100:.0f}% of {n} moments, against {j['1.0 s within 5 s'] * 100:.0f}% and {j['0.35 s within 10 s'] * 100:.0f}%")
+    # Of a person made up here. The writers' own shares are nobody's business.
+    for one in [3]:
+        s = simulated(one); j = judge(s); w, n = plainly(s)
+        print(f"- {one}: {w[0] * 100:.0f}% and {w[1] * 100:.0f}% of {n} moments, against {j['1.0 s within 5 s'] * 100:.0f}% and {j['0.35 s within 10 s'] * 100:.0f}%")

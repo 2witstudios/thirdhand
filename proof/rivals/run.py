@@ -7,7 +7,7 @@ import itertools, json, pathlib, sys, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path[:0] = [str(HERE), str(ROOT / "proof/apps"), str(ROOT / "proof/witness")]
 from check import SYSTEM, WINDOWS, App, HOSTED, here
 from drive import Witness
-from jobs import clean, forms
+from jobs import CLEAN, DIRTY, forms, state
 from routes import JOBS, PAGES, TOOLS
 
 RAW = ROOT / "build/rivals/raw.jsonl"
@@ -42,9 +42,9 @@ def main(runs, jobs, names, past=False):
             if past: tool.past = True
             for seed in runs:
                 r = once(tool, job, seed); raw.write(json.dumps(r, ensure_ascii=False) + "\n"); raw.flush(); lost = r["person"]["lost"]
-                print("right" + " but not clean" * (not clean(r)) if r["right"] else "won't" if r["unsuited"] else "WRONG", f"{tool.name}: {job}, {r['ms']} ms, {r['calls']} calls, {f'the first try {r['first']}' if r['first'] else 'one try'}, {r['characters']} characters; lost {len(lost)}", *r["ways"], *(f"ASKED {q}" for q in r["asked"]), *sorted({l['what'][:90] for l in lost})[:3], flush=True)
+                print("right" + (f", but {state(r)}" if state(r) != CLEAN else "") if r["right"] else "won't" if r["unsuited"] else "WRONG", f"{tool.name}: {job}, {r['ms']} ms, {r['calls']} calls, {f'the first try {r['first']}' if r['first'] else 'one try'}, {r['characters']} characters; lost {len(lost)}", *r["ways"], *(f"ASKED {q}" for q in r["asked"]), *sorted({l['what'][:90] for l in lost})[:3], flush=True)
                 if not r["right"]: print("      answer:", r["answer"][-900:].replace("\n", " | "), "\n      record:", str(r["record"][-6:])[:500], flush=True)
-                dirty += name == "thirdhand-new" and not clean(r)
+                dirty += name == "thirdhand-new" and state(r) == DIRTY
             tool.close()
     if dirty: print(f"FAILED: in {dirty} runs of the new thirdhand something the person typed or clicked was in the app")
     return bool(dirty)  # of ours that is a fault, however the job ended. Of the others, and of the prototype that nothing is built on, it is only told

@@ -1,6 +1,6 @@
 """The table, made from the raw files: table.py RAW..."""
 import collections, json, re, statistics, sys
-from jobs import clean
+from jobs import CLEAN, UNKNOWN, state
 
 def lost(run):
     """What the person lost, in a few words."""
@@ -12,6 +12,10 @@ def lost(run):
     # The witness allows a list that has to be opened on a Mac a key or two. Here they count for every tool: the person did lose them.
     if any(o["keys"] for o in run["person"].get("openings", ())): said["keys, to a list it opened"] += 1
     return said
+
+def cleanly(runs):
+    """How many of the right ones were clean, and beside them those of which nobody knows. Those never count as clean."""
+    of = [state(r) for r in runs if r["right"]]; return f"{of.count(CLEAN)}{f', and {of.count(UNKNOWN)} not known' * (UNKNOWN in of)}"
 
 def wanted(runs):
     """How many questions to the person in all the runs. "-" where the runs didn't count them."""
@@ -47,7 +51,7 @@ def main(files):
             for tool, rs in tools.items():
                 ms = [r["ms"] for r in rs]; mid = lambda k: round(statistics.median(r[k] for r in rs)); took = collections.Counter(k for r in rs for k in lost(r))
                 why = all(r["unsuited"] for r in rs)
-                print(f"| {job} | {tool} | {at_first(rs)} | {'not for this' if why else f'{sum(r['right'] for r in rs)} of {len(rs)}'} | {'-' if why else sum(r['right'] and clean(r) for r in rs)} | {mid('ms')} ({max(ms)}) ms | {mid('calls')} | {mid('characters')}{' and a picture' if mid('pictures') else ''} | {wanted(rs)} | {', '.join(f'{k}: {n}' for k, n in took.most_common()) or 'nothing'} |")
+                print(f"| {job} | {tool} | {at_first(rs)} | {'not for this' if why else f'{sum(r['right'] for r in rs)} of {len(rs)}'} | {'-' if why else cleanly(rs)} | {mid('ms')} ({max(ms)}) ms | {mid('calls')} | {mid('characters')}{' and a picture' if mid('pictures') else ''} | {wanted(rs)} | {', '.join(f'{k}: {n}' for k, n in took.most_common()) or 'nothing'} |")
     wrong = [r for r in runs if not r["right"] and not r["unsuited"]]
     if wrong: print("\nWrong, each with what the tool said of it:\n"); [print(f"- {r['job']}, {r['tool']}, person {r['run']}: {cause(r)}") for r in wrong]
     print("\nVersions: " + "; ".join(sorted({f"{r['tool']} {r['version'].get('version')}" for r in runs})) + ".")
