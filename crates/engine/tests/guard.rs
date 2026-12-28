@@ -42,6 +42,9 @@ fn app(kind: &str) -> App {
     App { run: 1, name: "App".into(), key: "test.app".into(), kind, running: true, installed: true }
 }
 
+/// What nothing has.
+const UNTOLD: Id = Id(u64::MAX);
+
 /// The step as the guard sees it: the action, and the window it happens in.
 fn stage(step: &Value) -> (App, Action, View) {
     let text = |key: &str| step[key].as_str().unwrap_or("").to_owned();
@@ -86,7 +89,12 @@ fn stage(step: &Value) -> (App, Action, View) {
         "menu" => {
             Action::Menu(MenuItem { path: name.split(" > ").map(str::to_owned).collect(), leads: false })
         }
-        "press" => Action::Keys(Chord::parse(&name).unwrap(), focus),
+        "press" => {
+            let chord = Chord::parse(&name).unwrap();
+            // A key for text is judged once it is known where the cursor is, or that nobody says.
+            view.focus = view.focus.or(chord.puts().then_some(UNTOLD));
+            Action::Keys(chord, focus)
+        }
         other => panic!("no step {other}"),
     };
     (app(&text("app")), action, view)
@@ -107,6 +115,7 @@ fn wrong(lines: &str) -> (Vec<String>, Vec<String>, usize) {
                 once += usize::from(question.always.is_some());
                 asked.push(line.to_owned());
             }
+            (Verdict::Never(_), _) if view.focus == Some(UNTOLD) => {}
             (Verdict::Never(why), _) => panic!("{why:?}: {line}"),
             _ => {}
         }

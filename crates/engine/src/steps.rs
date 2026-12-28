@@ -1,5 +1,6 @@
 //! What each kind of step does.
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use crate::chord::Chord;
@@ -12,12 +13,16 @@ use crate::run::Run;
 use crate::step::{Step, Verb};
 use crate::text::plain;
 use crate::told::names_pages;
-use crate::view::{Control, Role};
+use crate::view::{Control, Role, View};
+use crate::watch::Acted;
+
+/// What is said of a list that was opened: that it is there still, or that it can't be told.
+const LISTS: [&str; 2] = [" Its list of options stays open.", " Its list of options may still be open."];
 
 impl<'a> Run<'a> {
     /// Carries out one step. An error is a receipt too: the step ended before it did anything.
     pub(crate) fn step(&mut self, step: &Step) -> Result<Receipt, Receipt> {
-        self.watch.check()?;
+        self.watch.go_on()?;
         self.look(Scope::Visible)?;
         self.fold_unless(step)?;
         let target = step.target.as_str();
@@ -60,6 +65,7 @@ impl<'a> Run<'a> {
         // Left showing for the next step; closed at the end if that doesn't use it.
         let showing = self.seen.controls.iter().find_map(|c| c.of).and_then(|of| self.seen.get(of));
         self.unfolded = showing.cloned();
+        let _ = self.unfolded.is_none().then(|| self.fold());
         Ok(receipt)
     }
 
@@ -107,13 +113,22 @@ impl<'a> Run<'a> {
         picked
     }
 
-    /// A press on a control in the background sometimes gets lost, so it is asked twice.
+    /// Shows its options, or closes it again if none came: they may come later, or be there and not be read any more.
     pub(crate) fn unfold(&mut self, of: &Control) -> Result<(), Receipt> {
+        let mut opened = false;
+        let shown = self.show(of, &mut opened);
+        if shown.is_err() && opened {
+            self.unfolded = Some(of.clone());
+            let _ = self.list(Action::Fold(of.clone()));
+        }
+        shown
+    }
+
+    /// A press on a control in the background sometimes gets lost, so it is asked twice.
+    fn show(&mut self, of: &Control, opened: &mut bool) -> Result<(), Receipt> {
         for _ in 0..2 {
-            let marked = std::mem::take(&mut self.marked);
-            let acted = self.carry_out(&|_| Ok(Action::Unfold(of.clone())));
-            self.marked = marked;
-            let end = acted?.done + self.watch.limits.unfold;
+            let end = self.list(Action::Unfold(of.clone()))?.done + self.watch.limits.unfold;
+            *opened = true;
             loop {
                 self.look(Scope::Visible)?;
                 if self.told.options(of.id).next().is_some() {
@@ -125,10 +140,15 @@ impl<'a> Run<'a> {
                 self.watch.pause(end)?;
             }
         }
-        // They may still come up later.
-        self.unfolded = Some(of.clone());
-        self.fold()?;
         Err(failed("It showed no options."))
+    }
+
+    /// Opens or closes a list, which isn't what an agent's "risky" is about.
+    fn list(&mut self, action: Action) -> Result<Acted, Receipt> {
+        let marked = std::mem::take(&mut self.marked);
+        let acted = self.carry_out(&|_| Ok(action.clone()));
+        self.marked = marked;
+        acted
     }
 
     /// Closes options we left showing, unless this step is about them.
@@ -154,20 +174,49 @@ impl<'a> Run<'a> {
         self.fold()
     }
 
-    /// No list of options is left open.
+    /// No list of options is left open. One that can't be closed is told at the end.
     pub(crate) fn fold(&mut self) -> Result<(), Receipt> {
-        let Some(of) = self.unfolded.clone() else { return Ok(()) };
+        let mut shut = Ok(());
+        if let Some(of) = self.unfolded.clone() {
+            shut = self.shut(&of);
+            self.opened.entry(of.id).or_insert((self.at, of.clone()));
+            self.unfolded = shut.is_err().then_some(of);
+        }
+        std::mem::take(&mut self.grabbed).then(|| self.watch.linger());
+        shut
+    }
+
+    fn shut(&mut self, of: &Control) -> Result<(), Receipt> {
         self.look(Scope::Visible)?;
         let end = self.watch.now() + self.watch.limits.prove;
         while self.seen.options(of.id).next().is_some() && self.watch.now() < end {
-            let marked = std::mem::take(&mut self.marked);
-            let acted = self.carry_out(&|_| Ok(Action::Fold(of.clone())));
-            self.marked = marked;
-            acted?;
+            self.list(Action::Fold(of.clone()))?;
             self.watch.pause(end)?;
             self.look(Scope::Visible)?;
         }
-        self.unfolded = None;
+        Ok(())
+    }
+
+    /// Reads the window for the answer once it is quiet. No list of ours is left open, also if it came up only now, or else
+    /// the receipt says so. One can come again as it is closed, so after that it has to be quiet once more.
+    pub(crate) fn finish(&mut self, was: &View) -> Result<(), Receipt> {
+        for closed in [false, true] {
+            let quiet = self.settle(was).and_then(|()| self.look(Scope::Whole));
+            let unsure =
+                |of: &Control| quiet.is_err() && self.unfolded.as_ref().is_some_and(|c| c.id == of.id);
+            let open = |of: &Control| self.seen.options(of.id).next().is_some() || unsure(of);
+            let open: Vec<_> = self.opened.values().filter(|(_, of)| open(of)).cloned().collect();
+            if closed || quiet.is_err() || open.is_empty() {
+                let steps: BTreeSet<_> = open.iter().map(|(at, _)| *at).collect();
+                self.more.extend(steps.into_iter().map(|at| (at, LISTS[usize::from(quiet.is_err())])));
+                return quiet;
+            }
+            // Each of them, also if another can't be closed.
+            for (_, of) in open {
+                self.unfolded = Some(of);
+                let _ = self.fold();
+            }
+        }
         Ok(())
     }
 
@@ -211,6 +260,7 @@ impl<'a> Run<'a> {
 
     /// Keys that stand for a menu item are that item: judged like it, and it works from behind.
     fn keys(&mut self, chord: &Chord) -> Result<Action, Receipt> {
+        self.table.puts = chord.puts();
         if chord.commands() {
             let items = self.watch.menu(Menu::Keys(chord))?;
             if let Some(item) = items.into_iter().find(|i| !i.leads) {
@@ -218,8 +268,7 @@ impl<'a> Run<'a> {
             }
         }
         self.look(Scope::Visible)?;
-        let at = self.seen.focus.and_then(|f| self.seen.get(f)).cloned();
-        Ok(Action::Keys(chord.clone(), at))
+        Ok(Action::Keys(chord.clone(), None))
     }
 
     fn wait(&mut self, text: &str, limit: Duration) -> Result<Receipt, Receipt> {

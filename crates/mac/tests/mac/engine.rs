@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod form;
+mod named;
 mod which;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -51,8 +52,9 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let folder = std::env::temp_dir().join(format!("thirdhand-engine-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let tests: [(&str, Test); 3] = [
+        let tests: [(&str, Test); 4] = [
             ("the form", works),
+            ("a control has the name it says it has, or none", named::by_the_text_it_names),
             ("a list that comes late is shut, and the agent hears that it may", late),
             ("a Chrome just started", starts),
         ];
@@ -158,7 +160,7 @@ fn one_late(engine: &Engine, form: &Form, name: &str, after: Duration) -> bool {
     println!("       the form says {:?}", form.told());
     assert_eq!(form::front(), Some(form.theirs));
     // The time in front can be over before the list is asked for. Then nothing may come up.
-    let asked = !out.text.contains("The app doesn't answer.");
+    let asked = !out.text.contains("There wasn't enough time in front");
     let told = matches!(out.receipts.last(), Some(Receipt::Failed(r)) if r.words.contains("may still open"));
     assert!(told || !asked, "the agent has to know");
     match changes[..] {

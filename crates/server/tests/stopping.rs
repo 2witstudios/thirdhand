@@ -136,7 +136,7 @@ fn stop_refuses_everything_until_the_person_says_otherwise() {
     }
     assert_eq!(control(&desk, "status"), (true, "stopped".into()));
     // An agent can't resume by itself: the person is asked, and says no.
-    assert_eq!(control(&desk, "resume"), (false, "the person kept it stopped".into()));
+    assert_eq!(control(&desk, "resume"), (false, "nobody allowed it, so it stays stopped".into()));
     assert!(!c.look("Form").0 && desk.record().is_empty());
     // Starting it again changes nothing.
     desk.host = Arc::new(Desk::host(&desk.fake, &desk.person, &desk.note));
@@ -147,6 +147,24 @@ fn stop_refuses_everything_until_the_person_says_otherwise() {
     assert_eq!(desk.person.confirms.lock().unwrap().len(), 2);
     assert!(c.look("Form").0);
     assert!(!Desk::host(&desk.fake, &desk.person, &desk.note).is_stopped());
+}
+
+/// They press "Let agents go on" in the window that opening Third Hand shows, while `resume` still waits for its answer.
+#[test]
+fn a_no_to_resume_doesnt_claim_a_stop_that_is_over() {
+    let desk = form();
+    desk.host.stop();
+    desk.person.away.store(true, Ordering::SeqCst);
+    std::thread::scope(|all| {
+        let resume = all.spawn(|| control(&desk, "resume"));
+        while desk.person.confirms.lock().unwrap().is_empty() {
+            pause(5);
+        }
+        desk.host.go_on().unwrap();
+        desk.person.away.store(false, Ordering::SeqCst);
+        assert_eq!(resume.join().unwrap(), (true, "not stopped".into()));
+    });
+    assert!(!desk.host.is_stopped() && !desk.note.exists());
 }
 
 /// Two copies, as the stable one and a test one.
@@ -242,7 +260,7 @@ fn nothing_an_agent_can_say_lets_them_go_on_by_itself() {
         let mut said = String::new();
         std::io::BufRead::read_line(&mut std::io::BufReader::new(from), &mut said).unwrap();
         let resumes = want == "resume";
-        assert_eq!(said.contains("the person kept it stopped"), resumes, "{want}: {said}");
+        assert_eq!(said.contains("nobody allowed it, so it stays stopped"), resumes, "{want}: {said}");
         let asked = std::mem::take(&mut *desk.person.confirms.lock().unwrap());
         assert_eq!(
             asked.iter().filter(|a| a.contains("Let agents use")).count(),

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use asking::{About, Chat, Done, Program};
 use engine::guard::{Ask, Question, Said};
 use engine::hands::App;
-use engine::rules::{Caller, Level};
+use engine::rules::{Caller, Level, Whose};
 use engine::{Call, Engine};
 use serde_json::{Value, json};
 
@@ -185,19 +185,18 @@ impl Host {
         self.keep_stop().inspect_err(|_| self.work.open(left)).map(|()| (left, said))
     }
 
-    /// Goes on, if the person says so.
+    /// Goes on, if the person says so. They may also have let agents go on in another window by then.
     fn resume(&self) -> Result<&'static str, &'static str> {
         if !self.is_stopped() {
             return Ok("not stopped");
         }
         let _asks = self.work.begin().ok_or(UPDATING)?;
         let times = self.stop.times();
-        if !self.confirmed(GO_ON, "You stopped it.") {
-            return Err("the person kept it stopped");
-        }
-        // Another copy may have stopped this one by writing the note again, which the platform needn't have heard of.
+        let yes = self.confirmed(GO_ON, "You stopped it.");
+        // Another copy may have stopped this one meanwhile.
         self.look_at_note();
-        self.stop.end(&self.engine, times)
+        let still = self.is_stopped().then_some("nobody allowed it, so it stays stopped");
+        if yes { self.stop.end(&self.engine, times) } else { still.map_or(Ok("not stopped"), Err) }
     }
 
     /// Serves one connection until it ends. What an agent asked for ends with it.
@@ -289,6 +288,7 @@ impl Program for Client<'_> {
             })?;
             caller = Caller { own: caller.layers, ..read };
         } else {
+            caller.agent = Some(Whose::Connection(self.number));
             caller.job = Some(format!("connection {}", self.number));
             caller.until_closed = true;
         }

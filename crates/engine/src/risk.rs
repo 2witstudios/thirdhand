@@ -137,6 +137,8 @@ fn judged(app: &App, thing: &Thing, view: &View) -> Option<Found> {
         Thing::Picked { of, option } => pick(app, of, option, view),
         Thing::Item(path) => item(app, path, view),
         Thing::Written(Cursor::In(c)) if c.role.writes() => None,
+        // It is judged in front, once that is known.
+        Thing::Written(Cursor::Nowhere) => None,
         Thing::Written(_) => Some(Found::new(Risk::Unclear, "type where no text field is known to be")),
         Thing::Sent(field, buttons) => Some(sent(app, field.as_ref(), buttons, view)),
         Thing::OneOf(all, which) => {
@@ -268,9 +270,10 @@ fn sent(app: &App, field: Option<&Control>, buttons: &[Control], view: &View) ->
             found
         }
         None if app.kind == Kind::Messenger => {
-            Found::new(Risk::Send, "press Return, which may send what is written")
+            let risks = vec![Risk::Send, Risk::Unread];
+            Found { risks, ..Found::new(Risk::Send, "press Return, which may send what is written") }
         }
-        None => Found::new(Risk::Unclear, "press Return, and nothing shows what that does"),
+        None => Found::new(Risk::Unread, "press Return, and nothing shows what that does"),
     }
 }
 

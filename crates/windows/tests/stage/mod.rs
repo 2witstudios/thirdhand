@@ -79,7 +79,6 @@ pub(crate) fn open(folder: &Path, n: usize, shows: &str) -> Form {
     form
 }
 
-#[allow(dead_code)]
 pub(crate) struct Nobody;
 impl Ask for Nobody {
     fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
@@ -95,7 +94,6 @@ pub(crate) fn folder(name: &str) -> PathBuf {
 }
 
 /// The engine, and a caller who may do everything without being asked.
-#[allow(dead_code)]
 pub(crate) fn at_full() -> (Engine, Call<'static>) {
     let caller = engine::rules::Caller::at(engine::rules::Level::Full);
     let call = Call { caller, person: &Nobody, cancelled: &|| false };

@@ -1,8 +1,8 @@
 name: Mac
-# Hosted Macs are few and shared, so only a change to something tested here takes one.
+# The prototype's, which the new hands replace. Hosted Macs are few and shared, so a push takes one only if the prototype changed.
 on:
   workflow_dispatch:
-  push: { paths: [Sources/**, bench/**, build.sh, proof/run.sh, proof/popups/**, .github/actions/mac/**, .github/workflows/mac.yml] }
+  push: { paths: [Sources/**] }
 permissions: { contents: read }
 concurrency: { group: "mac-${{ github.ref }}", cancel-in-progress: true }
 jobs:

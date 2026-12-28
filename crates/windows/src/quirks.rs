@@ -35,9 +35,19 @@ pub(crate) const RESTORED: Duration = Duration::from_millis(150);
 /// again. Ends when the window answers or is gone. Test: the suites' drop-downs. Goes if they can be told apart.
 pub(crate) const CLOSING: Duration = Duration::from_millis(500);
 
+/// Chrome 159. A page tells some ms after a click that its list has closed, or never, if its control only knows how to
+/// open it. Not a wait by itself: it ends when the list is closed. Test: `web/test.py`, "Sticky". Goes if a page
+/// tells which it is.
+pub(crate) const SHUTS: Duration = Duration::from_millis(150);
+
+/// All apps. A list can come this long after the person's click that asked for it, and then it isn't that of the pop-up
+/// an agent has opened meanwhile. So a page's list that doesn't say whose it is is opened this long after what they did last
+/// there. The engine asks three times, `LONGEST_CALL` each, and half of that is for waiting: 2.25 s, just enough for one
+/// last click. If one of the three changes, so must the others. Test: `beside.py`, "just after it was in front". Goes if every page says whose its lists are.
+pub(crate) const THEIRS: Duration = Duration::from_secs(2);
+
 /// Windows, all versions. A file dialog opens well after the click that asked for it, and brings its app
-/// forward. For this long after a step the front goes back, unless the person switched windows since. An app that they
-/// start comes late, too: for this long after they chose something it is taken for that.
+/// forward. For this long after a step the front goes back, unless the person switched windows since.
 /// Not a wait: nothing stands still for it. Test: the toolkit suite's file pickers. Goes if a window can
 /// be known to come from a step of ours.
 pub(crate) const LATE: Duration = Duration::from_secs(5);
@@ -83,13 +93,6 @@ pub(crate) const STRAYS: Duration = Duration::from_millis(100);
 /// 7 ms before the chosen one. Only then does the app the front was lent to keep it this long. Test:
 /// `a_choice_goes_before_giving_back`. Goes if Windows says what was chosen.
 pub(crate) const CHOSEN: Duration = Duration::from_millis(50);
-
-/// Windows, all versions. What the person does is heard this much later at most, measured on a Server 2025 with
-/// every core busy: 63 ms (https://github.com/2witstudios/thirdhand/actions/runs/52219085310). Whoever called an app
-/// a second ago is taken to have brought it, and this close to that second nobody can tell. If the system knows of a
-/// click that nobody has heard of, it is waited for this long at most. Test:
-/// `what_they_chose_stays_and_what_they_left_goes_back`. Goes if Windows says who brought an app forward.
-pub(crate) const HEARD: Duration = Duration::from_millis(70);
 
 /// Windows, all versions. An app comes forward by itself up to this long after something was done in it. For so
 /// long no app may, if the person isn't there; see `held`. Not a wait: nothing stands still for it, and it ends

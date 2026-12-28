@@ -2,7 +2,7 @@
 
 use std::sync::OnceLock;
 
-use windows::Win32::Foundation::POINT;
+use engine::view::Tick;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncrementMTAUsage};
 use windows::Win32::System::Ole::{
     SafeArrayDestroy, SafeArrayGetElement, SafeArrayGetLBound, SafeArrayGetUBound,
@@ -144,6 +144,22 @@ impl Element {
         BSTR::try_from(&self.get(id)).map(|b| b.to_string()).unwrap_or_default()
     }
 
+    /// Whether a box or a radio button is on. Nothing if it doesn't say: taken for off, it would be pressed the wrong way.
+    /// The other ways to ask give what Windows holds for usual then.
+    pub(crate) fn tick(&self, radio: bool) -> Option<Tick> {
+        // SAFETY: reads what was brought already.
+        let said = |id| unsafe { self.0.GetCachedPropertyValueEx(id, true) }.ok();
+        if radio {
+            let on = bool::try_from(&said(UIA_SelectionItemIsSelectedPropertyId)?).ok()?;
+            return Some(if on { Tick::On } else { Tick::Off });
+        }
+        Some(match i32::try_from(&said(UIA_ToggleToggleStatePropertyId)?).ok()? {
+            0 => Tick::Off,
+            1 => Tick::On,
+            _ => Tick::Mixed,
+        })
+    }
+
     /// A password field says so. One that can't be asked counts as one.
     pub(crate) fn secure(&self) -> bool {
         bool::try_from(&self.get(UIA_IsPasswordPropertyId)).unwrap_or(true)
@@ -232,16 +248,12 @@ pub(crate) fn window(handle: isize, near: bool) -> Result<Element> {
 }
 
 /// The control with the keyboard, whichever app it is in.
-/// What a program calls the control at this place, for itself. That is no text on the screen, so it isn't translated.
-pub(crate) fn id_at((x, y): (i32, i32)) -> Option<String> {
-    // SAFETY: ordinary calls.
-    unsafe { uia().ok()?.api.ElementFromPoint(POINT { x, y }).ok()?.CurrentAutomationId() }
-        .ok()
-        .map(|id| id.to_string())
-}
-
 pub(crate) fn focused() -> Option<Element> {
     let uia = uia().ok()?;
     // SAFETY: an ordinary call.
     unsafe { uia.api.GetFocusedElementBuildCache(&uia.whole) }.ok().map(Element)
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/uia.rs"]
+mod tests;

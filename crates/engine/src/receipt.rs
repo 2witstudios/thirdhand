@@ -5,6 +5,7 @@
 //! spent on. So nothing but an observation makes a `Confirmed`.
 
 use crate::hands::{Action, Answer, App, Moment, Person, Ticket};
+use crate::record::Window;
 use crate::text::same_text;
 use crate::told::Told;
 use crate::view::{Control, Role, Tick, View};
@@ -29,6 +30,8 @@ pub struct Evidence {
     words: &'static str,
     at: Moment,
     proves: Option<Ticket>,
+    /// Whether it shows what was asked. That something changed, or that this option is chosen, can come from a key as well.
+    sure: bool,
 }
 
 /// Why a step isn't confirmed.
@@ -83,6 +86,13 @@ impl Receipt {
         }
     }
 
+    /// A key of the person's came, and what was seen can be its doing.
+    pub(crate) fn doubt(&mut self) {
+        if matches!(self, Receipt::Confirmed(e) if !e.sure) {
+            *self = Receipt::Sent(Reason::new("What is seen can come from the person's key.").done());
+        }
+    }
+
     /// What an agent reads. `sent` can't be taken for done.
     pub(crate) fn line(&self, step: &str) -> String {
         match self {
@@ -129,9 +139,7 @@ fn aim(action: &Action) -> Aim<'_> {
         // A button that opens a list of commands shows none of them afterwards.
         Action::Pick { of, option } if of.role != Role::MenuButton => Aim::Option(of, option),
         Action::Press(c) => match (c.role, c.tick) {
-            (Role::Checkbox | Role::Switch, Some(Tick::On)) => Aim::Tick(c, Tick::Off),
-            (Role::Checkbox | Role::Switch, Some(_)) => Aim::Tick(c, Tick::On),
-            (Role::Radio, Some(_)) => Aim::Tick(c, Tick::On),
+            (Role::Checkbox | Role::Switch | Role::Radio, Some(was)) => Aim::Tick(c, was),
             (Role::Radio | Role::Tab | Role::Row, _) => Aim::Selected(c),
             _ => Aim::Word,
         },
@@ -160,10 +168,12 @@ fn look(aim: &Aim<'_>, view: &View) -> Look {
             Some(_) => Look::Otherwise("It is at another number."),
             None => Look::Unclear,
         },
-        Aim::Tick(c, want) => match now(c).and_then(|n| n.tick) {
-            Some(t) if t == *want => Look::AsAsked(if t == Tick::On { "It is on." } else { "It is off." }),
-            Some(_) => Look::Otherwise("It didn't change."),
-            None => Look::Unclear,
+        Aim::Tick(c, was) => match now(c).and_then(|n| n.tick) {
+            Some(Tick::On) if c.role == Role::Radio || *was == Tick::Off => Look::AsAsked("It is on."),
+            Some(Tick::Off) if c.role != Role::Radio && *was == Tick::On => Look::AsAsked("It is off."),
+            Some(t) if ![t, *was].contains(&Tick::Mixed) => Look::Otherwise("It didn't change."),
+            // It can be a third mark, or one that couldn't be read.
+            _ => Look::Unclear,
         },
         Aim::Selected(c) if now(c).is_some_and(|n| n.selected) => Look::AsAsked("It is selected."),
         Aim::Cursor(c) if view.focus == Some(c.id) => Look::AsAsked("It has the cursor."),
@@ -195,26 +205,28 @@ impl Evidence {
         // It may show this only because something earlier was put there behind its app's back.
         let old_news = acted.doubted && matches!(look(&aim, &acted.before), Look::AsAsked(_));
         let reached = took || matches!(acted.answer, Answer::Told | Answer::Promised) && !old_news;
-        let proves = |words| Some(Evidence { words, at: seen.at, proves: Some(acted.ticket) });
+        let proves = |words, sure| Some(Evidence { words, at: seen.at, proves: Some(acted.ticket), sure });
         if reached && let Look::AsAsked(words) = look(&aim, seen) {
-            return proves(words);
+            return proves(words, !matches!(acted.action, Action::Pick { .. }));
         }
         // What has a state to show is judged by that alone.
         let changed = shows_elsewhere(acted) && took && changed;
-        changed.then(|| proves("The app took it, and the window changed.")).flatten()
+        changed.then(|| proves("The app took it, and the window changed.", false)).flatten()
     }
 
     /// The text a `wait` is for, in a window read since the wait began.
     pub(crate) fn text(seen: &Told, began: Moment, text: &str, already: bool) -> Option<Evidence> {
         let words =
             if already { "It is there, and already was before the last action." } else { "It appeared." };
-        (seen.at >= began && seen.shows(text)).then_some(Evidence { words, at: seen.at, proves: None })
+        let (at, proves, sure) = (seen.at, None, true);
+        (at >= began && seen.shows(text)).then_some(Evidence { words, at, proves, sure })
     }
 
     /// The app in front, as the system says while it is there.
     pub(crate) fn front(person: &Person, app: &App, at: Moment) -> Option<Evidence> {
         let words = "It came forward, and the steps up to the next wait may too.";
-        (person.front.app == Some(app.run)).then_some(Evidence { words, at, proves: None })
+        let there = person.front.app == Some(app.run) && person.front.window != Window::Asked;
+        there.then_some(Evidence { words, at, proves: None, sure: true })
     }
 
     /// When it was seen.
@@ -271,6 +283,7 @@ pub(crate) fn may_come(acted: &Acted, seen: &Seen, heard: &Heard) -> bool {
 
 /// The receipt when no evidence came.
 pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard, changed: bool) -> Receipt {
+    let took = heard.handled(acted.ticket) || acted.answer == Answer::Handled;
     let said = match (look(&aim(&acted.action), seen), acted.answer) {
         (_, Answer::Silent) => {
             return Receipt::Sent(
@@ -284,9 +297,8 @@ pub(crate) fn unconfirmed(acted: &Acted, seen: &Seen, heard: &Heard, changed: bo
             "The field shows the text, but its app may not have been told."
         }
         (Look::AsAsked(_), _) => "It shows that, but its app may not have been told.",
-        _ if heard.handled(acted.ticket) || acted.answer == Answer::Handled => {
-            "The app took it, and nothing visible changed."
-        }
+        _ if took && changed => "The app took it. What the window shows now doesn't tell what came of it.",
+        _ if took => "The app took it, and nothing visible changed.",
         _ if !changed => "The app didn't say it took it, and nothing visible changed.",
         _ => "The app didn't say it took it. The window changed afterwards, which may have another cause.",
     };

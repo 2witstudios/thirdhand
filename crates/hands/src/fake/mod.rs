@@ -4,6 +4,8 @@
 mod app;
 pub mod apps;
 mod front;
+mod journal;
+mod keys;
 mod mischief;
 mod world;
 
@@ -11,8 +13,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 pub use app::{Does, FakeApp, Item, Known, Manner, Widget, w};
-pub use mischief::{Chance, Mischief, Twist};
-pub use world::{Entry, Snapshot, World};
+pub use journal::{Entry, Snapshot};
+pub use keys::of_a_list;
+pub use mischief::{Chance, Comes, Mischief, Twist};
+pub use world::World;
 
 use world::Says;
 
@@ -85,11 +89,14 @@ impl Hands for Fake {
     fn read(&self, app: &App, _: Scope, until: Moment) -> Result<View, Trouble> {
         let mut world = self.world();
         world.reach(app.run, until)?;
+        world.blind.map_or(Ok(()), |why| Err(Trouble::Cannot(why)))?;
         world.view(app.run).ok_or(Trouble::Gone)
     }
 
     fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
         let mut world = self.world();
+        let now = world.now;
+        world.menus.push(now);
         world.reach(app.run, until)?;
         let app = world.app(app.run).ok_or(Trouble::Gone)?;
         let mut found: Vec<MenuItem> = Vec::new();
@@ -162,7 +169,9 @@ impl World {
     /// Whether a permitted action still is what was judged.
     fn sound(&mut self, permit: &Permit) -> Result<(), Trouble> {
         let run = permit.app().run;
+        let mum = self.is_mum(run);
         let app = self.app(run).ok_or(Trouble::Gone)?;
+        let focus = app.focus.filter(|_| !mum);
         let showing = app.controls();
         let same = |c: &crate::Control| match showing.iter().find(|s| s.id == c.id) {
             None => Err(Trouble::Gone),
@@ -173,11 +182,11 @@ impl World {
         };
         match permit.action() {
             Action::Pick { of, option } => same(of).and_then(|()| same(option)),
-            Action::Keys(_, at) if at.as_ref().map(|c| c.id) != app.focus => Err(Trouble::Changed),
+            Action::Keys(_, at) if at.as_ref().map(|c| c.id) != focus => Err(Trouble::Changed),
             Action::Keys(_, Some(at)) if showing.iter().any(|s| s.id == at.id && s.place != at.place) => {
                 Err(Trouble::Changed)
             }
-            Action::Menu(_) if showing.iter().any(|c| Some(c.id) == app.focus && c.secure) => {
+            Action::Menu(_) if showing.iter().any(|c| Some(c.id) == focus && c.secure) => {
                 Err(Trouble::Changed)
             }
             Action::Menu(item) if !app.items.iter().any(|i| i.path == item.path) => Err(Trouble::Gone),
@@ -192,11 +201,18 @@ impl World {
     fn shy(&mut self, permit: &Permit) -> bool {
         let Some(app) = self.app(permit.app().run) else { return false };
         match permit.action() {
+            Action::Fold(_) => false,
             Action::Menu(item) => app.items.iter().any(|i| i.path == item.path && i.shy),
+            Action::Keys(_, None) => app.mum.is_some(),
             action => {
                 action.control().is_some_and(|c| app.widgets.iter().any(|w| w.control.id == c.id && w.shy))
             }
         }
+    }
+
+    fn grabs(&mut self, permit: &Permit) -> bool {
+        let Action::Unfold(c) = permit.action() else { return false };
+        self.app(permit.app().run).and_then(|a| a.find(c.id)).is_some_and(|w| w.grabs)
     }
 
     fn act(&mut self, permit: Permit, until: Moment) -> Result<Answer, Trouble> {
@@ -210,6 +226,7 @@ impl World {
             }
             _ => {}
         }
+        let asked = self.now;
         self.pass_until(until, Duration::from_millis(1));
         self.acts += 1;
         if !self.answers(run, until) {
@@ -227,14 +244,33 @@ impl World {
             }
         }
         self.sound(&permit)?;
-        if self.shy(&permit) && !self.noticed_front(run) {
+        let nowhere = matches!(permit.action(), Action::Keys(chord, None) if chord.puts());
+        if nowhere || self.shy(&permit) && !self.noticed_front(run) {
             return Err(Trouble::NeedsFront(permit));
         }
+        if self.grabs(&permit) {
+            let Some(at) = permit.paused() else { return Err(Trouble::NeedsPause(permit)) };
+            if self.idle() < self.now.since(at) {
+                return Err(Trouble::Changed);
+            }
+            permit
+                .action()
+                .control()
+                .map(|c| c.id)
+                .into_iter()
+                .for_each(|list| self.grabbed(run, list, until));
+        }
         self.done_behind(&permit);
+        let mum = self.is_mum(run);
+        let cursor = self.app(run).and_then(|a| a.focus);
         self.journal.push(Entry {
+            cursor,
+            said: cursor.is_some() && !mum,
+            asked,
             at: self.now,
             run,
             ticket: permit.ticket(),
+            agent: permit.agent(),
             by: permit.by().to_vec(),
             action: permit.action().clone(),
         });
@@ -294,11 +330,13 @@ impl World {
     /// What happened in an app until then, or up to the first thing that did.
     fn events(&mut self, run: u64, until: Moment) -> Vec<Event> {
         loop {
+            self.overhear();
             let (now, all) = (self.now, std::mem::take(&mut self.outbox));
-            let (due, rest): (Vec<_>, Vec<_>) = all.into_iter().partition(|(r, e)| *r == run && e.at <= now);
+            let (due, rest): (Vec<_>, Vec<_>) =
+                all.into_iter().partition(|(r, due, _)| *r == run && *due <= now);
             self.outbox = rest;
             if !due.is_empty() || self.now >= until {
-                return due.into_iter().map(|(_, e)| e).collect();
+                return due.into_iter().map(|(.., e)| e).collect();
             }
             self.step_towards(until);
         }

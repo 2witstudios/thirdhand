@@ -4,31 +4,10 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use super::app::{Does, FakeApp, Known};
+use super::journal::{Entry, Snapshot};
+use super::keys::Held;
 use super::mischief::Twist;
-use crate::{Action, By, Chord, Control, Event, File, FrontRecord, Id, Moment, Role, Ticket, View, What};
-
-/// Something that was done to an app, by whose leave.
-#[derive(Clone, PartialEq, Debug)]
-#[allow(missing_docs)]
-pub struct Entry {
-    pub at: Moment,
-    pub run: u64,
-    pub ticket: Ticket,
-    pub by: Vec<By>,
-    pub action: Action,
-}
-
-/// What an app showed and what it knew at a time when it was read.
-#[derive(Clone, PartialEq, Debug)]
-#[allow(missing_docs)]
-pub struct Snapshot {
-    pub at: Moment,
-    pub run: u64,
-    pub controls: Vec<Control>,
-    pub knows: HashMap<Id, Known>,
-    pub focus: Option<Id>,
-    pub files: Vec<File>,
-}
+use crate::{Action, Chord, Event, FrontRecord, Id, Moment, Role, Ticket, View, What};
 
 /// What an app says aloud when it does something.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -40,13 +19,15 @@ pub(super) enum Says {
 
 /// Work an app has yet to do.
 #[derive(Clone, Debug)]
-enum Work {
+pub(super) enum Work {
     Told(Action, Ticket, Says),
     Does(Does),
     PutBack(Id, Known),
     /// Comes forward, as it was asked to.
     Comes,
     Close(Id),
+    /// A list has its options again.
+    Loaded(Id),
 }
 
 /// Everything there is.
@@ -73,15 +54,30 @@ pub struct World {
     pub clings: usize,
     /// Whether apps that are asked to come forward stay where they are, and nobody says so.
     pub refuses: bool,
+    /// The app that the person is in with another window than the one an agent works in.
+    pub elsewhere_in: Option<u64>,
+    /// Whether asking for that window back is a change of desktop, in which reports may be missed.
+    pub spaces: bool,
     pub(super) record: FrontRecord,
     /// Who came to the front and when, as far as the system hasn't said so yet.
     pub(super) changes: VecDeque<(Option<u64>, Moment)>,
     /// When the person has their hands on the keyboard, from and to.
     pub busy: Vec<(Moment, Moment)>,
+    /// They press one so many milliseconds after something of ours got the keyboard for the first time, and it is known
+    /// that much later.
+    pub key: Option<(u64, u64)>,
+    pub(super) key_late: u64,
+    pub(super) held: Option<Held>,
+    /// When a list of ours took the keyboard.
+    pub grabs: Vec<Moment>,
+    /// When it was heard that a key of theirs may have gone to an app of ours.
+    pub keyed: Vec<Moment>,
     /// How the nth action goes wrong, counted from 1.
     pub twists: HashMap<usize, Twist>,
     /// Which reads get no answer, counted from 1.
     pub hung_reads: HashSet<usize>,
+    /// Why no window can be read, if none can.
+    pub blind: Option<&'static str>,
     /// What an app does as it comes forward.
     pub coming: Vec<Does>,
     /// How many reads got no answer, and how often an app did something as it came forward.
@@ -96,6 +92,8 @@ pub struct World {
     pub thinks: u64,
     pub acts: usize,
     pub reads: usize,
+    /// When a menu was read. Some have to be opened for it.
+    pub menus: Vec<Moment>,
     /// What was done, by whose leave.
     pub journal: Vec<Entry>,
     /// What was true whenever a window was read.
@@ -112,7 +110,8 @@ pub struct World {
     pub fronts: Vec<(Moment, Option<u64>)>,
     /// When the app in front came there.
     pub came: Moment,
-    pub(super) outbox: Vec<(u64, Event)>,
+    /// For which app, when it is known, and what.
+    pub(super) outbox: Vec<(u64, Moment, Event)>,
     events: usize,
     work: BTreeMap<(Moment, usize), (u64, Work)>,
     works: usize,
@@ -132,13 +131,8 @@ impl World {
         self.put(after, run, Work::Does(does));
     }
 
-    /// Whether the front is borrowed now.
-    pub fn is_lent(&self) -> bool {
-        self.lent.is_some()
-    }
-
     pub(super) fn view(&mut self, run: u64) -> Option<View> {
-        let now = self.now;
+        let (now, mum) = (self.now, self.is_mum(run));
         let app = self.app(run)?;
         let controls = app.controls();
         let shows = |id: &Id| controls.iter().any(|c| c.id == *id);
@@ -153,15 +147,17 @@ impl World {
             controls: controls.clone(),
             knows,
             focus,
+            said: focus.is_some() && !mum,
             files: files.clone(),
+            loading,
         });
         let mut shown = controls;
         // Even the platform never sees what a password field holds.
         shown.iter_mut().filter(|c| c.secure).for_each(|c| c.value.clear());
-        Some(View { at: now, controls: shown, focus, default, files, cut, loading })
+        Some(View { at: now, controls: shown, focus: focus.filter(|_| !mum), default, files, cut, loading })
     }
 
-    fn put(&mut self, after: Duration, run: u64, work: Work) {
+    pub(super) fn put(&mut self, after: Duration, run: u64, work: Work) {
         self.works += 1;
         self.work.insert((self.now + after, self.works), (run, work));
     }
@@ -203,7 +199,7 @@ impl World {
     /// Goes on to the next thing that happens, or until then.
     pub(super) fn step_towards(&mut self, until: Moment) {
         let work = self.work.keys().next().map(|(at, _)| *at);
-        let event = self.outbox.iter().map(|(_, e)| e.at).filter(|at| *at > self.now).min();
+        let event = self.outbox.iter().map(|(_, due, _)| *due).filter(|at| *at > self.now).min();
         let late = Duration::from_millis(self.late_reports);
         let report = self.changes.front().map(|(_, at)| *at + late).filter(|at| *at > self.now);
         let next = [work, event, report].into_iter().flatten().min().unwrap_or(until);
@@ -227,7 +223,8 @@ impl World {
     pub(super) fn tell(&mut self, run: u64, what: What) {
         self.events += 1;
         let late = Duration::from_millis(self.late.get(&self.events).copied().unwrap_or(0));
-        self.outbox.push((run, Event { at: self.now + late, what }));
+        let at = self.now + late;
+        self.outbox.push((run, at, Event { at, what }));
     }
 
     fn carry_out(&mut self, run: u64, work: Work) {
@@ -249,6 +246,7 @@ impl World {
                 }
                 self.tell(run, What::Changed);
             }
+            Work::Loaded(id) => self.loaded(run, id),
             Work::Close(id) => {
                 if let Some(w) = self.app(run).and_then(|a| a.find(id)) {
                     w.open = false;
@@ -299,11 +297,7 @@ impl World {
                     w.open = true;
                 }
             }
-            Action::Fold(c) => {
-                if let Some(w) = app.find(c.id) {
-                    w.open = false;
-                }
-            }
+            Action::Fold(c) => self.shut(run, c.id),
             Action::Pick { of, option } => {
                 // Swallowed by a list that is closing.
                 let closing = self.work.values().any(|(_, w)| matches!(w, Work::Close(id) if *id == of.id));
@@ -363,7 +357,7 @@ impl World {
     fn does(&mut self, run: u64, does: &Does) {
         let now = self.now;
         let Some(app) = self.app(run) else { return };
-        for rest in app.effect(does, now) {
+        for rest in app.undergo(does, now) {
             match rest {
                 Does::Later(ms, what) => self.put(Duration::from_millis(ms), run, Work::Does(*what)),
                 Does::ComeForward if self.front == Some(run) => {}

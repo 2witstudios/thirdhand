@@ -198,8 +198,9 @@ impl Person for InChat<'_> {
             return Err(themselves("this needs the person's yes, and they can't be asked from here"));
         }
         let card = asked.plan().filter(|_| self.chat.says_it_shows_plans());
-        let card =
-            card.and_then(|(about, lines)| Some((Question::plan(about, "App Store", &lines)?, about, lines)));
+        let card = card.and_then(|(about, (lines, texts))| {
+            Some((Question::plan(about, "App Store", &lines)?.unfolding(&texts), about, lines))
+        });
         let shown = card.is_some();
         if let Some((card, about, lines)) = card
             && let Some(answer) = self.chat.ask_plan(&card, IN_CHAT, &|| false)

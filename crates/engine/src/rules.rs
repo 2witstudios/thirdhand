@@ -218,11 +218,22 @@ pub struct Layer {
     pub rules: Vec<Rule>,
 }
 
+/// By what one that asks is told from the others. Of different kinds, so that none can be taken for another.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub enum Whose {
+    /// An agent, by its machine and its own name there, which the client that starts it vouches for.
+    Agent(String, String),
+    /// A program, by its connection.
+    Connection(u64),
+}
+
 /// Who is asking, and by which rules, as the server found out. Nothing an agent or a window says ends up here.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Caller {
     /// For the person to read. The agent chose it, so it proves nothing.
     pub name: String,
+    /// Which one it is, if that can be told: the same from one job to the next.
+    pub agent: Option<Whose>,
     /// What it is doing, if that can be told: "for this job" counts for as long as this is the same.
     pub job: Option<String>,
     /// Whether the job is a program's connection, since nobody says when its job ends. A yes for it ends with the
@@ -249,6 +260,7 @@ impl Caller {
         let name = String::new();
         Caller {
             name,
+            agent: None,
             job: None,
             until_closed: false,
             layers: vec![layer],

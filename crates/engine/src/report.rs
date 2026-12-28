@@ -11,6 +11,7 @@ use crate::step::Step;
 use crate::text::{clip, fence, flat, harmless, one_line};
 use crate::told::Told;
 use crate::view::File;
+use crate::watch::GONE;
 
 /// Characters in a whole answer, and in its parts. The window gets what the others leave.
 const LONGEST: usize = 16_000;
@@ -26,14 +27,15 @@ pub(crate) fn act(
     run: &Run<'_>,
     steps: &[Step],
     receipts: &[Receipt],
-    clicks: &[&str],
+    clicks: &[String],
     first: &Told,
+    unseen: Option<Receipt>,
 ) -> String {
     let mut out = summary(steps.len(), receipts);
     let lines = lines(run, steps, receipts);
-    let size: usize = lines.iter().map(|(_, l)| l.chars().count() + 1).sum();
+    let size: usize = lines.iter().map(|(_, l, _)| l.chars().count() + 1).sum();
     if size <= RECEIPTS {
-        lines.iter().for_each(|(_, l)| push(&mut out, l))
+        lines.iter().for_each(|(_, l, _)| push(&mut out, l))
     } else {
         short(&mut out, &lines)
     }
@@ -42,16 +44,25 @@ pub(crate) fn act(
     if !along.is_empty() {
         let _ = write!(out, "\nAlong the way:\n{}", fence(&run.watch.app.name, &along));
     }
+    // There is no window any more.
+    if matches!(&unseen, Some(Receipt::Failed(why)) if why.words == GONE) {
+        let _ = write!(out, "\n{GONE}");
+        return out;
+    }
+    if unseen.is_some() {
+        out.push_str("\nThe window couldn't be read at the end, so this is how it was last seen.");
+    }
     let refs = run.refs.borrow();
     let mut now = refs.lines(&run.told);
-    let mut heading = "Window now:";
+    let mut heading = if unseen.is_some() { "Window then:" } else { "Window now:" };
     if now.len() > SMALL {
         let before: HashSet<String> = refs.lines(first).into_iter().collect();
         now.retain(|l| !before.contains(l));
         heading = "New or changed in the window:";
     }
     if now.is_empty() {
-        out.push_str("\nNothing in the window is new.");
+        let is = if unseen.is_some() { "was new then" } else { "is new" };
+        let _ = write!(out, "\nNothing in the window {is}.");
     } else {
         let _ = write!(out, "\n{heading}\n");
         window(&mut out, &run.watch.app.name, &now, &run.told);
@@ -109,7 +120,7 @@ fn summary(steps: usize, receipts: &[Receipt]) -> String {
     format!("{steps} step{s}: {}.", parts.join(", "))
 }
 
-fn lines(run: &Run<'_>, steps: &[Step], receipts: &[Receipt]) -> Vec<(usize, String)> {
+fn lines(run: &Run<'_>, steps: &[Step], receipts: &[Receipt]) -> Vec<(usize, String, bool)> {
     let line = |(i, step): (usize, &Step)| {
         let n = i + 1;
         let receipt = receipts.get(i);
@@ -117,23 +128,25 @@ fn lines(run: &Run<'_>, steps: &[Step], receipts: &[Receipt]) -> Vec<(usize, Str
             Some(r) => format!("{n}. {}", r.line(&step.to_string())),
             None => format!("{n}. not run: {step}."),
         };
+        let plain = line.len();
         if matches!(receipt, Some(Receipt::Confirmed(_))) && run.changed_since(n) {
             line.push_str(" Since then it has changed.");
         }
-        line.extend(run.kept_front.get(&n).and_then(|b| b.words()));
-        (end(receipt), line)
+        line.extend(run.more.iter().filter(|(step, _)| *step == n).map(|(_, said)| *said));
+        let more = line.len() > plain;
+        (end(receipt), line, more)
     };
     steps.iter().enumerate().map(line).collect()
 }
 
-/// For a very long list: the steps that need a look in full, as far as they fit, and the rest by number.
-fn short(out: &mut String, lines: &[(usize, String)]) {
+/// For a very long list: the steps that need a look, or of which there is more to say, in full, as far as they fit, and the rest by number.
+fn short(out: &mut String, lines: &[(usize, String, bool)]) {
     let mut room = RECEIPTS;
     for (kind, name) in ENDS.iter().enumerate() {
         let mut left = Vec::new();
-        for (i, (_, line)) in lines.iter().enumerate().filter(|(_, (e, _))| *e == kind) {
+        for (i, (_, line, more)) in lines.iter().enumerate().filter(|(_, l)| l.0 == kind) {
             let size = line.chars().count() + 1;
-            if matches!(kind, CONFIRMED | NOT_RUN) && !line.ends_with("changed.") || size > room {
+            if matches!(kind, CONFIRMED | NOT_RUN) && !more || size > room {
                 left.push(i + 1);
             } else {
                 room -= size;

@@ -12,8 +12,7 @@ use windows::Win32::System::Threading::{
     AttachThreadInput, GetCurrentThreadId, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, SetFocus, VIRTUAL_KEY, VK_CONTROL, VK_LBUTTON, VK_LWIN, VK_MBUTTON, VK_MENU,
-    VK_RBUTTON, VK_RWIN,
+    GetAsyncKeyState, SetFocus, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
 };
 use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -135,12 +134,6 @@ pub(crate) fn listed() -> bool {
     [CHOOSING, LIST].contains(&class(unsafe { GetForegroundWindow() }.0 as isize).as_str())
 }
 
-/// Whether a mouse button is down, or was since this was last asked. The system knows that before anybody hears of it.
-pub(crate) fn pressed() -> bool {
-    // SAFETY: takes a button's number.
-    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].map(|b| unsafe { GetAsyncKeyState(b.0.into()) }) != [0; 3]
-}
-
 /// Whether the person is choosing a window, or may be about to: before its list is there, the app in front is
 /// there once more for some ms. Alt with Ctrl is how many keyboards write a letter.
 pub(crate) fn choosing() -> bool {
@@ -153,13 +146,6 @@ pub(crate) fn choosing() -> bool {
 pub(crate) fn in_a_launcher() -> bool {
     // SAFETY: takes nothing.
     is_launcher(unsafe { GetForegroundWindow() }.0 as isize)
-}
-
-/// The start menu, and the search in it.
-pub(crate) const MENU: &str = "Windows.UI.Core.CoreWindow";
-
-pub(crate) fn is_taskbar(window: isize) -> bool {
-    ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"].contains(&class(window).as_str())
 }
 
 /// Whether this is one of Windows' own surfaces: the start menu, the search, the taskbar, the lists of windows, the

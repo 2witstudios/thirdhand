@@ -73,6 +73,14 @@ impl Chord {
         self.cmd || self.ctrl || self.alt
     }
 
+    /// Whether it puts in text where the cursor is, or takes some out.
+    pub fn puts(&self) -> bool {
+        // AltGr is ctrl and alt.
+        let types =
+            !self.cmd && (!self.ctrl || self.alt) && (self.key.chars().count() == 1 || self.is("space"));
+        types || matches!(&*self.key, "backspace" | "delete" | "v" | "x" | "y")
+    }
+
     /// Whether it is this key, whatever is held.
     pub fn is(&self, key: &str) -> bool {
         self.key == key

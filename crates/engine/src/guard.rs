@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::asking::{self, Exactly, Words};
 pub use crate::deed::No;
 use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
+use crate::done_on;
 use crate::folders::looks_into;
 use crate::found::Found;
 use crate::hands::{Action, App, Moment, Ticket};
@@ -17,7 +18,7 @@ use crate::names;
 use crate::own::asks_with;
 use crate::place::{Place, Site};
 pub use crate::question::{Ask, Question, Said};
-use crate::reach::{Cursor, Thing, cursor, reach};
+use crate::reach::{Cursor, Thing, blind, cursor, reach};
 use crate::reason::hint;
 use crate::risk::{self, Risk};
 use crate::rules::{Answer, By, Caller, What, Where};
@@ -36,11 +37,13 @@ struct Leave {
     app: App,
     action: Action,
     ticket: Ticket,
+    agent: u64,
     by: Vec<By>,
     /// What the person said yes to, if it was that.
     yes: Option<Box<Question>>,
     /// What goes along with it, if somebody should know.
     goes: String,
+    paused: Option<Moment>,
 }
 
 impl Permit {
@@ -64,10 +67,25 @@ impl Permit {
         self.0.ticket
     }
 
+    /// Whose it is: the same number for the same agent, and a new one each time for one that nobody can tell.
+    pub fn agent(&self) -> u64 {
+        self.0.agent
+    }
+
     /// The rules that let it through, by their names: those of a level, such as `ask/change`, those that came with
     /// the call, and `person` or `job` for what the person said themselves.
     pub fn by(&self) -> &[By] {
         &self.0.by
+    }
+
+    /// When the person's hands were seen to have been still for long enough to take their keyboard, if somebody looked. If
+    /// they have done anything since, it is [`Trouble::Changed`](crate::hands::Trouble::Changed).
+    pub fn paused(&self) -> Option<Moment> {
+        self.0.paused
+    }
+
+    pub(crate) fn pause(&mut self, at: Moment) {
+        self.0.paused = Some(at);
     }
 
     /// What goes along with it, as the question for it says or would say. Empty for what is harmless or only opens
@@ -137,14 +155,20 @@ impl Guard {
         }
     }
 
+    /// For tests of a platform, once the person's hands are still. A platform itself has no guard to do this with.
+    pub fn paused(&self, mut permit: Permit, at: Moment) -> Permit {
+        permit.pause(at);
+        permit
+    }
+
     /// Judges one action by what the window shows now. `marked`: the agent itself calls it risky.
     /// `yes`: the person's answer, which counts for the very same question only.
     pub fn judge(&self, table: &Table, case: Case<'_>, yes: Option<&Yes>) -> Verdict {
         let Case { app, action, view, gone, marked, stood, .. } = &case;
         let go = |by, yes, goes| {
             let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
-            let (app, action) = (app.clone(), action.clone());
-            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, by, yes, goes })))
+            let (app, action, agent) = (app.clone(), action.clone(), table.agent(ticket));
+            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, agent, by, yes, goes, paused: None })))
         };
         // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
         if let Action::Fold(_) = action {
@@ -167,7 +191,7 @@ impl Guard {
         if let Err(verdict) = arrives(table, app, &there) {
             return verdict;
         }
-        if let Some(no) = forbidden(app, action, view) {
+        if let Some(no) = forbidden(app, action, view, table.puts) {
             return Verdict::Never(no);
         }
         let mut ruling = table.rule(&deed);
@@ -331,21 +355,16 @@ fn title(app: &App, action: &Action, view: &View) -> String {
 }
 
 /// What no rule allows.
-fn forbidden(app: &App, action: &Action, view: &View) -> Option<No> {
+fn forbidden(app: &App, action: &Action, view: &View, puts: bool) -> Option<No> {
     // What a page asks for in the browser's own field stands beside it, and the field can be without a name.
     let asks = |c: &Control| {
         let around = asks_with(app, c, view).unwrap_or_default();
         around.iter().any(|o| [&o.label, &o.value].iter().any(|t| names::password(t)))
     };
     let secret = |c: &Control| c.secure || c.role.writes() && (names::password(&c.label) || asks(c));
-    if let Action::Start(_) = action
-        && !app.running
-        && !app.installed
-    {
-        return Some(No::new(
-            "It isn't where apps are installed, so it won't be opened.",
-            "always/installed",
-        ));
+    if matches!(action, Action::Start(_)) && !(app.running || app.installed) {
+        let why = "It isn't where apps are installed, so it won't be opened.";
+        return Some(No::new(why, "always/installed"));
     }
     // A menu can type as well as any keys do, whatever its item is called.
     if let (Action::Menu(_), Cursor::In(c)) = (action, cursor(view))
@@ -355,17 +374,20 @@ fn forbidden(app: &App, action: &Action, view: &View) -> Option<No> {
             "The cursor is in a password field, where thirdhand does nothing. Click somewhere else first.";
         return Some(No::new(why, PASSWORDS));
     }
+    // A key that a menu item stands for goes as that item, whose name says nothing of it.
+    if puts && blind(&cursor(view)) {
+        return Some(No::new(done_on::UNTOLD, PASSWORDS));
+    }
+    let returns = matches!(action, Action::Keys(chord, _) if !chord.puts());
     let why = reach(app, action, view).iter().find_map(|thing| match thing {
         Thing::Written(Cursor::In(c)) | Thing::Set(c, _) | Thing::Picked { of: c, .. } if secret(c) => {
             Some("thirdhand doesn't type passwords. Ask the person to.")
         }
-        // Another computer's screen, or a field in a frame: whatever has the cursor there, it isn't told.
-        Thing::Written(Cursor::In(c)) if !c.role.acts() || c.role == Role::Image => Some(
-            "The cursor is in something thirdhand can't see into, so nothing is typed. Click a field first.",
-        ),
-        Thing::Written(Cursor::Unseen) => {
-            Some("The cursor is somewhere that isn't shown, so nothing is typed. Click the field first.")
+        Thing::Removed(all) if all.iter().any(secret) => {
+            Some("thirdhand takes nothing out of a password field. Ask the person to.")
         }
+        // By Return or a double click, on a button that pastes.
+        Thing::Written(at) if blind(at) || returns && *at == Cursor::Nowhere => Some(done_on::UNTOLD),
         _ => None,
     });
     why.map(|why| No::new(why, PASSWORDS))

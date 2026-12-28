@@ -2,26 +2,28 @@
 //!
 //! find → judge → do → see. `steps` says what each kind of step does on that way.
 
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, HashSet};
 
-use crate::done_on::{page_missing, places};
+use crate::done_on::sites;
 use crate::engine::{CHANGED, Going};
 use crate::filled::{Filled, gone};
 use crate::find::Refs;
-use crate::front::{Back, OneFront};
+use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
 use crate::hands::{Action, Moment, Scope};
-use crate::place::{Place, Site};
+use crate::place::Site;
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
 use crate::step::Step;
 use crate::table::Table;
 use crate::told::Told;
-use crate::view::{Control, View};
+use crate::view::{Control, Id, View};
 use crate::watch::{Acted, Seen, Undone, Watch};
 
 /// Before a question whose first yes no longer counts.
 const AGAIN: &str = "Something changed since your yes, so once more: ";
+const MOVED: &str = "The page went to another website meanwhile, so this wasn't done.";
+const ELSEWHERE: &str = "The cursor is on another website, or it can't be told on which, so this wasn't done. Click or type in the control itself instead of pressing keys.";
 
 /// The state of a list being carried out.
 pub(crate) struct Run<'a> {
@@ -45,10 +47,18 @@ pub(crate) struct Run<'a> {
     pub(crate) on: Option<Vec<Site>>,
     /// What the steps set, each control once.
     pub(crate) set: Vec<Filled>,
-    /// The steps after which the system didn't say that the front was back.
-    pub(crate) kept_front: HashMap<usize, Back>,
+    /// What else the receipts say: of the front, and of a list that stays open.
+    pub(crate) more: Vec<(usize, &'static str)>,
+    /// Whether a list of ours has had the person's keyboard since it was last listened for their keys.
+    pub(crate) grabbed: bool,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
+    /// What the step means its control by.
+    pub(crate) target: String,
+    /// Where the cursor was when this step was judged in front. Some apps don't say it from behind.
+    pub(crate) cursor: Cell<Option<Id>>,
+    /// Every control whose options we asked for, and in which step. A press that got no answer can still be done, long after another was.
+    pub(crate) opened: BTreeMap<Id, (usize, Control)>,
     /// Since a `front` step, until a `wait`.
     pub(crate) stays_in_front: bool,
     /// The window before the last step that did something, so a `wait` knows what is new.
@@ -88,8 +98,12 @@ impl<'a> Run<'a> {
             began: Vec::new(),
             on: None,
             set: Vec::new(),
-            kept_front: HashMap::new(),
+            more: Vec::new(),
+            grabbed: false,
             unfolded: None,
+            target: String::new(),
+            cursor: Cell::default(),
+            opened: BTreeMap::new(),
             stays_in_front: false,
             before_last: None,
             due: None,
@@ -102,8 +116,10 @@ impl<'a> Run<'a> {
     pub(crate) fn all(&mut self, steps: &[Step]) -> Vec<Receipt> {
         let mut receipts: Vec<Receipt> = Vec::new();
         for (i, step) in steps.iter().enumerate() {
-            (self.at, self.marked, self.on, self.due) = (i + 1, step.risky, None, None);
-            self.table.step = self.at;
+            (self.at, self.table.step) = (i + 1, i + 1);
+            self.target.clone_from(&step.target);
+            (self.marked, self.on, self.due) = (step.risky, None, None);
+            (self.cursor, self.table.puts) = (Cell::default(), false);
             self.began.push(self.watch.now());
             let (was, heard) = (self.seen.clone(), self.told.clone());
             let receipt = self.step(step).unwrap_or_else(|r| r);
@@ -139,47 +155,23 @@ impl<'a> Run<'a> {
     /// The control a step means. The one before may still be bringing it up, or the page it is on is still loading.
     pub(crate) fn find(&mut self, target: &str) -> Result<Control, Receipt> {
         let (appear, open) = (self.watch.limits.appear, self.watch.limits.open);
-        let mut began = self.watch.now();
-        let mut soon = began + appear;
+        let (mut began, mut calm) = (self.watch.now(), self.watch.now());
         loop {
             self.look(Scope::Visible)?;
             if self.told.loading {
-                soon = self.watch.now() + appear;
+                calm = self.watch.now();
             }
-            let end = soon.min(began + open);
+            let end = (calm + appear).min(began + open);
             let found = self.refs.borrow().find(target, &self.told).map(|c| c.id);
             // What the agent knows of it can be less than there is.
             let found = found.map(|id| self.seen.get(id).cloned().unwrap_or_default());
             match found {
                 // It may be on the page of a website that nobody has been asked about.
-                Err(_) if self.enter(end)? => {
-                    began = self.watch.now();
-                    soon = began + appear;
-                }
+                Err(_) if self.enter(end)? => (began, calm) = (self.watch.now(), self.watch.now()),
                 Err(m) if m.may_come && self.watch.now() < end => drop(self.watch.pause(end)?),
                 found => return found.map_err(Receipt::from),
             }
         }
-    }
-
-    fn page_missing(&self, action: &Action) -> bool {
-        page_missing(&self.watch.app, action, &self.seen)
-    }
-
-    /// Waits for the page that a browser's own button or key is about. Not for ever: some windows never show one, and then
-    /// nobody can tell which website it is.
-    fn page_shown(&mut self, action: &Action) -> Result<(), Receipt> {
-        let (began, limits) = (self.watch.now(), &self.watch.limits);
-        let (soon, busy) = (began + limits.prove, began + limits.busy);
-        while self.page_missing(action) {
-            let end = if self.seen.loading { busy } else { soon };
-            if self.watch.now() >= end {
-                break;
-            }
-            self.watch.pause(end)?;
-            self.look(Scope::Visible)?;
-        }
-        Ok(())
     }
 
     /// Leave to do what `make` comes to, which is asked again whenever time has passed: first for being where it is
@@ -206,10 +198,10 @@ impl<'a> Run<'a> {
                 question.what.insert_str(0, AGAIN);
                 question.first.insert_str(0, AGAIN);
             }
-            // An open list would have the person's keys for as long as they think.
+            // An open list would have the person's keys for as long as they think. In a slow app it can come up again meanwhile.
             let unfolded = self.unfolded.clone();
             self.fold()?;
-            *yes = Some(self.ask(question)?);
+            *yes = Some(self.ask(question).inspect_err(|_| self.unfolded.clone_from(&unfolded))?);
             // People take their time, and windows change.
             self.look(Scope::Visible)?;
             if let Some(of) = unfolded {
@@ -222,22 +214,24 @@ impl<'a> Run<'a> {
     /// The action, as long as it is where the step was to be done. What was meant for one website is never done
     /// on another, whoever would allow it there.
     pub(crate) fn make(&mut self, make: &Make<'_, 'a>) -> Result<Action, Receipt> {
-        let action = make(self)?;
+        let mut action = make(self)?;
+        self.seen.recall(self.cursor.get());
+        self.seen.aim(&mut action);
         // Which website it is will be told by the page that comes, and the step is judged by it then.
         if self.on.is_none() && self.page_missing(&action) {
             return Ok(action);
         }
-        let places = places(&self.watch.app, &action, &self.seen);
-        let now: Vec<Site> = places.iter().flat_map(Place::sites).cloned().collect();
+        let now = sites(&self.watch.app, &action, &self.seen);
         let first = self.on.get_or_insert_with(|| now.clone());
         if now.iter().any(|site| !first.contains(site)) {
-            return Err(failed("The page went to another website meanwhile, so this wasn't done."));
+            return Err(failed(if self.cursor.get().is_none() { MOVED } else { ELSEWHERE }));
         }
         Ok(action)
     }
 
     /// Asks the person, and goes by what they said for the rest of the call.
     pub(crate) fn ask(&mut self, question: Box<Question>) -> Result<Yes, Receipt> {
+        self.watch.go_on()?;
         // The question says all there is to say, which can be more than the agent may hear.
         let what = if self.told.whole { question.what.as_str() } else { "more than you may see" };
         let seen = vec![format!("asked: {what}")];
@@ -293,27 +287,23 @@ impl<'a> Run<'a> {
             self.refs.borrow_mut().acts();
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
-            let undone = if self.stays_in_front {
-                Undone::NeedsFront(permit)
+            let done = if self.only_in_front(permit.action()) {
+                Err(Undone::Needs { permit, front: true })
             } else {
-                match self.watch.act(permit, &self.seen) {
-                    Ok(acted) => return Ok(acted),
-                    Err(undone) => undone,
-                }
+                self.watch.act(permit, &self.seen)
             };
-            self.table.take_back(noted);
-            let undone = match undone {
-                Undone::NeedsFront(permit) => match self.in_front(permit, make) {
-                    Ok(acted) => return Ok(acted),
-                    Err(undone) => undone,
-                },
-                undone => undone,
-            };
-            match undone {
-                Undone::Over(receipt) => return Err(receipt),
+            let mut done = done.inspect_err(|_| self.table.take_back(noted));
+            // What takes the keyboard for a moment can still turn out to need the front.
+            while let Err(Undone::Needs { permit, front }) = done {
+                done = self.later(permit, make, front);
+            }
+            self.opened.extend(self.watch.opened.take().map(|of| (of.id, (self.at, of))));
+            match done {
+                Ok(acted) => return Ok(acted),
+                Err(Undone::Over(receipt)) => return Err(receipt),
                 // It isn't what was judged: judge what it is now.
-                _ if tries < 3 => self.look(Scope::Visible)?,
-                _ => return Err(failed("It keeps changing, so it wasn't used.")),
+                Err(_) if tries < 3 => self.look(Scope::Visible)?,
+                Err(_) => return Err(failed("It keeps changing, so it wasn't used.")),
             }
         }
     }

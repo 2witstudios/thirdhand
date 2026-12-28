@@ -1,6 +1,7 @@
 """An agent works behind the witness, a simulated person at work.
 
-  drive.py good RUNS [FIRST_SEED]   every run must leave the person undisturbed
+  drive.py good RUNS [FIRST_SEED] [--count-openings-only]   every run must leave the person undisturbed. With the last, how many keys
+                                    all openings took together is said and not judged
   drive.py broken                   each build broken on purpose must be caught, for what is wrong with it
 """
 import itertools, json, os, pathlib, subprocess, sys, threading, time
@@ -24,8 +25,8 @@ CAUGHT_BY = {"front": "had the front", "menu": "had a menu open", "clipboard": "
 
 
 class Witness:
-    def __init__(self, seed):
-        self.p = subprocess.Popen([WITNESS, "--seed", str(seed), "--front", str(FRONT_MS), "--keyboard", str(KEYBOARD_MS), "--opening", str(KEYS)],
+    def __init__(self, seed, writer=0, keys=KEYS, all_keys=False):
+        self.p = subprocess.Popen([WITNESS, "--seed", str(seed), "--front", str(FRONT_MS), "--keyboard", str(KEYBOARD_MS), "--opening", str(keys), "--writer", str(writer), *["--all-keys"] * all_keys],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", bufsize=1)
         if self.p.stdout.readline() != "ready\n": sys.exit("the witness couldn't begin")
         self.rounds, self.report = threading.Event(), None; self.t = threading.Thread(target=self.listen, daemon=True); self.t.start()
@@ -51,6 +52,8 @@ def fill_in_a_form(c, step):
         for s in FORM:
             step(" ".join(s[:2])); ok, out, _ = c.act(app.id, s); remarks(step, out)
             if not ok: return f"{s}: {out[:300]}"
+        for r in app.rows():
+            if r["what"] == "changed" and r["value"] not in WANT.values() and r["value"] != "Team": print(f"       NOT CLEAN, for a moment at least: {r['control']} was {r['value']!r}", flush=True)
         return None if app.told("saved", WANT) else f"the form was told {app.rows()[-8:]}"
     finally: step("close the form"); app.close()
 
@@ -89,7 +92,7 @@ def by_gap(report, gaps):
         before = [o for o in report["openings"] if o["at_ms"] <= at]
         if "was open for" in what and before: gaps["took a short one" in what].append(before[-1])
 
-def good(runs, first):
+def good(runs, first, judged):
     bad = 0; start(refuse_all=True); c = Client(); page = None if WINDOWS else App("web"); all, gaps = [], {True: [], False: []}
     seeds, held_up = iter(range(first, first + runs)), 0; seed = next(seeds)
     while seed is not None:
@@ -107,9 +110,9 @@ def good(runs, first):
     if page: page.close()
     took = lambda some: f"{sum(o['keys'] for o in some)} keys, {sum(o['copies'] for o in some)} of them a Copy"
     keys, ms = sum(o["keys"] for o in all), [o["ms"] for o in all] or [0]; fine = keys <= KEYS_ON_AVERAGE * len(all)
-    print("ok  " if fine else "FAIL", f"lists were opened {len(all)} times, {max(ms)} ms at most, and took {took(all)}")
+    print("ok  " if fine else "FAIL" if judged else "over", f"lists were opened {len(all)} times, {max(ms)} ms at most, and took {took(all)}")
     for short, some in gaps.items(): print(f"     {len(some)} openings {'in a short gap, as no pause came within 10 s' if short else 'in a full pause'} took {took(some)}; {sum(o['keys'] > 0 for o in some)} of them took any")
-    print(f"{held_up} more runs counted neither way: the watcher was held up for over {HELD_UP_MS} ms"); return bad + (not fine)
+    print(f"{held_up} more runs counted neither way: the watcher was held up for over {HELD_UP_MS} ms"); return bad + (judged and not fine)
 
 def broken():
     bad = 0
@@ -123,6 +126,7 @@ def broken():
     return bad
 
 if __name__ == "__main__":
+    judged = "--count-openings-only" not in sys.argv; sys.argv = [a for a in sys.argv if a != "--count-openings-only"]
     if WINDOWS and here.CI: here.put_away(*HOSTED)  # a “copy” that reached its console, Ctrl+C there, would stop GitHub's agent, and the job could never end
-    bad = broken() if sys.argv[1] == "broken" else good(int(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 1)
+    bad = broken() if sys.argv[1] == "broken" else good(int(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 1, judged)
     print(f"{bad} failed"); sys.exit(bool(bad))

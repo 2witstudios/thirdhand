@@ -29,6 +29,22 @@ pub enum Twist {
     Echo,
 }
 
+/// How a control comes to a page that is loading, in milliseconds from the start.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Comes {
+    /// Not at all.
+    Never,
+    /// Then.
+    Late(u64),
+    /// Then, and one just like it at the other time.
+    Twice(u64, u64),
+    /// Then, and one with a longer name is there from the start.
+    AfterSimilar(u64),
+    /// It is there from the start and goes at the first time. At the second another one like it comes, as on a page that
+    /// was put in place of the one before.
+    Anew(u64, u64),
+}
+
 /// One thing that goes wrong.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Mischief {
@@ -59,8 +75,19 @@ pub enum Mischief {
     Dozes(u64),
     /// The app answers like this.
     Manner(Manner),
+    /// The person presses a key this many milliseconds after something of ours got the keyboard for the first time, and it
+    /// is known that much later.
+    Key(u64, u64),
+    /// The options of its pop-ups take the person's keyboard as they open, and may keep it until they are closed.
+    #[allow(missing_docs)]
+    Grabs { keeps: bool },
+    /// The lists of its pop-ups can't be closed: that has their options load once more.
+    Reloads,
     /// The person types from here to there, in milliseconds from the start.
     Busy(u64, u64),
+    /// Its page says that it is loading for the first milliseconds, and its nth control comes like this.
+    #[allow(missing_docs)]
+    Loading { ms: u64, nth: u64, comes: Comes },
 }
 
 /// Numbers that look random and are the same for the same seed.
@@ -106,7 +133,7 @@ impl Mischief {
     pub fn any(chance: &mut Chance, app: &FakeApp) -> Mischief {
         let nth = 1 + chance.below(app.widgets.len() as u64);
         let when = chance.below(4000);
-        match chance.below(20) {
+        match chance.below(23) {
             0..=5 => Mischief::Act(1 + chance.below(14) as usize, Twist::any(chance)),
             6 => Mischief::HungRead(1 + chance.below(60) as usize),
             7 | 8 => Mischief::LateEvent(1 + chance.below(40) as usize, 1 + chance.below(1500)),
@@ -125,6 +152,8 @@ impl Mischief {
             16 => Mischief::Shy(nth),
             17 => Mischief::LateReports(1 + chance.below(250)),
             18 => Mischief::Clings(1 + chance.below(3) as usize),
+            19..=21 => Mischief::Key(1 + chance.below(80), chance.below(4) / 3 * 120),
+            _ if chance.percent(50) => Mischief::Grabs { keeps: chance.percent(50) },
             _ => Mischief::Busy(when, when + chance.below(15_000)),
         }
     }
@@ -170,6 +199,30 @@ impl World {
         self.pass(Duration::ZERO);
     }
 
+    /// Has the nth control come to a page like this.
+    fn brings(&mut self, run: u64, nth: u64, comes: &Comes) {
+        let Some(app) = self.app(run) else { return };
+        let Some(widget) = app.nth(nth) else { return };
+        let mut other = widget.clone();
+        widget.hidden = !matches!(comes, Comes::Anew(..));
+        other.hidden = !matches!(comes, Comes::AfterSimilar(_));
+        if !other.hidden {
+            other.control.label.push_str(" too");
+        }
+        let last = app.widgets.len() as u64 + 1;
+        other.control.id = app.id(last);
+        app.widgets.push(other);
+        let shows = match *comes {
+            Comes::Never => vec![],
+            Comes::Late(at) | Comes::AfterSimilar(at) => vec![(at, nth, true)],
+            Comes::Twice(at, too) => vec![(at, nth, true), (too, last, true)],
+            Comes::Anew(gone, again) => vec![(gone, nth, false), (again, last, true)],
+        };
+        for (at, n, on) in shows {
+            self.by_itself(run, Duration::from_millis(at), Does::Show(n, on));
+        }
+    }
+
     /// Has something go wrong in the app with this run.
     pub fn suffer(&mut self, run: u64, what: &Mischief) {
         let ms = Duration::from_millis;
@@ -184,6 +237,22 @@ impl World {
             Mischief::Sluggish(ms) => self.sluggish = *ms,
             Mischief::Dozes(ms) => self.dozes = *ms,
             Mischief::Busy(from, to) => self.busy.push((Moment(ms(*from)), Moment(ms(*to)))),
+            Mischief::Key(ms, late) => self.key = Some((*ms, *late)),
+            Mischief::Reloads => {
+                self.app(run).into_iter().flat_map(|a| &mut a.widgets).for_each(|w| w.reloads = true);
+            }
+            Mischief::Grabs { keeps } => {
+                let popups = self.app(run).into_iter().flat_map(|a| &mut a.widgets);
+                popups
+                    .filter(|w| w.control.role == Role::Popup)
+                    .for_each(|w| (w.grabs, w.keeps) = (true, *keeps));
+            }
+            Mischief::Loading { ms: until, nth, comes } => {
+                if let Some(app) = self.app(run) {
+                    app.loads = Moment(ms(*until));
+                }
+                self.brings(run, *nth, comes);
+            }
             Mischief::Echo(_) | Mischief::Shy(_) | Mischief::Slow(_) | Mischief::Manner(_) => {
                 let Some(app) = self.app(run) else { return };
                 match what {

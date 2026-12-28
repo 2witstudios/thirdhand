@@ -23,7 +23,7 @@ pub(crate) fn lay_behind(pid: u32, windows: &[Win]) {
         return;
     }
     let over = !state(|s| s.kept(pid));
-    if over || ears::calls() != since {
+    if over || ears::switched_since(since) {
         state(|s| s.opened.remove(&pid));
         return;
     }

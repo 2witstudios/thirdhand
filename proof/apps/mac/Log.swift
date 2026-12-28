@@ -19,7 +19,7 @@ enum Log {
     static func listen() {
         NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .leftMouseUp, .rightMouseDown, .leftMouseDragged, .scrollWheel]) { e in
             switch e.type {
-            case .keyDown: write("key", "", e.characters ?? "")
+            case .keyDown: write("key", "", (e.modifierFlags.contains(.command) ? "⌘" : "") + (e.characters ?? ""))
             case .scrollWheel: write("scroll")
             default: write("mouse", "", ["kind": "\(e.type.rawValue)", "x": e.locationInWindow.x, "y": e.locationInWindow.y])
             }

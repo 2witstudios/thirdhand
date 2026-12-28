@@ -9,10 +9,11 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::hash::{BuildHasher, RandomState};
+use std::sync::{Arc, LazyLock};
 
 use crate::deed::No;
-use crate::hands::{App, Kind};
+use crate::hands::{App, Kind, Ticket};
 use crate::jobs::Jobs;
 use crate::letters::readable;
 use crate::list::distinct;
@@ -90,6 +91,8 @@ pub struct Table {
     log: RefCell<Vec<Ruled>>,
     /// The step being done, counted from 1.
     pub(crate) step: usize,
+    /// Whether its keys put in text or take some out, whatever the menu calls them.
+    pub(crate) puts: bool,
 }
 
 /// The websites that need an answer of their own. In an app that is no browser, a page that is no website's is the
@@ -102,7 +105,7 @@ pub(crate) fn sites(app: &App, place: &Place) -> Vec<Site> {
 impl Table {
     /// The rules for this caller, with what the person said yes to.
     pub fn new(caller: Caller, said: Vec<Rule>) -> Table {
-        Table { caller, said, jobs: None, log: RefCell::default(), step: 0 }
+        Table { caller, said, jobs: None, log: RefCell::default(), step: 0, puts: false }
     }
 
     /// The rules for a call that began after this many stops.
@@ -120,6 +123,14 @@ impl Table {
         let clocks = self.jobs.as_ref().is_some_and(|(jobs, _)| jobs.clocks().is_some());
         caller.job = caller.job.filter(|_| !caller.until_closed || clocks);
         self.caller = caller;
+    }
+
+    /// A number for who is asking, by what the server knows and not by a name they chose.
+    pub(crate) fn agent(&self, ticket: Ticket) -> u64 {
+        // Nobody can choose what comes to another's number.
+        static KEYS: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+        let agent = self.caller.agent.as_ref();
+        KEYS.hash_one((agent, agent.is_none().then_some(ticket)))
     }
 
     fn date(&self) -> u64 {

@@ -19,8 +19,10 @@ pub(crate) enum Say {
     Valued(Vec<Say>, Vec<Text>, String),
 }
 
-/// A text by its name, and with what it will be: once for each of `ENDS`. A shortened one says two things.
-pub(crate) type Text = (String, [Vec<Say>; ENDS.len()]);
+/// A text by its name, and with what it will be: once for each of `ENDS`, where a shortened one says two things, and whole.
+pub(crate) type Text = (String, [Vec<Say>; ENDS.len()], String);
+/// The lines of a card, and what can be unfolded below them by their numbers, from 1.
+type Card = (Vec<String>, Vec<(usize, String)>);
 
 pub(crate) fn line(text: impl Into<String>) -> Say {
     Say::Line(text.into())
@@ -69,29 +71,36 @@ impl Asked {
     /// What a card is about, and its lines: one for each change. When those are too many, changes of one kind share a
     /// line. When what the texts will be is too long, all of them are shortened more, and only then left out. Each
     /// change is named in all of them. Nothing when that is too much as well.
-    pub fn plan(&self) -> Option<(&str, Vec<String>)> {
+    pub fn plan(&self) -> Option<(&str, Card)> {
         let ways = (0..ENDS.len()).map(Some).chain([None]).flat_map(|n| [(n, false), (n, true)]);
         let mut lines = ways.map(|(ends, shared)| self.lines(ends, shared));
-        Some((&self.about, lines.find(|l| asking::plan_fits(l))?))
+        Some((&self.about, lines.find(|(l, _)| asking::plan_fits(l))?))
     }
 
     /// `ends` is which of `ENDS` the texts are shortened to, or that they aren't there. The card says that first.
-    fn lines(&self, ends: Option<usize>, shared: bool) -> Vec<String> {
-        let (mut all, mut short, mut whole) = (Vec::new(), 0, None);
+    fn lines(&self, ends: Option<usize>, shared: bool) -> Card {
+        let (mut all, mut whole, mut unfold) = (Vec::new(), None, Vec::new());
         for one in &self.said {
             let each: Vec<String> = match one {
                 Say::Each(what, all) if !shared => all.iter().map(|item| format!("{what} {item}.")).collect(),
                 Say::Many(_, lines) => lines.clone(),
                 Say::Valued(_, texts, file) => {
                     whole = Some(file);
-                    let shown = |(name, says): &Text| match ends.and_then(|n| says.get(n)) {
-                        Some(says) => {
-                            short += usize::from(says.len() > 1);
-                            packed(&says.iter().collect::<Vec<_>>(), asking::LONGEST_QUESTION)
+                    let mut each = Vec::new();
+                    for (name, says, text) in texts {
+                        let says = ends.and_then(|n| says.get(n));
+                        if says.is_none_or(|s| s.len() > 1) {
+                            // The first line of all is still to come.
+                            unfold.push((all.len() + each.len() + 2, text.clone()));
                         }
-                        None => vec![name.clone()],
-                    };
-                    texts.iter().flat_map(shown).collect()
+                        match says {
+                            Some(s) => {
+                                each.extend(packed(&s.iter().collect::<Vec<_>>(), asking::LONGEST_QUESTION))
+                            }
+                            None => each.push(name.clone()),
+                        }
+                    }
+                    each
                 }
                 other => packed(&[other], asking::LONGEST_QUESTION),
             };
@@ -102,9 +111,12 @@ impl Asked {
                 all.extend(each);
             }
         }
-        let first = match (ends, short) {
-            (None, _) => "The new texts are too long to show here. Read them in".to_owned(),
-            (_, 0) => return all,
+        // Of a line that several share, nobody could tell which text is meant.
+        let sent = if shared { Vec::new() } else { asking::texts_that_fit(all.len() + 1, &unfold) };
+        let how = if sent.len() == unfold.len() { "Unfold them, or read" } else { "Read" };
+        let first = match (ends, unfold.len()) {
+            (None, _) => format!("The new texts are too long to show here. {how} them in"),
+            (_, 0) => return (all, Vec::new()),
             (_, 1) => {
                 "1 new text is shortened here to its beginning and its end. Read all of it in".to_owned()
             }
@@ -113,7 +125,7 @@ impl Asked {
             ),
         };
         all.splice(0..0, whole.map(|file| format!("{first} {file}.")));
-        all
+        (all, sent)
     }
 
     /// With the changes that are told together told so.
@@ -229,11 +241,11 @@ mod tests {
         let all_in =
             |lines: &[String], n: usize| (0..n).all(|n| lines.concat().contains(&format!("C{n:03}")));
         let ninety_nine = asked(99);
-        let (about, lines) = ninety_nine.plan().unwrap();
+        let (about, (lines, _)) = ninety_nine.plan().unwrap();
         assert_eq!((about, lines.len()), ("Change it?", 100));
         assert_eq!(lines[1], "Newly offered in C000.");
         let hundred = asked(100);
-        let (_, lines) = hundred.plan().unwrap();
+        let (_, (lines, _)) = hundred.plan().unwrap();
         assert!(lines.len() < 5 && all_in(&lines, 100), "{lines:?}");
         assert!(lines[1..].iter().all(|l| l.starts_with("Newly offered in C")), "{lines:?}");
         assert!(asked(5000).plan().is_none());
@@ -246,7 +258,7 @@ mod tests {
         let texts: Vec<String> = (0..300).map(|n| format!("Fill the empty text {n:03}.")).collect();
         let said = vec![Say::Many(vec![line("Fill 300 texts.")], texts.clone())];
         let asked = Asked::new("Fill it in?".to_owned(), said);
-        let (_, lines) = asked.plan().unwrap();
+        let (_, (lines, _)) = asked.plan().unwrap();
         assert!(lines.len() <= 100 && lines.iter().all(|l| l.chars().count() <= 300), "{lines:?}");
         assert_eq!(lines.join(" "), texts.join(" "));
         assert_eq!(asked.parts(), ["Fill it in? Fill 300 texts."]);
@@ -256,6 +268,6 @@ mod tests {
     fn what_stands_apart_does_so_everywhere() {
         let asked = Asked::apart("Build it?".to_owned(), vec![line("One."), line("Two.")]);
         assert_eq!(asked.parts(), ["Build it? (1 of 2) One.", "Build it? (2 of 2) Two."]);
-        assert_eq!(asked.plan().unwrap().1, ["One.", "Two."]);
+        assert_eq!(asked.plan().unwrap().1.0, ["One.", "Two."]);
     }
 }
