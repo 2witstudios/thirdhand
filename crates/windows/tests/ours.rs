@@ -92,6 +92,7 @@ fn no_key_into_theirs_that_comes_in_between() {
     went(&s.key("return"), "Contract", "done");
     let (time, tries) = (at.elapsed(), 60);
     let (mut early, mut late, mut sent, mut wrong) = (Duration::ZERO, time, 0, Vec::new());
+    let mut told_as_done = false;
     for n in 0..tries {
         // Before the first of these the key didn't go any more, and after the second it did.
         let around = (n % 16) * Duration::from_millis(2);
@@ -113,6 +114,7 @@ fn no_key_into_theirs_that_comes_in_between() {
         if text("Theirs") != "their words" {
             println!("theirs got try {n}, {at:?} after it began: {out}");
             wrong.push(n);
+            told_as_done |= out.contains("1. confirmed");
             // SAFETY: the words are there for the whole call.
             unsafe {
                 SendMessageW(
@@ -135,6 +137,7 @@ fn no_key_into_theirs_that_comes_in_between() {
     assert!(sent > 0, "theirs always came too early");
     // Between the last look and the key lies a moment that can't be closed: 3 of 1,200 went to theirs, as docs/guard.md says. With 5 ms
     // more in it that was never less than 8 of 60.
+    assert!(!told_as_done, "a key that went to theirs was told as confirmed");
     assert!(wrong.len() <= 2, "{} of {tries} went to theirs", wrong.len());
 }
 

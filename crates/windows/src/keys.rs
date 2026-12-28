@@ -191,7 +191,8 @@ fn send(keys: &Keys, front: isize) -> Result<Answer, No> {
     let sent = unsafe { SendInput(&all, size_of::<INPUT>() as i32) };
     match sent as usize {
         0 => Err(No::Cannot("Windows blocked the keys")),
-        some if some == all.len() => Ok(Answer::Shown),
+        // If the front has changed since, whoever came may have got it.
+        some if some == all.len() => Ok(if there() { Answer::Shown } else { Answer::Silent }),
         some => {
             // What went down goes up again, or the person's next key comes with our Control.
             let up = &all[owed(all.len(), some)..];

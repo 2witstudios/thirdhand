@@ -3,11 +3,13 @@
 //! what it finds out. What it can't find out it says too, and that always counts for the person.
 
 mod bar;
+mod plain;
 
 use std::collections::BTreeSet;
 use std::time::Duration;
 
 pub use bar::{BAR, Own};
+pub use plain::{Plainly, plain_item, plain_key};
 
 use crate::hands::Moment;
 
@@ -63,6 +65,8 @@ pub struct Claim {
     opened: bool,
     /// Where it used something, and when that step began. The last one at the end.
     used: Vec<(u64, Moment)>,
+    /// It closed something since it used anything: what is up now can be the person's.
+    shut: bool,
     /// What it did for the cursor, in a browser.
     bar: bar::Bar,
 }
@@ -70,7 +74,7 @@ pub struct Claim {
 impl Claim {
     /// The agent's first step in the app begins, which has these windows open: none if that step starts it.
     pub fn new(at: Moment, open: BTreeSet<u64>) -> Claim {
-        Claim { came: at, old: open, opened: false, used: Vec::new(), bar: bar::Bar::default() }
+        Claim { came: at, old: open, opened: false, used: Vec::new(), shut: false, bar: bar::Bar::default() }
     }
 
     /// A step of the agent's is about to open something in the app, or starts it.
@@ -86,6 +90,7 @@ impl Claim {
         let Some(window) = window else { return self.closed() };
         self.used.retain(|(w, _)| *w != window);
         self.used.push((window, began));
+        self.shut = false;
         self.bar.used(window, field);
     }
 
@@ -93,7 +98,7 @@ impl Claim {
     /// command say so before it goes, whatever becomes of it: ended for nothing costs a click, and left open it can cost a text.
     pub fn closed(&mut self) {
         self.used.clear();
-        self.opened = false;
+        (self.opened, self.shut) = (false, true);
         self.bar.closed();
     }
 
@@ -166,5 +171,20 @@ impl Claim {
         }
         // Also in one that came since: they can have opened it from another app.
         if mine.is_none() && cursor != Cursor::Free { Err(DRAFT) } else { Ok(()) }
+    }
+
+    /// The same for a [`plain_key`] or a [`plain_item`]. That also goes where the agent used nothing yet, unless the person is in that window
+    /// or used it since the call began.
+    pub fn may_plainly(
+        &self,
+        window: InUse,
+        cursor: Cursor,
+        now: Plainly,
+        person: impl Fn(Option<u64>, Moment) -> bool,
+    ) -> Result<(), &'static str> {
+        let since = Moment(now.call.0.saturating_sub(BEFORE));
+        let theirs = |w: u64| now.theirs || person(Some(w), since);
+        let goes = matches!(window, InUse::Window(w) if now.told && !self.shut && !theirs(w));
+        if goes { Ok(()) } else { self.may(window, cursor, person) }
     }
 }
