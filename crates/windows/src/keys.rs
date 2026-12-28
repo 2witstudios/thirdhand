@@ -115,7 +115,9 @@ pub(crate) fn press(
     }
     let node = node.filter(|n| classic::sort(n).is_some());
     match node {
-        Some(node) if plain && post(&keys, node.window) => Ok(Answer::Shown),
+        Some(node) if plain && post(&keys, classic::field(node).map_or(node.window, |f| f.0)) => {
+            Ok(Answer::Shown)
+        }
         _ => Err(No::Front),
     }
 }

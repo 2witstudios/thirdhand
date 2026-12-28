@@ -11,6 +11,8 @@ pub use crate::deed::No;
 use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
 use crate::folders::looks_into;
 use crate::found::Found;
+pub use crate::handing::FOR_FILES;
+use crate::handing::Given;
 use crate::hands::{Action, App, Moment, Ticket};
 use crate::held::{self, Held};
 use crate::money::amounts;
@@ -22,8 +24,8 @@ use crate::reach::{Cursor, Thing, blind, cursor, reach};
 use crate::reason::hint;
 use crate::risk::{self, Risk};
 use crate::rules::{Answer, By, Caller, What, Where};
-use crate::says::title;
-use crate::table::{Button, Deed, Need, Ruling, Table};
+use crate::says::{in_front, title};
+use crate::table::{Button, Deed, FILES, Need, Ruling, Table};
 use crate::text::{clip, plainly};
 use crate::told::reading;
 use crate::view::{Control, View};
@@ -235,24 +237,21 @@ impl Guard {
                 let offer = offer(&ruling, &deed, *marked, confirms, lacks);
                 let exactly = Exactly::of(&case, &found);
                 let mut question = Question {
-                    window: title(app, action, view),
+                    // A file is for the website, whatever that calls its window.
+                    window: if found.given.as_ref().is_some_and(Given::is_known) {
+                        String::new()
+                    } else {
+                        title(app, action, view)
+                    },
                     hint: hint(&deed.button.names),
                     first,
                     now: ruling.open.iter().find(|n| stays(n)).map(|need| yes_to(need, None)),
                     ..question(table, app, found.risks[0], what, offer, exactly)
                 };
-                if question.for_job.as_ref().is_some_and(|r| r.control.is_some()) {
-                    let lasts = if question.until_closed { "until it closes" } else { "for this job" };
-                    question.what +=
-                        &format!(". A yes {lasts} is one to this button also with other things filled in");
-                }
+                question.what += &question.lasts(found.given.as_ref().and_then(Given::folder).is_some());
+                question.what += if ruling.by.iter().any(|by| by.id == FILES) { FOR_FILES } else { "" };
                 let comes = ruling.open.iter().any(|n| n.what == Some(What::Front));
-                question.what += match action {
-                    Action::Start(_) if comes => ". It can come in front of you",
-                    Action::Front => "",
-                    _ if comes => ". An app can come in front of you by it",
-                    _ => "",
-                };
+                question.what += if comes { in_front(action) } else { "" };
                 if !yes.is_some_and(|y| y.question.still(&question)) {
                     return Verdict::Ask(Box::new(question));
                 }

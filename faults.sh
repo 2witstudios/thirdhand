@@ -43,7 +43,7 @@ fields-not-read-again ~ filled.rs ~ if !action.commits() || ~ if true || !action
 risk-ignored ~ guard.rs ~ .filter(|_| !looks) ~ .filter(|_| looks)
 place-not-asked ~ table.rs ~ std::iter::once(None).chain(deed.whats.iter().copied().map(Some)) ~ deed.whats.iter().copied().map(Some)
 never-is-nothing ~ table.rs ~ if answer > all.answer { ~ if answer > all.answer && answer != Answer::Never {
-kept-whatever-is-filled-in ~ table.rs ~ .any(|b| b == all) ~ .next().is_some()
+kept-whatever-is-filled-in ~ rules.rs ~ .any(|b| b == all) ~ .next().is_some()
 kept-from-another-window ~ deed.rs ~ .filter(|h| h.chars().count() <= LONGEST) ~ .map(|_| String::new())
 job-for-the-risky ~ deed.rs ~ Some(_) => (button(&deed.button.exactly), None), ~ Some(_) => (button(&deed.button.exactly), button(&deed.button.exactly)),
 no-is-yes ~ guard.rs ~ said => Err(said.no()), ~ _ => Ok(Yes { question, said: Said::Once }),
@@ -63,7 +63,7 @@ failed-called-refused ~ steps.rs ~ Err(failed(DISABLED)) } else { Ok(c) } ~ Err(
 sent-as-if-undone ~ receipt.rs ~ Receipt::Sent(Reason::new(said).done()) ~ Receipt::Sent(Reason::new(said))
 failed-as-if-undone ~ receipt.rs ~ return Receipt::Failed(Reason::new(words).done()), ~ return Receipt::Failed(Reason::new(words)),
 wrong-control ~ find.rs ~ [one] => Ok(one), ~ [one] => Ok(view.controls.iter().find(|c| c.id != one.id && c.role == one.role).unwrap_or(one)),
-done-twice ~ run.rs ~ let acted = self.carry_out(make)?;\n        self.before_last ~ self.carry_out(make)?;\n        let acted = self.carry_out(make)?;\n        self.before_last
+done-twice ~ run.rs ~ let acted = self.carry_out(make)?; ~ self.carry_out(make)?;\n        let acted = self.carry_out(make)?;
 front-always-confirmed ~ receipt.rs ~ there.then_some ~ (there || at.0 > std::time::Duration::ZERO).then_some
 breaks-off ~ steps.rs ~ let began = self.watch.now();\n        let end = began + limit; ~ assert!(self.at != 3);\n        let began = self.watch.now();\n        let end = began + limit;
 late-app-stays ~ record.rs ~ if ours.came { SETTLES } else { WAKES } ~ if ours.came { SETTLES } else { SETTLES }
@@ -272,6 +272,7 @@ held-not-for-rows@held_seen ~ held.rs ~ c.in_page() && c.role == Role::Row ~ fal
 held-not-for-options@held_seen ~ held.rs ~ chooses(c) || c.role == Role::Option ~ chooses(c)
 held-not-for-the-menu@held_seen ~ held.rs ~ Thing::Item(path) => harms || saves(path) ~ Thing::Item(_) => harms
 held-not-for-return@held ~ held.rs ~ Thing::Sent(..) | Thing::Hidden(_) => true, ~ Thing::Sent(..) => false,
+file-counts-as-saving@file_window_held ~ held.rs ~ given.files.is_some() ~ given.files.is_none()
 LIST
 }
 

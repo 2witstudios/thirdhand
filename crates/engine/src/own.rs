@@ -5,7 +5,7 @@ use crate::known::*;
 use crate::letters::{readable, spaced};
 use crate::names::{self, Answers, answers, known, one};
 use crate::phrases::*;
-use crate::view::{Control, Role, View};
+use crate::view::{Control, Id, Role, View};
 
 /// Whether every browser and every dialog has a button of this name, so that it says nothing of a page.
 pub(crate) fn everyday(label: &str) -> bool {
@@ -50,6 +50,15 @@ pub(crate) fn uploads(label: &str) -> bool {
     UPLOADS.has(&words)
 }
 
+impl View {
+    /// The dialog it is in, if the innermost window around it is one, also if that says nothing.
+    pub(crate) fn dialog(&self, id: Id) -> Option<&[Control]> {
+        let at = self.controls.iter().position(|c| c.id == id)?;
+        let window = self.enclosing(at).find(|all| matches!(all[0].role, Role::Window | Role::Dialog));
+        window.filter(|all| all[0].role == Role::Dialog)
+    }
+}
+
 /// Whether it is in a browser's own dialog for opening a file, which is chosen there for the website that asked. It is
 /// one if something in it is a file, takes the name of one or speaks of handing one over; if there is a list or there are
 /// pictures to open or choose from; or if it is called by its button, "Open", and says nothing else. A button alone
@@ -58,6 +67,10 @@ pub(crate) fn hands_over(app: &App, c: &Control, view: &View) -> bool {
     let Some(dialog) = view.dialog(c.id).filter(|_| app.kind == Kind::Browser && !c.in_page()) else {
         return false;
     };
+    // The platform knows it, whatever its button is called, and no page names what closes it.
+    if let Some(w) = view.file_windows.iter().find(|w| dialog.iter().any(|o| o.id == w.open)) {
+        return c.id == w.open || answers(&c.label) != Some(Answers::Refuses);
+    }
     let buttons = || dialog.iter().filter(|b| b.role == Role::Button);
     let words = |l: &str| spaced(&readable(l));
     if buttons().any(|b| uploads(&b.label)) {
