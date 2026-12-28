@@ -107,7 +107,12 @@ fn a_look_tells_it_too_and_nothing_drops_it() {
     desk.fake.pass(Duration::from_millis(1));
     let settings = || desk.engine.look(&desk.call(), Some("Settings"), None, None);
     let failed = settings();
-    assert!(failed.failed && !look(&desk, None).contains(LOST), "{}", failed.text);
+    // An answer that is an error tells it as well.
+    assert!(
+        failed.failed && failed.text.contains(LOST) && !look(&desk, None).contains(LOST),
+        "{}",
+        failed.text
+    );
     desk.fake.pass(Duration::from_secs(20));
-    assert!(settings().text.contains(LOST));
+    assert!(!settings().text.contains(LOST));
 }

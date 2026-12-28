@@ -25,6 +25,8 @@ pub(crate) struct Tally {
     changed: usize,
     /// Lists after which the answer said that the front may not be back.
     kept: usize,
+    /// Lists in which a key of the person's may have gone to the app.
+    keyed: usize,
     longest_borrow: Duration,
     longest_run: Duration,
 }
@@ -42,6 +44,7 @@ impl Tally {
         self.hung += o.hung;
         self.changed += o.changed;
         self.kept += o.kept;
+        self.keyed += o.keyed;
         self.longest_borrow = self.longest_borrow.max(o.longest_borrow);
         self.longest_run = self.longest_run.max(o.longest_run);
     }
@@ -64,6 +67,7 @@ impl Tally {
         self.changed += world.met.1;
         let kept = out.borrowed.iter().any(|b| b.back == Back::Kept);
         self.kept += usize::from(kept);
+        self.keyed += usize::from(!world.keyed.is_empty());
         // How long it stays where the system won't is no doing of the engine's.
         let longest =
             world.borrowed.iter().filter(|_| !kept).map(|(_, took)| *took).max().unwrap_or_default();
@@ -74,8 +78,16 @@ impl Tally {
     /// Whether every sort of ending and of trouble was met often: at least once in two hundred lists.
     pub(crate) fn enough(&self, lists: u64) {
         let endings = [self.confirmed, self.sent, self.refused, self.failed];
-        let met =
-            [self.asked, self.risky, self.borrowed, self.kept_rules, self.hung, self.changed, self.kept];
+        let met = [
+            self.asked,
+            self.risky,
+            self.borrowed,
+            self.kept_rules,
+            self.hung,
+            self.changed,
+            self.kept,
+            self.keyed,
+        ];
         let mut all = endings.iter().chain(&met);
         assert!(all.all(|n| *n as u64 >= lists / 200), "the lists are too tame: {self}");
     }
@@ -85,7 +97,7 @@ impl fmt::Display for Tally {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "{} confirmed, {} sent, {} refused, {} failed; asked {} times, {} risky actions, {} by a rule that was kept; {} reads hung; front borrowed {} times, and the app did something as it came {} times; {} times it was said that it may not be back; otherwise {} ms at most in front; the longest list took {:.1} s of the desktop's time",
+            "{} confirmed, {} sent, {} refused, {} failed; asked {} times, {} risky actions, {} by a rule that was kept; {} reads hung; front borrowed {} times, and the app did something as it came {} times; {} times it was said that it may not be back; {} times a key may have gone to the app; otherwise {} ms at most in front; the longest list took {:.1} s of the desktop's time",
             self.confirmed,
             self.sent,
             self.refused,
@@ -97,6 +109,7 @@ impl fmt::Display for Tally {
             self.borrowed,
             self.changed,
             self.kept,
+            self.keyed,
             self.longest_borrow.as_millis(),
             self.longest_run.as_secs_f64()
         )

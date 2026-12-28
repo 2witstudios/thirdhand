@@ -160,7 +160,7 @@ fn one_late(engine: &Engine, form: &Form, name: &str, after: Duration) -> bool {
     println!("       the form says {:?}", form.told());
     assert_eq!(form::front(), Some(form.theirs));
     // The time in front can be over before the list is asked for. Then nothing may come up.
-    let asked = !out.text.contains("The app doesn't answer.");
+    let asked = !out.text.contains("There wasn't enough time in front");
     let told = matches!(out.receipts.last(), Some(Receipt::Failed(r)) if r.words.contains("may still open"));
     assert!(told || !asked, "the agent has to know");
     match changes[..] {

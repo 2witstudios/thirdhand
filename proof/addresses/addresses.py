@@ -4,6 +4,7 @@ import json, os, pathlib, shutil, subprocess, sys, tempfile, time, urllib.parse
 import pages
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parents[1]; WINDOWS = sys.platform == "win32"
 if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted": sys.exit("this opens browsers. Run it on a hosted machine, through a workflow")
+if not WINDOWS: sys.path.insert(0, str(ROOT / "bench")); from here import picture
 APPS = {"chrome": ("Google Chrome", "Google/Chrome/Application/chrome.exe"), "edge": ("Microsoft Edge", "Microsoft/Edge/Application/msedge.exe"),
         "firefox": ("Firefox", "Mozilla Firefox/firefox.exe"), "safari": ("Safari", None)}
 OUT = ROOT / "proof/out/addresses"; OUT.mkdir(parents=True, exist_ok=True)
@@ -85,7 +86,7 @@ def main(args):
                 for l in lines if what in MOVING else lines[-1:]: brief(l, everything)
             except Exception as e: print("    FAILED:", repr(e)[:400])
             finally:
-                if not WINDOWS: subprocess.run(["screencapture", "-x", OUT / f"{name}.png"])
+                if not WINDOWS: picture(OUT / f"{name}.png")
                 end()
 
 if __name__ == "__main__": main(sys.argv[1:])

@@ -1,6 +1,7 @@
 //! What the person sees when they open Third Hand, with the same made-up macOS.
 
 use super::*;
+use crate::screen::TAKEN;
 
 /// The headings of the windows that come if the app is opened, after an agent has asked for one if it did.
 fn opens(macos: Made, asked: Option<Level>, stopped: bool) -> Vec<String> {
@@ -201,6 +202,29 @@ fn agents_that_ask_without_end_dont_keep_the_button_away() {
             theirs.stopped() && lock(&allows.macos.said).contains(&"Stop agents".into()),
             "{up} {focus:?}"
         );
+    }
+}
+
+/// Whoever reads only the heading has to learn it too. The window is open already, so it doesn't send them there.
+#[test]
+fn a_lost_stop_key_is_in_the_heading_unless_a_permission_is_missing() {
+    let nothing = "Third Hand needs your permission to use apps on this Mac";
+    for (lost, lets, heading) in [
+        (TAKEN, Allowed::All, "The stop key doesn't work"),
+        (UNKNOWN, Allowed::Chosen, "The stop key may not work"),
+        (TAKEN, Allowed::Nothing, nothing),
+    ] {
+        let made = Made { lets: Some(lets), not_now: Some(5), stays: true, ..Made::default() };
+        let (folder, theirs) = (Folder::new(), Theirs { lost: Some(lost), ..Theirs::default() });
+        let allows = Allows::new(made, folder.0.clone());
+        allows.opened(&theirs);
+        let (said, words) = (lock(&allows.macos.said), lock(&allows.macos.words));
+        assert_eq!(said[0], heading);
+        assert!(words[0].starts_with("Control-Option-Escape "), "{words:?}");
+        assert!(words[0].contains(". Press Stop agents below.\n\n"), "{words:?}");
+        assert!(!words[0].contains("Open Third Hand"), "{words:?}");
+        // Under that heading "it" would be the key, or the app that has it.
+        assert!(!words[0].contains("lets it"), "{words:?}");
     }
 }
 

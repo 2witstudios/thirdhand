@@ -47,10 +47,22 @@ For the pointer the asking costs up to 0.05 ms a move. With every core busy, the
 
 After choosing, thirdhand reads the value again and says so if it isn't the one asked for.
 
-**Whose list it is.** Some apps and many pages show a list somewhere else than in its control. thirdhand takes it for that control's options only if the page links the two (`aria-controls`), or if it is a new list, nothing else was done in that app since the control was opened, and no other control was still waiting for its list. If it can't tell, it offers no options. What an agent does then:
-- "nobody can tell which options are its": choose again, with nothing in between. What was left open by thirdhand has been closed.
+**Whose list it is.** Some apps and many pages show a list somewhere else than in its control. thirdhand takes it for that control's options only if the page links the two (`aria-controls`), or if it is a new list, nothing else was done in that app since the control was opened, and no other control was still waiting for its list. The person's keys and clicks in that app count from 2 s before, so in a page thirdhand waits until those are over before it opens a list that doesn't say whose it is. If they go on, nothing is opened, and the step says "the person is busy in this browser, and nobody could tell whose list comes". The agent tries again a little later. A real drop-down has its options inside, so it doesn't wait. What an agent did just before does not: if a button brings its list late, and a control without a link is opened meanwhile, that list can be taken for the control's. So wait for the button's list first. If thirdhand can't tell, it offers no options. What an agent does then:
+- "nobody can tell which options are its": choose again, with nothing in between. What was left open by thirdhand has been closed, if it could be. If a list doesn't close, the step says so. It can be the pop-up's own: look, and *click* the row that is wanted. The question about that click names the row, not the pop-up.
 - A list that only comes once something is typed in the pop-up, as in one with a search field: open the pop-up, type, look, and *click* the row that comes. `choose` doesn't find it. The question about that click names the row, not the pop-up it is in.
 - If the pop-up shows a list as soon as it opens, `choose` from that. Typing in its search field doesn't work then: thirdhand closes a list it has opened before it does something else, and the field goes with it.
+
+**How a list is closed.** First the pop-up is told to close. If a page's list is still there 150 ms later, the page gets one Escape, for that pop-up alone. Nobody is asked about it, so it isn't sent where it could do more than close a list:
+- if the pop-up can be typed in, or something inside it, since Escape may empty it;
+- if there is a dialog in that window, since Escape may close that with what was filled in;
+- if the person has that browser window in front, since they may be typing there;
+- if the pop-up didn't take the page's focus, or its list has closed by then.
+
+If any of that can't be told, it isn't sent either. The list then stays open: a nuisance, where a closed dialog would be lost work. The answer shows its options in the window; the receipt doesn't say yet that it is still open. What an agent and the person should know:
+- **A list whose options come later than anybody waits stays open.**
+- **In a browser window that the person has in front, opening a page's list takes their cursor.** Their next Space or Return can press the pop-up. The same goes for typing into a field there. So don't work in the window they are in.
+- **A list that the person opened** on the same pop-up the agent chooses from is closed too, also if the step fails.
+- What a page shows over itself without calling it a dialog can't be told from the rest. An Escape may close that.
 
 **The person's typing could go into the agent's page,** in Chrome. Once it was 21 keys. Windows lets an app that has just been in front come forward again until the person's next key or click, and Chrome does so when its page is given the keyboard. So if another window had taken the front by itself in between, Chrome took it away, and the next keys went into the page. thirdhand now takes that right back before it works in an app. Forced, Chrome came forward in 10 of 10 tries before and in 0 of 10 on ARM now ([run](https://github.com/2witstudios/thirdhand/actions/runs/52131368745)). `beside.py` forces it with every change to the Windows hands, and the lines that begin with `KEYS` count every key that goes astray.
 

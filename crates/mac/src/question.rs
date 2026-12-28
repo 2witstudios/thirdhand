@@ -281,7 +281,7 @@ pub fn tell(
 static UP: AtomicBool = AtomicBool::new(false);
 
 /// Has the person see the window that is up, whichever it is, and says whether there is one. That answers nothing and gives it no
-/// focus, and it has to stand for a while again before it takes an answer.
+/// focus. Unless they are in it already, it has to stand for a while again before it takes an answer.
 pub fn forward() -> bool {
     on_main(panel::forward);
     UP.load(SeqCst)
@@ -346,11 +346,11 @@ fn wait(shared: &Shared, over: &dyn Fn() -> bool) -> Pressed {
             Stand::Waits => {}
         }
         let state = shared.1.wait_timeout(state, LOOK).unwrap_or_else(PoisonError::into_inner).0;
-        let open = state.stand.is_open();
+        let stand = state.stand;
         // `over` may look at the state by `reached`.
         drop(state);
-        if open && over() {
-            return Pressed::Nothing;
+        if stand.is_open() && over() {
+            return if stand == Stand::Up { Pressed::Nothing } else { Pressed::Unseen };
         }
     }
 }

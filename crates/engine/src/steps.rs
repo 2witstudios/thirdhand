@@ -17,7 +17,7 @@ use crate::view::{Control, Role};
 impl<'a> Run<'a> {
     /// Carries out one step. An error is a receipt too: the step ended before it did anything.
     pub(crate) fn step(&mut self, step: &Step) -> Result<Receipt, Receipt> {
-        self.watch.check()?;
+        self.watch.go_on()?;
         self.look(Scope::Visible)?;
         self.fold_unless(step)?;
         let target = step.target.as_str();
@@ -60,6 +60,7 @@ impl<'a> Run<'a> {
         // Left showing for the next step; closed at the end if that doesn't use it.
         let showing = self.seen.controls.iter().find_map(|c| c.of).and_then(|of| self.seen.get(of));
         self.unfolded = showing.cloned();
+        let _ = self.unfolded.is_none().then(|| self.fold());
         Ok(receipt)
     }
 
@@ -109,10 +110,14 @@ impl<'a> Run<'a> {
 
     /// A press on a control in the background sometimes gets lost, so it is asked twice.
     pub(crate) fn unfold(&mut self, of: &Control) -> Result<(), Receipt> {
-        for _ in 0..2 {
+        for again in [false, true] {
             let marked = std::mem::take(&mut self.marked);
             let acted = self.carry_out(&|_| Ok(Action::Unfold(of.clone())));
             self.marked = marked;
+            if again {
+                // They may still come up later.
+                self.unfolded = Some(of.clone());
+            }
             let end = acted?.done + self.watch.limits.unfold;
             loop {
                 self.look(Scope::Visible)?;
@@ -125,8 +130,6 @@ impl<'a> Run<'a> {
                 self.watch.pause(end)?;
             }
         }
-        // They may still come up later.
-        self.unfolded = Some(of.clone());
         self.fold()?;
         Err(failed("It showed no options."))
     }
@@ -156,18 +159,20 @@ impl<'a> Run<'a> {
 
     /// No list of options is left open.
     pub(crate) fn fold(&mut self) -> Result<(), Receipt> {
-        let Some(of) = self.unfolded.clone() else { return Ok(()) };
-        self.look(Scope::Visible)?;
-        let end = self.watch.now() + self.watch.limits.prove;
-        while self.seen.options(of.id).next().is_some() && self.watch.now() < end {
-            let marked = std::mem::take(&mut self.marked);
-            let acted = self.carry_out(&|_| Ok(Action::Fold(of.clone())));
-            self.marked = marked;
-            acted?;
-            self.watch.pause(end)?;
+        if let Some(of) = self.unfolded.clone() {
             self.look(Scope::Visible)?;
+            let end = self.watch.now() + self.watch.limits.prove;
+            while self.seen.options(of.id).next().is_some() && self.watch.now() < end {
+                let marked = std::mem::take(&mut self.marked);
+                let acted = self.carry_out(&|_| Ok(Action::Fold(of.clone())));
+                self.marked = marked;
+                acted?;
+                self.watch.pause(end)?;
+                self.look(Scope::Visible)?;
+            }
+            self.unfolded = None;
         }
-        self.unfolded = None;
+        std::mem::take(&mut self.grabbed).then(|| self.watch.linger());
         Ok(())
     }
 

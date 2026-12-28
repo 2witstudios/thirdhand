@@ -41,6 +41,7 @@ struct Leave {
     yes: Option<Box<Question>>,
     /// What goes along with it, if somebody should know.
     goes: String,
+    paused: Option<Moment>,
 }
 
 impl Permit {
@@ -68,6 +69,16 @@ impl Permit {
     /// the call, and `person` or `job` for what the person said themselves.
     pub fn by(&self) -> &[By] {
         &self.0.by
+    }
+
+    /// When the person's hands were seen to have been still for long enough to take their keyboard, if somebody looked. If
+    /// they have done anything since, it is [`Trouble::Changed`](crate::hands::Trouble::Changed).
+    pub fn paused(&self) -> Option<Moment> {
+        self.0.paused
+    }
+
+    pub(crate) fn pause(&mut self, at: Moment) {
+        self.0.paused = Some(at);
     }
 
     /// What goes along with it, as the question for it says or would say. Empty for what is harmless or only opens
@@ -137,6 +148,12 @@ impl Guard {
         }
     }
 
+    /// For tests of a platform, once the person's hands are still. A platform itself has no guard to do this with.
+    pub fn paused(&self, mut permit: Permit, at: Moment) -> Permit {
+        permit.pause(at);
+        permit
+    }
+
     /// Judges one action by what the window shows now. `marked`: the agent itself calls it risky.
     /// `yes`: the person's answer, which counts for the very same question only.
     pub fn judge(&self, table: &Table, case: Case<'_>, yes: Option<&Yes>) -> Verdict {
@@ -144,7 +161,7 @@ impl Guard {
         let go = |by, yes, goes| {
             let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
             let (app, action) = (app.clone(), action.clone());
-            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, by, yes, goes })))
+            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, by, yes, goes, paused: None })))
         };
         // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
         if let Action::Fold(_) = action {
