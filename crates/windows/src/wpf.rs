@@ -20,7 +20,7 @@ fn after(s: &Session, field: &Node) -> Option<Node> {
     let takes_it = |n: &&Node| {
         let role = n.control.role;
         // SAFETY: an ordinary call.
-        let can = || unsafe { n.element.0.CurrentIsKeyboardFocusable() }.is_ok_and(|b| b.as_bool());
+        let can = || n.element.ask(|e| unsafe { e.CurrentIsKeyboardFocusable() }).is_ok_and(|b| b.as_bool());
         (role.writes() || [Role::Checkbox, Role::Popup, Role::Button].contains(&role))
             && n.key != field.key
             && focus::same_window(n, field)

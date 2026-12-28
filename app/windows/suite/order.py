@@ -6,6 +6,11 @@ u = ctypes.WinDLL("user32"); u.FindWindowW.restype = u.GetForegroundWindow.resty
 MADE = """import tkinter as k
 w = k.Tk(); w.title('Else'); w.geometry('260x120+680+330'); v = k.Toplevel(w); v.title('Third'); v.geometry('260x120+680+500'); w.mainloop()"""
 
+def switch_to(window):
+    """As with Alt+Tab: while a step works no app may come forward by itself, and Alt says that this is the person. A click would wait until the app looks at
+    what came before it."""
+    u.keybd_event(0x12, 0x38, 0, 0); u.SetForegroundWindow(t.HWND(window)); u.keybd_event(0x12, 0x38, 2, 0)
+
 class Order:
     def __init__(self, agents):
         """Takes the agent's window, and the front once, for the two made here: before the person begins."""

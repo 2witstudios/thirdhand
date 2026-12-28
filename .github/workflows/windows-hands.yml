@@ -128,7 +128,7 @@ jobs:
     needs: [what, build]
     if: needs.what.outputs.runs == 'all'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 26
+    timeout-minutes: 40
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], app: [win32, winforms, wpf, winui] } }
     env: { PYTHONUTF8: 1, PROOF: . }
     steps:
@@ -145,6 +145,10 @@ jobs:
         if: (success() || failure()) && matrix.app == 'wpf'
         timeout-minutes: 12
         run: python app/windows/suite/bound.py
+      - name: A message box that comes while the app is told something
+        if: success() || failure()
+        timeout-minutes: 6
+        run: python app/windows/suite/boxes.py ${{ matrix.app }}
 
   # The hosted account is an administrator. Here thirdhand and the apps run without those rights.
   ordinary:

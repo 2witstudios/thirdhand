@@ -76,7 +76,7 @@ pub(crate) fn may_open(node: &Node) -> Result<(), No> {
 /// What the app was built with, as it says itself.
 pub(crate) fn framework(node: &Node) -> String {
     // SAFETY: an ordinary call.
-    unsafe { node.element.0.CurrentFrameworkId() }.map(|f| f.to_string()).unwrap_or_default()
+    node.element.ask(|e| unsafe { e.CurrentFrameworkId() }).map(|f| f.to_string()).unwrap_or_default()
 }
 
 /// Whether the person has come to this control's app since `before`, which is what [`theirs_beside`] said then. If the
@@ -122,7 +122,7 @@ pub(crate) fn window(node: &Node) -> Result<bool, No> {
 /// Whether a control has the focus of its app.
 pub(crate) fn is_on(node: &Node) -> bool {
     // SAFETY: an ordinary call.
-    unsafe { node.element.0.CurrentHasKeyboardFocus() }.is_ok_and(|b| b.as_bool())
+    node.element.ask(|e| unsafe { e.CurrentHasKeyboardFocus() }).is_ok_and(|b| b.as_bool())
 }
 
 /// To a control that has no window of its own and stays behind, the older way: 1 is "take the focus". If its app brings up a
@@ -143,25 +143,27 @@ pub(crate) fn older(node: &Node, most: Duration) -> Result<bool, No> {
 /// To a control of the app in front.
 pub(crate) fn control(node: &Node) -> Result<core::Result<()>, No> {
     // SAFETY: an ordinary call.
-    give(node, Duration::ZERO, || unsafe { node.element.0.SetFocus() }, || true).map(|(said, _)| said)
+    give(node, Duration::ZERO, || node.element.ask(|e| unsafe { e.SetFocus() }), || true)
+        .map(|(said, _)| said)
 }
 
 /// A click or a press that is posted to a control, which takes the focus when it hears of it. That is a moment later, and
 /// what is pressed is pressed: if the person comes in between, they are told of it. Nothing is posted while they are in
 /// another window. In the control's own nothing is taken from them, and a dialog may well come over it.
 fn posted(node: &Node, post: impl FnOnce() -> bool) -> Result<bool, No> {
-    let before = free(node)?;
+    let has = |n: &Node| desk::focus_of(n.host) == Some(n.host);
+    let (before, had) = (free(node)?, has(node));
     let went = post();
     let node = node.clone();
     if !went || before.is_some() {
         return Ok(went);
     }
     drop(std::thread::spawn(move || {
-        // That it answers says nothing: it does so before it looks at what is posted.
+        // That it answers says nothing: it does so before it looks at what is posted. Nor does the focus, if it had that.
         let (app, mut late) = (desk::app_of(node.host), false);
         ears::until(app, quirks::FRONT, || {
             late = came(&node, before);
-            late || desk::focus_of(node.host) == Some(node.host)
+            late || !had && has(&node)
         });
         if late {
             ears::tell(app, What::KeyWent);
@@ -178,7 +180,9 @@ pub(crate) fn press(node: &Node) -> Result<bool, No> {
 /// A click sent to the window the control is drawn in. The pointer stays where it is.
 pub(crate) fn click(node: &Node) -> Result<bool, No> {
     // SAFETY: an ordinary call.
-    let Ok(r) = (unsafe { node.element.0.CurrentBoundingRectangle() }) else { return Ok(false) };
+    let Ok(r) = node.element.ask(|e| unsafe { e.CurrentBoundingRectangle() }) else {
+        return Ok(false);
+    };
     clock::trace("a click is posted");
     posted(node, || desk::click(node.host, (r.left + r.right) / 2, (r.top + r.bottom) / 2))
 }
