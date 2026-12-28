@@ -162,9 +162,9 @@ fn more_lines_in_one_part_than_allowed() {
     one_more(
         "windows",
         "crates/windows/src/last.rs",
-        "6501 shipped lines in crates/windows/ and app/windows/,",
+        "6647 shipped lines in crates/windows/ and app/windows/,",
     );
-    one_more("suite", "app/windows/suite/last.rs", "6501 shipped lines in crates/windows/ and app/windows/,");
+    one_more("suite", "app/windows/suite/last.rs", "6647 shipped lines in crates/windows/ and app/windows/,");
     one_more("mac", "crates/mac/src/last.rs", "7313 shipped lines in crates/mac/,");
     one_more("mac-app", "app/mac/last.swift", "2180 shipped lines in crates/mac-app/ and app/mac/,");
 }

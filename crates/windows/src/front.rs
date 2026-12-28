@@ -290,7 +290,7 @@ fn came(window: isize, when: Moment) -> bool {
         // The person went there, so it is let go at once.
         let went = s.touched.remove(&pid).is_some_and(|t| t.1 > clock::now());
         s.last = window;
-        Some((None, went, None))
+        Some((None, went, seen.filter(|_| own)))
     });
     let Some((back, went, seen)) = noted else { return false };
     CAME.notify_all();
@@ -299,6 +299,10 @@ fn came(window: isize, when: Moment) -> bool {
     }
     // It is there by our doing, or they have just chosen it.
     if let Some(how) = seen.map(|seen| choice::how(pid, seen)) {
+        if state(|s| s.record.front().theirs == Some(pid.into())) {
+            state(|s| s.choice.own(pid, how));
+            return true;
+        }
         state(|s| s.choice.is(pid, how));
         match how {
             Left::Chose => choice::keep(pid),

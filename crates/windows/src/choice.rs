@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use engine::hands::Moment;
 use engine::record::TOUCHED;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
@@ -28,21 +29,29 @@ pub(crate) enum Left {
 pub(crate) struct Seen {
     any: bool,
     menu: bool,
-    /// None of them, and the app came so long after they had called one that nobody can tell whether it is that one.
+    /// They had chosen before their own app was there once more, as it is until a slow one comes.
+    chosen: bool,
+    /// The app came so long after they had called one that nobody can tell whether it is that one.
     late: bool,
 }
 
 impl Seen {
     pub(crate) fn near_the_end(called: Duration) -> Option<Self> {
-        (called.abs_diff(TOUCHED) < quirks::HEARD).then(|| Self { late: true, ..Self::default() })
+        near(called, TOUCHED).then(|| Self { late: true, ..Self::default() })
     }
+}
+
+fn near(since: Duration, limit: Duration) -> bool {
+    since.abs_diff(limit) < quirks::HEARD
 }
 
 #[derive(Default)]
 pub(crate) struct Choice {
     seen: Seen,
+    /// When they chose something that hasn't come yet, and their own app is in front until it does.
+    awaited: Option<Moment>,
     /// The last click on one of them, until one is in front.
-    coming: Option<engine::hands::Moment>,
+    coming: Option<Moment>,
     /// Where they clicked last.
     spot: (i32, i32),
     /// What became of the last one, and for which app.
@@ -58,7 +67,7 @@ impl Choice {
     /// One is in front.
     pub(crate) fn opened(&mut self, window: isize) {
         self.seen =
-            Seen { any: true, late: false, menu: self.seen.menu || desk::class(window) == desk::MENU };
+            Seen { any: true, menu: self.seen.menu || desk::class(window) == desk::MENU, ..Seen::default() };
         self.coming = None;
     }
 
@@ -68,7 +77,15 @@ impl Choice {
         self.made = self.made.filter(|m| m.0 == pid);
         let clicked = !own && self.coming() && self.coming.take().is_some();
         let seen = std::mem::take(&mut self.seen);
-        Some(Seen { any: seen.any || clicked, ..seen }).filter(|s| s.any)
+        let since = self.awaited.take_if(|_| !own || seen.any).map(|at| clock::now().since(at));
+        let late = since.is_some_and(|since| near(since, quirks::LATE));
+        let chosen = since.is_some_and(|since| since < quirks::LATE);
+        Some(Seen { any: seen.any || clicked || chosen || late, chosen, late, ..seen }).filter(|s| s.any)
+    }
+
+    /// Their own app is there after one of them. It came by itself, so what they chose is still to come.
+    pub(crate) fn own(&mut self, pid: u32, how: Left) {
+        self.awaited = (how == Left::Chose && !ears::clicked_last(pid)).then(clock::now);
     }
 
     /// Whether they have clicked on the taskbar, and it isn't in front yet. It may never be.
@@ -99,8 +116,8 @@ pub(crate) fn how(pid: u32, seen: Seen) -> Left {
     if ears::clicked_last(pid) {
         return Left::Chose;
     }
-    if seen.late {
-        return Left::Unclear;
+    if seen.late || seen.chosen {
+        return if seen.late { Left::Unclear } else { Left::Chose };
     }
     match VIRTUAL_KEY(ears::last_key()) {
         VK_ESCAPE | VK_LWIN | VK_RWIN => Left::Without,

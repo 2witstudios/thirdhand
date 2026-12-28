@@ -162,41 +162,91 @@ fn what_they_chose_stays_and_what_they_left_goes_back() {
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Calls {
+    /// They click in their own app.
+    Click,
+    /// They click on the taskbar, and it stays in front until the app comes.
+    Taskbar,
+    /// They choose with Return in the start menu. It closes, and their own app is there until the other comes.
+    Menu,
+    /// The same, and they click in their own app while they wait.
+    MenuAndOn,
+    /// They leave the start menu with Escape.
+    Left,
+}
+
 /// An app that comes so soon after they called one is taken for the one they called, and one that comes much later isn't.
-/// Only the time tells here. So where the two meet nobody can tell, and the app is left where it is, by our doing.
+/// Only the time tells there. So where the two meet nobody can tell, and the app is left where it is, by our doing. But if
+/// they chose something with the taskbar or in the start menu, a slow app is theirs, too.
 #[test]
 #[ignore = "opens windows and takes the front"]
-fn an_app_that_comes_a_second_after_their_click() {
+fn an_app_that_comes_a_while_after_they_called_one() {
     let folder = folder("second");
     let form = open(&folder, 0, "form");
     let (theirs, ours) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
     let mut wrong = Vec::new();
-    for (n, after) in [300, 1000, 1600, 960, 1040].into_iter().cycle().take(20).enumerate() {
+    let rounds = [
+        (Calls::Click, 300),
+        (Calls::Click, 1000),
+        (Calls::Click, 1600),
+        (Calls::Taskbar, 2500),
+        (Calls::Menu, 2500),
+        (Calls::Click, 960),
+        (Calls::MenuAndOn, 2500),
+        (Calls::Click, 1040),
+        (Calls::Left, 2500),
+    ];
+    let their_app = || {
         wait(&form.hands, "their app", || {
             switch_to(shown(theirs));
             form.front() == Some(theirs)
         });
+    };
+    for (n, (calls, after)) in rounds.into_iter().cycle().take(27).enumerate() {
+        their_app();
         pass(&form, 1000);
         act(&form, Some("Go"));
-        let clicked = form.hands.now();
-        person::click_in(shown(theirs));
-        while form.hands.now().since(clicked) < Duration::from_millis(after) {
+        if [Calls::Menu, Calls::MenuAndOn, Calls::Left].contains(&calls) {
+            tap(VK_LWIN);
+            wait(&form.hands, "the start menu", || kind_in_front() == "Windows.UI.Core.CoreWindow");
+            pass(&form, 300);
+            tap(if calls == Calls::Left { VK_ESCAPE } else { VK_RETURN });
+        }
+        let called = form.hands.now();
+        match calls {
+            Calls::Click => person::click_in(shown(theirs)),
+            Calls::Taskbar => person::click_beside_the_apps(),
+            _ => {
+                pass(&form, 100);
+                their_app();
+            }
+        }
+        if calls == Calls::MenuAndOn {
+            pass(&form, 500);
+            person::click_in(shown(theirs));
+        }
+        while form.hands.now().since(called) < Duration::from_millis(after) {
             std::thread::yield_now();
         }
+        let before = person::what_is_in_front();
         switch_to(shown(ours));
         pass(&form, 1000);
         let (last, front) = (form.front(), form.hands.person().front);
-        let right = match after {
-            300 => last == Some(ours) && front.theirs == Some(ours),
-            1600 => last == Some(theirs),
-            _ => last == Some(ours) && front.theirs == Some(theirs) && matches!(front.by, Who::Us(_)),
+        let right = match (calls, after) {
+            (Calls::Click, 1600) | (Calls::Left, _) => last == Some(theirs),
+            (Calls::Click, 960..=1040) => {
+                last == Some(ours) && front.theirs == Some(theirs) && matches!(front.by, Who::Us(_))
+            }
+            _ => last == Some(ours) && front.theirs == Some(ours),
         };
         println!(
-            "{} {n}: it came {after} ms after their click; {last:?} is in front, {front:?}; {theirs} is theirs, {ours} came",
+            "{} {n} {calls:?}: it came after {after} ms, over a {before}; {last:?} is in front, {front:?}; {theirs} is \
+             theirs, {ours} came",
             if right { "right" } else { "WRONG" }
         );
         if !right {
-            wrong.push((n, after));
+            wrong.push((n, calls, after));
         }
     }
     assert!(wrong.is_empty(), "{wrong:?}");

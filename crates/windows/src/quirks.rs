@@ -36,7 +36,8 @@ pub(crate) const RESTORED: Duration = Duration::from_millis(150);
 pub(crate) const CLOSING: Duration = Duration::from_millis(500);
 
 /// Windows, all versions. A file dialog opens well after the click that asked for it, and brings its app
-/// forward. For this long after a step the front goes back, unless the person switched windows since.
+/// forward. For this long after a step the front goes back, unless the person switched windows since. An app that they
+/// start comes late, too: for this long after they chose something it is taken for that.
 /// Not a wait: nothing stands still for it. Test: the toolkit suite's file pickers. Goes if a window can
 /// be known to come from a step of ours.
 pub(crate) const LATE: Duration = Duration::from_secs(5);
@@ -84,7 +85,7 @@ pub(crate) const STRAYS: Duration = Duration::from_millis(100);
 pub(crate) const CHOSEN: Duration = Duration::from_millis(50);
 
 /// Windows, all versions. What the person does is heard this much later at most, measured on a Server 2025 with every
-/// core busy: 63 ms. Whoever called an app a second ago is taken to have brought it, and this close to that second
+/// core busy: 63 ms (https://github.com/2witstudios/thirdhand/actions/runs/52219085310). Whoever called an app a second ago is taken to have brought it, and this close to that second
 /// nobody can tell. Not a wait. Test: `what_they_chose_stays_and_what_they_left_goes_back`. Goes if Windows says who
 /// brought an app forward.
 pub(crate) const HEARD: Duration = Duration::from_millis(70);
