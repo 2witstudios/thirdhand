@@ -1,0 +1,14 @@
+name: Measure
+on: { push: { branches: [pu/measure-stop-red] } }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  planted:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - name: The old write is back, so this has to be red
+        run: cargo test -p server --locked --test attack_stop
