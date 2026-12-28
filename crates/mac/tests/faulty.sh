@@ -26,13 +26,19 @@ import sys
 file, which = sys.argv[1:]
 was, now = {
     "click": ("self.at.zip(self.hands.there).is_some_and(|(at, click)| click >= at)", "self.hands.any"),
-    "slow": ("Ok(Some(menu)) => !items(menu, soon).is_empty(),", "Ok(Some(_)) => true,"),
     "menu": ("Ok(false) if !self.had => Some(seen)", "Ok(false) => Some(seen)"),
     "stands": ("while !over && (list.at.is_some() || !clock::left(end).is_zero()) {", "while !over && !clock::left(end).is_zero() {"),
-}[which]
+}.get(which, (None, None))
+changes = [(was, now)]
+if which == "slow":
+    # An app that is busy, so that it doesn't answer, would get the key as well. That is kept from it in two places.
+    changes = [("Ok(false) | Err(_) => None,", "Ok(false) => None, Err(_) => self.told.map(|(first, _)| first),"),
+               ("_ => El::app(menus.pid).get(\"AXRole\", soon).is_ok(),", "_ => true,")]
 text = open(file).read()
-assert text.count(was) == 1, was
-open(file, "w").write(text.replace(was, now))
+for was, now in changes:
+    assert text.count(was) == 1, was
+    text = text.replace(was, now)
+open(file, "w").write(text)
 P
 program=$(cargo test -p mac-hands --locked --test engine --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
 sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
