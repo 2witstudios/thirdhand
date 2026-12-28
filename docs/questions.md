@@ -96,9 +96,9 @@ The person may be asleep. So a question in the chat, or on the phone as in part 
 | `busy` | another question has the place, and can't be put off. thirdhand's window has one place, and on Windows the phones share it. In chats each question has its own |
 | `app` | another agent is at work in the app, and still was after a minute |
 | `long` | the question is too long for the chat |
-| `locked` | the computer is locked, and the step can't be asked about or done like that |
+| `locked` | the computer is locked, and the step can't be asked about or done like that. [Below](#a-locked-computer) stands when it rests and when it is refused |
 
-A new question begins at rest if it is `busy`, `app` or `locked`. One that is too long for the chat is in thirdhand's window first, for its minute, and then rests with `long`.
+A new question begins at rest if it is `busy` or `app`, or `locked` where only the client can't show it. A step that can't work behind the lock is no question at all. One that is too long for the chat is in thirdhand's window first, for its minute, and then rests with `long`.
 
 **Once the person opens it**, PurePoint sends the call again with its `requestState` and `{"action": "cancel", "_meta": {"dev.thirdhand/again": "<id>"}}`. thirdhand takes the agent's place in the app again, reads the window, and judges the step anew, by the rules that came with `again`. One of these comes back:
 
@@ -106,7 +106,7 @@ A new question begins at rest if it is `busy`, `app` or `locked`. One that is to
 |---|---|---|
 | all that the step was judged by is as it was | the question, open for 10 minutes | the question |
 | something else is there now | the question as it is now. In the chat it has `"dev.thirdhand/changed": true` in its `_meta`, and on Windows a line of its own in Q, so that it is signed too | "The window has changed since. This is the question now:", and that. The words are PurePoint's in the chat, so they take none of its 300 characters |
-| the step can't be done any more, as the app, the window or the button is gone | the call's result, with `"dev.thirdhand/over": "gone"` in its `_meta` | "There is nothing to ask any more. What it was about is gone." |
+| the step can't be done any more, as the app, the window or the button is gone, and the computer isn't locked | the call's result, with `"dev.thirdhand/over": "gone"` in its `_meta` | "There is nothing to ask any more. What it was about is gone." |
 | a rule says "never" by now | the same, with `"never"` | "There is nothing to ask any more. A rule forbids it now." |
 | it can't be asked now | `dev.thirdhand/rests` once more, and why | "Another question is open. Answer that first.", "Another agent is using this app. Try again in a moment.", "This question is too long to show here. Answer it at your computer.", or "Your PC is locked. This can be asked once it is unlocked." (on a Mac, "Your Mac") |
 
@@ -181,53 +181,82 @@ A draft, not to land before both second measurements (Windows 11 and macOS) are 
 
 **Locking never allows more, and only a yes that knew of the lock counts.** The lock keeps out whoever stands at the computer. The person with their phone is somewhere else.
 
-**What counts as locked.** The person's session is locked, isn't the one in front (another account, a remote session that was cut), or it can't be told. Every kind of lock counts the same, by hand, after a pause or by closing the lid, since a system may not say which it was. It is looked at right before each step, not once for a call.
+**What counts as locked.** The person's session is locked, isn't the one in use (another account is in front, a remote session was cut), or it can't be told, also where two signs disagree. A remote session that somebody is working in isn't locked. Every kind of lock counts the same, by hand, after a pause or by closing the lid, since a system may not say which it was. It is looked at right before each step, not once for a call, and once more right after it.
 
 | While it is locked | |
 |---|---|
-| Reading | as when it is unlocked, by the same rules for apps and websites. There is no picture of the whole screen |
+| Reading | as when it is unlocked, by the same rules for apps and websites, and with the same questions. There is no picture of the whole screen. A yes to such a question lets nothing but reading through while it is locked |
 | A step that a rule says "never" to | refused, as always |
-| A step that can't work behind the lock: it needs the front, or this kind of control doesn't take it there | refused before anybody is asked. The agent hears that the computer is locked and that this step has to wait until it is unlocked |
-| Any other step, also one that nobody would be asked about otherwise | asked about, for exactly this step |
+| A step that can't work behind the lock: it needs the front, or this kind of control doesn't take it there, or that kind wasn't measured | refused before anybody is asked. The agent hears that the computer is locked and that this step has to wait until it is unlocked |
+| Any other step, also one that nobody would be asked about otherwise | asked about, for exactly this step. Each has a question of its own |
 | The lock screen, a prompt for a password, Windows' question for an administrator | never touched. thirdhand never unlocks anything |
+
+The rows are gone through from the top, and the first that fits holds.
+
+**What thirdhand says of a step there has to be true.** Behind the lock an app can do a step and report that it failed. So a step that was sent and isn't seen to have worked is told as "It isn't known whether this was done. Look first.", and never as failed. The same holds if the computer was locked or unlocked while the step was being done: between the look and the press there is a moment that nothing can close.
 
 **What doesn't stretch to a locked computer:** the level Full, a rule that allows, an "Always" from before, an "Allow for this job", and "Never ask me", whoever's it is. A step that only they let through is asked about.
 
 **The question.**
 
-- It says so first, in a line of its own: "Your PC is locked." (on a Mac, "Your Mac is locked."). On Windows the line stands in Q, so it is signed too.
-- It offers `once` alone.
-- In a chat it has `"dev.thirdhand/locked": true` in its `_meta`. **PurePoint never answers such a one by itself**, also with "Never ask me" on. Its answer to any other question is the same as the person's yes, and thirdhand can't tell the two apart.
-- **Only a client gets it that names `dev.purepoint/locked-question`**, and is vouched for, or on Windows `dev.purepoint/signed-question`. For one that doesn't, the question rests with `locked` if the client can do that. Otherwise nothing is done, and the agent hears at once: "The computer is locked, so the person can't be asked. Nothing was done at that step."
-- thirdhand's own window can't be answered then, so no question goes there and no minute runs. One that is open there when the computer locks rests in the same way.
+- It says so first, in a line of its own: "Your PC is locked." (on a Mac, "Your Mac is locked."). Where it only counts as locked: "Your PC counts as locked: another account is in front, or it can't be told."
+- It offers `once` alone, and is about the step, with its app or website. It is never about a place alone: PurePoint writes such a question itself, and doesn't show thirdhand's `message`.
+- **In a chat the line is PurePoint's**, so it takes none of the 300 characters. It comes from `"locked": "locked"` or `"locked": "counts"` in the mark itself, `dev.purepoint/person-only`, beside `app`. It isn't a name of its own in `_meta`: a PurePoint that doesn't know one ignores it, and with "Never ask me" on says yes. A field in the mark that it doesn't know makes the question wrong, and nobody says yes.
+- **PurePoint never answers such a one by itself**: not with "Never ask me" on, not if that is turned on while the question is open, and not with an answer from before.
+- **A yes has to say that it knew**: `"dev.purepoint/locked": true` in its `_meta`, beside `answered-by`. PurePoint writes it only where the press of the person comes in. Without it the yes is none, since `answered-by` is the same for its "Never ask me".
+- **Only a client gets it that names `dev.purepoint/locked-question`**, and is vouched for. PurePoint names it only if every one of its daemons on the way to the person knows the field.
+- **On Windows it goes to the phones**, to a client that names `dev.purepoint/signed-question`. The line is the first of `words` in Q, so it is signed too. It needs no field of its own: thirdhand knows from having written it whether a question had it, as with `job`, and doesn't look for its words. An app's text that says the same only makes a question look stricter. The `message` around Q is then "An agent needs your leave. Answer on your phone."
+- **Who can't get it:** the question rests with `locked` if the client can do that. If it can't, or no phone is connected on Windows, nothing is done, and the agent hears at once: "The computer is locked, so the person can't be asked. Nothing was done at that step."
+- thirdhand's own window can't be answered then, so no question goes there and no minute runs. One that is open there when the computer locks rests in the same way, or is over if the client can't do that. If it is open on a phone too, it goes on there.
 
 **The yes.** After it the window is read again and the step judged again, as part 3 says. Besides:
 
-- **Locked since the question was asked:** that is something that changed, so the yes doesn't count. If the step can work behind the lock, the person is asked once more, with the line about it: whoever locks the PC and leaves has one more tap. If it can't, the question rests with `locked`.
-- **Unlocked since:** the yes counts, if all else is as it was. It was given for the stricter case.
+- **Locked since the question was asked:** that is something that changed, so the yes doesn't count. If the step can work behind the lock, the person is asked once more, with the line about it: whoever locks the PC and leaves has one more tap. If it can't, the question rests with `locked`, or is over if the client can't do that.
+- **Unlocked since:** the yes counts, if all else is as it was. It was given for the stricter case. The line about the lock is the only thing that may differ. The person may be back at the computer, so all that protects them there holds for this step as for any: their window, their cursor, the front.
+- **What counts is how it is when the step is done.** Locked and unlocked again in between is unlocked.
 - **A yes is used up either way.** It never waits for the computer to be unlocked.
 
-**The person has to be able to stop it from where they are.** At a locked computer they see nothing and have no key for it. So thirdhand does a step there only while the client that asked is connected, and a stop from the phone ends the call as the one at the computer does. If that isn't built or doesn't work on a system, thirdhand only reads there while it is locked.
+**Refused, or at rest.** A step that can't work behind the lock is refused only if nobody was asked about it yet. Once the person has seen a question, it isn't lost by locking the computer:
 
-**After unlocking, a note says what was done meanwhile:** each step in the words of its question, with the app and the time, the newest 50, and how many there were before. It stays until the person closes it.
+| The question | The computer | What happens |
+|---|---|---|
+| not asked yet | locked, and the step can't work there | refused, and nobody is asked |
+| not asked yet | locked, and the step works there | asked, with the line |
+| open | locks | it stays open in the chat and on the phone. The yes is looked at as above, a no counts |
+| at rest, then `again` | locked, and the step can't work there | `rests` with `locked` once more |
+| at rest, then `again` | locked, and the step works there | the question, with the line. `changed` is only for what else is different |
+| at rest, then `again` | locked, and the app, the window or the button isn't found | `rests` with `locked`, and not "gone", since it may only be out of reach. That would end the question for good |
+| at rest, then `again` | locked, and a rule says "never" | "never" |
+| at rest since it was locked, then `again` | unlocked | judged anew, as any other |
+
+The 8 hours go on through all of it. No word goes out when the computer is unlocked: the card is there, and can be opened.
+
+**The person has to be able to stop it from where they are.** At a locked computer they see nothing and have no key for it. So thirdhand does a step there only while the client that asked is connected, and a stop from the phone ends the call as the one at the computer does. If that isn't built or doesn't work on a system, thirdhand only reads there while it is locked. **The limit:** the client is PurePoint on the same computer, so its connection doesn't say that the phone still reaches it. Without a network nobody can stop a call that goes on by the setting below. That stands beside the setting.
+
+**After unlocking, a note says what was done meanwhile:** each step in the words of its question, with the app and the time, the newest 50, and how many there were before. A step of which it isn't known whether it was done is there too, and says so. At first the note shows only how many, and the rest once it is pressed, since others may see the screen. It stays until the person closes it. It is only in thirdhand's memory, so it is gone if thirdhand ends before.
 
 **One setting: "Agents may go on working while this PC is locked"** (on a Mac, "this Mac"). It is off at first.
 
 - **On, all that doesn't stretch to a locked computer does**: the level, the rules and the earlier yeses count there as on an unlocked one. A "never", what can't work behind the lock, the lock screen and the stop stay as they are, and so does the note.
-- The person turns it on by hand at the computer while it is unlocked. No phone, no agent and no client can. Off is possible from anywhere the person can answer, and counts at once.
-- **It stands right beside "Never ask me", as a second tick**, so that whoever turns that on to have work go on at night sees it then and not in the morning. _Open: what this tick says at first there. That is the owner's to decide._ Under it: "Without this, agents ask on your phone, or wait, as soon as the PC is locked."
+- The person turns it on by hand at the computer while it is unlocked. No phone, no agent and no client can. Off is possible from anywhere the person can answer, and counts from the next step on.
+- **It stands right beside "Never ask me", as a second tick**, so that whoever turns that on to have work go on at night sees it then and not in the morning. _Open: what this tick says at first there. That is the owner's to decide._ Under it: "Without this, agents ask on your phone, or wait, as soon as the PC is locked." **A phone can turn on "Never ask me" in PurePoint, and this tick never goes with it**, whatever it says at first at the computer. If it is on already, the phone says so before: "Agents also go on while that Mac is locked."
 - The first question about a locked computer says where it is: "You can let agents go on while it is locked, in thirdhand's settings on that PC."
 - **On Windows** it is in thirdhand's settings, kept as "Never ask me" is in part 7: the value `while-locked`, which holds `1`. The note at each start says that it is on.
-- **On a Mac** it is in PurePoint's Settings › Computer use. Only its app can turn it on, with its proof. PurePoint sends it in `dev.purepoint/caller` as `"while_locked": true`. It counts only from a client that is vouched for. A thirdhand that doesn't know it refuses the call, so PurePoint's lowest version has to be one that does.
+- **On Windows `while_locked` from a client counts for nothing**, as its "allow" does.
+- **On a Mac** it is in PurePoint's Settings › Computer use. Only its app can turn it on, with its proof. PurePoint sends it in `dev.purepoint/caller` as `"while_locked": true`. It stands beside `layers` and in none of them, and anything but `true` refuses the call. It counts only from a client that is vouched for. A thirdhand that doesn't know it refuses the call, so PurePoint sends it only to one that does, and leaves it out while it is off.
+  - **PurePoint writes it itself, from the setting of the Mac whose apps they are.** It isn't taken from an agent, a role, a project's file, a phone, or the machine that an agent on another one works on. PurePoint writes all of `dev.purepoint/caller` anew and drops one that came with the call.
+  - Its daemon looks for itself whether the Mac is unlocked when it is turned on. If it can't tell, it isn't.
+  - A call brings its rules once, at its start. So **when it is turned off, PurePoint cancels the calls that run with it**.
+  - It is as safe as "Never ask me" is where PurePoint keeps that, and no safer.
 
-**thirdhand 0.3.0 has to have one of two things**, and the lead decides which once the Mac's numbers are in: all of the above, or this: **while the computer is locked it does nothing but read**, and says at once "The computer is locked. Nothing is done until it is unlocked." Without either, "Never ask me" and Full would work behind the lock without anybody having said so.
+**thirdhand 0.3.0 has to have one of two things**, and the lead decides which once the Mac's numbers are in: all of the above, or this: **while the computer is locked it does nothing but read**, and says at once "The computer is locked. Nothing is done until it is unlocked." A question that was asked before the lock then rests with `locked`, or is over if the client can't do that, and a yes to it does nothing. Without either, "Never ask me" and Full would work behind the lock without anybody having said so.
 
 **To be measured before this lands**, on Windows 11 and on macOS:
 
 | | What depends on it |
 |---|---|
 | whether a value that an app changes behind the lock is read as it is now | the check after the yes. If old text comes back, no step is done while locked |
-| whether a step that says it worked did, seen after unlocking | which kinds of control are refused beforehand |
+| whether a step that says it worked did, seen after unlocking | which kinds of control are refused beforehand, and where thirdhand has to say that it isn't known |
 | what says that it is locked: by hand, after a pause, the lid, a cut remote session, another account in front | what counts as locked |
 | whether a step that opens a dialog comes back, and whether that can be read and closed | whether such a step is refused beforehand |
 
@@ -238,16 +267,27 @@ A draft, not to land before both second measurements (Windows 11 and macOS) are 
 | a step at Full, by an "allow", by an "Always", by an "Allow for this job", and with "Never ask me" on, each | asked about, with `once` alone |
 | the same with the setting on | done, and in the note |
 | a "never", with the setting on | refused |
-| "Never ask me" in PurePoint, and a question with `dev.thirdhand/locked` | the person sees it, and nobody answers for them |
+| "Never ask me" in PurePoint, on before or turned on while the question is open | the person sees it, and nobody answers for them |
+| a yes with `answered-by: person` and without `dev.purepoint/locked` | nothing is done |
+| a PurePoint, or a daemon on the way, that doesn't know `locked` in the mark | no yes comes |
+| "Never ask me" in thirdhand on Windows | the question goes to the phone |
 | a client that doesn't name `dev.purepoint/locked-question` | nothing is asked and nothing done; it rests, or the agent hears why |
 | a step that needs the front, and a value in Chrome | refused, and nobody was asked |
 | it locks between the question and the yes, for a step that works from behind | asked once more, with the line |
+| the same for a step that needs the front, then `again` while it is locked, and once it isn't | `locked`, and the question |
+| `again` while it is locked, and the window isn't found | `locked`, and not "gone" |
 | it unlocks between the question and the yes | done once |
+| the same, and the button has another name now, or the person is typing in that window | not done, as at any time |
+| an app does the step and reports that it failed | "It isn't known", and never "failed" |
+| it locks while a step is being done | "It isn't known", unless it was seen to have worked |
 | it locks between two steps of one call | the second is asked about |
 | the phone's `job` or `always` for such a question | no yes |
 | a stop from the phone in the middle of a call | nothing more is done |
 | `"while_locked": true` from a client that isn't vouched for | counts for nothing |
-| the setting turned on from a phone, by an agent, and while it is locked | refused |
+| the same in a layer, as `"true"` or `1`, or from an agent, a role or another machine | the call is refused, or it counts for nothing |
+| the setting turned on from a phone, also along with "Never ask me", by an agent, and while it is locked | refused, and "Never ask me" alone is on |
+| the setting turned off in the middle of a call | the next step isn't done |
+| an app's text that says "Your PC is locked." in a question from before the lock, then the lock and a yes | the yes doesn't count |
 | whether it is locked can't be told | as if locked |
 
 ## 5. Knowing that the client is PurePoint
