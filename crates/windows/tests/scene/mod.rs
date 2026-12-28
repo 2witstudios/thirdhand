@@ -95,6 +95,8 @@ pub(crate) fn scene(name: &str) -> Scene {
     std::fs::create_dir_all(&folder).unwrap();
     let form = open(&folder, 0, "two");
     let someone = shown(form.front().unwrap());
+    // It asks for the front once more by itself, and a click that comes sooner is undone by that.
+    pause(1000);
     let (engine, call) = at_full();
     Scene { form, someone, folder, engine, call }
 }
