@@ -12,9 +12,7 @@ use crate::{No, classic, clock, ears, focus, quirks};
 
 /// Whether its toolkit has such fields.
 pub(crate) fn is_one(node: &Node) -> bool {
-    // SAFETY: an ordinary call.
-    let wpf = || unsafe { node.element.0.CurrentFrameworkId() }.is_ok_and(|f| f == "WPF");
-    if node.window == 0 { wpf() } else { classic::in_forms(node.window) }
+    focus::framework(node) == "WPF" || classic::in_forms(node.window)
 }
 
 /// Where the focus can go after this field: the next control of its window that does nothing by having it. A tab, a row or a
