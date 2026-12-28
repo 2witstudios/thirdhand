@@ -214,6 +214,8 @@ mod tests {
         assert_eq!(kind(&Action::Write(field(), "secret".into())), "Write Field");
         assert_eq!(kind(&Action::Pick { of: field(), option: field() }), "Pick Field");
         assert_eq!(kind(&Action::Menu(item)), "Menu");
+        let chord = engine::chord::Chord::parse("ctrl+q").unwrap_or_default();
+        assert_eq!(kind(&Action::Keys(chord, Some(field()))), "Keys Field");
         assert_eq!(kind(&Action::Start(Some("private.txt".into()))), "Start");
     }
 }

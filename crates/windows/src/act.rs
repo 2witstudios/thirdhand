@@ -172,6 +172,7 @@ fn go(e: &Element, way: Way) -> Option<windows::core::Result<()>> {
 
 fn press(node: &Node, until: Moment) -> Result<Answer, No> {
     if let Some((Sort::Button, own)) = classic::sort(node) {
+        clock::trace("a press is posted");
         return classic::press(node, own);
     }
     let role = node.control.role;
@@ -205,6 +206,7 @@ fn scrolled_to(node: &Node) -> bool {
 fn click(node: &Node) -> bool {
     // SAFETY: an ordinary call.
     let Ok(r) = (unsafe { node.element.0.CurrentBoundingRectangle() }) else { return false };
+    clock::trace("a click is posted");
     desk::click(node.host, (r.left + r.right) / 2, (r.top + r.bottom) / 2)
 }
 
