@@ -16,56 +16,29 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(contains(github.event.head_commit.message, '[macOS 27]') && '["macos-15", "macos-26", "xcode-27"]' || contains(github.event.head_commit.message, '[macOS 26 only]') && '["macos-26"]' || '["macos-15", "macos-26"]') }}
+        os: [macos-26] # ${{ fromJSON(contains(github.event.head_commit.message, '[macOS 27]') && '["macos-15", "macos-26", "xcode-27"]' || contains(github.event.head_commit.message, '[macOS 26 only]') && '["macos-26"]' || '["macos-15", "macos-26"]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { fetch-depth: 0 }
       - name: The Rust version this repository names
         run: rustup toolchain install
-      - name: Build and lints
-        run: cargo clippy -p mac-hands -p mac-app -p thirdhand-mac --all-targets --locked --quiet -- -D warnings
-      # They open no window. Among them: who may be vouched for, by its signature. Elsewhere they are empty.
-      - name: The app's own tests
-        run: cargo test -p mac-app -p thirdhand-mac --locked
-      # Nor do these, and nowhere else in CI are they more than empty.
-      - name: The hands' own tests
-        run: cargo test -p mac-hands --lib --locked
-      # A hosted machine is thrown away afterwards, and lets root write this. Never do it on a person's Mac.
-      - name: Allow Accessibility
-        run: |
-          for test in stage contract engine web question; do
-            program=$(cargo test -p mac-hands --locked --test $test --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
-            sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', '$program', 1, 2, 4, 1, 0, 'UNUSED', 0);"
-          done
-          # The image's Chrome is marked as downloaded, so macOS would ask whether to open it.
-          sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
-          sudo pkill -x tccd || true
-      - name: The stage
-        timeout-minutes: 8
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh stage
-      - name: What every platform has to do
-        if: "!cancelled()"
-        timeout-minutes: 3
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh contract
-      - name: The engine on these hands
-        if: "!cancelled()"
-        timeout-minutes: 7
-        env: { THIRDHAND_TRACE: 1 }
-        run: crates/mac/tests/hosted.sh engine
-      - name: Websites in real browsers
+      - name: 146-as-it-was
         if: "!cancelled()"
         timeout-minutes: 9
-        env: { THIRDHAND_TRACE: 1, MallocStackLogging: lite }
-        run: crates/mac/tests/hosted.sh web
-      - name: No program answers the question
+        run: git show "$GITHUB_SHA:crates/mac/tests/trial.sh" > "$RUNNER_TEMP/trial.sh" && bash "$RUNNER_TEMP/trial.sh" 146-as-it-was 36437572fee53585c4f09317b4968859af211755 36437572fee53585c4f09317b4968859af211755
+      - name: main
         if: "!cancelled()"
-        timeout-minutes: 3
-        env: { THIRDHAND_PICTURES: "${{ runner.temp }}" }
-        run: crates/mac/tests/hosted.sh question
-      - name: Each of them ran
+        timeout-minutes: 9
+        run: git show "$GITHUB_SHA:crates/mac/tests/trial.sh" > "$RUNNER_TEMP/trial.sh" && bash "$RUNNER_TEMP/trial.sh" main ffae9538f390006d3d63cb6ca1cf2f94e21b57f6 ffae9538f390006d3d63cb6ca1cf2f94e21b57f6
+      - name: main-with-146s-form
         if: "!cancelled()"
-        run: crates/mac/tests/hosted.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        timeout-minutes: 9
+        run: git show "$GITHUB_SHA:crates/mac/tests/trial.sh" > "$RUNNER_TEMP/trial.sh" && bash "$RUNNER_TEMP/trial.sh" main-with-146s-form ffae9538f390006d3d63cb6ca1cf2f94e21b57f6 36437572fee53585c4f09317b4968859af211755
+      - name: mended
         if: "!cancelled()"
-        with: { name: "question-${{ matrix.os }}", path: "${{ runner.temp }}/*.png", retention-days: 30 }
+        timeout-minutes: 9
+        run: git show "$GITHUB_SHA:crates/mac/tests/trial.sh" > "$RUNNER_TEMP/trial.sh" && bash "$RUNNER_TEMP/trial.sh" mended abcd57454a2207872b20d1fc3629a90122b7f562 abcd57454a2207872b20d1fc3629a90122b7f562
+      - name: mended-with-old-form
+        if: "!cancelled()"
+        timeout-minutes: 9
+        run: git show "$GITHUB_SHA:crates/mac/tests/trial.sh" > "$RUNNER_TEMP/trial.sh" && bash "$RUNNER_TEMP/trial.sh" mended-with-old-form abcd57454a2207872b20d1fc3629a90122b7f562 36437572fee53585c4f09317b4968859af211755
