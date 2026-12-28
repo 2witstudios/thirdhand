@@ -242,6 +242,7 @@ fn step(c: &mut Chance, app: &FakeApp) -> Value {
         (_, 3) if !app.items.is_empty() => {
             json!({"do": "menu", "target": c.of::<Item>(&app.items).path.join(" > ")})
         }
+        (Role::Field | Role::Area, 4) => json!({"do": "click", "target": target}),
         (Role::Field | Role::Area, _) => json!({"do": "type", "target": target, "text": word}),
         (Role::Slider | Role::Stepper, _) => {
             json!({"do": "type", "target": target, "text": c.below(100).to_string()})
