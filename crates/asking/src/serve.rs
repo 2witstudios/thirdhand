@@ -5,13 +5,15 @@ use std::hash::{BuildHasher, RandomState};
 use std::io::{BufRead, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::Scope;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use crate::chat::Chat;
-use crate::question::{Reply, Talk, Waiting};
+use crate::question::{News, Reply, Talk, Waiting};
 use crate::rpc::{
     self, Client, INVALID_PARAMS, INVALID_REQUEST, Kind, Message, NO_SUCH_METHOD, Request, Wrong,
 };
@@ -19,6 +21,9 @@ use crate::{About, Done, Program, lines};
 
 /// More at once than any agent has use for.
 const MOST: usize = 32;
+
+/// How long a question elsewhere waits for the client to be told of it.
+const NEWS: Duration = Duration::from_millis(100);
 
 /// Uses of tools with what each was given, by a number of their own.
 type Open<U, C> = HashMap<u64, (Arc<Talk<C>>, Arc<U>)>;
@@ -125,12 +130,35 @@ impl<'p, P: Program> Connection<'p, P> {
                 }
                 (waiting, Kind::Complete, result)
             }
-            Reply::Elsewhere { news: (token, count), why, most } => {
-                return self.send(&rpc::elsewhere(&token, count, self.about.name, &why, most.as_secs()));
-            }
         };
         lock(&self.calls).remove(&waiting.id.to_string());
         self.send(&rpc::result(&self.about, &waiting.id, waiting.modern, kind, result));
+    }
+
+    /// Tells a client that the person is asked elsewhere, before they are if that is quick. On a thread of its own: a client
+    /// that doesn't read would keep the window from coming, and the app from everyone, past the person's stop.
+    fn tell<'s, 'e>(
+        &'s self,
+        scope: &'s Scope<'s, 'e>,
+        talk: Arc<Talk<P::Caller>>,
+        news: News,
+        why: Option<&'static str>,
+        most: Duration,
+    ) {
+        let (tell, told) = channel();
+        scope.spawn(move || {
+            let find = || why.map_or_else(|| self.program.why_elsewhere(), str::to_owned);
+            let Ok(why) = catch_unwind(AssertUnwindSafe(find)) else { return };
+            let line = rpc::elsewhere(&news.0, news.1, self.about.name, &why, most.as_secs());
+            let mut out = lock(&self.out);
+            // It may have had to wait until the client read again.
+            if talk.wants(&news) {
+                let _ = lines::say(&mut *out, &line);
+            }
+            drop(out);
+            let _ = tell.send(());
+        });
+        let _ = told.recv_timeout(NEWS);
     }
 
     fn take<'s, 'e>(&'s self, scope: &'s Scope<'s, 'e>, message: &Value) {
@@ -244,7 +272,8 @@ impl<'p, P: Program> Connection<'p, P> {
         let (asks, plans) = (about.asks, about.plans);
         scope.spawn(move || {
             let (token, send) = (|| self.token(), |reply| self.reply(reply));
-            let chat = Chat { talk: &talk, asks, plans, token: &token, send: &send };
+            let tell = |news, why, most| self.tell(scope, Arc::clone(&talk), news, why, most);
+            let chat = Chat { talk: &talk, asks, plans, token: &token, send: &send, tell: &tell };
             // Without an answer the agent would wait for ever, and the call would keep its place.
             let run = AssertUnwindSafe(|| self.program.run(&what, caller, &chat));
             let out = catch_unwind(run).unwrap_or_else(|_| {

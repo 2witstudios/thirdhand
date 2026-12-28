@@ -25,6 +25,8 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// What agents and people hear while it is being exchanged for another version.
 const UPDATING: &str = "thirdhand is being updated, so nothing was done. Try again in a few seconds.";
 const GO_ON: &str = "Let agents use this computer's apps again?";
+/// The most rules and layers that a stranger's agent can have. Each may be looked at for each of the others.
+const MOST_RULES: usize = 500;
 /// How long an update waits for a moment without calls or questions.
 const LULL: Duration = Duration::from_secs(20);
 
@@ -282,7 +284,15 @@ impl Program for Client<'_> {
         let Known { mut caller, speaks_for_person } = self.host.who.is(&self.peer, says);
         // A rule that was left out could have been a "never".
         let missing = || speaks_for_person.then(|| Err("`dev.purepoint/caller` is missing.".to_owned()));
-        let sent = given.map(Caller::read).or_else(missing).transpose();
+        let few = |sent: Caller| {
+            let all: usize = sent.layers.iter().map(|l| l.rules.len() + 1).sum();
+            if speaks_for_person || all <= MOST_RULES {
+                Ok(sent)
+            } else {
+                Err("They are too many.".to_owned())
+            }
+        };
+        let sent = given.map(|given| Caller::read(given).and_then(few)).or_else(missing).transpose();
         let sent =
             sent.map_err(|why| format!("The rules for this agent can't be read, so nothing is done. {why}"))?;
         caller.own = std::mem::take(&mut caller.layers);
@@ -297,6 +307,10 @@ impl Program for Client<'_> {
         Ok(Known { caller, speaks_for_person })
     }
 
+    fn why_elsewhere(&self) -> String {
+        self.host.who.why(&self.peer)
+    }
+
     fn run(&self, what: &Tool, caller: Known, chat: &Chat<'_, Known>) -> Done {
         let Some(_running) = self.host.work.begin() else {
             return Done { text: UPDATING.into(), failed: true, used: None };
@@ -306,8 +320,7 @@ impl Program for Client<'_> {
         let told = self.told.swap(lost.is_some(), Ordering::Relaxed);
         // Who asks in the chat and is told of the window has a question that is too long.
         let speaks = caller.speaks_for_person;
-        let why = || if speaks { TOO_LONG.to_owned() } else { self.host.who.why(&self.peer) };
-        let tells = |most| chat.asks_elsewhere(why, most);
+        let tells = |most| chat.asks_elsewhere(speaks.then_some(TOO_LONG), most);
         let through = Through {
             chat,
             in_chat: self.host.in_chat,

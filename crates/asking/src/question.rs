@@ -182,7 +182,7 @@ pub(crate) struct Waiting {
     pub(crate) id: Value,
     pub(crate) modern: bool,
     /// By what its client knows news of it, if it wants any, and how often it had some.
-    pub(crate) news: Option<(Value, u64)>,
+    pub(crate) news: Option<News>,
 }
 
 /// One use of a tool, from the first request to the answer, through as many requests as it takes.
@@ -300,11 +300,17 @@ impl<C> Talk<C> {
     }
 
     /// The next news of the request that waits, if its client wants any.
-    pub(crate) fn news(&self) -> Option<(Value, u64)> {
+    pub(crate) fn news(&self) -> Option<News> {
         let mut state = self.state();
         let (token, count) = state.waiting.as_mut()?.news.as_mut()?;
         *count += 1;
         Some((token.clone(), *count))
+    }
+
+    /// Whether that news is still any, or the request has had its answer.
+    pub(crate) fn wants(&self, news: &News) -> bool {
+        let state = self.state();
+        !state.ended && state.waiting.as_ref().is_some_and(|w| w.news.as_ref() == Some(news))
     }
 
     /// Who brought the last answer, once.
@@ -349,20 +355,11 @@ impl<C> Talk<C> {
     }
 }
 
+/// By what a client knows news of a request, and how many there were with this one.
+pub(crate) type News = (Value, u64);
+
 /// Something to send for a tool.
 pub(crate) enum Reply {
-    Done {
-        waiting: Waiting,
-        done: Done,
-    },
-    Ask {
-        waiting: Waiting,
-        result: Value,
-    },
-    /// That the person is asked elsewhere, why, and for how long. The answer is still to come.
-    Elsewhere {
-        news: (Value, u64),
-        why: String,
-        most: Duration,
-    },
+    Done { waiting: Waiting, done: Done },
+    Ask { waiting: Waiting, result: Value },
 }

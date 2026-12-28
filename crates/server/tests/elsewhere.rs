@@ -4,12 +4,14 @@
 
 mod common;
 
+use std::io::{Read, Write};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::asking::{form, says};
 use common::{Client, Desk, LONG, caller, has, read};
+use engine::guard::FOR_FILES;
 use serde_json::{Value, json};
 use server::{Known, Peer, Strangers, Who};
 
@@ -185,4 +187,104 @@ fn what_a_stranger_asks_the_person_about_is_asked() {
     assert!(!ok, "{text}");
     has(&text, "didn't allow it");
     assert_eq!(desk.person.asked.lock().unwrap()[0].caller, "tests");
+}
+
+/// One that asks for much and reads nothing: then nothing more can be written to it.
+#[test]
+fn a_client_that_reads_nothing_keeps_neither_the_window_nor_the_app() {
+    let desk = form();
+    desk.person.away.store(true, Ordering::SeqCst);
+    desk.person.pace.slow.store(500, Ordering::SeqCst);
+    let (mut from, mut to, end) = desk.connect(None);
+    to.write_all(b"{\"thirdhand\":1,\"want\":\"mcp\"}\n").unwrap();
+    let mut client = desk.friend();
+    client.caller = None;
+    let mut steps = risky(&["Import"]);
+    let slow = json!({"do": "click", "target": "Newsletter"});
+    steps["arguments"]["steps"].as_array_mut().unwrap().insert(0, slow);
+    let (_, line) = client.message("tools/call", steps);
+    let mut call: Value = serde_json::from_str(&line).unwrap();
+    call["params"]["_meta"]["progressToken"] = json!(1);
+    to.write_all(format!("{call}\n").as_bytes()).unwrap();
+    // While the first step is done.
+    for _ in 0..100 {
+        to.write_all(format!("{}\n", client.message("tools/list", json!({})).1).as_bytes()).unwrap();
+    }
+    let began = Instant::now();
+    while desk.person.asked.lock().unwrap().is_empty() {
+        assert!(began.elapsed() < LONG, "the window never came");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(desk.host.stop());
+    desk.host.go_on().unwrap();
+    let began = Instant::now();
+    let look = desk.client().ask("tools/call", json!({"name": "look", "arguments": {"app": "Form"}}));
+    assert!(read(&look).0 && began.elapsed() < Duration::from_secs(5), "{look}");
+    // It was as full as it had to be.
+    let mut all = String::new();
+    drop(to);
+    from.read_to_string(&mut all).unwrap();
+    assert!(all.len() > 2 * 65536, "{}", all.len());
+    // Whenever it reads again, news of a window never comes after the answer.
+    let news = all.lines().position(|l| l.contains("asked-in-window"));
+    let answer = all.lines().position(|l| l.contains("Stopped by the person")).unwrap();
+    assert!(news.is_none_or(|news| news < answer), "{news:?} {answer}");
+    end.recv_timeout(LONG).unwrap();
+}
+
+/// Takes long to find out why.
+struct Slow;
+
+impl Who for Slow {
+    fn is(&self, _: &Peer, says: &str) -> Known {
+        Known { caller: caller(says), speaks_for_person: false }
+    }
+    fn why(&self, _: &Peer) -> String {
+        std::thread::sleep(Duration::from_millis(400));
+        "late".to_owned()
+    }
+}
+
+#[test]
+fn news_that_is_late_holds_nothing_up_and_isnt_told_any_more() {
+    let mut desk = form();
+    desk.host = Arc::new(Desk::host_with(&desk.fake, &desk.person, &desk.note, Box::new(Slow)));
+    let mut c = stranger(&desk);
+    let id = post(&mut c, risky(&["Import"]), &json!(1));
+    assert_eq!(c.any(LONG).unwrap()["id"], id);
+    assert_eq!(c.any(Duration::from_millis(600)), None);
+}
+
+/// Each rule may be looked at for each of the others, while the app is this agent's.
+#[test]
+fn a_stranger_has_no_rules_by_the_thousand() {
+    let look = || json!({"name": "look", "arguments": {"app": "Form"}});
+    let many = |n: usize| {
+        let one = |i| json!({"id": format!("{i}"), "app": "com.example.other", "answer": "never"});
+        rules("full", &(0..n).map(one).collect(), &json!([]))
+    };
+    let desk = form();
+    for (mut c, n, fine) in
+        [(desk.client(), 499, true), (desk.client(), 500, false), (desk.friend(), 2000, true)]
+    {
+        c.caller = Some(many(n));
+        let (ok, text) = read(&c.ask("tools/call", look()));
+        assert_eq!((ok, text.contains("too many")), (fine, !fine), "{n}: {text}");
+    }
+}
+
+/// Our own names for rules say something to the person. Another's rule of that name doesn't.
+#[test]
+fn a_rule_that_is_called_like_one_of_ours_says_nothing_for_us() {
+    let desk = form();
+    let mut c = desk.client();
+    let ours = json!([{"id": "in", "app": "*", "answer": "allow"},
+        {"id": "always/files", "what": "unclear", "app": "*", "answer": "ask"}]);
+    c.caller = Some(rules("full", &ours, &json!([])));
+    c.ask(
+        "tools/call",
+        json!({"name": "act", "arguments": {"app": "Form", "steps": [{"do": "click", "target": "Import"}]}}),
+    );
+    let what = desk.person.asked.lock().unwrap()[0].what.clone();
+    assert!(!what.contains(FOR_FILES), "{what}");
 }

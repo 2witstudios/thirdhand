@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use crate::answer::{Answer, Why};
-use crate::question::{Question, Reply, Talk};
+use crate::question::{News, Question, Reply, Talk};
 
 /// What a use of a tool has of the client that asked for it.
 pub struct Chat<'a, C = ()> {
@@ -12,6 +12,7 @@ pub struct Chat<'a, C = ()> {
     pub(crate) plans: bool,
     pub(crate) token: &'a (dyn Fn() -> String + Sync),
     pub(crate) send: &'a (dyn Fn(Reply) + Sync),
+    pub(crate) tell: &'a (dyn Fn(News, Option<&'static str>, Duration) + Sync),
 }
 
 impl<C> Chat<'_, C> {
@@ -37,10 +38,11 @@ impl<C> Chat<'_, C> {
     }
 
     /// Tells the client at once that the person is asked in the program's own window for so long, and why not in its chat.
-    /// Only one is told that says it can ask them, and that wants news of this call.
-    pub fn asks_elsewhere(&self, why: impl FnOnce() -> String, most: Duration) {
+    /// Only one is told that says it can ask them, and that wants news of this call. Without a `why` it is
+    /// [`why_elsewhere`](crate::Program::why_elsewhere). A client that doesn't read holds nothing up.
+    pub fn asks_elsewhere(&self, why: Option<&'static str>, most: Duration) {
         if let Some(news) = self.asks.then(|| self.talk.news()).flatten() {
-            (self.send)(Reply::Elsewhere { news, why: why(), most });
+            (self.tell)(news, why, most);
         }
     }
 
