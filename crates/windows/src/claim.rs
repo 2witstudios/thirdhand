@@ -95,6 +95,31 @@ pub(crate) fn number(window: isize) -> u64 {
     std::iter::successors(Some(window), |w| owner(*w)).take(20).last().unwrap_or(window) as u64
 }
 
+/// Which window was the app's first at each read, with its title and the tab that was up. The agent was shown one of them, and the engine
+/// knows which: it says when that read began.
+#[derive(Default)]
+pub(crate) struct Shown(Vec<(Moment, isize, String, Tabs)>);
+
+impl Shown {
+    pub(crate) fn read(&mut self, at: Moment, window: isize, tabs: Tabs) {
+        let title = desk::title(window);
+        // The engine reads many times in a call. Only what changed is kept.
+        if self.0.last().is_none_or(|(_, w, was, had)| (*w, was, *had) != (window, &title, tabs)) {
+            if self.0.len() >= MOST {
+                self.0.remove(0);
+            }
+            self.0.push((at, window, title, tabs));
+        }
+    }
+
+    /// Whether it was this one, and is as it was then.
+    pub(crate) fn is_still(&self, at: Moment, window: isize, tabs: &HashMap<isize, Tabs>) -> bool {
+        let shown = self.0.iter().rfind(|(read, ..)| *read <= at);
+        let up = tabs.get(&window).copied().unwrap_or_default();
+        shown.is_some_and(|(_, w, title, had)| *w == window && *had == up && *title == desk::title(window))
+    }
+}
+
 impl Facts {
     /// The agent whose step this is. From its first one on, a window that is there already isn't its own before it uses
     /// something in it.
@@ -207,8 +232,15 @@ impl Facts {
         self.mine().map_or(Err(UNTOLD), |(_, claim, _)| claim.may_in(field)).map_err(No::Cannot)
     }
 
-    /// Whether a key or a command may go to this window of an app. `cursor` takes time, so it is asked only where it matters.
-    pub(crate) fn may(&mut self, pid: u32, window: isize, cursor: impl FnOnce() -> Cursor) -> Result<(), No> {
+    /// Whether a key or a command may go to this window of an app. `shown`: see [`Claim::may_first`]. `cursor` takes time, so it is asked only
+    /// where it matters.
+    pub(crate) fn may(
+        &mut self,
+        pid: u32,
+        window: isize,
+        shown: Option<Moment>,
+        cursor: impl FnOnce() -> Cursor,
+    ) -> Result<(), No> {
         // Windows leaves out those that aren't a desktop app's.
         let known = self.open.as_ref().is_some_and(|open| open.contains(&(window as u64)));
         if self.waits.iter().any(|(_, (w, ..))| *w == window) {
@@ -217,8 +249,11 @@ impl Facts {
         let window = number(window);
         let born = self.born.get(&window).copied();
         let Some((_, claim, _)) = self.mine().filter(|_| known) else { return Err(No::Cannot(UNTOLD)) };
-        let cursor = if claim.wants_cursor(window) { cursor() } else { Cursor::Unknown };
         let person = |window: Option<u64>, since| used_after(pid, window, born, since);
+        if claim.may_first(InUse::Window(window), shown, person) {
+            return Ok(());
+        }
+        let cursor = if claim.wants_cursor(window) { cursor() } else { Cursor::Unknown };
         claim.may(InUse::Window(window), cursor, person).map_err(No::Cannot)
     }
 }

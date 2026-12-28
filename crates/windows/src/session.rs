@@ -13,7 +13,7 @@ use engine::view::{Control, File, Id, Role, View};
 
 use windows::Win32::UI::Accessibility::{UIA_NamePropertyId, UIA_PaneControlTypeId};
 
-use crate::claim::{Facts, Tabs};
+use crate::claim::{Facts, Shown, Tabs};
 use crate::desk::Win;
 use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
@@ -44,6 +44,9 @@ pub(crate) struct Session {
     pub(crate) unfolded: Vec<Id>,
     /// The pop-ups that were opened here. A page can leave one open.
     pub(crate) popups: Popups,
+    /// For what may be a first step here: when the read began that the agent was shown last.
+    pub(crate) first: Option<Moment>,
+    shown: Shown,
     /// The windows that had something in them.
     full: Vec<isize>,
     /// The rows of long tables, if reading only what is in view loses nothing else.
@@ -127,6 +130,8 @@ impl Session {
             nodes: HashMap::new(),
             unfolded: Vec::new(),
             popups: Popups::default(),
+            first: None,
+            shown: Shown::default(),
             full: Vec::new(),
             tables: None,
             lists: Lists::new(),
@@ -177,7 +182,10 @@ impl Session {
         facts.look(&tabs);
         let (told, mut asks) = (self.in_front() || self.focus(&windows).is_some(), false);
         let cursor = |w| if told { self.cursor(&windows, w) } else { Cursor::Free };
-        let mut may = |w| facts.may(self.pid, w, || (asks = !told, cursor(w)).1);
+        let mut may = |w| {
+            let shown = self.first.filter(|at| self.shown.is_still(*at, w, &tabs));
+            facts.may(self.pid, w, shown, || (asks = !told, cursor(w)).1)
+        };
         let front = desk::front().filter(|w| *w != window && desk::owner(*w) == self.pid);
         let may = front.map_or(Ok(()), &mut may).and_then(|()| may(window));
         self.facts = facts;
@@ -269,6 +277,10 @@ impl Session {
         let default = controls.iter().find(|c| c.role == Role::Button && self.presses_with_return(c.id));
         let default = default.map(|c| c.id).or(self.default).filter(|id| self.nodes.contains_key(id));
         let (focus, files) = (self.focus(&windows), self.open_files(&windows));
+        if let Some(first) = windows.first() {
+            let up = self.tabs().get(&first.handle).copied().unwrap_or_default();
+            self.shown.read(at, first.handle, up);
+        }
         self.told = focus.filter(|id| !self.nodes.contains_key(id));
         let view = View { at, focus, default, files, cut, loading, controls };
         self.last = Some(Last { view: view.clone(), ended: clock::now(), heard, whole });

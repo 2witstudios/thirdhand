@@ -3,13 +3,11 @@
 //! what it finds out. What it can't find out it says too, and that always counts for the person.
 
 mod bar;
-mod plain;
 
 use std::collections::BTreeSet;
 use std::time::Duration;
 
 pub use bar::{BAR, Own};
-pub use plain::{Plainly, plain_item, plain_key};
 
 use crate::hands::Moment;
 
@@ -173,18 +171,15 @@ impl Claim {
         if mine.is_none() && cursor != Cursor::Free { Err(DRAFT) } else { Ok(()) }
     }
 
-    /// The same for a [`plain_key`] or a [`plain_item`]. That also goes where the agent used nothing yet, unless the person is in that window
-    /// or used it since the agent looked at it. It gives the agent no claim: what comes next is asked by the old rule.
-    pub fn may_plainly(
+    /// Whether what may be a first step goes where [`may`](Self::may) refuses. `shown`: when the agent last saw this very window in an answer,
+    /// if it still has the same title and the same tab. Ask it last too. It is no use of the window.
+    pub fn may_first(
         &self,
         window: InUse,
-        cursor: Cursor,
-        now: Plainly,
+        shown: Option<Moment>,
         person: impl Fn(Option<u64>, Moment) -> bool,
-    ) -> Result<(), &'static str> {
-        let since = now.looked.map(|at| Moment(at.0.saturating_sub(BEFORE)));
-        let theirs = |w: u64| now.theirs || since.is_none_or(|at| person(Some(w), at));
-        let goes = matches!(window, InUse::Window(w) if now.told && !self.shut && !theirs(w));
-        if goes { Ok(()) } else { self.may(window, cursor, person) }
+    ) -> bool {
+        let since = shown.map(|at| Moment(at.0.saturating_sub(BEFORE)));
+        matches!(window, InUse::Window(w) if !self.shut && since.is_some_and(|at| !person(Some(w), at)))
     }
 }
