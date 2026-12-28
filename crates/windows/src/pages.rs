@@ -135,6 +135,9 @@ pub(crate) fn focus(pid: u32, node: &Node, until: Moment) -> Result<Answer, No> 
     let unfolded = std::mem::take(&mut *lock(&UNFOLDED));
     let anew = unfolded.contains(&pid);
     lock(&UNFOLDED).extend(unfolded.into_iter().filter(|p| *p != pid));
+    if !anew && has_focus(node) {
+        return Ok(Answer::Shown);
+    }
     let old = node.element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
     let Some(old) = old else {
         let has = !anew && has_focus(node);
