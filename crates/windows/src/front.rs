@@ -286,6 +286,7 @@ fn came(window: isize, when: Moment) -> bool {
         s.last = window;
         Some((None, went))
     });
+    clock::trace(&format!("came {pid} called {called:?} noted {noted:?}"));
     let Some((back, went)) = noted else { return false };
     let back = back.filter(|_| left != Some(Left::Unclear));
     CAME.notify_all();

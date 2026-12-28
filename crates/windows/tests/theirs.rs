@@ -398,3 +398,29 @@ fn an_app_comes_to_stay_only_if_they_called_it() {
     }
     assert!(wrong.is_empty(), "{wrong:?}");
 }
+
+/// Measures: they click in the app while steps go on in it from behind.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn click_while() {
+    let folder = folder("while");
+    let form = open(&folder, 0, "form");
+    let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    it_is_theirs(theirs);
+    let rounds: usize = std::env::var("ROUNDS").unwrap().parse().unwrap();
+    let mut wrong = 0;
+    for n in 0..rounds {
+        person(&format!("scene {other} {theirs}"));
+        let before = last_input();
+        let on = at_work();
+        wait(&form.hands, "the zero move", || last_input() != before);
+        eprintln!("ROUND {n}, {other} is the agent's, {theirs} theirs");
+        person(&format!("clicks {other}"));
+        pass(&form.hands, 700);
+        let right = form.front() == Some(other);
+        drop(on);
+        eprintln!("{} {n}", if right { "RIGHT" } else { "WRONG" });
+        wrong += usize::from(!right);
+    }
+    println!("TOTAL {wrong} of {rounds}");
+}

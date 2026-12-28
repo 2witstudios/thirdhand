@@ -361,6 +361,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
 
 /// While the front changes nobody has it, and what they press can be for any app.
 fn touched(switches: bool, app: Option<u32>) {
+    crate::clock::trace(&format!("heard, calls {switches}, app {app:?}"));
     ears().touched.store(tick(), SeqCst);
     lines().iter_mut().filter(|(pid, _)| app.is_none_or(|a| a == **pid)).for_each(|(_, l)| l.used = tick());
     held::let_go();
