@@ -51,6 +51,8 @@ pub(crate) struct Run<'a> {
     pub(crate) grabbed: bool,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
+    /// Every control whose options we asked for. A press that got no answer can still be done, long after another was.
+    pub(crate) opened: Vec<Control>,
     /// Since a `front` step, until a `wait`.
     pub(crate) stays_in_front: bool,
     /// The window before the last step that did something, so a `wait` knows what is new.
@@ -93,6 +95,7 @@ impl<'a> Run<'a> {
             more: Vec::new(),
             grabbed: false,
             unfolded: None,
+            opened: Vec::new(),
             stays_in_front: false,
             before_last: None,
             due: None,
@@ -292,6 +295,9 @@ impl<'a> Run<'a> {
             tries += 1;
             let permit = self.permit(make, &mut said)?;
             self.refs.borrow_mut().acts();
+            if let Action::Unfold(of) = permit.action() {
+                self.opened.push(of.clone());
+            }
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
             let done = if self.stays_in_front && !matches!(permit.action(), Action::Fold(_)) {
@@ -364,6 +370,13 @@ impl<'a> Run<'a> {
         let old: HashSet<&str> = was.texts().collect();
         let new = self.told.texts().filter(|t| !old.contains(t) && !t.ends_with('…'));
         self.said.extend(new.map(|t| (self.at, t.to_owned())));
+    }
+
+    /// Reads the window for the answer once it is quiet. No list of ours is left open, also if it came up only now.
+    pub(crate) fn finish(&mut self, was: &View) -> Result<(), Receipt> {
+        self.settle(was).and_then(|()| self.look(Scope::Whole))?;
+        self.unfolded = self.opened.iter().find(|of| self.seen.options(of.id).next().is_some()).cloned();
+        if self.unfolded.is_some() { self.fold().and_then(|()| self.look(Scope::Whole)) } else { Ok(()) }
     }
 
     /// Waits until the window has stopped changing, and doesn't say it is busy. If the step has no state to show, also for

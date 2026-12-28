@@ -331,7 +331,7 @@ impl Engine {
                 let mut receipts = run.all(&steps);
                 let was = run.before_last.clone().unwrap_or_else(|| first.clone());
                 // Cancelled or gone: what was last seen has to do.
-                let _ = run.settle(&was).and_then(|()| run.look(Scope::Whole));
+                let _ = run.finish(&was);
                 let clicks = run.of_the_person(&mut receipts);
                 let text = report::act(&run, &steps, &receipts, &clicks, &first);
                 // Also when what was done last only couldn't be seen: the rest was asked for, and isn't done.

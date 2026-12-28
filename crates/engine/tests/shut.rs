@@ -31,6 +31,24 @@ fn a_list_whose_options_come_too_late_is_closed_as_well() {
     assert_eq!(desk.fake.world().journal.iter().filter(folds).count(), 1);
 }
 
+/// The first press only seemed lost: it is done long after the second, and after the choice.
+#[test]
+fn a_list_that_comes_up_once_more_is_closed_before_the_answer() {
+    let mut again = 0;
+    for ms in (1_000..1_600).step_by(5) {
+        let desk = plans(&["Free", "Team"]);
+        desk.fake.world().twists.insert(1, Twist::Delay(ms));
+        let out = desk.does(&[("choose", "Plan", "Team")]);
+        assert_eq!(common::confirmed(&out), 1, "{ms}: {}", out.text);
+        let world = desk.fake.world();
+        assert!(!world.apps[0].widgets[1].open && !out.text.contains(STAYS), "{ms}: {}", out.text);
+        // Chosen, and closed after that.
+        let last = world.journal.last().unwrap();
+        again += usize::from(matches!(last.action, Action::Fold(_)));
+    }
+    assert!(again > 3, "{again}");
+}
+
 #[test]
 fn a_list_that_cant_be_closed_is_told() {
     for (steps, step) in [
