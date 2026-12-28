@@ -155,11 +155,15 @@ pub(crate) fn click_in(window: HWND) {
 }
 
 /// A click on the taskbar where it has nothing: between the apps in the middle and the clock.
-pub(crate) fn click_beside_the_apps() {
+pub(crate) fn beside_the_apps() -> (i32, i32) {
     let mut bar = RECT::default();
     // SAFETY: the name outlives the call, and the rectangle lives here.
     unsafe { GetWindowRect(FindWindowW(w!("Shell_TrayWnd"), None).unwrap(), &mut bar) }.unwrap();
-    click(((bar.right - bar.left) * 72 / 100, (bar.top + bar.bottom) / 2));
+    ((bar.right - bar.left) * 72 / 100, (bar.top + bar.bottom) / 2)
+}
+
+pub(crate) fn click_beside_the_apps() {
+    click(beside_the_apps());
 }
 
 /// A click on an app's button on the taskbar.
