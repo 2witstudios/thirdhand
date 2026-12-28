@@ -75,7 +75,7 @@ fn a_click_that_isnt_heard_yet_counts() {
     let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
     let (engine, call) = at_full();
     let mut wrong = Vec::new();
-    for round in 0..12 {
+    for round in 0..std::env::var("ROUNDS").map_or(12, |r| r.parse().unwrap()) {
         let how = ["quick", "held", "after a move of ours", "before a move of ours"][round % 4];
         switch_to(shown(theirs));
         wait(&form.hands, "their app", || form.hands.person().front.theirs == Some(theirs));
@@ -182,4 +182,66 @@ fn only_a_click_that_isnt_heard_yet_is_waited_for() {
     println!("sent back after: a click heard already {slow:?}, an old click {old:?}, moves {moves:?}");
     assert!(slow < NO_WAIT && old < NO_WAIT, "heard already: {slow:?}, an old click: {old:?}");
     assert!(moves < ONE_WAIT, "moves: {moves:?}");
+}
+
+/// How late a click is heard, and with how long a hold the app still stays. For numbers only.
+#[test]
+#[ignore = "measures"]
+fn measures_delay() {
+    let folder = folder("delay");
+    let form = open(&folder, 0, "form");
+    let theirs = form.front().unwrap();
+    let cores = std::thread::available_parallelism().unwrap().get();
+    for load in [0, cores, cores * 4] {
+        let over = std::sync::atomic::AtomicBool::new(false);
+        let mut all = std::thread::scope(|s| {
+            for _ in 0..load {
+                s.spawn(|| while !over.load(std::sync::atomic::Ordering::Relaxed) { std::hint::spin_loop() });
+            }
+            let all = (0..400).map(|_| {
+                pass(&form, 130);
+                let began = form.hands.now();
+                click_in(shown(theirs));
+                while form.hands.person().idle > Duration::from_millis(100) {}
+                form.hands.now().since(began)
+            }).collect::<Vec<_>>();
+            over.store(true, std::sync::atomic::Ordering::Relaxed);
+            all
+        });
+        all.sort();
+        println!("DELAY {load} busy threads on {cores} cores: median {:?}, 95 of 100 {:?}, the last five {:?}, of {}", all[200], all[380], &all[395..], all.len());
+    }
+}
+
+#[test]
+#[ignore = "measures"]
+fn measures_holds() {
+    let folder = folder("holds");
+    let form = open(&folder, 0, "form");
+    let (theirs, other) = (form.front().unwrap(), form.hands.find("Contract").unwrap().run);
+    let (engine, call) = at_full();
+    for hold in [40, 60, 70, 80, 90, 120, 500] {
+        let stayed = (0..10).filter(|_| {
+            switch_to(shown(theirs));
+            wait(&form.hands, "their app", || form.hands.person().front.theirs == Some(theirs));
+            pass(&form, 1300);
+            engine.act(&call, "Contract", &serde_json::json!([{ "do": "click", "target": "News" }]));
+            pass(&form, 100);
+            let mut gone = None;
+            unheard(|| {
+                click_in(shown(other));
+                wait(&form.hands, "the app they clicked in", || in_front() == Some(other));
+                form.hands.person();
+                let began = form.hands.now();
+                while form.hands.now().since(began) < Duration::from_millis(hold) {
+                    if gone.is_none() && in_front() != Some(other) { gone = Some(form.hands.now().since(began)); }
+                    std::thread::yield_now();
+                }
+            });
+            pass(&form, 400);
+            println!("hold {hold}: left the front after {gone:?}");
+            in_front() == Some(other)
+        }).count();
+        println!("HOLD {hold} ms: stayed {stayed} of 10");
+    }
 }

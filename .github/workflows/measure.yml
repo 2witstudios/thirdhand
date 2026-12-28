@@ -1,0 +1,25 @@
+name: Measure
+# A throwaway branch. Never merged.
+on: { push: { branches: ["pu/choice-heard"] } }
+permissions: { contents: read }
+concurrency: { group: "measure-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  rounds:
+    name: "${{ matrix.run }} ${{ matrix.os }}"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], run: [mended 1, mended 2, never, heard, always, forty, numbers] } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - run: rustup toolchain install
+      - run: python plant.py ${{ matrix.run }}
+      - run: ./.github/clear-desktop.ps1
+      - if: "!contains('forty numbers', matrix.run)"
+        run: cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1 heard_yet
+      - if: startsWith(matrix.run, 'mended')
+        run: cargo test -p windows-hands --locked --test theirs -- --ignored --nocapture --test-threads 1 after_it an_app_comes
+      - if: matrix.run == 'forty'
+        env: { ROUNDS: 160 }
+        run: cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1 yet_counts
+      - if: matrix.run == 'numbers'
+        run: cargo test -p windows-hands --locked --test heard -- --ignored --nocapture --test-threads 1 measures
