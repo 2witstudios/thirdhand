@@ -74,17 +74,19 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     }
     /// To the window server it is an open menu of this app's, whatever anybody tells it, and that for 14 s.
     func stand() {
+        let still = NSPanel(
+            contentRect: NSRect(x: 480, y: 560, width: 80, height: 40), styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: false)
+        still.isReleasedWhenClosed = false
         still.level = .popUpMenu
         still.orderFrontRegardless()
-        let ends = Timer(timeInterval: 14, repeats: false) { [self] _ in
-            still.orderOut(nil)
+        let ends = Timer(timeInterval: 14, repeats: false) { _ in
+            // One that is only out of sight stays on the window server's list for a while (macOS 26, run 52290215131) [guess].
+            still.close()
             told("menu stands no longer")
         }
         RunLoop.main.add(ends, forMode: .common)
     }
-    let still = NSPanel(
-        contentRect: NSRect(x: 480, y: 560, width: 80, height: 40), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
-        defer: false)
     let volume = NSSlider(value: 50, minValue: 0, maxValue: 100, target: nil, action: nil)
     let popover = NSPopover()
     let people = NSWindow(

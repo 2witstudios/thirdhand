@@ -4,8 +4,11 @@
 use std::ptr::NonNull;
 
 use objc2_application_services::{AXUIElement, AXValue, AXValueType};
-use objc2_core_foundation::{CFRetained, CFString, CFType, CGPoint};
-use objc2_core_graphics::{CGEventType, CGMouseButton};
+use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGPoint};
+use objc2_core_graphics::{
+    CGEventType, CGMouseButton, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowIsOnscreen,
+    kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerPID,
+};
 
 use super::*;
 
@@ -52,6 +55,21 @@ fn aside(pid: u32) {
             .set_attribute_value(&CFString::from_static_str("AXPosition"), &at)
     };
     assert_eq!(said.0, 0, "their window can't be moved");
+}
+
+/// The windows of this app on every desktop, also those out of sight: the number, the level and whether it is on the screen.
+fn of_app(pid: u32) -> Vec<(i64, i64, bool)> {
+    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionAll, 0).unwrap();
+    // SAFETY: it is a list of such dictionaries, as its documentation says.
+    let all: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(all) };
+    let of = |w: &CFDictionary<CFString, CFType>| {
+        let number = |key| w.get(key)?.downcast_ref::<CFNumber>()?.as_i64();
+        // SAFETY: names that the system defines and never changes.
+        let (id, level, owner, seen) =
+            unsafe { (kCGWindowNumber, kCGWindowLayer, kCGWindowOwnerPID, kCGWindowIsOnscreen) };
+        (number(owner)? == i64::from(pid)).then_some((number(id)?, number(level)?, w.get(seen).is_some()))
+    };
+    all.iter().filter_map(|w| of(&w)).collect()
 }
 
 /// The next letter that they type has to be in their app, and nothing may have pressed the form's Cancel.
@@ -175,7 +193,9 @@ pub(super) fn stands(folder: &Path) {
     assert!(words(&second).contains("still stands open"), "{}", words(&second));
     assert_eq!(count(&form.told(), "menu asked Quick"), 0, "another list was opened");
     form::wait("it to be gone", || gone().then_some(()));
+    println!("       told to be gone, and the window server has {:?}", of_app(form.run));
     pause(1100);
+    println!("       1.1 s later it has {:?}", of_app(form.run));
     let third = engine.act(&call(), "Contract", &quick);
     assert!(matches!(third.receipts.last(), Some(Receipt::Confirmed(_))), "{:?}", third.receipts);
     letter_is_theirs(&form);

@@ -48,6 +48,27 @@ pub(crate) fn is_for_a_dialog(s: &Session, chord: &Chord, until: Moment) -> Resu
     Ok(chord.commands() && !edits && s.in_dialog(until)?)
 }
 
+/// In every text field of a Mac these with ctrl put in text or take some out, by the system's own list (AppKit's StandardKeyBinding.dict,
+/// macOS 27.2). The engine knows only y for such.
+const EDITS: [&str; 9] = ["h", "d", "k", "o", "t", "y", "'", "\"", "/"];
+
+/// Whether this may go at all to what has the cursor, if that is known. One that puts in text or takes some out and has no field is judged
+/// again in front, once it is seen what has the cursor there. The others that do so the engine would offer again and again.
+fn may_go(chord: &Chord, at: Option<&Control>) -> Result<(), No> {
+    let edits = chord.ctrl && EDITS.contains(&chord.key.as_str());
+    if edits && at.is_some_and(|c| c.secure) {
+        return Err(No::Cannot("it holds a password, and this key can change it"));
+    }
+    match at {
+        Some(c) if c.role.acts() => Ok(()),
+        _ if chord.puts() => Err(No::Front),
+        _ if edits => Err(No::Cannot(
+            "it changes text, and no control is known to have the cursor. Click the field first, then press it",
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// A key of the person's keyboard, and whether shift has to be held.
 type Key = (u16, bool);
 
@@ -68,6 +89,7 @@ pub(crate) fn press(
     at: Option<&Control>,
     until: Moment,
 ) -> Result<Answer, No> {
+    may_go(chord, at)?;
     // Before anything is looked at, since the main thread may be a while.
     let (code, shift, letter) = match named(&chord.key) {
         Some(code) => (code, false, None),
@@ -85,6 +107,11 @@ pub(crate) fn press(
         return Err(No::Cannot(
             "a file window or a dialog is open, and these keys could reach the window behind it. Use what the dialog shows",
         ));
+    }
+    let front = front::has(s.pid);
+    if at.is_none() && !front {
+        // What has the cursor counts only there.
+        return Err(No::Front);
     }
     let focus = s.app.get("AXFocusedUIElement", until);
     let focus: Option<El> = match focus {
@@ -107,7 +134,6 @@ pub(crate) fn press(
         }
         (None, None) => {}
     }
-    let front = front::has(s.pid);
     // Behind another app only a page hears them, and a page has no menu that a command could be meant for.
     let page = at.is_some_and(|c| c.place.is_page());
     if !front && (!page || chord.commands()) {
