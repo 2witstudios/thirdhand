@@ -63,8 +63,6 @@ pub struct Claim {
     opened: bool,
     /// Where it used something, and when that step began. The last one at the end.
     used: Vec<(u64, Moment)>,
-    /// It closed something since it used anything: what is up now can be the person's.
-    shut: bool,
     /// What it did for the cursor, in a browser.
     bar: bar::Bar,
 }
@@ -72,7 +70,7 @@ pub struct Claim {
 impl Claim {
     /// The agent's first step in the app begins, which has these windows open: none if that step starts it.
     pub fn new(at: Moment, open: BTreeSet<u64>) -> Claim {
-        Claim { came: at, old: open, opened: false, used: Vec::new(), shut: false, bar: bar::Bar::default() }
+        Claim { came: at, old: open, opened: false, used: Vec::new(), bar: bar::Bar::default() }
     }
 
     /// A step of the agent's is about to open something in the app, or starts it.
@@ -88,7 +86,6 @@ impl Claim {
         let Some(window) = window else { return self.closed() };
         self.used.retain(|(w, _)| *w != window);
         self.used.push((window, began));
-        self.shut = false;
         self.bar.used(window, field);
     }
 
@@ -96,7 +93,7 @@ impl Claim {
     /// command say so before it goes, whatever becomes of it: ended for nothing costs a click, and left open it can cost a text.
     pub fn closed(&mut self) {
         self.used.clear();
-        (self.opened, self.shut) = (false, true);
+        self.opened = false;
         self.bar.closed();
     }
 
@@ -169,18 +166,5 @@ impl Claim {
         }
         // Also in one that came since: they can have opened it from another app.
         if mine.is_none() && cursor != Cursor::Free { Err(DRAFT) } else { Ok(()) }
-    }
-
-    /// Whether what may be a first step goes where [`may`](Self::may) refuses. `shown`: when the agent last saw this very window in an answer,
-    /// if it still has the same title and the same tab. Ask it last too. It is no use of the window, and once
-    /// the agent has used something there it is no first step any more.
-    pub fn may_first(
-        &self,
-        window: InUse,
-        shown: Option<Moment>,
-        person: impl Fn(Option<u64>, Moment) -> bool,
-    ) -> bool {
-        let since = shown.map(|at| Moment(at.0.saturating_sub(BEFORE)));
-        matches!(window, InUse::Window(w) if !self.shut && self.mine(w).is_none() && since.is_some_and(|at| !person(Some(w), at)))
     }
 }
