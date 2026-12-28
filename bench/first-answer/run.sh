@@ -9,8 +9,10 @@ echo "|---|---|---|---|---|---|---|---|---|---|---|"
 defaults write -g AppleWindowTabbingMode never; for app in com.apple.TextEdit com.apple.dt.Xcode; do defaults write $app ApplePersistenceIgnoreState -bool true; done
 defaults write com.apple.finder FinderSpawnTab -bool false; killall Finder; sleep 3
 open -g -n "$at/other.app" --args other 1; sleep 3; other=$(pgrep -nx other)
-probe() { "$at/first-answer" "$1" "$2" "$3" "$other" || echo "FAILED: $1 with $3 windows"; }
-for app in Xcode TextEdit Finder appkit swiftui; do for n in 1 6 12; do
+probe() { "$at/first-answer" "$1" "$2" "$3" "$other" || { echo "FAILED: $1 with $3 windows"; bad=1; }; }
+# Hosted Macs have no "Xcode.app", only one with its version for each.
+bad=0; xcode=$(xcode-select -p); xcode=${xcode%/Contents/Developer}; echo "Xcode: ${xcode##*/}"
+for app in ${APPS:-Xcode TextEdit Finder appkit swiftui}; do for n in 1 6 12; do
   echo "$(date +%T) $app $n"
   all=(); for i in $(seq "$n"); do
     f=$work/$app-$n-$i; mkdir -p "$f"
@@ -21,10 +23,12 @@ for app in Xcode TextEdit Finder appkit swiftui; do for n in 1 6 12; do
     esac
   done
   case $app in
-    Xcode | TextEdit) open -g -a "$app" "${all[@]}"; [ $app = Xcode ] && sleep 45 || sleep 6; pid=$(pgrep -nx $app) ;;
+    Xcode) open -g -a "$xcode" "${all[@]}"; sleep 45; pid=$(pgrep -nx Xcode) ;;
+    TextEdit) open -g -a TextEdit "${all[@]}"; sleep 6; pid=$(pgrep -nx TextEdit) ;;
     Finder) open -g "${all[@]}"; sleep 4; pid=$(pgrep -nx Finder) ;;
     *) open -g -n "$at/shows.app" --args $app "$n"; sleep 4; pid=$(pgrep -nx shows) ;;
   esac
   probe "$app" "$pid" "$n"
   if [ $app = Finder ]; then killall Finder; else kill "$pid"; sleep 3; kill -9 "$pid" 2> /dev/null; fi; sleep 3
 done; done
+exit $bad
