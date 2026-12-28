@@ -138,10 +138,10 @@ pub(crate) fn choose(s: &mut Session, windows: &[Win], item: &MenuItem, until: M
         // Some are on only while their window is in front.
         return Err(if s.in_front() { No::Disabled } else { No::Front });
     }
-    s.sure(bar.window, closes(&entry.keys))?;
+    s.sure(bar.window)?;
     if !desk::post(bar.window, WM_COMMAND, id as usize, 0) {
         return Err(No::Gone);
     }
-    s.sent(bar.window);
+    s.sent(bar.window, closes(&entry.keys));
     Ok(Answer::Told)
 }

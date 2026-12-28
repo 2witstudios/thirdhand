@@ -32,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::process::Process;
-use crate::{clicks, clock, desk, front, held, lock, order};
+use crate::{claim, clicks, clock, desk, front, held, lock, order};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -55,7 +55,7 @@ struct Line {
 struct Ears {
     lines: Mutex<HashMap<u32, Line>>,
     /// When they last did that in each window.
-    windows: Mutex<HashMap<isize, u64>>,
+    windows: Mutex<HashMap<u64, u64>>,
     bell: Condvar,
     thread: AtomicU32,
     /// When the person last pressed a key or a button, in the system's milliseconds.
@@ -230,11 +230,12 @@ pub(crate) fn used_since(pid: u32, tick: u64) -> bool {
     lines().get(&pid).is_some_and(|l| l.used >= tick)
 }
 
-/// When they last did that in each window. 0 is for what they pressed while nobody had the front.
-pub(crate) fn windows_used() -> Vec<(isize, Moment)> {
-    let (now, tick) = (clock::now().0, tick());
-    let at = |t: u64| Moment(now.saturating_sub(Duration::from_millis(tick.saturating_sub(t))));
-    lock(&ears().windows).iter().map(|(w, t)| (*w, at(*t))).collect()
+/// The same for one window, or for the app without one. While nobody has the front it can be for any.
+pub(crate) fn used_after(pid: u32, window: Option<u64>, since: Moment) -> bool {
+    let since = tick().saturating_sub(clock::now().since(since).as_millis() as u64);
+    let Some(window) = window else { return used_since(pid, since) };
+    let windows = lock(&ears().windows);
+    [window, 0].iter().any(|w| windows.get(w).is_some_and(|at| *at >= since))
 }
 
 /// Since when we know what the person touches.
@@ -389,8 +390,9 @@ fn touched(switches: bool, window: Option<isize>) {
     ears().touched.store(tick(), SeqCst);
     let app = window.map(desk::app_of);
     let mut windows = lock(&ears().windows);
-    windows.retain(|w, _| *w == 0 || desk::shown(*w));
-    windows.insert(window.map_or(0, desk::in_the_way_of), tick());
+    let open = desk::open();
+    windows.retain(|w, _| *w == 0 || open.contains(w));
+    windows.insert(window.map_or(0, claim::number), tick());
     drop(windows);
     lines().iter_mut().filter(|(pid, _)| app.is_none_or(|a| a == **pid)).for_each(|(_, l)| l.used = tick());
     held::let_go();

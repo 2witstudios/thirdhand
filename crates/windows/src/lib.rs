@@ -109,14 +109,14 @@ impl Windows {
     fn carry_out(&self, permit: &Permit, until: Moment) -> Result<Answer, No> {
         if let Action::Start(file) = permit.action() {
             let app = permit.app();
-            let (before, since) = (desk::windows(), clock::now());
+            let before = desk::open();
             let pid = apps::start(app, file.as_deref(), permit.ticket())?;
             // One that runs already can show a new window for it, whichever process was started.
             for run in [Some(pid.into()), app.running.then_some(app.run)].into_iter().flatten() {
                 if let Ok(session) = self.session(run) {
                     let facts = &mut lock(&session).facts;
                     facts.whose = whose(permit);
-                    facts.opens(since, before.iter().filter(|w| u64::from(w.pid) == run));
+                    facts.opens(before.clone());
                 }
             }
             if let Some(file) = file {
@@ -180,7 +180,7 @@ impl Hands for Windows {
                 desk::front().filter(|_| session.in_front() && matches!(which, Menu::Under(_)))
             {
                 // It is opened to be read, and what the person types would go into it.
-                session.sure(front, false).map_err(No::reading)?;
+                session.sure(front).map_err(No::reading)?;
             }
             if !session.in_front() && matches!(which, Menu::Under(_)) {
                 // It is opened to be read, and some bring their window forward with it.

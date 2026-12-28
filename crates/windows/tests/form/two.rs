@@ -13,6 +13,8 @@ const TEXT: i32 = 1;
 const NOW: usize = 2;
 const LATER: usize = 3;
 const DIALOG: usize = 4;
+/// In the window that opens at once: closes it, and brings "Theirs" forward.
+const CLOSES: usize = 6;
 /// In the menu of each window. It works on whatever has the cursor in this app, as such commands do.
 const CUT: usize = 5;
 const EM_SETSEL: u32 = 0xB1;
@@ -72,7 +74,12 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
             let _ = GetDlgItem(Some(h), TEXT).and_then(|text| SetFocus(Some(text)));
         },
         WM_COMMAND if w.0 == CUT => cut(h),
-        WM_COMMAND if w.0 == NOW => drop(show("Now", "Now", "new words", (420, 240), None)),
+        WM_COMMAND if w.0 == NOW => {
+            if let Some(new) = show("Now", "Now", "new words", (420, 240), None) {
+                child(new, w!("Button"), "Closes", WS_TABSTOP.0, CLOSES, 40);
+            }
+        }
+        WM_COMMAND if w.0 == CLOSES => close(h),
         // SAFETY: a timer of this window's.
         WM_COMMAND if [LATER, DIALOG].contains(&w.0) => unsafe {
             SetTimer(Some(h), w.0, 2500, None);
@@ -100,6 +107,14 @@ unsafe extern "system" fn proc(h: HWND, message: u32, w: WPARAM, l: LPARAM) -> L
     LRESULT(0)
 }
 
+fn close(window: HWND) {
+    // SAFETY: windows of ours, and the names outlive the calls.
+    unsafe {
+        let _ = DestroyWindow(window);
+        let _ = FindWindowW(w!("ContractForm"), w!("Theirs")).map(|w| SetForegroundWindow(w));
+    }
+}
+
 /// Whether the key was one of the app's own.
 fn key(m: &MSG) -> bool {
     // SAFETY: takes a number and handles of ours.
@@ -110,11 +125,7 @@ fn key(m: &MSG) -> bool {
             // SAFETY: a window of ours.
             let _ = show("New", "New", "", (420, 20), None).map(|new| unsafe { SetForegroundWindow(new) });
         }
-        // SAFETY: windows of ours, and the names outlive the calls.
-        Some((true, b'W')) => unsafe {
-            let _ = DestroyWindow(window);
-            let _ = FindWindowW(w!("ContractForm"), w!("Theirs")).map(|w| SetForegroundWindow(w));
-        },
+        Some((true, b'W')) => close(window),
         // SAFETY: as above.
         Some((false, k)) if u16::from(k) == VK_RETURN.0 => unsafe {
             let _ = GetDlgItem(Some(window), TEXT).and_then(|text| SetWindowTextW(text, w!("done")));

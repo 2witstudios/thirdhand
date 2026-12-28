@@ -1,5 +1,6 @@
 //! The windows on the desktop, and which app each belongs to.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use engine::hands::{LONGEST_CALL, Moment};
@@ -153,7 +154,7 @@ pub(crate) fn in_a_launcher() -> bool {
 /// bar, and belong to a program in Windows' own folder. Folders and the box of Win+R have one, and are windows
 /// like any other.
 pub(crate) fn is_launcher(window: isize) -> bool {
-    let titled = style(window) & WS_CAPTION.0 == WS_CAPTION.0;
+    let titled = titled(window);
     let own = |program: PathBuf| {
         std::env::var_os("SystemRoot").is_some_and(|root| {
             let [program, root] =
@@ -274,11 +275,26 @@ pub(crate) fn app_of(handle: isize) -> u32 {
     owner(unsafe { GetAncestor(at(handle), GA_ROOTOWNER) }.0 as isize)
 }
 
-/// Every app's visible windows, the topmost first.
-pub(crate) fn windows() -> Vec<Win> {
+/// Whether it has a title bar. A list that drops down has none.
+pub(crate) fn titled(window: isize) -> bool {
+    style(window) & WS_CAPTION.0 == WS_CAPTION.0
+}
+
+/// Every window there is, the topmost first: hidden ones too, and those of another desktop.
+fn every() -> Vec<isize> {
     let mut all: Vec<isize> = Vec::new();
     // SAFETY: as in `inside`.
     let _ = unsafe { EnumWindows(Some(collect), LPARAM(&raw mut all as isize)) };
+    all
+}
+
+/// The same by their numbers.
+pub(crate) fn open() -> BTreeSet<u64> {
+    every().into_iter().map(|w| w as u64).collect()
+}
+
+/// Every app's visible windows, the topmost first.
+pub(crate) fn windows() -> Vec<Win> {
     let shown = |h: &isize| {
         let mut cloaked = 0u32;
         // SAFETY: four bytes, as this attribute has. Windows on another desktop are cloaked.
@@ -287,7 +303,7 @@ pub(crate) fn windows() -> Vec<Win> {
             cloaked == 0 && IsWindowVisible(at(*h)).as_bool()
         }
     };
-    let all = all.into_iter().filter(shown);
+    let all = every().into_iter().filter(shown);
     let all = all.map(|handle| Win { handle, pid: owner(handle), class: class(handle) });
     all.filter(|w| !NOT_APPS.contains(&w.class.as_str())).collect()
 }

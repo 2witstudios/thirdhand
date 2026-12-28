@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::path::PathBuf;
+use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::thread::JoinHandle;
@@ -157,11 +158,14 @@ impl Scene {
         wait(&self.form.hands, "their app", || unsafe { GetForegroundWindow() } == self.someone);
         pause(300);
     }
-    /// The app ends, and the agent starts it again with a file, whose kind says what it shows.
-    fn starts(&mut self, kind: &str) -> String {
+    fn ends(&mut self) {
         let mut app = self.form.apps.remove(0);
         app.kill().and_then(|()| app.wait()).unwrap();
         wait(&self.form.hands, "its end", || window("Contract").is_none());
+    }
+    /// The app ends, and the agent starts it again with a file, whose kind says what it shows.
+    fn starts(&mut self, kind: &str) -> String {
+        self.ends();
         let out = self.opens(kind);
         assert!(window("Contract").is_some(), "it wasn't started: {out}");
         out
@@ -298,6 +302,36 @@ fn no_key_after_the_agents_window_was_closed() {
     let out = s.in_front(&["ctrl+w", "backspace"]);
     assert!(window("Now").is_none(), "{out}");
     kept(&out, ELSEWHERE, &[("Theirs", "their words")]);
+}
+
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn no_key_after_a_click_closed_the_agents_window() {
+    let s = scene("clicked");
+    s.they_click("Contract", FIELD);
+    pause(2200);
+    s.click("Opens now");
+    let out = s.act(json!([{ "do": "type", "target": "Now", "text": "mine" }]));
+    assert_eq!(text("Now"), "mine", "{out}");
+    let closed = s.click("Closes");
+    assert!(window("Now").is_none(), "{closed}");
+    s.is_there("Theirs");
+    kept(&s.key("backspace"), ELSEWHERE, &[("Theirs", "their words")]);
+}
+
+/// A window that is minimised is still open.
+#[test]
+#[ignore = "opens windows and takes the front"]
+fn no_command_into_their_minimised_window() {
+    let mut s = scene("minimised");
+    s.ends();
+    let file = s.folder.join("a.draft");
+    s.form.apps.push(Command::new(s.folder.join("Contract.exe")).arg(file).spawn().unwrap());
+    wait(&s.form.hands, "their window", || window("Contract").is_some());
+    // SAFETY: a window of the test's form.
+    let _ = unsafe { ShowWindow(window("Contract").unwrap(), SW_MINIMIZE) };
+    s.they_leave();
+    kept(&s.cut(), ELSEWHERE, &[("Contract", "their draft")]);
 }
 
 #[test]

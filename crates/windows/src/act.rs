@@ -20,8 +20,7 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
     let action = permit.action();
     s.touch(action.control().map(|c| c.id));
     let (windows, tabs, began) = (s.in_order(), s.tabs(), clock::now());
-    s.facts.comes(&windows);
-    s.facts.look(&windows, &tabs);
+    s.facts.look(&tabs);
     let top = windows.first().ok_or(No::Gone)?.handle;
     if matches!(action, Action::Front) {
         // To ask for the front closes their list.
@@ -44,11 +43,11 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
         }
     }
     let window = action.control().and_then(|c| s.nodes.get(&c.id)).map(|n| desk::root(n.host));
-    let window = window.map(|w| (w, claim::number(w)));
+    let window = window.map(|w| (w, claim::number(w), desk::titled(w)));
     let done = go_on(s, action, &windows, until);
     let did = !matches!(action, Action::Keys(..)) && done.is_ok_and(|a| a != Answer::Silent);
-    if let Some((window, number)) = window.filter(|_| did) {
-        s.facts.used(window, number, tabs.get(&window).copied().unwrap_or(0), began);
+    if let Some((window, number, titled)) = window.filter(|_| did) {
+        s.facts.used(number, began, (window, tabs.get(&window).copied().unwrap_or(0), titled));
     }
     done
 }

@@ -81,7 +81,7 @@ pub(crate) fn press(
     }
     let closes = keys.ctrl && [VK_W, VK_F4].contains(&keys.key);
     if let Some(front) = desk::front().filter(|_| s.in_front()) {
-        s.sure(front, false)?;
+        s.sure(front)?;
     }
     if let Some(c) = at {
         s.same(c)?;
@@ -98,13 +98,13 @@ pub(crate) fn press(
             return Err(No::CHOOSING);
         }
         let front = desk::front().ok_or(No::Changed)?;
-        s.sure(front, closes)?;
+        s.sure(front)?;
         // To ask took a moment.
         if desk::front() != Some(front) {
             return Err(No::Changed);
         }
         let sent = send(&keys);
-        s.sent(front);
+        s.sent(front, closes);
         return sent;
     }
     // A message can't say that Control or Shift is held.
@@ -114,26 +114,26 @@ pub(crate) fn press(
     if let Some(node) = node.as_ref().filter(|n| n.control.in_page() && plain)
         && let Some(browser) = pages::browser_of(node, windows)
     {
-        s.sure(browser, closes)?;
+        s.sure(browser)?;
         // It takes keys for whatever has the page's focus.
         if pages::focus(s.pid, node, until)? == Answer::Silent {
             return Ok(Answer::Silent);
         }
-        s.sure(browser, closes)?;
+        s.sure(browser)?;
         if !post(&keys, browser) {
             return Err(No::Gone);
         }
-        s.sent(browser);
+        s.sent(browser, closes);
         return Ok(Answer::Shown);
     }
     let node = node.filter(|n| plain && classic::sort(n).is_some());
     let window = node.as_ref().map(|n| desk::root(n.window)).or(windows.first().map(|w| w.handle));
     let window = window.ok_or(No::Gone)?;
-    s.sure(window, closes)?;
+    s.sure(window)?;
     if !node.is_some_and(|n| post(&keys, n.window)) {
         return Err(No::Front);
     }
-    s.sent(window);
+    s.sent(window, closes);
     Ok(Answer::Shown)
 }
 

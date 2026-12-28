@@ -173,14 +173,13 @@ impl Session {
 
     /// Whether a key or a menu's command may go to this window. Asked right before it goes, and of whatever has the front
     /// too: both work on what has the cursor.
-    pub(crate) fn sure(&mut self, window: isize, closes: bool) -> Result<(), No> {
+    pub(crate) fn sure(&mut self, window: isize) -> Result<(), No> {
         let (windows, tabs) = (self.windows(), self.tabs());
         let mut facts = std::mem::take(&mut self.facts);
-        facts.look(&windows, &tabs);
-        let cursor = || self.cursor(&windows);
+        facts.look(&tabs);
+        let may = |facts: &mut Facts, w| facts.may(self.pid, w, || self.cursor(&windows, w));
         let front = desk::front().filter(|w| *w != window && desk::owner(*w) == self.pid);
-        let may = front.map_or(Ok(()), |w| facts.may(w, false, cursor));
-        let may = may.and_then(|()| facts.may(window, closes, cursor));
+        let may = front.map_or(Ok(()), |w| may(&mut facts, w)).and_then(|()| may(&mut facts, window));
         self.facts = facts;
         may
     }
@@ -195,16 +194,18 @@ impl Session {
     }
 
     /// A key or a command went to this window.
-    pub(crate) fn sent(&mut self, window: isize) {
+    pub(crate) fn sent(&mut self, window: isize, closes: bool) {
         let tabs = self.tabs().get(&window).copied().unwrap_or(0);
-        self.facts.sent(window, tabs);
+        self.facts.sent(window, tabs, closes);
     }
 
     /// Where the cursor is, for the rule. What isn't known to hold no text can be a canvas that is written in.
-    fn cursor(&self, windows: &[Win]) -> Cursor {
+    fn cursor(&self, windows: &[Win], window: isize) -> Cursor {
         use Role::*;
         let at = self.focus(windows).and_then(|id| self.nodes.get(&id)).and_then(read::again);
-        let Some(n) = at.filter(|n| !n.control.secure) else { return Cursor::Unknown };
+        let Some(n) = at.filter(|n| !n.control.secure && desk::root(n.host) == window) else {
+            return Cursor::Unknown;
+        };
         let ways = [UIA_IsValuePatternAvailablePropertyId, UIA_IsTextPatternAvailablePropertyId];
         match n.control.role {
             role if role.writes() && ways.iter().any(|p| n.element.yes(*p)) => {

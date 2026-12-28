@@ -1,13 +1,13 @@
 """The person writes in one window of a browser, and the agent works in another of the same one. A key of the agent's never goes into
 their text, by itself as little as after other steps, and does go to the agent's page. Takes the front and the keyboard."""
-import ctypes, os, pathlib, subprocess, sys, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
+import ctypes, os, pathlib, re, subprocess, sys, time; sys.path.append(str(pathlib.Path(__file__).parent / "web"))
 import clicks, here, mcp
 from ctypes import wintypes as t
 from mcp import start
 from web import Web
 if not ("CI" in os.environ or "--nobody-here" in sys.argv): sys.exit("this takes the front and the keyboard. Run it in CI, or with --nobody-here")
 NO = ("the app's cursor isn't known to be in the window you work in", "The person was in that window last."); bad = []
-def says(name, good, saw): print("ok  " if good else "FAIL", name, *([] if good else [saw]), flush=True); good or bad.append(name)
+def says(name, good, saw): print("ok  " if good else "FAIL", name, *([] if good else [saw]), flush=True); good or bad.append(name); return good
 def title(window): name = ctypes.create_unicode_buffer(200); clicks.u.GetWindowTextW(t.HWND(window), name, 200); return name.value
 c = start(full=True); w = Web(); a = str(w.pid); them = clicks.Beside(w, w.url + "mine")
 def refused(name, version, window=None, starts="Mine"):
@@ -52,5 +52,14 @@ try:
     ok, out, _ = c.act(a, ("type", "Version", "mine")); says("the agent has written in the tab over theirs", w.state["version"] == "mine", out[:600])
     ok, out, _ = c.act(a, ("press", "ctrl+w")); shown(window, "Mine"); print("      ", out.splitlines()[:2], flush=True)
     refused("the agent closed its tab, and theirs lay beneath: no key", "mine", window)
+finally: w.close()
+w = Web(); a = str(w.pid)
+try:
+    window = theirs_in_a_tab(); clicks.bring(w.pid); tap(0x11, ord("1")); shown(window, "Hand Store"); time.sleep(3); c.look(a)
+    ok, out, _ = c.act(a, ("type", "Version", "mine")); says("the agent has written in the tab over theirs again", w.state["version"] == "mine", out[:600])
+    # The tab's own button, and not the window's: it stands right below its tab.
+    ok, seen, *_ = c.look(a); after = seen[seen.find('tab "Hand Store'):]; close = re.search(r'\[(e\d+)\] button "Close', after)
+    if says("the tab has a button that closes it", bool(close), after[:900]) and (ok := c.act(a, ("click", close[1])))[0] is not None: print("      ", ok[1].splitlines()[:2], flush=True)
+    shown(window, "Mine"); refused("the agent closed its tab with a click, and theirs lay beneath: no key", "mine", window)
 finally: w.close()
 mcp.stop(); mcp.not_confirmed(); print(f"{len(bad)} failed"); sys.exit(bool(bad))
