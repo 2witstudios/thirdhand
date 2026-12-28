@@ -14,7 +14,7 @@ def leave_out(kind):
                 out("choice.rs", "            return ask_for(window);\n        }\n", "            return ask_for(window);\n        }\n        return;\n")
 leave_out(sys.argv[1])
 if sys.argv[2] == "quiet": sys.exit()
-out("front.rs", "    unsafe {\n        let _joined", "    unsafe {\n        clock::trace(&format!(\"ASK {} again, heard {}\", desk::app_of(window), ears::since_called().as_millis()));\n        let _joined")
+out("front.rs", "    unsafe {\n        let _joined", "    unsafe {\n        clock::trace(&format!(\"ASK {} again, over {} though {:?} is there, heard {}\", desk::app_of(window), desk::app_of(front), desk::front().map(|w| (desk::app_of(w), desk::class(w))), ears::since_called().as_millis()));\n        let _joined")
 out("front.rs", "    let noted = state(|s| {\n", """    if state(|s| s.now != pid) {
         clock::trace(&format!("CAME {pid}: called {called:?}, {}", choice::said()));
     }
@@ -32,8 +32,8 @@ out("choice.rs", "#[cfg(test)]\n", '''pub(crate) fn said() -> String {
 #[cfg(test)]
 ''')
 
-out("front.rs", "    // Another app than before", """    clock::trace(&format!("ASK {}: {:?} is there", desk::app_of(window), desk::front().map(|w| (desk::app_of(w), desk::class(w)))));
-    // Another app than before""")
+out("front.rs", "    if desk::answers(front,", """    clock::trace(&format!("ASK {}: {:?} is there", desk::app_of(window), desk::front().map(|w| (desk::app_of(w), desk::class(w)))));
+    if desk::answers(front,""")
 out("front.rs", "        state(|s| s.lent.opened(window, when));\n", """        let since = state(|s| s.lent.opened(window, when));
         clock::trace(&format!("OPENED {} {since:?}", desk::class(window)));
 """)

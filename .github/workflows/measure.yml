@@ -12,24 +12,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-2025, run: "mended quiet stock Number" }
-          - { os: windows-11-arm, run: "mended quiet stock Number" }
-          - { os: windows-2025, run: "mended quiet stock Number again" }
-          - { os: windows-11-arm, run: "mended quiet stock Number again" }
-          - { os: windows-2025, run: "mended quiet stock Button" }
-          - { os: windows-11-arm, run: "mended quiet stock Button" }
-          - { os: windows-2025, run: "mended quiet stock AfterTwice" }
-          - { os: windows-11-arm, run: "mended quiet stock AfterTwice" }
-          - { os: windows-2025, run: "mended quiet stock AfterQuick" }
-          - { os: windows-11-arm, run: "mended quiet stock AfterQuick" }
-          - { os: windows-2025, run: "asks quiet sweep Twice" }
-          - { os: windows-11-arm, run: "asks quiet sweep Twice" }
-          - { os: windows-2025, run: "once quiet sweep Twice" }
-          - { os: windows-11-arm, run: "once quiet sweep Twice" }
-          - { os: windows-2025, run: "asks quiet sweep Quick" }
-          - { os: windows-11-arm, run: "asks quiet sweep Quick" }
-          - { os: windows-2025, run: "once quiet sweep Quick" }
-          - { os: windows-11-arm, run: "once quiet sweep Quick" }
+          - { os: windows-11-arm, run: "mended trace stock Number 1" }
+          - { os: windows-11-arm, run: "mended trace stock Number 2" }
+          - { os: windows-11-arm, run: "mended trace stock Number 3" }
+          - { os: windows-11-arm, run: "mended trace stock Number 4" }
+          - { os: windows-11-arm, run: "mended trace stock Number 5" }
+          - { os: windows-11-arm, run: "mended trace stock Number 6" }
+          - { os: windows-11-arm, run: "mended trace stock Number 7" }
+          - { os: windows-11-arm, run: "mended trace stock Number 8" }
+          - { os: windows-11-arm, run: "mended quiet stock Number 3" }
+          - { os: windows-11-arm, run: "mended quiet stock Number 4" }
+          - { os: windows-11-arm, run: "mended quiet stock Number 5" }
+          - { os: windows-11-arm, run: "mended quiet stock Number 6" }
     env: { RUN: "${{ matrix.run }}" }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
