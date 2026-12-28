@@ -1,6 +1,9 @@
 //! What PurePoint looks at before it hands over the key (`own_tools/app_store.rs` there): the place of the program, its
 //! identifier, the hardened runtime, and no entitlement that lets others inside. `build.sh` and `sign.sh` run as they
 //! are, with stand-ins for what compiles and signs. How the key comes is in `program.rs`.
+//!
+//! PurePoint also wants a Developer ID and its own team, and this doesn't show that: it signs for nobody. The release does, as
+//! `certificate.sh` stops at another team, for `app-store.app` as for the app around it.
 #![cfg(unix)]
 
 use std::fs;

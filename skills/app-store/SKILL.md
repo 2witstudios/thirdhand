@@ -31,7 +31,7 @@ The person does this, and you tell them how:
 
 3. The key's ID and the issuer ID go into the brief. They aren't secret.
 
-Until the person adds it, the `.p8` file stays with them, where no agent on this computer can read it: in a password manager, or on a stick that isn't plugged in. That is the only real protection. Never run `crates/app-store/first-tests/run.sh` for them: it changes a real account, and only its owner runs it. It waits for a yes in a terminal, but an agent can open a terminal too, so that yes proves nothing about who gave it.
+Until the person adds it, the `.p8` file stays with them, where no agent on this computer can read it: in a password manager, or on a stick that isn't plugged in. That is the only real protection. Never run `crates/app-store/first-tests/run.sh` for them: it changes a real account, and only its owner runs it. It waits for a yes in a terminal, but an agent can open a terminal too, so that yes proves nothing about who gave it. While it runs, up to 45 minutes, any program of theirs can read the key: so they do it with no agent running on that Mac, with a key made only for it, and delete the file and revoke the key afterwards.
 
 The `app-store` inside thirdhand.app counts for itself with macOS, and not as part of the app that started it. So if the project or the pictures are in Documents, on the Desktop or in Downloads, macOS may ask once for each of these folders whether "app-store" may access the files there. Tell the person before the first build: the question is about this tool, and without a yes it can't read the project. If they said no, they change it in System Settings, Privacy & Security, Files and Folders. It never needs Accessibility: if macOS or anyone asks for that in its name, the answer is no.
 
