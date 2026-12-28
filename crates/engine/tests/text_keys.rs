@@ -5,16 +5,17 @@ mod common;
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use common::Desk;
 use common::odd::Odd;
-use engine::guard::Permit;
+use engine::guard::{Guard, Permit, Verdict};
 use engine::receipt::Receipt;
 use engine::risk::Risk;
 use engine::rules::{Answer, Caller, Level, Rule, What, Where};
 use engine::{Engine, Limits};
 use hands::fake::{Does, Fake, FakeApp, Widget, w};
-use hands::{Action, Hands, Id, Kind, Role, Site, Trouble};
+use hands::{Action, Chord, Hands, Id, Kind, Moment, Role, Scope, Site, Trouble};
 
 const WINDOW: Option<Id> = Some(Id(1001));
 const NOTE: Option<Id> = Some(Id(1002));
@@ -200,10 +201,10 @@ fn the_first_answer_need_not_be_the_last() {
 }
 
 /// Return may send something that nobody sees, whatever the window is called and whichever button it has. Keys that put no
-/// text anywhere go on.
+/// text anywhere go on, but for one that saves: the agent has used nothing there.
 #[test]
 fn return_is_asked_about_where_nobody_says_what_has_the_cursor() {
-    for (key, asks) in [("return", 1), ("escape", 0), ("cmd+s", 0), ("down", 0)] {
+    for (key, asks) in [("return", 1), ("escape", 0), ("cmd+s", 1), ("down", 0)] {
         for (cursor, default) in [(WINDOW, None), (WINDOW, NOTHING), (None, None), (None, NOTHING)] {
             let mut app = app_with(cursor, None, vec![w(Role::Button, "Copy")]);
             app.default = default;
@@ -373,4 +374,19 @@ fn an_option_that_pastes_does_so_nowhere_unseen_nor_into_a_password() {
         }
     }
     assert!(wrong.is_empty(), "{}: {}", wrong.len(), wrong.join("\n"));
+}
+
+/// The platform is asked with leave like this, and says itself that the key needs the front.
+#[test]
+fn a_text_key_gets_leave_before_anyone_said_what_has_the_cursor() {
+    let desk = desk(app(None, None), Level::Full);
+    let it = desk.fake.find("Notes").unwrap();
+    let mut view = desk.fake.read(&it, Scope::Visible, Moment(Duration::MAX)).unwrap();
+    view.focus = None;
+    for key in TEXT {
+        let action = Action::Keys(Chord::parse(key).unwrap(), None);
+        let table = common::table(&Caller::at(Level::Full));
+        let said = Guard::default().judge(&table, common::case(it.clone(), action, &view), None);
+        assert!(matches!(said, Verdict::Go(_)), "{key}: {said:?}");
+    }
 }

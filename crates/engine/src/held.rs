@@ -154,8 +154,8 @@ pub(crate) fn along(case: &Case<'_>, mut found: Option<Found>) -> Option<Found> 
         return found;
     }
     let found = found.unwrap_or_else(|| Found { title: called(action), ..Found::default() });
-    let all = Found::all([found.risks, more].concat(), found.title)?;
-    Some(Found { says: found.says, to: found.to, ..all })
+    let all = Found::all([&found.risks[..], &more].concat(), found.title.clone())?;
+    Some(Found { risks: all.risks, habit: None, sale: false, ..found })
 }
 
 /// Whether a step commits what is chosen: a button, an item or a key that isn't known to do no harm, or is called by it. Not

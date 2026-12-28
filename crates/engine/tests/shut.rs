@@ -110,6 +110,20 @@ fn a_list_that_loads_again_instead_of_closing_is_told() {
     }
 }
 
+/// The window says "Loading…" of something else as well, so that the list says it too is only seen by counting.
+#[test]
+fn a_list_that_loads_again_is_told_beside_something_else_that_loads() {
+    let desk = plans(&["Free", "Team"]);
+    {
+        let widgets = &mut desk.fake.world().apps[0].widgets;
+        widgets[1].reloads = true;
+        widgets[2].control.value = "Loading…".into();
+        widgets[2].control.label.clear();
+    }
+    let text = desk.does(&[("click", "Plan", "")]).text;
+    assert!(text.contains(STAYS) && !desk.fake.world().apps[0].widgets[1].empty, "{text}");
+}
+
 /// Nothing was opened, because of their key. Then they open that list themselves, and it is theirs.
 #[test]
 fn a_list_that_we_never_opened_isnt_closed() {

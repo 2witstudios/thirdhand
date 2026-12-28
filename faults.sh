@@ -96,15 +96,15 @@ reason-lost@slow ~ watch.rs ~ Trouble::Cannot(why) => failed(format!("It can't b
 stop-unheard@openings ~ opening.rs ~ if let Some(why) = halt() {\n                return Err(why ~ if let Some(why) = halt().filter(|_| false) {\n                return Err(why
 cursor-in-front-unjudged@cursor ~ front.rs ~ view.aim(&mut action); ~
 cursor-forgotten@cursor ~ front.rs ~ on_cursor(&action).then(|| self.cursor.set(view.focus)); ~
-cursor-kept-too-long@cursor ~ run.rs ~ (self.cursor, self.table.puts) = (Cell::default(), false); ~ self.table.puts = false;
+cursor-kept-too-long@cursor ~ run.rs ~ (self.cursor, self.table.chord) = (Cell::default(), None); ~ self.table.chord = None;
 key-on-another-website@cursor ~ front.rs ~ self.on.as_ref().is_none_or(on) && ~
 cursor-taken-for-the-page@cursor ~ run.rs ~ if self.cursor.get().is_none() { MOVED } ~ if true { MOVED }
 window-taken-for-a-place-to-write@text_keys ~ reach.rs ~ !c.role.acts() || c.role == Role::Image) ~ c.role == Role::Image)
 first-answer-taken-for-the-last@text_keys ~ watch.rs ~ (now.focus.is_none() || blind(&cursor(&now))) ~ now.focus.is_none()
 return-in-a-window-by-its-name@text_keys ~ reach.rs ~ c.role.writes() || c.role.acts() && !chord.commands() ~ !chord.commands()
 return-by-the-default-button-alone@text_keys ~ reach.rs ~ if !matches!(at, Cursor::In(c) if c.role.writes() ~ if *at != Cursor::Nowhere && !matches!(at, Cursor::In(c) if c.role.writes()
-text-keys-kept-too-long@text_keys ~ run.rs ~ (self.cursor, self.table.puts) = (Cell::default(), false); ~ self.cursor = Cell::default();
-text-key-by-the-name-beside-it@text_keys ~ steps.rs ~ self.table.puts = chord.puts(); ~
+text-keys-kept-too-long@text_keys ~ run.rs ~ (self.cursor, self.table.chord) = (Cell::default(), None); ~ self.cursor = Cell::default();
+text-key-by-the-name-beside-it@text_keys ~ steps.rs ~ self.table.chord = Some(chord.clone()); ~
 menu-key-where-nobody-says@text_keys ~ guard.rs ~ if puts && blind(&cursor(view)) ~ if puts && blind(&cursor(view)) && matches!(action, Action::Start(_))
 text-key-asked-about-too-soon@cursor ~ risk.rs ~ Thing::Written(Cursor::Nowhere) => None, ~ 
 password-emptied@text_keys ~ guard.rs ~ Thing::Removed(all) if all.iter().any(secret) ~ Thing::Removed(all) if all.len() > 99
@@ -113,6 +113,7 @@ return-not-called-unread@unread ~ risk.rs ~ None => Found::new(Risk::Unread, ~ N
 page-behind-the-window@text_keys ~ done_on.rs ~ .filter(|c| inside(c)) ~ 
 page-behind-a-frame@text_keys ~ done_on.rs ~ c.in_page() || c.role.acts(); ~ c.in_page() || !matches!(c.role, Role::Window | Role::Dialog);
 return-pastes-unseen@text_keys ~ guard.rs ~ blind(at) || returns && *at == Cursor::Nowhere ~ blind(at)
+text-key-taken-for-return@text_keys ~ guard.rs ~ Action::Keys(chord, _) if !chord.puts() ~ Action::Keys(..)
 text-put-where-nobody-says@text_keys ~ guard.rs ~ blind(at) || returns && *at == Cursor::Nowhere ~ returns
 page-behind-the-window-for-a-menu@text_keys ~ done_on.rs ~ Cursor::In(c) if inside(&c) => ~ Cursor::In(c) =>
 text-taken-out-where-nobody-says@text_keys ~ chord.rs ~ "backspace" | "delete" | "v" | "x" | "y" ~ "v" | "y"
@@ -124,11 +125,67 @@ front-taken-for-a-key-that-may-not-go@text_keys ~ front.rs ~ let pastes = !match
 cursor-tried-from-behind@cursor ~ front.rs ~ self.stays_in_front || unsaid || found ~ self.stays_in_front || unsaid
 cursor-recalled-over-what-is-said@cursor ~ seen.rs ~ self.view.focus.or(cursor) ~ cursor.or(self.view.focus)
 loading-not-waited-for ~ run.rs ~ if self.told.loading {\n                calm = ~ if self.told.loading && false {\n                calm =
+renamed-into-risky@renamed ~ find.rs ~ uncounted(now) || risky()) ~ uncounted(now))
+renamed-from-risky@renamed ~ find.rs ~ [heard, now].iter().any(|name| ~ [now].iter().any(|name|
+renamed-within-the-kind@renamed ~ find.rs ~ .any(|name| !risks(name).is_empty()) ~ .any(|_| risks(heard) != risks(now))
+renamed-into-nothing@renamed ~ find.rs ~ now.trim().is_empty() || ~ false ||
+renamed-harmless-too@renamed ~ find.rs ~ let other = heard != now && ( ~ let other = heard != now || (
+renamed-risky-count@renamed ~ find.rs ~ let other = heard != now && ~ let other = uncounted(heard) != uncounted(now) &&
+renamed-row@renamed ~ find.rs ~ matches!(c.role, Role::Row | Role::Option ~ matches!(c.role, Role::Option
+renamed-option@renamed ~ find.rs ~ Role::Row | Role::Option | Role::Link ~ Role::Row | Role::Link
+renamed-link@renamed ~ find.rs ~ Role::Option | Role::Link | Role::Tab ~ Role::Option | Role::Tab
+renamed-tab@renamed ~ find.rs ~ Role::Link | Role::Tab); ~ Role::Link);
+renamed-box@renamed ~ find.rs ~ let picked = c.tick.is_some() || ~ let picked =
+renamed-count@renamed ~ find.rs ~ picked && uncounted(heard) != uncounted(now) ~ picked
+renamed-any-brackets@renamed ~ find.rs ~ n.parse::<u64>().is_ok() ~ !n.is_empty()
+renamed-row-by-its-content@renamed ~ find.rs ~ c.role == Role::Row && c.label.is_empty() ~ false
+renamed-as-last-seen@renamed ~ find.rs ~ k.looks = looks; ~ k.heard.values_mut().for_each(|h| h.clone_from(&looks.1));\n            k.looks = looks;
+renamed-though-not-told@renamed ~ find.rs ~ let told = lines.contains(harmless(&self.line(c)).as_str()); ~ let told = true;
+renamed-by-the-apps-words@renamed ~ find.rs ~ let told = lines.contains(harmless(&self.line(c)).as_str()); ~ let told = answer.contains(harmless(&self.line(c)).as_str());
+renamed-for-ever@renamed ~ engine.rs ~ refs.borrow_mut().tells(&run.told, &text) ~ ()
+loading-said-twice@shut ~ run.rs ~ times(&self.told, t) > times(was, t) ~ times(was, t) == 0
 loading-for-ever ~ run.rs ~ (calm + appear).min(began + open) ~ (calm + appear).max(began)
 loaded-and-given-up ~ run.rs ~ (calm + appear).min(began + open) ~ (calm.max(began)).min(began + open)
 similar-is-taken ~ find.rs ~ plain(&c.label) == want).collect() ~ plain(&c.label).starts_with(&want)).collect()
 one-of-two ~ find.rs ~ [one] => Ok(one), ~ [one, ..] => Ok(one),
-two-are-waited-for ~ find.rs ~ may_come: false ~ may_come: true
+renamed-as-another-was-told@renamed ~ find.rs ~ refs.agent = table.agent(Ticket(0)); ~ refs.agent = 0;
+renamed-though-another-was-told@renamed ~ find.rs ~ .or((!all.is_empty()).then_some("")) ~ 
+renamed-though-cancelled@renamed ~ engine.rs ~ (!(call.cancelled)()).then(|| refs.tells( ~ true.then(|| refs.tells(
+renamed-though-steps-cancelled@renamed ~ engine.rs ~ (!(call.cancelled)()).then(|| refs.borrow_mut() ~ true.then(|| refs.borrow_mut()
+renamed-as-the-front-is-lent@renamed ~ front.rs ~  || self.refs.borrow().another(&self.target, view) ~ 
+renamed-by-a-long-text@renamed ~ whole.rs ~ "| "; ~ "";
+astray-untold@astray ~ clicks.rs ~ what.to_tell().is_some()) ~ what.to_tell().is_some() && *what != What::KeyAstray)
+close-is-harmless@astray ~ risk.rs ~ || !CLOSES.has(&spaced(&readable(last))) ~ || true
+close-by-its-whole-name@astray ~ risk.rs ~ CLOSES.has(&spaced(&readable(last))) ~ CLOSES.names(last)
+undo-of-closing-asked@astray ~ risk.rs ~ && (undoes\n            || !CLOSES ~ && (!CLOSES
+first-with-alt@first ~ first.rs ~ && !c.alt ~ 
+first-with-both@first ~ first.rs ~ c.cmd != c.ctrl ~ (c.cmd || c.ctrl)
+first-prints-shifted@first ~ first.rs ~ "p" | "n" => !c.shift ~ "p" | "n" => true
+first-finds-in-mail@first ~ first.rs ~ !c.shift && kind != Kind::Messenger ~ !c.shift
+first-opens-in-mail@first ~ first.rs ~ !c.shift && !picky ~ !c.shift
+first-any-key@first ~ first.rs ~ _ => false,\n    };\n    let closes ~ _ => true,\n    };\n    let closes
+first-by-the-menu-of-its-key@first ~ first.rs ~ (Some(c), _) | (None, Action::Keys(c, _)) ~ (_, Action::Keys(c, _))
+first-in-edit@first ~ first.rs ~ [&EDITS, &FORMATS ~ [&FORMATS, &FORMATS
+first-in-format@first ~ first.rs ~ &EDITS, &FORMATS, ~ &EDITS,
+first-on-the-selection@first ~ first.rs ~ &FORMATS, &TOUCHES] ~ &FORMATS]
+first-closes@first ~ first.rs ~ || closes(p) ~ 
+first-undoes@first ~ first.rs ~ || undo(p) ~ 
+first-unread@first ~ first.rs ~ told(p) && !refused(p) ~ !refused(p)
+first-by-its-last-name@first ~ first.rs ~ item.path.iter().all(|p| ~ [last].iter().all(|p|
+first-in-mail-like-anywhere@first ~ first.rs ~ (!picky || ~ (true ||
+first-never-new-in-mail@first ~ first.rs ~ || MAKES.names(last)) ~ )
+first-by-the-last-look@first ~ run.rs ~ table.shown = Refs::of(refs, table).began(&told, &seen); ~ Refs::of(refs, table).began(&told, &seen); table.shown = Some(watch.now());
+first-shown-to-another@first ~ find.rs ~ self.shown.get(&self.agent).copied() ~ self.shown.values().next().copied()
+first-never-shown@first ~ find.rs ~ self.shown.insert(self.agent, view.at); ~ 
+save-of-theirs-unasked@first ~ guard.rs ~ table.strange.get() ~ false
+save-of-theirs-always-asked@first ~ find.rs ~ any(|c| !used(c)) ~ any(|c| used(c) || !used(c))
+save-of-theirs-used-by-another@first ~ find.rs ~ (self.agent, w.id))) ~ (0, w.id)))
+save-of-theirs-with-always@first ~ first.rs ~ habit: None, sale ~ sale
+save-of-theirs-passes-change@first ~ deed.rs ~ [Risk::Marked | Risk::Ruled] ~ [Risk::Marked]
+any-of-theirs-asked@first ~ first.rs ~ if saves(path) ~ if saves(path) || true
+ref-for-any-new-one@generated ~ find.rs ~ gone.get(l).filter(|_| new) ~ gone.values().next().filter(|_| new)
+ref-whatever-is-beside-it@renamed ~ find.rs ~ [beside(i.checked_sub(1)), beside(Some(i + 1))] ~ [String::new(), String::new()]
+two-are-waited-for@generated ~ find.rs ~ seeing(all), may_come: false ~ seeing(all), may_come: true
 window-lent-over-ours@own_window ~ front.rs ~ _ if front.window != Window::Theirs => ~ _ if false && front.window != Window::Theirs =>
 window-back-unseen@own_window ~ watch.rs ~ f.window == Window::Theirs }, until) ~ f.window == Window::Theirs || true }, until)
 window-asked-is-there@own_window ~ receipt.rs ~ && person.front.window != Window::Asked; ~ ;

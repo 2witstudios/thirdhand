@@ -9,7 +9,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::asking::{self, Exactly, Words};
 pub use crate::deed::No;
 use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
-use crate::done_on;
 use crate::folders::looks_into;
 use crate::found::Found;
 use crate::hands::{Action, App, Moment, Ticket};
@@ -23,11 +22,12 @@ use crate::reach::{Cursor, Thing, blind, cursor, reach};
 use crate::reason::hint;
 use crate::risk::{self, Risk};
 use crate::rules::{Answer, By, Caller, What, Where};
-use crate::says::scope;
+use crate::says::title;
 use crate::table::{Button, Deed, Need, Ruling, Table};
 use crate::text::{clip, plainly};
 use crate::told::reading;
-use crate::view::{Control, Role, View};
+use crate::view::{Control, View};
+use crate::{done_on, first};
 
 /// Leave to do one thing, once. Only [`Guard`] makes them, and doing the thing uses them up.
 #[derive(Debug)]
@@ -45,6 +45,7 @@ struct Leave {
     /// What goes along with it, if somebody should know.
     goes: String,
     paused: Option<Moment>,
+    first: Option<Moment>,
 }
 
 impl Permit {
@@ -77,6 +78,11 @@ impl Permit {
     /// the call, and `person` or `job` for what the person said themselves.
     pub fn by(&self) -> &[By] {
         &self.0.by
+    }
+
+    /// When the agent was last shown the app, if this may go first there. docs/contract.md says to which window.
+    pub fn first(&self) -> Option<Moment> {
+        self.0.first
     }
 
     /// When the person's hands were seen to have been still for long enough to take their keyboard, if somebody looked. If
@@ -167,9 +173,10 @@ impl Guard {
     pub fn judge(&self, table: &Table, case: Case<'_>, yes: Option<&Yes>) -> Verdict {
         let Case { app, action, view, marked, stood, .. } = &case;
         let go = |by, yes, goes| {
-            let ticket = Ticket(self.given.fetch_add(1, Ordering::Relaxed));
+            let (ticket, paused) = (Ticket(self.given.fetch_add(1, Ordering::Relaxed)), None);
+            let first = table.shown.filter(|_| first::may(app.kind, table.chord.as_ref(), action));
             let (app, action, agent) = (app.clone(), action.clone(), table.agent(ticket));
-            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, agent, by, yes, goes, paused: None })))
+            Verdict::Go(Permit(Box::new(Leave { app, action, ticket, agent, by, yes, goes, paused, first })))
         };
         // Closing a list that we opened is tidying up. A question for it would first close the list, and so on.
         if let Action::Fold(_) = action {
@@ -181,6 +188,7 @@ impl Guard {
         let looks = !marked && looks_into(app, action, view, *stood);
         let found = risk::of(app, action, view, *marked).filter(|_| !looks);
         let found = held::along(&case, found);
+        let found = if table.strange.get() { first::theirs(app, action, view, found) } else { found };
         let deed = deed(app, action, view, found.as_ref());
         // Being there comes first, and is asked by itself: until then nothing of the place is told, not even why
         // something can't be done there. Where it goes is a part of the step, and told with the whole address.
@@ -191,7 +199,7 @@ impl Guard {
         if let Err(verdict) = arrives(table, app, &there) {
             return verdict;
         }
-        if let Some(no) = forbidden(app, action, view, table.puts) {
+        if let Some(no) = forbidden(app, action, view, table.puts()) {
             return Verdict::Never(no);
         }
         let mut ruling = table.rule(&deed);
@@ -347,13 +355,6 @@ pub struct Case<'a> {
     pub now: Moment,
 }
 
-/// The title of the window it is about.
-fn title(app: &App, action: &Action, view: &View) -> String {
-    let around = scope(app, view, action.control());
-    let window = around.iter().find(|c| matches!(c.role, Role::Window | Role::Dialog));
-    window.map_or(String::new(), |w| clip(&plainly(&w.label), 100))
-}
-
 /// What no rule allows.
 fn forbidden(app: &App, action: &Action, view: &View, puts: bool) -> Option<No> {
     // What a page asks for in the browser's own field stands beside it, and the field can be without a name.
@@ -378,7 +379,7 @@ fn forbidden(app: &App, action: &Action, view: &View, puts: bool) -> Option<No> 
     if puts && blind(&cursor(view)) {
         return Some(No::new(done_on::UNTOLD, PASSWORDS));
     }
-    let returns = !puts && matches!(action, Action::Keys(..));
+    let returns = matches!(action, Action::Keys(chord, _) if !chord.puts());
     let why = reach(app, action, view).iter().find_map(|thing| match thing {
         Thing::Written(Cursor::In(c)) | Thing::Set(c, _) | Thing::Picked { of: c, .. } if secret(c) => {
             Some("thirdhand doesn't type passwords. Ask the person to.")

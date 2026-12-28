@@ -83,7 +83,7 @@ impl<'a> Run<'a> {
         let seen = watch.read(Scope::Whole)?;
         let told = Told::of(&seen, &watch.app, table);
         table.read(&told);
-        refs.borrow_mut().learn(&told, &seen);
+        table.shown = Refs::of(refs, table).began(&told, &seen);
         // What has changed since the last call, the person did.
         refs.borrow_mut().held.step = None;
         Ok(Run {
@@ -121,7 +121,7 @@ impl<'a> Run<'a> {
             (self.at, self.table.step) = (i + 1, i + 1);
             self.target.clone_from(&step.target);
             (self.marked, self.on, self.due) = (step.risky, None, None);
-            (self.cursor, self.table.puts) = (Cell::default(), false);
+            (self.cursor, self.table.chord) = (Cell::default(), None);
             self.began.push(self.watch.now());
             let (was, heard) = (self.seen.clone(), self.told.clone());
             let receipt = self.step(step).unwrap_or_else(|r| r);
@@ -268,6 +268,7 @@ impl<'a> Run<'a> {
 
     pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {
         let gone = gone(&self.set, &self.refs.borrow().held.all, &self.seen);
+        self.table.strange.set(self.refs.borrow().strange(&self.seen));
         let case = Case {
             app: self.watch.app.clone(),
             view: &self.seen,
@@ -303,7 +304,7 @@ impl<'a> Run<'a> {
             }
             self.opened.extend(self.watch.opened.take().map(|of| (of.id, (self.at, of))));
             match done {
-                Ok(acted) => return Ok(acted),
+                Ok(acted) => return Ok(self.refs.borrow_mut().uses(acted)),
                 Err(Undone::Over(receipt)) => return Err(receipt),
                 // It isn't what was judged: judge what it is now.
                 Err(_) if tries < 3 => self.look(Scope::Visible)?,
@@ -374,10 +375,10 @@ impl<'a> Run<'a> {
             let quiet = self.watch.now() + self.watch.limits.quiet;
             let something = self.watch.pause(quiet)?;
             self.look(Scope::Visible)?;
-            let old: HashSet<&str> = was.texts().collect();
-            // "Loading…": the app says it isn't done, or its browser does.
-            let loading = self.told.loading && !was.loading
-                || self.told.texts().any(|t| t.ends_with('…') && !old.contains(t));
+            // "Loading…": the app says it isn't done, or its browser does. It can say so of two things in the same words.
+            let times = |view: &View, text: &str| view.texts().filter(|t| *t == text).count();
+            let more = |t: &str| t.ends_with('…') && times(&self.told, t) > times(was, t);
+            let loading = self.told.loading && !was.loading || self.told.texts().any(more);
             let now = self.watch.now();
             let before = self.before_last.as_ref();
             let due = self.due.is_some_and(|due| now < due)
