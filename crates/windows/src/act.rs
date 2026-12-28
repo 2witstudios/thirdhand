@@ -189,6 +189,9 @@ fn press(node: &Node, until: Moment) -> Result<Answer, No> {
         let own = ["systabcontrol32", "listbox"].contains(&host.as_str());
         return Ok(if own { Answer::Told } else { Answer::Shown });
     }
+    if role == Role::MenuItem {
+        classic::may_open(node)?;
+    }
     let ways: &[Way] = match role {
         Role::Row | Role::Tab | Role::Radio | Role::Option => {
             &[Way::Select, Way::Invoke, Way::Toggle, Way::Default]

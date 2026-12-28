@@ -59,6 +59,8 @@ def steps(n):
     yield "tick", [("click", "Newsletter")], ("changed", "Newsletter", ON), True
     yield "press", [("click", "Save")], ("saved", "Save", ...), True
     yield "menu", [("menu", "Actions > Refresh")], ("menu", "Actions > Refresh", ...), NAME != "winforms"  # there an open menu takes every key of the app
+    yield "a menu clicked", [("click", "Actions")], None, False
+    yield "a menu left open", [("type", "Email", f"ida{n}@example.com")], None, False  # it was opened before they came
     yield "row", [("click", f"Parcel {1001 + n % 4}")], ("selected", "Parcels", f"Parcel {1001 + n % 4}"), False
     yield "cursor", [("click", "Email")], None, False
     yield "type, key", [("type", "Email", f"ada{n}@example.com"), ("press", "z")], None, False
@@ -69,6 +71,9 @@ try:
     for n in range(ROUNDS):
         for name, do, want, must in steps(n):
             if name == "key": c.act(app.id, ("type", "Email", f"eve{n}@example.com"))
+            if name == "a menu left open":
+                click(box.left + 60, box.bottom + 150); time.sleep(.3)
+                if "Refresh" not in (shows := c.act(app.id, ("click", "Actions"))[1]): wrong.append(f"{name}, round {n}: it wasn't open, so this shows nothing: {title()} in front; {shows[:600]}")
             into_theirs(); unlaid = three.lay(u.FindWindowW(None, theirs)); past = app.rows(); before = len(past); person = Person(); time.sleep(.3); ok, out, ms = c.act(app.id, *do); time.sleep(.3); person.stop(); rows = app.rows()[before:]; moved = three.changed()
             heard = want and sum((r["what"], r["control"]) == want[:2] and want[2] in (..., r["value"]) for r in rows); whole = arrived(past, past + rows, person.typed); away = {w: k for w, k in person.front.items() if w != theirs}
             strays = max([str(r["value"]).count("z") for r in rows if r["control"] == "Theirs"], default=0) - zs; zs += strays

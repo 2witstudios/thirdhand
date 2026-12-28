@@ -49,8 +49,13 @@ pub(crate) fn sort(node: &Node) -> Option<(Sort, bool)> {
 }
 
 /// Whether Windows Forms made it. Its own code decides what a press does, and hears nothing of a message to its window.
-pub(crate) fn in_forms(window: isize) -> bool {
+fn in_forms(window: isize) -> bool {
     class(window).to_lowercase().starts_with("windowsforms10.")
+}
+
+/// An open menu of Windows Forms takes every key of its app, also those for the window the person is in.
+pub(crate) fn may_open(menu: &Node) -> Result<(), No> {
+    if in_forms(menu.host) && focus::is_elsewhere(menu.host) { Err(No::THEIRS) } else { Ok(()) }
 }
 
 fn told(own: bool) -> Answer {
