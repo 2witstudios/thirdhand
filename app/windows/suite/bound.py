@@ -14,18 +14,20 @@ UNSURE, WENT = "field was left", "came while the app had the keyboard"
 c, wrong, table = mcp.start(full=True), [], collections.defaultdict(collections.Counter)
 
 def tries(kind, rounds, seconds):
-    """What comes after the field: "Street" and a button that saves, one control that tells of whatever is done to it, nothing, or a message once the field is left."""
+    """What comes after the field: "Street" and a button that saves, "Town", which is bound as well and has something in it, and that button, one control that tells of whatever is done to it, nothing, or a message once the field is left."""
     os.environ["PROOF_BOUND"] = kind; app = check.App("wpf")
     person = subprocess.Popen([here.WITNESS, str(seconds), "0.2", "0.2"], stdout=subprocess.PIPE, text=True); person.stdout.readline(); app.began = time.time()
     try:
         for n in range(rounds):
-            city, before = f"Porto {n}", len(app.rows()); saves = kind == "save"
+            city, before = f"Porto {n}", len(app.rows()); saves = kind in ("save", "field")
             ok, out, ms = c.act(app.id, ("type", "City", city), *[("click", "Save")] * saves); time.sleep(.3); rows = app.rows()[before:]
-            heard = [r["value"] for r in rows if (r["what"], r["control"]) == ("bound", "City")]; saved = [r["value"]["city"] for r in rows if r["what"] == "saved"]
+            heard = [r["value"] for r in rows if (r["what"], r["control"]) == ("bound", "City")]; all = [r["value"] for r in rows if r["what"] == "saved"]; saved = [v["city"] for v in all]
             has = heard == [city] and (not saves or saved == [city]); said = UNSURE in out
             table[kind][("yes" if has else "NO"), "yes" if said else "no"] += 1
             bad = [w for w, so in {f"it got {heard} and saved {saved}, and nothing was said": not has and not said, "there is somewhere to go, and it didn't get the text once": kind not in ("only", "checks") and not has, "said for nothing": has and said and kind != "checks",
-                "nothing can be known here, and it wasn't said": kind in ("only", "checks") and not said, f"written {len(heard)} times": len(heard) > 1, f"something was done to the next control: {[r for r in rows if r['what'] == 'did']}": any(r["what"] == "did" for r in rows),
+                "nothing can be known here, and it wasn't said": kind in ("only", "checks") and not said, f"written {len(heard)} times": len(heard) > 1, f"something was done to the next control: {[r for r in rows if r['what'] == 'did' or r['control'] == 'Street']}": any(r["what"] == "did" or r["control"] == "Street" for r in rows),
+                f"what stood in the other fields was saved as {all}": any((v["street"], v["town"]) != ("Main Street", "Old Town") for v in all), "another field shows something else": kind == "field" and '"Town" = "Old Town"' not in out,
+                "the answer doesn't show the message": kind == "checks" and "Is that a town?" not in out, f"{sum(r['what'] == 'message' for r in rows)} messages": sum(r["what"] == "message" for r in rows) > 1,
                 "no message came, so this shows nothing": kind == "checks" and not any(r["what"] == "message" for r in rows), f"it held the call for {ms} ms": ms > 6000, "the step failed": not ok and kind != "checks", "a key of the person's went to it": WENT in out}.items() if so]
             wrong.extend(f"{kind}, round {n}: {w}: {out[:500]}" for w in bad)
         done = person.poll() is None; said = json.loads(person.stdout.readline()); person.wait(); came = [m for m in app.fronts(app.began) if "witness" not in m]
@@ -36,8 +38,7 @@ def tries(kind, rounds, seconds):
     finally: person.kill(); app.close()
 
 try:
-    tries("save", ROUNDS, 3 + 2 * ROUNDS)
-    for kind in ("button", "radio", "list", "only"): tries(kind, ROUNDS, 3 + 2 * ROUNDS)
+    for kind in ("save", "field", "button", "radio", "list", "only"): tries(kind, ROUNDS, 3 + 2 * ROUNDS)
     for _ in range(3): tries("checks", 1, 10)  # the message stays up, so each has an app of its own
 finally: mcp.stop()
 print("| After the field comes | The app got the text, once | The answer says it may not have | Times |\n|---|---|---|---|")

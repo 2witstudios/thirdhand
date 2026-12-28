@@ -53,5 +53,8 @@ public sealed class Data
     string city = "Lisbon", street = "Main Street";
     public string City { get => city; set { city = value; Log.Write("bound", "City", value); } }
     public string Street { get => street; set { street = value; Log.Write("bound", "Street", value); } }
-    public void Save() => Log.Write("saved", "Save", new { city, street });
+    string town = "Old Town";
+    /// Nobody writes in it, so whatever it gets was done to it by the way.
+    public string Town { get => town; set { town = value; Log.Write("did", "Town", value); } }
+    public void Save() => Log.Write("saved", "Save", new { city, street, town });
 }
