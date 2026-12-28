@@ -5,6 +5,8 @@ hands its text over only once the focus leaves it (WPF, WinUI), or once it is va
   bound.py ways APP ROUNDS     which ways reach the app, and what each costs the person: in another app, and in another window of the same one
   bound.py lend APP ROUNDS     the person is in another window of the same app, which is lent the keyboard for a moment and then theirs is brought back. While they type on without
                                a break, which is the worst case, and after 1.0 s without a key of theirs
+  bound.py risks APP ROUNDS    the same lending, by asking for their window, at any moment between two of their keys, with Space and Return among them and a button next: does one press it?
+                               And where Alt+Tab takes them afterwards, and whether what they type once they are back arrives
   bound.py leave APP ROUNDS    where the focus can go once the text is written, with the person in another app: on to a button, a radio button or a list, which must do nothing by it,
                                or to the window, also where the field is the only one. And a field that brings up a message when it is left
 
@@ -104,6 +106,57 @@ def lend():
             for x, c in collections.Counter(x["wrong"] for x in rows if x["wrong"]).most_common(2): print(f"  {c}x {x}", flush=True)
     return bad
 
+OTHER = "import tkinter as t; w = t.Tk(); w.title('Else'); w.geometry('300x200+600+400'); w.mainloop()"
+def risks():
+    uia = CreateObject(U.CUIAutomation8, interface=U.IUIAutomation2); uia.AutoSetFocus = False; os.environ["PROOF_BESIDE"], os.environ["PROOF_BOUND"] = "1", "button"; u.SetForegroundWindow.argtypes = [t.HWND]; dice = random.Random(7)
+    def find(h, what): return uia.ElementFromHandle(h).FindFirst(4, uia.CreatePropertyCondition(30005, what))
+    def pattern(e, number, kind): return e.GetCurrentPattern(number).QueryInterface(kind)
+    def older(e): return pattern(e, 10018, U.IUIAutomationLegacyIAccessiblePattern)
+    def tap(key, hold=.03): u.keybd_event(key, u.MapVirtualKeyW(key, 0), 0, 0); time.sleep(hold); u.keybd_event(key, u.MapVirtualKeyW(key, 0), 2, 0)
+    def click(h, up=0): r = t.RECT(); u.GetWindowRect(t.HWND(h), ctypes.byref(r)); u.SetCursorPos((r.left + r.right) // 2, (r.top + r.bottom) // 2 + 20); u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0); time.sleep(.3)
+    class Person(Typist):
+        def run(self):
+            while self.on:
+                if self.bursts and self.typed and self.typed % 7 == 0:
+                    end = time.time() + self.bursts.uniform(.7, 2)
+                    while self.on and time.time() < end: time.sleep(.005)
+                    if not self.on: return
+                key = dice.choice([0x20, 0x0D, *range(65, 71)]); self.typed += 1; tap(key); time.sleep(.06)
+    def lent(h, theirs, text):
+        city, on = find(h, "City"), older(find(h, "Next")); into, value = older(city), pattern(city, 10002, U.IUIAutomationValuePattern)
+        def go():
+            began = time.perf_counter(); into.Select(1); value.SetValue(text); on.Select(1); u.SetForegroundWindow(theirs)
+            while title() != "Theirs" and time.perf_counter() - began < 1: time.sleep(.001)
+            return round((time.perf_counter() - began) * 1000)
+        return go
+    print("| App | They | Tries | The app was told | Away for, ms: median, most | They typed | Didn't reach their window | Tries with one | The button next was pressed by one | Their window at the end |\n" + "|---" * 10 + "|")
+    for bursts in (False, True):
+        app, rows = App(name, witnessed=True), []; time.sleep(1.5); h, theirs = u.FindWindowW(None, f"Proof {name}"), u.FindWindowW(None, "Theirs")
+        try:
+            for n in range(rounds):
+                click(theirs); before, go = len(app.rows()), lent(h, theirs, f"Porto {n}"); p = Person(1000 + n if bursts else False); p.start(); time.sleep(.3 + dice.uniform(0, .18)); end = time.time() + 6
+                while bursts and still() < 1 and time.time() < end: time.sleep(.002)
+                away = go(); time.sleep(.6); p.on = False; p.join(); time.sleep(.2); new = [(x["what"], x["control"], x["value"]) for x in app.rows()[before:]]
+                rows.append({"bursts": bursts, "n": n, "away": away, "told": ("bound", "City", f"Porto {n}") in new, "typed": p.typed, "arrived": sum(x[:2] == ("key to", "theirs") for x in new), "ours": [x[2] for x in new if x[:2] == ("key to", "ours")], "pressed": sum(x[0] == "did" for x in new), "front": title()})
+        finally: app.close()
+        keep(rows); n = lambda f: sum(map(bool, map(f, rows))); away = sorted(r["away"] for r in rows)
+        print(f"| {name} | {'type with pauses, and it waits for 1.0 s' if bursts else 'type without a break'} | {len(rows)} | {n(lambda r: r['told'])} | {away[len(away) // 2]}, {away[-1]} | {sum(r['typed'] for r in rows)} | {sum(r['typed'] - r['arrived'] for r in rows)} | {n(lambda r: r['typed'] != r['arrived'])} | {n(lambda r: r['pressed'])} | {n(lambda r: r['front'] == 'Theirs')} |", flush=True)
+        print("  what came to ours:", dict(collections.Counter(k for r in rows for k in r["ours"])))
+    print("\n| App | Before | Tries | Alt+Tab took them to | Back in theirs after | Of 3 keys then, arrived |\n" + "|---" * 6 + "|"); import subprocess
+    for lend_ in (False, True):
+        app = App(name, witnessed=True); other = subprocess.Popen([sys.executable, "-c", OTHER]); time.sleep(2.5); h, theirs, els = u.FindWindowW(None, f"Proof {name}"), u.FindWindowW(None, "Theirs"), u.FindWindowW(None, "Else"); rows = []
+        try:
+            for n in range(12):
+                click(els); click(theirs)
+                if lend_: lent(h, theirs, f"Porto {n}")(); time.sleep(.3)
+                u.keybd_event(0x12, 0x38, 0, 0); tap(9); time.sleep(.1); u.keybd_event(0x12, 0x38, 2, 0); time.sleep(.7); to = title()
+                u.keybd_event(0x12, 0x38, 0, 0); tap(9); time.sleep(.1); u.keybd_event(0x12, 0x38, 2, 0); time.sleep(.7); back = title()
+                if back != "Theirs": u.SetForegroundWindow(theirs); time.sleep(.5)
+                before = len(app.rows()); [tap(65 + k) or time.sleep(.06) for k in range(3)]; time.sleep(.2); rows.append({"alt tab": True, "lent": lend_, "to": to, "back": back, "arrived": sum((x["what"], x["control"]) == ("key to", "theirs") for x in app.rows()[before:])})
+        finally: other.kill(); app.close()
+        keep(rows); print(f"| {name} | {'the lending' if lend_ else 'nothing'} | {len(rows)} | {dict(collections.Counter(r['to'] for r in rows))} | {sum(r['back'] == 'Theirs' for r in rows)} | {dict(collections.Counter(r['arrived'] for r in rows))} |", flush=True)
+    return 0
+
 def leave():
     """In the case of the message each try has an app of its own, and the call its own thread: it may only come back once the message is closed."""
     print("| App | After the field comes | The focus goes on to | Tries | The app was told | What had the focus next did something | A message came | The call took, ms: median, most | It never came back in 3 s | The app was in front, tries | Refused | The person's keys |\n" + "|---" * 12 + "|")
@@ -175,4 +228,4 @@ def ways():
     for way in ("nothing", "the text", long): tries(way, True)
     return bad
 
-here.put_away(*HOSTED); sys.exit({"hands": hands, "ways": ways, "lend": lend, "leave": leave}[mode]())
+here.put_away(*HOSTED); sys.exit({"hands": hands, "ways": ways, "lend": lend, "leave": leave, "risks": risks}[mode]())
