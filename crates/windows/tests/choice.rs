@@ -179,7 +179,11 @@ fn a_choice_goes_before_giving_back() {
             if [Twice, Button, Quick, Clock].contains(&round) {
                 person::click(spot);
                 if round == Clock {
-                    pass(1000);
+                    let end = form.hands.now() + Duration::from_secs(8);
+                    while person::kind_in_front() != MENU && form.hands.now() < end {
+                        std::thread::yield_now();
+                    }
+                    pass(700);
                     eprintln!("the clock brought {}", person::kind_in_front());
                     person::click(spot);
                 } else if round != Button {

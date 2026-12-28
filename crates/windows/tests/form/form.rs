@@ -365,7 +365,7 @@ pub(crate) fn run(shows: &str) {
         // The person's app has a second window where it is asked for.
         if front
             && std::env::var("CHOICE").is_ok_and(|c| c == "Own")
-            && !BOOK.get().is_some_and(|b| b.contains("third"))
+            && !BOOK.get().is_some_and(|b| b.ends_with("third.txt"))
         {
             let title = w!("Someone's second");
             let made = CreateWindowExW(

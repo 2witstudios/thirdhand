@@ -5,7 +5,7 @@ F={
  # It goes by the clock even if it is known how they left it.
  "clock":("front.rs","if left.is_some() { Duration::MAX } else { ears::since_called() }","ears::since_called()"),
  # The start menu isn't waited for.
- "key":("choice.rs","desk::windows_key() || state(|s| s.lent.coming)","state(|s| s.lent.coming)"),
+ "key":("choice.rs","let coming = is_coming();\n    if","let coming = false;\n    if"),
  # A late second try goes on.
  "late":("front.rs","if !is_front(front) {\n            return;","if false {\n            return;"),
  # Only what the record has counts as lent.
