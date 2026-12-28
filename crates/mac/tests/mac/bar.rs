@@ -332,7 +332,8 @@ impl Browser {
 
 fn one(name: &'static str, port: u16, theirs: &form::Form) -> usize {
     let mut failed = 0;
-    for field in ["half typed", "keys astray", "Unused", "Mine", "Framed"] {
+    let parts: &[&str] = if name == "Safari" { &["goes back"] } else { &["half typed", "keys astray"] };
+    for &field in parts {
         let _ = Command::new("pkill").args(["-CONT", "-x", name]).status();
         let _ = Command::new("pkill").args(["-x", name]).status();
         pause(2500);
@@ -350,6 +351,9 @@ fn part(name: &'static str, field: &str, port: u16, theirs: &form::Form) {
     it.engine.look(&call(), Some(name), None, None);
     if field == "half typed" {
         it.half_typed(theirs);
+    } else if field == "goes back" {
+        it.they_type_on(theirs, false);
+        it.they_type_on(theirs, true);
     } else if field == "keys astray" {
         println!("       {}", it.act(json!({"do": "click", "target": it.number_of("Mine")})));
         pause(4000);

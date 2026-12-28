@@ -93,12 +93,18 @@ impl Browser {
 
     /// After our letter landed in the page they go back to the browser themselves, as from the Dock, and type on. They left the cursor in
     /// the bar. A click of theirs would say by itself where the letter goes.
-    fn they_type_on(&self, theirs: &form::Form) {
+    pub(crate) fn they_type_on(&self, theirs: &form::Form, clicks: bool) {
         for n in 1..=5 {
             let bar = self.half();
-            let said = self.act(json!({"do": "click", "target": self.number_of("Mine")}));
-            pause(3200);
-            let ours = self.landed(&bar, theirs, || key(Some(self.pid), 0, CGEventFlags::empty()));
+            // Without a step of ours nothing of ours is sent either: that is how it goes without an agent.
+            let (said, ours) = if clicks {
+                let said = self.act(json!({"do": "click", "target": self.number_of("Mine")}));
+                pause(3200);
+                (said, self.landed(&bar, theirs, || key(Some(self.pid), 0, CGEventFlags::empty())))
+            } else {
+                pause(3200);
+                ("none".into(), Landed::default())
+            };
             let (before, mut after) = (sort(self.pid), String::new());
             let next = self.landed(&bar, theirs, || {
                 assert!(Command::new("open").args(["-a", self.name]).status().unwrap().success());
@@ -108,7 +114,7 @@ impl Browser {
                 key(None, 0, CGEventFlags::empty());
             });
             println!(
-                "BAR {}, HALF they go back, {n}: our letter {ours:?}, their next one {next:?}, the bar {:?}, cursor in {before}, back in front in {after}, after their letter in {}, the click {said}",
+                "BAR {}, HALF they go back, our click {clicks}, {n}: our letter {ours:?}, their next one {next:?}, the bar {:?}, cursor in {before}, back in front in {after}, after their letter in {}, the click {said}",
                 self.name,
                 text(&bar),
                 sort(self.pid)
@@ -118,7 +124,8 @@ impl Browser {
 
     pub(crate) fn half_typed(&self, theirs: &form::Form) {
         self.counts(theirs);
-        self.they_type_on(theirs);
+        self.they_type_on(theirs, false);
+        self.they_type_on(theirs, true);
         for (hangs, rounds) in [(false, IDLE), (true, HANGS)] {
             let (mut lent, mut all, mut late) = (0, Landed::default(), Landed::default());
             let (mut nowhere, mut kept) = (0, 0);
