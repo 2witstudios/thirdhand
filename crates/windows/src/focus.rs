@@ -130,7 +130,11 @@ pub(crate) fn is_on(node: &Node) -> bool {
 pub(crate) fn within(node: &Node, most: Duration) -> Result<bool, No> {
     let (element, window, back) = (node.element.clone(), node.window, Arc::new(AtomicBool::new(false)));
     let tell = back.clone();
+    let (host, name) = (node.host, node.control.label.clone());
     let older = move || {
+        if std::env::var("TRIED_WAY").is_ok_and(|w| w == "msaa") {
+            return msaa(host, &name);
+        }
         let old = element.can::<IUIAutomationLegacyIAccessiblePattern>(UIA_LegacyIAccessiblePatternId);
         // SAFETY: an ordinary call.
         old.is_some_and(|old| unsafe { old.Select(1) }.is_ok())
@@ -173,4 +177,46 @@ pub(crate) fn click(node: &Node) -> Result<bool, No> {
     let Ok(r) = (unsafe { node.element.0.CurrentBoundingRectangle() }) else { return Ok(false) };
     clock::trace("a click is posted");
     posted(node, || desk::click(node.host, (r.left + r.right) / 2, (r.top + r.bottom) / 2))
+}
+
+/// Measure: the focus by the older interface itself.
+fn msaa(host: isize, name: &str) -> bool {
+    use windows::Win32::System::Variant::VARIANT;
+    use windows::Win32::UI::Accessibility::{AccessibleChildren, AccessibleObjectFromWindow, IAccessible};
+    use windows::core::Interface;
+    fn find(at: &IAccessible, name: &str, deep: usize) -> Option<IAccessible> {
+        // SAFETY: ordinary calls.
+        unsafe {
+            let me = VARIANT::from(0i32);
+            let own = at.get_accName(&me).map(|n| n.to_string()).unwrap_or_default();
+            let state = at.get_accState(&me).ok().and_then(|s| i32::try_from(&s).ok()).unwrap_or(0);
+            crate::clock::trace(&format!("MSAA {deep} {own:?} {state:x}"));
+            if own == name && state & 0x0010_0000 != 0 {
+                return Some(at.clone());
+            }
+            if deep > 8 {
+                return None;
+            }
+            let mut kids = vec![VARIANT::default(); at.accChildCount().unwrap_or(0).max(0) as usize];
+            let mut got = 0;
+            let _ = AccessibleChildren(at, 0, &mut kids, &mut got);
+            let one = |k: &VARIANT| {
+                windows::Win32::System::Com::IDispatch::try_from(k).ok()?.cast::<IAccessible>().ok()
+            };
+            kids.iter().filter_map(one).find_map(|k| find(&k, name, deep + 1))
+        }
+    }
+    // SAFETY: ordinary calls.
+    unsafe {
+        let mut found: *mut std::ffi::c_void = std::ptr::null_mut();
+        let got = AccessibleObjectFromWindow(at(host), 0xFFFF_FFFC, &IAccessible::IID, &mut found);
+        if found.is_null() {
+            crate::clock::trace(&format!("MSAA nothing {got:?}"));
+            return false;
+        }
+        let e = find(&IAccessible::from_raw(found), name, 0);
+        let said = e.map(|e| e.accSelect(1, &0i32.into()));
+        crate::clock::trace(&format!("MSAA {name:?}: {said:?}"));
+        said.is_some_and(|s| s.is_ok())
+    }
 }

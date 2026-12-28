@@ -25,7 +25,7 @@ def names():
 EXES = {"Calculator": "calculatorapp"}
 def pids(name): return names().get(EXES.get(name, name.lower()), set())
 def running(name): return bool(pids(name))
-def serve(exe, *args): subprocess.Popen([exe, "serve", *args], creationflags=0x08000000, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def serve(exe, *args): subprocess.Popen([exe, "serve", *args], creationflags=0x08000000, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=open(OUT / "trace.txt", "ab"))
 def app_up(name, *args): ours[name] = subprocess.Popen([BUILT / f"{name}.exe", *args])
 def system_up(name, *file):
     # As the person would, without bringing it forward: 4 is "show, don't activate".
