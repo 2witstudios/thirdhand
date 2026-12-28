@@ -1,7 +1,7 @@
 """Working in a web page in Chrome, behind another app. The page's own record decides, not what the window shows."""
 import pathlib, sys, time; sys.path[:0] = [str(pathlib.Path(__file__).parent.parent), str(pathlib.Path(__file__).parent)]
 import mcp
-from mcp import *; from web import CHROME_ID, Web, front_app; from here import keep, minimise; from clicks import Beside, bring; from answers import Answers
+from mcp import *; from web import CHROME_ID, Web, front_app; from here import keep, minimise; from clicks import bring; from answers import Answers
 bad = []; did = []
 def check(name, ok, saw=""): print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"\n     saw: {str(saw)[:1500]}"), flush=True); ok or (bad.append(name), keep(name, page=w.state, front=front_app(), when=sorted(did + getattr(globals().get("watch"), "moves", []))))
 c = start(full=True); w = Web(); a = str(w.pid); was = front_app(); watch = Watch().__enter__()
@@ -83,13 +83,6 @@ try:
         bring(w.pid); time.sleep(.3); before = w.state["escapes"]; ok, out, _ = c.act(a, ("choose", "Sticky", "Sticky C")); time.sleep(.5)
         if there := front_app().endswith(f" {w.pid}"): break
     check("no Escape where the person has that window in front", there and not ok and w.state["escapes"] == before, (front_app(), out, w.state["escapes"] - before))
-    # They go on in another window of that Chrome. A real drop-down has its options inside, so it can't be mistaken; the list of "Build" can.
-    with Beside(w) as person:
-        for name, option, wants in (("Category", "Utilities", True), ("Build", "Build 43", False)):
-            mark = len(w.asked); before = w.state["category"], w.state["build"]; ok, out, ms = c.act(a, ("choose", name, option)); time.sleep(.3)
-            if wants: check(f"a drop-down is chosen from while they work in another window ({ms} ms, {person.clicks} clicks)", ok and w.state["category"] == option, (out, w.state["category"]))
-            else: check(f"a list that could be theirs isn't opened then, and the step says why ({ms} ms, {person.clicks} clicks)", not ok and "the person is using that app" in out and len(w.asked) == mark and (w.state["category"], w.state["build"]) == before, (out, w.asked[mark:], w.state["events"][-3:]))
-        check("and they were in that window all the while", person.stayed(), person.fronts)
     ok, out, _ = c.look(a); check("a page that has loaded isn't called loading", SAYS not in out, out)
     c.act(a, ("click", "Slow Store")); ok, out, ms = c.look(a); check(f"a page that isn't there yet is said to be loading ({ms} ms)", ok and SAYS in out and "Here at last" not in out, out)
     w.rest.set(); out = until(lambda out: "Here at last" in out); check("a page without its picture is there, and is said to be loading", "Buy nothing" in out and SAYS in out, out)

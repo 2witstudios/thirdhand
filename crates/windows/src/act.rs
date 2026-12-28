@@ -296,7 +296,7 @@ fn unfold(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
             if !ears::until(s.pid, clock::left(until) / 2, || !theirs()) {
                 if clock::now().since(since) >= quirks::THEIRS {
                     return Err(No::Cannot(
-                        "the person is using that app, and nobody could tell whose list comes; nothing was opened; try again in a few seconds",
+                        "the person is busy in this browser, and nobody could tell whose list comes. Nothing was opened. Try again in a few seconds",
                     ));
                 }
                 s.waits = Some((node.key.clone(), since));
