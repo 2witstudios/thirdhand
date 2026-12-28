@@ -346,7 +346,7 @@ pub fn lend(run: u64, ticket: Ticket, until: Moment) -> bool {
 }
 
 /// What has to be known before this app comes forward. If it isn't lent the front then, [`windows::forget`].
-pub(crate) fn prepare(run: u64) {
+pub fn prepare(run: u64) {
     if let Ok(pid) = i32::try_from(run) {
         windows::remember(pid);
     }

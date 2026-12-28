@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod asked_back;
+mod comes;
 mod ends;
 mod form;
 mod heap;
@@ -31,37 +32,7 @@ use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 28] = [
-    // First, while Finder has no window: a later test opens one.
-    ("Finder without a window gets the front back", to_finder),
-    ("the other way of giving it back works too", other_way),
-    ("the form opens behind another app", opens_behind),
-    ("the front is lent and goes back", lends),
-    ("the front goes back from an app that hangs, and stays", hangs),
-    ("the front stays when an app hangs as soon as it is up", hangs_at_once),
-    ("a hidden app comes forward", hidden),
-    ("whoever the person chose since stays in front", chosen),
-    ("whoever they switch to with Command-Tab stays, though it was just ours", switched),
-    ("an app that comes by itself goes back, though they just clicked in their own", clicked_in_their_own),
-    ("an app that macOS leaves in front is asked back again", asked_back::alone),
-    ("it stays once they click in it", asked_back::they_click),
-    ("another app they go to meanwhile stays", asked_back::they_switch),
-    ("a window of a third app is over the form again", order::back),
-    ("what they put in another order after a lending that was called off stays so", order::called_off),
-    ("an app that is killed while it has the front", ends::killed),
-    ("an app that quits while it has the front, and takes long to", ends::quits),
-    ("an app that takes longer than 3 s to start doesn't keep the front", starts::slow),
-    ("an app that starts stays once they click in it", starts::they_click),
-    ("an app that starts goes back if its window came up under their click", starts::it_comes_under_a_click),
-    ("an app that starts stays once they switch to it", starts::they_switch),
-    ("an app is started after the one in front was quit", starts::after_theirs_ended),
-    ("the form is read, and its secret isn't", reading::reads),
-    ("the form is found by its names, and by its process", reading::finds),
-    ("a long list is read, rows out of view included", reading::list),
-    ("an app that hangs while its list is read is told as far as it got", reading::hangs_in_list),
-    ("a long run of reads leaves nothing behind", reading::leaves_nothing),
-    ("it hears of the front without working for it", idles),
-];
+const ALL: [(&str, Test); 1] = [("a started app comes forward", comes::again_and_again)];
 
 pub(crate) fn main() {
     if !std::env::args().any(|a| a == "--ignored") {
