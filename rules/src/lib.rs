@@ -22,13 +22,15 @@ pub const LONGEST_FILE: usize = 400;
 /// that looks on while its page loads. 35 for a stop key that another program took: it is noticed while no agent is at
 /// work, and said with the other way to stop. And 125 for the keyboard while something of ours has it: a key of the
 /// person's that went there is told, stops the call and proves nothing, and a list that takes the keyboard from behind
-/// waits for still hands. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 12_845;
+/// waits for still hands. And 8 for two more things that are told once: a page that didn't hear that its field was left,
+/// and a list that was left open. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 12_853;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
 /// Windows' went to 6,500 when the tests under `app/windows/suite` were no longer counted, some 900 lines that
-/// nobody gets. That leaves room for the mends of what was found wrong before the release.
+/// nobody gets. That leaves room for the mends of what was found wrong before the release. 100 more are for what an agent
+/// does in the app the person is using, and it goes no further.
 const APART: [(&[&str], usize); 7] = [
     (&["crates/app-store/"], 8_010),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
@@ -36,7 +38,7 @@ const APART: [(&[&str], usize); 7] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 6_500),
+    (&["crates/windows/", "app/windows/"], 6_600),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left.
     (&["crates/mac/"], 7_312),

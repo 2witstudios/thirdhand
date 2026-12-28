@@ -354,7 +354,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             let key = unsafe { raw.data.keyboard };
             if key.ExtraInformation as usize != OURS {
                 let switches = [VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher();
-                touched(switches, desk::front().map_or(0, desk::app_of));
+                touched(switches, desk::front().map(desk::app_of));
                 ears().clicked.store(0, SeqCst);
                 let was = ears().escaped.load(SeqCst) && u32::from(key.Flags) & RI_KEY_BREAK != 0;
                 ears().escaped.store(was || key.VKey == VK_ESCAPE.0, SeqCst);
@@ -365,7 +365,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             // 1, 4 and 16: the left, right and middle button went down.
             if buttons & 21 != 0 {
                 let app = desk::app_of(clicks::under_the_pointer());
-                touched(true, app);
+                touched(true, Some(app));
                 ears().clicked.store(app, SeqCst);
                 ears().escaped.store(false, SeqCst);
             }
@@ -375,11 +375,10 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
     unsafe { DefWindowProcW(window, message, w, l) }
 }
 
-fn touched(switches: bool, app: u32) {
+/// While the front changes nobody has it, and what they press can be for any app.
+fn touched(switches: bool, app: Option<u32>) {
     ears().touched.store(tick(), SeqCst);
-    if let Some(line) = lines().get_mut(&app) {
-        line.used = tick();
-    }
+    lines().iter_mut().filter(|(pid, _)| app.is_none_or(|a| a == **pid)).for_each(|(_, l)| l.used = tick());
     held::let_go();
     if switches {
         ears().switched.store(tick(), SeqCst)
