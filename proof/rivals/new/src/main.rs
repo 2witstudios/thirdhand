@@ -6,7 +6,8 @@
 //! would be asked all the same is refused, and written to `ASKED`. It isn't shipped, and works only on a hosted machine.
 //!
 //! With `SAYS`, a file, the caller is one that has to ask, as an agent has at first, only that this app and all websites were
-//! allowed already. The person's answer is what the file has at that moment: `yes`, or else no.
+//! allowed already. The person's answer is what the file has at that moment: `yes`, or else no. Of each question `ASKED` then has
+//! when it came, why, how it begins, and all of it. With `UNCLEAR` too, a website, what isn't known to do no harm is allowed there.
 
 #[cfg(any(target_os = "macos", windows))]
 mod host {
@@ -15,7 +16,8 @@ mod host {
 
     use engine::guard::{Question, Said};
     use engine::hands::Hands;
-    use engine::rules::{Answer, Caller, Level, Rule, Where};
+    use engine::place::Site;
+    use engine::rules::{Answer, Caller, Level, Rule, What, Where};
     use engine::{Engine, Limits};
     use server::{Host, Known, Peer, Who, Window};
 
@@ -35,6 +37,10 @@ mod host {
                 times: None,
             };
             caller.layers[0].rules = vec![all(Where::AnyApp), all(Where::AnySite)];
+            if let Ok(site) = std::env::var("UNCLEAR") {
+                let there = all(Where::Site(Site::Host(site)));
+                caller.layers[0].rules.push(Rule { what: Some(What::Unclear), ..there });
+            }
             caller.name = says.to_owned();
             Known { caller, speaks_for_person: false }
         }
@@ -58,7 +64,12 @@ mod host {
 
     impl Window for Nobody {
         fn ask(&self, question: &Question, _: &dyn Fn() -> bool) -> Said {
-            Nobody::note(&question.what);
+            let Question { risk, hint, first, what, .. } = question;
+            let at = std::time::UNIX_EPOCH.elapsed().map_or(0, |t| t.as_micros());
+            Nobody::note(&match says_file() {
+                None => what.clone(),
+                Some(_) => format!("{at}\t{risk:?} {}\t{first}\t{what}", hint.unwrap_or_default()),
+            });
             let says = says_file().and_then(|file| std::fs::read_to_string(file).ok());
             if says.as_deref() == Some("yes") { Said::Once } else { Said::No }
         }

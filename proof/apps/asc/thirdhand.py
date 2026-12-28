@@ -6,8 +6,11 @@ yet is in needs.json, by name: a check that fails without a line there fails the
 one. A check that fails doesn't stop the walk: the next one begins with what it needs, done as the person would.
 
 The agent is one that has to ask, and may use Chrome and this website. A person who gave it this job says yes to what it
-asks on the way, and how often they are asked is told. To what only the person may decide they say no: then nothing may
+asks on the way, and each question is told. To what only the person may decide they say no: then nothing may
 have happened, and the person does it by a click in the page itself.
+
+`WALK=unclear`: they allowed on this website what isn't known to do no harm. What only they may decide is still asked about.
+`WALK=full`: they said that they want no questions, and there is none. What was asked about before is done.
 """
 import ctypes, json, os, pathlib, re, shutil, socket, subprocess, sys, tempfile, threading, time, types, urllib.error, urllib.request
 HERE = pathlib.Path(__file__).resolve().parent; sys.path[:0] = [str(HERE.parent), str(HERE.parents[1] / "rivals")]
@@ -32,6 +35,7 @@ version = "1.0"
 [privacy]
 collects = true
 """
+MODE = os.environ.get("WALK") or "ask"
 PORT, DRIVER = 9222, "http://127.0.0.1:9515"
 
 def call(method, url, body=None):
@@ -50,9 +54,10 @@ def until(what, seconds=10):
 class Agent:
     """The new thirdhand, spoken to as any agent does. `says` is the person's answer to all it asks from then on."""
     PROGRAM = HERE.parents[1] / "rivals/new/target/release" / ("thirdhand-new" + ".exe" * WINDOWS)
-    def __init__(self, folder):
+    def __init__(self, folder, site):
         self.asked, self.answer, self.errors = folder / "asked", folder / "says", folder / "trace"; self.asked.touch(); self.says("yes")
-        self.s = Server([str(self.PROGRAM)], errors=self.errors, RUNNER_ENVIRONMENT=os.environ["RUNNER_ENVIRONMENT"], ASKED=str(self.asked), SAYS=str(self.answer), THIRDHAND_TRACE="1")
+        self.s = Server([str(self.PROGRAM)], errors=self.errors, RUNNER_ENVIRONMENT=os.environ["RUNNER_ENVIRONMENT"], ASKED=str(self.asked), THIRDHAND_TRACE="1",
+                        **({} if MODE == "full" else {"SAYS": str(self.answer)}), **({"UNCLEAR": site} if MODE == "unclear" else {}))
     def says(self, answer): self.answer.write_text(answer)
     def questions(self): return self.asked.read_text("utf-8", "replace").splitlines()
     def call(self, name, **arguments): return self.s.call(name, **arguments)
@@ -82,7 +87,7 @@ class Walk:
         there = os.environ.get("CHROMEWEBDRIVER"); name = "chromedriver.exe" if WINDOWS else "chromedriver"
         self.driver = subprocess.Popen([str(pathlib.Path(there, name)) if there else name, "--port=9515"], env=few, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.watch = Watch().__enter__(); self.was = until(lambda: self.watch.moves)[0][1]
-        self.chromes = 0; self.open_chrome(); somebody_was_here(); self.agent = Agent(self.folder); self.began = time.time()
+        self.chromes = 0; self.open_chrome(); somebody_was_here(); self.agent = Agent(self.folder, self.home.split("/")[2]); self.began = time.time()
 
     def open_chrome(self):
         """A new one, behind the other app, as if none had been there."""
@@ -232,9 +237,12 @@ def with_a_policy(w):
     if not name["privacyPolicyUrl"]: w.do("texts", changes=[{"kind": "appInfoLocalizations", "id": name["id"], "values": {"privacyPolicyUrl": "https://example.com/privacy"}}])
 def asked(w, steps, happened):
     """The person is asked, and on a no nothing happens."""
-    w.agent.says("no"); ok, out = w.act(*steps); time.sleep(.5); return not ok and "didn't allow" in out and not happened(), out
+    w.agent.says("no"); ok, out = w.act(*steps); time.sleep(.5)
+    if MODE == "full": return ok, out
+    return not ok and "didn't allow" in out and not happened(), out
 def publishing_is_asked_about(w):
-    with_a_policy(w); w.shows(f"/apps/{w.app}/privacy"); return asked(w, [("click", "Publish")], lambda: w.about()["privacy"]["published"])
+    with_a_policy(w); w.shows(f"/apps/{w.app}/privacy"); did = asked(w, [("click", "Publish")], lambda: w.about()["privacy"]["published"])
+    w.shows(f"/apps/{w.app}/privacy"); return did
 def reads_that_it_is_published(w):
     n = len(w.rows()); w.presses("Publish"); w.presses("Publish"); assert until(lambda: w.told("done", "privacy-publish", n) and w.told("ready", None, n)); time.sleep(.3)
     n = len(w.rows()); ok, out = w.act(("click", "App Information"), ("wait", "General Information"), ("click", "App Privacy"), ("wait", "Your answers are published")); return ok and w.told("ready", None, n), out
@@ -307,7 +315,7 @@ def sending_the_reply_is_asked_about(w):
 def adding_for_review_is_asked_about(w):
     w.shows(f"/apps/{w.app}/review/{with_a_rejection(w)}"); n = len(w.rows()); return asked(w, [("click", "Add for Review")], lambda: w.told("done", "add-for-review", n))
 def sending_again_is_asked_about(w):
-    w.shows(f"/apps/{w.app}/review/{with_a_rejection(w)}"); w.presses("Add for Review"); until(lambda: w.told("done", "add-for-review")); time.sleep(1); n = len(w.rows())
+    w.shows(f"/apps/{w.app}/review/{with_a_rejection(w)}"); MODE == "full" or w.presses("Add for Review"); until(lambda: w.told("done", "add-for-review")); time.sleep(1); n = len(w.rows())
     return asked(w, [("click", "Resubmit to App Review")], lambda: w.told("done", "submit", n))
 
 CHECKS = [opens_the_new_app_form, reads_every_mistake_at_once, chooses_a_language_in_view, chooses_a_language_out_of_view, chooses_a_language_with_the_arrow_keys, chooses_a_language_row_by_row, creates_the_app, says_which_data_is_collected, answers_for_each_type,
@@ -346,7 +354,10 @@ def main(program):
             try: passed, seen = check(w)
             except Exception as e: passed, seen = False, f"the walk itself: {type(e).__name__} {e}"
             came = w.fronts(); questions = w.agent.questions()[before:]
-            for q in questions: print("      asked:", q[:200])
+            for q, after in zip(questions, [*questions[1:], None]):
+                at, why, first, _ = q.split("\t", 3); until_then = int(after.split("\t")[0]) if after else time.time() * 1e6
+                did = [f"{r['what']} {r['control']}" for r in w.rows() if int(at) < r["at"] < until_then and r["what"] in ("done", "refused")]
+                print(f"      asked ({why.strip()}): {first[:300]}\n        then, by the site: {', '.join(did) or 'nothing was kept'}")
             asked_on_the_way += len(questions) * (w.agent.answer.read_text() == "yes")
             if w.left: w.left = False; w.new_chrome()
             # What docs/contract.md lets a step borrow, when it works no other way. The file window is the system's.
