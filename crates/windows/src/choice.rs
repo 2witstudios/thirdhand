@@ -157,19 +157,24 @@ fn after_the_choice(window: isize, turn: u64, opening: bool) {
     if opening {
         ears::until(state(|s| s.lent.pid), quirks::HEARD, is_coming);
     }
-    settle();
-    let (now, lent) = state(|s| (s.turns, s.lent));
-    let there = desk::front().map(desk::app_of);
-    let goes = match there {
-        _ if now != turn => false,
-        // The lent app can have closed its window.
-        None => lent.seen.is_none(),
-        // They can have chosen another window of their own app.
-        Some(app) => app != theirs && Some(u64::from(app)) == before && !chose(app),
-    };
-    // To ask the taskbar takes a while. By now they can be elsewhere, or the front lent again.
-    if goes && desk::front().map(desk::app_of) == there && state(|s| s.turns) == turn {
-        ask_for(window);
+    loop {
+        settle();
+        let (now, lent) = state(|s| (s.turns, s.lent));
+        let there = desk::front().map(desk::app_of);
+        let goes = match there {
+            _ if now != turn => false,
+            // The lent app can have closed its window.
+            None => lent.seen.is_none(),
+            // They can have chosen another window of their own app.
+            Some(app) => app != theirs && Some(u64::from(app)) == before && !chose(app),
+        };
+        if !goes {
+            return;
+        }
+        // To ask the taskbar takes a while. By now what they clicked there can be up, or the front be lent again: then once more.
+        if desk::front().map(desk::app_of) == there && state(|s| s.turns) == turn {
+            return ask_for(window);
+        }
     }
 }
 

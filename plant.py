@@ -7,11 +7,11 @@ def out(name, a, b=""):
 def leave_out(kind):
     match kind:
         case "mended": pass
-        case "still": out("front.rs", "&& same(*f)", "&& (same(*f) || true)"); out("front.rs", "    if !is_front(front) {", "    if front == 1 {")
-        case "same": out("front.rs", "&& same(*f)", "&& (same(*f) || true)")
-        case "look": out("front.rs", "    if !is_front(front) {", "    if front == 1 {")
-        case "seen": out("choice.rs", "    if taskbar.is_some() {\n", "    if taskbar.is_some_and(|t| t.0 == -9999) {\n")
-        case "now": out("front.rs", "        Some(true) => (clock::now(), Duration::ZERO),", "        Some(true) => (when, Duration::ZERO),")
+        case "asks" | "once":
+            # To ask the taskbar takes 60 ms longer. once: and if something came up meanwhile, nobody asks again.
+            out("choice.rs", "last.taskbar.map(uia::id_at))", "last.taskbar.map(|p| { std::thread::sleep(Duration::from_millis(60)); uia::id_at(p) }))")
+            if kind == "once":
+                out("choice.rs", "            return ask_for(window);\n        }\n", "            return ask_for(window);\n        }\n        return;\n")
 leave_out(sys.argv[1])
 if sys.argv[2] == "quiet": sys.exit()
 out("front.rs", "    unsafe {\n        let _joined", "    unsafe {\n        clock::trace(&format!(\"ASK {} again, heard {}\", desk::app_of(window), ears::since_called().as_millis()));\n        let _joined")

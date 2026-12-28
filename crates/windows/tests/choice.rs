@@ -100,6 +100,8 @@ fn a_choice_goes_before_giving_back() {
     let rounds = match std::env::var("CHOICE").as_deref() {
         Ok("Button") => vec![Button; 102],
         Ok("Number") => vec![Number; 102],
+        Ok("Twice") => vec![Twice; 102],
+        Ok("Quick") => vec![Quick; 102],
         // As in the lasting test, where they come after rounds of another kind.
         Ok("AfterTwice") => [Twice, Button].repeat(51),
         Ok("AfterQuick") => [Quick, Button].repeat(51),
