@@ -1,6 +1,7 @@
 //! A whole plan on one card. What it may hold is PurePoint's contract: a card that breaks it isn't shown.
 
-use crate::question::{LONGEST_QUESTION, flat};
+use crate::flat::flat;
+use crate::question::LONGEST_QUESTION;
 
 /// Lines on one card.
 const LINES: usize = 100;
@@ -26,7 +27,9 @@ pub(crate) fn texts_that_fit(lines: usize, texts: &[(usize, String)]) -> Vec<(us
     clean
         .filter(|(n, text)| {
             let fits = *n > last && *n <= lines && text.chars().count() <= TEXTS.0;
-            let fits = fits && !flat(text).trim().is_empty();
+            // What only shapes the character before it is nothing to see either.
+            let seen = |c: char| !c.is_whitespace() && !matches!(c, '\u{fe00}'..='\u{fe0f}');
+            let fits = fits && flat(text).contains(seen);
             last = if fits { *n } else { last };
             fits
         })
@@ -54,7 +57,10 @@ mod tests {
 
     #[test]
     fn a_text_has_something_to_see_and_ends_its_lines_as_the_card_does() {
-        assert_eq!(fit(9, &[(1, ""), (2, " \n\u{200b}"), (3, "a\r\nb\rc\n")]), [(3, "a\nb\nc\n".to_owned())]);
+        let nothing =
+            [(1, ""), (2, " \n\u{200b}"), (3, "\u{fe0f}\u{200d}"), (4, "\u{fff0}\u{1d173}\u{e0fff}")];
+        assert_eq!(fit(9, &nothing), []);
+        assert_eq!(fit(9, &[(3, "a\r\nb\rc\n")]), [(3, "a\nb\nc\n".to_owned())]);
     }
 
     /// Too long a text would have the whole question refused. It is counted in characters, after its line ends.

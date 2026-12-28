@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::Done;
 use crate::answer::{Answer, Why, Word, said};
+use crate::flat::flat;
 use crate::plan::{plan_fits, texts_that_fit};
 use crate::rpc::PERSON_ONLY;
 
@@ -173,20 +174,6 @@ impl Question {
             "_meta": {PERSON_ONLY: mark}});
         json!({"method": "elicitation/create", "params": params})
     }
-}
-
-/// Text from an app or an agent can't begin a line of ours, nor turn it around or hide in it. The joiners
-/// inside some emoji and names go as well: this is only for showing.
-pub fn flat(text: &str) -> String {
-    text.chars().map(|c| if c.is_control() || unseen(c) { ' ' } else { c }).collect()
-}
-
-/// Characters that have no shape of their own, and those that end a line or turn it around.
-fn unseen(c: char) -> bool {
-    // Among them letters and marks that fonts draw as nothing: names that differ only in one look the same.
-    matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
-        | '\u{180b}'..='\u{180f}' | '\u{2800}' | '\u{3164}' | '\u{ffa0}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
-        | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
 }
 
 /// A request that waits for an answer.
