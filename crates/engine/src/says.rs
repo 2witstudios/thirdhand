@@ -11,6 +11,7 @@ use crate::money::amounts;
 use crate::names::{self, harmless, said, under_way};
 use crate::phrases::SAVING;
 use crate::price::Prices;
+use crate::reach::{Cursor, cursor};
 use crate::risk::Risk;
 use crate::sentences::{as_it_is, goes_too};
 use crate::set::sets;
@@ -28,7 +29,10 @@ pub(crate) fn scope<'v>(app: &App, view: &'v View, c: Option<&Control>) -> &'v [
 
 /// The title of the window it is about.
 pub(crate) fn title(app: &App, action: &Action, view: &View) -> String {
-    let around = scope(app, view, action.control());
+    let around = match cursor(view) {
+        Cursor::In(c) if action.control().is_none() => view.around(c.id),
+        _ => scope(app, view, action.control()),
+    };
     let window = around.iter().find(|c| matches!(c.role, Role::Window | Role::Dialog));
     window.map_or(String::new(), |w| clip(&plainly(&w.label), 100))
 }
