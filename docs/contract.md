@@ -533,7 +533,7 @@ thirdhand always knows which app is in front, since when, who brought it there a
 | Who brought it | When |
 |---|---|
 | us | we asked for this app, or for the person's to come back, or we did something to this app from behind. With the permit |
-| the person | they called an app within the second before: with a click, with keys that switch apps (Command and Tab, Alt and Tab, Command and Space and the like), or with a key in a launcher |
+| the person | they called an app within the second before, by a click, by keys that switch apps or in a launcher. What counts is told below |
 | the app itself | nobody had called one |
 | not known | it was there when we first looked, or looked again |
 
@@ -558,12 +558,16 @@ No system says who it was, so only the first is certain. Nothing that needs the 
 |---|---|
 | a click where apps are chosen: the taskbar or dock, the start menu, a list of windows, a result in a launcher; on the Mac also the Apple menu and the items at the right of the menu bar | yes |
 | keys that switch apps, or a key that chooses in a launcher | yes |
-| a click in one of the app's own windows | yes, if that window had been on top at that point for the 0.4 s before the click. Otherwise nobody can have aimed at it, and the click counts for what lay there before |
+| a click in one of the app's own windows | yes, if that window had been on top at that point for the 0.4 s before the click. Otherwise nobody can have aimed at it, and the click counts for what lay there before. Without a look from before the click it calls only as told below |
 | a click in another app's window | only if it came after our last action in this app, since it may have been a link, and not for an app that comes within 750 ms of that action (`SETTLES`), or within 3 s if we started the app or opened a file in it (`STARTS`). But see the second click, below |
 | a click in the menus of the app they are in, or somewhere in the Mac's menu bar where the platform can't tell whose that is | the same as a click in another app's window |
 | a click on thirdhand's own question, or on Stop | never |
 | any other key, also with Command | never. A platform that can't tell what a key was leaves it out |
-| a click, and the platform can't tell where it went | yes, except in the menu bar, as above. A window that came up under the pointer isn't this: without a look from before the click, it doesn't call |
+| a click, and the platform can't tell where it went | yes, except in the menu bar, as above. A window that came up under the pointer isn't this: there the row on the app's own windows holds |
+
+The record can still send an app back that the person has called: one that was asked to come forward and hasn't answered since goes back once more.
+
+**A click in one of the app's own windows, without a look from before it.** If no agent did anything in this app in the last 10 s, counted from the end of it, and nothing we asked of it is still outstanding (it was asked to come forward and hasn't answered since, or it is still starting), such a click calls it. Otherwise it doesn't. A look that failed or came late is none. A look that says the window came up less than 0.4 s before still counts. The 10 s are chosen, not measured.
 
 **Our last action in an app** is the last thing told to the record by `borrowing` or `behind`, whichever agent it was for, or giving the front back from it. It counts from its end, and so do the 750 ms and the 3 s. The engine doesn't tell that end, so the platform notes it itself: when the action is over, or when the system says that the front is back. A click made while we were still at it, or while the front was lent, came before it.
 
@@ -584,7 +588,7 @@ These stay wrong, and are known:
 - a link whose app takes longer than a second to come, if an agent had borrowed the front for that app earlier: the click is too old by then, so it looks as if the app came by itself;
 - "Next" clicked twice in one place, with our app coming by our doing both times: it stays in front after the second, and a third click may land in it;
 - a launcher that was closed without choosing, by Escape or a click beside it, where no keys are heard: an app of ours that comes in the second after stays in front, with their keyboard;
-- another app chosen in a launcher, and ours comes before it by our doing: ours is taken for theirs, until the one they chose comes;
+- another app chosen in a launcher or clicked in the dock, and ours comes before it by our doing: ours is taken for theirs. The one they chose ends in front all the same, but if ours comes once more after that, it isn't sent back;
 - a platform that can tell only whose window lies at a point, and not which, takes a click on a new dialog of an app that was there already for a call;
 - a platform that knows only the last click can't tell what came before it: a click on the app in the dock and then one in their own window is no call there.
 
@@ -596,6 +600,7 @@ A platform's tests hold at least these:
 - the same with a click on the app itself: it stays. A click on the app in the dock and then a letter: it stays;
 - Stop clicked as the app comes: it goes back;
 - a window of the app that came up under the pointer less than 0.4 s before the click: it goes back;
+- with no look from before the click: an app that hung, wakes after 20 s under the pointer and is clicked goes back; one that was borrowed for 15 s ago and is clicked stays;
 - a link clicked twice, 2 s apart, each time with our action less than 750 ms before the click, or between the click and the app: it goes back, then stays. With a click elsewhere in between, or as one double click: it goes back;
 - five clicks in one place, a second apart, with our app coming at each from the third on, and our action less than 750 ms before that click or right after it: it always goes back;
 - a launcher that is still up as our app comes: it goes back. Another app chosen in it, and ours comes first by our doing: the other one ends in front.
