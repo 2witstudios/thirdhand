@@ -81,7 +81,20 @@ list-shut-in-front@keys_lists ~ front.rs ~ (self.stays_in_front || unsaid || fou
 list-in-front-unheard@keys_lists ~ front.rs ~ !lend || matches!(action, Action::Unfold(_)) ~ !lend
 late-list-forgotten@shut ~ steps.rs ~ if shown.is_err() && opened { ~ if shown.is_err() && opened && false {
 list-comes-again@shut ~ steps.rs ~ self.opened.values().filter( ~ self.opened.values().take(0).filter(
-open-list-not-told@shut ~ steps.rs ~ self.more.extend(steps.into_iter().map( ~ self.more.extend(steps.into_iter().take(0).map(
+loading-list-forgotten@shut_late ~ steps.rs ~ self.unshown = late.as_ref().map(|of| of.id); ~ self.unshown = None;
+unanswered-click-forgotten@shut_late ~ steps.rs ~ *at == self.at && shut(of) ~ *at == self.at && shut(of) && receipt.is_ok()
+late-option-not-waited-for@shut_late ~ steps.rs ~ let late = self.unshown == Some(of.id) && ~ let late = false &&
+late-list-lost-by-a-click@shut_late ~ steps.rs ~ self.unfolded.take().filter(|of| self.unshown == Some(of.id)) ~ self.unfolded.take().filter(|_| false)
+menu-of-a-page-shut@shut_late ~ steps.rs ~ of.in_page() || of.role != Role::Popup ~ of.role != Role::Popup
+menu-of-an-app-shut@shut_late ~ steps.rs ~ of.in_page() || of.role != Role::Popup ~ of.in_page()
+menu-told-to-be-a-list@shut_late ~ steps.rs ~ !self.told.controls.iter().any(|c| c.role.acts() ~ !self.told.controls.iter().take(0).any(|c| c.role.acts()
+list-of-a-page-not-told@shut_late ~ steps.rs ~ self.more.push((self.at, LISTS[1])); ~ 
+their-open-list-taken@shut_late ~ steps.rs ~ self.opened.contains_key(of) || ~ true ||
+silent-list-not-told@shut_late ~ steps.rs ~ self.unshown == Some(of.id) || quiet.is_err() && ours(of) ~ quiet.is_err() && ours(of)
+list-opened-again-for-nothing@shut_late ~ run.rs ~ self.unfolded.clone().filter(|of| self.unshown != Some(of.id)); ~ self.unfolded.clone();
+loading-list-takes-a-key@shut_late ~ steps.rs ~ while (self.unshown == Some(of.id) || self.seen ~ while (false || self.seen
+loading-list-lost-behind-another@shut_late ~ run.rs ~ self.unshown.filter(|of| self.seen.options(*of).next().is_none()) ~ self.unshown.filter(|_| self.seen.controls.iter().all(|c| c.of.is_none()))
+open-list-not-told@shut ~ steps.rs ~ self.more.extend(steps); ~ 
 asked-and-not-noted ~ watch.rs ~ is_none_or(late) ~ is_none()
 key-cut-for-length@keys_went ~ report.rs ~ clicks.iter().for_each( ~ clicks.iter().filter(|_| size <= RECEIPTS).for_each(
 key-pushed-out@keys_went ~ clicks.rs ~ self.all().extend(theirs ~ self.all().clear();\n        self.all().extend(theirs
