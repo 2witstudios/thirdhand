@@ -140,17 +140,19 @@ fn more_lines_in_one_part_than_allowed() {
         fill("crates/asking/src", 3);
         tree.write("crates/asking/src/rest.rs", &"// a\n".repeat(100));
         // A platform's crate and its app are counted together.
-        fill("crates/windows/src", 11);
-        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(286));
+        fill("crates/windows/src", 12);
+        tree.write("crates/windows/src/rest.rs", &"// a\n".repeat(110));
         fill("app/windows/src", 5);
         // Its tests aren't counted.
         tree.write("app/windows/suite/test.py", &"# a\n".repeat(400));
         fill("crates/mac/src", 18);
-        tree.write("crates/mac/src/rest.rs", &"// a\n".repeat(112));
+        tree.write("crates/mac/src/rest.rs", &"// a\n".repeat(133));
         // On the Mac being an app is a part of its own.
         fill("crates/mac-app/src", 4);
         tree.write("app/mac/rest.rs", &full);
         tree.write("app/mac/more.rs", &"// a\n".repeat(186));
+        // Counted by itself, and not once more with the app.
+        tree.write("app/mac/install.sh", &"# a\n".repeat(65));
         // Tests aren't counted.
         tree.write("app/mac/tests/try.sh", &full);
         tree
@@ -163,10 +165,13 @@ fn more_lines_in_one_part_than_allowed() {
     one_more(
         "windows",
         "crates/windows/src/last.rs",
-        "6687 shipped lines in crates/windows/ and app/windows/,",
+        "6911 shipped lines in crates/windows/ and app/windows/,",
     );
-    one_more("suite", "app/windows/suite/last.rs", "6687 shipped lines in crates/windows/ and app/windows/,");
-    one_more("mac", "crates/mac/src/last.rs", "7313 shipped lines in crates/mac/,");
+    one_more("suite", "app/windows/suite/last.rs", "6911 shipped lines in crates/windows/ and app/windows/,");
+    one_more("mac", "crates/mac/src/last.rs", "7334 shipped lines in crates/mac/,");
+    let longer = "# a\n".repeat(66);
+    let found = all_full("install").breaks("app/mac/install.sh", &longer);
+    says(&found, "66 shipped lines in app/mac/install.sh,");
     one_more("mac-app", "app/mac/last.swift", "2187 shipped lines in crates/mac-app/ and app/mac/,");
 }
 
