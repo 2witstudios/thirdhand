@@ -43,8 +43,8 @@ def asked(start, w, a, check):
         c.caller = {"agent": agent, "name": "Tests", "machine": "tests", "job": "turn-1", "layers": [{"who": "machine", "name": "tests", "level": "ask", "rules": [{"id": "no", "what": "upload", "answer": "never"}] if upload == "never" else []}],
                     "kept": [{"id": "apps", "app": "*", "answer": "allow"}, {"id": "sites", "site": only or "*", "answer": "allow"}, *({"id": what, "what": what, "answer": "allow"} for what in whats)]}
     def begin(): nonlocal c; c = start(chat=True); may("unclear"); c.look(a)
-    def opens(): c.says = "yes"; ok, out, _ = c.act(a, ("click", "Screenshots: No file chosen"), ("wait", "File name:")); ok or check("a file window opens for an agent at Ask", ok, (out, c.asked)); c.asked.clear()
-    def does(says, step): c.says = says; c.asked.clear(); ok, out, _ = c.act(a, step); return ok, out.split("Window now")[0], [q for q, _, _ in c.asked]
+    def opens(*rules): may("unclear", *rules); c.says = "yes"; ok, out, _ = c.act(a, ("click", "Screenshots: No file chosen"), ("wait", "File name:")); ok or check("a file window opens for an agent at Ask", ok, (out, c.asked)); c.asked.clear()
+    def does(says, step): c.says = says; c.asked.clear(); ok, out, _ = c.act(a, step); return ok, out.split("Window now")[0], [q for q, _, _ in c.asked]  # a question longer than a chat takes is asked at the computer, and refused here
     def new(name="proof.txt"): n = next(sizes); (long / name).write_bytes(b"x" * n); return str(long / name), [f"{name} {n}"]
     def got(want):
         end = time.time() + 3
@@ -52,23 +52,24 @@ def asked(start, w, a, check):
         return w.state["files"] == want
     def types(path): c.says = "yes"; ok, out, _ = c.act(a, ("type", "File name:", path)); ok or check("a path is typed at Ask", ok, (path, out, c.asked)); c.asked.clear()
     def refused(name, step, right):
-        before = w.state["files"]; ok, told, all = does("no", step); time.sleep(.5); check(f"at Ask no file goes: {name}", not ok and right(all) and w.state["files"] == before, (w.state["files"], all, told)); return all
+        before = w.state["files"]; ok, told, read = does("no", step); time.sleep(.5); check(f"at Ask no file goes: {name}", not ok and right(read, told) and w.state["files"] == before, (w.state["files"], read, told)); return read or [told]
     c = None
     try:
         begin(); shown = set()
         for rules in ((), ("unclear",), ("unclear", "upload")):
             for name, step in (("Open", ("click", "Open")), ("Return", ("press", "return"))):
-                may(*rules); one, want = new(); opens(); types(one); whole = f"Give the website the file “{one}” on {site}.{ALWAYS}{NOT_ALL if 'upload' in rules else ''}"; for_ = f"{name}, allowed besides: {', '.join(rules) or 'nothing'}"
-                shown.update(refused(for_, step, lambda all: len(all) == 1 and whole in all[0])); before = w.state["files"]; ok, told, all = does("yes", step)
-                check(f"after a yes that file goes, and no other: {for_}", got(want) and before != want and len(all) == 1 and whole in all[0], (before, w.state["files"], want, all, told))
+                one, want = new(); opens(); types(one); may(*rules); parts = f"Give the website the file “{one}” on {site}.", ALWAYS + (NOT_ALL if "upload" in rules else ""); for_ = f"{name}, allowed besides: {', '.join(rules) or 'nothing'}"
+                shown.update(refused(for_, step, lambda read, _: len(read) == 1 and parts[0] in read[0] and read[0].endswith(parts[1]))); before = w.state["files"]; ok, told, read = does("yes", step)
+                check(f"after a yes that file goes, and no other: {for_}", got(want) and before != want and len(read) == 1 and parts[0] in read[0], (before, w.state["files"], want, read, told))
         for question in sorted(shown): print(f"asked  {question}", flush=True)
-        may("unclear"); one, want = new(); opens(); types(one)
-        for q in refused("Alt and O", ("press", "alt+o"), lambda all: len(all) == 1 and "it can't be told which" in all[0]): print(f"asked  {q}", flush=True)
-        before = w.state["files"]; _, told, all = does("yes", ("press", "alt+o")); went = got(want); check(f"after a yes to Alt and O {'that file goes' if went else 'nothing goes'}", went or w.state["files"] == before, (w.state["files"], want, told))
+        one, want = new(); opens(); types(one)
+        for q in refused("Alt and O", ("press", "alt+o"), lambda _, told: "asked: " in told and "it can't be told which" in told): print(f"asked  {' '.join(q.split())[:600]}", flush=True)
+        before = w.state["files"]; _, told, _ = does("yes", ("press", "alt+o")); went = got(want); check(f"after a yes to Alt and O {'that file goes' if went else 'nothing goes'}", went or w.state["files"] == before, (w.state["files"], want, told))
         if went: opens()
+        # What holds more than a chat takes is asked at the computer; what was asked is in the answer all the same.
         for name, said, want in (("a folder that is a link", str(long / "way" / "proof.txt"), f"“{long / 'real' / 'proof.txt'}” on {site}"), ("a file that isn't there", str(long / "none.txt"), "it can't be told which"), ("a name without its folder", "proof.txt", "it can't be told which")):
-            types(said); refused(name, ("click", "Open"), lambda all: len(all) == 1 and want in all[0])
-        types(one); may("unclear", upload="never"); refused("where files are never given", ("click", "Open"), lambda all: not all)
+            types(said); refused(name, ("click", "Open"), lambda _, told: "asked: " in told and want in told)
+        types(one); may("unclear", upload="never"); refused("where files are never given", ("click", "Open"), lambda read, told: not read and "asked: " not in told)
         # Who may use this website alone is told the field and the two buttons, and of the field only their own words.
         may(only=site); ok, out, _ = c.look(a); field = [l for l in out.splitlines() if "File name:" in l]; lines = out.splitlines(); at_ = next((i for i, l in enumerate(lines) if l.strip().split(" ")[0] == "dialog"), 0)
         deep = lambda l: len(l) - len(l.lstrip()); more = itertools.takewhile(lambda l: deep(l) > deep(lines[at_]), lines[at_ + 1:]); inside = [lines[at_].strip()] + list(more)
@@ -77,6 +78,6 @@ def asked(start, w, a, check):
         may(only=site, agent="ag-2"); ok, out, _ = c.look(a); check("another agent sees that the field is there, and not what was typed", "File name:" in out and "proof" not in out and "made-up-" not in out, out)
         may(only="shop.example.org"); c.says = "no"; ok, out, _ = c.look(a); check("one with another website sees none of it", "File name:" not in out and "made-up-" not in out, out)
         # Who hasn't seen it come can't say for whom it is.
-        begin(); types(one); refused("a window that was there before", ("click", "Open"), lambda all: len(all) == 1 and one in all[0] and "it can't be told which website asked" in all[0])
-        ok, told, all = does("no", ("press", "escape")); check("Escape closes that window without a question", ok and not all, (told, all)); click(500, 350); return start(full=True)
+        begin(); types(one); refused("a window that was there before", ("click", "Open"), lambda _, told: one in told and "it can't be told which website asked" in told)
+        ok, told, read = does("no", ("press", "escape")); check("Escape closes that window without a question", ok and not read and "asked: " not in told, (told, read)); click(500, 350); return start(full=True)
     finally: (long / "way").rmdir(); shutil.rmtree(long, ignore_errors=True)

@@ -2,6 +2,7 @@
 
 use std::sync::OnceLock;
 
+use engine::view::Tick;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncrementMTAUsage};
 use windows::Win32::System::Ole::{
     SafeArrayDestroy, SafeArrayGetElement, SafeArrayGetLBound, SafeArrayGetUBound,
@@ -154,6 +155,22 @@ impl Element {
             .unwrap_or_default()
     }
 
+    /// Whether a box or a radio button is on. Nothing if it doesn't say: taken for off, it would be pressed the wrong way.
+    /// The other ways to ask give what Windows holds for usual then.
+    pub(crate) fn tick(&self, radio: bool) -> Option<Tick> {
+        // SAFETY: reads what was brought already.
+        let said = |id| unsafe { self.0.GetCachedPropertyValueEx(id, true) }.ok();
+        if radio {
+            let on = bool::try_from(&said(UIA_SelectionItemIsSelectedPropertyId)?).ok()?;
+            return Some(if on { Tick::On } else { Tick::Off });
+        }
+        Some(match i32::try_from(&said(UIA_ToggleToggleStatePropertyId)?).ok()? {
+            0 => Tick::Off,
+            1 => Tick::On,
+            _ => Tick::Mixed,
+        })
+    }
+
     /// A password field says so. One that can't be asked counts as one.
     pub(crate) fn secure(&self) -> bool {
         bool::try_from(&self.get(UIA_IsPasswordPropertyId)).unwrap_or(true)
@@ -247,3 +264,7 @@ pub(crate) fn focused() -> Option<Element> {
     // SAFETY: an ordinary call.
     unsafe { uia.api.GetFocusedElementBuildCache(&uia.whole) }.ok().map(Element)
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/uia.rs"]
+mod tests;
