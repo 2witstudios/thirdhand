@@ -4,6 +4,7 @@
 mod app;
 pub mod apps;
 mod front;
+mod keys;
 mod mischief;
 mod world;
 
@@ -91,6 +92,8 @@ impl Hands for Fake {
 
     fn menu(&self, app: &App, which: Menu<'_>, until: Moment) -> Result<Vec<MenuItem>, Trouble> {
         let mut world = self.world();
+        let now = world.now;
+        world.menus.push(now);
         world.reach(app.run, until)?;
         let app = world.app(app.run).ok_or(Trouble::Gone)?;
         let mut found: Vec<MenuItem> = Vec::new();
@@ -216,6 +219,7 @@ impl World {
             }
             _ => {}
         }
+        let asked = self.now;
         self.pass_until(until, Duration::from_millis(1));
         self.acts += 1;
         if !self.answers(run, until) {
@@ -241,10 +245,16 @@ impl World {
             if self.idle() < self.now.since(at) {
                 return Err(Trouble::Changed);
             }
-            self.grabbed(run, until);
+            permit
+                .action()
+                .control()
+                .map(|c| c.id)
+                .into_iter()
+                .for_each(|list| self.grabbed(run, list, until));
         }
         self.done_behind(&permit);
         self.journal.push(Entry {
+            asked,
             at: self.now,
             run,
             ticket: permit.ticket(),
@@ -307,6 +317,7 @@ impl World {
     /// What happened in an app until then, or up to the first thing that did.
     fn events(&mut self, run: u64, until: Moment) -> Vec<Event> {
         loop {
+            self.overhear();
             let (now, all) = (self.now, std::mem::take(&mut self.outbox));
             let (due, rest): (Vec<_>, Vec<_>) =
                 all.into_iter().partition(|(r, due, _)| *r == run && *due <= now);

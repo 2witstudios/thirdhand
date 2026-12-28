@@ -26,7 +26,7 @@ pub(crate) fn act(
     run: &Run<'_>,
     steps: &[Step],
     receipts: &[Receipt],
-    clicks: &[&str],
+    clicks: &[String],
     first: &Told,
 ) -> String {
     let mut out = summary(steps.len(), receipts);

@@ -45,10 +45,10 @@ pub(crate) struct Run<'a> {
     pub(crate) on: Option<Vec<Site>>,
     /// What the steps set, each control once.
     pub(crate) set: Vec<Filled>,
-    /// What else the receipts say: of the front, and of the person's keys.
+    /// What else the receipts say of the front.
     pub(crate) more: Vec<(usize, &'static str)>,
-    /// The steps that pressed keys or chose from a list, which a key of the person's can do as well.
-    pub(crate) unsure: Vec<usize>,
+    /// Whether a list of ours has had the person's keyboard since it was last listened for their keys.
+    pub(crate) grabbed: bool,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
     /// Since a `front` step, until a `wait`.
@@ -91,7 +91,7 @@ impl<'a> Run<'a> {
             on: None,
             set: Vec::new(),
             more: Vec::new(),
-            unsure: Vec::new(),
+            grabbed: false,
             unfolded: None,
             stays_in_front: false,
             before_last: None,
@@ -113,12 +113,12 @@ impl<'a> Run<'a> {
             let over = receipt.stops();
             receipts.push(receipt);
             self.note(&heard);
-            // Before filling in what may be a new page or a cleared form, let the app finish.
-            if !over && steps.get(i + 1).is_some_and(Step::fills) && !step.fills() {
-                let _ = self.settle(&was);
-            }
-            if self.key_went(&heard, &mut receipts) || over {
+            if over {
                 break;
+            }
+            // Before filling in what may be a new page or a cleared form, let the app finish.
+            if steps.get(i + 1).is_some_and(Step::fills) && !step.fills() && self.settle(&was).is_err() {
+                continue;
             }
         }
         let _ = self.let_go();
@@ -289,8 +289,6 @@ impl<'a> Run<'a> {
         loop {
             tries += 1;
             let permit = self.permit(make, &mut said)?;
-            // A key of the person's can be known of only now.
-            self.watch.listen(self.watch.now())?;
             self.refs.borrow_mut().acts();
             let noted = self.table.noted();
             self.table.note(self.at, permit.by(), true);
@@ -302,7 +300,7 @@ impl<'a> Run<'a> {
             let mut done = done.inspect_err(|_| self.table.take_back(noted));
             // What takes the keyboard for a moment can still turn out to need the front.
             while let Err(Undone::Needs { permit, front }) = done {
-                done = self.in_turn(permit, make, front);
+                done = self.later(permit, make, front);
             }
             match done {
                 Ok(acted) => return Ok(acted),
@@ -324,9 +322,6 @@ impl<'a> Run<'a> {
             let whole = self.before_last.as_ref().is_some_and(|told| told.whole);
             let goes = if whole { acted.goes.as_str() } else { "more than you may see" };
             self.noted.push((self.at, format!("what may have gone along: {goes}")));
-        }
-        if matches!(acted.action, Action::Keys(..) | Action::Pick { .. }) {
-            self.unsure.push(self.at);
         }
         let receipt = self.see(&acted);
         self.remember(&acted, &receipt);

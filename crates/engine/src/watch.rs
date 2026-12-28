@@ -10,7 +10,8 @@ use crate::engine::{Engine, Limits};
 use crate::front::{Back, Borrowed};
 use crate::guard::Permit;
 use crate::hands::{
-    Action, Answer, App, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Person, Scope, Ticket, Trouble, What,
+    Action, Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Person, Scope, Ticket, Trouble,
+    What,
 };
 use crate::receipt::{Evidence, Reason, Receipt, failed};
 use crate::record::{Front, Who};
@@ -22,6 +23,7 @@ pub(crate) const NOTICE: Duration = Duration::from_millis(20);
 const LOOK_ANYWAY: Duration = Duration::from_millis(200);
 /// How long to wait for the system to say that the front is back: before asking once more, and after that.
 const RETURNS: [Duration; 2] = [Duration::from_millis(100), Duration::from_millis(300)];
+const GONE: &str = "The app is no longer running.";
 const HANGS: &str = "The app doesn't answer.";
 const LATE: &str = "The app didn't come forward in time.";
 /// While the front is borrowed the time can also be too short for an app that is only slow.
@@ -66,8 +68,7 @@ pub(crate) struct Watch<'a> {
     pub(crate) heard: Heard,
     pub(crate) clicks: &'a Clicks,
     pub(crate) borrowed: RefCell<Vec<Borrowed>>,
-    began: Moment,
-    /// When a key of the person's came that may have gone to the app, during this call. Then nothing more is done to it.
+    /// When the first key of the person's came that may have gone to the app, of those heard of in this call.
     pub(crate) key: Option<Moment>,
     /// Controls that were given something their app may not have heard of. Kept between calls.
     doubts: &'a Doubts,
@@ -75,11 +76,11 @@ pub(crate) struct Watch<'a> {
 
 /// Why there is no answer to what was read.
 fn unread(why: Trouble) -> Receipt {
-    failed(match why {
-        Trouble::Gone => "The app is no longer running.",
-        Trouble::Cannot(why) => why,
-        _ => HANGS,
-    })
+    match why {
+        Trouble::Gone => failed(GONE),
+        Trouble::Cannot(why) => failed(format!("It can't be read: {why}.")),
+        _ => failed(HANGS),
+    }
 }
 
 /// Controls whose app may not know what they show.
@@ -95,8 +96,7 @@ impl<'a> Watch<'a> {
     ) -> Watch<'a> {
         let Engine { hands, limits, clicks, .. } = engine;
         let (heard, borrowed) = (Heard::default(), RefCell::default());
-        let (began, key) = (hands.now(), None);
-        Watch { hands: &**hands, app, limits, halt, heard, clicks, borrowed, began, key, doubts }
+        Watch { hands: &**hands, app, limits, halt, heard, clicks, borrowed, key: None, doubts }
     }
 
     pub(crate) fn now(&self) -> Moment {
@@ -123,7 +123,8 @@ impl<'a> Watch<'a> {
 
     /// Asks again until then, if it doesn't answer.
     pub(crate) fn read_by(&mut self, scope: Scope, end: Moment) -> Result<Seen, Receipt> {
-        self.patiently(end, unread, |watch, until| watch.hands.read(&watch.app, scope, until)).map(Seen::of)
+        self.patiently(end, false, unread, |watch, until| watch.hands.read(&watch.app, scope, until))
+            .map(Seen::of)
     }
 
     /// Once, and no later than this: while the front is borrowed there is no time for more.
@@ -136,19 +137,24 @@ impl<'a> Watch<'a> {
     pub(crate) fn menu(&mut self, which: Menu<'_>) -> Result<Vec<MenuItem>, Receipt> {
         let unread = |_| failed("The app's menus couldn't be read.");
         let end = self.now() + self.limits.answer;
-        self.patiently(end, unread, |watch, until| watch.hands.menu(&watch.app, which, until))
+        self.patiently(end, true, unread, |watch, until| watch.hands.menu(&watch.app, which, until))
     }
 
     /// Asks again while the app doesn't answer: many are slow the first time they are read. Only for what
-    /// changes nothing, since an app that didn't answer may still have done what it was asked.
+    /// changes nothing, since an app that didn't answer may still have done what it was asked. `opens`: a menu may open for it.
     fn patiently<T>(
         &mut self,
         end: Moment,
+        opens: bool,
         unread: impl Fn(Trouble) -> Receipt,
         ask: impl Fn(&Watch<'a>, Moment) -> Result<T, Trouble>,
     ) -> Result<T, Receipt> {
         loop {
-            self.check()?;
+            if opens {
+                self.go_on()?
+            } else {
+                self.check()?
+            }
             match ask(self, end.min(self.now() + LONGEST_CALL)) {
                 Err(Trouble::Hung) if self.now() < end => {
                     self.pause(end.min(self.now() + NOTICE))?;
@@ -175,39 +181,29 @@ impl<'a> Watch<'a> {
     pub(crate) fn listen(&mut self, until: Moment) -> Result<bool, Receipt> {
         let events = self.hands.events(&self.app, until);
         self.clicks.heard(&self.app, &events);
-        for e in &events {
-            match e.what {
-                What::Handled(ticket) => drop(self.heard.0.insert(ticket)),
-                What::Quit => return Err(failed("The app is no longer running.")),
-                What::KeyWent => self.key = self.key.or(Some(e.at).filter(|at| *at >= self.began)),
-                What::Changed | What::ClickLost | What::ClicksUnwatched => {}
-            }
-        }
-        Ok(!events.is_empty())
+        let keys = events.iter().filter(|e| e.what == What::KeyWent).map(|e| e.at);
+        self.key = self.key.into_iter().chain(keys).min();
+        let handled = |e: &Event| if let What::Handled(ticket) = e.what { Some(ticket) } else { None };
+        self.heard.0.extend(events.iter().filter_map(handled));
+        // After all the others: a key can be what ended it.
+        if events.iter().any(|e| e.what == What::Quit) { Err(failed(GONE)) } else { Ok(!events.is_empty()) }
     }
 
     /// Spends a permit. The one place in the engine where something is done to an app.
-    pub(crate) fn act(&self, permit: Permit, before: &Seen) -> Result<Acted, Undone> {
-        self.act_until(permit, before, self.now() + LONGEST_CALL, HANGS)
+    pub(crate) fn act(&mut self, permit: Permit, before: &Seen) -> Result<Acted, Undone> {
+        self.spend(permit, before, self.now() + LONGEST_CALL, HANGS)
     }
 
-    fn act_until(
-        &self,
-        mut permit: Permit,
-        before: &Seen,
-        until: Moment,
-        hung: &str,
-    ) -> Result<Acted, Undone> {
-        self.check().map_err(Undone::Over)?;
+    fn spend(&mut self, mut permit: Permit, seen: &Seen, until: Moment, hung: &str) -> Result<Acted, Undone> {
+        // A list of ours is closed whatever came.
+        let may = if matches!(permit.action(), Action::Fold(_)) { self.check() } else { self.go_on() };
+        may.map_err(Undone::Over)?;
         let (ticket, action, goes) = (permit.ticket(), permit.action().clone(), permit.goes().to_owned());
-        if self.key.is_some() && !matches!(action, Action::Fold(_)) {
-            return Err(Undone::Over(failed("Nothing more was done.")));
-        }
         let app = permit.app().run;
         debug_assert_eq!(app, self.app.run, "a permit for another app");
-        before.as_read(&mut permit);
+        seen.as_read(&mut permit);
         let needs = |mut permit: Permit, front| {
-            before.as_judged(&mut permit);
+            seen.as_judged(&mut permit);
             // A pause isn't waited for twice.
             Undone::Needs { front: front || permit.paused().is_some(), permit }
         };
@@ -219,7 +215,7 @@ impl<'a> Watch<'a> {
                 if let (Some(c), Answer::Shown | Answer::Silent) = (control, answer) {
                     doubts.insert(c);
                 }
-                Ok(Acted { action, answer, ticket, done: self.now(), before: before.clone(), doubted, goes })
+                Ok(Acted { action, answer, ticket, done: self.now(), before: seen.clone(), doubted, goes })
             }
             Err(Trouble::NeedsFront(permit)) => Err(needs(permit, true)),
             Err(Trouble::NeedsPause(permit)) => Err(needs(permit, false)),
@@ -232,7 +228,7 @@ impl<'a> Watch<'a> {
     }
 
     /// Starts the app. There is no window yet that could have been read before.
-    pub(crate) fn start(&self, permit: Permit) -> Result<(), Receipt> {
+    pub(crate) fn start(&mut self, permit: Permit) -> Result<(), Receipt> {
         match self.act(permit, &Seen::of(View::default())) {
             Ok(_) => Ok(()),
             Err(Undone::Over(receipt)) => Err(receipt),
@@ -246,9 +242,12 @@ impl<'a> Watch<'a> {
     /// too: waiting with the front borrowed doesn't compile.
     pub(crate) fn borrow<'w>(&'w mut self, forward: Permit, before: &Seen) -> Result<Lease<'w, 'a>, Undone> {
         let (began, from, ticket) = (self.are_still()?, self.person().front.theirs, forward.ticket());
-        let lease = Lease { watch: self, began, from, ticket };
-        lease.watch.act_until(forward, before, lease.end(), LATE)?;
-        Ok(lease)
+        let mut lease = Lease { watch: self, began, from, ticket, asked: true };
+        let end = lease.end();
+        let came = lease.watch.spend(forward, before, end, LATE);
+        let late = |no: &Undone| matches!(no, Undone::Over(Receipt::Failed(why)) if why.words == LATE);
+        lease.asked = came.as_ref().err().is_none_or(late);
+        came.map(|_| lease)
     }
 
     /// Waits until the system says so of the app in front, until then at most. Not [`pause`](Self::pause),
@@ -293,6 +292,8 @@ pub(crate) struct Lease<'w, 'a> {
     began: Moment,
     from: Option<u64>,
     ticket: Ticket,
+    /// Whether the app was asked to come, or may have been. Otherwise there is nothing to give back.
+    asked: bool,
 }
 
 impl Lease<'_, '_> {
@@ -318,7 +319,7 @@ impl Lease<'_, '_> {
                 seen = now;
             }
             permit.pause(self.began);
-            match self.watch.act_until(permit, &seen, end, NO_TIME) {
+            match self.watch.spend(permit, &seen, end, NO_TIME) {
                 Err(Undone::Needs { permit: unused, .. }) if self.watch.now() < end => permit = unused,
                 Err(Undone::Needs { .. }) => {
                     return Err(Undone::Over(failed("It stayed disabled, even with the app in front.")));
@@ -346,7 +347,7 @@ impl Drop for Lease<'_, '_> {
     fn drop(&mut self) {
         self.watch.hands.give_back();
         // A second panic would end the whole program, so nothing more is tried then.
-        if std::thread::panicking() {
+        if !self.asked || std::thread::panicking() {
             return;
         }
         let began = self.began;

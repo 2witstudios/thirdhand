@@ -148,6 +148,12 @@ impl Guard {
         }
     }
 
+    /// For tests of a platform, once the person's hands are still. A platform itself has no guard to do this with.
+    pub fn paused(&self, mut permit: Permit, at: Moment) -> Permit {
+        permit.pause(at);
+        permit
+    }
+
     /// Judges one action by what the window shows now. `marked`: the agent itself calls it risky.
     /// `yes`: the person's answer, which counts for the very same question only.
     pub fn judge(&self, table: &Table, case: Case<'_>, yes: Option<&Yes>) -> Verdict {

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use super::app::{Does, FakeApp, Known};
+use super::keys::Held;
 use super::mischief::Twist;
 use crate::{Action, By, Chord, Control, Event, File, FrontRecord, Id, Moment, Role, Ticket, View, What};
 
@@ -11,6 +12,8 @@ use crate::{Action, By, Chord, Control, Event, File, FrontRecord, Id, Moment, Ro
 #[derive(Clone, PartialEq, Debug)]
 #[allow(missing_docs)]
 pub struct Entry {
+    /// When it was asked for, and when it was done.
+    pub asked: Moment,
     pub at: Moment,
     pub run: u64,
     pub ticket: Ticket,
@@ -82,6 +85,7 @@ pub struct World {
     /// that much later.
     pub key: Option<(u64, u64)>,
     pub(super) key_late: u64,
+    pub(super) held: Option<Held>,
     /// When a list of ours took the keyboard.
     pub grabs: Vec<Moment>,
     /// When it was heard that a key of theirs may have gone to an app of ours.
@@ -106,6 +110,8 @@ pub struct World {
     pub thinks: u64,
     pub acts: usize,
     pub reads: usize,
+    /// When a menu was read. Some have to be opened for it.
+    pub menus: Vec<Moment>,
     /// What was done, by whose leave.
     pub journal: Vec<Entry>,
     /// What was true whenever a window was read.
@@ -240,11 +246,6 @@ impl World {
         let late = Duration::from_millis(self.late.get(&self.events).copied().unwrap_or(0));
         let at = self.now + late;
         self.outbox.push((run, at, Event { at, what }));
-    }
-
-    /// A key of the person's went to an app at that time, which is known only when it is `due`.
-    pub fn key_went(&mut self, run: u64, at: Moment, due: Moment) {
-        self.outbox.push((run, due, Event { at, what: What::KeyWent }));
     }
 
     fn carry_out(&mut self, run: u64, work: Work) {

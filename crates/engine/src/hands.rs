@@ -269,9 +269,9 @@ pub enum Trouble {
     /// It works only in front. The permit wasn't used.
     NeedsFront(Permit),
     /// It works from behind, but takes the person's keyboard for a moment, as a list of options can. The permit wasn't used.
-    /// Not for one that has [`Permit::paused`].
+    /// Not for one that has [`Permit::paused`], and never for closing a list: that has the keyboard while we would wait.
     NeedsPause(Permit),
-    /// The app doesn't answer, and nothing was sent to it. If something may have been, that is [`Answer::Silent`].
+    /// The app doesn't answer, and nothing was sent to it but the wish to come forward. Else it is [`Answer::Silent`].
     Hung,
     /// The app offers no way to do it. In our own words, never the app's.
     Cannot(&'static str),
@@ -287,7 +287,7 @@ pub struct Event {
 }
 
 /// What an event says.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum What {
     /// Something in the app looks different.
     Changed,
@@ -300,7 +300,7 @@ pub enum What {
     ClickLost,
     /// A key of the person's came while this app had the keyboard by our doing, and may have gone to it. Never which. The
     /// event's time is the key's own. Say so within 20 ms after the front is back, or after a list opened from behind is
-    /// gone; what is known later isn't lost, and is told of the step that it came in.
+    /// gone, and before [`What::Quit`]; what is known later isn't lost.
     KeyWent,
     /// Something in this app is about to open, and the system doesn't let the platform look after the person's clicks.
     ClicksUnwatched,
@@ -317,7 +317,7 @@ impl What {
                 "The system didn't let thirdhand look after the person's clicks. If they clicked just as something opened here, that may have landed in it.",
             ),
             What::KeyWent => Some(
-                "A key of the person's came while something here had the keyboard, and may have typed or pressed something there. Look again, and tell them.",
+                "A key of the person's came while the app had the keyboard, and may have typed or pressed something there. Check the window, and tell them.",
             ),
             What::Changed | What::Handled(_) | What::Quit => None,
         }

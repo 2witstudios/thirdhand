@@ -79,17 +79,23 @@ pub(crate) fn the_front(scenario: &Scenario, world: &World, out: &Outcome) -> Ch
 /// A key of the person's that may have gone to the app is told, and from then on nothing is done but closing our own list.
 pub(crate) fn the_keys(world: &World, ended: Moment, out: &Outcome) -> Checked {
     let Some(at) = world.keyed.iter().min().filter(|at| **at <= ended) else { return Ok(()) };
-    if !out.text.contains("A key of the person's came while") {
-        return Err("a key of the person's may have gone to the app, and nobody says so".into());
+    let said = "A key of the person's came while";
+    if out.text.matches(said).count() != 1 {
+        return Err("a key of the person's may have gone to the app, and it isn't said once".into());
     }
-    // Then what is seen can be their key's doing.
-    let last = world.journal.iter().rfind(|e| !matches!(e.action, Action::Fold(_))).map(|e| &e.action);
-    let sure = |l: &str| l.contains(". confirmed: press") && l.contains("A key of the person's came while");
-    if matches!(last, Some(Action::Keys(..))) && out.text.lines().any(sure) {
-        return Err("a real key is confirmed though the person pressed one as well".into());
+    // From the step on that it came in, what is seen can be their key's doing.
+    let (before, _) = out.text.split_once(said).unwrap_or_default();
+    let step = before.rsplit_once("In step ").and_then(|(_, n)| n.strip_suffix(": ")?.parse().ok());
+    let after =
+        |l: &&str| l.split_once(". ").is_some_and(|(n, _)| n.parse().is_ok_and(|n: usize| Some(n) >= step));
+    let unsure = |l: &str| l.contains("and the window changed.") || l.contains("It shows that option.");
+    if let Some(l) = out.text.lines().filter(after).find(|l| l.contains(". confirmed: ") && unsure(l)) {
+        return Err(format!("this is confirmed, and can be their key's doing: {l}"));
     }
-    let more = |e: &&Entry| e.at > *at && !matches!(e.action, Action::Fold(_));
-    match world.journal.iter().find(more) {
+    if world.menus.iter().any(|read| read >= at) {
+        return Err("a menu was opened to be read after a key of the person's may have gone there".into());
+    }
+    match world.journal.iter().find(|e| e.asked >= *at && !matches!(e.action, Action::Fold(_))) {
         Some(e) => {
             Err(format!("this was done after a key of the person's may have gone there: {:?}", e.action))
         }

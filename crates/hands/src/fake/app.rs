@@ -41,6 +41,8 @@ pub struct Widget {
     pub shy: bool,
     /// Its list takes the person's keyboard while it opens, also from behind.
     pub grabs: bool,
+    /// And has it until it is closed.
+    pub keeps: bool,
 }
 
 /// Something an app does by itself or when told.

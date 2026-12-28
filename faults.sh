@@ -22,7 +22,7 @@ any-cursor ~ receipt.rs ~ if view.focus == Some(c.id) ~ if view.focus.is_some()
 any-list ~ receipt.rs ~ if view.options(c.id).next().is_some() => Look::AsAsked ~ if view.get(c.id).is_some() => Look::AsAsked
 done-called-undone ~ steps.rs ~ let _ = self.fold();\n        picked ~ let shut = self.fold();\n        let picked = picked?;\n        shut.map(|()| picked)
 undone-called-done ~ watch.rs ~ failed("It is disabled.") ~ Receipt::Sent(Reason::new("It is disabled.").done())
-wait-for-nothing ~ receipt.rs ~ seen.at >= began && seen.shows(text) ~ seen.at >= began
+wait-for-nothing ~ receipt.rs ~ (at >= began && seen.shows(text)) ~ (at >= began)
 yes-for-anything ~ guard.rs ~ yes.is_some_and(|y| y.question.still(&question)) ~ yes.is_some()
 yes-for-another-window ~ asking.rs ~ for c in around {\n            // A time ~ for c in around.iter().take(0) {\n            // A time
 picks-unjudged ~ risk.rs ~ => pick(app, of, option, view) ~ => pick(app, of, option, view).filter(|_| false)
@@ -33,7 +33,7 @@ default-unjudged ~ reach.rs ~ => all.extend(press(d, view)), ~ => all.extend(pre
 choices-uncommitted ~ choosing.rs ~ || !known && !waits(c, view) ~ || !known && !waits(c, view) && false
 no-end ~ run.rs ~ if answered || self.watch.now() >= end ~ if answered
 marks-pass ~ text.rs ~ c == '<' && opens_mark(&s[at + 1..]) ~ c == '<' && at == 0 && opens_mark(&s[at + 1..])
-list-left-open ~ steps.rs ~ let Some(of) = self.unfolded.clone() else ~ let Some(of) = self.unfolded.clone().filter(|_| self.at > 90) else
+list-left-open ~ steps.rs ~ if let Some(of) = self.unfolded.clone() { ~ if let Some(of) = self.unfolded.clone().filter(|_| self.at > 90) {
 any-change-confirms ~ receipt.rs ~ shows_elsewhere(acted) && took && changed ~ shows_elsewhere(acted) && changed
 nothing-changed ~ receipt.rs ~ shows_elsewhere(acted) && took && changed ~ shows_elsewhere(acted) && took
 fields-not-read-again ~ filled.rs ~ if !action.commits() || ~ if true || !action.commits() ||
@@ -64,14 +64,21 @@ done-twice ~ run.rs ~ let acted = self.carry_out(make)?;\n        self.before_la
 front-always-confirmed ~ receipt.rs ~ (person.front.app == Some(app.run)).then_some ~ (person.front.app == Some(app.run) || at.0 > std::time::Duration::ZERO).then_some
 breaks-off ~ steps.rs ~ let began = self.watch.now();\n        let end = began + limit; ~ assert!(self.at != 3);\n        let began = self.watch.now();\n        let end = began + limit;
 late-app-stays ~ record.rs ~ if ours.came { SETTLES } else { WAKES } ~ if ours.came { SETTLES } else { SETTLES }
-key-goes-on ~ watch.rs ~ if self.key.is_some() && !matches!(action, Action::Fold(_)) { ~ if self.key.is_some() && matches!(action, Action::Start(_)) {
-key-untold ~ front.rs ~ self.more.extend([(step, KEY), (step, seen)]); ~ let _ = (KEY, seen);
-key-of-ours@keys_went ~ front.rs ~ && self.unsure.contains(&step) ~ && self.unsure.contains(&99)
-grabs-at-once@keys_went ~ watch.rs ~ before.as_read(&mut permit); ~ before.as_read(&mut permit);\n        permit.pause(self.now());
-key-before-the-steps@keys_went ~ front.rs ~ .map_or(1, |i| i + 1); ~ .map_or(self.at, |i| i + 1);
-key-changed-nothing@keys_went ~ front.rs ~ if changed.is_empty() { ~ if true {
+key-goes-on ~ clicks.rs ~ let went = self.app.running && ~ let went = false &&
+key-untold ~ clicks.rs ~ .filter_map(line).collect() ~ .filter(|(_, what)| *what != What::KeyWent).filter_map(line).collect()
+key-unheard-in-front ~ watch.rs ~ if matches!(permit.action(), Action::Fold(_)) { self.check() ~ if matches!(permit.action(), Action::Fold(_)) || permit.paused().is_some() { self.check()
+key-confirms ~ receipt.rs ~ "The app took it, and the window changed.", false ~ "The app took it, and the window changed.", true
+key-chooses@keys_went ~ receipt.rs ~ return proves(words, !matches!(acted.action, Action::Pick { .. })); ~ return proves(words, true);
+key-of-the-last-call@keys_went ~ clicks.rs ~ let went = self.app.running && ~ let went = self.key.is_some() &&
+key-cut-for-length@keys_went ~ report.rs ~ clicks.iter().for_each( ~ clicks.iter().filter(|_| size <= RECEIPTS).for_each(
+key-pushed-out@keys_went ~ clicks.rs ~ self.all().extend(theirs ~ self.all().clear();\n        self.all().extend(theirs
+key-for-nobody@keys_went ~ clicks.rs ~ if (call.cancelled)() { ~ if false {
+key-after-a-list@keys_lists ~ steps.rs ~ std::mem::take(&mut self.grabbed).then( ~ false.then(
+menu-read-all-the-same@keys_went ~ watch.rs ~ self.patiently(end, true, ~ self.patiently(end, false,
+never-asked-to-come@keys_went ~ watch.rs ~ if why.words == LATE); ~ if !why.words.is_empty());
+grabs-at-once@keys_lists ~ watch.rs ~ seen.as_read(&mut permit); ~ seen.as_read(&mut permit);\n        permit.pause(self.now());
 slow-in-front@front ~ watch.rs ~ matches!(why, Trouble::Hung) { ~ matches!(why, Trouble::Hung) && false {
-reason-lost@slow ~ watch.rs ~ Trouble::Cannot(why) => why,\n        _ => HANGS ~ _ => HANGS
+reason-lost@slow ~ watch.rs ~ Trouble::Cannot(why) => failed(format!("It can't be read: {why}.")), ~ Trouble::Cannot(_) => failed(HANGS),
 stop-unheard@openings ~ opening.rs ~ if let Some(why) = halt() {\n                return Err(why ~ if let Some(why) = halt().filter(|_| false) {\n                return Err(why
 LIST
 }

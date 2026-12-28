@@ -8,9 +8,7 @@ use crate::hands::{Action, Moment, Person, Scope, Ticket};
 use crate::receipt::{Reason, Receipt, failed};
 use crate::rules::By;
 use crate::run::{Make, Run};
-use crate::told::Told;
 use crate::turns::{NoTurn, Turn, Turns};
-use crate::view::Control;
 use crate::watch::{Acted, Judged, Lease, NOTICE, Seen, Undone, Watch};
 
 /// One time the front was borrowed.
@@ -54,7 +52,6 @@ pub(crate) const BUSY: &str = "the person is busy at the computer. Try again in 
 const UNKNOWN: &str = "the system doesn't say which app is, so it couldn't be given back.";
 const SYSTEM: &str =
     "the system is asking the person something, and nothing can come in front until they answer.";
-const KEY: &str = " A key of the person's came while the app had the keyboard, and may have typed or pressed something there. Look again.";
 
 /// Held while the front is borrowed: one app at a time, or the wrong window would be given back.
 pub(crate) type OneFront = Turns<()>;
@@ -63,15 +60,12 @@ impl<'a> Run<'a> {
     /// Does what waits for the person's hands to be still: in front what won't work from behind, and from behind what only
     /// takes their keyboard for a moment. Our turn may take a while to come, so what was judged before that is read and
     /// judged once more. The leave it had still counts, if it is the same.
-    pub(crate) fn in_turn(
-        &mut self,
-        permit: Permit,
-        make: &Make<'_, 'a>,
-        front: bool,
-    ) -> Result<Acted, Undone> {
+    pub(crate) fn later(&mut self, permit: Permit, make: &Make<'_, 'a>, lend: bool) -> Result<Acted, Undone> {
+        // Before anybody is waited for or asked.
+        self.watch.go_on().map_err(Undone::Over)?;
         let (_, yes) = permit.unspent();
         let by = self.may_come_forward().map_err(Undone::Over)?;
-        let what = if front { FRONT } else { "It takes the keyboard for a moment" };
+        let what = if lend { FRONT } else { "It takes the keyboard for a moment" };
         let _one = self.turn(what).map_err(Undone::Over)?;
         self.look(Scope::Visible).map_err(Undone::Over)?;
         let action = self.make(make).map_err(Undone::Over)?;
@@ -83,11 +77,12 @@ impl<'a> Run<'a> {
         let forward = self.forward().map_err(Undone::Over)?;
         let before = self.table.noted();
         self.table.note(self.at, &by, true);
-        if !front {
+        if !lend {
             self.table.note(self.at, permit.by(), true);
             let still = self.watch.are_still().inspect(|at| permit.pause(*at));
             let acted = still.and_then(|_| self.watch.act(permit, &self.seen));
             self.watch.linger();
+            self.grabbed = true;
             return acted.inspect_err(|_| self.table.take_back(before));
         }
         let judged = Judged { seen: self.seen.clone(), takes: self.watch.now().since(began) };
@@ -121,36 +116,6 @@ impl<'a> Run<'a> {
         let worst = [Back::Kept, Back::NeverCame].into_iter().find(|b| since.iter().any(|s| s.back == *b));
         self.more.extend(worst.and_then(Back::words).map(|said| (self.at, said)));
         self.watch.linger();
-    }
-
-    /// Whether a key of the person's may have gone to the app. Then the receipt of the step it came in says so, and what is
-    /// different there though no step made it so. That can take a while to show. A choice or what keys did can be its doing.
-    pub(crate) fn key_went(&mut self, was: &Told, receipts: &mut [Receipt]) -> bool {
-        let Some(at) = self.watch.key_went() else { return false };
-        let step = self.began.iter().rposition(|began| *began <= at).map_or(1, |i| i + 1);
-        if let Some(receipt @ Receipt::Confirmed(_)) = receipts.get_mut(step - 1)
-            && self.unsure.contains(&step)
-        {
-            *receipt = Receipt::Sent(Reason::new("What is seen can come from the person's key.").done());
-        }
-        let end = self.watch.now() + self.watch.limits.settle;
-        let mut changed = Vec::new();
-        while changed.is_empty() && self.look(Scope::Visible).is_ok() {
-            let left = |id| self.set.iter().map(|f| &f.left).find(|c| c.id == id).or_else(|| was.get(id));
-            let differs = |c: &&Control| left(c.id).is_some_and(|l| (&l.value, l.tick) != (&c.value, c.tick));
-            let theirs =
-                self.told.controls.iter().filter(|c| c.role.writes() || c.role.unfolds() || c.tick.is_some());
-            let line = |c: &Control| (step, format!("changed, and not by a step: {}", c.line()));
-            changed.extend(theirs.filter(differs).map(line));
-            if self.watch.now() >= end || self.watch.pause(end).is_err() {
-                break;
-            }
-        }
-        let seen =
-            if changed.is_empty() { " What it did can't be seen." } else { " What changed is listed below." };
-        self.more.extend([(step, KEY), (step, seen)]);
-        self.noted.extend(changed);
-        true
     }
 
     /// Waits until the person's hands are still and no other agent has the front. Never for the one

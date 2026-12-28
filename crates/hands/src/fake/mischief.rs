@@ -62,8 +62,9 @@ pub enum Mischief {
     /// The person presses a key this many milliseconds after something of ours got the keyboard for the first time, and it
     /// is known that much later.
     Key(u64, u64),
-    /// The options of its pop-ups take the person's keyboard as they open.
-    Grabs,
+    /// The options of its pop-ups take the person's keyboard as they open, and may keep it until they are closed.
+    #[allow(missing_docs)]
+    Grabs { keeps: bool },
     /// The person types from here to there, in milliseconds from the start.
     Busy(u64, u64),
 }
@@ -131,7 +132,7 @@ impl Mischief {
             17 => Mischief::LateReports(1 + chance.below(250)),
             18 => Mischief::Clings(1 + chance.below(3) as usize),
             19..=21 => Mischief::Key(1 + chance.below(80), chance.below(4) / 3 * 120),
-            _ if chance.percent(50) => Mischief::Grabs,
+            _ if chance.percent(50) => Mischief::Grabs { keeps: chance.percent(50) },
             _ => Mischief::Busy(when, when + chance.below(15_000)),
         }
     }
@@ -192,9 +193,11 @@ impl World {
             Mischief::Dozes(ms) => self.dozes = *ms,
             Mischief::Busy(from, to) => self.busy.push((Moment(ms(*from)), Moment(ms(*to)))),
             Mischief::Key(ms, late) => self.key = Some((*ms, *late)),
-            Mischief::Grabs => {
+            Mischief::Grabs { keeps } => {
                 let popups = self.app(run).into_iter().flat_map(|a| &mut a.widgets);
-                popups.filter(|w| w.control.role == Role::Popup).for_each(|w| w.grabs = true);
+                popups
+                    .filter(|w| w.control.role == Role::Popup)
+                    .for_each(|w| (w.grabs, w.keeps) = (true, *keeps));
             }
             Mischief::Echo(_) | Mischief::Shy(_) | Mischief::Slow(_) | Mischief::Manner(_) => {
                 let Some(app) = self.app(run) else { return };
