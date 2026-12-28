@@ -5,7 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 
-use crate::done_on::places;
+use crate::done_on::sites;
 use crate::engine::{CHANGED, Going};
 use crate::filled::{Filled, gone};
 use crate::find::Refs;
@@ -227,8 +227,7 @@ impl<'a> Run<'a> {
         if self.on.is_none() && self.page_missing(&action) {
             return Ok(action);
         }
-        let places = places(&self.watch.app, &action, &self.seen);
-        let now: Vec<Site> = places.iter().flat_map(Place::sites).cloned().collect();
+        let now = sites(&self.watch.app, &action, &self.seen);
         let first = self.on.get_or_insert_with(|| now.clone());
         if now.iter().any(|site| !first.contains(site)) {
             return Err(failed(match cursor(&self.seen) {

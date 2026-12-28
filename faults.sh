@@ -97,10 +97,11 @@ stop-unheard@openings ~ opening.rs ~ if let Some(why) = halt() {\n              
 cursor-in-front-unjudged@cursor ~ front.rs ~ view.aim(&mut action); ~
 cursor-forgotten@cursor ~ front.rs ~ on_cursor(&action).then(|| self.cursor.set(view.focus)); ~
 cursor-kept-too-long@cursor ~ run.rs ~ (self.cursor, self.puts) = (Cell::default(), false); ~ self.puts = false;
+key-on-another-website@cursor ~ front.rs ~ self.on.as_ref().is_none_or(on) && (!puts ~ (self.on.as_ref().is_none_or(on) || !puts
 cursor-taken-for-the-page@cursor ~ run.rs ~ _ if self.cursor.get().is_none() => ~ _ =>
 text-keys-kept-too-long@text_keys ~ run.rs ~ (self.cursor, self.puts) = (Cell::default(), false); ~ self.cursor = Cell::default();
 text-key-by-the-name-beside-it@text_keys ~ steps.rs ~ self.puts = chord.puts(); ~
-text-key-where-nobody-says@text_keys ~ front.rs ~ let told = !puts || cursor(view) != Cursor::Unseen; ~ let told = true;
+text-key-where-nobody-says@text_keys ~ front.rs ~ (!puts || cursor(view) != Cursor::Unseen) ~ true
 text-taken-out-where-nobody-says@text_keys ~ chord.rs ~ "backspace" | "delete" | "v" | "x" | "y" ~ "v" | "y"
 pasted-into-the-window-itself@text_keys ~ guard.rs ~ Thing::Written(Cursor::Unseen | Cursor::Nowhere) ~ Thing::Written(Cursor::Unseen)
 window-taken-for-a-control@text_keys ~ reach.rs ~ Some(Some(c)) if !matches!(c.role, Role::Window | Role::Dialog) ~ Some(Some(c))

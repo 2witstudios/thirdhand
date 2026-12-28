@@ -25,6 +25,11 @@ pub(crate) fn places(app: &App, action: &Action, view: &View) -> Vec<Place> {
     distinct(on)
 }
 
+/// The websites among those.
+pub(crate) fn sites(app: &App, action: &Action, view: &View) -> Vec<Site> {
+    places(app, action, view).iter().flat_map(Place::sites).cloned().collect()
+}
+
 fn missing(app: &App, action: &Action, things: &[Thing], on: &[Place], view: &View) -> bool {
     let reloads = |thing: &Thing| match thing {
         Thing::Used(c) => RELOADS.names(&c.label),

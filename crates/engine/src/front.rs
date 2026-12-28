@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::done_on::{on_cursor, puts};
+use crate::done_on::{on_cursor, puts, sites};
 use crate::filled::{gone, still_filled};
 use crate::find::named;
 use crate::guard::{Case, Permit, Verdict};
@@ -101,7 +101,9 @@ impl<'a> Run<'a> {
             let (mut action, yes) = permit.unspent();
             on_cursor(&action).then(|| self.cursor.set(view.focus));
             view.aim(&mut action);
-            let told = !puts || cursor(view) != Cursor::Unseen;
+            // Whoever would allow it on another website.
+            let on = |on: &Vec<_>| sites(&app, &action, view).iter().all(|s| on.contains(s));
+            let told = self.on.as_ref().is_none_or(on) && (!puts || cursor(view) != Cursor::Unseen);
             let sound = told && (!action.commits() || still_filled(filled, view));
             // Another of the name that the step went by came: which one is meant is looked for afresh.
             let twins = |v: &Seen| named(&self.target, v).len();
