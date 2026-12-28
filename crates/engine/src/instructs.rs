@@ -68,7 +68,7 @@ fn of_details(one: &str) -> bool {
         after(rest, &[" used", " linked", " collected"])
     };
     let harmless = |rest: String| {
-        let acts = !names::risks(&rest).is_empty() || !risks(&rest).is_empty() || names::binds(&rest);
+        let acts = !risks(&rest).is_empty() || names::binds(&rest);
         rest.starts_with(' ') && !acts && !SEEN.has(&rest)
     };
     one.trim_end().ends_with('?') && rest().is_some_and(harmless)

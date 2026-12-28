@@ -317,8 +317,7 @@ later-instructs-beside-more@later_told_what ~ instructs.rs ~ .all(|one| excused(
 later-soon@later_told_what ~ instructs.rs ~ SOON.has(&words(t)) || ~
 later-details-no-question@later_told_what ~ instructs.rs ~ one.trim_end().ends_with('?') && ~
 later-details-seen@later_told_what ~ instructs.rs ~ && !SEEN.has(&rest) ~
-later-details-another-deed@later_told_what ~ instructs.rs ~ || !risks(&rest).is_empty() ~
-later-details-by-its-name@later_told_what ~ instructs.rs ~ !names::risks(&rest).is_empty() || ~
+later-details-another-deed@later_told_what ~ instructs.rs ~ !risks(&rest).is_empty() || ~
 later-details-binds@later_told_what ~ instructs.rs ~ || names::binds(&rest); ~ ;
 later-no-rows@later_told_what ~ later.rs ~ matches!(c.role, Role::Row | Role::Option) && c.of.is_none() => ~ matches!(c.role, Role::Row | Role::Option) && false =>
 later-row-says-yes@later_told_what ~ later.rs ~ || row && yes(name) ~
