@@ -11,7 +11,7 @@ use objc2_application_services::{
 };
 use objc2_core_foundation::{
     CFArray, CFAttributedString, CFBoolean, CFDictionary, CFEqual, CFHash, CFNumber, CFRetained, CFString,
-    CFType, CFURL,
+    CFType, CFURL, CGPoint, CGSize,
 };
 
 use crate::{clock, quirks};
@@ -107,6 +107,19 @@ impl Value {
         // SAFETY: Accessibility gives arrays of CF objects only, and each is looked at before it is used.
         let a: &CFArray<CFType> = unsafe { a.cast_unchecked() };
         a.iter().filter_map(|e| e.downcast::<AXUIElement>().ok()).map(El).collect()
+    }
+
+    /// Writes down a place or a size. False if it is none.
+    ///
+    /// # Safety
+    ///
+    /// `to` has to be of the sort that is named.
+    unsafe fn write(&self, sort: AXValueType, to: NonNull<std::ffi::c_void>) -> bool {
+        // SAFETY: it says no if it is of another sort, and the caller sees to the rest.
+        self.0
+            .as_ref()
+            .and_then(|v| v.downcast_ref::<AXValue>())
+            .is_some_and(|v| unsafe { v.value(sort, to) })
     }
 
     /// Whether there was no answer at all, not even why.
@@ -246,6 +259,46 @@ impl El {
         // SAFETY: any name may be given. One that it doesn't know is refused.
         let error = unsafe { self.0.perform_action(&CFString::from_static_str(action)) };
         Self::done(error, until)
+    }
+
+    /// The names of what it offers to do.
+    pub(crate) fn actions(&self, until: Moment) -> Result<Vec<String>, Lost> {
+        self.hurry(until)?;
+        let mut out: *const CFArray = null();
+        // SAFETY: `out` is ours to write to, and what it is given belongs to us: an array of names.
+        let (error, names) = unsafe {
+            let e = self.0.copy_action_names(NonNull::from(&mut out));
+            let names = NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p));
+            (e, names.map(|n| CFRetained::cast_unchecked::<CFArray<CFString>>(n)))
+        };
+        Self::answer(error, until)?;
+        Ok(names.ok_or(Lost::Unclear)?.iter().map(|n| n.to_string()).collect())
+    }
+
+    /// What of this app is at this place on the screen.
+    pub(crate) fn at(&self, at: CGPoint, until: Moment) -> Result<El, Lost> {
+        self.hurry(until)?;
+        let mut out: *const AXUIElement = null();
+        // SAFETY: as above, and it is an element.
+        let (error, found) = unsafe {
+            let e = self.0.copy_element_at_position(at.x as f32, at.y as f32, NonNull::from(&mut out));
+            (e, NonNull::new(out.cast_mut()).map(|p| CFRetained::from_raw(p)))
+        };
+        Self::answer(error, until)?;
+        found.map(El).ok_or(Lost::Nothing)
+    }
+
+    /// Its middle, on the screen.
+    pub(crate) fn middle(&self, until: Moment) -> Result<CGPoint, Lost> {
+        let (mut at, mut size) = (CGPoint::ZERO, CGSize::ZERO);
+        let (corner, all) = (self.get("AXPosition", until)?, self.get("AXSize", until)?);
+        // SAFETY: each is given only if it is of the sort that is named, and the places are ours.
+        let known = unsafe {
+            corner.write(AXValueType::CGPoint, NonNull::from(&mut at).cast())
+                && all.write(AXValueType::CGSize, NonNull::from(&mut size).cast())
+        };
+        let middle = CGPoint::new(at.x + size.width / 2.0, at.y + size.height / 2.0);
+        if known { Ok(middle) } else { Err(Lost::Unclear) }
     }
 
     /// Has the app say when this happens, under this number. False if it couldn't be asked.
