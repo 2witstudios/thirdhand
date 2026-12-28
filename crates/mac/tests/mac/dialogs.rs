@@ -31,11 +31,11 @@ fn choose(app: &str, menu: &str) -> String {
     format!("{}", unsafe { item.perform_action(&CFString::from_static_str("AXPress")) }.0)
 }
 
-fn text(of: &objc2_core_foundation::CFType) -> String {
+pub(crate) fn text(of: &objc2_core_foundation::CFType) -> String {
     of.downcast_ref::<CFString>().map(ToString::to_string).unwrap_or_default()
 }
 
-fn children(el: &AXUIElement) -> Option<Vec<CFRetained<AXUIElement>>> {
+pub(crate) fn children(el: &AXUIElement) -> Option<Vec<CFRetained<AXUIElement>>> {
     let all = placed::ask(el, "AXChildren")?;
     // SAFETY: it is a list of things in a menu, as its documentation says.
     Some(unsafe { CFRetained::cast_unchecked::<CFArray<AXUIElement>>(all) }.iter().collect())

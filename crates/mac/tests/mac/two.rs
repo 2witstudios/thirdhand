@@ -6,6 +6,8 @@
 #[path = "dialogs.rs"]
 mod dialogs;
 mod form;
+#[path = "heard.rs"]
+mod heard;
 #[path = "launchers.rs"]
 mod launchers;
 #[path = "left.rs"]
@@ -368,7 +370,8 @@ pub(crate) fn main() {
     front::watch(main);
     std::thread::spawn(|| {
         let port = serve();
-        let each: [(&str, Try); 7] = [
+        let each: [(&str, Try); 8] = [
+            ("clicks that are heard", Box::new(heard::clicks)),
             ("launchers", Box::new(launchers::measured)),
             ("fields that are left", Box::new(left::fields)),
             ("whose window it is", Box::new(ours::windows)),

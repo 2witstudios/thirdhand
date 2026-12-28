@@ -65,6 +65,12 @@ jobs:
         timeout-minutes: 40
         env: { THIRDHAND_TRACE: 1 }
         run: crates/mac/tests/hosted.sh two
+      - name: What the tests were allowed
+        if: "!cancelled()"
+        run: |
+          for db in "/Library/Application Support/com.apple.TCC/TCC.db" "$HOME/Library/Application Support/com.apple.TCC/TCC.db"; do
+            sudo sqlite3 "$db" "SELECT 'HEARD allowed', service, auth_value FROM access WHERE client LIKE '%/deps/two-%';"
+          done
       - name: Each of them ran
         if: "!cancelled()"
         run: crates/mac/tests/hosted.sh
