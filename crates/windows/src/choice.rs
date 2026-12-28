@@ -99,7 +99,8 @@ fn after_the_choice(window: isize, turn: u64, key: bool) {
 
 /// Waits until they are done. Between the list and what they chose, the app before can be there once more. After the
 /// Windows key the start menu may still be on its way. If the front is asked for then, it doesn't come, and Windows takes
-/// it for open: the next press of the key brings nothing either.
+/// it for open: the next press of the key brings nothing either. But the key may bring no menu, as in Win+E, so that is
+/// waited for only so long.
 fn settle(key: bool) {
     let mut coming = key.then(clock::now);
     let mut shown = state(|s| s.lent.seen).filter(|w| desk::is_list(*w)).map(|_| clock::now());
@@ -114,7 +115,7 @@ fn settle(key: bool) {
             let window = unsafe { GetForegroundWindow() }.0 as isize;
             state(|s| s.lent.opened(window));
             (shown, coming) = (Some(clock::now()), None);
-        } else if desk::windows_key() {
+        } else if coming.is_none() && desk::windows_key() {
             coming = Some(clock::now());
         }
         std::thread::park_timeout(quirks::UNANNOUNCED);
@@ -127,27 +128,35 @@ fn left(app: u32) -> Left {
     if let Some(left) = lent.left(app) {
         return left;
     }
-    let listed = lent.seen.is_some_and(desk::is_list);
-    let left = if ears::clicked_last(app) || listed && !ears::escaped() {
-        Left::With
-    } else if lent.pid != app || lent.seen.is_none() || ears::escaped() {
-        Left::Without
-    } else if ears::clicked_last(desk::process_of(desk::shell())) {
-        // An app's button brings that app and no other: one that hangs or is only starting leaves the taskbar in front.
-        match uia::id_at(ears::spot()) {
-            Some(id) if id.starts_with("Appid: ") => Left::With,
-            Some(_) => Left::Without,
-            None => Left::Unclear,
-        }
-    } else {
-        Left::Unclear
+    let Some(seen) = lent.seen.filter(|_| lent.pid == app) else {
+        return if ears::clicked_last(app) { theirs() } else { Left::Without };
     };
-    if lent.pid == app {
-        state(|s| s.lent.left = Some(left));
-    }
-    if left == Left::With {
-        // Read as if for the first time: whoever is there is the person's.
-        missed();
-    }
-    left
+    let on_the_taskbar = ears::clicked_last(desk::process_of(desk::shell()));
+    let id = on_the_taskbar.then(|| uia::id_at(ears::spot())).flatten();
+    let left = how(ears::clicked_last(app), desk::is_list(seen), ears::escaped(), id.as_deref());
+    state(|s| s.lent.left = Some(left));
+    if left == Left::With { theirs() } else { left }
 }
+
+/// Reads the front as if for the first time: whoever is there is the person's.
+fn theirs() -> Left {
+    missed();
+    Left::With
+}
+
+/// The lent app is in front after a list of windows or another of Windows' own surfaces. Did they choose it? The last is
+/// what Windows calls the part of the taskbar they clicked, if that was the last thing they did and it is known.
+fn how(clicked_the_app: bool, list: bool, escaped: bool, part: Option<&str>) -> Left {
+    match part {
+        _ if clicked_the_app || list && !escaped => Left::With,
+        _ if escaped => Left::Without,
+        // An app's button brings that app and no other: one that hangs or is only starting leaves the taskbar in front.
+        Some(id) if id.starts_with("Appid: ") => Left::With,
+        Some(_) => Left::Without,
+        None => Left::Unclear,
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/choice.rs"]
+mod tests;

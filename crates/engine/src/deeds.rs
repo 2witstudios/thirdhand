@@ -85,7 +85,7 @@ static GOES_ON: List = List::new(
     "continue, continuer, continuar, avançar, continua, doorgaan, fortsätt, fortsæt, fortsett, kontynuuj, devam, продолжить, 继续, \
     繼續, 続行, 続ける, 계속",
 );
-static CLOSES: List = List::new(
+pub(crate) static CLOSES: List = List::new(
     "\
     close, schließen, fermer, cerrar, fechar, chiudi, sluiten, stäng, luk, lukk, zamknij, kapat, закрыть, 关闭, 關閉, \
     閉じる, 닫기, إغلاق",

@@ -39,6 +39,17 @@ static class Shared
     public static readonly string[] Orders = [.. Enumerable.Range(1001, 200).Select(n => $"Parcel {n}")];
     /// How long an answer takes, in milliseconds.
     public const int Late = 800;
+    /// Opened with PROOF_BESIDE=1, an app has a second window, for a person who works in the same app. What they type there is written down as `changed`, "Theirs".
+    public static readonly bool Beside = Environment.GetEnvironmentVariable("PROOF_BESIDE") == "1";
+    /// The end of what stands there: it grows with every key.
+    public static void Typed(string text) => Log.Write("changed", "Theirs", text[Math.Max(0, text.Length - 200)..]);
+    /// Opened with PROOF_ASKS=1, an app has a box that asks something in a message box of the system's while it is ticked.
+    public static readonly bool Asks = Environment.GetEnvironmentVariable("PROOF_ASKS") == "1";
+    public static void Ask(nint owner)
+    {
+        Log.Write("asked", "Ask"); Log.Write("said", "Ask", MessageBoxW(owner, "Delete these files?", "Check", 0x4004) == 6 ? "Yes" : "No"); // Yes, No and Help; 6 is Yes
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int MessageBoxW(nint owner, string text, string title, uint kind);
     /// How long after its button is pressed a note is cleared. A next step that doesn't wait for it is wiped out.
     public static readonly int[] Clears = [50, 200, 700];
 }

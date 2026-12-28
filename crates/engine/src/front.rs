@@ -107,7 +107,8 @@ impl<'a> Run<'a> {
             // A key and a menu item aren't found by a control's name.
             let twins = |v: &Seen| named(&self.target, v).len();
             let by_name = !matches!(action, Action::Keys(..) | Action::Menu(_));
-            let sound = sound && !(by_name && twins(view) > twins(&self.seen));
+            let other = twins(view) > twins(&self.seen) || self.refs.borrow().another(&self.target, view);
+            let sound = sound && !(by_name && other);
             let stood = self.refs.borrow().stood(action.control());
             let gone = gone(filled, view);
             let case = Case { app: app.clone(), action, view, gone: &gone, marked, stood, now };
