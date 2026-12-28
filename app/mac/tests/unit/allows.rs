@@ -38,8 +38,15 @@ struct Made {
     /// The headings of the windows, and those of macOS's own.
     said: Mutex<Vec<String>>,
     words: Mutex<Vec<String>>,
-    /// They press the middle button this often.
+    /// They press the middle button this often, each time once the window has stood for this long.
     also: Mutex<Vec<()>>,
+    needs: u64,
+    /// Their focus is in it once it has stood for this long.
+    focus: Option<u64>,
+    /// The next question waits as soon as one is answered.
+    endless: bool,
+    /// When the window that is up came.
+    came: AtomicU64,
 }
 
 impl Macos for Made {
@@ -67,6 +74,9 @@ impl Macos for Made {
     fn forward(&self) -> bool {
         self.up
     }
+    fn reached(&self) -> bool {
+        self.focus.is_some_and(|after| self.now.load(SeqCst) - self.came.load(SeqCst) >= after)
+    }
     fn awaited(&self) -> bool {
         (1..=self.now.load(SeqCst)).contains(&self.question.load(SeqCst))
     }
@@ -84,13 +94,17 @@ impl Macos for Made {
                 lock(&self.said).push(heading.into());
                 self.windows.fetch_add(1, SeqCst);
                 lock(&self.words).push(words.into());
-                if let (Some(name), Some(_)) = (also, self.also.lock().unwrap().pop()) {
-                    lock(&self.said).push(name.into());
-                    return Pressed::Longer;
-                }
+                self.came.store(self.now.load(SeqCst), SeqCst);
             }
             if over(up) {
                 break;
+            }
+            let stood = self.now.load(SeqCst) - self.came.load(SeqCst);
+            if let (true, Some(name), Some(_)) =
+                (up && stood >= self.needs, also, lock(&self.also).pop_if(|_| up && stood >= self.needs))
+            {
+                lock(&self.said).push(name.into());
+                return Pressed::Longer;
             }
             let now = self.now.fetch_add(1, SeqCst) + 1;
             if self.stays {
@@ -101,7 +115,7 @@ impl Macos for Made {
             }
         }
         if self.awaited() {
-            self.question.store(0, SeqCst);
+            self.question.store(if self.endless { self.now.load(SeqCst) } else { 0 }, SeqCst);
             if let Some(allows) = self.theirs.get().and_then(Weak::upgrade) {
                 *lock(&allows.not_now) = Some(self.now());
             }

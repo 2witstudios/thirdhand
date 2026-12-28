@@ -74,6 +74,9 @@ impl Macos for Real {
     fn awaited(&self) -> bool {
         question::awaited()
     }
+    fn reached(&self) -> bool {
+        question::reached()
+    }
     fn forward(&self) -> bool {
         question::forward()
     }

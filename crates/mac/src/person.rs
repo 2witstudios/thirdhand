@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use objc2::MainThreadMarker;
 
@@ -41,7 +42,11 @@ pub fn stop_key(_: MainThreadMarker, pressed: impl Fn() + 'static) {
 /// without having the key, so that is let go and taken again: a press in between is lost. That is 0.15 ms, and 3.3 ms at
 /// most in 1,200 (run 52201898043). So never ask while an agent is at work.
 pub fn stop_key_now() -> StopKey {
-    by_main(take).unwrap_or(StopKey::Unknown)
+    // If the main thread comes to it only once nobody waits any more, an agent may be at work by then.
+    let waits = Arc::new(());
+    let still = Arc::downgrade(&waits);
+    let look = move || still.upgrade().map_or(StopKey::Unknown, |_| take());
+    by_main(look).unwrap_or(StopKey::Unknown)
 }
 
 fn take() -> StopKey {

@@ -435,7 +435,9 @@ alone and gives it back. Measured on macOS 26 with a second program (run 5220189
 
 A press can be lost, so the app looks only as a call begins while no other runs, for `status`, and when Third Hand is opened, at
 most every 10 s. **The limit:** a key that is lost in the middle of a long call shows only at the next one. If macOS ever doesn't give
-ours back, that counts as lost at once, and it is tried again at every look, without the 10 s.
+ours back, that counts as lost at once, and it is tried again at every look, without the 10 s. If the
+main thread doesn't get to the look within 250 ms, the look isn't done at all: an agent could be at work by then. Two copies of
+thirdhand that look in the same moment can each take the other for another app. That is rare, and right again at the next look.
 
 Not measured: the key while VoiceOver is on, whose own keys are Control and Option.
 

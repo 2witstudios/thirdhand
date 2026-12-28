@@ -25,6 +25,9 @@ const STAYS: Duration = Duration::from_secs(300);
 /// How long after a "Not Now" an opening shows nothing if nobody has touched the Mac since: then a program opened it.
 const NOT_NOW: Duration = Duration::from_secs(60);
 
+/// How long it stays at least each time that it comes after a question, however many more wait.
+const HOLDS: Duration = Duration::from_secs(15);
+
 const PAGE: &str = "System & App Protection Override";
 
 /// Whether a window is over, by whether it is up.
@@ -50,8 +53,19 @@ pub(crate) trait Macos: Sync {
     fn window(&self, says: (&str, &str), leads: bool, also: Option<&'static str>, over: Over<'_>) -> Pressed;
     /// Whether another one waits behind the one that is up.
     fn awaited(&self) -> bool;
+    /// Whether the person's focus is in the one that is up.
+    fn reached(&self) -> bool;
     /// Brings the window of ours that is up to the front, whichever it is. False if none is.
     fn forward(&self) -> bool;
+}
+
+/// What the window of an opening needs of the agents, and does to them.
+pub(crate) trait Agents {
+    fn stopped(&self) -> bool;
+    /// What the person has to know of the stop key, if it doesn't work.
+    fn lost(&self) -> Option<&'static str>;
+    /// Stops them, or lets them go on if they are `stopped`.
+    fn turn(&self, stopped: bool);
 }
 
 pub(crate) struct Allows<M> {
@@ -76,64 +90,68 @@ impl<M: Macos> Allows<M> {
         Allows { macos, shown, last: Mutex::default(), not_now: Mutex::default(), opening: Mutex::default() }
     }
 
-    /// Notes when they said "Not Now".
-    fn noted(&self, pressed: Pressed) {
-        if pressed == Pressed::Dont {
-            *lock(&self.not_now) = Some(self.macos.now());
-        }
+    /// They said "Not Now".
+    fn not_now(&self) {
+        *lock(&self.not_now) = Some(self.macos.now());
     }
 
-    /// The person opened Third Hand. What is missing is shown whenever they do, and else that nothing is. An agent's question
-    /// goes first: the window makes room for it, and comes back if something is still missing. `now` says whether the person
-    /// has stopped it, and what they have to know of the stop key. The button for that does `turn`, and the window comes again.
-    pub(crate) fn opened(&self, now: &dyn Fn() -> (bool, Option<&'static str>), turn: &dyn Fn(bool)) {
+    /// The person opened Third Hand: what is missing, or that nothing is, and the button that stops `agents` or lets them go on.
+    /// It comes whenever they open it, also behind a question. It makes room for one at once, and comes back after it. From
+    /// then on it stays for a while each time, or agents that ask without end would keep that button away.
+    pub(crate) fn opened(&self, agents: &dyn Agents) {
         let (macos, began) = (&self.macos, self.macos.now());
         // Their last touch was the "Not Now" itself.
         let untouched = |at: Duration| {
             let ago = began.saturating_sub(at);
             ago < NOT_NOW && macos.idle() + Duration::from_secs(1) >= ago
         };
+        let mut waited = macos.forward();
         let one = self.opening.try_lock();
-        let another = macos.forward() || matches!(one, Err(TryLockError::WouldBlock));
-        if another || lock(&self.not_now).is_some_and(untouched) {
+        if matches!(one, Err(TryLockError::WouldBlock)) || lock(&self.not_now).is_some_and(untouched) {
             return;
         }
         let late = || macos.now().saturating_sub(began) > STAYS;
         loop {
-            let ((stopped, lost), allowed) = (now(), macos.allowed());
+            let (stopped, allowed) = (agents.stopped(), macos.allowed());
             if !stopped && allowed == Allowed::Nothing && !macos.by_app() {
                 return macos.asks();
             }
             let last = lock(&self.last).clone().filter(|(app, _)| !macos.may_use(&app.key));
             let (app, level) = last.map_or((None, Level::Ask), |(app, level)| (Some(app), level));
             let missing = !stopped && (allowed == Allowed::Nothing || app.is_some());
-            let given = || match &app {
-                Some(app) => macos.may_use(&app.key),
-                None => macos.allowed() != Allowed::Nothing,
+            let given = || {
+                missing
+                    && match &app {
+                        Some(app) => macos.may_use(&app.key),
+                        None => macos.allowed() != Allowed::Nothing,
+                    }
             };
             let (heading, words) = match (stopped, missing) {
-                (true, _) => {
-                    let words = "You stopped it, so it does nothing for any agent.";
-                    ("Third Hand is stopped".to_owned(), words.to_owned())
-                }
+                (true, _) => ("Third Hand is stopped".to_owned(), STOPPED.to_owned()),
                 (_, true) => (heading(app.as_ref()), words(app.as_ref(), level)),
                 _ => ("Third Hand is ready".to_owned(), ready(allowed)),
             };
-            let lost = lost.filter(|_| !stopped).map_or(String::new(), |lost| format!("{lost}\n\n"));
+            let lost = agents.lost().filter(|_| !stopped).map_or(String::new(), |lost| format!("{lost}\n\n"));
             let button = if stopped { "Let agents go on" } else { "Stop agents" };
-            let over = |up: bool| late() || (up && macos.awaited()) || (missing && given());
-            let pressed = macos.window((&heading, &(lost + &words)), missing, Some(button), &over);
-            if pressed == Pressed::Longer {
-                turn(stopped);
-                continue;
-            }
-            if !missing {
-                return;
-            }
-            self.noted(pressed);
-            // Or in that of an agent, which it made room for.
-            if late() || given() || lock(&self.not_now).is_some_and(|at| at >= began) {
-                return;
+            let up_since = Cell::new(None);
+            let over = |up: bool| {
+                if up && up_since.get().is_none() {
+                    up_since.set(Some(macos.now()));
+                }
+                let stood = up_since.get().map(|at| macos.now().saturating_sub(at));
+                let room = macos.awaited() && !macos.reached() && (!waited || stood > Some(HOLDS));
+                late() || (up && room) || given() || agents.stopped() != stopped
+            };
+            match macos.window((&heading, &(lost + &words)), missing, Some(button), &over) {
+                Pressed::Longer => agents.turn(stopped),
+                Pressed::Dont => {
+                    return if stopped || missing {
+                        self.not_now()
+                    };
+                }
+                // They have seen this one, and it did its work.
+                _ if late() || (given() && up_since.get().is_some()) => return,
+                _ => waited = true,
             }
         }
     }
@@ -153,7 +171,7 @@ impl<M: Macos> Allows<M> {
         }
         let up_since = Cell::new(None);
         std::thread::scope(|all| {
-            self.noted(macos.window((&heading(Some(app)), &words(Some(app), level)), true, None, &|up| {
+            let pressed = macos.window((&heading(Some(app)), &words(Some(app), level)), true, None, &|up| {
                 if up && up_since.get().is_none() {
                     up_since.set(Some(macos.now()));
                     // Once, now that the window says what for. It can take a while.
@@ -161,7 +179,10 @@ impl<M: Macos> Allows<M> {
                 }
                 let late = macos.now().saturating_sub(up_since.get().unwrap_or(began)) > WAITS;
                 late || gone() || macos.idle() > THERE || macos.may_use(&app.key)
-            }));
+            });
+            if pressed == Pressed::Dont {
+                self.not_now();
+            }
         });
         let given = macos.may_use(&app.key);
         if given || up_since.get().is_none() {
@@ -225,6 +246,10 @@ fn words(app: Option<&App>, level: Level) -> String {
          of these:\n\n{first}\n\nOr {second}\n\nThis closes by itself once it is allowed."
     )
 }
+
+/// Any program can open Third Hand, too.
+const STOPPED: &str =
+    "You stopped it, so it does nothing for any agent. If you didn't open Third Hand just now, press OK.";
 
 /// What stands there if nothing is missing.
 fn ready(allowed: Allowed) -> String {
