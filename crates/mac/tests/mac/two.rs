@@ -7,6 +7,8 @@
 mod cursors;
 #[path = "dialogs.rs"]
 mod dialogs;
+#[path = "draws.rs"]
+mod draws;
 mod form;
 #[path = "heard.rs"]
 mod heard;
@@ -38,13 +40,11 @@ use objc2_core_graphics::{
 use placed::placed;
 use serde_json::{Value, json};
 
-/// The window we work in. It tells each key it gets, and each time it gets or loses the keyboard.
 const OURS: &str = r#"<!doctype html><title>Ours</title><input aria-label=City><textarea aria-label=Note></textarea>
 <div contenteditable role=textbox aria-label=Letter style="border:1px solid;height:30px"></div>
 <button onclick="tell('did Buy')">Buy</button><label><input type=checkbox>News</label>
 <div role=radiogroup aria-label=Size><label><input type=radio name=s>Small</label><label><input type=radio name=s>Large</label></div>
 <input type=range aria-label=Volume><div role=button tabindex=0 onclick="tell('did Bare')">Bare</div><script>WHO='ours';TELL</script>"#;
-/// The window the person types in.
 const THEIRS: &str = r#"<!doctype html><title>Theirs</title><textarea autofocus aria-label=Mine style="width:95vw;height:90vh"></textarea><script>WHO='theirs';TELL
 document.querySelector('textarea').focus()</script>"#;
 const TELL: &str = r#"let n=0;function tell(s){new Image().src='/told?'+encodeURIComponent(WHO+' '+s)+'&'+(++n)}
@@ -97,7 +97,6 @@ fn pause(ms: u64) {
     }
 }
 
-/// The key as from the hardware.
 fn key(code: u16, flags: CGEventFlags) {
     let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
     for down in [true, false] {
@@ -372,13 +371,14 @@ pub(crate) fn main() {
     front::watch(main);
     std::thread::spawn(|| {
         let port = serve();
-        let each: [(&str, Try); 9] = [
+        let each: [(&str, Try); 10] = [
             ("cursors", Box::new(move || cursors::told(port))),
             ("clicks that are heard", Box::new(heard::clicks)),
             ("launchers", Box::new(launchers::measured)),
             ("fields that are left", Box::new(left::fields)),
             ("whose window it is", Box::new(ours::windows)),
             ("real dialogs", Box::new(dialogs::real)),
+            ("an app that draws its text", Box::new(draws::first_return)),
             ("the form", Box::new(native)),
             ("Google Chrome", Box::new(move || browser("Google Chrome", port))),
             ("Safari", Box::new(move || browser("Safari", port))),

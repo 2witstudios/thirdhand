@@ -102,8 +102,7 @@ pub(crate) fn build_one(folder: &Path, program: &str, names: &[&str]) {
     assert!(hosted, "this takes the front: only on a hosted machine");
     let built = folder.join("form");
     let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/mac/").to_owned() + program;
-    let source = source.as_str();
-    run(Command::new("swiftc").args(["-O", "-swift-version", "5", source, "-o"]).arg(&built));
+    run(Command::new("swiftc").args(["-O", "-swift-version", "5", &source, "-o"]).arg(&built));
     for name in names {
         let contents = folder.join(format!("{name}.app/Contents"));
         std::fs::create_dir_all(contents.join("MacOS")).unwrap();

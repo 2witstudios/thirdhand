@@ -24,8 +24,8 @@ fn click_on(engine: &Engine, name: &str) {
 }
 
 const THEIRS: &str = "The person was in that window last.";
-const ELSEWHERE: &str = "the app's cursor isn't known to be in the window you work in";
-const DRAFT: &str = "the cursor may be in a field that has text in it already";
+pub(crate) const ELSEWHERE: &str = "the app's cursor isn't known to be in the window you work in";
+pub(crate) const DRAFT: &str = "the cursor may be in a field that has text in it already";
 
 /// Has a step of ours start TextEdit, or open a file in it, and then press a key. What it showed before, the receipt, and what it shows after.
 fn new_text(engine: &Engine, file: Option<&str>) -> (String, String, String) {

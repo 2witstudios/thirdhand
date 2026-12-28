@@ -427,6 +427,8 @@ can be the person's, with their draft in it. So a key or a command goes only whe
   it. And a dialog that closes after our last look and that they open again before the next one still counts as ours.
 - **Known limit:** their file that they open from another app comes up in the app we work in. No key goes into its text, but one can go to a
   list in it, where Delete does something.
+- **Known limit:** a window that says it is a dialog, came after the agent and draws its text itself is taken as having no field, so a
+  Return as the first thing there goes to it.
 - **Known price:** a key as the very first thing in an app that was open, such as Space in a player, is refused. So is Return in a dialog
   whose field is filled in already, until something was used there.
 
