@@ -13,6 +13,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{VK_END, VK_X};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::w;
 
+mod astray;
 mod cursor;
 mod drawn;
 mod person;
@@ -115,7 +116,7 @@ fn no_key_into_theirs_that_comes_in_between() {
             println!("theirs got try {n}, {at:?} after it began: {out}");
             wrong.push(n);
             told_as_done |= out.contains("1. confirmed");
-            told += usize::from(out.contains("Another window came in front just as the key went"));
+            told += usize::from(out.contains(astray::TOLD));
             // SAFETY: the words are there for the whole call.
             unsafe {
                 SendMessageW(
