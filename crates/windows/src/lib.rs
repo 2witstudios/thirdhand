@@ -187,3 +187,10 @@ impl Hands for Windows {
         front::give_back();
     }
 }
+
+/// A measurement's own: what is done at the stop, once.
+pub static STOP: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>> = std::sync::Mutex::new(None);
+pub(crate) fn stop() {
+    let does = STOP.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    if let Some(does) = does { does() }
+}

@@ -163,6 +163,7 @@ pub(crate) fn put_back(window: isize, sees: bool) {
     } else if sees {
         to_front(window);
     } else {
+        crate::stop();
         ask_for(window);
     }
 }
