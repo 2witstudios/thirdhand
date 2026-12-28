@@ -38,7 +38,7 @@ for stay in stays:
                 """When the browser came in front and went, and the person's letters: the first within a usual gap between two, then eleven a second."""
                 while on[0] and u.GetForegroundWindow() != window: time.sleep(0)
                 if not on[0]: return
-                came = time.perf_counter(); next_ = came + random.random() * .03 if types else came + 9
+                came = time.perf_counter(); next_ = came + random.random() * (lent[-1] / 1000 if lent else .03) if types else came + 9
                 while u.GetForegroundWindow() == window and time.perf_counter() - came < 2 or types and len(typed) < 4:
                     now = time.perf_counter()
                     if now >= next_: u.keybd_event(Q, 0, 0, 0); typed.append((now, u.GetForegroundWindow() == window)); u.keybd_event(Q, 0, 2, 0); next_ = now + .09

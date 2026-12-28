@@ -375,6 +375,8 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                     && let Some(window) = front::lent()
                 {
                     tell(desk::app_of(window), What::KeyWent);
+                    // Their next letter is for their own app, whatever the step still wants. This thread has to hear it, so another asks.
+                    drop(std::thread::spawn(front::give_back));
                 }
                 ears().clicked.store(0, SeqCst);
                 let was = ears().escaped.load(SeqCst) && u32::from(key.Flags) & RI_KEY_BREAK != 0;
