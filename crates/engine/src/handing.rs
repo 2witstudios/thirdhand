@@ -322,3 +322,9 @@ pub(crate) fn typed(table: &Table, acted: &Acted) {
         jobs.typed(agent, c.id, text);
     }
 }
+
+/// What the agent hears of a question, all of it or only that there was one, and that a rule for every file covers none.
+pub(crate) fn heard(what: &str, whole: bool) -> String {
+    let files = if what.contains(FOR_FILES) { FOR_FILES } else { "" };
+    if whole { what.to_owned() } else { format!("more than you may see{files}") }
+}

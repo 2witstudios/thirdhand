@@ -11,7 +11,7 @@ use crate::filled::{Filled, gone};
 use crate::find::Refs;
 use crate::front::OneFront;
 use crate::guard::{Case, Guard, No, Permit, Question, Verdict, Yes};
-use crate::handing::{self, FOR_FILES};
+use crate::handing;
 use crate::hands::{Action, Moment, Scope};
 use crate::place::Site;
 use crate::receipt::{self, Evidence, Reason, Receipt, failed};
@@ -19,7 +19,7 @@ use crate::step::Step;
 use crate::table::Table;
 use crate::told::Told;
 use crate::view::{Control, Id, View};
-use crate::watch::{Acted, Seen, Undone, Watch};
+use crate::watch::{Acted, Seen, Watch};
 
 /// Before a question whose first yes no longer counts.
 const AGAIN: &str = "Something changed since your yes, so once more: ";
@@ -54,6 +54,8 @@ pub(crate) struct Run<'a> {
     pub(crate) grabbed: bool,
     /// The control whose options are showing because of us.
     pub(crate) unfolded: Option<Control>,
+    /// A list we opened of which nothing has shown yet, so that nothing tells whether it is open.
+    pub(crate) unshown: Option<Id>,
     /// What the step means its control by.
     pub(crate) target: String,
     /// Where the cursor was when this step was judged in front. Some apps don't say it from behind.
@@ -85,6 +87,8 @@ impl<'a> Run<'a> {
         let told = Told::of(&seen, &watch.app, table);
         table.read(&told);
         table.shown = Refs::of(refs, table).began(&told, &seen);
+        // What has changed since the last call, the person did.
+        refs.borrow_mut().held.step = None;
         Ok(Run {
             watch,
             refs,
@@ -102,6 +106,7 @@ impl<'a> Run<'a> {
             more: Vec::new(),
             grabbed: false,
             unfolded: None,
+            unshown: None,
             target: String::new(),
             cursor: Cell::default(),
             opened: BTreeMap::new(),
@@ -148,9 +153,11 @@ impl<'a> Run<'a> {
 
     /// What the agent may hear of the window, by what is allowed now.
     fn tell(&mut self) {
+        self.unshown = self.unshown.filter(|of| self.seen.options(*of).next().is_none());
         self.told = Told::of(&self.seen, &self.watch.app, self.table);
         self.table.read(&self.told);
         self.refs.borrow_mut().learn(&self.told, &self.seen);
+        self.refs.borrow_mut().held.notice(&self.watch.app, &self.seen);
     }
 
     /// The control a step means. The one before may still be bringing it up, or the page it is on is still loading.
@@ -177,7 +184,11 @@ impl<'a> Run<'a> {
 
     /// Leave to do what `make` comes to, which is asked again whenever time has passed: first for being where it is
     /// done, then for the step. What the person said, and whether they were asked again, holds for all its tries.
-    fn permit(&mut self, make: &Make<'_, 'a>, said: &mut (Option<Yes>, bool)) -> Result<Permit, Receipt> {
+    pub(crate) fn permit(
+        &mut self,
+        make: &Make<'_, 'a>,
+        said: &mut (Option<Yes>, bool),
+    ) -> Result<Permit, Receipt> {
         let (yes, again) = said;
         loop {
             let mut action = self.ready(make)?;
@@ -200,7 +211,7 @@ impl<'a> Run<'a> {
                 question.first.insert_str(0, AGAIN);
             }
             // An open list would have the person's keys for as long as they think. In a slow app it can come up again meanwhile.
-            let unfolded = self.unfolded.clone();
+            let unfolded = self.unfolded.clone().filter(|of| self.unshown != Some(of.id));
             self.fold()?;
             *yes = Some(self.ask(question).inspect_err(|_| self.unfolded.clone_from(&unfolded))?);
             // People take their time, and windows change.
@@ -234,10 +245,7 @@ impl<'a> Run<'a> {
     pub(crate) fn ask(&mut self, question: Box<Question>) -> Result<Yes, Receipt> {
         self.watch.go_on()?;
         // The question says all there is to say, which can be more than the agent may hear.
-        let files = if question.what.contains(FOR_FILES) { FOR_FILES } else { "" };
-        let more = format!("more than you may see{files}");
-        let what = if self.told.whole { question.what.as_str() } else { &more };
-        let seen = vec![format!("asked: {what}")];
+        let seen = vec![format!("asked: {}", handing::heard(&question.what, self.told.whole))];
         let yes = self.guard.ask(self.call.person, self.table, question, &|| self.watch.check().is_err());
         self.watch.check()?;
         yes.map_err(|no| Receipt::Refused(Reason::new(no).seeing(seen)))
@@ -267,7 +275,7 @@ impl<'a> Run<'a> {
     }
 
     pub(crate) fn judge(&self, action: Action, yes: Option<&Yes>) -> Verdict {
-        let gone = gone(&self.set, &self.seen);
+        let gone = gone(&self.set, &self.refs.borrow().held.all, &self.seen);
         self.table.strange.set(self.refs.borrow().strange(&self.seen));
         let case = Case {
             app: self.watch.app.clone(),
@@ -282,41 +290,6 @@ impl<'a> Run<'a> {
         self.guard.judge(self.table, case, yes)
     }
 
-    /// Gets leave and does it, in front if it has to be.
-    pub(crate) fn carry_out(&mut self, make: &Make<'_, 'a>) -> Result<Acted, Receipt> {
-        let (mut tries, mut said, mut lent) = (0, (None, false), None);
-        loop {
-            tries += 1;
-            self.still_behind(&mut lent)?;
-            let permit = self.permit(make, &mut said)?;
-            self.still_behind(&mut lent)?;
-            self.refs.borrow_mut().acts();
-            let noted = self.table.noted();
-            self.table.note(self.at, permit.by(), true);
-            let done = if lent.is_none() && self.only_in_front(permit.action()) {
-                Err(Undone::Needs { permit, front: true })
-            } else {
-                self.watch.act(permit, &self.seen)
-            };
-            let mut done = done.inspect_err(|_| self.table.take_back(noted));
-            // What takes the keyboard for a moment can still turn out to need the front.
-            while let Err(Undone::Needs { permit, front }) = done {
-                done = self.lent_once(permit, make, front, &mut lent);
-            }
-            self.opened.extend(self.watch.opened.take().map(|of| (of.id, (self.at, of))));
-            match done {
-                Ok(acted) => {
-                    handing::typed(self.table, &acted);
-                    return Ok(self.refs.borrow_mut().uses(acted));
-                }
-                Err(Undone::Over(receipt)) => return Err(receipt),
-                // It isn't what was judged: judge what it is now.
-                Err(_) if tries < 3 || lent.is_some() => self.look(Scope::Visible)?,
-                Err(_) => return Err(failed("It keeps changing, so it wasn't used.")),
-            }
-        }
-    }
-
     /// Does it, and looks until something proves it or nothing will.
     pub(crate) fn do_and_see(&mut self, make: &Make<'_, 'a>) -> Result<Receipt, Receipt> {
         let acted = self.carry_out(make)?;
@@ -325,7 +298,7 @@ impl<'a> Run<'a> {
         if acted.action.commits() && !acted.goes.is_empty() {
             // It can be more than the agent may hear.
             let whole = self.before_last.as_ref().is_some_and(|told| told.whole);
-            let goes = if whole { acted.goes.as_str() } else { "more than you may see" };
+            let goes = handing::heard(&acted.goes, whole);
             self.noted.push((self.at, format!("what may have gone along: {goes}")));
         }
         let receipt = self.see(&acted);

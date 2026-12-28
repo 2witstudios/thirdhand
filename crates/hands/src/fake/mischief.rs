@@ -195,7 +195,7 @@ impl World {
     /// An app is in front, which can change it.
     pub(super) fn arrives(&mut self, run: u64) {
         for does in self.coming.clone() {
-            self.met.1 += 1;
+            self.met += 1;
             self.by_itself(run, Duration::ZERO, does);
         }
         self.pass(Duration::ZERO);

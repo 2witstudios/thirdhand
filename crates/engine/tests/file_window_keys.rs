@@ -5,9 +5,13 @@
 mod common;
 
 use common::{Desk, allows};
+use engine::Call;
+use engine::guard::{Ask, Question, Said};
 use engine::rules::{Answer, Rule, What, Where};
-use hands::fake::{Does, FakeApp, Opens, Twist, Widget, w};
+use hands::fake::{Does, Fake, FakeApp, Opens, Twist, Widget, w};
 use hands::{Action, Id, Kind, Moment, Place, Role};
+use serde_json::json;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const FIELD: Option<Id> = Some(Id(1004));
@@ -252,5 +256,46 @@ fn what_is_withheld_is_neither_asked_about_nor_pressed() {
             );
             assert!(desk.record().is_empty() && desk.person.asked.lock().unwrap().is_empty(), "{step:?}");
         }
+    }
+}
+
+/// Says yes, and is in the app for a moment while the second question is there.
+struct Visits(Arc<Fake>, Mutex<usize>, bool);
+
+impl Ask for Visits {
+    fn ask(&self, _: &Question, _: &dyn Fn() -> bool) -> Said {
+        let mut asked = self.1.lock().unwrap();
+        *asked += 1;
+        if *asked == 2 && self.2 {
+            let mut world = self.0.world();
+            for (app, after) in [(1, 1), (2, 2)] {
+                world.by_itself(app, Duration::from_millis(after), Does::ComeForward);
+            }
+        }
+        // The button works by the time they answer.
+        if *asked == 2 {
+            self.0.pass(Duration::from_secs(1));
+        }
+        Said::Once
+    }
+}
+
+/// The question can stand there for long, so what happened meanwhile is looked at once more after the answer.
+#[test]
+fn nor_if_the_person_was_there_while_they_were_asked() {
+    for visits in [false, true] {
+        let desk = sees(800);
+        desk.does(&[("wait", "File name:", "")]);
+        let other = "C:\\made-up\\papers\\notes.txt";
+        let mut world = desk.fake.world();
+        world.apps.push(FakeApp::new(2, "Notes", vec![w(Role::Window, "Notes")]));
+        world.apps[0].opens.as_mut().unwrap().disk.push((other.into(), other.into()));
+        world.by_itself(1, Duration::from_millis(500), Does::Say(4, other.into()));
+        drop(world);
+        let person = Visits(desk.fake.clone(), Mutex::default(), visits);
+        let call = Call { caller: desk.caller.clone(), person: &person, cancelled: &|| false };
+        let out = desk.engine.act(&call, "Browser", &json!([{ "do": "click", "target": "Open" }]));
+        assert_eq!(*person.1.lock().unwrap(), 2, "{visits}: {}", out.text);
+        assert_eq!(desk.record().is_empty(), visits, "{visits}: {}", out.text);
     }
 }

@@ -6,7 +6,7 @@ mod beside;
 // The form has more than this test needs.
 #[allow(dead_code)]
 mod form;
-mod seen;
+mod panel;
 mod shop;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -176,7 +176,7 @@ impl Try {
         let right = self.once(&asked, file) && none.is_empty();
         self.check(&format!("a no, {view}"), right, &(&asked, &none, &out.text));
         let run = i32::try_from(self.mac.find(self.browser).unwrap().run).unwrap();
-        let times = seen::Times::of(run);
+        let times = panel::Times::of(run);
         let (out, asked) = self.act(true, &open);
         times.tell(&out.borrowed);
         let came = self.came();
@@ -292,7 +292,7 @@ fn by_hand(t: &mut Try, one: &Path) {
     t.check("no file is renamed by text", one.is_file() && out.failed, &out.text);
     // Not by our hands, which refuse: as if the person had clicked into the name.
     let run = i32::try_from(t.mac.find(t.browser).unwrap().run).unwrap();
-    println!("       the cursor is in the name: {}", seen::cursor_in(run, "proof.txt"));
+    println!("       the cursor is in the name: {}", panel::cursor_in(run, "proof.txt"));
     let texts = ["x", "return"].map(|key| t.act(true, &json!({"do": "press", "target": key})).0.text);
     t.check("no file is renamed by keys", one.is_file(), &texts);
     t.came();

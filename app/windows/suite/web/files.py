@@ -1,11 +1,14 @@
 """Files for a page, through Windows' own file window: its full path in the field "File name", then Open. The person is in another app
 all the while, and what the page got is what counts. Their window stays for what comes next, and gets the front back."""
-import itertools, json, pathlib, shutil, subprocess, sys, tempfile, time
+import itertools, json, pathlib, random, shutil, subprocess, sys, tempfile, time
 from here import Watch, front_app
-from clicks import at, click
+from clicks import at, click, t, u
 HERE = pathlib.Path(__file__).parent.parent
+def folder():
+    """One of its own, with a name of letters alone: "made-up-u96u10bs" had a sum in it, and pressing Escape was asked about "for 10bs". No longer than this, or a question with the longest sentences doesn't fit a chat."""
+    new = pathlib.Path(tempfile.gettempdir(), "made-up-" + "".join(random.choices("abcdefghijklmnopqrstuvwxyz", k=8))); new.mkdir(); return new
 def files(c, w, a, check):
-    short = pathlib.Path(tempfile.mkdtemp(prefix="made-up-")); long = short.resolve(); (long / "in here").mkdir()
+    short = folder(); long = short.resolve(); (long / "in here").mkdir()
     one, deep, two = str(long / "proof.txt"), str(long / "in here" / "proof.txt"), str(long / "zwei Wörter 文.txt")
     for path, size in ((one, 3), (deep, 7), (two, 5)): pathlib.Path(path).write_bytes(b"x" * size)
     them, theirs = person(); spot = (500, 350)
@@ -40,9 +43,18 @@ def files(c, w, a, check):
 def person():
     """Another app of theirs, in front."""
     them = subprocess.Popen([sys.executable, str(HERE / "person.py")], stdout=subprocess.PIPE); return them, json.loads(them.stdout.readline())["value"]
+def theirs_in_front(window, spot):
+    """Clicks into their window, but only where nothing lies over it: Chrome stays in front after a file window (OFF, above), and a click that lands on it is one in Chrome."""
+    for _ in range(10):
+        u.SetWindowPos(t.HWND(window), None, 0, 0, 0, 0, 0x13); time.sleep(.1)
+        if at(*spot) == window: break
+    else: return False
+    click(*spot); end = time.time() + 2
+    while u.GetForegroundWindow() != window and time.time() < end: time.sleep(.01)
+    return u.GetForegroundWindow() == window
 def asked(start, w, a, check):
     """The same at Ask, for a person who is asked in a chat: word for word what they read, that a no sends nothing and a yes that file alone. Gives back a client at Full."""
-    long = pathlib.Path(tempfile.mkdtemp(prefix="made-up-")).resolve(); site = w.url.split("/")[2]; (long / "real").mkdir(); (long / "real" / "proof.txt").write_bytes(b"x")
+    long = folder().resolve(); site = w.url.split("/")[2]; (long / "real").mkdir(); (long / "real" / "proof.txt").write_bytes(b"x")
     subprocess.run(["cmd", "/c", "mklink", "/J", str(long / "way"), str(long / "real")], check=True, stdout=subprocess.DEVNULL); sizes = iter(range(11, 99))
     ALWAYS, NOT_ALL = " “Always” is for all files right in that folder, on this website.", " The `upload` rule covers no file: that takes one for a folder and website."
     def may(*whats, only=None, agent="ag-1", upload="allow"):
@@ -59,11 +71,11 @@ def asked(start, w, a, check):
     def types(path): c.says = "yes"; ok, out, _ = c.act(a, ("type", "File name:", path)); ok or check("a path is typed at Ask", ok, (path, out, c.asked)); c.asked.clear()
     def refused(name, step, right):
         before = w.state["files"]; ok, told, read = does("no", step); time.sleep(.5); check(f"at Ask no file goes: {name}", not ok and right(read, told) and w.state["files"] == before, (w.state["files"], read, told)); return read or [told]
-    c = None
+    c = them = None
     try:
         # What they did right before thirdhand began can have been in the browser, and counts for 10 s. What they do now is known to be in
         # their own app, though nobody has looked at the browser yet: the first question names the website all the same.
-        begin(); time.sleep(11); click(500, 350); mine = front_app(); shown = set(); check("the person is in their own app", not mine.endswith(f" {w.pid}"), mine); c.look(a)
+        begin(); them, window = person(); time.sleep(11); there = theirs_in_front(window, (500, 350)); shown = set(); check("the person is in their own app", there, (front_app(), at(500, 350), window)); c.look(a)
         for rules in ((), ("unclear",), ("unclear", "upload")):
             for name, step in (("Open", ("click", "Open")), ("Return", ("press", "return"))):
                 one, want = new(); opens(); types(one); may(*rules); parts = f"Give the website the file “{one}” on {site}.", ALWAYS + (NOT_ALL if "upload" in rules else ""); for_ = f"{name}, allowed besides: {', '.join(rules) or 'nothing'}"
@@ -92,4 +104,4 @@ def asked(start, w, a, check):
         # Who hasn't seen it come can't say for whom it is.
         begin(); c.look(a); types(one); refused("a window that was there before", ("click", "Open"), lambda _, told: one in told and "it can't be told which website asked" in told)
         ok, told, read = does("no", ("press", "escape")); check("Escape closes that window without a question", ok and not read and "asked: " not in told, (told, read)); return start(full=True)
-    finally: (long / "way").rmdir(); shutil.rmtree(long, ignore_errors=True)
+    finally: (long / "way").rmdir(); shutil.rmtree(long, ignore_errors=True); them and them.kill()

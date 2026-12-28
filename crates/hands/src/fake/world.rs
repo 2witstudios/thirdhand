@@ -80,8 +80,10 @@ pub struct World {
     pub blind: Option<&'static str>,
     /// What an app does as it comes forward.
     pub coming: Vec<Does>,
-    /// How many reads got no answer, and how often an app did something as it came forward.
-    pub met: (usize, usize),
+    /// How often an app did something as it came forward.
+    pub met: usize,
+    /// When each read began and ended, and whether it got no answer.
+    pub waits: Vec<(Moment, Moment, bool)>,
     /// Milliseconds by which the nth event comes late, so that they arrive out of order.
     pub late: HashMap<usize, u64>,
     /// Milliseconds an app takes to come forward.

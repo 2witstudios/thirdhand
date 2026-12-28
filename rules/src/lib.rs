@@ -32,12 +32,15 @@ pub const LONGEST_FILE: usize = 400;
 /// out, nor is anything pasted, where nobody can tell. And 68 for a ref that isn't used for what is called something else
 /// since that agent was told of it. And 8 for a key that may have gone to a window which came in front just then, and for
 /// menu items that close one. 131 more for what may go to a window where the agent has used nothing yet, and for the question
-/// before it saves what the person did there. And 394 for a file that is given to a website: the question shows
-/// its whole path and who asked for it before it goes, however it is opened, and "always" is for one folder. In
-/// these are 85 for a wide rule that says it covers no file, and for what an agent with only some websites is told of that
-/// window. 236 more: `choose` with a path, which page asked, which both systems share, and looking through a person's files
-/// with one question. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 14_058;
+/// before it saves what the person did there. And 25 for a list of ours whose options are loading still, which nothing
+/// tells to be open: it is closed or told all the same, or would take the person's next key. And 212 for what the agent
+/// chose: "Public" counts for the Save that commits it, however it was chosen and also in a later call. And 408 for a file
+/// that is given to a website: the question shows its whole path and who asked for it before it goes, however it is opened,
+/// and "always" is for one folder. In these are 85 for a wide rule that says it covers no file, and for what an agent
+/// with only some websites is told of that window. 373 more: `choose` with a path, which page asked, which both systems
+/// share, looking through a person's files with one question, and a button that has to be in front once. A change that needs
+/// more finds something to take out first.
+pub const MOST_SHIPPED: usize = 14_307;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -51,7 +54,7 @@ pub const MOST_SHIPPED: usize = 14_058;
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
-    (&["crates/hands/"], 2_590),
+    (&["crates/hands/"], 2_591),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),

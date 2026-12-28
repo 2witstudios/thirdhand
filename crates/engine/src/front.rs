@@ -7,6 +7,7 @@ use crate::engine::CHANGED;
 use crate::filled::{gone, still_filled};
 use crate::find::named;
 use crate::guard::{Case, Permit, Verdict};
+use crate::handing;
 use crate::hands::{Action, Moment, Person, Scope, Ticket};
 use crate::receipt::{Reason, Receipt, failed};
 use crate::record::{Who, Window};
@@ -81,6 +82,42 @@ const OURS: &str = "a window that was brought forward for an agent may still be 
 pub(crate) type OneFront = Turns<()>;
 
 impl<'a> Run<'a> {
+    /// Gets leave and does it, in front if it has to be.
+    pub(crate) fn carry_out(&mut self, make: &Make<'_, 'a>) -> Result<Acted, Receipt> {
+        let (mut tries, mut said, mut lent) = (0, (None, false), None);
+        loop {
+            tries += 1;
+            self.still_behind(&mut lent)?;
+            let permit = self.permit(make, &mut said)?;
+            self.still_behind(&mut lent)?;
+            self.refs.borrow_mut().acts();
+            self.refs.borrow_mut().held.acts(&self.watch.app, permit.action(), &self.seen);
+            let noted = self.table.noted();
+            self.table.note(self.at, permit.by(), true);
+            let done = if lent.is_none() && self.only_in_front(permit.action()) {
+                Err(Undone::Needs { permit, front: true })
+            } else {
+                self.watch.act(permit, &self.seen)
+            };
+            let mut done = done.inspect_err(|_| self.table.take_back(noted));
+            // What takes the keyboard for a moment can still turn out to need the front.
+            while let Err(Undone::Needs { permit, front }) = done {
+                done = self.lent_once(permit, make, front, &mut lent);
+            }
+            self.opened.extend(self.watch.opened.take().map(|of| (of.id, (self.at, of))));
+            match done {
+                Ok(acted) => {
+                    handing::typed(self.table, &acted);
+                    return Ok(self.refs.borrow_mut().uses(acted));
+                }
+                Err(Undone::Over(receipt)) => return Err(receipt),
+                // It isn't what was judged: judge what it is now.
+                Err(_) if tries < 3 || lent.is_some() => self.look(Scope::Visible)?,
+                Err(_) => return Err(failed("It keeps changing, so it wasn't used.")),
+            }
+        }
+    }
+
     /// Does what waits for the person's hands to be still: in front what won't work from behind, and from behind what only
     /// takes their keyboard for a moment. Our turn may take a while to come, so what was judged before that is read and
     /// judged once more. The leave it had still counts, if it is the same.
@@ -127,7 +164,7 @@ impl<'a> Run<'a> {
             let other = twins(view) > twins(&self.seen) || self.refs.borrow().another(&self.target, view);
             let sound = sound && !(by_name && other);
             let stood = self.refs.borrow().stood(action.control());
-            let gone = gone(filled, view);
+            let gone = gone(filled, &self.refs.borrow().held.all, view);
             self.table.strange.set(self.refs.borrow().strange(view));
             let case = Case { app: app.clone(), action, view, gone: &gone, marked, stood, now };
             let Verdict::Go(permit) = self.guard.judge(self.table, case, yes.as_ref()) else { return None };
@@ -174,7 +211,7 @@ impl<'a> Run<'a> {
 
     /// Waits until the front that such a button had is back, and sees to it that nothing has happened to it since: the
     /// person may have been there, however short, and have chosen something else.
-    pub(crate) fn still_behind(&mut self, lent: &mut Option<Lent>) -> Result<(), Receipt> {
+    fn still_behind(&mut self, lent: &mut Option<Lent>) -> Result<(), Receipt> {
         let Some(Lent { until, before, back }) = lent else { return Ok(()) };
         loop {
             let (front, run) = (self.watch.person().front, Some(self.watch.app.run));
