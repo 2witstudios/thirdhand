@@ -37,7 +37,7 @@ pub const MOST_SHIPPED: usize = 13_082;
 /// Windows' went to 6,500 when the tests under `app/windows/suite` were no longer counted, some 900 lines that
 /// nobody gets. That left room for the mends of what was found wrong before the release, and 100 more were for what an agent
 /// does in the app the person is using. Since then the limit is what is used, and it rises only for a measured reason named
-/// in the PR. The last 175 are for the person's keyboard: 850 of the 1,001 keys they typed in another window of an app went
+/// in the PR. The last 176 are for the person's keyboard: 850 of the 1,001 keys they typed in another window of an app went
 /// into the agent's. And 17 for a box that doesn't say whether it is on, and 4 for keys where nobody
 /// can say what has the cursor. And 141 for a message box that comes while an app is told something: neither it nor the app's
 /// window could be read, each look took 5 s, and nobody could press an answer.

@@ -124,7 +124,7 @@ fn posted(node: &Node, post: impl FnOnce() -> bool) -> Result<bool, No> {
     }
     drop(std::thread::spawn(move || {
         // That it answers says nothing: it does so before it looks at what is posted. A control that had the focus before
-        // takes none when it is pressed, and then nothing goes astray.
+        // takes none when it is pressed, and then nothing went astray (Win32, 10 of 10, run 52295599872).
         let (app, mut late) = (desk::app_of(node.host), false);
         ears::until(app, quirks::FRONT, || {
             late = came(&node, before);
