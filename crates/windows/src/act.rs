@@ -230,10 +230,10 @@ fn write(s: &Session, c: &Control, text: &str, until: Moment) -> Result<Answer, 
     if node.control.secure {
         return Err(No::Cannot("it holds a password"));
     }
-    if let Some((Sort::Edit, own)) = classic::sort(&node) {
+    if let Some((field, own)) = classic::field(&node) {
         // Keys that come next go here. Where that fails they are refused, so nothing is lost.
-        let _ = classic::focus(&node);
-        return classic::write(&node, text, own, until);
+        let _ = desk::focus_on(field);
+        return classic::write(field, node.control.role == Role::Area, text, own, until);
     }
     if let Some(browser) = pages::browser_of(&node, &s.windows()).filter(|_| node.control.in_page()) {
         return pages::write(s.pid, browser, &node, text, until);

@@ -3,8 +3,7 @@
 
 use engine::hands::{Answer, Moment};
 use engine::view::{Control, Role};
-use windows::Win32::UI::Controls::EM_REPLACESEL;
-use windows::Win32::UI::Controls::EM_SETSEL;
+use windows::Win32::UI::Controls::{EM_REPLACESEL, EM_SETSEL};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::desk::{ask, class, id_in_parent, parent, post, style};
@@ -31,10 +30,11 @@ pub(crate) enum Sort {
 /// What sort of classic control it is, and whether it is the system's own rather than made from it:
 /// only then is it known that its app hears of it.
 pub(crate) fn sort(node: &Node) -> Option<(Sort, bool)> {
-    if node.window == 0 {
-        return None;
-    }
-    let class = class(node.window).to_lowercase();
+    if node.window == 0 { None } else { sort_of(node.window) }
+}
+
+fn sort_of(window: isize) -> Option<(Sort, bool)> {
+    let class = class(window).to_lowercase();
     let own = !class.starts_with("windowsforms10.");
     let base = class.strip_prefix("windowsforms10.").and_then(|c| c.split('.').next()).unwrap_or(&class);
     let sort = match base {
@@ -57,21 +57,31 @@ pub(crate) fn press(node: &Node, own: bool) -> Result<Answer, No> {
     if post(node.window, BM_CLICK, 0, 0) { Ok(told(own)) } else { Err(No::Gone) }
 }
 
+/// The field to write in, and whether it is the system's own: the control itself, or the one inside a box with a list.
+/// A text set on such a box is shown at most, and a file window's opens nothing.
+pub(crate) fn field(node: &Node) -> Option<(isize, bool)> {
+    let own = |w: isize| sort_of(w).filter(|(sort, _)| *sort == Sort::Edit).map(|(_, own)| (w, own));
+    // Inside no window are those of all apps.
+    if node.window == 0 || node.control.role != Role::Combo {
+        return own(node.window);
+    }
+    desk::inside(node.window).into_iter().find_map(own)
+}
+
 /// Replaces all text of a field, as typing over it does. The app hears of that; of a text that was set
 /// outright, a field of several lines says nothing.
-pub(crate) fn write(node: &Node, text: &str, own: bool, until: Moment) -> Result<Answer, No> {
-    if style(node.window) & ES_READONLY as u32 != 0 {
+pub(crate) fn write(field: isize, lines: bool, text: &str, own: bool, until: Moment) -> Result<Answer, No> {
+    if style(field) & ES_READONLY as u32 != 0 {
         return Err(No::Cannot("it can't be written in"));
     }
-    let lines = node.control.role == Role::Area;
     let text = text.replace("\r\n", "\n");
     let text = if lines { text.replace('\n', "\r\n") } else { text };
     let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
-    if ask(node.window, EM_SETSEL, 0, -1, until).is_none() {
+    if ask(field, EM_SETSEL, 0, -1, until).is_none() {
         // It may still select its text when it wakes.
         return Ok(Answer::Silent);
     }
-    let done = ask(node.window, EM_REPLACESEL, 1, wide.as_ptr() as isize, until);
+    let done = ask(field, EM_REPLACESEL, 1, wide.as_ptr() as isize, until);
     Ok(if done.is_some() { told(own) } else { Answer::Silent })
 }
 

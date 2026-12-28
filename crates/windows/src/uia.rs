@@ -143,6 +143,17 @@ impl Element {
         BSTR::try_from(&self.get(id)).map(|b| b.to_string()).unwrap_or_default()
     }
 
+    /// The whole text of what has no value but a text.
+    pub(crate) fn document(&self) -> String {
+        let Some(text) = self.can::<IUIAutomationTextPattern>(UIA_TextPatternId) else {
+            return String::new();
+        };
+        // SAFETY: ordinary calls.
+        unsafe { text.DocumentRange().and_then(|all| all.GetText(100_000)) }
+            .map(|t| t.to_string())
+            .unwrap_or_default()
+    }
+
     /// A password field says so. One that can't be asked counts as one.
     pub(crate) fn secure(&self) -> bool {
         bool::try_from(&self.get(UIA_IsPasswordPropertyId)).unwrap_or(true)
