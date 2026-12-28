@@ -1,16 +1,13 @@
 """Keys from behind into a page of an app built on Chromium, with the person in another app. An app that is Chromium through and through
 (Electron) loses them, so none may be sent and the front isn't lent. One that only shows a page inside its own window (WebView2) gets each.
 The page tells the test's server every key it hears. usage: chromium.py electron <electron.exe> | webview. Takes the mouse."""
-import ctypes, http.server, os, pathlib, subprocess, sys, tempfile, threading, time
+import ctypes, http.server, io, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, urllib.request, zipfile
 from ctypes import wintypes as t
 import clicks, mcp
 u, name = clicks.u, sys.argv[1]; bad, page = [], []
 PAGE = b"<title>Keys1</title><body><input aria-label=Field value=words style='position:absolute;left:60px;top:40px'><script>addEventListener('keydown',e=>navigator.sendBeacon('/key',e.key))</script>"
 MAIN = "const {app,BrowserWindow}=require('electron');app.whenReady().then(()=>new BrowserWindow({x:20,y:20,width:640,height:440}).loadURL(process.argv[process.argv.length-1]))"
-HOST = r"""param($to); $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
-Invoke-WebRequest https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.4443.33 -OutFile "$to/p.zip" -UseBasicParsing
-Expand-Archive "$to/p.zip" "$to/p"; $lib = Get-ChildItem "$to/p/lib" -Directory | Where-Object Name -like 'net4*' | Select-Object -First 1
-Copy-Item "$($lib.FullName)/*.dll" $to; Copy-Item "$to/p/runtimes" $to -Recurse; Set-Location $to
+HOST = r"""param($to); $ErrorActionPreference = 'Stop'; Set-Location $to
 Add-Type -OutputAssembly "$to/Host.exe" -OutputType WindowsApplication -ReferencedAssemblies System.Windows.Forms, System.Drawing, "$to/Microsoft.Web.WebView2.WinForms.dll", "$to/Microsoft.Web.WebView2.Core.dll" -TypeDefinition @'
 using System; using System.Windows.Forms; using Microsoft.Web.WebView2.WinForms;
 public class Host : Form { [STAThread] public static void Main(string[] a) {
@@ -18,6 +15,13 @@ public class Host : Form { [STAThread] public static void Main(string[] a) {
   WebView2 w = new WebView2(); w.Dock = DockStyle.Fill; f.Controls.Add(w); w.Source = new Uri(a[0]); Application.Run(f); } }
 '@
 """
+PACKAGE = "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.4443.33"
+def host(at):
+    """Builds the app that shows the page in WebView2. Without the module path that PowerShell 7 leaves to what it starts: its modules don't fit."""
+    zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(PACKAGE, timeout=60).read())).extractall(at / "p")
+    for f in sorted((at / "p/lib").glob("net4*"))[0].glob("*.dll"): shutil.copy(f, at)
+    shutil.copytree(at / "p/runtimes", at / "runtimes"); (at / "host.ps1").write_text(HOST)
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", at / "host.ps1", at], check=True, env={k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}); return at / "Host.exe"
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self): self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(PAGE)
     def do_POST(self): page.append((time.time(), self.rfile.read(int(self.headers["Content-Length"])).decode())); self.send_response(204); self.end_headers()
@@ -34,7 +38,7 @@ def tap(*keys): [u.keybd_event(k, 0, 0, 0) for k in keys]; [u.keybd_event(k, 0, 
 
 at = pathlib.Path(tempfile.mkdtemp())
 if name == "electron": (at / "main.js").write_text(MAIN); (at / "package.json").write_text('{"name":"keys","main":"main.js"}'); run = [str(pathlib.Path(sys.argv[2]).resolve()), str(at)]
-else: (at / "host.ps1").write_text(HOST); subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", at / "host.ps1", at], check=True); run = [str(at / "Host.exe")]
+else: run = [str(host(at))]
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=server.serve_forever, daemon=True).start()
 subprocess.run(["clip"], input=b"z", check=True); subprocess.Popen([*run, f"http://127.0.0.1:{server.server_port}/"], stderr=subprocess.DEVNULL); end = time.time() + 40
 while not windows() and time.time() < end: time.sleep(.1)
