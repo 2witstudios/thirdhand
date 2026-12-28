@@ -36,7 +36,7 @@ def choose(tool, w, name, save):
         before = len(app.rows()); w.step(name); answer = tool.once(app, ("choose", "Plan", WANT["Plan"]), *[("click", "Save")] * save); chosen = bool(app.told("changed", WANT["Plan"], seconds=.5))
         time.sleep(.5); w.step("close the app"); rows = app.rows()[before:]
     finally: app.close()
-    return {"save": save, "answer": answer, "chosen": chosen, "pause": SHORT if re.search(SAYS_SHORT, answer) else WHOLE if chosen else NONE, "record": rows}
+    return {"save": save, "answer": answer, "trace": tool.trace(), "chosen": chosen, "pause": SHORT if re.search(SAYS_SHORT, answer) else WHOLE if chosen else NONE, "record": rows}
 
 def kind(what):
     """Of a key as the witness names it."""
