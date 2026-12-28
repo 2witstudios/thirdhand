@@ -28,6 +28,9 @@ jobs:
       - name: Format, lints and our own rules
         if: always()
         run: ./check.sh fmt lint rules
+      - name: The rule for a clean run, and every number about the runs
+        if: always()
+        run: python3 proof/rivals/clean.py check && python3 proof/rivals/table.py check proof/rivals/README.md FINDINGS.md
       - name: Nothing personal in the commits
         if: always() && github.event_name == 'pull_request'
         run: cargo run -q -p rules -- commits "${{ github.event.pull_request.base.sha }}..HEAD"
