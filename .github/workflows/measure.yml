@@ -1,5 +1,5 @@
 name: Measure
-on: { push: { branches: [pu/measure-locked1] } }
+on: { push: { branches: [pu/measure-locked2] } }
 permissions: { contents: read }
 jobs:
   build:
@@ -48,7 +48,7 @@ jobs:
   idle:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], kind: [saver, saver-policy, inactivity, display] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm], kind: [saver, saver-policy, inactivity] } }
     env: { PYTHONUTF8: 1 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

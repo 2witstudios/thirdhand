@@ -14,12 +14,18 @@ def put(root, path, **values):
     with w.CreateKeyEx(root, path) as key:
         for name, v in values.items(): w.SetValueEx(key, name.replace("_", "."), 0, w.REG_DWORD if isinstance(v, int) else w.REG_SZ, v)
 def run(*a): r = subprocess.run(a, capture_output=True, text=True, errors="replace"); print(f"RUN {' '.join(a)}: {r.returncode} {(r.stdout + r.stderr).strip()[:300]}", flush=True)
+def told(): u.SendMessageTimeoutW(0xFFFF, 0x1A, 0, ctypes.c_wchar_p("Policy"), 2, 3000, None)
+def by_policy():
+    """As the security settings write it, so that Windows hears of it."""
+    import pathlib, os; f = pathlib.Path(os.environ["RUNNER_TEMP"], "limit.inf")
+    f.write_text('[Unicode]\nUnicode=yes\n[Version]\nsignature="$CHICAGO$"\nRevision=1\n[Registry Values]\nMACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\InactivityTimeoutSecs=4,' + str(AFTER) + "\n", "utf-16")
+    run("secedit", "/configure", "/db", str(f.with_suffix(".sdb")), "/cfg", str(f), "/areas", "SECURITYPOLICY"); told()
 SAVER = {"SCRNSAVE_EXE": r"C:\Windows\System32\scrnsave.scr", "ScreenSaveActive": "1", "ScreenSaverIsSecure": "1", "ScreenSaveTimeOut": str(AFTER)}
 if KIND.startswith("saver"):
     put(w.HKEY_CURRENT_USER, r"Software\Policies\Microsoft\Windows\Control Panel\Desktop" if "policy" in KIND else r"Control Panel\Desktop", **SAVER)
     if "policy" not in KIND: print("SET", [u.SystemParametersInfoW(a, v, None, 2) for a, v in ((0x11, 1), (0x0F, AFTER), (0x77, 1))], flush=True)
-    else: run("gpupdate", "/force", "/wait:60"); u.SystemParametersInfoW(0x11, 1, None, 0)
-elif KIND == "inactivity": put(w.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", InactivityTimeoutSecs=AFTER); run("gpupdate", "/force", "/wait:60")
+    else: run("rundll32.exe", "user32.dll,UpdatePerUserSystemParameters", "1,", "True"); told()
+elif KIND == "inactivity": put(w.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", InactivityTimeoutSecs=AFTER); by_policy()
 else: run("powercfg", "/change", "monitor-timeout-ac", "1"); run("powercfg", "/requests")
 running, secure, timeout = ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
 for action, into in ((0x10, running), (0x76, secure), (0x0E, timeout)): u.SystemParametersInfoW(action, 0, ctypes.byref(into), 0)
@@ -33,7 +39,9 @@ def waits(name, over):
             if so and what not in seen: seen[what] = round(time.time() - began, 1)
         if "LOCKED" in seen: break
         time.sleep(.25)
+    if "the saver ran" in seen and "LOCKED" not in seen: u.mouse_event(1, 40, 0, 0, 0); so = session.until(lambda: session.flags() == 0, 8); print(f"TOUCHED while the saver ran: locked then: {so}; {session.state()}", flush=True)
     print(f"IDLE {KIND} | {name} | {seen or 'nothing happened'} (seconds) | longest without a touch {most:.0f} s of {time.time() - began:.0f} | {session.state()}", flush=True); return seen
+print("SIGNS IN BY ITSELF", session.signs_in_by_itself(off=True), flush=True)
 was = k.SetThreadExecutionState(ctypes.c_uint(0x80000003).value); print(f"ASKED to keep the display on, answer {was:#x}", flush=True)
 kept = waits("asked to keep the display on", None)
 if KIND == "display" and "LOCKED" not in kept: run("powercfg", "/requests"); run("powercfg", "/requestsoverride", "PROCESS", "python.exe", "DISPLAY"); run("powercfg", "/requestsoverride"); waits("asked, and an administrator overrides it", None); session.screen_on()

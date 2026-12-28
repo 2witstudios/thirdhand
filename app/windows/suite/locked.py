@@ -23,12 +23,14 @@ def window():
         return True
     u.EnumWindows(each, None); return best[1]
 short = lambda out: re.sub(r"\s+", " ", out.split("Window now")[0])[:330]
-table = {}
+table, woke = {}, []
+def lies(): """Whether the app's window is still where it was, and shown."""; h, r = window(), ctypes.wintypes.RECT(); u.GetWindowRect(ctypes.c_void_p(h), ctypes.byref(r)); return (r.left, r.top, r.right, r.bottom, "minimised" if u.IsIconic(ctypes.c_void_p(h)) else "open")
 def phase(when, n):
-    print(f"\n== {when}: {session.state()}", flush=True); t = time.time(); ok, out, ms = c.look(app.id)
+    is_so = {"locked": lambda: session.flags() == 0 and session.desktop() == "error 5", "screen off": lambda: session.SCREEN["now"] == "off"}.get(when.split(" for")[0], lambda: True)
+    print(f"\n== {when}: {session.state()}; the window {lies()}", flush=True); was = is_so(); ok, out, ms = c.look(app.id); proven = was and is_so()
     print(f"LOOK {when}: {'worked' if ok else 'FAILED'}, {ms} ms, {len(out.splitlines())} lines, the form is in it: {'Save' in out and 'Full name' in out}{'' if ok and 'Save' in out else ': ' + short(out)}", flush=True)
-    table.setdefault("look", {})[when] = "reads it" if ok and "Save" in out and "Full name" in out else "doesn't"
-    print(f"PICTURE {when}: {session.colours(window())}", flush=True)
+    table.setdefault("look", {})[when] = ("" if proven else f"SAYS NOTHING, it wasn't {when}: ") + ("reads it" if ok and "Save" in out and "Full name" in out else "doesn't")
+    was, seen = is_so(), session.colours(window()); print(f"PICTURE {when}, so before {was} and after {is_so()}: {seen}", flush=True)
     plan = ("Team", "Enterprise", "Free")[n % 3]
     for name, do, heard in [
         ("press (Invoke)", [("click", "Save")], lambda r: r["what"] == "saved"),
@@ -39,19 +41,23 @@ def phase(when, n):
         ("menu", [("menu", "Actions > Refresh")], lambda r: r["what"] == "menu"),
         ("keys", [("click", "Email"), ("press", "z")], lambda r: r["control"] == "Email" or r["what"] == "key"),
         ("front", [("front",)], None)]:
-        before = len(app.rows()); ok, out, ms = c.act(app.id, *do); time.sleep(.4); got = heard and [r for r in app.rows()[before:] if heard(r)]
+        if when == "screen off" and not is_so(): woke.append(name); session.screen_off()
+        was = is_so(); before = len(app.rows()); ok, out, ms = c.act(app.id, *do); still = is_so(); time.sleep(.4); got = heard and [r for r in app.rows()[before:] if heard(r)]
         how = "confirmed" if "confirmed:" in out and "NOT CONFIRMED" not in out else "sent" if "SENT" in out else "refused" if "REFUSED" in out else "failed" if "FAILED" in out else "?"
-        table.setdefault(name, {})[when] = how + ("" if heard is None else ", the app heard it" if got else ", the app heard NOTHING")
-        print(f"STEP {when} | {name} | {how} | heard {None if heard is None else len(got)} | {ms} ms | {short(out)}", flush=True); print(f"  after: {session.state()}", flush=True)
+        proven = was and (still or when == "screen off")
+        table.setdefault(name, {})[when] = ("" if proven else f"SAYS NOTHING, it wasn't {when}: ") + ("" if still else "[it woke the screen] " if when == "screen off" else "") + how + ("" if heard is None else ", the app heard it" if got else ", the app heard NOTHING")
+        print(f"STEP {when} | so before {was}, right after {still} | {name} | {how} | heard {None if heard is None else len(got)} | {ms} ms | {short(out)}", flush=True); print(f"  after: {session.state()}", flush=True)
     keys = [hex(v) for v in range(8, 255) if u.GetAsyncKeyState(v) & 0x8000]; print(f"LEFT {when}: keys held down: {keys}; the form: {[l.strip() for l in c.look(app.id)[1].splitlines() if any(w in l for w in ('Full name', 'Email', 'Plan', 'Newsletter'))][:5]}", flush=True)
 try:
-    phase("as usual", 0)
+    print("SIGNS IN BY ITSELF", session.signs_in_by_itself(off=True), flush=True); session.touched(); phase("as usual", 0)
+    session.touched()
     if session.screen_off(): phase("screen off", 1); session.screen_on()
     else: print("CAN'T: this machine's screen doesn't go off", flush=True)
-    if session.lock():
-        phase("locked", 2); time.sleep(20); phase("locked for a while", 3)
-    else: print("CAN'T: this machine doesn't lock", flush=True)
+    session.touched()
+    if session.lock() and session.holds(6): phase("locked", 2)
+    else: print("CAN'T: this machine doesn't lock, or doesn't stay so", flush=True)
+    if session.flags() == 0: phase("locked for a while", 3)
 finally:
-    print(f"\nEND {session.state()}\n\n### {NAME}\n"); whens = list(dict.fromkeys(w for row in table.values() for w in row)); print("| | " + " | ".join(whens) + " |\n|---" * 1 + "|---" * len(whens) + "|")
+    print(f"\nEND {session.state()}; the window {lies()}; steps before which the screen had come on: {woke}\n\n### {NAME}\n"); whens = list(dict.fromkeys(w for row in table.values() for w in row)); print("| | " + " | ".join(whens) + " |\n|---" * 1 + "|---" * len(whens) + "|")
     for name, row in table.items(): print(f"| {name} | " + " | ".join(row.get(w, "") for w in whens) + " |")
     app.close(); mcp.stop()

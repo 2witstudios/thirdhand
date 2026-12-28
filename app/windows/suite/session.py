@@ -1,6 +1,6 @@
 """What this Windows session says of itself: locked or not, the screen on or off, who is in front, and a picture of a window. Only looks,
 but for `lock` and `screen_off`, which are for hosted machines."""
-import ctypes, os, time
+import ctypes, os, time, winreg
 from ctypes import wintypes as t
 if "CI" not in os.environ: raise SystemExit("this locks the computer. Run it in CI")
 u, k, g = ctypes.WinDLL("user32", use_last_error=True), ctypes.windll.kernel32, ctypes.windll.gdi32
@@ -60,3 +60,17 @@ def colours(window):
         px = (ctypes.c_uint32 * (w * h))(); g.GetDIBits(ctypes.c_void_p(d), ctypes.c_void_p(b), 0, h, px, head, 0); got[name] = f"{'made' if ok else 'refused'}, {len({p & 0xFFFFFF for p in px})} colours"
         g.DeleteDC(ctypes.c_void_p(d)); g.DeleteObject(ctypes.c_void_p(b)); u.ReleaseDC(None, ctypes.c_void_p(s))
     return got
+AUTO = ("AutoAdminLogon", "ForceAutoLogon", "AutoLogonCount", "DisableLockWorkstation")
+def signs_in_by_itself(off=False):
+    """Hosted machines sign in by themselves, which can end a lock at once. `off` ends that, so that a lock is one, as on a person's machine. No password is read."""
+    said = {}
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", 0, winreg.KEY_ALL_ACCESS) as key:
+        for name in AUTO:
+            try: said[name] = winreg.QueryValueEx(key, name)[0]
+            except FileNotFoundError: continue
+            if off and name != "DisableLockWorkstation": winreg.SetValueEx(key, name, 0, winreg.REG_SZ, "0")
+    return said
+def holds(seconds):
+    """Nobody does anything, thirdhand neither. How long does the lock hold?"""
+    began = time.time(); held = not until(lambda: flags() != 0, seconds); print(f"HOLDS with nothing done: {held}, looked for {time.time() - began:.1f} s; {state()}", flush=True); return held
+def touched(): u.mouse_event(1, 1, 0, 0, 0); u.mouse_event(1, -1, 0, 0, 0); time.sleep(.2)  # as a person at the mouse
