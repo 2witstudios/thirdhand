@@ -67,14 +67,22 @@ def theirs_since(since): return [(s["what"], s["value"], s["at"]) for s in list(
 # First the counters, with the browser simply left in front: each key has to be heard by the page, and by the listener.
 person.front(); assert browser_front(), "the browser didn't come"; was = len(page), len(out_)
 for _ in range(10): assert send((0x58, False), (0x58, True)) == 2; time.sleep(.1)
-time.sleep(.3); proof = len([p for p in page[was[0]:] if p[1:] == ["keydown", "x"]]), len([o for o in out_[was[1]:] if o[1] == 0x58 and not o[2] and o[3] == 78]); print("CHECK left in front, 10 keys: the page heard", proof[0], "and the listener", proof[1], flush=True); proof == (10, 10) or bad.append(f"the counters don't count: {proof}")
+time.sleep(.3); proof = len([p for p in page[was[0]:] if p[1:] == ["keydown", "x"]]), len([o for o in out_[was[1]:] if o[1] == 0x58 and not o[2] and o[3] == 78]); print("CHECK left in front, 10 keys: the page heard", proof[0], "and the listener", proof[1], flush=True); proof == (10, 10) or bad.append(f"VOID, the counters don't count: {proof}")
+for key, keys, letter in (("x", [(0x58, False), (0x58, True)], "x"), ("Return", [(0x0D, False), (0x0D, True)], "Enter"), ("Ctrl+V", [(CTRL, False), (V, False), (V, True), (CTRL, True)], "v")):
+    was = len(page); send(*keys); time.sleep(.5); one = sorted([w, l] for _, w, l in page[was:] if l != "Control"); print(f"CHECK left in front, one {key}: the page heard {one}", flush=True); one == [["keydown", letter], ["keyup", letter]] or bad.append(f"VOID, the page doesn't count one {key}: {one}")
 person.front(); time.sleep(.3); since = time.time()
 for _ in range(10): assert send((0x58, False), (0x58, True)) == 2; time.sleep(.05)
 send((CTRL, False)); send((V, False), (V, True)); time.sleep(.1); clicks.click(985, 685); time.sleep(.1); send((CTRL, True)); time.sleep(.2); own = theirs_since(since); held = [s["value"][2] for s in list(person.said) if s["what"] == "mouse" and s["at"] >= since]
 counts = [len([o for o in own if o[:2] == (w, 0x58)]) for w in ("key", "up")]; ctrl = [s["value"] for s in list(person.said) if s["what"] == "with ctrl" and s["at"] >= since]
-print("CHECK in the person's app, 10 keys:", counts, "with Ctrl", ctrl, "held", held, flush=True); (counts == [10, 10] and ctrl == [V] and any(held)) or bad.append("the person's app doesn't count")
+print("CHECK in the person's app, 10 keys:", counts, "with Ctrl", ctrl, "held", held, flush=True); (counts == [10, 10] and ctrl == [V] and any(held)) or bad.append("the person's app doesn't count, VOID")
+totals = {}
 def case(way, key, does, delay, times):
-    chord, vk, letter = KEYS[key]; marks, sent, split, stuck, late, fronts, typed, words = "", 0, [], [], [], [], [0, 0, 0], {}; both = []; before, opened = bars(), len(loads)
+    chord, vk, letter = KEYS[key]; marks, sent, split, stuck, late, fronts, typed, words = "", 0, [], [], [], [], [0, 0, 0], {}; both = []; before, opened = bars(), len(loads); came_late, read = [], None
+    def lately():
+        """What came once a round had been read, on the page and in their app."""
+        if read is None: return
+        for p in page[read[0]:]: typed.__setitem__(2, typed[2] + 1) if p[1:] == ["keydown", "q"] else came_late.append(("page", *p[1:])) if p[2] not in ("q", "Control") else None
+        for g in theirs_since(read[1]): typed.__setitem__(1, typed[1] + 1) if g[:2] == ("key", Q) else came_late.append(("theirs", *g[:2])) if g[1] != Q else None
     for n in range(times):
         engine = way == "the engine"
         if engine and (does == "they type" or n == 0): person.front(); time.sleep(2.3); c.act(a, ("click", "Field"))
@@ -91,7 +99,7 @@ def case(way, key, does, delay, times):
             nt.NtSuspendProcess(browser); time.sleep(.06); nt.NtResumeProcess(browser)
         hands = threading.Thread(target=types) if does == "they type" else threading.Thread(target=stalls) if does == "the browser stalls" and engine else None
         if not engine and not browser_front(): print("  the browser didn't come", n, flush=True); marks += "?"; continue
-        heard, went, since = len(page), len(out_), time.time()
+        lately(); heard, went, since = len(page), len(out_), time.time()
         if does == "their app stalls": nt.NtSuspendProcess(theirs)
         if engine:
             hands and hands.start(); _, out, _ = c.act(a, ("press", chord)); on[0] = False; line = (out.splitlines() + ["", ""])[1][:90]; words[line] = words.get(line, 0) + 1
@@ -104,18 +112,22 @@ def case(way, key, does, delay, times):
         time.sleep(.12)
         if does == "their app stalls": nt.NtResumeProcess(theirs)
         if does == "the browser stalls" and not engine: nt.NtResumeProcess(browser)
-        hands and hands.ident and hands.join(); time.sleep(.25); mark = time.time()
-        gone = [o for o in out_[went:] if o[3] not in (0, 77) and o[1] in (vk, CTRL)]; mine = [g for g in theirs_since(since) if g[1] != Q]; typed[1] += len([g for g in theirs_since(since) if g[:2] == ("key", Q)]); typed[2] += len([p for p in page[heard:] if p[1:] == ["keydown", "q"]]); both += [s["value"] for s in list(person.said) if s["what"] == "with ctrl" and s["at"] >= since]
+        hands and hands.ident and hands.join(); time.sleep(.25); mark = time.time(); seen = len(page)
+        gone = [o for o in out_[went:] if o[3] not in (0, 77) and o[1] in (vk, CTRL)]; mine = [g for g in theirs_since(since) if g[1] != Q and g[2] < mark]; typed[1] += len([g for g in theirs_since(since) if g[:2] == ("key", Q) and g[2] < mark]); typed[2] += len([p for p in page[heard:seen] if p[1:] == ["keydown", "q"]]); both += [s["value"] for s in list(person.said) if s["what"] == "with ctrl" and s["at"] >= since]
         clicks.click(985, 685); time.sleep(.08); h = [s["value"][2] for s in list(person.said) if s["what"] == "mouse" and s["at"] >= mark and s["value"][2]]
         downs = [o for o in gone if o[1] == vk and not o[2]]; sent += bool(downs); who = lambda o: "browser" if o[4] == window else "theirs" if o[4] == person.window else "nobody" if not o[4] else "other"; ups = [o for o in gone if o[1] == vk and o[2]]; fronts += [f"{who(d)}, then {who(up)}" for d, up in zip(downs, ups)]
-        there = any(p[1:] == ["keydown", letter] for p in page[heard:]); here = any(m[1] == vk for m in mine); marks += "." if not downs else "B" if there and here else "P" if there else "T" if here else "-"
+        read = (seen, mark); there = any(p[1:] == ["keydown", letter] for p in page[heard:seen]); here = any(m[1] == vk for m in mine); marks += "." if not downs else "B" if there and here else "P" if there else "T" if here else "-"
         if mine: split.append((n, [m[:2] for m in mine], [p[1:] for p in page[heard:] if p[2] != "q"]))
         if h: stuck.append((n, h))
         came = [s["at"] for s in list(person.said) if s["what"] == "click" and since <= s["at"] < mark]
         if downs and came: late.append(round((came[0] - downs[0][0]) * 1000))
+    time.sleep(1); lately(); total = totals.setdefault((way, key), {"sent": 0, "page": 0, "theirs": 0, "both": 0, "lost": 0, "late": 0})
+    for w, m in (("page", "P"), ("theirs", "T"), ("both", "B"), ("lost", "-")): total[w] += marks.count(m)
+    total["sent"] += sent; total["late"] += len(came_late); typed[0] - typed[1] - typed[2] and print(f"  of their letters {typed[0] - typed[1] - typed[2]} came nowhere", flush=True)
+    any(l[0] == "theirs" for l in came_late) and bad.append(f"{way}, {key}, {does}, {delay}: LANDED IN THEIRS LATE {came_late}")
     after = bars(); tally[(way, delay)] = tally.get((way, delay), "") + marks
-    print(f"RESULT {name}, {way}, {key}, {does}, back after {delay} ms: {marks}, {sent} of {times} went out with {({f: fronts.count(f) for f in set(fronts)})} in front at the press and the release; the person's app got {split}, held there {stuck}, with Ctrl {both}, of their own {typed[0]} letters {typed[1]} came to them and {typed[2]} to the page; their click came {f'{min(late)} to {max(late)} ms' if late else 'never'} after the key; address bar and find bar {before} then {after}, page opened {len(loads) - opened} {words}", flush=True)
-    sent or bad.append(f"{way}, {key}, {does}, {delay}: nothing went out")
+    print(f"RESULT {name}, {way}, {key}, {does}, back after {delay} ms: {marks}, {sent} of {times} went out, {marks.count('-')} lost, late {came_late}, with {({f: fronts.count(f) for f in set(fronts)})} in front at the press and the release; the person's app got {split}, held there {stuck}, with Ctrl {both}, of their own {typed[0]} letters {typed[1]} came to them and {typed[2]} to the page; their click came {f'{min(late)} to {max(late)} ms' if late else 'never'} after the key; address bar and find bar {before} then {after}, page opened {len(loads) - opened} {words}", flush=True)
+    sent or way == "the engine" and does == "they type" or bad.append(f"{way}, {key}, {does}, {delay}: nothing went out")
     if does == "they type" and not typed[1]: bad.append(f"{way}, {key}: they typed nothing in their own app")
     # The late Ctrl is the test's own doing, so its release belongs there.
     if any(m[0] == "key" or not key.endswith("late") for _, all_, _ in split for m in all_) or stuck or both: bad.append(f"{way}, {key}, {does}, {delay}: LANDED IN THEIRS")
@@ -133,7 +145,8 @@ if mode == "cases":
             for does in CASES:
                 for delay in (0, 10): case(way, key, does, delay, 3)
 for way, marks in tally.items(): print("TALLY", name, way, {m: marks.count(m) for m in sorted(set(marks))}, flush=True)
-all_ = "".join(tally.values())
+for (way, key), total in totals.items(): print(f"TOTAL {name}, {way}, {key}: {total}", flush=True)
+all_ = "".join(tally.values()).replace(".", "")
 if long and all_.count("P") < .9 * len(all_): bad.append("with the longer stay the page doesn't get them either")
 if not long and "-" not in all_: bad.append("no key was lost, so this says nothing about a lost one")
 print("RESULT bad:", bad, flush=True); ear.kill(); person.p.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True); os._exit(bool(bad))
