@@ -26,7 +26,9 @@ EXES = {"Calculator": "calculatorapp"}
 def pids(name): return names().get(EXES.get(name, name.lower()), set())
 def running(name): return bool(pids(name))
 def serve(exe, *args): subprocess.Popen([exe, "serve", *args], creationflags=0x08000000, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-def app_up(name, *args): ours[name] = subprocess.Popen([BUILT / f"{name}.exe", *args])
+DOING = [(time.time(), "nothing yet")]  # the tests' last start of an app, or thirdhand's last call, and when that began or ended
+def doing(what): DOING[0] = (time.time(), what)
+def app_up(name, *args): doing(f"{name} was started"); ours[name] = subprocess.Popen([BUILT / f"{name}.exe", *args])
 def system_up(name, *file):
     # As the person would, without bringing it forward: 4 is "show, don't activate".
     what = {"Calculator": "calc.exe", "Notepad": "notepad.exe"}[name]; si = subprocess.STARTUPINFO(dwFlags=1, wShowWindow=4)
@@ -78,12 +80,17 @@ def front_app():
     if h: k.QueryFullProcessImageNameW(ctypes.c_void_p(h), 0, b, ctypes.byref(n)); k.CloseHandle(ctypes.c_void_p(h))
     return f"{b.value} {p.value}"
 def watch_front(names):
-    """Names of these apps that came to the front, noted as it happens."""
-    came = set()
+    """Which of these apps came to the front, for how long, and what was being done then: an app's own start isn't a step of ours."""
+    came = []
     def go():
+        last = None
         while True:
             p = ctypes.c_ulong(); ctypes.windll.user32.GetWindowThreadProcessId(ctypes.c_void_p(ctypes.windll.user32.GetForegroundWindow()), ctypes.byref(p))
-            came.update(n for n in names if n in ours and ours[n].pid == p.value); time.sleep(.005)
+            now = next((n for n in names if n in ours and ours[n].pid == p.value), None)
+            if now and now != last: at, what = DOING[0]; came.append(f"{now}, {(time.time() - at) * 1000:.0f} ms after {what}")
+            if last and now != last: came[-1 if not now else -2] += f", for {(time.time() - began) * 1000:.0f} ms"
+            if now != last: began = time.time()
+            last = now; time.sleep(.005)
     threading.Thread(target=go, daemon=True).start(); return came
 def opened(name, before):
     """Remember which of an app's processes began since `before`: only those are closed again."""
