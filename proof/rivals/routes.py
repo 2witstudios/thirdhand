@@ -170,9 +170,14 @@ class CuaInFront(Cua):
     def form(self, job, app):
         # On a Mac it says of the pop-up: "If the user agrees to this window coming forward, call bring_to_front".
         if WINDOWS: return self.form_on_windows(job, app)
-        text = super().form(job, app); failed = re.findall(r"step (\d+) of \d+ failed", text)
-        if not failed or self.refusal not in text: return text
-        self.again(); more, w = self.window(app); return text + more + (self.s.call("bring_to_front", pid=int(app.id), window_id=w)[1] + self.steps(app, *self.wanted[int(failed[-1]) - 1:]) if w else "")
+        text = more = super().form(job, app)
+        for _ in range(3):  # the person may take their window back between two forms, and then it says so again
+            failed = re.findall(r"step (\d+) of \d+ failed", more)
+            if not failed or self.refusal not in more: break
+            self.again(); seen, w = self.window(app); text += seen
+            if not w: break
+            text += self.s.call("bring_to_front", pid=int(app.id), window_id=w)[1]; more = self.steps(app, *self.wanted[int(failed[-1]) - 1:]); text += more
+        return text
     def form_on_windows(self, job, app):
         """"input may have been sent, but restoring focus failed" names no step. Its skill: "obtain fresh state before any further action". What the app has by then, any look shows: the rest is done again."""
         text = more = super().form(job, app); p = PEOPLE[0]

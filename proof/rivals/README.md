@@ -123,7 +123,7 @@ One of those in `mac-52207889471.jsonl` had a fault put into it on purpose, a ke
 
 ## Windows, 2026-12-28
 
-Hosted Windows Server 2025, WINRUNLINK: five runs of each job, one machine for each job with all the tools on it. Times compare within a job, not between jobs. These runs replace all of those from the day before, for every tool.
+Hosted Windows Server 2025, [run 52217694322](https://github.com/2witstudios/thirdhand/actions/runs/52217694322): five runs of each job, one machine for each job with all the tools on it. Times compare within a job, not between jobs. These runs replace all of those from the day before, for every tool.
 
 <!-- table.py tools windows.jsonl -->
 <!-- end -->
@@ -145,6 +145,17 @@ Wrong, with what the tool said of it:
 
 <!-- table.py made on windows.jsonl -->
 <!-- end -->
+
+**The run just before this one** ([run 52215373721](https://github.com/2witstudios/thirdhand/actions/runs/52215373721)) had the same routes but for agent-desktop's in the file picker, where ours waited for a window it had already been told of. It was made to look for such faults, and it was settled before the last run began that the last one counts. Its records are kept as well, because some jobs come out differently each time: where Cua Driver's app takes the front, the person's typing decides what becomes of the job.
+
+<!-- table.py tools windows-52215373721.jsonl -->
+<!-- end -->
+
+Right, and not clean, or not known:
+
+<!-- table.py not clean windows-52215373721.jsonl -->
+<!-- end -->
+
 <!-- end of runs -->
 
 ## What comes next, and what guards it
