@@ -8,7 +8,7 @@ from ctypes import wintypes as t
 from mcp import start
 u, bad, opened, asks, fields = clicks.u, [], [], "asks" in sys.argv, "fields" in sys.argv
 PAGE = b"""<title>Keys1</title><body><input aria-label=Field value=words style="position:absolute;left:60px;top:20px"><button style="position:absolute;left:60px;top:60px" onclick="setTimeout(()=>{document.querySelector('input').value='said '+prompt('Whom')})">Ask</button><button style="position:absolute;left:160px;top:60px" onclick="this.dataset.n=1">Go</button>
-<button style="position:absolute;left:260px;top:60px" onclick="setTimeout(()=>{if(confirm('Shut'))close()})">Shut</button><button style="position:absolute;left:360px;top:60px" onclick="setTimeout(()=>close())">End</button><button style="position:absolute;left:460px;top:60px" onclick="setTimeout(()=>{alert('Delete this')},5000)">Later</button><button style="position:absolute;left:460px;top:100px" onclick="open('/two')">New</button>
+<button style="position:absolute;left:260px;top:60px" onclick="setTimeout(()=>{if(confirm('Shut'))window.close()})">Shut</button><button style="position:absolute;left:360px;top:60px" onclick="setTimeout(()=>window.close())">End</button><button style="position:absolute;left:460px;top:60px" onclick="setTimeout(()=>{alert('Delete this')},5000)">Later</button><button style="position:absolute;left:460px;top:100px" onclick="window.open('/two')">New</button>
 <script>let had=[];addEventListener('keydown',e=>{had.push(e.key);document.title='Keys1 '+had.length+' '+had.slice(-4).join(' ')})</script>"""
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self): opened.append(self.path); self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(PAGE)
@@ -105,7 +105,8 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
     own = re.search(r'window "New Tab.*?\[(e\d+)\] textfield "Address', there, re.S); three = c.act(a, ("click", own[1] if own else ADDRESS)); four = c.act(a, ("press", "x")); time.sleep(.3); there = c.look(a)[1]
     check(f"{name}: and then it does", four[0] and re.search(r'"Address[^"\n]*" = "x', there), (lines(three[1]), lines(four[1]), re.findall(r'.*"Address.*', there), there))
     # f) The person has one tab, with a letter half written or a question open, and the agent works in another above it, which its click closes.
-    # A page can close only a tab that a page has opened, so theirs opens it: the last button there.
+    # A page can close only a tab that a page has opened, so theirs opens it: the last button there. In a button's `onclick` it has to
+    # be `window.open`: `open` alone is the document's there, and empties the page.
     TAB, SPACE = 0x09, 0x20
     def say(when): print(f"       {when}: {title(window)!r}, others {[title(w) for w in others()]}, asked for {opened[-3:]} of {len(opened)}", flush=True)
     say("before")

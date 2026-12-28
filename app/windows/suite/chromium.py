@@ -4,7 +4,7 @@ The page tells the test's server every key it hears. usage: chromium.py electron
 import ctypes, http.server, io, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, urllib.request, zipfile
 from ctypes import wintypes as t
 import clicks, mcp
-u, name = clicks.u, sys.argv[1]; bad, page = [], []
+u, name = clicks.u, sys.argv[1]; bad, page, asked = [], [], []
 PAGE = b"<title>Keys1</title><body><input aria-label=Field value=words style='position:absolute;left:60px;top:40px'><script>addEventListener('keydown',e=>navigator.sendBeacon('/key',e.key))</script>"
 MAIN = "const {app,BrowserWindow}=require('electron');app.whenReady().then(()=>new BrowserWindow({x:20,y:20,width:640,height:440}).loadURL(process.argv[process.argv.length-1]))"
 HOST = r"""param($to); $ErrorActionPreference = 'Stop'; Set-Location $to
@@ -12,7 +12,8 @@ Add-Type -OutputAssembly "$to/Host.exe" -OutputType WindowsApplication -Referenc
 using System; using System.Windows.Forms; using Microsoft.Web.WebView2.WinForms;
 public class Host : Form { [STAThread] public static void Main(string[] a) {
   Host f = new Host(); f.Text = "Keys1 host"; f.StartPosition = FormStartPosition.Manual; f.SetBounds(20, 20, 640, 440);
-  WebView2 w = new WebView2(); w.Dock = DockStyle.Fill; f.Controls.Add(w); w.Source = new Uri(a[0]); Application.Run(f); } }
+  WebView2 w = new WebView2(); w.Dock = DockStyle.Fill; f.Controls.Add(w); w.CoreWebView2InitializationCompleted += (s, e) => f.Text += e.IsSuccess ? " began" : " " + e.InitializationException.Message;
+  w.NavigationCompleted += (s, e) => f.Text += " " + e.WebErrorStatus; w.Source = new Uri(a[0]); Application.Run(f); } }
 '@
 """
 PACKAGE = "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.4443.33"
@@ -23,7 +24,7 @@ def host(at):
     shutil.copytree(at / "p/runtimes", at / "runtimes"); (at / "host.ps1").write_text(HOST)
     subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", at / "host.ps1", at], check=True, env={k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}); return at / "Host.exe"
 class H(http.server.BaseHTTPRequestHandler):
-    def do_GET(self): self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(PAGE)
+    def do_GET(self): asked.append(self.path); self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(PAGE)
     def do_POST(self): page.append((time.time(), self.rfile.read(int(self.headers["Content-Length"])).decode())); self.send_response(204); self.end_headers()
     def log_message(self, *_): pass
 def text(call, h): b = ctypes.create_unicode_buffer(400); call(t.HWND(h), b, 400); return b.value
@@ -36,13 +37,15 @@ def windows():
 def check(ok, what): print("ok    " if ok else "FAILED", what, flush=True); ok or bad.append(what)
 def tap(*keys): [u.keybd_event(k, 0, 0, 0) for k in keys]; [u.keybd_event(k, 0, 2, 0) for k in reversed(keys)]
 
-at = pathlib.Path(tempfile.mkdtemp())
+at = pathlib.Path(tempfile.mkdtemp()).resolve()  # by its long name
 if name == "electron": (at / "main.js").write_text(MAIN); (at / "package.json").write_text('{"name":"keys","main":"main.js"}'); run = [str(pathlib.Path(sys.argv[2]).resolve()), str(at)]
 else: run = [str(host(at))]
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=server.serve_forever, daemon=True).start()
 subprocess.run(["clip"], input=b"z", check=True); subprocess.Popen([*run, f"http://127.0.0.1:{server.server_port}/"], stderr=subprocess.DEVNULL); end = time.time() + 40
 while not windows() and time.time() < end: time.sleep(.1)
-window = windows()[0]; kind = text(u.GetClassNameW, window); p = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(window), ctypes.byref(p)); app = str(p.value); time.sleep(4)
+window = windows()[0]; kind = text(u.GetClassNameW, window); p = t.DWORD(); u.GetWindowThreadProcessId(t.HWND(window), ctypes.byref(p)); app = str(p.value); end = time.time() + 40
+while not asked and time.time() < end: time.sleep(.1)
+time.sleep(3); check("/" in asked, f"{name} asked for the page; its window is called {text(u.GetWindowTextW, window)!r}")
 check(kind.startswith("Chrome_WidgetWin") == (name == "electron"), f"{name}'s window is of the class {kind!r}")
 person = clicks.Person(); time.sleep(1); KEYS = {"x": (0x58, "x"), "enter": (0x0D, "Enter"), "escape": (0x1B, "Escape"), "down": (0x28, "ArrowDown"), "ctrl+v": (0x56, "v")}
 def heard(since, letter): return len([1 for when, k in page if when >= since and k == letter])
