@@ -174,6 +174,27 @@ pub(crate) fn windows() -> usize {
     check("their own dialog isn't answered", told.is_empty() && said.contains(THEIRS));
     drop(form);
 
+    // We answered a dialog by a click. The app keeps its window and shows the same one again, this time for them.
+    let form = form::open(&folder, 10);
+    let engine = new();
+    let count = |what: &str| form.told().iter().filter(|t| *t == what).count();
+    click_on(&engine, "Soon");
+    form::wait("our dialog", || (count("asks") == 1).then_some(()));
+    click_on(&engine, "Rename");
+    form::wait("the answer to ours", || (count("Renamed") == 1).then_some(()));
+    engine.look(&call(), Some("Contract"), None, None);
+    bring(form.run);
+    click(placed(form.run, "Contract", 0.0));
+    key(2, CGEventFlags::MaskCommand);
+    form::wait("their dialog", || (count("asks") == 2).then_some(()));
+    pause(2500);
+    let (said, _) = pressed(&engine, &form, "return");
+    check(
+        &format!("a dialog that we used before isn't ours when they open it: {said}"),
+        count("Renamed") == 1 && said.contains(ELSEWHERE),
+    );
+    drop(form);
+
     // Their window on top, and we ask for the front, or give a command.
     let form = form::open(&folder, 3);
     let engine = new();

@@ -412,7 +412,11 @@ can be the person's, with their draft in it. So a key or a command goes only whe
 - **A window that was made in advance and kept hidden counts as there before us,** since the window server has a number for it. The first
   key to it is refused, and one click in it makes it ours.
 - **The list of an app's windows is whole or there is none.** It is the window server's, with minimised windows and those on another
-  desktop. If it can't be read, or one entry in it can't, no key goes in that step.
+  desktop. If it can't be read, or one entry in it that can be the app's can't, no key goes in that step.
+- **An app can keep a dialog that was answered, and show the same window again.** So once a read doesn't show a window any more, what we
+  used in it doesn't count.
+- **Nothing has the cursor, or only the window itself:** in a dialog or a sheet that means no field has it. In any other window it isn't
+  known, since an app that draws its text itself says no more than that. One click there is needed first.
 - **"No window" has to be known.** A menu's command goes to an app that has none open. `AXMainWindow` gives nothing for a minimised window
   either, and `AXWindows` leaves out those on another desktop, so the window server has to have no ordinary one of the app's too. It also
   lists windows that an app closed and kept, so this is refused more often than it need be [how often: not measured yet].

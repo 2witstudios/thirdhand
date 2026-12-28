@@ -53,31 +53,35 @@ fn told(which: CGWindowListOption) -> Option<CFRetained<CFArray<CFDictionary<CFS
 
 /// The same windows, each with its level. Nothing if it can't be known.
 fn shown(which: CGWindowListOption) -> Vec<(Window, i64)> {
-    each(which).into_iter().flatten().flatten().collect()
-}
-
-/// The same, and which of them don't say what they are.
-fn each(which: CGWindowListOption) -> Option<Vec<Option<(Window, i64)>>> {
-    let all = told(which)?;
-    let windows = all.iter().map(|w| {
-        let number = |key| w.get(key).and_then(|v| v.downcast_ref::<CFNumber>().and_then(CFNumber::as_i64));
-        // SAFETY: names that the system defines and never changes.
-        let (id, owner, level) =
-            unsafe { (number(kCGWindowNumber), number(kCGWindowOwnerPID), number(kCGWindowLayer)) };
-        Some((Window { id: id?, pid: i32::try_from(owner?).ok()? }, level?))
+    let Some(all) = told(which) else { return Vec::new() };
+    let windows = all.iter().filter_map(|w| {
+        let (id, pid, level) = says(&w);
+        Some((Window { id: id?, pid: pid? }, level?))
     });
-    Some(windows.collect())
+    windows.collect()
 }
 
-/// The numbers of all windows that this app has, on any desktop and also those that can't be seen, if the window server says it of
-/// every window there is. `real`: only those at the level of an app's ordinary ones.
+/// Its number, whose it is, and its level.
+fn says(w: &CFDictionary<CFString, CFType>) -> (Option<i64>, Option<i32>, Option<i64>) {
+    let number = |key| w.get(key).and_then(|v| v.downcast_ref::<CFNumber>().and_then(CFNumber::as_i64));
+    // SAFETY: names that the system defines and never changes.
+    let (id, owner, level) = unsafe { (kCGWindowNumber, kCGWindowOwnerPID, kCGWindowLayer) };
+    (number(id), number(owner).and_then(|pid| i32::try_from(pid).ok()), number(level))
+}
+
+/// The numbers of all windows that this app has, on any desktop and also those that can't be seen. Nothing if the window server doesn't
+/// say it, or lists one that can be the app's and doesn't say what it is. `real`: only those at the level of an app's ordinary ones.
 pub(crate) fn numbers(pid: i32, real: bool) -> Option<BTreeSet<u64>> {
-    let all: Vec<_> = each(CGWindowListOption::OptionAll)?.into_iter().collect::<Option<_>>()?;
-    if all.is_empty() {
-        return None;
-    }
-    let its = all.iter().filter(|(w, level)| w.pid == pid && (!real || *level == 0));
-    its.map(|(w, _)| u64::try_from(w.id).ok()).collect()
+    let all = told(CGWindowListOption::OptionAll).filter(|all| !all.is_empty())?;
+    let its = all.iter().filter_map(|w| match says(&w) {
+        (_, Some(owner), _) if owner != pid => None,
+        (Some(id), Some(_), Some(level)) => (!real || level == 0).then(|| u64::try_from(id).ok()),
+        unclear => {
+            clock::trace(&format!("a window that can be the app's isn't clear: {unclear:?}"));
+            Some(None)
+        }
+    });
+    its.collect()
 }
 
 /// Which windows there are, as far as it matters for whether the person called an app.

@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use engine::claims::{Agent, Claim, Cursor, ELSEWHERE, InUse};
+use engine::claims::{Agent, Claim, Cursor, InUse, UNTOLD};
 use engine::hands::Moment;
 use engine::view::Control;
 
@@ -23,19 +23,22 @@ pub(crate) struct Ours {
     listed: bool,
     /// Whether the last step was a key or a menu's command.
     sent: bool,
+    /// Those that agents used something in, with their numbers.
+    used: Vec<(El, u64)>,
     /// Which window was in use at the last read, how many tabs that had, and how many windows there were.
     saw: Option<(El, usize, usize)>,
 }
 
 impl Session {
     /// The window that this is in.
-    pub(crate) fn window_of(&self, c: &Control, until: Moment) -> Option<u64> {
-        number(self.kept.el(c.id)?.get("AXWindow", until).ok()?.element()?, until).ok()
+    pub(crate) fn window_of(&self, c: &Control, until: Moment) -> Option<(El, u64)> {
+        numbered(self.kept.el(c.id)?.get("AXWindow", until).ok()?.element()?, until).ok()
     }
 
     /// Something in this window was used by the step that began then.
-    pub(crate) fn used(&mut self, window: Option<u64>, began: Moment) {
-        self.claim(|c| c.used(window, began));
+    pub(crate) fn used(&mut self, window: Option<(El, u64)>, began: Moment) {
+        self.claim(|c| c.used(window.as_ref().map(|(_, n)| *n), began));
+        self.ours.used.extend(window.filter(|w| !self.ours.used.contains(w)));
     }
 
     fn claim(&mut self, does: impl FnMut(&mut Claim)) {
@@ -70,9 +73,13 @@ impl Session {
     }
 
     /// What a read shows. With a tab less in the same window another one is up, which can be the person's, whatever closed it. A window
-    /// less counts if a key or a command did that: a dialog is answered by a click.
-    pub(super) fn saw(&mut self, window: Option<El>, tabs: usize, windows: usize) {
-        let now = window.map(|w| (w, tabs, windows));
+    /// less counts if a key or a command did that: a dialog is answered by a click. The app can keep that one and show it again, for the
+    /// person, so nothing that was used in it counts any more.
+    pub(super) fn saw(&mut self, window: Option<El>, tabs: usize, windows: &[El]) {
+        for (_, shut) in self.ours.used.extract_if(.., |(w, _)| !windows.contains(w)) {
+            self.ours.claims.values_mut().for_each(|c| c.shut(shut));
+        }
+        let now = window.map(|w| (w, tabs, windows.len()));
         if let (Some(was), Some(now)) = (&self.ours.saw, &now)
             && (was.0 == now.0 && now.1 < was.1 || self.ours.sent && now.2 < was.2)
         {
@@ -85,10 +92,11 @@ impl Session {
     /// command. Asked last before it is sent. `closes`: it is the one that closes a window or a tab.
     pub(crate) fn may_send(&mut self, which: &'static str, closes: bool, until: Moment) -> Result<(), No> {
         let claim = self.ours.claims.get(&self.ours.who).filter(|_| self.ours.listed);
-        let Some(claim) = claim else { return Err(No::Cannot(ELSEWHERE)) };
+        let Some(claim) = claim else { return Err(No::Cannot(UNTOLD)) };
         let in_use = |s: &Session| s.app.get(which, until)?.element().ok_or(Lost::Nothing);
-        let first = in_use(self).and_then(|w| number(w, until)).ok();
-        let cursor = first.filter(|w| claim.wants_cursor(*w)).map(|_| self.cursor(until));
+        let first = in_use(self).and_then(|w| Ok((number(w.clone(), until)?, w))).ok();
+        let cursor =
+            first.as_ref().filter(|(n, _)| claim.wants_cursor(*n)).map(|(_, w)| self.cursor(w, until));
         // From here on it has to be quick, since they can go to another window at any moment.
         let at = in_use(self);
         let theirs: Vec<_> = theirs::uses(self.ears.key(), at.as_ref().ok())
@@ -105,7 +113,9 @@ impl Session {
             Err(_) => InUse::Unknown,
         };
         // It is in the window that was in use as it was asked for.
-        let cursor = cursor.filter(|_| first.map(InUse::Window) == Some(window)).unwrap_or(Cursor::Unknown);
+        let cursor = cursor
+            .filter(|_| first.map(|(n, _)| InUse::Window(n)) == Some(window))
+            .unwrap_or(Cursor::Unknown);
         let may = claim.may(window, cursor, |w, since| {
             theirs.iter().any(|(used, at)| *at > since && (w.is_none() || used.is_none() || *used == w))
         });
@@ -118,32 +128,61 @@ impl Session {
         Ok(())
     }
 
-    fn cursor(&self, until: Moment) -> Cursor {
+    /// Where the cursor is, with this window in use. An app that draws its text itself can name nothing, or only the window. In a dialog
+    /// that means that no field has it.
+    fn cursor(&self, window: &El, until: Moment) -> Cursor {
         let el = match self.app.get("AXFocusedUIElement", until).map(|f| f.element()) {
-            Err(Lost::Nothing) => return Cursor::Free,
-            Ok(Some(el)) => el,
+            Err(Lost::Nothing) => None,
+            Ok(Some(el)) => Some(el),
             _ => return Cursor::Unknown,
         };
-        let Ok(role) = el.get("AXRole", until).map(|r| r.text()) else { return Cursor::Unknown };
-        match el.get("AXValue", until) {
-            Ok(value) if FIELDS.contains(&role.as_str()) => {
-                if value.text().is_empty() {
-                    Cursor::Free
-                } else {
-                    Cursor::InText
-                }
+        let says = |el: &El, name| el.get(name, until).map(|v| v.text()).unwrap_or_default();
+        let role = el.as_ref().map_or_else(|| "AXWindow".to_owned(), |el| says(el, "AXRole"));
+        let free = match role.as_str() {
+            role if FIELDS.contains(&role) => {
+                let value = el.and_then(|el| el.get("AXValue", until).ok()).map(|v| v.text());
+                return value
+                    .map_or(Cursor::Unknown, |v| if v.is_empty() { Cursor::Free } else { Cursor::InText });
             }
-            _ if FIELDS.contains(&role.as_str()) => Cursor::Unknown,
-            _ if matches!(role.as_str(), "AXWebArea" | "AXGroup" | "AXUnknown") => Cursor::Unknown,
-            _ => Cursor::Free,
-        }
+            "AXWindow" | "AXSheet" => {
+                let (role, sort) = (says(window, "AXRole"), says(window, "AXSubrole"));
+                let modal = window.get("AXModal", until).is_ok_and(|v| v.flag() == Some(true));
+                clock::trace(&format!("nothing in it has the cursor: {role}, {sort}, modal {modal}"));
+                modal || role == "AXSheet" || ["AXDialog", "AXSystemDialog"].contains(&&*sort)
+            }
+            role => NO_TEXT.contains(&role),
+        };
+        if free { Cursor::Free } else { Cursor::Unknown }
     }
 }
 
+/// What has the cursor and holds no text of its own.
+const NO_TEXT: [&str; 13] = [
+    "AXButton",
+    "AXCheckBox",
+    "AXRadioButton",
+    "AXPopUpButton",
+    "AXMenuButton",
+    "AXDisclosureTriangle",
+    "AXLink",
+    "AXSlider",
+    "AXIncrementor",
+    "AXTable",
+    "AXOutline",
+    "AXList",
+    "AXBrowser",
+];
+
 /// The window server's number of this window, or of the one that it is a sheet of.
-fn number(mut window: El, until: Moment) -> Result<u64, Lost> {
+fn number(window: El, until: Moment) -> Result<u64, Lost> {
+    numbered(window, until).map(|(_, n)| n)
+}
+
+/// The same, and which one that is.
+fn numbered(mut window: El, until: Moment) -> Result<(El, u64), Lost> {
     while window.get("AXRole", until)?.text() == "AXSheet" {
         window = window.get("AXParent", until)?.element().ok_or(Lost::Unclear)?;
     }
-    window.window().and_then(|n| u64::try_from(n).ok()).ok_or(Lost::Unclear)
+    let number = window.window().and_then(|n| u64::try_from(n).ok()).ok_or(Lost::Unclear)?;
+    Ok((window, number))
 }

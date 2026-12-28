@@ -205,6 +205,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     }
     /// The person asks for it by a key.
     @objc func askNow() { ask(asks("Sheet", 0)) }
+    @objc func askApart() { ask(asks("Soon", 0)) }
     @objc func minimise() {
         NSApp.keyWindow?.styleMask.insert(.miniaturizable)
         NSApp.keyWindow?.miniaturize(nil)
@@ -271,6 +272,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
         file.addItem(withTitle: "Save", action: #selector(save), keyEquivalent: "s").target = self
         file.addItem(withTitle: "Shut it", action: #selector(shutIt), keyEquivalent: "w").target = self
         file.addItem(withTitle: "Rename", action: #selector(askNow), keyEquivalent: "r").target = self
+        file.addItem(withTitle: "Rename apart", action: #selector(askApart), keyEquivalent: "d").target = self
         file.addItem(withTitle: "Minimise", action: #selector(minimise), keyEquivalent: "m").target = self
         file.addItem(withTitle: "Export", action: nil, keyEquivalent: "").submenu = export
         for menu in [NSMenu(title: window.title), file] {
