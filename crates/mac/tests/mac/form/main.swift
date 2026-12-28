@@ -48,6 +48,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     let second = NSWindow(
         contentRect: NSRect(x: 200, y: 200, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
     let asked = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+    let whole = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
     let news = NSButton(checkboxWithTitle: "News", target: nil, action: nil)
     let plan = NSPopUpButton()
     /// Three whose lists come up late, as in an app that is busy, and one that doesn't.
@@ -94,6 +95,7 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
             window.orderBack(nil)
         }
         if someone { offersSecond() }
+        offersWhole()
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { told("click"); return $0 }
         // The letter A, and not the Escape that shuts a list.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { if $0.keyCode == 0 { told("a letter") }; return $0 }
@@ -115,6 +117,20 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
             told("two windows")
         }
         asked.resume()
+    }
+
+    /// Asked by a signal, its window goes to a desktop of its own, as large as the screen.
+    func offersWhole() {
+        signal(SIGUSR2, SIG_IGN)
+        whole.setEventHandler { [self] in
+            window.styleMask.insert(.resizable)
+            window.collectionBehavior = .fullScreenPrimary
+            window.toggleFullScreen(nil)
+        }
+        whole.resume()
+        NotificationCenter.default.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: window, queue: nil) { _ in
+            told("full screen")
+        }
     }
 
     func fill() {

@@ -18,6 +18,7 @@ use engine::{Call, Engine, Limits, Outcome};
 use form::Form;
 use mac_hands::{Mac, clock, front, helper};
 use objc2::MainThreadMarker;
+use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
 use objc2_core_graphics::{
     CGEvent, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGWindowLevelKey,
 };
@@ -50,10 +51,11 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let folder = std::env::temp_dir().join(format!("thirdhand-engine-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let tests: [(&str, Test); 4] = [
+        let tests: [(&str, Test); 5] = [
             ("the form", works),
             ("a list that comes late is waited for, and shut", late),
             ("what the person chooses in our list isn't ours", theirs_in_our_list),
+            ("their windows lie as before after a list", their_windows),
             ("a Chrome just started", starts),
         ];
         let failed = tests.into_iter().filter(|(name, test)| {
@@ -209,6 +211,70 @@ fn theirs_in_our_list(folder: &Path) {
         std::thread::park_timeout(Duration::from_millis(1100));
     }
     println!("       they chose in our list {chosen} times in 10");
+}
+
+/// A list from behind brings its app's window over theirs for a moment. After it they lie as before: with Finder's between two of
+/// theirs, with their app on a desktop of its own, and with the form on one, where the person isn't.
+fn their_windows(folder: &Path) {
+    let mut wrong = Vec::new();
+    for (n, how) in ["Finder's between theirs", "their app in full screen", "the form in full screen"]
+        .into_iter()
+        .enumerate()
+    {
+        let form = form::open(folder, 60 + n);
+        let bring = |pid: u32| {
+            let app = NSRunningApplication::runningApplicationWithProcessIdentifier(pid as i32).unwrap();
+            app.activateWithOptions(NSApplicationActivationOptions::empty());
+            form::wait("it to be in front", || (form::front() == Some(pid)).then_some(()));
+        };
+        let signal = |name: &str, pid: u32| {
+            assert!(Command::new("kill").args([name, &pid.to_string()]).status().unwrap().success());
+        };
+        if n == 0 {
+            signal("-USR1", form.theirs);
+            form::wait("two windows", || form.told_by(1).iter().any(|t| t == "two windows").then_some(()));
+            assert!(Command::new("open").arg(std::env::temp_dir()).status().unwrap().success());
+            form::wait("Finder in front", || form::front().filter(|f| *f != form.theirs));
+        } else {
+            if n == 2 {
+                bring(form.run);
+            }
+            signal("-USR2", [form.theirs, form.run][n - 1]);
+            form::wait("full screen", || {
+                form.told_by(2 - n).iter().any(|t| t == "full screen").then_some(())
+            });
+        }
+        bring(form.theirs);
+        // A change of desktops takes its time to be drawn.
+        std::thread::park_timeout(Duration::from_secs(2));
+        let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
+        engine.look(&call(), Some("Contract"), None, None);
+        let before = form::lying();
+        println!("       {how}: {before:?}, the form is {}, theirs {}", form.run, form.theirs);
+        for want in ["Business", "Team", "Business"] {
+            let told = form.told().len();
+            let steps = json!([{"do": "choose", "target": "Quick", "text": want}]);
+            let out = engine.act(&call(), "Contract", &steps);
+            let (from, mut last) = (clock::now(), Vec::new());
+            while clock::now().since(from) < Duration::from_millis(1200) {
+                let now: Vec<_> = form::lying().into_iter().filter(|w| before.contains(w)).collect();
+                if now != last {
+                    println!("       {:.0?} after it {now:?}", clock::now().since(from));
+                    last = now;
+                }
+                std::thread::park_timeout(Duration::from_millis(5));
+            }
+            let told = form.told().split_off(told);
+            println!("       {want}: {:?}, the form says {told:?}", out.receipts);
+            let chosen = matches!(out.receipts.last(), Some(Receipt::Confirmed(_)));
+            let front = form::front();
+            if !chosen || last != before || front != Some(form.theirs) || !out.borrowed.is_empty() {
+                wrong
+                    .push(format!("{how}, {want}: {:?}, windows {last:?}, in front {front:?}", out.receipts));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// Chooses in this list, and says how the step ended and when the list came up and went, by a clock of the test's own.
