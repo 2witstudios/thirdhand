@@ -193,14 +193,16 @@ fn how_long_reading_takes() {
 }
 
 /// An app may raise a window again long after it has shown it, mostly on a busy computer. There the
-/// person's next click would land in it.
+/// person's next click would land in it. And a field that gets the focus brings its window up with it.
 #[test]
 #[ignore = "opens windows and takes the front"]
 fn what_an_app_raises_later_goes_back() {
     let folder = folder("raised");
     let (engine, call) = at_full();
     let click = serde_json::json!([{ "do": "click", "target": "Before" }]);
-    for (n, over_before) in [true, false].into_iter().enumerate() {
+    let text = serde_json::json!([{ "do": "type", "target": "Name", "text": "Ada" }]);
+    for (n, (over_before, step)) in [(true, &click), (false, &click), (false, &text)].into_iter().enumerate()
+    {
         let form = open(&folder, n, "form");
         let theirs = shown(form.front().unwrap());
         let other = shown(form.hands.find("Contract").unwrap().run);
@@ -228,11 +230,11 @@ fn what_an_app_raises_later_goes_back() {
             // Raised before anything was done in it: that is how the person has it.
             raise();
             assert!(stays(300), "nobody works in it, and it was put back");
-            let done = engine.act(&call, "Contract", &click);
+            let done = engine.act(&call, "Contract", step);
             assert!(stays(500), "it lay there before: {}", done.text);
             continue;
         }
-        let done = engine.act(&call, "Contract", &click);
+        let done = engine.act(&call, "Contract", step);
         assert!(!over(), "{}", done.text);
         let took = (0..20)
             .map(|_| {

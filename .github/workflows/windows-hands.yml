@@ -146,7 +146,7 @@ jobs:
         timeout-minutes: 6
         run: python app/windows/suite/boxes.py ${{ matrix.app }}
       - name: A field that gets the focus brings nothing over the person's window
-        if: (success() || failure()) && startsWith(matrix.app, 'win') && matrix.app != 'winui'
+        if: success() || failure()
         timeout-minutes: 5
         run: python app/windows/suite/raised.py ${{ matrix.app }}
 
