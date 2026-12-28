@@ -173,11 +173,12 @@ fn an_app_that_is_there_stays_as_it_is() {
     // A link that leads nowhere, one to an app of ours, and an app of somebody else.
     for to in ["nowhere", "../made/thirdhand.app"] {
         symlink(to, &at).unwrap();
-        mac.fails(&script, "something else is at");
+        mac.fails(&script, "what is at ");
         std::fs::remove_file(&at).unwrap();
     }
     program(&at.join("Contents/MacOS/thirdhand"), "");
-    mac.fails(&script, "something else is at");
+    mac.fails(&script, "what is at ");
+
     std::fs::write(at.join("Contents/ours"), "").unwrap();
     let (worked, said) = mac.runs(&script);
     assert!(worked && said.contains("thirdhand update"), "{said}");

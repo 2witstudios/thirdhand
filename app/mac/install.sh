@@ -28,7 +28,8 @@ install() {
   # It would be root's, and not of the one who sits here.
   [ "$(/usr/bin/id -u)" != 0 ] || fail "run this again without sudo"
   if [ -e "$APP" ] || [ -L "$APP" ]; then
-    { [ ! -L "$APP" ] && ours "$APP"; } || fail "something else is at $APP"
+    { [ ! -L "$APP" ] && ours "$APP"; } ||
+      fail "what is at $APP isn't the app that we signed, or it was changed. Move it away and run this again"
     echo "Third Hand is here already. For the newest version: $APP/Contents/MacOS/thirdhand update"
     return
   fi
