@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::asking::{self, Exactly, Words};
 pub use crate::deed::No;
 use crate::deed::{Offer, PERSON, barred, deed, never, offer, yes_to};
+use crate::done_on::untold;
 use crate::folders::looks_into;
 use crate::found::Found;
 use crate::hands::{Action, App, Moment, Ticket};
@@ -17,7 +18,7 @@ use crate::names;
 use crate::own::asks_with;
 use crate::place::{Place, Site};
 pub use crate::question::{Ask, Question, Said};
-use crate::reach::{Cursor, Thing, cursor, reach};
+use crate::reach::{Cursor, Thing, blind, cursor, reach};
 use crate::reason::hint;
 use crate::risk::{self, Risk};
 use crate::rules::{Answer, By, Caller, What, Where};
@@ -190,7 +191,7 @@ impl Guard {
         if let Err(verdict) = arrives(table, app, &there) {
             return verdict;
         }
-        if let Some(no) = forbidden(app, action, view) {
+        if let Some(no) = forbidden(app, action, view, table.puts) {
             return Verdict::Never(no);
         }
         let mut ruling = table.rule(&deed);
@@ -354,7 +355,7 @@ fn title(app: &App, action: &Action, view: &View) -> String {
 }
 
 /// What no rule allows.
-fn forbidden(app: &App, action: &Action, view: &View) -> Option<No> {
+fn forbidden(app: &App, action: &Action, view: &View, puts: bool) -> Option<No> {
     // What a page asks for in the browser's own field stands beside it, and the field can be without a name.
     let asks = |c: &Control| {
         let around = asks_with(app, c, view).unwrap_or_default();
@@ -378,15 +379,14 @@ fn forbidden(app: &App, action: &Action, view: &View) -> Option<No> {
             "The cursor is in a password field, where thirdhand does nothing. Click somewhere else first.";
         return Some(No::new(why, PASSWORDS));
     }
+    if puts && matches!(action, Action::Menu(_)) && blind(&cursor(view)) {
+        return Some(No::new(untold(view), PASSWORDS));
+    }
     let why = reach(app, action, view).iter().find_map(|thing| match thing {
         Thing::Written(Cursor::In(c)) | Thing::Set(c, _) | Thing::Picked { of: c, .. } if secret(c) => {
             Some("thirdhand doesn't type passwords. Ask the person to.")
         }
-        // Another computer's screen, or a field in a frame: whatever has the cursor there, it isn't told.
-        Thing::Written(Cursor::In(c)) if !c.role.acts() || c.role == Role::Image => Some(
-            "The cursor is in something thirdhand can't see into, so nothing is typed. Click a field first.",
-        ),
-        Thing::Written(Cursor::Unseen | Cursor::Nowhere) if view.focus.is_some() => Some(UNTOLD),
+        Thing::Written(at) if blind(at) => Some(untold(view)),
         _ => None,
     });
     why.map(|why| No::new(why, PASSWORDS))
@@ -394,7 +394,5 @@ fn forbidden(app: &App, action: &Action, view: &View) -> Option<No> {
 
 /// No list of options that we opened stays open.
 const TIDIES: &str = "always/tidies";
-/// Nothing is typed into a password field, nor where it can't be told whether it is one, nor pasted into a window itself.
-pub(crate) const PASSWORDS: &str = "always/passwords";
-pub(crate) const UNTOLD: &str = "It can't be told what the cursor is in, so no text is put in or taken out there. \
-    Click the control first, or use a menu item for it.";
+/// Nothing is typed into a password field, nor where it can't be told whether it is one.
+const PASSWORDS: &str = "always/passwords";

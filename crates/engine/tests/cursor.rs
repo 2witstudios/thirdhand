@@ -9,7 +9,7 @@ use common::{Desk, ONCE_MORE};
 use engine::receipt::Receipt;
 use engine::rules::{Answer, Caller, Level, Rule, What};
 use hands::fake::{Does, FakeApp, w};
-use hands::{Action, Id, Role};
+use hands::{Action, Id, Kind, Place, Role};
 
 const NOTE: u64 = 1002;
 const PASSWORD: u64 = 1003;
@@ -226,4 +226,32 @@ fn what_the_app_says_from_behind_comes_first() {
     let asked = asked(&desk);
     assert!(asked.len() == 1 && asked[0].contains("Delete account"), "{asked:?}");
     assert!(landed(&desk) == [Some(Id(NOTE))] && desk.record().is_empty(), "{}", out.text);
+}
+
+/// The page went nowhere: it is the cursor that is somewhere else, or that can't be told.
+#[test]
+fn a_cursor_off_the_page_is_said_to_be_that() {
+    for (cursor, said) in [
+        (Id(9_999), "It can't be told which website the cursor is on"),
+        (Id(1003), "What has the cursor is on another website"),
+    ] {
+        let widgets = vec![
+            w(Role::Window, "Shop"),
+            w(Role::Page, "Shop").at("https://example.com/"),
+            w(Role::Row, "Offer"),
+            w(Role::Row, "German").at("https://example.com/"),
+        ];
+        let mut app = FakeApp::new(1, "App", widgets);
+        // It stands in a frame.
+        let around = app.widgets[1].control.place.clone();
+        app.widgets[2].control.place = Place::page("https://example.net/", Some(&around));
+        app.app.kind = Kind::Browser;
+        (app.focus, app.mum) = (Some(cursor), Some(0));
+        let mut desk = Desk::new(vec![app]);
+        desk.caller = common::known(Caller::at(Level::Full));
+        desk.person.yes.store(true, Ordering::SeqCst);
+        let out = desk.does(&[("click", "German", ""), ("press", "down", "")]);
+        assert!(out.failed && out.text.contains(said) && landed(&desk).is_empty(), "{}", out.text);
+        assert!(!out.text.contains("The page went"), "{}", out.text);
+    }
 }

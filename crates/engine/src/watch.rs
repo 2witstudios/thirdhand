@@ -13,6 +13,7 @@ use crate::hands::{
     Action, Answer, App, Event, Hands, LONGEST_CALL, Menu, MenuItem, Moment, Person, Scope, Ticket, Trouble,
     What,
 };
+use crate::reach::{blind, cursor};
 use crate::receipt::{Evidence, Reason, Receipt, failed};
 use crate::record::{Front, Who, Window};
 use crate::view::{Control, Id, View};
@@ -321,8 +322,8 @@ impl Lease<'_, '_> {
         loop {
             let mut now = self.watch.read_until(Scope::Visible, end).map_err(Undone::Over)?;
             let soon = self.watch.now() + Duration::from_millis(10);
-            if puts && now.focus.is_none() {
-                // It may take a moment to say. If it doesn't, the cursor is somewhere that can't be told.
+            if puts && (now.focus.is_none() || blind(&cursor(&now))) {
+                // It may take a moment to say, and name its window first. If it doesn't, the cursor is somewhere that can't be told.
                 if soon + takes * 2 + NOTICE < end {
                     self.watch.listen(soon).map_err(Undone::Over)?;
                     continue;

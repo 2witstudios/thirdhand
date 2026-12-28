@@ -2,12 +2,11 @@
 
 use std::time::Duration;
 
-use crate::done_on::{on_cursor, puts};
+use crate::done_on::{on_cursor, puts, sites};
 use crate::filled::{gone, still_filled};
 use crate::find::named;
 use crate::guard::{Case, Permit, Verdict};
 use crate::hands::{Action, Moment, Person, Scope, Ticket};
-use crate::reach::{Cursor, cursor};
 use crate::receipt::{Reason, Receipt, failed};
 use crate::record::Window;
 use crate::rules::By;
@@ -93,7 +92,7 @@ impl<'a> Run<'a> {
             self.watch.linger();
             return acted.inspect_err(|_| self.table.take_back(before));
         }
-        let puts = self.puts || puts(permit.action());
+        let puts = self.table.puts || puts(permit.action());
         let judged = Judged { seen: self.seen.clone(), takes: self.watch.now().since(began), puts };
         let (app, marked, filled) = (self.watch.app.clone(), self.marked, &self.set);
         let came = self.table.noted();
@@ -101,8 +100,9 @@ impl<'a> Run<'a> {
             let (mut action, yes) = permit.unspent();
             on_cursor(&action).then(|| self.cursor.set(view.focus));
             view.aim(&mut action);
-            let told = !puts || cursor(view) != Cursor::Unseen;
-            let sound = told && (!action.commits() || still_filled(filled, view));
+            // Whoever would allow it on another website.
+            let on = |on: &Vec<_>| sites(&app, &action, view).iter().all(|s| on.contains(s));
+            let sound = self.on.as_ref().is_none_or(on) && (!action.commits() || still_filled(filled, view));
             // Another of the name that the step went by came: which one is meant is looked for afresh.
             let twins = |v: &Seen| named(&self.target, v).len();
             let sound = sound && twins(view) <= twins(&self.seen);
@@ -128,7 +128,7 @@ impl<'a> Run<'a> {
     /// Whether it isn't even tried from behind.
     pub(crate) fn only_in_front(&self, action: &Action) -> bool {
         // Whatever is put somewhere has to be seen to go there. The rest is done where the cursor was found.
-        let unsaid = (self.puts || puts(action)) && self.seen.focus.is_none();
+        let unsaid = (self.table.puts || puts(action)) && self.seen.focus.is_none();
         let found = on_cursor(action) && self.cursor.get().is_some();
         (self.stays_in_front || unsaid || found) && !matches!(action, Action::Fold(_))
     }

@@ -153,10 +153,16 @@ fn one_of(all: Vec<&Control>, which: &'static str, view: &View) -> Vec<Thing> {
 /// Where the cursor is.
 pub(crate) fn cursor(view: &View) -> Cursor {
     match view.focus.map(|f| view.get(f)) {
+        Some(Some(c)) => Cursor::In(c.clone()),
         Some(None) => Cursor::Unseen,
-        Some(Some(c)) if !matches!(c.role, Role::Window | Role::Dialog) => Cursor::In(c.clone()),
-        _ => Cursor::Nowhere,
+        None => Cursor::Nowhere,
     }
+}
+
+/// Whether it can't be seen what has the cursor: a window that is all an app names, a frame or another computer's screen
+/// can have a password field in it.
+pub(crate) fn blind(at: &Cursor) -> bool {
+    *at == Cursor::Unseen || matches!(at, Cursor::In(c) if !c.role.acts() || c.role == Role::Image)
 }
 
 fn picked(of: Control, option: Control) -> Thing {
@@ -200,7 +206,7 @@ fn keys(app: &App, chord: &Chord, at: Option<&Control>, view: &View) -> Vec<Thin
     let writing = on.is_some_and(|c| c.role.writes());
     let files = app.kind == Kind::Files;
     match key {
-        _ if at == Cursor::Unseen && chord.puts() => return vec![Thing::Written(at)],
+        _ if chord.puts() && blind(&at) => return vec![Thing::Written(at)],
         "escape" => return escape(app, on, view),
         // What is in the field was maybe written key by key.
         "tab" => return on.and_then(|c| worked_out(c, c.value.clone())).into_iter().collect(),
@@ -337,6 +343,9 @@ fn enter(app: &App, chord: &Chord, at: &Cursor, view: &View) -> Vec<Thing> {
     let (mut all, mut known) = (Vec::new(), true);
     match at {
         Cursor::Unseen => all.push(Thing::Hidden("press Return for something that isn't shown")),
+        Cursor::In(c) if !c.role.acts() => {
+            all.push(Thing::Hidden("press Return in something that isn't shown"))
+        }
         Cursor::Nowhere => known = false,
         Cursor::In(c) if c.role.writes() => {
             // In a large field it begins a new line, or sends it. Only some are known to be for writing in.
