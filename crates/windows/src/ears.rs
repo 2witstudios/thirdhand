@@ -368,6 +368,8 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 touched(true, app);
                 ears().clicked.store(app, SeqCst);
                 ears().escaped.store(false, SeqCst);
+                let on = clicks::under_the_pointer();
+                crate::front::trace(format!("click on {} {:?}", desk::app_of(on), desk::class(on)));
             }
         }
     }

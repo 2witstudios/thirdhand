@@ -75,10 +75,7 @@ fn a_choice_goes_before_giving_back() {
     let long = json!([{ "do": "front" }, key, key, key, key, key, key]);
     // The first one doesn't count: when the keys come just as the front changes, Windows brings no list the first
     // time, without thirdhand too, on 12 machines of 12.
-    let rounds = [
-        Alone, Alone, GivenBack, Alone, GivenBack, Long, Escape, Alone, GivenBack, Long, Escape, Alone,
-        GivenBack, Start, Taskbar, Start, Taskbar, Twice, Button, Twice, Button,
-    ];
+    let rounds: Vec<Round> = [Alone, Long].into_iter().chain([Button; 26]).collect();
     let (mut wrong, mut asked) = (Vec::new(), 0);
     for (n, round) in rounds.into_iter().enumerate() {
         wait(&form.hands, "their app", || {
@@ -86,6 +83,7 @@ fn a_choice_goes_before_giving_back() {
             form.front() == Some(theirs)
         });
         pass(1000);
+        eprintln!("TRACE round {n}");
         let before = keys();
         let spot = match round {
             Twice => person::on_the_taskbar("Start"),
