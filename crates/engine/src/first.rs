@@ -2,9 +2,11 @@
 //! is selected. Whether it is the window that the agent was shown, and untouched since, only the platform can tell.
 
 use crate::chord::Chord;
+use crate::deeds::CLOSES;
 use crate::found::Found;
 use crate::hands::{Action, App, Kind};
-use crate::known::{CLOSES, EDITS, FORMATS, LOOKING, MAKES, TOUCHES};
+use crate::known::{EDITS, FORMATS, LOOKING, MAKES, TOUCHES};
+use crate::letters::{readable, spaced};
 use crate::names::undo;
 use crate::reach::{Thing, reach};
 use crate::risk::{Risk, called, told};
@@ -22,7 +24,9 @@ pub(crate) fn may(kind: Kind, keys: Option<&Chord>, action: &Action) -> bool {
         "o" => !c.shift && !picky,
         _ => false,
     };
-    let refused = |p: &String| [&EDITS, &FORMATS, &TOUCHES, &CLOSES].iter().any(|l| l.names(p)) || undo(p);
+    let closes = |p: &String| CLOSES.has(&spaced(&readable(p)));
+    let refused =
+        |p: &String| [&EDITS, &FORMATS, &TOUCHES].iter().any(|l| l.names(p)) || closes(p) || undo(p);
     match (keys, action) {
         (Some(c), _) | (None, Action::Keys(c, _)) => one(c) && c.cmd != c.ctrl && !c.alt,
         (None, Action::Menu(item)) => {

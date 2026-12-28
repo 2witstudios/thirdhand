@@ -131,8 +131,6 @@ pub(crate) static TOUCHES: List = List::new(
     "\
     insert, table, cells, data, arrange, layer, object, image, style, text, selection, sort, services, replace all",
 );
-/// Items that close more than a dialog. Harmless as buttons, where "Close" only ends that.
-pub(crate) static CLOSES: List = List::new("close, close window, close tab, close all, close all windows");
 /// Items that make something new and leave the rest as it is.
 pub(crate) static MAKES: List = List::new("new, new message, new mail, new folder, new window, new tab");
 /// Menus further in whose items only put something in order.

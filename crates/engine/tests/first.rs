@@ -11,8 +11,8 @@ use common::Desk;
 use common::odd::Odd;
 use engine::rules::{Answer, Caller, Level, Rule, What, Where, Whose};
 use engine::{Engine, Limits};
-use hands::fake::{Does, FakeApp, w};
-use hands::{Hands, Kind, Moment, Role};
+use hands::fake::{Does, FakeApp, Widget, w};
+use hands::{Hands, Id, Kind, Moment, Role};
 
 /// Each step that went, and whether it may go first: if so, when the agent was last shown the app.
 type Went = Arc<Mutex<Vec<Option<Moment>>>>;
@@ -125,6 +125,7 @@ fn a_menu_item_that_touches_nothing_there_may_go_first() {
         (Ordinary, "Notes > Services > Look Up", false),
         (Ordinary, "File > Close", false),
         (Ordinary, "Window > Close all windows", false),
+        (Ordinary, "Datei > Tab schließen", false),
         (Ordinary, "Tools > \u{200b}", false),
         (Ordinary, "\u{200b} > Build", false),
         (Messenger, "Message > Archive", false),
@@ -198,6 +199,28 @@ fn to_save_what_the_agent_did_not_touch_is_asked_about() {
     let (desk, _) = desk(Kind::Ordinary, &save, Level::Ask);
     desk.does(&[("press", "cmd+p", "")]);
     assert!(desk.person.asked.lock().unwrap().iter().all(|q| !q.first.contains("used nothing")));
+}
+
+/// What saving there is asked about anyway stays in the question, and so does no "always" for it.
+#[test]
+fn a_page_that_the_agent_did_not_touch_gets_no_always() {
+    let of = |used: bool| {
+        let page = |c: Widget| c.at("https://example.com/post");
+        let widgets =
+            vec![w(Role::Window, "Posts"), page(w(Role::Page, "Post")), page(w(Role::Area, "Text"))];
+        let mut app = FakeApp::new(1, "Pages", widgets);
+        (app.app.kind, app.focus) = (Kind::Browser, Some(Id(1003)));
+        let mut desk = Desk::new(vec![app]);
+        desk.caller = common::known(Caller::at(Level::Ask));
+        let steps = [("click", "Text", ""), ("press", "cmd+s", "")];
+        let text = desk.does(&steps[usize::from(!used)..]).text;
+        let mut asked = std::mem::take(&mut *desk.person.asked.lock().unwrap());
+        assert_eq!(asked.len(), 1, "{text}");
+        asked.remove(0)
+    };
+    let (used, not) = (of(true), of(false));
+    assert!(used.always.is_some() && !used.first.contains("used nothing"), "{used:?}");
+    assert!(not.always.is_none() && not.first.contains("used nothing"), "{not:?}");
 }
 
 #[test]

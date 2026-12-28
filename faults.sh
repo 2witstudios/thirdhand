@@ -96,15 +96,15 @@ reason-lost@slow ~ watch.rs ~ Trouble::Cannot(why) => failed(format!("It can't b
 stop-unheard@openings ~ opening.rs ~ if let Some(why) = halt() {\n                return Err(why ~ if let Some(why) = halt().filter(|_| false) {\n                return Err(why
 cursor-in-front-unjudged@cursor ~ front.rs ~ view.aim(&mut action); ~
 cursor-forgotten@cursor ~ front.rs ~ on_cursor(&action).then(|| self.cursor.set(view.focus)); ~
-cursor-kept-too-long@cursor ~ run.rs ~ (self.cursor, self.table.puts) = (Cell::default(), false); ~ self.table.puts = false;
+cursor-kept-too-long@cursor ~ run.rs ~ (self.cursor, self.table.chord) = (Cell::default(), None); ~ self.table.chord = None;
 key-on-another-website@cursor ~ front.rs ~ self.on.as_ref().is_none_or(on) && ~
 cursor-taken-for-the-page@cursor ~ run.rs ~ if self.cursor.get().is_none() { MOVED } ~ if true { MOVED }
 window-taken-for-a-place-to-write@text_keys ~ reach.rs ~ !c.role.acts() || c.role == Role::Image) ~ c.role == Role::Image)
 first-answer-taken-for-the-last@text_keys ~ watch.rs ~ (now.focus.is_none() || blind(&cursor(&now))) ~ now.focus.is_none()
 return-in-a-window-by-its-name@text_keys ~ reach.rs ~ c.role.writes() || c.role.acts() && !chord.commands() ~ !chord.commands()
 return-by-the-default-button-alone@text_keys ~ reach.rs ~ if !matches!(at, Cursor::In(c) if c.role.writes() ~ if *at != Cursor::Nowhere && !matches!(at, Cursor::In(c) if c.role.writes()
-text-keys-kept-too-long@text_keys ~ run.rs ~ (self.cursor, self.table.puts) = (Cell::default(), false); ~ self.cursor = Cell::default();
-text-key-by-the-name-beside-it@text_keys ~ steps.rs ~ self.table.puts = chord.puts(); ~
+text-keys-kept-too-long@text_keys ~ run.rs ~ (self.cursor, self.table.chord) = (Cell::default(), None); ~ self.cursor = Cell::default();
+text-key-by-the-name-beside-it@text_keys ~ steps.rs ~ self.table.chord = Some(chord.clone()); ~
 menu-key-where-nobody-says@text_keys ~ guard.rs ~ if puts && blind(&cursor(view)) ~ if puts && blind(&cursor(view)) && matches!(action, Action::Start(_))
 text-key-asked-about-too-soon@cursor ~ risk.rs ~ Thing::Written(Cursor::Nowhere) => None, ~ 
 password-emptied@text_keys ~ guard.rs ~ Thing::Removed(all) if all.iter().any(secret) ~ Thing::Removed(all) if all.len() > 99
@@ -154,21 +154,21 @@ renamed-though-cancelled@renamed ~ engine.rs ~ (!(call.cancelled)()).then(|| ref
 renamed-though-steps-cancelled@renamed ~ engine.rs ~ (!(call.cancelled)()).then(|| refs.borrow_mut() ~ true.then(|| refs.borrow_mut()
 renamed-as-the-front-is-lent@renamed ~ front.rs ~  || self.refs.borrow().another(&self.target, view) ~ 
 renamed-by-a-long-text@renamed ~ whole.rs ~ "| "; ~ "";
-astray-unheard@astray ~ watch.rs ~ self.astray |= events ~ self.astray &= events
-astray-said-again@astray ~ run.rs ~ std::mem::take(&mut self.watch.astray).then_some ~ self.watch.astray.then_some
-close-is-harmless@astray ~ risk.rs ~ && !CLOSES.names(last) ~ 
-close-all-only-shows@astray ~ known.rs ~ close tab, close all, close all windows" ~ close tab"
+astray-untold@astray ~ clicks.rs ~ what.to_tell().is_some()) ~ what.to_tell().is_some() && *what != What::KeyAstray)
+close-is-harmless@astray ~ risk.rs ~ || !CLOSES.has(&spaced(&readable(last))) ~ || true
+close-by-its-whole-name@astray ~ risk.rs ~ CLOSES.has(&spaced(&readable(last))) ~ CLOSES.names(last)
+undo-of-closing-asked@astray ~ risk.rs ~ && (undoes\n            || !CLOSES ~ && (!CLOSES
 first-with-alt@first ~ first.rs ~ && !c.alt ~ 
 first-with-both@first ~ first.rs ~ c.cmd != c.ctrl ~ (c.cmd || c.ctrl)
 first-prints-shifted@first ~ first.rs ~ "p" | "n" => !c.shift ~ "p" | "n" => true
 first-finds-in-mail@first ~ first.rs ~ !c.shift && kind != Kind::Messenger ~ !c.shift
 first-opens-in-mail@first ~ first.rs ~ !c.shift && !picky ~ !c.shift
-first-any-key@first ~ first.rs ~ _ => false,\n    };\n    let refused ~ _ => true,\n    };\n    let refused
+first-any-key@first ~ first.rs ~ _ => false,\n    };\n    let closes ~ _ => true,\n    };\n    let closes
 first-by-the-menu-of-its-key@first ~ first.rs ~ (Some(c), _) | (None, Action::Keys(c, _)) ~ (_, Action::Keys(c, _))
 first-in-edit@first ~ first.rs ~ [&EDITS, &FORMATS ~ [&FORMATS, &FORMATS
-first-in-format@first ~ first.rs ~ &FORMATS, &TOUCHES ~ &TOUCHES
-first-on-the-selection@first ~ first.rs ~ &TOUCHES, &CLOSES ~ &CLOSES
-first-closes@first ~ first.rs ~ &TOUCHES, &CLOSES] ~ &TOUCHES]
+first-in-format@first ~ first.rs ~ &EDITS, &FORMATS, ~ &EDITS,
+first-on-the-selection@first ~ first.rs ~ &FORMATS, &TOUCHES] ~ &FORMATS]
+first-closes@first ~ first.rs ~ || closes(p) ~ 
 first-undoes@first ~ first.rs ~ || undo(p) ~ 
 first-unread@first ~ first.rs ~ told(p) && !refused(p) ~ !refused(p)
 first-by-its-last-name@first ~ first.rs ~ item.path.iter().all(|p| ~ [last].iter().all(|p|

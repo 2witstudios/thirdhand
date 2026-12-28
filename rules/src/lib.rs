@@ -30,8 +30,8 @@ pub const LONGEST_FILE: usize = 400;
 /// answer that doesn't show a window that is gone as it is now. And 77 for an
 /// app that says only in front where its cursor is: a key is judged there by that, and no key puts in text or takes some
 /// out, nor is anything pasted, where nobody can tell. And 67 for a ref that isn't used for what is called something else
-/// since that agent was told of it. And 12 for a key that may have gone to a window which came in front just then, and for
-/// menu items that close one. 105 more for what may go to a window where the agent has used nothing yet, and for the question before
+/// since that agent was told of it. And 8 for a key that may have gone to a window which came in front just then, and for
+/// menu items that close one. 109 more for what may go to a window where the agent has used nothing yet, and for the question before
 /// it saves what the person did there. A change that needs more finds something to take out first.
 pub const MOST_SHIPPED: usize = 13_268;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
