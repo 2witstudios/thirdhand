@@ -36,10 +36,15 @@ fn by_ref(target: &str, world: &World) -> Option<Option<Id>> {
     Some(first.iter().filter(numbered).nth(n.checked_sub(1)?).map(|c| c.id))
 }
 
-/// One that was drawn anew in place of another that has gone goes by the same ref.
+/// One that was drawn anew in place of another that has gone goes by the same ref, and keeps it whatever it is called later,
+/// like one that was there all the time. Whether the person was asked by that name is seen in [`permits`](crate::leave::permits).
 fn anew(id: Id, c: &Control, world: &World) -> bool {
     let first = world.history.first().and_then(|s| s.controls.iter().find(|f| f.id == id));
-    first.is_some_and(|f| (f.role, &f.label) == (c.role, &c.label))
+    let alike = |f: &Control| {
+        let mut seen = world.history.iter().filter(|s| s.run == 1).flat_map(|s| &s.controls);
+        seen.any(|n| n.id == c.id && (n.role, &n.label) == (f.role, &f.label))
+    };
+    first.is_some_and(alike)
         && world.history.iter().any(|s| s.run == 1 && !s.controls.iter().any(|f| f.id == id))
 }
 

@@ -125,6 +125,7 @@ front-taken-for-a-key-that-may-not-go@text_keys ~ front.rs ~ let pastes = !match
 cursor-tried-from-behind@cursor ~ front.rs ~ self.stays_in_front || unsaid || found ~ self.stays_in_front || unsaid
 cursor-recalled-over-what-is-said@cursor ~ seen.rs ~ self.view.focus.or(cursor) ~ cursor.or(self.view.focus)
 loading-not-waited-for ~ run.rs ~ if self.told.loading {\n                calm = ~ if self.told.loading && false {\n                calm =
+loading-said-twice@shut ~ run.rs ~ times(&self.told, t) > times(was, t) ~ times(was, t) == 0
 loading-for-ever ~ run.rs ~ (calm + appear).min(began + open) ~ (calm + appear).max(began)
 loaded-and-given-up ~ run.rs ~ (calm + appear).min(began + open) ~ (calm.max(began)).min(began + open)
 similar-is-taken ~ find.rs ~ plain(&c.label) == want).collect() ~ plain(&c.label).starts_with(&want)).collect()
