@@ -115,10 +115,12 @@ func menus() -> [String] {
     return all.filter { $0[kCGWindowOwnerPID] as? pid_t == pid && ($0[kCGWindowLayer] as? Int ?? 0) > 0 }.map { "level \($0[kCGWindowLayer] ?? "?") \(($0[kCGWindowIsOnscreen] as? Bool ?? false) ? "on" : "off") alpha \($0[kCGWindowAlpha] ?? "?")" }
 }
 func popUps(_ el: AXUIElement) -> String { "options \(items(el).count), menu \(menu(el) == nil ? "none" : "there"), expanded \(get(el, "AXExpanded").map { "\($0)" } ?? "-"), on the screen \(look().menu), all \(menus())" }
+// Found while its window was on this desktop: AXWindows leaves out those on another.
+var kept: AXUIElement?
 func elsewhere(_ how: String) {
     say("== \(how): in front \(front() == writer), menus of the app \(menus())")
     for round in 0..<6 {
-        guard let el = find("Plan") else { say("\(how): the pop-up can't be found"); return }
+        guard let el = find("Plan") ?? kept else { say("\(how): the pop-up can't be found"); return }
         let had = Set(lines(typed)), known = lines(log).count, was = shown(el), changes = lock.withLock { fronts.count }
         let before = popUps(el), spaces = lock.withLock { desktops }
         let t = ms(); DispatchQueue.global(qos: .userInteractive).async { _ = act(el, "AXPress") }
@@ -141,7 +143,7 @@ func elsewhere(_ how: String) {
         nap(300); _ = t
     }
     // Told to shut as soon as its options are read, seen or not; then told again, and the pop-up too, with none open.
-    guard let el = find("Plan") else { return }
+    guard let el = find("Plan") ?? kept else { return }
     var gone: [Double] = [], left = 0, again: [Int32] = []; let known = lines(log).count, was = shown(el), spaces = lock.withLock { desktops }, changes = lock.withLock { fronts.count }
     for _ in 0..<20 {
         DispatchQueue.global(qos: .userInteractive).async { _ = act(el, "AXPress") }
@@ -156,13 +158,12 @@ func elsewhere(_ how: String) {
 func all() {
     until(20000) { find("Plan") != nil }; guard find("Plan") != nil else { say("NO LISTS"); return }
     let run = NSRunningApplication(processIdentifier: pid)!, window = kids(app, "AXWindows").first!
-    person(); elsewhere("behind")
-    AXUIElementSetAttributeValue(window, "AXMinimized" as CFString, kCFBooleanTrue); nap(1500); person(); elsewhere("minimised")
-    AXUIElementSetAttributeValue(window, "AXMinimized" as CFString, kCFBooleanFalse); nap(1500); person()
-    run.hide(); nap(1000); person(); elsewhere("hidden")
-    run.unhide(); nap(1000); person()
-    kill(writer, SIGUSR1); nap(3000); elsewhere("their app in full screen")
-    kill(writer, SIGUSR1); nap(3000); person()
+    kept = find("Plan"); person()
+    kill(writer, SIGUSR1); nap(3000); say("found by its window: \(find("Plan") != nil)"); elsewhere("their app in full screen")
+    kill(writer, SIGUSR1); nap(3000); person(); nap(1000)
+    run.activate(options: []); until(2000) { front() == pid }
+    let whole = AXUIElementSetAttributeValue(window, "AXFullScreen" as CFString, kCFBooleanTrue).rawValue; nap(3000)
+    person(); nap(3000); say("the form in full screen: said \(whole), is \(get(window, "AXFullScreen").map { "\($0)" } ?? "-"), found by its window: \(find("Plan") != nil)"); elsewhere("the form in full screen")
 }
 // Where one key of theirs goes while the front is lent for 150 ms and nothing else is done, and what keeps it out.
 final class Holds: NSPanel { override var canBecomeKey: Bool { true } }
