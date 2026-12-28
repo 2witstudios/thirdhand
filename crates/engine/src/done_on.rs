@@ -12,7 +12,7 @@ use crate::place::{Place, Site};
 use crate::reach::{Cursor, Thing, cursor, reach};
 use crate::receipt::Receipt;
 use crate::run::Run;
-use crate::view::{Control, Role, View};
+use crate::view::{Control, FileWindow, Role, View};
 
 /// Where a step is done: wherever anything is that it reaches. What isn't a control is where the cursor is. Without
 /// a cursor it is the page that the window shows; with one that can't be seen, a page that can't be told.
@@ -41,7 +41,7 @@ fn missing(app: &App, action: &Action, things: &[Thing], on: &[Place], view: &Vi
         // Nor is anything that reaches nothing.
         && !things.iter().all(reloads)
         && !lets_be(app, action, things, view)
-        && windows(action, view).iter().any(|window| shown(window).is_empty())
+        && windows(action, view).iter().any(|window| shown(window, action, view).is_empty())
 }
 
 /// Whether it is in no page, or in one that can't be told.
@@ -76,23 +76,42 @@ fn seen(app: &App, action: &Action, things: &[Thing], view: &View) -> Vec<Place>
     }
     on.extend(things.is_empty().then(itself));
     if app.kind == Kind::Browser && on.iter().all(own_or_untold) && !lets_be(app, action, things, view) {
-        on.extend(windows(action, view).into_iter().flat_map(shown));
+        on.extend(windows(action, view).into_iter().flat_map(|window| shown(window, action, view)));
     }
     on
 }
 
+/// What it is done to, or else what has the cursor.
+fn used(action: &Action, view: &View) -> Option<Control> {
+    let on = action.control().map(|c| view.get(c.id).unwrap_or(c).clone());
+    on.or_else(|| if let Cursor::In(c) = cursor(view) { Some(c) } else { None })
+}
+
 /// The windows that a browser's own buttons, menus and keys can be about: the one they or the cursor are in, or else any.
 fn windows<'v>(action: &Action, view: &'v View) -> Vec<&'v [Control]> {
-    let cursor = if let Cursor::In(c) = cursor(view) { Some(c.id) } else { None };
-    let id = action.control().map(|c| c.id).or(cursor);
+    let id = used(action, view).map(|c| c.id);
     let all = || view.controls.chunk_by(|_, next| next.depth > 0);
     let its = all().find(|window| window.iter().any(|c| Some(c.id) == id));
     its.map_or_else(|| all().collect(), |window| vec![window])
 }
 
-/// The pages that a window shows.
-fn shown(window: &[Control]) -> Vec<Place> {
-    distinct(window.iter().map(|c| &c.place).filter(|p| p.pages().len() == 1).cloned())
+/// The pages that a window shows. In a window for files it is the page that asked, for what that asks with alone: a key in
+/// the list there deletes a file of the person's.
+fn shown(window: &[Control], action: &Action, view: &View) -> Vec<Place> {
+    let on = used(action, view);
+    let within = |w: &&FileWindow| {
+        let dialog = view.dialog(w.open).unwrap_or_default();
+        on.as_ref().is_some_and(|on| dialog.iter().any(|c| c.id == on.id))
+    };
+    if let (Some(w), Some(on)) = (view.file_windows.iter().find(within), &on) {
+        return w.page.iter().filter(|_| w.asks_with(on, view)).cloned().collect();
+    }
+    // Without a cursor it can be in there as well as on the page behind.
+    if on.is_none() && view.file_windows.iter().any(|w| window.iter().any(|c| c.id == w.open)) {
+        return Vec::new();
+    }
+    let pages = window.iter().map(|c| &c.place).filter(|p| p.pages().len() == 1);
+    distinct(pages.cloned())
 }
 
 /// Whether a browser's page has nothing to do with it: it goes somewhere else, or only moves the cursor.
@@ -121,6 +140,7 @@ pub(crate) fn puts(action: &Action) -> bool {
         Action::Keys(chord, _) => chord.puts(),
         Action::Menu(item) => item.path.last().is_some_and(|l| pastes(l)),
         Action::Press(c) => pastes(&c.label),
+        Action::Pick { of, option } => of.role == Role::MenuButton && pastes(&option.label),
         _ => false,
     }
 }

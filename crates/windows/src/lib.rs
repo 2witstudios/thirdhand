@@ -22,6 +22,7 @@ mod clock;
 mod cursor;
 mod desk;
 mod ears;
+mod files;
 mod focus;
 mod front;
 mod held;
@@ -45,6 +46,7 @@ mod start_menu;
 mod taken;
 mod turn;
 mod uia;
+mod used;
 
 use session::Session;
 

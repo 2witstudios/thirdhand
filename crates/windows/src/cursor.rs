@@ -6,6 +6,7 @@ use windows::Win32::UI::Accessibility::{
     UIA_IsTextPatternAvailablePropertyId, UIA_IsValuePatternAvailablePropertyId,
 };
 
+use crate::classic;
 use crate::desk::{self, Win};
 use crate::read::{self, Node};
 use crate::session::Session;
@@ -18,7 +19,10 @@ impl Session {
     /// each of its windows says so of its own, and also while the cursor is in the address bar.
     pub(crate) fn focus(&self, windows: &[Win]) -> Option<Id> {
         let window = desk::focus_of(windows.first()?.handle)?;
-        let has = |n: &&Node| n.window == window && n.control.role.acts();
+        // The field in a box with a list isn't told, only the box is.
+        let inside =
+            |n: &Node| n.control.role == Role::Combo && classic::field(n).is_some_and(|(f, _)| f == window);
+        let has = |n: &&Node| n.control.role.acts() && (n.window == window || inside(n));
         let node = self.nodes.values().find(has).or_else(|| self.drawn(desk::root(window)));
         // A list isn't told, only its rows are. Keys pressed in one go to the row that is selected.
         let mut rows = self.nodes.values().filter(|n| n.host == window && n.control.selected);

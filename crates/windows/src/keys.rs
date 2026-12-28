@@ -139,7 +139,7 @@ pub(crate) fn press(
     s.sure(window)?;
     let Some(node) = node else { return Err(No::Front) };
     s.sent(window, closes, None, brings);
-    if !post(&keys, node.window) {
+    if !post(&keys, classic::field(&node).map_or(node.window, |f| f.0)) {
         return Err(No::Front);
     }
     Ok(Answer::Shown)

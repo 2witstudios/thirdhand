@@ -13,7 +13,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow};
 
 use crate::session::Session;
-use crate::{No, apps, bar, clock, desk, ears, focus, kinds, lock, quirks};
+use crate::{No, apps, bar, clock, desk, ears, focus, kinds, lock, quirks, used};
 
 /// So many agents are kept. One whose claim is gone has to use something again.
 const MOST: usize = 64;
@@ -73,7 +73,7 @@ pub(crate) fn person(window: Option<isize>) {
 /// Whether they did it after that, in this window or, without one, in the app. `born`: see [`Facts`].
 fn used_after(pid: u32, window: Option<u64>, born: Option<u64>, since: Moment) -> bool {
     let since = ears::tick().saturating_sub(clock::now().since(since).as_millis() as u64);
-    let Some(window) = window else { return ears::used_since(pid, since) };
+    let Some(window) = window else { return used::since(pid, since) };
     pressed(&lock(&THEIRS), window, born, since)
 }
 

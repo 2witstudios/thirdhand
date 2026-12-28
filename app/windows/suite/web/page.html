@@ -38,7 +38,7 @@ $("category").addEventListener("change",e=>S.category=e.target.value);
 $("phased").addEventListener("change",e=>S.phased=e.target.checked);
 document.querySelectorAll("[name=when]").forEach(r=>r.addEventListener("change",e=>S.when=e.target.value));
 document.addEventListener("change",()=>setTimeout(send));document.addEventListener("input",()=>setTimeout(send));
-$("shots").addEventListener("change",e=>{S.files=[...e.target.files].map(f=>f.name);$("status").textContent=S.files.length+" screenshots added"});
+$("shots").addEventListener("change",e=>{S.files=[...e.target.files].map(f=>`${f.name} ${f.size}`);e.target.value="";$("status").textContent=S.files.length+" screenshots added"});
 $("build").onclick=()=>{$("build").setAttribute("aria-expanded","true");$("builds").hidden=false;$("builds").textContent="Loading…";setTimeout(()=>{$("builds").replaceChildren(...["41","42","43"].map(n=>{const o=document.createElement("div");o.role="option";o.textContent="Build "+n;o.onclick=()=>{S.build=n;$("build").textContent="Build "+n;$("builds").hidden=true;$("build").setAttribute("aria-expanded","false");send()};return o}))},600)};
 const track=on=>{$("tracks").hidden=!on;$("track").setAttribute("aria-expanded",on)};$("track").onclick=()=>track(true);
 [...$("tracks").children].forEach(o=>o.onclick=()=>{S.track=$("track").textContent=o.textContent;track(false);send()});

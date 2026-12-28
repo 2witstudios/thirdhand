@@ -7,7 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Barrier, Mutex, MutexGuard, Once, OnceLock};
 
 use app_store::brief::Brief;
 use app_store::mcp::Tools;
@@ -28,6 +28,10 @@ pub struct Apple {
     fake: Arc<Mutex<Fake>>,
     before: Arc<Mutex<Option<Before>>>,
     pub files: Arc<Mutex<Vec<u8>>>,
+    /// Where the first write of each copy of the tool waits for the other's, if it is to.
+    pub writes_meet: Arc<OnceLock<Barrier>>,
+    /// Whether this copy has met it.
+    met: Arc<Once>,
 }
 
 impl Apple {
@@ -50,6 +54,12 @@ impl Apple {
 
 impl Wire for Apple {
     fn send(&self, request: &Request) -> Sent {
+        // Before the practice copy is taken, or the other couldn't get as far.
+        if let Some(meet) = self.writes_meet.get().filter(|_| request.method != "GET") {
+            self.met.call_once(|| {
+                meet.wait();
+            });
+        }
         let fake = self.fake();
         if let Some(then) = self.before.lock().unwrap().as_mut() {
             then(request, &fake);
@@ -144,7 +154,7 @@ impl Client {
     /// With more secrets than the three of the brief.
     pub fn with(fake: Fake, more: &[(&str, &str)]) -> Client {
         let (fake, before, files) = (Arc::new(Mutex::new(fake)), Arc::default(), Arc::default());
-        let apple = Apple { fake, before, files };
+        let apple = Apple { fake, before, files, writes_meet: Arc::default(), met: Arc::new(Once::new()) };
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let n = COUNT.fetch_add(1, Ordering::Relaxed);
         let own = std::env::temp_dir().join(format!("app-store-attack-{}-{n}", std::process::id()));
@@ -158,7 +168,7 @@ impl Client {
 
     fn at(apple: Apple, more: &[(&str, &str)], keeps: PathBuf) -> Client {
         let ((theirs, to), (from, out)) = (pipe().unwrap(), pipe().unwrap());
-        let wire = apple.clone();
+        let wire = Apple { met: Arc::new(Once::new()), ..apple.clone() };
         let mut secrets = json!({});
         for name in ["ASC_KEY", "DEMO_NAME", "DEMO_PASSWORD"] {
             secrets[name] = json!(secret(name).unwrap());

@@ -7,6 +7,7 @@ use crate::choosing::{choice, command, opened, pick, row};
 use crate::deeds::{CLOSES, acts};
 use crate::found::Found;
 use crate::habit::habit;
+use crate::handing;
 use crate::hands::{Action, App, Kind};
 use crate::known::{FORMATS, LOOKING, OPENS, SORTS};
 use crate::letters::{disguised, readable, spaced};
@@ -94,8 +95,15 @@ impl Risk {
 
 /// Why a person should decide on this. Nothing if all of it is known to do no harm.
 pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Option<Found> {
-    let mut found = distinct(reach(app, action, view).iter().filter_map(|thing| {
-        let mut one = judged(app, thing, view)?;
+    let things = reach(app, action, view);
+    let mut found = distinct(things.iter().filter_map(|thing| {
+        // A button that opens files does that also if its name is one that does no harm.
+        let opens = |c: &Control| view.file_windows.iter().any(|w| w.open == c.id);
+        let by_mark = || match thing {
+            Thing::Used(c) if opens(c) => Some(Found::new(Risk::Upload, format!("click {}", title(c)))),
+            _ => None,
+        };
+        let mut one = judged(app, thing, view).or_else(by_mark)?;
         let hands_over = thing.controls().iter().any(|c| hands_over(app, c, view));
         one.risks.extend(hands_over.then_some(Risk::Upload));
         Some(one)
@@ -112,6 +120,7 @@ pub(crate) fn of(app: &App, action: &Action, view: &View, marked: bool) -> Optio
     let mut all = Found::all(risks, titles.join(" and "))?;
     (all.habit, all.to, all.sale) = (habit, to, sale);
     all.says = distinct(found.into_iter().flat_map(|f| f.says));
+    handing::note(app, action, view, &things, &mut all);
     Some(all)
 }
 
