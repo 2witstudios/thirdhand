@@ -126,6 +126,14 @@ fn a_choice_goes_before_giving_back() {
             switch_to(shown(theirs));
             form.front() == Some(theirs)
         });
+        if round == Own {
+            // Their two windows lie one behind the other, whichever they were in last.
+            let two = person::both_shown(theirs);
+            assert!(two.len() == 2, "their second window isn't there");
+            switch_to(two[1]);
+            pass(100);
+            switch_to(two[0]);
+        }
         pass(1000);
         // Half of them at once, as the test does; the others some ms later.
         let late = if n % 2 == 0 { 0 } else { [5, 10, 15, 20, 30, 45, 60, 90][n / 2 % 8] };
@@ -193,7 +201,7 @@ fn a_choice_goes_before_giving_back() {
                 return;
             }
             press(VK_MENU, false);
-            for _ in 0..2 + n % 2 {
+            for _ in 0..if round == Own { 1 + n % 2 } else { 2 + n % 2 } {
                 tap(VK_TAB);
             }
         };

@@ -281,3 +281,15 @@ pub(crate) fn window_in_front() -> isize {
     // SAFETY: takes nothing.
     unsafe { GetForegroundWindow() }.0 as isize
 }
+
+pub(crate) fn both_shown(run: u64) -> Vec<HWND> {
+    let (mut last, mut all) = (None, Vec::new());
+    // SAFETY: the name outlives the call, and it takes handles.
+    while let Ok(next) = unsafe { FindWindowExW(None, last, w!("ContractForm"), None) } {
+        if run_of(next) == Some(run) && unsafe { IsWindowVisible(next) }.as_bool() {
+            all.push(next);
+        }
+        last = Some(next);
+    }
+    all
+}
