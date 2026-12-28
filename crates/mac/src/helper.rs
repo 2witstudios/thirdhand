@@ -11,7 +11,8 @@ use std::sync::mpsc::{Receiver, channel};
 use engine::hands::{LONGEST_CALL, Moment};
 
 use crate::ax::El;
-use crate::{clock, lock, popups, quirks, windows};
+use crate::windows::Menus;
+use crate::{clock, lock, popups, quirks};
 
 const ASKED: &str = "--shut-what-is-open";
 
@@ -56,8 +57,9 @@ pub(crate) fn ready() -> bool {
 }
 
 /// Tells it that this app is about to open a list. True once it knows.
-pub(crate) fn about(pid: i32) -> bool {
-    tell(&pid.to_string())
+pub(crate) fn about(menus: &Menus) -> bool {
+    let all = std::iter::once(menus.pid.into()).chain(menus.before.iter().copied());
+    tell(&all.map(|n: i64| n.to_string()).collect::<Vec<_>>().join(" "))
 }
 
 /// Tells it that nothing is open any more.
@@ -91,9 +93,12 @@ pub fn served() -> bool {
             break;
         }
     }
-    if let Some(pid) = open.parse().ok().filter(|pid| windows::menu_is_open(*pid)) {
-        let until = clock::now() + LONGEST_CALL * 2;
-        popups::shut(pid, menu(&El::app(pid), 0, until).as_ref(), until);
+    let mut said = open.split(' ').filter_map(|n| n.parse::<i64>().ok());
+    if let Some(pid) = said.next().and_then(|pid| i32::try_from(pid).ok()) {
+        let (menus, until) = (Menus { pid, before: said.collect() }, clock::now() + LONGEST_CALL * 2);
+        if menus.open() {
+            popups::shut(&menus, menu(&El::app(pid), 0, until).as_ref(), until);
+        }
     }
     true
 }

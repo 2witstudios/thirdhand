@@ -36,16 +36,19 @@ struct Order {
 
 static ORDER: Mutex<Option<Order>> = Mutex::new(None);
 
-/// What the window server says of all windows on the screen, the front one first. No app is asked.
-fn told() -> Option<CFRetained<CFArray<CFDictionary<CFString, CFType>>>> {
-    let all = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly, 0)?;
+/// The windows on the screen.
+const HERE: CGWindowListOption = CGWindowListOption::OptionOnScreenOnly;
+
+/// What the window server says of these windows, the front one first. No app is asked.
+fn told(which: CGWindowListOption) -> Option<CFRetained<CFArray<CFDictionary<CFString, CFType>>>> {
+    let all = CGWindowListCopyWindowInfo(which, 0)?;
     // SAFETY: it is a list of such dictionaries, as its documentation says.
     Some(unsafe { CFRetained::cast_unchecked(all) })
 }
 
 /// The same windows, each with its level. Nothing if it can't be known.
-fn shown() -> Vec<(Window, i64)> {
-    let Some(all) = told() else { return Vec::new() };
+fn shown(which: CGWindowListOption) -> Vec<(Window, i64)> {
+    let Some(all) = told(which) else { return Vec::new() };
     let windows = all.iter().filter_map(|w| {
         let number = |key| w.get(key).and_then(|v| v.downcast_ref::<CFNumber>().and_then(CFNumber::as_i64));
         // SAFETY: names that the system defines and never changes.
@@ -58,9 +61,36 @@ fn shown() -> Vec<(Window, i64)> {
 
 /// Whether the app has a menu on the screen. If it can't be known, it isn't taken to be shut.
 pub(crate) fn menu_is_open(pid: i32) -> bool {
-    let all = shown();
+    let all = shown(HERE);
+    all.is_empty() || menus(&all, pid).next().is_some()
+}
+
+/// The numbers of the menus among these that are this app's.
+fn menus(all: &[(Window, i64)], pid: i32) -> impl Iterator<Item = i64> {
     let level = i64::from(CGWindowLevelForKey(CGWindowLevelKey::PopUpMenuWindowLevelKey));
-    all.is_empty() || all.iter().any(|(w, at)| w.pid == pid && *at == level)
+    all.iter().filter(move |(w, at)| w.pid == pid && *at == level).map(|(w, _)| w.id)
+}
+
+/// The menus an app has before a list of its opens, on any desktop. macOS 26 keeps one that nobody can see, so there an open one is
+/// known only by being new (run 52221833586).
+pub(crate) struct Menus {
+    pub(crate) pid: i32,
+    pub(crate) before: Vec<i64>,
+}
+
+impl Menus {
+    pub(crate) fn of(pid: i32) -> Menus {
+        Menus { pid, before: menus(&shown(CGWindowListOption::OptionAll), pid).collect() }
+    }
+
+    /// Whether another one is open now, on this desktop or on another, where it takes the person's keys unseen.
+    pub(crate) fn open(&self) -> bool {
+        if menu_is_open(self.pid) {
+            return true;
+        }
+        let all = shown(CGWindowListOption::OptionAll);
+        all.is_empty() || menus(&all, self.pid).any(|id| !self.before.contains(&id))
+    }
 }
 
 /// Which windows there are, as far as it matters for whether the person called an app.
@@ -102,7 +132,7 @@ pub(crate) fn lying() -> Option<Lying> {
     let dock =
         NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str("com.apple.dock"));
     let dock = dock.firstObject()?.processIdentifier();
-    let all = told()?;
+    let all = told(HERE)?;
     // SAFETY: names that the system defines and never changes.
     let (owner, layer, alpha, bounds) =
         unsafe { (kCGWindowOwnerPID, kCGWindowLayer, kCGWindowAlpha, kCGWindowBounds) };
@@ -131,14 +161,14 @@ pub(crate) fn lying() -> Option<Lying> {
 
 /// The ordinary windows over the app's own. None if it has none on the screen: then nothing was covered in order.
 fn over(pid: i32) -> Vec<Window> {
-    let all: Vec<Window> = shown().into_iter().filter(|(_, level)| *level == 0).map(|(w, _)| w).collect();
+    let all: Vec<Window> = shown(HERE).into_iter().filter(|(_, level)| *level == 0).map(|(w, _)| w).collect();
     all.iter().position(|w| w.pid == pid).map_or_else(|| all.clone(), |first| all[..first].to_vec())
 }
 
 /// Whether those of these windows that are still there lie over the app's own as they did. Others may have come since:
 /// Finder shows two for a moment as it opens one. Otherwise the order they lie in now.
 fn is_as_it_was(pid: i32, lay: &[Window]) -> Result<(), Vec<Window>> {
-    let there: Vec<Window> = shown().into_iter().map(|(w, _)| w).collect();
+    let there: Vec<Window> = shown(HERE).into_iter().map(|(w, _)| w).collect();
     let mut now = over(pid);
     now.retain(|w| lay.contains(w));
     let same = now.iter().eq(lay.iter().filter(|w| there.contains(w)));
