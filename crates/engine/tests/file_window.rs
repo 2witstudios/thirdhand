@@ -143,7 +143,7 @@ fn a_cursor_or_a_button_that_nobody_can_tell_is_asked_as_unclear() {
             // Some of these are refused, which is no way either.
             let out = desk.does(&[("press", key, "")]);
             let told = asked(&desk).iter().any(|q| q.what.contains("it can't be told which"));
-            assert!(told || out.text.contains("so nothing is typed"), "{focus:?} {key}: {}", out.text);
+            assert!(told || out.failed && asked(&desk).is_empty(), "{focus:?} {key}: {}", out.text);
             assert!(desk.record().is_empty(), "{focus:?} {key}");
         }
     }
