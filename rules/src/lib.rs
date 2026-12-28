@@ -36,7 +36,7 @@ pub const MOST_SHIPPED: usize = 12_999;
 /// nobody gets. That left room for the mends of what was found wrong before the release, and 100 more were for what an agent
 /// does in the app the person is using. Since then the limit is what is used, and it rises only for a measured reason named
 /// in the PR. The last 175 are for the person's keyboard: 850 of the 1,001 keys they typed in another window of an app went
-/// into the agent's.
+/// into the agent's. And 17 for a box that doesn't say whether it is on.
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
@@ -44,7 +44,7 @@ const APART: [(&[&str], usize); 8] = [
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
-    (&["crates/windows/", "app/windows/"], 6_775),
+    (&["crates/windows/", "app/windows/"], 6_792),
     // The last 312 are 279 for a whole kind of control on web pages that a press did nothing to, and 33 for a stop key that
     // another program has. What can go is taken out next, and the limit is what is left. 21 more are for the name that a
     // person sees beside a control which has none itself.
