@@ -23,7 +23,7 @@ def at_first(runs):
     return f"{sum(r['right'] and not r['first'] for r in runs)} of {len(runs)} | {round(statistics.median(ms))} ({max(ms)}) ms, {round(statistics.median(f['calls'] for f in firsts))}"
 
 def main(files):
-    runs = [json.loads(l) for f in files for l in open(f, encoding="utf-8")]; groups = collections.OrderedDict()
+    runs = [json.loads(l) for f in files for l in open(f, encoding="utf-8")]; runs = [r for r in runs if not r.get("past")]; groups = collections.OrderedDict()
     for r in runs: groups.setdefault(r["system"], collections.OrderedDict()).setdefault(r["job"], collections.OrderedDict()).setdefault(r["tool"], []).append(r)
     for system, jobs in groups.items():
         print(f"\n### {system}\n\n| Job | Tool | Right at the first try | Its time, median (longest), and calls | Right in the end | Time, median (longest) | Calls | Characters | Wanted to ask | The person lost, in how many runs |\n|---|---|---|---|---|---|---|---|---|---|")

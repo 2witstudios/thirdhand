@@ -75,7 +75,19 @@ Measured on hosted macOS 26 on 2026-12-27, 30 choices for each way, while a simu
   | 0.15 to 0.16 s | 26 | 5 | 25 | 11 |
 
   None took two and no click was lost. All together it is 0.05 keys for each opening on macOS 26 and 0.09 on macOS 15; 0.2 is allowed.
-- **The rule that follows, not measured yet:** after 10 s without a pause of 1.0 s, take the first gap of 0.25 s, and only if none comes within 3 s more, one of 0.15 s. The shortest gaps took a key in 16 of 51 openings, the longer ones in 0 of 19. That is few: it still allows for up to 15% (95%). The simulated person never stops for more than 0.26 s inside a phrase, so the new rule has to be measured with one who also pauses between words as people do.
+- **The rule that follows, decided on 2026-12-27 and not measured yet:** 1.0 s for up to 10 s, then the first pause of 0.35 s in up to 10 s more, and the answer says so. (Before, 0.25 s for 3 s and then 0.15 s was meant to follow.) The shortest gaps took a key in 16 of 51 openings, the longer ones in 0 of 19, which still allows for up to 15% (95%).
+- **People who type do give a pause of 1.0 s, and it isn't free either.** Worked out by `proof/witness/pauses.py` from published timings: 500 people writing an essay ([KLiCKe](https://github.com/terryyutian/KLiCKe-Corpus)) and 56 copying a text ([neuroQWERTY MIT-CSXPD](https://physionet.org/content/nqmitcsxpd/1.0.0/), those without Parkinson's). The agent comes at any moment less than 1.0 s after a key or click; the mean over the people:
+
+  | | Writing | Copying | Our simulated person |
+  |---|---|---|---|
+  | 1.0 s comes within 3, 5, 10 s | 50, 67, 86% | 58, 74, 89% | 41, 59, 83% |
+  | 0.35 s comes within 10 s | 99.7% | 99.9% | 100% |
+  | Keys lost in 100 openings after 1.0 s | 3.2 (at worst 9.4) | 4.8 (13.1) | 0.6 (3.4) |
+  | after 0.35 s | 8.7 (24.6) | 9.2 (25.7) | 3.7 (10.5) |
+  | after 0.15 s | 18.8 (53.7) | 12.1 (33.0) | 19.7 (60.8) |
+
+  The keys lost are a calculation, not a count: a key counts if it falls between 30 and 67 ms after the pause was long enough, and at worst within 105 ms, by the times measured above. Neither set has the pointer's movement, so 0.5 s of it before each click is a guess. The copying group is a clinic's, and slow: 352 ms between two keys against 173.
+- **So our simulated person pauses as often as people do, and is too kind about when they go on.** People often stop for longer than 0.35 s inside a phrase and type on; ours never stop there for more than 0.26 s. What is measured with them after 0.35 s would look better than it is. Nor do the persons differ: 1.0 s within 10 s comes for 79 to 83% of the time with each of the five, and for a tenth of the writers in less than 72%.
 - **An open list can take a Copy, and then they paste the older text without noticing.** That is worse than a lost letter, which they see. No length of pause rules it out: in seed 43 on macOS 15 the list was opened 2.2 s into a pause, and they pressed Copy 19 ms after it had taken the keyboard. It counts as one key, the wrong paste later as its consequence, and results name lost copies apart from other keys. (The simulated person copies and never cuts. The 50 runs on each system were made before copies were named, so only this one is known.)
 - **Everything slow comes before the wait for a pause,** the helper's start too, and the pause is looked at once more right before the press.
 - **Their windows go back in this order:** the front app's top one by `AXRaise`; then the other apps' that belong under all of the front app's, from the lowest up; then, only if the front app has a second window, `activate` with all windows, which keeps their order; then the other apps' that belong in between. Any other app's window lands just under the top one, whatever it is asked. The front app's second window must not be raised by itself: it has the keyboard until the top one is raised again. A window between two of the front app's lower ones ends up over both. In order counts only when it held for 0.1 s, and if it isn't, the answer says so.

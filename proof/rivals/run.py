@@ -1,6 +1,7 @@
 """The ten jobs, by each tool in turn, while the simulated person works in front.
 
   run.py RUNS JOB|all TOOL...     JOB can be several with " + " between them. RUNS is how many, or one part of them as 3-3; every run's calls, answers and records go to build/rivals/raw.jsonl
+  --past-failures                 for finding faults, and never for the table: our two leave out a step that failed and go on with the next
 """
 import itertools, json, pathlib, sys, time
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parent.parent; sys.path[:0] = [str(HERE), str(ROOT / "proof/apps"), str(ROOT / "proof/witness")]
@@ -25,10 +26,10 @@ def once(tool, job, seed):
         w.step(job); tool.begin(); t = time.perf_counter(); answer = tool.do(job, app); ms = round((time.perf_counter() - t) * 1000)
         ok = right(job, app, answer); time.sleep(.5); w.step("nothing"); report = w.end()
         return {"system": SYSTEM, "tool": tool.name, "version": s.about["serverInfo"], "job": job, "run": seed, "right": ok, "unsuited": not ok and bool(tool.refusal) and tool.refusal in answer, "ms": ms, "calls": s.calls - calls, "first": tool.first, "characters": s.characters - characters,
-                "pictures": s.pictures - pictures, "answer": answer, "ways": tool.ways, "asked": tool.questions(), "record": [r for r in app.rows() if r["what"] not in ("key", "focus", "focus lost")][-40:], "person": report}
+                "past": getattr(tool, "past", False), "pictures": s.pictures - pictures, "answer": answer, "ways": tool.ways, "asked": tool.questions(), "record": [r for r in app.rows() if r["what"] not in ("key", "focus", "focus lost")][-40:], "person": report}
     finally: w.p.kill(); app.close()
 
-def main(runs, jobs, names):
+def main(runs, jobs, names, past=False):
     """One job after another, and in each all the tools on one machine: hosted machines differ more in speed than some tools do."""
     RAW.parent.mkdir(parents=True, exist_ok=True)
     if WINDOWS: here.put_away(*HOSTED)
@@ -36,6 +37,7 @@ def main(runs, jobs, names):
         for job, name in itertools.product(jobs, names):
             if TOOLS[name].only and job not in TOOLS[name].only: continue
             tool = TOOLS[name]()
+            if past: tool.past = True
             for seed in runs:
                 r = once(tool, job, seed); raw.write(json.dumps(r, ensure_ascii=False) + "\n"); raw.flush(); lost = r["person"]["lost"]
                 print("right" if r["right"] else "won't" if r["unsuited"] else "WRONG", f"{tool.name}: {job}, {r['ms']} ms, {r['calls']} calls, {f'the first try {r['first']}' if r['first'] else 'one try'}, {r['characters']} characters; lost {len(lost)}", *r["ways"], *(f"ASKED {q}" for q in r["asked"]), *sorted({l['what'][:90] for l in lost})[:3], flush=True)
@@ -46,4 +48,6 @@ def numbers(runs):
     """5 is runs 1 to 5, and 3-4 is the third and fourth. The number is also the person's seed, so parts made on several machines add up to the same runs."""
     first, last = map(int, runs.split("-")) if "-" in runs else (1, int(runs)); return range(first, last + 1)
 
-if __name__ == "__main__": main(numbers(sys.argv[1]), JOBS if sys.argv[2] == "all" else sys.argv[2].split(" + "), sys.argv[3:])
+if __name__ == "__main__":
+    past = "--past-failures" in sys.argv; runs, jobs, *names = [a for a in sys.argv[1:] if a != "--past-failures"]
+    main(numbers(runs), JOBS if jobs == "all" else jobs.split(" + "), names, past)

@@ -53,18 +53,17 @@ class Thirdhand(Tool):
         # The same counting as `Server`, over the prototype's own client.
     calls = characters = pictures = 0; about = {"serverInfo": {"name": "thirdhand", "version": "the prototype"}}; asked = ()
     def close(self): self.agent.c.close()
-    FAILED = r"step (\d+) \(.*?\) failed: (.*)"
+    FAILED = r"step (\d+) \(.*?\) failed: (.*)"; past = False
     def act(self, app, *steps):
         """If its answer says to try again or to look again, it gets that, from the step that failed on, as the others get what their guides say: four tries in all."""
-        text, steps = "", list(steps)
-        for _ in range(4):
-            more = self.once(app, *steps); text += more; failed = re.search(self.FAILED, more)
+        text, steps, tries = "", list(steps), 0
+        while steps:
+            more = self.once(app, *steps); text += more; failed = re.search(self.FAILED, more); tries += 1
             if not failed: break
-            self.again()
-            if "Look again in a moment" in more: text += self.look(app)
-            elif "Try again in a few seconds" in failed[2]: time.sleep(3)
+            wait, steps = "Look again in a moment" in more, steps[int(failed[1]) - 1:]; self.again()
+            if tries < 4 and (wait or "Try again in a few seconds" in failed[2]): text += self.look(app) if wait else time.sleep(3) or ""
+            elif self.past: self.ways.append(f"FAILED {' '.join(steps[0])}: {failed[2]}"); steps, tries = steps[1:], 0
             else: break
-            steps = steps[int(failed[1]) - 1:]
         return text
     def look(self, app): self.calls += 1; text = self.agent.look(app)[1]; self.characters += len(text); return text
     def once(self, app, *steps):
