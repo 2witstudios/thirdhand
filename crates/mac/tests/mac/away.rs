@@ -496,13 +496,42 @@ fn all() {
     let kept = behind::keep(&form);
     println!("RESULT the label is kept: {}", kept.is_some());
     behind::changes(&t.engine, &form, "awake", kept.as_ref());
+    let words = folder.join("words.txt");
+    std::fs::write(&words, "Some plain words").unwrap();
+    assert!(Command::new("open").args(["-g", "-a", "TextEdit"]).arg(&words).status().unwrap().success());
+    assert!(Command::new("open").args(["-g", "-a", "System Settings"]).status().unwrap().success());
+    pause(5000);
+    let others = ["TextEdit", "System Settings", "Electron", "Finder"].map(|name| (name, pid(name)));
+    behind::others(&t.engine, "awake", &others);
+    let button = behind::button(&form, "Go");
+    behind::press(&form, "awake", button.as_ref());
     everything(&mut t, "awake", &form, &heard, &folder);
 
     sh("pmset displaysleepnow");
     pause(4000);
+    behind::others(&t.engine, "display asleep", &others);
+    behind::press(&form, "display asleep", button.as_ref());
     everything(&mut t, "display asleep", &form, &heard, &folder);
 
-    sh("caffeinate -u -t 2");
+    let told = form.told().len();
+    let mut wake = Command::new("caffeinate").args(["-u", "-t", "2"]).spawn().unwrap();
+    behind::again(&t.engine, "the display wakes", clock::now());
+    wake.wait().unwrap();
+    println!("RESULT done late, once it was awake: {:?}", form.told().split_off(told));
+    pause(2000);
+    // The display goes off while the question is open, and the yes comes then. Once it is awake the step is tried again.
+    let first = || {
+        sh("pmset displaysleepnow");
+        pause(4000);
+        println!("       when the yes comes: {}", state());
+    };
+    behind::asked(&t.engine, &form, "a yes after the display went off", &first);
+    let told = form.told().len();
+    let mut wake = Command::new("caffeinate").args(["-u", "-t", "2"]).spawn().unwrap();
+    behind::again(&t.engine, "the display wakes after that yes", clock::now());
+    wake.wait().unwrap();
+    println!("RESULT done late, once it was awake: {:?}", form.told().split_off(told));
+    behind::asked(&t.engine, &form, "the same step once it is awake", &|| ());
     pause(2000);
     println!("       woken: {}; theirs was {}", state(), form.theirs);
     // The lock comes while the question is open, and the yes only then. The form's text changes meanwhile too.
@@ -515,6 +544,8 @@ fn all() {
         println!("       when the yes comes: {}", state());
     };
     behind::asked(&t.engine, &form, "a yes after the lock came", &first);
+    behind::others(&t.engine, "locked", &others);
+    behind::press(&form, "locked", button.as_ref());
     behind::changes(&t.engine, &form, "locked", kept.as_ref());
     everything(&mut t, "locked", &form, &heard, &folder);
 

@@ -59,6 +59,67 @@ fn app(form: &Form) -> Kept {
     unsafe { AXUIElement::new_application(form.run as i32) }
 }
 
+/// The form's button of this name, found while nothing is locked.
+pub(crate) fn button(form: &Form, name: &str) -> Option<Kept> {
+    let mut open = list(&app(form), "AXWindows").ok()?;
+    while let Some(el) = open.pop() {
+        if text(&el, "AXRole").as_deref() == Ok("AXButton") && text(&el, "AXTitle").as_deref() == Ok(name) {
+            return Some(el);
+        }
+        open.extend(list(&el, "AXChildren").unwrap_or_default());
+    }
+    None
+}
+
+/// Presses it as macOS lets any program do, without a line of thirdhand's: does the app hear it?
+pub(crate) fn press(form: &Form, state: &str, kept: Option<&Kept>) {
+    let Some(kept) = kept else { return println!("RESULT {state}: no button was kept") };
+    let (told, from) = (form.told().len(), clock::now());
+    // SAFETY: a name goes in and an error comes out.
+    let error = unsafe { kept.perform_action(&CFString::from_static_str("AXPress")) };
+    let took = since(from);
+    std::thread::park_timeout(Duration::from_secs(1));
+    let (heard, name) = (form.told().split_off(told), text(kept, "AXTitle"));
+    println!(
+        "RESULT {state}: a press on the button found before: {error:?}, {took}, the form heard {heard:?}, its name now {name:?}"
+    );
+}
+
+/// Other kinds of app: what a look gives, and what macOS says of their windows. Only how much was read is written down, and how it begins.
+pub(crate) fn others(engine: &Engine, state: &str, apps: &[(&str, u32)]) {
+    for (name, pid) in apps {
+        let from = clock::now();
+        let out = engine.look(&call(), Some(name), None, None);
+        let took = since(from);
+        // SAFETY: takes any number.
+        let app = unsafe { AXUIElement::new_application(*pid as i32) };
+        let windows = list(&app, "AXWindows").map(|w| w.len());
+        let begins: String = out.text.replace('\n', " / ").chars().take(120).collect();
+        println!(
+            "RESULT {state}: {name} ({pid}): {took}, failed {}, {} lines, macOS says {windows:?} windows: {begins}",
+            out.failed,
+            out.text.lines().count()
+        );
+    }
+}
+
+/// How long after `from` the form can be read again.
+pub(crate) fn again(engine: &Engine, state: &str, from: Moment) {
+    let end = from + Duration::from_secs(15);
+    let mut first = None;
+    while clock::now() < end {
+        let out = engine.look(&call(), Some("Contract"), None, None);
+        if out.text.contains("\"Go\"") {
+            return println!(
+                "RESULT {state}: the form is read again after {}; before that: {first:?}",
+                since(from)
+            );
+        }
+        first.get_or_insert(out.text.replace('\n', " / "));
+    }
+    println!("RESULT {state}: not read again within 15 s: {first:?}");
+}
+
 /// The form's label that says "Ready", found while nothing is locked. Its window is given too.
 pub(crate) fn keep(form: &Form) -> Option<(Kept, Kept)> {
     let window = list(&app(form), "AXWindows").ok()?.into_iter().next()?;
