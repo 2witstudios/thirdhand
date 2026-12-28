@@ -327,3 +327,41 @@ fn a_key_that_nobody_knows_the_place_of_is_on_no_website() {
         assert!(out.text.contains("REFUSED") && desk.record().is_empty(), "{own}: {}", out.text);
     }
 }
+
+/// A window for files that is another website's, or nobody's that is known: `choose` doesn't say that it is there.
+#[test]
+fn choose_does_not_tell_of_another_websites_window() {
+    for page in [None, Some(Place::page("https://evil.example.net/", None))] {
+        for (target, never) in [("Photo", false), ("Photo", true), ("Open", false), ("Open", true)] {
+            for bare in [false, true] {
+                let mut desk = desk();
+                if never {
+                    only(&mut desk);
+                }
+                let mut world = desk.fake.world();
+                let mut photo = w(Role::Button, "Photo");
+                (photo.control.depth, photo.control.place) = (2, on_site());
+                world.apps[0].widgets.push(photo);
+                let last = world.apps[0].widgets.pop().unwrap();
+                world.apps[0].widgets[2] = Widget {
+                    control: hands::Control {
+                        id: world.apps[0].widgets[2].control.id,
+                        ..last.control.clone()
+                    },
+                    ..last
+                };
+                let opens = world.apps[0].opens.as_mut().unwrap();
+                (opens.page, opens.bare) = (page.clone(), bare);
+                drop(world);
+                let out = desk.does(&[("choose", target, PATH)]);
+                println!("{page:?} {target} {never} {bare}: {}", out.text.lines().nth(1).unwrap());
+                let said = out.text.split("Window now").next().unwrap().to_lowercase();
+                assert!(
+                    out.failed && !said.contains("window for files"),
+                    "{page:?} {target} {never}: {}",
+                    out.text
+                );
+            }
+        }
+    }
+}

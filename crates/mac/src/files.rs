@@ -108,7 +108,7 @@ impl Files {
         {
             if front::has(app) {
                 // The person has the front back sooner than that.
-                return Err(No::Cannot("the window for files has only just come. Do it once more"));
+                return Err(No::Cannot("its window has only just come. Do it once more"));
             }
             ears::wait(until.min(ready), || None::<()>);
         }

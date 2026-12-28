@@ -1,13 +1,16 @@
 //! A file for a website in one step: its button is pressed, the file is put into the system's window for files, and that
 //! is told to open it. The person is asked as for any step that gives a file.
 
+use crate::guard::Verdict;
 use crate::hands::{Action, Kind, Scope};
+use crate::place::Place;
 use crate::receipt::{Reason, Receipt, failed};
 use crate::run::{MOVED, Run};
 use crate::view::{Control, FileWindow, Id};
 
 const OTHER: &str =
     "A window for files is open already. Choose the file with its button that opens, or cancel it.";
+const NOT_NOW: &str = "It can't be used now, so nothing was done. Try again later.";
 const NONE: &str = "It was pressed, and no window for files came up. It can still come: look \
     again before you press anything else, and if it isn't there then, press the button again.";
 const UNTOLD: &str = "A window for files came, and it can't be told which website asked for it, so nothing was chosen in it. Cancel \
@@ -26,12 +29,27 @@ impl Run<'_> {
         whole && button && self.watch.app.kind == Kind::Browser
     }
 
+    /// Whether the agent may hear of this window for files: it may be on the page that asked, and the guard would let it use
+    /// this control, or ask.
+    pub(crate) fn hears(&self, window: &FileWindow, c: &Control) -> bool {
+        let page = window.page.clone().unwrap_or_else(|| Place::page("", None));
+        self.guard.enters(self.table, &self.watch.app, &page).is_ok()
+            && !matches!(self.judge(Action::Press(c.clone()), None), Verdict::Never(_))
+    }
+
     /// The window for files whose button this is.
     fn opens(&self, open: Id) -> Option<&FileWindow> {
         self.seen.file_windows.iter().find(|w| w.open == open)
     }
 
     pub(crate) fn give(&mut self, of: &Control, path: &str) -> Result<Receipt, Receipt> {
+        // That a website asks for a file is told only to whom may be there.
+        if self.seen.file_windows.iter().any(|w| !self.hears(w, of)) {
+            return Err(match self.judge(Action::Press(of.clone()), None) {
+                Verdict::Never(no) => self.refused(no),
+                _ => failed(NOT_NOW),
+            });
+        }
         let mut open = of.clone();
         if self.opens(of.id).is_none() {
             if !self.seen.file_windows.is_empty() {

@@ -10,7 +10,6 @@ use crate::guard::Verdict;
 use crate::handing::withheld;
 use crate::hands::{Action, Menu, MenuItem, Scope};
 use crate::names;
-use crate::place::Place;
 use crate::receipt::{Evidence, Reason, Receipt, failed, number};
 use crate::run::Run;
 use crate::step::{Step, Verb};
@@ -60,12 +59,9 @@ impl<'a> Run<'a> {
         // whom the guard would let press it, or ask.
         let app = &self.watch.app;
         let asleep = self.seen.file_windows.iter().find(|w| w.asleep && w.open == c.id);
-        if let Some(window) = asleep.filter(|_| self.watch.person().front.theirs == Some(app.run)) {
-            let page = window.page.clone().unwrap_or_else(|| Place::page("", None));
-            let there = self.guard.enters(self.table, app, &page).is_ok();
-            if there && !matches!(self.judge(Action::Press(c.clone()), None), Verdict::Never(_)) {
-                return Err(failed(THERE));
-            }
+        let theirs = self.watch.person().front.theirs == Some(app.run);
+        if asleep.is_some_and(|w| theirs && self.hears(w, &c)) {
+            return Err(failed(THERE));
         }
         // The guard says why, to whoever may hear what is in that window.
         let why = names_pages(app, self.table) && withheld(&Action::Press(c.clone()), &self.seen).is_some();
