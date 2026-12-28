@@ -355,6 +355,10 @@ impl Session {
         if is.role != control.role || is.label != control.label || is.secure != control.secure {
             return Err(No::Changed);
         }
+        // It was judged by where it led.
+        if is.role == Role::Link && is.value != control.value {
+            return Err(No::Changed);
+        }
         if is.disabled { Err(No::Disabled) } else { Ok(now) }
     }
 

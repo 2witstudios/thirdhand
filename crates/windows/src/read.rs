@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use engine::hands::Moment;
-use engine::place::Place;
+use engine::place::{Place, Site};
 use engine::view::{Control, Role, Tick};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::{BS_DEFPUSHBUTTON, ES_MULTILINE};
@@ -48,6 +48,8 @@ pub(crate) struct Around {
     pub(crate) row: bool,
     /// The app's own window, or the page this is in.
     pub(crate) place: Place,
+    /// That page's address, which a link's is compared with. Nobody else is told it.
+    pub(crate) page: String,
     pub(crate) popup: Option<Key>,
     pub(crate) list: Option<Key>,
     /// In a menu bar.
@@ -139,6 +141,7 @@ impl Walk {
         let Some(mut node) = node(e, (number, sort(e).0), &class, around) else { return };
         let (role, open) = (node.control.role, node.open);
         let framed = around.place.is_page();
+        let mut page = around.page.clone();
         if role == Role::Page {
             // The site is told. The rest of the address can hold a password.
             let address = std::mem::take(&mut node.control.value);
@@ -147,6 +150,7 @@ impl Walk {
                 return;
             }
             node.control.place = Place::page(&address, Some(&around.place));
+            page = address;
         }
         if role == Role::Page && !framed {
             self.busy |= pages::busy(e);
@@ -161,6 +165,7 @@ impl Walk {
             host: node.host,
             row: around.row || role == Role::Row,
             place: node.control.place.clone(),
+            page,
             popup: if open { Some(node.key.clone()) } else { around.popup.clone() },
             list: if sort(e) == UIA_ListControlTypeId { Some(node.key.clone()) } else { around.list.clone() },
             bar: sort(e) == UIA_MenuBarControlTypeId,
@@ -261,6 +266,7 @@ fn node(e: &Element, key: Key, class: &str, around: &Around) -> Option<Node> {
             c.value.clear();
             c.tick = Some(tick(e, c.role == Role::Radio));
         }
+        Role::Link => c.leads = Site::linked(&c.value, &around.page),
         Role::Slider => c.value = rounded(e),
         Role::Stepper if c.value.is_empty() => c.value = rounded(e),
         Role::Popup if c.value.is_empty() && !secure => c.value = chosen(e),
