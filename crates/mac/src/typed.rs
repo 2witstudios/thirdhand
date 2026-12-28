@@ -1,5 +1,6 @@
 //! Whether a key of the person's may have gone to an app while that had their keyboard by our doing. Only when a key was pressed is
-//! ever known here, never which. macOS counts some of them late, so a key goes by its own time and not by when it was learned of.
+//! ever known here, never which. The time that macOS gives for it is when it took the key in, which is when it goes to one app or
+//! another. A key that was held back before that comes that much later, for everyone (macOS 26, run 52217048063).
 
 use std::sync::Mutex;
 

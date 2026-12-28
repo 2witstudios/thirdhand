@@ -242,7 +242,8 @@ just before. Nothing else here opens a menu: no context menu, no menu button on 
 - **The front never changes, but two things can be noticed.** The app's window comes over the person's with the list and is put
   back after it, and the list takes the keys that are pressed while it stands. With a key of the person's every 10 ms (run
   52212610875, 256 of 256 opened, read and shut) the window lay over theirs, by the kind of list, for 47 to 60 ms in the median on
-  macOS 15 and 101 at most, and for 52 to 111 on macOS 26 and 198 at most.
+  macOS 15 and 101 at most, and for 52 to 111 on macOS 26 and 198 at most. With nobody typing it was 32 to 41 ms on macOS 26, and 58
+  at most (120 openings, run 52217048063).
 - **So it needs a pause of the person's:** 1.0 s without a key, a click or a movement, looked at once more right before the press.
   Anything they do after that breaks it off.
 - **A key of theirs can still fall into it, and then it can do something in the app.** Return, Space, and Down with Return chose an
