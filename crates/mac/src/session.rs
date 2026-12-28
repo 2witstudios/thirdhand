@@ -46,7 +46,9 @@ pub(crate) struct Session {
     sorts: RefCell<Sorts>,
 }
 
-/// Why nothing can be read of any app then.
+/// What an agent hears at whatever it asks for while the Mac is locked.
+pub(crate) const SHUT: &str = "The Mac is locked. Nothing can be read or done until it is unlocked.";
+/// The same as the reason why an app couldn't be read, where the lock came just then.
 const LOCKED: &str = "the Mac is locked, and nothing can be read or done until it is unlocked";
 
 impl Session {

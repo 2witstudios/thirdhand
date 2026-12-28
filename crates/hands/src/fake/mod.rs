@@ -74,6 +74,10 @@ impl Hands for Fake {
         Some(world.now.0 + world.slept)
     }
 
+    fn shut(&self) -> Option<&'static str> {
+        self.world().shut
+    }
+
     fn apps(&self) -> Vec<App> {
         self.world().apps.iter().filter(|a| a.app.running).map(|a| a.app.clone()).collect()
     }

@@ -376,6 +376,7 @@ These end a call before any step. The answer is one line, marked as an error.
 | `Agents may not use apps on this computer.` | the level is Off |
 | `Another agent is using X. Try again when it is done.` | one agent at a time in an app; the next waits up to a minute |
 | `Another agent is using X, and waits for the person to answer a question, which can take minutes. Try again later.` | the same, while a question is open |
+| `The Mac is locked. Nothing can be read or done until it is unlocked.` | a locked Mac, as an error. Checked in the same places as the stop key: before the first question of a call too, so nobody is asked anything, and an open question ends |
 | `Stopped by the person. Don't retry until they resume.` | the stop key. Checked before every action and at least every 50 ms of a wait |
 | `Cancelled.` | the agent cancelled, or went away |
 | `X doesn't answer.` | its window couldn't be read. If the platform knows why, it says that instead. An app that is slow to answer is asked again for 5 seconds, for its window and its menus; one that was just opened for 10. Doing something is never tried twice |

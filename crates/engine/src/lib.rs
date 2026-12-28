@@ -30,6 +30,7 @@ mod found;
 pub mod front;
 pub mod guard;
 mod habit;
+mod halt;
 mod handing;
 pub mod hands;
 mod held;

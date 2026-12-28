@@ -41,8 +41,9 @@ pub const LONGEST_FILE: usize = 400;
 /// goes back though something was done in it since. And 102 for "Save" on a page, which is a kind of its own: whoever lets go
 /// what isn't known is still asked about it, and what was said against that before holds for it too. And 32 for a question
 /// in our own window: its client hears at once that it is there, and why it isn't in the chat, and what a client that isn't
-/// trusted says of the rules can make them stricter; one that doesn't read holds up nothing. A change that needs more finds something to take out first.
-pub const MOST_SHIPPED: usize = 14_073;
+/// trusted says of the rules can make them stricter; one that doesn't read holds up nothing. And 25 for a
+/// computer that is locked: nobody is asked there and nothing is done. A change that needs more finds something to take out first.
+pub const MOST_SHIPPED: usize = 14_098;
 /// Parts that are counted by themselves, the folders of each, and their limits. On Windows a platform's crate and its
 /// app are one part; on the Mac the app has its own, with the crate it is made of. The hands went from 6,000 to 7,000 for
 /// two things: the question answered without a mouse, and the person's click kept out of what just opened.
@@ -59,7 +60,7 @@ pub const MOST_SHIPPED: usize = 14_073;
 const APART: [(&[&str], usize); 8] = [
     (&["crates/app-store/"], 8_012),
     // The fake desktop, for tests alone. `manifest` sees to it that nothing that ships uses it.
-    (&["crates/hands/"], 2_539),
+    (&["crates/hands/"], 2_545),
     (&["crates/xcode-build/"], 1_500),
     // Speaks with whoever calls and asks the person. The App Store tools use it without the engine.
     (&["crates/asking/"], 1_300),
@@ -71,8 +72,10 @@ const APART: [(&[&str], usize); 8] = [
     // 172 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
     // 19 are for an app that keeps the window of a list that is shut: until it ended no list was opened in any app.
     // 4 are for a sheet, told once.
-    // 7 say that the Mac is locked: an agent heard that the app has no window.
-    (&["crates/mac/"], 7_582),
+    // 100 say that the Mac is locked: an agent heard that the app has no window, and the person was asked about things that
+    // nobody could do then. 79 of them keep it known beside the calls, since asking took up to 184 ms during a lock and the
+    // person's stop would have waited.
+    (&["crates/mac/"], 7_675),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back. The last 64 say why PurePoint's daemon isn't
