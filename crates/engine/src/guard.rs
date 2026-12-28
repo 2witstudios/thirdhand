@@ -140,6 +140,12 @@ pub struct Guard {
 }
 
 impl Guard {
+    /// The same permit, once the person's hands were seen to be still at this moment.
+    pub fn paused(&self, mut permit: Permit, at: Moment) -> Permit {
+        permit.pause(at);
+        permit
+    }
+
     /// Whether an agent may be in an app, or on a page in it, and read it. Which rules say so.
     pub(crate) fn enters(&self, table: &Table, app: &App, place: &Place) -> Result<Vec<By>, Verdict> {
         match barred(table, app) {
