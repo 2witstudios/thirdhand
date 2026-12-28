@@ -275,7 +275,8 @@ impl FakeApp {
         for w in self.widgets.iter().filter(|w| self.visible(w)) {
             all.push(w.control.clone());
             if w.open && w.empty {
-                all.push(Control { depth: w.control.depth, ..self::w(Role::Text, "Loading…").control });
+                let id = Id(w.control.id.0 * 100 + 1_000_099);
+                all.push(Control { id, ..self::w(Role::Text, "Loading…").control });
             } else if w.open {
                 all.extend(w.options.iter().enumerate().map(|(i, o)| Control {
                     id: Id(w.control.id.0 * 100 + i as u64 + 1_000_000),

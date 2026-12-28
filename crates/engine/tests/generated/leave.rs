@@ -203,7 +203,7 @@ fn set(window: &[Control]) -> Vec<(&str, &str, Option<Tick>, bool)> {
     let set = |c: &&Control| c.role.writes() || c.role == Role::Popup || c.tick.is_some() || c.selected;
     words(window)
         .into_iter()
-        .zip(window.iter().filter(|c| c.of.is_none()))
+        .zip(window.iter().filter(lasts))
         .filter(|(_, c)| set(c))
         .map(|(w, _)| w)
         .collect()
@@ -213,9 +213,14 @@ fn letters(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
-/// Everything a yes is for. Options come and go as a list is shown.
+/// Options come and go as a list is shown, and so does what the fake shows while they load.
+fn lasts(c: &&Control) -> bool {
+    c.of.is_none() && c.id.0 < 1_000_000
+}
+
+/// Everything a yes is for.
 fn words(window: &[Control]) -> Vec<(&str, &str, Option<Tick>, bool)> {
-    let lasting = window.iter().filter(|c| c.of.is_none());
+    let lasting = window.iter().filter(lasts);
     // The engine never gets to see what a password field holds.
     lasting.map(|c| (c.label.as_str(), if c.secure { "" } else { &c.value }, c.tick, c.selected)).collect()
 }
