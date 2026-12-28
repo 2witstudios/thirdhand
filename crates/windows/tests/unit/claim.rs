@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use engine::claims::ELSEWHERE;
 use engine::view::Id;
 
-use super::{another_tab, has_tabs, of_the_agent, pressed};
+use super::{another_tab, has_tabs, of_the_agent, outermost, pressed};
 use crate::bar::ASKS;
 
 /// They clicked while the front was changing, so Windows named no window. A page's question that came after that got none of it.
@@ -54,4 +54,12 @@ fn a_browser_is_known_by_its_tabs_too() {
         "Electron"
     );
     assert!(!has_tabs(false, false, Some(&tab), (2, tab)), "any other app with tabs");
+}
+
+/// A bubble in a find bar in a browser's window: the tabs are the browser's.
+#[test]
+fn what_belongs_to_a_window_goes_by_that_one() {
+    let owner = |window| (window > 1).then(|| window - 1);
+    assert_eq!((outermost(3, owner), outermost(1, owner)), (1, 1));
+    assert_eq!(outermost(7, Some), 7, "one that names itself comes to an end");
 }

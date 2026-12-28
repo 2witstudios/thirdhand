@@ -105,7 +105,7 @@ fn has_tabs(listed: bool, chromium: bool, used: Option<&Option<Id>>, told: Tabs)
 }
 
 /// The window that this one belongs to in the end.
-fn outermost(window: isize) -> isize {
+fn outermost(window: isize, owner: impl Fn(isize) -> Option<isize>) -> isize {
     std::iter::successors(Some(window), |w| owner(*w)).take(20).last().unwrap_or(window)
 }
 
@@ -203,7 +203,7 @@ impl Facts {
             *last = Some(step.0);
             self.waits.retain(|(_, (window, ..))| *window != step.0);
             // The button of a page's question is no sign of which tab is up.
-            let of = outermost(step.0);
+            let of = outermost(step.0, owner);
             let (tabs, up) =
                 if of == step.0 { step.1 } else { self.tabs.get(&of).copied().unwrap_or_default() };
             let before = self.up.get(&(self.whose, of)).copied().flatten();
@@ -274,7 +274,7 @@ impl Facts {
         }
         // Whatever became of the steps: in a browser the tab that is up has to be told, and be the one the agent used. A bubble or a find bar
         // goes by the window it belongs to.
-        let of = outermost(window);
+        let of = outermost(window, owner);
         let (told, used) = (self.tabs.get(&of).copied().unwrap_or_default(), self.up.get(&(self.whose, of)));
         if has_tabs(apps::runs(pid, kinds::BROWSERS), bar::browser(of), used, told) {
             of_the_agent(used, (told.0, told.1.filter(|tab| still(*tab)))).map_err(No::Cannot)?;

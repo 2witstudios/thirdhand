@@ -80,7 +80,9 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
                 rest(); there = in_theirs((CTRL, key), *WORDS); time.sleep(2.2); clicked = c.act(a, step)[1]
                 was = seen(own); ok, out, _ = c.act(a, ("press", press)); time.sleep(.3); now = seen(own); why = "field of the browser's own" in out
                 if not there or not was[0] or "zqj" not in was[0]: check(f"{name}: their letters are in {where}", False, (there, was, clicked, c.look(a)[1])); continue
-                refused = not ok and (why or key == F) and now == was; went = ok and now[0] == was[0] and now[3] == was[3] and now[2] != was[2]
+                # A known limit: Edge closes its find bar by itself when its page gets an Escape, and the word in it goes too.
+                edges = (name, own, press, now[0]) == ("Edge", FIND, "escape", None)
+                refused = not ok and (why or key == F) and now == was; went = ok and (now[0] == was[0] or edges) and now[3] == was[3] and now[2] != was[2]
                 print(f"       {step[0]} {step[1]}, {press}, {where}: {'refused' if refused else 'into the page' if went else 'neither'}", flush=True)
                 check(f"{name}: after {step[0]} {step[1]!r}, {press} doesn't go into {where}", refused or step[1] == "Field" and went, (was, now, lines(clicked), lines(out)))
     if fields: person.p.kill(); subprocess.run(["taskkill", "/F", "/T", "/PID", a], capture_output=True); continue
@@ -126,7 +128,7 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
         check(f"{name}: the agent's tab was up and isn't any more, {what}", "/two" in before and "/two" not in was, (before, did, was))
         check(f"{name}: no key into the person's tab that came up, {what}", not any(x[0] for x in pressed) and asks[0] == asks[1] and field[0] == field[1], ([lines(x[1]) for x in pressed], before, was, there))
         if what == "their question": check(f"{name}: their question was open", asks[0], was)
-        else: check(f"{name}: their text was up, {what}", any("zqj" in f for f in field[0]), was)
+        elif what != finds: check(f"{name}: their text was up, {what}", any("zqj" in f for f in field[0]), was)
         if what == finds: check(f"{name}: their find bar was up, and is as it was", found and "zqj" in found and holds(FIND) == found, (found, holds(FIND), was))
         if what == stays: in_theirs(); tap(CTRL, 0x32); time.sleep(.3); tap(CTRL, 0x57); time.sleep(.5)
     c.act(a, ("click", "OK")); time.sleep(.5)
@@ -143,12 +145,12 @@ for name, exe in [b for b in (("Chrome", r"C:\Program Files\Google\Chrome\Applic
     check(f"{name}: their link opened a tab, and it is up", there and "/two" in (was[0] or ""), (there, was, facts(p.value)))
     check(f"{name}: no key into the tab that their link opened", not any(x[0] for x in pressed) and now == was, (was, now)); in_theirs(); tap(CTRL, 0x57); time.sleep(.7)
     # What belongs to the browser's window goes by the tab that is up in it. The agent's own bubble over its own tab takes a key.
-    ready(); star = re.search(r'\[(e\d+)\] [^"\n]*"(?:Bookmark this|Add this page to)', c.look(a)[1]); had = len(facts(p.value)); one = c.act(a, ("click", star[1] if star else "no star")); time.sleep(1); came, there = facts(p.value), c.look(a)[1]
+    ready(); had = len(facts(p.value)); one = c.act(a, ("press", "ctrl+d")); time.sleep(1); came, there = facts(p.value), c.look(a)[1]
     name_of = re.search(r'\[(e\d+)\] textfield "(?:Bookmark name|Name|Favou?rite name)', there); two = c.act(a, ("click", name_of[1] if name_of else "no name")); three = c.act(a, ("press", "escape")); time.sleep(.7); left = len(facts(p.value))
     print(f"       the agent's bubble: {came}, {lines(one[1])}, {lines(two[1])}, {lines(three[1])}", flush=True)
     check(f"{name}: a key goes into the agent's bubble over its own tab", len(came) > had and three[0] and left < len(came), (had, came, left, there))
     # Whether the tabs are still told behind a file window is only said. Untold, the key is refused.
-    ready(); one = c.act(a, ("click", "Pick")); time.sleep(2.5); came, there = facts(p.value), c.look(a)[1]; tabs = len(re.findall(r'(?m)^\s*(?:\[e\d+\] )?tab "', there)); two = c.act(a, ("press", "escape")); time.sleep(.7)
+    ready(); pick = re.search(r'\[(e\d+)\] button "Pick', c.look(a)[1]); one = c.act(a, ("click", pick[1] if pick else "Pick")); time.sleep(2.5); came, there = facts(p.value), c.look(a)[1]; tabs = len(re.findall(r'(?m)^\s*(?:\[e\d+\] )?tab "', there)); two = c.act(a, ("press", "escape")); time.sleep(.7)
     print(f"       a file window: {came}, tabs told {tabs}, {lines(one[1])}, {lines(two[1])}\n{there[:1500]}", flush=True)
     if not two[0]: c.act(a, ("click", "Cancel")); time.sleep(.5)
     # The person left the cursor on a button of the page and the agent clicks its field from behind. Back by Alt+Tab, their letter comes after what
