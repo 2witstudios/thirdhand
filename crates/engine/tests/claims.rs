@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use engine::claims::{Agent, BEFORE, Claim, Cursor, DRAFT, ELSEWHERE, InUse, THEIRS};
+use engine::claims::{Agent, BEFORE, Claim, Cursor, DRAFT, ELSEWHERE, InUse, THEIRS, UNTOLD};
 use engine::hands::Moment;
 
 const A: Agent = Agent(1);
@@ -212,9 +212,25 @@ fn an_app_it_started_takes_keys_but_none_into_a_text() {
 }
 
 #[test]
+fn a_dialog_that_was_shut_and_is_shown_again_belongs_to_who_opened_it() {
+    // 2 is a dialog that came by our click. We used something in it, and that shut it. The app keeps it, with its number.
+    let mut claims = Claims::default();
+    claims.comes(A, at(10_000), || BTreeSet::from([1]));
+    claims.used(A, Some(1), at(10_000));
+    claims.used(A, Some(2), at(20_000));
+    assert_eq!(claims.may(A, key(2)), Ok(()));
+    claims.agents.values_mut().for_each(|c| c.shut(2));
+    // We opened it again, and the person did nothing here: only a text in it is in the way.
+    assert_eq!([free(2), key(2)].map(|k| claims.may(A, k)), [Ok(()), Err(DRAFT)]);
+    claims.person(Some(1), at(25_000)); // They did, by a click in the other window.
+    assert_eq!(claims.may(A, free(2)), Err(ELSEWHERE));
+    assert_eq!(claims.may(A, key(1)), Err(THEIRS));
+}
+
+#[test]
 fn a_command_without_a_window_and_a_window_that_isnt_known() {
     let mut claims = used();
-    assert_eq!(claims.may(A, Asks { window: InUse::Unknown, ..key(0) }), Err(ELSEWHERE));
+    assert_eq!(claims.may(A, Asks { window: InUse::Unknown, ..key(0) }), Err(UNTOLD));
     let none = Asks { window: InUse::NoneOpen, ..key(0) };
     claims.person(Some(1), at(25_000));
     claims.closed(A);
@@ -239,6 +255,8 @@ enum Did {
     Used(Agent, Option<u64>),
     Person(Option<u64>),
     Closed(Agent),
+    /// The window isn't shown for now.
+    Shut(u64),
     /// The window is no more, and the next one can have its number.
     Gone(u64),
     Key(Agent, Asks),
@@ -255,6 +273,7 @@ fn by_the_rule(day: &[(Moment, Did)], who: Agent, asks: Asks) -> bool {
     let is = |a: &Agent| *a == who;
     // Whether this window is still the one that had the number then.
     let stays = |i: usize, w: u64| !day[i..].iter().any(|(_, d)| matches!(d, Did::Gone(g) if *g == w));
+    let shown = |i: usize, w: u64| !day[i..].iter().any(|(_, d)| matches!(d, Did::Shut(g) if *g == w));
     // (5) What came before the claim ended doesn't count.
     let ends = |did: &Did| match did {
         Did::Closed(a) | Did::Used(a, None) => is(a),
@@ -267,7 +286,7 @@ fn by_the_rule(day: &[(Moment, Did)], who: Agent, asks: Asks) -> bool {
     let uses: Vec<(Moment, u64)> = events()
         .skip(from)
         .filter_map(|(i, (at, d))| match d {
-            Did::Used(a, Some(w)) if is(a) && stays(i, *w) => Some((*at, *w)),
+            Did::Used(a, Some(w)) if is(a) && stays(i, *w) && shown(i, *w) => Some((*at, *w)),
             _ => None,
         })
         .collect();
@@ -332,8 +351,9 @@ fn random_days_go_by_the_rule() {
                 2 => Did::Opens(who, open.clone()),
                 3 | 4 => Did::Used(who, (any(12) != 0).then_some(window)),
                 5 => Did::Person((any(12) != 0).then_some(window)),
-                6 => match any(3) {
+                6 => match any(4) {
                     0 => Did::Closed(who),
+                    1 => Did::Shut(window),
                     _ => Did::Gone(window),
                 },
                 _ => {
@@ -357,6 +377,7 @@ fn random_days_go_by_the_rule() {
                 Did::Used(a, w) => claims.used(*a, *w, at(now)),
                 Did::Person(w) => claims.person(*w, at(now)),
                 Did::Closed(a) => claims.closed(*a),
+                Did::Shut(w) => claims.agents.values_mut().for_each(|c| c.shut(*w)),
                 Did::Gone(w) => {
                     open.remove(w);
                     claims.gone(*w);
