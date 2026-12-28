@@ -127,6 +127,19 @@ impl Value {
         self.0.is_none()
     }
 
+    /// Throwaway: which error this is, and of what sort it is otherwise.
+    pub(crate) fn code(&self) -> String {
+        let Some(v) = self.0.as_ref() else { return "nothing at all".into() };
+        let Some(v) = v.downcast_ref::<AXValue>() else { return format!("words {:?}", self.text()) };
+        let mut error = AXError::Success;
+        // SAFETY: as in `unclear`.
+        let is = unsafe {
+            v.r#type() == AXValueType::AXError
+                && v.value(AXValueType::AXError, NonNull::from(&mut error).cast())
+        };
+        if is { format!("error {}", error.0) } else { "another value".into() }
+    }
+
     /// Whether the app couldn't say. That it has no such thing is an answer.
     pub(crate) fn unclear(&self) -> bool {
         let Some(v) = self.0.as_ref().and_then(|v| v.downcast_ref::<AXValue>()) else { return false };

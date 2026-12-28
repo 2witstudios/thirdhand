@@ -14,6 +14,8 @@ use engine::view::View;
 
 use objc2::rc::autoreleasepool;
 
+/// Throwaway: 0 without names, 1 asks again for the few, 2 carries the link for all.
+pub static WAY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
 mod act;
 mod allowed;
 mod apps;

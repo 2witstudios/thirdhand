@@ -35,6 +35,7 @@ const HINT: &str = "AXPlaceholderValue";
 /// The text beside it that it says is its name: SwiftUI names what is in a form only like this (run 52197548466). Last in
 /// every question.
 const LABEL: &str = "AXTitleUIElement";
+static SAID: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 const TEXT: &str = "AXStaticText";
 /// Its name and what describes it.
 const TITLE: std::ops::Range<usize> = 2..4;
@@ -54,9 +55,14 @@ pub(crate) struct Questions {
 impl Questions {
     pub(crate) fn new() -> Questions {
         let names = |more: &[&'static str]| Names::new(&[&FACTS[..], more].concat());
+        let way = crate::WAY.load(std::sync::atomic::Ordering::Relaxed);
         Questions {
-            all: names(&[NAME_OF_SORT, HINT, LABEL]),
-            window: [names(&[LABEL]), names(&[NAME_OF_SORT, LABEL])],
+            all: if way == 0 { names(&[NAME_OF_SORT, HINT]) } else { names(&[NAME_OF_SORT, HINT, LABEL]) },
+            window: if way == 2 {
+                [names(&[LABEL]), names(&[NAME_OF_SORT, LABEL])]
+            } else {
+                [names(&[]), names(&[NAME_OF_SORT])]
+            },
         }
     }
 }
@@ -199,14 +205,31 @@ impl Asking<'_> {
         if named || !field && !LABELLED.contains(&about.role.as_str()) {
             return Ok(about);
         }
-        if let Some(text) = all.last().and_then(Value::element) {
+        if about.subrole == "AXSwitch" && SAID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6 {
+            let each: Vec<_> = all[2..5].iter().map(Value::code).collect();
+            println!("SWITCH {each:?} link {:?} there {:?} unread {:?} of {}", all.last().map(Value::code), all.last().is_some_and(|v| v.element().is_some()), about.unread, all.len());
+        }
+        let way = crate::WAY.load(std::sync::atomic::Ordering::Relaxed);
+        let single = all.len() == FACTS.len() + if way == 0 { 2 } else { 3 };
+        if way == 0 && !field {
+            return Ok(about);
+        }
+        let link = match way {
+            0 => None,
+            1 if !single => match el.get(LABEL, self.until) {
+                Err(Lost::Nothing) => None,
+                told => told?.element(),
+            },
+            _ => all.last().and_then(Value::element),
+        };
+        if let Some(text) = link {
             let read = self.texts.borrow().get(&text).cloned();
             about.label = read.map_or_else(|| self.words(&text, el), Ok)?;
             // A switch in a form can't say whether it has a title, and says which text is its own.
             about.unread.name &= about.label.is_empty();
         }
         if field && about.label.is_empty() {
-            about.label = match all.get(FACTS.len() + 1).filter(|_| all.len() == FACTS.len() + 3) {
+            about.label = match all.get(FACTS.len() + 1).filter(|_| single) {
                 Some(hint) => hint.text(),
                 None => match el.get(HINT, self.until).map(|v| v.text()) {
                     // It has none. If it can't say, it is asked by itself for everything.
