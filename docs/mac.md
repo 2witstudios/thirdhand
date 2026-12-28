@@ -261,14 +261,21 @@ listener for the click is outside that root, and does nothing. Chrome's own sett
 | anything else | Pressed, as ever |
 
 - **Why the front:** posted to Chrome's process, a click reached the page 0 of 5 times in each of seven ways, and those made
-  by AppKit put Chrome's window over the person's. As from the hardware, with Chrome in front, 118 of 120 did.
+  by AppKit put Chrome's window over the person's. As from the hardware, with Chrome in front, 118 of 120 did, and later 540 of
+  540 (run 52191578498). The two that missed, both on macOS 26, aren't explained.
 - **When:** as for all that needs the front. The person's rule for it counts, their hands have to be still, and it is looked
   at once more just before. If they have begun again there is no click.
-- **Where:** it is brought into view, and Chrome has to say that this control, or something in it, lies at that point. The top
-  window there has to be Chrome's. If not there is no click, and the agent hears that something lies over it.
-- **Afterwards** the pointer is put back, unless the person has moved it. A click is never made a second time. One with a tick
-  is judged by that, so the two that missed say that they didn't change. Without a state to show, the agent hears that it was sent
-  and not confirmed.
+- **Where:** it is brought into view, and Chrome has to say that this control, or something in it, lies at that point. It says what
+  it last found there and looks again only then: just after a page was scrolled it still named what had been there before. So two
+  answers in a row, 20 ms apart, have to say it. The top window there has to be Chrome's. If not there is no click, and the agent hears that
+  something lies over it.
+- **macOS counts our click as the person's**, whatever it is made with (270 of 270 on each system, the same run). Taken for theirs, it
+  would say that they had gone on in Chrome, and Chrome would keep the front. So the hands go by when they posted it, and by
+  how many clicks macOS counted meanwhile: if there was more than ours, it is the person's. Another copy of thirdhand can't
+  know, and takes it for theirs.
+- **Afterwards** the pointer is put back, unless the person has moved it. 15 ms after each part of the click it stayed there 360 of 360
+  times; put back at once, 81 of 180. A click is never made a second time. One with a tick is judged by that, so one that missed
+  is said not to have changed. Without a state to show, the agent hears that it was sent and not confirmed.
 - Not tried: a second display, Firefox, and Electron's apps.
 
 ## What a menu says is up to a second old

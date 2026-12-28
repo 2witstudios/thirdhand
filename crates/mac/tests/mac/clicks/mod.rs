@@ -73,6 +73,7 @@ fn press(mac: &Mac, app: &App, name: &str, meanwhile: impl Fn()) -> Came {
     let (moved, from) = (pointer() != hand, clock::now());
     let said = act(mac, app, &view, control());
     let took = clock::now().since(from);
+    let still = mac.person().idle;
     mac.give_back();
     let end = clock::now() + Duration::from_secs(1);
     while front::now().app != theirs && clock::now() < end {
@@ -83,6 +84,10 @@ fn press(mac: &Mac, app: &App, name: &str, meanwhile: impl Fn()) -> Came {
     // Our click isn't the person's, or the front would be taken for theirs.
     pause(700);
     assert_eq!(front::now().app, theirs, "{name}: the front came again");
+    assert!(
+        moved || still >= Duration::from_secs(1),
+        "{name}: our click is taken for the person's: {still:?}"
+    );
     assert!(moved || pointer() == hand, "{name}: the pointer is at {:?} and was at {hand:?}", pointer());
     Came { front: true, said }
 }
@@ -138,15 +143,29 @@ pub(super) fn tries(browser: &str, mac: &Mac, app: &App) {
     if !chrome {
         return;
     }
-    // What lies under something else gets no click, and nor does what lies over it.
+    // What lies under something else gets no click.
     let before = book(&read(mac, app));
     let covered = press(mac, app, "Covered button", nothing);
-    assert!(matches!(covered.said, Err(Trouble::Cannot(_))), "{:?}", covered.said);
+    assert!(matches!(covered.said, Err(Trouble::Cannot(_))) && !covered.front, "{:?}", covered.said);
     // The person takes the mouse just before: no click, and the engine waits for them.
     let begun = press(mac, app, "Shadow button", || moves(40.0));
     assert!(begun.front && matches!(begun.said, Err(Trouble::Changed)), "{:?}", begun.said);
     pause(300);
     assert_eq!(book(&read(mac, app)), before, "the page heard a click");
+    // The page lays something over all of it once the front was lent, and Chrome still knows what was there before.
+    let cover = || {
+        let view = read(mac, app);
+        act(mac, app, &view, Action::Press(named(&view, "Cover all").unwrap())).unwrap();
+    };
+    for _ in 0..5 {
+        let late = press(mac, app, "Shadow button", cover);
+        assert!(late.front && matches!(late.said, Err(Trouble::Cannot(_))), "{:?}", late.said);
+        cover();
+        pause(200);
+    }
+    let after = book(&read(mac, app));
+    // The ten clicks are those of the button that covers and uncovers.
+    assert_eq!((after.0, after.1), (before.0, before.1 + 10), "the page heard a click");
     let view = read(mac, app);
     let mut took: Vec<_> = (0..40)
         .map(|_| {
