@@ -33,7 +33,7 @@ use objc2_foundation::NSOperationQueue;
 
 type Test = fn(&Form);
 
-const ALL: [(&str, Test); 33] = [
+const ALL: [(&str, Test); 34] = [
     // First, while Finder has no window: a later test opens one.
     ("Finder without a window gets the front back", to_finder),
     ("the other way of giving it back works too", other_way),
@@ -50,6 +50,10 @@ const ALL: [(&str, Test); 33] = [
     ("an app that macOS leaves in front is asked back again", asked_back::alone),
     ("it stays once they click in it", asked_back::they_click),
     ("another app they go to meanwhile stays", asked_back::they_switch),
+    (
+        "an app they click while theirs is on its way back stays, though something was done to it",
+        asked_back::they_click_a_third,
+    ),
     ("a window of a third app is over the form again", order::back),
     ("what they put in another order after a lending that was called off stays so", order::called_off),
     ("a window that nobody can raise doesn't hold up the others", order::one_that_nobody_raises),

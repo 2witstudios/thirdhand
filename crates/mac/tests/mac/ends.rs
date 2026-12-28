@@ -37,7 +37,7 @@ enum On {
 }
 
 /// One that a test has started. It is gone after it, also if the test fails: else the next ones find an app that runs already.
-struct Started(u32);
+pub(super) struct Started(u32);
 
 impl Drop for Started {
     fn drop(&mut self) {
@@ -78,11 +78,11 @@ enum When {
 }
 
 /// How often each is done. More when it is measured.
-fn times(usual: usize) -> usize {
+pub(super) fn times(usual: usize) -> usize {
     std::env::var("THIRDHAND_TIMES").map_or(usual, |n| n.parse().unwrap())
 }
 
-fn mouse(what: CGEventType, at: CGPoint) {
+pub(super) fn mouse(what: CGEventType, at: CGPoint) {
     let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
     let event = CGEvent::new_mouse_event(source.as_deref(), what, at, CGMouseButton::Left);
     CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
@@ -104,20 +104,26 @@ fn finder(form: &Form) -> u32 {
     finder
 }
 
+/// Starts one more app behind the others. It is over with what is given back.
+pub(super) fn another(how: &[&str]) -> (u32, Started) {
+    static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let book = folder().join(format!("another{n}.txt"));
+    let mut open = Command::new("open");
+    open.args(["-n", "-g"]).arg(folder().join("Slow.app")).arg("--args").arg(&book).args(how);
+    assert!(open.status().unwrap().success());
+    let pid = book.with_extension("txt.pid");
+    let run = form::wait("another app", || std::fs::read_to_string(&pid).ok()?.parse().ok());
+    (run, Started(run))
+}
+
 /// An app of its own is lent the front and killed there, and they click just then. Says what is wrong, if it isn't as they wanted.
 fn one(form: &Form, finder: u32, on: On, when: When) -> Option<String> {
-    static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     if form::front() != Some(form.theirs) {
         assert!(quirks::bring_without_windows(form.theirs.into()));
         form::wait("their app in front", || shows(form.theirs).then_some(()));
     }
-    let book = folder().join(format!("ends{}.txt", COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
-    let mut open = Command::new("open");
-    open.args(["-n", "-g"]).arg(folder().join("Slow.app")).arg("--args").arg(&book);
-    assert!(open.status().unwrap().success());
-    let pid = book.with_extension("txt.pid");
-    let run: u32 = form::wait("another app", || std::fs::read_to_string(&pid).ok()?.parse().ok());
-    let _gone = Started(run);
+    let (run, _gone) = another(&[]);
     std::thread::park_timeout(Duration::from_millis(1100));
     let place = |of| form::wait("a place where it can be seen", || seen::seen_of(of, &[run]));
     let at = match on {

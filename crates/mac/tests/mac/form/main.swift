@@ -111,6 +111,8 @@ final class Form: NSObject, NSApplicationDelegate, NSTextFieldDelegate, NSMenuIt
     func applicationDidFinishLaunching(_: Notification) {
         window.title = someone ? "Someone" : "Contract"
         if someone { window.contentView = NSHostingView(rootView: People()) } else if !slow { fill() }
+        // Where the others can still be clicked.
+        if args.count > 2 && args[2] == "aside" { window.setFrameOrigin(NSPoint(x: 660, y: 120)) }
         bar()
         if someone {
             window.makeKeyAndOrderFront(nil)
