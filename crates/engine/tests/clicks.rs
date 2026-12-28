@@ -68,6 +68,21 @@ fn clicks_that_nobody_could_look_after_are_told_as_that() {
     assert!(out.text.contains(UNWATCHED) && !out.text.contains(LOST), "{}", out.text);
 }
 
+/// It stops nothing and doubts nothing: what was set is read back as always.
+#[test]
+fn a_field_that_was_left_unheard_is_told_once_and_changes_no_receipt() {
+    const SAID: &str = "The page may not have noticed that the field was left. If it checks or saves then, look whether it did.";
+    let steps = [("type", "Full name", "Ada"), ("click", "Newsletter", "")];
+    let without = form().does(&steps);
+    let desk = form();
+    heard(&desk, 0, What::LeaveUnheard);
+    heard(&desk, 1, What::LeaveUnheard);
+    let (out, next) = (desk.does(&steps), desk.does(&steps));
+    assert_eq!(out.text.matches(SAID).count(), 1, "{}", out.text);
+    assert!(!without.text.contains(SAID) && !next.text.contains(SAID), "{}", next.text);
+    assert_eq!((confirmed(&out), confirmed(&without)), (2, 2), "{}", out.text);
+}
+
 /// It waits for an answer that tells it, also if what heard it gave none.
 #[test]
 fn a_look_tells_it_too_and_nothing_drops_it() {

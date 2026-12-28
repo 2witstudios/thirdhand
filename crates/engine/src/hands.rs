@@ -304,11 +304,13 @@ pub enum What {
     KeyWent,
     /// Something in this app is about to open, and the system doesn't let the platform look after the person's clicks.
     ClicksUnwatched,
+    /// A value was set in a page that doesn't have the keyboard, so the page hears of no field entered or left.
+    LeaveUnheard,
 }
 
 impl What {
-    /// What the answer says of it, if it is about the person and not about the app.
-    pub(crate) fn of_the_person(self) -> Option<&'static str> {
+    /// What the answer says of it once, below the receipts, if anything.
+    pub(crate) fn to_tell(self) -> Option<&'static str> {
         match self {
             What::ClickLost => Some(
                 "A click of the person's went nowhere, because it came just as something opened here. Tell them, so that they can click again.",
@@ -318,6 +320,9 @@ impl What {
             ),
             What::KeyWent => Some(
                 "A key of the person's came while the app had the keyboard, and may have typed or pressed something there. Check the window, and tell them.",
+            ),
+            What::LeaveUnheard => Some(
+                "The page may not have noticed that the field was left. If it checks or saves then, look whether it did.",
             ),
             What::Changed | What::Handled(_) | What::Quit => None,
         }
