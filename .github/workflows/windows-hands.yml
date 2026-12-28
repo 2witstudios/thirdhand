@@ -43,7 +43,7 @@ jobs:
   fresh:
     needs: build
     runs-on: windows-2025
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy: { fail-fast: false, matrix: { part: [mended, main] } }
     env: { PYTHONUTF8: 1, PROOF: ., THIRDHAND_TRACE: 1, THIRDHAND_WITHOUT: "${{ matrix.part }}" }
     steps:

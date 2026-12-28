@@ -312,7 +312,10 @@ unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<String> = std::env::args().collect();
+    let mut args: Vec<String> = std::env::args().collect();
+    if args.len() < 3 {
+        args.extend(["win32".to_string(), std::env::temp_dir().join("opened.jsonl").display().to_string()]);
+    }
     APP.with_borrow_mut(|a| (a.app, a.log) = (args[1].clone(), File::create(&args[2]).ok()));
     // SAFETY: ordinary start of a window: every string and structure outlives the call it is passed to.
     unsafe {
