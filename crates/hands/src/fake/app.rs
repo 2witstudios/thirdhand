@@ -109,6 +109,8 @@ pub struct FakeApp {
     pub items: Vec<Item>,
     pub page: u8,
     pub focus: Option<Id>,
+    /// Whether it doesn't say from behind where its cursor is.
+    pub mum: bool,
     /// The button that Return presses.
     pub default: Option<Id>,
     pub files: Vec<File>,
@@ -223,6 +225,7 @@ impl FakeApp {
             items: Vec::new(),
             page: 0,
             focus: None,
+            mum: false,
             default: None,
             files: Vec::new(),
             cut: false,
