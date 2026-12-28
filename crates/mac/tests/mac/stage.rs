@@ -69,6 +69,7 @@ pub(crate) fn main() {
         return;
     }
     let main = MainThreadMarker::new().unwrap();
+    std::sync::LazyLock::force(&heap::END);
     front::watch(main);
     std::thread::spawn(|| {
         let done = catch_unwind(all).unwrap_or(false);
@@ -96,6 +97,7 @@ fn all() -> bool {
     });
     let failed = failed.count();
     println!("{} of {} passed", ALL.len() - failed, ALL.len());
+    heap::say_what_was_too_slow();
     let _ = std::fs::remove_dir_all(&folder);
     failed == 0
 }
