@@ -127,6 +127,27 @@ fn a_link_under_a_question_answers_it() {
     }
 }
 
+/// A list is told by its name, or else by what it shows. Without a name nothing of it can be allowed for good.
+#[test]
+fn a_question_about_a_choice_says_of_which_list() {
+    let long = "B".repeat(300);
+    for (name, shows, says, always) in [
+        ("Plan", "Basic", " for “Plan”", true),
+        ("", "Basic", " in a list with no name that shows “Basic”", false),
+        ("", " ", " in a list with no name", false),
+        ("", &long, " in a list with no name that shows “BBB", false),
+    ] {
+        let list = w(Role::Popup, name).offers(&[shows, "Enterprise"]);
+        let desk = desk(Kind::Ordinary, vec![list], common::known(Caller::default()));
+        let steps = json!([{"do": "choose", "target": "e1", "text": "Enterprise"}]);
+        let (out, asked) = does(&desk, Said::No, &steps);
+        let [question] = &asked[..] else { panic!("{}", out.text) };
+        assert!(question.what.starts_with(&format!("choose “Enterprise”{says}")), "{}", question.what);
+        assert!(!question.what.contains(&long), "{}", question.what);
+        assert_eq!(question.always.is_some(), always, "{question:?}");
+    }
+}
+
 /// A sum on a link is a price only where the link is known to stay on its website. Until the last look it was one
 /// anywhere, so "Season ticket $45" to another website passed "pay: never".
 #[test]

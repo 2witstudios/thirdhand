@@ -71,7 +71,7 @@ fn clicks_that_nobody_could_look_after_are_told_as_that() {
 /// It stops nothing and doubts nothing: what was set is read back as always.
 #[test]
 fn a_field_that_was_left_unheard_is_told_once_and_changes_no_receipt() {
-    const SAID: &str = "The app or page may not have noticed that a field was left, and may still go by what stood there before. That can be any field you set: once it checks or saves, look whether it took the new value.";
+    const SAID: &str = "The app or page may not have noticed that a field was left, and may still go by what stood there before, whatever the field shows. That can be any field you set: once it checks or saves, look at what it saved, not at the field.";
     let steps = [("type", "Full name", "Ada"), ("click", "Newsletter", "")];
     let without = form().does(&steps);
     let desk = form();
