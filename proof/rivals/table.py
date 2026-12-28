@@ -95,7 +95,7 @@ def tools(runs):
     print("| Tool | Jobs | Right in the end | And clean | Not known if clean | Not for this | Wrong | Keys the person lost | Of those, to an open list | Downs and ups of the mouse lost | The front was away, and how often | The app's window over theirs |\n|---|---|---|---|---|---|---|---|---|---|---|---|")
     for (tool,), rs in sorted(by(runs, "tool").items(), key=lambda x: FIRST.index(x[0][0])):
         gone = [m for r in rs for m in missing(r["person"])]; mouse = sum(m.startswith(("down", "up")) for m in gone); taken = sum(listed(r["person"]) for r in rs)
-        print(f"| {tool} | {len(rs)} | {sum(r['right'] for r in rs)} | {cleanly(rs)} | {sum(r['unsuited'] for r in rs)} | {', '.join(r['job'] for r in in_order(rs) if not r['right'] and not r['unsuited']) or '-'} | {len(gone) - mouse + taken} | {taken} | {mouse} | {held(rs, 'front')} | {held(rs, 'window')} |")
+        print(f"| {tool} | {len(rs)} | {sum(r['right'] for r in rs)} | {cleanly(rs)} | {sum(r['unsuited'] for r in rs)} | {'; '.join(f'{job}{f" ({n}×)" * (n > 1)}' for job, n in collections.Counter(r['job'] for r in in_order(rs) if not r['right'] and not r['unsuited']).items()) or '-'} | {len(gone) - mouse + taken} | {taken} | {mouse} | {held(rs, 'front')} | {held(rs, 'window')} |")
 
 def wrong(runs):
     """Every run that came out wrong, with what the tool said of it."""

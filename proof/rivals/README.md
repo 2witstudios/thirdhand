@@ -82,11 +82,11 @@ This isn't the Mac's table. That will be five runs of each job, on one commit, a
 
 | Tool | Jobs | Right in the end | And clean | Not known if clean | Not for this | Wrong | Keys the person lost | Of those, to an open list | Downs and ups of the mouse lost | The front was away, and how often | The app's window over theirs |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| thirdhand, new | 11 | 6 | 5 | 1 | 0 | form, native, form, newer native, form, Electron, form, page, radio of its own | 1 | 1 | 0 | 0.7 s, 5× | 1.3 s, 6× |
-| thirdhand, prototype | 11 | 7 | 5 | 1 | 0 | form, newer native, form, Electron, a dialog, radio of its own | 2 | 2 | 0 | never | 1.0 s, 3× |
+| thirdhand, new | 11 | 6 | 5 | 1 | 0 | form, native; form, newer native; form, Electron; form, page; radio of its own | 1 | 1 | 0 | 0.7 s, 5× | 1.3 s, 6× |
+| thirdhand, prototype | 11 | 7 | 5 | 1 | 0 | form, newer native; form, Electron; a dialog; radio of its own | 2 | 2 | 0 | never | 1.0 s, 3× |
 | Cua Driver | 11 | 8 | 7 | 0 | 3 | - | 0 | 0 | 2 | 1.0 s, 1× | 1.7 s, 4× |
 | Cua Driver, allowed the front | 5 | 4 | 1 | 0 | 0 | three forms | 168 | 6 | 8 | 36.8 s, 5× | 11.2 s, 13× |
-| agent-desktop | 11 | 2 | 2 | 0 | 5 | form, Electron, form, page, far down a list, radio of its own | 0 | 0 | 0 | never | never |
+| agent-desktop | 11 | 2 | 2 | 0 | 5 | form, Electron; form, page; far down a list; radio of its own | 0 | 0 | 0 | never | never |
 | Playwright MCP | 3 | 3 | 3 | 0 | 0 | - | 0 | 0 | 0 | never | never |
 | Playwright MCP, --headless | 3 | 3 | 3 | 0 | 0 | - | 0 | 0 | 0 | never | never |
 
@@ -207,9 +207,9 @@ Hosted Windows Server 2025, [run 52217694322](https://github.com/2witstudios/thi
 
 | Tool | Jobs | Right in the end | And clean | Not known if clean | Not for this | Wrong | Keys the person lost | Of those, to an open list | Downs and ups of the mouse lost | The front was away, and how often | The app's window over theirs |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| thirdhand, prototype | 50 | 45 | 45 | 0 | 0 | far down a list, far down a list, far down a list, far down a list, far down a list | 0 | 0 | 0 | never | never |
-| Cua Driver | 50 | 35 | 35 | 0 | 0 | form, Electron, form, Electron, form, Electron, form, Electron, form, Electron, form, page, form, page, form, page, form, page, form, page, menu bar, menu bar, menu bar, menu bar, menu bar | 275 | 0 | 14 | 53.7 s, 9× | 13.5 s, 6× |
-| Cua Driver, allowed the front | 10 | 5 | 0 | 0 | 0 | form, Electron, form, Electron, form, page, form, page, form, page | 608 | 0 | 42 | 126.0 s, 15× | 13.5 s, 35× |
+| thirdhand, prototype | 50 | 45 | 45 | 0 | 0 | far down a list (5×) | 0 | 0 | 0 | never | never |
+| Cua Driver | 50 | 35 | 35 | 0 | 0 | form, Electron (5×); form, page (5×); menu bar (5×) | 275 | 0 | 14 | 53.7 s, 9× | 13.5 s, 6× |
+| Cua Driver, allowed the front | 10 | 5 | 0 | 0 | 0 | form, Electron (2×); form, page (3×) | 608 | 0 | 42 | 126.0 s, 15× | 13.5 s, 35× |
 | agent-desktop | 50 | 30 | 30 | 0 | 20 | - | 0 | 0 | 0 | never | never |
 | Playwright MCP | 10 | 10 | 10 | 0 | 0 | - | 0 | 0 | 0 | never | never |
 | Playwright MCP, --headless | 10 | 10 | 10 | 0 | 0 | - | 0 | 0 | 0 | never | never |
@@ -309,9 +309,9 @@ Wrong, with what the tool said of it:
 
 | Tool | Jobs | Right in the end | And clean | Not known if clean | Not for this | Wrong | Keys the person lost | Of those, to an open list | Downs and ups of the mouse lost | The front was away, and how often | The app's window over theirs |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| thirdhand, prototype | 50 | 45 | 45 | 0 | 0 | far down a list, far down a list, far down a list, far down a list, far down a list | 0 | 0 | 0 | never | never |
-| Cua Driver | 50 | 38 | 35 | 0 | 0 | form, Electron, form, Electron, form, Electron, form, Electron, form, Electron, form, page, form, page, form, page, form, page, form, page, menu bar, menu bar | 209 | 0 | 10 | 42.6 s, 8× | 10.8 s, 6× |
-| Cua Driver, allowed the front | 10 | 6 | 2 | 0 | 0 | form, Electron, form, page, form, page, form, page | 342 | 0 | 27 | 76.3 s, 17× | 10.8 s, 26× |
+| thirdhand, prototype | 50 | 45 | 45 | 0 | 0 | far down a list (5×) | 0 | 0 | 0 | never | never |
+| Cua Driver | 50 | 38 | 35 | 0 | 0 | form, Electron (5×); form, page (5×); menu bar (2×) | 209 | 0 | 10 | 42.6 s, 8× | 10.8 s, 6× |
+| Cua Driver, allowed the front | 10 | 6 | 2 | 0 | 0 | form, Electron; form, page (3×) | 342 | 0 | 27 | 76.3 s, 17× | 10.8 s, 26× |
 | agent-desktop | 50 | 30 | 30 | 0 | 20 | - | 0 | 0 | 0 | never | never |
 | Playwright MCP | 10 | 10 | 10 | 0 | 0 | - | 0 | 0 | 0 | never | never |
 | Playwright MCP, --headless | 10 | 10 | 10 | 0 | 0 | - | 0 | 0 | 0 | never | never |
