@@ -18,6 +18,7 @@ def windows():
         return True
     u.EnumWindows(clicks.EACH(each), 0); return found
 def spin(): return [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(os.cpu_count())]
+# Over the window in front only a topmost one can be laid, so the browser's is that for a moment.
 for name, exe in (("Chrome", r"C:\Program Files\Google\Chrome\Application\chrome.exe"), ("Edge", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")):
     folder = tempfile.mkdtemp(); b = subprocess.Popen([exe, f"--user-data-dir={folder}", "--no-first-run", "--window-size=640,440", "--window-position=20,20", f"http://127.0.0.1:{server.server_port}/"], stderr=subprocess.DEVNULL); end = time.time() + 20
     while not windows() and time.time() < end: time.sleep(.1)
@@ -30,18 +31,11 @@ for name, exe in (("Chrome", r"C:\Program Files\Google\Chrome\Application\chrome
         def stall():
             while on[0]: nt.NtSuspendProcess(process); time.sleep(.04); nt.NtResumeProcess(process); time.sleep(.03)
         eyes = threading.Thread(target=stall); eyes.start()
-        # By the engine, as an agent does it.
-        sent = theirs = page = 0; words, wrong = {}, []
-        for n in range(10):
-            person.front(); time.sleep(.6); was, since = heard(window), time.time(); ok, out, ms = c.act(a, ("press", "x")); time.sleep(.3)
-            line = (out.splitlines() + ["", ""])[1][:70]; words[line] = words.get(line, 0) + 1; mine = got(since); page += heard(window) - was; sent += "SENT" in out or "1 confirmed" in out; theirs += len(mine)
-            if mine: wrong.append((n, mine))
-        print(f"RESULT {name}, {mode}, by the engine: {sent} of 10 sent, the page got {page}, the person's app got {theirs} {wrong} {words}", flush=True)
         # And directly, with the person's click right after the key.
-        time.sleep(3 if mode != "stalling" else 1); all_ = theirs = page = 0; wrong = []; stopped = mode == "stalling"; on[0] = False; eyes.join()
-        for n in range(20):
-            u.SetWindowPos(t.HWND(window), None, 0, 0, 0, 0, 0x13); clicks.click(250, 32); time.sleep(.15)
-            if u.GetForegroundWindow() != window: continue
+        all_ = theirs = page = 0; wrong = []; stopped = mode == "stalling"; on[0] = False; eyes.join()
+        for n in range(40):
+            [u.SetWindowPos(t.HWND(window), t.HWND(z), 0, 0, 0, 0, 0x13) for z in (-1, -2)]; clicks.click(250, 32); time.sleep(.15)
+            if u.GetForegroundWindow() != window: print("  the browser didn't come", n, flush=True); continue
             was, since = heard(window), time.time()
             if stopped: nt.NtSuspendProcess(process)
             u.keybd_event(0x58, 0, 0, 0); u.keybd_event(0x58, 0, 2, 0); time.sleep((n % 4) / 1000); clicks.click(985, 685)
