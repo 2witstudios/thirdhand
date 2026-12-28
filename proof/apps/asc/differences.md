@@ -12,7 +12,8 @@ None yet.
 |---|---|---|---|
 | Signing in | A page that says so, and the work goes on when the person is back | Apple's sign-in, in a frame, with codes | The agent never works on it |
 | Pricing and Availability | No page: `app-store store` does it | A page with several dialogs | The API is the better route |
-| TestFlight, Analytics, Users, Business | Not there | There | Not part of the website route |
+| TestFlight, Analytics | Not there | There | Not part of the website route |
+| Business, Users and Access | One agreement, and a new user with one role. Nothing leads there | Whole areas, with papers, bank details and access to single apps | Only there to see that both are asked about. The person's, never the agent's |
 | Adding a version or language | Not there: `app-store fill` does it | Buttons on the version's page | The API is the better route |
 | Age questions | Four steps with our own grouping | Seven or so, with Apple's words, and an age category at the end | The words have to be read, not known |
 | Encryption | France is asked for every answer but the last; a document waits until `/practice/document-accepted` | More questions, and Apple looks at the document for about two days | |

@@ -9,12 +9,21 @@ concurrency: { group: "proof-app-store-${{ github.ref }}", cancel-in-progress: t
 jobs:
   windows:
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - run: cargo build --locked -p asc
       - run: cargo build --release --locked --manifest-path proof/rivals/new/Cargo.toml
+      # Three people: one who is asked, one who allowed there what isn't known, and one who wants no questions.
       - run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
+        timeout-minutes: 6
+      - if: success() || failure()
+        env: { WALK: unclear }
+        run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
+        timeout-minutes: 6
+      - if: success() || failure()
+        env: { WALK: full }
+        run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
         timeout-minutes: 6
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

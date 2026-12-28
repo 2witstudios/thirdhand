@@ -1,6 +1,7 @@
 //! What the pages show and do. The rules live here and not in the page: a page that forgets one is refused, as on the
 //! real site.
 
+mod account;
 mod answers;
 mod record;
 mod review;
@@ -30,6 +31,8 @@ pub struct Site {
     signed_in: Cell<bool>,
     /// Whether an agreement waits for the Account Holder.
     agreement: Cell<bool>,
+    /// Who was let into the account from its pages.
+    people: RefCell<Vec<Value>>,
     /// What whoever is signed in may do.
     role: Cell<Role>,
     /// Everything it was told, in order.
@@ -44,7 +47,7 @@ pub struct Site {
 enum Role {
     /// The Account Holder and Admins: everything.
     Admin,
-    /// All but what is said to Apple for the whole account or as a trader.
+    /// All but what is said to Apple for the whole account or as a trader, and who has access.
     AppManager,
     /// Only looks at these pages.
     Developer,
@@ -67,6 +70,7 @@ impl Site {
             apple,
             signed_in: Cell::new(true),
             agreement: Cell::new(false),
+            people: RefCell::default(),
             role: Cell::new(Role::Admin),
             log,
             file,
@@ -144,7 +148,7 @@ impl Site {
     fn may(&self, action: &str) -> bool {
         match self.role.get() {
             Role::Admin => true,
-            Role::AppManager => action != "compliance",
+            Role::AppManager => !["compliance", "agreement", "access"].contains(&action),
             Role::Developer => false,
         }
     }
@@ -170,6 +174,11 @@ impl Site {
             "reply" => self.reply(said),
             "reply-draft" => self.draft(said),
             "compliance" => self.compliance(said),
+            "agreement" => self.accept(said),
+            "access" => self.access(said),
+            "release" => self.release(said),
+            // What the button of the two pages does that say it out of sight: only that it was pressed is kept.
+            "go-on" => Ok(json!({})),
             _ => refuse("", "There is no such action"),
         }
     }
@@ -189,7 +198,7 @@ impl Site {
             }),
             "beside" => self.beside(said)?,
             "reject" => self.reject(said)?,
-            "approve" => self.approve()?,
+            "approve" => self.approve(said["waits"] == true)?,
             "document-accepted" => self.document_accepted(said)?,
             // A build that came from Xcode, processed.
             "arrive" => {

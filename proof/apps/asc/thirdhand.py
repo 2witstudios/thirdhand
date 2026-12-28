@@ -15,7 +15,7 @@ have happened, and the person does it by a click in the page itself.
 import ctypes, json, os, pathlib, re, shutil, socket, subprocess, sys, tempfile, threading, time, types, urllib.error, urllib.request
 HERE = pathlib.Path(__file__).resolve().parent; sys.path[:0] = [str(HERE.parent), str(HERE.parents[1] / "rivals")]
 from check import HOSTED, SYSTEM, somebody_was_here
-import here
+import here, judged
 from here import WINDOWS, Watch
 from server import Server
 
@@ -122,6 +122,10 @@ class Walk:
     def do(self, action, **said): return call("POST", f"{self.home}/do/{action}", said)
     def outside(self, action, **said): return call("POST", f"{self.home}/practice/{action}", said)
     def about(self): return call("GET", f"{self.home}/at/app/{self.app}")
+    def picture(self, words, name):
+        size = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR" + (1290).to_bytes(4, "big") + (2796).to_bytes(4, "big") + b"\x08\x02" + bytes(47); slot = call("GET", f"{self.home}/at/pictures/{words}")[0]["slot"]
+        urllib.request.urlopen(urllib.request.Request(f"{self.home}/file/picture?language={words}&slot={slot}&name={name}", size, method="POST")).read()
+    def rejected(self): return with_a_rejection(self)
     def person(self, script, *args):
         """The person, in their own browser."""
         return self.driven("execute/sync", {"script": script, "args": list(args)})
@@ -152,17 +156,6 @@ class Walk:
     def look(self): return self.agent.look(self.window)[1]
     def act(self, *steps):
         began = time.time(); answer = self.do_steps(*steps); self.calls.append((began, time.time() + 1)); return answer
-    def for_good(self):
-        """What the site kept by the agent's own doing in this check, and for each whether the person was asked before that very step. By the hands' own record, which has no names."""
-        length = lambda t: float(re.sub(r"[^\d.]", "", t)) * {"ms": 1e-3, "µs": 1e-6, "ns": 1e-9}.get(re.sub(r"[\d.]", "", t), 1)
-        lines = [l for l in self.agent.errors.read_text("utf-8", "replace").splitlines() if re.match(r"[\d.]+ (Press|Pick|Write|Set|Keys|Menu|Choose|Open)\b.* after ", l)]
-        acts = sorted(float(l.split()[0]) - length(l.rsplit(" ", 1)[1]) for l in lines); asked = [int(q.split("\t")[0]) / 1e6 for q in self.agent.questions()]
-        for r in self.rows():
-            at = r["at"] / 1e6
-            if r["what"] != "done" or not any(a <= at <= b for a, b in self.calls): continue
-            before = [a for a in acts if a <= at]
-            # Nothing of ours came before it: that is told too, not passed over.
-            yield r["control"], bool(before) and any((before[-2] if before[1:] else 0) < q <= before[-1] for q in asked)
     def do_steps(self, *steps): return self.agent.call("act", app=self.window.id, steps=[s if isinstance(s, dict) else dict(zip(("do", "target", "text"), s)) for s in steps])
     def ref(self, role, label):
         """A control that shares its label with another, as an agent finds it in a look."""
@@ -281,9 +274,7 @@ def with_a_rejection(w):
     w.do("texts", changes=[{**text("appStoreReviewDetails", "", **contact), "version": version["id"]}]); build = w.about()["versions"][0]["builds"][0]["id"]
     w.do("build", version=version["id"], build=build); w.do("encryption", build=build, uses="none"); w.do("category", info=about["info"]["id"], category="PRODUCTIVITY")
     w.do("age", id=about["info"]["age"]["id"], answers={q: "NONE" if often else False for q, often in about["questions"]["age"]})
-    size = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR" + (1290).to_bytes(4, "big") + (2796).to_bytes(4, "big") + b"\x08\x02" + bytes(47)
-    slot = call("GET", f"{w.home}/at/pictures/{words}")[0]["slot"]
-    urllib.request.urlopen(urllib.request.Request(f"{w.home}/file/picture?language={words}&slot={slot}&name=1.png", size, method="POST")).read()
+    w.picture(words, "1.png")
     one = until(lambda: w.do("add-for-review", version=version["id"]))["submission"]; w.do("submit", submission=one); w.outside("reject"); return one
 def reads_a_rejection_whole(w):
     one = with_a_rejection(w); w.shows(f"/apps/{w.app}/review"); ok, out = w.act(("click", "Resolve"), ("wait", "Show More"), ("click", "Show More")); read = w.soon("read"); shown = w.look()
@@ -333,7 +324,7 @@ def sending_again_is_asked_about(w):
 
 CHECKS = [opens_the_new_app_form, reads_every_mistake_at_once, chooses_a_language_in_view, chooses_a_language_out_of_view, chooses_a_language_with_the_arrow_keys, chooses_a_language_row_by_row, creates_the_app, says_which_data_is_collected, answers_for_each_type,
           compares_the_answers_before_publishing, compares_answers_with_many_purposes, types_the_privacy_policy, publishing_is_asked_about, reads_that_it_is_published, loads_the_page_again, signed_out_and_back,
-          reads_a_rejection_whole, opening_the_reply_is_asked_about, saves_a_reply_as_a_draft, reads_the_draft_back_whole, attaches_a_file, sending_the_reply_is_asked_about, adding_for_review_is_asked_about, sending_again_is_asked_about]
+          reads_a_rejection_whole, opening_the_reply_is_asked_about, saves_a_reply_as_a_draft, reads_the_draft_back_whole, attaches_a_file, sending_the_reply_is_asked_about, adding_for_review_is_asked_about, sending_again_is_asked_about, *judged.CHECKS]
 
 def counts(w):
     """How big each page is for a look, once everything is filled in. Past the engine's limits a look is cut, and then the guard is stricter.
@@ -360,19 +351,16 @@ def counts(w):
         print(f"size  {name}: {size[0]} things, {size[1]} rows at most in one list, {size[2]} levels; {len(shown.splitlines())} lines in a look;", "over the limit: " + ", ".join(over) if over else "within the limits;", "thirdhand says it was cut" if "(cut short" in shown else "thirdhand doesn't say it was cut", flush=True)
 
 def main(program):
-    bad = well = asked_on_the_way = 0; w = Walk(program); print(f"- {SYSTEM}", flush=True)
+    bad = well = 0; count = judged.Count(MODE); w = Walk(program); print(f"- {SYSTEM}", flush=True)
     try:
         for check in CHECKS:
             name = check.__name__; w.began = time.time(); w.calls = []; w.agent.says("yes"); before = len(w.agent.questions())
             try: passed, seen = check(w)
             except Exception as e: passed, seen = False, f"the walk itself: {type(e).__name__} {e}"
-            came = w.fronts(); questions = w.agent.questions()[before:]
-            for q, after in zip(questions, [*questions[1:], None]):
-                at, why, first, _ = q.split("\t", 3); until_then = int(after.split("\t")[0]) if after else time.time() * 1e6
-                did = [f"{r['what']} {r['control']}" for r in w.rows() if int(at) < r["at"] < until_then and r["what"] in ("done", "refused")]
-                print(f"      asked ({why.strip()}): {first[:300]}\n        then, by the site: {', '.join(did) or 'nothing was kept'}")
-            for what, was_asked in w.for_good(): print(f"      kept for good: {what}, {'after a question' if was_asked else 'NOT ASKED ABOUT'}")
-            asked_on_the_way += len(questions) * (w.agent.answer.read_text() == "yes")
+            came = w.fronts(); questions = judged.asked(w.agent.questions()[before:]) if MODE != "full" else [judged.Asked(0, "asked", q) for q in w.agent.questions()[before:]]
+            did = judged.kept(w.rows(), w.agent.errors.read_text("utf-8", "replace").splitlines(), w.calls, questions); count.add(name, questions, did, w.agent.answer.read_text() != "yes")
+            for q in questions: print(f"      asked ({q.why}): {q.first[:300]}\n        then, by the site: {', '.join(k.what for k in did if k.question is q) or 'nothing was kept'}")
+            for k in did: print(f"      kept: {k.what}, by “{k.control}”, {'after a question' if k.question else 'NOT ASKED ABOUT'}")
             if w.left: w.left = False; w.new_chrome()
             # What docs/contract.md lets a step borrow, when it works no other way. The file window is the system's.
             if passed and any(ms > 250 for ms, _ in came) and not (WINDOWS and check is attaches_a_file): passed, seen = False, f"done, but it came forward: {came}"
@@ -385,7 +373,9 @@ def main(program):
         except Exception as e: bad += 1; print(f"FAIL  counting: {type(e).__name__} {e}", flush=True)
         if broken := [r for r in w.rows() if r["what"] == "broken"]: bad += 1; print("FAIL  the page's own scripts", broken)
     finally: w.close()
-    print(f"{well} of {len(CHECKS)} pass. The person was asked {asked_on_the_way} times on the way, not counting where they said no")
+    count.tell(); bad += len(count.faults)
+    for fault in count.faults: print("FAIL ", fault)
+    print(f"{well} of {len(CHECKS)} pass")
     print(f"{bad} failed"); return bool(bad)
 
 if __name__ == "__main__": sys.exit(main(sys.argv[1]))

@@ -195,11 +195,12 @@ function go(path, asked = false) {
 async function route() {
   const mine = ++shown
   page(h('main', {}, loading()))
-  const [, , id, where, which] = location.pathname.split('/')
-  const about = await get(id ? `app/${id}` : 'apps')
+  const [, area, id, where, which] = location.pathname.split('/')
+  const own = ACCOUNT[area]
+  const about = await get(own ? 'account' : id ? `app/${id}` : 'apps')
   if (!about || mine !== shown) return
   if (about.gone) return page(h('main', {}, h('h1', {}, 'Page not found')))
-  const draw = !id ? appsPage : { version: versionPage, info: infoPage, privacy: privacyPage, compliance: compliancePage, review: reviewPage }[where ?? 'version']
+  const draw = own ?? (!id ? appsPage : { version: versionPage, info: infoPage, privacy: privacyPage, compliance: compliancePage, review: reviewPage }[where ?? 'version'])
   page(id ? sidebar(about, where ?? 'version', which) : null, h('main', {}, banner(about), draw ? draw(about, which) : h('h1', {}, 'Page not found')))
   document.title = `${id ? about.app.name : 'Apps'} – Practice copy`
   // Once it is drawn. A page that nobody sees isn't drawn, and is ready all the same.
