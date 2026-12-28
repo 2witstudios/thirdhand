@@ -1,47 +1,25 @@
 name: Proof on the App Store's practice copy
-# HAND-6.5 with the new thirdhand itself, in a Chrome behind another app. needs.json has what can't pass yet.
+# Throwaway: one step of the walk with the engine as it is on main and with the change.
 on:
   workflow_dispatch:
-  push: { paths: [proof/apps/asc/**, proof/rivals/new/**, .github/workflows/proof-app-store.yml] }
 env: { PYTHONUTF8: 1 }
 permissions: { contents: read }
-concurrency: { group: "proof-app-store-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   windows:
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - run: cargo build --locked -p asc
-      - run: cargo build --release --locked --manifest-path proof/rivals/new/Cargo.toml
-      # Three people: one who is asked, one who allowed there what isn't known, and one who wants no questions.
-      - run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
-        timeout-minutes: 6
-      - if: success() || failure()
-        env: { WALK: unclear }
-        run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
-        timeout-minutes: 6
-      - if: success() || failure()
-        env: { WALK: full }
-        run: python proof/apps/asc/thirdhand.py target/debug/asc.exe
-        timeout-minutes: 6
-      - if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: windows, path: bench/out/kept, retention-days: 7 }
-  # Hosted Macs are few: only by hand, and once Windows is green.
-  mac:
-    if: github.event_name == 'workflow_dispatch'
-    needs: windows
-    runs-on: macos-26
-    timeout-minutes: 15
-    steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { path: before, ref: 7a673295cfb31b17dec15b946ca74dd19698d625 }
       - run: cargo build --locked -p asc
       - run: cargo build --release --locked --manifest-path proof/rivals/new/Cargo.toml
-      - run: proof/rivals/setup/mac.sh ours
-      # Homebrew marked the image's Chrome as downloaded, so macOS would ask whether to open it, and wait for an answer.
-      - run: sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app"
-      - run: proof/as-an-app.sh proof/run.sh app-store 360 python3 proof/apps/asc/thirdhand.py target/debug/asc
-      - if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: mac, path: proof/out, retention-days: 7 }
+      - run: cargo build --release --locked --manifest-path before/proof/rivals/new/Cargo.toml
+      - run: |
+          $asc = "target/debug/asc.exe"; $exe = "proof/rivals/new/target/release/thirdhand-new.exe"
+          foreach ($mode in "ask", "full") {
+            $env:WALK = $mode
+            python proof/apps/asc/arrows.py $asc before/$exe before
+            python proof/apps/asc/arrows.py $asc $exe after
+          }
+        timeout-minutes: 6
