@@ -110,7 +110,8 @@ impl<M: Macos> Allows<M> {
         if matches!(one, Err(TryLockError::WouldBlock)) || lock(&self.not_now).is_some_and(untouched) {
             return;
         }
-        let late = || macos.now().saturating_sub(began) > STAYS;
+        let since = Cell::new(began);
+        let late = || macos.now().saturating_sub(since.get()) > STAYS;
         loop {
             let (stopped, allowed) = (agents.stopped(), macos.allowed());
             if !stopped && allowed == Allowed::Nothing && !macos.by_app() {
@@ -150,7 +151,10 @@ impl<M: Macos> Allows<M> {
                     };
                 }
                 // They have seen this one, and it did its work.
-                _ if late() || (given() && up_since.get().is_some()) => return,
+                _ if given() && up_since.get().is_some() => return,
+                // Without the stop key they need the button until they say otherwise.
+                _ if late() && (stopped || agents.lost().is_none()) => return,
+                _ if late() => since.set(macos.now()),
                 _ => waited = true,
             }
         }

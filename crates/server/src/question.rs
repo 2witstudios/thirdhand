@@ -120,7 +120,10 @@ pub(crate) struct OwnWindow<'a>(pub(crate) &'a dyn Window, pub(crate) Duration);
 
 impl Ask for OwnWindow<'_> {
     fn ask(&self, question: &Question, over: &dyn Fn() -> bool) -> Said {
-        in_time(self.0, self.1, over, |over| self.0.ask(question, over)).unwrap_or(Said::Nothing)
+        let mut said = Said::Nothing;
+        let timely = in_time(self.0, self.1, over, |over| said = self.0.ask(question, over)).is_some();
+        // That nobody saw it is true also once the time is up.
+        if timely || matches!(said, Said::Nobody | Said::Unanswered(_)) { said } else { Said::Nothing }
     }
 
     fn allows(&self, app: &App, level: Level, over: &dyn Fn() -> bool) -> Result<bool, String> {

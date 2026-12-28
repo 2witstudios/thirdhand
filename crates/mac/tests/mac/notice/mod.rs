@@ -95,6 +95,15 @@ pub(super) fn tries(folder: &Path) {
     assert!(!asker.log().contains("it has the focus"), "coming forward took the focus:\n{}", asker.log());
     assert_eq!(asker.window(), Some(before), "it stays where it was");
     asker.focus();
+    // Again and again, as a program can. While they are in it nothing begins anew.
+    let count = |what: &str| asker.log().matches(what).count();
+    let (put, brought) = (count("question: put forward"), count("brought forward: true"));
+    assert!(put > 0, "{}", asker.log());
+    wait("it to be brought forward twice more", || {
+        (count("brought forward: true") >= brought + 2).then_some(())
+    });
+    pause(200);
+    assert_eq!(count("question: put forward"), put, "{}", asker.log());
     clicks(&asker, at_hardware);
     keys(&asker, at_hardware);
     // SAFETY: a number.

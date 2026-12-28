@@ -350,9 +350,14 @@ pub(super) fn focus() {
     }
 }
 
-/// Puts it over everything again, and on the screen where they are.
+/// Puts it over everything again, and on the screen where they are. Not if they are in it: any program can have this done, and
+/// it would have to stand for a while again before it takes an answer.
 pub(super) fn forward() {
     let (Some(main), Some(window)) = (MainThreadMarker::new(), asking()) else { return };
+    if window.isKeyWindow() && window.stands() {
+        return;
+    }
+    clock::trace("question: put forward");
     let was = window.ivars().place.get();
     let here = NSScreen::mainScreen(main).is_some_and(|s| inside(&s.frame(), was.origin));
     let r = if here { was } else { place(main, was.size) };

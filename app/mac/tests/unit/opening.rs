@@ -171,7 +171,8 @@ fn a_not_now_in_the_window_of_an_agent_isnt_one_to_the_opening() {
 #[test]
 fn its_button_stops_the_agents_and_lets_them_go_on() {
     for lets in [Allowed::Nothing, Allowed::Chosen, Allowed::All] {
-        let made = Made { stays: true, lets: Some(lets), also: Mutex::new(vec![(), ()]), ..Made::default() };
+        let also = Mutex::new(vec![(), ()]);
+        let made = Made { stays: true, lets: Some(lets), also, not_now: Some(5), ..Made::default() };
         let (folder, theirs) =
             (Folder::new(), Theirs { lost: Some("The key is lost."), ..Theirs::default() });
         let allows = Allows::new(made, folder.0.clone());
@@ -201,6 +202,17 @@ fn agents_that_ask_without_end_dont_keep_the_button_away() {
             "{up} {focus:?}"
         );
     }
+}
+
+/// Five minutes are the most otherwise.
+#[test]
+fn while_the_stop_key_is_gone_it_comes_back_until_they_close_it() {
+    let after = 2 * STAYS.as_secs() + 40;
+    let made = Made { stays: true, lets: Some(Allowed::All), allows: Some(0), ..Made::default() };
+    let (folder, theirs) = (Folder::new(), Theirs { lost: Some("Gone."), ..Theirs::default() });
+    let allows = Allows::new(Made { not_now: Some(after), ..made }, folder.0.clone());
+    allows.opened(&theirs);
+    assert_eq!((allows.macos.windows.load(SeqCst), allows.macos.now.load(SeqCst)), (3, after));
 }
 
 /// A program can do that, until somebody presses the wrong button.

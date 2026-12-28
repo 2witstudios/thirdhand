@@ -93,7 +93,9 @@ impl Window for Screen {
             Pressed::Longer => Said::Job,
             Pressed::Dont => Said::No,
             Pressed::Nothing => Said::Nothing,
-            Pressed::Unseen => Said::Nobody,
+            Pressed::Unseen => {
+                Said::Unanswered("The person was never shown this question. You can ask again")
+            }
         }
     }
 

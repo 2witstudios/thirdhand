@@ -37,7 +37,7 @@ pub enum Pressed {
     Dont,
     /// None of these, until it was over.
     Nothing,
-    /// The window couldn't be shown.
+    /// Nobody saw it: it never had its turn, or couldn't be shown.
     Unseen,
 }
 
@@ -319,7 +319,7 @@ fn ask(
     lead: Option<fn()>,
     over: &dyn Fn() -> bool,
 ) -> Pressed {
-    let Some(_turn) = turn(over) else { return Pressed::Nothing };
+    let Some(_turn) = turn(over) else { return Pressed::Unseen };
     let shared = shared(lead);
     OWN.set(Some(Arc::clone(&shared)));
     let (heading, words, theirs) = (heading.to_owned(), words.to_owned(), Arc::clone(&shared));

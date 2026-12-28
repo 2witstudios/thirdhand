@@ -44,6 +44,12 @@ fn only_the_last_button_is_pressed_without_choosing_it() {
     }
 }
 
+/// The person can't have said no to it, nor been slow.
+#[test]
+fn one_that_never_had_its_turn_was_seen_by_nobody() {
+    assert_eq!(confirm("Let an agent?", "Do this.", None, &|| true), Pressed::Unseen);
+}
+
 /// The longest names there are, for each window.
 #[test]
 fn the_buttons_fit_beside_each_other() {
