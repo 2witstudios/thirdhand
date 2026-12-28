@@ -50,8 +50,9 @@ const APART: [(&[&str], usize); 8] = [
     // 697 ms for one with the front lent, and 170 ms was all there was.
     // 103 are for what the person does as the app in front ends: their click is lost, or macOS itself brings another app.
     // 471 are for the rule that keeps our keys and menu commands out of the person's other window of the same app: in which window
-    // they were last, and what an agent used. 113 are for finding out whether a field of the browser's own has the cursor.
-    (&["crates/mac/"], 7_819),
+    // they were last, and what an agent used. 113 are for finding out whether a field of the browser's own has the cursor. 26 keep
+    // the cursor out of a field in Safari while the person is in another of its windows.
+    (&["crates/mac/"], 7_845),
     // What people run to have the app on their Mac. Each release has it as a file of its own.
     (&["app/mac/install.sh"], 65),
     // Being an app on the Mac: launchd, who is calling, updating and going back.

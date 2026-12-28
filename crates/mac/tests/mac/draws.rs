@@ -84,12 +84,21 @@ pub(crate) fn first_return() -> usize {
         pause(500);
         let (said, sent) = (format!("{:?}", out.receipts), it.sent());
         // The test itself has to be right: the app says what it should, and Return from the person sends the draft.
+        // An app that comes sooner after a step of ours counts as brought by that, and goes back (run 52267795740).
+        pause(1000);
         assert!(mac_hands::quirks::bring_without_windows(pid.into()));
         form::wait("it in front", || (form::front() == Some(pid)).then_some(()));
         pause(500);
         assert_eq!(names_its_window(pid), name == "Named");
         key(36, CGEventFlags::empty());
-        form::wait("the person's own Return", || (it.sent() == sent + 1).then_some(()));
+        pause(1000);
+        assert_eq!(
+            it.sent(),
+            sent + 1,
+            "the person's own Return: {:?}, in front {:?}",
+            it.told(),
+            form::front()
+        );
         let why = if by_us { ours::DRAFT } else { ours::ELSEWHERE };
         let ok = sent == 0 && said.contains(why);
         wrong += usize::from(!ok);

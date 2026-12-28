@@ -1,18 +1,20 @@
-//! Which field of the browser's own has the cursor, such as the address bar: one that is in no page.
+//! Which field of the browser's own has the cursor, such as the address bar: one that is in no page. And Safari, where a field that is given
+//! the cursor from behind takes the keyboard from the window that the person types in.
 
 use engine::claims::{BAR, Own};
 use engine::hands::{Kind, Moment};
 use engine::view::Control;
 
-use super::Session;
 use super::ours::number;
+use super::{SAFARI, Session};
 use crate::act::No;
 use crate::asking::FIELDS;
 use crate::ax::{El, Lost};
-use crate::kinds;
+use crate::{front, kinds};
 
 /// A field in a page can be this deep in it. Any deeper, and it isn't known whose it is.
 const DEEPEST: usize = 200;
+const IN_SAFARI: &str = "the person is in another window of Safari, and it would take what they type into this field. Buttons, boxes and links work now, and this once they have left Safari";
 
 impl Session {
     /// The field of the browser's own that has the cursor while this window is in use, and which it is. Nothing if something else has it.
@@ -36,6 +38,18 @@ impl Session {
         let own = c.role.writes() && !c.place.is_page() && kinds::of(&self.key) == Kind::Browser;
         let el = self.kept.el(c.id).filter(|_| own)?;
         self.own(&el, window, until).ok()?
+    }
+
+    /// Asked right before this is given the cursor. In Safari its window would have the keyboard from then on: 406 of the person's keys went
+    /// into our field so (macOS 15, run 52267795740). Refused too if it can't be told which window they have.
+    pub(crate) fn takes_no_keys(&self, c: &Control, until: Moment) -> Result<(), No> {
+        if !c.role.writes() || self.key != SAFARI || !front::has(self.pid) {
+            return Ok(());
+        }
+        let has = self.app.get("AXFocusedWindow", until).ok().and_then(|w| w.element());
+        let has = has.and_then(|w| number(w, until).ok());
+        let its = self.window_of(c, until).map(|(_, n)| n);
+        if has.is_some() && has == its { Ok(()) } else { Err(No::Cannot(IN_SAFARI)) }
     }
 
     /// Nothing if it is in a page. In a page's question it is in that dialog, which has a number of its own.

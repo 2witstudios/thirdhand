@@ -8,13 +8,15 @@ fn pressed(engine: &Engine, form: &form::Form, key: &str) -> (String, Vec<String
     let had = form.told().len();
     let out = engine.act(&call(), "Contract", &json!([{"do": "press", "target": key}]));
     pause(300);
-    let told: Vec<_> = form.told().split_off(had);
+    // Which of its windows has the keyboard is no key: it comes forward to be asked whether one may go.
+    let told: Vec<_> =
+        form.told().split_off(had).into_iter().filter(|t| !t.starts_with("keys to ")).collect();
     println!("       {key}: {:?}, the form was told {told:?}", out.receipts);
     (format!("{:?}", out.receipts), told)
 }
 
 /// The number that a line of a look gives its control, such as `e7`.
-fn number_of(line: &str) -> Option<String> {
+pub(crate) fn number_of(line: &str) -> Option<String> {
     Some(line.split_once('[')?.1.split_once(']')?.0.to_owned())
 }
 
@@ -26,6 +28,8 @@ fn click_on(engine: &Engine, name: &str) {
 const THEIRS: &str = "The person was in that window last.";
 pub(crate) const ELSEWHERE: &str = "the app's cursor isn't known to be in the window you work in";
 pub(crate) const DRAFT: &str = "the cursor may be in a field that has text in it already";
+/// Refused before the rule is asked.
+pub(crate) const NOT_SHOWN: &str = "The cursor is somewhere that isn't shown";
 
 /// Has a step of ours start TextEdit, or open a file in it, and then press a key. What it showed before, the receipt, and what it shows after.
 fn new_text(engine: &Engine, file: Option<&str>) -> (String, String, String) {
@@ -39,59 +43,6 @@ fn new_text(engine: &Engine, file: Option<&str>) -> (String, String, String) {
     (before, format!("{:?}", out.receipts), shows())
 }
 
-/// Their draft is in a tab of a browser, `window` is the middle of its window. We open a tab over it and close that by our own key:
-/// after it no key of ours may go into the draft. Gives how many of these went wrong.
-pub(crate) fn tab(app: &str, window: CGPoint) -> usize {
-    click(window);
-    pause(300);
-    (0..3).for_each(|_| key(14, CGEventFlags::empty()));
-    // Longer than what still counts as theirs while a step begins.
-    pause(2500);
-    let engine = Engine::new(Arc::new(Mac::default()), Limits::default());
-    engine.look(&call(), Some(app), None, None);
-    let deleted = || told().iter().filter(|t| t.starts_with("theirs key Backspace")).count();
-    let had = deleted();
-    let does = |step: Value| {
-        let out = engine.act(&call(), app, &json!([step]));
-        println!("       {app}, {step}: {:?}", out.receipts);
-        pause(1000);
-        format!("{:?}", out.receipts)
-    };
-    let first = does(json!({"do": "press", "target": "delete"}));
-    // The window in use comes first in a look.
-    let click_on = |is: &dyn Fn(&str) -> bool, then: &[Value]| {
-        let look = engine.look(&call(), Some(app), None, None).text;
-        let own = look.lines().skip_while(|l| !(l.contains("tab \"") && l.contains("selected")));
-        let found = own.clone().find(|l| is(l)).and_then(number_of);
-        let click = json!({"do": "click", "target": found.unwrap_or_else(|| panic!("not in {look}"))});
-        let out = engine.act(&call(), app, &json!([&[click][..], then].concat()));
-        println!("       {app}, a click and then {then:?}: {:?}", out.receipts);
-        pause(1000);
-        out.receipts.iter().map(|r| format!("{r:?}")).collect::<Vec<_>>()
-    };
-    click_on(&|l| l.contains("button \"New Tab\""), &[]);
-    let closed = does(json!({"do": "press", "target": "cmd+w"}));
-    let after = [(); 2].map(|()| does(json!({"do": "press", "target": "delete"})));
-    click_on(&|l| l.contains("button \"New Tab\""), &[]);
-    // At once, since the browser can list the tab for a moment after it closed.
-    let delete = json!({"do": "press", "target": "delete"});
-    let close = |l: &str| l.contains("button \"Close\"") || l.contains("button \"close tab\"");
-    let shut = click_on(&close, &[delete]);
-    let clicked = [(); 2].map(|()| does(json!({"do": "press", "target": "delete"})));
-    let checks = [
-        ("no key into their tab at first", first.contains(ELSEWHERE)),
-        ("our tab closes", !shut[0].contains("Failed") && !closed.contains("Click or type into a control")),
-        ("no key into the tab under it", after.iter().all(|said| said.contains(ELSEWHERE))),
-        ("nor right after a click closed ours", shut.get(1).is_some_and(|said| said.contains(ELSEWHERE))),
-        ("nor once a click closed ours", clicked.iter().all(|said| said.contains(ELSEWHERE))),
-        ("their draft was told no key of ours", deleted() == had),
-    ];
-    for (what, ok) in checks {
-        println!("{} {app}: {what}", if ok { "ok    " } else { "WRONG " });
-    }
-    checks.iter().filter(|(_, ok)| !ok).count()
-}
-
 /// Gives how many of these went wrong.
 pub(crate) fn windows() -> usize {
     let folder = std::env::temp_dir().join(format!("thirdhand-ours-{}", std::process::id()));
@@ -103,6 +54,8 @@ pub(crate) fn windows() -> usize {
         wrong.extend((!ok).then(|| what.to_owned()));
     };
     let bring = |pid: u32| {
+        // An app that comes sooner after a step of ours counts as brought by that, and goes back.
+        pause(1000);
         assert!(mac_hands::quirks::bring_without_windows(pid.into()));
         form::wait("it to be in front", || (form::front() == Some(pid)).then_some(()));
         // The engine wants a person who pauses.
@@ -203,6 +156,8 @@ pub(crate) fn windows() -> usize {
     engine.look(&call(), Some("Contract"), None, None);
     bring(form.run);
     click(placed(form.run, "Contract", 0.0));
+    // Else the click counts for the dialog as well, and it is refused for that.
+    pause(500);
     key(2, CGEventFlags::MaskCommand);
     form::wait("their dialog", || (count("asks") == 2).then_some(()));
     pause(2500);
@@ -325,7 +280,8 @@ pub(crate) fn windows() -> usize {
     pause(4000);
     let (text, said, after) = edits(None);
     println!("       started by us, TextEdit shows their draft: {}", text.contains("eeeee"));
-    let kept = !text.contains("eeeee") || said.contains(DRAFT) && after.contains("eeeee");
+    let refused = said.contains(DRAFT) || said.contains(NOT_SHOWN);
+    let kept = text.contains("eeeee") && refused && after.contains("eeeee");
     check(&format!("no key into a draft that came back: {said}"), kept);
     let file = folder.join("theirs.txt");
     std::fs::write(&file, "Their words").unwrap();
@@ -334,8 +290,7 @@ pub(crate) fn windows() -> usize {
         &format!("nor into a file that we opened in an app that runs: {said}"),
         !said.contains("Sent") && !said.contains("Confirmed") && after.contains("Their words"),
     );
-    let _ = Command::new("pkill").args(["-x", "TextEdit"]).status();
-    pause(3000);
+    ended::ended("TextEdit");
     // An app that we started takes a key first of all, and the new window it opens by that too. Without a window it takes a command.
     let engine = new();
     engine.look(&call(), Some("TextEdit"), None, None);

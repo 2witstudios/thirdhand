@@ -83,14 +83,22 @@ fn carry_out(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, 
         Action::Press(c) => press(s, c, until),
         Action::Open(c) => {
             let el = s.same(c, until)?;
+            s.takes_no_keys(c, until)?;
             perform(s, &el, &["AXOpen"], until)
         }
-        Action::Focus(c) => focus(&s.same(c, until)?, until),
+        Action::Focus(c) => {
+            let el = s.same(c, until)?;
+            s.takes_no_keys(c, until)?;
+            focus(&el, until)
+        }
         Action::Write(c, text) => write(s, c, text, until),
         Action::Set(c, number) => set(&s.same(c, until)?, *number, until),
         Action::Unfold(c) => popups::unfold(s, c, permit.paused(), until),
         Action::Fold(c) => popups::fold(s, c, until),
-        Action::Pick { of, option } => popups::pick(s, of, option, until),
+        Action::Pick { of, option } => {
+            s.takes_no_keys(of, until)?;
+            popups::pick(s, of, option, until)
+        }
         Action::Menu(item) => menus::choose(s, item, until),
         Action::Keys(chord, at) => keys::press(s, chord, at.as_ref(), until),
         // Done without these: nothing may be running yet, and the person can begin again while the app is asked things.
@@ -128,7 +136,10 @@ fn press(s: &mut Session, c: &Control, until: Moment) -> Result<Answer, No> {
             give(&el, "AXSelected", CFBoolean::new(true), "this row can't be selected from behind", until)
         }
         _ if click::is_needed(&el, c, until)? => click::act(s, c, &el, until),
-        _ => perform(s, &el, &["AXPress", "AXPick"], until),
+        _ => {
+            s.takes_no_keys(c, until)?;
+            perform(s, &el, &["AXPress", "AXPick"], until)
+        }
     }
 }
 
@@ -190,6 +201,7 @@ fn write(s: &mut Session, c: &Control, text: &str, until: Moment) -> Result<Answ
     if !el.takes("AXValue", until)? {
         return Err(No::Cannot("it takes no text from behind"));
     }
+    s.takes_no_keys(c, until)?;
     // Some tell their app of a text only if they have the cursor. One that doesn't take it may still take the text.
     if el.set("AXFocused", CFBoolean::new(true), until) == Err(Lost::Late) {
         return Ok(Answer::Silent);

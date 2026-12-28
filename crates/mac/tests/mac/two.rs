@@ -6,10 +6,16 @@
 mod agents;
 #[path = "draws.rs"]
 mod draws;
+#[path = "ended.rs"]
+mod ended;
 mod form;
 #[path = "ours.rs"]
 mod ours;
 mod placed;
+#[path = "tab.rs"]
+mod tab;
+#[path = "waits.rs"]
+mod waits;
 mod who;
 
 use std::io::{BufRead, BufReader, Write};
@@ -96,6 +102,12 @@ fn key(code: u16, flags: CGEventFlags) {
     for down in [true, false] {
         let event = CGEvent::new_keyboard_event(source.as_deref(), code, down);
         CGEvent::set_flags(event.as_deref(), flags);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+    }
+    if !flags.is_empty() {
+        // The hand lets go of Command, or macOS has it held from here on, and the hands take the person for busy (run 52245290587).
+        let event = CGEvent::new_keyboard_event(source.as_deref(), 55, false);
+        CGEvent::set_flags(event.as_deref(), CGEventFlags::empty());
         CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
     }
 }
@@ -262,8 +274,7 @@ fn browser(app: &str, port: u16) -> usize {
     };
     TOLD.lock().unwrap().clear();
     // One of an earlier test would be taken for this one.
-    let _ = Command::new("pkill").args(["-x", app]).status();
-    pause(3000);
+    ended::ended(app);
     if app == "Safari" {
         // Its first window comes late on macOS 26, and it takes no page before.
         assert!(Command::new("open").args(["-a", app]).status().unwrap().success());
@@ -304,11 +315,12 @@ fn browser(app: &str, port: u16) -> usize {
     ];
     let theirs =
         |web: &str, _| told().iter().filter(|t| t.starts_with(&format!("theirs key {web} "))).count();
-    let wrong = ours::tab(app, window);
+    let wrong = tab::tab(app, window);
     let astray = wrong + tries(app, window, &steps, theirs, told);
+    let refused = app == "Safari" && waits::safari(&engine, window);
     let tabs = |who: &str| told().iter().filter(|t| t.starts_with(&format!("{who} key Tab "))).count();
     gap(app, "City", [own, window], || [tabs("ours"), tabs("theirs")]);
-    astray
+    astray + usize::from(refused)
 }
 
 fn native() -> usize {
