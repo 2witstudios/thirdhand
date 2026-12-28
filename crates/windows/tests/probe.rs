@@ -100,44 +100,6 @@ fn to_front(window: HWND) {
 }
 
 
-/// Every change of what the two calls answer, by its time after the window came to the front.
-fn series(window: HWND, come: impl FnOnce()) {
-    let (w, t0) = (window.0 as isize, Instant::now());
-    let ms = move || t0.elapsed().as_secs_f64() * 1000.0;
-    let classic = std::thread::spawn(move || {
-        let (window, mut last, mut all) = (HWND(w as _), String::new(), Vec::new());
-        while t0.elapsed() < Duration::from_millis(900) {
-            let mut i = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
-            let ok = unsafe { GetGUIThreadInfo(GetWindowThreadProcessId(window, None), &mut i) }.is_ok();
-            let front = unsafe { GetForegroundWindow() } == window;
-            let which = |h: HWND| if h.is_invalid() { "null".into() } else if h == window { "the window itself".into() } else { format!("{} {:x}", class(h), h.0 as usize) };
-            let now = format!("front {front}, ok {ok}, focus {}, caret {}", which(i.hwndFocus), which(i.hwndCaret));
-            if now != last {
-                all.push(format!("{:>6.1} ms {now}", ms()));
-                last = now;
-            }
-            std::hint::spin_loop();
-        }
-        all
-    });
-    let element = std::thread::spawn(move || {
-        let (window, u, mut last, mut all) = (HWND(w as _), uia(), String::new(), Vec::new());
-        while t0.elapsed() < Duration::from_millis(900) {
-            let from = ms();
-            let now = match unsafe { u.GetFocusedElement() } { Ok(e) => one(&e, window), Err(e) => format!("error {:#x}", e.code().0) };
-            if now != last {
-                all.push(format!("asked {from:>6.1} told {:>6.1} ms {now}", ms()));
-                last = now;
-            }
-        }
-        all
-    });
-    pause(60);
-    println!("      told to come at {:.1} ms", ms());
-    come();
-    for line in classic.join().unwrap() { println!("      window  {line}"); }
-    for line in element.join().unwrap() { println!("      element {line}"); }
-}
 fn chord(key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY) {
     use windows::Win32::UI::Input::KeyboardAndMouse::VK_CONTROL;
     person::press(VK_CONTROL, false);
@@ -146,164 +108,120 @@ fn chord(key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY) {
     person::press(VK_CONTROL, true);
 }
 
+
+use hands::contract::Stage as _;
+use serde_json::json;
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+
+fn wait_for(title: &str) -> Option<HWND> {
+    let end = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < end {
+        if let Some(w) = named(title) { return Some(w) }
+        pause(50);
+    }
+    println!("no window came: {title}");
+    None
+}
+fn found(u: &IUIAutomation, window: HWND, label: &str) -> Option<IUIAutomationElement> {
+    let end = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < end {
+        let e = unsafe {
+            let is = u.CreatePropertyCondition(UIA_NamePropertyId, &VARIANT::from(label)).unwrap();
+            u.ElementFromHandle(window).and_then(|t| t.FindFirst(TreeScope_Descendants, &is))
+        };
+        if let Ok(e) = e { return Some(e) }
+        pause(100);
+    }
+    println!("no {label:?} on it");
+    None
+}
+fn click_on(e: &IUIAutomationElement) {
+    let r = unsafe { e.CurrentBoundingRectangle() }.unwrap();
+    person::click(((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+}
+fn title(w: HWND) -> String {
+    let mut b = [0u16; 300];
+    let n = unsafe { GetWindowTextW(w, &mut b) };
+    String::from_utf16_lossy(&b[..n as usize])
+}
+
+/// Where a key goes that is sent to a page from behind.
 #[test]
 #[ignore = "opens windows and takes the front"]
-fn how_the_cursor_moves() {
+fn where_a_key_goes() {
     let folder = stage::folder("probe");
-    let form = stage::open(&folder, 0, "two");
+    let form = stage::open(&folder, 0, "");
     let (u, someone) = (uia(), person::shown(form.front().unwrap()));
-    unsafe { SetWindowPos(someone, None, 600, 400, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) }.unwrap();
+    unsafe { SetWindowPos(someone, None, 750, 500, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) }.unwrap();
     pause(1000);
     let here = std::env::current_dir().unwrap().join("../../probe");
-    let file = |name: &str| here.join(name).to_str().unwrap().to_owned();
     let mut server = Command::new("python").args(["-m", "http.server", "8123", "--bind", "127.0.0.1", "--directory", here.to_str().unwrap()]).spawn().unwrap();
-    let note = folder.join("probe-note.txt");
-    std::fs::write(&note, "words").unwrap();
-    let ps = |f: &str| vec!["pwsh".to_owned(), "-STA".into(), "-File".into(), file(f)];
-    let wait_for = |title: &str| {
-        let end = Instant::now() + Duration::from_secs(20);
-        loop {
-            if let Some(w) = named(title) { break Some(w) }
-            if Instant::now() > end { println!("no window came: {title}"); break None }
-            pause(50);
-        }
-    };
-    let leave = || {
-        person::switch_to(someone);
-        let r = place(someone);
-        person::click((r.left + 130, r.top + 12));
-        pause(700);
-    };
-    let shut = |w: HWND| {
-        let _ = unsafe { PostMessageW(Some(w), WM_CLOSE, WPARAM(0), LPARAM(0)) };
-        pause(700);
-    };
-    let ours = |window: HWND| {
-        let mut pid = 0;
-        unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
-        let Some(app) = form.hands.apps().into_iter().find(|a| a.run == u64::from(pid)) else { return "the app isn't listed".to_owned() };
-        match form.hands.read(&app, Scope::Visible, form.hands.now() + Duration::from_secs(3)) {
-            Err(e) => format!("{e:?}"),
-            Ok(v) => match v.focus {
-                None => "None".into(),
-                Some(id) => v.controls.iter().find(|c| c.id == id).map_or("an Id that no control has".into(), |c| format!("{:?} {:?}", c.role, c.label)),
-            },
-        }
-    };
-    let report = |state: &str, window: HWND| {
-        let there = unsafe { GetForegroundWindow() } == window;
-        println!("  -- {state} (in front: {there})\n      {}\n      ours: {}", says(&u, window), ours(window));
-    };
-
-    // 1. A field was chosen; the app comes back to the front.
-    let apps: Vec<(&str, &str, Vec<String>, Option<(i32, i32)>)> = vec![
-        ("Win32", "Contract", vec![], Some((160, 63))),
-        ("Windows Forms", "Probe Forms", ps("forms.ps1"), Some((160, 63))),
-        ("WPF", "Probe Wpf", ps("wpf.ps1"), Some((160, 63))),
-        ("Notepad", "probe-note", vec!["notepad".into(), note.to_str().unwrap().into()], Some((200, 200))),
-        ("Character Map", "Character Map", vec!["charmap".into()], None),
-        ("Console", "Probe Console", vec!["conhost".into(), "cmd".into(), "/k".into(), "title Probe Console".into()], None),
-    ];
-    let part = std::env::var("PART").unwrap_or_default();
-    for (app, title, start, at) in apps.into_iter().filter(|_| part == "apps") {
-        println!("\n=== {app}");
-        if let Some((program, args)) = start.split_first()
-            && let Err(e) = Command::new(program).args(args).spawn()
-        {
-            println!("not here: {e}");
-            continue;
-        }
-        let Some(window) = wait_for(title) else { continue };
+    let name = std::env::var("PART").unwrap();
+    let program = if name == "Chrome" { r"C:\Program Files\Google\Chrome\Application\chrome.exe" } else { r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" };
+    // What the person did last there, and which field the agent takes.
+    for (case, page, label, first, bar, two) in [
+        ("cursor in the address bar with letters, nothing chosen before", "keys.html", "Field", false, true, false),
+        ("a field chosen, then the address bar with letters", "keys.html", "Field", true, true, false),
+        ("a field in a frame of another website, then the address bar with letters", "keysframe.html", "Inner", true, true, false),
+        ("a field in a frame of another website, no address bar", "keysframe.html", "Inner", true, false, false),
+        ("two windows, a field chosen in each, the second last", "keys.html", "Field", true, false, true),
+    ] {
+        println!("\n=== {name}: {case}");
+        let profile = folder.join(format!("{name}{}", case.len())).to_str().unwrap().to_owned();
+        let open = |page: &str, x: i32| Command::new(program).args([&format!("--user-data-dir={profile}"), "--no-first-run", "--window-size=640,440", &format!("--window-position={x},20"), "--new-window", &format!("http://localhost:8123/{page}")]).spawn();
+        let mut browser = open(page, 20).unwrap();
+        let Some(window) = wait_for("Keys1") else { continue };
         pause(2000);
-        println!("class {}", class(window));
-        let _ = unsafe { SetWindowPos(window, None, 20, 20, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
+        let Some(field) = found(&u, window, label) else { continue };
         to_front(window);
         pause(400);
-        if let Some((x, y)) = at {
-            let r = place(window);
-            person::click((r.left + x, r.top + y));
-        } else if app == "Character Map"
-            && let Ok(edit) = unsafe { FindWindowExW(Some(window), None, windows::core::w!("RICHEDIT50W"), None) }
-                .or_else(|_| unsafe { FindWindowExW(Some(window), None, windows::core::w!("RichEdit20W"), None) })
-        {
-            let r = place(edit);
-            person::click(((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+        if first { click_on(&field); pause(300) }
+        let mut second = None;
+        if two {
+            open("keys.html?2", 60).unwrap();
+            second = wait_for("Keys2");
+            pause(2000);
+            if let Some(w) = second { to_front(w); pause(300); if let Some(f) = found(&u, w, "Field") { click_on(&f) } pause(300) }
         }
-        pause(400);
-        report("before", window);
-        for round in 0..3 {
-            leave();
-            println!("  -- comes back, round {round}, as the front is lent");
-            series(window, || person::switch_to(window));
-            leave();
-            println!("  -- comes back, round {round}, by a click on its title");
-            series(window, || to_front(window));
+        if bar {
+            chord(VK_L);
+            pause(300);
+            for k in [VK_A, VK_B, VK_C] { person::tap(k); pause(60) }
+            pause(500);
         }
-        report("at the end", window);
-        leave();
-        if app != "Win32" { shut(window) }
-    }
-
-    // 2. Pages. 3. The address bar, two windows, a frame of another website.
-    let web = |name: &str| format!("http://localhost:8123/{name}");
-    for (name, program) in [("Chrome", r"C:\Program Files\Google\Chrome\Application\chrome.exe"), ("Edge", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")].into_iter().filter(|(name, _)| *name == part) {
-        println!("\n=== {name}");
-        let profile = folder.join(name).to_str().unwrap().to_owned();
-        let open = |page: &str| Command::new(program).args([&format!("--user-data-dir={profile}"), "--no-first-run", "--window-size=700,500", "--window-position=20,20", "--new-window", &web(page)]).spawn();
-        for (page, title) in [("plain.html", "Probe Plain"), ("body.html", "Probe Body"), ("design.html", "Probe Design"), ("frame.html", "Probe Frame"), ("page.html", "Probe Page")] {
-            if let Err(e) = open(page) { println!("not here: {e}"); break }
-            let Some(window) = wait_for(title) else { continue };
-            pause(2500);
-            to_front(window);
-            pause(400);
-            let find = |label: &str| unsafe {
-                let is = u.CreatePropertyCondition(UIA_NamePropertyId, &VARIANT::from(label)).unwrap();
-                u.ElementFromHandle(window).and_then(|t| t.FindFirst(TreeScope_Descendants, &is)).and_then(|e| e.CurrentBoundingRectangle()).ok()
-            };
-            let click_on = |label: &str| match find(label) {
-                Some(r) => person::click(((r.left + r.right) / 2, (r.top + r.bottom) / 2)),
-                None => println!("  no {label:?} on it"),
-            };
-            match page {
-                "frame.html" => click_on("Inner"),
-                "page.html" => click_on("Field"),
-                _ => { let r = place(window); person::click(((r.left + r.right) / 2, r.bottom - 80)) }
-            }
-            pause(600);
-            report(&format!("{title}, chosen, in front"), window);
-            leave();
-            report(&format!("{title}, chosen, behind"), window);
-            println!("  -- {title} comes back");
-            series(window, || person::switch_to(window));
-            if page == "page.html" {
-                chord(windows::Win32::UI::Input::KeyboardAndMouse::VK_L);
-                pause(500);
-                report("cursor in the address bar after the field, in front", window);
-                leave();
-                report("cursor in the address bar after the field, behind", window);
-                if open("second.html").is_ok() && let Some(second) = wait_for("Probe Second") {
-                    pause(2500);
-                    to_front(second);
-                    pause(400);
-                    let is = unsafe { u.CreatePropertyCondition(UIA_NamePropertyId, &VARIANT::from("Second")) }.unwrap();
-                    let r = unsafe { u.ElementFromHandle(second).and_then(|t| t.FindFirst(TreeScope_Descendants, &is)).and_then(|e| e.CurrentBoundingRectangle()) };
-                    if let Ok(r) = r { person::click(((r.left + r.right) / 2, (r.top + r.bottom) / 2)) } else { println!("  no second field") }
-                    pause(500);
-                    to_front(window);
-                    pause(300);
-                    click_on("Field");
-                    pause(400);
-                    report("two windows, a field chosen in each: the first, in front", window);
-                    report("two windows: the second, behind it", second);
-                    leave();
-                    report("two windows, both behind: the first", window);
-                    report("two windows, both behind: the second", second);
-                    shut(second);
-                }
-            }
-            leave();
-            shut(window);
+        person::switch_to(someone);
+        person::click_in(someone);
+        pause(2500);
+        let bar_says = |w: HWND| found(&u, w, "Address and search bar").and_then(|e| unsafe { e.GetCurrentPropertyValue(UIA_ValueValuePropertyId) }.ok()).map(|v| v.to_string()).unwrap_or_default();
+        let field_says = |w: HWND, label: &str| found(&u, w, label).and_then(|e| unsafe { e.GetCurrentPropertyValue(UIA_ValueValuePropertyId) }.ok()).map(|v| v.to_string()).unwrap_or("gone".into());
+        let report = |what: &str| {
+            println!("  {what}: page {:?}, field {:?}, address bar {:?}", title(window), field_says(window, label), bar_says(window));
+            if let Some(w) = second { println!("      second: page {:?}, field {:?}, address bar {:?}", title(w), field_says(w, "Field"), bar_says(w)) }
+        };
+        report("before");
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+        let (engine, call) = stage::at_full();
+        let app = pid.to_string();
+        let steps = |steps: serde_json::Value| {
+            let (eyes, theirs) = (std::sync::atomic::AtomicBool::new(true), someone.0 as isize);
+            let (stayed, out) = std::thread::scope(|s| {
+                let seen = s.spawn(|| { let mut stayed = true; while eyes.load(std::sync::atomic::Ordering::SeqCst) { stayed &= unsafe { GetForegroundWindow() }.0 as isize == theirs; pause(1) } stayed });
+                let out = engine.act(&call, &app, &steps).text;
+                eyes.store(false, std::sync::atomic::Ordering::SeqCst);
+                (seen.join().unwrap(), out)
+            });
+            pause(700);
+            format!("their app stayed in front {stayed}; {}", out.lines().take(3).collect::<Vec<_>>().join(" | "))
+        };
+        println!("  look: {}", engine.look(&call, Some(&app), None, None).text.lines().filter(|l| l.contains("window \"") || l.contains(label)).collect::<Vec<_>>().join(" / "));
+        for (what, step) in [("the agent clicks the field", json!([{"do":"click","target":label}])), ("the agent presses x", json!([{"do":"press","target":"x"}])), ("the agent presses return", json!([{"do":"press","target":"return"}]))] {
+            println!("  {what}: {}", steps(step));
+            report("then");
         }
+        for w in [second, Some(window)].into_iter().flatten() { let _ = unsafe { PostMessageW(Some(w), WM_CLOSE, WPARAM(0), LPARAM(0)) }; pause(400) }
+        let _ = browser.kill();
+        pause(500);
     }
     let _ = server.kill();
 }

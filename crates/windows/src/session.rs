@@ -6,16 +6,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use engine::claims::Cursor;
 use engine::hands::{Moment, Scope};
 use engine::view::{Control, File, Id, Role, View};
 
-use windows::Win32::UI::Accessibility::{
-    UIA_IsTextPatternAvailablePropertyId, UIA_IsValuePatternAvailablePropertyId, UIA_NamePropertyId,
-    UIA_PaneControlTypeId,
-};
+use windows::Win32::UI::Accessibility::{UIA_NamePropertyId, UIA_PaneControlTypeId};
 
-use crate::claim::{Facts, Tabs};
 use crate::desk::Win;
 use crate::popups::Popups;
 use crate::read::{self, Key, Node, Walk};
@@ -59,8 +54,6 @@ pub(crate) struct Session {
     default: Option<Id>,
     /// What was last acted on.
     used: Option<Key>,
-    /// Whose window is whose.
-    pub(crate) facts: Facts,
     /// The page that was waited for in vain, or that there was none. Some never finish loading.
     waited: Option<Option<Key>>,
     /// The pop-up that isn't opened before the person has paused, and since when.
@@ -136,7 +129,6 @@ impl Session {
             last: None,
             default: None,
             used: None,
-            facts: Facts::default(),
             waited: None,
             waits: None,
         }
@@ -161,67 +153,6 @@ impl Session {
 
     pub(crate) fn windows(&self) -> Vec<Win> {
         desk::windows_of(self.pid, self.folders)
-    }
-
-    /// The app's windows. Behind, the one the agent used last comes first.
-    pub(crate) fn in_order(&self) -> Vec<Win> {
-        let mut windows = self.windows();
-        let last = self.facts.last().filter(|_| !self.in_front());
-        windows.sort_by_key(|w| Some(w.handle) != last);
-        windows
-    }
-
-    /// Whether a key or a menu's command may go to this window. Asked right before it goes, and of whatever has the front
-    /// too: both work on what has the cursor. If the app doesn't say from behind where that is, that is asked in front.
-    pub(crate) fn sure(&mut self, window: isize) -> Result<(), No> {
-        let (windows, tabs) = (self.windows(), self.tabs());
-        let mut facts = std::mem::take(&mut self.facts);
-        facts.look(&tabs);
-        let (told, mut asks) = (self.in_front() || self.focus(&windows).is_some(), false);
-        let cursor = |w| if told { self.cursor(&windows, w) } else { Cursor::Free };
-        let mut may = |w| facts.may(self.pid, w, || (asks = !told, cursor(w)).1);
-        let front = desk::front().filter(|w| *w != window && desk::owner(*w) == self.pid);
-        let may = front.map_or(Ok(()), &mut may).and_then(|()| may(window));
-        self.facts = facts;
-        if asks { may.and(Err(No::Front)) } else { may }
-    }
-
-    /// The tabs of each window. A page's own aren't the window's.
-    pub(crate) fn tabs(&self) -> HashMap<isize, Tabs> {
-        let mut tabs: HashMap<_, Tabs> = HashMap::new();
-        for n in self.nodes.values().filter(|n| n.control.role == Role::Tab && !n.control.in_page()) {
-            let tabs = tabs.entry(desk::root(n.host)).or_default();
-            *tabs = (tabs.0 + 1, tabs.1.or(n.control.selected.then_some(n.control.id)));
-        }
-        tabs
-    }
-
-    /// A key or a command went to this window.
-    pub(crate) fn sent(&mut self, window: isize, closes: bool) {
-        let tabs = self.tabs().get(&window).copied().unwrap_or_default();
-        self.facts.sent(window, tabs, closes);
-    }
-
-    /// Where the cursor is, for the rule. What isn't known to hold no text can be a canvas that is written in.
-    fn cursor(&self, windows: &[Win], window: isize) -> Cursor {
-        use Role::*;
-        let at = self.focus(windows).and_then(|id| self.nodes.get(&id)).and_then(read::again);
-        let Some(n) = at.filter(|n| !n.control.secure && desk::root(n.host) == window) else {
-            return Cursor::Unknown;
-        };
-        let ways = [UIA_IsValuePatternAvailablePropertyId, UIA_IsTextPatternAvailablePropertyId];
-        match n.control.role {
-            role if role.writes() && ways.iter().any(|p| n.element.yes(*p)) => {
-                if n.control.value.is_empty() {
-                    Cursor::Free
-                } else {
-                    Cursor::InText
-                }
-            }
-            Button | Link | Checkbox | Switch | Radio | Tab | Popup | MenuButton | MenuItem | Option
-            | Disclosure => Cursor::Free,
-            _ => Cursor::Unknown,
-        }
     }
 
     pub(crate) fn in_front(&self) -> bool {

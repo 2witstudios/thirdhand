@@ -5,7 +5,6 @@
 //! spent on. So nothing but an observation makes a `Confirmed`.
 
 use crate::hands::{Action, Answer, App, Moment, Person, Ticket};
-use crate::record::Window;
 use crate::text::same_text;
 use crate::told::Told;
 use crate::view::{Control, Role, Tick, View};
@@ -225,8 +224,7 @@ impl Evidence {
     /// The app in front, as the system says while it is there.
     pub(crate) fn front(person: &Person, app: &App, at: Moment) -> Option<Evidence> {
         let words = "It came forward, and the steps up to the next wait may too.";
-        let there = person.front.app == Some(app.run) && person.front.window != Window::Asked;
-        there.then_some(Evidence { words, at, proves: None, sure: true })
+        (person.front.app == Some(app.run)).then_some(Evidence { words, at, proves: None, sure: true })
     }
 
     /// When it was seen.

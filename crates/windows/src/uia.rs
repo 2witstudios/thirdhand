@@ -2,8 +2,6 @@
 
 use std::sync::OnceLock;
 
-use windows::Win32::Foundation::POINT;
-use windows::Win32::Graphics::Gdi::PtInRect;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncrementMTAUsage};
 use windows::Win32::System::Ole::{
     SafeArrayDestroy, SafeArrayGetElement, SafeArrayGetLBound, SafeArrayGetUBound,
@@ -179,25 +177,6 @@ impl Element {
             let _ = SafeArrayDestroy(a);
             all
         }
-    }
-
-    /// Whether it stands on a tab itself, as the button does that closes one. What some apps show under a tab is said to be
-    /// inside it as well, but lies elsewhere.
-    pub(crate) fn on_a_tab(&self) -> bool {
-        // SAFETY: ordinary calls, and rectangles that live here.
-        let on = || unsafe {
-            let walker = uia()?.api.ControlViewWalker()?;
-            let (mut up, own) = (self.0.clone(), self.0.CurrentBoundingRectangle()?);
-            for _ in 0..3 {
-                up = walker.GetParentElement(&up)?;
-                if up.CurrentControlType()? == UIA_TabItemControlTypeId {
-                    let middle = POINT { x: (own.left + own.right) / 2, y: (own.top + own.bottom) / 2 };
-                    return Ok(PtInRect(&up.CurrentBoundingRectangle()?, middle).as_bool());
-                }
-            }
-            Ok::<_, windows::core::Error>(false)
-        };
-        on().unwrap_or(false)
     }
 
     /// The same control as it is now, or nothing if it is gone.

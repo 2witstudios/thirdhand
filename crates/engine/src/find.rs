@@ -127,19 +127,19 @@ impl Refs {
 
     /// The control a ref or an exact label means.
     pub(crate) fn find<'v>(&self, target: &str, view: &'v View) -> Result<&'v Control, Missing> {
+        let usable = || view.controls.iter().filter(|c| c.role.acts());
         if let Some(number) = target.trim().strip_prefix('e').and_then(|n| n.parse::<u32>().ok()) {
             let c = self.numbered(number, view);
             let c = c.ok_or_else(|| Missing::new("It isn't in the window now.", Vec::new()))?;
             let text = || Missing::new("It is only a text, and nothing that can be used.", Vec::new());
             return Some(c).filter(|c| c.role.acts()).ok_or_else(text);
         }
-        let hits = named(target, view);
+        let want = plain(target);
+        let hits: Vec<&Control> = usable().filter(|c| plain(&c.label) == want).collect();
         match hits[..] {
             [one] => Ok(one),
             [] => {
-                let want = plain(target);
-                let usable = view.controls.iter().filter(|c| c.role.acts());
-                let near = usable.filter(|c| !want.is_empty() && c.label.to_lowercase().contains(&want));
+                let near = usable().filter(|c| !want.is_empty() && c.label.to_lowercase().contains(&want));
                 let near: Vec<String> = near.take(5).map(|c| self.line(c)).collect();
                 let words = if near.is_empty() {
                     "No control has that label."
@@ -155,12 +155,6 @@ impl Refs {
             }
         }
     }
-}
-
-/// Every control that this name can mean.
-pub(crate) fn named<'v>(name: &str, view: &'v View) -> Vec<&'v Control> {
-    let want = plain(name);
-    view.controls.iter().filter(|c| c.role.acts() && plain(&c.label) == want).collect()
 }
 
 /// Why no control was found.

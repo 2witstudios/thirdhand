@@ -23,17 +23,16 @@ use windows::Win32::UI::Input::{
     RIM_TYPEKEYBOARD, RIM_TYPEMOUSE, RegisterRawInputDevices,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE,
-    EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_REORDER,
-    EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_FOREGROUND, GetMessageW, HWND_MESSAGE, MSG,
-    OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW, PostThreadMessageW, RI_KEY_BREAK, RegisterClassW,
-    WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT,
-    WNDCLASSW,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY,
+    EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW, EVENT_SYSTEM_DESKTOPSWITCH,
+    EVENT_SYSTEM_FOREGROUND, GetMessageW, HWND_MESSAGE, MSG, OBJID_CARET, OBJID_CURSOR, OBJID_WINDOW,
+    PostThreadMessageW, RI_KEY_BREAK, RegisterClassW, WINDOW_EX_STYLE, WINDOW_STYLE, WINEVENT_OUTOFCONTEXT,
+    WINEVENT_SKIPOWNPROCESS, WM_APP, WM_INPUT, WNDCLASSW,
 };
 use windows::core::w;
 
 use crate::process::Process;
-use crate::{claim, clicks, clock, desk, front, held, order};
+use crate::{clicks, clock, desk, front, held, order};
 
 /// Marks keys sent from here, so they don't count as the person's.
 pub(crate) const OURS: usize = 0x3368_6E64;
@@ -329,9 +328,6 @@ unsafe extern "system" fn heard(
     if object == OBJID_WINDOW.0 && [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW].contains(&event) {
         order::lay_on_its_app(window.0 as isize);
     }
-    if object == OBJID_WINDOW.0 && [EVENT_OBJECT_HIDE, EVENT_OBJECT_CLOAKED].contains(&event) {
-        claim::hidden(window.0 as isize);
-    }
     // It comes from the app's thread, and names the desktop: that is what holds an app's windows.
     if event == EVENT_OBJECT_REORDER && window == desk::all() {
         return order::reordered();
@@ -358,7 +354,7 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             let key = unsafe { raw.data.keyboard };
             if key.ExtraInformation as usize != OURS {
                 let switches = [VK_MENU.0, VK_LWIN.0, VK_RWIN.0].contains(&key.VKey) || desk::in_a_launcher();
-                touched(switches, desk::front());
+                touched(switches, desk::front().map(desk::app_of));
                 ears().clicked.store(0, SeqCst);
                 let was = ears().escaped.load(SeqCst) && u32::from(key.Flags) & RI_KEY_BREAK != 0;
                 ears().escaped.store(was || key.VKey == VK_ESCAPE.0, SeqCst);
@@ -368,9 +364,9 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
             let buttons = unsafe { raw.data.mouse.Anonymous.Anonymous.usButtonFlags };
             // 1, 4 and 16: the left, right and middle button went down.
             if buttons & 21 != 0 {
-                let window = clicks::under_the_pointer();
-                touched(true, Some(window));
-                ears().clicked.store(desk::app_of(window), SeqCst);
+                let app = desk::app_of(clicks::under_the_pointer());
+                touched(true, Some(app));
+                ears().clicked.store(app, SeqCst);
                 ears().escaped.store(false, SeqCst);
             }
         }
@@ -380,10 +376,8 @@ unsafe extern "system" fn hands(window: HWND, message: u32, w: WPARAM, l: LPARAM
 }
 
 /// While the front changes nobody has it, and what they press can be for any app.
-fn touched(switches: bool, window: Option<isize>) {
+fn touched(switches: bool, app: Option<u32>) {
     ears().touched.store(tick(), SeqCst);
-    let app = window.map(desk::app_of);
-    claim::person(window);
     lines().iter_mut().filter(|(pid, _)| app.is_none_or(|a| a == **pid)).for_each(|(_, l)| l.used = tick());
     held::let_go();
     if switches {

@@ -4,7 +4,6 @@
 mod common;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 
 use common::Desk;
 use engine::rules::{Caller, Level};
@@ -93,36 +92,4 @@ fn with_trust_off_the_apps_are_not_listed_either() {
     let mut desk = desk(vec![]);
     desk.caller = Caller::at(Level::Off);
     assert!(desk.engine.look(&desk.call(), None, None, None).failed);
-}
-
-/// What is told as the window now is there now.
-#[test]
-fn a_window_that_could_not_be_read_at_the_end_is_not_told_as_it_is_now() {
-    let form = || {
-        let desk = Desk::new(vec![apps::form(1)]);
-        desk.person.yes.store(true, Ordering::SeqCst);
-        desk
-    };
-    // Whenever the app ends: during the step, or as its answer is written.
-    let mut without = 0;
-    for ends in (0..500).step_by(5) {
-        let desk = form();
-        desk.fake.world().by_itself(1, Duration::from_millis(ends), Does::Quit);
-        let text = desk.does(&[("click", "Newsletter", "")]).text;
-        let tells = text.contains("Window now:");
-        assert!(!tells || !text.contains("no longer running"), "{ends}: {text}");
-        without += usize::from(text.ends_with("The app is no longer running."));
-    }
-    assert!(without > 3, "{without}");
-    // Or it doesn't answer any more from then on.
-    let mut seen = 0;
-    for hangs in 0..100 {
-        let desk = form();
-        desk.fake.world().by_itself(1, Duration::from_millis(hangs), Does::Nap(60_000));
-        let text = desk.does(&[("click", "Newsletter", "")]).text;
-        let then = text.contains("so this is how it was last seen.\nWindow then:");
-        assert!(!then || !text.contains("Window now:"), "{hangs}: {text}");
-        seen += usize::from(then);
-    }
-    assert!(seen > 3, "{seen}");
 }

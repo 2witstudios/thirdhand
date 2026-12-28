@@ -37,13 +37,10 @@ name = "choice"
 name = "contract"
 
 [[test]]
-name = "ours"
+name = "question"
 
 [[test]]
 name = "probe"
-
-[[test]]
-name = "question"
 
 [[test]]
 name = "theirs"

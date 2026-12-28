@@ -15,7 +15,6 @@ mod again;
 mod asking;
 mod choosing;
 pub mod chord;
-pub mod claims;
 mod clicks;
 mod close;
 mod deed;

@@ -21,8 +21,6 @@ mod fronts;
 mod leave;
 #[path = "generated/marks.rs"]
 mod marks;
-#[path = "generated/pages.rs"]
-mod pages;
 #[path = "generated/scenario.rs"]
 mod scenario;
 #[path = "generated/tally.rs"]

@@ -10,17 +10,15 @@ use windows::Win32::UI::Accessibility::*;
 use windows::core::{BSTR, Error};
 
 use crate::classic::{self, Sort};
-use crate::desk::Win;
 use crate::read::{self, Node};
 use crate::session::Session;
 use crate::uia::Element;
-use crate::{No, bars, claim, clicks, clock, desk, ears, front, held, keys, menus, pages, quirks, uia};
+use crate::{No, bars, clicks, clock, desk, ears, front, held, keys, menus, pages, quirks, uia};
 
 pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Answer, No> {
     let action = permit.action();
     s.touch(action.control().map(|c| c.id));
-    let (windows, tabs, began) = (s.in_order(), s.tabs(), clock::now());
-    s.facts.look(&tabs);
+    let windows = s.windows();
     let top = windows.first().ok_or(No::Gone)?.handle;
     if matches!(action, Action::Front) {
         // To ask for the front closes their list.
@@ -42,33 +40,6 @@ pub(crate) fn act(s: &mut Session, permit: &Permit, until: Moment) -> Result<Ans
             let _ = clicks::watch(s.pid);
         }
     }
-    let window = action.control().and_then(|c| s.nodes.get(&c.id)).map(|n| desk::root(n.host));
-    let window = window.map(|w| (w, claim::number(w), desk::titled(w)));
-    let (had, up) = window.and_then(|w| tabs.get(&w.0).copied()).unwrap_or_default();
-    // A browser can say for a moment that a tab is still there and up which is closed already.
-    let on_a_tab = had > 0
-        && action
-            .control()
-            .filter(|c| !c.in_page())
-            .and_then(|c| s.nodes.get(&c.id))
-            .is_some_and(|n| n.element.on_a_tab());
-    let done = go_on(s, action, &windows, until);
-    if let Some((window, number, titled)) = window.filter(|_| !matches!(action, Action::Keys(..))) {
-        let chosen = action.control().filter(|c| c.role == Role::Tab && !c.in_page()).map(|c| c.id);
-        let did = done.is_ok_and(|a| a != Answer::Silent);
-        s.facts.used(did.then_some(number), began, (window, (had, chosen.or(up)), titled));
-        // Nor can it be told whether a click without an answer closed one.
-        let unsure = had > 0 && matches!(action, Action::Press(_)) && done.is_ok_and(|a| a == Answer::Silent);
-        if unsure || on_a_tab && done.is_ok() {
-            s.facts.closed(window);
-        } else if chosen.is_some_and(|c| Some(c) != up) {
-            s.facts.others_leave(window);
-        }
-    }
-    done
-}
-
-fn go_on(s: &mut Session, action: &Action, windows: &[Win], until: Moment) -> Result<Answer, No> {
     match action {
         Action::Press(c) => press(&s.same(c)?, until),
         Action::Open(c) => by(&s.same(c)?, &[Way::Invoke, Way::Default], until),
@@ -79,10 +50,10 @@ fn go_on(s: &mut Session, action: &Action, windows: &[Win], until: Moment) -> Re
         Action::Fold(c) => fold(s, c, until),
         Action::Pick { of, option } => pick(s, of, option, until),
         // Its commands would work on what the field holds.
-        Action::Menu(_) if in_password(s, windows) => Err(No::Cannot("the cursor is in a password field")),
-        Action::Menu(item) if menus::has_bar(windows) => menus::choose(s, windows, item, until),
-        Action::Menu(item) => bars::choose(s, item, until),
-        Action::Keys(chord, at) => keys::press(s, windows, chord, at.as_ref(), until),
+        Action::Menu(_) if in_password(s, top) => Err(No::Cannot("the cursor is in a password field")),
+        Action::Menu(item) if menus::has_bar(&windows) => menus::choose(&windows, item, s.in_front(), until),
+        Action::Menu(item) => bars::choose(s.pid, &|| s.windows(), item, s.in_front(), until),
+        Action::Keys(chord, at) => keys::press(s, &windows, chord, at.as_ref(), until),
         // Handled before: the first needs no running app.
         Action::Start(_) | Action::Front => Err(No::Gone),
     }
@@ -100,8 +71,8 @@ fn opens(action: &Action) -> bool {
 }
 
 /// Whether the cursor is in a password field. Also if the control that has it doesn't say.
-fn in_password(s: &Session, windows: &[Win]) -> bool {
-    let focus = windows.first().and_then(|w| desk::focus_of(w.handle));
+fn in_password(s: &Session, top: isize) -> bool {
+    let focus = desk::focus_of(top);
     if focus.is_some_and(desk::hides_text) {
         return true;
     }

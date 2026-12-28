@@ -9,11 +9,10 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::hash::{BuildHasher, RandomState};
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 use crate::deed::No;
-use crate::hands::{App, Kind, Ticket};
+use crate::hands::{App, Kind};
 use crate::jobs::Jobs;
 use crate::letters::readable;
 use crate::list::distinct;
@@ -121,14 +120,6 @@ impl Table {
         let clocks = self.jobs.as_ref().is_some_and(|(jobs, _)| jobs.clocks().is_some());
         caller.job = caller.job.filter(|_| !caller.until_closed || clocks);
         self.caller = caller;
-    }
-
-    /// A number for who is asking, by what the server knows and not by a name they chose.
-    pub(crate) fn agent(&self, ticket: Ticket) -> u64 {
-        // Nobody can choose what comes to another's number.
-        static KEYS: LazyLock<RandomState> = LazyLock::new(RandomState::new);
-        let agent = self.caller.agent.as_ref();
-        KEYS.hash_one((agent, agent.is_none().then_some(ticket)))
     }
 
     fn date(&self) -> u64 {
