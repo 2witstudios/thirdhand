@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod form;
+mod named;
 mod which;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -51,8 +52,9 @@ pub(crate) fn main() {
     std::thread::spawn(|| {
         let folder = std::env::temp_dir().join(format!("thirdhand-engine-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let tests: [(&str, Test); 3] = [
+        let tests: [(&str, Test); 4] = [
             ("the form", works),
+            ("a control has the name it says it has, or none", named::by_the_text_it_names),
             ("a list that comes late is shut, and the agent hears that it may", late),
             ("a Chrome just started", starts),
         ];

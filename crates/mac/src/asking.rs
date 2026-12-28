@@ -29,9 +29,12 @@ pub(crate) const FACTS: [&str; 11] = [
 ];
 /// Asked after those where something left out without a word that it is of no special sort, as pages do.
 const NAME_OF_SORT: &str = "AXRoleDescription";
-/// What an empty field says in place of a name. Last, and left out of a question about a whole window, where only
-/// the few fields without a name are asked for it afterwards.
+/// What an empty field says in place of a name. Left out of a question about a whole window, where only the few fields
+/// without a name are asked for it afterwards.
 const HINT: &str = "AXPlaceholderValue";
+/// The text that it says is its name: all that SwiftUI names a form's lists by (run 52197548466). Last in every question.
+const LABEL: &str = "AXTitleUIElement";
+const TEXT: &str = "AXStaticText";
 /// Its name and what describes it.
 const TITLE: std::ops::Range<usize> = 2..4;
 const VALUE: usize = 5;
@@ -50,7 +53,10 @@ pub(crate) struct Questions {
 impl Questions {
     pub(crate) fn new() -> Questions {
         let names = |more: &[&'static str]| Names::new(&[&FACTS[..], more].concat());
-        Questions { all: names(&[NAME_OF_SORT, HINT]), window: [names(&[]), names(&[NAME_OF_SORT])] }
+        Questions {
+            all: names(&[NAME_OF_SORT, HINT, LABEL]),
+            window: [names(&[LABEL]), names(&[NAME_OF_SORT, LABEL])],
+        }
     }
 }
 
@@ -64,6 +70,8 @@ pub(crate) struct Asking<'a> {
     pub(crate) ahead: RefCell<HashMap<El, Facts<El>>>,
     /// A window asked about before it was known to be there still.
     pub(crate) early: RefCell<Option<Early>>,
+    /// The texts read so far in this window, and what they say. Never from an earlier read.
+    pub(crate) texts: RefCell<HashMap<El, String>>,
 }
 
 /// The answer about all of a window, on its way in a thread of its own. The app gets that question together with the
@@ -88,6 +96,17 @@ impl Early {
 
 /// These may hold a secret.
 pub(crate) const FIELDS: [&str; 3] = ["AXTextField", "AXTextArea", "AXComboBox"];
+
+/// These too are named by what stands beside them. A row or a link is called by the words in it, and so is a button.
+const LABELLED: [&str; 7] = [
+    "AXPopUpButton",
+    "AXMenuButton",
+    "AXCheckBox",
+    "AXRadioButton",
+    "AXSlider",
+    "AXIncrementor",
+    "AXColorWell",
+];
 
 pub(crate) const SECRET: &str = "AXSecureTextField";
 
@@ -119,11 +138,17 @@ pub(crate) fn facts(all: &[Value]) -> Option<Facts<El>> {
     })
 }
 
+/// Whether it says that it has no title. Then the text that it says is its name is one, even if it can't tell what
+/// describes it, as a switch in SwiftUI's forms can't (run 52225769331). A title that it couldn't tell may be another.
+fn untitled(all: &[Value]) -> bool {
+    all.get(TITLE.start).is_some_and(|title| title.text().is_empty() && !title.unclear())
+}
+
 /// Whether it left out, without a word, what counts for this one: the words of something that has none otherwise, the
 /// address of a page or a link, or whether a page is there whole. It may have none, or it couldn't tell. Asked by itself, it says which.
 fn silent(all: &[Value], about: &Facts<El>) -> bool {
     let missing = |range: std::ops::Range<usize>| all.get(range).is_none_or(|v| v.iter().any(Value::missing));
-    let speaks = matches!(about.role.as_str(), "AXStaticText" | "AXHeading");
+    let speaks = matches!(about.role.as_str(), TEXT | "AXHeading");
     let wordless = speaks && about.label.is_empty() && about.value.is_empty();
     wordless && missing(TITLE.start..VALUE + 1)
         || matches!(about.role.as_str(), "AXWebArea" | "AXLink") && missing(ADDRESS..ADDRESS + 1)
@@ -171,24 +196,50 @@ impl Sorts {
 }
 
 impl Asking<'_> {
-    /// Adds what an empty field says in place of its name, which not all are asked for.
+    /// Adds the name of something that has none itself: the text that it says is its name, or what an empty field says
+    /// in place of one. Not all are asked for these.
     fn whole(&self, el: &El, all: &[Value], mut about: Facts<El>) -> Result<Facts<El>, Lost> {
         let named = all.get(TITLE).is_some_and(|t| t.iter().any(|t| !t.text().is_empty()));
-        if !FIELDS.contains(&about.role.as_str()) || named {
+        let field = FIELDS.contains(&about.role.as_str());
+        if named || !field && !LABELLED.contains(&about.role.as_str()) {
             return Ok(about);
         }
-        let hint = match all.get(FACTS.len() + 1) {
-            Some(hint) => hint.text(),
-            None => match el.get(HINT, self.until).map(|v| v.text()) {
-                // It has none. If it can't say, it is asked by itself for everything.
-                Err(Lost::Nothing) => String::new(),
-                hint => hint?,
-            },
-        };
-        if !hint.is_empty() {
-            about.label = hint;
+        let mut name = String::new();
+        if let Some(text) = all.last().and_then(Value::element) {
+            let read = self.texts.borrow().get(&text).cloned();
+            name = read.map_or_else(|| self.words(&text, el), Ok)?;
+            about.unread.name &= name.is_empty() || !untitled(all);
+        }
+        if field && name.is_empty() {
+            name = match all.get(FACTS.len() + 1).filter(|_| all.len() == FACTS.len() + 3) {
+                Some(hint) => hint.text(),
+                None => match el.get(HINT, self.until).map(|v| v.text()) {
+                    // It has none. If it can't say, it is asked by itself for everything.
+                    Err(Lost::Nothing) => String::new(),
+                    hint => hint?,
+                },
+            };
+        }
+        // Else it keeps what helps with it for a name, if there is any.
+        if !name.is_empty() {
+            about.label = name;
         }
         Ok(about)
+    }
+
+    /// What this text says, if it is one and in the same window as `el`. Nothing else is a name, and what a password field
+    /// holds isn't even asked for.
+    fn words(&self, text: &El, el: &El) -> Result<String, Lost> {
+        let said = || {
+            let same = text.get("AXRole", self.until)?.text() == TEXT
+                && text.get("AXWindow", self.until)?.element().ok_or(Lost::Nothing)?
+                    == el.get("AXWindow", self.until)?.element().ok_or(Lost::Nothing)?;
+            if same { Ok(text.get("AXValue", self.until)?.text()) } else { Err(Lost::Nothing) }
+        };
+        match said() {
+            Err(lost @ (Lost::Late | Lost::Refused)) => Err(lost),
+            said => Ok(said.unwrap_or_default()),
+        }
     }
 }
 
@@ -197,11 +248,18 @@ impl Tree for Asking<'_> {
 
     fn facts(&self, el: &El) -> Result<Facts<El>, Lost> {
         if let Some(told) = self.ahead.borrow_mut().remove(el) {
+            if matches!(told.role.as_str(), "AXWindow" | "AXSheet") {
+                self.texts.borrow_mut().clear();
+            }
             return Ok(told);
         }
         let all = el.ask(&self.questions.all, self.until)?;
         self.sorts.borrow_mut().learn(&all);
-        self.whole(el, &all, facts(&all).ok_or(Lost::Unclear)?)
+        let about = facts(&all).ok_or(Lost::Unclear)?;
+        if about.role == TEXT {
+            self.texts.borrow_mut().insert(el.clone(), about.value.clone());
+        }
+        self.whole(el, &all, about)
     }
 
     fn ahead(&self, el: &El, window: bool) {
@@ -218,6 +276,9 @@ impl Tree for Asking<'_> {
         if told.iter().any(|(_, about)| Sorts::left_out(about)) {
             self.sorts.borrow_mut().left_out = true;
         }
+        let texts = told.iter().filter(|(_, about)| about.first().is_some_and(|role| role.text() == TEXT));
+        let texts = texts.filter_map(|(el, about)| Some((el.clone(), about.get(VALUE)?.text()))).collect();
+        self.texts.replace(texts);
         let (all, mut sure, mut again) = (told.len(), HashMap::new(), Vec::new());
         for (el, about) in told {
             let sure_of = self.sorts.borrow().sure(&about);
@@ -313,5 +374,10 @@ mod tests {
         assert!(sure(&all).unwrap().unread.name);
         all[2] = Value::of(Some("Buy"));
         assert!(!sure(&all).unwrap().unread.name);
+        // The text that names it counts if only what describes it couldn't be told, and not if its title couldn't.
+        let switch = |of| said("AXCheckBox", of, || Value::why(AXError::Failure));
+        assert!(untitled(&switch("AXDescription")) && !untitled(&switch("AXTitle")));
+        assert!(untitled(&said("AXCheckBox", "AXTitle", || Value::of(Some("")))), "an empty one is none");
+        assert!(sure(&switch("AXDescription")).unwrap().unread.name, "it is unread without that text");
     }
 }
