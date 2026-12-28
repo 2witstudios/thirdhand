@@ -8,8 +8,27 @@ said=$RUNNER_TEMP/said
 mkdir -p "$said"
 
 if [ $# = 1 ]; then
-  cargo test -p mac-hands --locked --test "$1" -- --ignored 2>&1 | tee "$said/$1"
+  program=$(cargo test -p mac-hands --locked --test "$1" --no-run --message-format json | python3 -c "import json, sys; print([m['executable'] for m in map(json.loads, sys.stdin) if m.get('executable')][-1])")
+  # As launchd starts the app (app/mac/bundle/agent.plist). What the runner starts has its waits end up to 85 ms late, and what
+  # is started like this up to 15 (macOS 15 and 26, run 52197548466).
+  job=gui/$UID/mac-hands.$1 plist=$RUNNER_TEMP/$1.plist
+  python3 - "$program" "mac-hands.$1" "$said/$1" "$PWD" > "$plist" <<'P'
+import os, plistlib, sys
+program, label, said, folder = sys.argv[1:]
+job = {"Label": label, "ProgramArguments": [program, "--ignored"], "ProcessType": "Interactive", "RunAtLoad": True,
+       "WorkingDirectory": folder, "EnvironmentVariables": dict(os.environ), "StandardOutPath": said, "StandardErrorPath": said}
+sys.stdout.buffer.write(plistlib.dumps(job))
+P
+  : > "$said/$1"
+  tail -f "$said/$1" & shows=$!
+  # Also when the step runs out of time: launchd would let it go on into the next one.
+  trap 'launchctl bootout "$job" 2>/dev/null || true; kill $shows' EXIT
+  launchctl bootstrap "gui/$UID" "$plist"
+  ended='s/^[[:space:]]*(last exit code = [0-9]+|last terminating signal = ).*/&/p'
+  until how=$(launchctl print "$job" | sed -nE "$ended") && [ -n "$how" ]; do sleep 1; done
+  sleep 1
   if grep '^not run: ' "$said/$1" >&2; then echo "FAILED: $1 has to run here" >&2; exit 1; fi
+  grep -qE 'last exit code = 0$' <<< "$how" || { echo "FAILED: $1, $how" >&2; exit 1; }
   exit
 fi
 

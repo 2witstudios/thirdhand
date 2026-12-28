@@ -39,15 +39,11 @@ pub enum Back {
 impl Back {
     /// What the receipt says of it.
     pub(crate) fn words(self) -> Option<&'static str> {
-        match self {
-            Back::Returned => None,
-            Back::Kept => {
-                Some(" The front couldn't be given back: the app may still be in front of the person's.")
-            }
-            Back::NeverCame => {
-                Some(" The app was asked to come forward, and the system didn't say that it did.")
-            }
-        }
+        Some(match self {
+            Back::Returned => return None,
+            Back::Kept => " The front couldn't be given back: the app may still be in front of the person's.",
+            Back::NeverCame => " The app was asked to come forward, and the system didn't say that it did.",
+        })
     }
 }
 
@@ -151,14 +147,10 @@ impl<'a> Run<'a> {
             self.table.note(self.at, &by, true);
             let seen = self.watch.borrow(forward, &self.seen).map(Lease::seen);
             self.note_kept(times);
-            match seen {
+            match seen.inspect_err(|_| self.table.take_back(noted)) {
                 Ok(seen) => return Ok(seen),
-                Err(undone) => {
-                    self.table.take_back(noted);
-                    if let Undone::Over(receipt) = undone {
-                        return Err(receipt);
-                    }
-                }
+                Err(Undone::Over(receipt)) => return Err(receipt),
+                Err(_) => {}
             }
         }
         Err(Receipt::Failed(Reason::new("The app couldn't be brought forward.")))

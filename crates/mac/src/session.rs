@@ -31,6 +31,8 @@ pub(crate) struct Session {
     /// The system's name for it.
     key: String,
     pub(crate) menus: Known,
+    /// What waits for the front to be clicked, and since when.
+    pub(crate) aimed: Option<(Id, Moment)>,
     wake: Wake,
     kept: Kept<El>,
     /// When a step last wrote something.
@@ -52,6 +54,7 @@ impl Session {
             ears: Ears::new(pid),
             key: key.to_owned(),
             menus: Known::default(),
+            aimed: None,
             wake: Wake::default(),
             kept: Kept::new(),
             wrote: Moment::default(),

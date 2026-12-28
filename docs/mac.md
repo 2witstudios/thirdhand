@@ -179,19 +179,20 @@ that of one zone (`MallocHelperZone`): it said 250,000 blocks at the end, where 
 tests go by `heap`'s blocks and by the process's memory, and have no exception for macOS 15.
 Chrome and Safari, 750 and then 1500 reads of a page each (run 52189440623): 0 bytes a read in blocks on macOS 15 and 26. The process's memory
 stayed the same but for Chrome on 15, where it grew by 464 KB in the first 750 reads and by 80 KB in the next 1500. No block of ours
-is behind that, so it is taken for what `malloc` keeps for itself [guess].
+is behind that, so it is taken for what `malloc` keeps for itself [guess]. In run 52204184298 it was 128 KB in some 900 reads, about 150 bytes a
+read. **It isn't known whether it levels off.** If it didn't, 100,000 reads would come to about 15 MB.
 
 **What counts as a loss** is the middle one of the steps between eight looks. What is lost each time is in every step; a table that
 grows makes one or two large ones. A rule that left out only the largest step missed 16 bytes lost on purpose each time twice,
 because the first step, 50 and 71 KB, hid it (macOS 15, run 52199672170, and macOS 26, run 52198864957). That step was the test's own: from the
 second look on it still held the text of the look before. Keeping the text of every look made 64 to 96 KB a look (run 52202631041). Now nothing is
-kept but the first, in room that is there beforehand, and the test begins with looks alone, which have to add 0 bytes. The limit is half of the smallest block for each time, and 1 KB a look at least.
+kept but the first, in room that is there beforehand, and the test begins with looks alone, which may add nothing. The limit is half of the smallest block for each time, and 1 KB a look at least.
 In 69 series of ten looks from six runs on 15 and 26, any 7 or 8 looks in a row tell the 10 with a loss from the 59 without. 16 bytes lost each
 time are found from 64 times a look on; in the list, with 6 reads a look, it takes 171.
 
 **What the test costs.** It took 113 to 197 s in each of the nine runs it passed, on both systems; only those that failed at its first part were over in
 15 and 21 s. `heap` alone takes 2 to 3 s a call, whatever there is to count, and was called 44 times. Now it is 40 times at most, and all
-measurements of a program share one end, 30 s before the step's own. One with fewer than 7 looks by then is "too slow to tell". The run names it on its
+measurements of a program share one end, 45 s before the step's own. One with fewer than 7 looks by then is "too slow to tell". The run names it on its
 page; it fails if there are two, or if the looks alone or the loss on purpose is one.
 
 ## Pages that are still loading
@@ -259,6 +260,40 @@ menu bar.
   shut it as soon as it comes up. They stop once the person clicks, because a menu of that app can be theirs by then.
 - A page's own list (Chrome, Electron) is never opened. Typing the option's name into the closed list is the way that
   was decided on; it isn't built yet, and the hands say that they can't.
+
+## Some controls on a page take only a real click
+
+Chrome answers "success" to a press of a control that has a role on an element of the page's own in a shadow root, if the
+listener for the click is outside that root, and does nothing. Chrome's own settings are built that way. It doesn't name
+`AXPress` for such a control, and whatever names it takes it (Chrome 159, macOS 15 and 26, runs 52188236780 and
+52189515783; more in `FINDINGS.md`). So the names are asked before a press on a page, which takes 0.05 ms, and:
+
+| It names no press and is a | What is done |
+|---|---|
+| radio button, tab | Pressed from behind. Some take it all the same. If it isn't on 100 ms later, it is clicked, **with the front**. A tab that can't say whether it is on is clicked too, so it can get both |
+| button, checkbox, switch, link | Clicked, **with the front**. Never pressed before, or it could be done twice |
+| anything else | Pressed, as ever |
+
+- **Why the front:** posted to Chrome's process, a click reached the page 0 of 5 times in each of seven ways, and those made
+  by AppKit put Chrome's window over the person's. As from the hardware, with Chrome in front, 118 of 120 did, and later 540 of
+  540 (run 52191578498). The two that missed, both on macOS 26, aren't explained.
+- **When:** as for all that needs the front. The person's rule for it counts, their hands have to be still, and it is looked
+  at once more just before. If they have begun again there is no click.
+- **Where:** it is brought into view, and Chrome has to say that this control, or something in it, lies at that point. It says what
+  it last found there and looks again only then: just after a page was scrolled it still named what had been there before. So two
+  answers in a row, 20 ms apart, have to say it. The top window there has to be Chrome's. If not there is no click, and the agent hears that
+  something lies over it. If there was no time left for the second answer, there is no click either, and it is tried again.
+- **It needs waits that end in time.** What launchd starts as `Interactive`, as it does the app (`agent.plist`), has them end up to 15 ms
+  late; as `Standard`, or from a hosted runner, up to 85, whatever class the thread has (macOS 15 and 26, run
+  52197548466). There, 5 of 15 clicks with the front ran out of time (run 52195187839). So the hosted tests are started by launchd too.
+- **macOS counts our click as the person's**, whatever it is made with (270 of 270 on each system, the same run). Taken for theirs, it
+  would say that they had gone on in Chrome, and Chrome would keep the front. So the hands go by when they posted it, and by
+  how many clicks macOS counted meanwhile: if there was more than ours, it is the person's. Another copy of thirdhand can't
+  know, and takes it for theirs.
+- **Afterwards** the pointer is put back, unless the person has moved it. 15 ms after each part of the click it stayed there 360 of 360
+  times; put back at once, 81 of 180. A click is never made a second time. One with a tick is judged by that, so one that missed
+  is said not to have changed. Without a state to show, the agent hears that it was sent and not confirmed.
+- Not tried: a second display, Firefox, and Electron's apps.
 
 ## What a menu says is up to a second old
 
@@ -461,6 +496,8 @@ Measured by quitting, forcing and killing the app in front, 5 times each on both
   No other app was put in front for 0.9 s, when the trial brought one itself. A locked screen begins with the same report.
   So the record is told that the system has the front, then that the app has ended, and if the front was only lent to that
   app, the person's is asked for at once.
+  Once macOS passed that request over, and no app was in front for 10 s (run 52198521034). So it is asked for again
+  until it is there, as when an app came forward by itself.
 - **macOS 26:** 15 of 15 times the app that had been in front before was reported in front, and 0.3 to 5 ms later that the
   other had ended. Until then macOS often still says that it runs. If a third app came instead of the person's, it would be
   taken for theirs [not seen].
